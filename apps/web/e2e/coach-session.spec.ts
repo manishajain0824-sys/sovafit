@@ -1,4 +1,7 @@
+import { execSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
+import { LOG_TREE_SELECT, addDays, completeSet, logRowToDoc, setLogNotes, type Database, type LogTreeRow } from '@caltracker/shared';
 import { COACH_EMAIL, seedLog, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
 
 // Coach session logging (docs/superpowers/specs/2026-11-06-coach-session-logging-design.md): the coach logs a client's
@@ -33,9 +36,26 @@ test.afterAll(async () => {
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const browserToday = (page: Page) => page.evaluate(() => new Intl.DateTimeFormat('en-CA').format(new Date()));
 
+/** Signs a client in as their phone would (anon key + password), for the phone's own save_workout_log. */
+async function phoneOf(email: string) {
+  let url = process.env.SUPABASE_URL;
+  let key = process.env.SUPABASE_ANON_KEY;
+  if (!url || !key) {
+    const out = execSync('supabase status -o env', { encoding: 'utf8' });
+    const get = (name: string) => out.match(new RegExp(`^${name}="?([^"\\n]+)"?$`, 'm'))?.[1];
+    url = get('API_URL');
+    key = get('ANON_KEY');
+  }
+  if (!url || !key) throw new Error('Set SUPABASE_URL and SUPABASE_ANON_KEY, or run local Supabase.');
+  const phone = createClient<Database>(url, key, { auth: { persistSession: false } });
+  const { error } = await phone.auth.signInWithPassword({ email, password: 'client-password-123' });
+  if (error) throw error;
+  return phone;
+}
+
 async function newClient(firstName: string, inWorkspace = workspaceId): Promise<string> {
   const u = await admin.auth.admin.createUser({
-    email: `session-${unique()}@example.com`,
+    email: `session-${firstName.toLowerCase()}-${unique()}@example.com`,
     password: 'client-password-123',
     email_confirm: true,
     user_metadata: { first_name: firstName, last_name: `Session${unique()}` },
@@ -144,6 +164,63 @@ test('while the client logs on the phone the coach watches, views, then takes ov
   await page.getByRole('button', { name: 'Hand back to Pat' }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${client}/training$`));
   await expect.poll(async () => (await admin.from('workout_logs').select('logged_by').eq('id', logId).single()).data?.logged_by).toBe(client);
+});
+
+test('a set the phone ticked just before the take over is kept, with the coach\'s own set on top', async ({ page }) => {
+  await signInAsCoach(page);
+  const client = await newClient('Kai');
+  const email = (await admin.auth.admin.getUserById(client)).data.user!.email!;
+  const today = await browserToday(page);
+  const name = `Final ${unique()}`;
+  const workoutId = await plan(client, name, today);
+  const logId = await seedLog(admin, {
+    workspaceId, clientId: client, name, plannedWorkoutId: workoutId, status: 'in_progress', startedAt: ago(10), sets: 3, notDone: 2, loggedBy: client,
+  });
+  created.logs.push(logId);
+  const row = await admin.from('workout_logs').select(LOG_TREE_SELECT).eq('id', logId).single();
+  if (row.error) throw row.error;
+  const before = logRowToDoc(row.data as unknown as LogTreeRow);
+
+  await page.goto(`/clients/${client}/log/${workoutId}`);
+  await page.getByRole('button', { name: 'Take over' }).click();
+  await expect(page.getByRole('button', { name: 'Finish session' })).toBeVisible();
+
+  // The phone had ticked set 2 and written a note, and uploads them only now (its final save): applied once.
+  const phone = await phoneOf(email);
+  const set2 = before.blocks[0]!.exercises[0]!.sets[1]!.id;
+  const phoneDoc = setLogNotes(completeSet(before, set2, new Date().toISOString()), 'Knee felt fine', new Date().toISOString());
+  const saved = await phone.rpc('save_workout_log', { p_doc: phoneDoc as never });
+  expect(saved.error).toBeNull();
+  expect(saved.data).toMatchObject({ applied: true, loggedByOther: true });
+
+  // The coach ticks set 3 on the older copy: the save is stale, so the page takes the server copy (with the phone's
+  // set and note) and re-applies the coach's tick on top.
+  await page.getByRole('button', { name: 'Done: Barbell Squat Set 3 of 3' }).click();
+  await expect(page.getByText(/This session changed somewhere else/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Done: Barbell Squat Set 2 of 3' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Done: Barbell Squat Set 3 of 3' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Session note (the client sees it)')).toHaveValue('Knee felt fine');
+  await expect
+    .poll(async () => (await admin.from('log_sets').select('completed_at').eq('log_id', logId)).data?.filter((x) => x.completed_at !== null).length)
+    .toBe(3);
+  const after = await admin.from('workout_logs').select('logged_by, notes').eq('id', logId).single();
+  expect(after.data).toEqual({ logged_by: coachId, notes: 'Knee felt fine' });
+});
+
+test('a later day\'s workout can\'t be started, even from a direct link', async ({ page }) => {
+  await signInAsCoach(page);
+  const client = await newClient('Lee');
+  const today = await browserToday(page);
+  const later = await plan(client, `Later ${unique()}`, addDays(today, 3));
+  await page.goto(`/clients/${client}/log/${later}`);
+  await expect(page.getByText('This workout is on a later day. You can log it with Lee on the day, or afterwards if it is missed.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start session' })).toHaveCount(0);
+  // Tomorrow passes the server's loose check (time zones), so the browser refuses it.
+  const tomorrow = await plan(client, `Tomorrow ${unique()}`, addDays(today, 1));
+  await page.goto(`/clients/${client}/log/${tomorrow}`);
+  await expect(page.getByText(/This workout is on a later day/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start session' })).toHaveCount(0);
+  expect((await admin.from('workout_logs').select('id').in('workout_id', [later, tomorrow])).data).toEqual([]);
 });
 
 test('another client\'s workout, another workspace\'s client and a past client have no session page', async ({ page }) => {
