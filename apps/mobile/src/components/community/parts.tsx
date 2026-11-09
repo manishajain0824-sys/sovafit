@@ -6,6 +6,8 @@ import { signedUrls } from '@/lib/community-api';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
+const CARD_STICKER_SIZE = 96;
+
 /** Renew a bit before the hour-long links run out. */
 const RESIGN_AFTER_MS = 50 * 60 * 1000;
 
@@ -76,13 +78,18 @@ export function LinkedText({ text, testID }: { text: string; testID?: string }) 
 /**
  * A shared sticker / workout / PR card, in the reader's own units: the sentence about the poster is the headline
  * ("Vera lifted 1,540 lb — about as much as 1 cow 🐄"), the workout's name and counts are small text under it.
+ * The sticker, when there is one, sits large on the left.
  */
 export function CardView({ card, units, authorName }: { card: CommunityCard; units: Units; authorName: string }) {
   const { text, space, radius } = useTheme();
   const c = cardText(card, units, authorName);
   return (
     <View style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[3] }]} testID="community-card">
-      {c.stickerKey ? <Sticker stickerKey={c.stickerKey} size={72} shiny={c.shiny} variant="sm" /> : null}
+      {c.stickerKey ? (
+        <View style={styles.sticker}>
+          <Sticker stickerKey={c.stickerKey} size={CARD_STICKER_SIZE} shiny={c.shiny} variant="sm" />
+        </View>
+      ) : null}
       <View style={[styles.cardText, { gap: space[1] }]}>
         {c.badge ? <Text style={[text('caption'), styles.ink]}>{c.badge}</Text> : null}
         <Text style={[text('sectionHeading'), styles.ink]} testID="community-card-headline">
@@ -100,7 +107,8 @@ export function CardView({ card, units, authorName }: { card: CommunityCard; uni
 
 const styles = StyleSheet.create({
   link: { textDecorationLine: 'underline', color: palette.ink },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.lime },
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.lime, borderWidth: 2, borderColor: palette.ink },
+  sticker: { flexShrink: 0, transform: [{ rotate: '-4deg' }] },
   cardText: { flex: 1 },
   ink: { color: palette.ink },
 });
