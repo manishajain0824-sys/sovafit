@@ -51,6 +51,46 @@ Both `STAGING_SMOKE_*` secrets are required for automatic runs: if either is mis
    - Check the runs: `select status, return_message, start_time from cron.job_run_details where command like '%award_catchup%' order by start_time desc limit 5;`
    - Check the function's answers: `select status_code, content, created from net._http_response order by created desc limit 20;` (200 = awarded; 401 = the two secrets differ; 403 = a removed client's workout). pg_net keeps these for about 6 hours.
    - A workout the job could not award is tried at most 8 times: `select * from public.award_catchup_attempts where attempts >= 8;` lists the ones it gave up on.
+8. **Client push notifications** (once per project; spec `docs/superpowers/specs/2026-11-09-client-push-notifications-design.md`). The `send-push` Edge Function sends straight to Apple (APNs). pg_cron calls it every minute (`push-send`) and every 15 minutes (`push-reminders`, the daily workout reminder); every hour `push-cleanup` deletes finished notifications older than 30 days. Until the Vault secrets exist every run fails (shown in `cron.job_run_details`); until the APNs secrets exist the function answers 503 and the notifications wait in `push_outbox` (sent once the key is in; "Today's workout changed" and the daily reminder are dropped once their day has passed).
+   - **Apple Push key** (once, shared by staging and production): Apple Developer -> Certificates, Identifiers & Profiles -> **Keys -> +** -> name it, tick **Apple Push Notifications service (APNs)** -> Continue -> Register -> **Download** the `.p8` (Apple lets you download it only once; keep it somewhere safe, never in the repo or chat). Note the **Key ID** shown next to it.
+   - Give the function its secrets (from a terminal; the key file is read straight from disk so it never appears on screen):
+     ```sh
+     supabase secrets set --project-ref <ref> APNS_KEY_P8="$(cat /path/to/AuthKey_<KEYID>.p8)" APNS_KEY_ID=<KEYID> \
+       APNS_TEAM_ID=ABCDE12345 APNS_TOPIC=app.caltracker.client APNS_ENV=production
+     supabase secrets set --project-ref <ref> SEND_PUSH_SECRET=<secret>   # make it with: openssl rand -hex 32
+     ```
+     `APNS_ENV=production` because the phone is tested with **TestFlight builds** (they get production tokens). A locally built Debug app gets *sandbox* tokens: Apple rejects them with `BadDeviceToken` on a production sender and the function deletes that device row, logging `APNs (production) rejected device token …: BadDeviceToken` (Supabase Dashboard -> Edge Functions -> send-push -> Logs). To test a Debug build, use a separate project with `APNS_ENV=sandbox`. Deploys do not overwrite these secrets.
+   - Store the same `SEND_PUSH_SECRET`, and the function URL, in Vault. Supabase Dashboard -> SQL Editor, run:
+     ```sql
+     select vault.create_secret('<secret>', 'send_push_secret', 'Shared secret the push cron jobs send to send-push');
+     select vault.create_secret('https://<ref>.supabase.co/functions/v1/send-push', 'send_push_url', 'send-push URL for the push cron jobs');
+     ```
+   - The app needs the Push Notifications capability: build with the paid team (the entitlement is no longer stripped) and test with a TestFlight build.
+   - Check the runs: `select status, return_message, start_time from cron.job_run_details where command like '%push_dispatch%' order by start_time desc limit 5;` and the answers: `select status_code, content, created from net._http_response order by created desc limit 20;` (200 `{"sent":…}` = fine; 401 = the two secrets differ; 503 = APNs secrets missing).
+   - What happened to a client's notifications: `select type, outcome, title, body, attempts, last_error, not_before, sent_at from public.push_outbox where user_id = '<client id>' order by created_at desc limit 20;` (`outcome`: sent, disabled = switched off, no_device = no registered iPhone, expired = a day-bound one quiet hours pushed to the next day, failed = 5 tries; no outcome yet = waiting, e.g. quiet hours). Devices: `select user_id, app_version, updated_at from public.push_devices;`
+   - Rotate the shared secret like the award one: `supabase secrets set SEND_PUSH_SECRET=…`, then `select vault.update_secret(id, '<new secret>') from vault.secrets where name = 'send_push_secret';`. Rotate the Apple key: make a new key, set `APNS_KEY_P8` and `APNS_KEY_ID`, then revoke the old key in Apple Developer.
+
+### Push notifications: check on the phone (TestFlight build, staging)
+
+Do this once the step 8 secrets are set and a TestFlight build from this branch is on the phone (a locally built Debug app gets sandbox tokens, which the production sender rejects). Use a client account of a test coach.
+
+1. Open the app, go to Today: the pink **Never miss a workout** card shows. Tap **Turn on notifications** -> **Allow**. The card goes away. In the SQL Editor `select user_id, app_version, updated_at from public.push_devices;` shows one row for the client.
+2. Settings (gear) shows **Notifications · On · Quiet 10 PM – 7 AM**. Open it: no "off on this iPhone" banner; there is no "Comments on your meals" switch.
+3. As the coach (web, staging), with the phone locked, each of these arrives within about a minute, with this text and nothing of the content:
+   - assign a program -> "New workout assigned / Luca assigned you <program>." Tap opens Workouts.
+   - edit a workout scheduled today -> "Today's workout changed / Luca updated <workout>." (about 2 minutes later). Tap opens that workout. Editing a workout on another day sends nothing.
+   - set the client's reminder time (phone: Settings -> Notifications -> Reminder time) to the next half hour, with a workout today not started -> "Today: <workout> / Your workout is ready. Tap to start." (within 15 minutes of that time).
+   - coach-log a session and finish it -> "Luca logged your session / Your sticker is waiting." Tap opens the sticker reveal the first time.
+   - send a message -> "Message from Luca / Luca sent you a message." (three quickly -> "Luca sent you 3 messages."). Tap opens the Coach chat. The app-icon badge shows the unread count and clears after reading the chat.
+   - comment on a workout log -> "Comment on your workout / Luca commented on <workout>." Tap opens the summary.
+   - change food targets -> "New food targets / Luca updated your daily targets." Tap opens Food.
+   - post in the community -> "Community / Luca posted in <community>." Tap opens the post.
+   - another member reacts to the client's post twice (two people) -> after about 5 minutes one "Sam and 1 other reacted to your post." A reaction taken back within 5 minutes sends nothing.
+4. Switch **Messages** off, send a message: nothing arrives (`push_outbox.outcome = 'disabled'`). Switch it back on.
+5. Quiet hours: set From to the current half hour; send a message: nothing until the To time, then it arrives.
+6. **Still training?** off: tick a set, leave the app 20 minutes: no reminder. On again: the reminder returns.
+7. Sign out: the `push_devices` row is gone; messages to that account no longer reach the phone. Sign in as another client: the row now belongs to them.
+8. In iPhone Settings turn CalTracker's notifications off, reopen the app: Settings -> Notifications shows the yellow "Notifications are off for CalTracker on this iPhone." banner; **Open iPhone Settings** goes there.
 
 ## Deploy
 
@@ -84,7 +124,7 @@ Invite and reset links are valid for 1 hour (`otp_expiry`) and work once. Ways b
 
 ## Edge Function checks
 
-`pnpm functions:check` syncs the shared code and type-checks `supabase/functions/send-invite/index.ts` with Deno (`pnpm functions:test` runs the tests). Run it before `pnpm functions:deploy`.
+`pnpm functions:check` syncs the shared code and type-checks every Edge Function's `index.ts` with Deno (`pnpm functions:test` runs the tests). Run it before `pnpm functions:deploy`.
 
 Invite sending limits: the dashboard sends 20 invites per call, one call after another (a CSV can hold 200 rows). The function stops after 120 s and reports the rows it did not reach as "Not sent yet — use Resend" without changing them. A Resend click within 2 minutes of the last send changes nothing and sends no email (the earlier link still works); after 2 minutes it sends a new link and the old one stops working.
 
