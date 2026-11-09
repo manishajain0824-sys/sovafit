@@ -51,6 +51,24 @@ Both `STAGING_SMOKE_*` secrets are required for automatic runs: if either is mis
    - Check the runs: `select status, return_message, start_time from cron.job_run_details where command like '%award_catchup%' order by start_time desc limit 5;`
    - Check the function's answers: `select status_code, content, created from net._http_response order by created desc limit 20;` (200 = awarded; 401 = the two secrets differ; 403 = a removed client's workout). pg_net keeps these for about 6 hours.
    - A workout the job could not award is tried at most 8 times: `select * from public.award_catchup_attempts where attempts >= 8;` lists the ones it gave up on.
+8. **Client push notifications** (once per project; spec `docs/superpowers/specs/2026-11-09-client-push-notifications-design.md`). The `send-push` Edge Function sends straight to Apple (APNs). pg_cron calls it every minute (`push-send`) and every 15 minutes (`push-reminders`, the daily workout reminder). Until the Vault secrets exist every run fails (shown in `cron.job_run_details`); until the APNs secrets exist the function answers 503 and the notifications wait in `push_outbox` (sent once the key is in; "Today's workout changed" and the daily reminder are dropped once their day has passed).
+   - **Apple Push key** (once, shared by staging and production): Apple Developer -> Certificates, Identifiers & Profiles -> **Keys -> +** -> name it, tick **Apple Push Notifications service (APNs)** -> Continue -> Register -> **Download** the `.p8` (Apple lets you download it only once; keep it somewhere safe, never in the repo or chat). Note the **Key ID** shown next to it.
+   - Give the function its secrets (from a terminal; the key file is read straight from disk so it never appears on screen):
+     ```sh
+     supabase secrets set --project-ref <ref> APNS_KEY_P8="$(cat /path/to/AuthKey_<KEYID>.p8)" APNS_KEY_ID=<KEYID> \
+       APNS_TEAM_ID=ABCDE12345 APNS_TOPIC=app.caltracker.client APNS_ENV=production
+     supabase secrets set --project-ref <ref> SEND_PUSH_SECRET=<secret>   # make it with: openssl rand -hex 32
+     ```
+     `APNS_ENV=production` because the phone is tested with **TestFlight builds** (they get production tokens). A locally built Debug app gets *sandbox* tokens: Apple rejects them with `BadDeviceToken` on a production sender and the function deletes that device row, logging `APNs (production) rejected device token …: BadDeviceToken` (Supabase Dashboard -> Edge Functions -> send-push -> Logs). To test a Debug build, use a separate project with `APNS_ENV=sandbox`. Deploys do not overwrite these secrets.
+   - Store the same `SEND_PUSH_SECRET`, and the function URL, in Vault. Supabase Dashboard -> SQL Editor, run:
+     ```sql
+     select vault.create_secret('<secret>', 'send_push_secret', 'Shared secret the push cron jobs send to send-push');
+     select vault.create_secret('https://<ref>.supabase.co/functions/v1/send-push', 'send_push_url', 'send-push URL for the push cron jobs');
+     ```
+   - The app needs the Push Notifications capability: build with the paid team (the entitlement is no longer stripped) and test with a TestFlight build.
+   - Check the runs: `select status, return_message, start_time from cron.job_run_details where command like '%push_dispatch%' order by start_time desc limit 5;` and the answers: `select status_code, content, created from net._http_response order by created desc limit 20;` (200 `{"sent":…}` = fine; 401 = the two secrets differ; 503 = APNs secrets missing).
+   - What happened to a client's notifications: `select type, outcome, title, body, attempts, last_error, not_before, sent_at from public.push_outbox where user_id = '<client id>' order by created_at desc limit 20;` (`outcome`: sent, disabled = switched off, no_device = no registered iPhone, expired = a day-bound one quiet hours pushed to the next day, failed = 5 tries; no outcome yet = waiting, e.g. quiet hours). Devices: `select user_id, app_version, updated_at from public.push_devices;`
+   - Rotate the shared secret like the award one: `supabase secrets set SEND_PUSH_SECRET=…`, then `select vault.update_secret(id, '<new secret>') from vault.secrets where name = 'send_push_secret';`. Rotate the Apple key: make a new key, set `APNS_KEY_P8` and `APNS_KEY_ID`, then revoke the old key in Apple Developer.
 
 ## Deploy
 
@@ -84,7 +102,7 @@ Invite and reset links are valid for 1 hour (`otp_expiry`) and work once. Ways b
 
 ## Edge Function checks
 
-`pnpm functions:check` syncs the shared code and type-checks `supabase/functions/send-invite/index.ts` with Deno (`pnpm functions:test` runs the tests). Run it before `pnpm functions:deploy`.
+`pnpm functions:check` syncs the shared code and type-checks every Edge Function's `index.ts` with Deno (`pnpm functions:test` runs the tests). Run it before `pnpm functions:deploy`.
 
 Invite sending limits: the dashboard sends 20 invites per call, one call after another (a CSV can hold 200 rows). The function stops after 120 s and reports the rows it did not reach as "Not sent yet — use Resend" without changing them. A Resend click within 2 minutes of the last send changes nothing and sends no email (the earlier link still works); after 2 minutes it sends a new link and the old one stops working.
 
