@@ -72,15 +72,10 @@ describe('showPushCard', () => {
 });
 
 describe('pushCardText', () => {
-  it('names the coach by first name', () =>
-    expect(pushCardText('Luca Banks')).toBe('Get a ping when Luca sends a workout or message.'));
+  it('names the coach by first name', () => expect(pushCardText('Luca Banks')).toBe('Get a ping from Luca'));
   it('"your coach" when the name is unknown', () => {
-    expect(pushCardText(null)).toBe('Get a ping when your coach sends a workout or message.');
-    expect(pushCardText('  ')).toBe('Get a ping when your coach sends a workout or message.');
-  });
-  it('speaks of the first workout to a new client', () => {
-    expect(pushCardText('Luca Banks', true)).toBe('Get a ping when Luca sends your first workout or a message.');
-    expect(pushCardText(null, true)).toBe('Get a ping when your coach sends your first workout or a message.');
+    expect(pushCardText(null)).toBe('Get a ping from your coach');
+    expect(pushCardText('  ')).toBe('Get a ping from your coach');
   });
 });
 
