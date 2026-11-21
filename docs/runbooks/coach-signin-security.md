@@ -71,6 +71,35 @@ with only the password could still read a coach's data **through the Supabase AP
 Closing that needs the rule in the database itself (for example a custom access-token hook that marks secure sessions,
 plus restrictive policies for coach roles). Follow-up, not in this change.
 
+## The database enforces it too
+
+Migration `20261121010000_coach_db_enforcement.sql`. Without it a password-only session could skip the website and
+read or change a coach's client data straight through the public API (PostgREST, RPCs, Storage, Realtime) with the anon
+key. Now:
+
+- **`coach_secure_sessions`**: one row per Supabase session (`session_id` in the JWT) that passed the rule above. Only
+  the website's server writes it (service role, `vouchForSession` in `lib/coach-security/store.ts`): on every secure page
+  load when the row is missing or about to run out (`requireCoach`), and right when a session becomes secure (landing on
+  a trusted device, the method check, the code step, a new method, "I saved them"). The row carries when the session
+  signed in (`auth_at`, newest `amr`) and when the website's proof runs out (`expires_at`: the trusted-device or
+  session-step cookie). Sign-out deletes it.
+- **The check** (`private.coach_secure_session()`): the JWT's session has a row, not expired, and — after an epoch change —
+  it is the kept session or it signed in since. A trigger on `coach_security` deletes the coach's other rows whenever
+  the epoch moves (sign out everywhere, recovery code, new password, admin reset).
+- **`public.is_coach_of(ws)`** now requires it, so every coach policy and coach RPC closes; `can_read_profile`,
+  `coach_save_workout_log` and `update_workspace_name` (hand-written coach checks) do too.
+- **A RESTRICTIVE policy `coach_two_step`** on every table with a `workspace_id` (plus `workspace_members`, `profiles`,
+  `workspaces` updates and `storage.objects`): no row of a workspace the caller coaches passes without a secure
+  session. pgTAP fails if a new workspace table lacks it.
+- **Not affected:** clients (including a coach's own client side elsewhere), the service role (Edge Functions, cron) and
+  the admin RPCs (`admin_require` already demands AAL2 + `admin_users`).
+- **Still open before two-step** (the sign-in pages need them): the coach's own membership row, own profile and avatar,
+  own `coach_*` security rows, and the business name.
+
+If coaches suddenly see empty pages, check that the website can write `coach_secure_sessions`
+(`SUPABASE_SERVICE_ROLE_KEY` set on the Worker): the page then fails loudly ("vouch for session") rather than showing
+nothing.
+
 ## Recovery codes
 
 10 codes like `k7f2-9xqm` (8 characters from a 31-letter alphabet without look-alikes). Only

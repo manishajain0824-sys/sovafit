@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { decide, routeFor, type AmrEntry, type SecurityFacts, type Verdict } from './rule';
+import { decide, lastAuthAt, routeFor, type AmrEntry, type SecurityFacts, type Verdict } from './rule';
 import { usableSecret } from './signing';
+import { vouchForSession, type SecureVia } from './store';
 import {
   SESSION_STEP_COOKIE,
   SESSION_STEP_SECONDS,
@@ -158,4 +159,50 @@ export function clearSessionStep(jar: CookieJar, host: string | null): void {
 
 export function clearTrustedDevice(jar: CookieJar, host: string | null): void {
   jar.set(TRUSTED_DEVICE_COOKIE, '', securityCookieOptions(0, host));
+}
+
+// ---- Telling the database (20261121010000_coach_db_enforcement.sql) ----
+
+/** This session's row in coach_secure_sessions (own rows through RLS), or null. */
+export async function loadVouch(supabase: SupabaseClient<Database>, sessionId: string | null): Promise<{ expires_at: string } | null> {
+  if (!sessionId) return null;
+  const { data, error } = await supabase.from('coach_secure_sessions').select('expires_at').eq('session_id', sessionId).maybeSingle();
+  if (error) throw new Error(`Could not load the session's two-step state: ${error.message}`);
+  return data;
+}
+
+/** When the proof behind a secure verdict runs out: the trusted-device cookie, else the session-step cookie. */
+export function proofExpiry(facts: SecurityFacts, via: SecureVia): Date {
+  const exp = via === 'trusted_device' ? facts.trustedDevice?.exp : facts.sessionStep?.exp;
+  return new Date((exp ?? facts.nowSeconds + SESSION_STEP_SECONDS) * 1000);
+}
+
+/**
+ * The website's rule passed for this session: vouch for it so the same token reaches the coach's data in the database.
+ * `expiresAt`: when the proof (cookie) behind it runs out.
+ */
+export async function vouch(claims: SessionClaims, via: SecureVia, expiresAt: Date): Promise<void> {
+  if (!claims.sessionId) throw new Error('coach-security: the session has no id');
+  const authAt = lastAuthAt(claims.amr) ?? 0;
+  await vouchForSession(claims.userId, claims.sessionId, via, new Date(authAt * 1000), expiresAt);
+}
+
+/** A fresh session-step cookie's expiry (for vouching right after setSessionStep). */
+export function freshStepExpiry(): Date {
+  return new Date(Date.now() + SESSION_STEP_SECONDS * 1000);
+}
+
+/**
+ * On a secure page load: vouch unless the database already has a row that isn't about to run out (so it is one
+ * service-role write per session, not per page). Five minutes of slack so a browser upload in flight isn't cut off.
+ */
+export async function ensureVouched(
+  state: SecurityState,
+  claims: SessionClaims,
+  existing: { expires_at: string } | null,
+): Promise<void> {
+  if (state.verdict.kind !== 'secure') return;
+  if (existing && Date.parse(existing.expires_at) > Date.now() + 5 * 60_000) return;
+  const via = state.verdict.via;
+  await vouch(claims, via, proofExpiry(state.facts, via));
 }

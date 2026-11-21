@@ -1,12 +1,17 @@
 import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { clearSessionStep } from '@/lib/coach-security/server';
+import { clearSessionStep, sessionClaims } from '@/lib/coach-security/server';
+import { forgetSession } from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 export async function POST() {
   const supabase = await createServerSupabase();
   // This session's two-step facts go with it. The trusted-device cookie stays: that is what "trust this device" means.
   clearSessionStep(await cookies(), (await headers()).get('host'));
+  // The database stops letting this session's token reach coach data now, not when the token expires (up to an hour).
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims ? sessionClaims(data.claims) : null;
+  if (claims?.sessionId) await forgetSession(claims.userId, claims.sessionId).catch(() => undefined);
   // 'local': end only this browser's session. The default ('global') would also sign the coach out of the
   // mobile/iPad app and every other browser.
   await supabase.auth.signOut({ scope: 'local' });
