@@ -51,6 +51,7 @@ function fakeAdmin(o: {
   passkeys?: { id: string }[];
   passkeysError?: { status?: number; code?: string; message: string };
   deleteFactorError?: { status?: number; message: string };
+  isAdmin?: boolean;
 } = {}) {
   const calls: Call[] = [];
   const removed: StorageObject[] = [];
@@ -60,6 +61,9 @@ function fakeAdmin(o: {
   const deletedPasskeys: string[] = [];
   const queues = new Map(Object.entries(o.rpcs ?? {}).map(([k, v]) => [k, Array.isArray(v) ? [...v] : [v]]));
   const client = {
+    from: (_table: string) => ({
+      select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: o.isAdmin ? { user_id: COACH } : null, error: null }) }) }),
+    }),
     rpc: (name: string, args?: unknown) => {
       calls.push({ name, args });
       const q = queues.get(name);
@@ -406,8 +410,10 @@ Deno.test('reset: owner at aal2 records first, then removes the authenticator an
   const { call } = setup({ admin });
   const res = await call(RESET);
   assertEquals(res.status, 200);
-  assertEquals(await res.json(), { reset: true, passkeys: 2, authenticator: true, recoveryCodesLeft: 8 });
-  assertEquals(admin.calls, [{ name: 'admin_reset_two_step', args: { p_admin_id: OWNER, p_user_id: COACH, p_details: { passkeys: 2, authenticator: true } } }]);
+  assertEquals(await res.json(), { reset: true, passkeys: 2, authenticator: true, recoveryCodesLeft: 8, adminSiteAuthenticatorKept: false, sessionsEnded: true });
+  assertEquals(admin.calls, [
+    { name: 'admin_reset_two_step', args: { p_admin_id: OWNER, p_user_id: COACH, p_details: { passkeys: 2, authenticator: true, admin_site_authenticators_kept: 0 } } },
+  ]);
   assertEquals(admin.deletedFactors, ['f1', 'f2']);
   assertEquals(admin.deletedPasskeys, ['p1', 'p2']);
 });
@@ -481,5 +487,26 @@ Deno.test('reset: with passkeys on, a failed passkey listing stops before anythi
   await res.body?.cancel();
   assertEquals(admin.calls, []);
   assertEquals(admin.deletedFactors, []);
+});
+
+Deno.test('reset: a coach who is also an admin keeps their authenticator for the admin site', async () => {
+  const admin = fakeAdmin({
+    rpcs: { admin_reset_two_step: recorded },
+    factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }],
+    passkeys: [{ id: 'p1' }],
+    isAdmin: true,
+  });
+  const res = await setup({ admin }).call(RESET);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.adminSiteAuthenticatorKept, true);
+  assertEquals(admin.deletedFactors, []);
+  assertEquals(admin.deletedPasskeys, ['p1']);
+});
+
+Deno.test('reset: says so when the database could not end the sessions', async () => {
+  const admin = fakeAdmin({ rpcs: { admin_reset_two_step: ok({ recovery_codes_left: 0, sessions_end_failed: true }) } });
+  const res = await setup({ admin }).call(RESET);
+  assertEquals((await res.json()).sessionsEnded, false);
 });
 

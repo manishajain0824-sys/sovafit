@@ -21,8 +21,10 @@ import { withErrorReporting } from '../_shared/report-error.ts';
 //
 // Reset order: what Supabase Auth has (for the audit row) → the database (public.admin_reset_two_step: device epoch
 // bumped so every session of the coach stops counting at once, recovery codes, approved passkeys and trusted devices
-// cleared, audit row) → the authenticator factors and passkeys in Supabase Auth. Each step is safe to run again, so a
-// failure after the database step asks the admin to retry. The password is not touched.
+// cleared, every Supabase session of the coach deleted where the database allows it, audit row) → the authenticator
+// factors and passkeys in Supabase Auth. A coach who is also an admin keeps their authenticator (the admin site needs
+// it; the coach site no longer trusts it). Each step is safe to run again, so a failure after the database step asks
+// the admin to retry. The password is not touched.
 //
 // Delete order: check (owner, preview, typed name, blockers) → remove the files (Storage API; a failure stops here, so
 // nothing is deleted and a retry starts over) → delete the workspace in one transaction (audit row, closed-workspace
@@ -117,21 +119,32 @@ export function createHandler(deps: HandlerDeps) {
   }
 
   async function resetTwoStep(adminId: string, userId: string): Promise<Response> {
-    const factors = await admin.auth.admin.mfa.listFactors({ userId });
+    const [factors, isAdmin] = await Promise.all([
+      admin.auth.admin.mfa.listFactors({ userId }),
+      admin.from('admin_users').select('user_id').eq('user_id', userId).maybeSingle(),
+    ]);
     if (factors.error) {
       if ((factors.error as { status?: number }).status === 404) return json({ error: 'not_found', message: MESSAGES.notCoach }, 404);
       logFailure('list factors', factors.error);
+      return json({ error: 'retry', message: MESSAGES.retry }, 500);
+    }
+    if (isAdmin.error) {
+      logFailure('admin check', isAdmin.error);
       return json({ error: 'retry', message: MESSAGES.retry }, 500);
     }
     const passkeys = await listPasskeys(userId);
     if (!passkeys) return json({ error: 'retry', message: MESSAGES.retry }, 500);
     const totp = (factors.data?.factors ?? []).filter((f) => f.factor_type === 'totp');
     const authenticator = totp.some((f) => f.status === 'verified');
+    // A coach who is also a CalTracker admin signs in to the admin site with their authenticator: it stays. The coach
+    // site stops trusting it anyway (the database step clears the approved authenticator).
+    const keptForAdminSite = isAdmin.data ? totp.length : 0;
+    const removeTotp = isAdmin.data ? [] : totp;
 
     const { data: recorded, error: recordError } = await admin.rpc('admin_reset_two_step', {
       p_admin_id: adminId,
       p_user_id: userId,
-      p_details: { passkeys: passkeys.length, authenticator },
+      p_details: { passkeys: passkeys.length, authenticator, admin_site_authenticators_kept: keptForAdminSite },
     });
     if (recordError) {
       if (recordError.code === 'P0002') return json({ error: 'not_found', message: MESSAGES.notCoach }, 404);
@@ -142,7 +155,7 @@ export function createHandler(deps: HandlerDeps) {
     }
 
     let failed = false;
-    for (const f of totp) {
+    for (const f of removeTotp) {
       const { error } = await admin.auth.admin.mfa.deleteFactor({ userId, id: f.id });
       if (error && (error as { status?: number }).status !== 404) {
         failed = true;
@@ -157,8 +170,16 @@ export function createHandler(deps: HandlerDeps) {
       }
     }
     if (failed) return json({ error: 'retry', message: MESSAGES.resetRetry }, 500);
-    const left = (recorded as { recovery_codes_left?: number } | null)?.recovery_codes_left ?? 0;
-    return json({ reset: true, passkeys: passkeys.length, authenticator, recoveryCodesLeft: left });
+    const rec = (recorded ?? {}) as { recovery_codes_left?: number; sessions_end_failed?: boolean };
+    const left = rec.recovery_codes_left ?? 0;
+    return json({
+      reset: true,
+      passkeys: passkeys.length,
+      authenticator,
+      recoveryCodesLeft: left,
+      adminSiteAuthenticatorKept: keptForAdminSite > 0,
+      sessionsEnded: rec.sessions_end_failed !== true,
+    });
   }
 
   return async (req: Request): Promise<Response> => {

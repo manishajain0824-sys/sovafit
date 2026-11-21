@@ -42,7 +42,16 @@ export const AdminCoachResponse = z.union([
     emailsFailed: z.number(),
     accountsNotDeleted: z.number(),
   }),
-  z.object({ reset: z.literal(true), passkeys: z.number(), authenticator: z.boolean(), recoveryCodesLeft: z.number() }),
+  z.object({
+    reset: z.literal(true),
+    passkeys: z.number(),
+    authenticator: z.boolean(),
+    recoveryCodesLeft: z.number(),
+    /** The coach is also an admin: their authenticator was kept for the admin site (the coach site no longer trusts it). */
+    adminSiteAuthenticatorKept: z.boolean().default(false),
+    /** False when the database wouldn't let us end their sessions (they are still locked out of the coach site). */
+    sessionsEnded: z.boolean().default(true),
+  }),
   // Refused or failed: `message` is a sentence to show the admin.
   z.object({ error: z.string(), message: z.string().optional() }),
 ]);
