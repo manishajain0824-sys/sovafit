@@ -16,7 +16,7 @@ describe('feedQuery', () => {
   });
 
   it('brings each post’s newest comments, at most two per post', () => {
-    expect(url.searchParams.get('select')).toMatch(/recent:community_comments\(id,author_id,body,created_at,author:profiles\(first_name,last_name,avatar_path\)\)/);
+    expect(url.searchParams.get('select')).toMatch(/recent:community_comments\(id,author_id,body,created_at,author:community_profiles\(first_name,last_name,avatar_path\)\)/);
     expect(url.searchParams.get('recent.order')).toBe('created_at.desc');
     expect(url.searchParams.get('recent.limit')).toBe('2');
   });

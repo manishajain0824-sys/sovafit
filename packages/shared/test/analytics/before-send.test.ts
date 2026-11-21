@@ -85,8 +85,24 @@ describe('beforeSend (nested values)', () => {
       $set: { name: 'Luca', $current_url: '/invite/abc?code=1' },
       $set_once: { $initial_current_url: 'https://x.app/invite/abc?code=1', $initial_pathname: '/set-password?code=2', $initial_referrer: 'https://x.app/a?t=1' },
     });
-    expect(out?.$set).toEqual({ name: 'Luca', $current_url: '/invite/[token]' });
+    expect(out?.$set).toEqual({ $current_url: '/invite/[token]' });
     expect(out?.$set_once).toEqual({ $initial_current_url: 'https://x.app/invite/[token]', $initial_pathname: '/set-password', $initial_referrer: 'https://x.app/a' });
+  });
+  it('never lets a name or an email into person properties (top level or inside properties)', () => {
+    const out = beforeSend({
+      event: '$identify',
+      properties: { $set: { email: 'coach@example.com', role: 'coach' }, $set_once: { $name: 'A' } },
+      $set: { name: 'A', email: 'coach@example.com', workspace_name: 'A Fitness', first_name: 'A', last_name: 'B', role: 'coach', internal: false },
+      $set_once: { $email: 'coach@example.com', first_seen: 'x' },
+    });
+    expect(out?.$set).toEqual({ role: 'coach', internal: false });
+    expect(out?.$set_once).toEqual({ first_seen: 'x' });
+    expect(out?.properties.$set).toEqual({ role: 'coach' });
+    expect(out?.properties.$set_once).toEqual({});
+  });
+  it('keeps $unset, so old name and email properties can be removed', () => {
+    const out = beforeSend({ event: '$set', properties: { $unset: ['name', 'email'] } });
+    expect(out?.properties.$unset).toEqual(['name', 'email']);
   });
   it('scrubs heatmap URLs', () => {
     const out = beforeSend({ event: '$$heatmap', properties: { $heatmap_data: { 'https://x.app/invite/abc?code=1#h': [{ x: 1 }] } } });

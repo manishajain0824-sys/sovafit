@@ -8,8 +8,8 @@ test('search finds a client with a typo', async ({ page }) => {
   const owner = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, owner);
 
-  // "Vaishaly" is one letter off.
-  await page.getByLabel('Search anyone').fill(`Vaishaly K${t}`);
+  // "Vrea" swaps two letters of "Vera".
+  await page.getByLabel('Search anyone').fill(`Vrea K${t}`);
   const result = page.getByRole('link', { name: new RegExp(`Vera K${t}`) });
   await expect(result).toBeVisible();
   await result.click();

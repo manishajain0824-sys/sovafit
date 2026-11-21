@@ -184,7 +184,7 @@ describe('session recording (web)', () => {
     }
   });
 
-  it('SessionReplayGate is used only by the coach layout', async () => {
+  it('SessionReplayGate is mounted nowhere (no coach-site recordings until there is a consent banner)', async () => {
     const { readFileSync, readdirSync } = await import('node:fs');
     const { join, relative } = await import('node:path');
     const src = join(__dirname, '..', '..');
@@ -197,7 +197,7 @@ describe('session recording (web)', () => {
       }
     };
     walk(src);
-    expect(users).toEqual([join('app', '(coach)', 'layout.tsx')]);
+    expect(users).toEqual([]);
   });
 
   it('keeps recording off at init and passes the privacy config and our own host for tracing headers', async () => {
@@ -215,5 +215,21 @@ describe('session recording (web)', () => {
     expect(config.capture_performance).toEqual({ network_timing: false });
     expect(config.enable_recording_console_log).toBe(false);
     expect(config.addTracingHeaders).toEqual(['caltracker.app']);
+  });
+});
+
+describe('identifyPerson (web)', () => {
+  it('sends the id only: no name or email, and unsets the ones older builds sent', async () => {
+    vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', 'phc_test');
+    const identify = vi.fn();
+    const unsetPersonProperties = vi.fn();
+    vi.doMock('posthog-js', () => ({ default: { init: vi.fn(), capture: vi.fn(), identify, unsetPersonProperties } }));
+    const { identifyPerson, initAnalytics } = await import('./client');
+    initAnalytics();
+    identifyPerson({ id: 'u1', workspaceId: 'w1', internal: false });
+    identifyPerson({ id: 'u1', workspaceId: 'w1', internal: false });
+    expect(identify).toHaveBeenCalledTimes(1);
+    expect(identify).toHaveBeenCalledWith('u1', { role: 'coach', workspace_id: 'w1', internal: false });
+    expect(unsetPersonProperties).toHaveBeenCalledWith(expect.arrayContaining(['name', 'email', 'workspace_name']));
   });
 });

@@ -24,10 +24,14 @@ fi
 # Usage analytics: the PostHog project key is public (write-only). Read it from STAGING_POSTHOG_KEY or the
 # Keychain item caltracker-posthog-staging-key; without it analytics stays off.
 POSTHOG_KEY=${STAGING_POSTHOG_KEY:-$(security find-generic-password -s caltracker-posthog-staging-key -w 2>/dev/null || true)}
+# Owner/test accounts hidden from analytics reports (comma separated). Kept out of the repo: read it from
+# ANALYTICS_INTERNAL_EMAILS or the Keychain item caltracker-analytics-internal-emails; empty means nobody is internal.
+INTERNAL_EMAILS=${ANALYTICS_INTERNAL_EMAILS:-$(security find-generic-password -s caltracker-analytics-internal-emails -w 2>/dev/null || true)}
 cat > .env.local <<EOT
 EXPO_PUBLIC_SUPABASE_URL=$STAGING_URL
 EXPO_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY
 EXPO_PUBLIC_POSTHOG_KEY=$POSTHOG_KEY
 EXPO_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
+EXPO_PUBLIC_ANALYTICS_INTERNAL_EMAILS=$INTERNAL_EMAILS
 EOT
 echo "Wrote apps/mobile/.env.local (staging: $STAGING_URL). Run 'pnpm --filter mobile env:local' to go back to local."

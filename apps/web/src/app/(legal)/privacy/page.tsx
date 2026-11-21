@@ -28,15 +28,15 @@ export default function PrivacyPage() {
           and community posts; your phone’s notification token; and how you use the app (taps and screens) to improve it.
         </p>
         <p>
-          On the coach website, we may also record sessions (pages, clicks and scrolling) to find and fix problems. Anything
-          you type, along with names, numbers, messages and photos, is hidden in these recordings, and they’re deleted
-          after 30 days.
+          Usage statistics know you only by a random account number, never by your name or email. We don’t record screens or
+          sessions in the app or on the coach website.
         </p>
       </LegalSection>
       <LegalSection title="Who can see it">
         <p>
           Your coach sees your training, food, body data and messages. Other clients see only what you post in your coach’s
-          community. CalTracker staff look at accounts only to fix problems, and every look is logged.
+          community. CalTracker staff look at accounts only to fix problems, and we keep a log of key staff actions, such as opening an
+          account in support view.
         </p>
       </LegalSection>
       <LegalSection title="Apple Health">
@@ -53,12 +53,13 @@ export default function PrivacyPage() {
       <LegalSection title="Services we use">
         <p>
           Supabase (database and file storage), Cloudflare (website), Resend (emails), Apple (notifications) and PostHog (usage
-          statistics and coach website recordings). They only process data to run CalTracker.
+          statistics). They only process data to run CalTracker.
         </p>
       </LegalSection>
       <LegalSection title="Deleting your data">
         <p>
-          Settings → Delete account erases your account and everything in it right away. Coaches can close their account by
+          Settings → Delete account erases your account and everything in it from CalTracker right away. Copies in our
+          backups and usage statistics take longer to clear: they’re gone within 30 days. Coaches can close their account by
           emailing <SupportEmail />.
         </p>
       </LegalSection>

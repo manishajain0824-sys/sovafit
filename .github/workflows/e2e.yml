@@ -1,0 +1,193 @@
+name: E2E (full suite)
+
+# The web e2e suite over 4 runners plus the admin e2e. Not triggered on its own: ci.yml calls it on every PR and push
+# to main (except docs-only changes) and on manual runs. Policy: docs/runbooks/ci.md.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CI_SUPABASE_PROJECT_ID: fitness-tracker-ci
+  # Must match the ports scripts/ci-isolate-supabase.sh writes into supabase/config.toml.
+  MAILPIT_URL: http://127.0.0.1:54524
+  CI_SMTP_PORT: '54525'
+  E2E_WEB_PORT: '3300'
+  # The admin site's e2e runs in its own job and stack, on its own port.
+  E2E_ADMIN_PORT: '3400'
+  CI_SITE_URL: http://localhost:3300
+
+jobs:
+  # The web e2e suite, split over 4 runners. Each shard has its own Supabase stack and builds the app once.
+  e2e-shard:
+    name: e2e (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.67.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Use the CI project id and ports (never the developers' stacks)
+        run: bash scripts/ci-isolate-supabase.sh
+      - name: Remove a CI stack left over from a cancelled run
+        run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
+      - name: Start Supabase and seed demo users
+        run: |
+          supabase start -x studio,imgproxy,vector,logflare,supavisor
+          supabase db reset
+          bash scripts/reload-auth-templates.sh
+      - name: Write Edge Function env (invite emails go to the local mail catcher)
+        run: |
+          cat > supabase/functions/.env <<EOF
+          PUBLIC_SITE_URL=$CI_SITE_URL
+          INVITE_FROM_EMAIL=CalTracker <invites@caltracker.app>
+          SMTP_HOST=host.docker.internal
+          SMTP_PORT=$CI_SMTP_PORT
+          EOF
+      - name: Write web env
+        run: bash apps/web/scripts/write-local-env.sh
+      - run: pnpm install --frozen-lockfile
+      - name: Restore Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      # --with-deps installs system packages with apt, which only exists on Linux runners. With the browser cached
+      # this only installs the system packages.
+      - run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+        working-directory: apps/web
+      - name: Restore the Next.js build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/src/**', 'apps/web/public/**', 'apps/web/next.config.ts', 'packages/*/src/**') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      # The only build: Playwright's CI web server just runs `next start` on it.
+      - run: pnpm --filter web build
+      - name: End-to-end tests
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+        env:
+          CI: 'true'
+          E2E_WORKERS: '4'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: apps/web/blob-report
+          retention-days: 1
+      - name: Stop the CI Supabase stack
+        if: always()
+        run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
+
+  # The admin site's e2e: one runner with its own Supabase stack. Kept apart from the web shards because both suites
+  # start `functions:serve`.
+  admin-e2e:
+    runs-on: ubuntu-latest
+    env:
+      # ci-isolate-supabase.sh renames the project, so the database container is supabase_db_<that name>.
+      SUPABASE_DB_CONTAINER: supabase_db_fitness-tracker-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.67.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Use the CI project id and ports (never the developers' stacks)
+        run: bash scripts/ci-isolate-supabase.sh
+      - name: Remove a CI stack left over from a cancelled run
+        run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
+      - name: Start Supabase and seed demo users
+        run: |
+          supabase start -x studio,imgproxy,vector,logflare,supavisor
+          supabase db reset
+          bash scripts/reload-auth-templates.sh
+      - name: Write Edge Function env (invite emails go to the local mail catcher)
+        run: |
+          cat > supabase/functions/.env <<EOF
+          PUBLIC_SITE_URL=$CI_SITE_URL
+          INVITE_FROM_EMAIL=CalTracker <invites@caltracker.app>
+          SMTP_HOST=host.docker.internal
+          SMTP_PORT=$CI_SMTP_PORT
+          EOF
+      - name: Write admin env
+        run: bash apps/admin/scripts/write-local-env.sh
+      - run: pnpm install --frozen-lockfile
+      - name: Restore Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+        working-directory: apps/admin
+      # The only build: Playwright's CI web server just runs `next start` on it.
+      - run: pnpm --filter admin build
+      - name: Admin end-to-end tests
+        run: pnpm --filter admin test:e2e
+        env:
+          CI: 'true'
+          E2E_WORKERS: '4'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: admin-blob-report
+          if-no-files-found: ignore
+          path: |
+            apps/admin/blob-report
+            apps/admin/test-results
+          retention-days: 7
+      - name: Stop the CI Supabase stack
+        if: always()
+        run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
+
+  # Passes when every web shard and the admin e2e job passed, and merges the shard reports into one HTML report.
+  e2e:
+    needs: [e2e-shard, admin-e2e]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter web
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-report-*
+          path: apps/web/all-blob-reports
+          merge-multiple: true
+      - name: Merge the shard reports into one HTML report
+        working-directory: apps/web
+        run: pnpm exec playwright merge-reports --reporter html ./all-blob-reports
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          if-no-files-found: warn
+          path: apps/web/playwright-report
+          retention-days: 7
+      - name: Fail unless every shard passed
+        if: needs.e2e-shard.result != 'success'
+        run: |
+          echo "::error::One or more e2e shards did not pass (${{ needs.e2e-shard.result }}). See the playwright-report artifact."
+          exit 1
+      - name: Fail unless the admin e2e job passed
+        if: needs.admin-e2e.result != 'success'
+        run: |
+          echo "::error::The admin e2e job did not pass (${{ needs.admin-e2e.result }}). See the admin-blob-report artifact."
+          exit 1

@@ -37,8 +37,8 @@ select ok(not has_column_privilege('authenticated', 'public.workspaces', 'id', '
 -- profiles as A1
 select tests.act_as(:'a1');
 select is((select count(*)::int from public.profiles where id = :'a1'), 1, 'A1 selects own profile');
-select is((select count(*)::int from public.profiles where id = :'a2'), 1, 'A1 sees A2 (same workspace)');
-select is((select full_name from public.profiles where id = :'a2'), 'Client A2', 'A1 reads A2 full_name');
+select is((select count(*)::int from public.profiles where id = :'a2'), 0, 'A1 cannot see A2 (another client, same workspace)');
+select is((select full_name from public.profiles where id = :'coach_a'), 'Coach A', 'A1 reads their coach''s full_name');
 select is((select count(*)::int from public.profiles where id = :'b1'), 0, 'A1 cannot see B1');
 update public.profiles set first_name = 'A1', last_name = 'Renamed' where id = :'a1';
 select is((select full_name from public.profiles where id = :'a1'), 'A1 Renamed', 'A1 updates own profile');

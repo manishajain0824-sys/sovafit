@@ -1347,6 +1347,13 @@ export type Database = {
             foreignKeyName: "community_comments_author_id_fkey"
             columns: ["author_id"]
             isOneToOne: false
+            referencedRelation: "community_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -1579,6 +1586,13 @@ export type Database = {
             foreignKeyName: "community_posts_author_id_fkey"
             columns: ["author_id"]
             isOneToOne: false
+            referencedRelation: "community_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_posts_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -1642,6 +1656,13 @@ export type Database = {
             columns: ["post_id"]
             isOneToOne: false
             referencedRelation: "community_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_reactions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "community_profiles"
             referencedColumns: ["id"]
           },
           {
@@ -3517,6 +3538,27 @@ export type Database = {
       }
     }
     Views: {
+      community_profiles: {
+        Row: {
+          avatar_path: string | null
+          first_name: string | null
+          id: string | null
+          last_name: string | null
+        }
+        Insert: {
+          avatar_path?: string | null
+          first_name?: string | null
+          id?: string | null
+          last_name?: string | null
+        }
+        Update: {
+          avatar_path?: string | null
+          first_name?: string | null
+          id?: string | null
+          last_name?: string | null
+        }
+        Relationships: []
+      }
       metric_entries: {
         Row: {
           client_id: string | null
@@ -3773,6 +3815,8 @@ export type Database = {
         Args: { p_conversation_id: string }
         Returns: boolean
       }
+      can_read_profile: { Args: { p_user: string }; Returns: boolean }
+      can_see_person: { Args: { p_user: string }; Returns: boolean }
       can_upload_community_image: { Args: { p_name: string }; Returns: boolean }
       can_view_community: { Args: { p_community_id: string }; Returns: boolean }
       claim_invites: {
@@ -3841,6 +3885,10 @@ export type Database = {
         Returns: Json
       }
       community_likes_to_reactions: { Args: never; Returns: undefined }
+      community_member_count: {
+        Args: { p_community_id: string }
+        Returns: number
+      }
       copy_client_workout: {
         Args: {
           p_client_id: string
@@ -3988,6 +4036,7 @@ export type Database = {
       }
       is_member_of: { Args: { ws: string }; Returns: boolean }
       is_system_write: { Args: never; Returns: boolean }
+      is_visible_in_community: { Args: { p_user: string }; Returns: boolean }
       json_number_ok: {
         Args: {
           hi: number

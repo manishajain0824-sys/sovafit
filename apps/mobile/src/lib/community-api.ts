@@ -83,8 +83,8 @@ export async function coachIds(communityId: string): Promise<Set<string>> {
 
 
 
-const REACTION_SELECT = 'user_id, reaction, created_at, reactor:profiles(first_name, last_name)';
-type ReactionSelect = { user_id: string; reaction: string; created_at: string; reactor: { first_name: string; last_name: string } | null };
+const REACTION_SELECT = 'user_id, reaction, created_at, reactor:community_profiles(first_name, last_name)';
+type ReactionSelect = { user_id: string; reaction: string; created_at: string; reactor: { first_name: string | null; last_name: string | null } | null };
 
 /** Rows for the reaction bar; "Former member" when the name no longer resolves. */
 function toReactionRows(rows: readonly ReactionSelect[]): ReactionRow[] {
@@ -110,11 +110,11 @@ type PostRow = {
   created_at: string;
   pinned_at: string | null;
   pinned_by: string | null;
-  author: { first_name: string; last_name: string; avatar_path: string | null } | null;
+  author: { first_name: string | null; last_name: string | null; avatar_path: string | null } | null;
   images: { id: string; position: number; path: string; thumb_path: string; width: number; height: number }[];
   reactions: (ReactionSelect & { comment_id: string | null })[];
   comments: { count: number }[];
-  recent?: { id: string; author_id: string; body: string; created_at: string; author: { first_name: string; last_name: string; avatar_path: string | null } | null }[];
+  recent?: { id: string; author_id: string; body: string; created_at: string; author: { first_name: string | null; last_name: string | null; avatar_path: string | null } | null }[];
 };
 
 export function toFeedPost(p: PostRow): FeedPost {
@@ -170,12 +170,9 @@ export async function loadLatestPosts(communityId: string, limit: number): Promi
 
 /** Active members of the community (coaches included); null when it can't be read right now. */
 export async function memberCount(communityId: string): Promise<number | null> {
-  const { count, error } = await supabase
-    .from('community_members')
-    .select('user_id', { count: 'exact', head: true })
-    .eq('community_id', communityId)
-    .is('removed_at', null);
-  return error ? null : count;
+  // Clients can't list the other members (only their own row and the coaches'), so the count comes from a function.
+  const { data, error } = await supabase.rpc('community_member_count', { p_community_id: communityId });
+  return error || typeof data !== 'number' ? null : data;
 }
 
 /** My own name and photo path, for the "share a win" box. */
@@ -207,7 +204,7 @@ export async function loadPost(postId: string): Promise<FeedPost | null> {
 export async function loadComments(postId: string): Promise<FeedComment[]> {
   const { data, error } = await supabase
     .from('community_comments')
-    .select(`id, author_id, body, created_at, author:profiles(first_name, last_name, avatar_path), reactions:community_reactions(${REACTION_SELECT})`)
+    .select(`id, author_id, body, created_at, author:community_profiles(first_name, last_name, avatar_path), reactions:community_reactions(${REACTION_SELECT})`)
     .eq('post_id', postId)
     .order('created_at', { ascending: true });
   if (error) fail(error, 'Couldn’t load the comments.');
@@ -355,7 +352,7 @@ export async function unblock(userId: string): Promise<void> {
 export async function blockedPeople(): Promise<{ id: string; name: string }[]> {
   const ids = [...(await loadBlocked())];
   if (ids.length === 0) return [];
-  const { data } = await supabase.from('profiles').select('id, first_name, last_name').in('id', ids);
+  const { data } = await supabase.from('community_profiles').select('id, first_name, last_name').in('id', ids);
   const names = new Map((data ?? []).map((p) => [p.id, memberName({ firstName: p.first_name, lastName: p.last_name })]));
   return ids.map((id) => ({ id, name: names.get(id) ?? 'Former member' }));
 }
@@ -383,12 +380,12 @@ export async function markNotificationsRead(): Promise<void> {
   if (error) fail(error, 'Couldn’t update notifications.');
 }
 
-/** Display names for a set of people (members can read each other's names). */
+/** Display names for a set of people the caller can see in the community (community_profiles), or their coaches. */
 export async function namesOf(ids: string[]): Promise<Record<string, string>> {
   if (ids.length === 0) return {};
-  const { data } = await supabase.from('profiles').select('id, first_name, last_name').in('id', ids);
+  const { data } = await supabase.from('community_profiles').select('id, first_name, last_name').in('id', ids);
   const out: Record<string, string> = {};
-  for (const p of data ?? []) out[p.id] = memberName({ firstName: p.first_name, lastName: p.last_name });
+  for (const p of data ?? []) if (p.id) out[p.id] = memberName({ firstName: p.first_name, lastName: p.last_name });
   return out;
 }
 

@@ -3,7 +3,7 @@ import { clientTestEmail, selfInviteMessage } from '../../src/invites/self-invit
 
 describe('clientTestEmail', () => {
   it('adds +client before the @', () => {
-    expect(clientTestEmail('coach-luca@example.com')).toBe('coach-luca+client@example.com');
+    expect(clientTestEmail('coach@example.com')).toBe('coach+client@example.com');
   });
   it('lowercases and trims', () => {
     expect(clientTestEmail('  Sam.Coach@Example.COM ')).toBe('sam.coach+client@example.com');
@@ -15,8 +15,8 @@ describe('clientTestEmail', () => {
 
 describe('selfInviteMessage', () => {
   it('names the address to use instead', () => {
-    expect(selfInviteMessage('coach-luca@example.com')).toBe(
-      "That's your coach email. To test as a client, use coach-luca+client@example.com",
+    expect(selfInviteMessage('coach@example.com')).toBe(
+      "That's your coach email. To test as a client, use coach+client@example.com",
     );
   });
 });
