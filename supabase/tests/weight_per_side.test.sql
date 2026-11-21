@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(26);
 
 -- Weight per side (20261121007000): the per-exercise flag flows through save_workout, every copy path
 -- (copy_workout_children: assignment, Live Sync, invite plans; copy_workout; copy_client_workout), the content hash,
@@ -110,6 +110,34 @@ select is((select weight_per_side from public.log_exercises where id = :'le'), t
   'a save from an older app (no weightPerSide) keeps it');
 select public.save_workout_log(pg_temp.log('{"eachSide":false,"weightPerSide":false}', 3));
 select is((select weight_per_side from public.log_exercises where id = :'le'), false, 'a newer app''s save sets it');
+
+-- An older build (no "weightPerSide" key) logging the planned exercise: the plan's Weight per side is taken, so the
+-- coach still sees "/ side"; a swap or substitute there never keeps it.
+\set le2 '5f000000-0000-4000-8000-00000000a0e2'
+create function pg_temp.old_log(p_exercise uuid, p_swapped uuid, p_rev int) returns jsonb language sql as $$
+  select jsonb_set(jsonb_set(jsonb_set(jsonb_set(pg_temp.log('{"eachSide":false}', p_rev),
+    '{blocks,0,exercises,0,id}', to_jsonb('5f000000-0000-4000-8000-00000000a0e2'::text)),
+    '{blocks,0,exercises,0,exerciseId}', to_jsonb(p_exercise)),
+    '{blocks,0,exercises,0,plannedWorkoutExerciseId}', to_jsonb('5f000000-0000-4000-8000-0000000000e1'::text)),
+    '{blocks,0,exercises,0,swappedFromExerciseId}', coalesce(to_jsonb(p_swapped), 'null'::jsonb));
+$$;
+grant execute on function pg_temp.old_log(uuid, uuid, int) to authenticated;
+select public.save_workout_log(pg_temp.old_log(:'ex', null, 4));
+select is((select weight_per_side from public.log_exercises where id = :'le2'), true,
+  'a log from an older build takes the plan''s Weight per side for the planned exercise');
+select public.save_workout_log(pg_temp.old_log(:'ex2', :'ex', 5));
+select is((select weight_per_side from public.log_exercises where id = :'le2'), false,
+  'an older build''s swap to another exercise does not keep "/ side"');
+select public.save_workout_log(pg_temp.old_log(:'ex', null, 6));
+select is((select weight_per_side from public.log_exercises where id = :'le2'), true,
+  '… and swapping back to the planned exercise takes the plan''s again');
+reset role;
+-- A new exercise row for another exercise on an older build never inherits it either.
+select tests.act_as(:'client');
+select public.save_workout_log(jsonb_set(pg_temp.old_log(:'ex2', :'ex', 7), '{blocks,0,exercises,0,id}',
+  to_jsonb('5f000000-0000-4000-8000-00000000a0e3'::text)));
+select is((select weight_per_side from public.log_exercises where id = '5f000000-0000-4000-8000-00000000a0e3'), false,
+  'an older build''s swapped exercise inserted fresh does not inherit the plan''s Weight per side');
 reset role;
 
 select tests.act_as(:'other');

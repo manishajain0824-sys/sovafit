@@ -385,7 +385,8 @@ $$;
 
 revoke execute on function public.workout_content_hash(uuid) from public, anon, authenticated;
 
--- 5. private.save_workout_log_as: stores the log's snapshot of it (only from logs that have it). ---------------------
+-- 5. private.save_workout_log_as: stores the log's snapshot of it. A log from an older build (no "weightPerSide")
+-- takes the plan's value for the planned exercise itself, and a swap or substitute there never keeps it. -------------
 create or replace function private.save_workout_log_as(p_doc jsonb, p_client uuid, p_logger uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -742,8 +743,15 @@ begin
         (select coalesce(jsonb_agg(o.value order by o.ordinality), '[]'::jsonb)
            from jsonb_array_elements(coalesce(v_ex -> 'substituteOptions', '[]'::jsonb)) with ordinality o
            where public.exercise_usable_in((o.value ->> 'exerciseId')::uuid, v_workspace_id)),
-        coalesce(case when jsonb_typeof(v_ex -> 'weightPerSide') = 'boolean' then (v_ex ->> 'weightPerSide')::boolean end,
-          false))
+        case when v_has_wps
+          then coalesce(case when jsonb_typeof(v_ex -> 'weightPerSide') = 'boolean' then (v_ex ->> 'weightPerSide')::boolean end,
+            false)
+          -- A build from before Weight per side doesn't send it: take the plan's, so the coach still sees "/ side".
+          -- Only while the exercise is the planned one itself (a swap or substitute never inherits it), and only from
+          -- this workspace's plan.
+          else coalesce((select we.weight_per_side from public.workout_exercises we
+            where we.id = (v_ex ->> 'plannedWorkoutExerciseId')::uuid and we.exercise_id = (v_ex ->> 'exerciseId')::uuid
+              and we.workspace_id = v_workspace_id), false) end)
       on conflict (id) do update set position = excluded.position, exercise_id = excluded.exercise_id,
           planned_workout_exercise_id = excluded.planned_workout_exercise_id,
           swapped_from_exercise_id = excluded.swapped_from_exercise_id, note = excluded.note,
@@ -751,7 +759,11 @@ begin
           tracking_type = case when v_has_opts then excluded.tracking_type else public.log_exercises.tracking_type end,
           each_side = case when v_has_opts then excluded.each_side else public.log_exercises.each_side end,
           tempo = case when v_has_opts then excluded.tempo else public.log_exercises.tempo end,
-          weight_per_side = case when v_has_wps then excluded.weight_per_side else public.log_exercises.weight_per_side end
+          -- Without the key: a swap or substitute on an older build (another exercise) takes the plan's value worked out
+          -- above (false unless it is the planned exercise again) rather than keeping "/ side" on the wrong exercise.
+          weight_per_side = case when v_has_wps then excluded.weight_per_side
+            when excluded.exercise_id <> public.log_exercises.exercise_id then excluded.weight_per_side
+            else public.log_exercises.weight_per_side end
         where public.log_exercises.log_id = excluded.log_id
           and ((public.log_exercises.position, public.log_exercises.exercise_id,
                public.log_exercises.planned_workout_exercise_id, public.log_exercises.swapped_from_exercise_id,
