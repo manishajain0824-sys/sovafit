@@ -1155,6 +1155,98 @@ export type Database = {
           },
         ]
       }
+      client_task_completions: {
+        Row: {
+          client_id: string
+          completed_at: string
+          completed_by: string | null
+          id: string
+          occurred_on: string | null
+          task_id: string
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          completed_at?: string
+          completed_by?: string | null
+          id?: string
+          occurred_on?: string | null
+          task_id: string
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          completed_at?: string
+          completed_by?: string | null
+          id?: string
+          occurred_on?: string | null
+          task_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_task_completions_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "client_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_task_completions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_tasks: {
+        Row: {
+          client_id: string
+          created_at: string
+          created_by: string | null
+          due_on: string | null
+          id: string
+          note: string
+          repeat: string
+          title: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          due_on?: string | null
+          id?: string
+          note?: string
+          repeat?: string
+          title: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          due_on?: string | null
+          id?: string
+          note?: string
+          repeat?: string
+          title?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_tasks_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       closed_workspace_clients: {
         Row: {
           closed_at: string

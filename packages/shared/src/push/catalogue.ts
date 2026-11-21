@@ -14,6 +14,7 @@ export const PUSH_TYPES = [
   'food_targets',
   'community_coach_post',
   'community_activity',
+  'task_due',
 ] as const;
 
 export type PushType = (typeof PUSH_TYPES)[number];
@@ -59,6 +60,8 @@ export const notificationCatalogue: Record<PushType, CatalogueEntry> = {
   food_targets: entry('coach', 'Food targets changed'),
   community_coach_post: entry('community', 'New coach posts'),
   community_activity: entry('community', 'Reactions and comments', 'Grouped, e.g. “Sam and 4 others”'),
+  // Coach-assigned tasks (board TK4): one push at 9 am on a due day, never the task text.
+  task_due: entry('coach', 'Tasks due today', 'At 9 am on the due day'),
 };
 
 export function isPushType(value: unknown): value is PushType {

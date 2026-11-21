@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PUSH_GROUP_TITLES, PUSH_TYPES, notificationCatalogue } from '../../src/push/catalogue';
 
 describe('notificationCatalogue', () => {
-  it('has the 11 keys, all on by default', () => {
-    expect(PUSH_TYPES).toHaveLength(11);
+  it('has the 12 keys, all on by default', () => {
+    expect(PUSH_TYPES).toHaveLength(12);
     expect(PUSH_TYPES.every((t) => notificationCatalogue[t].defaultOn)).toBe(true);
     expect(Object.keys(notificationCatalogue).sort()).toEqual([...PUSH_TYPES].sort());
   });
@@ -21,6 +21,7 @@ describe('notificationCatalogue', () => {
       'food_targets',
       'community_coach_post',
       'community_activity',
+      'task_due',
     ]);
   });
 

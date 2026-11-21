@@ -47,6 +47,9 @@ describe('pushText', () => {
     ['workout_comment', { actorName: 'Luca', logId: L, workoutName: 'Upper A' }, 'Comment on your workout', 'Luca commented on Upper A.'],
     ['meal_comment', { actorName: 'Luca', mealId: M, mealName: 'lunch' }, 'Comment on your meal', 'Luca commented on your lunch.'],
     ['food_targets', { actorName: 'Luca' }, 'New food targets', 'Luca updated your daily targets.'],
+    ['task_due', { actorName: 'Luca', count: 1 }, 'Due today, from Luca', 'You have a task from Luca due today.'],
+    ['task_due', { actorName: 'Luca', count: 3 }, 'Due today, from Luca', 'You have 3 tasks from Luca due today.'],
+    ['task_due', { actorName: '', count: 1 }, 'Due today', 'You have a task from your coach due today.'],
     [
       'community_coach_post',
       { actorName: 'Luca', postId: P, communityName: 'Luca Banks Coaching' },

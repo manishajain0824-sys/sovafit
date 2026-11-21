@@ -13,6 +13,7 @@ export const PUSH_TYPES: Record<string, string> = {
   food_targets: 'Food targets',
   community_coach_post: 'Community post from the coach',
   community_activity: 'Community activity',
+  task_due: 'Task due today',
   test: 'Test notification',
 };
 
