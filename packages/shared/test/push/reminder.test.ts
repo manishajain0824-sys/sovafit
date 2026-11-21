@@ -24,6 +24,8 @@ describe('reminderDue', () => {
 });
 
 describe('pushExpired', () => {
+  it('task_due deferred to tomorrow expires', () =>
+    expect(pushExpired('task_due', d('2026-11-09T22:30Z'), d('2026-11-10T07:00Z'), 'Europe/London')).toBe(true));
   it('workout_changed deferred to tomorrow expires', () =>
     expect(pushExpired('workout_changed', d('2026-11-09T22:30Z'), d('2026-11-10T07:00Z'), 'Europe/London')).toBe(true));
   it('daily_reminder deferred to tomorrow expires', () =>

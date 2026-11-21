@@ -34,6 +34,8 @@ select is(
     'client_limitations(client_id)>auth.users:c',
     'client_notes(client_id)>auth.users:c', 'client_notes(created_by)>auth.users:n',
     'client_stats(client_id)>auth.users:c',
+    'client_task_completions(client_id)>auth.users:c', 'client_task_completions(completed_by)>auth.users:n',
+    'client_tasks(client_id)>auth.users:c', 'client_tasks(created_by)>auth.users:n',
     'closed_workspace_clients(user_id)>auth.users:c',
     'coach_meals(created_by)>auth.users:n',
     -- Coach sign-in security: a coach's own rows; erased with the account (coach_signin_security.test.sql checks).
@@ -190,6 +192,8 @@ insert into public.client_goals (workspace_id, client_id, goal) values (:'ws', :
 insert into public.client_limitations (workspace_id, client_id, body) values (:'ws', :'vic', 'Knee');
 insert into public.client_flags (workspace_id, client_id, region, side, type, note, created_by) values (:'ws', :'vic', 'knee', 'L', 'pain', 'Knee', :'coach');
 insert into public.client_notes (workspace_id, client_id, body, created_by) values (:'ws', :'vic', 'Note', :'coach');
+insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
+insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
 
 -- A movement assessment with a rating and a number.
 insert into public.assessment_cycles (workspace_id, client_id, number, created_by) values (:'ws', :'vic', 1, :'coach')

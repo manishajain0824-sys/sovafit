@@ -50,7 +50,7 @@ type OutboxRow = {
   created_at: string;
   attempts: number;
 };
-type ContextRow = { user_id: string; prefs: PushPrefsRow | null; time_zone: string; badge: number; tokens: string[] };
+type ContextRow = { user_id: string; prefs: PushPrefsRow | null; time_zone: string; badge: number; tokens: string[]; builds?: (number | null)[] };
 
 /** Groups sent at once (each to all of its user's devices at once). */
 const GROUP_CONCURRENCY = 8;
@@ -165,7 +165,7 @@ export function createHandler({
     const ctx = new Map<string, UserContext>(
       ((context.data ?? []) as ContextRow[]).map((c) => [
         c.user_id,
-        { prefs: prefsFromRow(c.prefs), timeZone: c.time_zone, badge: c.badge, tokens: c.tokens ?? [] },
+        { prefs: prefsFromRow(c.prefs), timeZone: c.time_zone, badge: c.badge, tokens: c.tokens ?? [], builds: c.builds ?? [] },
       ]),
     );
 

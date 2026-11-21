@@ -14,6 +14,7 @@ export const PUSH_TYPES = [
   'food_targets',
   'community_coach_post',
   'community_activity',
+  'task_due',
 ] as const;
 
 export type PushType = (typeof PUSH_TYPES)[number];
@@ -59,8 +60,24 @@ export const notificationCatalogue: Record<PushType, CatalogueEntry> = {
   food_targets: entry('coach', 'Food targets changed'),
   community_coach_post: entry('community', 'New coach posts'),
   community_activity: entry('community', 'Reactions and comments', 'Grouped, e.g. “Sam and 4 others”'),
+  // Coach-assigned tasks (board TK4): one push at 9 am on a due day, never the task text.
+  task_due: entry('coach', 'Tasks due today', 'At 9 am on the due day'),
 };
 
 export function isPushType(value: unknown): value is PushType {
   return typeof value === 'string' && (PUSH_TYPES as readonly string[]).includes(value);
+}
+
+/** The oldest iOS build that can open a push type, where an older one can't (tasks first ship in build 10). */
+export const PUSH_MIN_BUILD: Partial<Record<ServerPushType, number>> = { task_due: 10 };
+
+/**
+ * The device tokens a push of `type` goes to: every one, unless the type needs a newer app; then only the devices on
+ * that build or later (a device that never sent its build counts as too old). `builds` is in the same order as
+ * `tokens`.
+ */
+export function tokensFor(type: ServerPushType, tokens: readonly string[], builds: readonly (number | null)[] | undefined): string[] {
+  const min = PUSH_MIN_BUILD[type];
+  if (min === undefined) return [...tokens];
+  return tokens.filter((_, i) => (builds?.[i] ?? 0) >= min);
 }

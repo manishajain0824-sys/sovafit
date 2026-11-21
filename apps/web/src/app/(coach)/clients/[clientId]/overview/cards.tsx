@@ -223,6 +223,9 @@ function updateOf(e: OverviewEvent, firstName: string, clientId: string, units: 
         : { id: e.id, kind: 'scan', at: e.at, text: `Body scan added for ${dayText(e.measuredOn)}`, href: metricsTabHref(clientId) };
     case 'sticker':
       return { id: e.id, kind: 'sticker', at: e.at, text: `${firstName} earned the ${e.name} sticker` };
+    case 'task':
+      // The coach's in-app notice of a ticked task (board TK3 note 4).
+      return { id: e.id, kind: 'task', at: e.at, text: `${firstName} did: ${e.title}`, href: '#tasks-heading' };
   }
 }
 
@@ -236,7 +239,7 @@ export function UpdatesCard({ data, units }: { data: ClientOverview; units: Unit
     <Card className={styles.card} aria-labelledby="updates-heading">
       <h2 id="updates-heading" className={styles.heading}>Updates</h2>
       {updates.length === 0 ? (
-        <p className={styles.caption}>Nothing yet. Workouts, scans and stickers appear here.</p>
+        <p className={styles.caption}>Nothing yet. Workouts, scans, stickers and done tasks appear here.</p>
       ) : (
         <ul className={styles.feed}>
           {updates.map((u) => (

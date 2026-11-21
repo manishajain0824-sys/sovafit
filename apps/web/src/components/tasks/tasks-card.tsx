@@ -1,0 +1,194 @@
+'use client';
+
+import { useId, useState, useTransition } from 'react';
+import { doneTasks, openTasks, taskDoneText, taskMeta, type ClientTask, type ErrorCode, type IsoDate, type TaskState } from '@caltracker/shared';
+import { Button, Card, ErrorText } from '@/components/ui';
+import { MoreMenu } from '@/components/more-menu';
+import { cx } from '@/components/ui/cx';
+import { failureCode } from '@/lib/action-errors';
+import { useConfirm } from '@/app/(coach)/community/use-confirm';
+import { deleteTask, setTaskDone } from '@/app/(coach)/clients/[clientId]/tasks-actions';
+import { CheckIcon, TaskMetaIcon } from './task-icons';
+import { TaskSheet } from './task-sheet';
+import styles from './tasks.module.css';
+
+/**
+ * The client Overview's "Tasks" card (board TK1): open tasks first, most urgent on top (overdue in red with a warning
+ * icon and the word "Overdue"), a repeat icon on daily / weekly tasks, and a folded "Done (n)" with when each was
+ * ticked. Each row's ⋯ has Edit, Mark done (or Mark not done) and Delete (which asks first). "+ Task" opens TK2.
+ */
+export function TasksCard({
+  clientId,
+  clientName,
+  tasks,
+  readOnly,
+  today,
+  timeZone,
+  className,
+}: {
+  clientId: string;
+  clientName: string;
+  tasks: readonly ClientTask[];
+  readOnly: boolean;
+  /** The client's day (their time zone): overdue, "Due today" and Mark done follow it. */
+  today: IsoDate;
+  /** The client's time zone, for when each task was done; the viewer's own until known. */
+  timeZone?: string | undefined;
+  className?: string | undefined;
+}) {
+  const open = openTasks(tasks, today, { includeUpcoming: true });
+  const done = doneTasks(tasks, today);
+  const [showDone, setShowDone] = useState(false);
+  const [sheet, setSheet] = useState<{ edit: ClientTask | null } | null>(null);
+  const [status, setStatus] = useState<{ text: string; undo: ClientTask | null } | null>(null);
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [, startSave] = useTransition();
+  const doneId = useId();
+  const { ask, dialog } = useConfirm();
+
+  function markDone(task: ClientTask, isDone: boolean) {
+    setError(null);
+    setBusyId(task.id);
+    startSave(async () => {
+      try {
+        const outcome = await setTaskDone(task.id, isDone, today);
+        if (!outcome.ok) return setError(outcome.code);
+        setStatus(isDone ? { text: `Marked “${task.title}” done.`, undo: task } : { text: `“${task.title}” is open again.`, undo: null });
+      } catch (e) {
+        setError(failureCode(e, 'save_offline'));
+      } finally {
+        setBusyId(null);
+      }
+    });
+  }
+
+  function confirmDelete(task: ClientTask) {
+    ask({
+      historyId: `task-delete-${task.id}`,
+      title: 'Delete this task?',
+      body: `“${task.title}” will be removed for ${clientName}. This can’t be undone.`,
+      confirmLabel: 'Delete task',
+      onConfirm: async () => {
+        const outcome = await deleteTask(task.id);
+        if (outcome.ok) setStatus({ text: 'Task deleted.', undo: null });
+        return outcome;
+      },
+    });
+  }
+
+  const menu = (s: TaskState) =>
+    readOnly ? null : (
+      <MoreMenu
+        label={`More for ${s.task.title}`}
+        busy={busyId === s.task.id}
+        className={styles.rowMenu}
+        items={[
+          { label: 'Edit', onSelect: () => (setStatus(null), setSheet({ edit: s.task })) },
+          s.status === 'done'
+            ? { label: 'Mark not done', onSelect: () => markDone(s.task, false) }
+            : { label: 'Mark done', onSelect: () => markDone(s.task, true), disabled: s.status === 'upcoming' },
+          { label: 'Delete…', danger: true, onSelect: () => confirmDelete(s.task) },
+        ]}
+      />
+    );
+
+  return (
+    <Card className={cx(styles.card, className)} aria-labelledby="tasks-heading" data-testid="tasks-card">
+      <div className={styles.cardHead}>
+        <h2 id="tasks-heading" className={styles.heading} tabIndex={-1}>
+          Tasks
+          <span className={styles.count} data-ph-safe="">
+            {' '}
+            · {open.length} open
+          </span>
+        </h2>
+        {readOnly ? null : (
+          <Button variant="quiet" size="compact" onClick={() => (setStatus(null), setSheet({ edit: null }))} phSafe data-ph-capture-attribute-label="task_add">
+            + Task
+          </Button>
+        )}
+      </div>
+
+      {open.length === 0 ? (
+        <p className={styles.caption} data-ph-safe="">
+          {done.length > 0 ? 'All done.' : readOnly ? 'No tasks.' : 'No tasks yet. Ask for a photo, a booking or a daily habit.'}
+        </p>
+      ) : (
+        <ul className={styles.rows} aria-label="Open tasks, most urgent first">
+          {open.map((s) => {
+            const meta = taskMeta(s, today, 'coach');
+            return (
+              <li key={s.task.id} className={styles.row} data-testid="task-row" data-status={s.status}>
+                <span className={styles.tick} aria-hidden="true" />
+                <div className={styles.rowText}>
+                  <span className={styles.title}>{s.task.title}</span>
+                  {meta ? (
+                    <span className={cx(styles.meta, meta.tone === 'overdue' && styles.overdue)}>
+                      <TaskMetaIcon icon={meta.icon} />
+                      {meta.text}
+                    </span>
+                  ) : null}
+                  {s.task.note.trim() ? <span className={styles.note}>{s.task.note.trim()}</span> : null}
+                </div>
+                {menu(s)}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {done.length > 0 ? (
+        <div className={styles.done}>
+          <button type="button" className={styles.doneToggle} aria-expanded={showDone} aria-controls={doneId} onClick={() => setShowDone((v) => !v)}>
+            <span data-ph-safe="">Done ({done.length})</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={styles.chevron}>
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+          <ul id={doneId} className={styles.rows} hidden={!showDone} aria-label="Done tasks, newest first">
+            {done.map((s) => (
+              <li key={s.task.id} className={cx(styles.row, styles.rowDone)} data-testid="task-done-row">
+                <span className={cx(styles.tick, styles.tickDone)} aria-hidden="true">
+                  <CheckIcon />
+                </span>
+                <div className={styles.rowText}>
+                  <span className={styles.title}>{s.task.title}</span>
+                  <span className={styles.meta}>{taskDoneText(s.doneAt!, today, { withTime: true, ...(timeZone ? { timeZone } : {}) })}</span>
+                </div>
+                {menu(s)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {error ? <ErrorText code={error} /> : null}
+      <div role="status" className={styles.status}>
+        {status ? (
+          <>
+            <span>{status.text}</span>
+            {status.undo ? (
+              <button type="button" className={styles.undo} onClick={() => markDone(status.undo!, false)} data-ph-safe="">
+                Undo
+              </button>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+
+      {sheet ? (
+        <TaskSheet
+          clientId={clientId}
+          clientName={clientName}
+          task={sheet.edit}
+          today={today}
+          onSaved={(text) => setStatus({ text, undo: null })}
+          onDelete={sheet.edit ? () => confirmDelete(sheet.edit!) : undefined}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
+      {dialog}
+    </Card>
+  );
+}

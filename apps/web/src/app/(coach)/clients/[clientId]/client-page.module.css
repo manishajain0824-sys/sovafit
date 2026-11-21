@@ -258,6 +258,7 @@
 @media (max-width: 699.98px) {
   .grid .column, .grid .side { display: contents; }
   .flagsFirst { order: -1; }
+  .tasksFirst { order: -2; }
 }
 @media (min-width: 700px) and (max-width: 1023.98px) {
   .grid { display: block; column-count: 2; column-gap: var(--ct-space-3); }

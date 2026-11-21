@@ -22,7 +22,7 @@ select is(
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
     'assessment_tests', 'assessments',
     'award_bonus_queue', 'awards', 'body_measurements', 'body_metrics', 'client_documents', 'client_flags', 'client_goals', 'client_invite_plan_items', 'client_invites',
-    'client_limitations', 'client_notes', 'client_stats', 'coach_meals', 'communities', 'community_blocks',
+    'client_limitations', 'client_notes', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_meals', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
     'exercises', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'nutrition_targets',
@@ -272,6 +272,8 @@ insert into public.client_goals (workspace_id, client_id, goal) values (:'ws', :
 insert into public.client_limitations (workspace_id, client_id, body) values (:'ws', :'vic', 'Knee');
 insert into public.client_flags (workspace_id, client_id, region, side, type, note) values (:'ws', :'vic', 'knee', 'L', 'pain', 'Knee');
 insert into public.client_notes (workspace_id, client_id, body, created_by) values (:'ws', :'vic', 'Note', :'coach');
+insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
+insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
 insert into public.meals (workspace_id, client_id, eaten_on, name, calories, coach_meal_id)
 values (:'ws', :'vic', current_date, 'AC Oats', 400, :'coach_meal');
 insert into public.nutrition_targets (workspace_id, client_id, calories, updated_by) values (:'ws', :'vic', 2000, :'coach');
