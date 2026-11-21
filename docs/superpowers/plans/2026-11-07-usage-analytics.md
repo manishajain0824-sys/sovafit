@@ -14,8 +14,8 @@
 
 - PostHog Cloud **US**: host `https://us.i.posthog.com`. Staging project key goes in GitHub secret `STAGING_POSTHOG_KEY` and is exposed as `NEXT_PUBLIC_POSTHOG_KEY` / `EXPO_PUBLIC_POSTHOG_KEY`; host as `NEXT_PUBLIC_POSTHOG_HOST` / `EXPO_PUBLIC_POSTHOG_HOST`. Document all four in `.env.example`.
 - No key → every analytics call is a no-op (tests, CI, local).
-- Person = Supabase user id; person props `name, email, role ('coach'|'client'), workspace_id, workspace_name, internal`.
-- `internal=true` when email matches `/^owner(\+[^@]*)?@example\.com$/i` or is in `INTERNAL_EMAILS` (shared constant; VK's email to be supplied by PO, leave the list with a `// PO to add VK` entry empty until then).
+- Person = Supabase user id; person props `role ('coach'|'client'), workspace_id, internal` (name, email and workspace_name were dropped on 2026-11-21: PostHog holds ids only).
+- `internal=true` when email is on the configured internal list (`ANALYTICS_INTERNAL_EMAILS`; VK's address is added there by the PO, never in code).
 - Allowed property keys (anything else dropped): `task, taps, duration_ms, screens, back_count, error_count, last_screen, variant, sets_logged, taps_per_set, screen, code, item_type, ms, query, kind, role`. `query` only on `exercise_search_no_results`, max 60 chars.
 - Never send: weights, reps values, body data, food values, photos, message/post/note text, other people's names.
 - Autocapture on with all element text and attributes masked; session recording off; web heatmaps, `$rageclick`, `$dead_click` on.
@@ -56,7 +56,7 @@
   - non-primitive values (objects, arrays, functions) dropped; `undefined` props → `{}`
   - `scrubUrl('https://staging.caltracker.app/invite/abc123?x=1#access_token=t')` → `'https://staging.caltracker.app/invite/[token]'`
   - `scrubUrl('/set-password?code=abc')` → `'/set-password'`; `scrubUrl('caltracker://invite/tok')` → `'caltracker://invite/[token]'`; `scrubUrl('/clients/5f0c…uuid')` unchanged except query/hash removal
-  - `isInternalEmail('owner+smoke@example.com')` true; `'owner@example.com'` true; `'coach-luca@example.com'` false; `null` false
+  - `isInternalEmail('Owner+smoke@example.com')` true; `'owner@example.com'` true; `'coach@example.com'` false; `null` false (list comes from config: see docs/runbooks/analytics.md)
 - [ ] **Step 2:** `pnpm --filter @caltracker/shared test -- analytics` → FAIL (modules missing)
 - [ ] **Step 3:** Implement. `scrubUrl` keeps relative/absolute/custom-scheme form, drops `?…` and `#…`, replaces the segment after `invite/` with `[token]`.
 - [ ] **Step 4:** Tests pass (both TZ runs).
