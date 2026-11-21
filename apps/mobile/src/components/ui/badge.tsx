@@ -73,7 +73,7 @@ export function Badge({
       onLongPress={onLongPress}
       hitSlop={badgeHitSlop(m.height, width)}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      accessibilityRole="button"
+      accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityLabel={accessibilityLabel ?? label}
       style={({ pressed }) => [frame, pressed && { opacity: pressedOpacity }]}
     >

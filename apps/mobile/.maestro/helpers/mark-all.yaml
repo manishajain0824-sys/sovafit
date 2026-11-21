@@ -1,5 +1,5 @@
-# Mark all on page PAGE: it sits at the end of the page, so scroll to it first, then confirm
-# "Tick N sets with these numbers?" when it asks (it does for more than one set). Inputs (env): PAGE.
+# Mark all on page PAGE: it sits at the end of the page, so scroll to it first. It ticks straight away and shows
+# "N sets ticked · Undo" for 5 seconds (approved LG2 board, no question first). Inputs (env): PAGE.
 appId: app.caltracker.client
 ---
 - scrollUntilVisible:
@@ -10,6 +10,7 @@ appId: app.caltracker.client
     centerElement: true
 - tapOn:
     id: mark-all-${PAGE}
-- tapOn:
-    text: 'Tick them'
-    optional: true
+- extendedWaitUntil:
+    visible:
+      id: mark-all-toast
+    timeout: 5000

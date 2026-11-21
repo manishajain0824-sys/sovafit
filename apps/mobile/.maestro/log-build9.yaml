@@ -1,0 +1,187 @@
+# Build 9 logger fixes (approved LG1, LG2, LG6 boards) on "E2E Upper Body":
+#   LG1: only the current round starts open; finishing a round folds it and opens the next; Collapse all / Expand all;
+#   LG2: Add drop set copies the reps (and 75% of the weight); with the keypad up, tapping the drop row's box types
+#        into the drop row (not the set above); one ‹ › Done bar; Mark all ticks at once with Undo for 5 seconds.
+# Needs the on-screen keypad (simulator: I/O → Keyboard → Connect Hardware Keyboard off).
+# Run via `pnpm --filter mobile e2e .maestro/log-build9.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today-supersets, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow:
+    file: helpers/start-first-section.yaml
+    env: { NAME: 'E2E Upper Body' }
+
+# ---- LG1: only the current round is open on first open ----
+- assertVisible:
+    id: round-heading-0-1
+    text: 'Round 1 of 3'
+- assertVisible:
+    id: tick-0-0-0
+- assertNotVisible:
+    id: tick-0-0-1
+- assertVisible:
+    id: fold-all-0
+    text: 'Collapse all.*'
+- takeScreenshot: b9-lg1-1-first-open
+# Finishing round 1 folds it and opens round 2.
+- tapOn:
+    id: tick-0-0-0
+- tapOn:
+    id: tick-0-1-0
+- extendedWaitUntil:
+    visible:
+      id: tick-0-0-1
+    timeout: 5000
+- assertNotVisible:
+    id: tick-0-0-0
+- assertVisible:
+    id: round-0-1
+    text: 'Round 1, done: A1 .*'
+- takeScreenshot: b9-lg1-2-round-1-folded
+# Collapse all, then Expand all.
+- tapOn:
+    id: fold-all-0
+- extendedWaitUntil:
+    notVisible:
+      id: tick-0-0-1
+    timeout: 5000
+- assertVisible:
+    id: fold-all-0
+    text: 'Expand all.*'
+- takeScreenshot: b9-lg1-3-collapsed
+- tapOn:
+    id: fold-all-0
+- extendedWaitUntil:
+    visible:
+      id: tick-0-0-0
+    timeout: 5000
+- takeScreenshot: b9-lg1-4-expanded
+# Any round folds, the current one too.
+- tapOn:
+    id: round-0-2
+- extendedWaitUntil:
+    notVisible:
+      id: tick-0-0-1
+    timeout: 5000
+- tapOn:
+    id: round-0-2
+
+# ---- LG2: the drop set copies reps; a tap focuses exactly the tapped box ----
+- swipe:
+    direction: LEFT
+- extendedWaitUntil:
+    visible:
+      id: superset-heading-1
+      text: 'Superset B'
+    timeout: 5000
+- tapOn:
+    id: actual-reps-1-0-0
+- extendedWaitUntil:
+    visible:
+      id: keyboard-bar
+    timeout: 5000
+- inputText: '7'
+- assertVisible:
+    id: actual-reps-1-0-0
+    text: '7'
+# One bar: ‹ › on the left, Done on the right (no second Done row from iOS).
+- assertVisible:
+    id: keyboard-done
+- takeScreenshot: b9-lg2-1-one-bar
+- tapOn:
+    id: keyboard-done
+- tapOn:
+    id: tick-1-0-0
+- tapOn:
+    id: set-more-1-0-0
+- extendedWaitUntil:
+    visible:
+      id: menu-row-add-drop
+    timeout: 5000
+- tapOn:
+    id: menu-row-add-drop
+- extendedWaitUntil:
+    visible:
+      id: tag-1-0-1
+      text: '.*What does ↓ Drop mean.*'
+    timeout: 5000
+# 75% of the weight and the same 7 reps; the cursor is in its reps.
+- assertVisible:
+    id: actual-reps-1-0-1
+    text: '7'
+- extendedWaitUntil:
+    visible:
+      id: keyboard-bar
+    timeout: 5000
+- takeScreenshot: b9-lg2-2-drop-added
+# With the keypad up, focus the set above, then tap the drop row's weight: typing goes into the drop row.
+- tapOn:
+    id: actual-weight-1-0-0
+- waitForAnimationToEnd
+- copyTextFrom:
+    id: actual-weight-1-0-0
+- tapOn:
+    id: actual-weight-1-0-1
+- inputText: '40'
+- assertVisible:
+    id: actual-weight-1-0-1
+    text: '40'
+- assertVisible:
+    id: actual-weight-1-0-0
+    text: '${maestro.copiedText}'
+- takeScreenshot: b9-lg2-3-tap-drop-row
+- tapOn:
+    id: keyboard-done
+- extendedWaitUntil:
+    notVisible:
+      id: keyboard-bar
+    timeout: 5000
+- takeScreenshot: b9-lg2-4-keypad-closed
+
+# ---- LG2: Mark all ticks at once, Undo for 5 seconds ----
+- runFlow:
+    file: helpers/mark-all.yaml
+    env: { PAGE: '1' }
+- assertVisible:
+    id: mark-all-toast
+- assertVisible: '.*sets ticked.*'
+- takeScreenshot: b9-lg2-5-mark-all-undo
+- tapOn:
+    id: mark-all-undo
+- extendedWaitUntil:
+    notVisible:
+      id: mark-all-toast
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: mark-all-1
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: mark-all-1
+- takeScreenshot: b9-lg2-6-after-undo
+# Again, and the bar goes by itself after 5 seconds.
+- runFlow:
+    file: helpers/mark-all.yaml
+    env: { PAGE: '1' }
+- extendedWaitUntil:
+    notVisible:
+      id: mark-all-toast
+    timeout: 9000
+- assertNotVisible:
+    id: mark-all-1
+# Tidy up.
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }

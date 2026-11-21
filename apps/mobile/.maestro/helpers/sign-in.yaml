@@ -1,13 +1,35 @@
 # Signs in on a fresh install and waits for Today. Inputs (env): EMAIL, PASSWORD.
 appId: app.caltracker.client
 ---
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 20000
 - tapOn:
     id: email-input
+# Let the keyboard come up and the form settle before the next tap, or it can land on "Forgot password?".
+- waitForAnimationToEnd
 - inputText: ${EMAIL}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: password-input
+    timeout: 5000
 - tapOn:
     id: password-input
 # The focus must have moved before typing, or the password lands in the email box.
 - waitForAnimationToEnd
+# A stray tap on "Forgot password?" opens its own screen: come back and try the password box again.
+- runFlow:
+    when:
+      visible:
+        id: reset-email-input
+    commands:
+      - back
+      - waitForAnimationToEnd
+      - tapOn:
+          id: password-input
+      - waitForAnimationToEnd
 - inputText: ${PASSWORD}
 - runFlow: submit.yaml
 # iOS may offer to save the password; dismiss it if shown.

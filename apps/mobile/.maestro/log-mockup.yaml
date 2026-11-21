@@ -60,7 +60,7 @@ env:
     timeout: 10000
 - assertVisible:
     id: round-heading-0-1
-    text: 'Round 1 of 4, current round'
+    text: 'Round 1 of 4'
 - tapOn:
     id: tick-0-0-0
 - takeScreenshot: mock-05-superset-1
@@ -85,7 +85,7 @@ env:
     timeout: 10000
 - assertVisible:
     id: round-heading-1-1
-    text: 'Round 1 of 2, current round'
+    text: 'Round 1 of 2'
 - assertVisible:
     id: swap-1-0
     text: 'Substitute available for Wide-Grip Lat Pulldown'

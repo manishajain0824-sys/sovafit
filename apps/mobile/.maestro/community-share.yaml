@@ -111,12 +111,11 @@ env:
     timeout: 15000
 - assertVisible: 'New sticker'
 - assertVisible: '.+ earned the .+ sticker.*'
-# Built by the database from the log and its award (the volume award-workout stored): a sentence, then the
-# workout's name and counts.
+# Built by the database from the log and its award (the volume award-workout stored): only the sticker and the
+# sentence (owner, 2026-11-21): no workout name, no "N exercises · N sets".
 - assertVisible: '.+ lifted 3,175 lb — about as much as .+'
-- assertVisible: 'E2E Log'
-- scrollUntilVisible:
-    element: '1 exercise · 3 sets'
+- takeScreenshot: b9-share-card
+- assertNotVisible: '1 exercise · 3 sets'
 
 - runScript:
     file: helpers/call.js
