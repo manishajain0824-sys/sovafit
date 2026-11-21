@@ -176,7 +176,8 @@ create unique index push_outbox_task_due_key on public.push_outbox (user_id, gro
 -- Queues the due-day reminder for every current client whose local time is between 9:00 and 10:00 and who has at
 -- least one task due that day and not done (a one-off due that day; a repeating task with an occurrence that day).
 -- The push names the coach who set the earliest of them and how many there are; never the task text. Clients with no
--- known zone are skipped (as for the daily workout reminder). Switched-off types, quiet hours and the lack of a
+-- known zone are skipped (as for the daily workout reminder), and so are clients with no iPhone on build 10 or later:
+-- tasks first ship in build 10, and an older app has no screen a task push could open. Switched-off types, quiet hours and the lack of a
 -- device are handled by the sender as for every push.
 -- Runs from pg_cron as the migration owner; no one signed in may call it (plain invoker function, not definer).
 -- p_now is only for tests.
@@ -190,6 +191,7 @@ language sql set search_path = '' as $$
     select c.user_id, c.workspace_id, (p_now at time zone c.zone) as at
     from clients c
     where c.zone is not null
+      and exists (select 1 from public.push_devices d where d.user_id = c.user_id and d.app_build >= 10)
   ), due as (
     select l.user_id, l.workspace_id, l.at::date as day, t.created_by, t.created_at, t.id
     from local l

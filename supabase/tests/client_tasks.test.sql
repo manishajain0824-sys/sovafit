@@ -1,5 +1,5 @@
 begin;
-select plan(72);
+select plan(73);
 
 -- Coach-assigned tasks (migration 20261121008000_client_tasks.sql): RLS on client_tasks and client_task_completions,
 -- the completion rules (one per one-off, one per occurrence of a repeating task), removed clients, and the 9 am
@@ -216,10 +216,15 @@ select is((select count(*)::int from public.client_task_completions where task_i
 update public.profiles set time_zone = 'Europe/London' where id in (:'a2', :'a3');
 update public.profiles set time_zone = 'UTC' where id = :'b1';
 update public.profiles set first_name = 'Luca' where id = :'coach_a';
+-- a2 and a3 have the app on build 10 (tasks ship in it); b1 too, but has no zone. a1 (London too) is still on build 9.
+insert into public.push_devices (token, user_id, app_build) values
+  (repeat('a', 64), :'a2', 10), (repeat('b', 64), :'a3', 11), (repeat('c', 64), :'b1', 10), (repeat('d', 64), :'a1', 9);
+update public.profiles set time_zone = 'Europe/London' where id = :'a1';
 insert into public.client_tasks (workspace_id, client_id, title, due_on, created_by) values
   (:'ws_a', :'a2', 'Photo of lunch', '2026-11-27', :'coach_a'),
   (:'ws_a', :'a2', 'Book a massage', '2026-11-27', :'coach_a'),
   (:'ws_a', :'a2', 'Not today', '2026-11-28', :'coach_a'),
+  (:'ws_a', :'a1', 'Old app', '2026-11-27', :'coach_a'),
   (:'ws_b', :'b1', 'No zone', '2026-11-27', :'coach_b');
 insert into public.client_tasks (workspace_id, client_id, title, repeat, due_on, created_by) values
   (:'ws_a', :'a3', 'Stretch', 'weekly', '2026-11-13', :'coach_a');
@@ -234,6 +239,8 @@ select is((select count(*)::int from public.push_outbox where user_id = :'a3' an
   'a weekly task reminds on each occurrence');
 select is(private.enqueue_task_reminders('2026-11-27 09:20:00+00'), 0, 'the next run that hour adds nothing');
 select is((select count(*)::int from public.push_outbox where user_id = :'b1'), 0, 'a client with no known zone is skipped');
+select is((select count(*)::int from public.push_outbox where user_id = :'a1' and type = 'task_due'), 0,
+  'a client whose app is older than build 10 (no tasks screen) is skipped');
 insert into public.client_task_completions (task_id, workspace_id, client_id, occurred_on)
   select id, workspace_id, client_id, null from public.client_tasks where title = 'Photo of lunch';
 select is(private.enqueue_task_reminders('2026-11-28 09:05:00+00'), 1, 'the next day: only the task due that day');
