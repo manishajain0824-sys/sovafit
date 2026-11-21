@@ -9,6 +9,8 @@ export const WorkspaceName = z.string().trim().min(1).max(WORKSPACE_NAME_MAX_LEN
  * Body of the admin-coach Edge Function (owner admins only, two-step sign-in).
  *   create: a new coach account (invite email), their workspace and owner membership.
  *   delete: the workspace and everything in it; confirmName must be the workspace name exactly.
+ *   reset_two_step: removes the coach's passkeys, authenticator app, recovery codes and trusted devices (the password
+ *   stays); they set two-step up again at their next sign-in.
  */
 export const AdminCoachRequest = z.discriminatedUnion('action', [
   z.object({
@@ -24,6 +26,10 @@ export const AdminCoachRequest = z.discriminatedUnion('action', [
     // Not trimmed: the typed name must match exactly.
     confirmName: z.string().min(1).max(200),
   }),
+  z.object({
+    action: z.literal('reset_two_step'),
+    userId: z.string().uuid(),
+  }),
 ]);
 export type AdminCoachRequest = z.input<typeof AdminCoachRequest>;
 
@@ -36,6 +42,7 @@ export const AdminCoachResponse = z.union([
     emailsFailed: z.number(),
     accountsNotDeleted: z.number(),
   }),
+  z.object({ reset: z.literal(true), passkeys: z.number(), authenticator: z.boolean(), recoveryCodesLeft: z.number() }),
   // Refused or failed: `message` is a sentence to show the admin.
   z.object({ error: z.string(), message: z.string().optional() }),
 ]);

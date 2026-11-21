@@ -46,11 +46,18 @@ function fakeAdmin(o: {
   rpcs?: Record<string, Result | Result[]>;
   invite?: { data: { user: { id: string } | null }; error: { code?: string; message: string } | null };
   deleteUserError?: Record<string, { code?: string; message: string }>;
+  factors?: { id: string; factor_type: string; status: string }[];
+  factorsError?: { status?: number; message: string };
+  passkeys?: { id: string }[];
+  passkeysError?: { status?: number; code?: string; message: string };
+  deleteFactorError?: { status?: number; message: string };
 } = {}) {
   const calls: Call[] = [];
   const removed: StorageObject[] = [];
   const invited: { email: string; options: unknown }[] = [];
   const deletedUsers: string[] = [];
+  const deletedFactors: string[] = [];
+  const deletedPasskeys: string[] = [];
   const queues = new Map(Object.entries(o.rpcs ?? {}).map(([k, v]) => [k, Array.isArray(v) ? [...v] : [v]]));
   const client = {
     rpc: (name: string, args?: unknown) => {
@@ -69,6 +76,22 @@ function fakeAdmin(o: {
           deletedUsers.push(id);
           return Promise.resolve({ data: {}, error: o.deleteUserError?.[id] ?? null });
         },
+        mfa: {
+          listFactors: () =>
+            Promise.resolve(o.factorsError ? { data: null, error: o.factorsError } : { data: { factors: o.factors ?? [] }, error: null }),
+          deleteFactor: ({ id }: { id: string }) => {
+            deletedFactors.push(id);
+            return Promise.resolve({ data: {}, error: o.deleteFactorError ?? null });
+          },
+        },
+        passkey: {
+          listPasskeys: () =>
+            Promise.resolve(o.passkeysError ? { data: null, error: o.passkeysError } : { data: o.passkeys ?? [], error: null }),
+          deletePasskey: ({ passkeyId }: { passkeyId: string }) => {
+            deletedPasskeys.push(passkeyId);
+            return Promise.resolve({ data: null, error: null });
+          },
+        },
       },
     },
     storage: {
@@ -80,7 +103,7 @@ function fakeAdmin(o: {
       }),
     },
   } as unknown as SupabaseClient;
-  return { client, calls, removed, invited, deletedUsers };
+  return { client, calls, removed, invited, deletedUsers, deletedFactors, deletedPasskeys };
 }
 
 type Sent = Parameters<Mailer['send']>[0];
@@ -366,3 +389,82 @@ Deno.test('delete: a refusal from the database is shown as its sentence', async 
   });
   assertEquals(admin.deletedUsers, []);
 });
+
+// ---- Reset two-step sign-in (SEC4) ----
+
+const RESET = { action: 'reset_two_step', userId: COACH };
+const recorded = ok({ recovery_codes_left: 8, approved_passkeys: 2, trusted_devices: 3 });
+
+Deno.test('reset: owner at aal2 records first, then removes the authenticator and every passkey', async () => {
+  const admin = fakeAdmin({
+    rpcs: { admin_reset_two_step: recorded },
+    factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }, { id: 'f2', factor_type: 'totp', status: 'unverified' }],
+    passkeys: [{ id: 'p1' }, { id: 'p2' }],
+  });
+  const { call } = setup({ admin });
+  const res = await call(RESET);
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { reset: true, passkeys: 2, authenticator: true, recoveryCodesLeft: 8 });
+  assertEquals(admin.calls, [{ name: 'admin_reset_two_step', args: { p_admin_id: OWNER, p_user_id: COACH, p_details: { passkeys: 2, authenticator: true } } }]);
+  assertEquals(admin.deletedFactors, ['f1', 'f2']);
+  assertEquals(admin.deletedPasskeys, ['p1', 'p2']);
+});
+
+Deno.test('reset: refused for support, an aal1 owner and a bad token, before any service-role call', async () => {
+  for (const token of ['support', 'owner-aal1', 'bad']) {
+    const admin = fakeAdmin({ rpcs: { admin_reset_two_step: recorded }, factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] });
+    const res = await setup({ token, admin }).call(RESET);
+    assert(res.status === 401 || res.status === 403, `${token}: ${res.status}`);
+    await res.body?.cancel();
+    assertEquals(admin.calls, []);
+    assertEquals(admin.deletedFactors, []);
+  }
+});
+
+Deno.test('reset: Supabase without passkeys (404) still resets the authenticator', async () => {
+  const admin = fakeAdmin({
+    rpcs: { admin_reset_two_step: recorded },
+    factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }],
+    passkeysError: { status: 404, message: 'not found' },
+  });
+  const res = await setup({ admin }).call(RESET);
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).passkeys, 0);
+  assertEquals(admin.deletedFactors, ['f1']);
+});
+
+Deno.test('reset: a non-coach is a 404 and nothing in Supabase Auth is removed', async () => {
+  const admin = fakeAdmin({
+    rpcs: { admin_reset_two_step: fail('P0002', 'admin: not a coach') },
+    factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }],
+  });
+  const res = await setup({ admin }).call(RESET);
+  assertEquals(res.status, 404);
+  assertEquals((await res.json()).message, MESSAGES.notCoach);
+  assertEquals(admin.deletedFactors, []);
+});
+
+Deno.test('reset: your own account is refused with the database sentence', async () => {
+  const admin = fakeAdmin({ rpcs: { admin_reset_two_step: fail('22023', "admin: you can't reset your own two-step sign-in here") } });
+  const res = await setup({ admin }).call(RESET);
+  assertEquals(res.status, 409);
+  assertEquals((await res.json()).message, "You can't reset your own two-step sign-in here.");
+});
+
+Deno.test('reset: a failed removal after the database step asks to press Reset again', async () => {
+  const admin = fakeAdmin({
+    rpcs: { admin_reset_two_step: recorded },
+    factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }],
+    deleteFactorError: { status: 500, message: 'down' },
+  });
+  const res = await setup({ admin }).call(RESET);
+  assertEquals(res.status, 500);
+  assertEquals((await res.json()).message, MESSAGES.resetRetry);
+});
+
+Deno.test('reset: a bad user id is a 400', async () => {
+  const res = await setup().call({ action: 'reset_two_step', userId: 'nope' });
+  assertEquals(res.status, 400);
+  await res.body?.cancel();
+});
+

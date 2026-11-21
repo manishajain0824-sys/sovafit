@@ -14,7 +14,15 @@ import { withErrorReporting } from '../_shared/report-error.ts';
 // POST { action: 'delete', workspaceId, confirmName }
 //   200 { deleted: true, workspaceName, clientsEmailed, emailsFailed, accountsNotDeleted }
 //   400 { error: 'confirm_mismatch', message }   404 { error: 'not_found', message }   409 { error: 'blocked', message }
-// Both: 401 no or bad JWT; 403 not an owner, or not signed in with two-step (aal1); 500 { error: 'retry', message }.
+// POST { action: 'reset_two_step', userId }   (mockup SEC4: a coach lost their phone and their recovery codes)
+//   200 { reset: true, passkeys, authenticator, recoveryCodesLeft }
+//   404 { error: 'not_found', message }   409 { error: 'blocked', message } (your own account)
+// All: 401 no or bad JWT; 403 not an owner, or not signed in with two-step (aal1); 500 { error: 'retry', message }.
+//
+// Reset order: what Supabase Auth has (for the audit row) → the database (public.admin_reset_two_step: device epoch
+// bumped so every session of the coach stops counting at once, recovery codes, approved passkeys and trusted devices
+// cleared, audit row) → the authenticator factors and passkeys in Supabase Auth. Each step is safe to run again, so a
+// failure after the database step asks the admin to retry. The password is not touched.
 //
 // Delete order: check (owner, preview, typed name, blockers) → remove the files (Storage API; a failure stops here, so
 // nothing is deleted and a retry starts over) → delete the workspace in one transaction (audit row, closed-workspace
@@ -59,6 +67,8 @@ export const MESSAGES = {
   confirmMismatch: 'Type the workspace name exactly to confirm.',
   notFound: 'That workspace no longer exists.',
   retry: 'Something went wrong and nothing was deleted. Please try again.',
+  notCoach: 'That person is not a coach.',
+  resetRetry: 'Two-step sign-in was only partly reset. Please press Reset again.',
   createFailed: 'Couldn’t add the coach. Please try again.',
 } as const;
 
@@ -84,6 +94,63 @@ export function createHandler(deps: HandlerDeps) {
   const purge = deps.purgeStorage ?? defaultPurgeStorage;
   const siteUrl = deps.publicSiteUrl?.replace(/\/+$/, '');
   const sendIntervalMs = deps.sendIntervalMs ?? 0;
+
+  /** Passkeys on the account. Supabase without passkeys (older Auth, or switched off) has none. */
+  async function listPasskeys(userId: string): Promise<{ id: string }[] | null> {
+    const listed = await admin.auth.admin.passkey.listPasskeys({ userId });
+    if (listed.error) {
+      const e = listed.error as { status?: number; code?: string };
+      if (e.status === 404 || e.code === 'passkey_disabled') return [];
+      logFailure('list passkeys', listed.error);
+      return null;
+    }
+    return listed.data ?? [];
+  }
+
+  async function resetTwoStep(adminId: string, userId: string): Promise<Response> {
+    const factors = await admin.auth.admin.mfa.listFactors({ userId });
+    if (factors.error) {
+      if ((factors.error as { status?: number }).status === 404) return json({ error: 'not_found', message: MESSAGES.notCoach }, 404);
+      logFailure('list factors', factors.error);
+      return json({ error: 'retry', message: MESSAGES.retry }, 500);
+    }
+    const passkeys = await listPasskeys(userId);
+    if (!passkeys) return json({ error: 'retry', message: MESSAGES.retry }, 500);
+    const totp = (factors.data?.factors ?? []).filter((f) => f.factor_type === 'totp');
+    const authenticator = totp.some((f) => f.status === 'verified');
+
+    const { data: recorded, error: recordError } = await admin.rpc('admin_reset_two_step', {
+      p_admin_id: adminId,
+      p_user_id: userId,
+      p_details: { passkeys: passkeys.length, authenticator },
+    });
+    if (recordError) {
+      if (recordError.code === 'P0002') return json({ error: 'not_found', message: MESSAGES.notCoach }, 404);
+      if (recordError.code === '42501') return json({ error: 'forbidden' }, 403);
+      if (recordError.code === '22023') return json({ error: 'blocked', message: adminMessage(recordError) ?? MESSAGES.retry }, 409);
+      logFailure('reset record', recordError);
+      return json({ error: 'retry', message: MESSAGES.retry }, 500);
+    }
+
+    let failed = false;
+    for (const f of totp) {
+      const { error } = await admin.auth.admin.mfa.deleteFactor({ userId, id: f.id });
+      if (error && (error as { status?: number }).status !== 404) {
+        failed = true;
+        logFailure('remove authenticator', error);
+      }
+    }
+    for (const p of passkeys) {
+      const { error } = await admin.auth.admin.passkey.deletePasskey({ userId, passkeyId: p.id });
+      if (error && (error as { status?: number }).status !== 404) {
+        failed = true;
+        logFailure('remove passkey', error);
+      }
+    }
+    if (failed) return json({ error: 'retry', message: MESSAGES.resetRetry }, 500);
+    const left = (recorded as { recovery_codes_left?: number } | null)?.recovery_codes_left ?? 0;
+    return json({ reset: true, passkeys: passkeys.length, authenticator, recoveryCodesLeft: left });
+  }
 
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -153,6 +220,8 @@ export function createHandler(deps: HandlerDeps) {
       }
       return json({ created: true, userId, workspaceId });
     }
+
+    if (body.action === 'reset_two_step') return resetTwoStep(adminId, body.userId);
 
     // ---- delete ----
     const { data: previewData, error: previewError } = await caller.rpc('admin_coach_delete_preview', {
