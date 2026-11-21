@@ -1,5 +1,5 @@
 begin;
-select plan(42);
+select plan(57);
 
 -- Coach sign-in security (migration 20261121006000_coach_signin_security.sql). Proves: recovery-code hashes are
 -- unreadable by everyone but the service role; a coach reads only their own security rows and can't write any of
@@ -7,9 +7,14 @@ select plan(42);
 -- the epoch bump and the admin reset are service-role only; the reset clears everything, bumps the epoch and audits.
 
 -- ---------- Catalog ----------
-select ok(bool_and(c.relrowsecurity), 'all four tables have row-level security')
+select ok(bool_and(c.relrowsecurity), 'all five tables have row-level security')
 from pg_class c where c.oid in ('public.coach_security'::regclass, 'public.coach_passkeys'::regclass,
-  'public.coach_trusted_devices'::regclass, 'public.coach_recovery_codes'::regclass);
+  'public.coach_trusted_devices'::regclass, 'public.coach_recovery_codes'::regclass, 'public.coach_security_events'::regclass);
+select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'coach_security_events'), 0,
+  'coach_security_events has no policy at all');
+select ok(not bool_or(has_table_privilege(r, 'public.coach_security_events', p)),
+  'anon and authenticated have no privilege on coach_security_events')
+from unnest(array['anon', 'authenticated']) r cross join unnest(array['select', 'insert', 'update', 'delete']) p;
 select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'coach_recovery_codes'), 0,
   'coach_recovery_codes has no policy at all');
 select ok(not bool_or(has_table_privilege(r, 'public.coach_recovery_codes', p)),
@@ -28,10 +33,11 @@ select ok(
   bool_and(has_function_privilege('service_role', f, 'execute'))
     and not bool_or(has_function_privilege('authenticated', f, 'execute'))
     and not bool_or(has_function_privilege('anon', f, 'execute')),
-  'the epoch bump and the admin reset are for the service role only')
-from unnest(array['public.coach_security_bump_epoch(uuid)', 'public.admin_reset_two_step(uuid, uuid, jsonb)']) f;
-select is((select prosecdef from pg_proc where oid = 'public.coach_security_bump_epoch(uuid)'::regprocedure), false,
-  'the epoch bump is security invoker');
+  'the epoch bump, the failure counter and the admin reset are for the service role only')
+from unnest(array['public.coach_security_bump_epoch(uuid, uuid)', 'public.coach_security_note_failure(uuid, text)',
+  'public.admin_reset_two_step(uuid, uuid, jsonb)']) f;
+select ok(not bool_or(prosecdef), 'the epoch bump and the failure counter are security invoker')
+from pg_proc where oid in ('public.coach_security_bump_epoch(uuid, uuid)'::regprocedure, 'public.coach_security_note_failure(uuid, text)'::regprocedure);
 
 -- ---------- People ----------
 select tests.create_user('cs-leo@t.local', 'Leo Brand') as leo \gset
@@ -88,6 +94,10 @@ select throws_ok(format('delete from public.coach_recovery_codes where user_id =
   'Leo can''t delete recovery codes');
 select throws_ok(format('select public.coach_security_bump_epoch(%L)', :'leo'), '42501', null,
   'Leo can''t call the epoch bump');
+select throws_ok(format('select public.coach_security_note_failure(%L, %L)', :'leo', 'code_failed'), '42501', null,
+  'Leo can''t call the failure counter');
+select throws_ok(format('update public.coach_security set locked_until = null, failed_attempts = 0 where user_id = %L', :'leo'), '42501', null,
+  'Leo can''t lift his own lock-out');
 select throws_ok(format('select public.admin_reset_two_step(%L, %L, %L)', :'owner', :'leo', '{}'), '42501', null,
   'Leo can''t call the admin reset');
 
@@ -104,9 +114,24 @@ set local role service_role;
 select is(public.coach_security_bump_epoch(:'leo'), 3, 'the bump adds one to the epoch');
 select ok((select epoch_at > now() - interval '1 minute' from public.coach_security where user_id = :'leo'), '… and stamps epoch_at');
 select is(public.coach_security_bump_epoch(:'vic'), 1, 'a user without a row gets one at epoch 1');
+select is(public.coach_security_bump_epoch(:'leo', '00000000-0000-4000-8000-0000000000aa'), 4, 'a bump can keep one session');
+select is((select epoch_keep_session from public.coach_security where user_id = :'leo'), '00000000-0000-4000-8000-0000000000aa'::uuid,
+  '… recorded as the session that made the change');
+select is(public.coach_security_bump_epoch(:'leo'), 5, 'the next bump keeps none');
+select is((select epoch_keep_session from public.coach_security where user_id = :'leo'), null, '… so no session is kept any more');
+
+-- ---------- Wrong codes: counted, the 5th locks for 15 minutes, all logged ----------
+select is(public.coach_security_note_failure(:'maya', 'code_failed'), null, 'a wrong code is counted, not locked yet');
+select public.coach_security_note_failure(:'maya', 'code_failed') from generate_series(1, 3);
+select ok(public.coach_security_note_failure(:'maya', 'recovery_failed') > now() + interval '14 minutes', 'the 5th wrong code locks for 15 minutes');
+select is((select failed_attempts from public.coach_security where user_id = :'maya'), 0, 'the count starts again after a lock');
+select is((select array_agg(kind order by id) from public.coach_security_events where user_id = :'maya'),
+  array['code_failed', 'code_failed', 'code_failed', 'code_failed', 'recovery_failed', 'locked'], 'every wrong code and the lock are logged');
 reset role;
 
 -- ---------- Admin reset ----------
+insert into auth.sessions (id, user_id, created_at, updated_at) values (gen_random_uuid(), :'leo', now(), now()), (gen_random_uuid(), :'leo', now(), now()),
+  (gen_random_uuid(), :'maya', now(), now());
 set local role service_role;
 select throws_ok(format('select public.admin_reset_two_step(%L, %L, %L)', :'ro', :'leo', '{}'), '42501', null,
   'a readonly admin id is refused');
@@ -114,15 +139,20 @@ select throws_ok(format('select public.admin_reset_two_step(null, %L, %L)', :'le
 select throws_ok(format('select public.admin_reset_two_step(%L, %L, %L)', :'owner', :'vic', '{}'), 'P0002', null,
   'a client is not a coach: refused');
 select is(public.admin_reset_two_step(:'owner', :'leo', '{"passkeys": 2, "authenticator": true}'),
-  '{"recovery_codes_left": 8, "approved_passkeys": 2, "trusted_devices": 2}'::jsonb,
-  'the reset reports what it cleared (unused codes, approved passkeys, live trusted devices)');
+  '{"recovery_codes_left": 8, "approved_passkeys": 2, "trusted_devices": 2, "sessions_ended": 2, "sessions_end_failed": false}'::jsonb,
+  'the reset reports what it cleared (unused codes, approved passkeys, live trusted devices, sessions)');
+reset role;
+select is((select count(*)::int from auth.sessions where user_id = :'leo'), 0, 'every Supabase session of the coach is ended');
+select is((select count(*)::int from auth.sessions where user_id = :'maya'), 1, 'other people''s sessions stay');
+set local role service_role;
 select is((select count(*)::int from public.coach_recovery_codes where user_id = :'leo'), 0, 'every recovery code is gone');
 select is((select count(*)::int from public.coach_passkeys where user_id = :'leo')
   + (select count(*)::int from public.coach_trusted_devices where user_id = :'leo'), 0, 'approved passkeys and trusted devices are gone');
 select is((select row(device_epoch, codes_generated_at is null, totp_factor_id is null) from public.coach_security where user_id = :'leo'),
-  row(4, true, true), 'the epoch went up, the set-up is unfinished again and the authenticator is no longer approved');
+  row(6, true, true), 'the epoch went up, the set-up is unfinished again and the authenticator is no longer approved');
 select is((select count(*)::int from public.coach_passkeys where user_id = :'maya') + (select count(*)::int from public.coach_recovery_codes where user_id = :'maya'),
   11, 'another coach is untouched');
+select is((select count(*)::int from public.coach_security_events where user_id = :'leo' and kind = 'admin_reset'), 1, 'the reset is in the coach''s security events too');
 select is((select details ->> 'authenticator' from public.admin_audit_log where action = 'reset_two_step' and target_user_id = :'leo'),
   'true', 'the reset is in the audit log, with what was found');
 reset role;
@@ -140,7 +170,8 @@ delete from auth.users where id = :'maya';
 select is((select count(*)::int from public.coach_security where user_id = :'maya')
   + (select count(*)::int from public.coach_passkeys where user_id = :'maya')
   + (select count(*)::int from public.coach_trusted_devices where user_id = :'maya')
-  + (select count(*)::int from public.coach_recovery_codes where user_id = :'maya'), 0,
+  + (select count(*)::int from public.coach_recovery_codes where user_id = :'maya')
+  + (select count(*)::int from public.coach_security_events where user_id = :'maya'), 0,
   'deleting a coach''s account erases their sign-in security rows');
 
 select * from finish();

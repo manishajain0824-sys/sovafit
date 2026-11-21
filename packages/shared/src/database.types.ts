@@ -1300,8 +1300,11 @@ export type Database = {
           codes_generated_at: string | null
           device_epoch: number
           epoch_at: string | null
+          epoch_keep_session: string | null
+          failed_attempts: number
           last_signin_at: string | null
           last_signin_method: string | null
+          locked_until: string | null
           totp_factor_id: string | null
           updated_at: string
           user_id: string
@@ -1310,8 +1313,11 @@ export type Database = {
           codes_generated_at?: string | null
           device_epoch?: number
           epoch_at?: string | null
+          epoch_keep_session?: string | null
+          failed_attempts?: number
           last_signin_at?: string | null
           last_signin_method?: string | null
+          locked_until?: string | null
           totp_factor_id?: string | null
           updated_at?: string
           user_id: string
@@ -1320,10 +1326,37 @@ export type Database = {
           codes_generated_at?: string | null
           device_epoch?: number
           epoch_at?: string | null
+          epoch_keep_session?: string | null
+          failed_attempts?: number
           last_signin_at?: string | null
           last_signin_method?: string | null
+          locked_until?: string | null
           totp_factor_id?: string | null
           updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      coach_security_events: {
+        Row: {
+          at: string
+          details: Json
+          id: number
+          kind: string
+          user_id: string
+        }
+        Insert: {
+          at?: string
+          details?: Json
+          id?: never
+          kind: string
+          user_id: string
+        }
+        Update: {
+          at?: string
+          details?: Json
+          id?: never
+          kind?: string
           user_id?: string
         }
         Relationships: []
@@ -3985,8 +4018,12 @@ export type Database = {
         Returns: Json
       }
       coach_security_bump_epoch: {
-        Args: { p_user_id: string }
+        Args: { p_keep_session?: string; p_user_id: string }
         Returns: number
+      }
+      coach_security_note_failure: {
+        Args: { p_kind: string; p_user_id: string }
+        Returns: string
       }
       community_likes_to_reactions: { Args: never; Returns: undefined }
       community_member_count: {

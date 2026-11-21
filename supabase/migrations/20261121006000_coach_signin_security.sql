@@ -23,8 +23,13 @@ create table public.coach_security (
   -- stops working when it changes.
   device_epoch integer not null default 0 check (device_epoch >= 0),
   -- When the epoch last changed. A session whose sign-in (passkey, code, or password) is older than this no longer
-  -- counts and is signed out of the coach site.
+  -- counts and is signed out of the coach site, except epoch_keep_session: the session that made the change itself
+  -- (a recovery code or a new password ends every OTHER session, not the one in use).
   epoch_at timestamptz,
+  epoch_keep_session uuid,
+  -- Wrong codes in a row (authenticator or recovery code) on the coach site, and the lock-out they trigger.
+  failed_attempts integer not null default 0 check (failed_attempts >= 0),
+  locked_until timestamptz,
   -- Set when the coach saves a set of recovery codes (SEC2), cleared when a recovery code is used or an admin resets.
   -- Null = the set-up is not finished, so the coach site sends them back to it.
   codes_generated_at timestamptz,
@@ -65,6 +70,17 @@ create table public.coach_trusted_devices (
 );
 create index coach_trusted_devices_user_idx on public.coach_trusted_devices (user_id, expires_at);
 
+-- What happened to a coach's sign-in security (wrong codes, lock-outs, recovery codes used, resets), for support.
+create table public.coach_security_events (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  kind text not null check (kind in ('code_failed', 'recovery_failed', 'locked', 'recovery_used', 'password_changed',
+    'signed_out_everywhere', 'method_removed', 'admin_reset')),
+  at timestamptz not null default now(),
+  details jsonb not null default '{}'
+);
+create index coach_security_events_user_idx on public.coach_security_events (user_id, id desc);
+
 -- One-time recovery codes, stored as HMAC hashes. used_at set = spent.
 create table public.coach_recovery_codes (
   id bigint generated always as identity primary key,
@@ -77,10 +93,11 @@ create table public.coach_recovery_codes (
 
 -- 2. Privileges and row-level security --------------------------------------------------------------------------------
 
-revoke all on table public.coach_security, public.coach_passkeys, public.coach_trusted_devices, public.coach_recovery_codes
-  from public, anon, authenticated, service_role;
+revoke all on table public.coach_security, public.coach_passkeys, public.coach_trusted_devices, public.coach_recovery_codes,
+  public.coach_security_events from public, anon, authenticated, service_role;
 grant select, insert, update, delete on table
   public.coach_security, public.coach_passkeys, public.coach_trusted_devices, public.coach_recovery_codes to service_role;
+grant select, insert on table public.coach_security_events to service_role;
 -- The coach reads their own state (one row per request in requireCoach; the Settings card lists).
 grant select on table public.coach_security, public.coach_passkeys, public.coach_trusted_devices to authenticated;
 
@@ -88,6 +105,7 @@ alter table public.coach_security enable row level security;
 alter table public.coach_passkeys enable row level security;
 alter table public.coach_trusted_devices enable row level security;
 alter table public.coach_recovery_codes enable row level security;
+alter table public.coach_security_events enable row level security;
 
 create policy coach_security_own on public.coach_security for select to authenticated
   using (user_id = (select auth.uid()));
@@ -95,7 +113,7 @@ create policy coach_passkeys_own on public.coach_passkeys for select to authenti
   using (user_id = (select auth.uid()));
 create policy coach_trusted_devices_own on public.coach_trusted_devices for select to authenticated
   using (user_id = (select auth.uid()));
--- coach_recovery_codes: no policy at all. Not even the owner can read the hashes.
+-- coach_recovery_codes and coach_security_events: no policy at all (service role only).
 
 -- Authenticators that already exist (admins who also coach, set up on the admin site before this change) are
 -- approved now: before this change an authenticator gave no access to the coach site, so nobody had a reason to plant one.
@@ -109,24 +127,52 @@ on conflict (user_id) do nothing;
 
 -- 3. Epoch bump (service role) ----------------------------------------------------------------------------------------
 
--- "Sign out everywhere": one atomic increment (PostgREST can't express epoch = epoch + 1). Security invoker; only the
--- service role may run it, and the service role already owns these rows.
-create function public.coach_security_bump_epoch(p_user_id uuid) returns integer
+-- "Sign out everywhere", a recovery code, a new password: one atomic increment (PostgREST can't express
+-- epoch = epoch + 1). Every trusted device stops working and every session signed in before now stops counting,
+-- except p_keep_session (the session making the change; null = none). Security invoker, service role only.
+create function public.coach_security_bump_epoch(p_user_id uuid, p_keep_session uuid default null) returns integer
 language sql security invoker set search_path = '' as $$
-  insert into public.coach_security as s (user_id, device_epoch, epoch_at)
-  values (p_user_id, 1, now())
-  on conflict (user_id) do update set device_epoch = s.device_epoch + 1, epoch_at = now(), updated_at = now()
+  insert into public.coach_security as s (user_id, device_epoch, epoch_at, epoch_keep_session)
+  values (p_user_id, 1, now(), p_keep_session)
+  on conflict (user_id) do update
+    set device_epoch = s.device_epoch + 1, epoch_at = now(), epoch_keep_session = p_keep_session, updated_at = now()
   returning device_epoch;
 $$;
-revoke execute on function public.coach_security_bump_epoch(uuid) from public, anon, authenticated;
-grant execute on function public.coach_security_bump_epoch(uuid) to service_role;
+revoke execute on function public.coach_security_bump_epoch(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.coach_security_bump_epoch(uuid, uuid) to service_role;
+
+-- A wrong authenticator or recovery code on the coach site: count it, and after 5 in a row lock code entry for 15
+-- minutes. Logged in coach_security_events. Returns the lock time (null = not locked). Service role only, invoker.
+create function public.coach_security_note_failure(p_user_id uuid, p_kind text) returns timestamptz
+language plpgsql security invoker set search_path = '' as $$
+declare
+  v_row public.coach_security%rowtype;
+begin
+  insert into public.coach_security as s (user_id, failed_attempts)
+  values (p_user_id, 1)
+  on conflict (user_id) do update set failed_attempts = s.failed_attempts + 1, updated_at = now()
+  returning * into v_row;
+  insert into public.coach_security_events (user_id, kind) values (p_user_id, p_kind);
+  if v_row.failed_attempts >= 5 then
+    update public.coach_security s set locked_until = now() + interval '15 minutes', failed_attempts = 0, updated_at = now()
+    where s.user_id = p_user_id
+    returning s.locked_until into v_row.locked_until;
+    insert into public.coach_security_events (user_id, kind, details)
+    values (p_user_id, 'locked', jsonb_build_object('until', v_row.locked_until));
+    return v_row.locked_until;
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function public.coach_security_note_failure(uuid, text) from public, anon, authenticated;
+grant execute on function public.coach_security_note_failure(uuid, text) to service_role;
 
 -- 4. Admin reset (service role, called by the admin-coach Edge Function) -----------------------------------------------
 
 -- The database half of "Reset two-step sign-in": after the Edge Function has checked owner + aal2 with the admin's JWT
 -- (admin_require_owner) and before it deletes the Supabase Auth factors and passkeys. Clears recovery codes, approved
 -- passkeys and trusted devices, bumps the epoch (every session of the coach stops counting at once) and writes the
--- audit row, all in one transaction. The password is not touched. p_details: what the Edge Function found
+-- audit row, and ends every Supabase session of the coach, all in one transaction. The password is not touched. p_details: what the Edge Function found
 -- ({passkeys, authenticator}), stored in the audit row.
 -- Security definer: the audit log is append-only and written only by definer functions (admin_core).
 create function public.admin_reset_two_step(p_admin_id uuid, p_user_id uuid, p_details jsonb) returns jsonb
@@ -135,6 +181,8 @@ declare
   v_codes integer;
   v_passkeys integer;
   v_devices integer;
+  v_sessions integer := 0;
+  v_sessions_ended boolean := true;
 begin
   perform private.admin_require_owner_id(p_admin_id);
   if not exists (select 1 from public.workspace_members m where m.user_id = p_user_id and m.role in ('owner', 'staff')) then
@@ -156,12 +204,26 @@ begin
   insert into public.coach_security as s (user_id, device_epoch, epoch_at, codes_generated_at)
   values (p_user_id, 1, now(), null)
   on conflict (user_id) do update
-    set device_epoch = s.device_epoch + 1, epoch_at = now(), codes_generated_at = null, totp_factor_id = null, updated_at = now();
+    set device_epoch = s.device_epoch + 1, epoch_at = now(), epoch_keep_session = null, codes_generated_at = null,
+      totp_factor_id = null, failed_attempts = 0, locked_until = null, updated_at = now();
+  insert into public.coach_security_events (user_id, kind, details) values (p_user_id, 'admin_reset', jsonb_build_object('admin_id', p_admin_id));
+
+  -- End every Supabase session of the coach (their refresh tokens go with them), so no app or browser stays signed in.
+  -- If this database doesn't let us (hosted grants on auth.sessions), the epoch bump above still locks every session
+  -- out of the coach site, and the reset goes on; the audit row says which.
+  begin
+    delete from auth.sessions x where x.user_id = p_user_id;
+    get diagnostics v_sessions = row_count;
+  exception when insufficient_privilege then
+    v_sessions_ended := false;
+  end;
 
   perform private.admin_audit_as(p_admin_id, 'reset_two_step', p_user_id,
     coalesce(p_details, '{}'::jsonb) || jsonb_build_object(
-      'recovery_codes_left', v_codes, 'approved_passkeys', v_passkeys, 'trusted_devices', v_devices));
-  return jsonb_build_object('recovery_codes_left', v_codes, 'approved_passkeys', v_passkeys, 'trusted_devices', v_devices);
+      'recovery_codes_left', v_codes, 'approved_passkeys', v_passkeys, 'trusted_devices', v_devices,
+      'sessions_ended', v_sessions, 'sessions_end_failed', not v_sessions_ended));
+  return jsonb_build_object('recovery_codes_left', v_codes, 'approved_passkeys', v_passkeys, 'trusted_devices', v_devices,
+    'sessions_ended', v_sessions, 'sessions_end_failed', not v_sessions_ended);
 end;
 $$;
 revoke execute on function public.admin_reset_two_step(uuid, uuid, jsonb) from public, anon, authenticated;
