@@ -17,11 +17,13 @@ import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { ActualPatch, StepField, Units } from '@caltracker/shared';
 import { ChevronIcon } from '@/components/ui/icons';
 import { invalidAnnouncement, readTyped, type CellModel, type RowModel } from '@/lib/log-flow-model';
+import { revealDelta } from '@/lib/keyboard-reveal';
+import type { ExerciseTone } from '@/lib/badge-style';
+import { Badge } from '@/components/ui/badge';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { palette, pressedOpacity, white } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
-import { fontFamilyFor } from '@/theme/fonts';
 
 const KEYBOARD: Record<StepField, KeyboardTypeOptions> = {
   weight: 'decimal-pad',
@@ -40,22 +42,29 @@ const MAX_FONT_SCALE = logMaxFontScale(1.4);
 
 /**
  * The number boxes of the open workout, in page order, so the bar above the number pad can move between them (‹ ›).
- * One per logging screen (FieldNavContext). Each box registers itself with its page and its place on the page.
+ * One per logging screen (FieldNavContext). Each box registers itself with its page, its place on the page and its set.
  */
 type Measure = (done: (top: number, height: number) => void) => void;
+type Field = { page: number; order: number; setId: string; focus: () => void; measure: Measure };
+/** A page's scroll view: scroll by dy, and where its top is in the window. */
+type Scroller = { scrollBy: (dy: number) => void; top: (done: (y: number) => void) => void };
 
 export class FieldNav {
-  private fields = new Map<string, { page: number; order: number; focus: () => void; measure: Measure }>();
+  private fields = new Map<string, Field>();
   /** A box asked for before it exists (a drop set just added): focused as soon as it registers. */
   private pending: string | null = null;
-  private scrollers = new Map<number, (dy: number) => void>();
+  private scrollers = new Map<number, Scroller>();
   private current: string | null = null;
+  /** The set of the focused box (the outline follows it), kept for a moment after a blur (see blurred). */
+  private currentSet: string | null = null;
+  private blurTimer: ReturnType<typeof setTimeout> | null = null;
   private listeners = new Set<() => void>();
   /** Where the keyboard's top is in the window while it is up (the bar sits just above it), else null. */
   private keyboardTop: number | null = null;
+  private keyboardListeners = new Set<() => void>();
 
-  register(key: string, page: number, order: number, focus: () => void, measure: Measure, alias?: string): () => void {
-    this.fields.set(key, { page, order, focus, measure });
+  register(key: string, page: number, order: number, setId: string, focus: () => void, measure: Measure, alias?: string): () => void {
+    this.fields.set(key, { page, order, setId, focus, measure });
     if (alias !== undefined && alias === this.pending) {
       this.pending = null;
       // After the menu sheet has gone, or iOS won't raise the keyboard.
@@ -70,41 +79,82 @@ export class FieldNav {
     this.pending = alias;
   }
   /** A page's scroll view, so a box hidden behind the bar can be scrolled into view. */
-  registerScroller(page: number, scrollBy: (dy: number) => void): () => void {
-    this.scrollers.set(page, scrollBy);
+  registerScroller(page: number, scroller: Scroller): () => void {
+    this.scrollers.set(page, scroller);
     return () => {
-      if (this.scrollers.get(page) === scrollBy) this.scrollers.delete(page);
+      if (this.scrollers.get(page) === scroller) this.scrollers.delete(page);
     };
   }
   keyboardAt(top: number | null): void {
+    if (this.keyboardTop === top) return;
     this.keyboardTop = top;
+    this.keyboardListeners.forEach((l) => l());
     this.reveal();
   }
+  keyboard = () => this.keyboardTop;
+  subscribeKeyboard = (l: () => void) => {
+    this.keyboardListeners.add(l);
+    return () => this.keyboardListeners.delete(l);
+  };
 
-  focused(key: string | null): void {
+  focused(key: string): void {
+    if (this.blurTimer) clearTimeout(this.blurTimer);
+    this.blurTimer = null;
     if (this.current === key) return;
     this.current = key;
+    this.currentSet = this.fields.get(key)?.setId ?? null;
     this.listeners.forEach((l) => l());
     this.reveal();
   }
   /**
-   * Keeps the focused box clear of the bar: after iOS has scrolled it above the keyboard (which doesn't count the
-   * bar), scroll on by whatever the bar still covers.
+   * Leaving a box: forgotten a moment later, unless another box takes the focus meanwhile (moving from one box to the
+   * next blurs the first just before focusing the second), so the outline and the bar don't flicker.
+   */
+  blurred(key: string): void {
+    if (this.current !== key) return;
+    if (this.blurTimer) clearTimeout(this.blurTimer);
+    this.blurTimer = setTimeout(() => {
+      this.blurTimer = null;
+      if (this.current !== key) return;
+      this.current = null;
+      this.currentSet = null;
+      this.listeners.forEach((l) => l());
+    }, BLUR_SETTLE_MS);
+  }
+  /**
+   * Keeps the focused row and the row after it clear of the bar: one scroll, only when needed (revealDelta). The
+   * scroll view itself doesn't move for the keyboard (no automaticallyAdjustKeyboardInsets): this is the only scroll.
    */
   private reveal(): void {
     const key = this.current;
-    const top = this.keyboardTop;
+    const kb = this.keyboardTop;
     const field = key ? this.fields.get(key) : undefined;
-    if (!field || top === null) return;
-    setTimeout(() => {
+    const scroller = field ? this.scrollers.get(field.page) : undefined;
+    if (!field || !scroller || kb === null) return;
+    const next = this.nextRow(field);
+    // After the page has laid out its room for the keyboard (PageScroll's inset).
+    requestAnimationFrame(() => {
       field.measure((y, h) => {
-        const limit = top - KEYBOARD_BAR_HEIGHT - REVEAL_GAP;
-        if (this.current === key && y + h > limit) this.scrollers.get(field.page)?.(y + h - limit);
+        const go = (bottom: number) =>
+          scroller.top((viewTop) => {
+            if (this.current !== key || this.keyboardTop === null) return;
+            const dy = revealDelta({ focusTop: y, bottom, viewTop, limit: this.keyboardTop - KEYBOARD_BAR_HEIGHT - REVEAL_GAP });
+            if (dy !== 0) scroller.scrollBy(dy);
+          });
+        if (next) next.measure((ny, nh) => go(Math.max(y + h, ny + nh)));
+        // The page's last row: keep "+ Add set" / "+ Add round" under it in view too.
+        else go(y + h + LAST_ROW_ROOM);
       });
-    }, REVEAL_AFTER_MS);
+    });
   }
-  blurred(key: string): void {
-    if (this.current === key) this.focused(null);
+  /** The first box of the next set on the same page (the row after the focused one), if any. */
+  private nextRow(here: Field): Field | null {
+    let best: Field | null = null;
+    for (const f of this.fields.values()) {
+      if (f.page !== here.page || f.order <= here.order || f.setId === here.setId) continue;
+      if (!best || f.order < best.order) best = f;
+    }
+    return best;
   }
   /** The box after (+1) or before (-1) the focused one on the same page, or null at either end. */
   neighbour(delta: -1 | 1): (() => void) | null {
@@ -119,34 +169,35 @@ export class FieldNav {
     return () => this.listeners.delete(l);
   };
   snapshot = () => this.current;
+  /** The set whose box has the cursor, or null. */
+  focusedSet = () => this.currentSet;
 }
 
 export const FieldNavContext = createContext<FieldNav | null>(null);
 
-/**
- * iOS 26 puts its own Done above a number pad: the bar then only adds ‹ › (one Done, not two). The bar stays above
- * that Done row, not in it: the row belongs to the keyboard's window, so taps on ‹ › drawn there never reach the app
- * (log-keyboard-bar.yaml, iOS 26 simulator, 2026-11-20).
- */
-const SYSTEM_DONE = Platform.OS === 'ios' && parseInt(String(Platform.Version), 10) >= 26;
-
-
 /** A new box gets the cursor this long after it appears (the menu sheet closes first). */
 const FOCUS_AFTER_MS = 350;
+/** How long a blurred box waits for the next box's focus before the outline and the bar let go. */
+const BLUR_SETTLE_MS = 80;
 
 /** Height of the bar above the number pad. */
 export const KEYBOARD_BAR_HEIGHT = 56;
-/** Space kept between a focused box and the bar: the rest of its row (padding, the outline) and a margin. */
-const REVEAL_GAP = 20;
-/** Lets iOS's own scroll (above the keyboard) settle before checking the bar. */
-const REVEAL_AFTER_MS = 120;
+/** Under the page's last row: room for "+ Add set" / "+ Add round" above the bar. */
+const LAST_ROW_ROOM = 48;
+/** Space kept between the next row and the bar: its padding, the outline and a margin. */
+const REVEAL_GAP = 16;
 
 /**
- * The ‹ › Done bar above the number pad (iOS number pads have no return key). Rendered once per logging screen and
- * drawn by the app itself just above the keyboard, NOT as an InputAccessoryView: in the new architecture an
- * InputAccessoryView attaches only to the first matching box on screen when it mounts (RCTInputAccessoryComponentView
- * didMoveToWindow), so the shared bar never showed on the other boxes, and redrawing one drops the box's focus.
- * ‹ › move focus between the page's boxes through their refs; Done closes the keyboard.
+ * The one ‹ › Done bar above the number pad (approved LG2 board: arrows left, Done right). iOS's own Done row is never
+ * shown: React Native adds that row (a toolbar) only to a number pad whose box has a return key type, so the boxes
+ * set none (spiked on the iOS 26 simulator, 2026-11-21: two bars before, one now; the toolbar's glass also left a grey
+ * shade over half the screen while the keypad closed).
+ *
+ * Rendered once per logging screen and drawn by the app itself just above the keyboard, NOT as an
+ * InputAccessoryView: in the new architecture an InputAccessoryView attaches only to the first matching box on screen
+ * when it mounts (RCTInputAccessoryComponentView didMoveToWindow), so the shared bar never showed on the other boxes,
+ * and redrawing one drops the box's focus. ‹ › move focus between the page's boxes through their refs; Done closes
+ * the keyboard.
  */
 export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav }) {
   const { logText: text, space, radius } = useTheme();
@@ -155,7 +206,7 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
   // The keyboard's frame is in screen points: only a full-screen app (not iPad Split View or Stage Manager) can place
   // the bar against it. Otherwise there is no bar; the keyboard's own hide key still closes it.
   const fullScreen = Math.round(win.width) === Math.round(screen.width) && Math.round(win.height) === Math.round(screen.height);
-  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  const keyboardTop = useSyncExternalStore(nav.subscribeKeyboard, nav.keyboard);
   // Where the logging screen's bottom edge is in the window (the bar is drawn inside it).
   const layer = useRef<ComponentRef<typeof View>>(null);
   const [layerBottom, setLayerBottom] = useState<number | null>(null);
@@ -163,17 +214,12 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
 
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
-    const show = Keyboard.addListener('keyboardWillChangeFrame', (e) => {
-      setKeyboardTop(e.endCoordinates.screenY);
-      nav.keyboardAt(e.endCoordinates.screenY);
-    });
-    const hide = Keyboard.addListener('keyboardWillHide', () => {
-      setKeyboardTop(null);
-      nav.keyboardAt(null);
-    });
+    const show = Keyboard.addListener('keyboardWillChangeFrame', (e) => nav.keyboardAt(e.endCoordinates.screenY));
+    const hide = Keyboard.addListener('keyboardWillHide', () => nav.keyboardAt(null));
     return () => {
       show.remove();
       hide.remove();
+      nav.keyboardAt(null);
     };
   }, [nav]);
   const measure = () => layer.current?.measureInWindow((_x, y, _w, h) => setLayerBottom(y + h));
@@ -184,42 +230,40 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
   return (
     <View ref={layer} onLayout={measure} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {show && layerBottom !== null && keyboardTop !== null ? (
-    <View testID="keyboard-bar" style={[styles.bar, { bottom: layerBottom - keyboardTop, paddingHorizontal: space[2.5] }]}>
-      <Pressable
-        testID="keyboard-prev"
-        onPress={() => prev?.()}
-        disabled={!prev}
-        accessibilityRole="button"
-        accessibilityLabel="Previous box"
-        accessibilityState={{ disabled: !prev }}
-        style={({ pressed }) => [styles.barArrow, !prev && styles.barOff, pressed && styles.pressed]}
-      >
-        <ChevronIcon direction="left" size={22} />
-      </Pressable>
-      <Pressable
-        testID="keyboard-next"
-        onPress={() => next?.()}
-        disabled={!next}
-        accessibilityRole="button"
-        accessibilityLabel="Next box"
-        accessibilityState={{ disabled: !next }}
-        style={({ pressed }) => [styles.barArrow, !next && styles.barOff, pressed && styles.pressed]}
-      >
-        <ChevronIcon direction="right" size={22} />
-      </Pressable>
-      <View style={styles.flex} />
-      {SYSTEM_DONE ? null : (
-      <Pressable
-        testID="keyboard-done"
-        onPress={() => Keyboard.dismiss()}
-        accessibilityRole="button"
-        accessibilityLabel="Done typing"
-        style={({ pressed }) => [styles.barDone, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
-      >
-        <Text style={[text('sectionHeading'), styles.onInk]}>Done</Text>
-      </Pressable>
-      )}
-    </View>
+        <View testID="keyboard-bar" style={[styles.bar, { bottom: layerBottom - keyboardTop, paddingHorizontal: space[2.5] }]}>
+          <Pressable
+            testID="keyboard-prev"
+            onPress={() => prev?.()}
+            disabled={!prev}
+            accessibilityRole="button"
+            accessibilityLabel="Previous box"
+            accessibilityState={{ disabled: !prev }}
+            style={({ pressed }) => [styles.barArrow, !prev && styles.barOff, pressed && styles.pressed]}
+          >
+            <ChevronIcon direction="left" size={22} />
+          </Pressable>
+          <Pressable
+            testID="keyboard-next"
+            onPress={() => next?.()}
+            disabled={!next}
+            accessibilityRole="button"
+            accessibilityLabel="Next box"
+            accessibilityState={{ disabled: !next }}
+            style={({ pressed }) => [styles.barArrow, !next && styles.barOff, pressed && styles.pressed]}
+          >
+            <ChevronIcon direction="right" size={22} />
+          </Pressable>
+          <View style={styles.flex} />
+          <Pressable
+            testID="keyboard-done"
+            onPress={() => Keyboard.dismiss()}
+            accessibilityRole="button"
+            accessibilityLabel="Done typing"
+            style={({ pressed }) => [styles.barDone, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
+          >
+            <Text style={[text('sectionHeading'), styles.onInk]}>Done</Text>
+          </Pressable>
+        </View>
       ) : null}
     </View>
   );
@@ -316,6 +360,7 @@ function Cell({
       testID,
       nav.page,
       nav.order,
+      row.setId,
       () => input.current?.focus(),
       // The whole box with its unit or reason under it (large text), so all of it clears the bar.
       (done) => (box.current ?? input.current)?.measureInWindow((_x, y, _w, h) => done(y, h)),
@@ -344,7 +389,11 @@ function Cell({
       editable={editable}
       accessibilityState={{ disabled: disabled || readOnly }}
       keyboardType={KEYBOARD[cell.field]}
-      returnKeyType="done"
+      // No return key type on a number pad: React Native would add its own Done row above the keypad (see KeyboardBar).
+      returnKeyType={cell.field === 'duration' ? 'done' : undefined}
+      // The box's Pressable takes every touch and focuses this box: the box under the finger when it went down, even
+      // if the list moved before it lifted (approved LG2 board: a tap focuses exactly the tapped box).
+      pointerEvents="none"
       selectTextOnFocus
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       accessibilityLabel={label}
@@ -404,7 +453,13 @@ function Cell({
     >
       {/* One tree whatever the unit does, so the number box is never remounted mid-typing (the keyboard stays up). The
           whole box takes the tap (the unit beside the number too); VoiceOver reads the number box itself. */}
-      <Pressable accessible={false} disabled={!editable} onPress={() => input.current?.focus()} style={[boxStyle, styles.boxRow]}>
+      <Pressable
+        testID={`box-${testID}`}
+        accessible={false}
+        disabled={!editable}
+        onPress={() => input.current?.focus()}
+        style={[boxStyle, styles.boxRow]}
+      >
         <View style={inside ? { width: numberBoxWidth({ value: shown, unit: cell.unit, weight: cell.field === 'weight' }, boxWidth) } : styles.fill}>
           {field}
         </View>
@@ -435,6 +490,9 @@ function Cell({
 
 /** A superset row's gaps: a little tighter, so "10 reps each" fits inside its box on a phone. */
 const ROW_GAP_TIGHT = 4;
+/** Extra room between ✓ and ··· (LG2 board): 12 pt with the row's gap, more than ✓'s hitSlop, so a tap never lands on the wrong one. */
+const MORE_GAP = 8;
+const noSubscribe = () => () => undefined;
 
 
 type RowProps = {
@@ -443,8 +501,10 @@ type RowProps = {
   idKey: string;
   /** Superset rows have no column headings, so each box says its unit (inside it, or under it at large text). */
   unitBelow: boolean;
-  /** A superset row: "B1" (or the ↓ Drop chip) in place of the set number, drops not indented. */
+  /** A superset row: "B1" (or the ↓ Drop chip) in place of the set number. */
   rowLabel?: string;
+  /** A superset row: its exercise's colour, for the B1 tag and the stripe down the row's left edge (LG1 board). */
+  tone?: ExerciseTone;
   /** A round still to come: fainter suggestions. */
   faded?: boolean;
   /** The row's own ··· (superset rows): the set menu. */
@@ -480,6 +540,7 @@ function SetRowLineView({
   recent = false,
   showLast = false,
   rowLabel,
+  tone,
   faded = false,
   showMore = false,
   page,
@@ -487,6 +548,13 @@ function SetRowLineView({
   handlers,
 }: RowProps) {
   const { logText: text, space, radius } = useTheme();
+  // The outline follows the box being typed in (LG2 board); with no box focused, the set after the last tick (or the
+  // coach's last tick, read only).
+  const nav = useContext(FieldNavContext);
+  const focus = useSyncExternalStore(nav?.subscribe ?? noSubscribe, () => {
+    const f = nav?.focusedSet() ?? null;
+    return f === null ? 'none' : f === row.setId ? 'me' : 'other';
+  });
   // On a superset row a warm-up keeps its W and a drop its ↓ Drop; any other set shows the exercise's label (B1).
   const tagged = rowLabel !== undefined ? row.tagKind === 'warmup' || row.tagKind === 'drop' : row.tagKind !== 'normal';
   const tagText = rowLabel !== undefined && !tagged ? rowLabel : row.tag;
@@ -530,39 +598,33 @@ function SetRowLineView({
             paddingHorizontal: rowLabel !== undefined ? space[1] : space[2],
             borderRadius: radius.input,
           },
-          row.indented && rowLabel === undefined && { marginLeft: space[4] },
           row.done && styles.rowDone,
-          (recent || (row.current && !readOnly)) && styles.rowRecent,
+          (focus === 'me' || (focus === 'none' && (recent || (row.current && !readOnly)))) && styles.rowRecent,
         ]}
       >
-        <Pressable
-          testID={`tag-${id}`}
-          disabled={!tagged && !hasMenu}
-          onPress={tagged ? () => handlers.onTag(row) : undefined}
-          onLongPress={hasMenu ? () => handlers.onRowMenu(row) : undefined}
-          accessibilityActions={actions.length > 0 ? actions : undefined}
-          onAccessibilityAction={onAction}
-          accessibilityRole={tagged ? 'button' : 'text'}
-          accessibilityLabel={tagged ? `${row.name}. What does ${row.tag} mean?` : row.name}
-          style={({ pressed }) => [
-            styles.tag,
-            rowLabel !== undefined && styles.tagLabel,
-            tagged && [styles.tagChip, { borderRadius: radius.pill }],
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text
-            maxFontSizeMultiplier={MAX_FONT_SCALE}
-            style={[
-              text(row.tagKind === 'drop' || rowLabel !== undefined ? 'caption' : 'sectionHeading'),
-              styles.ink,
-              styles.centre,
-              rowLabel !== undefined && styles.labelText,
-            ]}
-          >
-            {tagText}
-          </Text>
-        </Pressable>
+        {tone ? <View pointerEvents="none" style={[styles.stripe, { backgroundColor: tone.accent }]} /> : null}
+        <View style={[styles.tag, rowLabel !== undefined && styles.tagLabel]}>
+          {tagged || rowLabel !== undefined ? (
+            <Badge
+              testID={`tag-${id}`}
+              label={tagText}
+              tone={tagged ? 'drop' : (tone ?? 'surface')}
+              shape={tagged ? 'pill' : 'tag'}
+              onPress={tagged ? () => handlers.onTag(row) : undefined}
+              onLongPress={hasMenu ? () => handlers.onRowMenu(row) : undefined}
+              accessibilityLabel={tagged ? `${row.name}. What does ${row.tag} mean?` : row.name}
+            />
+          ) : (
+            <Text
+              testID={`tag-${id}`}
+              accessibilityLabel={row.name}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+              style={[text('sectionHeading'), styles.ink, styles.centre]}
+            >
+              {tagText}
+            </Text>
+          )}
+        </View>
         {showLast ? (
           <Text
             testID={`last-${id}`}
@@ -627,14 +689,14 @@ function SetRowLineView({
               onPress={() => handlers.onRowMenu(row)}
               accessibilityRole="button"
               accessibilityLabel={`More for ${exerciseLabel ? `${exerciseLabel}, ` : ''}${setWords}`}
-              style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.more, { marginLeft: MORE_GAP }, pressed && styles.pressed]}
             >
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.ink]}>
                 ···
               </Text>
             </Pressable>
           ) : (
-            <View style={styles.moreSpace} />
+            <View style={[styles.moreSpace, { marginLeft: MORE_GAP }]} />
           )
         ) : null}
       </View>
@@ -667,6 +729,7 @@ export const SetRowLine = memo(
     a.row.current === b.row.current &&
     a.row.canDrop === b.row.canDrop &&
     a.rowLabel === b.rowLabel &&
+    a.tone === b.tone &&
     a.faded === b.faded &&
     a.showMore === b.showMore &&
     a.showLast === b.showLast &&
@@ -767,6 +830,10 @@ export function AddSetButton({ testID, onPress, title = '+ Add set' }: { testID:
   );
 }
 
+/** The tag column's width: fits "↓ Drop" (the widest badge) on a straight page and a superset. */
+const TAG_WIDTH = 58;
+const TAG_WIDTH_SUPERSET = 58;
+
 const styles = StyleSheet.create({
   table: {},
   row: { flexDirection: 'row', alignItems: 'center' },
@@ -778,8 +845,9 @@ const styles = StyleSheet.create({
   onInk: { color: white },
   // Every row keeps the outline's width (clear), so outlining the current set never narrows its boxes.
   rowRecent: { borderColor: palette.ink },
-  tag: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
-  tagChip: { backgroundColor: palette.drop },
+  // The tag column: a fixed box, its badge or number centred in it (LG6 board), on every kind of row.
+  tag: { width: TAG_WIDTH, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
+  stripe: { position: 'absolute', left: -2, top: 6, bottom: 6, width: 4, borderRadius: 2 },
   headingText: { minHeight: 0, letterSpacing: 0.6 },
   cell: { flex: 1 },
   input: {
@@ -803,8 +871,7 @@ const styles = StyleSheet.create({
   inputInner: { minHeight: tapTarget.min - 2 * borderWidth.secondaryButton, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   fill: { flex: 1 },
   unitInside: { color: palette.ink, fontSize: 12 },
-  tagLabel: { width: 50, minWidth: 0, alignItems: 'flex-start' },
-  labelText: { fontFamily: fontFamilyFor('sans', 800), textAlign: 'left' },
+  tagLabel: { width: TAG_WIDTH_SUPERSET },
   more: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   moreSpace: { width: tapTarget.min },
   tick: {

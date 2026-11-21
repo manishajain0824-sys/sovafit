@@ -5,14 +5,31 @@ import type { Database, LogTreeRow, StrengthPoint, WorkoutLogDoc } from '@caltra
 /** The most recent finished workouts read for the charts. */
 export const STRENGTH_LOG_LIMIT = 300;
 
-export type ClientStrength = Array<{ exerciseId: string; name: string; points: StrengthPoint[] }>;
+/**
+ * `weightPerSide`: present (true) when the lift was last logged as Weight per side, so its weights are the plates on
+ * each side. The numbers are compared as logged (per side), never converted to a total.
+ */
+export type ClientStrength = Array<{ exerciseId: string; name: string; points: StrengthPoint[]; weightPerSide?: true }>;
+
+/** Whether the newest log (logs come newest first) that has the exercise logged it as Weight per side. */
+function lastLoggedPerSide(logs: readonly WorkoutLogDoc[], exerciseId: string): boolean {
+  for (const log of logs) {
+    const ex = log.blocks.flatMap((b) => b.exercises).find((e) => e.exerciseId === exerciseId);
+    if (ex) return ex.weightPerSide === true;
+  }
+  return false;
+}
 
 /** Each lift's series (or just `onlyExerciseId`'s), with workout days read in the client's own time zone (as the phone does). */
 export function buildStrength(logs: readonly WorkoutLogDoc[], timeZone: string, onlyExerciseId?: string): ClientStrength {
   const series = strengthSeriesAll(logs, timeZone);
   return strengthExercises(logs)
     .filter((e) => onlyExerciseId === undefined || e.exerciseId === onlyExerciseId)
-    .map((e) => ({ ...e, points: series.get(e.exerciseId) ?? [] }));
+    .map((e) => ({
+      ...e,
+      points: series.get(e.exerciseId) ?? [],
+      ...(lastLoggedPerSide(logs, e.exerciseId) ? { weightPerSide: true as const } : {}),
+    }));
 }
 
 /** The client's estimated-1RM series for every lift they have done, read through the coach's own session. */

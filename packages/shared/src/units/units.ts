@@ -65,6 +65,19 @@ export function formatWeight(kg: number, unit: Units): string {
  * A total (a workout's volume) in the viewer's units as a whole number, thousands grouped: "1,540 lb", "698 kg".
  * Rounded once, from the unrounded conversion.
  */
+/** What follows a per-side weight: "60 lb / side". The number is the plates on one side, never a total. */
+export const PER_SIDE_SUFFIX = ' / side';
+
+/** The weight unit as a header or box label shows it: "lb", or "lb / side" for a Weight per side exercise. */
+export function weightUnitLabel(units: Units, weightPerSide?: boolean | null): string {
+  return weightPerSide === true ? `${units}${PER_SIDE_SUFFIX}` : units;
+}
+
+/** "60 lb", or "60 lb / side" for a Weight per side exercise. No conversion: the per-side number as entered. */
+export function formatSideWeight(kg: number, units: Units, weightPerSide?: boolean | null): string {
+  return weightPerSide === true ? `${formatWeight(kg, units)}${PER_SIDE_SUFFIX}` : formatWeight(kg, units);
+}
+
 export function formatTotalWeight(kg: number, unit: Units): string {
   return `${groupThousands(String(Math.round(unit === 'lb' ? kg / KG_PER_LB : kg)))} ${unit}`;
 }

@@ -75,23 +75,28 @@ env:
     visible:
       id: set-0-0-2
     timeout: 5000
-# ••• → Add drop set: a ↓ Drop row after the last set, the cursor in its reps.
+# ••• → Add drop set: nothing is ticked, so it follows the outlined first set (exerciseDropSetId); the cursor in its reps.
 - tapOn:
     id: more-0-0
 - tapOn:
     id: menu-add-drop
 - extendedWaitUntil:
     visible:
-      id: tag-0-0-3
+      id: tag-0-0-1
       text: '.*What does ↓ Drop mean.*'
     timeout: 5000
 # Its weight starts at 75% of the set above (132 lb → 99 → 95, rounded down to 5 lb); the cursor is in its reps.
 - assertVisible:
-    id: actual-weight-0-0-3
+    id: actual-weight-0-0-1
     text: '95'
-- pressKey: Enter
+# It copies the set's reps too (LG2 board).
+- assertVisible:
+    id: actual-reps-0-0-1
+    text: '8'
 - tapOn:
-    id: tag-0-0-3
+    id: keyboard-done
+- tapOn:
+    id: tag-0-0-1
 - extendedWaitUntil:
     visible:
       id: tag-info

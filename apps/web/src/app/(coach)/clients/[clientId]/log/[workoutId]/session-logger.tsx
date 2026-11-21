@@ -6,6 +6,7 @@ import {
   addLogSet,
   blockRoundCount,
   canStartSessionOn,
+  chooseSubstitute,
   completeAllOpenSets,
   completeAllSets,
   completeSetWith,
@@ -16,14 +17,21 @@ import {
   finishLog,
   formatClock,
   formatLastResult,
-  formatWeight,
+  formatSideWeight,
   fromMeters,
   isBlockDone,
   isChoiceLocked,
+  isSubstituteLocked,
   kgToInput,
   liveExercises,
   needsPick,
   logSetCount,
+  otherSubstituteOptions,
+  showsWeightPerSide,
+  substituteCountLabel,
+  substituteOptionLine,
+  substitutedFrom,
+  weightUnitLabel,
   setProgressText,
   type SetRange,
   parseClock,
@@ -225,9 +233,16 @@ function ExerciseTable({
   edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
 }) {
   const fields = FIELDS[toTrackingType(exercise.trackingType)];
-  const header: Record<Field, string> = { weight: units.toUpperCase(), reps: 'REPS', time: 'TIME', distance: distanceUnitFor(units).toUpperCase() };
+  // Weight per side: "LB / SIDE", and every weight below reads "/ side" (the per-side number, never a total).
+  const perSide = showsWeightPerSide(exercise);
+  const header: Record<Field, string> = {
+    weight: weightUnitLabel(units, perSide).toUpperCase(),
+    reps: 'REPS',
+    time: 'TIME',
+    distance: distanceUnitFor(units).toUpperCase(),
+  };
   const plan = planSummary(exercise, units);
-  const last = formatLastResult(lastTime ?? [], exercise.trackingType, units);
+  const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide });
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
   const suggestion = suggestionForLogExercise(exercise, progression, units);
   const prefillLast = withSuggestion(lastTime ?? [], suggestion);
@@ -242,10 +257,11 @@ function ExerciseTable({
         <p className={styles.caption}>{last ?? 'Last time: first time'}</p>
         {suggestion ? (
           <p className={styles.caption} data-testid="progression-suggestion">
-            Suggested: {formatWeight(suggestion.weightKg, units)} · {progressionHint(suggestion, units)} (Auto progression)
+            Suggested: {formatSideWeight(suggestion.weightKg, units, perSide)} · {progressionHint(suggestion, units)} (Auto progression)
           </p>
         ) : null}
       </header>
+      <SubstituteCard exercise={exercise} units={units} edit={edit} />
       <p className={styles.caption}>The numbers are pre-filled; ✓ saves them as they are.</p>
       <table className={styles.table}>
         <thead>
@@ -325,6 +341,64 @@ function ExerciseTable({
       </label>
     </section>
   );
+}
+
+/**
+ * The coach's substitutes for this exercise (approved mockup LG4): a plain card under the exercise with each other
+ * way to do it, its note and plan, and Switch, which does what the client's Swap does (chooseSubstitute): allowed
+ * until a set is ticked. Nothing when the exercise has no substitutes.
+ */
+function SubstituteCard({
+  exercise,
+  units,
+  edit,
+}: {
+  exercise: LogExerciseDoc;
+  units: Units;
+  edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
+}) {
+  const others = otherSubstituteOptions(exercise);
+  if (others.length === 0) return null;
+  const locked = isSubstituteLocked(exercise);
+  const from = substitutedFrom(exercise);
+  const titleId = `subs-${exercise.id}`;
+  return (
+    <section className={styles.subCard} aria-labelledby={titleId} data-testid="substitute-card">
+      <h4 id={titleId} className={styles.subTitle}>
+        {from ? `Doing the substitute (planned: ${from.exerciseName})` : 'Machine taken? Substitute'}
+      </h4>
+      <ul className={styles.subList}>
+        {others.map((o) => {
+          const line = substituteOptionLine(o, units);
+          const planned = o.substituteId === null;
+          return (
+            <li key={o.substituteId ?? 'planned'} className={styles.subRow}>
+              <div className={styles.subText}>
+                <span className={styles.subName}>{planned ? `${o.exerciseName} (planned)` : o.exerciseName}</span>
+                {line ? <span className={styles.caption}>{line}</span> : null}
+              </div>
+              {locked ? null : (
+                <Button
+                  variant="secondary"
+                  className={styles.subSwitch}
+                  aria-label={`Switch to ${o.exerciseName}`}
+                  onClick={() => edit((l) => chooseSubstitute(l, exercise.id, o.substituteId, uuid, nowIso()))}
+                >
+                  Switch
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {locked ? <p className={styles.caption}>A set is done, so this exercise can no longer be switched.</p> : null}
+    </section>
+  );
+}
+
+/** "1 sub" for a page in the exercise list: the substitutes of its exercises; null for none. */
+function blockSubLabel(block: LogBlockDoc): string | null {
+  return substituteCountLabel({ substituteOptions: block.exercises.flatMap((e) => e.substituteOptions) });
 }
 
 /** A page's name in the list: the exercise, the superset's exercises, or the pick-one group's pick. */
@@ -936,6 +1010,7 @@ export function SessionLogger({
                 {run.blockIndexes.map((bi) => {
                   const b = log.blocks[bi]!;
                   const blockDone = isBlockDone(b);
+                  const subs = blockSubLabel(b);
                   return (
                     <li key={b.id}>
                       <button
@@ -945,6 +1020,7 @@ export function SessionLogger({
                         onClick={() => setPage(bi)}
                       >
                         <span className={styles.navName}>{pageName(b)}</span>
+                        {subs ? <span className={styles.subChip}>{subs}</span> : null}
                         {blockDone ? (
                           <span>
                             <span aria-hidden="true">✓</span>

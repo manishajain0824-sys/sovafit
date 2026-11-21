@@ -1,15 +1,18 @@
 // Display text for logs, in the viewer's units. Pure, shared by the phone and the dashboard.
 import { toTrackingType } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
-import { formatDistance, formatDuration, formatTotalWeight, formatWeight } from '../units/units';
+import { formatDistance, formatDuration, formatSideWeight, formatTotalWeight } from '../units/units';
 import type { Units } from '../units/units';
 import { formatSetTarget, targetFieldsFor } from '../workouts/targets';
 import type { SetType } from '../workouts/schema';
 import type { LogExerciseDoc, LogSetTarget } from './schema';
 import type { SetValues } from './prefill';
 
+/** Display options for a log exercise: Weight per side reads every weight as "60 lb / side". */
+export type WeightOpts = { weightPerSide?: boolean | undefined };
+
 /** A log set's target snapshot, worded exactly like the planned workout ("8–10 reps · 135 lb"). */
-export function formatLogSetTarget(target: LogSetTarget, trackingType: TrackingType, units: Units): string {
+export function formatLogSetTarget(target: LogSetTarget, trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string {
   return formatSetTarget(
     {
       toFailure: target.toFailure,
@@ -21,6 +24,7 @@ export function formatLogSetTarget(target: LogSetTarget, trackingType: TrackingT
     },
     trackingType,
     units,
+    opts,
   );
 }
 
@@ -34,7 +38,8 @@ export type ResultSet = {
 
 const reps = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;
 
-function resultText(s: ResultSet, trackingType: TrackingType, units: Units): string | null {
+function resultText(s: ResultSet, trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string | null {
+  const formatWeight = (kg: number, u: Units) => formatSideWeight(kg, u, opts.weightPerSide);
   // A type this build doesn't know (a newer server's) is worded as the fallback.
   switch (toTrackingType(trackingType)) {
     case 'weight_reps':
@@ -75,10 +80,15 @@ function resultText(s: ResultSet, trackingType: TrackingType, units: Units): str
  * "Last time: 135 lb × 8" from the completed sets of the most recent log, using the first set that is not a
  * warm-up. Null when there is nothing worth showing (the line is then hidden).
  */
-export function formatLastResult(sets: readonly ResultSet[], trackingType: TrackingType, units: Units): string | null {
+export function formatLastResult(
+  sets: readonly ResultSet[],
+  trackingType: TrackingType,
+  units: Units,
+  opts: WeightOpts = {},
+): string | null {
   const first = sets.find((s) => s.setType !== 'warmup');
   if (!first) return null;
-  const text = resultText(first, trackingType, units);
+  const text = resultText(first, trackingType, units, opts);
   return text === null ? null : `Last time: ${text}`;
 }
 
@@ -109,17 +119,28 @@ export function formatLogVolume(volumeKg: number, units: Units): string {
   return `${formatTotalWeight(volumeKg, units)} lifted`;
 }
 
-/** One set's numbers as text ("135 lb × 8", "8 reps", "0:45", "1.5 mi"), or null when nothing is filled in. */
-export function formatResult(v: SetValues, trackingType: TrackingType, units: Units): string | null {
+/**
+ * One set's numbers as text ("135 lb × 8", "8 reps", "0:45", "1.5 mi"; "60 lb / side × 12" for Weight per side), or
+ * null when nothing is filled in.
+ */
+export function formatResult(v: SetValues, trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string | null {
   return resultText(
     { setType: 'normal', actualReps: v.reps, actualWeightKg: v.weightKg, actualDurationS: v.durationS, actualDistanceM: v.distanceM },
     trackingType,
     units,
+    opts,
   );
 }
 
-type SetsOf = Pick<LogExerciseDoc, 'sets'>;
-type PlanOf = Pick<LogExerciseDoc, 'sets' | 'trackingType'>;
+type SetsOf = { sets: ReadonlyArray<Pick<LogExerciseDoc['sets'][number], 'setType'>> };
+/** What planSummary and coachLine read: a log exercise, or one of its substitute options (sets without results). */
+type PlanOf = {
+  sets: ReadonlyArray<Pick<LogExerciseDoc['sets'][number], 'setType' | 'target'>>;
+  trackingType: TrackingType;
+  weightPerSide?: boolean | undefined;
+};
+
+const sideOf = (ex: PlanOf): WeightOpts => ({ weightPerSide: ex.weightPerSide === true });
 
 /** "Set 2 of 3", "Warm-up 1 of 2" or "Drop 1 of 2". Sets count working sets only; drops count within their group. */
 export function stepName(ex: SetsOf, setIndex: number): string {
@@ -142,9 +163,9 @@ function sharedTarget(ex: PlanOf, units: Units): string | null {
   const working = ex.sets.filter((s) => s.setType === 'normal');
   const first = working[0];
   if (!first) return null;
-  const text = formatLogSetTarget(first.target, ex.trackingType, units);
+  const text = formatLogSetTarget(first.target, ex.trackingType, units, sideOf(ex));
   if (text === '—') return null;
-  const same = working.every((s) => formatLogSetTarget(s.target, ex.trackingType, units) === text);
+  const same = working.every((s) => formatLogSetTarget(s.target, ex.trackingType, units, sideOf(ex)) === text);
   return same ? text : null;
 }
 
@@ -163,6 +184,6 @@ export function coachLine(ex: PlanOf, setIndex: number, units: Units): string | 
   if (!set) return null;
   const plan = set.setType === 'normal' && sharedTarget(ex, units) !== null ? planSummary(ex, units) : null;
   if (plan !== null) return `Coach: ${plan}`;
-  const own = formatLogSetTarget(set.target, ex.trackingType, units);
+  const own = formatLogSetTarget(set.target, ex.trackingType, units, sideOf(ex));
   return own === '—' ? null : `Coach: ${own}`;
 }

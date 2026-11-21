@@ -47,6 +47,7 @@ import {
   suggestionForLogExercise,
   toKg,
   toMeters,
+  toggleSet,
   type ActualPatch,
   type LogBlockDoc,
   type LogExerciseDoc,
@@ -684,6 +685,13 @@ export type RoundModel = {
   summary: string;
   /** Each exercise with a set in this round (an uneven superset leaves the shorter one out of later rounds). */
   entries: Array<{ exerciseIndex: number; rows: RowModel[] }>;
+  /**
+   * The folded line's numbers, exercise by exercise (approved LG1 board: "[B1] 90 × 8  [B2] 90 × 12"): what was done
+   * or typed, else the plan. A drop adds " +↓ 45 × 8".
+   */
+  parts: Array<{ exerciseIndex: number; label: string; text: string }>;
+  /** A round partly done: "1 of 3 done · next [B1] ↓ Drop" on its folded line; null otherwise. */
+  progress: { done: number; total: number; next: { exerciseIndex: number; label: string; tag: string | null } } | null;
   /** "Rest 1:30", only when the rounds rest differently (else the page's intro says it once). */
   restLine: string | null;
   done: boolean;
@@ -711,6 +719,15 @@ function setShort(set: LogSetDoc, trackingType: LogExerciseDoc['trackingType'], 
   return lastCellText({ setType: set.setType, actualReps: set.actualReps, actualWeightKg: set.actualWeightKg, actualDurationS: set.actualDurationS, actualDistanceM: set.actualDistanceM }, trackingType, units) ?? '–';
 }
 
+/** A row in short for a folded line: its numbers when done or typed, else what ✓ would save. */
+function rowShort(row: RowModel, trackingType: LogExerciseDoc['trackingType'], units: Units, set: LogSetDoc): string {
+  const typed = set.actualReps !== null || set.actualWeightKg !== null || set.actualDurationS !== null || set.actualDistanceM !== null;
+  const v = row.done || typed
+    ? { actualReps: set.actualReps, actualWeightKg: set.actualWeightKg, actualDurationS: set.actualDurationS, actualDistanceM: set.actualDistanceM }
+    : { actualReps: row.values.reps, actualWeightKg: row.values.weightKg, actualDurationS: row.values.durationS, actualDistanceM: row.values.distanceM };
+  return lastCellText({ setType: set.setType, ...v }, trackingType, units) ?? '–';
+}
+
 /**
  * A folded round's line: each exercise's set in round order, a drop added as "+↓" ("60 × 6 +↓ 45 × 8 · 20 × 12").
  * The screen cuts a long one short with "…".
@@ -733,15 +750,39 @@ export function roundSummary(block: LogBlockDoc, entries: ReadonlyArray<{ exerci
 /** Which rounds are opened or folded by hand (a round's number to open or not); the rest follow their kind. */
 export type FoldState = Readonly<Record<number, boolean>>;
 
-/** Shown open: the current and future rounds always; a partly done one until folded; a done one once opened. */
+/**
+ * Shown open (approved LG1 board, owner's default): only the current round, until the client opens or folds one by
+ * hand. Every round folds, the current one too.
+ */
 export function isRoundOpen(fold: FoldState, round: Pick<RoundModel, 'round' | 'kind'>): boolean {
-  if (round.kind === 'current' || round.kind === 'future') return true;
-  return fold[round.round] ?? round.kind === 'partial';
+  return fold[round.round] ?? round.kind === 'current';
 }
 
 /** Tapping a round's line: open it, or fold it again. Opening an old round never moves the header. */
 export function toggleRound(fold: FoldState, round: Pick<RoundModel, 'round' | 'kind'>): FoldState {
   return { ...fold, [round.round]: !isRoundOpen(fold, round) };
+}
+
+/**
+ * The current round moved on (a round finished, or an earlier set was unticked): the round left and the new current
+ * round go back to their default, so the finished one folds and the next one opens. Other hand-made choices stay.
+ */
+export function foldAfterRoundChange(fold: FoldState, from: number, to: number): FoldState {
+  if (from === to) return fold;
+  const next: Record<number, boolean> = { ...fold };
+  delete next[from];
+  delete next[to];
+  return next;
+}
+
+/** Every round open, or every round folded ("Expand all" / "Collapse all"). */
+export function foldAll(rounds: ReadonlyArray<Pick<RoundModel, 'round'>>, open: boolean): FoldState {
+  return Object.fromEntries(rounds.map((r) => [r.round, open]));
+}
+
+/** "Collapse all" while any round is open, else "Expand all". */
+export function anyRoundOpen(fold: FoldState, rounds: ReadonlyArray<Pick<RoundModel, 'round' | 'kind'>>): boolean {
+  return rounds.some((r) => isRoundOpen(fold, r));
 }
 
 export type OptionChoice = { logExerciseId: string; name: string; chosen: boolean };
@@ -842,7 +883,34 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
       const left = all.filter((r) => !r.done).length;
       const kind: RoundKind =
         round === currentRound ? 'current' : done ? 'done' : round > currentRound && left === all.length ? 'future' : 'partial';
+      const labelOf = (i: number) => exercises[i]?.label ?? '';
+      const parts = rows.map((e) => {
+        const ex = block.exercises[e.exerciseIndex];
+        const text = e.rows
+          .map((r) => {
+            const short = rowShort(r, ex.trackingType, units, ex.sets[r.setIndex]);
+            return r.tagKind === 'drop' ? ` +↓ ${short}` : short;
+          })
+          .join('');
+        return { exerciseIndex: e.exerciseIndex, label: labelOf(e.exerciseIndex), text };
+      });
+      const firstOpen = rows.flatMap((e) => e.rows.map((r) => ({ e, r }))).find((x) => !x.r.done);
+      const doneCount = all.length - left;
+      const progress =
+        firstOpen && doneCount > 0
+          ? {
+              done: doneCount,
+              total: all.length,
+              next: {
+                exerciseIndex: firstOpen.e.exerciseIndex,
+                label: labelOf(firstOpen.e.exerciseIndex),
+                tag: firstOpen.r.tagKind === 'warmup' || firstOpen.r.tagKind === 'drop' ? firstOpen.r.tag : null,
+              },
+            }
+          : null;
       return {
+        parts,
+        progress,
         round,
         kind,
         heading: `Round ${round} of ${roundCount}`,
@@ -937,16 +1005,17 @@ export function addRound(log: WorkoutLogDoc, blockId: string, makeId: () => stri
 }
 
 /**
- * Where a drop for this set would go and the weight it starts at: after the set's own drops, at 75% of the set above
- * it (done, else as planned), rounded down to the plate step (shared dropSetWeightKg). Null when it can have none: no
- * weight logged, a warm-up, or too light to drop (75% under one step). An unknown weight still allows one, empty.
+ * Where a drop for this set would go and what it starts with: after the set's own drops, at 75% of the set above it
+ * (done, else as planned), rounded down to the plate step (shared dropSetWeightKg), and the same reps as the set above
+ * (approved LG2 board: "the reps just done at a lower weight"). Null when it can have none: no weight logged, a
+ * warm-up, or too light to drop (75% under one step). An unknown weight still allows one, its weight empty.
  */
 export function dropPlan(
   ex: LogExerciseDoc,
   setId: string,
   units: Units,
   lastSets: readonly LastResultSet[],
-): { parentId: string; weightKg: number | null } | null {
+): { parentId: string; weightKg: number | null; reps: number | null } | null {
   if (!fieldsFor(ex).includes('weight')) return null;
   let parentAt = ex.sets.findIndex((s) => s.id === setId);
   while (parentAt > 0 && ex.sets[parentAt].setType === 'drop') parentAt -= 1;
@@ -955,10 +1024,12 @@ export function dropPlan(
   let aboveAt = parentAt;
   while (ex.sets[aboveAt + 1]?.setType === 'drop') aboveAt += 1;
   const above = ex.sets[aboveAt];
-  const baseKg = above.actualWeightKg ?? resolveSetValues(ex, above.id, lastSets).weightKg;
-  if (baseKg === null || baseKg <= 0) return { parentId: parent.id, weightKg: null };
+  const planned = resolveSetValues(ex, above.id, lastSets);
+  const reps = fieldsFor(ex).includes('reps') ? (above.actualReps ?? planned.reps) : null;
+  const baseKg = above.actualWeightKg ?? planned.weightKg;
+  if (baseKg === null || baseKg <= 0) return { parentId: parent.id, weightKg: null, reps };
   const weightKg = dropSetWeightKg(baseKg, units);
-  return weightKg === null ? null : { parentId: parent.id, weightKg };
+  return weightKg === null ? null : { parentId: parent.id, weightKg, reps };
 }
 
 /**
@@ -977,7 +1048,7 @@ export function exerciseDropSetId(block: LogBlockDoc, ex: LogExerciseDoc): strin
 }
 
 /**
- * "Add drop set": a ↓ Drop row after the set (after its drops, if any), its weight started as dropPlan says. `dropId`
+ * "Add drop set": a ↓ Drop row after the set (after its drops, if any), its weight and reps started as dropPlan says. `dropId`
  * is the new set's id, so the screen can put the cursor in its reps. Nothing changes when the set can't have a drop.
  */
 export function addDropSet(
@@ -994,7 +1065,11 @@ export function addDropSet(
   if (!plan) return log;
   const added = addLogDrop(log, logExerciseId, plan.parentId, () => dropId, nowIso);
   if (added === log) return log;
-  return plan.weightKg === null ? added : updateActual(added, dropId, { actualWeightKg: plan.weightKg });
+  const patch: ActualPatch = {
+    ...(plan.weightKg === null ? {} : { actualWeightKg: plan.weightKg }),
+    ...(plan.reps === null ? {} : { actualReps: plan.reps }),
+  };
+  return Object.keys(patch).length === 0 ? added : updateActual(added, dropId, patch);
 }
 
 export type MenuKey = 'note' | 'history' | 'info' | 'add-set' | 'add-drop' | 'delete-set' | 'remove';
@@ -1096,6 +1171,57 @@ export function markAll(
     }
   }
   return next;
+}
+
+/** The sets an edit ticked: open in `before`, ticked in `after`. */
+export function newlyTicked(before: WorkoutLogDoc, after: WorkoutLogDoc): string[] {
+  const open = new Set(before.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets.filter((x) => x.completedAt === null).map((x) => x.id))));
+  return after.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets.filter((x) => x.completedAt !== null && open.has(x.id)).map((x) => x.id)));
+}
+
+const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM'] as const;
+
+/**
+ * Undo after "Mark all" (approved LG2 board: ticks at once, Undo for 5 seconds): each set it ticked goes back to open
+ * with the numbers it had before (Mark all filled the empty ones). A set changed since Mark all (its numbers edited,
+ * unticked, deleted) is left as it is, so Undo never wipes what the client typed afterwards. `after` is the log as
+ * Mark all left it.
+ */
+export function undoMarkAll(
+  log: WorkoutLogDoc,
+  before: WorkoutLogDoc,
+  after: WorkoutLogDoc,
+  tickedIds: readonly string[],
+  nowIso: string,
+): WorkoutLogDoc {
+  const setsOf = (l: WorkoutLogDoc) => new Map(l.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets.map((x) => [x.id, x] as const))));
+  const was = setsOf(before);
+  const filled = setsOf(after);
+  let next = log;
+  for (const id of tickedIds) {
+    const now = next.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets)).find((x) => x.id === id);
+    const old = was.get(id);
+    const marked = filled.get(id);
+    if (!now || !old || !marked || now.completedAt === null) continue;
+    if (ACTUALS.some((k) => now[k] !== marked[k])) continue;
+    next = toggleSet(next, id, nowIso).log;
+    next = updateActual(next, id, {
+      actualReps: old.actualReps,
+      actualWeightKg: old.actualWeightKg,
+      actualDurationS: old.actualDurationS,
+      actualDistanceM: old.actualDistanceM,
+    });
+  }
+  return next;
+}
+
+/** The Undo bar's line after Mark all: "5 sets ticked", how many got no weight, and how many stay open (no numbers yet). */
+export function markAllToast(ticked: number, left: number, noWeight = 0): string {
+  return [
+    `${plural(ticked, 'set')} ticked`,
+    ...(noWeight > 0 ? [`${noWeight} with no weight`] : []),
+    ...(left > 0 ? [`${left} left open`] : []),
+  ].join(' · ');
 }
 
 /**

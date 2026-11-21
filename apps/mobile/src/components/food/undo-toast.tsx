@@ -11,7 +11,22 @@ export const UNDO_MS = 5000;
  * stays for UNDO_MS from each log (`id` changes per log, restarting the wait), then calls onHide. With VoiceOver on it
  * stays until Undo, the next log or leaving the screen, so there is time to reach the button.
  */
-export function UndoToast({ id, message, onUndo, onHide }: { id: number; message: string | null; onUndo: () => void; onHide: () => void }) {
+export function UndoToast({
+  id,
+  message,
+  onUndo,
+  onHide,
+  testID = 'food-undo-toast',
+  undoTestID = 'food-undo',
+}: {
+  id: number;
+  message: string | null;
+  onUndo: () => void;
+  onHide: () => void;
+  /** The logger's Mark all uses the same bar with its own ids. */
+  testID?: string;
+  undoTestID?: string;
+}) {
   const hide = useRef(onHide);
   hide.current = onHide;
   const [screenReader, setScreenReader] = useState(false);
@@ -35,7 +50,7 @@ export function UndoToast({ id, message, onUndo, onHide }: { id: number; message
   }, [message, id, screenReader]);
   if (!message) return null;
   return (
-    <View style={styles.bar} testID="food-undo-toast" accessibilityLiveRegion="polite">
+    <View style={styles.bar} testID={testID} accessibilityLiveRegion="polite">
       <Text style={[font(500, 15), styles.text]} numberOfLines={2}>
         {message}
       </Text>
@@ -43,7 +58,7 @@ export function UndoToast({ id, message, onUndo, onHide }: { id: number; message
         onPress={onUndo}
         accessibilityRole="button"
         accessibilityLabel="Undo"
-        testID="food-undo"
+        testID={undoTestID}
         style={({ pressed }) => [styles.undo, pressed && { opacity: pressedOpacity }]}
       >
         <Text style={font(800, 15)}>Undo</Text>

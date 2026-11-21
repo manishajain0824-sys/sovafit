@@ -2161,6 +2161,7 @@ export type Database = {
           exercise_id: string
           tracking_type: Database["public"]["Enums"]["tracking_type"] | null
           updated_at: string
+          weight_per_side: boolean
           workspace_id: string
         }
         Insert: {
@@ -2168,6 +2169,7 @@ export type Database = {
           exercise_id: string
           tracking_type?: Database["public"]["Enums"]["tracking_type"] | null
           updated_at?: string
+          weight_per_side?: boolean
           workspace_id: string
         }
         Update: {
@@ -2175,6 +2177,7 @@ export type Database = {
           exercise_id?: string
           tracking_type?: Database["public"]["Enums"]["tracking_type"] | null
           updated_at?: string
+          weight_per_side?: boolean
           workspace_id?: string
         }
         Relationships: [
@@ -2363,6 +2366,7 @@ export type Database = {
           tempo: string | null
           tracking_type: Database["public"]["Enums"]["tracking_type"] | null
           updated_at: string
+          weight_per_side: boolean
           workspace_id: string
         }
         Insert: {
@@ -2382,6 +2386,7 @@ export type Database = {
           tempo?: string | null
           tracking_type?: Database["public"]["Enums"]["tracking_type"] | null
           updated_at?: string
+          weight_per_side?: boolean
           workspace_id: string
         }
         Update: {
@@ -2401,6 +2406,7 @@ export type Database = {
           tempo?: string | null
           tracking_type?: Database["public"]["Enums"]["tracking_type"] | null
           updated_at?: string
+          weight_per_side?: boolean
           workspace_id?: string
         }
         Relationships: [
@@ -3248,6 +3254,7 @@ export type Database = {
           tempo: string | null
           tracking_type: Database["public"]["Enums"]["tracking_type"] | null
           updated_at: string
+          weight_per_side: boolean
           workout_id: string
           workspace_id: string
         }
@@ -3263,6 +3270,7 @@ export type Database = {
           tempo?: string | null
           tracking_type?: Database["public"]["Enums"]["tracking_type"] | null
           updated_at?: string
+          weight_per_side?: boolean
           workout_id: string
           workspace_id: string
         }
@@ -3278,6 +3286,7 @@ export type Database = {
           tempo?: string | null
           tracking_type?: Database["public"]["Enums"]["tracking_type"] | null
           updated_at?: string
+          weight_per_side?: boolean
           workout_id?: string
           workspace_id?: string
         }

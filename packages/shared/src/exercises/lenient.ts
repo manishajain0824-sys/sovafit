@@ -22,7 +22,7 @@ export function withKnownTrackingType(o: RawObject, onUnknown: (o: RawObject) =>
 
 /**
  * `o` with Each side and Tempo this build can read: a tempo it can't (not a string, or not "3-1-1-0", say from a newer
- * server that allows more) reads as none, and an Each side that isn't true or false as off, instead of failing the
+ * server that allows more) reads as none, and an Each side or Weight per side that isn't true or false as off, instead of failing the
  * whole doc. Docs without either key come back as they were.
  */
 export function withReadableExerciseOptions(o: RawObject): RawObject {
@@ -32,5 +32,8 @@ export function withReadableExerciseOptions(o: RawObject): RawObject {
     if (!t || !t.ok) out = { ...out, tempo: null };
   }
   if ('eachSide' in o && o.eachSide !== undefined && typeof o.eachSide !== 'boolean') out = { ...out, eachSide: false };
+  if ('weightPerSide' in o && o.weightPerSide !== undefined && typeof o.weightPerSide !== 'boolean') {
+    out = { ...out, weightPerSide: false };
+  }
   return out;
 }

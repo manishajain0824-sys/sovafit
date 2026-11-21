@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CardRequest, type AwardResult } from '@caltracker/shared';
+import { CardRequest, cardText, type AwardResult, type CommunityCard } from '@caltracker/shared';
 import type { AlbumItem } from './album-logic';
-import { postErrorMessage, prShareCard, shareHref, stickerShareCard, workoutShareCard } from './community-share';
+import { cardLinesShown, postErrorMessage, prShareCard, shareHref, stickerShareCard, workoutShareCard } from './community-share';
 import { sampleLog } from './log-fixtures';
 
 const completedLog = () => sampleLog({ status: 'completed', finishedAt: '2026-11-05T10:00:00.000Z' });
@@ -55,5 +55,31 @@ describe('community share requests', () => {
     expect(postErrorMessage('22023', true)).toMatch(/synced/);
     expect(postErrorMessage('42501', false)).toBe('You can’t post in the community right now.');
     expect(postErrorMessage('XX000', false)).toBe('Couldn’t post. Please try again.');
+  });
+});
+
+describe('the shared workout card (owner, 2026-11-21)', () => {
+  const card: CommunityCard = {
+    kind: 'workout',
+    logId: '00000000-0000-4000-8000-000000000001',
+    workoutName: 'Lower',
+    finishedAt: null,
+    exerciseCount: 7,
+    setCount: 23,
+    stickerKey: 'hippo',
+    multiple: 2.6,
+    shiny: false,
+    volumeKg: 3963.5,
+  };
+  it('shows only the sticker and the headline: no workout name, no "N exercises · N sets"', () => {
+    const t = cardText(card, 'lb', 'Pat Example');
+    expect(t.title).toMatch(/^Pat lifted/);
+    expect(cardLinesShown(card, t)).toEqual([]);
+  });
+  it('an older card without the weight keeps its lines (its name is the headline)', () => {
+    const old = { ...card, volumeKg: null };
+    const t = cardText(old, 'lb', 'Pat Example');
+    expect(cardLinesShown(old, t)).toEqual(t.lines);
+    expect(t.lines.length).toBeGreaterThan(0);
   });
 });

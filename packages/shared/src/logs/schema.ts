@@ -49,6 +49,8 @@ export const LogSubstituteOption = z.object({
   note: z.string().max(500).nullable().default(null),
   /** The plan's Each side and Tempo for that option (only the planned exercise has them); older options have none. */
   eachSide: z.boolean().optional(),
+  /** The plan's Weight per side ("lb / side") for that option; only the planned exercise has it. */
+  weightPerSide: z.boolean().optional(),
   tempo: z.string().max(40).nullable().optional(),
   sets: z
     .array(z.object({ setType: z.enum(SET_TYPES), target: LogSetTarget }))
@@ -77,6 +79,11 @@ export const LogExerciseDoc = z.object({
    * and free-added exercises, have neither.
    */
   eachSide: z.boolean().optional(),
+  /**
+   * The plan's Weight per side, snapshotted like eachSide: the weights are the plates on each side ("60 lb / side").
+   * Never converted to a total; PRs and progress compare the per-side numbers. Optional like eachSide.
+   */
+  weightPerSide: z.boolean().optional(),
   tempo: z.string().max(40).nullable().optional(),
   sets: z.array(LogSetDoc).min(1).max(30),
   /** Logs saved before substitutes have neither. */

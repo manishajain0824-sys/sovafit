@@ -63,7 +63,7 @@ env:
     timeout: 20000
 - assertVisible:
     id: round-heading-0-1
-    text: 'Round 1 of 3, current round'
+    text: 'Round 1 of 3'
 - assertVisible:
     id: pages-title
     text: 'E2E Sections · Upper.*'

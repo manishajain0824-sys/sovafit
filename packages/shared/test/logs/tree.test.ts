@@ -143,6 +143,7 @@ describe('logRowToDoc', () => {
       swappedFromExerciseId: id(700),
       note: 'Chest to floor.',
       eachSide: false,
+      weightPerSide: false,
       tempo: null,
       substituteId: null,
       substituteOptions: [],
@@ -174,7 +175,7 @@ describe('logRowToDoc', () => {
   });
 
   it('selects the new log exercise columns', () => {
-    expect(LOG_TREE_SELECT).toContain('tracking_type, each_side, tempo');
+    expect(LOG_TREE_SELECT).toContain('tracking_type, each_side, weight_per_side, tempo');
   });
 
   it('maps a set into its planned target and what was actually done', () => {

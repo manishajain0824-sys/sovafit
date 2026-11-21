@@ -6,7 +6,7 @@
 // Distance exercises keep their kind: distance can't be picked, and their measurements can't be changed.
 import { FALLBACK_TRACKING_TYPE, isTrackingType, toTrackingType } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
-import { distanceUnitFor } from '../units/units';
+import { distanceUnitFor, weightUnitLabel } from '../units/units';
 import type { Units } from '../units/units';
 import { targetFieldsFor } from './targets';
 import { validTempo } from './tempo';
@@ -66,16 +66,24 @@ const COLUMN_ORDER: readonly SetColumnField[] = ['weight', 'reps', 'duration', '
 
 /**
  * A set table's value columns, weight first ("LB | REPS | TIME"). For an each-side exercise weight and reps say
- * EACH ("LB EACH"); time is unchanged. An unknown type (a newer server's) reads as the fallback.
+ * EACH ("LB EACH"); for a Weight per side exercise the weight says "LB / SIDE" (whatever Each side says); time is
+ * unchanged. An unknown type (a newer server's) reads as the fallback.
  */
-export function setColumns(trackingType: TrackingType, units: Units, opts: { eachSide?: boolean } = {}): SetColumn[] {
+export function setColumns(
+  trackingType: TrackingType,
+  units: Units,
+  opts: { eachSide?: boolean | undefined; weightPerSide?: boolean | undefined } = {},
+): SetColumn[] {
   const known = isTrackingType(trackingType) ? trackingType : FALLBACK_TRACKING_TYPE;
   const fields = targetFieldsFor(known);
   const each = opts.eachSide === true ? ' EACH' : '';
   return COLUMN_ORDER.filter((f) => fields.includes(f)).map((field) => {
     switch (field) {
       case 'weight':
-        return { field, heading: `${units.toUpperCase()}${each}` };
+        return {
+          field,
+          heading: opts.weightPerSide === true ? weightUnitLabel(units, true).toUpperCase() : `${units.toUpperCase()}${each}`,
+        };
       case 'reps':
         return { field, heading: `REPS${each}` };
       case 'duration':
@@ -86,28 +94,48 @@ export function setColumns(trackingType: TrackingType, units: Units, opts: { eac
   });
 }
 
-type BadgeSource = { trackingType: TrackingType; eachSide?: boolean | undefined; tempo?: string | null | undefined };
+type BadgeSource = {
+  trackingType: TrackingType;
+  eachSide?: boolean | undefined;
+  weightPerSide?: boolean | undefined;
+  tempo?: string | null | undefined;
+};
 
-function eachSideHelp(trackingType: TrackingType): string {
+const hasWeight = (trackingType: TrackingType): boolean =>
+  targetFieldsFor(isTrackingType(trackingType) ? trackingType : FALLBACK_TRACKING_TYPE).includes('weight');
+
+/** Whether an exercise's weights read "/ side": Weight per side is on and it measures weight. */
+export function showsWeightPerSide(ex: { trackingType: TrackingType; weightPerSide?: boolean | undefined }): boolean {
+  return ex.weightPerSide === true && hasWeight(ex.trackingType);
+}
+
+function eachSideHelp(trackingType: TrackingType, weightPerSide: boolean): string {
   const fields = targetFieldsFor(isTrackingType(trackingType) ? trackingType : FALLBACK_TRACKING_TYPE);
   const parts: string[] = [];
-  if (fields.includes('weight')) parts.push('the weight is per hand');
+  // With Weight per side the weight is the plates on each side, explained by its own badge.
+  if (fields.includes('weight') && !weightPerSide) parts.push('the weight is per hand');
   if (fields.includes('reps')) parts.push('the reps are per side');
   if (parts.length === 0) parts.push('the time is per side');
   return `Each side: ${parts.join(' and ')}.`;
 }
 
 /**
- * The client's badges for an exercise ("Each side", "Tempo 3-1-1-0") and the one line explaining them, or no badges
- * and null. A tempo that isn't valid is left out.
+ * The client's badges for an exercise ("Each side", "Weight per side", "Tempo 3-1-1-0") and the one line explaining
+ * them, or no badges and null. A tempo that isn't valid is left out, and Weight per side only shows for an exercise
+ * that measures weight.
  */
 export function exerciseBadges(ex: BadgeSource): { badges: string[]; help: string | null } {
   const tempo = validTempo(ex.tempo);
   const badges: string[] = [];
   const help: string[] = [];
+  const perSide = showsWeightPerSide(ex);
   if (ex.eachSide === true) {
     badges.push('Each side');
-    help.push(eachSideHelp(ex.trackingType));
+    help.push(eachSideHelp(ex.trackingType, perSide));
+  }
+  if (perSide) {
+    badges.push('Weight per side');
+    help.push('Weight per side: the weight is the plates on each side.');
   }
   if (tempo !== null) {
     badges.push(`Tempo ${tempo}`);
@@ -128,13 +156,13 @@ export function effectiveTrackingType(override: unknown, library: unknown): Trac
 }
 
 /** The workspace's last choice for an exercise (exercise_prefs): null trackingType means the library kind. */
-export type ExercisePrefs = { trackingType: TrackingType | null; eachSide: boolean };
+export type ExercisePrefs = { trackingType: TrackingType | null; eachSide: boolean; weightPerSide?: boolean };
 
 /**
  * A picked exercise with the coach's last choice for it applied: its measurements (never for a distance exercise,
- * and only a pickable type) and Each side.
+ * and only a pickable type), Each side and Weight per side.
  */
-export function applyExercisePrefs<P extends { trackingType: TrackingType; eachSide?: boolean }>(
+export function applyExercisePrefs<P extends { trackingType: TrackingType; eachSide?: boolean; weightPerSide?: boolean }>(
   pick: P,
   prefs: ExercisePrefs | undefined,
 ): P {
@@ -143,5 +171,5 @@ export function applyExercisePrefs<P extends { trackingType: TrackingType; eachS
     prefs.trackingType !== null && canPickMeasurements(pick.trackingType) && isTrackingType(prefs.trackingType) && canPickMeasurements(prefs.trackingType)
       ? prefs.trackingType
       : pick.trackingType;
-  return { ...pick, trackingType: override, eachSide: prefs.eachSide };
+  return { ...pick, trackingType: override, eachSide: prefs.eachSide, weightPerSide: prefs.weightPerSide === true };
 }

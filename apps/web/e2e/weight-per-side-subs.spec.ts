@@ -1,0 +1,211 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { addStraightBlock, addSubstitute, chooseSubstitute, completeSetWith, emptyWorkout, startLogFromWorkout, updateSubstitute, type Database, type WorkoutDoc, type WorkoutLogDoc } from '@caltracker/shared';
+import { demoWorkspace } from './assign-helpers';
+import { pickExercise, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
+
+// Weight per side (approved mockup LG3) and substitutes the coach can see (LG4, LG4b), at iPhone, iPad and desktop
+// widths. Fictional people and custom exercises only. WPS_SHOTS=<dir> saves a screenshot of each screen per size.
+const admin = serviceClient();
+const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+const SHOTS = process.env.WPS_SHOTS;
+const created: { exercises: string[]; workoutNames: string[]; workouts: string[]; users: string[] } = { exercises: [], workoutNames: [], workouts: [], users: [] };
+let workspaceId: string;
+
+test.beforeAll(async () => {
+  workspaceId = await demoWorkspace(admin);
+});
+
+test.afterAll(async () => {
+  if (created.workouts.length) {
+    await admin.from('workout_logs').delete().in('workout_id', created.workouts);
+    await admin.from('workouts').delete().in('id', created.workouts);
+  }
+  if (created.workoutNames.length) await admin.from('workouts').delete().in('name', created.workoutNames).is('client_id', null);
+  if (created.exercises.length) {
+    await admin.from('exercise_prefs').delete().in('exercise_id', created.exercises);
+    await admin.from('exercises').delete().in('id', created.exercises);
+  }
+  for (const id of created.users) await admin.auth.admin.deleteUser(id);
+});
+
+const SIZES = [
+  { size: 'iphone', viewport: { width: 390, height: 844 }, hasTouch: true },
+  { size: 'ipad', viewport: { width: 820, height: 1180 }, hasTouch: true },
+  { size: 'desktop', viewport: { width: 1280, height: 900 }, hasTouch: false },
+] as const;
+
+async function shoot(page: Page, name: string) {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+}
+
+async function customExercise(label: string): Promise<{ id: string; name: string }> {
+  const name = `${label} ${unique()}`;
+  const { data, error } = await admin.from('exercises').insert({ workspace_id: workspaceId, source: 'custom', name, tracking_type: 'weight_reps' }).select('id').single();
+  if (error) throw error;
+  created.exercises.push(data.id);
+  return { id: data.id, name };
+}
+
+async function newClient(): Promise<{ id: string; email: string }> {
+  const email = `wps-client-${unique()}@example.com`;
+  const u = await admin.auth.admin.createUser({ email, password: 'wps-password-123', email_confirm: true, user_metadata: { first_name: 'Robin', last_name: `Sample${unique()}` } });
+  if (u.error) throw u.error;
+  created.users.push(u.data.user.id);
+  const m = await admin.from('workspace_members').insert({ workspace_id: workspaceId, user_id: u.data.user.id, role: 'client' });
+  if (m.error) throw m.error;
+  return { id: u.data.user.id, email };
+}
+
+const browserToday = (page: Page) => page.evaluate(() => new Intl.DateTimeFormat('en-CA').format(new Date()));
+
+for (const s of SIZES) {
+  test.describe(s.size, () => {
+    test.use({ viewport: s.viewport, hasTouch: s.hasTouch });
+
+    test(`Weight per side: tick it, save, and the summary reads "/ side" (${s.size})`, async ({ page }) => {
+      test.slow();
+      const ex = await customExercise('Leg Press');
+      const name = `WPS Lower ${unique()}`;
+      created.workoutNames.push(name);
+      await signInAsCoach(page);
+      await page.goto('/workouts/new');
+      await page.getByLabel('Workout name').fill(name);
+      await pickExercise(page, '+ Exercise', ex.name);
+
+      // The exercise's editor: its own screen on an iPhone, the card elsewhere (unfolded on an iPad).
+      let scope: Locator;
+      if (s.size === 'iphone') {
+        await page.getByRole('button', { name: new RegExp(`^${ex.name}: `) }).click();
+        scope = page.getByRole('dialog', { name: ex.name, exact: true });
+      } else {
+        scope = page.getByRole('region', { name: ex.name });
+        const folded = page.getByRole('button', { name: new RegExp(`^${ex.name}: `) });
+        if ((await folded.isVisible()) && (await folded.getAttribute('aria-expanded')) === 'false') await folded.click();
+      }
+      const set1 = scope.getByRole('group', { name: `${ex.name} set 1`, exact: true });
+      await set1.getByLabel('Reps').fill('12');
+      await set1.getByLabel('Weight (kg)').fill('60');
+      for (let i = 0; i < 2; i++) await scope.getByRole('button', { name: `Add a set to ${ex.name}` }).click();
+      if (s.size === 'iphone') await scope.getByText('Tempo, each side, note').click();
+      const perSide = scope.getByRole('checkbox', { name: `Weight per side for ${ex.name}` });
+      await expect(scope.getByText('plates on each side')).toBeVisible();
+      await expect(scope.getByText('reps per leg / arm')).toBeVisible();
+      await perSide.check();
+      // The weight column and boxes now say per side.
+      await expect(scope.getByText('Wt (kg / side)')).toBeVisible();
+      await expect(set1.getByLabel('Weight (kg / side)')).toHaveValue('60');
+      await shoot(page, `builder-${s.size}`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(s.viewport.width);
+      if (s.size === 'iphone') await scope.getByRole('button', { name: 'Done' }).click();
+
+      // `next dev`'s corner badge sits on the phone's Save bar locally (CI runs `next start`, which has none).
+      await page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach((e) => e.remove()));
+      await page.getByRole('button', { name: 'Save workout' }).click();
+      await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
+      await expect(page.getByText('Saved')).toBeVisible();
+      const id = page.url().split('/').pop()!;
+      const row = await admin.from('workout_exercises').select('weight_per_side, each_side').eq('workout_id', id).single();
+      expect(row.data).toEqual({ weight_per_side: true, each_side: false });
+
+      await page.reload();
+      if (s.size === 'iphone' || s.size === 'ipad') {
+        await expect(page.getByRole('button', { name: new RegExp(`^${ex.name}: 3 × 12 @ 60 kg / side`) })).toBeVisible();
+      } else {
+        await expect(page.getByRole('region', { name: ex.name }).getByRole('checkbox', { name: `Weight per side for ${ex.name}` })).toBeChecked();
+        await expect(page.getByText('Wt (kg / side)')).toBeVisible();
+      }
+      await shoot(page, `builder-saved-${s.size}`);
+    });
+
+    test(`the coach session logger shows the substitutes and Switch works (${s.size})`, async ({ page }) => {
+      test.slow();
+      const client = await newClient();
+      const sub = await customExercise('Dumbbell Rear Lunge');
+      const today = await browserToday(page);
+      const workoutId = await seedSectionedWorkout(admin, { workspaceId, clientId: client.id, name: `WPS Logs ${unique()}`, scheduledOn: today, sections: [], blocks: [{ exercises: ['Barbell Squat'] }, { exercises: ['Pushups'] }] });
+      created.workouts.push(workoutId);
+      const squat = await admin.from('workout_exercises').select('id, exercises(name)').eq('workout_id', workoutId);
+      const squatRow = squat.data!.find((r) => (r.exercises as { name: string } | null)?.name === 'Barbell Squat')!;
+      const set = () => ({ id: crypto.randomUUID(), setType: 'normal', targetRepsMin: 10, targetRepsMax: 10, targetWeightKg: 20, targetDurationS: null, targetDistanceM: null, toFailure: false, restSeconds: 90, note: null });
+      const ins = await admin.from('workout_substitutes').insert({
+        workout_exercise_id: squatRow.id, workout_id: workoutId, workspace_id: workspaceId, client_id: client.id, position: 0, exercise_id: sub.id,
+        note: 'On wooden box (reverse box lunge)', sets: [set(), set(), set()] as never,
+      } as never);
+      if (ins.error) throw ins.error;
+
+      await signInAsCoach(page);
+      await page.goto(`/clients/${client.id}/log/${workoutId}`);
+      await page.getByRole('button', { name: 'Start session' }).click();
+      const nav = page.getByRole('navigation', { name: 'Exercises' });
+      await expect(nav.getByRole('button', { name: /Barbell Squat/ })).toContainText('1 sub');
+      await expect(nav.getByRole('button', { name: /Pushups/ })).not.toContainText('sub');
+      const card = page.getByTestId('substitute-card');
+      await expect(card).toContainText('Machine taken? Substitute');
+      await expect(card).toContainText(sub.name);
+      await expect(card).toContainText('On wooden box (reverse box lunge) · 3 × 10 reps · 20 kg');
+      await shoot(page, `session-logger-${s.size}`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(s.viewport.width);
+
+      await card.getByRole('button', { name: `Switch to ${sub.name}` }).click();
+      await expect(page.getByRole('heading', { level: 2, name: sub.name })).toBeVisible();
+      await expect(card).toContainText('Doing the substitute (planned: Barbell Squat)');
+      await expect(card.getByRole('button', { name: 'Switch to Barbell Squat' })).toBeVisible();
+      await expect(page.getByText('Coach: 3 × 10 reps · 20 kg')).toBeVisible();
+      // Saved: the log on the server is doing the substitute.
+      await expect.poll(async () => {
+        const l = await admin.from('workout_logs').select('id').eq('workout_id', workoutId).maybeSingle();
+        if (!l.data) return 0;
+        const e = await admin.from('log_exercises').select('exercise_id, substitute_id').eq('log_id', l.data.id).eq('exercise_id', sub.id);
+        return e.data?.length ?? 0;
+      }, { timeout: 10_000 }).toBe(1);
+      await shoot(page, `session-logger-switched-${s.size}`);
+    });
+
+    test(`the live view shows "Doing the substitute" with its note (${s.size})`, async ({ page }) => {
+      test.slow();
+      const client = await newClient();
+      const today = await browserToday(page);
+      const lunge = await customExercise('Dumbbell Rear Lunge');
+      const pick = async (n: string) => {
+        const r = await admin.from('exercises').select('id, name, tracking_type').eq('name', n).is('workspace_id', null).limit(1).single();
+        if (r.error) throw r.error;
+        return { id: r.data.id, name: r.data.name, trackingType: r.data.tracking_type };
+      };
+      const [split, press, hack] = await Promise.all([pick('Barbell Squat'), pick('Barbell Deadlift'), pick('Bodyweight Squat')]);
+      const uuid = () => crypto.randomUUID();
+      let doc: WorkoutDoc = emptyWorkout(uuid, `WPS Live ${unique()}`);
+      doc = addStraightBlock(doc, split, uuid, 3);
+      doc = addStraightBlock(doc, press, uuid, 3);
+      const b0 = doc.blocks[0]!;
+      doc = addSubstitute(doc, b0.id, b0.exercises[0]!.id, { id: lunge.id, name: lunge.name, trackingType: 'weight_reps' }, uuid);
+      doc = updateSubstitute(doc, b0.id, b0.exercises[0]!.id, doc.blocks[0]!.exercises[0]!.substitutes[0]!.id, { note: 'On wooden box (reverse box lunge)' });
+      const b1 = doc.blocks[1]!;
+      doc = addSubstitute(doc, b1.id, b1.exercises[0]!.id, hack, uuid);
+      const w = await admin.from('workouts').insert({ id: doc.id, workspace_id: workspaceId, client_id: client.id, scheduled_on: today, name: doc.name });
+      if (w.error) throw w.error;
+      created.workouts.push(doc.id);
+
+      // The client's phone: starts the workout, swaps to the substitute and ticks a set.
+      const phone: SupabaseClient<Database> = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+      const signedIn = await phone.auth.signInWithPassword({ email: client.email, password: 'wps-password-123' });
+      if (signedIn.error) throw signedIn.error;
+      let log: WorkoutLogDoc = { ...startLogFromWorkout(doc, uuid, new Date(Date.now() - 10 * 60_000).toISOString()), revision: 1 };
+      const ex = log.blocks[0]!.exercises[0]!;
+      log = chooseSubstitute(log, ex.id, ex.substituteOptions[1]!.substituteId, uuid, new Date().toISOString());
+      const first = log.blocks[0]!.exercises[0]!.sets[0]!;
+      log = completeSetWith(log, first.id, { weightKg: 20, reps: 10, durationS: null, distanceM: null }, new Date().toISOString());
+      const saved = await phone.rpc('save_workout_log', { p_doc: log as never });
+      if (saved.error) throw saved.error;
+
+      await signInAsCoach(page);
+      await page.goto(`/clients/${client.id}/logs/${log.id}`);
+      const doing = page.getByRole('listitem', { name: lunge.name });
+      await expect(doing.getByTestId('substitute-status')).toHaveText('Doing the substitute (planned: Barbell Squat)');
+      await expect(doing).toContainText('Note: On wooden box (reverse box lunge)');
+      await expect(page.getByRole('listitem', { name: 'Barbell Deadlift' })).toContainText('Substitute if taken: Bodyweight Squat');
+      await shoot(page, `live-view-${s.size}`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(s.viewport.width);
+    });
+  });
+}

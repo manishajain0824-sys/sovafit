@@ -1,6 +1,6 @@
 import { FALLBACK_TRACKING_TYPE } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
-import { formatDistance, formatDuration, formatWeight } from '../units/units';
+import { formatDistance, formatDuration, formatSideWeight } from '../units/units';
 import type { Units } from '../units/units';
 import type { WorkoutSetDoc } from './schema';
 
@@ -69,11 +69,18 @@ export type SetTargetFields = Pick<
   'toFailure' | 'targetRepsMin' | 'targetRepsMax' | 'targetWeightKg' | 'targetDurationS' | 'targetDistanceM'
 >;
 
-export function formatSetTarget(set: SetTargetFields & Partial<WorkoutSetDoc>, trackingType: TrackingType, units: Units): string {
+export function formatSetTarget(
+  set: SetTargetFields & Partial<WorkoutSetDoc>,
+  trackingType: TrackingType,
+  units: Units,
+  opts: { weightPerSide?: boolean | undefined } = {},
+): string {
+  // Weight per side: "60 lb / side", the per-side number as entered.
+  const weight = (kg: number) => formatSideWeight(kg, units, opts.weightPerSide);
   if (set.toFailure) {
     // "10 lb to failure" when the set has a weight to show; otherwise just "To failure".
     const weighted = targetFieldsFor(trackingType).includes('weight') && set.targetWeightKg !== null;
-    return weighted ? `${formatWeight(set.targetWeightKg!, units)} to failure` : 'To failure';
+    return weighted ? `${weight(set.targetWeightKg!)} to failure` : 'To failure';
   }
   const fields = targetFieldsFor(trackingType);
   const parts: string[] = [];
@@ -82,7 +89,7 @@ export function formatSetTarget(set: SetTargetFields & Partial<WorkoutSetDoc>, t
     const max = set.targetRepsMax ?? set.targetRepsMin;
     if (min !== null && max !== null) parts.push(min === max ? `${min} reps` : `${min}–${max} reps`);
   }
-  if (fields.includes('weight') && set.targetWeightKg !== null) parts.push(formatWeight(set.targetWeightKg, units));
+  if (fields.includes('weight') && set.targetWeightKg !== null) parts.push(weight(set.targetWeightKg));
   if (fields.includes('duration') && set.targetDurationS !== null) parts.push(formatDuration(set.targetDurationS));
   if (fields.includes('distance') && set.targetDistanceM !== null) {
     parts.push(formatDistance(set.targetDistanceM, units));
@@ -106,11 +113,12 @@ export function formatSetsSummary(
   sets: readonly WorkoutSetDoc[],
   trackingType: TrackingType,
   units: Units,
+  opts: { weightPerSide?: boolean | undefined } = {},
 ): { text: string; spoken: string; count: number } {
   const text: string[] = [];
   const spoken: string[] = [];
   for (const set of sets) {
-    const part = summaryPart(set, trackingType, units);
+    const part = summaryPart(set, trackingType, units, opts);
     const mark = set.setType === 'warmup' ? 'W ' : set.setType === 'drop' ? '↓ ' : '';
     const word = set.setType === 'warmup' ? 'warm-up ' : set.setType === 'drop' ? 'drop ' : '';
     text.push(mark + part);
@@ -120,11 +128,16 @@ export function formatSetsSummary(
   return { text: text.join(', '), spoken: spoken.join(', '), count: sets.length };
 }
 
-function summaryPart(set: WorkoutSetDoc, trackingType: TrackingType, units: Units): string {
+function summaryPart(
+  set: WorkoutSetDoc,
+  trackingType: TrackingType,
+  units: Units,
+  opts: { weightPerSide?: boolean | undefined },
+): string {
   const min = set.targetRepsMin ?? set.targetRepsMax;
   const max = set.targetRepsMax ?? set.targetRepsMin;
   if (trackingType === 'weight_reps' && !set.toFailure && set.targetWeightKg !== null && min !== null && max !== null) {
-    return `${formatWeight(set.targetWeightKg, units)} × ${min === max ? min : `${min}–${max}`}`;
+    return `${formatSideWeight(set.targetWeightKg, units, opts.weightPerSide)} × ${min === max ? min : `${min}–${max}`}`;
   }
-  return formatSetTarget(set, trackingType, units);
+  return formatSetTarget(set, trackingType, units, opts);
 }
