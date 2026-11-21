@@ -39,7 +39,7 @@ select is(
     'closed_workspace_clients(user_id)>auth.users:c',
     'coach_meals(created_by)>auth.users:n',
     -- Coach sign-in security: a coach's own rows; erased with the account (coach_signin_security.test.sql checks).
-    'coach_passkeys(user_id)>auth.users:c', 'coach_recovery_codes(user_id)>auth.users:c',
+    'coach_passkeys(user_id)>auth.users:c', 'coach_recovery_codes(user_id)>auth.users:c', 'coach_secure_sessions(user_id)>auth.users:c',
     'coach_security(user_id)>auth.users:c', 'coach_security_events(user_id)>auth.users:c',
     'coach_trusted_devices(user_id)>auth.users:c',
     'community_blocks(blocked_id)>auth.users:c', 'community_blocks(blocker_id)>auth.users:c',

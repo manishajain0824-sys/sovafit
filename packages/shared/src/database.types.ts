@@ -1387,6 +1387,33 @@ export type Database = {
         }
         Relationships: []
       }
+      coach_secure_sessions: {
+        Row: {
+          auth_at: string
+          created_at: string
+          expires_at: string
+          session_id: string
+          user_id: string
+          via: string
+        }
+        Insert: {
+          auth_at: string
+          created_at?: string
+          expires_at: string
+          session_id: string
+          user_id: string
+          via: string
+        }
+        Update: {
+          auth_at?: string
+          created_at?: string
+          expires_at?: string
+          session_id?: string
+          user_id?: string
+          via?: string
+        }
+        Relationships: []
+      }
       coach_security: {
         Row: {
           codes_generated_at: string | null
@@ -4107,6 +4134,8 @@ export type Database = {
           set_type: Database["public"]["Enums"]["set_type"]
         }[]
       }
+      coach_locked_people: { Args: never; Returns: string[] }
+      coach_locked_workspaces: { Args: never; Returns: string[] }
       coach_meal_log_counts: {
         Args: { p_workspace_id: string }
         Returns: {
@@ -4132,6 +4161,16 @@ export type Database = {
       }
       coach_security_take_email_send: {
         Args: { p_user_id: string }
+        Returns: boolean
+      }
+      coach_session_ok: { Args: never; Returns: boolean }
+      coach_storage_path_open: {
+        Args: {
+          p_bucket: string
+          p_locked: string[]
+          p_name: string
+          p_people: string[]
+        }
         Returns: boolean
       }
       community_likes_to_reactions: { Args: never; Returns: undefined }
