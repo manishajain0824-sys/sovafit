@@ -2,6 +2,7 @@ import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { STICKERS, pickLadderAnimal, weekKey, type AwardResult, type Rng } from '@caltracker/shared';
 import { createHandler } from './index.ts';
+import { vouchForSession } from '../_shared/coach-session.test-helper.ts';
 
 const URL_ = Deno.env.get('SUPABASE_URL') ?? 'http://127.0.0.1:54321';
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -27,6 +28,8 @@ async function makeUser(label: string) {
   const c = createClient(URL_, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: session, error: signInError } = await c.auth.signInWithPassword({ email, password: PASSWORD });
   if (signInError) throw signInError;
+  // Coaches act through a session the website vouched for after two-step (database two-step).
+  await vouchForSession(admin, session.session!.access_token);
   return { id: data.user.id, token: session.session!.access_token, client: c };
 }
 
