@@ -21,6 +21,7 @@ const base: { [T in ServerPushType]: PushData[T] } = {
   food_targets: { actorName: 'Luca' },
   community_coach_post: { actorName: 'Luca', postId: P, communityName: 'Luca Banks Coaching' },
   community_activity: { actorId: W, actorName: 'Sam', postId: P, activity: 'reaction', notificationId: N },
+  task_due: { actorName: 'Luca', count: 1 },
 };
 
 describe('routeFor', () => {
@@ -35,6 +36,7 @@ describe('routeFor', () => {
     ['food_targets', '/food'],
     ['community_coach_post', `/community/${P}`],
     ['community_activity', `/community/${P}`],
+    ['task_due', '/tasks'],
   ])('%s opens %s', (type, route) => {
     expect(routeFor(type, base[type])).toBe(route);
     expect(isPushRoute(route)).toBe(true);

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { OVERVIEW_METRICS, STICKERS, WORKOUT_TREE_SELECT, addDays, metricDailyEntries, readAllPages, toMetricEntries, workoutPreview, workoutRowToDoc } from '@caltracker/shared';
-import type { ClientFlag, Database, HomeWorkout, IsoDate, OverviewScan, Units, WorkoutPreview, WorkoutTreeRow } from '@caltracker/shared';
+import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, WORKOUT_TREE_SELECT, rowToTask, addDays, metricDailyEntries, readAllPages, toMetricEntries, workoutPreview, workoutRowToDoc } from '@caltracker/shared';
+import type { ClientFlag, ClientTask, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan, Units, WorkoutPreview, WorkoutTreeRow } from '@caltracker/shared';
 import { FLAG_COLUMNS, rowToFlag } from './client-flag-rows';
 import { loadLiveLogs, type LiveLog } from './home-live';
 
@@ -16,7 +16,8 @@ export type OverviewNote = { id: string; body: string; createdAt: string; update
 export type OverviewEvent =
   | { kind: 'workout'; id: string; at: string; name: string; plannedOn: IsoDate | null; byCoach: boolean }
   | { kind: 'scan'; id: string; at: string; measuredOn: IsoDate; source: 'coach' | 'client'; weightKg: number | null }
-  | { kind: 'sticker'; id: string; at: string; name: string };
+  | { kind: 'sticker'; id: string; at: string; name: string }
+  | { kind: 'task'; id: string; at: string; title: string };
 
 export type ClientOverview = {
   clientId: string;
@@ -33,6 +34,8 @@ export type ClientOverview = {
   /** The coach's flags (pains, injuries, limitations), open and resolved, newest since first. */
   flags: ClientFlag[];
   notes: OverviewNote[];
+  /** The coach's tasks for this client (open and done) with their completions. */
+  tasks: ClientTask[];
   /** The Today card: the first exercises and program of each workout planned around today (UTC, a day either side). */
   todayPreviews: Record<string, { preview: WorkoutPreview; programName: string | null }>;
   /** The client's workouts in progress (the Today card's "Training now"). */
@@ -44,6 +47,7 @@ const TODAY_SELECT = `${WORKOUT_TREE_SELECT}, program_assignments(program_name)`
 type TodayTreeRow = WorkoutTreeRow & { program_assignments: { program_name: string } | null };
 
 const NOTES_LIMIT = 200;
+const TASKS_LIMIT = 500;
 
 export async function loadClientOverview(
   supabase: SupabaseClient<Database>,
@@ -54,7 +58,7 @@ export async function loadClientOverview(
 ): Promise<ClientOverview> {
   const clientId = client.id;
   const since = `${addDays(utcToday, -32)}T00:00:00Z`;
-  const [workouts, unplanned, stats, stickerCount, recentStickers, scans, recentScans, recentLogs, profile, member, invite, past, goal, flags, notes, todays, live] =
+  const [workouts, unplanned, stats, stickerCount, recentStickers, scans, recentScans, recentLogs, profile, member, invite, past, goal, flags, notes, todays, live, tasks, taskDone] =
     await Promise.all([
       supabase
         .from('workouts')
@@ -153,6 +157,22 @@ export async function loadClientOverview(
         .lte('scheduled_on', addDays(utcToday, 1)),
       // A past client can't be training: skip the query.
       client.removedAt === null ? loadLiveLogs(supabase, workspaceId, clientId) : Promise.resolve([]),
+      supabase
+        .from('client_tasks')
+        .select(TASK_SELECT)
+        .eq('workspace_id', workspaceId)
+        .eq('client_id', clientId)
+        .order('created_at')
+        .limit(TASKS_LIMIT),
+      // Updates: the tasks the client ticked themselves, newest first ("Vaishali did: …").
+      supabase
+        .from('client_task_completions')
+        .select('id, completed_at, client_tasks(title)')
+        .eq('workspace_id', workspaceId)
+        .eq('client_id', clientId)
+        .eq('completed_by', clientId)
+        .order('completed_at', { ascending: false })
+        .limit(UPDATES_SHOWN),
     ]);
   for (const [what, r] of [
     ['workouts', workouts],
@@ -170,6 +190,8 @@ export async function loadClientOverview(
     ['flags', flags],
     ['notes', notes],
     ["today's workouts", todays],
+    ['tasks', tasks],
+    ['done tasks', taskDone],
   ] as const) {
     if (r.error) throw new Error(`Could not load ${what}: ${r.error.message}`);
   }
@@ -186,6 +208,9 @@ export async function loadClientOverview(
       l.finished_at
         ? [{ kind: 'workout', id: `log-${l.id}`, at: l.finished_at, name: l.name, plannedOn: l.workouts?.scheduled_on ?? null, byCoach: l.logged_by !== null && l.logged_by !== clientId }]
         : [],
+    ),
+    ...(taskDone.data ?? []).flatMap((c): OverviewEvent[] =>
+      c.client_tasks ? [{ kind: 'task', id: `task-${c.id}`, at: c.completed_at, title: c.client_tasks.title }] : [],
     ),
     ...(recentScans.data ?? []).map(
       (s): OverviewEvent => ({
@@ -245,6 +270,8 @@ export async function loadClientOverview(
     goal: goal.data ? { goal: goal.data.goal, targetDate: goal.data.target_date } : null,
     flags: (flags.data ?? []).map(rowToFlag),
     notes: (notes.data ?? []).map((n) => ({ id: n.id, body: n.body, createdAt: n.created_at, updatedAt: n.updated_at })),
+    // Built by concatenation, so supabase-js cannot infer the shape; TaskRow describes it.
+    tasks: ((tasks.data ?? []) as unknown as TaskRow[]).map(rowToTask),
     todayPreviews: Object.fromEntries(
       ((todays.data ?? []) as unknown as TodayTreeRow[]).map((w) => [
         w.id,

@@ -41,5 +41,14 @@ export function pushText(group: OutboxGroup): PushText {
       const verb = group.data.activity === 'comment' ? 'commented on' : 'reacted to';
       return { title: 'Community', body: `${subject} ${verb} your post.` };
     }
+    case 'task_due': {
+      // Never the task text: it could be about the client's health.
+      const from = coach ? ` from ${coach}` : ' from your coach';
+      const n = group.data.count;
+      return {
+        title: coach ? `Due today, from ${coach}` : 'Due today',
+        body: n > 1 ? `You have ${n} tasks${from} due today.` : `You have a task${from} due today.`,
+      };
+    }
   }
 }

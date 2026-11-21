@@ -201,3 +201,16 @@ Deno.test('a day-bound push still waiting on a later day expires (e.g. after an 
   const m = row({ createdAt: '2026-11-08T15:00:00.000Z' });
   assertEquals(planBatch([m], ctx(), noon).sends.length, 1);
 });
+
+Deno.test('a task push goes only to devices on build 10 or later', () => {
+  const OLD = 'b'.repeat(64);
+  const r = row({ type: 'task_due', groupKey: `task_due:${U}:2026-11-09`, data: { actorName: 'Luca', count: 1 } });
+  const both = planBatch([r], ctx({ tokens: [TOKEN, OLD], builds: [10, 9] }), noon);
+  assertEquals(both.sends.map((s) => s.tokens), [[TOKEN]]);
+  assertEquals(both.sends[0]!.payload.title, 'Due today, from Luca');
+  const onlyOld = planBatch([r], ctx({ tokens: [OLD], builds: [9] }), noon);
+  assertEquals(onlyOld.results, [{ id: r.id, outcome: 'no_device' }]);
+  // Other types still go to every device.
+  const msg = planBatch([row()], ctx({ tokens: [TOKEN, OLD], builds: [10, 9] }), noon);
+  assertEquals(msg.sends[0]!.tokens, [TOKEN, OLD]);
+});

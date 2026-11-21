@@ -27,6 +27,7 @@ const schemas = {
     activity: z.enum(['reaction', 'comment']),
     notificationId: Uuid,
   }),
+  task_due: z.object({ actorName: Name, count: z.number().int().positive() }),
 } satisfies Record<ServerPushType, z.ZodType>;
 
 /** Per-type data shapes: `PushData['message']`. */

@@ -20,7 +20,7 @@ export function reminderDue(nowUtc: Date, prefs: PushPrefs, timeZone: string, la
   return m >= start && m < end && lastReminderDate !== localDateOf(nowUtc, zone);
 }
 
-const DAY_BOUND: readonly ServerPushType[] = ['workout_changed', 'daily_reminder'];
+const DAY_BOUND: readonly ServerPushType[] = ['workout_changed', 'daily_reminder', 'task_due'];
 
 /** Day-bound pushes ("Today's workout changed", the daily reminder) are dropped once they would land on a later day. */
 export function pushExpired(type: ServerPushType, createdAt: Date, sendAt: Date, timeZone: string): boolean {
