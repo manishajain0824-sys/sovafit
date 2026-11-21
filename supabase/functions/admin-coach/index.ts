@@ -39,6 +39,8 @@ export interface HandlerDeps {
   publicSiteUrl: string | undefined;
   /** Minimum gap between client emails, in ms (Resend allows 2 requests/second). 0 disables pacing. */
   sendIntervalMs?: number;
+  /** Is passkey sign-in on in Supabase Auth (GET /auth/v1/settings)? */
+  passkeysEnabled: () => Promise<boolean>;
   /** Injectable for tests (e.g. a storage failure). */
   purgeStorage?: (admin: SupabaseClient, objects: StorageObject[]) => Promise<{ removed: number }>;
 }
@@ -95,12 +97,19 @@ export function createHandler(deps: HandlerDeps) {
   const siteUrl = deps.publicSiteUrl?.replace(/\/+$/, '');
   const sendIntervalMs = deps.sendIntervalMs ?? 0;
 
-  /** Passkeys on the account. Supabase without passkeys (older Auth, or switched off) has none. */
+  /**
+   * Passkeys on the account. Without passkey sign-in switched on (Auth settings), nobody can have used one, and older
+   * Auth (the local CI stack) has no passkey endpoints to ask. Null = couldn't tell.
+   */
   async function listPasskeys(userId: string): Promise<{ id: string }[] | null> {
+    try {
+      if (!(await deps.passkeysEnabled())) return [];
+    } catch (err) {
+      logFailure('auth settings', err);
+      return null;
+    }
     const listed = await admin.auth.admin.passkey.listPasskeys({ userId });
     if (listed.error) {
-      const e = listed.error as { status?: number; code?: string };
-      if (e.status === 404 || e.code === 'passkey_disabled') return [];
       logFailure('list passkeys', listed.error);
       return null;
     }
@@ -348,6 +357,11 @@ if (import.meta.main) {
           }),
         mailer: createMailer(mailerEnv),
         publicSiteUrl: env.get('PUBLIC_SITE_URL') ?? (usesResend ? undefined : 'http://localhost:3000'),
+        passkeysEnabled: async () => {
+          const res = await fetch(`${supabaseUrl}/auth/v1/settings`, { headers: { apikey: anonKey } });
+          if (!res.ok) throw new Error(`auth settings ${res.status}`);
+          return ((await res.json()) as { passkeys_enabled?: unknown }).passkeys_enabled === true;
+        },
         sendIntervalMs: usesResend ? 550 : 0,
       }),
     ),

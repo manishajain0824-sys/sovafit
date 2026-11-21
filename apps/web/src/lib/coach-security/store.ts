@@ -125,14 +125,27 @@ export async function removePasskey(userId: string, passkeyId: string): Promise<
   check(row.error, 'forget passkey');
 }
 
-/** Supabase without passkeys (older Auth, as on the local CI stack, or the feature switched off) has none to list. */
-function noPasskeyFeature(error: { status?: number | undefined; code?: string | undefined } | null): boolean {
-  return Boolean(error && (error.status === 404 || error.code === 'passkey_disabled'));
+let passkeysOn: { value: boolean; at: number } | null = null;
+
+/**
+ * Is passkey sign-in switched on in Supabase Auth (its public settings)? Without it nobody can sign in with a passkey,
+ * and older Auth (the local CI stack) has no passkey endpoints at all, so there is nothing to list. Cached 5 minutes.
+ */
+async function passkeysEnabled(): Promise<boolean> {
+  if (passkeysOn && Date.now() - passkeysOn.at < 5 * 60_000) return passkeysOn.value;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error('coach-security: Supabase URL or key missing');
+  const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`coach-security: auth settings ${res.status}`);
+  const value = ((await res.json()) as { passkeys_enabled?: unknown }).passkeys_enabled === true;
+  passkeysOn = { value, at: Date.now() };
+  return value;
 }
 
 async function listPasskeys(userId: string): Promise<Array<{ id: string; created_at: string }>> {
+  if (!(await passkeysEnabled())) return [];
   const listed = await service().auth.admin.passkey.listPasskeys({ userId });
-  if (noPasskeyFeature(listed.error)) return [];
   check(listed.error, 'list passkeys');
   return listed.data ?? [];
 }

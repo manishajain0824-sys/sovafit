@@ -125,6 +125,7 @@ function setup(o: {
   callerRpcs?: Record<string, Result>;
   mailer?: ReturnType<typeof fakeMailer>;
   deps?: Partial<HandlerDeps>;
+  passkeys?: boolean;
 } = {}) {
   const admin = o.admin ?? fakeAdmin();
   const mail = o.mailer ?? fakeMailer();
@@ -134,6 +135,7 @@ function setup(o: {
     createCallerClient: () => fakeCaller(o.token ?? 'owner', o.callerRpcs, callerCalls),
     mailer: mail.mailer,
     publicSiteUrl: 'https://caltracker.app/',
+    passkeysEnabled: () => Promise.resolve(o.passkeys ?? true),
     ...o.deps,
   });
   const call = (body: unknown, headers: Record<string, string> = { Authorization: `Bearer ${o.token ?? 'owner'}` }) =>
@@ -421,13 +423,13 @@ Deno.test('reset: refused for support, an aal1 owner and a bad token, before any
   }
 });
 
-Deno.test('reset: Supabase without passkeys (404) still resets the authenticator', async () => {
+Deno.test('reset: Supabase without passkey sign-in still resets the authenticator (and never asks for passkeys)', async () => {
   const admin = fakeAdmin({
     rpcs: { admin_reset_two_step: recorded },
     factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }],
     passkeysError: { status: 404, message: 'not found' },
   });
-  const res = await setup({ admin }).call(RESET);
+  const res = await setup({ admin, passkeys: false }).call(RESET);
   assertEquals(res.status, 200);
   assertEquals((await res.json()).passkeys, 0);
   assertEquals(admin.deletedFactors, ['f1']);
@@ -466,5 +468,18 @@ Deno.test('reset: a bad user id is a 400', async () => {
   const res = await setup().call({ action: 'reset_two_step', userId: 'nope' });
   assertEquals(res.status, 400);
   await res.body?.cancel();
+});
+
+Deno.test('reset: with passkeys on, a failed passkey listing stops before anything changes', async () => {
+  const admin = fakeAdmin({
+    rpcs: { admin_reset_two_step: recorded },
+    factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }],
+    passkeysError: { status: 500, message: 'down' },
+  });
+  const res = await setup({ admin }).call(RESET);
+  assertEquals(res.status, 500);
+  await res.body?.cancel();
+  assertEquals(admin.calls, []);
+  assertEquals(admin.deletedFactors, []);
 });
 
