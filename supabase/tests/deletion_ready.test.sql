@@ -36,6 +36,9 @@ select is(
     'client_stats(client_id)>auth.users:c',
     'closed_workspace_clients(user_id)>auth.users:c',
     'coach_meals(created_by)>auth.users:n',
+    -- Coach sign-in security: a coach's own rows; erased with the account (coach_signin_security.test.sql checks).
+    'coach_passkeys(user_id)>auth.users:c', 'coach_recovery_codes(user_id)>auth.users:c',
+    'coach_security(user_id)>auth.users:c', 'coach_trusted_devices(user_id)>auth.users:c',
     'community_blocks(blocked_id)>auth.users:c', 'community_blocks(blocker_id)>auth.users:c',
     'community_comments(author_id)>profiles:c',
     'community_members(removed_by)>auth.users:n', 'community_members(workspace_id,user_id)>workspace_members:c',

@@ -1,5 +1,5 @@
 begin;
-select plan(41);
+select plan(42);
 
 -- Coach sign-in security (migration 20261121006000_coach_signin_security.sql). Proves: recovery-code hashes are
 -- unreadable by everyone but the service role; a coach reads only their own security rows and can't write any of
@@ -133,6 +133,15 @@ select is(public.admin_coach(:'maya') -> 'two_step',
   jsonb_build_object('passkeys', jsonb_build_array('iPad'), 'authenticator', false, 'recovery_codes_left', 10, 'set_up', true,
     'last_signin_at', null, 'last_signin_method', null),
   'admin_coach shows the two-step panel to a readonly admin');
+
+-- ---------- Deleting the account erases every sign-in security row ----------
+reset role;
+delete from auth.users where id = :'maya';
+select is((select count(*)::int from public.coach_security where user_id = :'maya')
+  + (select count(*)::int from public.coach_passkeys where user_id = :'maya')
+  + (select count(*)::int from public.coach_trusted_devices where user_id = :'maya')
+  + (select count(*)::int from public.coach_recovery_codes where user_id = :'maya'), 0,
+  'deleting a coach''s account erases their sign-in security rows');
 
 select * from finish();
 rollback;
