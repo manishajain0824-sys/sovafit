@@ -11,6 +11,9 @@ import {
   countsWeightTimesReps,
   exerciseBadges,
   setColumns,
+  showsWeightPerSide,
+  weightUnitLabel,
+  formatSideWeight,
   blockRoundCount,
   completeSetWith,
   completedSetCount,
@@ -32,7 +35,6 @@ import {
   substitutedFrom,
   isBlockDone,
   isChoiceLocked,
-  formatWeight,
   kgToInput,
   loadStyleOf,
   liveExercises,
@@ -211,6 +213,29 @@ export function nextUpLabel(log: WorkoutLogDoc): string | null {
   return page ? pageLabel(log, page) || null : null;
 }
 
+/** The page holding a set (a pick-one option's set: that group's page), or null when the set is gone. */
+export function placeOfSet(log: WorkoutLogDoc, sections: readonly FlowSection[], setId: string): FlowPlace | null {
+  const bi = log.blocks.findIndex((b) => b.exercises.some((e) => e.sets.some((x) => x.id === setId)));
+  if (bi < 0) return null;
+  for (let s = 0; s < sections.length; s += 1) {
+    const p = sections[s].pages.findIndex((x) => x.blockIndex === bi);
+    if (p >= 0) return { section: s, page: p };
+  }
+  return null;
+}
+
+/** A set's exercise as Today names it: "Leg Press", "B1 Leg Press" in a superset; null when the set is gone. */
+export function exerciseLabelOfSet(log: WorkoutLogDoc, setId: string): string | null {
+  const bi = log.blocks.findIndex((b) => b.exercises.some((e) => e.sets.some((x) => x.id === setId)));
+  const block = log.blocks[bi];
+  if (!block) return null;
+  const i = block.exercises.findIndex((e) => e.sets.some((x) => x.id === setId));
+  const name = block.exercises[i]?.exerciseName ?? '';
+  if (block.kind !== 'superset') return name || null;
+  const letter = supersetLetters(log.blocks)[bi] ?? 'A';
+  return `${letter}${i + 1} ${name}`.trim();
+}
+
 /** The bottom button: "Next: Leg Extension", or Finish workout on the last page. */
 export function nextAction(log: WorkoutLogDoc, sections: readonly FlowSection[], at: FlowPlace): { kind: 'next'; label: string; to: FlowPlace } | { kind: 'finish' } {
   const next = afterDone(sections, at);
@@ -380,7 +405,7 @@ export function substituteCards(ex: LogExerciseDoc, units: Units): SubstituteCar
       substituteId: c.substituteId,
       kind: c.planned ? 'Planned' : 'Substitute',
       name: c.exerciseName,
-      summary: formatSetsSummary(option.sets.map(asPlanSet), option.trackingType, units).text,
+      summary: formatSetsSummary(option.sets.map(asPlanSet), option.trackingType, units, sideOpts(option)).text,
       note: option.note !== null && option.note.trim() !== '' ? option.note : null,
       chosen: c.chosen,
     };
@@ -388,7 +413,7 @@ export function substituteCards(ex: LogExerciseDoc, units: Units): SubstituteCar
 }
 
 function startItem(ex: LogExerciseDoc, units: Units): StartItem {
-  const summary = formatSetsSummary(ex.sets.map(asPlanSet), ex.trackingType, units);
+  const summary = formatSetsSummary(ex.sets.map(asPlanSet), ex.trackingType, units, sideOpts(ex));
   const sub = substituteOf(ex);
   return {
     logExerciseId: ex.id,
@@ -454,12 +479,21 @@ export type RowModel = {
 
 const FIELD_ORDER: readonly StepField[] = ['weight', 'reps', 'duration', 'distance'];
 
-function cellFor(field: StepField, set: LogSetDoc, values: SetValues, units: Units, eachSide: boolean): CellModel {
+/**
+ * Weight per side (approved LG3 board): every weight of the exercise reads "60 lb / side", the column "LB / SIDE". The
+ * number is the plates on one side, never a total. Only for an exercise that measures weight (shared rule).
+ */
+export function sideOpts(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSide'>): { weightPerSide: boolean } {
+  return { weightPerSide: showsWeightPerSide(ex) };
+}
+
+function cellFor(field: StepField, set: LogSetDoc, values: SetValues, units: Units, eachSide: boolean, perSide = false): CellModel {
   const each = eachSide ? ' each' : '';
   switch (field) {
     case 'weight': {
       const show = (v: number | null) => (v === null ? '' : String(kgToInput(v, units)));
-      return { field, heading: units.toUpperCase(), unit: `${units}${each}`, value: show(set.actualWeightKg), placeholder: show(values.weightKg) };
+      // "lb / side" says it all for Weight per side ("each" is about the reps then).
+      return { field, heading: units.toUpperCase(), unit: perSide ? weightUnitLabel(units, true) : `${units}${each}`, value: show(set.actualWeightKg), placeholder: show(values.weightKg) };
     }
     case 'reps': {
       const show = (v: number | null) => (v === null ? '' : String(v));
@@ -540,8 +574,9 @@ export function setRows(
 ): RowModel[] {
   const fields = fieldsFor(ex);
   const eachSide = ex.eachSide === true;
-  // The headings are the shared set columns' ("LB EACH | REPS EACH | TIME"), one per field logged.
-  const headings = new Map(setColumns(ex.trackingType, units, { eachSide }).map((c) => [c.field, c.heading]));
+  const { weightPerSide } = sideOpts(ex);
+  // The headings are the shared set columns' ("LB EACH | REPS EACH | TIME"; "LB / SIDE"), one per field logged.
+  const headings = new Map(setColumns(ex.trackingType, units, { eachSide, weightPerSide }).map((c) => [c.field, c.heading]));
   const indexes = setIndexes ?? ex.sets.map((_, i) => i);
   const lastBySet = lastFor(ex.sets, lastTime);
   const bodyweight = isBodyweight(ex);
@@ -574,7 +609,7 @@ export function setRows(
       done: set.completedAt !== null,
       // A ticked set shows only what was saved: never the greyed pre-fill.
       cells: fields.map((f) => {
-        const base = cellFor(f, set, values, units, eachSide);
+        const base = cellFor(f, set, values, units, eachSide, weightPerSide);
         let cell = { ...base, heading: headings.get(f) ?? base.heading };
         // Nothing to suggest: say what goes in the box ("max" reps on a drop to failure, "+ kg" added weight, which is
         // optional). Short, so they fit a phone's box; the screen reader hears it in full (set-table.tsx).
@@ -660,7 +695,7 @@ export function progressionLine(ex: LogExerciseDoc, last: LastResults, progressi
   const first = ex.sets.find((x) => x.setType === 'normal');
   if (!s || !first) return null;
   if (resolveSetValues(ex, first.id, prefillSets(ex, last, progression)).weightKg !== s.weightKg) return null;
-  return `Suggested ${formatWeight(s.weightKg, progression.units)} · ${progressionHint(s, progression.units)}`;
+  return `Suggested ${formatSideWeight(s.weightKg, progression.units, sideOpts(ex).weightPerSide)} · ${progressionHint(s, progression.units)}`;
 }
 
 export type StraightPageModel = { kind: 'straight'; exercise: ExerciseModel; rows: RowModel[]; allDone: boolean };
@@ -805,7 +840,7 @@ export type OptionPageModel = {
 export type PageModel = StraightPageModel | SupersetPageModel | OptionPageModel;
 
 /** The badges and help line the client sees under an exercise's name. */
-export function badgesOf(ex: Pick<LogExerciseDoc, 'trackingType' | 'eachSide' | 'tempo'>): { badges: string[]; badgeHelp: string | null } {
+export function badgesOf(ex: Pick<LogExerciseDoc, 'trackingType' | 'eachSide' | 'weightPerSide' | 'tempo'>): { badges: string[]; badgeHelp: string | null } {
   const { badges, help } = exerciseBadges(ex);
   return { badges, badgeHelp: help };
 }
@@ -813,7 +848,7 @@ export function badgesOf(ex: Pick<LogExerciseDoc, 'trackingType' | 'eachSide' | 
 function lastLineOf(ex: LogExerciseDoc, sets: readonly LastResultSet[], units: Units): string | null {
   const l = sets.find((x) => x.setType === 'normal') ?? sets[0] ?? null;
   if (!l) return null;
-  const text = formatResult({ reps: l.actualReps, weightKg: l.actualWeightKg, durationS: l.actualDurationS, distanceM: l.actualDistanceM }, ex.trackingType, units);
+  const text = formatResult({ reps: l.actualReps, weightKg: l.actualWeightKg, durationS: l.actualDurationS, distanceM: l.actualDistanceM }, ex.trackingType, units, sideOpts(ex));
   return text ? `Last: ${text}` : null;
 }
 
@@ -1215,6 +1250,31 @@ export function undoMarkAll(
   return next;
 }
 
+/** One Mark all, as Undo needs it: the log before and after, and the sets it ticked. */
+export type MarkAllEdit = { before: WorkoutLogDoc; after: WorkoutLogDoc; ticked: string[] };
+
+/**
+ * The Undo bar after Mark all. A second Mark all while the bar is still up (within 5 s) joins the first instead of
+ * replacing it (build 9 review): one bar, "9 sets ticked", and Undo takes back both. `id` changes each time, so the
+ * bar's 5 s start again.
+ */
+export type MarkAllUndo = { id: number; edits: MarkAllEdit[]; ticked: number; left: number; noWeight: number; message: string };
+
+/** The Undo bar after this Mark all: joined to the one still showing (`prev`), else on its own. Pure. */
+export function stackMarkAllUndo(prev: MarkAllUndo | null, edit: MarkAllEdit, plan: Pick<MarkAllPlan, 'skip' | 'noWeight'>, id: number): MarkAllUndo {
+  const edits = [...(prev?.edits ?? []), edit];
+  const ticked = (prev?.ticked ?? 0) + edit.ticked.length;
+  const noWeight = (prev?.noWeight ?? 0) + plan.noWeight;
+  // What is left open is the latest count: the sets an earlier Mark all left may be ticked now.
+  const left = plan.skip;
+  return { id, edits, ticked, left, noWeight, message: markAllToast(ticked, left, noWeight) };
+}
+
+/** Undo of every Mark all on the bar, the latest first (undoMarkAll each). Pure. */
+export function undoMarkAllStack(log: WorkoutLogDoc, undo: Pick<MarkAllUndo, 'edits'>, nowIso: string): WorkoutLogDoc {
+  return [...undo.edits].reverse().reduce((l, e) => undoMarkAll(l, e.before, e.after, e.ticked, nowIso), log);
+}
+
 /** The Undo bar's line after Mark all: "5 sets ticked", how many got no weight, and how many stay open (no numbers yet). */
 export function markAllToast(ticked: number, left: number, noWeight = 0): string {
   return [
@@ -1329,11 +1389,11 @@ export function hasTypedValues(ex: LogExerciseDoc): boolean {
 }
 
 /** "Last time" rows for the history sheet: one line per set ("W · 20 lb × 10", "1 · 35 lb × 12"). */
-export function historyLines(ex: Pick<LogExerciseDoc, 'trackingType'>, sets: readonly LastResultSet[], units: Units): string[] {
+export function historyLines(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSide'>, sets: readonly LastResultSet[], units: Units): string[] {
   let working = 0;
   return sets.map((s) => {
     const tag = s.setType === 'warmup' ? 'W' : s.setType === 'drop' ? 'D' : String((working += 1));
-    const text = formatResult({ reps: s.actualReps, weightKg: s.actualWeightKg, durationS: s.actualDurationS, distanceM: s.actualDistanceM }, ex.trackingType, units);
+    const text = formatResult({ reps: s.actualReps, weightKg: s.actualWeightKg, durationS: s.actualDurationS, distanceM: s.actualDistanceM }, ex.trackingType, units, sideOpts(ex));
     return `${tag} · ${text ?? '—'}`;
   });
 }

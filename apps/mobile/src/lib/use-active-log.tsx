@@ -43,11 +43,12 @@ import {
   logChange,
   rejectedNote,
   reopenFrom,
+  reminderAfterUndo,
   startOrResume,
   within,
   type FinishedNote,
 } from './active-log-logic';
-import { fetchInProgressLog, fetchLog, saveLog } from './log-api';
+import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
 import { registerDevice } from './push';
 import { adoptCoachCopy } from './coach-watch';
@@ -115,6 +116,11 @@ export type ActiveLog = {
    * least one more set; re-schedules the reminder like tick.
    */
   markDone: (fn: (log: WorkoutLogDoc) => WorkoutLogDoc) => Promise<boolean>;
+  /**
+   * Undo of Mark all (an edit that unticks sets): the "Still training?" reminder Mark all moved goes back to 20 min after
+   * the newest tick left, or is cancelled when none is left.
+   */
+  undoTicks: (fn: (log: WorkoutLogDoc) => WorkoutLogDoc) => Promise<void>;
   /** True when finished (the shared rules refuse a log with no ticked set). */
   finish: () => Promise<boolean>;
   discard: () => Promise<void>;
@@ -154,6 +160,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const coachName = useRef<string | null>(null);
   coachName.current = session.removedFromWorkspace ?? session.workspace?.workspaceName ?? coachName.current;
   const current = useRef<Instance | null>(null);
+  const userRef = useRef(userId);
+  userRef.current = userId;
   const starting = useRef<Promise<WorkoutLogDoc> | null>(null);
   // What the screens were last shown, so a change made by the sync can be told apart (logChange).
   const shown = useRef<WorkoutLogDoc | null>(null);
@@ -352,8 +360,13 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
           // resume it, or finish it first when it was forgotten, so there is never a second one. A log moved
           // aside above may still be in progress there until its finish uploads: that one is not resumed.
           const waiting = new Set((await me.store.loadPending()).map((p) => p.log.id));
-          const found = await within(fetchInProgressLog(), REMOTE_CHECK_MS);
-          const remote = found && !waiting.has(found.id) ? found : null;
+          const found = await within(fetchInProgressLogHeld(), REMOTE_CHECK_MS);
+          // The coach logs it for the client (started on the coach's iPad): never adopted here, or the phone would
+          // hold a copy it can't save (build 10, LG5). The logging screen shows it read only from the server's copy.
+          if (found && !waiting.has(found.log.id) && found.loggedBy !== null && found.loggedBy !== userRef.current) {
+            return found.log;
+          }
+          const remote = found && !waiting.has(found.log.id) ? found.log : null;
           if (remote) {
             const checked = foregroundCheck(remote, Date.now());
             stored = { log: checked ? checked.log : remote, lastSyncedRevision: remote.revision };
@@ -437,6 +450,19 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       const l = current.current ? (await current.current.store.load())?.log : null;
       if (result.more && l?.status === 'in_progress') scheduleReminder(l.name, l.id);
       return result.more;
+    },
+    [op],
+  );
+
+  const undoTicks = useCallback(
+    async (fn: (l: WorkoutLogDoc) => WorkoutLogDoc): Promise<void> => {
+      await op(fn);
+      const l = current.current ? (await current.current.store.load())?.log : null;
+      if (!l || l.status !== 'in_progress' || l.id === heldRef.current) return;
+      // Mark all moved the reminder to 20 min from then: back to 20 min after the newest tick left, or none.
+      const r = reminderAfterUndo(l, Date.now());
+      if (r.kind === 'cancel') cancelReminder();
+      else scheduleReminder(l.name, l.id, r.seconds);
     },
     [op],
   );
@@ -596,6 +622,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       tick,
       done,
       markDone,
+      undoTicks,
       finish,
       discard,
       finishedLog,
@@ -620,6 +647,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       tick,
       done,
       markDone,
+      undoTicks,
       finish,
       discard,
       finishedLog,

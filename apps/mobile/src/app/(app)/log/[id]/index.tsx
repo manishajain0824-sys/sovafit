@@ -60,8 +60,8 @@ import { FieldNav, FieldNavContext, KEYBOARD_BAR_HEIGHT, KeyboardBar } from '@/c
 import { SyncPill } from '@/components/log/sync-pill';
 import { Button, Card, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { useCoachLogging } from '@/lib/coach-logging';
-import { coachWatchView, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
+import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
+import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
 import { ignoreTick, type LastDone } from '@/lib/done-guard';
 import { fetchLastResults, fetchProgression, readCachedDetail, type LastResults } from '@/lib/log-api';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
@@ -89,9 +89,11 @@ import {
   openSetsOnPage,
   prefillSets,
   type Progression,
-  markAllToast,
+  type MarkAllUndo,
   newlyTicked,
-  undoMarkAll,
+  placeOfSet,
+  stackMarkAllUndo,
+  undoMarkAllStack,
   pickingFirst,
   placeAfterChange,
   startGroups,
@@ -162,19 +164,24 @@ function confirmDeleteSet(what: string, run: () => void) {
 
 export default function LogScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  // Single active logger: while the coach logs this workout from the website, the client sees the same pages read
-  // only, following the coach's saves live, under a slim bar (with "Continue on my phone" once the coach has stopped
-  // for 20 minutes). Without an open copy on this phone (or once finished) the full banner shows instead.
+  // Single active logger: while the coach logs this workout, the client sees the same pages read only, following the
+  // coach's saves live, under a slim bar (with "Continue on my phone" once the coach has stopped for 20 minutes). The
+  // pages come from the phone's open copy, or, when the coach started it on his iPad (no copy here), from the server's
+  // copy, read again on every change (approved LG5 board). Once finished (or unreadable) the full banner shows.
   const coach = useCoachLogging(id);
   const router = useRouter();
   const { text } = useTheme();
   const { log: active, ready } = useActiveLog();
   const units = useUnits();
-  const log = active && active.id === id ? active : null;
+  const local = active && active.id === id ? active : null;
+  const wantsServer = coach.byCoach && coach.status === 'in_progress' && !(local && local.status === 'in_progress');
+  const server = useServerCopy(id, wantsServer && !local, coach.version);
+  const source = coachWatchSource(coach, local, server, id);
+  const log = source === 'server' && server.kind === 'ok' ? server.log : local;
 
   const back = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/today')), [router]);
-  const view = coachWatchView(coach.byCoach, log, id);
-  // Watching when the coach finishes: straight to the sticker reveal, then the summary ("Logged by coach").
+  const view = source === 'local' || source === 'server' ? 'watch' : source;
+  // Watching when the coach finishes: straight to the sticker reveal, then the summary ("Logged by Luca").
   const watched = useRef(false);
   useEffect(() => {
     // Handed back or reclaimed: the client logs again, so a later finish is theirs (their own reveal).
@@ -189,7 +196,7 @@ export default function LogScreen() {
   }, [revealNow, id, router]);
   if (view === 'banner') return <CoachLoggingBanner coach={coach} onBack={back} />;
 
-  if (!ready || units === null) {
+  if (!ready || units === null || view === 'loading') {
     return (
       <Screen>
         <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
@@ -211,8 +218,9 @@ export default function LogScreen() {
   }
 
   const watching = view === 'watch';
+  const stale = source === 'server' && server.kind === 'ok' && server.stale;
   return (
-    <CoachWatchFrame coach={watching ? coach : null}>
+    <CoachWatchFrame coach={watching ? { ...coach, live: coach.live && !stale } : null}>
       <OpenLog log={log} units={units} back={back} readOnly={watching} />
     </CoachWatchFrame>
   );
@@ -222,7 +230,11 @@ export default function LogScreen() {
  * Where a fresh open lands: straight on the first set to do (Start goes to the first set, approved Today board); the
  * overview is one tap away in the header. An empty workout (unplanned, before its first exercise) opens its add page.
  */
-function firstScreen(log: WorkoutLogDoc, sections: FlowSection[]): Screen {
+function firstScreen(log: WorkoutLogDoc, sections: FlowSection[], readOnly: boolean): Screen {
+  // Watching the coach: straight to the exercise with his newest tick (approved LG5 board, owner's decision).
+  const latest = readOnly ? latestTickedSetId(log) : null;
+  const coachAt = latest ? placeOfSet(log, sections, latest) : null;
+  if (coachAt) return { mode: 'pages', ...coachAt };
   const remembered = lastScreen.get(log.id);
   if (remembered) return remembered;
   const at = startPlace(log, sections);
@@ -250,7 +262,7 @@ function usePlanNote(workoutId: string | null): string | null {
 
 function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Units; back: () => void; readOnly: boolean }) {
   const router = useRouter();
-  const { syncStatus, op: edit, tick: toggle, markDone: tickAll, finish, discard } = useActiveLog();
+  const { syncStatus, op: edit, tick: toggle, markDone: tickAll, undoTicks, finish, discard } = useActiveLog();
   // Read only (the coach logs it): every edit stops here too, not only in the hidden controls. The store refuses
   // them anyway (heldRef); this keeps a tap that lands mid-take-over from doing anything.
   const can = logControls(readOnly);
@@ -268,7 +280,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   // The number boxes in page order, for ‹ › on the keyboard bar (one per logging screen).
   const fieldNav = useMemo(() => new FieldNav(), []);
   const sections = useMemo(() => buildSections(log), [log]);
-  const [screen, setScreenState] = useState<Screen>(() => firstScreen(log, sections));
+  const [screen, setScreenState] = useState<Screen>(() => firstScreen(log, sections, readOnly));
   const setScreen = useCallback(
     (next: Screen) => {
       Keyboard.dismiss();
@@ -337,6 +349,22 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     }
     // shape stands for sections here: only a change in the pages themselves moves the screen.
   }, [shape]);
+
+  // ---- Watching the coach: follow his newest tick (approved LG5 board, owner's decision) ----
+  // Each new tick moves the pages to its exercise, wherever the client had swiped to; nothing moves between ticks.
+  const followed = useRef<string | null>(readOnly ? latestTickedSetId(log) : null);
+  useEffect(() => {
+    if (!readOnly) {
+      followed.current = null;
+      return;
+    }
+    const next = followCoach(log, followed.current);
+    if (next === null) return;
+    followed.current = next;
+    const at = placeOfSet(log, sections, next);
+    if (at && (screen.mode !== 'pages' || screen.section !== at.section || screen.page !== at.page)) setScreen({ mode: 'pages', ...at });
+    // log and sections change together; screen is read, not followed.
+  }, [readOnly, log, sections]);
 
   // ---- Data: exercise details (photos, equipment) and last time ----
   const exerciseIds = useMemo(
@@ -527,7 +555,9 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
    * Mark all (approved LG2 board): ticks straight away, then "4 sets ticked · Undo" for 5 seconds instead of a
    * question first. The bar says how many got no weight (maybe bodyweight) and how many stay open (no numbers yet).
    */
-  const [undo, setUndo] = useState<{ id: number; message: string; before: WorkoutLogDoc; after: WorkoutLogDoc; ticked: string[] } | null>(null);
+  const [undo, setUndo] = useState<MarkAllUndo | null>(null);
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
   const undoSeq = useRef(0);
   const markAllNow = (logExerciseIds: string[], pickOf: string | null) => {
     Keyboard.dismiss();
@@ -552,17 +582,24 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       tapHaptic();
       const ids = newlyTicked(edit.before, edit.after);
       undoSeq.current += 1;
-      setUndo({ id: undoSeq.current, message: markAllToast(ids.length, plan.skip, plan.noWeight), before: edit.before, after: edit.after, ticked: ids });
+      // A second Mark all while the bar is up joins it: one Undo takes back both (build 9 review).
+      const joined = stackMarkAllUndo(undoRef.current, { before: edit.before, after: edit.after, ticked: ids }, plan, undoSeq.current);
+      undoRef.current = joined;
+      setUndo(joined);
     });
   };
   const undoMarkAllNow = () => {
-    const u = undo;
+    const u = undoRef.current;
+    undoRef.current = null;
     setUndo(null);
-    if (u) void op((l) => undoMarkAll(l, u.before, u.after, u.ticked, nowIso()));
+    // Gated like every edit; the reminder Mark all moved goes back (or is cancelled when no tick is left).
+    if (u && canRef.current.tick) void undoTicks((l) => undoMarkAllStack(l, u, nowIso()));
   };
   // The coach took over: nothing to undo here any more.
   useEffect(() => {
-    if (readOnly) setUndo(null);
+    if (!readOnly) return;
+    undoRef.current = null;
+    setUndo(null);
   }, [readOnly]);
 
   const menuItems: MenuItem[] = (() => {
@@ -699,7 +736,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     }
   };
 
-  const syncLate = useDelayedFlag(syncStatus !== 'synced', SYNC_PILL_AFTER_MS);
+  // The phone's own uploads: nothing to say while watching the coach (his saves are his).
+  const syncLate = useDelayedFlag(syncStatus !== 'synced', SYNC_PILL_AFTER_MS) && !readOnly;
 
   const sheets = (
     <WindowInsets>
@@ -867,12 +905,16 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onClose={askLeave}
           onMarkAll={markAllNow}
           onNext={(page) => goNext({ section: sectionIndex, page })}
+          toastOpen={undo !== null}
           toast={
             <UndoToast
               id={undo?.id ?? 0}
               message={undo?.message ?? null}
               onUndo={undoMarkAllNow}
-              onHide={() => setUndo(null)}
+              onHide={() => {
+                undoRef.current = null;
+                setUndo(null);
+              }}
               testID="mark-all-toast"
               undoTestID="mark-all-undo"
             />
@@ -911,6 +953,7 @@ function SectionPages({
   onMarkAll,
   onNext,
   toast,
+  toastOpen,
 }: {
   log: WorkoutLogDoc;
   section: FlowSection;
@@ -946,9 +989,14 @@ function SectionPages({
   onNext: (page: number) => void;
   /** The Undo bar after Mark all, floating just above the bottom button. */
   toast: ReactNode;
+  /** The Undo bar is up: the pages get room under their last row, so it never covers a row that can be tapped. */
+  toastOpen: boolean;
 }) {
   const { text, logText, space, radius } = useTheme();
   const [footerHeight, setFooterHeight] = useState(0);
+  const [toastHeight, setToastHeight] = useState(0);
+  // While the Undo bar floats over the bottom of the pages, they can scroll their last row up clear of it.
+  const toastRoom = toastOpen ? toastHeight + space[2] : 0;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<FlowPage>>(null);
@@ -959,6 +1007,8 @@ function SectionPages({
   const elapsed = useElapsed(log.startedAt);
 
   const models = useMemo(() => section.pages.map((p) => buildPage(log, p, units, last, history)), [log, section, units, last, history]);
+  // The pages redraw when their models or the room under them change.
+  const pageExtra = useMemo(() => ({ models, toastRoom }), [models, toastRoom]);
 
   // A page chosen from outside (Next, a change to the log): scroll there.
   useEffect(() => {
@@ -1039,7 +1089,7 @@ function SectionPages({
         ref={listRef}
         style={styles.fill}
         data={section.pages}
-        extraData={models}
+        extraData={pageExtra}
         keyExtractor={(p) => p.key}
         horizontal
         pagingEnabled
@@ -1072,7 +1122,7 @@ function SectionPages({
               testID={`page-${index}`}
               style={{ width }}
               // Room for the ‹ › Done bar above the number pad, so the last rows can scroll clear of it.
-              contentContainerStyle={[styles.pageContent, { padding: space[4], paddingBottom: space[6] + KEYBOARD_BAR_HEIGHT }]}
+              contentContainerStyle={[styles.pageContent, { padding: space[4], paddingBottom: space[6] + KEYBOARD_BAR_HEIGHT + toastRoom }]}
             >
               <View style={styles.column} accessibilityLabel={`${what(item)} ${index + 1} of ${section.pages.length}`}>
                 {m.kind === 'superset' ? (
@@ -1088,7 +1138,9 @@ function SectionPages({
         }}
       />
       <View pointerEvents="box-none" style={[styles.toast, { bottom: (showNext ? footerHeight : insets.bottom) + space[2], paddingHorizontal: space[4] }]}>
-        <View style={styles.column}>{toast}</View>
+        <View style={styles.column} onLayout={(e) => setToastHeight(e.nativeEvent.layout.height)}>
+          {toast}
+        </View>
       </View>
       {showNext ? (
         <View
@@ -1127,6 +1179,17 @@ function PageScroll({ page, children, style, ...props }: { page: number; childre
   const keyboardTop = useSyncExternalStore(nav?.subscribeKeyboard ?? noSubscribe, () => nav?.keyboard() ?? null);
   const [bottom, setBottom] = useState<number | null>(null);
   const inset = keyboardTop !== null && bottom !== null ? Math.max(0, bottom - keyboardTop) : 0;
+  // Where the page ends on screen. Measured on layout, and again whenever the keypad comes up or the window changes:
+  // the page can move without changing size (the coach's bar above it, the bottom button below), and a stale bottom
+  // left the last row under the keypad (build 9 review).
+  const measure = useCallback(() => frame.current?.measureInWindow((_x, y, _w, h) => setBottom(y + h)), []);
+  const { height: windowHeight } = useWindowDimensions();
+  useEffect(() => {
+    if (keyboardTop !== null) measure();
+  }, [keyboardTop, measure]);
+  useEffect(() => {
+    measure();
+  }, [windowHeight, measure]);
   useEffect(
     () =>
       nav?.registerScroller(page, {
@@ -1147,7 +1210,7 @@ function PageScroll({ page, children, style, ...props }: { page: number; childre
       style={style}
       onLayout={(e) => {
         sizes.current.view = e.nativeEvent.layout.height;
-        frame.current?.measureInWindow((_x, y, _w, h) => setBottom(y + h));
+        measure();
       }}
     >
       <ScrollView

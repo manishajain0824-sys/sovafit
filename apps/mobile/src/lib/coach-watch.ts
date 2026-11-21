@@ -1,18 +1,101 @@
 // Watching the coach log (single active logger, phone side): while the coach logs the client's open workout from the
 // website, the phone shows the normal logging pages read only, and follows the coach's saves live. Pure rules here;
 // coach-logging.ts decides when to pull the coach's copy, use-active-log.tsx stores it, and the logging screen draws it.
-import type { LogStatus, WorkoutLogDoc } from '@caltracker/shared';
+import { logSetCount, setProgressText, type LogStatus, type WorkoutLogDoc } from '@caltracker/shared';
+import { exerciseLabelOfSet, nextUpLabel } from './log-flow-model';
 import type { LoggerState } from './active-log-logic';
 import type { StoredLog } from './log-store';
 
 /**
  * What the logging screen shows: `watch` the read-only pages (the coach logs the workout open on this phone),
  * `banner` the full "Your coach is logging / logged this session" card (no open copy here, or it is finished), or
- * `own` the client's own logging.
+ * `own` the client's own logging. See coachWatchSource for the watch that reads the server's copy.
  */
 export function coachWatchView(byCoach: boolean, log: { id: string; status: LogStatus } | null, id: string | undefined): 'watch' | 'banner' | 'own' {
   if (!byCoach) return 'own';
   return log !== null && log.id === id && log.status === 'in_progress' ? 'watch' : 'banner';
+}
+
+/** The server's copy of the log the client watches (no copy on this phone): not read yet, read, or the read failed. */
+export type ServerCopy =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  /** `stale`: the last read failed (offline), so this copy may be behind; the bar says "Reconnecting…". */
+  | { kind: 'ok'; log: WorkoutLogDoc | null; stale: boolean }
+  | { kind: 'failed' };
+
+/**
+ * The server copy after a read: `fetched` is the doc, null (not readable any more) or undefined (the read failed).
+ * An older answer landing late never replaces a newer copy, and a failed read keeps what is shown, marked stale. Pure.
+ */
+export function nextServerCopy(prev: ServerCopy, fetched: WorkoutLogDoc | null | undefined): ServerCopy {
+  if (fetched === undefined) return prev.kind === 'ok' ? (prev.stale ? prev : { ...prev, stale: true }) : { kind: 'failed' };
+  if (prev.kind === 'ok' && prev.log && fetched && prev.log.id === fetched.id && prev.log.revision > fetched.revision) {
+    return prev.stale ? { ...prev, stale: false } : prev;
+  }
+  return { kind: 'ok', log: fetched, stale: false };
+}
+
+/**
+ * Where the logging screen's pages come from (approved LG5 board):
+ * - `own`: the client logs (nobody else holds it);
+ * - `local`: the coach logs the workout open on this phone: its copy, kept up to date by pullCoachCopy;
+ * - `server`: the coach logs a workout this phone has no open copy of (started on the coach's iPad): the server's
+ *   copy, read again on every change of its row;
+ * - `loading`: who holds it isn't known yet, or the server's copy is still on its way;
+ * - `banner`: the full card (finished, or the server's copy can't be read, e.g. offline).
+ */
+export function coachWatchSource(
+  coach: { known: boolean; byCoach: boolean; status: LogStatus | null },
+  local: { id: string; status: LogStatus } | null,
+  server: ServerCopy,
+  id: string | undefined,
+): 'own' | 'local' | 'server' | 'loading' | 'banner' {
+  const hasLocal = local !== null && local.id === id;
+  if (!coach.byCoach) return !hasLocal && !coach.known ? 'loading' : 'own';
+  if (hasLocal && local.status === 'in_progress') return 'local';
+  if (hasLocal || coach.status !== 'in_progress') return 'banner';
+  if (server.kind === 'ok') return server.log !== null && server.log.id === id && server.log.status === 'in_progress' ? 'server' : 'banner';
+  return server.kind === 'failed' ? 'banner' : 'loading';
+}
+
+/**
+ * The coach's newest tick, to follow (owner's decision on LG5: the watch jumps to the exercise the coach is on and
+ * follows as he logs): the set to jump to when the newest tick changed since `seen`, else null. Pure.
+ */
+export function followCoach(log: WorkoutLogDoc, seen: string | null): string | null {
+  const latest = latestTickedSetId(log);
+  return latest !== null && latest !== seen ? latest : null;
+}
+
+/** The coach's in-progress log of the client's day, from Today's server logs (logged_by not the client), or null. */
+export function coachHeldLog<L extends { status: LogStatus; loggedBy?: string | null }>(logs: readonly L[], me: string | null): L | null {
+  if (me === null) return null;
+  return logs.find((l) => l.status === 'in_progress' && typeof l.loggedBy === 'string' && l.loggedBy !== me) ?? null;
+}
+
+/** Today's card line: "12 of 23 sets · now: B1 Leg Press" (or "next: …" before the coach's first tick). */
+export function coachProgressLine(progress: string, now: string | null, started: boolean): string {
+  return now ? `${progress} · ${started ? 'now' : 'next'}: ${now}` : progress;
+}
+
+/** The card's numbers from the coach's copy: "12 of 23 sets · now: B1 Leg Press" and how far along. Pure. */
+export function coachCardModel(log: WorkoutLogDoc): { line: string; spoken: string; done: number; total: number } {
+  const c = logSetCount(log);
+  const progress = setProgressText(c.done, c.total);
+  const latest = latestTickedSetId(log);
+  const now = latest ? exerciseLabelOfSet(log, latest) : nextUpLabel(log);
+  return { line: coachProgressLine(progress, now, latest !== null), spoken: progress, done: c.done, total: Math.max(1, c.total.max) };
+}
+
+/** The card's overline: "Luca is logging for you" (or "Your coach is logging for you"). */
+export function coachLoggingTitle(coachFirst: string | null): string {
+  return `${coachFirst ?? 'Your coach'} is logging for you`;
+}
+
+/** "Logged by Luca" on a finished workout the coach logged ("Logged by coach" without a name). */
+export function loggedByLabel(coachFirst: string | null): string {
+  return `Logged by ${coachFirst ?? 'coach'}`;
 }
 
 /** Which controls the logging pages offer. Read only (the coach logs it): moving around and reading only. */

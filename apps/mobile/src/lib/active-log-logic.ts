@@ -13,6 +13,7 @@ import {
   MONTHS_SHORT,
   needsPick,
   readFinishNotes,
+  REMINDER_DELAY_MS,
   skippedSetCount,
   parseClock,
   shouldAutoFinish,
@@ -345,4 +346,22 @@ export function idleMinutes(lastActivityAt: string, nowMs: number): number {
 export function coachBannerHeading(coach: { status: LogStatus | null; canReclaim: boolean }): string {
   if (coach.status === 'completed') return 'Your coach logged this session';
   return coach.canReclaim ? 'Your coach stopped logging' : 'Your coach is logging this session';
+}
+
+/**
+ * The "Still training?" reminder after Undo of Mark all (build 9 review): Mark all had moved it to 20 min from then.
+ * Back to 20 min after the newest tick still standing, or cancelled when no tick is left (or that time has passed, so
+ * it would already have gone off). Pure.
+ */
+export function reminderAfterUndo(log: WorkoutLogDoc, nowMs: number): { kind: 'cancel' } | { kind: 'schedule'; seconds: number } {
+  let latest = -Infinity;
+  for (const b of log.blocks)
+    for (const e of b.exercises)
+      for (const s of e.sets) {
+        const at = s.completedAt === null ? NaN : Date.parse(s.completedAt);
+        if (!Number.isNaN(at) && at > latest) latest = at;
+      }
+  if (latest === -Infinity) return { kind: 'cancel' };
+  const ms = latest + REMINDER_DELAY_MS - nowMs;
+  return ms > 0 ? { kind: 'schedule', seconds: Math.ceil(ms / 1000) } : { kind: 'cancel' };
 }

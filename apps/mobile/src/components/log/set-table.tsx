@@ -21,6 +21,7 @@ import { revealDelta } from '@/lib/keyboard-reveal';
 import type { ExerciseTone } from '@/lib/badge-style';
 import { Badge } from '@/components/ui/badge';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
+import { tagColumnWidth } from '@/lib/badge-style';
 import { palette, pressedOpacity, white } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
@@ -370,7 +371,8 @@ function Cell({
   /** The greyed suggestion, when it is a number the box can take as its own (not "max"). */
   const suggestion = draft === '' && !row.done && NUMERIC.test(cell.placeholder) ? cell.placeholder : null;
   const label = `${who}${SPOKEN[cell.field]}${cell.field === 'reps' ? '' : ` in ${cell.unit}`}`;
-  const shown = draft || (row.done || readOnly ? '' : cell.placeholder) || '–';
+  // Read only, a set still to come shows the plan in grey (approved LG5 board), never "–" when there is one.
+  const shown = draft || (row.done ? '' : cell.placeholder) || '–';
   const inside = unitAt === 'inside';
   const below = unitAt === 'below';
   const boxStyle = [
@@ -398,7 +400,7 @@ function Cell({
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       accessibilityLabel={label}
       accessibilityHint={invalid ?? (readOnly ? READ_ONLY_HINT : (WORD_HINTS[cell.placeholder.replace(/kg|lb/, 'unit')] ?? undefined))}
-      placeholder={row.done || readOnly ? '' : cell.placeholder || '–'}
+      placeholder={row.done ? '' : cell.placeholder || '–'}
       placeholderTextColor={faded ? palette.borderStrong : palette.inkMuted}
       onFocus={() => {
         setFocused(true);
@@ -603,7 +605,7 @@ function SetRowLineView({
         ]}
       >
         {tone ? <View pointerEvents="none" style={[styles.stripe, { backgroundColor: tone.accent }]} /> : null}
-        <View style={[styles.tag, rowLabel !== undefined && styles.tagLabel]}>
+        <View style={[styles.tag, { width: tagColumnWidth(fontScale) }]}>
           {tagged || rowLabel !== undefined ? (
             <Badge
               testID={`tag-${id}`}
@@ -771,13 +773,14 @@ export function SetTable({
   onAddSet: (() => void) | null;
 }) {
   const { logText: text, space, radius } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const headings = rows[0]?.cells.map((c) => c.heading) ?? [];
   // No LAST TIME column without a last time (approved LT1 board).
   const showLast = useShowLastColumn() && rows.some((r) => r.last !== null);
   return (
     <View style={[styles.table, { borderRadius: radius.card, padding: space[2], gap: space[1] }]}>
       <View style={[styles.row, styles.rowFrame, { gap: space[2], paddingHorizontal: space[2] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tag, styles.headingText]}>
+        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tag, { width: tagColumnWidth(fontScale) }, styles.headingText]}>
           SET
         </Text>
         {showLast ? (
@@ -830,9 +833,6 @@ export function AddSetButton({ testID, onPress, title = '+ Add set' }: { testID:
   );
 }
 
-/** The tag column's width: fits "↓ Drop" (the widest badge) on a straight page and a superset. */
-const TAG_WIDTH = 58;
-const TAG_WIDTH_SUPERSET = 58;
 
 const styles = StyleSheet.create({
   table: {},
@@ -846,7 +846,8 @@ const styles = StyleSheet.create({
   // Every row keeps the outline's width (clear), so outlining the current set never narrows its boxes.
   rowRecent: { borderColor: palette.ink },
   // The tag column: a fixed box, its badge or number centred in it (LG6 board), on every kind of row.
-  tag: { width: TAG_WIDTH, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
+  // Its width is tagColumnWidth: fits "↓ Drop" (the widest badge) at the phone's text size, on every kind of row.
+  tag: { minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
   stripe: { position: 'absolute', left: -2, top: 6, bottom: 6, width: 4, borderRadius: 2 },
   headingText: { minHeight: 0, letterSpacing: 0.6 },
   cell: { flex: 1 },
@@ -871,7 +872,6 @@ const styles = StyleSheet.create({
   inputInner: { minHeight: tapTarget.min - 2 * borderWidth.secondaryButton, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   fill: { flex: 1 },
   unitInside: { color: palette.ink, fontSize: 12 },
-  tagLabel: { width: TAG_WIDTH_SUPERSET },
   more: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   moreSpace: { width: tapTarget.min },
   tick: {

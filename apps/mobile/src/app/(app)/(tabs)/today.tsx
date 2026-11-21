@@ -8,6 +8,8 @@ import { ResumeBanner } from '@/components/log/resume-banner';
 import { CoachIntroCard, StickerTeaser } from '@/components/today/new-client';
 import { PushCard } from '@/components/today/push-card';
 import { TaskUndoBar, TasksTile } from '@/components/today/tasks-tile';
+import { CoachLoggingCard } from '@/components/today/coach-logging-card';
+import { coachHeldLog } from '@/lib/coach-watch';
 import { CoachMessageCard, CommunityPeek, FoodCard, GoalStrip, RestCard, WeekAndSticker, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
@@ -145,7 +147,7 @@ export default function Today() {
   const { text, space } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
-  const { log: active, pending, banner, dismissBanner, start, startEmpty, finished, forgetFinished, syncStatus } = useActiveLog();
+  const { log: active, pending, banner, dismissBanner, start, startEmpty, finished, forgetFinished, syncStatus, heldByOther } = useActiveLog();
   // Bumped by pull to refresh: each card below reloads itself (they also reload whenever Today comes into view).
   const [refreshKey, setRefreshKey] = useState(0);
   const [today, setToday] = useState<IsoDate>(() => localToday());
@@ -257,6 +259,13 @@ export default function Today() {
     const c = logSetCount(inProgress);
     return { done: c.done, total: c.total, next: nextUpLabel(inProgress) };
   }, [inProgress]);
+  // The coach logging one of today's workouts for the client (LG5): from the server's logs (logged_by), or the copy on
+  // this phone he has taken over. Its card says so and opens the read-only pages (Watch live).
+  const coachLog = useMemo(() => {
+    if (inProgress && heldByOther && inProgress.workoutId) return { id: inProgress.id, workoutId: inProgress.workoutId };
+    const held = data?.kind === 'today' ? coachHeldLog(data.logs, userId) : null;
+    return held ? { id: held.id, workoutId: held.workoutId } : null;
+  }, [inProgress, heldByOther, data, userId]);
   const statuses = useMemo(
     () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, pending),
     [data, active, finished, pending],
@@ -414,7 +423,17 @@ export default function Today() {
 
         {/* More than one workout today: one card each, stacked. */}
         {data?.kind === 'today'
-          ? data.workouts.map((w, i) => (
+          ? data.workouts.map((w, i) =>
+              coachLog?.workoutId === w.id ? (
+                <CoachLoggingCard
+                  key={w.id}
+                  logId={coachLog.id}
+                  name={w.name}
+                  coachFirst={coachFirstName}
+                  onWatch={() => openLog(coachLog.id)}
+                  onEnded={() => void load()}
+                />
+              ) : (
               <WorkoutCard
                 key={w.id}
                 workout={w}
@@ -426,7 +445,8 @@ export default function Today() {
                 onView={openSummary}
                 upNext={i === data.workouts.length - 1 ? upNext : null}
               />
-            ))
+              ),
+            )
           : null}
 
         {data?.kind === 'today' && data.workouts.length === 0 ? (
