@@ -5,6 +5,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, ProfileInput, codeForMessage,
 import { acceptableAvatarFiles, type AvatarExt } from '@/lib/avatar-files';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
+import { createClient } from '@supabase/supabase-js';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 /** `partial`: the name, bio and units were saved even though the business rename was refused. */
@@ -99,14 +100,23 @@ export async function changePassword(input: { current: string; next: string; con
   if (next !== confirm) return fail('password_mismatch', 'action:profile.changePassword');
   if (next === current) return fail('password_reused', 'action:profile.changePassword');
 
-  const supabase = await createServerSupabase();
-  // Re-authenticate first: a stolen open session alone must not be enough to take over the account.
-  const signedIn = await supabase.auth.signInWithPassword({ email: coach.email, password: current });
+  // Re-authenticate first: a stolen open session alone must not be enough to take over the account. The check runs on
+  // a throwaway client and that session is ended straight away, so this browser keeps its own (two-step) session:
+  // signing in again on it would replace it with a password-only one and lock the coach out of the coach site.
+  const check = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const signedIn = await check.auth.signInWithPassword({ email: coach.email, password: current });
   if (signedIn.error) {
     return fail(signedIn.error.code === 'invalid_credentials' ? 'password_current_wrong' : 'server_error', 'action:profile.changePassword');
   }
+  await check.auth.signOut({ scope: 'local' });
+  const supabase = await createServerSupabase();
   const { error } = await supabase.auth.updateUser({ password: next });
   if (error) {
+    // With the authenticator app on, Supabase wants an AAL2 session for a new password (a passkey or trusted-device
+    // session is AAL1): the form asks for the 6-digit code and tries again.
+    if (error.code === 'insufficient_aal') return { ok: false, code: 'two_step_code_needed' };
     return fail(error.code === 'same_password' ? 'password_reused' : 'password_change_failed', 'action:profile.changePassword');
   }
   return { ok: true };

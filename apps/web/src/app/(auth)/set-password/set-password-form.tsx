@@ -12,6 +12,9 @@ export function SetPasswordForm() {
       <TextField label="New password" name="password" type="password" autoComplete="new-password" minLength={8} required />
       <TextField label="Confirm password" name="confirm" type="password" autoComplete="new-password" minLength={8} required />
       {state.code ? <ErrorText code={state.code} /> : null}
+      {state.code === 'two_step_code_needed' ? (
+        <a href="/security/verify?next=%2Fset-password" className={styles.forgot}>Enter your code</a>
+      ) : null}
       <Button type="submit" pending={pending} className={styles.submit}>{pending ? 'Saving…' : 'Set password'}</Button>
     </form>
   );

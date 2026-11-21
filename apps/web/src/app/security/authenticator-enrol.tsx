@@ -1,0 +1,114 @@
+'use client';
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { ErrorCode } from '@caltracker/shared';
+import { Button, ErrorText, TextField } from '@/components/ui';
+import { createBrowserSupabase } from '@/lib/supabase/client';
+import { finishAuthenticatorSetup } from './actions';
+import styles from './security.module.css';
+
+type Enrolment = { factorId: string; qrCode: string; secret: string };
+
+/** "JBSWY3DPEHPK3PXP" → "JBSW Y3DP EHPK 3PXP": easier to type into an app. */
+const grouped = (secret: string) => secret.replace(/(.{4})/g, '$1 ').trim();
+
+/**
+ * SEC2 authenticator app (also Profile › Authenticator app on): QR code plus the key, then the first 6-digit code.
+ * Same flow as the admin site's two-step set-up. Runs in the browser so the session cookies update in place (AAL2);
+ * then the server approves this authenticator for the coach site.
+ */
+export function AuthenticatorEnrol({ onDone, onBack }: { onDone: () => void; onBack?: () => void }) {
+  const [enrolment, setEnrolment] = useState<Enrolment | null>(null);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const [pending, setPending] = useState(false);
+  // Enrol once per mount (React runs effects twice in development; two enrolments would race).
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void (async () => {
+      const supabase = createBrowserSupabase();
+      // A set-up that was started but never finished leaves an unverified factor: clear it and start again.
+      const listed = await supabase.auth.mfa.listFactors();
+      for (const f of listed.data?.all ?? []) {
+        if (f.factor_type === 'totp' && f.status === 'unverified') await supabase.auth.mfa.unenroll({ factorId: f.id });
+      }
+      const enrolled = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `CalTracker ${Date.now()}` });
+      if (enrolled.error) {
+        setError('two_step_setup_failed');
+        return;
+      }
+      setEnrolment({ factorId: enrolled.data.id, qrCode: enrolled.data.totp.qr_code, secret: enrolled.data.totp.secret });
+    })();
+  }, []);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!enrolment) return;
+    setPending(true);
+    setError(null);
+    try {
+      const supabase = createBrowserSupabase();
+      const verified = await supabase.auth.mfa.challengeAndVerify({ factorId: enrolment.factorId, code: code.trim() });
+      if (verified.error) {
+        setError('two_step_code_wrong');
+        setPending(false);
+        return;
+      }
+      const done = await finishAuthenticatorSetup({ factorId: enrolment.factorId });
+      if (!done.ok) {
+        setError(done.code);
+        setPending(false);
+        return;
+      }
+      onDone();
+    } catch {
+      setError('server_error');
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className={styles.form} onSubmit={(e) => void onSubmit(e)}>
+      {enrolment ? (
+        <>
+          <div className={styles.qrBox}>
+            {/* Supabase returns the QR code as an SVG data URL. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={enrolment.qrCode} alt="QR code for your authenticator app" className={styles.qr} />
+          </div>
+          <p className={styles.secret} data-ph-block="">
+            Can&apos;t scan? Key:
+            <code data-testid="totp-secret">{grouped(enrolment.secret)}</code>
+          </p>
+        </>
+      ) : (
+        <p className={styles.lead} role="status">{error ? '' : 'Getting your code ready…'}</p>
+      )}
+      <TextField
+        label="6-digit code"
+        name="code"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pattern="[0-9]{6}"
+        maxLength={6}
+        placeholder="000000"
+        required
+        className={styles.codeInput}
+        value={code}
+        onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+      />
+      {error ? <ErrorText code={error} /> : null}
+      <Button type="submit" pending={pending} disabled={!enrolment} className={styles.full}>
+        {pending ? 'Checking…' : 'Verify'}
+      </Button>
+      {onBack ? (
+        <div className={styles.links}>
+          <button type="button" className={styles.link} onClick={onBack}>Back</button>
+        </div>
+      ) : null}
+    </form>
+  );
+}

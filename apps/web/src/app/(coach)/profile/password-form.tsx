@@ -6,6 +6,7 @@ import { PASSWORD_MIN_LENGTH } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, TextField } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
+import { stepUpWithCode } from '@/app/security/passkey-client';
 import { changePassword } from './actions';
 import styles from './profile.module.css';
 
@@ -16,6 +17,9 @@ export function PasswordForm() {
   const [error, setError] = useState<ErrorCode | null>(null);
   const [done, setDone] = useState(false);
   const [pending, setPending] = useState(false);
+  // With the authenticator app on and a passkey or trusted-device session, Supabase wants the 6-digit code first.
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState('');
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -25,11 +29,18 @@ export function PasswordForm() {
     if (next !== confirm) return setError('password_mismatch');
     setPending(true);
     try {
+      if (needsCode && !(await stepUpWithCode(code))) {
+        setError('two_step_code_wrong');
+        return;
+      }
       const outcome = await changePassword({ current, next, confirm });
       if (!outcome.ok) {
+        if (outcome.code === 'two_step_code_needed') setNeedsCode(true);
         setError(outcome.code);
         return;
       }
+      setNeedsCode(false);
+      setCode('');
       setCurrent('');
       setNext('');
       setConfirm('');
@@ -53,6 +64,17 @@ export function PasswordForm() {
         onChange={(e) => setNext(e.target.value)}
       />
       <TextField label="Confirm new password" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+      {needsCode ? (
+        <TextField
+          label="6-digit code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          hint="From your authenticator app."
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+        />
+      ) : null}
       <div className={styles.actions}>
         <Button type="submit" variant="secondary" pending={pending}>
           {pending ? 'Changing…' : 'Change password'}

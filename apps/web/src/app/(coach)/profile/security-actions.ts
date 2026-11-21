@@ -1,0 +1,71 @@
+'use server';
+
+import { cookies, headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import type { ErrorCode } from '@caltracker/shared';
+import { requireCoach } from '@/lib/auth';
+import { clearSessionStep, clearTrustedDevice, loadSecurityRow, sessionClaims, setSessionStep } from '@/lib/coach-security/server';
+import * as store from '@/lib/coach-security/store';
+import { createServerSupabase } from '@/lib/supabase/server';
+
+// Profile › Sign-in security (SEC3). requireCoach first: only a secure session may change how it signs in.
+// Adding a passkey or the authenticator goes through the /security actions (they also serve the first set-up).
+
+export type SecurityOutcome = { ok: true } | { ok: false; code: ErrorCode };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** One way to sign in must stay (SEC3 note 2): a passkey or the authenticator app. */
+async function methodsLeft(userId: string) {
+  const supabase = await createServerSupabase();
+  const [passkeys, row] = await Promise.all([
+    supabase.from('coach_passkeys').select('passkey_id').eq('user_id', userId),
+    loadSecurityRow(supabase, userId),
+  ]);
+  if (passkeys.error) throw new Error(`Could not load passkeys: ${passkeys.error.message}`);
+  return { passkeys: (passkeys.data ?? []).map((p) => p.passkey_id), totp: Boolean(row?.totp_factor_id) };
+}
+
+/** Removing a method must not make this very session stop counting (it may have signed in with it). */
+async function keepThisSession(): Promise<void> {
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims ? sessionClaims(data.claims) : null;
+  if (claims) await setSessionStep(await cookies(), (await headers()).get('host'), claims, 'verified');
+}
+
+export async function removePasskey(passkeyId: string): Promise<SecurityOutcome> {
+  const coach = await requireCoach();
+  if (typeof passkeyId !== 'string' || !UUID.test(passkeyId)) return { ok: false, code: 'request_invalid' };
+  const left = await methodsLeft(coach.userId);
+  if (!left.passkeys.includes(passkeyId)) return { ok: false, code: 'request_invalid' };
+  if (left.passkeys.length === 1 && !left.totp) return { ok: false, code: 'two_step_last_method' };
+  await store.removePasskey(coach.userId, passkeyId);
+  await keepThisSession();
+  return { ok: true };
+}
+
+export async function turnOffAuthenticator(): Promise<SecurityOutcome> {
+  const coach = await requireCoach();
+  const left = await methodsLeft(coach.userId);
+  if (left.passkeys.length === 0) return { ok: false, code: 'two_step_last_method' };
+  await store.removeAuthenticator(coach.userId);
+  await keepThisSession();
+  return { ok: true };
+}
+
+/**
+ * "Sign out everywhere" (SEC3 note 4): every session of this coach ends (Supabase global sign-out, which also signs the
+ * coach's own phone app out) and every trusted device must enter a code again (the device epoch moves on).
+ */
+export async function signOutEverywhere(): Promise<never> {
+  const coach = await requireCoach();
+  await store.bumpEpoch(coach.userId);
+  const supabase = await createServerSupabase();
+  await supabase.auth.signOut({ scope: 'global' });
+  const jar = await cookies();
+  const host = (await headers()).get('host');
+  clearSessionStep(jar, host);
+  clearTrustedDevice(jar, host);
+  redirect('/sign-in?error=signed-out');
+}

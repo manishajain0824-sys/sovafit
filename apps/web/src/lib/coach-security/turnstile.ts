@@ -1,0 +1,49 @@
+// Cloudflare Turnstile on the coach sign-in and forgot-password forms (SEC1). The browser widget hands us a token; the
+// server checks it with Cloudflare before calling Supabase. Only the coach website does this: Supabase's own captcha
+// setting stays off, because it would also demand a token from the iPhone app's client sign-in.
+//
+// TURNSTILE_SITE_KEY (public) and TURNSTILE_SECRET_KEY (secret) are runtime env (Worker vars/secrets). Locally and in
+// CI they are Cloudflare's test keys (always pass), written by apps/web/scripts/write-local-env.sh.
+
+/** The hidden form field the widget fills (Cloudflare's own name). */
+export const TURNSTILE_FIELD = 'cf-turnstile-response';
+
+export const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+/** Cloudflare's documented always-pass test keys. */
+export const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA';
+export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA';
+
+export type TurnstileEnv = { secret: string | undefined; production: boolean };
+
+export function turnstileEnv(): TurnstileEnv {
+  return { secret: process.env.TURNSTILE_SECRET_KEY || undefined, production: process.env.NODE_ENV === 'production' };
+}
+
+/** The site key for the widget, or null when Turnstile is not configured (development without keys). */
+export function turnstileSiteKey(): string | null {
+  return process.env.TURNSTILE_SITE_KEY || null;
+}
+
+/**
+ * True when Cloudflare says the token is good. Without a secret: allowed in development, refused in a production build
+ * (fail closed: a missing secret must not silently switch the check off on staging or production).
+ */
+export async function verifyTurnstile(
+  token: unknown,
+  remoteIp: string | null,
+  env: TurnstileEnv = turnstileEnv(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  if (!env.secret) return !env.production;
+  if (typeof token !== 'string' || token.length === 0 || token.length > 2048) return false;
+  const body = new URLSearchParams({ secret: env.secret, response: token });
+  if (remoteIp) body.set('remoteip', remoteIp);
+  try {
+    const res = await fetchImpl(TURNSTILE_VERIFY_URL, { method: 'POST', body, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { success?: unknown };
+    return data.success === true;
+  } catch {
+    return false;
+  }
+}
