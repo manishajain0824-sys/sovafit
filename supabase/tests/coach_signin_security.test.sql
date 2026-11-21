@@ -1,7 +1,7 @@
 begin;
 select plan(57);
 
--- Coach sign-in security (migration 20261121008000_coach_signin_security.sql). Proves: recovery-code hashes are
+-- Coach sign-in security (migration 20261121009000_coach_signin_security.sql). Proves: recovery-code hashes are
 -- unreadable by everyone but the service role; a coach reads only their own security rows and can't write any of
 -- them (a password-only session must not be able to bump, lower or reset the device epoch or approve a passkey);
 -- the epoch bump and the admin reset are service-role only; the reset clears everything, bumps the epoch and audits.
