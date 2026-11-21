@@ -6,7 +6,7 @@ import { Logo } from '@/components/ui';
 import { coachAvatarUrl } from '@/lib/avatar-url';
 import { requireCoach } from '@/lib/auth';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
-import { SessionReplayGate } from '@/lib/analytics/session-replay-gate';
+import { isInternalEmail, parseInternalEmails } from '@caltracker/shared';
 import { CoachSidebar } from './coach-sidebar';
 import type { NavIconName } from './nav-icons';
 import { LibraryNavItem } from './library-menu';
@@ -38,11 +38,16 @@ export default async function CoachLayout({ children }: { children: React.ReactN
       .then((supabase) => loadUnreadTotal(supabase, coach.workspaceId, coach.userId))
       .catch(() => 0),
   ]);
-  const person = { id: coach.userId, name: fullName, email: coach.email, workspaceId: coach.workspaceId, workspaceName: coach.workspaceName };
+  // PostHog gets the internal id only. The internal-account list is a server-only secret, so no email reaches the page.
+  const person = {
+    id: coach.userId,
+    workspaceId: coach.workspaceId,
+    internal: isInternalEmail(coach.email, parseInternalEmails(process.env.ANALYTICS_INTERNAL_EMAILS)),
+  };
   return (
     <AnalyticsProvider person={person}>
-    {/* Coach pages only: recordings start here when NEXT_PUBLIC_SESSION_REPLAY=on and the PostHog flag allows. */}
-    <SessionReplayGate />
+    {/* No session recordings on the coach site: its pages show client data, and there is no consent banner yet.
+        (The recording gate component is kept for later but must not be mounted; a unit test checks that.) */}
     <div className={styles.shell}>
       {/* useSearchParams needs a Suspense boundary; the bar renders nothing until a link is tapped. */}
       <Suspense fallback={null}>

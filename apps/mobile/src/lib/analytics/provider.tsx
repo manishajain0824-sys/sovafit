@@ -34,14 +34,10 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
       return;
     }
     signedInAs.current = user.id;
-    const meta = user.user_metadata as { first_name?: string; last_name?: string } | undefined;
-    const name = `${meta?.first_name ?? ''} ${meta?.last_name ?? ''}`.trim() || (user.email ?? '');
     identifyPerson({
       id: user.id,
-      name,
       email: user.email ?? '',
       workspaceId: workspace?.workspaceId ?? null,
-      workspaceName: workspace?.workspaceName ?? null,
     });
   }, [user, workspace]);
 
