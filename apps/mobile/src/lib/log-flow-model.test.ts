@@ -10,6 +10,7 @@ import {
   pickChoice,
   startLogFromWorkout,
   swapLogExercise,
+  toggleSet,
   updateActual,
   WorkoutLogDoc as LogSchema,
   type WorkoutLogDoc,
@@ -59,6 +60,13 @@ import {
   addRound,
   exerciseMenu,
   isRoundOpen,
+  anyRoundOpen,
+  foldAfterRoundChange,
+  foldAll,
+  markAllToast,
+  newlyTicked,
+  undoMarkAll,
+  type FoldState,
   roundSummary,
   setMenu,
   toggleRound,
@@ -930,21 +938,64 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     expect(superset(log).rounds.map((r) => r.kind)).toEqual(['done', 'done', 'current', 'future']);
   });
 
-  it('a round folds and opens by tap; a partly done round starts open, the current one always is', () => {
+  it('only the current round starts open (owner default, LG1); every round folds and opens by tap', () => {
     const done = { round: 1, kind: 'done' as const };
     const partial = { round: 2, kind: 'partial' as const };
     const current = { round: 3, kind: 'current' as const };
+    const future = { round: 4, kind: 'future' as const };
     let fold = {};
-    expect(isRoundOpen(fold, done)).toBe(false);
-    expect(isRoundOpen(fold, partial)).toBe(true);
-    expect(isRoundOpen(fold, current)).toBe(true);
+    expect([done, partial, current, future].map((r) => isRoundOpen(fold, r))).toEqual([false, false, true, false]);
     fold = toggleRound(fold, done);
     expect(isRoundOpen(fold, done)).toBe(true);
     fold = toggleRound(fold, done);
     expect(isRoundOpen(fold, done)).toBe(false);
-    fold = toggleRound(fold, partial);
-    expect(isRoundOpen(fold, partial)).toBe(false);
-    expect(isRoundOpen(toggleRound(fold, current), current)).toBe(true);
+    // The current round folds too, and a future one opens.
+    fold = toggleRound(fold, current);
+    expect(isRoundOpen(fold, current)).toBe(false);
+    fold = toggleRound(fold, future);
+    expect(isRoundOpen(fold, future)).toBe(true);
+  });
+
+  it('finishing a round folds it and opens the next; other hand-made choices stay', () => {
+    // Round 1 opened by hand, round 2 (current) folded by hand.
+    let fold: FoldState = { 1: true, 2: false };
+    fold = foldAfterRoundChange(fold, 2, 3);
+    expect(isRoundOpen(fold, { round: 2, kind: 'done' })).toBe(false);
+    expect(isRoundOpen(fold, { round: 3, kind: 'current' })).toBe(true);
+    expect(isRoundOpen(fold, { round: 1, kind: 'done' })).toBe(true);
+    expect(foldAfterRoundChange(fold, 3, 3)).toBe(fold);
+  });
+
+  it('Collapse all folds every round, Expand all opens every one', () => {
+    const rounds = [
+      { round: 1, kind: 'done' as const },
+      { round: 2, kind: 'current' as const },
+      { round: 3, kind: 'future' as const },
+    ];
+    expect(anyRoundOpen({}, rounds)).toBe(true);
+    const shut = foldAll(rounds, false);
+    expect(rounds.map((r) => isRoundOpen(shut, r))).toEqual([false, false, false]);
+    expect(anyRoundOpen(shut, rounds)).toBe(false);
+    const all = foldAll(rounds, true);
+    expect(rounds.map((r) => isRoundOpen(all, r))).toEqual([true, true, true]);
+  });
+
+  it('a folded round shows its numbers per exercise, or how far it got and what is next', () => {
+    let log = mockLog();
+    log = tickAt(log, a(log, 0), 45, 12, 1);
+    log = tickAt(log, b(log, 0), 15, 12, 2);
+    const m = superset(log);
+    expect(m.rounds[0].parts.map((p) => [p.label, p.text])).toEqual([
+      ['A1', '45 × 12'],
+      ['A2', '15 × 12'],
+    ]);
+    expect(m.rounds[0].progress).toBeNull();
+    // A round to come shows the plan.
+    expect(m.rounds[2].parts.map((p) => p.label)).toEqual(['A1', 'A2']);
+    expect(m.rounds[2].parts[0].text).not.toBe('–');
+    // Half done: "1 of 2 done · next A2".
+    log = tickAt(log, a(log, 1), 50, 10, 3);
+    expect(superset(log).rounds[1].progress).toEqual({ done: 1, total: 2, next: { exerciseIndex: 1, label: 'A2', tag: null } });
   });
 
   it('a folded round sums up each set, a drop as "+↓"', () => {
@@ -955,6 +1006,7 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     // Round 3: A1 60 × 6, then a drop at 45 × 8, then B 20 × 12.
     log = tickAt(log, a(log, 2), 60, 6, 3);
     log = addDropSet(log, log.blocks[1].exercises[0].id, a(log, 2), 'drop-1', 'lb', [], T(3));
+    log = updateActual(log, 'drop-1', { actualReps: 8 });
     log = tickAt(log, 'drop-1', 45, 8, 4);
     log = tickAt(log, b(log, 2), 20, 12, 5);
     const block = log.blocks[1];
@@ -1016,6 +1068,59 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     const drop = withKgDrop.blocks[1].exercises[0].sets[1];
     expect(drop).toMatchObject({ id: 'd5', setType: 'drop' });
     expect(drop.actualWeightKg).toBeCloseTo(22.5, 6);
+  });
+
+  it('a drop set copies the reps of the set above too (LG2): done reps, else planned', () => {
+    let log = mockLog();
+    const bench = log.blocks[1].exercises[0].id;
+    const repsOf = (l: WorkoutLogDoc, id: string) => l.blocks.flatMap((x) => x.exercises).flatMap((e) => e.sets).find((x) => x.id === id)?.actualReps;
+    log = tickAt(log, a(log, 0), 120, 6, 1);
+    const d1 = addDropSet(log, bench, a(log, 0), 'd1', 'lb', [], NOW);
+    expect(repsOf(d1, 'd1')).toBe(6);
+    // Typed but not ticked counts as done reps.
+    const typed = updateActual(log, a(log, 1), { actualReps: 9 });
+    expect(repsOf(addDropSet(typed, bench, a(typed, 1), 'd2', 'lb', [], NOW), 'd2')).toBe(9);
+    // Nothing typed: the planned reps (the mock plans 12).
+    expect(repsOf(addDropSet(log, bench, a(log, 2), 'd3', 'lb', [], NOW), 'd3')).toBe(12);
+    // A second drop copies the first drop's reps.
+    const d4 = addDropSet(updateActual(d1, 'd1', { actualReps: 4 }), bench, 'd1', 'd4', 'lb', [], NOW);
+    expect(repsOf(d4, 'd4')).toBe(4);
+  });
+
+  it('Undo after Mark all puts every set it ticked back as it was', () => {
+    const before = mockLog();
+    const ids = before.blocks[1].exercises.map((e) => e.id);
+    const typed = updateActual(before, a(before, 0), { actualWeightKg: 50 * LB });
+    const after = markAll(typed, ids, {}, NOW);
+    const ticked = newlyTicked(typed, after);
+    expect(ticked.length).toBeGreaterThan(1);
+    const undone = undoMarkAll(after, typed, after, ticked, NOW);
+    const sets = (l: WorkoutLogDoc) => l.blocks[1].exercises.flatMap((e) => e.sets);
+    expect(sets(undone).map((x) => x.completedAt)).toEqual(sets(typed).map((x) => x.completedAt));
+    expect(sets(undone).map((x) => [x.actualWeightKg, x.actualReps])).toEqual(sets(typed).map((x) => [x.actualWeightKg, x.actualReps]));
+    // A set unticked by hand meanwhile is left alone.
+    const one = toggleSet(after, ticked[0], NOW).log;
+    expect(() => undoMarkAll(one, typed, after, ticked, NOW)).not.toThrow();
+    expect(markAllToast(4, 0)).toBe('4 sets ticked');
+    expect(markAllToast(1, 2)).toBe('1 set ticked · 2 left open');
+    expect(markAllToast(5, 1, 2)).toBe('5 sets ticked · 2 with no weight · 1 left open');
+  });
+
+  it('Undo never wipes numbers the client edited after Mark all', () => {
+    const before = mockLog();
+    const ids = before.blocks[1].exercises.map((e) => e.id);
+    const after = markAll(before, ids, {}, NOW);
+    const ticked = newlyTicked(before, after);
+    const [edited, other] = ticked;
+    // The client fixes one set's reps after Mark all, then taps Undo.
+    const changed = updateActual(after, edited, { actualReps: 5 });
+    const undone = undoMarkAll(changed, before, after, ticked, NOW);
+    const find = (l: WorkoutLogDoc, id: string) => l.blocks.flatMap((b) => b.exercises).flatMap((e) => e.sets).find((x) => x.id === id)!;
+    expect(find(undone, edited).actualReps).toBe(5);
+    expect(find(undone, edited).completedAt).not.toBeNull();
+    // The untouched sets still go back to open with their old (empty) numbers.
+    expect(find(undone, other).completedAt).toBeNull();
+    expect(find(undone, other).actualReps).toBe(find(before, other).actualReps);
   });
 
   it('no drop on a warm-up, and none with weight for a reps-only exercise', () => {

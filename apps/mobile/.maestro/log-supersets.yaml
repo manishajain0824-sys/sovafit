@@ -34,7 +34,7 @@ env:
     text: 'Superset A · Round 1 of 3 ▾'
 - assertVisible:
     id: round-heading-0-1
-    text: 'Round 1 of 3, current round'
+    text: 'Round 1 of 3'
 - takeScreenshot: ss4-1-start
 - tapOn:
     id: tick-0-0-0
@@ -51,7 +51,7 @@ env:
     timeout: 5000
 - assertVisible:
     id: round-0-1
-    text: 'Round 1, done: 12 · 12.*'
+    text: 'Round 1, done: A1 12, A2 12.*'
 - takeScreenshot: ss4-3-tick-a2
 
 # ---- Superset B: the slim rows, Last, each side once (SS1) ----
@@ -78,10 +78,20 @@ env:
     id: tick-1-1-0
 - tapOn:
     id: tick-1-0-1
+# Rounds to come start folded (LG1): open round 3 first.
+- scrollUntilVisible:
+    element:
+      id: round-1-3
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: round-1-3
 - scrollUntilVisible:
     element:
       id: tick-1-0-2
     direction: DOWN
+    # Centred, so it isn't half under the pinned Next button.
+    centerElement: true
 - tapOn:
     id: tick-1-0-2
 - extendedWaitUntil:
@@ -91,10 +101,10 @@ env:
     timeout: 5000
 - assertVisible:
     id: round-1-2
-    text: 'Round 2, 1 left.*'
+    text: 'Round 2: 1 of 2 done.*'
 - assertVisible:
     id: round-heading-1-3
-    text: 'Round 3 of 4, current round'
+    text: 'Round 3 of 4'
 - takeScreenshot: ss1-after
 
 # ---- Add drop set from the set's ··· (SS3) ----
@@ -129,7 +139,20 @@ env:
 - assertVisible:
     id: tick-1-0-3
     text: 'checkbox, checked'
-# Typing across the width ("95" → "100" lb each) keeps the box, its unit and the keyboard where they are.
+# Typing across the width ("95" → "100" lb each) keeps the box, its unit and the keyboard where they are. Round 4 waits
+# folded (only the current round opens, LG1): open it first.
+- scrollUntilVisible:
+    element:
+      id: round-1-4
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: round-1-4
+- scrollUntilVisible:
+    element:
+      id: actual-weight-1-0-4
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: actual-weight-1-0-4
 - inputText: '95'

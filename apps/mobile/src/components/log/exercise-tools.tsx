@@ -13,22 +13,22 @@ export const DEMO_SMALL = 64;
 
 /**
  * The exercise's photo with a play button over it. Tap opens the exercise sheet: photos, steps and Watch demo. On a
- * superset row (approved SS boards) it is smaller, with its A1 tag in the top-left corner and no play button.
+ * superset row (approved SS boards) it is smaller and has no play button; its coloured A1 tag sits beside it (LG6 board).
  */
 export function ExerciseDemo({
   name,
   detail,
   testID,
   onPress,
-  tag,
+  label,
   size = DEMO_SMALL,
 }: {
   name: string;
   detail: ExerciseDetail | undefined;
   testID: string;
   onPress: () => void;
-  /** "B1": a corner tag instead of the play button. */
-  tag?: string | null;
+  /** "B1" on a superset row: no play button, and screen readers hear the tag (it is drawn beside the photo). */
+  label?: string | null;
   size?: number;
 }) {
   const { radius } = useTheme();
@@ -39,7 +39,7 @@ export function ExerciseDemo({
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={tag ? `${tag} ${name}. How to do it` : `Play the ${name} demo`}
+      accessibilityLabel={label ? `${label} ${name}. How to do it` : `Play the ${name} demo`}
       style={({ pressed }) => [
         styles.demo,
         { width: size, height: size },
@@ -52,13 +52,7 @@ export function ExerciseDemo({
       ) : (
         <PlaceholderIcon />
       )}
-      {tag ? (
-        <View style={[styles.cornerTag, { borderBottomRightRadius: radius.input - 4 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Text style={styles.cornerText} maxFontSizeMultiplier={1}>
-            {tag}
-          </Text>
-        </View>
-      ) : (
+      {label ? null : (
         <View style={[styles.play, styles.playSmall]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Text style={[styles.playMark, { fontSize: 14 }]}>▶</Text>
         </View>
@@ -150,8 +144,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cornerTag: { position: 'absolute', top: 0, left: 0, backgroundColor: palette.ink, paddingHorizontal: 4, paddingVertical: 1 },
-  cornerText: { color: white, fontFamily: fontFamilyFor('sans', 800), fontSize: 11 },
   image: StyleSheet.absoluteFill,
   play: { position: 'absolute', backgroundColor: white, alignItems: 'center', justifyContent: 'center' },
   playSmall: { width: 34, height: 34, borderRadius: 17 },

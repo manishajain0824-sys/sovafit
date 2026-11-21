@@ -2,7 +2,7 @@
 // and Superset boards, 2026-11-19). They only draw the page model (log-flow-model.ts); every edit goes back to the
 // screen through the handlers. readOnly (the coach logs the workout): the same pages with the coach's numbers, and
 // no control that edits.
-import { useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Units } from '@caltracker/shared';
 import { Button } from '@/components/ui';
@@ -10,6 +10,9 @@ import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { logControls } from '@/lib/coach-watch';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import {
+  anyRoundOpen,
+  foldAfterRoundChange,
+  foldAll,
   isRoundOpen,
   toggleRound,
   type ExerciseModel,
@@ -28,6 +31,8 @@ import { ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
 import { AddSetButton, SetRowLine, SetTable, type TableHandlers } from './set-table';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ExerciseBadges } from '@/components/exercise-badges';
+import { Badge } from '@/components/ui/badge';
+import { exerciseTone } from '@/lib/badge-style';
 
 export type PageHandlers = {
   table: (ex: ExerciseModel) => TableHandlers;
@@ -247,15 +252,13 @@ export function OptionPage({ model, ...common }: Common & { model: OptionPageMod
       <View style={[styles.rowCentre, { gap: space[2] }]}>
         <Text style={[text('caption'), styles.overline]}>Pick one</Text>
         {model.locked ? (
-          <View
+          <Badge
             testID={`option-locked-${common.page}`}
-            accessible
+            label="Locked"
+            tone="surface"
+            icon={<LockIcon />}
             accessibilityLabel="Locked: the pick can’t change once a set is ticked"
-            style={[styles.rowCentre, styles.lockedChip, { borderRadius: radius.pill, paddingHorizontal: space[2], gap: 4 }]}
-          >
-            <LockIcon />
-            <Text style={[text('caption'), styles.ink, styles.bold]}>Locked</Text>
-          </View>
+          />
         ) : null}
       </View>
       <View
@@ -299,10 +302,10 @@ export function OptionPage({ model, ...common }: Common & { model: OptionPageMod
 }
 
 /**
- * A superset (approved Superset boards SS1–SS5): "Superset B · Back to back, then rest 1:30", the exercises as slim
- * rows (photo with its B1 tag, Last, Swap, ···), then the rounds. Done rounds fold into one line (tap to open, tap again
- * to fold); a partly done one says "· 1 left" and stays open; the current round is a card with the set after the last
- * tick outlined; rounds to come are faded. "+ Add round", then Mark all.
+ * A superset (approved Superset boards SS1–SS5, LG1): "Superset B" with Collapse all / Expand all, the exercises as
+ * slim rows (photo, its coloured B1 tag, Last, Swap, ···), then the rounds. Each exercise keeps its colour on every
+ * round (the tag and a stripe down its rows). Every round folds into one line with its numbers; on first open only
+ * the current round is open, and finishing a round folds it and opens the next. "+ Add round", then Mark all.
  */
 export function SupersetPage({
   model,
@@ -320,6 +323,14 @@ export function SupersetPage({
   const { logText: text, space, radius } = useTheme();
   const can = logControls(readOnly);
   const [fold, setFold] = useState<FoldState>({});
+  // The round finished (or an earlier set unticked): the old current round folds, the new one opens.
+  const shownRound = useRef(model.currentRound);
+  useEffect(() => {
+    const from = shownRound.current;
+    shownRound.current = model.currentRound;
+    if (from !== model.currentRound) setFold((f) => foldAfterRoundChange(f, from, model.currentRound));
+  }, [model.currentRound]);
+  const anyOpen = anyRoundOpen(fold, model.rounds);
   // At large text sizes Swap and ··· go under the name, so a name never breaks mid-word.
   const stacked = useWindowDimensions().fontScale > STACK_ABOVE_SCALE;
   let order = 0;
@@ -334,6 +345,7 @@ export function SupersetPage({
           idKey={idKey}
           unitBelow
           rowLabel={ex.label ?? ''}
+          tone={exerciseTone(ex.exerciseIndex)}
           faded={faded}
           showMore={can.more}
           exerciseLabel={`${ex.label ?? ''} ${ex.name}`.trim()}
@@ -348,20 +360,60 @@ export function SupersetPage({
     });
   const rest = (round: RoundModel) =>
     round.restLine ? (
-      <Text testID={`round-rest-${page}-${round.round}`} style={[text('caption'), styles.soft]}>
+      <Text testID={`round-rest-${page}-${round.round}`} style={[text('caption'), styles.soft, { paddingHorizontal: space[2] }]}>
         {round.restLine}
       </Text>
     ) : null;
+  /** The folded line's numbers: "[B1] 90 × 8  [B2] 90 × 12", or "1 of 3 done · next [B1] ↓ Drop". */
+  const summaryOf = (round: RoundModel) => {
+    const tag = (i: number, label: string) => <Badge label={label} tone={exerciseTone(i)} shape="tag" />;
+    if (round.progress) {
+      const p = round.progress;
+      return (
+        <View style={[styles.rowCentre, styles.flex, styles.wrap, { gap: 6 }]}>
+          <Text style={[text('caption'), styles.soft]}>{`${p.done} of ${p.total} done · next`}</Text>
+          {tag(p.next.exerciseIndex, p.next.label)}
+          {p.next.tag ? <Text style={[text('caption'), styles.soft]}>{p.next.tag}</Text> : null}
+        </View>
+      );
+    }
+    return (
+      <View style={[styles.rowCentre, styles.flex, styles.wrap, { columnGap: 6, rowGap: 2 }]}>
+        {round.parts.map((part) => (
+          <View key={part.exerciseIndex} style={[styles.rowCentre, { gap: 4 }]}>
+            {tag(part.exerciseIndex, part.label)}
+            <Text style={[text('caption'), styles.soft]}>{part.text}</Text>
+          </View>
+        ))}
+      </View>
+    );
+  };
+  const spoken = (round: RoundModel) =>
+    round.progress
+      ? `${round.progress.done} of ${round.progress.total} done`
+      : round.parts.map((p) => `${p.label} ${p.text.replace(/\+↓/g, 'drop')}`).join(', ');
   return (
     <View style={{ gap: space[3] }}>
       <CoachNote coachName={coachName} note={coachNote} />
       <View style={[styles.titleRow, { columnGap: space[3] }]}>
-        <Text ref={headingRef} testID={`superset-heading-${page}`} style={text('screenTitle')} accessibilityRole="header">
-          {model.heading}
-        </Text>
-        <Text testID={`superset-intro-${page}`} style={[text('body'), styles.soft]}>
-          {model.intro}
-        </Text>
+        <View style={[styles.flex, { gap: 2 }]}>
+          <Text ref={headingRef} testID={`superset-heading-${page}`} style={text('screenTitle')} accessibilityRole="header">
+            {model.heading}
+          </Text>
+          <Text testID={`superset-intro-${page}`} style={[text('body'), styles.soft]}>
+            {model.intro}
+          </Text>
+        </View>
+        <Pressable
+          testID={`fold-all-${page}`}
+          onPress={() => setFold(foldAll(model.rounds, !anyOpen))}
+          accessibilityRole="button"
+          accessibilityLabel={anyOpen ? 'Collapse all rounds' : 'Expand all rounds'}
+          hitSlop={8}
+          style={({ pressed }) => [styles.foldAll, pressed && { opacity: pressedOpacity }]}
+        >
+          <Text style={[text('sectionHeading'), styles.link]}>{anyOpen ? 'Collapse all' : 'Expand all'}</Text>
+        </Pressable>
       </View>
       <View>
         {model.exercises.map((ex, i) => {
@@ -375,10 +427,11 @@ export function SupersetPage({
                     name={ex.name}
                     detail={details[ex.exerciseId]}
                     testID={`demo-${idKey}`}
-                    tag={ex.label}
+                    label={ex.label}
                     size={SLIM_PHOTO}
                     onPress={() => handlers.onInfo(ex)}
                   />
+                  {ex.label ? <Badge testID={`exercise-tag-${idKey}`} label={ex.label} tone={exerciseTone(ex.exerciseIndex)} shape="tag" /> : null}
                   <View style={[styles.flex, { gap: 2 }]}>
                     <Text testID={`exercise-name-${idKey}`} style={[text('sectionHeading'), styles.slimName]}>
                       {ex.name}
@@ -423,51 +476,36 @@ export function SupersetPage({
         })}
       </View>
       {model.rounds.map((round) => {
-        if (round.kind === 'current' || round.kind === 'future') {
-          const current = round.kind === 'current';
-          return (
-            <View
-              key={round.round}
-              testID={`round-${page}-${round.round}`}
-              style={[current && [styles.card, { borderRadius: radius.card, padding: 2, paddingTop: space[1] }], { gap: space[1] }]}
-            >
-              <Text
-                testID={`round-heading-${page}-${round.round}`}
-                style={[text('sectionHeading'), { paddingHorizontal: space[2], paddingTop: space[1] }, !current && styles.soft]}
-                accessibilityRole="header"
-                accessibilityLabel={`${round.heading}${current ? ', current round' : ''}`}
-              >
-                {round.heading}
-              </Text>
-              {rowsOf(round, !current)}
-              {rest(round)}
-            </View>
-          );
-        }
         const open = isRoundOpen(fold, round);
         const done = round.kind === 'done';
+        const current = round.kind === 'current';
+        const future = round.kind === 'future';
+        const card = open || current;
         return (
-          <View key={round.round} style={[styles.foldBox, { borderRadius: radius.card }]}>
+          <View
+            key={round.round}
+            style={[card ? [styles.card, { padding: 2 }] : styles.foldBox, { borderRadius: radius.card, gap: space[1] }]}
+          >
             <Pressable
               testID={`round-${page}-${round.round}`}
               onPress={() => setFold((f) => toggleRound(f, round))}
               accessibilityRole="button"
               accessibilityState={{ expanded: open }}
-              accessibilityLabel={`${round.title}, ${done ? `done: ${round.summary.replace(/\+↓/g, 'drop')}` : round.summary}. ${open ? 'Hide' : 'Show'} its sets.`}
+              accessibilityLabel={`${open ? round.heading : round.title}${current ? ', current round' : ''}${done ? ', done' : ''}${
+                open ? '' : `: ${spoken(round)}`
+              }. ${open ? 'Hide' : 'Show'} its sets.`}
               style={({ pressed }) => [styles.foldLine, { paddingHorizontal: space[3], gap: space[2.5] }, pressed && { opacity: pressedOpacity }]}
             >
               <View style={[styles.dot, done ? styles.dotDone : styles.dotOpen]}>{done ? <Text style={styles.dotMark}>✓</Text> : null}</View>
-              <Text testID={`round-heading-${page}-${round.round}`} style={text('sectionHeading')}>
-                {round.title}
+              <Text testID={`round-heading-${page}-${round.round}`} style={[text('sectionHeading'), future && !open && styles.soft]}>
+                {open ? round.heading : round.title}
               </Text>
-              <Text testID={`round-summary-${page}-${round.round}`} numberOfLines={1} ellipsizeMode="tail" style={[text('caption'), styles.soft, styles.flex]}>
-                {done ? round.summary : `· ${round.summary}`}
-              </Text>
+              {open ? <View style={styles.flex} /> : summaryOf(round)}
               <ChevronIcon direction={open ? 'up' : 'down'} size={18} />
             </Pressable>
             {open ? (
-              <View style={[styles.foldBody, { borderRadius: radius.card, padding: 2, gap: space[1] }]}>
-                {rowsOf(round, false)}
+              <View style={{ gap: space[1] }}>
+                {rowsOf(round, future)}
                 {rest(round)}
               </View>
             ) : null}
@@ -508,18 +546,17 @@ const styles = StyleSheet.create({
   segmentOff: { opacity: 0.4 },
   segmentText: { color: palette.ink, textAlign: 'center', fontSize: 15 },
   wrap: { flexWrap: 'wrap' },
-  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between' },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   slimRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' },
   slimName: { fontSize: 16 },
   slimStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   slimFull: { alignSelf: 'stretch' },
   slimMain: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
   divider: { borderTopWidth: 1, borderTopColor: palette.border },
-  card: { borderWidth: borderWidth.secondaryButton, borderColor: palette.border },
-  lockedChip: { backgroundColor: palette.surface, minHeight: 26 },
+  card: { borderWidth: borderWidth.secondaryButton, borderColor: palette.border, backgroundColor: palette.bg },
+  foldAll: { minHeight: tapTarget.min, justifyContent: 'center' },
   foldBox: { backgroundColor: palette.surface, overflow: 'hidden' },
   foldLine: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.logging },
-  foldBody: { backgroundColor: palette.bg, margin: 2, marginTop: 0 },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center' },
   dotDone: { backgroundColor: palette.ink },
   dotOpen: { borderWidth: borderWidth.card, borderColor: palette.borderStrong },

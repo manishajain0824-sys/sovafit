@@ -97,10 +97,11 @@ env:
 # The title is just "Superset A", the rest said once beside it; the current round is a card, the next one faded.
 - assertVisible:
     id: round-heading-1-1
-    text: 'Round 1 of 2, current round'
+    text: 'Round 1 of 2'
+# Only the current round is open (LG1): round 2 waits folded.
 - assertVisible:
     id: round-heading-1-2
-    text: 'Round 2 of 2'
+    text: 'Round 2'
 - assertVisible:
     id: exercise-name-1-0
     text: 'Pullups'
@@ -133,7 +134,7 @@ env:
     timeout: 5000
 - assertVisible:
     id: round-heading-1-2
-    text: 'Round 2 of 2, current round'
+    text: 'Round 2 of 2'
 - assertVisible:
     id: superset-heading-1
     text: 'Superset A'

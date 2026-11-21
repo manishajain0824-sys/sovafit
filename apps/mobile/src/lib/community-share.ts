@@ -1,7 +1,7 @@
 // What a client can share to the community from the zoo book and a workout summary. The phone only says which
 // sticker or which workout; the database builds the card from its own records (the zoo book, the workout log and its
 // stored award), so no number on a card comes from the phone. Never the sets, body measurements or InBody numbers.
-import type { AwardResult, CardRequest, WorkoutLogDoc } from '@caltracker/shared';
+import type { AwardResult, CardRequest, CardText, CommunityCard, WorkoutLogDoc } from '@caltracker/shared';
 import type { AlbumItem } from './album-logic';
 
 /** A sticker the client owns (locked ones can't be shared). */
@@ -37,3 +37,12 @@ export function postErrorMessage(code: string | undefined, withCard: boolean): s
 
 /** The route that opens the composer with a card attached. */
 export const shareHref = (card: CardRequest) => ({ pathname: '/community/new' as const, params: { card: JSON.stringify(card) } });
+
+/**
+ * The small lines under a card's headline. A workout card with its weight sentence shows only the sticker and that
+ * headline (owner, 2026-11-21: "Pat lifted 8,738 lb — about as much as 2.6 hippos 🦛"): no workout name, no
+ * "N exercises · N sets". Older workout cards without the weight keep their lines (the name is their headline).
+ */
+export function cardLinesShown(card: Pick<CommunityCard, 'kind'>, text: Pick<CardText, 'badge' | 'lines'>): string[] {
+  return card.kind === 'workout' && text.badge === null ? [] : text.lines;
+}

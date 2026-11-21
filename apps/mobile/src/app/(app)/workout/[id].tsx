@@ -16,6 +16,8 @@ import {
   type WorkoutExerciseDoc,
 } from '@caltracker/shared';
 import { ExerciseBadges } from '@/components/exercise-badges';
+import { Badge } from '@/components/ui/badge';
+import { toneForLabel } from '@/lib/badge-style';
 import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import { Button, Card, ErrorText, Screen } from '@/components/ui';
@@ -256,11 +258,8 @@ function ExerciseSection({
   return (
     <View style={{ gap: space[2] }}>
       <View style={[styles.exerciseHeader, { gap: space[2] }]}>
-        {label ? (
-          <View style={[styles.letterChip, { borderRadius: radius.pill, paddingHorizontal: space[2] }]}>
-            <Text style={[text('sectionHeading'), styles.letterText]} maxFontSizeMultiplier={1.4}>{label}</Text>
-          </View>
-        ) : null}
+        {/* A1 / B1: the shared badge in the exercise's colour, as in the logger (LG6 board). */}
+        {label ? <Badge label={label} tone={toneForLabel(label) ?? 'surface'} shape="tag" style={styles.labelBadge} /> : null}
         {/* The photo opens the exercise info (and its demo); the rest of the row shows or hides each set. */}
         <ExerciseThumb
           name={exercise.exerciseName}
@@ -324,14 +323,15 @@ function ExerciseSection({
                   drop && [styles.dropRow, { marginLeft: space[6] }],
                 ]}
               >
-                <Text
-                  style={[text('sectionHeading'), styles.setLabel, drop && styles.inkText]}
-                  accessibilityLabel={
-                    labels[i] === 'F' ? (drop ? 'Drop set to failure' : 'Set to failure') : drop ? 'Drop set' : labels[i] === 'W' ? 'Warm-up' : `Set ${labels[i]}`
-                  }
-                >
-                  {labels[i]}
-                </Text>
+                <View style={styles.setLabel}>
+                  {/^\d+$/.test(labels[i]) ? (
+                    <Text style={[text('sectionHeading'), drop && styles.inkText]} accessibilityLabel={`Set ${labels[i]}`}>
+                      {labels[i]}
+                    </Text>
+                  ) : (
+                    <Badge label={labels[i]} tone={drop ? 'bg' : 'drop'} accessibilityLabel={labels[i] === 'F' ? (drop ? 'Drop set to failure' : 'Set to failure') : drop ? 'Drop set' : labels[i] === 'W' ? 'Warm-up' : `Set ${labels[i]}`} />
+                  )}
+                </View>
                 <View style={[styles.flex, { gap: space[1] }]}>
                   {/* Text on the drop pastel is always ink, never muted. */}
                   <Text style={[text('body'), drop && styles.inkText]}>
@@ -360,15 +360,13 @@ const styles = StyleSheet.create({
   backRow: { alignItems: 'flex-start' },
   // No wrapping: the summary takes the room beside the photo and grows downwards when long.
   exerciseHeader: { flexDirection: 'row', alignItems: 'flex-start' },
-  // A1 / A2, as the logger draws them: ink, white letters.
-  letterChip: { backgroundColor: palette.ink },
-  letterText: { color: palette.bg },
+  labelBadge: { alignSelf: 'flex-start', marginTop: 9 },
   chip: { backgroundColor: palette.surface },
   summaryRow: { flex: 1, flexDirection: 'row', alignItems: 'flex-start' },
   setRow: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: palette.surface },
   // Drop rows sit indented on the drop pastel (text stays ink, never muted, on a pastel).
   dropRow: { backgroundColor: palette.drop },
-  setLabel: { minWidth: 24 },
+  setLabel: { minWidth: 30, alignItems: 'flex-start' },
   inkText: { color: palette.ink },
   flex: { flex: 1 },
   centre: { textAlign: 'center' },

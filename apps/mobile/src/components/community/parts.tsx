@@ -1,3 +1,4 @@
+import { cardLinesShown } from '@/lib/community-share';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import { cardText, splitLinks, type CommunityCard, type Units } from '@caltracker/shared';
@@ -77,7 +78,7 @@ export function LinkedText({ text, testID }: { text: string; testID?: string }) 
 
 /**
  * A shared sticker / workout / PR card, in the reader's own units: the sentence about the poster is the headline
- * ("Vera lifted 1,540 lb — about as much as 1 cow 🐄"), the workout's name and counts are small text under it.
+ * ("Vera lifted 1,540 lb — about as much as 1 cow 🐄"), alone: a workout card shows only the sticker and it.
  * The sticker, when there is one, sits large on the left.
  */
 export function CardView({ card, units, authorName }: { card: CommunityCard; units: Units; authorName: string }) {
@@ -95,7 +96,7 @@ export function CardView({ card, units, authorName }: { card: CommunityCard; uni
         <Text style={[text('sectionHeading'), styles.ink]} testID="community-card-headline">
           {c.title}
         </Text>
-        {c.lines.map((l, i) => (
+        {cardLinesShown(card, c).map((l, i) => (
           <Text key={`${i}-${l}`} style={[text('caption'), styles.ink]}>
             {l}
           </Text>
