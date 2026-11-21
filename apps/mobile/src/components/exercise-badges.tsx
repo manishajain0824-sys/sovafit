@@ -3,7 +3,7 @@
 // workout preview, and the coach's live view, which is the logging pages read only). The workout preview shows the
 // chips only (showHelp false): its row's screen-reader label still says the help line.
 import { StyleSheet, Text, View } from 'react-native';
-import { fontFamilyFor } from '@/theme/fonts';
+import { Badge } from '@/components/ui/badge';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -24,24 +24,14 @@ export function ExerciseBadges({
 }) {
   const theme = useTheme();
   const text = logging ? theme.logText : theme.text;
-  const { space, radius } = theme;
+  const { space } = theme;
   if (badges.length === 0) return null;
   return (
     <View testID={testID} style={{ gap: space[2] }}>
       <View style={[styles.row, { gap: space[2] }]}>
+        {/* The shared 26 pt badge (LG6 board): the same size on single exercises and supersets. */}
         {badges.map((b) => (
-          <Text
-            key={b}
-            testID={`${testID}-badge`}
-            style={[
-              text('body'),
-              styles.badge,
-              b.startsWith('Tempo') ? styles.tempo : styles.eachSide,
-              { borderRadius: radius.pill, paddingHorizontal: space[3], paddingVertical: space[1] },
-            ]}
-          >
-            {b}
-          </Text>
+          <Badge key={b} testID={`${testID}-badge`} label={b} tone={b.startsWith('Tempo') ? 'surface' : 'drop'} weight={700} style={styles.start} />
         ))}
       </View>
       {help && showHelp ? (
@@ -55,8 +45,6 @@ export function ExerciseBadges({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap' },
-  badge: { color: palette.ink, fontFamily: fontFamilyFor('sans', 700), overflow: 'hidden' },
-  eachSide: { backgroundColor: palette.drop },
-  tempo: { backgroundColor: palette.surface },
+  start: { alignSelf: 'flex-start' },
   help: { color: palette.inkMuted },
 });

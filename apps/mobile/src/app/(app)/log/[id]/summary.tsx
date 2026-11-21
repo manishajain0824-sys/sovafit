@@ -17,6 +17,7 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
+import { Badge } from '@/components/ui/badge';
 import { LoggedByCoachPill } from '@/components/log/coach-logging-banner';
 import { useCoachLogging } from '@/lib/coach-logging';
 import { fetchComments, fetchLog, type LogComment } from '@/lib/log-api';
@@ -260,7 +261,7 @@ export default function SummaryScreen() {
               <View style={[styles.end, { gap: space[1] }]}>
                 {r.compare ? <Text style={[text('caption'), styles.bold, r.compare.tone === 'up' ? styles.up : styles.ink]}>{r.compare.text}</Text> : null}
                 {r.heaviestYet ? (
-                  <Text style={[text('caption'), styles.tag, { borderRadius: radius.pill, paddingHorizontal: space[2], paddingVertical: 2 }]}>Heaviest yet</Text>
+                  <Badge label="Heaviest yet" tone="blue" style={styles.endBadge} />
                 ) : null}
               </View>
             </View>
@@ -357,7 +358,7 @@ const styles = StyleSheet.create({
   grey: { backgroundColor: palette.surface },
   outlined: { borderWidth: borderWidth.secondaryButton, borderColor: palette.border },
   bestRow: { borderBottomWidth: 1, borderBottomColor: palette.border, minHeight: 56 },
-  tag: { backgroundColor: palette.pink, color: palette.ink, overflow: 'hidden', fontFamily: fontFamilyFor('sans', 800) },
+  endBadge: { alignSelf: 'flex-end' },
   celebrate: { backgroundColor: palette.celebrateBg },
   slow: { backgroundColor: palette.celebrateBg },
 });

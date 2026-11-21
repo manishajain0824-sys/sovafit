@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -53,6 +53,7 @@ import { ExercisePicker } from '@/components/log/exercise-picker';
 import { OptionPage, StraightPage, SupersetPage, type PageHandlers } from '@/components/log/log-pages';
 import { FinishSheet, InfoSheet, SubstituteSheet } from '@/components/log/log-sheets';
 import { NoteSheet } from '@/components/log/note-sheet';
+import { UndoToast } from '@/components/food/undo-toast';
 import { SectionStart, WorkoutOverview } from '@/components/log/section-start';
 import type { TableHandlers } from '@/components/log/set-table';
 import { FieldNav, FieldNavContext, KEYBOARD_BAR_HEIGHT, KeyboardBar } from '@/components/log/set-table';
@@ -88,7 +89,9 @@ import {
   openSetsOnPage,
   prefillSets,
   type Progression,
-  markAllQuestion,
+  markAllToast,
+  newlyTicked,
+  undoMarkAll,
   pickingFirst,
   placeAfterChange,
   startGroups,
@@ -520,15 +523,16 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     });
   };
 
-  /** Mark all: asks first when it ticks more than one set, and says which get no weight and which it leaves. */
+  /**
+   * Mark all (approved LG2 board): ticks straight away, then "4 sets ticked · Undo" for 5 seconds instead of a
+   * question first. Sets with no numbers yet stay open (the bar says how many).
+   */
+  const [undo, setUndo] = useState<{ id: number; message: string; before: WorkoutLogDoc; ticked: string[] } | null>(null);
+  const undoSeq = useRef(0);
   const markAllNow = (logExerciseIds: string[], pickOf: string | null) => {
     Keyboard.dismiss();
     const picked = pickOf ? withPick(pickOf)(log) : log;
     const plan = markAllPlan(picked, logExerciseIds, last, { history, units });
-    const run = () =>
-      void markDone((l) => markAll(pickOf ? withPick(pickOf)(l) : l, logExerciseIds, lastRef.current, nowIso(), progressionRef.current)).then(
-        (ticked) => ticked && tapHaptic(),
-      );
     if (plan.tick === 0) {
       setInfo({
         title: 'Nothing to tick yet',
@@ -537,14 +541,29 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       });
       return;
     }
-    // One set with its numbers: no need to ask. A set with no weight (maybe bodyweight) is ticked, but said first.
-    if (plan.tick === 1 && plan.skip === 0 && plan.noWeight === 0) return run();
-    const q = markAllQuestion(plan);
-    Alert.alert(q.title, q.message ?? undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Tick them', onPress: run },
-    ]);
+    const edit: { before: WorkoutLogDoc | null; after: WorkoutLogDoc | null } = { before: null, after: null };
+    void markDone((l) => {
+      const after = markAll(pickOf ? withPick(pickOf)(l) : l, logExerciseIds, lastRef.current, nowIso(), progressionRef.current);
+      edit.before = l;
+      edit.after = after;
+      return after;
+    }).then((ticked) => {
+      if (!ticked || !edit.before || !edit.after) return;
+      tapHaptic();
+      const ids = newlyTicked(edit.before, edit.after);
+      undoSeq.current += 1;
+      setUndo({ id: undoSeq.current, message: markAllToast(ids.length, plan.skip), before: edit.before, ticked: ids });
+    });
   };
+  const undoMarkAllNow = () => {
+    const u = undo;
+    setUndo(null);
+    if (u) void op((l) => undoMarkAll(l, u.before, u.ticked, nowIso()));
+  };
+  // The coach took over: nothing to undo here any more.
+  useEffect(() => {
+    if (readOnly) setUndo(null);
+  }, [readOnly]);
 
   const menuItems: MenuItem[] = (() => {
     const ex = menuFor;
@@ -848,6 +867,16 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onClose={askLeave}
           onMarkAll={markAllNow}
           onNext={(page) => goNext({ section: sectionIndex, page })}
+          toast={
+            <UndoToast
+              id={undo?.id ?? 0}
+              message={undo?.message ?? null}
+              onUndo={undoMarkAllNow}
+              onHide={() => setUndo(null)}
+              testID="mark-all-toast"
+              undoTestID="mark-all-undo"
+            />
+          }
         />
         {pill}
         {sheets}
@@ -881,6 +910,7 @@ function SectionPages({
   onClose,
   onMarkAll,
   onNext,
+  toast,
 }: {
   log: WorkoutLogDoc;
   section: FlowSection;
@@ -914,8 +944,11 @@ function SectionPages({
   /** Ticks every open set of these exercises; `pickOf` is the option a pick-one page picks first. */
   onMarkAll: (logExerciseIds: string[], pickOf: string | null) => void;
   onNext: (page: number) => void;
+  /** The Undo bar after Mark all, floating just above the bottom button. */
+  toast: ReactNode;
 }) {
   const { text, logText, space, radius } = useTheme();
+  const [footerHeight, setFooterHeight] = useState(0);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<FlowPage>>(null);
@@ -1054,8 +1087,14 @@ function SectionPages({
           );
         }}
       />
+      <View pointerEvents="box-none" style={[styles.toast, { bottom: (showNext ? footerHeight : insets.bottom) + space[2], paddingHorizontal: space[4] }]}>
+        <View style={styles.column}>{toast}</View>
+      </View>
       {showNext ? (
-        <View style={[styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: insets.bottom + space[2] }]}>
+        <View
+          onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
+          style={[styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: insets.bottom + space[2] }]}
+        >
           <Pressable
             testID="page-done"
             ph-label={nextLabel === 'Finish workout' ? 'log_finish_workout' : undefined}
@@ -1074,30 +1113,66 @@ function SectionPages({
 }
 
 /**
- * A page's scroll view. It tells the keyboard bar how to scroll a focused box clear of the bar (iOS scrolls it above
- * the keyboard only).
+ * A page's scroll view. With the keypad up it makes room under the content for it (contentInset) and lets the field
+ * nav scroll a focused row clear of the ‹ › bar, once (FieldNav.reveal). It doesn't use
+ * automaticallyAdjustKeyboardInsets: that scrolled the box above the keypad first and the bar's scroll came after (two
+ * jumps, and taps landing on the row that slid under the finger).
  */
-function PageScroll({ page, children, ...props }: { page: number; children: ReactNode } & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>) {
+function PageScroll({ page, children, style, ...props }: { page: number; children: ReactNode } & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>) {
   const nav = useContext(FieldNavContext);
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const frame = useRef<ComponentRef<typeof View>>(null);
   const offset = useRef(0);
-  useEffect(() => nav?.registerScroller(page, (dy) => ref.current?.scrollTo({ y: offset.current + dy, animated: true })), [nav, page]);
+  const sizes = useRef({ content: 0, view: 0 });
+  const keyboardTop = useSyncExternalStore(nav?.subscribeKeyboard ?? noSubscribe, () => nav?.keyboard() ?? null);
+  const [bottom, setBottom] = useState<number | null>(null);
+  const inset = keyboardTop !== null && bottom !== null ? Math.max(0, bottom - keyboardTop) : 0;
+  useEffect(
+    () =>
+      nav?.registerScroller(page, {
+        scrollBy: (dy) => ref.current?.scrollTo({ y: Math.max(0, offset.current + dy), animated: true }),
+        top: (done) => frame.current?.measureInWindow((_x, y) => done(y)),
+      }),
+    [nav, page],
+  );
+  // The keypad went: glide back if the page was scrolled into the room it had made (no jump, no blank band).
+  useEffect(() => {
+    if (keyboardTop !== null) return;
+    const max = Math.max(0, sizes.current.content - sizes.current.view);
+    if (offset.current > max) ref.current?.scrollTo({ y: max, animated: true });
+  }, [keyboardTop]);
   return (
-    <ScrollView
-      ref={ref}
-      {...props}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      automaticallyAdjustKeyboardInsets
-      scrollEventThrottle={32}
-      onScroll={(e) => {
-        offset.current = e.nativeEvent.contentOffset.y;
+    <View
+      ref={frame}
+      style={style}
+      onLayout={(e) => {
+        sizes.current.view = e.nativeEvent.layout.height;
+        frame.current?.measureInWindow((_x, y, _w, h) => setBottom(y + h));
       }}
     >
-      {children}
-    </ScrollView>
+      <ScrollView
+        ref={ref}
+        {...props}
+        style={styles.fill}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentInset={{ bottom: inset }}
+        scrollIndicatorInsets={{ bottom: inset }}
+        scrollEventThrottle={32}
+        onContentSizeChange={(_w, h) => {
+          sizes.current.content = h;
+        }}
+        onScroll={(e) => {
+          offset.current = e.nativeEvent.contentOffset.y;
+        }}
+      >
+        {children}
+      </ScrollView>
+    </View>
   );
 }
+
+const noSubscribe = () => () => undefined;
 
 /** "12 min in", updated every half minute. */
 function useElapsed(startedAt: string): string {
@@ -1154,4 +1229,5 @@ const styles = StyleSheet.create({
     backgroundColor: palette.ink,
   },
   syncPill: { position: 'absolute', top: 60, left: 0, right: 0, alignItems: 'center' },
+  toast: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
 });
