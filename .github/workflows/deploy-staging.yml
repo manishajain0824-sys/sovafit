@@ -125,9 +125,8 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_POSTHOG_KEY: ${{ secrets.STAGING_POSTHOG_KEY }}
           NEXT_PUBLIC_POSTHOG_HOST: https://us.i.posthog.com
-          # Coach-website recordings (PO approved 2026-11-10). Who is recorded is still decided by the PostHog flag
-          # coach-session-replay; this switch only lets the page ask. Leave unset to build with recordings off.
-          NEXT_PUBLIC_SESSION_REPLAY: 'on'
+          # NEXT_PUBLIC_SESSION_REPLAY is deliberately not set: coach-site recordings are off (they show client data)
+          # until there is a consent banner. Security batch, 2026-11-21.
         run: pnpm --filter web cf:build
 
       # The admin site, built against the same staging project with the anon key only (no service role). The STAGING tag
@@ -154,12 +153,25 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           # The public PostHog project key: functions report server errors with it (fixed fields only).
           POSTHOG_SERVER_KEY: ${{ secrets.STAGING_POSTHOG_KEY }}
+          # delete-account erases the person from PostHog with these (a personal API key scoped to person write on
+          # this project only, and the numeric project id). Without them it skips that step, so the privacy policy's
+          # "gone within 30 days" would not hold for PostHog.
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
         run: |
           supabase secrets set --project-ref "$STAGING_SUPABASE_PROJECT_REF" \
             "PUBLIC_SITE_URL=$STAGING_SITE_URL" \
             "RESEND_API_KEY=$RESEND_API_KEY" \
             "POSTHOG_SERVER_KEY=$POSTHOG_SERVER_KEY" \
             "INVITE_FROM_EMAIL=CalTracker <invites@caltracker.app>"
+          # Only when both GitHub secrets exist, so a missing one never blanks a value that was set by hand.
+          if [ -n "$POSTHOG_PERSONAL_API_KEY" ] && [ -n "$POSTHOG_PROJECT_ID" ]; then
+            supabase secrets set --project-ref "$STAGING_SUPABASE_PROJECT_REF" \
+              "POSTHOG_PERSONAL_API_KEY=$POSTHOG_PERSONAL_API_KEY" \
+              "POSTHOG_PROJECT_ID=$POSTHOG_PROJECT_ID"
+          else
+            echo "::warning::POSTHOG_PERSONAL_API_KEY / POSTHOG_PROJECT_ID are not set: account deletion will not erase PostHog data. See docs/runbooks/staging.md."
+          fi
 
       - name: Deploy Edge Functions
         if: steps.newest.outputs.skip != 'true'
@@ -173,8 +185,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           POSTHOG_SERVER_KEY: ${{ secrets.STAGING_POSTHOG_KEY }}
+          # Optional: owner/test emails (comma separated) marked internal in analytics. Server-only, never in the page.
+          ANALYTICS_INTERNAL_EMAILS: ${{ secrets.ANALYTICS_INTERNAL_EMAILS }}
         working-directory: apps/web
-        run: printf '%s' "$POSTHOG_SERVER_KEY" | pnpm exec wrangler secret put POSTHOG_SERVER_KEY --name caltracker-web-staging
+        run: |
+          printf '%s' "$POSTHOG_SERVER_KEY" | pnpm exec wrangler secret put POSTHOG_SERVER_KEY --name caltracker-web-staging
+          if [ -n "$ANALYTICS_INTERNAL_EMAILS" ]; then
+            printf '%s' "$ANALYTICS_INTERNAL_EMAILS" | pnpm exec wrangler secret put ANALYTICS_INTERNAL_EMAILS --name caltracker-web-staging
+          fi
 
       - name: Deploy web app to Cloudflare Workers
         if: steps.newest.outputs.skip != 'true'
