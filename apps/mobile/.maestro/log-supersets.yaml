@@ -83,12 +83,15 @@ env:
     element:
       id: round-1-3
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: round-1-3
 - scrollUntilVisible:
     element:
       id: tick-1-0-2
     direction: DOWN
+    # Centred, so it isn't half under the pinned Next button.
+    centerElement: true
 - tapOn:
     id: tick-1-0-2
 - extendedWaitUntil:
