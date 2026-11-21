@@ -57,7 +57,7 @@ export function trainingSummary(workouts: HomeWorkout[], addedOn: IsoDate[], tod
   };
 }
 
-export type ClientUpdateKind = 'workout' | 'scan' | 'weight' | 'sticker';
+export type ClientUpdateKind = 'workout' | 'scan' | 'weight' | 'sticker' | 'task';
 export type ClientUpdate = { id: string; kind: ClientUpdateKind; at: string; text: string; href?: string };
 
 /** Newest first (ties by id, so the order is stable), at most `limit`. */

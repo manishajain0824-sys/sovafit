@@ -49,7 +49,16 @@ export default async function ClientOverviewPage({ params, searchParams }: { par
   return (
     <>
       {/* The Today card follows a session as it starts, moves on and finishes. */}
-      {client.removedAt === null ? <LiveRefresh on={[{ table: 'workout_logs', filter: `client_id=eq.${client.id}` }]} renderedAt={renderTime()} /> : null}
+      {/* …and the Tasks card follows the client ticking tasks (board TK3: "Luca will see it"). */}
+      {client.removedAt === null ? (
+        <LiveRefresh
+          on={[
+            { table: 'workout_logs', filter: `client_id=eq.${client.id}` },
+            { table: 'client_task_completions', filter: `client_id=eq.${client.id}` },
+          ]}
+          renderedAt={renderTime()}
+        />
+      ) : null}
       <OverviewView data={data} clientName={client.name} units={units} coachId={userId} readOnly={client.removedAt !== null} />
     </>
   );

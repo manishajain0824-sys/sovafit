@@ -6,12 +6,13 @@ import type { ClientOverview } from '@/lib/client-overview';
 import { BodyMetricsCard, HighlightsCard, ProfileCard, TrainingCard, UpdatesCard } from './cards';
 import { GoalCard, NotesCard } from './editors';
 import { FlagsCard } from '@/components/flags/flags-card';
+import { TasksCard } from '@/components/tasks/tasks-card';
 import { TodayCard } from './today-card';
 import { InjuryChip } from '../injury-chip';
 import styles from '../client-page.module.css';
 
 /**
- * The client Overview: the injury chip and the Today card on top, then Training & Highlights, Body metrics & Updates, and the coach's side panel (Profile, Goal,
+ * The client Overview: the injury chip and the Today card on top, then Training & Highlights, Tasks, Body metrics & Updates, and the coach's side panel (Profile, Goal,
  * Limitations & injuries, Notes). Three columns from 1024 px (iPad landscape, laptop), two from 700 px, one below,
  * where Limitations & injuries moves up under Today so it is seen first (board AS9).
  */
@@ -27,6 +28,8 @@ export function OverviewView({ data, clientName, units, coachId, readOnly }: { d
         <HighlightsCard data={data} units={units} />
       </div>
       <div className={styles.column}>
+        {/* Board TK1: right under Today on a phone, the middle column on a laptop. */}
+        <TasksCard clientId={data.clientId} clientName={clientName} tasks={data.tasks} readOnly={readOnly} today={today} className={styles.tasksFirst} />
         <BodyMetricsCard data={data} units={units} today={today} readOnly={readOnly} />
         <UpdatesCard data={data} units={units} />
       </div>

@@ -8,6 +8,7 @@ import {
   nextOccurrence,
   occurrenceOn,
   openTasks,
+  rowToTask,
   taskDoneText,
   taskMeta,
   taskState,
@@ -189,5 +190,20 @@ describe('validateTask', () => {
     expect(dueChoiceOf(TODAY, TODAY)).toBe('today');
     expect(dueChoiceOf('2026-11-22', TODAY)).toBe('tomorrow');
     expect(dueChoiceOf('2026-11-27', TODAY)).toBe('date');
+  });
+});
+
+describe('rowToTask', () => {
+  it('maps a row with its completions', () => {
+    expect(
+      rowToTask({
+        id: 't', client_id: 'c', title: 'Walk', note: '', due_on: '2026-11-01', repeat: 'daily', created_by: 'k', created_at: '2026-11-01T00:00:00Z',
+        client_task_completions: [{ occurred_on: '2026-11-02', completed_at: '2026-11-02T08:00:00Z', completed_by: 'c' }],
+      }),
+    ).toEqual({
+      id: 't', clientId: 'c', title: 'Walk', note: '', dueOn: '2026-11-01', repeat: 'daily', createdBy: 'k', createdAt: '2026-11-01T00:00:00Z',
+      completions: [{ occurredOn: '2026-11-02', completedAt: '2026-11-02T08:00:00Z', completedBy: 'c' }],
+    });
+    expect(rowToTask({ id: 't', client_id: 'c', title: 'x', note: '', due_on: null, repeat: 'hourly', created_by: null, created_at: 'z', client_task_completions: null }).repeat).toBe('none');
   });
 });

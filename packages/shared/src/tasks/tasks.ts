@@ -242,3 +242,33 @@ export function dueChoiceOf(dueOn: IsoDate | null, today: IsoDate): DueChoice {
   if (dueOn === addDays(today, 1)) return 'tomorrow';
   return 'date';
 }
+
+/** The columns both apps read, with the task's completions embedded. */
+export const TASK_SELECT = 'id, client_id, title, note, due_on, repeat, created_by, created_at, client_task_completions(occurred_on, completed_at, completed_by)';
+
+export type TaskRow = {
+  id: string;
+  client_id: string;
+  title: string;
+  note: string;
+  due_on: string | null;
+  repeat: string;
+  created_by: string | null;
+  created_at: string;
+  client_task_completions: readonly { occurred_on: string | null; completed_at: string; completed_by: string | null }[] | null;
+};
+
+/** A row as the apps use it. An unknown repeat (from a newer database) reads as a one-off. */
+export function rowToTask(r: TaskRow): ClientTask {
+  return {
+    id: r.id,
+    clientId: r.client_id,
+    title: r.title,
+    note: r.note,
+    dueOn: r.due_on,
+    repeat: (TASK_REPEATS as readonly string[]).includes(r.repeat) ? (r.repeat as TaskRepeat) : 'none',
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+    completions: (r.client_task_completions ?? []).map((c) => ({ occurredOn: c.occurred_on, completedAt: c.completed_at, completedBy: c.completed_by })),
+  };
+}

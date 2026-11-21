@@ -1,0 +1,162 @@
+/* Tasks: the client Overview's Tasks card and the New / Edit task sheet (boards TK1, TK2). */
+.card { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; container: tasks-card / inline-size; }
+.cardHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
+.heading { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.heading:focus { outline: none; }
+.count { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.caption { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+
+/* ---------- Rows ---------- */
+.rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.rows[hidden] { display: none; }
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ct-space-3);
+  min-height: 56px;
+  padding-block: var(--ct-space-2-5);
+  border-top: var(--ct-border-width-card) solid var(--ct-border);
+}
+.tick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--ct-border-strong);
+}
+.tickDone { background: var(--ct-ink); color: var(--ct-bg); box-shadow: none; }
+.rowText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.title { font-weight: 800; overflow-wrap: anywhere; }
+.rowDone .title { color: var(--ct-ink-muted); }
+.meta { display: inline-flex; align-items: center; gap: var(--ct-space-1); font-size: var(--ct-size-caption); font-weight: 700; color: var(--ct-ink-muted); }
+.meta svg { flex: none; }
+.overdue { color: var(--ct-danger); }
+.note { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rowMenu { flex: none; margin-top: calc(-1 * var(--ct-space-2-5)); }
+
+.done { display: flex; flex-direction: column; }
+.doneToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ct-space-2);
+  min-height: var(--ct-tap-min);
+  padding: 0;
+  border: 0;
+  border-top: var(--ct-border-width-card) solid var(--ct-border);
+  background: none;
+  color: var(--ct-ink-muted);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: 700;
+  cursor: pointer;
+}
+.doneToggle:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
+.chevron { color: var(--ct-ink); }
+.doneToggle[aria-expanded='true'] .chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) { .chevron { transition: transform 150ms ease-out; } }
+
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); font-size: var(--ct-size-caption); font-weight: 700; }
+.status:empty { display: none; }
+.undo {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ct-tap-min);
+  min-width: var(--ct-tap-min);
+  padding: 0 var(--ct-space-1);
+  border: 0;
+  background: none;
+  color: var(--ct-ink);
+  font: inherit;
+  font-weight: var(--ct-weight-section-heading);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.undo:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
+
+/* ---------- The sheet ---------- */
+.form { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.assignees { display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.people { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); margin: 0; padding: 0; list-style: none; }
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3) 0 var(--ct-space-1);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-surface);
+  font-weight: 700;
+}
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--ct-drop);
+  font-size: var(--ct-size-caption);
+  font-weight: 800;
+}
+.personRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  margin-right: calc(-1 * var(--ct-space-3));
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ct-ink);
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+.personRemove:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: -4px; }
+.addClient {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: var(--ct-border-width-secondary-button) dashed var(--ct-border-strong);
+  border-radius: var(--ct-radius-pill);
+  background: none;
+  color: var(--ct-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pickRow { display: flex; align-items: center; gap: var(--ct-space-2); }
+.combo { flex: 1; min-width: 0; }
+
+.fieldset { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.legend { display: flex; justify-content: space-between; width: 100%; padding: 0; margin-bottom: var(--ct-space-2); font-size: var(--ct-size-body); font-weight: 700; }
+.optional { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+/* "optional" sits on the right of the field's own label row. */
+.labelled { position: relative; }
+.labelled > .optional { position: absolute; top: 2px; right: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-1);
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3-5);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-bg);
+  color: var(--ct-ink);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chip[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-ink); color: var(--ct-bg); }
+.chip:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
+.deleteButton { color: var(--ct-danger); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-danger); }

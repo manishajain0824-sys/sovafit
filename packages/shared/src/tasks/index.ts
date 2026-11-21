@@ -3,6 +3,7 @@ export {
   TASK_NOTE_MAX_LENGTH,
   TASK_REPEATS,
   TASK_REPEAT_LABELS,
+  TASK_SELECT,
   TASK_TITLE_MAX_LENGTH,
   completionFor,
   completionToUndo,
@@ -12,9 +13,10 @@ export {
   nextOccurrence,
   occurrenceOn,
   openTasks,
+  rowToTask,
   taskDoneText,
   taskMeta,
   taskState,
   validateTask,
 } from './tasks';
-export type { ClientTask, DueChoice, TaskCheck, TaskCompletion, TaskInput, TaskMeta, TaskMetaTone, TaskRepeat, TaskState, TaskStatus } from './tasks';
+export type { ClientTask, DueChoice, TaskCheck, TaskCompletion, TaskInput, TaskMeta, TaskMetaTone, TaskRepeat, TaskRow, TaskState, TaskStatus } from './tasks';
