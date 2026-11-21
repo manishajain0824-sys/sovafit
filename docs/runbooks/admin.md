@@ -48,14 +48,14 @@ Each command asks you to type the value at a hidden prompt.
 The first owner can't be added from the site, because adding admins needs an owner. So it's one SQL statement, run
 once.
 
-1. Make sure `owner@example.com` has a **confirmed** CalTracker account on staging. If not, sign up in the app and
+1. Make sure the owner's own email address (shown here as `owner@example.com`) has a **confirmed** CalTracker account on staging. If not, sign up in the app and
    confirm the email first.
 2. Supabase Dashboard -> project `caltracker-staging` -> SQL Editor -> run:
 
    ```sql
    insert into public.admin_users (user_id, role)
    select id, 'owner' from auth.users
-   where lower(email) = lower('owner@example.com') and email_confirmed_at is not null;
+   where lower(email) = lower('owner@example.com')  -- replace with the owner's real address and email_confirmed_at is not null;
    ```
 
    It should say "1 row". "0 rows" means the account doesn't exist or isn't confirmed yet.

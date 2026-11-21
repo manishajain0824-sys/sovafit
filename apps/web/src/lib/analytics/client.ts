@@ -1,5 +1,5 @@
 import posthog from 'posthog-js';
-import { TaskTracker, isInternalEmail, isQuickUndo, sanitize, type EventName } from '@caltracker/shared';
+import { LEGACY_PERSON_PROPS, TaskTracker, isQuickUndo, sanitize, type EventName } from '@caltracker/shared';
 import { beforeSend, type OutgoingEvent } from '@caltracker/shared';
 import { RECORDING_CONFIG } from './replay-config';
 
@@ -13,12 +13,12 @@ let identifiedAs: string | null = null;
 /** A coach page asked for a recording (it may ask before PostHog is initialised: child effects run first). */
 let wantReplay = false;
 
+/** Who is signed in, as PostHog sees them: the internal id only, never a name or an email. */
 export interface AnalyticsPerson {
   id: string;
-  name: string;
-  email: string;
   workspaceId: string;
-  workspaceName: string;
+  /** Owner/test account (worked out on the server from ANALYTICS_INTERNAL_EMAILS), hidden from reports. */
+  internal: boolean;
 }
 
 export function initAnalytics(): void {
@@ -102,13 +102,12 @@ export function identifyPerson(person: AnalyticsPerson): void {
   if (!ready || identifiedAs === person.id) return;
   try {
     posthog.identify(person.id, {
-      name: person.name,
-      email: person.email,
       role: 'coach',
       workspace_id: person.workspaceId,
-      workspace_name: person.workspaceName,
-      internal: isInternalEmail(person.email),
+      internal: person.internal,
     });
+    // Older builds sent name, email and workspace name: remove them from the PostHog person.
+    posthog.unsetPersonProperties([...LEGACY_PERSON_PROPS]);
     identifiedAs = person.id;
   } catch {
     // ignore

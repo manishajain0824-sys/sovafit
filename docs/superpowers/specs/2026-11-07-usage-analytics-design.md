@@ -28,7 +28,7 @@ apps/mobile -> posthog-react-native (provider in root layout; expo-router screen
 
 - One `track(event, props)` entry point per app wraps PostHog and always runs `sanitize`. App code never calls PostHog directly (lint rule: no import of `posthog-*` outside the analytics module).
 - No key set (tests, CI, local) → analytics is a no-op.
-- Internal accounts (`owner+*@example.com`, PO, VK) get person property `internal=true`; all PostHog insights filter it out.
+- Internal accounts (PO, VK and test addresses, from the configured list) get person property `internal=true`; all PostHog insights filter it out.
 
 ## What is captured
 

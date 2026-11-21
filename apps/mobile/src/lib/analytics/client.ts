@@ -1,5 +1,15 @@
 import PostHog from 'posthog-react-native';
-import { TaskTracker, beforeSend, isInternalEmail, isQuickUndo, sanitize, type EventName, type OutgoingEvent } from '@caltracker/shared';
+import {
+  LEGACY_PERSON_PROPS,
+  TaskTracker,
+  beforeSend,
+  isInternalEmail,
+  isQuickUndo,
+  parseInternalEmails,
+  sanitize,
+  type EventName,
+  type OutgoingEvent,
+} from '@caltracker/shared';
 
 /**
  * The only door to PostHog in the phone app (ESLint blocks importing posthog-react-native anywhere else).
@@ -9,13 +19,15 @@ import { TaskTracker, beforeSend, isInternalEmail, isQuickUndo, sanitize, type E
 let client: PostHog | null = null;
 let identifiedAs: string | null = null;
 
+/** Who is signed in. Only the id and workspace id reach PostHog; the email is read here just for the internal flag. */
 export interface AnalyticsPerson {
   id: string;
-  name: string;
   email: string;
   workspaceId: string | null;
-  workspaceName: string | null;
 }
+
+// Owner/test accounts hidden from reports (comma separated, set at build time; unset means nobody).
+const INTERNAL = parseInternalEmails(process.env.EXPO_PUBLIC_ANALYTICS_INTERNAL_EMAILS as string | undefined);
 
 export function getAnalyticsClient(): PostHog | null {
   if (client) return client;
@@ -73,13 +85,12 @@ export function identifyPerson(person: AnalyticsPerson): void {
   if (!ph || identifiedAs === key) return;
   try {
     ph.identify(person.id, {
-      name: person.name,
-      email: person.email,
       role: 'client',
       ...(person.workspaceId ? { workspace_id: person.workspaceId } : {}),
-      ...(person.workspaceName ? { workspace_name: person.workspaceName } : {}),
-      internal: isInternalEmail(person.email),
+      internal: isInternalEmail(person.email, INTERNAL),
     });
+    // Older builds sent name, email and workspace name: remove them from the PostHog person.
+    ph.capture('$set', { $unset: [...LEGACY_PERSON_PROPS] });
     identifiedAs = key;
   } catch {
     // ignore

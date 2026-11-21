@@ -1,6 +1,7 @@
 import { LABEL_PATTERN } from './error-codes';
 import { sanitize } from './sanitize';
 import { scrubUrl } from './scrub-url';
+import { LEGACY_PERSON_PROPS } from './person';
 
 /** The parts of a PostHog event this guard reads and rewrites. */
 export interface OutgoingEvent {
@@ -100,10 +101,16 @@ function scrubElements(elements: unknown): unknown {
  * name a client), strips on-screen text and attributes from clicks, and runs custom events through
  * the shared allow-list.
  */
+const PERSON_PII = new Set<string>(LEGACY_PERSON_PROPS);
+
+/** Person properties: URLs scrubbed, and never a name or an email (PostHog knows people by internal id only). */
 function scrubPersonProps(props: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
-  if (!props) return props;
+  if (!props || typeof props !== 'object') return props;
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(props)) out[k] = URL_KEY.test(k) && typeof v === 'string' ? scrubUrl(v) : v;
+  for (const [k, v] of Object.entries(props)) {
+    if (PERSON_PII.has(k)) continue;
+    out[k] = URL_KEY.test(k) && typeof v === 'string' ? scrubUrl(v) : v;
+  }
   return out;
 }
 
@@ -133,6 +140,7 @@ export function beforeSend<E extends OutgoingEvent>(input: E): E | null {
     if (key === '$elements') props[key] = scrubElements(value);
     else if (key === '$elements_chain' && typeof value === 'string') props[key] = scrubChain(value);
     else if (key === '$heatmap_data') props[key] = scrubHeatmap(value);
+    else if (key === '$set' || key === '$set_once') props[key] = scrubPersonProps(value as Record<string, unknown> | undefined);
     else if (URL_KEY.test(key) && typeof value === 'string') props[key] = scrubUrl(value);
     else props[key] = value;
   }
