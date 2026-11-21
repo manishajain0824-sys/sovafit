@@ -8,7 +8,7 @@ Spec: `docs/superpowers/specs/2026-11-07-usage-analytics-design.md`. Sign in at 
 - **CalTracker · Friction** — rage taps/clicks, dead clicks, error messages and slow screens over time and by screen; exercise searches that found nothing (add or rename those exercises); quick undos.
 - **CalTracker · Join-up** — client: invite opened → joined → first workout; coach: first visit → first client invited; invites per week.
 
-Charts hide internal accounts (person property `internal = true`: the PO's `owner+…` addresses). Tables filter in their SQL; trend charts use PostHog's "Filter out internal and test users" setting.
+Charts hide internal accounts (person property `internal = true`). Which addresses count as internal is configuration, not code: a comma-separated list in `ANALYTICS_INTERNAL_EMAILS` (web Worker secret, server-only) and `EXPO_PUBLIC_ANALYTICS_INTERNAL_EMAILS` (phone build; it ends up inside the app). An entry also matches its `+tag` variants. Unset means nobody is internal. PostHog knows people by their internal user id only: no names or emails. Tables filter in their SQL; trend charts use PostHog's "Filter out internal and test users" setting.
 
 ## Re-run or change the dashboards
 The script finds dashboards and charts by name and updates them, so it is safe to re-run:

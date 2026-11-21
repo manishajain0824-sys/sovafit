@@ -51,6 +51,7 @@ How to read this list:
   - Claude sets the same Apple push key on the production database;
   - Claude creates the two push secrets in production Vault, which you OK first.
 - [ ] **PostHog:** a production project key, if you chose a new project in step 1.
+- [ ] **PostHog erase on account deletion:** a personal API key scoped to that project with **Person: write** only, and the project id, set as the Edge Function secrets `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID` (the privacy policy promises usage data is gone within 30 days).
 - [ ] **App Store Connect:**
   - fill in App Privacy (the answers are in the go-live plan);
   - Privacy Policy URL;
@@ -75,7 +76,7 @@ How to read this list:
 - [ ] Create a TestFlight **External** group, "Clients", with "What to test" text.
 - [ ] Give Apple a **review sign-in**: a test client with one workout. Claude creates it, and you type the password into App Store Connect.
 - [ ] Submit for Beta App Review (about a day). Once approved, turn on the **public link** and share it only with clients.
-- [ ] Add Vera (client-v@example.com) as a tester. Her activity counts.
+- [ ] Add the family tester (address kept outside the repo; ask the product owner) as a tester. Her activity counts.
 
 ## 6. Dry run, then launch
 - [ ] **One week of dry run:** you, Luca and 2–3 friendly clients use production. Fix what they find.

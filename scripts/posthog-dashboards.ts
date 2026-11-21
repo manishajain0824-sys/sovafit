@@ -130,19 +130,19 @@ const ACTIVITY: Insight[] = [
   },
   {
     name: 'Gone quiet (no activity for 7+ days)',
-    description: 'Everyone seen in the last 90 days who has not done anything for at least a week.',
-    query: table(`SELECT person.properties.name AS name, person.properties.role AS role, person.properties.workspace_name AS coaching,
+    description: 'Everyone seen in the last 90 days who has not done anything for at least a week. People are shown by id (PostHog holds no names); look an id up in the admin site.',
+    query: table(`SELECT person_id AS person, person.properties.role AS role, person.properties.workspace_id AS workspace,
   max(timestamp) AS last_seen, dateDiff('day', max(timestamp), now()) AS days_quiet
 FROM events WHERE timestamp > now() - INTERVAL 90 DAY AND ${NOT_INTERNAL} AND person.properties.role IS NOT NULL
-GROUP BY name, role, coaching HAVING days_quiet >= 7 ORDER BY last_seen ASC`),
+GROUP BY person, role, workspace HAVING days_quiet >= 7 ORDER BY last_seen ASC`),
   },
   {
     name: 'Last seen (everyone)',
-    description: 'Each coach and client with their last activity and how active they were this week.',
-    query: table(`SELECT person.properties.name AS name, person.properties.role AS role, person.properties.workspace_name AS coaching,
+    description: 'Each coach and client (by id) with their last activity and how active they were this week.',
+    query: table(`SELECT person_id AS person, person.properties.role AS role, person.properties.workspace_id AS workspace,
   max(timestamp) AS last_seen, uniqIf(toDate(timestamp), timestamp > now() - INTERVAL 7 DAY) AS active_days_this_week
 FROM events WHERE timestamp > now() - INTERVAL 90 DAY AND ${NOT_INTERNAL} AND person.properties.role IS NOT NULL
-GROUP BY name, role, coaching ORDER BY last_seen DESC`),
+GROUP BY person, role, workspace ORDER BY last_seen DESC`),
   },
   {
     name: 'New, returning and dormant people',

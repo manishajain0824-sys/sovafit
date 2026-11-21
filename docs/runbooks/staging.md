@@ -22,6 +22,9 @@ Pipeline: `.github/workflows/deploy-staging.yml`. GitHub Environments are not av
 | `STAGING_SMOKE_COACH_EMAIL` (new) | Email of a staging coach used only by the smoke test | smoke job | Change the coach, update the secret |
 | `STAGING_SMOKE_COACH_PASSWORD` (new) | That coach's password, chosen on the `/set-password` page (see "Create the smoke coach" below) | smoke job | Set a new password via the reset email, update the secret |
 | `STAGING_POSTHOG_KEY` | PostHog -> Project settings -> Project API key (public by design) | web build (`NEXT_PUBLIC_POSTHOG_KEY`); also copied on every deploy to the web Worker secret and the Edge Function secret `POSTHOG_SERVER_KEY` for server error reports | Rotate in PostHog, update the secret, run Deploy staging |
+| `POSTHOG_PERSONAL_API_KEY` (new, owner creates) | PostHog -> Settings -> Personal API keys -> Create, scoped to this project only, permission **Person: write** (nothing else) | deploy (copied into the Edge Function secrets) so `delete-account` can erase the person from PostHog | Create a new key, update the secret, run Deploy staging, delete the old key |
+| `POSTHOG_PROJECT_ID` (new, owner adds) | PostHog -> Project settings -> Project ID (a number) | deploy, with the key above | Only changes if the project changes |
+| `ANALYTICS_INTERNAL_EMAILS` (optional) | Comma-separated owner/test addresses to hide from analytics reports | deploy (web Worker secret, server-only) | Edit the secret, run Deploy staging |
 
 Both `STAGING_SMOKE_*` secrets are required for automatic runs: if either is missing the smoke job fails with an `::error::` (the session-refresh check must never be skipped silently). Only a manual "Run workflow" run may continue without them, and it prints a `::warning::`. Use a dedicated test coach, not a real person's account.
 
@@ -186,6 +189,7 @@ App code uses no Cloudflare APIs. Moving to Vercel means deleting `wrangler.json
 
 ## Coach website recordings and server errors
 
-- The staging web build sets `NEXT_PUBLIC_SESSION_REPLAY=on`, which only lets coach pages ask PostHog to record. Who is actually recorded is decided in PostHog: Project settings -> Session replay -> "Record user sessions" must be on, with the feature flag `coach-session-replay` linked as the trigger. Turning the flag off (or its rollout to 0%) stops new recordings from the next page load, no deploy needed. To build with recordings fully off, remove the variable from `deploy-staging.yml`.
+- Coach-website recordings are **off** (security batch, 2026-11-21): coach pages show client data and there is no consent banner yet. The staging build no longer sets `NEXT_PUBLIC_SESSION_REPLAY`, and the coach layout no longer mounts `SessionReplayGate` (a unit test checks it is mounted nowhere). Turning recordings back on needs a consent banner and a privacy policy change first.
+- PostHog people are identified by internal user id only. Name, email and workspace name are no longer sent, are unset on the next sign-in, and `beforeSend` drops them if anything tries to set them.
 - Recordings hide all typed text, page text not marked `data-ph-safe`, photos, charts and attributes; network and console recording are off. See `apps/web/src/lib/analytics/replay-config.ts`.
 - Server errors (server actions and Edge Functions) are sent as `$exception` with only a code, the place (`where`), an error class name and the user id. The key is `POSTHOG_SERVER_KEY`, set by the deploy from `STAGING_POSTHOG_KEY` on the `caltracker-web-staging` Worker and in the Edge Function secrets. Without it nothing is sent.

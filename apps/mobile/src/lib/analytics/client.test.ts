@@ -68,11 +68,25 @@ describe('identifyPerson (phone)', () => {
     const identify = vi.fn();
     vi.doMock('posthog-react-native', () => ({ default: class { capture = vi.fn(); identify = identify; reset = vi.fn(); } }));
     const { identifyPerson } = await import('./client');
-    const base = { id: 'u1', name: 'A', email: 'a@x.com', workspaceName: null };
+    const base = { id: 'u1', email: 'a@example.com' };
     identifyPerson({ ...base, workspaceId: null });
     identifyPerson({ ...base, workspaceId: null });
-    identifyPerson({ ...base, workspaceId: 'w1', workspaceName: 'Coach' });
+    identifyPerson({ ...base, workspaceId: 'w1' });
     expect(identify).toHaveBeenCalledTimes(2);
-    expect(identify.mock.calls[1]?.[1]).toMatchObject({ workspace_id: 'w1', workspace_name: 'Coach' });
+    expect(identify.mock.calls[1]?.[1]).toMatchObject({ workspace_id: 'w1' });
+  });
+
+  it('sends the id only: no name or email, and unsets the ones older builds sent', async () => {
+    vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test');
+    vi.stubEnv('EXPO_PUBLIC_ANALYTICS_INTERNAL_EMAILS', 'owner@example.com');
+    const identify = vi.fn();
+    const capture = vi.fn();
+    vi.doMock('posthog-react-native', () => ({ default: class { capture = capture; identify = identify; reset = vi.fn(); } }));
+    const { identifyPerson } = await import('./client');
+    identifyPerson({ id: 'u1', email: 'owner+smoke@example.com', workspaceId: 'w1' });
+    expect(identify).toHaveBeenCalledWith('u1', { role: 'client', workspace_id: 'w1', internal: true });
+    expect(JSON.stringify(identify.mock.calls)).not.toContain('example.com');
+    const unset = capture.mock.calls.find((c: unknown[]) => c[0] === '$set')?.[1] as { $unset: string[] } | undefined;
+    expect(unset?.$unset).toEqual(expect.arrayContaining(['name', 'email', 'workspace_name']));
   });
 });
