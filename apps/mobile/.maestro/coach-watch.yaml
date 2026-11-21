@@ -1,0 +1,125 @@
+# LG5 (build 10): the coach starts the client's workout on his iPad, so the phone has no copy of it. Today says "Demo is
+# logging for you" with his progress, live; Watch live opens the normal pages read only from the server's copy, jumps
+# to the exercise with his newest tick and follows as he logs (sets to come show the plan in grey). When he finishes
+# the phone goes to the reveal, then the summary with "Logged by Demo".
+# The coach's saves are simulated through the database (helper bridge, coach-start / coach-tick / coach-finish).
+# Run via `pnpm --filter mobile e2e .maestro/coach-watch.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today-lower, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-tasks, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: coach-start, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+
+# ---- Today: the coach's card, not Start ----
+- extendedWaitUntil:
+    visible:
+      id: today-coach-logging
+    timeout: 20000
+- assertVisible: 'Demo is logging for you'
+- assertVisible: 'E2E Lower'
+- assertVisible:
+    id: today-coach-progress
+    text: '0 of 11 sets · next: Hanging Leg Raise'
+- assertNotVisible: 'Start workout'
+# He ticks the first Leg Press set: the card follows live.
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: coach-tick, EMAIL: '${EMAIL}', NAME: '1' }
+- extendedWaitUntil:
+    visible:
+      id: today-coach-progress
+      text: '1 of 11 sets · now: Leg Press'
+    timeout: 15000
+- takeScreenshot: b10-lg5-1-today-card
+
+# ---- Watch live: read only, on the Leg Press page (his newest tick) ----
+- tapOn:
+    id: today-coach-watch
+- extendedWaitUntil:
+    visible:
+      id: coach-watch-read-only
+    timeout: 20000
+# The bar's line reads "Read only while your coach logs · Live" (screen readers hear the full sentence).
+- assertVisible:
+    id: coach-watch-read-only
+    text: 'Your coach is logging this session.*'
+- extendedWaitUntil:
+    visible:
+      id: tick-1-0-0
+      text: 'checkbox, checked'
+    timeout: 10000
+- assertVisible:
+    id: actual-weight-1-0-0
+    text: '45'
+- assertNotVisible:
+    id: page-done
+- takeScreenshot: b10-lg5-2-watch-leg-press
+
+# He ticks set 2: it shows live, still on this page.
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: coach-tick, EMAIL: '${EMAIL}', NAME: '1' }
+- extendedWaitUntil:
+    visible:
+      id: tick-1-0-1
+      text: 'checkbox, checked'
+    timeout: 10000
+
+# He moves on to the superset: the phone jumps there by itself.
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: coach-tick, EMAIL: '${EMAIL}', NAME: '2' }
+- extendedWaitUntil:
+    visible:
+      id: tick-2-0-0
+      text: 'checkbox, checked'
+    timeout: 15000
+- assertVisible: 'Superset A'
+- takeScreenshot: b10-lg5-3-watch-follows-superset
+
+# ---- He finishes: the reveal, then the summary says "Logged by Demo" ----
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: coach-finish, EMAIL: '${EMAIL}' }
+- extendedWaitUntil:
+    visible:
+      id: reveal-coach-line
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: reveal-card
+    timeout: 15000
+- runFlow: helpers/reveal-through.yaml
+- extendedWaitUntil:
+    visible:
+      id: logged-by-coach
+    timeout: 20000
+- assertVisible: 'Logged by Demo'
+- takeScreenshot: b10-lg5-4-summary-logged-by
+- tapOn:
+    id: summary-done
+- extendedWaitUntil:
+    visible:
+      id: 'today-done-.*'
+    timeout: 20000
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

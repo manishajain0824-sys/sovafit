@@ -789,7 +789,8 @@ export function SetTable({
           </Text>
         ) : null}
         {headings.map((h) => (
-          <Text key={h} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.cell, styles.centre, styles.headingText]}>
+          // One line ("LB / SIDE" shrinks a little rather than wrap, as on the LG3 board).
+          <Text key={h} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.cell, styles.centre, styles.headingText]}>
             {h}
           </Text>
         ))}

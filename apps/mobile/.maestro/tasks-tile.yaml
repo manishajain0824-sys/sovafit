@@ -1,0 +1,71 @@
+# Coach tasks on the client's Today (boards TK3, TK4, from #203): the most urgent task in one tile under the workout,
+# "2 more from Demo"; the big tick marks it done with "Done · Demo will see it · Undo"; Undo brings it back; the tile
+# opens "Tasks from Demo" with the open tasks and Done folded away.
+# Run via `pnpm --filter mobile e2e .maestro/tasks-tile.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-tasks, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- extendedWaitUntil:
+    visible:
+      id: today-tasks
+    timeout: 20000
+- assertVisible: '.*Send me a photo of your fridge.*'
+- assertVisible: '2 more from Demo'
+- takeScreenshot: b10-tk3-1-tile
+# ---- Tick: done, the next task slides in, Undo for a few seconds ----
+- tapOn:
+    id: today-tasks-tick
+- extendedWaitUntil:
+    visible:
+      id: task-undo-bar
+    timeout: 5000
+- extendedWaitUntil:
+    visible: '.*Walk 8,000 steps daily.*'
+    timeout: 5000
+- takeScreenshot: b10-tk3-2-after-tick
+- tapOn:
+    id: task-undo
+- extendedWaitUntil:
+    visible: '.*Send me a photo of your fridge.*'
+    timeout: 5000
+- takeScreenshot: b10-tk3-3-undone
+# ---- The list ----
+- tapOn:
+    id: today-tasks-open
+- extendedWaitUntil:
+    visible: 'Tasks from Demo'
+    timeout: 10000
+- assertVisible: 'Any clinic near work is fine.'
+- takeScreenshot: b10-tk4-1-list
+- tapOn:
+    id: tasks-done-toggle
+- extendedWaitUntil:
+    visible:
+      id: task-done-row
+    timeout: 5000
+- takeScreenshot: b10-tk4-2-done-open
+- tapOn:
+    id: back
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-tasks, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

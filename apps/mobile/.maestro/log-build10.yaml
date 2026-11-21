@@ -1,0 +1,101 @@
+# Build 10 on "E2E Lower":
+#   LG3: Weight per side reads "45 lb / side" on the preview, and "LB / SIDE" with the Weight per side badge in the
+#        logger (no total);
+#   build 9 review: a second Mark all within 5 s joins the first Undo bar ("5 sets ticked"), and Undo takes back both.
+# Run via `pnpm --filter mobile e2e .maestro/log-build10.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today-lower, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-tasks, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+
+# ---- LG3 on the preview ----
+- extendedWaitUntil:
+    visible: 'E2E Lower'
+    timeout: 20000
+- tapOn:
+    id: 'view-workout-.*'
+- extendedWaitUntil:
+    visible: '.*45 lb / side × 12.*'
+    timeout: 20000
+- takeScreenshot: b10-lg3-1-preview
+- tapOn:
+    id: back
+- runFlow:
+    file: helpers/start-first-section.yaml
+    env: { NAME: 'E2E Lower' }
+
+# ---- LG3 in the logger: Leg Press is page 2 ----
+- swipe:
+    direction: LEFT
+- extendedWaitUntil:
+    visible:
+      id: exercise-name-1
+      text: 'Leg Press'
+    timeout: 10000
+# The column headings ("LB / SIDE") are hidden from screen readers (each box says its unit), so the screenshot
+# shows them.
+- assertVisible: 'Weight per side'
+- assertVisible: 'Weight per side: the weight is the plates on each side.'
+- takeScreenshot: b10-lg3-2-logger
+
+# ---- Two Mark alls within 5 s: one bar, one Undo for both ----
+- runFlow:
+    file: helpers/mark-all.yaml
+    env: { PAGE: '1' }
+- assertVisible: '3 sets ticked'
+# Quickly (the bar lasts 5 s): back to page 1 and Mark all there too. It is a short page, so Mark all is in view.
+- swipe:
+    direction: RIGHT
+- tapOn:
+    id: mark-all-0
+- extendedWaitUntil:
+    visible: '5 sets ticked'
+    timeout: 3000
+- takeScreenshot: b10-undo-2-joined
+- tapOn:
+    id: mark-all-undo
+- extendedWaitUntil:
+    notVisible:
+      id: mark-all-toast
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: tick-0-0-0
+    direction: UP
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, unchecked'
+- swipe:
+    direction: LEFT
+- extendedWaitUntil:
+    visible:
+      id: exercise-name-1
+      text: 'Leg Press'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: tick-1-0-0
+    direction: UP
+- assertVisible:
+    id: tick-1-0-0
+    text: 'checkbox, unchecked'
+- takeScreenshot: b10-undo-3-both-undone
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

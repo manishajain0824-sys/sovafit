@@ -1,7 +1,7 @@
 # Single active logger: the coach takes over the client's workout, ticks a set and finishes the session from the
 # website. The phone keeps the workout on screen read only under "Your coach is logging this session" and shows the
 # coach's set live. When the coach finishes, the phone goes straight to the sticker reveal, which says "Your coach
-# logged this session", then to the summary with the "Logged by coach" pill; Today shows it done, revealed once.
+# logged this session", then to the summary with the "Logged by Demo" pill; Today shows it done, revealed once.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
 appId: app.caltracker.client
 env:
@@ -63,13 +63,13 @@ env:
     timeout: 15000
 - takeScreenshot: coach-logging-reveal
 - runFlow: helpers/reveal-through.yaml
-# Then the summary, with the "Logged by coach" pill.
+# Then the summary, with the "Logged by Demo" pill (the coach's first name, LG5).
 - extendedWaitUntil:
     visible: '3 of [0-9]+ sets? · .*'
     timeout: 20000
 - assertVisible:
     id: logged-by-coach
-- assertVisible: 'Logged by coach'
+- assertVisible: 'Logged by Demo'
 - takeScreenshot: coach-logging-summary
 - tapOn:
     id: summary-done

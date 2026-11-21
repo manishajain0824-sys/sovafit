@@ -7,31 +7,58 @@ appId: app.caltracker.client
     timeout: 20000
 - tapOn:
     id: email-input
-# Let the keyboard come up and the form settle before the next tap, or it can land on "Forgot password?".
+# Let the keyboard come up and the form settle before typing.
 - waitForAnimationToEnd
 - inputText: ${EMAIL}
+# Return moves the focus to the password box from the app itself (no tap that can land on "Forgot password?" or
+# miss while the keyboard is still moving).
+- pressKey: Enter
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
       id: password-input
     timeout: 5000
-- tapOn:
-    id: password-input
-# The focus must have moved before typing, or the password lands in the email box.
-- waitForAnimationToEnd
-# A stray tap on "Forgot password?" opens its own screen: come back and try the password box again.
-- runFlow:
-    when:
-      visible:
-        id: reset-email-input
-    commands:
-      - back
-      - waitForAnimationToEnd
-      - tapOn:
-          id: password-input
-      - waitForAnimationToEnd
 - inputText: ${PASSWORD}
-- runFlow: submit.yaml
+# Return on the password box signs in (no tap on Sign in, which the keyboard closing can move onto "Forgot password?").
+- pressKey: Enter
+- waitForAnimationToEnd:
+    timeout: 3000
+# The password box sometimes doesn't take the text (a secure box right after the keyboard moved): while the form is
+# still up, type it again and sign in, up to three times. A stray tap that opened "Reset your password" goes back.
+- repeat:
+    times: 3
+    while:
+      visible: '(Sign in|Reset your password)'
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: reset-email-input
+          commands:
+            - tapOn: 'Back to sign in'
+            - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible: 'Wrong email or password\.'
+          commands:
+            - tapOn:
+                id: email-input
+            - waitForAnimationToEnd
+            - eraseText: 80
+            - inputText: ${EMAIL}
+      - runFlow:
+          when:
+            visible:
+              id: password-input
+          commands:
+            - tapOn:
+                id: password-input
+            - waitForAnimationToEnd
+            - eraseText: 80
+            - inputText: ${PASSWORD}
+            - pressKey: Enter
+            - waitForAnimationToEnd:
+                timeout: 3000
 # iOS may offer to save the password; dismiss it if shown.
 - tapOn:
     text: Not Now

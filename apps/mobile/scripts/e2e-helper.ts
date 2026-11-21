@@ -32,6 +32,10 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts coach-hand-back client@demo.local   the coach hands it back
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts coach-idle client@demo.local   the coach's last activity 21 min ago
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts coach-finish client@demo.local   the coach ticks the rest and finishes
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today-lower client@demo.local   "E2E Lower" (Leg Press per side) today
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-tasks client@demo.local   the coach's tasks (TK3/TK4); cleanup-tasks removes them
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts coach-start client@demo.local   the coach starts today's workout (no phone copy)
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts coach-tick client@demo.local <block>   the coach ticks block's next set
 // `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh).
 import { execSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -39,17 +43,21 @@ import { createServer } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 import {
   LOG_TREE_SELECT,
+  WORKOUT_TREE_SELECT,
   addDays,
   completeSet,
   finishLog,
   localToday,
   logRowToDoc,
   splitFullName,
+  startLogFromWorkout,
   updateActual,
+  workoutRowToDoc,
   type Database,
   type LogTreeRow,
   type WorkoutDoc,
   type WorkoutLogDoc,
+  type WorkoutTreeRow,
 } from '@caltracker/shared';
 
 let statusEnv: string | undefined;
@@ -184,7 +192,7 @@ type PlanBlock = {
   kind: 'straight' | 'superset' | 'choice';
   /** The section heading the block sits under (consecutive blocks with the same name share one section). */
   section?: string;
-  exercises: Array<{ name: string; sets: PlanSet[]; eachSide?: boolean; substitutes?: Array<{ name: string; sets: PlanSet[] }> }>;
+  exercises: Array<{ name: string; sets: PlanSet[]; eachSide?: boolean; weightPerSide?: boolean; substitutes?: Array<{ name: string; sets: PlanSet[] }> }>;
 };
 
 /**
@@ -231,6 +239,7 @@ async function assignWorkout(email: string, name: string, blocks: PlanBlock[]): 
             trackingType: ex.tracking_type,
             note: null,
             ...(e.eachSide ? { eachSide: true } : {}),
+            ...(e.weightPerSide ? { weightPerSide: true } : {}),
             sets: e.sets.map((s) => ({ ...s, id: randomUUID() })),
             substitutes: (e.substitutes ?? []).map((sub) => {
               const subEx = byName.get(sub.name)!;
@@ -564,6 +573,117 @@ export async function assignTodaySupersets(email: string): Promise<void> {
     { name: 'Dumbbell Bench Press', sets: [[10, lb(55)], [10, lb(55)]] },
     { name: 'Side Lateral Raise', sets: [[12, lb(15)], [12, lb(15)]] },
   ]);
+}
+
+/**
+ * "E2E Lower" today (build 10: LG5 coach watch, LG3 weight per side): Hanging Leg Raise 2 × 12; Leg Press (Weight per
+ * side: 45, 60, 60 lb / side × 12); a superset of Barbell Squat 3 × 12 @ 95 lb and Seated Dumbbell Press 3 × 10 @ 30 lb.
+ * After a finished Leg Press yesterday (55 lb / side × 10), so Last time shows per side too.
+ */
+export async function assignTodayLower(email: string): Promise<void> {
+  await cleanupLogs(email);
+  const w = (reps: number, pounds: number, rest: number) => plan('normal', reps, lb(pounds), rest);
+  await assignWorkout(email, 'E2E Lower', [
+    { kind: 'straight', exercises: [{ name: 'Hanging Leg Raise', sets: [plan('normal', 12, null, 60), plan('normal', 12, null, 60)] }] },
+    { kind: 'straight', exercises: [{ name: 'Leg Press', weightPerSide: true, sets: [w(12, 45, 90), w(12, 60, 90), w(12, 60, 90)] }] },
+    {
+      kind: 'superset',
+      exercises: [
+        { name: 'Barbell Squat', sets: [w(12, 95, 0), w(12, 95, 0), w(12, 95, 0)] },
+        { name: 'Seated Dumbbell Press', sets: [w(10, 30, 90), w(10, 30, 90), w(10, 30, 90)] },
+      ],
+    },
+  ]);
+  await finishedLogYesterday(email, [{ name: 'Leg Press', sets: [[10, lb(55)], [10, lb(55)]] }]);
+}
+
+/** The demo client's workout scheduled today (the newest), as the coach's session page loads it. */
+async function todaysWorkout(coach: CoachClient, clientId: string): Promise<WorkoutDoc> {
+  const { data, error } = await coach
+    .from('workouts')
+    .select(WORKOUT_TREE_SELECT)
+    .eq('client_id', clientId)
+    .eq('scheduled_on', localToday())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single();
+  if (error) throw error;
+  return workoutRowToDoc(data as unknown as WorkoutTreeRow);
+}
+
+/** The coach starts today's workout for the client on the website (his iPad): the phone has no copy of it. */
+export async function coachStart(email: string): Promise<void> {
+  if (email.toLowerCase() !== DEMO_CLIENT) throw new Error(`coach session helpers only drive ${DEMO_CLIENT}`);
+  const clientId = await findUserId(DEMO_CLIENT);
+  if (!clientId) throw new Error(`Seed client ${DEMO_CLIENT} not found (run pnpm db:reset).`);
+  const coach = await coachClient();
+  const workout = await todaysWorkout(coach, clientId);
+  const doc = { ...startLogFromWorkout(workout, randomUUID, new Date().toISOString()), revision: 1 };
+  await coachSave(coach, clientId, doc);
+}
+
+/**
+ * The coach ticks the next open set of block `block` (0-based, in workout order) with its planned numbers, as he would
+ * on the session page. Saves a new revision, so the log's row changes (Realtime).
+ */
+export async function coachTick(email: string, block: string): Promise<void> {
+  const { clientId, logId } = await inProgressLog(email);
+  const coach = await coachClient();
+  const doc = await coachDoc(coach, logId);
+  const b = doc.blocks[Number(block)];
+  if (!b) throw new Error(`No block ${block}`);
+  // A superset goes round by round: the exercise with the fewest ticks first.
+  const open = b.exercises
+    .map((e) => ({ e, done: e.sets.filter((x) => x.completedAt !== null).length, set: e.sets.find((x) => x.completedAt === null) }))
+    .filter((x) => x.set)
+    .sort((x, y) => x.done - y.done)[0];
+  if (!open?.set) throw new Error(`Block ${block} has no open set`);
+  const set = open.set;
+  const ticked = completeSet(
+    updateActual(doc, set.id, { actualReps: set.actualReps ?? set.target.repsMin, actualWeightKg: set.actualWeightKg ?? set.target.weightKg }),
+    set.id,
+    new Date().toISOString(),
+  );
+  await coachSave(coach, clientId, ticked);
+}
+
+/** Deletes every coach task of the seed demo client (completions cascade). Nobody else's. */
+export async function cleanupTasks(email: string): Promise<void> {
+  if (email.toLowerCase() !== DEMO_CLIENT) throw new Error(`cleanup-tasks only clears ${DEMO_CLIENT}`);
+  const id = await findUserId(DEMO_CLIENT);
+  if (!id) throw new Error(`Seed client ${DEMO_CLIENT} not found (run pnpm db:reset).`);
+  const { error } = await admin.from('client_tasks').delete().eq('client_id', id);
+  if (error) throw error;
+}
+
+/**
+ * The seed coach's tasks for the demo client (boards TK3, TK4), starting clean: an overdue photo, a daily walk, a physio
+ * appointment next week with a note, and an intake form already done.
+ */
+export async function seedTasks(email: string): Promise<void> {
+  await cleanupTasks(email);
+  const clientId = (await findUserId(DEMO_CLIENT))!;
+  const coachId = await findUserId('coach@demo.local');
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  const today = localToday();
+  // Every row names every column: a bulk insert fills the ones left out with null, not their defaults.
+  const base = { workspace_id: ws.id, client_id: clientId, created_by: coachId ?? null, note: '', repeat: 'none', due_on: null as string | null };
+  const { data, error } = await admin
+    .from('client_tasks')
+    .insert([
+      { ...base, title: 'Send me a photo of your fridge', due_on: addDays(today, -2) },
+      { ...base, title: 'Walk 8,000 steps daily', due_on: today, repeat: 'daily' },
+      { ...base, title: 'Book a physio appointment', due_on: addDays(today, 6), note: 'Any clinic near work is fine.' },
+      { ...base, title: 'Fill in the intake form' },
+    ])
+    .select('id, title');
+  if (error) throw error;
+  const intake = data.find((t) => t.title === 'Fill in the intake form')!;
+  const done = await admin
+    .from('client_task_completions')
+    .insert({ task_id: intake.id, occurred_on: null, workspace_id: ws.id, client_id: clientId, completed_by: clientId });
+  if (done.error) throw done.error;
 }
 
 /** The only account whose logs the flows may delete. */
@@ -991,6 +1111,11 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'coach-hand-back') await coachHandBack(email);
   else if (action === 'coach-idle') await coachIdle(email);
   else if (action === 'coach-finish') await coachFinish(email);
+  else if (action === 'assign-today-lower') await assignTodayLower(email);
+  else if (action === 'coach-start') await coachStart(email);
+  else if (action === 'seed-tasks') await seedTasks(email);
+  else if (action === 'cleanup-tasks') await cleanupTasks(email);
+  else if (action === 'coach-tick') await coachTick(email, name);
   else throw new Error(`Unknown action ${action}`);
 }
 
