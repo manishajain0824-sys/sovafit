@@ -6,6 +6,7 @@ import type { ErrorCode } from '@caltracker/shared';
 import { deviceLabel } from '@/lib/coach-security/device-label';
 import { coachNextPath } from '@/lib/coach-security/next-path';
 import { generateRecoveryCodes, hashRecoveryCode, normaliseRecoveryCode } from '@/lib/coach-security/recovery-codes';
+import { sessionStepFor } from '@/lib/coach-security/rule';
 import { recoveryPepper, sessionClaims, setSessionStep, setTrustedDevice } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
 import { loadSecurityContext, type SecurityContext } from './context';
@@ -33,11 +34,32 @@ async function mayAddMethod(ctx: SecurityContext): Promise<'setup' | 'recovery' 
   const v = ctx.state.verdict;
   if (v.kind === 'recovery_setup') return 'recovery';
   if (v.kind === 'secure' || v.kind === 'save_codes') return 'settings';
-  if (v.kind === 'not_secure' || v.kind === 'method_check') {
-    const m = await ctx.methods();
-    return m.passkey || m.totp ? false : 'setup';
-  }
+  if (await isFirstSetup(ctx)) return emailProven(ctx) ? 'setup' : false;
   return false;
+}
+
+/** Nothing set up yet (a new coach, or after an admin reset): the first set-up. */
+async function isFirstSetup(ctx: SecurityContext): Promise<boolean> {
+  const v = ctx.state.verdict;
+  if (v.kind !== 'not_secure' && v.kind !== 'method_check') return false;
+  const m = await ctx.methods();
+  return !m.passkey && !m.totp;
+}
+
+/** This session proved the account's email with a one-time code (required before the first set-up). */
+function emailProven(ctx: SecurityContext): boolean {
+  return sessionStepFor(ctx.state.facts) === 'email';
+}
+
+/** Too many wrong codes: refused before Supabase is even asked. */
+async function locked(ctx: SecurityContext): Promise<boolean> {
+  return (await store.lockedUntil(ctx.claims.userId)) !== null;
+}
+
+/** A wrong code: counted; the 5th in a row locks code entry for 15 minutes. */
+async function wrong(ctx: SecurityContext, kind: 'code_failed' | 'recovery_failed', code: ErrorCode): Promise<{ ok: false; code: ErrorCode }> {
+  const until = await store.noteFailure(ctx.claims.userId, kind);
+  return fail(until ? 'two_step_locked' : code);
 }
 
 /** Fresh claims after a Supabase call changed the session (the code step makes it AAL2). */
@@ -54,14 +76,17 @@ export async function verifyCode(input: { code: string; trust: boolean; next?: s
   const v = ctx.state.verdict;
   if (v.kind === 'secure') return { ok: true, next };
   if (v.kind !== 'not_secure' && v.kind !== 'method_check') return fail('permission_denied');
+  if (await locked(ctx)) return fail('two_step_locked');
   const code = typeof input.code === 'string' ? input.code.replace(/\s/g, '') : '';
   const factorId = ctx.row?.totp_factor_id;
-  if (!/^\d{6}$/.test(code) || !factorId) return fail('two_step_code_wrong');
+  if (!/^\d{6}$/.test(code) || !factorId) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
 
+  // Only the authenticator CalTracker approved is ever asked, never another factor on the account.
   const verified = await ctx.supabase.auth.mfa.challengeAndVerify({ factorId, code });
-  if (verified.error) return fail('two_step_code_wrong');
+  if (verified.error) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
+  await store.clearFailures(ctx.claims.userId);
 
-  const checked = await store.checkMethods(ctx.claims.userId);
+  const checked = await store.checkMethods(ctx.claims.userId, { usedPasskey: false, usedCode: true, codeProven: true });
   if (!checked.ok) {
     await ctx.supabase.auth.signOut({ scope: 'local' });
     return fail('two_step_method_removed');
@@ -76,20 +101,58 @@ export async function verifyCode(input: { code: string; trust: boolean; next?: s
   return { ok: true, next };
 }
 
-/** "Use a recovery code": spends it, removes the lost authenticator, and sends the coach to set up a new method. */
+/**
+ * "Use a recovery code": spends it, removes the lost authenticator, ends every other session and trusted device (the
+ * phone may be in someone else's hands), and sends the coach to set up a new method.
+ */
 export async function redeemRecoveryCode(input: { code: string }): Promise<SecurityResult> {
   const ctx = await context();
   if (ctx.state.verdict.kind !== 'not_secure') return fail('permission_denied');
+  if (await locked(ctx)) return fail('two_step_locked');
   const m = await ctx.methods();
   const code = typeof input.code === 'string' ? normaliseRecoveryCode(input.code) : null;
-  if (!code || !(m.passkey || m.totp)) return fail('two_step_recovery_wrong');
+  if (!code || !(m.passkey || m.totp)) return wrong(ctx, 'recovery_failed', 'two_step_recovery_wrong');
 
   const hash = await hashRecoveryCode(recoveryPepper(), ctx.claims.userId, code);
-  if (!(await store.consumeRecoveryCode(ctx.claims.userId, hash))) return fail('two_step_recovery_wrong');
+  if (!(await store.consumeRecoveryCode(ctx.claims.userId, hash))) return wrong(ctx, 'recovery_failed', 'two_step_recovery_wrong');
+  await store.clearFailures(ctx.claims.userId);
 
   await store.resetAfterRecoveryCode(ctx.claims.userId);
+  await ctx.supabase.auth.signOut({ scope: 'others' });
+  await store.bumpEpoch(ctx.claims.userId, ctx.claims.sessionId);
+  await store.logEvent(ctx.claims.userId, 'recovery_used');
   await setSessionStep(await cookies(), ctx.host, ctx.claims, 'recovery');
   await store.recordSignIn(ctx.claims.userId, 'recovery');
+  return { ok: true };
+}
+
+// ---- Before the first set-up: prove the email ----
+
+/**
+ * The first set-up (a new coach, or after an admin reset) starts with a one-time code to the account's email, so
+ * someone who only has the password can't set two-step up before the coach does.
+ */
+export async function sendSetupEmailCode(): Promise<SecurityResult> {
+  const ctx = await context();
+  if (!(await isFirstSetup(ctx)) || !ctx.email) return fail('permission_denied');
+  if (await locked(ctx)) return fail('two_step_locked');
+  const sent = await ctx.supabase.auth.signInWithOtp({ email: ctx.email, options: { shouldCreateUser: false } });
+  return sent.error ? fail('two_step_email_failed') : { ok: true };
+}
+
+export async function verifySetupEmailCode(input: { code: string }): Promise<SecurityResult> {
+  const ctx = await context();
+  if (!(await isFirstSetup(ctx)) || !ctx.email) return fail('permission_denied');
+  if (await locked(ctx)) return fail('two_step_locked');
+  const code = typeof input.code === 'string' ? input.code.replace(/\s/g, '') : '';
+  if (!/^\d{6,10}$/.test(code)) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
+  // A new session for the same account, signed in by the email code; the set-up continues in it.
+  const verified = await ctx.supabase.auth.verifyOtp({ email: ctx.email, token: code, type: 'email' });
+  if (verified.error || !verified.data.session) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
+  await store.clearFailures(ctx.claims.userId);
+  const claims = await freshClaims(ctx);
+  if (claims.userId !== ctx.claims.userId) return fail('permission_denied');
+  await setSessionStep(await cookies(), ctx.host, claims, 'email');
   return { ok: true };
 }
 
@@ -108,7 +171,7 @@ export async function finishAuthenticatorSetup(input: { factorId: string }): Pro
 
   await store.approveAuthenticator(ctx.claims.userId, input.factorId);
   // Anything else unapproved on the account (an intruder's passkey or authenticator) goes now.
-  await store.checkMethods(ctx.claims.userId);
+  await store.checkMethods(ctx.claims.userId, { usedPasskey: false, usedCode: false, codeProven: true });
   await setSessionStep(await cookies(), ctx.host, claims, 'verified');
   if (allowed !== 'settings') await store.recordSignIn(ctx.claims.userId, 'setup');
   return { ok: true };
@@ -121,7 +184,7 @@ export async function finishPasskeySetup(input: { passkeyId: string }): Promise<
   if (!allowed) return fail('permission_denied');
   if (typeof input.passkeyId !== 'string') return fail('request_invalid');
   if (!(await store.approvePasskey(ctx.claims.userId, input.passkeyId, deviceLabel(ctx.userAgent)))) return fail('sign_in_passkey_failed');
-  await store.checkMethods(ctx.claims.userId);
+  await store.checkMethods(ctx.claims.userId, { usedPasskey: false, usedCode: false, codeProven: true });
   await setSessionStep(await cookies(), ctx.host, ctx.claims, 'verified');
   if (allowed !== 'settings') await store.recordSignIn(ctx.claims.userId, 'setup');
   return { ok: true };

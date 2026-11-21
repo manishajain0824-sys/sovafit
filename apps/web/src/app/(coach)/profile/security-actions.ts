@@ -41,6 +41,7 @@ export async function removePasskey(passkeyId: string): Promise<SecurityOutcome>
   if (!left.passkeys.includes(passkeyId)) return { ok: false, code: 'request_invalid' };
   if (left.passkeys.length === 1 && !left.totp) return { ok: false, code: 'two_step_last_method' };
   await store.removePasskey(coach.userId, passkeyId);
+  await store.logEvent(coach.userId, 'method_removed', { method: 'passkey' });
   await keepThisSession();
   return { ok: true };
 }
@@ -50,6 +51,7 @@ export async function turnOffAuthenticator(): Promise<SecurityOutcome> {
   const left = await methodsLeft(coach.userId);
   if (left.passkeys.length === 0) return { ok: false, code: 'two_step_last_method' };
   await store.removeAuthenticator(coach.userId);
+  await store.logEvent(coach.userId, 'method_removed', { method: 'authenticator' });
   await keepThisSession();
   return { ok: true };
 }
@@ -61,6 +63,7 @@ export async function turnOffAuthenticator(): Promise<SecurityOutcome> {
 export async function signOutEverywhere(): Promise<never> {
   const coach = await requireCoach();
   await store.bumpEpoch(coach.userId);
+  await store.logEvent(coach.userId, 'signed_out_everywhere');
   const supabase = await createServerSupabase();
   await supabase.auth.signOut({ scope: 'global' });
   const jar = await cookies();

@@ -24,13 +24,23 @@ export function turnstileSiteKey(): string | null {
   return process.env.TURNSTILE_SITE_KEY || null;
 }
 
+export type TurnstileExpect = {
+  /** The site the visitor is on (request Host, without the port). Null skips the check. */
+  hostname: string | null;
+  /** The widget's action: 'sign_in' or 'forgot_password', so a token from one form can't be spent on the other. */
+  action: 'sign_in' | 'forgot_password';
+};
+
 /**
- * True when Cloudflare says the token is good. Without a secret: allowed in development, refused in a production build
- * (fail closed: a missing secret must not silently switch the check off on staging or production).
+ * True when Cloudflare says the token is good, was made on this site and for this form. Without a secret: allowed in
+ * development, refused in a production build (fail closed: a missing secret must not silently switch the check off on
+ * staging or production). Cloudflare's test secret answers with a dummy hostname and action, so those two checks are
+ * skipped for it (local and CI only).
  */
 export async function verifyTurnstile(
   token: unknown,
   remoteIp: string | null,
+  expect: TurnstileExpect,
   env: TurnstileEnv = turnstileEnv(),
   fetchImpl: typeof fetch = fetch,
 ): Promise<boolean> {
@@ -41,9 +51,18 @@ export async function verifyTurnstile(
   try {
     const res = await fetchImpl(TURNSTILE_VERIFY_URL, { method: 'POST', body, signal: AbortSignal.timeout(8000) });
     if (!res.ok) return false;
-    const data = (await res.json()) as { success?: unknown };
-    return data.success === true;
+    const data = (await res.json()) as { success?: unknown; hostname?: unknown; action?: unknown };
+    if (data.success !== true) return false;
+    if (env.secret === TURNSTILE_TEST_SECRET_KEY) return true;
+    if (expect.hostname && data.hostname !== expect.hostname) return false;
+    return data.action === expect.action;
   } catch {
     return false;
   }
+}
+
+/** "staging.caltracker.app:443" → "staging.caltracker.app". */
+export function hostnameOf(host: string | null): string | null {
+  if (!host) return null;
+  return host.replace(/:\d+$/, '').toLowerCase() || null;
 }

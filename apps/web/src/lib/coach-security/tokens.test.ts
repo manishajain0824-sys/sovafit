@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { generateRecoveryCodes, hashRecoveryCode, normaliseRecoveryCode, RECOVERY_CODE_COUNT, recoveryCodesText } from './recovery-codes';
 import { hmacHex, signToken, usableSecret, verifyToken } from './signing';
 import { readSessionStep, readTrustedDevice, securityCookieOptions, sessionStepToken, TRUSTED_DEVICE_SECONDS, trustedDeviceToken } from './tokens';
-import { verifyTurnstile } from './turnstile';
+import { TURNSTILE_TEST_SECRET_KEY, hostnameOf, verifyTurnstile } from './turnstile';
 import { deviceLabel } from './device-label';
 
 const SECRET = 'test-secret-that-is-long-enough-1234567890';
@@ -93,23 +93,37 @@ describe('recovery codes', () => {
 
 describe('Turnstile', () => {
   const ok = (body: unknown) => vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status: 200 })));
-  it('asks Cloudflare and trusts only success: true', async () => {
-    const f = ok({ success: true });
-    expect(await verifyTurnstile('tok', '1.2.3.4', { secret: 'sec', production: true }, f)).toBe(true);
+  const E = { hostname: 'staging.caltracker.app', action: 'sign_in' } as const;
+  const good = { success: true, hostname: 'staging.caltracker.app', action: 'sign_in' };
+  it('asks Cloudflare and trusts only success: true on this site for this form', async () => {
+    const f = ok(good);
+    expect(await verifyTurnstile('tok', '1.2.3.4', E, { secret: 'sec', production: true }, f)).toBe(true);
     const sent = (f.mock.calls[0] as unknown as [string, RequestInit])[1].body as URLSearchParams;
     expect(Object.fromEntries(sent)).toEqual({ secret: 'sec', response: 'tok', remoteip: '1.2.3.4' });
-    expect(await verifyTurnstile('tok', null, { secret: 'sec', production: true }, ok({ success: false }))).toBe(false);
-    expect(await verifyTurnstile('tok', null, { secret: 'sec', production: true }, ok({ success: 'yes' }))).toBe(false);
+    expect(await verifyTurnstile('tok', null, E, { secret: 'sec', production: true }, ok({ ...good, success: false }))).toBe(false);
+    expect(await verifyTurnstile('tok', null, E, { secret: 'sec', production: true }, ok({ ...good, success: 'yes' }))).toBe(false);
+  });
+  it('refuses a token made on another site or for the other form', async () => {
+    expect(await verifyTurnstile('tok', null, E, { secret: 'sec', production: true }, ok({ ...good, hostname: 'evil.example' }))).toBe(false);
+    expect(await verifyTurnstile('tok', null, E, { secret: 'sec', production: true }, ok({ ...good, action: 'forgot_password' }))).toBe(false);
+    expect(await verifyTurnstile('tok', null, E, { secret: 'sec', production: true }, ok({ success: true }))).toBe(false);
+  });
+  it("Cloudflare's test secret skips the site and form checks (its answers are dummies)", async () => {
+    expect(await verifyTurnstile('tok', null, E, { secret: TURNSTILE_TEST_SECRET_KEY, production: true }, ok({ success: true, hostname: 'example.com' }))).toBe(true);
+  });
+  it('compares hostnames without the port', () => {
+    expect(hostnameOf('Staging.CalTracker.app:443')).toBe('staging.caltracker.app');
+    expect(hostnameOf(null)).toBeNull();
   });
   it('refuses a missing token and network failures', async () => {
-    expect(await verifyTurnstile('', null, { secret: 'sec', production: true }, ok({ success: true }))).toBe(false);
-    expect(await verifyTurnstile(null, null, { secret: 'sec', production: true }, ok({ success: true }))).toBe(false);
+    expect(await verifyTurnstile('', null, E, { secret: 'sec', production: true }, ok(good))).toBe(false);
+    expect(await verifyTurnstile(null, null, E, { secret: 'sec', production: true }, ok(good))).toBe(false);
     const broken = vi.fn(() => Promise.reject(new Error('offline')));
-    expect(await verifyTurnstile('tok', null, { secret: 'sec', production: true }, broken)).toBe(false);
+    expect(await verifyTurnstile('tok', null, E, { secret: 'sec', production: true }, broken)).toBe(false);
   });
   it('without a secret: allowed in development, refused in a production build', async () => {
-    expect(await verifyTurnstile('x', null, { secret: undefined, production: false })).toBe(true);
-    expect(await verifyTurnstile('x', null, { secret: undefined, production: true })).toBe(false);
+    expect(await verifyTurnstile('x', null, E, { secret: undefined, production: false })).toBe(true);
+    expect(await verifyTurnstile('x', null, E, { secret: undefined, production: true })).toBe(false);
   });
 });
 
@@ -134,5 +148,13 @@ describe('coachNextPath', () => {
     for (const bad of [null, '', 'https://evil.com', '//evil.com', '/\t/evil.com', 'clients', '/security/verify', '/auth/sign-out', '/sign-in']) {
       expect(coachNextPath(bad)).toBe('/home');
     }
+  });
+});
+
+import { sessionClaims } from './server';
+
+describe('sessionClaims', () => {
+  it('a bare-string amr entry gets no fresh time (0), so it can never outlast a sign-out-everywhere', () => {
+    expect(sessionClaims({ sub: 'u1', iat: 9_999_999_999, amr: ['password'] } as never)?.amr).toEqual([{ method: 'password', timestamp: 0 }]);
   });
 });

@@ -1,15 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import type { ErrorCode } from '@caltracker/shared';
-import { AuthShell, ErrorText } from '@/components/ui';
-import { confirmRecoveryCodes, createRecoveryCodes } from '../actions';
+import { AuthShell, Button, ErrorText, TextField } from '@/components/ui';
+import { confirmRecoveryCodes, createRecoveryCodes, sendSetupEmailCode, verifySetupEmailCode } from '../actions';
 import { AuthenticatorEnrol } from '../authenticator-enrol';
 import { addPasskey, passkeysSupported } from '../passkey-client';
 import { RecoveryCodesPanel } from '../recovery-codes-panel';
 import styles from '../security.module.css';
 
-type Step = 'pick' | 'authenticator' | 'codes';
+type Step = 'email' | 'pick' | 'authenticator' | 'codes';
 
 const FaceIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -32,6 +32,7 @@ const Chevron = () => (
 const noSubscribe = () => () => undefined;
 
 const TITLES: Record<Step, { title: string; note: string }> = {
+  email: { title: 'Check it’s you', note: 'First, a code to your email.' },
   pick: { title: 'Secure your account', note: 'Pick one. Takes a minute.' },
   authenticator: { title: 'Authenticator app', note: 'Scan, then enter the code.' },
   codes: { title: 'Recovery codes', note: 'Each works once. Keep them safe.' },
@@ -85,8 +86,10 @@ export function SetupFlow({ initialStep, email, next, recovery }: { initialStep:
   }
 
   const { title, note } = TITLES[step];
+  const emailStep = step === 'email' ? <EmailStep email={email} onDone={() => setStep('pick')} /> : null;
   return (
     <AuthShell title={title} note={recovery && step === 'pick' ? 'You used a recovery code. Set up a new way to sign in.' : note}>
+      {emailStep}
       {step === 'pick' ? (
         <div className={styles.form}>
           <ul className={styles.methods}>
@@ -134,3 +137,76 @@ export function SetupFlow({ initialStep, email, next, recovery }: { initialStep:
     </AuthShell>
   );
 }
+
+/** Before the first set-up: a one-time code sent to the account's email (Supabase email OTP). */
+function EmailStep({ email, onDone }: { email: string; onDone: () => void }) {
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function send() {
+    setPending(true);
+    setError(null);
+    try {
+      const r = await sendSetupEmailCode();
+      if (r.ok) setSent(true);
+      else setError(r.code);
+    } catch {
+      setError('server_error');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function verify(e: FormEvent) {
+    e.preventDefault();
+    setPending(true);
+    setError(null);
+    try {
+      const r = await verifySetupEmailCode({ code });
+      if (r.ok) onDone();
+      else {
+        setError(r.code);
+        setCode('');
+      }
+    } catch {
+      setError('server_error');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return sent ? (
+    <form className={styles.form} onSubmit={(e) => void verify(e)}>
+      <p className={styles.lead}>We sent a code to <strong data-ph-block="">{email}</strong>. It can take a minute to arrive.</p>
+      <TextField
+        label="Code from the email"
+        name="email-code"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={10}
+        required
+        autoFocus
+        className={styles.codeInput}
+        value={code}
+        onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+      />
+      {error ? <ErrorText code={error} /> : null}
+      <Button type="submit" pending={pending} className={styles.full}>{pending ? 'Checking…' : 'Continue'}</Button>
+      <div className={styles.links}>
+        <button type="button" className={styles.link} onClick={() => void send()} disabled={pending}>Send a new code</button>
+      </div>
+    </form>
+  ) : (
+    <div className={styles.form}>
+      <p className={styles.lead}>Before you set up two-step sign-in, we check it’s really you with a code sent to <strong data-ph-block="">{email}</strong>.</p>
+      {error ? <ErrorText code={error} /> : null}
+      <Button type="button" onClick={() => void send()} pending={pending} className={styles.full}>{pending ? 'Sending…' : 'Email me a code'}</Button>
+      <form action="/auth/sign-out" method="post" className={styles.links}>
+        <button type="submit" className={styles.link}>Sign out</button>
+      </form>
+    </div>
+  );
+}
+

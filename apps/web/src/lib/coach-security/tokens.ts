@@ -20,8 +20,10 @@ export type TrustedDevice = { k: 'td'; uid: string; ep: number; exp: number };
  *            account was added through CalTracker).
  * verified — this session finished the first set-up, or kept its standing while the coach removed a method.
  * recovery — this session used a recovery code: it may only set up a new method, then save new codes.
+ * email    — this session proved the account's email with a one-time code: it may do the FIRST set-up (so someone with
+ *            only the password can't set two-step up before the coach does). Never makes a session secure by itself.
  */
-export type SessionStepKind = 'checked' | 'verified' | 'recovery';
+export type SessionStepKind = 'checked' | 'verified' | 'recovery' | 'email';
 export type SessionStep = { k: 'ss'; uid: string; sid: string; kind: SessionStepKind; exp: number };
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -48,7 +50,7 @@ export async function readTrustedDevice(secret: string, token: string | undefine
 export async function readSessionStep(secret: string, token: string | undefined): Promise<SessionStep | null> {
   const p = await verifyToken(secret, token);
   if (!isRecord(p) || p.k !== 'ss' || typeof p.uid !== 'string' || typeof p.sid !== 'string' || typeof p.exp !== 'number') return null;
-  if (p.kind !== 'checked' && p.kind !== 'verified' && p.kind !== 'recovery') return null;
+  if (p.kind !== 'checked' && p.kind !== 'verified' && p.kind !== 'recovery' && p.kind !== 'email') return null;
   return { k: 'ss', uid: p.uid, sid: p.sid, kind: p.kind, exp: p.exp };
 }
 

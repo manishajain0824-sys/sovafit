@@ -9,8 +9,9 @@ const go = (location: string) => new NextResponse(null, { status: 303, headers: 
 
 /**
  * The method check, once per passkey (or outside-the-app code) sign-in. Every passkey and authenticator on the account
- * must have been added through CalTracker; anything else is removed and this sign-in is ended. Passing marks this
- * session "checked" (a signed cookie bound to its session id).
+ * must have been added through CalTracker; anything else is removed and this sign-in is ended. A passkey sign-in while
+ * Supabase reports passkeys off is refused (it can't be checked). Passing marks this session "checked" (a signed cookie
+ * bound to its session id).
  */
 export async function GET(request: NextRequest) {
   const ctx = await loadSecurityContext();
@@ -20,14 +21,15 @@ export async function GET(request: NextRequest) {
     return go(ctx.state.route ? `${ctx.state.route}?next=${encodeURIComponent(next)}` : next);
   }
   const jar = await cookies();
-  const result = await store.checkMethods(ctx.claims.userId);
+  const usedPasskey = ctx.claims.amr.some((e) => e.method === 'passkey');
+  const usedCode = ctx.claims.amr.some((e) => e.method === 'totp');
+  const result = await store.checkMethods(ctx.claims.userId, { usedPasskey, usedCode, codeProven: false });
   if (!result.ok) {
     await ctx.supabase.auth.signOut({ scope: 'local' });
     clearSessionStep(jar, ctx.host);
     return go('/sign-in?error=method-removed');
   }
   await setSessionStep(jar, ctx.host, ctx.claims, 'checked');
-  const passkey = ctx.claims.amr.some((e) => e.method === 'passkey');
-  await store.recordSignIn(ctx.claims.userId, passkey ? 'passkey' : 'totp');
+  await store.recordSignIn(ctx.claims.userId, usedPasskey ? 'passkey' : 'totp');
   return go(ctx.state.facts.codesSaved ? next : `/security/setup?next=${encodeURIComponent(next)}`);
 }

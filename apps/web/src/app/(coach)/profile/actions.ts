@@ -5,7 +5,11 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, ProfileInput, codeForMessage,
 import { acceptableAvatarFiles, type AvatarExt } from '@/lib/avatar-files';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
+import { cookies, headers } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
+import { deviceLabel } from '@/lib/coach-security/device-label';
+import { sessionClaims, setTrustedDevice } from '@/lib/coach-security/server';
+import * as store from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 /** `partial`: the name, bio and units were saved even though the business rename was refused. */
@@ -119,5 +123,24 @@ export async function changePassword(input: { current: string; next: string; con
     if (error.code === 'insufficient_aal') return { ok: false, code: 'two_step_code_needed' };
     return fail(error.code === 'same_password' ? 'password_reused' : 'password_change_failed', 'action:profile.changePassword');
   }
+  await afterPasswordChange(coach);
   return { ok: true };
+}
+
+/**
+ * A new password ends every OTHER session and trusted device (whoever knew the old password is out), but not this one.
+ * This browser, if it was a trusted device, is trusted again under the new epoch.
+ */
+async function afterPasswordChange(coach: Awaited<ReturnType<typeof requireCoach>>): Promise<void> {
+  const supabase = await createServerSupabase();
+  await supabase.auth.signOut({ scope: 'others' });
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims ? sessionClaims(data.claims) : null;
+  const epoch = await store.bumpEpoch(coach.userId, claims?.sessionId ?? null);
+  await store.logEvent(coach.userId, 'password_changed');
+  if (coach.security.via === 'trusted_device') {
+    const h = await headers();
+    const expires = await setTrustedDevice(await cookies(), h.get('host'), coach.userId, epoch);
+    await store.addTrustedDevice(coach.userId, deviceLabel(h.get('user-agent')), epoch, expires);
+  }
 }

@@ -4,7 +4,7 @@ const afterCallbacks: (() => Promise<void> | void)[] = [];
 vi.mock('next/server', () => ({ after: (cb: () => Promise<void> | void) => afterCallbacks.push(cb) }));
 vi.mock('next/headers', () => ({ headers: () => Promise.resolve(new Headers()) }));
 const turnstileOk = vi.fn(() => Promise.resolve(true));
-vi.mock('@/lib/coach-security/turnstile', () => ({ TURNSTILE_FIELD: 'cf-turnstile-response', verifyTurnstile: () => turnstileOk() }));
+vi.mock('@/lib/coach-security/turnstile', () => ({ TURNSTILE_FIELD: 'cf-turnstile-response', hostnameOf: () => null, verifyTurnstile: () => turnstileOk() }));
 
 let release: () => void = () => {};
 const resetPasswordForEmail = vi.fn(() => new Promise<{ error: null }>((resolve) => (release = () => resolve({ error: null }))));

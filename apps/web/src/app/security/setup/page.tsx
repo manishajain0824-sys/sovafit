@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { coachNextPath } from '@/lib/coach-security/next-path';
+import { sessionStepFor } from '@/lib/coach-security/rule';
 import { redirectIfStale, securityContext } from '../context';
 import { SetupFlow } from './setup-flow';
 
@@ -21,5 +22,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   // First set-up: only while nothing is set up yet. Otherwise this is the code step's job.
   const m = await ctx.methods();
   if (m.passkey || m.totp) redirect(ctx.state.route ?? '/security');
-  return <SetupFlow initialStep="pick" email={ctx.email} next={to} recovery={false} />;
+  // First a one-time code to the account's email, so a password alone can't set two-step up before the coach does.
+  const emailDone = sessionStepFor(ctx.state.facts) === 'email';
+  return <SetupFlow initialStep={emailDone ? 'pick' : 'email'} email={ctx.email} next={to} recovery={false} />;
 }

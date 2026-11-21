@@ -82,6 +82,16 @@ describe('decide: the "secure session" rule', () => {
     const amr = [{ method: 'password', timestamp: NOW - 5 }, { method: 'totp', timestamp: NOW - 100 }];
     expect(decide(facts({ aal: 'aal2', amr, epochAt: NOW - 50 }))).toEqual({ kind: 'not_secure' });
   });
+  it('a recovery code or new password ends every OTHER older session, never the one that made the change', () => {
+    const epochAt = NOW - 10;
+    expect(decide(facts({ ...totpSession, sessionStep: step('checked'), epochAt, epochKeepSession: 's1' }))).toEqual({ kind: 'secure', via: 'totp' });
+    expect(decide(facts({ ...totpSession, sessionStep: step('checked'), epochAt, epochKeepSession: 's9' }))).toEqual({ kind: 'stale' });
+    expect(decide(facts({ sessionStep: step('recovery'), epochAt, epochKeepSession: 's1' }))).toEqual({ kind: 'recovery_setup' });
+  });
+  it('an email-code session step never makes a session secure', () => {
+    expect(decide(facts({ sessionStep: step('email') }))).toEqual({ kind: 'not_secure' });
+    expect(decide(facts({ ...passkeySession, sessionStep: step('email') }))).toEqual({ kind: 'method_check' });
+  });
   it('a session without any amr is treated as stale', () => {
     expect(decide(facts({ amr: [] }))).toEqual({ kind: 'stale' });
   });

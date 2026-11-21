@@ -68,7 +68,7 @@ export function SignInForm({ siteKey, next }: { siteKey: string | null; next: st
           onChange={(e) => setEmail(e.target.value)}
         />
         <TextField label="Password" name="password" type="password" autoComplete="current-password" enterKeyHint="go" required />
-        {siteKey ? <Turnstile ref={turnstile} siteKey={siteKey} onToken={setToken} /> : null}
+        {siteKey ? <Turnstile ref={turnstile} siteKey={siteKey} action="sign_in" onToken={setToken} /> : null}
         {state.code ? <ErrorText code={state.code} /> : null}
         <Button type="submit" variant="secondary" pending={pending} disabled={Boolean(siteKey) && !token} className={styles.submit}>
           {pending ? 'Signing in…' : 'Continue'}

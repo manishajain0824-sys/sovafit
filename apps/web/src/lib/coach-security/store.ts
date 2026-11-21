@@ -75,12 +75,13 @@ export async function consumeRecoveryCode(userId: string, hash: string): Promise
 }
 
 /**
- * After a recovery code: the coach lost their authenticator (or passkey device). Removes the authenticator app so they
- * can set up a new one (Supabase only lets an AAL2 session remove it, and they can't reach AAL2 without it), and marks
- * the set-up unfinished so they save new codes. Passkeys stay; Settings lists them so a lost one can be removed.
+ * After a recovery code: the coach lost their authenticator (or passkey device). Removes the approved authenticator so
+ * they can set up a new one (Supabase only lets an AAL2 session remove it, and they can't reach AAL2 without it), and
+ * marks the set-up unfinished so they save new codes. Only CalTracker's own authenticator goes: any other factor (an
+ * admin's admin-site authenticator) is left alone. Passkeys stay; Settings lists them so a lost one can be removed.
  */
 export async function resetAfterRecoveryCode(userId: string): Promise<void> {
-  await deleteAuthenticator(userId);
+  await deleteApprovedAuthenticator(userId);
   const state = await service()
     .from('coach_security')
     .upsert({ user_id: userId, codes_generated_at: null, totp_factor_id: null, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
@@ -89,18 +90,48 @@ export async function resetAfterRecoveryCode(userId: string): Promise<void> {
 
 // ---- Authenticator app ----
 
-export async function deleteAuthenticator(userId: string): Promise<number> {
-  const admin = service().auth.admin.mfa;
-  const listed = await admin.listFactors({ userId });
-  check(listed.error, 'list factors');
-  let removed = 0;
-  for (const f of listed.data?.factors ?? []) {
-    if (f.factor_type !== 'totp') continue;
-    const del = await admin.deleteFactor({ userId, id: f.id });
-    check(del.error, 'remove authenticator');
-    removed++;
-  }
-  return removed;
+/** Removes the authenticator the coach set up through CalTracker (coach_security.totp_factor_id), and nothing else. */
+async function deleteApprovedAuthenticator(userId: string): Promise<void> {
+  const db = service();
+  const state = await db.from('coach_security').select('totp_factor_id').eq('user_id', userId).maybeSingle();
+  check(state.error, 'load approved authenticator');
+  const id = state.data?.totp_factor_id;
+  if (!id) return;
+  const del = await db.auth.admin.mfa.deleteFactor({ userId, id });
+  if (del.error && del.error.status !== 404) check(del.error, 'remove authenticator');
+}
+
+// ---- Lock-out and events ----
+
+export type SecurityEvent = 'code_failed' | 'recovery_failed' | 'recovery_used' | 'password_changed' | 'signed_out_everywhere' | 'method_removed';
+
+/** Is code entry locked after too many wrong codes? Returns when it unlocks, or null. */
+export async function lockedUntil(userId: string): Promise<Date | null> {
+  const { data, error } = await service().from('coach_security').select('locked_until').eq('user_id', userId).maybeSingle();
+  check(error, 'load lock');
+  const until = data?.locked_until ? new Date(data.locked_until) : null;
+  return until && until.getTime() > Date.now() ? until : null;
+}
+
+/** A wrong authenticator or recovery code: counted, and the 5th in a row locks code entry for 15 minutes (logged). */
+export async function noteFailure(userId: string, kind: 'code_failed' | 'recovery_failed'): Promise<Date | null> {
+  const { data, error } = await service().rpc('coach_security_note_failure', { p_user_id: userId, p_kind: kind });
+  check(error, 'count failure');
+  return data ? new Date(data) : null;
+}
+
+/** A right code: the wrong-code count starts again. */
+export async function clearFailures(userId: string): Promise<void> {
+  const { error } = await service()
+    .from('coach_security')
+    .update({ failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString() })
+    .eq('user_id', userId);
+  check(error, 'clear failures');
+}
+
+export async function logEvent(userId: string, kind: SecurityEvent, details: Record<string, unknown> = {}): Promise<void> {
+  const { error } = await service().from('coach_security_events').insert({ user_id: userId, kind, details: details as never });
+  check(error, 'log event');
 }
 
 // ---- Passkeys ----
@@ -131,7 +162,7 @@ let passkeysOn: { value: boolean; at: number } | null = null;
  * Is passkey sign-in switched on in Supabase Auth (its public settings)? Without it nobody can sign in with a passkey,
  * and older Auth (the local CI stack) has no passkey endpoints at all, so there is nothing to list. Cached 5 minutes.
  */
-async function passkeysEnabled(): Promise<boolean> {
+export async function passkeysEnabled(): Promise<boolean> {
   if (passkeysOn && Date.now() - passkeysOn.at < 5 * 60_000) return passkeysOn.value;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -154,11 +185,21 @@ async function listPasskeys(userId: string): Promise<Array<{ id: string; created
  * The method check, once per passkey or authenticator-code sign-in: every passkey and verified authenticator on the
  * account must be one the coach added through CalTracker. Supabase lets a password-only session add a passkey, or enrol
  * an authenticator, on an account that doesn't have one, so anything unapproved means someone with the password added
- * it: it is removed and the sign-in doesn't count. CalTracker admins set their authenticator up on the admin site, which
- * already trusts it, so an admin's first authenticator is approved here instead of removed.
+ * it: it is removed and the sign-in doesn't count.
+ *
+ * CalTracker admins: their admin-site authenticator is never removed here (the admin site needs it) and never approved
+ * here either. While one that CalTracker didn't approve exists, a sign-in that used a code doesn't count, because
+ * the token can't say which authenticator made it. `codeProven`: the code was just checked against the approved
+ * authenticator (the code step), so that doubt doesn't arise.
  */
-export async function checkMethods(userId: string): Promise<{ ok: boolean; removed: number }> {
+export async function checkMethods(
+  userId: string,
+  session: { usedPasskey: boolean; usedCode: boolean; codeProven: boolean },
+): Promise<{ ok: boolean; removed: number }> {
   const db = service();
+  const passkeysOn = await passkeysEnabled();
+  // A passkey sign-in while Supabase says passkeys are off can't be checked: refuse it rather than wave it through.
+  if (session.usedPasskey && !passkeysOn) return { ok: false, removed: 0 };
   const [passkeys, factors, approved, state, admin] = await Promise.all([
     listPasskeys(userId),
     db.auth.admin.mfa.listFactors({ userId }),
@@ -173,26 +214,20 @@ export async function checkMethods(userId: string): Promise<{ ok: boolean; remov
 
   const okPasskeys = new Set((approved.data ?? []).map((r) => r.passkey_id));
   const strangerPasskeys = passkeys.filter((p) => !okPasskeys.has(p.id));
-  const totps = (factors.data?.factors ?? [])
-    .filter((f) => f.factor_type === 'totp' && f.status === 'verified')
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
-  let okTotp = state.data?.totp_factor_id ?? null;
-  if (admin.data && !okTotp && totps[0]) {
-    okTotp = totps[0].id;
-    await approveAuthenticator(userId, okTotp);
-  }
-  const strangerTotps = totps.filter((f) => f.id !== okTotp);
+  const okTotp = state.data?.totp_factor_id ?? null;
+  const strangerTotps = (factors.data?.factors ?? []).filter((f) => f.factor_type === 'totp' && f.status === 'verified' && f.id !== okTotp);
 
   for (const p of strangerPasskeys) {
     const del = await db.auth.admin.passkey.deletePasskey({ userId, passkeyId: p.id });
     if (del.error && del.error.status !== 404) check(del.error, 'remove unapproved passkey');
   }
-  // An admin's extra authenticators also sign them in to the admin site: leave them, but don't count this sign-in.
-  if (!admin.data) {
-    for (const f of strangerTotps) {
-      const del = await db.auth.admin.mfa.deleteFactor({ userId, id: f.id });
-      check(del.error, 'remove unapproved authenticator');
-    }
+  if (admin.data) {
+    const doubtfulCode = strangerTotps.length > 0 && session.usedCode && !session.codeProven;
+    return { ok: strangerPasskeys.length === 0 && !doubtfulCode, removed: strangerPasskeys.length };
+  }
+  for (const f of strangerTotps) {
+    const del = await db.auth.admin.mfa.deleteFactor({ userId, id: f.id });
+    if (del.error && del.error.status !== 404) check(del.error, 'remove unapproved authenticator');
   }
   return { ok: strangerPasskeys.length === 0 && strangerTotps.length === 0, removed: strangerPasskeys.length + strangerTotps.length };
 }
@@ -212,9 +247,9 @@ export async function verifiedAuthenticators(userId: string): Promise<Array<{ id
   return (listed.data?.factors ?? []).filter((f) => f.factor_type === 'totp' && f.status === 'verified');
 }
 
-/** Turns the authenticator app off (Settings): removes it from Supabase Auth and from the approved record. */
+/** Turns the authenticator app off (Settings): removes the approved one from Supabase Auth and from the record. */
 export async function removeAuthenticator(userId: string): Promise<void> {
-  await deleteAuthenticator(userId);
+  await deleteApprovedAuthenticator(userId);
   const { error } = await service()
     .from('coach_security')
     .upsert({ user_id: userId, totp_factor_id: null, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
@@ -223,9 +258,12 @@ export async function removeAuthenticator(userId: string): Promise<void> {
 
 // ---- Epoch, trusted devices, last sign-in ----
 
-/** "Sign out everywhere": every trusted device and every older session stops counting. Returns the new epoch. */
-export async function bumpEpoch(userId: string): Promise<number> {
-  const { data, error } = await service().rpc('coach_security_bump_epoch', { p_user_id: userId });
+/**
+ * "Sign out everywhere", a recovery code, a new password: every trusted device and every session signed in before now
+ * stops counting on the coach site, except `keepSession` (the session making the change). Returns the new epoch.
+ */
+export async function bumpEpoch(userId: string, keepSession: string | null = null): Promise<number> {
+  const { data, error } = await service().rpc('coach_security_bump_epoch', { p_user_id: userId, ...(keepSession ? { p_keep_session: keepSession } : {}) });
   check(error, 'bump epoch');
   const cleared = await service().from('coach_trusted_devices').delete().eq('user_id', userId);
   check(cleared.error, 'forget trusted devices');

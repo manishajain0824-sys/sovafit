@@ -7,7 +7,7 @@ import { createBrowserSupabase } from '@/lib/supabase/client';
 import { finishAuthenticatorSetup } from './actions';
 import styles from './security.module.css';
 
-type Enrolment = { factorId: string; qrCode: string; secret: string };
+type Enrolment = { factorId: string; qrCode: string; secret: string } | { factorId: string; existing: true };
 
 /** "JBSWY3DPEHPK3PXP" → "JBSW Y3DP EHPK 3PXP": easier to type into an app. */
 const grouped = (secret: string) => secret.replace(/(.{4})/g, '$1 ').trim();
@@ -37,7 +37,11 @@ export function AuthenticatorEnrol({ onDone, onBack }: { onDone: () => void; onB
       }
       const enrolled = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `CalTracker ${Date.now()}` });
       if (enrolled.error) {
-        setError('two_step_setup_failed');
+        // The account already has an authenticator (a CalTracker admin's, from the admin site): Supabase won't add a
+        // second one before a code from the first. That same app can be used here: its code proves it.
+        const existing = listed.data?.totp.find((f) => f.status === 'verified');
+        if (enrolled.error.code === 'insufficient_aal' && existing) setEnrolment({ factorId: existing.id, existing: true });
+        else setError('two_step_setup_failed');
         return;
       }
       setEnrolment({ factorId: enrolled.data.id, qrCode: enrolled.data.totp.qr_code, secret: enrolled.data.totp.secret });
@@ -72,7 +76,9 @@ export function AuthenticatorEnrol({ onDone, onBack }: { onDone: () => void; onB
 
   return (
     <form className={styles.form} onSubmit={(e) => void onSubmit(e)}>
-      {enrolment ? (
+      {enrolment && 'existing' in enrolment ? (
+        <p className={styles.lead}>You already have an authenticator app on this account (from the admin site). Enter its 6-digit code to use it here too.</p>
+      ) : enrolment ? (
         <>
           <div className={styles.qrBox}>
             {/* Supabase returns the QR code as an SVG data URL. */}

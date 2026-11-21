@@ -22,7 +22,7 @@ declare global {
 export type TurnstileHandle = { reset: () => void };
 
 
-export function Turnstile({ siteKey, onToken, ref }: { siteKey: string; onToken?: (token: string) => void; ref?: Ref<TurnstileHandle> }) {
+export function Turnstile({ siteKey, action, onToken, ref }: { siteKey: string; action: 'sign_in' | 'forgot_password'; onToken?: (token: string) => void; ref?: Ref<TurnstileHandle> }) {
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const [token, setToken] = useState('');
@@ -41,6 +41,7 @@ export function Turnstile({ siteKey, onToken, ref }: { siteKey: string; onToken?
     if (!ready || !box.current || !window.turnstile || widget.current) return;
     widget.current = window.turnstile.render(box.current, {
       sitekey: siteKey,
+      action,
       size: 'flexible',
       theme: 'light',
       callback: (t: string) => update(t),
@@ -51,7 +52,7 @@ export function Turnstile({ siteKey, onToken, ref }: { siteKey: string; onToken?
       if (widget.current) window.turnstile?.remove(widget.current);
       widget.current = null;
     };
-  }, [ready, siteKey, update]);
+  }, [ready, siteKey, action, update]);
 
   useImperativeHandle(ref, () => ({
     reset: () => {

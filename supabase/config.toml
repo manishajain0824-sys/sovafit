@@ -235,6 +235,11 @@ content_path = "./supabase/templates/invite.html"
 subject = "Reset your CalTracker password"
 content_path = "./supabase/templates/recovery.html"
 
+# The one-time code a coach enters before their first two-step set-up (signInWithOtp, docs/runbooks/coach-signin-security.md).
+[auth.email.template.magic_link]
+subject = "Your CalTracker code"
+content_path = "./supabase/templates/magic-link.html"
+
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
 # enabled = true

@@ -26,6 +26,8 @@ export type SecurityFacts = {
   deviceEpoch: number;
   /** coach_security.epoch_at in unix seconds, or null. */
   epochAt: number | null;
+  /** coach_security.epoch_keep_session: the one session the last epoch change didn't end (it made the change). */
+  epochKeepSession?: string | null;
   /** coach_security.codes_generated_at is set. */
   codesSaved: boolean;
   /** Signature-checked cookies, or null. */
@@ -71,7 +73,10 @@ export function sessionStepFor(f: Pick<SecurityFacts, 'userId' | 'sessionId' | '
 
 export function decide(f: SecurityFacts): Verdict {
   const authAt = lastAuthAt(f.amr);
-  if (authAt === null || !notBefore(authAt, f.epochAt)) return { kind: 'stale' };
+  // The session that made the last epoch change (a recovery code, a new password) keeps going; every other older one ends.
+  const kept = Boolean(f.epochKeepSession && f.sessionId && f.epochKeepSession === f.sessionId);
+  const epochAt = kept ? null : f.epochAt;
+  if (authAt === null || !notBefore(authAt, epochAt)) return { kind: 'stale' };
 
   const step = sessionStepFor(f);
   const secure = (via: 'passkey' | 'totp' | 'verified' | 'trusted_device'): Verdict =>
@@ -82,9 +87,9 @@ export function decide(f: SecurityFacts): Verdict {
 
   const checked = step === 'checked' || step === 'verified';
   const totp = f.amr.find((e) => e.method === 'totp');
-  const viaTotp = f.aal === 'aal2' && totp !== undefined && notBefore(totp.timestamp, f.epochAt);
+  const viaTotp = f.aal === 'aal2' && totp !== undefined && notBefore(totp.timestamp, epochAt);
   const passkey = f.amr.find((e) => e.method === 'passkey');
-  const viaPasskey = passkey !== undefined && notBefore(passkey.timestamp, f.epochAt);
+  const viaPasskey = passkey !== undefined && notBefore(passkey.timestamp, epochAt);
 
   if (viaTotp && checked) return secure('totp');
   if (viaPasskey && checked) return secure('passkey');
@@ -117,7 +122,7 @@ export function routeFor(v: Verdict, hasMethod: () => Promise<boolean>): Promise
 }
 
 /** The light check the proxy can do without the database (no epoch): could this session be secure at all? */
-export function plausiblySecure(f: Omit<SecurityFacts, 'deviceEpoch' | 'epochAt' | 'codesSaved'>): boolean {
+export function plausiblySecure(f: Omit<SecurityFacts, 'deviceEpoch' | 'epochAt' | 'epochKeepSession' | 'codesSaved'>): boolean {
   const step = sessionStepFor(f);
   if (step === 'verified' || step === 'recovery') return true;
   if (step === 'checked' && (f.amr.some((e) => e.method === 'passkey') || (f.aal === 'aal2' && f.amr.some((e) => e.method === 'totp')))) return true;

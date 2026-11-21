@@ -33,17 +33,17 @@ export function recoveryPepper(): string {
   return s;
 }
 
-type Claims = { sub?: unknown; session_id?: unknown; aal?: unknown; amr?: unknown; iat?: unknown };
+type Claims = { sub?: unknown; session_id?: unknown; aal?: unknown; amr?: unknown };
 
 export type SessionClaims = { userId: string; sessionId: string | null; aal: string | null; amr: AmrEntry[] };
 
 /** The parts of the verified JWT the rule needs. */
 export function sessionClaims(claims: Claims): SessionClaims | null {
   if (typeof claims.sub !== 'string' || !claims.sub) return null;
-  const iat = typeof claims.iat === 'number' ? claims.iat : 0;
+  // A bare-string amr entry has no time: it gets 0 ("long ago"), so it can never outlast a sign-out-everywhere.
   const amr: AmrEntry[] = Array.isArray(claims.amr)
     ? claims.amr.flatMap((e: unknown): AmrEntry[] => {
-        if (typeof e === 'string') return [{ method: e, timestamp: iat }];
+        if (typeof e === 'string') return [{ method: e, timestamp: 0 }];
         if (e && typeof e === 'object' && typeof (e as AmrEntry).method === 'string' && typeof (e as AmrEntry).timestamp === 'number') {
           return [{ method: (e as AmrEntry).method, timestamp: (e as AmrEntry).timestamp }];
         }
@@ -70,13 +70,19 @@ export async function readSecurityCookies(get: (name: string) => string | undefi
   return { trustedDevice, sessionStep };
 }
 
-export type SecurityRow = { device_epoch: number; epoch_at: string | null; codes_generated_at: string | null; totp_factor_id: string | null };
+export type SecurityRow = {
+  device_epoch: number;
+  epoch_at: string | null;
+  epoch_keep_session: string | null;
+  codes_generated_at: string | null;
+  totp_factor_id: string | null;
+};
 
 /** The coach's own coach_security row through RLS (null = no row yet = epoch 0, set-up unfinished). */
 export async function loadSecurityRow(supabase: SupabaseClient<Database>, userId: string): Promise<SecurityRow | null> {
   const { data, error } = await supabase
     .from('coach_security')
-    .select('device_epoch, epoch_at, codes_generated_at, totp_factor_id')
+    .select('device_epoch, epoch_at, epoch_keep_session, codes_generated_at, totp_factor_id')
     .eq('user_id', userId)
     .maybeSingle();
   if (error) throw new Error(`Could not load sign-in security: ${error.message}`);
@@ -88,6 +94,7 @@ export function buildFacts(claims: SessionClaims, row: SecurityRow | null, cooki
     ...claims,
     deviceEpoch: row?.device_epoch ?? 0,
     epochAt: row?.epoch_at ? Date.parse(row.epoch_at) / 1000 : null,
+    epochKeepSession: row?.epoch_keep_session ?? null,
     codesSaved: Boolean(row?.codes_generated_at),
     trustedDevice: cookies.trustedDevice,
     sessionStep: cookies.sessionStep,
