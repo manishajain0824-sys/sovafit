@@ -12,6 +12,8 @@ import {
   taskDoneText,
   taskMeta,
   taskState,
+  taskTodayFor,
+  taskZoneFor,
   validateTask,
   type ClientTask,
 } from '../../src/tasks/tasks';
@@ -205,5 +207,35 @@ describe('rowToTask', () => {
       completions: [{ occurredOn: '2026-11-02', completedAt: '2026-11-02T08:00:00Z', completedBy: 'c' }],
     });
     expect(rowToTask({ id: 't', client_id: 'c', title: 'x', note: '', due_on: null, repeat: 'hourly', created_by: null, created_at: 'z', client_task_completions: null }).repeat).toBe('none');
+  });
+});
+
+describe('the client\'s day on the coach\'s screen', () => {
+  // 12:00 noon in Los Angeles on Sat 21 Nov is 01:30 on Sun 22 Nov in India.
+  const now = new Date('2026-11-21T20:00:00Z');
+  const LA = 'America/Los_Angeles';
+  const INDIA = 'Asia/Kolkata';
+
+  it('counts days in the client\'s zone, not the coach\'s', () => {
+    expect(taskTodayFor(now, INDIA, LA)).toBe('2026-11-22');
+    expect(taskTodayFor(now, LA, INDIA)).toBe('2026-11-21');
+  });
+
+  it('falls back to the coach\'s zone when the client\'s is unknown or UTC (the default)', () => {
+    expect(taskZoneFor(null, LA)).toBe(LA);
+    expect(taskZoneFor('UTC', LA)).toBe(LA);
+    expect(taskZoneFor('Not/AZone', LA)).toBe(LA);
+    expect(taskTodayFor(now, null, LA)).toBe('2026-11-21');
+  });
+
+  it('a task due Sat 21 Nov is already overdue for an Indian client while the LA coach is still on Saturday', () => {
+    const t = task({ dueOn: '2026-11-21' });
+    expect(taskState(t, taskTodayFor(now, null, LA)).status).toBe('due_today');
+    expect(taskState(t, taskTodayFor(now, INDIA, LA)).status).toBe('overdue');
+  });
+
+  it('Mark done ticks the client\'s occurrence', () => {
+    const walk = task({ repeat: 'daily', dueOn: '2026-11-01' });
+    expect(completionFor(walk, taskTodayFor(now, INDIA, LA))).toEqual({ occurredOn: '2026-11-22' });
   });
 });

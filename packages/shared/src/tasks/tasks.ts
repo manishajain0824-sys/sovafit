@@ -1,5 +1,6 @@
 import { addDays, diffDays, localDateOf, type IsoDate } from '../dates/dates';
 import { WEEKDAYS_LONG, formatPlainDay, formatTimeOfDay } from '../dates/format';
+import { safeTimeZone } from '../awards/history';
 
 /**
  * Coach-assigned tasks (boards TK1–TK4): "Send me a photo of your fridge", "Walk 8,000 steps daily". Only coaches
@@ -271,4 +272,21 @@ export function rowToTask(r: TaskRow): ClientTask {
     createdAt: r.created_at,
     completions: (r.client_task_completions ?? []).map((c) => ({ occurredOn: c.occurred_on, completedAt: c.completed_at, completedBy: c.completed_by })),
   };
+}
+
+/**
+ * The zone a client's task days are counted in: their own (profiles.time_zone) when it is set and valid, else the
+ * viewer's (as public.client_zone falls back to the coach's). 'UTC' is the column's default, so it counts as not set.
+ */
+export function taskZoneFor(clientZone: string | null | undefined, viewerZone: string): string {
+  if (clientZone && clientZone !== 'UTC' && safeTimeZone(clientZone) === clientZone) return clientZone;
+  return viewerZone;
+}
+
+/**
+ * "Today" for a client's tasks, on the coach's screen: the client's day, not the coach's, so overdue, "Due today" and
+ * the occurrence "Mark done" ticks match what the client's phone shows.
+ */
+export function taskTodayFor(now: Date, clientZone: string | null | undefined, viewerZone: string): IsoDate {
+  return localDateOf(now, taskZoneFor(clientZone, viewerZone));
 }

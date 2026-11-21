@@ -9,6 +9,7 @@ import {
   reminderDue,
   routeFor,
   safeTimeZone,
+  tokensFor,
   type OutboxRowInput,
   type PushData,
   type PushPrefs,
@@ -39,7 +40,8 @@ export const TEST_PUSH = {
 type TestRowInput = Omit<OutboxRowInput, 'type'> & { type: 'test' };
 export type SenderRow = (OutboxRowInput | TestRowInput) & { attempts: number };
 
-export type UserContext = { prefs: PushPrefs; timeZone: string; badge: number; tokens: string[] };
+/** `builds`: each token's iOS build, same order (null when unknown); a type that needs a newer app skips older devices. */
+export type UserContext = { prefs: PushPrefs; timeZone: string; badge: number; tokens: string[]; builds?: (number | null)[] };
 
 export type FinishResult = {
   id: string;
@@ -119,7 +121,9 @@ export function planBatch(
         continue;
       }
     }
-    if (!user || user.tokens.length === 0) {
+    // A type that needs a newer app (task_due) goes only to the devices on that build or later.
+    const tokens = user ? tokensFor(group.type, user.tokens, user.builds) : [];
+    if (!user || tokens.length === 0) {
       all('no_device');
       continue;
     }
@@ -128,7 +132,7 @@ export function planBatch(
       ids: group.ids,
       groupKey: group.groupKey,
       attempts: Math.max(...group.ids.map((id) => attempts.get(id) ?? 0)),
-      tokens: user.tokens,
+      tokens,
       payload: {
         ...text,
         badge: user.badge,

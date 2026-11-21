@@ -23,13 +23,17 @@ export function TasksCard({
   tasks,
   readOnly,
   today,
+  timeZone,
   className,
 }: {
   clientId: string;
   clientName: string;
   tasks: readonly ClientTask[];
   readOnly: boolean;
+  /** The client's day (their time zone): overdue, "Due today" and Mark done follow it. */
   today: IsoDate;
+  /** The client's time zone, for when each task was done; the viewer's own until known. */
+  timeZone?: string | undefined;
   className?: string | undefined;
 }) {
   const open = openTasks(tasks, today, { includeUpcoming: true });
@@ -150,7 +154,7 @@ export function TasksCard({
                 </span>
                 <div className={styles.rowText}>
                   <span className={styles.title}>{s.task.title}</span>
-                  <span className={styles.meta}>{taskDoneText(s.doneAt!, today, { withTime: true })}</span>
+                  <span className={styles.meta}>{taskDoneText(s.doneAt!, today, { withTime: true, ...(timeZone ? { timeZone } : {}) })}</span>
                 </div>
                 {menu(s)}
               </li>

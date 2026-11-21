@@ -15,7 +15,8 @@ export type LiveTable =
   | 'community_comments'
   | 'community_reactions'
   | 'community_reports'
-  | 'client_task_completions';
+  | 'client_task_completions'
+  | 'client_tasks';
 export type LiveSource = { table: LiveTable; filter: string };
 
 let channelCount = 0;

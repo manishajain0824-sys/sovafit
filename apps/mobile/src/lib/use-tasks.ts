@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 import { completionFor, completionToUndo, localToday, type ClientTask, type IsoDate } from '@caltracker/shared';
 import { useSession } from './session';
 import { completeTask, fetchMyTasks, uncompleteTask } from './tasks-api';
-import { EMPTY_TICKS, UNDO_MS, tickReducer, withTicks, type TickState } from './tasks-logic';
+import { EMPTY_TICKS, UNDO_MS, createSerialQueue, tickReducer, withTicks, type TickState } from './tasks-logic';
 
 const TICK_FAILED = 'Couldn’t mark this done. Check your connection and try again.';
 const UNDO_FAILED = 'Couldn’t undo. Check your connection and try again.';
@@ -24,8 +24,8 @@ export type UseTasks = {
 
 /**
  * The client's coach-assigned tasks with the tick and Undo (boards TK3, TK4). Read each time the screen comes into
- * view and when `refreshKey` changes. A tick is sent at once (so the coach sees it); Undo waits for that send, then
- * deletes it, so a quick Undo never leaves a tick behind.
+ * view and when `refreshKey` changes. A tick is sent at once (so the coach sees it). Each task's sends run in tap
+ * order, so a quick Undo (or tick → Undo → tick) always ends as the last tap said.
  */
 export function useTasks(refreshKey = 0): UseTasks {
   const { session, workspace } = useSession();
@@ -36,8 +36,8 @@ export function useTasks(refreshKey = 0): UseTasks {
   const [today, setToday] = useState<IsoDate>(() => localToday());
   const key = userId && workspaceId ? `${userId}.${workspaceId}` : null;
   const latest = useRef(0);
-  // The send still running per task, so an Undo waits for its tick.
-  const sending = useRef(new Map<string, Promise<void>>());
+  // Each task's sends run in tap order (tick → Undo → tick ends as the last tap said).
+  const queue = useRef(createSerialQueue());
   const ticksRef = useRef(ticks);
   ticksRef.current = ticks;
 
@@ -76,15 +76,17 @@ export function useTasks(refreshKey = 0): UseTasks {
       const add = completionFor(seen, day);
       if (!add) return;
       dispatch({ type: 'tick', taskId: task.id, occurredOn: add.occurredOn, at: new Date().toISOString() });
-      const send = completeTask(task.id, add.occurredOn);
-      sending.current.set(task.id, send.catch(() => undefined));
-      void send.then(
+      const job = queue.current.run(task.id, () => completeTask(task.id, add.occurredOn));
+      void job.done.then(
         async () => {
+          if (!job.isLatest()) return; // a newer tap for this task decides what shows
           await reload();
-          if (!(task.id in ticksRef.current.removed)) dispatch({ type: 'settled', taskId: task.id });
+          if (job.isLatest()) dispatch({ type: 'settled', taskId: task.id });
         },
-        () => {
+        async () => {
+          if (!job.isLatest()) return;
           dispatch({ type: 'failed', taskId: task.id });
+          await reload();
           Alert.alert(TICK_FAILED);
         },
       );
@@ -99,18 +101,21 @@ export function useTasks(refreshKey = 0): UseTasks {
       const remove = completionToUndo(seen, day);
       if (!remove) return;
       dispatch({ type: 'undo', taskId: task.id, occurredOn: remove.occurredOn });
-      void (async () => {
-        try {
-          await sending.current.get(task.id);
-          await uncompleteTask(task.id, remove.occurredOn);
+      // Queued behind the tick it undoes, so the delete never runs before the insert.
+      const job = queue.current.run(task.id, () => uncompleteTask(task.id, remove.occurredOn));
+      void job.done.then(
+        async () => {
+          if (!job.isLatest()) return;
           await reload();
-          dispatch({ type: 'settled', taskId: task.id });
-        } catch {
+          if (job.isLatest()) dispatch({ type: 'settled', taskId: task.id });
+        },
+        async () => {
+          if (!job.isLatest()) return;
           dispatch({ type: 'failed', taskId: task.id });
           await reload();
           Alert.alert(UNDO_FAILED);
-        }
-      })();
+        },
+      );
     },
     [reload],
   );

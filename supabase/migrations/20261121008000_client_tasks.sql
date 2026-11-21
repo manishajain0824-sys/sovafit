@@ -12,7 +12,8 @@
 --                            the only record of "done" for both kinds, so there is no completed_at on client_tasks
 --                            that could disagree with it: done = a completion exists (for the current occurrence).
 --
--- Access (plain RLS with is_coach_of / is_client_in; no security definer functions):
+-- Access (plain RLS with is_coach_of / is_client_in). The only security definer function is the undo trigger in
+-- section 2, which only moves a task's updated_at so the coach's open page hears of the undo.
 --   coach of the workspace  reads everything (a removed client's tasks too); creates, edits, deletes tasks and marks
 --                           them done / undone only for a current client.
 --   the client              reads their own tasks while they are a current client; adds a completion to their own
@@ -21,7 +22,8 @@
 --   everyone else           nothing (other workspaces, other clients, anon).
 --
 -- Notifications
---   coach  in-app: a completion shows on the client's Overview (Tasks card, Updates) at once through Realtime. Coaches
+--   coach  in-app: a completion (or its undo) shows on the client's Overview (Tasks card, Updates) at once through
+--          Realtime. Coaches
 --          use the website, which has no push channel (push devices are the client iPhone app's).
 --   client one push at 9 am local on a due day ("You have a task from Luca due today"; never the task text), queued
 --          by a pg_cron job into the existing push outbox and sent by the existing send-push function.
@@ -138,7 +140,22 @@ create policy client_task_completions_insert on public.client_task_completions f
 create policy client_task_completions_delete on public.client_task_completions for delete to authenticated
   using (public.is_client_in(workspace_id, client_id));
 
--- 3. Realtime: the coach's Overview updates as soon as the client ticks a task. -------------------------------------
+-- An undo deletes a completion, and Realtime can't filter or check DELETE events, so the coach's open Overview would
+-- never hear of it. Instead the undo moves the task's updated_at, which arrives as a filtered, RLS-checked UPDATE on
+-- client_tasks. Security definer because the client may not update tasks; it is a trigger only (no one can call it)
+-- and writes nothing but the time on the one task the deleted completion belonged to.
+create function private.client_task_completion_undone() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.client_tasks t set updated_at = now() where t.id = old.task_id;
+  return null;
+end;
+$$;
+revoke execute on function private.client_task_completion_undone() from public, anon, authenticated, service_role;
+create trigger client_task_completions_undone after delete on public.client_task_completions
+  for each row execute function private.client_task_completion_undone();
+
+-- 3. Realtime: the coach's Overview updates as soon as the client ticks a task (or undoes it). ---------------------
 
 do $$
 declare
@@ -170,28 +187,38 @@ alter table public.notification_prefs add constraint notification_prefs_disabled
   'workout_assigned', 'workout_changed', 'daily_reminder', 'coach_logged', 'still_training', 'message',
   'workout_comment', 'meal_comment', 'food_targets', 'community_coach_post', 'community_activity', 'task_due'
 ]::text[]);
--- One task reminder per client per local day.
+-- One task reminder per client, workspace and local day (the workspace is in the group key).
 create unique index push_outbox_task_due_key on public.push_outbox (user_id, group_key) where type = 'task_due';
 
 -- Queues the due-day reminder for every current client whose local time is between 9:00 and 10:00 and who has at
 -- least one task due that day and not done (a one-off due that day; a repeating task with an occurrence that day).
--- The push names the coach who set the earliest of them and how many there are; never the task text. Clients with no
--- known zone are skipped (as for the daily workout reminder), and so are clients with no iPhone on build 10 or later:
--- tasks first ship in build 10, and an older app has no screen a task push could open. Switched-off types, quiet hours and the lack of a
--- device are handled by the sender as for every push.
+-- One push per client, workspace and local day, so a client with tasks from two coaches hears from both. It names the
+-- coach who set the earliest of them and how many there are; never the task text.
+-- Skipped: clients with no known zone (as for the daily workout reminder) and clients with no iPhone on build 10 or
+-- later (tasks first ship in build 10). The sender also sends a task push only to the devices on build 10 or later
+-- (push_user_context returns each token's build), so an older phone of the same client never gets one.
+-- Cheap first: only clients with an open task that could be due today anywhere (UTC ±1 day for one-offs, any started
+-- repeating task) get their zone worked out.
 -- Runs from pg_cron as the migration owner; no one signed in may call it (plain invoker function, not definer).
 -- p_now is only for tests.
 create function private.enqueue_task_reminders(p_now timestamptz default now()) returns integer
 language sql set search_path = '' as $$
-  with clients as (
-    select m.user_id, m.workspace_id, public.client_zone(m.user_id, m.workspace_id) as zone
-    from public.workspace_members m
-    where m.role = 'client'
+  with candidates as (
+    select distinct t.client_id as user_id, t.workspace_id
+    from public.client_tasks t
+    join public.workspace_members m on m.workspace_id = t.workspace_id and m.user_id = t.client_id and m.role = 'client'
+    where (
+        (t.repeat = 'none'
+          and t.due_on between (p_now at time zone 'UTC')::date - 1 and (p_now at time zone 'UTC')::date + 1
+          and not exists (select 1 from public.client_task_completions x where x.task_id = t.id))
+        or (t.repeat in ('daily', 'weekly') and t.due_on <= (p_now at time zone 'UTC')::date + 1)
+      )
+      and exists (select 1 from public.push_devices d where d.user_id = t.client_id and d.app_build >= 10)
   ), local as (
-    select c.user_id, c.workspace_id, (p_now at time zone c.zone) as at
-    from clients c
-    where c.zone is not null
-      and exists (select 1 from public.push_devices d where d.user_id = c.user_id and d.app_build >= 10)
+    select c.user_id, c.workspace_id, (p_now at time zone z.zone) as at
+    from candidates c
+    cross join lateral (select public.client_zone(c.user_id, c.workspace_id) as zone) z
+    where z.zone is not null
   ), due as (
     select l.user_id, l.workspace_id, l.at::date as day, t.created_by, t.created_at, t.id
     from local l
@@ -212,7 +239,7 @@ language sql set search_path = '' as $$
     group by d.user_id, d.workspace_id, d.day
   ), queued as (
     insert into public.push_outbox (user_id, workspace_id, type, group_key, data, not_before)
-    select g.user_id, g.workspace_id, 'task_due', 'task_due:' || g.day,
+    select g.user_id, g.workspace_id, 'task_due', 'task_due:' || g.workspace_id || ':' || g.day,
       jsonb_build_object('actorName', coalesce(private.push_first_name(g.coach), ''), 'count', g.n), p_now
     from grouped g
     on conflict (user_id, group_key) where type = 'task_due' do nothing
@@ -225,3 +252,28 @@ revoke execute on function private.enqueue_task_reminders(timestamptz) from publ
 -- Every 15 minutes, like the daily workout reminder; the unique index keeps it to one push a day.
 select cron.unschedule(jobid) from cron.job where jobname = 'push-task-reminders';
 select cron.schedule('push-task-reminders', '*/15 * * * *', 'select private.enqueue_task_reminders()');
+
+-- The sender's per-user context gains each device token's build (same order as tokens; null when the phone never sent
+-- one), so a push type that needs a newer app (task_due: build 10) goes only to the devices that have it. Otherwise as
+-- in 20261109000300_push_sender.sql.
+drop function public.push_user_context(uuid[]);
+create function public.push_user_context(p_user_ids uuid[])
+returns table (user_id uuid, prefs jsonb, time_zone text, badge integer, tokens text[], builds integer[])
+language sql stable security definer set search_path = '' as $$
+  select u.id,
+    (select to_jsonb(np) - 'user_id' - 'updated_at' from public.notification_prefs np where np.user_id = u.id),
+    coalesce((
+      select public.client_zone(u.id, m.workspace_id) from public.workspace_members m
+      where m.user_id = u.id and m.role = 'client'
+      order by m.created_at, m.workspace_id
+      limit 1
+    ), 'UTC'),
+    public.push_badge_count(u.id),
+    coalesce((select array_agg(d.token order by d.updated_at desc, d.token) from public.push_devices d where d.user_id = u.id),
+      '{}'::text[]),
+    coalesce((select array_agg(d.app_build order by d.updated_at desc, d.token) from public.push_devices d where d.user_id = u.id),
+      '{}'::integer[])
+  from (select distinct x as id from unnest(p_user_ids) x where x is not null) u;
+$$;
+revoke execute on function public.push_user_context(uuid[]) from public, anon, authenticated;
+grant execute on function public.push_user_context(uuid[]) to service_role;

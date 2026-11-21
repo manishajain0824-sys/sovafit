@@ -67,3 +67,17 @@ export const notificationCatalogue: Record<PushType, CatalogueEntry> = {
 export function isPushType(value: unknown): value is PushType {
   return typeof value === 'string' && (PUSH_TYPES as readonly string[]).includes(value);
 }
+
+/** The oldest iOS build that can open a push type, where an older one can't (tasks first ship in build 10). */
+export const PUSH_MIN_BUILD: Partial<Record<ServerPushType, number>> = { task_due: 10 };
+
+/**
+ * The device tokens a push of `type` goes to: every one, unless the type needs a newer app; then only the devices on
+ * that build or later (a device that never sent its build counts as too old). `builds` is in the same order as
+ * `tokens`.
+ */
+export function tokensFor(type: ServerPushType, tokens: readonly string[], builds: readonly (number | null)[] | undefined): string[] {
+  const min = PUSH_MIN_BUILD[type];
+  if (min === undefined) return [...tokens];
+  return tokens.filter((_, i) => (builds?.[i] ?? 0) >= min);
+}

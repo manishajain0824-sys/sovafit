@@ -1,5 +1,5 @@
 begin;
-select plan(73);
+select plan(77);
 
 -- Coach-assigned tasks (migration 20261121008000_client_tasks.sql): RLS on client_tasks and client_task_completions,
 -- the completion rules (one per one-off, one per occurrence of a repeating task), removed clients, and the 9 am
@@ -41,7 +41,9 @@ select ok(not has_table_privilege('authenticated', 'public.client_task_completio
   'a completion is only task + occurrence; who and when are the server''s');
 select ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where p.proname in ('client_task_completion_fill', 'enqueue_task_reminders') and p.prosecdef),
-  'no security definer functions');
+  'the fill trigger and the reminder job are not security definer');
+select ok(not has_function_privilege('authenticated', 'private.client_task_completion_undone()', 'execute'),
+  'nobody signed in can call the undo trigger''s function');
 select ok(not has_function_privilege('authenticated', 'private.enqueue_task_reminders(timestamptz)', 'execute')
   and not has_function_privilege('anon', 'private.enqueue_task_reminders(timestamptz)', 'execute'),
   'nobody signed in can queue reminders');
@@ -158,10 +160,16 @@ select throws_ok(format($$insert into public.client_task_completions (task_id, o
 select lives_ok(format($$insert into public.client_task_completions (task_id, occurred_on) values (%L, current_date)$$, :'weekly'),
   'the weekly task on its day');
 
+reset role;
+update public.client_tasks set updated_at = '2026-01-01' where id = :'walk';
+select tests.act_as(:'a1');
 -- Undo: the client deletes their own completion.
 delete from public.client_task_completions where task_id = :'walk' and occurred_on = current_date;
 select is((select count(*)::int from public.client_task_completions where task_id = :'walk'), 1, 'the client undoes today''s tick');
 reset role;
+select is((select updated_at from public.client_tasks where id = :'walk'), now(),
+  'an undo moves the task''s updated_at, so the coach''s open page hears of it (a filtered UPDATE)');
+select is((select title from public.client_tasks where id = :'walk'), 'Walk 8,000 steps daily', 'and changes nothing else');
 
 -- Another client cannot undo it.
 select tests.act_as(:'a2');
@@ -233,10 +241,15 @@ select is(private.enqueue_task_reminders('2026-11-27 08:45:00+00'), 0, 'nothing 
 select is(private.enqueue_task_reminders('2026-11-27 09:05:00+00'), 2, 'at 9 am each client with a task due today gets one');
 select results_eq(
   format($$select type, group_key, data from public.push_outbox where user_id = %L$$, :'a2'),
-  $$values ('task_due'::text, 'task_due:2026-11-27'::text, '{"actorName": "Luca", "count": 2}'::jsonb)$$,
-  'one push per client and day, with the coach''s first name and a count, never the task text');
-select is((select count(*)::int from public.push_outbox where user_id = :'a3' and type = 'task_due'), 1,
+  format($$values ('task_due'::text, 'task_due:%s:2026-11-27'::text, '{"actorName": "Luca", "count": 2}'::jsonb)$$, :'ws_a'),
+  'one push per client, workspace and day, with the coach''s first name and a count, never the task text');
+select is((select count(*)::int from public.push_outbox where user_id = :'a3' and type = 'task_due' and workspace_id = :'ws_a'), 1,
   'a weekly task reminds on each occurrence');
+-- The sender sends a task push only to devices on build 10 or later: the context gives each token's build.
+insert into public.push_devices (token, user_id, app_build) values (repeat('e', 64), :'a2', 9);
+select results_eq(
+  format($$select (select array_agg(b order by t) from unnest(tokens, builds) as x(t, b)) from public.push_user_context(array[%L]::uuid[])$$, :'a2'),
+  $$values (array[10, 9])$$, 'the sender gets each device''s build next to its token');
 select is(private.enqueue_task_reminders('2026-11-27 09:20:00+00'), 0, 'the next run that hour adds nothing');
 select is((select count(*)::int from public.push_outbox where user_id = :'b1'), 0, 'a client with no known zone is skipped');
 select is((select count(*)::int from public.push_outbox where user_id = :'a1' and type = 'task_due'), 0,

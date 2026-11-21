@@ -3,6 +3,7 @@ import type { ClientTask } from '@caltracker/shared';
 import {
   EMPTY_TICKS,
   coachFirst,
+  createSerialQueue,
   fromLine,
   listModel,
   listTitle,
@@ -124,5 +125,46 @@ describe('Tasks from Luca', () => {
     const { open, done } = listModel(ALL, s, TODAY);
     expect(open.map((x) => x.task.id)).toEqual(['fridge', 'walk']);
     expect(done.map((x) => x.task.id)).toEqual(['physio', 'intake']);
+  });
+});
+
+describe('sends in tap order', () => {
+  it('runs tick → Undo → tick one after another, so the last tap wins', async () => {
+    const q = createSerialQueue();
+    const log: string[] = [];
+    let state = 'open';
+    const slow = (what: string, ms: number, to: string) => () =>
+      new Promise<void>((resolve) => setTimeout(() => {
+        log.push(what);
+        state = to;
+        resolve();
+      }, ms));
+    // The first tick's network is slow; the Undo and second tick are fast. They still run in order.
+    const a = q.run('fridge', slow('tick', 30, 'done'));
+    const b = q.run('fridge', slow('undo', 1, 'open'));
+    const c = q.run('fridge', slow('tick again', 1, 'done'));
+    expect(a.isLatest()).toBe(false);
+    expect(c.isLatest()).toBe(true);
+    await Promise.all([a.done, b.done, c.done]);
+    expect(log).toEqual(['tick', 'undo', 'tick again']);
+    expect(state).toBe('done');
+  });
+
+  it('a failed send doesn\'t block the next, and other tasks don\'t wait', async () => {
+    const q = createSerialQueue();
+    const log: string[] = [];
+    const failed = q.run('a', () => Promise.reject(new Error('offline')));
+    const next = q.run('a', () => {
+      log.push('a2');
+      return Promise.resolve();
+    });
+    const other = q.run('b', () => {
+      log.push('b1');
+      return Promise.resolve();
+    });
+    await expect(failed.done).rejects.toThrow('offline');
+    await next.done;
+    await other.done;
+    expect(log.sort()).toEqual(['a2', 'b1']);
   });
 });

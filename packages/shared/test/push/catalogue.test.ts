@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PUSH_GROUP_TITLES, PUSH_TYPES, notificationCatalogue } from '../../src/push/catalogue';
+import { PUSH_GROUP_TITLES, PUSH_MIN_BUILD, PUSH_TYPES, notificationCatalogue, tokensFor } from '../../src/push/catalogue';
 
 describe('notificationCatalogue', () => {
   it('has the 12 keys, all on by default', () => {
@@ -43,5 +43,17 @@ describe('notificationCatalogue', () => {
       hint: 'Grouped, e.g. “Sam and 4 others”',
     });
     expect(PUSH_GROUP_TITLES).toEqual({ workouts: 'Workouts', coach: 'Your coach', community: 'Community' });
+  });
+});
+
+describe('tokensFor', () => {
+  it('sends most types to every device', () => {
+    expect(tokensFor('message', ['a', 'b'], [9, null])).toEqual(['a', 'b']);
+  });
+
+  it('sends a task push only to devices on build 10 or later', () => {
+    expect(PUSH_MIN_BUILD.task_due).toBe(10);
+    expect(tokensFor('task_due', ['old', 'new', 'unknown', 'newer'], [9, 10, null, 12])).toEqual(['new', 'newer']);
+    expect(tokensFor('task_due', ['a'], undefined)).toEqual([]);
   });
 });

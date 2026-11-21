@@ -17,6 +17,8 @@ export {
   taskDoneText,
   taskMeta,
   taskState,
+  taskTodayFor,
+  taskZoneFor,
   validateTask,
 } from './tasks';
 export type { ClientTask, DueChoice, TaskCheck, TaskCompletion, TaskInput, TaskMeta, TaskMetaTone, TaskRepeat, TaskRow, TaskState, TaskStatus } from './tasks';

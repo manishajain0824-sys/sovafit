@@ -55,6 +55,8 @@ export default async function ClientOverviewPage({ params, searchParams }: { par
           on={[
             { table: 'workout_logs', filter: `client_id=eq.${client.id}` },
             { table: 'client_task_completions', filter: `client_id=eq.${client.id}` },
+            // An undo deletes a completion (Realtime can't filter deletes), so it moves the task's updated_at instead.
+            { table: 'client_tasks', filter: `client_id=eq.${client.id}` },
           ]}
           renderedAt={renderTime()}
         />

@@ -149,7 +149,6 @@ for (const { size, width, use } of SIZES) {
       const fridge = seeded.data.find((t) => t.title === 'Send me a photo of your fridge')!;
       const tick = await phone.from('client_task_completions').insert({ task_id: fridge.id } as Database['public']['Tables']['client_task_completions']['Insert']);
       if (tick.error) throw tick.error;
-      await phone.auth.signOut();
 
       // The Overview follows it live; a reload is the fallback if the live channel is slow to join.
       await expect(card.getByRole('button', { name: 'Done (1)' })).toBeVisible({ timeout: 15_000 }).catch(async () => {
@@ -164,13 +163,22 @@ for (const { size, width, use } of SIZES) {
       await expect(page.getByText('Vera did: Send me a photo of your fridge')).toBeVisible();
       await shot(page, `${size}-5-done`, true);
 
+      // She undoes it on her phone: the coach's open page follows that too (no reload).
+      await expect(page.locator('[data-live]').first()).toHaveAttribute('data-live', 'live');
+      const undo = await phone.from('client_task_completions').delete().eq('task_id', fridge.id);
+      if (undo.error) throw undo.error;
+      await phone.auth.signOut();
+      await expect(card.getByRole('button', { name: /^Done \(/ })).toHaveCount(0, { timeout: 15_000 });
+      await expect(rows).toHaveCount(4);
+      await expect(rows.first()).toContainText('Send me a photo of your fridge');
+
       // Mark done from the menu, then Undo.
       await rows.filter({ hasText: 'Book a physio appointment' }).getByRole('button', { name: /^More for / }).click();
       await page.getByRole('menuitem', { name: 'Mark done' }).click();
       await expect(card.getByRole('status')).toContainText('Marked “Book a physio appointment” done.');
-      await expect(card.getByRole('button', { name: 'Done (2)' })).toBeVisible();
-      await card.getByRole('button', { name: 'Undo' }).click();
       await expect(card.getByRole('button', { name: 'Done (1)' })).toBeVisible();
+      await card.getByRole('button', { name: 'Undo' }).click();
+      await expect(card.getByRole('button', { name: /^Done \(/ })).toHaveCount(0);
     });
   });
 }

@@ -106,3 +106,22 @@ export function listModel(tasks: readonly ClientTask[], ticks: TickState, today:
   const seen = withTicks(tasks, ticks);
   return { open: openTasks(seen, today), done: doneTasks(seen, today) };
 }
+
+/**
+ * Runs each task's sends one after another, in the order they were made, so tick → Undo → tick always ends as the
+ * last tap said, whatever the network does. A failed send doesn't stop the ones queued after it. `run` resolves or
+ * rejects with its own operation; `isLatest` says whether nothing newer has been queued for that task since.
+ */
+export function createSerialQueue() {
+  const tails = new Map<string, Promise<unknown>>();
+  const counts = new Map<string, number>();
+  return {
+    run<T>(key: string, op: () => Promise<T>): { done: Promise<T>; isLatest: () => boolean } {
+      const n = (counts.get(key) ?? 0) + 1;
+      counts.set(key, n);
+      const done = (tails.get(key) ?? Promise.resolve()).then(op);
+      tails.set(key, done.catch(() => undefined));
+      return { done, isLatest: () => counts.get(key) === n };
+    },
+  };
+}
