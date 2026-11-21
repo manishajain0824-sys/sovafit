@@ -34,8 +34,9 @@ export function SetTable({ sets, names, trackingType, units, restShown, errors, 
   const fields = targetFieldsFor(trackingType);
   const hasRest = sets.some((s, i) => restShown[i] && s.setType !== 'drop');
   const boxes = fields.length + (hasRest ? 1 : 0);
+  // Non-breaking inside the brackets: a narrow phone column wraps it as "Wt" over "(lb / side)".
   const weightName = weightPerSide
-    ? `Wt (${weightUnitLabel(units, true)})`
+    ? `Wt (${weightUnitLabel(units, true).replace(/ /g, '\u00a0')})`
     : compact && boxes >= 3
       ? `Wt (${units})`
       : `Weight (${units})`;
@@ -63,7 +64,9 @@ export function SetTable({ sets, names, trackingType, units, restShown, errors, 
         <span>Set</span>
         <span>Type</span>
         {columns.map((caption) => (
-          <span key={caption}>{caption}</span>
+          <span key={caption} data-wrap={(weightPerSide && caption === weightName) || undefined}>
+            {caption}
+          </span>
         ))}
       </div>
       {sets.map((s, si) => (

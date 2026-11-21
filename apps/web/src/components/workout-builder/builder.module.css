@@ -116,6 +116,8 @@
   white-space: nowrap;
 }
 .setColumns > span { overflow: visible; }
+/* Weight per side's longer "Wt (lb / side)" may wrap in a narrow column rather than run into Rest. */
+.setColumns > span[data-wrap] { white-space: normal; line-height: 1.15; }
 .setRow {
   position: relative;
   row-gap: var(--ct-space-1);

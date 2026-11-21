@@ -169,6 +169,7 @@ function plannedText(set: LogSetDoc, ex: LogExerciseDoc, units: Units): string {
     ],
     toTrackingType(ex.trackingType),
     units,
+    { weightPerSide: ex.weightPerSide === true },
   ).text;
 }
 
@@ -184,7 +185,12 @@ export function liveSetLine(ex: LogExerciseDoc, units: Units): { done: string[];
     if (s.completedAt === null) {
       planned.push(plannedText(s, ex, units));
     } else {
-      const text = formatResult({ reps: s.actualReps, weightKg: s.actualWeightKg, durationS: s.actualDurationS, distanceM: s.actualDistanceM }, tt, units);
+      const text = formatResult(
+        { reps: s.actualReps, weightKg: s.actualWeightKg, durationS: s.actualDurationS, distanceM: s.actualDistanceM },
+        tt,
+        units,
+        { weightPerSide: ex.weightPerSide === true },
+      );
       done.push(text ?? 'done');
     }
   }

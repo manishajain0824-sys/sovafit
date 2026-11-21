@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, useTransition } from 'react';
 import {
+  chosenSubstituteNote,
   elapsedClock,
   exerciseProgressLabel,
   formatTotalWeight,
@@ -14,6 +15,8 @@ import {
   liveStats,
   needsPick,
   sectionRuns,
+  substituteStatus,
+  substitutesIfTakenLine,
   tickNote,
   upNext,
   whereTheyAre,
@@ -124,7 +127,10 @@ function ExerciseRow({
   note,
   pr,
   flash,
+  finished,
 }: {
+  /** The workout is over: a substitute reads "Did the substitute" rather than "Doing". */
+  finished: boolean;
   exercise: LogExerciseDoc;
   photo: string | null;
   units: Units;
@@ -136,6 +142,10 @@ function ExerciseRow({
 }) {
   const line = liveSetLine(exercise, units);
   const progress = exerciseProgressLabel(exercise);
+  // Substitutes (approved mockup LG4b): the swap and the coach's note on it, or the ones the client could switch to.
+  const sub = substituteStatus(exercise, finished);
+  const subNote = chosenSubstituteNote(exercise);
+  const ifTaken = substitutesIfTakenLine(exercise);
   return (
     <li
       className={cx(styles.exercise, here && styles.here, flash && styles.flash)}
@@ -149,6 +159,11 @@ function ExerciseRow({
           {exercise.exerciseName}
           {here ? <HereTag name={hereName} /> : null}
         </span>
+        {sub ? (
+          <span className={styles.subStatus} data-testid="substitute-status">
+            <span className={styles.subStatusText}>{sub.text}</span> <span className={styles.subPlanned}>(planned: {sub.planned})</span>
+          </span>
+        ) : null}
         <span className={cx(styles.setLine, line.done.length === 0 && styles.setLineTodo)} data-testid="set-line">
           {line.done.length > 0 ? <span className={styles.doneSets}>{line.done.map((t) => `✓ ${t}`).join(', ')}</span> : null}
           {line.done.length > 0 && line.planned.length > 0 ? ' ' : null}
@@ -161,6 +176,8 @@ function ExerciseRow({
           {pr ? <span className={styles.prTag}>PR</span> : null}
         </span>
         {note ? <span className={styles.tickNote}>{note}</span> : null}
+        {subNote ? <span className={styles.tickNote}>Note: {subNote}</span> : null}
+        {ifTaken ? <span className={styles.tickNote}>{ifTaken}</span> : null}
       </div>
       <span className={cx(styles.count, styles[`count-${progress.state}`])}>{progress.text}</span>
     </li>
@@ -322,6 +339,7 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
                                 note={note}
                                 pr={stats.prExerciseIds.includes(exercise.exerciseId)}
                                 flash={exercise.sets.some((s) => flash.has(s.id))}
+                                finished={log.status !== 'in_progress'}
                               />
                             );
                           })}

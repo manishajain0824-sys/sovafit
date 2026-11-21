@@ -6,7 +6,7 @@
 // Distance exercises keep their kind: distance can't be picked, and their measurements can't be changed.
 import { FALLBACK_TRACKING_TYPE, isTrackingType, toTrackingType } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
-import { distanceUnitFor, formatWeight } from '../units/units';
+import { distanceUnitFor, weightUnitLabel } from '../units/units';
 import type { Units } from '../units/units';
 import { targetFieldsFor } from './targets';
 import { validTempo } from './tempo';
@@ -57,19 +57,6 @@ export function measurementsLabel(trackingType: TrackingType): string {
   const ms = measurementsOf(trackingType);
   if (!ms) return trackingType === 'distance' ? 'Distance' : MEASUREMENT_NAMES.reps;
   return ms.map((m) => MEASUREMENT_NAMES[m]).join(' · ');
-}
-
-/** What follows a per-side weight: "60 lb / side". The number is the plates on one side, never a total. */
-export const PER_SIDE_SUFFIX = ' / side';
-
-/** The weight unit as a header or box label shows it: "lb", or "lb / side" for a Weight per side exercise. */
-export function weightUnitLabel(units: Units, weightPerSide?: boolean | null): string {
-  return weightPerSide === true ? `${units}${PER_SIDE_SUFFIX}` : units;
-}
-
-/** "60 lb", or "60 lb / side" for a Weight per side exercise. No conversion: the per-side number as entered. */
-export function formatSideWeight(kg: number, units: Units, weightPerSide?: boolean | null): string {
-  return weightPerSide === true ? `${formatWeight(kg, units)}${PER_SIDE_SUFFIX}` : formatWeight(kg, units);
 }
 
 export type SetColumnField = 'weight' | 'reps' | 'duration' | 'distance';

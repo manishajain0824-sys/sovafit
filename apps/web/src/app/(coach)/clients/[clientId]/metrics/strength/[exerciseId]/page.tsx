@@ -72,6 +72,11 @@ export default async function ExerciseProgressPage({
     <div className={styles.page}>
       <ParentBackLink href={metricsTabHref(client.id)} label={`${client.firstName || client.name}’s metrics`} />
       <PageHeader title={exercise.name} subtitle={subtitle} />
+      {exercise.weightPerSide ? (
+        <p className={styles.empty} data-testid="per-side-note">
+          Weights are per side (plates on each side), compared as logged.
+        </p>
+      ) : null}
 
       <div className={styles.tiles}>
         <section className={styles.tile} aria-label="Heaviest weight" data-testid="tile-heaviest">

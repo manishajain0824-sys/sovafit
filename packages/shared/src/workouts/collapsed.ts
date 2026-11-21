@@ -1,7 +1,6 @@
-import { formatClock, formatDistance, formatWeight, kgToInput, toKg } from '../units/units';
+import { PER_SIDE_SUFFIX, formatClock, formatDistance, formatWeight, kgToInput, toKg } from '../units/units';
 import type { Units } from '../units/units';
 import { setShowsRest } from './doc-ops';
-import { PER_SIDE_SUFFIX } from './measurements';
 import type { WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 import { targetFieldsFor } from './targets';
 

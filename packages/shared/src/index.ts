@@ -56,6 +56,9 @@ export {
   formatDuration,
   formatTotalWeight,
   formatWeight,
+  formatSideWeight,
+  PER_SIDE_SUFFIX,
+  weightUnitLabel,
   fromKg,
   groupThousands,
   fromMeters,
@@ -225,10 +228,7 @@ export {
   MEASUREMENTS,
   MEASUREMENT_NAMES,
   applyExercisePrefs,
-  PER_SIDE_SUFFIX,
-  formatSideWeight,
   showsWeightPerSide,
-  weightUnitLabel,
   canPickMeasurements,
   effectiveTrackingType,
   exerciseBadges,
@@ -331,7 +331,7 @@ export {
 } from './logs/format';
 export { stepSetValue } from './logs/steppers';
 export type { StepField } from './logs/steppers';
-export type { ResultSet } from './logs/format';
+export type { ResultSet, WeightOpts } from './logs/format';
 export { EMPTY_VALUES, lastTimeFor, resolveSetValues, valuesToPatch } from './logs/prefill';
 export type { SetValues } from './logs/prefill';
 export {
@@ -517,6 +517,11 @@ export {
   otherSubstituteOptions,
   substituteChoices,
   substitutedFrom,
+  chosenSubstituteNote,
+  substituteCountLabel,
+  substituteOptionLine,
+  substituteStatus,
+  substitutesIfTakenLine,
 } from './logs/substitutes';
 export { BUILT_IN_METRIC_KEYS, MAX_LB_DISPLAY_DRIFT_KG, METRICS, displayValue, formatMetric, fromDisplay, isInRange, parseWeightInput, toInputValue } from './body/metrics';
 export type { BuiltInMetricKey, CustomMetricDef, MetricDef } from './body/metrics';

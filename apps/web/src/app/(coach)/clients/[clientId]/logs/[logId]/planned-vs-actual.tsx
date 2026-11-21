@@ -9,13 +9,16 @@ import {
   liveExercises,
   needsPick,
   sectionRuns,
-  substitutedFrom,
+  showsWeightPerSide,
+  substituteStatus,
   formatResult,
+  weightUnitLabel,
   targetFieldsFor,
   toTrackingType,
   type LogSetDoc,
   type TrackingType,
   type Units,
+  type WeightOpts,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import { Chip } from '@/components/ui';
@@ -43,22 +46,22 @@ export function draftFor(set: LogSetDoc, trackingType: TrackingType, units: Unit
   };
 }
 
-function actualText(s: LogSetDoc, t: TrackingType, units: Units): string {
+function actualText(s: LogSetDoc, t: TrackingType, units: Units, opts: WeightOpts = {}): string {
   const values = { reps: s.actualReps, weightKg: s.actualWeightKg, durationS: s.actualDurationS, distanceM: s.actualDistanceM };
-  return formatResult(values, t, units) ?? '–';
+  return formatResult(values, t, units, opts) ?? '–';
 }
 
 /**
  * The planned set in the same words as the actual one ("80 kg × 8"), so the two columns compare at a glance. A range
  * or "to failure" can't be said that way, so it keeps the plan's own wording ("8–10 reps · 80 kg").
  */
-export function plannedText(t: LogSetDoc['target'], trackingType: TrackingType, units: Units): string {
+export function plannedText(t: LogSetDoc['target'], trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string {
   const single = t.repsMin !== null && (t.repsMax === null || t.repsMax === t.repsMin);
   if (!t.toFailure && (single || t.repsMin === null)) {
-    const same = formatResult({ reps: t.repsMin, weightKg: t.weightKg, durationS: t.durationS, distanceM: t.distanceM }, trackingType, units);
+    const same = formatResult({ reps: t.repsMin, weightKg: t.weightKg, durationS: t.durationS, distanceM: t.distanceM }, trackingType, units, opts);
     if (same) return same;
   }
-  return formatLogSetTarget(t, trackingType, units);
+  return formatLogSetTarget(t, trackingType, units, opts);
 }
 
 /** Something the client typed on the phone (a workout or an exercise note), labelled so the coach knows who wrote it. */
@@ -114,8 +117,11 @@ export function PlannedVsActual({
                 ];
               }
               return liveExercises(block).map(({ exercise: ex }) => {
-                // A coach-added substitute also points swappedFromExerciseId at the planned exercise; say it as a substitute.
-                const substitute = substitutedFrom(ex);
+                // A coach-added substitute also points swappedFromExerciseId at the planned exercise; say it as a substitute
+                // ("Doing the substitute" while the workout is going on, as the live view says it).
+                const substitute = substituteStatus(ex, log.status !== 'in_progress');
+                // Weight per side: every weight reads "/ side", the per-side number as logged.
+                const side: WeightOpts = { weightPerSide: showsWeightPerSide(ex) };
                 const swapped =
                   !substitute && ex.swappedFromExerciseId ? (swappedFrom[ex.swappedFromExerciseId] ?? 'another exercise') : null;
                 // Only a log that followed a plan (even one deleted since) has added exercises; an unplanned one is
@@ -128,7 +134,7 @@ export function PlannedVsActual({
                       {block.kind === 'choice' ? <Chip>Picked: {ex.exerciseName}</Chip> : null}
                       {substitute ? (
                         <Chip>
-                          Did the substitute: {ex.exerciseName} (planned {substitute.exerciseName})
+                          {substitute.text}: {ex.exerciseName} (planned {substitute.planned})
                         </Chip>
                       ) : null}
                       {swapped ? <Chip>Swapped from {swapped}</Chip> : null}
@@ -162,17 +168,17 @@ export function PlannedVsActual({
                                 {i + 1}
                                 {set.setType === 'warmup' ? ' · warm-up' : set.setType === 'drop' ? ' · drop' : ''}
                               </th>
-                              <td>{plannedText(set.target, ex.trackingType, units)}</td>
+                              <td>{plannedText(set.target, ex.trackingType, units, side)}</td>
                               <td>
                                 {edit && draft ? (
                                   <span className={styles.inputs}>
-                                    {hasField(ex.trackingType, 'weight') ? field('weight', `weight (${units})`, 'decimal') : null}
+                                    {hasField(ex.trackingType, 'weight') ? field('weight', `weight (${weightUnitLabel(units, side.weightPerSide)})`, 'decimal') : null}
                                     {hasField(ex.trackingType, 'reps') ? field('reps', 'reps', 'numeric') : null}
                                     {hasField(ex.trackingType, 'duration') ? field('time', 'time (m:ss)', 'text') : null}
                                     {hasField(ex.trackingType, 'distance') ? field('distance', `distance (${distUnit})`, 'decimal') : null}
                                   </span>
                                 ) : done ? (
-                                  actualText(set, ex.trackingType, units)
+                                  actualText(set, ex.trackingType, units, side)
                                 ) : (
                                   'Not done'
                                 )}
