@@ -1,5 +1,5 @@
 begin;
-select plan(57);
+select plan(63);
 
 -- Coach sign-in security (migration 20261121009000_coach_signin_security.sql). Proves: recovery-code hashes are
 -- unreadable by everyone but the service role; a coach reads only their own security rows and can't write any of
@@ -35,9 +35,11 @@ select ok(
     and not bool_or(has_function_privilege('anon', f, 'execute')),
   'the epoch bump, the failure counter and the admin reset are for the service role only')
 from unnest(array['public.coach_security_bump_epoch(uuid, uuid)', 'public.coach_security_note_failure(uuid, text)',
+  'public.coach_security_take_attempt(uuid)', 'public.coach_security_take_email_send(uuid)',
   'public.admin_reset_two_step(uuid, uuid, jsonb)']) f;
-select ok(not bool_or(prosecdef), 'the epoch bump and the failure counter are security invoker')
-from pg_proc where oid in ('public.coach_security_bump_epoch(uuid, uuid)'::regprocedure, 'public.coach_security_note_failure(uuid, text)'::regprocedure);
+select ok(not bool_or(prosecdef), 'the epoch bump and the attempt counters are security invoker')
+from pg_proc where oid in ('public.coach_security_bump_epoch(uuid, uuid)'::regprocedure, 'public.coach_security_note_failure(uuid, text)'::regprocedure,
+  'public.coach_security_take_attempt(uuid)'::regprocedure, 'public.coach_security_take_email_send(uuid)'::regprocedure);
 
 -- ---------- People ----------
 select tests.create_user('cs-leo@t.local', 'Leo Brand') as leo \gset
@@ -96,6 +98,7 @@ select throws_ok(format('select public.coach_security_bump_epoch(%L)', :'leo'), 
   'Leo can''t call the epoch bump');
 select throws_ok(format('select public.coach_security_note_failure(%L, %L)', :'leo', 'code_failed'), '42501', null,
   'Leo can''t call the failure counter');
+select throws_ok(format('select public.coach_security_take_attempt(%L)', :'leo'), '42501', null, 'Leo can''t take attempt slots himself');
 select throws_ok(format('update public.coach_security set locked_until = null, failed_attempts = 0 where user_id = %L', :'leo'), '42501', null,
   'Leo can''t lift his own lock-out');
 select throws_ok(format('select public.admin_reset_two_step(%L, %L, %L)', :'owner', :'leo', '{}'), '42501', null,
@@ -120,13 +123,24 @@ select is((select epoch_keep_session from public.coach_security where user_id = 
 select is(public.coach_security_bump_epoch(:'leo'), 5, 'the next bump keeps none');
 select is((select epoch_keep_session from public.coach_security where user_id = :'leo'), null, '… so no session is kept any more');
 
--- ---------- Wrong codes: counted, the 5th locks for 15 minutes, all logged ----------
-select is(public.coach_security_note_failure(:'maya', 'code_failed'), null, 'a wrong code is counted, not locked yet');
-select public.coach_security_note_failure(:'maya', 'code_failed') from generate_series(1, 3);
-select ok(public.coach_security_note_failure(:'maya', 'recovery_failed') > now() + interval '14 minutes', 'the 5th wrong code locks for 15 minutes');
-select is((select failed_attempts from public.coach_security where user_id = :'maya'), 0, 'the count starts again after a lock');
-select is((select array_agg(kind order by id) from public.coach_security_events where user_id = :'maya'),
-  array['code_failed', 'code_failed', 'code_failed', 'code_failed', 'recovery_failed', 'locked'], 'every wrong code and the lock are logged');
+-- ---------- Code attempts: a slot is taken first (atomically), 5 tries, then a 15-minute lock ----------
+select is(array(select public.coach_security_take_attempt(:'maya') from generate_series(1, 5)), array[1, 2, 3, 4, 5],
+  'five attempts each take the next slot');
+select is(public.coach_security_take_attempt(:'maya'), null, 'the 6th attempt is refused…');
+select ok((select locked_until > now() + interval '14 minutes' from public.coach_security where user_id = :'maya'), '… and locks code entry for 15 minutes');
+select is(public.coach_security_take_attempt(:'maya'), null, 'no slot while locked, so nothing reaches Supabase');
+-- A right code resets the count; the 5th wrong one in a row locks straight away.
+update public.coach_security set locked_until = null, failed_attempts = 0 where user_id = :'vic';
+select public.coach_security_take_attempt(:'vic') from generate_series(1, 4);
+select is(public.coach_security_note_failure(:'vic', 'code_failed'), null, 'a wrong 4th code is logged, not locked');
+select public.coach_security_take_attempt(:'vic');
+select ok(public.coach_security_note_failure(:'vic', 'recovery_failed') > now(), 'the 5th wrong code in a row locks at once');
+select is((select array_agg(kind order by id) from public.coach_security_events where user_id = :'vic' and kind <> 'email_code_sent'),
+  array['code_failed', 'recovery_failed', 'locked'], 'wrong codes and the lock are logged');
+-- Email codes for the first set-up: 3 per 15 minutes, none while locked.
+select is(array(select public.coach_security_take_email_send(:'leo') from generate_series(1, 4)), array[true, true, true, false],
+  'three email codes per 15 minutes');
+select is(public.coach_security_take_email_send(:'maya'), false, 'no email code while code entry is locked');
 reset role;
 
 -- ---------- Admin reset ----------

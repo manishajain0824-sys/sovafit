@@ -4126,6 +4126,14 @@ export type Database = {
         Args: { p_kind: string; p_user_id: string }
         Returns: string
       }
+      coach_security_take_attempt: {
+        Args: { p_user_id: string }
+        Returns: number
+      }
+      coach_security_take_email_send: {
+        Args: { p_user_id: string }
+        Returns: boolean
+      }
       community_likes_to_reactions: { Args: never; Returns: undefined }
       community_member_count: {
         Args: { p_community_id: string }

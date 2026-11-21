@@ -75,7 +75,7 @@ create table public.coach_security_events (
   id bigint generated always as identity primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
   kind text not null check (kind in ('code_failed', 'recovery_failed', 'locked', 'recovery_used', 'password_changed',
-    'signed_out_everywhere', 'method_removed', 'admin_reset')),
+    'signed_out_everywhere', 'method_removed', 'admin_reset', 'email_code_sent')),
   at timestamptz not null default now(),
   details jsonb not null default '{}'
 );
@@ -141,31 +141,75 @@ $$;
 revoke execute on function public.coach_security_bump_epoch(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.coach_security_bump_epoch(uuid, uuid) to service_role;
 
--- A wrong authenticator or recovery code on the coach site: count it, and after 5 in a row lock code entry for 15
--- minutes. Logged in coach_security_events. Returns the lock time (null = not locked). Service role only, invoker.
+-- Code entry on the coach site (authenticator, recovery or email code). Before Supabase is asked, the attempt takes a
+-- slot in ONE statement, so parallel requests can't slip past the limit: 5 tries, then code entry locks for 15
+-- minutes. Returns the try number, or null when locked (the 6th try locks). A right code resets the count
+-- (coach_security_clear_failures); a wrong one is logged (coach_security_note_failure). Service role only, invoker.
+create function public.coach_security_take_attempt(p_user_id uuid) returns integer
+language plpgsql security invoker set search_path = '' as $$
+declare
+  v_count integer;
+  v_until timestamptz;
+begin
+  insert into public.coach_security (user_id) values (p_user_id) on conflict (user_id) do nothing;
+  update public.coach_security s set failed_attempts = s.failed_attempts + 1, updated_at = now()
+  where s.user_id = p_user_id and (s.locked_until is null or s.locked_until <= now())
+  returning s.failed_attempts into v_count;
+  if v_count is null then
+    return null;
+  end if;
+  if v_count > 5 then
+    update public.coach_security s set locked_until = now() + interval '15 minutes', failed_attempts = 0, updated_at = now()
+    where s.user_id = p_user_id returning s.locked_until into v_until;
+    insert into public.coach_security_events (user_id, kind, details) values (p_user_id, 'locked', jsonb_build_object('until', v_until));
+    return null;
+  end if;
+  return v_count;
+end;
+$$;
+
+-- A wrong code: logged. The 5th wrong one in a row locks code entry straight away. Returns the lock time, or null.
 create function public.coach_security_note_failure(p_user_id uuid, p_kind text) returns timestamptz
 language plpgsql security invoker set search_path = '' as $$
 declare
-  v_row public.coach_security%rowtype;
+  v_until timestamptz;
 begin
-  insert into public.coach_security as s (user_id, failed_attempts)
-  values (p_user_id, 1)
-  on conflict (user_id) do update set failed_attempts = s.failed_attempts + 1, updated_at = now()
-  returning * into v_row;
   insert into public.coach_security_events (user_id, kind) values (p_user_id, p_kind);
-  if v_row.failed_attempts >= 5 then
-    update public.coach_security s set locked_until = now() + interval '15 minutes', failed_attempts = 0, updated_at = now()
-    where s.user_id = p_user_id
-    returning s.locked_until into v_row.locked_until;
-    insert into public.coach_security_events (user_id, kind, details)
-    values (p_user_id, 'locked', jsonb_build_object('until', v_row.locked_until));
-    return v_row.locked_until;
+  update public.coach_security s set locked_until = now() + interval '15 minutes', failed_attempts = 0, updated_at = now()
+  where s.user_id = p_user_id and s.failed_attempts >= 5
+  returning s.locked_until into v_until;
+  if v_until is not null then
+    insert into public.coach_security_events (user_id, kind, details) values (p_user_id, 'locked', jsonb_build_object('until', v_until));
   end if;
-  return null;
+  return v_until;
 end;
 $$;
-revoke execute on function public.coach_security_note_failure(uuid, text) from public, anon, authenticated;
-grant execute on function public.coach_security_note_failure(uuid, text) to service_role;
+
+-- An email code for the first set-up: at most 3 per 15 minutes, and none while code entry is locked. The row lock
+-- makes parallel requests wait their turn. True = send it (and it is logged).
+create function public.coach_security_take_email_send(p_user_id uuid) returns boolean
+language plpgsql security invoker set search_path = '' as $$
+declare
+  v_locked timestamptz;
+begin
+  insert into public.coach_security (user_id) values (p_user_id) on conflict (user_id) do nothing;
+  select s.locked_until into v_locked from public.coach_security s where s.user_id = p_user_id for update;
+  if v_locked is not null and v_locked > now() then
+    return false;
+  end if;
+  if (select count(*) from public.coach_security_events e
+      where e.user_id = p_user_id and e.kind = 'email_code_sent' and e.at > now() - interval '15 minutes') >= 3 then
+    return false;
+  end if;
+  insert into public.coach_security_events (user_id, kind) values (p_user_id, 'email_code_sent');
+  return true;
+end;
+$$;
+
+revoke execute on function public.coach_security_take_attempt(uuid), public.coach_security_note_failure(uuid, text),
+  public.coach_security_take_email_send(uuid) from public, anon, authenticated;
+grant execute on function public.coach_security_take_attempt(uuid), public.coach_security_note_failure(uuid, text),
+  public.coach_security_take_email_send(uuid) to service_role;
 
 -- 4. Admin reset (service role, called by the admin-coach Edge Function) -----------------------------------------------
 
