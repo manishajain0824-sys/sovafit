@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
@@ -25,6 +26,15 @@ export default async function globalSetup() {
   process.env.SUPABASE_SERVICE_ROLE_KEY = env.SERVICE_ROLE_KEY;
   // For specs that act as a real user (a phone or a coach outside the browser), as the apps do.
   process.env.SUPABASE_ANON_KEY = env.ANON_KEY;
+  // The web app's cookie secret (written by scripts/write-local-env.sh): trustThisDevice() signs a trusted-device cookie
+  // with it, as the app does after "Trust this device for 30 days".
+  const localEnv = join(__dirname, '..', '.env.local');
+  if (existsSync(localEnv)) {
+    for (const line of readFileSync(localEnv, 'utf8').split('\n')) {
+      const m = /^(TRUSTED_DEVICE_SECRET|RECOVERY_CODE_PEPPER)=(.+)$/.exec(line.trim());
+      if (m) process.env[m[1]!] ??= m[2]!;
+    }
+  }
   execFileSync('pnpm', ['import:exercises', '--fixture', 'scripts/fixtures/free-exercise-db'], {
     cwd: root,
     stdio: 'inherit',

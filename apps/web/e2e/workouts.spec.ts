@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addSection, pickExercise, pickSetType, serviceClient, setRow, signInAsCoach, workoutNotes, workoutPageMenu } from './helpers';
+import { addSection, pickExercise, pickSetType, serviceClient, setRow, signInAsCoach, workoutNotes, workoutPageMenu, fillSignIn } from './helpers';
 
 // Workout library and builder (phase 2 Task 14). The pounds test uses its own coach in its own workspace, so it never
 // changes the shared demo coach's units while other files run alongside it.
@@ -162,10 +162,7 @@ test.describe('pounds round trip', () => {
   });
 
   test('135 lb is still 135 lb after save and reload', async ({ page }) => {
-    await page.goto('/sign-in');
-    await page.getByLabel('Email').fill(email);
-    await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await fillSignIn(page, email, password);
     await expect(page).toHaveURL(/\/home$/);
     await page.goto('/workouts/new');
     await page.getByLabel('Workout name').fill(name);
@@ -243,10 +240,7 @@ test.describe('sections and pick-one groups', () => {
   });
 
   test.beforeEach(async ({ page }) => {
-    await page.goto('/sign-in');
-    await page.getByLabel('Email').fill(email);
-    await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await fillSignIn(page, email, password);
     await expect(page).toHaveURL(/\/home$/);
     await page.goto('/workouts/new');
   });

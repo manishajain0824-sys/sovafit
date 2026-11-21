@@ -12,7 +12,7 @@ import {
   type WorkoutDoc,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import { seedLog, seedSectionedWorkout, serviceClient } from './helpers';
+import { seedLog, seedSectionedWorkout, serviceClient, fillSignIn } from './helpers';
 
 // The coach's live view of a workout in progress, and the Training now tabs for switching between people training at
 // the same time (including the coach's own session). Each test has its own coach and workspace, so the tabs only ever
@@ -46,10 +46,7 @@ async function newCoach(page: Page): Promise<{ id: string; workspaceId: string }
   if (owner.error) throw owner.error;
   const units = await admin.from('profiles').update({ units: 'lb' }).eq('id', coach.id);
   if (units.error) throw units.error;
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(coach.email);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await fillSignIn(page, coach.email, PASSWORD);
   await expect(page).toHaveURL(/\/home$/);
   return { id: coach.id, workspaceId: ws.data.id };
 }
