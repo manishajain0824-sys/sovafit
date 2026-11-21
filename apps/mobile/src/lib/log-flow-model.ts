@@ -1179,18 +1179,31 @@ export function newlyTicked(before: WorkoutLogDoc, after: WorkoutLogDoc): string
   return after.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets.filter((x) => x.completedAt !== null && open.has(x.id)).map((x) => x.id)));
 }
 
+const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM'] as const;
+
 /**
  * Undo after "Mark all" (approved LG2 board: ticks at once, Undo for 5 seconds): each set it ticked goes back to open
- * with the numbers it had before (Mark all filled the empty ones). A set changed again since (unticked, deleted) is
- * left as it is.
+ * with the numbers it had before (Mark all filled the empty ones). A set changed since Mark all (its numbers edited,
+ * unticked, deleted) is left as it is, so Undo never wipes what the client typed afterwards. `after` is the log as
+ * Mark all left it.
  */
-export function undoMarkAll(log: WorkoutLogDoc, before: WorkoutLogDoc, tickedIds: readonly string[], nowIso: string): WorkoutLogDoc {
-  const was = new Map(before.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets.map((x) => [x.id, x] as const))));
+export function undoMarkAll(
+  log: WorkoutLogDoc,
+  before: WorkoutLogDoc,
+  after: WorkoutLogDoc,
+  tickedIds: readonly string[],
+  nowIso: string,
+): WorkoutLogDoc {
+  const setsOf = (l: WorkoutLogDoc) => new Map(l.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets.map((x) => [x.id, x] as const))));
+  const was = setsOf(before);
+  const filled = setsOf(after);
   let next = log;
   for (const id of tickedIds) {
     const now = next.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets)).find((x) => x.id === id);
     const old = was.get(id);
-    if (!now || !old || now.completedAt === null) continue;
+    const marked = filled.get(id);
+    if (!now || !old || !marked || now.completedAt === null) continue;
+    if (ACTUALS.some((k) => now[k] !== marked[k])) continue;
     next = toggleSet(next, id, nowIso).log;
     next = updateActual(next, id, {
       actualReps: old.actualReps,
@@ -1202,10 +1215,13 @@ export function undoMarkAll(log: WorkoutLogDoc, before: WorkoutLogDoc, tickedIds
   return next;
 }
 
-/** The Undo bar's line after Mark all: "4 sets ticked", and how many stay open (no numbers yet). */
-export function markAllToast(ticked: number, left: number): string {
-  const head = `${plural(ticked, 'set')} ticked`;
-  return left > 0 ? `${head} · ${left} left open` : head;
+/** The Undo bar's line after Mark all: "5 sets ticked", how many got no weight, and how many stay open (no numbers yet). */
+export function markAllToast(ticked: number, left: number, noWeight = 0): string {
+  return [
+    `${plural(ticked, 'set')} ticked`,
+    ...(noWeight > 0 ? [`${noWeight} with no weight`] : []),
+    ...(left > 0 ? [`${left} left open`] : []),
+  ].join(' · ');
 }
 
 /**

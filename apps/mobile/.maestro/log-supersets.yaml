@@ -139,7 +139,20 @@ env:
 - assertVisible:
     id: tick-1-0-3
     text: 'checkbox, checked'
-# Typing across the width ("95" → "100" lb each) keeps the box, its unit and the keyboard where they are.
+# Typing across the width ("95" → "100" lb each) keeps the box, its unit and the keyboard where they are. Round 4 waits
+# folded (only the current round opens, LG1): open it first.
+- scrollUntilVisible:
+    element:
+      id: round-1-4
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: round-1-4
+- scrollUntilVisible:
+    element:
+      id: actual-weight-1-0-4
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: actual-weight-1-0-4
 - inputText: '95'

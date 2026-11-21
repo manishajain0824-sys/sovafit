@@ -525,9 +525,9 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
 
   /**
    * Mark all (approved LG2 board): ticks straight away, then "4 sets ticked · Undo" for 5 seconds instead of a
-   * question first. Sets with no numbers yet stay open (the bar says how many).
+   * question first. The bar says how many got no weight (maybe bodyweight) and how many stay open (no numbers yet).
    */
-  const [undo, setUndo] = useState<{ id: number; message: string; before: WorkoutLogDoc; ticked: string[] } | null>(null);
+  const [undo, setUndo] = useState<{ id: number; message: string; before: WorkoutLogDoc; after: WorkoutLogDoc; ticked: string[] } | null>(null);
   const undoSeq = useRef(0);
   const markAllNow = (logExerciseIds: string[], pickOf: string | null) => {
     Keyboard.dismiss();
@@ -552,13 +552,13 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       tapHaptic();
       const ids = newlyTicked(edit.before, edit.after);
       undoSeq.current += 1;
-      setUndo({ id: undoSeq.current, message: markAllToast(ids.length, plan.skip), before: edit.before, ticked: ids });
+      setUndo({ id: undoSeq.current, message: markAllToast(ids.length, plan.skip, plan.noWeight), before: edit.before, after: edit.after, ticked: ids });
     });
   };
   const undoMarkAllNow = () => {
     const u = undo;
     setUndo(null);
-    if (u) void op((l) => undoMarkAll(l, u.before, u.ticked, nowIso()));
+    if (u) void op((l) => undoMarkAll(l, u.before, u.after, u.ticked, nowIso()));
   };
   // The coach took over: nothing to undo here any more.
   useEffect(() => {

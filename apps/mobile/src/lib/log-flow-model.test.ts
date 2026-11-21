@@ -1094,15 +1094,33 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     const after = markAll(typed, ids, {}, NOW);
     const ticked = newlyTicked(typed, after);
     expect(ticked.length).toBeGreaterThan(1);
-    const undone = undoMarkAll(after, typed, ticked, NOW);
+    const undone = undoMarkAll(after, typed, after, ticked, NOW);
     const sets = (l: WorkoutLogDoc) => l.blocks[1].exercises.flatMap((e) => e.sets);
     expect(sets(undone).map((x) => x.completedAt)).toEqual(sets(typed).map((x) => x.completedAt));
     expect(sets(undone).map((x) => [x.actualWeightKg, x.actualReps])).toEqual(sets(typed).map((x) => [x.actualWeightKg, x.actualReps]));
     // A set unticked by hand meanwhile is left alone.
     const one = toggleSet(after, ticked[0], NOW).log;
-    expect(() => undoMarkAll(one, typed, ticked, NOW)).not.toThrow();
+    expect(() => undoMarkAll(one, typed, after, ticked, NOW)).not.toThrow();
     expect(markAllToast(4, 0)).toBe('4 sets ticked');
     expect(markAllToast(1, 2)).toBe('1 set ticked · 2 left open');
+    expect(markAllToast(5, 1, 2)).toBe('5 sets ticked · 2 with no weight · 1 left open');
+  });
+
+  it('Undo never wipes numbers the client edited after Mark all', () => {
+    const before = mockLog();
+    const ids = before.blocks[1].exercises.map((e) => e.id);
+    const after = markAll(before, ids, {}, NOW);
+    const ticked = newlyTicked(before, after);
+    const [edited, other] = ticked;
+    // The client fixes one set's reps after Mark all, then taps Undo.
+    const changed = updateActual(after, edited, { actualReps: 5 });
+    const undone = undoMarkAll(changed, before, after, ticked, NOW);
+    const find = (l: WorkoutLogDoc, id: string) => l.blocks.flatMap((b) => b.exercises).flatMap((e) => e.sets).find((x) => x.id === id)!;
+    expect(find(undone, edited).actualReps).toBe(5);
+    expect(find(undone, edited).completedAt).not.toBeNull();
+    // The untouched sets still go back to open with their old (empty) numbers.
+    expect(find(undone, other).completedAt).toBeNull();
+    expect(find(undone, other).actualReps).toBe(find(before, other).actualReps);
   });
 
   it('no drop on a warm-up, and none with weight for a reps-only exercise', () => {
