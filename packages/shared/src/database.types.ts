@@ -4210,6 +4210,7 @@ export type Database = {
         Args: { p_user_ids: string[] }
         Returns: {
           badge: number
+          builds: number[]
           prefs: Json
           time_zone: string
           tokens: string[]
