@@ -1,13 +1,8 @@
 name: CI
 
-# Free-plan budget: 2,000 Actions minutes a month, and a full run (9 jobs, 4 of them e2e shards) costs ~56 billed
-# minutes. So (policy: docs/runbooks/ci.md):
-#   - pull_request: only the cheap jobs run by default: changes, check (typecheck/lint/unit), db (pgTAP, types,
-#     Edge Function and integration tests). The e2e suites do not run.
-#   - The full e2e (4 web shards + admin) runs on a PR only when it has the `full-ci` label (adding the label starts
-#     it at once via ci-full-label.yml; later pushes to a labelled PR run it here), on a manual run (workflow_dispatch),
-#     and always on a push to main that changes more than docs. Deploy staging waits for this workflow on main.
-#   - Docs-only changes (docs/**, *.md) skip db and e2e.
+# Policy (docs/runbooks/ci.md): every pull request and every push to main runs the full suite (check, db, the
+# 4 web e2e shards and admin e2e), except docs-only changes (docs/**, *.md), which skip db and e2e. The repo is
+# public, so Actions minutes are free. Deploy staging waits for this workflow on main.
 on:
   pull_request:
   push:
@@ -48,7 +43,7 @@ jobs:
       full: >-
         ${{ (github.event_name == 'workflow_dispatch')
         || (github.event_name == 'push' && steps.code.outputs.code != 'false')
-        || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci')) }}
+        || (github.event_name == 'pull_request' && steps.prcode.outputs.code != 'false') }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -68,6 +63,18 @@ jobs:
               - 'supabase/**'
               - 'packages/shared/**'
               - 'scripts/**'
+      # PRs: run the full e2e suite unless the PR changes nothing but docs.
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: prcode
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!**/*.md'
       # On main: skip the heavy jobs only when the push changed nothing but docs. Any doubt (a new branch, a filter
       # error) runs everything, because Deploy staging trusts this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -186,9 +193,8 @@ jobs:
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
 
 
-  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e and the merged report. Skipped on PRs
-  # without the `full-ci` label and on docs-only pushes. Shares a concurrency group with ci-full-label.yml, so a new
-  # push cancels a label-started run for the same PR instead of both running.
+  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e and the merged report. Skipped only for
+  # docs-only changes. A newer push cancels the run still in progress for the same PR.
   e2e:
     needs: changes
     if: needs.changes.outputs.full == 'true'

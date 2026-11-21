@@ -1,8 +1,7 @@
 name: E2E (full suite)
 
-# The expensive part of CI: the web e2e suite over 4 runners plus the admin e2e (about 45 of a full run's ~56 billed
-# minutes). Not triggered on its own: ci.yml calls it on pushes to main, on manual runs and on PRs labelled `full-ci`,
-# and ci-full-label.yml calls it the moment that label is added. Policy: docs/runbooks/ci.md.
+# The web e2e suite over 4 runners plus the admin e2e. Not triggered on its own: ci.yml calls it on every PR and push
+# to main (except docs-only changes) and on manual runs. Policy: docs/runbooks/ci.md.
 on:
   workflow_call:
 

@@ -1,38 +1,27 @@
-# CI and the Actions minutes budget
+# CI
 
-The repo is private on GitHub's free plan: **2,000 Actions minutes a month**. One full CI run costs about 56 billed
-minutes (9 jobs, 4 of them e2e shards), so the expensive part runs only when it is worth it.
+The repo is public, so GitHub Actions minutes are free. Best practice: **every pull request runs the full test suite
+before it is merged**, and every merge to `main` runs it again before Deploy staging.
 
 ## What runs when
 
 | Event | changes, check, db | Full e2e (4 web shards + admin) |
 |---|---|---|
-| Push to a PR (default) | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | **no** |
-| PR with the `full-ci` label | yes | yes, once when the label is added, then on every later push |
+| Push to a PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | yes |
 | Push to `main` (a merge) | yes | yes (Deploy staging waits for this run) |
-| Push to `main` that changes only docs (`docs/**`, `*.md`) | check only | no |
+| Docs-only change (`docs/**`, `*.md`) | check only | no |
 | Manual run (Actions -> CI -> Run workflow) | yes | yes |
 
-Workflows: `.github/workflows/ci.yml` (the cheap jobs, and calls the suite), `.github/workflows/e2e.yml` (the full e2e
-suite, reusable) and `.github/workflows/ci-full-label.yml` (starts the suite when the label is added).
+Workflows: `.github/workflows/ci.yml` (jobs, calls the suite) and `.github/workflows/e2e.yml` (the full e2e suite,
+reusable).
 
-## Running the full suite on a PR
+## Habits
 
-Before merging anything that changes app behaviour, run the full suite once:
-
-```bash
-gh pr edit <PR number> --add-label full-ci
-```
-
-Add the label when the PR is ready (after the last planned push), so the suite runs once instead of on every push.
-Remove it with `gh pr edit <PR number> --remove-label full-ci` if more pushes are coming.
-
-## Rules that save minutes
-
-- Test locally first (`pnpm check`, `supabase test db`, the relevant `pnpm test:e2e` specs). CI is not for debugging.
-- Batch commits and push once.
-- A flake: rerun **only the failed job** (`gh run rerun <run id> --failed`), never the whole workflow.
-- A newer push cancels the run still in progress for that branch (concurrency), including a label-started e2e run.
+- Test locally first (`pnpm check`, `supabase test db`, the relevant `pnpm test:e2e` specs).
+- Keep PRs small and focused; merge to staging when reviewed and green.
+- A flake: rerun only the failed job (`gh run rerun <run id> --failed`) and log the flaky test in the backlog.
+- A newer push cancels the run still in progress for that branch (concurrency).
+- User-facing releases (TestFlight builds, coach announcements) are batched; code merges are not.
 
 ## Security properties (keep them)
 
