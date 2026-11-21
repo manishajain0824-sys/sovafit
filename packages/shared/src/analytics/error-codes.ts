@@ -34,6 +34,7 @@ export const ERROR_CODES = {
   two_step_recovery_wrong: "That recovery code didn't work. Check it, or try another one.",
   two_step_setup_failed: "Couldn't finish setting up. Please try again.",
   two_step_locked: 'Too many wrong codes. Wait 15 minutes, then try again.',
+  two_step_email_limit: 'Too many emails for now. Wait 15 minutes, then try again.',
   two_step_email_failed: "Couldn't send the email. Wait a minute, then try again.",
   two_step_code_needed: 'Enter the 6-digit code from your authenticator app first.',
   two_step_last_method: 'Keep at least one way to sign in: add a passkey or the authenticator app first.',

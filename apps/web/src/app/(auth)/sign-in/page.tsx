@@ -17,6 +17,12 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
         <p role="status" className={styles.notice}>You were signed out on every device. Sign in again to continue.</p>
       ) : null}
       {error === 'method-removed' ? <ErrorText code="two_step_method_removed" className={styles.notice} /> : null}
+      {error === 'two-step-again' ? (
+        <p role="status" className={styles.notice}>Sign in with your password, then enter the code from the authenticator app you set up for CalTracker. If you no longer have it, use a recovery code.</p>
+      ) : null}
+      {error === 'passkeys-off' ? (
+        <p role="status" className={styles.notice}>Passkey sign-in isn’t available right now. Sign in with your email and password.</p>
+      ) : null}
       <SignInForm siteKey={turnstileSiteKey()} next={typeof next === 'string' ? next : ''} />
       <LegalLinks className={styles.legal} />
     </AuthShell>

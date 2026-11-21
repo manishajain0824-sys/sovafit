@@ -51,12 +51,15 @@ function emailProven(ctx: SecurityContext): boolean {
   return sessionStepFor(ctx.state.facts) === 'email';
 }
 
-/** Too many wrong codes: refused before Supabase is even asked. */
+/**
+ * Takes an attempt slot before Supabase is even asked (one atomic database statement, so parallel requests can't
+ * race past the limit). True = locked out: refuse.
+ */
 async function locked(ctx: SecurityContext): Promise<boolean> {
-  return (await store.lockedUntil(ctx.claims.userId)) !== null;
+  return !(await store.takeAttempt(ctx.claims.userId));
 }
 
-/** A wrong code: counted; the 5th in a row locks code entry for 15 minutes. */
+/** A wrong code: logged; the 5th in a row locks code entry for 15 minutes. */
 async function wrong(ctx: SecurityContext, kind: 'code_failed' | 'recovery_failed', code: ErrorCode): Promise<{ ok: false; code: ErrorCode }> {
   const until = await store.noteFailure(ctx.claims.userId, kind);
   return fail(until ? 'two_step_locked' : code);
@@ -135,7 +138,8 @@ export async function redeemRecoveryCode(input: { code: string }): Promise<Secur
 export async function sendSetupEmailCode(): Promise<SecurityResult> {
   const ctx = await context();
   if (!(await isFirstSetup(ctx)) || !ctx.email) return fail('permission_denied');
-  if (await locked(ctx)) return fail('two_step_locked');
+  // At most 3 emails per 15 minutes, and none while code entry is locked.
+  if (!(await store.takeEmailSend(ctx.claims.userId))) return fail('two_step_email_limit');
   const sent = await ctx.supabase.auth.signInWithOtp({ email: ctx.email, options: { shouldCreateUser: false } });
   return sent.error ? fail('two_step_email_failed') : { ok: true };
 }

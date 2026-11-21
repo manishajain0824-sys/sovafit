@@ -25,9 +25,15 @@ export async function GET(request: NextRequest) {
   const usedCode = ctx.claims.amr.some((e) => e.method === 'totp');
   const result = await store.checkMethods(ctx.claims.userId, { usedPasskey, usedCode, codeProven: false });
   if (!result.ok) {
+    // An admin's admin-site authenticator, not (yet) trusted here: with nothing set up for the coach site (say after an
+    // admin reset), straight on to the set-up, which can take that same app; otherwise sign in again with the code step.
+    if (result.reason === 'admin_code' && !(await ctx.methods()).passkey && !ctx.row?.totp_factor_id) {
+      return go(`/security/setup?next=${encodeURIComponent(next)}`);
+    }
     await ctx.supabase.auth.signOut({ scope: 'local' });
     clearSessionStep(jar, ctx.host);
-    return go('/sign-in?error=method-removed');
+    const error = result.reason === 'planted' ? 'method-removed' : result.reason === 'passkeys_off' ? 'passkeys-off' : 'two-step-again';
+    return go(`/sign-in?error=${error}`);
   }
   await setSessionStep(jar, ctx.host, ctx.claims, 'checked');
   await store.recordSignIn(ctx.claims.userId, usedPasskey ? 'passkey' : 'totp');

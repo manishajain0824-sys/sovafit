@@ -32,7 +32,13 @@ The **first** set-up (a new coach, or after an admin reset) starts with a one-ti
 (Supabase email OTP, the "Magic Link" template), so someone who only has the password can't set two-step up before the
 coach does.
 
-Wrong codes (authenticator or recovery) are counted per account; the 5th in a row locks code entry for 15 minutes.
+Wrong codes (authenticator, recovery or email code) are counted per account. Each try takes a slot in one database
+statement before Supabase is asked, so parallel requests can't race past the limit; the 5th wrong code in a row (or a
+6th try) locks code entry for 15 minutes. Email codes for the first set-up: at most 3 per 15 minutes.
+
+**Lock-out as a nuisance:** someone with only the password can lock a coach's code entry for 15 minutes on purpose.
+Passkey sign-in still works during a lock-out, and a password reset (Forgot password?) ends the intruder's sessions,
+so the coach can always get back in and shut them out.
 Every wrong code, lock-out, recovery code used, password change, removed method, sign-out-everywhere and admin reset is
 logged in `coach_security_events` (service role only).
 
@@ -119,7 +125,10 @@ upgraded, the same goes in `supabase/config.toml` as `[auth.passkey] enabled = t
    `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
 5. Web Worker secrets: `SUPABASE_SERVICE_ROLE_KEY` (staging's), `TRUSTED_DEVICE_SECRET`, `RECOVERY_CODE_PEPPER`.
 6. Authentication → Attack protection → **Prevent use of leaked passwords: on** (Pro plan).
-7. Authentication → Emails → **Magic Link** template: subject `Your CalTracker code`, body with the code
+7. Authentication → Emails → **Secure email change** (asks both the old and the new address): **on**, so a password
+   alone can't move the account to an attacker's email (which would also redirect the set-up code).
+8. Authentication → Emails → **Email OTP length**: between 6 and 10 digits (the coach site accepts 6–10).
+9. Authentication → Emails → **Magic Link** template: subject `Your CalTracker code`, body with the code
    (`{{ .Token }}`), as in `supabase/templates/magic-link.html`. The first set-up sends it. Check the email rate limit
    (Authentication → Rate limits) allows it.
 

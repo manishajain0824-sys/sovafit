@@ -105,19 +105,28 @@ async function deleteApprovedAuthenticator(userId: string): Promise<void> {
 
 export type SecurityEvent = 'code_failed' | 'recovery_failed' | 'recovery_used' | 'password_changed' | 'signed_out_everywhere' | 'method_removed';
 
-/** Is code entry locked after too many wrong codes? Returns when it unlocks, or null. */
-export async function lockedUntil(userId: string): Promise<Date | null> {
-  const { data, error } = await service().from('coach_security').select('locked_until').eq('user_id', userId).maybeSingle();
-  check(error, 'load lock');
-  const until = data?.locked_until ? new Date(data.locked_until) : null;
-  return until && until.getTime() > Date.now() ? until : null;
+/**
+ * Before a code is checked: takes an attempt slot in one database statement (parallel requests can't slip past the
+ * limit). False = code entry is locked (5 tries, then 15 minutes).
+ */
+export async function takeAttempt(userId: string): Promise<boolean> {
+  const { data, error } = await service().rpc('coach_security_take_attempt', { p_user_id: userId });
+  check(error, 'take attempt');
+  return typeof data === 'number';
 }
 
-/** A wrong authenticator or recovery code: counted, and the 5th in a row locks code entry for 15 minutes (logged). */
+/** A wrong code: logged; the 5th wrong one in a row locks code entry straight away. Returns the lock time, or null. */
 export async function noteFailure(userId: string, kind: 'code_failed' | 'recovery_failed'): Promise<Date | null> {
   const { data, error } = await service().rpc('coach_security_note_failure', { p_user_id: userId, p_kind: kind });
-  check(error, 'count failure');
+  check(error, 'note failure');
   return data ? new Date(data) : null;
+}
+
+/** An email code for the first set-up: at most 3 per 15 minutes, none while locked. True = send it. */
+export async function takeEmailSend(userId: string): Promise<boolean> {
+  const { data, error } = await service().rpc('coach_security_take_email_send', { p_user_id: userId });
+  check(error, 'take email send');
+  return data === true;
 }
 
 /** A right code: the wrong-code count starts again. */
@@ -182,6 +191,13 @@ async function listPasskeys(userId: string): Promise<Array<{ id: string; created
 }
 
 /**
+ * planted     — a passkey or authenticator nobody added through CalTracker was found and removed.
+ * admin_code  — an admin signed in with their admin-site authenticator, which the coach site doesn't trust (yet).
+ * passkeys_off — a passkey sign-in while Supabase reports passkeys off: it can't be checked.
+ */
+export type MethodCheck = { ok: true; removed: number } | { ok: false; removed: number; reason: 'planted' | 'admin_code' | 'passkeys_off' };
+
+/**
  * The method check, once per passkey or authenticator-code sign-in: every passkey and verified authenticator on the
  * account must be one the coach added through CalTracker. Supabase lets a password-only session add a passkey, or enrol
  * an authenticator, on an account that doesn't have one, so anything unapproved means someone with the password added
@@ -195,11 +211,11 @@ async function listPasskeys(userId: string): Promise<Array<{ id: string; created
 export async function checkMethods(
   userId: string,
   session: { usedPasskey: boolean; usedCode: boolean; codeProven: boolean },
-): Promise<{ ok: boolean; removed: number }> {
+): Promise<MethodCheck> {
   const db = service();
   const passkeysOn = await passkeysEnabled();
   // A passkey sign-in while Supabase says passkeys are off can't be checked: refuse it rather than wave it through.
-  if (session.usedPasskey && !passkeysOn) return { ok: false, removed: 0 };
+  if (session.usedPasskey && !passkeysOn) return { ok: false, removed: 0, reason: 'passkeys_off' };
   const [passkeys, factors, approved, state, admin] = await Promise.all([
     listPasskeys(userId),
     db.auth.admin.mfa.listFactors({ userId }),
@@ -222,14 +238,16 @@ export async function checkMethods(
     if (del.error && del.error.status !== 404) check(del.error, 'remove unapproved passkey');
   }
   if (admin.data) {
+    if (strangerPasskeys.length > 0) return { ok: false, removed: strangerPasskeys.length, reason: 'planted' };
     const doubtfulCode = strangerTotps.length > 0 && session.usedCode && !session.codeProven;
-    return { ok: strangerPasskeys.length === 0 && !doubtfulCode, removed: strangerPasskeys.length };
+    return doubtfulCode ? { ok: false, removed: 0, reason: 'admin_code' } : { ok: true, removed: 0 };
   }
   for (const f of strangerTotps) {
     const del = await db.auth.admin.mfa.deleteFactor({ userId, id: f.id });
     if (del.error && del.error.status !== 404) check(del.error, 'remove unapproved authenticator');
   }
-  return { ok: strangerPasskeys.length === 0 && strangerTotps.length === 0, removed: strangerPasskeys.length + strangerTotps.length };
+  const removed = strangerPasskeys.length + strangerTotps.length;
+  return removed === 0 ? { ok: true, removed } : { ok: false, removed, reason: 'planted' };
 }
 
 /** Records the authenticator the coach just set up through CalTracker (set-up, recovery, or Settings). */

@@ -45,6 +45,9 @@ export async function verifyTurnstile(
   fetchImpl: typeof fetch = fetch,
 ): Promise<boolean> {
   if (!env.secret) return !env.production;
+  // Cloudflare's always-pass test secret is for localhost (dev and CI) only: a production build serving a real site
+  // with it would let any script through, so it fails closed there.
+  if (env.secret === TURNSTILE_TEST_SECRET_KEY && env.production && !isLocalHost(expect.hostname)) return false;
   if (typeof token !== 'string' || token.length === 0 || token.length > 2048) return false;
   const body = new URLSearchParams({ secret: env.secret, response: token });
   if (remoteIp) body.set('remoteip', remoteIp);
@@ -59,6 +62,10 @@ export async function verifyTurnstile(
   } catch {
     return false;
   }
+}
+
+function isLocalHost(hostname: string | null): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1';
 }
 
 /** "staging.caltracker.app:443" → "staging.caltracker.app". */

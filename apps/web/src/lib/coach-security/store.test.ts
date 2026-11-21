@@ -103,7 +103,7 @@ describe('the method check', () => {
   it('a coach: an unapproved authenticator is removed and the sign-in refused', async () => {
     state.totpFactorId = 'mine';
     state.factors = [totp('mine'), totp('planted')];
-    expect(await store.checkMethods('u1', viaCode)).toEqual({ ok: false, removed: 1 });
+    expect(await store.checkMethods('u1', viaCode)).toEqual({ ok: false, removed: 1, reason: 'planted' });
     expect(deletedFactors).toEqual(['planted']);
   });
   it('a coach: an unapproved passkey is removed and the sign-in refused', async () => {
@@ -115,7 +115,7 @@ describe('the method check', () => {
   it('an admin: an unapproved authenticator is never approved, never removed, and a code sign-in does not count', async () => {
     state.isAdmin = true;
     state.factors = [totp('admin-site')];
-    expect((await store.checkMethods('u1', viaCode)).ok).toBe(false);
+    expect(await store.checkMethods('u1', viaCode)).toEqual({ ok: false, removed: 0, reason: 'admin_code' });
     expect(deletedFactors).toEqual([]);
     expect(upserts).toEqual([]); // nothing approved at runtime (B1)
   });
@@ -138,6 +138,6 @@ describe('the method check', () => {
     state.approvedPasskeys = ['p1'];
     vi.resetModules();
     const fresh = await import('./store');
-    expect((await fresh.checkMethods('u1', viaPasskey)).ok).toBe(false);
+    expect(await fresh.checkMethods('u1', viaPasskey)).toEqual({ ok: false, removed: 0, reason: 'passkeys_off' });
   });
 });

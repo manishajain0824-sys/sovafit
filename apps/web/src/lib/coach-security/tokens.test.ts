@@ -108,8 +108,15 @@ describe('Turnstile', () => {
     expect(await verifyTurnstile('tok', null, E, { secret: 'sec', production: true }, ok({ ...good, action: 'forgot_password' }))).toBe(false);
     expect(await verifyTurnstile('tok', null, E, { secret: 'sec', production: true }, ok({ success: true }))).toBe(false);
   });
-  it("Cloudflare's test secret skips the site and form checks (its answers are dummies)", async () => {
-    expect(await verifyTurnstile('tok', null, E, { secret: TURNSTILE_TEST_SECRET_KEY, production: true }, ok({ success: true, hostname: 'example.com' }))).toBe(true);
+  it("Cloudflare's test secret skips the site and form checks (its answers are dummies), on localhost only", async () => {
+    const local = { hostname: 'localhost', action: 'sign_in' } as const;
+    expect(await verifyTurnstile('tok', null, local, { secret: TURNSTILE_TEST_SECRET_KEY, production: true }, ok({ success: true, hostname: 'example.com' }))).toBe(true);
+    expect(await verifyTurnstile('tok', null, local, { secret: TURNSTILE_TEST_SECRET_KEY, production: false }, ok({ success: true }))).toBe(true);
+  });
+  it('a production build on a real site refuses the test secret (a misconfigured staging fails closed)', async () => {
+    const f = ok({ success: true });
+    expect(await verifyTurnstile('tok', null, E, { secret: TURNSTILE_TEST_SECRET_KEY, production: true }, f)).toBe(false);
+    expect(f).not.toHaveBeenCalled();
   });
   it('compares hostnames without the port', () => {
     expect(hostnameOf('Staging.CalTracker.app:443')).toBe('staging.caltracker.app');
