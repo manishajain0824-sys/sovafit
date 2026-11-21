@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { createHmac, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { TRUSTED_DEVICE_COOKIE } from '../src/lib/coach-security/tokens';
-import { WEB_URL, serviceClient, submitSignIn } from './helpers';
+import { WEB_URL, proveEmail, serviceClient, submitSignIn } from './helpers';
 
 // Coach sign-in security (mockups SEC1–SEC3), at iPhone (390), iPad (820) and desktop (1280) widths. Every coach here
 // is new, signs in through the real form (Turnstile test keys) and goes through the real two-step screens. The rule
@@ -75,8 +77,13 @@ async function signOut(page: Page) {
 }
 
 /** SEC2 with the authenticator app: returns the TOTP secret and the recovery codes shown. */
-async function setUpAuthenticator(page: Page, used: Set<string>, recovery = false): Promise<{ secret: string; codes: string[] }> {
+async function setUpAuthenticator(page: Page, used: Set<string>, recovery = false, email?: string): Promise<{ secret: string; codes: string[] }> {
   await expect(page).toHaveURL(/\/security\/setup/);
+  if (!recovery) {
+    // The first set-up starts with a code to the account's email (a password alone can't set two-step up).
+    await shot(page, 'sec2-email');
+    await proveEmail(page, email!);
+  }
   await expect(page.getByRole('heading', { name: 'Secure your account' })).toBeVisible();
   if (recovery) await expect(page.getByText('You used a recovery code. Set up a new way to sign in.')).toBeVisible();
   await shot(page, recovery ? 'sec2-pick-after-recovery' : 'sec2-pick');
@@ -134,7 +141,7 @@ for (const [label, viewport] of [
         await page.goto('/clients');
         await expect(page).toHaveURL(/\/security\/setup\?next=%2Fclients$/);
 
-        const { secret } = await setUpAuthenticator(page, used);
+        const { secret } = await setUpAuthenticator(page, used, false, coach.email);
         await expect(page).toHaveURL(/\/clients$/);
         const state = await admin.from('coach_security').select('codes_generated_at, totp_factor_id, last_signin_method').eq('user_id', coach.id).single();
         expect(state.data?.codes_generated_at).toBeTruthy();
@@ -179,8 +186,15 @@ for (const [label, viewport] of [
       const page = await context.newPage();
       try {
         await passwordSignIn(page, coach.email);
-        const first = await setUpAuthenticator(page, used);
+        const first = await setUpAuthenticator(page, used, false, coach.email);
         await expect(page).toHaveURL(/\/home$/);
+        // Another browser that signed in with password + code and trusted itself: the recovery code must end it.
+        const other = await browser.newContext({ viewport, baseURL: WEB_URL });
+        const otherPage = await other.newPage();
+        await passwordSignIn(otherPage, coach.email);
+        await otherPage.getByLabel('6-digit code').fill(await freshCode(first.secret, used));
+        await otherPage.getByRole('button', { name: 'Verify' }).click();
+        await expect(otherPage).toHaveURL(/\/home$/);
         const oldFactor = (await admin.from('coach_security').select('totp_factor_id').eq('user_id', coach.id).single()).data?.totp_factor_id;
 
         // "Lost my phone": a new browser (no trusted device), password, then "Use a recovery code".
@@ -202,6 +216,10 @@ for (const [label, viewport] of [
         await expect(page).toHaveURL(/\/security\/setup/);
         const factors = await admin.auth.admin.mfa.listFactors({ userId: coach.id });
         expect(factors.data?.factors.filter((f) => f.factor_type === 'totp' && f.status === 'verified')).toHaveLength(0);
+        // The other browser is out: its session ended and its trusted device no longer counts.
+        await otherPage.goto('/home');
+        await expect(otherPage).toHaveURL(/\/sign-in/);
+        await other.close();
 
         const second = await setUpAuthenticator(page, used, true);
         await expect(page).toHaveURL(/\/home$/);
@@ -223,6 +241,35 @@ for (const [label, viewport] of [
       }
     });
 
+    test('five wrong codes lock code entry for 15 minutes', async ({ page }) => {
+      test.skip(label !== 'desktop', 'Behaviour, not layout: once is enough.');
+      const coach = await newCoach('lock');
+      const used = new Set<string>();
+      try {
+        await passwordSignIn(page, coach.email);
+        await setUpAuthenticator(page, used, false, coach.email);
+        await expect(page).toHaveURL(/\/home$/);
+        await page.context().clearCookies();
+        await passwordSignIn(page, coach.email);
+        for (let i = 0; i < 4; i++) {
+          await page.getByLabel('6-digit code').fill('000000');
+          await page.getByRole('button', { name: 'Verify' }).click();
+          await expect(page.getByText("That code didn't work.")).toBeVisible();
+        }
+        await page.getByLabel('6-digit code').fill('000000');
+        await page.getByRole('button', { name: 'Verify' }).click();
+        await expect(page.getByText('Too many wrong codes.')).toBeVisible();
+        // Even a right code (or a recovery code) is refused while locked.
+        await page.getByLabel('6-digit code').fill('123456');
+        await page.getByRole('button', { name: 'Verify' }).click();
+        await expect(page.getByText('Too many wrong codes.')).toBeVisible();
+        const events = await admin.from('coach_security_events').select('kind').eq('user_id', coach.id);
+        expect(events.data?.map((e) => e.kind)).toContain('locked');
+      } finally {
+        await removeCoach(coach);
+      }
+    });
+
     test('a coach with only a password is stopped on every coach page and in server actions', async ({ browser }) => {
       const coach = await newCoach('blocked');
       const used = new Set<string>();
@@ -230,7 +277,7 @@ for (const [label, viewport] of [
       const page = await context.newPage();
       try {
         await passwordSignIn(page, coach.email);
-        await setUpAuthenticator(page, used);
+        await setUpAuthenticator(page, used, false, coach.email);
         await expect(page).toHaveURL(/\/home$/);
 
         // Capture a real server action (Profile › save details) from the secure session.
@@ -301,7 +348,7 @@ for (const [label, viewport] of [
       const used = new Set<string>();
       try {
         await passwordSignIn(page, coach.email);
-        const first = await setUpAuthenticator(page, used);
+        const first = await setUpAuthenticator(page, used, false, coach.email);
         await expect(page).toHaveURL(/\/home$/);
         // A second sign-in with "Trust this device", so there is a trusted device to forget.
         await signOut(page);
@@ -356,6 +403,7 @@ for (const [label, viewport] of [
       try {
         // First set-up with a passkey (SEC2 "Face ID / Touch ID", recommended).
         await passwordSignIn(page, coach.email);
+        await proveEmail(page, coach.email);
         await page.getByRole('button', { name: /Face ID \/ Touch ID/ }).click();
         await expect(page.getByRole('heading', { name: 'Recovery codes' })).toBeVisible();
         await page.getByRole('button', { name: 'Download' }).click();
@@ -435,6 +483,7 @@ test.describe('passkeys: someone with only the password', () => {
     await virtualAuthenticator(page);
     try {
       await passwordSignIn(ownPage, coach.email);
+      await proveEmail(ownPage, coach.email);
       await ownPage.getByRole('button', { name: /Face ID \/ Touch ID/ }).click();
       await ownPage.getByRole('button', { name: 'Download' }).click();
       await ownPage.getByRole('button', { name: 'I saved them' }).click();
@@ -476,6 +525,51 @@ test.describe('passkeys: someone with only the password', () => {
     } finally {
       await own.close();
       await other.close();
+      await removeCoach(coach);
+    }
+  });
+});
+
+/** SQL as postgres in this checkout's local database (the service role can't write admin_users). */
+function sql(statement: string): string {
+  const project = /^project_id = "(.+)"$/m.exec(readFileSync(join(__dirname, '..', '..', '..', 'supabase', 'config.toml'), 'utf8'))?.[1];
+  return execFileSync('docker', ['exec', '-i', `supabase_db_${project}`, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-tA', '-c', statement], { encoding: 'utf8' }).trim();
+}
+
+test.describe('a CalTracker admin who also coaches', () => {
+  test.setTimeout(120_000);
+
+  test('their admin-site authenticator is not trusted until they prove it in the set-up, and is never removed', async ({ page }) => {
+    const coach = await newCoach('admin');
+    try {
+      sql(`insert into public.admin_users (user_id, role) values ('${coach.id}', 'support')`);
+      // Set up on the admin site (straight through Supabase, as its /mfa page does).
+      const { createClient } = await import('@supabase/supabase-js');
+      const client = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+      await client.auth.signInWithPassword({ email: coach.email, password: PASSWORD });
+      const enrolled = await client.auth.mfa.enroll({ factorType: 'totp' });
+      const secret = enrolled.data!.totp.secret;
+      const used = new Set<string>();
+      expect((await client.auth.mfa.challengeAndVerify({ factorId: enrolled.data!.id, code: await freshCode(secret, used) })).error).toBeNull();
+
+      // The coach site doesn't count an authenticator it didn't approve: set-up, not the code step.
+      await passwordSignIn(page, coach.email);
+      await expect(page).toHaveURL(/\/security\/setup/);
+      await proveEmail(page, coach.email);
+      await page.getByRole('button', { name: /Authenticator app/ }).click();
+      await expect(page.getByText('You already have an authenticator app on this account')).toBeVisible();
+      await page.getByLabel('6-digit code').fill(await freshCode(secret, used));
+      await page.getByRole('button', { name: 'Verify' }).click();
+      await expect(page.getByRole('heading', { name: 'Recovery codes' })).toBeVisible();
+      await page.getByRole('button', { name: 'Download' }).click();
+      await page.getByRole('button', { name: 'I saved them' }).click();
+      await expect(page).toHaveURL(/\/home$/);
+      const approved = await admin.from('coach_security').select('totp_factor_id').eq('user_id', coach.id).single();
+      expect(approved.data?.totp_factor_id).toBe(enrolled.data!.id);
+      const factors = await admin.auth.admin.mfa.listFactors({ userId: coach.id });
+      expect(factors.data?.factors.map((f) => f.id)).toEqual([enrolled.data!.id]);
+    } finally {
+      sql(`delete from public.admin_users where user_id = '${coach.id}'`);
       await removeCoach(coach);
     }
   });

@@ -454,3 +454,35 @@ export async function dateField(dialog: Locator, label: 'Date' | 'Start date' = 
 
 /** The Move button of "Move to…": "Move to Sat 14 Nov" once a day is picked, plain "Move" while the date is invalid. */
 export const moveButton = (dialog: Locator) => dialog.getByRole('button', { name: /^Move( to .+)?$/ });
+
+/** The newest "Your CalTracker code" email to this address (Mailpit), as its code. */
+export async function emailCodeFor(email: string, after = 0): Promise<string> {
+  const api = `${MAILPIT_URL}/api/v1`;
+  let code: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const res = await fetch(`${api}/search?query=${encodeURIComponent(`to:"${email}" subject:"Your CalTracker code"`)}`);
+        const body = (await res.json()) as { messages: { ID: string; Created: string; To: { Address: string }[] }[] };
+        const msg = body.messages.find((m) => m.To.some((t) => t.Address.toLowerCase() === email.toLowerCase()) && Date.parse(m.Created) >= after);
+        if (!msg) return undefined;
+        const full = (await (await fetch(`${api}/message/${msg.ID}`)).json()) as { Text: string; HTML: string };
+        code = /\b(\d{6,10})\b/.exec(full.Text || full.HTML.replace(/<[^>]+>/g, ' '))?.[1];
+        return code;
+      },
+      { timeout: 20_000 },
+    )
+    .toBeTruthy();
+  return code!;
+}
+
+/** The first set-up starts with a code to the account's email: send it and enter it. */
+export async function proveEmail(page: Page, email: string) {
+  await expect(page.getByRole('heading', { name: 'Check it’s you' })).toBeVisible();
+  const since = Date.now() - 2000;
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await page.getByLabel('Code from the email').fill(await emailCodeFor(email, since));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Secure your account' })).toBeVisible();
+}
+

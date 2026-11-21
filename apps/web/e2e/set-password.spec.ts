@@ -86,7 +86,8 @@ test('provisioned coach opens the invite link, sets a password, then signs in wi
     await page.getByRole('button', { name: 'Set password' }).click();
     // Coach sign-in security: a new coach sets up two-step before the coach site opens (no skip).
     await expect(page).toHaveURL(/\/security\/setup$/);
-    await expect(page.getByRole('heading', { name: 'Secure your account' })).toBeVisible();
+    // It starts with a code to the account's email (a password alone can't set two-step up first).
+    await expect(page.getByRole('heading', { name: 'Check it’s you' })).toBeVisible();
     await page.goto('/home');
     await expect(page).toHaveURL(/\/security\/setup/);
 
