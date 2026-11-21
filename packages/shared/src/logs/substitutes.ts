@@ -1,3 +1,5 @@
+import type { Units } from '../units/units';
+import { planSummary } from './format';
 import type { LogExerciseDoc, LogSetDoc, LogSubstituteOption, WorkoutLogDoc } from './schema';
 
 /**
@@ -81,8 +83,10 @@ export function chooseSubstitute(
       exerciseId: option.exerciseId,
       exerciseName: option.exerciseName,
       trackingType: option.trackingType,
-      // Each side and Tempo belong to the option (the planned exercise's, from the plan; a substitute has none).
+      // Each side, Weight per side and Tempo belong to the option (the planned exercise's, from the plan; a
+      // substitute has none).
       eachSide: option.eachSide === true,
+      weightPerSide: option.weightPerSide === true,
       tempo: option.tempo ?? null,
       substituteId,
       swappedFromExerciseId: substituteId === null ? null : planned.exerciseId,
@@ -98,3 +102,50 @@ export function chooseSubstitute(
 /** Back to the planned exercise; same rules as chooseSubstitute. */
 export const clearSubstitute = (log: WorkoutLogDoc, logExerciseId: string, makeId: () => string, nowIso: string): WorkoutLogDoc =>
   chooseSubstitute(log, logExerciseId, null, makeId, nowIso);
+
+// What the coach sees of substitutes (approved mockups LG4 and LG4b). Pure, so the dashboard and the phone word it alike.
+
+/** "1 sub", "2 subs": how many substitutes the coach gave this exercise, for the exercise list; null for none. */
+export function substituteCountLabel(ex: Pick<LogExerciseDoc, 'substituteOptions'>): string | null {
+  const n = ex.substituteOptions.filter((o) => o.substituteId !== null).length;
+  return n === 0 ? null : `${n} ${n === 1 ? 'sub' : 'subs'}`;
+}
+
+/**
+ * The line under an option's name: the coach's note, then its plan ("On wooden box · 3 × 10 reps · 20 lb"), in the
+ * viewer's units and with "/ side" for a Weight per side option. Null when there is neither.
+ */
+export function substituteOptionLine(option: LogSubstituteOption, units: Units): string | null {
+  const note = option.note?.trim() ? option.note.trim() : null;
+  const plan = planSummary(
+    { sets: option.sets, trackingType: option.trackingType, weightPerSide: option.weightPerSide === true },
+    units,
+  );
+  const parts = [note, plan].filter((p): p is string => p !== null);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/**
+ * When the client swapped to a coach-added substitute: "Doing the substitute" while the workout is going on, "Did
+ * the substitute" once it is finished, with the planned exercise's name ("planned: Split Squats"). Null when they
+ * are doing the planned exercise (or it has no substitutes).
+ */
+export function substituteStatus(ex: LogExerciseDoc, finished: boolean): { text: string; planned: string } | null {
+  const from = substitutedFrom(ex);
+  if (!from) return null;
+  return { text: finished ? 'Did the substitute' : 'Doing the substitute', planned: from.exerciseName };
+}
+
+/** The coach's note on the substitute being done ("On wooden box (reverse box lunge)"); null on the planned one. */
+export function chosenSubstituteNote(ex: LogExerciseDoc): string | null {
+  if (ex.substituteId === null) return null;
+  const note = ex.substituteOptions.find((o) => o.substituteId === ex.substituteId)?.note?.trim();
+  return note ? note : null;
+}
+
+/** "Substitute if taken: Hack Squat" for an exercise being done as planned that has substitutes; else null. */
+export function substitutesIfTakenLine(ex: LogExerciseDoc): string | null {
+  if (ex.substituteId !== null) return null;
+  const names = ex.substituteOptions.filter((o) => o.substituteId !== null).map((o) => o.exerciseName);
+  return names.length > 0 ? `Substitute if taken: ${names.join(', ')}` : null;
+}

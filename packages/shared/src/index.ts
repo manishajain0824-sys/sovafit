@@ -56,6 +56,9 @@ export {
   formatDuration,
   formatTotalWeight,
   formatWeight,
+  formatSideWeight,
+  PER_SIDE_SUFFIX,
+  weightUnitLabel,
   fromKg,
   groupThousands,
   fromMeters,
@@ -225,6 +228,7 @@ export {
   MEASUREMENTS,
   MEASUREMENT_NAMES,
   applyExercisePrefs,
+  showsWeightPerSide,
   canPickMeasurements,
   effectiveTrackingType,
   exerciseBadges,
@@ -237,7 +241,7 @@ export {
 export type { ExercisePrefs, Measurement, SetColumn, SetColumnField } from './workouts/measurements';
 export { TEMPO_MESSAGE, TEMPO_PATTERN, TEMPO_PLACEHOLDER, parseTempo, validTempo } from './workouts/tempo';
 export type { TempoResult } from './workouts/tempo';
-export type { ExercisePick, SubstitutePatch } from './workouts/doc-ops';
+export type { ExerciseOptionsPatch, ExercisePick, SubstitutePatch } from './workouts/doc-ops';
 export { COPY_SUFFIX, copyName, duplicateWorkoutDoc } from './workouts/duplicate';
 export { copySlotTo, copyWeek, followingWeeks, slotsInWeeks } from './programs/grid';
 export type { PlanCell, PlanSlot } from './programs/grid';
@@ -327,7 +331,7 @@ export {
 } from './logs/format';
 export { stepSetValue } from './logs/steppers';
 export type { StepField } from './logs/steppers';
-export type { ResultSet } from './logs/format';
+export type { ResultSet, WeightOpts } from './logs/format';
 export { EMPTY_VALUES, lastTimeFor, resolveSetValues, valuesToPatch } from './logs/prefill';
 export type { SetValues } from './logs/prefill';
 export {
@@ -513,6 +517,11 @@ export {
   otherSubstituteOptions,
   substituteChoices,
   substitutedFrom,
+  chosenSubstituteNote,
+  substituteCountLabel,
+  substituteOptionLine,
+  substituteStatus,
+  substitutesIfTakenLine,
 } from './logs/substitutes';
 export { BUILT_IN_METRIC_KEYS, MAX_LB_DISPLAY_DRIFT_KG, METRICS, displayValue, formatMetric, fromDisplay, isInRange, parseWeightInput, toInputValue } from './body/metrics';
 export type { BuiltInMetricKey, CustomMetricDef, MetricDef } from './body/metrics';

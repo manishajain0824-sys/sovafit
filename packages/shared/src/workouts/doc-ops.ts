@@ -8,9 +8,15 @@ import { fitSetTargets, targetFieldsFor } from './targets';
 
 /**
  * An exercise picked in the builder. `trackingType` is the library kind, or the coach's last choice of measurements
- * for it (applyExercisePrefs), as is `eachSide`.
+ * for it (applyExercisePrefs), as are `eachSide` and `weightPerSide`.
  */
-export type ExercisePick = { id: string; name: string; trackingType: TrackingType; eachSide?: boolean };
+export type ExercisePick = {
+  id: string;
+  name: string;
+  trackingType: TrackingType;
+  eachSide?: boolean;
+  weightPerSide?: boolean;
+};
 
 /** Sets a new exercise starts with by default, and the most one exercise may have. */
 export const DEFAULT_SETS = 3;
@@ -53,6 +59,7 @@ function newExercise(ex: ExercisePick, rest: number, rounds: number, makeId: () 
     trackingType: ex.trackingType,
     note: null,
     eachSide: ex.eachSide === true,
+    weightPerSide: ex.weightPerSide === true,
     tempo: null,
     sets: Array.from({ length: rounds }, () => newSet(makeId, rest)),
     substitutes: [],
@@ -457,8 +464,9 @@ export function replaceExercise(
     exerciseId: ex.id,
     exerciseName: ex.name,
     trackingType: ex.trackingType,
-    // Each side comes with the new exercise (its last choice); the tempo and note stay with the slot.
+    // Each side and Weight per side come with the new exercise (its last choice); the tempo and note stay with the slot.
     eachSide: ex.eachSide === true,
+    weightPerSide: ex.weightPerSide === true,
     sets: e.sets.map((s) => fitSet(s, allowed)),
     // A substitute that is now the exercise itself would be an alternative to itself.
     substitutes: e.substitutes.filter((sub) => sub.exerciseId !== ex.id),
@@ -649,12 +657,18 @@ export function toggleExerciseMeasurement(
   }));
 }
 
-/** Each side and Tempo, above "+ Set". The tempo is kept as typed; WorkoutDoc checks and normalises it on save. */
+/** The options a coach sets in "Tempo, each side, note". */
+export type ExerciseOptionsPatch = { eachSide?: boolean; weightPerSide?: boolean; tempo?: string | null };
+
+/**
+ * Each side, Weight per side and Tempo, above "+ Set". The tempo is kept as typed; WorkoutDoc checks and normalises
+ * it on save.
+ */
 export function updateExerciseOptions(
   doc: WorkoutDoc,
   blockId: string,
   workoutExerciseId: string,
-  patch: { eachSide?: boolean; tempo?: string | null },
+  patch: ExerciseOptionsPatch,
 ): WorkoutDoc {
   return mapExercise(doc, blockId, workoutExerciseId, (e) => ({ ...e, ...patch }));
 }

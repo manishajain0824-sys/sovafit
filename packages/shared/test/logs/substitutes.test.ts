@@ -316,7 +316,19 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
     }
   });
   it('the test above exercises every log op (ops.ts and substitutes.ts)', () => {
-    const readers = new Set(['dropParentId', 'substituteChoices', 'otherSubstituteOptions', 'isSubstituteLocked', 'liveExercise', 'substitutedFrom']);
+    const readers = new Set([
+      'dropParentId',
+      'substituteChoices',
+      'otherSubstituteOptions',
+      'isSubstituteLocked',
+      'liveExercise',
+      'substitutedFrom',
+      'substituteCountLabel',
+      'substituteOptionLine',
+      'substituteStatus',
+      'chosenSubstituteNote',
+      'substitutesIfTakenLine',
+    ]);
     const exported = [...Object.entries(ops), ...Object.entries(subs)]
       .filter(([, v]) => typeof v === 'function')
       .map(([name]) => name)

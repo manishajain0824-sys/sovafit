@@ -169,6 +169,10 @@
 .setLineTodo { font-weight: var(--ct-weight-body); color: var(--ct-ink-muted); }
 .prTag { background: var(--ct-tape); color: var(--ct-ink); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: var(--ct-weight-screen-title); margin-left: var(--ct-space-1); }
 .tickNote { font-size: 13px; color: var(--ct-ink-muted); }
+/* "Doing the substitute (planned: Split Squats)": a light blue band under the name (approved mockup LG4b). */
+.subStatus { align-self: stretch; padding: var(--ct-space-1) var(--ct-space-2); border-radius: var(--ct-radius-input); background: var(--ct-blue); color: var(--ct-ink); font-size: 14px; overflow-wrap: anywhere; }
+.subStatusText { font-weight: var(--ct-weight-screen-title); }
+.subPlanned { font-size: 12px; }
 .count { font-size: 16px; font-weight: var(--ct-weight-screen-title); font-variant-numeric: tabular-nums; }
 .count-done { color: color-mix(in srgb, var(--ct-lime) 30%, var(--ct-ink)); }
 .count-todo { color: color-mix(in srgb, var(--ct-ink) 45%, transparent); }

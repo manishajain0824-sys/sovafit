@@ -261,6 +261,7 @@ export function swapLogExercise(
       trackingType: ex.trackingType,
       // A free swap takes the exercise off the plan, so the coach's substitutes, Each side and Tempo no longer apply.
       eachSide: false,
+      weightPerSide: false,
       tempo: null,
       substituteId: null,
       substituteOptions: [],

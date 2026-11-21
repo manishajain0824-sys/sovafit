@@ -176,16 +176,25 @@ describe('applyExercisePrefs (the coach’s last choice for an exercise)', () =>
       ...pick,
       trackingType: 'weight_reps_time',
       eachSide: true,
+      weightPerSide: false,
+    });
+  });
+
+  it('uses the remembered Weight per side', () => {
+    expect(applyExercisePrefs(pick, { trackingType: null, eachSide: false, weightPerSide: true })).toEqual({
+      ...pick,
+      eachSide: false,
+      weightPerSide: true,
     });
   });
 
   it('keeps the library kind when nothing was overridden', () => {
-    expect(applyExercisePrefs(pick, { trackingType: null, eachSide: true })).toEqual({ ...pick, eachSide: true });
+    expect(applyExercisePrefs(pick, { trackingType: null, eachSide: true })).toEqual({ ...pick, eachSide: true, weightPerSide: false });
   });
 
   it('never overrides a distance exercise or uses distance / an unknown type as a choice', () => {
     const run = { id: 'b', name: 'Run', trackingType: 'distance' as const };
-    expect(applyExercisePrefs(run, { trackingType: 'time', eachSide: false })).toEqual({ ...run, eachSide: false });
+    expect(applyExercisePrefs(run, { trackingType: 'time', eachSide: false })).toEqual({ ...run, eachSide: false, weightPerSide: false });
     expect(applyExercisePrefs(pick, { trackingType: 'distance', eachSide: false }).trackingType).toBe('weight_reps');
     expect(applyExercisePrefs(pick, { trackingType: 'rowing' as never, eachSide: false }).trackingType).toBe('weight_reps');
   });

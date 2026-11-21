@@ -56,7 +56,36 @@
   cursor: pointer;
 }
 .navItemActive { background: var(--ct-surface); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); font-weight: var(--ct-weight-section-heading); }
-.navName { min-width: 0; overflow-wrap: anywhere; }
+.navName { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+/* "1 sub": a grey chip marking an exercise with coach-added substitutes (approved mockup LG4). */
+.subChip {
+  flex: none;
+  padding: 2px var(--ct-space-2);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-surface);
+  box-shadow: inset 0 0 0 var(--ct-border-width-card) var(--ct-border);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-section-heading);
+  color: var(--ct-ink);
+  white-space: nowrap;
+}
+
+/* The substitutes under an exercise: a plain white card with a grey border, never yellow (approved mockup LG4). */
+.subCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-2);
+  padding: var(--ct-space-3);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-bg);
+  box-shadow: inset 0 0 0 var(--ct-border-width-card) var(--ct-border);
+}
+.subTitle { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); }
+.subList { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.subRow { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); }
+.subText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.subName { font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
+.subSwitch { flex: none; min-height: var(--ct-tap-min); }
 
 .current { min-width: 0; }
 .fieldset { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
