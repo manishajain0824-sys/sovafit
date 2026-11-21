@@ -1,0 +1,204 @@
+// Coach-assigned tasks on the phone (boards TK3, TK4): the Today tile, a task's meta line, the big tick and the Undo
+// bar. The words and the order come from lib/tasks-logic.ts and the shared task rules.
+import { useRouter } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { borderWidth } from '@caltracker/design-tokens';
+import { taskMeta, type ClientTask, type IsoDate, type TaskMeta, type TaskState } from '@caltracker/shared';
+import { CoachAvatar } from '@/components/coach-avatar';
+import { useReduceMotion } from '@/components/ui/button';
+import { ChevronIcon } from '@/components/ui/icons';
+import { fromLine, moreLine, undoToastText, type TileModel } from '@/lib/tasks-logic';
+import { palette, pressedOpacity, white } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+import { fontFamilyFor } from '@/theme/fonts';
+import { HERO_RADIUS } from './today-cards';
+
+export const TASKS_HREF = '/tasks';
+
+const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
+
+function MetaIcon({ icon, color }: { icon: TaskMeta['icon']; color: string }) {
+  if (!icon) return null;
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      {icon === 'warning' ? (
+        <>
+          <Path d="M12 3 2 21h20L12 3z" />
+          <Path d="M12 10v5M12 18h.01" />
+        </>
+      ) : icon === 'repeat' ? (
+        <>
+          <Path d="M17 2l4 4-4 4" />
+          <Path d="M3 11V9a3 3 0 0 1 3-3h15" />
+          <Path d="M7 22l-4-4 4-4" />
+          <Path d="M21 13v2a3 3 0 0 1-3 3H3" />
+        </>
+      ) : (
+        <>
+          <Rect x={3} y={5} width={18} height={16} rx={2} />
+          <Path d="M3 10h18M8 3v4M16 3v4" />
+        </>
+      )}
+    </Svg>
+  );
+}
+
+/** "Overdue · Thu 19 Nov" (red, with a warning icon), "Today · repeats daily", "Due Fri 27 Nov". */
+export function TaskMetaLine({ state, today }: { state: TaskState; today: IsoDate }) {
+  const { text } = useTheme();
+  const meta = taskMeta(state, today, 'client');
+  if (!meta) return null;
+  const color = meta.tone === 'overdue' ? palette.danger : palette.ink;
+  return (
+    <View style={styles.metaRow}>
+      <MetaIcon icon={meta.icon} color={color} />
+      <Text style={[text('caption'), styles.meta, { color }]}>{meta.text}</Text>
+    </View>
+  );
+}
+
+/** The big round tick (56 pt). Done: filled ink with a white tick; tapping it then undoes. */
+export function TaskTick({ task, done, onPress, testID }: { task: ClientTask; done: boolean; onPress: () => void; testID?: string }) {
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: done }}
+      accessibilityLabel={done ? `Done: ${task.title}. Tap to undo` : `Mark done: ${task.title}`}
+      hitSlop={6}
+      style={({ pressed }) => [styles.tick, done && styles.tickDone, pressed && styles.pressed]}
+    >
+      <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={done ? white : palette.ink} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+        <Path d="M5 12.5l4.5 4.5L19 7.5" />
+      </Svg>
+    </Pressable>
+  );
+}
+
+/**
+ * The Today tile (TK3): "From Luca", the most urgent open task with its meta line and the big tick, and "N more from
+ * Luca ›". Tapping the tile (or the more line) opens Tasks from Luca. After a tick the next task slides in.
+ */
+export function TasksTile({
+  model,
+  today,
+  coach,
+  coachName,
+  coachAvatarUrl,
+  onTick,
+}: {
+  model: TileModel;
+  today: IsoDate;
+  coach: string | null;
+  coachName: string | null;
+  coachAvatarUrl: string | null;
+  onTick: (task: ClientTask) => void;
+}) {
+  const { text, space } = useTheme();
+  const router = useRouter();
+  const reduceMotion = useReduceMotion();
+  const slide = useRef(new Animated.Value(0)).current;
+  const topId = model.top.task.id;
+  const firstId = useRef(topId);
+  useEffect(() => {
+    // The first task appears as it is; each one after a tick slides in from the right.
+    if (topId === firstId.current || reduceMotion) return;
+    slide.setValue(40);
+    Animated.timing(slide, { toValue: 0, duration: 220, useNativeDriver: true }).start();
+  }, [topId, reduceMotion, slide]);
+
+  const task = model.top.task;
+  return (
+    <View testID="today-tasks" style={[styles.tile, { borderRadius: HERO_RADIUS }]}>
+      <View style={[styles.row, { padding: space[4], gap: space[3] }]}>
+        <Pressable
+          testID="today-tasks-open"
+          onPress={() => router.navigate(TASKS_HREF)}
+          accessibilityRole="button"
+          accessibilityHint="Opens all your tasks"
+          style={({ pressed }) => [styles.flex, pressed && styles.pressed]}
+        >
+          <Animated.View style={{ gap: TITLE_GAP, transform: [{ translateX: slide }] }}>
+            <View style={[styles.row, { gap: space[2] }]}>
+              <CoachAvatar name={coachName || 'Coach'} url={coachAvatarUrl} size={24} />
+              <Text style={[text('caption'), styles.from]}>{fromLine(coach)}</Text>
+            </View>
+            <Text testID="today-tasks-title" style={[text('sectionHeading'), styles.title]}>
+              {task.title}
+            </Text>
+            <TaskMetaLine state={model.top} today={today} />
+          </Animated.View>
+        </Pressable>
+        <TaskTick testID="today-tasks-tick" task={task} done={false} onPress={() => onTick(task)} />
+      </View>
+      {model.more > 0 ? (
+        <Pressable
+          testID="today-tasks-more"
+          onPress={() => router.navigate(TASKS_HREF)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.row, styles.more, { paddingHorizontal: space[4], gap: space[2] }, pressed && styles.pressed]}
+        >
+          <Text style={[text('body'), styles.flex, styles.bold]}>{moreLine(model.more, coach)}</Text>
+          <ChevronIcon size={18} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** The dark Undo bar after a tick (TK3): "Done · Luca will see it" and a lime Undo. */
+export function TaskUndoBar({ coach, onUndo }: { coach: string | null; onUndo: () => void }) {
+  const { text, space, radius } = useTheme();
+  return (
+    <View
+      testID="task-undo-bar"
+      accessibilityLiveRegion="polite"
+      style={[styles.row, styles.undoBar, { borderRadius: radius.card, paddingVertical: space[2], paddingLeft: space[4], paddingRight: space[2], gap: space[3] }]}
+    >
+      <Text style={[text('body'), styles.flex, styles.onInk, styles.bold]}>{undoToastText(coach)}</Text>
+      <Pressable
+        testID="task-undo"
+        onPress={onUndo}
+        accessibilityRole="button"
+        accessibilityLabel="Undo"
+        style={({ pressed }) => [styles.undoButton, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && styles.pressed]}
+      >
+        <Text style={[text('button'), styles.bold]}>Undo</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const TICK = 56;
+/** Between the tile's lines (6 pt, as on the board). */
+const TITLE_GAP = 6;
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center' },
+  flex: { flex: 1, minWidth: 0 },
+  pressed: { opacity: pressedOpacity },
+  tile: { borderWidth: borderWidth.card, borderColor: palette.ink, backgroundColor: palette.bg, overflow: 'hidden' },
+  from: { fontFamily: fontFamilyFor('sans', 700), color: palette.ink },
+  title: { color: palette.ink },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  meta: { fontFamily: fontFamilyFor('sans', 700) },
+  bold: { fontFamily: fontFamilyFor('sans', 700) },
+  more: { minHeight: 48, borderTopWidth: borderWidth.card, borderTopColor: palette.border },
+  tick: {
+    width: TICK,
+    height: TICK,
+    borderRadius: TICK / 2,
+    borderWidth: borderWidth.card,
+    borderColor: palette.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: palette.bg,
+  },
+  tickDone: { backgroundColor: palette.ink },
+  undoBar: { alignSelf: 'stretch', backgroundColor: palette.ink, minHeight: 56 },
+  onInk: { color: white },
+  undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.lime },
+});

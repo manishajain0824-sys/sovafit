@@ -47,7 +47,7 @@ describe('settingsSections', () => {
       'Coach logged your session',
       'Still training?',
     ]);
-    expect(s[1].rows.map((r) => r.label)).toEqual(['Messages', 'Comments on your workouts', 'Food targets changed']);
+    expect(s[1].rows.map((r) => r.label)).toEqual(['Messages', 'Comments on your workouts', 'Food targets changed', 'Tasks due today']);
     expect(s[2].rows.map((r) => r.label)).toEqual(['New coach posts', 'Reactions and comments']);
     expect(s[0].rows[3]).toMatchObject({ kind: 'time', field: 'reminderTime', label: 'Reminder time', hint: '', value: '08:00' });
     expect(s[3].rows).toEqual([
@@ -93,7 +93,7 @@ describe('notification groups on Settings', () => {
     expect(groupState(DEFAULT_PUSH_PREFS, 'denied', 'coach')).toBe('Paused');
     expect(groupState(DEFAULT_PUSH_PREFS, 'undetermined', 'coach')).toBe('Paused');
     expect(groupState(DEFAULT_PUSH_PREFS, 'granted', 'coach')).toBe('On');
-    expect(groupState(withType(DEFAULT_PUSH_PREFS, 'message', false), 'granted', 'coach')).toBe('2 of 3 on');
+    expect(groupState(withType(DEFAULT_PUSH_PREFS, 'message', false), 'granted', 'coach')).toBe('3 of 4 on');
     const off = withType(withType(DEFAULT_PUSH_PREFS, 'community_coach_post', false), 'community_activity', false);
     expect(groupState(off, 'granted', 'community')).toBe('Off');
     expect(notificationsPaused('denied')).toBe(true);

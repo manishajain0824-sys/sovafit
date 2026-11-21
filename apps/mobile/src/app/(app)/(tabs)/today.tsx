@@ -7,8 +7,11 @@ import { NameSheet } from '@/components/log/name-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { CoachIntroCard, StickerTeaser } from '@/components/today/new-client';
 import { PushCard } from '@/components/today/push-card';
+import { TaskUndoBar, TasksTile } from '@/components/today/tasks-tile';
 import { CoachMessageCard, CommunityPeek, FoodCard, GoalStrip, RestCard, WeekAndSticker, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
 import { useCoachProfile } from '@/lib/use-coach-profile';
+import { coachFirst, tileModel } from '@/lib/tasks-logic';
+import { useTasks } from '@/lib/use-tasks';
 import { TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen } from '@/components/ui';
 import { finishedIsLoaded, within, workoutStatuses } from '@/lib/active-log-logic';
@@ -147,6 +150,11 @@ export default function Today() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [today, setToday] = useState<IsoDate>(() => localToday());
   const [naming, setNaming] = useState(false);
+  // The coach's tasks (board TK3): one tile under the workout, and the Undo bar after a tick.
+  const tasks = useTasks(refreshKey);
+  const tile = useMemo(() => (tasks.tasks ? tileModel(tasks.tasks, tasks.ticks, tasks.today) : null), [tasks.tasks, tasks.ticks, tasks.today]);
+  const toastTask = tasks.ticks.toast ? tasks.tasks?.find((t) => t.id === tasks.ticks.toast!.taskId) ?? null : null;
+  const coachFirstName = coachFirst(coach?.name);
   const firstName = useCachedLoad(
     userId,
     () => (userId ? readCachedFirstName(userId) : Promise.resolve(null)),
@@ -355,7 +363,12 @@ export default function Today() {
   const pushCard = userId ? <PushCard userId={userId} coachName={coach?.name ?? null} /> : null;
 
   return (
-    <Screen inTabs refreshing={refreshing} onRefresh={() => void refresh()}>
+    <Screen
+      inTabs
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+      footer={toastTask ? <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} /> : undefined}
+    >
       <View style={{ gap: space[3.5] }}>
         <TodayHeader
           date={headerDate(today)}
@@ -418,6 +431,18 @@ export default function Today() {
 
         {data?.kind === 'today' && data.workouts.length === 0 ? (
           <RestCard next={data.next} today={today} coachName={coach?.name ?? null} onLogAnyway={logAnyway} />
+        ) : null}
+
+        {/* The coach's most urgent task, under the workout (TK3); gone when none is open. */}
+        {data?.kind === 'today' && tile ? (
+          <TasksTile
+            model={tile}
+            today={tasks.today}
+            coach={coachFirstName}
+            coachName={coach?.name ?? null}
+            coachAvatarUrl={coach?.avatarUrl ?? null}
+            onTick={tasks.tick}
+          />
         ) : null}
 
         {/* The cards below load on their own, at the same time as today's workout, each from the phone's copy first.
