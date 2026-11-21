@@ -51,8 +51,8 @@ export type WorkoutSubstituteDoc = z.infer<typeof WorkoutSubstituteDoc>;
 /**
  * `exerciseName` is a display field. `trackingType` is what the exercise measures in this workout: the library
  * exercise's kind unless the coach picked other measurements (save_workout stores it only when it differs from the
- * library kind). `eachSide` and `tempo` are optional so docs from before them still read; a parsed doc always has
- * both (false / null when unset), and `tempo` normalised ("3-1-X-0", see parseTempo).
+ * library kind). `eachSide`, `weightPerSide` and `tempo` are optional so docs from before them still read; a parsed
+ * doc always has all three (false / null when unset), and `tempo` normalised ("3-1-X-0", see parseTempo).
  */
 export const WorkoutExerciseDoc = z.object({
   id: z.uuid(),
@@ -61,6 +61,8 @@ export const WorkoutExerciseDoc = z.object({
   trackingType: TrackingTypeSchema,
   note: z.string().max(500).nullable(),
   eachSide: z.boolean().optional(),
+  /** The weight is the plates on each side (leg press, barbell): shown as "lb / side", never converted to a total. */
+  weightPerSide: z.boolean().optional(),
   tempo: z.string().max(40).nullable().optional(),
   sets: z.array(WorkoutSetDoc).min(1).max(20),
   /** Docs saved before substitutes have none. */
@@ -272,6 +274,7 @@ export const WorkoutDoc = z
         (e): WorkoutExerciseDoc => ({
           ...e,
           eachSide: e.eachSide === true,
+          weightPerSide: e.weightPerSide === true,
           tempo: normalisedTempo(e.tempo),
           sets: e.sets.map(dropRest),
           substitutes: e.substitutes.map((sub) => ({ ...sub, sets: sub.sets.map(dropRest) })),

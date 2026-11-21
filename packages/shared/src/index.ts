@@ -225,6 +225,10 @@ export {
   MEASUREMENTS,
   MEASUREMENT_NAMES,
   applyExercisePrefs,
+  PER_SIDE_SUFFIX,
+  formatSideWeight,
+  showsWeightPerSide,
+  weightUnitLabel,
   canPickMeasurements,
   effectiveTrackingType,
   exerciseBadges,
@@ -237,7 +241,7 @@ export {
 export type { ExercisePrefs, Measurement, SetColumn, SetColumnField } from './workouts/measurements';
 export { TEMPO_MESSAGE, TEMPO_PATTERN, TEMPO_PLACEHOLDER, parseTempo, validTempo } from './workouts/tempo';
 export type { TempoResult } from './workouts/tempo';
-export type { ExercisePick, SubstitutePatch } from './workouts/doc-ops';
+export type { ExerciseOptionsPatch, ExercisePick, SubstitutePatch } from './workouts/doc-ops';
 export { COPY_SUFFIX, copyName, duplicateWorkoutDoc } from './workouts/duplicate';
 export { copySlotTo, copyWeek, followingWeeks, slotsInWeeks } from './programs/grid';
 export type { PlanCell, PlanSlot } from './programs/grid';

@@ -81,8 +81,10 @@ export function chooseSubstitute(
       exerciseId: option.exerciseId,
       exerciseName: option.exerciseName,
       trackingType: option.trackingType,
-      // Each side and Tempo belong to the option (the planned exercise's, from the plan; a substitute has none).
+      // Each side, Weight per side and Tempo belong to the option (the planned exercise's, from the plan; a
+      // substitute has none).
       eachSide: option.eachSide === true,
+      weightPerSide: option.weightPerSide === true,
       tempo: option.tempo ?? null,
       substituteId,
       swappedFromExerciseId: substituteId === null ? null : planned.exerciseId,

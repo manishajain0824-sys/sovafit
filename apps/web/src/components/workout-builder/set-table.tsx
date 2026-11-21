@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { distanceUnitFor, targetFieldsFor } from '@caltracker/shared';
+import { distanceUnitFor, targetFieldsFor, weightUnitLabel } from '@caltracker/shared';
 import type { TrackingType, Units, WorkoutSetDoc } from '@caltracker/shared';
 import { SetRow, type SetPatch } from './set-row';
 import styles from './builder.module.css';
@@ -19,19 +19,26 @@ type Props = {
   onRemove: (setId: string) => void;
   /** The phone exercise editor: smaller boxes, "Wt" at three or more boxes. */
   compact?: boolean;
+  /** Weight per side: the weight column reads "Wt (lb / side)" on every size (approved mockup LG3). */
+  weightPerSide?: boolean;
 };
 
 /**
  * An exercise's sets as one slim table (approved mockups CW7), the same on every size: the column names once on top
  * (Set · Type · the boxes the exercise tracks · Rest), then one row per set on the same columns, ending in a fixed
  * slot for × (or, on touch screens, the focused box's − / +). `--set-cols` sizes the columns to this exercise's boxes.
- * `compact` (a phone): at three or more boxes the weight column is called "Wt".
+ * `compact` (a phone): at three or more boxes the weight column is called "Wt". Weight per side: always
+ * "Wt (lb / side)", short enough for every size.
  */
-export function SetTable({ sets, names, trackingType, units, restShown, errors, onUpdate, onRemove, compact = false }: Props) {
+export function SetTable({ sets, names, trackingType, units, restShown, errors, onUpdate, onRemove, compact = false, weightPerSide = false }: Props) {
   const fields = targetFieldsFor(trackingType);
   const hasRest = sets.some((s, i) => restShown[i] && s.setType !== 'drop');
   const boxes = fields.length + (hasRest ? 1 : 0);
-  const weightName = compact && boxes >= 3 ? `Wt (${units})` : `Weight (${units})`;
+  const weightName = weightPerSide
+    ? `Wt (${weightUnitLabel(units, true)})`
+    : compact && boxes >= 3
+      ? `Wt (${units})`
+      : `Weight (${units})`;
   const columns: string[] = [
     ...(fields.includes('reps') ? ['Reps'] : []),
     ...(fields.includes('weight') ? [weightName] : []),
@@ -75,6 +82,7 @@ export function SetTable({ sets, names, trackingType, units, restShown, errors, 
           onChange={(patch) => onUpdate(s.id, patch)}
           onRemove={() => onRemove(s.id)}
           compact={compact}
+          weightPerSide={weightPerSide}
         />
       ))}
     </div>

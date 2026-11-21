@@ -424,6 +424,9 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 /* ---------- Each side and Tempo, above "+ Set" ---------- */
 .exerciseOptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-6); }
 .eachSide, .tempo { display: inline-flex; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); font-weight: var(--ct-weight-section-heading); cursor: pointer; }
+/* Each side / Weight per side: the name with what it means underneath (approved mockup LG3). */
+.optionText { display: inline-flex; flex-direction: column; line-height: 1.2; }
+.optionHint { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .tempoInput { width: 8rem; text-align: center; font-variant-numeric: tabular-nums; }
 .optionsError { flex-basis: 100%; }
 

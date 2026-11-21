@@ -1,6 +1,7 @@
 import { formatClock, formatDistance, formatWeight, kgToInput, toKg } from '../units/units';
 import type { Units } from '../units/units';
 import { setShowsRest } from './doc-ops';
+import { PER_SIDE_SUFFIX } from './measurements';
 import type { WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 import { targetFieldsFor } from './targets';
 
@@ -52,14 +53,17 @@ function workingSets(sets: readonly WorkoutSetDoc[]): WorkoutSetDoc[] {
 
 /**
  * The one line a folded exercise shows in the builder on a phone, under its name: "4 × 8 @ 60 kg · rest 1:30".
- * Differing sets read as ranges ("3 × 8–10 @ 22–24 kg"); warm-ups are counted in front ("1 warm-up + 3 × 8"), and
+ * Differing sets read as ranges ("3 × 8–10 @ 22–24 kg"); a Weight per side exercise's weight reads "@ 60 lb / side"; warm-ups are counted in front ("1 warm-up + 3 × 8"), and
  * failure sets, drop sets, the rest, the tempo and substitutes follow. Time and distance read as "3 × 0:45" and
  * "2 × 400 m"; with no target filled in it is just "3 sets". When only some sets are filled in, the count is of those
  * and the rest are named ("1 × 10 @ 27.5 kg + 2 empty sets"), so a half-done exercise doesn't read as finished.
  * `rest: false` leaves the rest out (a superset shows the rest after each round once, for the whole block).
  */
 export function exerciseCollapsedLine(
-  exercise: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType' | 'eachSide' | 'tempo'> & { substitutes?: readonly unknown[] },
+  exercise: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType' | 'eachSide' | 'tempo'> & {
+    weightPerSide?: boolean | undefined;
+    substitutes?: readonly unknown[];
+  },
   units: Units,
   opts: { rest?: boolean } = {},
 ): string {
@@ -100,7 +104,7 @@ export function exerciseCollapsedLine(
   let head = main.length > 0 ? `${working.length} × ${main.join(', ')}` : plural(working.length, 'set');
   if (exercise.eachSide) head += ' each side';
   const weight = fields.includes('weight') ? weightSpan(working, units) : null;
-  if (weight) head += ` @ ${weight}`;
+  if (weight) head += ` @ ${weight}${exercise.weightPerSide === true ? PER_SIDE_SUFFIX : ''}`;
   if (empty > 0) head += ` + ${plural(empty, 'empty set')}`;
   if (warmups > 0 && hasNormal) head = `${plural(warmups, 'warm-up')} + ${head}`;
 

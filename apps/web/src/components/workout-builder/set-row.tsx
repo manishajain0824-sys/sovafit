@@ -15,6 +15,7 @@ import {
   stepWeight,
   toKg,
   toMeters,
+  weightUnitLabel,
 } from '@caltracker/shared';
 import type { TrackingType, Units, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
@@ -229,6 +230,8 @@ type Props = {
   compact?: boolean;
   /** The exercise has a Rest column (some set has a rest box): a row without one keeps the empty cell. */
   restColumn?: boolean;
+  /** Weight per side: the weight box is the plates on each side ("Weight (lb / side)"). */
+  weightPerSide?: boolean;
 };
 
 /** Which box of a row has focus: the tray at the row's end shows its − / + (reps, weight) on touch screens. */
@@ -251,7 +254,7 @@ function Cell({ col, children }: { col: string; children: ReactNode }) {
  * (pointerdown's default is prevented), so the keyboard stays up. A desktop with a mouse has no − / +. A drop is
  * indented and has no rest of its own.
  */
-export function SetRow({ set, number, name, trackingType, units, showRest, canRemove, canDrop, errors, onChange, onRemove, compact = false, restColumn = showRest }: Props) {
+export function SetRow({ set, number, name, trackingType, units, showRest, canRemove, canDrop, errors, onChange, onRemove, compact = false, restColumn = showRest, weightPerSide = false }: Props) {
   const fields = targetFieldsFor(trackingType);
   const kind = setKindOf(set);
   const isDrop = set.setType === 'drop';
@@ -336,7 +339,7 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
       {fields.includes('weight') ? (
         <Cell col="weight">
           <NumberInput
-            label={`Weight (${units})`}
+            label={`Weight (${weightUnitLabel(units, weightPerSide)})`}
             inputMode="decimal"
             placeholder={units}
             className={styles.narrow}

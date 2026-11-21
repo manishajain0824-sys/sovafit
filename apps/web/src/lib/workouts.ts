@@ -30,13 +30,17 @@ export async function loadExercisePrefs(
 ): Promise<Record<string, ExercisePrefs>> {
   const { data, error } = await supabase
     .from('exercise_prefs')
-    .select('exercise_id, tracking_type, each_side')
+    .select('exercise_id, tracking_type, each_side, weight_per_side')
     .eq('workspace_id', workspaceId)
     .limit(5000);
   if (error) return {};
   const out: Record<string, ExercisePrefs> = {};
   for (const r of data) {
-    out[r.exercise_id] = { trackingType: isTrackingType(r.tracking_type) ? r.tracking_type : null, eachSide: r.each_side };
+    out[r.exercise_id] = {
+      trackingType: isTrackingType(r.tracking_type) ? r.tracking_type : null,
+      eachSide: r.each_side,
+      weightPerSide: r.weight_per_side,
+    };
   }
   return out;
 }

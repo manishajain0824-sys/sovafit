@@ -12,7 +12,7 @@ import {
   parseTempo,
   setShowsRest,
 } from '@caltracker/shared';
-import type { Measurement, Units, WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '@caltracker/shared';
+import type { ExerciseOptionsPatch, Measurement, Units, WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
 import { Icon, type IconName } from './icons';
@@ -80,7 +80,7 @@ export type BlockActions = {
   /** The Rest checkbox (see setExerciseRest). */
   onToggleRest: (exId: string, on: boolean) => void;
   /** Each side and Tempo, above "+ Set". */
-  onExerciseOptions: (exId: string, patch: { eachSide?: boolean; tempo?: string | null }) => void;
+  onExerciseOptions: (exId: string, patch: ExerciseOptionsPatch) => void;
   onAddSubstitute: (exId: string) => void;
   substitute: (exId: string, substituteId: string) => SubstituteActions;
 };
@@ -421,6 +421,7 @@ export function ExerciseSets({ block, ei, units, errors, actions, restOff, stack
         onUpdate={(setId, patch) => actions.onUpdateSet(ex.id, setId, patch)}
         onRemove={(setId) => actions.onRemoveSet(ex.id, setId)}
         compact={stacked}
+        weightPerSide={ex.weightPerSide === true}
       />
     </>
   );
@@ -485,7 +486,8 @@ export function AddSetButton({ label, onClick }: { label: string; onClick: () =>
 }
 
 /**
- * Each side (a checkbox) and Tempo (optional, "0-0-0-0"), above "+ Set". The tempo is kept as typed; a bad one is
+ * Each side and Weight per side (checkboxes, each with what it means underneath: approved mockup LG3) and Tempo
+ * (optional, "0-0-0-0"), above "+ Set". The tempo is kept as typed; a bad one is
  * marked when the box is left (and refused on save), with the rule as the message.
  */
 export function ExerciseOptions({
@@ -495,7 +497,7 @@ export function ExerciseOptions({
 }: {
   exercise: WorkoutExerciseDoc;
   errors: readonly string[];
-  onChange: (patch: { eachSide?: boolean; tempo?: string | null }) => void;
+  onChange: (patch: ExerciseOptionsPatch) => void;
 }) {
   const tempoId = useId();
   const [left, setLeft] = useState(false);
@@ -512,7 +514,23 @@ export function ExerciseOptions({
           aria-label={`Each side for ${ex.exerciseName}`}
           onChange={(e) => onChange({ eachSide: e.target.checked })}
         />
-        <span aria-hidden="true">Each side</span>
+        <span className={styles.optionText} aria-hidden="true">
+          Each side
+          <span className={styles.optionHint}>reps per leg / arm</span>
+        </span>
+      </label>
+      <label className={styles.eachSide}>
+        <input
+          type="checkbox"
+          className={styles.checkbox}
+          checked={ex.weightPerSide === true}
+          aria-label={`Weight per side for ${ex.exerciseName}`}
+          onChange={(e) => onChange({ weightPerSide: e.target.checked })}
+        />
+        <span className={styles.optionText} aria-hidden="true">
+          Weight per side
+          <span className={styles.optionHint}>plates on each side</span>
+        </span>
       </label>
       <label className={styles.tempo}>
         <span aria-hidden="true">Tempo</span>
