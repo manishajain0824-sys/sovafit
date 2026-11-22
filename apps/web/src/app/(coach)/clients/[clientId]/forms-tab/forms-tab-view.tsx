@@ -1,0 +1,365 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  answerSections,
+  formFlags,
+  formatPlainDay,
+  formatRelativeInstantDay,
+  formatTimeOfDay,
+  localDateOf,
+  type ErrorCode,
+} from '@caltracker/shared';
+import { Button, ErrorText, ListRow, RowList } from '@/components/ui';
+import { MoreMenu } from '@/components/more-menu';
+import { FlagIcon, FormIcon, LinkIcon, LockIcon, SendIcon } from '@/components/forms/form-icons';
+import { SendFormDialog, type SendableForm } from '@/components/forms/send-form-dialog';
+import { UndoToast } from '@/components/forms/undo-toast';
+import shared from '@/components/forms/forms.module.css';
+import { failureCode } from '@/lib/action-errors';
+import type { ClientFormDetail, ClientFormSummary } from '@/lib/forms';
+import { useMediaQuery } from '@/lib/use-media-query';
+import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
+import { cancelForm, markFormReviewed, remindForm, sendFormAgain } from '../forms-actions';
+import styles from './forms-tab.module.css';
+
+type Client = { id: string; firstName: string; lastName: string };
+
+/** The official PAR-Q+ (board QN5 "Coming"): linked until we have permission to include it. */
+const PARQ_URL = 'https://eparmedx.com/';
+
+const sentLine = (f: ClientFormSummary) => {
+  const day = formatRelativeInstantDay(f.createdAt, new Date());
+  return `Sent ${day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : day}, ${formatTimeOfDay(f.createdAt)}`;
+};
+const statusText = (f: ClientFormSummary) => (f.status === 'sent' ? 'Not started' : `${f.progress} of ${f.sections} sections`);
+
+/**
+ * The client's Forms tab (boards QN5, QN8): Send form; forms waiting for the client (Not started / 2 of 4 sections,
+ * Remind, ⋯ Cancel…); submitted forms newest first with their flag counts; PAR-Q+ "Coming". Opening a submitted form
+ * shows its answers, read-only, beside the list on desktop and on its own page on iPad and iPhone.
+ */
+export function FormsTabView({
+  client,
+  forms,
+  templates,
+  detail,
+  readOnly,
+}: {
+  client: Client;
+  forms: ClientFormSummary[];
+  templates: SendableForm[];
+  detail: ClientFormDetail | null;
+  readOnly: boolean;
+}) {
+  const router = useRouter();
+  const desktop = useMediaQuery('(min-width: 1200px)');
+  const phone = useMediaQuery('(max-width: 599.98px)');
+  const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const base = `/clients/${client.id}/forms`;
+  useSheetOnLoad(
+    useCallback(
+      (id: string) => {
+        if (id !== 'send-form' || readOnly) return false;
+        setSending(true);
+        return true;
+      },
+      [readOnly],
+    ),
+  );
+
+  const waiting = forms.filter((f) => f.status !== 'submitted' && f.filledBy === 'client');
+  const done = forms.filter((f) => f.status === 'submitted').sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''));
+
+  const act = async (id: string, fn: () => Promise<{ ok: true } | { ok: false; code: ErrorCode }>, after?: () => void) => {
+    setBusy(id);
+    setError(null);
+    try {
+      const r = await fn();
+      if (!r.ok) setError(r.code);
+      else {
+        after?.();
+        router.refresh();
+      }
+    } catch (e) {
+      setError(failureCode(e, 'form_send_failed'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const list = (
+    <div className={styles.list}>
+      <div className={shared.previewHead}>
+        <h2 className={styles.heading}>Forms</h2>
+        {readOnly ? null : (
+          <Button variant="primary" size={phone ? 'compact' : 'regular'} onClick={() => setSending(true)} phSafe>
+            <SendIcon size={phone ? 14 : 16} /> Send form
+          </Button>
+        )}
+      </div>
+      {error ? <ErrorText code={error} /> : null}
+      {forms.length === 0 ? <p className={shared.caption}>No forms sent yet.</p> : null}
+
+      {waiting.length > 0 ? (
+        <section aria-labelledby="forms-waiting">
+          <h3 id="forms-waiting" className={shared.kicker}>{`Waiting for ${client.firstName}`}</h3>
+          <RowList aria-label={`Waiting for ${client.firstName}`}>
+            {waiting.map((f) => (
+              <ListRow
+                key={f.id}
+                leading={
+                  <span className={shared.rowIcon}>
+                    <FormIcon />
+                  </span>
+                }
+                title={f.name}
+                meta={<span suppressHydrationWarning>{sentLine(f)}</span>}
+                end={
+                  <span className={shared.status} data-ph-safe="">
+                    {statusText(f)}
+                  </span>
+                }
+                action={
+                  readOnly ? undefined : (
+                    <Button variant="quiet" size="compact" pending={busy === f.id} onClick={() => void act(f.id, () => remindForm(f.id), () => setToast({ text: `Reminded ${client.firstName}` }))} phSafe>
+                      Remind
+                    </Button>
+                  )
+                }
+                more={
+                  readOnly ? undefined : (
+                    <MoreMenu
+                      label={`More for ${f.name}`}
+                      items={[{ label: 'Cancel…', danger: true, onSelect: () => void act(f.id, () => cancelForm(f.id), () => setToast({ text: 'Form cancelled' })) }]}
+                    />
+                  )
+                }
+                itemProps={{ 'data-testid': 'waiting-form' }}
+              />
+            ))}
+          </RowList>
+        </section>
+      ) : null}
+
+      {done.length > 0 ? (
+        <section aria-labelledby="forms-done">
+          <h3 id="forms-done" className={shared.kicker}>
+            Submitted
+          </h3>
+          <RowList aria-label="Submitted forms">
+            {done.map((f) => (
+              <ListRow
+                key={f.id}
+                href={`${base}/${f.id}`}
+                current={desktop && detail?.id === f.id}
+                leading={
+                  <span className={shared.rowIcon}>
+                    <FormIcon />
+                  </span>
+                }
+                title={f.name}
+                meta={
+                  <span suppressHydrationWarning>{`v${f.version} · ${formatPlainDay(localDateOf(f.submittedAt ?? f.createdAt))}${f.filledBy === 'coach' ? ' · filled in by you' : ''}`}</span>
+                }
+                end={
+                  f.flagCount > 0 ? (
+                    <span className={shared.flagCount} aria-label={`${f.flagCount} to follow up`}>
+                      <FlagIcon size={12} />
+                      {f.flagCount}
+                    </span>
+                  ) : undefined
+                }
+                linkProps={{ replace: true }}
+                itemProps={{ 'data-testid': 'submitted-form' }}
+              />
+            ))}
+          </RowList>
+        </section>
+      ) : null}
+
+      <section aria-labelledby="forms-other">
+        <h3 id="forms-other" className={shared.kicker}>
+          Other
+        </h3>
+        <div className={styles.other}>
+          <span className={`${shared.rowIcon} ${shared.rowIconOff}`}>
+            <FormIcon />
+          </span>
+          <span className={styles.otherText}>
+            <span className={shared.rowTitle}>
+              PAR-Q+ <span className={shared.status}>Coming</span>
+            </span>
+            <a className={styles.otherLink} href={PARQ_URL} target="_blank" rel="noopener noreferrer">
+              <LinkIcon /> Official form link for now
+            </a>
+          </span>
+        </div>
+      </section>
+    </div>
+  );
+
+  const showList = desktop || !detail;
+  return (
+    <div className={styles.layout} data-has-detail={detail && desktop ? '' : undefined}>
+      {showList ? list : null}
+      {detail ? <Answers key={detail.id} detail={detail} versions={forms.filter((f) => f.lineageId === detail.lineageId && f.status === 'submitted')} base={base} client={client} readOnly={readOnly} showBack={!desktop} onSentAgain={(text) => setToast({ text })} /> : null}
+      {sending ? (
+        <SendFormDialog
+          forms={templates}
+          client={client}
+          onClose={() => setSending(false)}
+          onSent={(id) => {
+            router.refresh();
+            setToast({
+              text: `Sent to ${client.firstName}`,
+              undo: () => {
+                setToast(null);
+                void act(id, () => cancelForm(id));
+              },
+            });
+          }}
+        />
+      ) : null}
+      {toast ? <UndoToast text={toast.text} onUndo={toast.undo} onDone={() => setToast(null)} /> : null}
+    </div>
+  );
+}
+
+/** One form's answers (board QN8): locked, the version picker, flags first, then each section as question + answer. */
+function Answers({
+  detail,
+  versions,
+  base,
+  client,
+  readOnly,
+  showBack,
+  onSentAgain,
+}: {
+  detail: ClientFormDetail;
+  versions: ClientFormSummary[];
+  base: string;
+  client: Client;
+  readOnly: boolean;
+  showBack: boolean;
+  onSentAgain: (text: string) => void;
+}) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const submitted = detail.status === 'submitted';
+  useEffect(() => {
+    if (submitted && detail.reviewedAt === null) void markFormReviewed(detail.id);
+  }, [submitted, detail.id, detail.reviewedAt]);
+
+  const flags = detail.doc && submitted ? formFlags(detail.doc, detail.answers) : [];
+  const sections = detail.doc && submitted ? answerSections(detail.doc, detail.answers) : [];
+  const again = async () => {
+    setPending(true);
+    setError(null);
+    try {
+      const r = await sendFormAgain(detail.id);
+      if (!r.ok) setError(r.code);
+      else {
+        onSentAgain(`Sent to ${client.firstName} again`);
+        router.replace(base);
+      }
+    } catch (e) {
+      setError(failureCode(e, 'form_send_failed'));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <article className={styles.answers} aria-labelledby="form-answers-title">
+      {showBack ? (
+        <Link href={base} replace className={styles.back}>
+          ‹ Forms
+        </Link>
+      ) : null}
+      <div className={shared.previewHead}>
+        <h2 id="form-answers-title" className={styles.answersTitle}>
+          {detail.name}
+        </h2>
+        {readOnly || !submitted ? null : (
+          <Button variant="secondary" size="compact" pending={pending} onClick={() => void again()} phSafe>
+            Send again
+          </Button>
+        )}
+      </div>
+      <div className={styles.meta}>
+        {submitted ? (
+          <span className={shared.status} data-ph-safe="">
+            <LockIcon /> Locked
+          </span>
+        ) : null}
+        {versions.length > 1 ? (
+          <label className={styles.versionLabel}>
+            <span className={shared.srOnly}>Version</span>
+            <select className={styles.version} value={detail.id} onChange={(e) => router.replace(`${base}/${e.target.value}`)}>
+              {versions.map((v) => (
+                <option key={v.id} value={v.id}>{`Version ${v.version}`}</option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span className={shared.status}>{`Version ${detail.version}`}</span>
+        )}
+        <span className={shared.caption} suppressHydrationWarning>
+          {`Sent ${formatPlainDay(localDateOf(detail.createdAt))}${detail.submittedAt ? ` · submitted ${formatTimeOfDay(detail.submittedAt)}` : ''}`}
+        </span>
+      </div>
+      {error ? <ErrorText code={error} /> : null}
+
+      {!detail.doc ? <p className={shared.caption}>This form can&apos;t be shown. Reload the page.</p> : null}
+      {!submitted ? <p className={shared.caption}>{`${client.firstName} hasn't sent it yet. Answers show here once they do.`}</p> : null}
+
+      {flags.length > 0 ? (
+        <div className={styles.flags} role="note">
+          <p className={styles.flagsTitle}>
+            <FlagIcon size={14} />
+            {`${flags.length} to follow up`}
+          </p>
+          <ul className={styles.flagList}>
+            {flags.map((f) => (
+              <li key={f.questionId}>
+                <b>{f.label}</b>
+                {f.detail ? ` · ${f.detail}` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className={styles.sections}>
+        {sections.map((s) => (
+          <section key={s.id} className={styles.section} aria-label={s.title}>
+            <h3 className={shared.kicker}>{s.title}</h3>
+            <dl className={styles.rows}>
+              {s.rows.map((r) => (
+                <div key={r.questionId} className={styles.row} data-flagged={r.flagged ? '' : undefined}>
+                  <dt className={styles.q}>{r.label}</dt>
+                  <dd className={styles.a}>
+                    {r.value}
+                    {r.flagged ? (
+                      <span className={styles.followUp}>
+                        <FlagIcon size={11} /> Follow up
+                      </span>
+                    ) : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+        {submitted && sections.length === 0 && detail.doc ? <p className={shared.caption}>No answers.</p> : null}
+      </div>
+    </article>
+  );
+}
