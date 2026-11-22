@@ -8,6 +8,8 @@ import { ResumeBanner } from '@/components/log/resume-banner';
 import { CoachIntroCard, StickerTeaser } from '@/components/today/new-client';
 import { PushCard } from '@/components/today/push-card';
 import { TaskUndoBar, TasksTile } from '@/components/today/tasks-tile';
+import { FormTileCard } from '@/components/forms/form-tile';
+import { useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog } from '@/lib/coach-watch';
 import { CoachMessageCard, CommunityPeek, FoodCard, GoalStrip, RestCard, WeekAndSticker, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
@@ -155,6 +157,8 @@ export default function Today() {
   // The coach's tasks (board TK3): one tile under the workout, and the Undo bar after a tick.
   const tasks = useTasks(refreshKey);
   const tile = useMemo(() => (tasks.tasks ? tileModel(tasks.tasks, tasks.ticks, tasks.today) : null), [tasks.tasks, tasks.ticks, tasks.today]);
+  // A form from the coach (board QN6): one tile at the top of Today until she sends it.
+  const formTile = useFormTile(refreshKey);
   const toastTask = tasks.ticks.toast ? tasks.tasks?.find((t) => t.id === tasks.ticks.toast!.taskId) ?? null : null;
   const coachFirstName = coachFirst(coach?.name);
   const firstName = useCachedLoad(
@@ -386,6 +390,11 @@ export default function Today() {
           offline={data?.kind === 'today' && data.offline}
           onSignOut={() => void signOutAndForget()}
         />
+
+        {/* The coach's form, at the very top (QN6); gone once she sends it. */}
+        {data !== null && formTile ? (
+          <FormTileCard tile={formTile} coach={coachFirstName} coachName={coach?.name ?? null} coachAvatarUrl={coach?.avatarUrl ?? null} />
+        ) : null}
 
         {/* A workout going that isn't one of today's cards (an unplanned one, another day's): the card says it otherwise. */}
         {inProgress && !(data?.kind === 'today' && data.workouts.some((w) => w.id === inProgress.workoutId)) ? (
