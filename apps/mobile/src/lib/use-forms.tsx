@@ -152,6 +152,8 @@ export function useFormTile(refreshKey: number): FormTile | null {
 
 export type UseForm = {
   status: 'loading' | 'ready' | 'missing' | 'error';
+  /** The server answered (or couldn't be reached and the saved copy stands): where the form opens can be decided. */
+  settled: boolean;
   form: FormRow | null;
   answers: FormAnswers;
   /** The phone's own progress on top of the server's. */
@@ -170,7 +172,7 @@ export type UseForm = {
 export function useForm(formId: string): UseForm {
   const ctx = useFormsContext();
   const userId = ctx?.userId ?? null;
-  const [loaded, setLoaded] = useState<{ status: UseForm['status']; data: FormWithAnswers | null }>({ status: 'loading', data: null });
+  const [loaded, setLoaded] = useState<{ status: UseForm['status']; data: FormWithAnswers | null; settled: boolean }>({ status: 'loading', data: null, settled: false });
   // This screen's taps (kept after the queue sends them, until the server's copy is read again).
   const [taps, setTaps] = useState<FormAnswers>({});
   const tapsRef = useRef(taps);
@@ -179,17 +181,17 @@ export function useForm(formId: string): UseForm {
   const reload = useCallback(async () => {
     if (!userId) return;
     const cached = await readJson<FormWithAnswers>(formKey(userId, formId));
-    if (cached?.form) setLoaded((l) => (l.data ? l : { status: 'ready', data: cached }));
+    if (cached?.form) setLoaded((l) => (l.data ? l : { status: 'ready', data: cached, settled: false }));
     try {
       const fresh = await fetchForm(formId);
       if (!fresh) {
-        setLoaded({ status: 'missing', data: null });
+        setLoaded({ status: 'missing', data: null, settled: true });
         return;
       }
       writeJson(formKey(userId, formId), fresh);
-      setLoaded({ status: 'ready', data: fresh });
+      setLoaded({ status: 'ready', data: fresh, settled: true });
     } catch {
-      setLoaded((l) => (l.data ? l : { status: 'error', data: null }));
+      setLoaded((l) => (l.data ? { ...l, settled: true } : { status: 'error', data: null, settled: true }));
     }
   }, [userId, formId]);
 
@@ -222,6 +224,7 @@ export function useForm(formId: string): UseForm {
 
   return {
     status: loaded.status,
+    settled: loaded.settled,
     form,
     answers,
     progress: Math.max(form?.progress ?? 0, local?.progress ?? 0, progressTaps),
@@ -233,8 +236,13 @@ export function useForm(formId: string): UseForm {
       (p: number) => {
         setProgressTaps((n) => Math.max(n, p));
         ctx?.progress(formId, p);
+        if (userId) {
+          void readJson<FormWithAnswers>(formKey(userId, formId)).then((c) => {
+            if (c) writeJson(formKey(userId, formId), { ...c, form: { ...c.form, progress: Math.max(c.form.progress, p), status: c.form.status === 'sent' ? 'in_progress' : c.form.status } });
+          });
+        }
       },
-      [ctx, formId],
+      [ctx, formId, userId],
     ),
     submit: useCallback(() => ctx?.submit(formId), [ctx, formId]),
     reload,

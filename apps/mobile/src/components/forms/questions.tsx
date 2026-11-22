@@ -172,7 +172,8 @@ function Squares({
   const { text } = useTheme();
   const [width, onLayout] = useWidth();
   const cols = values.length <= 7 ? values.length : 6;
-  const size = width > 0 ? (width - SQUARE_GAP * (cols - 1)) / cols : 0;
+  // Rounded down: a fraction of a point too wide wraps the last square onto a new row.
+  const size = width > 0 ? Math.floor((width - SQUARE_GAP * (cols - 1)) / cols) : 0;
   return (
     <View style={styles.squares} onLayout={onLayout}>
       {size > 0

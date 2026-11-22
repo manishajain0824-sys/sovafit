@@ -87,11 +87,11 @@ export default function FormScreen() {
 
   // Where the form opens, once it is known (the saved copy or the server's).
   useEffect(() => {
-    if (step || !doc || !f.form) return;
+    if (step || !doc || !f.form || !f.settled) return;
     setLockedAtOpen(f.submitted);
     const started = f.form.status !== 'sent' || f.progress > 0 || Object.keys(f.answers).length > 0;
     setStep(openingStep(doc, started, f.progress));
-  }, [doc, f.form, f.submitted, f.progress, f.answers, step]);
+  }, [doc, f.form, f.settled, f.submitted, f.progress, f.answers, step]);
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/today'));
 
