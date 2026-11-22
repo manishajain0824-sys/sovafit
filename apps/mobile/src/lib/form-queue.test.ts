@@ -6,9 +6,15 @@ function memory(): KeyValueStorage & { map: Map<string, string> } {
   const map = new Map<string, string>();
   return {
     map,
-    getItem: async (k) => map.get(k) ?? null,
-    setItem: async (k, v) => void map.set(k, v),
-    removeItem: async (k) => void map.delete(k),
+    getItem: (k) => Promise.resolve(map.get(k) ?? null),
+    setItem: (k, v) => {
+      map.set(k, v);
+      return Promise.resolve();
+    },
+    removeItem: (k) => {
+      map.delete(k);
+      return Promise.resolve();
+    },
   };
 }
 
@@ -102,7 +108,7 @@ describe('form queue', () => {
     net.set('offline');
     await q.answer('f1', 'a', { yes: true });
     q.stop();
-    const again = createFormQueue({ storage, userId: 'u1', send: async () => undefined, newId });
+    const again = createFormQueue({ storage, userId: 'u1', send: () => Promise.resolve(), newId });
     expect((await again.load()).map(describeOp)).toEqual(['a={"yes":true}']);
     expect(storage.map.has(formQueueKey('u1'))).toBe(true);
   });
@@ -131,12 +137,13 @@ describe('form queue', () => {
       storage,
       userId: 'u1',
       newId,
-      send: async (op) => {
+      send: (op) => {
         if (first) {
           first = false;
-          throw new FormRefusedError('42501');
+          return Promise.reject(new FormRefusedError('42501'));
         }
         sent.push(describeOp(op));
+        return Promise.resolve();
       },
       onRefused: (op, code) => refused.push(`${op.formId}:${code}`),
     });
