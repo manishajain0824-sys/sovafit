@@ -16,10 +16,11 @@
 --
 -- Access (plain RLS with is_coach_of / is_client_in; the triggers do the checks RLS can't express)
 --   coach of the workspace  manages templates; sends forms to current clients, fills in his own, reminds, attaches an
---                           unlinked form to a current client, deletes a form until it is submitted (an unlinked one
---                           at any time); reads every form and answer in the workspace.
---   the client              reads their own forms while a current client: the ones sent to them, and coach-filled ones
---                           once complete (read-only). Writes answers, progress and the submit only on a form sent to
+--                           unlinked form to a current client (or to an open invite, attached when they join), undoes
+--                           that within 10 minutes, deletes a form until it is submitted (an unlinked one at any
+--                           time); reads every form and answer in the workspace.
+--   the client              reads the forms sent to them while a current client. Coach-filled (in-person) forms and
+--                           their answers stay the coach's, even once on the client's page. Writes answers, progress and the submit only on a form sent to
 --                           them and only while it is not submitted.
 --   everyone else           nothing (other workspaces, other clients, anon). Unlinked forms: the workspace's coaches.
 --   after submit            nobody changes a form or an answer (triggers), except the coach's "reviewed" time and the
@@ -143,6 +144,10 @@ create table public.client_forms (
   reminded_at timestamptz,
   submitted_at timestamptz,
   reviewed_at timestamptz,
+  -- When an unlinked coach-filled form was added to a client ("Add to client"; its Undo works for 10 minutes).
+  attached_at timestamptz,
+  -- A coach-filled unlinked form waiting for an invite (QN11): attached to the person when they accept it.
+  pending_invite_id uuid references public.client_invites on delete set null,
   updated_at timestamptz not null default now(),
   constraint client_forms_owner check (client_id is not null or (filled_by = 'coach' and person_name is not null)),
   constraint client_forms_submitted check ((status = 'submitted') = (submitted_at is not null))
@@ -152,6 +157,7 @@ create index client_forms_client_id_idx on public.client_forms (client_id);
 create index client_forms_template_idx on public.client_forms (template_id);
 create index client_forms_source_idx on public.client_forms (source_form_id);
 create index client_forms_created_by_idx on public.client_forms (created_by);
+create index client_forms_pending_invite_idx on public.client_forms (pending_invite_id);
 create index client_forms_unlinked_idx on public.client_forms (workspace_id, created_at desc) where client_id is null;
 create index client_forms_to_review_idx on public.client_forms (workspace_id, submitted_at desc)
   where status = 'submitted' and reviewed_at is null;
@@ -210,13 +216,17 @@ create trigger client_forms_before_insert before insert on public.client_forms
 --   a coach, a form sent to a client   reminded_at (Remind, at most every 10 minutes, set to now) until submitted;
 --                                      reviewed_at once submitted (set once, to now).
 --   a coach, a form he fills in        progress; status to submitted (Mark complete); person_name until attached.
---   a coach, an unlinked form          client_id, once, to a current client ("Add to client"), whatever the status.
--- No caller (the database owner, the admin tools) is held to the column list, but still to the lock.
+--   a coach, an unlinked form          client_id, once, to a current client ("Add to client"), whatever the status;
+--                                      pending_invite_id, to an open invite of the workspace (QN11).
+--   a coach, a form he added           client_id back to null within 10 minutes (Undo), back under its name.
+-- No caller (the database owner, the admin tools) is held to the column list, but still to the lock. Neither is an
+-- accepted invite attaching its waiting forms (client_forms_attach_invited sets caltracker.form_attach for that).
 create function public.client_forms_before_update() returns trigger
 language plpgsql set search_path = '' as $$
 declare
   v_uid uuid := auth.uid();
   v_coach boolean := public.is_coach_of(old.workspace_id);
+  v_system boolean := auth.uid() is null or coalesce(current_setting('caltracker.form_attach', true), '') = 'on';
   v_changed text[];
   v_allowed text[];
 begin
@@ -225,33 +235,53 @@ begin
   where n.value is distinct from (to_jsonb(old) -> n.key) and n.key <> 'updated_at';
 
   if v_changed && array['id', 'workspace_id', 'filled_by', 'template_id', 'source_form_id', 'lineage_id', 'name',
-                        'snapshot', 'note', 'created_by', 'created_at', 'started_at', 'submitted_at', 'flag_count']
-     and v_uid is not null then
+                        'snapshot', 'note', 'created_by', 'created_at', 'started_at', 'submitted_at', 'flag_count',
+                        'attached_at']
+     and not v_system then
     raise exception 'That can''t be changed.' using errcode = '42501';
   end if;
 
   if 'client_id' = any (v_changed) then
-    if old.client_id is not null then
+    if old.client_id is null then
+      -- Add to client, or the invite it waited for was accepted.
+      if not v_system and not public.is_client_in(old.workspace_id, new.client_id) then
+        raise exception 'Pick one of your clients.' using errcode = '42501';
+      end if;
+      new.version := 1 + coalesce((select max(f.version) from public.client_forms f
+        where f.lineage_id = old.lineage_id and f.client_id = new.client_id and f.id <> old.id), 0);
+      new.attached_at := now();
+      new.pending_invite_id := null;
+    elsif new.client_id is null then
+      -- Undo of Add to client: a coach-filled form, within 10 minutes, back under the person's name.
+      if old.filled_by <> 'coach' or old.person_name is null or old.attached_at is null
+         or old.attached_at < now() - interval '10 minutes' or (not v_system and not v_coach) then
+        raise exception 'It''s too late to undo that.' using errcode = '22023';
+      end if;
+      new.version := 1;
+      new.attached_at := null;
+    else
       raise exception 'This form is already on a client''s page.' using errcode = '22023';
     end if;
-    if v_uid is not null and not public.is_client_in(old.workspace_id, new.client_id) then
-      raise exception 'Pick one of your clients.' using errcode = '42501';
-    end if;
-    new.version := 1 + coalesce((select max(f.version) from public.client_forms f
-      where f.lineage_id = old.lineage_id and f.client_id = new.client_id and f.id <> old.id), 0);
-    new.person_name := null;
   elsif 'version' = any (v_changed) then
     raise exception 'That can''t be changed.' using errcode = '42501';
   end if;
 
+  if 'pending_invite_id' = any (v_changed) and new.pending_invite_id is not null and not v_system
+     and (old.client_id is not null or old.filled_by <> 'coach' or not v_coach
+          or not exists (select 1 from public.client_invites i
+                         where i.id = new.pending_invite_id and i.workspace_id = old.workspace_id and i.accepted_at is null)) then
+    raise exception 'Pick an open invite.' using errcode = '22023';
+  end if;
+
   if old.status = 'submitted' then
-    if not (v_changed <@ case when old.client_id is null then array['client_id', 'person_name', 'reviewed_at']
+    if not (v_changed <@ case when old.client_id is null then array['client_id', 'person_name', 'reviewed_at', 'pending_invite_id']
+                              when old.filled_by = 'coach' then array['client_id', 'reviewed_at']
                               else array['reviewed_at'] end)
        or (old.reviewed_at is not null and 'reviewed_at' = any (v_changed)) then
       raise exception 'This form is complete and locked. Send it again for a new version.' using errcode = '42501';
     end if;
     if 'reviewed_at' = any (v_changed) then
-      if v_uid is not null and not v_coach then
+      if not v_system and not v_coach then
         raise exception 'That can''t be changed.' using errcode = '42501';
       end if;
       new.reviewed_at := now();
@@ -264,13 +294,13 @@ begin
     raise exception 'That can''t be changed.' using errcode = '42501';
   end if;
 
-  if v_uid is not null then
+  if not v_system then
     if old.filled_by = 'client' and v_uid = old.client_id and not v_coach then
       v_allowed := array['progress', 'status'];
     elsif old.filled_by = 'client' and v_coach then
       v_allowed := array['reminded_at'];
     elsif old.filled_by = 'coach' and v_coach then
-      v_allowed := array['progress', 'status', 'person_name', 'client_id'];
+      v_allowed := array['progress', 'status', 'person_name', 'client_id', 'pending_invite_id'];
     else
       v_allowed := '{}';
     end if;
@@ -302,7 +332,7 @@ begin
     if old.filled_by <> 'client' or old.status = 'submitted' then
       raise exception 'That can''t be changed.' using errcode = '22023';
     end if;
-    if old.reminded_at is not null and old.reminded_at > now() - interval '10 minutes' and v_uid is not null then
+    if old.reminded_at is not null and old.reminded_at > now() - interval '10 minutes' and not v_system then
       raise exception 'You reminded them a few minutes ago.' using errcode = '22023';
     end if;
     new.reminded_at := now();
@@ -324,16 +354,16 @@ revoke all on table public.client_forms from anon, authenticated, service_role;
 grant select, delete on public.client_forms to authenticated;
 grant insert (workspace_id, client_id, person_name, filled_by, template_id, source_form_id, note)
   on public.client_forms to authenticated;
-grant update (client_id, person_name, progress, status, reminded_at, reviewed_at) on public.client_forms to authenticated;
+grant update (client_id, person_name, progress, status, reminded_at, reviewed_at, pending_invite_id)
+  on public.client_forms to authenticated;
 grant select, insert, update, delete on public.client_forms to service_role;
 
 alter table public.client_forms enable row level security;
 
--- The client sees forms sent to them, and coach-filled ones only once complete.
+-- The client sees only forms sent to them. What the coach filled in himself (in person) stays his (PO, QN9–QN11).
 create policy client_forms_select on public.client_forms for select to authenticated
   using (public.is_coach_of(workspace_id)
-    or (client_id = (select auth.uid()) and public.is_client_in(workspace_id, client_id)
-        and (filled_by = 'client' or status = 'submitted')));
+    or (client_id = (select auth.uid()) and filled_by = 'client' and public.is_client_in(workspace_id, client_id)));
 create policy client_forms_insert on public.client_forms for insert to authenticated
   with check (public.is_coach_of(workspace_id)
     and (client_id is null or public.is_client_in(workspace_id, client_id)));
@@ -361,6 +391,40 @@ end;
 $$;
 revoke execute on function public.attach_client_form(uuid, uuid) from public, anon;
 grant execute on function public.attach_client_form(uuid, uuid) to authenticated;
+
+-- Undo of "Add to client" (within 10 minutes): the form goes back to Library › Forms › Filled under its name.
+create function public.detach_client_form(p_form uuid) returns boolean
+language plpgsql set search_path = '' as $$
+declare
+  v_id uuid;
+begin
+  update public.client_forms f set client_id = null
+  where f.id = p_form and f.client_id is not null and f.filled_by = 'coach' and public.is_coach_of(f.workspace_id)
+  returning f.id into v_id;
+  return v_id is not null;
+end;
+$$;
+revoke execute on function public.detach_client_form(uuid) from public, anon;
+grant execute on function public.detach_client_form(uuid) to authenticated;
+
+-- An accepted invite (accept_invite_for or claim_invites) takes the forms waiting for it (QN11). Security definer:
+-- the person joining may not update forms, so the flag tells the update trigger this is the system attaching them.
+create function private.client_forms_attach_invited() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform set_config('caltracker.form_attach', 'on', true);
+  update public.client_forms f set client_id = new.accepted_by
+  where f.pending_invite_id = new.id and f.client_id is null and f.workspace_id = new.workspace_id;
+  perform set_config('caltracker.form_attach', '', true);
+  return null;
+end;
+$$;
+revoke execute on function private.client_forms_attach_invited() from public, anon, authenticated, service_role;
+create trigger client_invites_attach_forms
+  after update of accepted_at on public.client_invites
+  for each row
+  when (old.accepted_at is null and new.accepted_at is not null and new.accepted_by is not null)
+  execute function private.client_forms_attach_invited();
 
 -- 3. Answers ------------------------------------------------------------------------------------------------------------
 
