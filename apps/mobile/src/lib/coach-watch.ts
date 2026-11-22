@@ -88,6 +88,33 @@ export function coachCardModel(log: WorkoutLogDoc): { line: string; spoken: stri
   return { line: coachProgressLine(progress, now, latest !== null), spoken: progress, done: c.done, total: Math.max(1, c.total.max) };
 }
 
+/**
+ * Whether Today's coach card should go (Today then reads its logs again and shows the normal card): the log is gone,
+ * no longer in progress, or the client holds it again (the coach handed it back, or the client reclaimed it).
+ * `row` undefined: the read failed (offline), so nothing changes. Pure.
+ */
+export function coachCardEnded(row: { loggedBy: string | null; status: LogStatus } | null | undefined, me: string | null): boolean {
+  if (row === undefined) return false;
+  if (row === null || row.status !== 'in_progress') return true;
+  return me !== null && row.loggedBy === me;
+}
+
+/**
+ * The phone's store after "Continue on my phone" on a workout it had no copy of (watched from the server's copy): the
+ * server's log, now the client's again, taken as synced, so the client carries on logging here. Only when the store
+ * has nothing else that matters: no log, this same log, or a finished one already uploaded. Otherwise unchanged. Pure.
+ */
+export function adoptAfterReclaim(stored: StoredLog | null, server: WorkoutLogDoc | null): StoredLog | null {
+  if (!server || server.status !== 'in_progress') return stored;
+  const free =
+    stored === null ||
+    stored.log.id === server.id ||
+    (stored.log.status !== 'in_progress' && stored.log.revision <= stored.lastSyncedRevision);
+  if (!free) return stored;
+  if (stored && stored.log.id === server.id && stored.log.revision > server.revision) return stored;
+  return { log: server, lastSyncedRevision: server.revision };
+}
+
 /** The card's overline: "Luca is logging for you" (or "Your coach is logging for you"). */
 export function coachLoggingTitle(coachFirst: string | null): string {
   return `${coachFirst ?? 'Your coach'} is logging for you`;

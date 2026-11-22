@@ -147,7 +147,7 @@ export default function Today() {
   const { text, space } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
-  const { log: active, pending, banner, dismissBanner, start, startEmpty, finished, forgetFinished, syncStatus, heldByOther } = useActiveLog();
+  const { log: active, pending, banner, dismissBanner, start, startEmpty, finished, forgetFinished, syncStatus, heldByOther, refreshFromServer } = useActiveLog();
   // Bumped by pull to refresh: each card below reloads itself (they also reload whenever Today comes into view).
   const [refreshKey, setRefreshKey] = useState(0);
   const [today, setToday] = useState<IsoDate>(() => localToday());
@@ -428,10 +428,15 @@ export default function Today() {
                 <CoachLoggingCard
                   key={w.id}
                   logId={coachLog.id}
+                  me={userId}
                   name={w.name}
                   coachFirst={coachFirstName}
                   onWatch={() => openLog(coachLog.id)}
-                  onEnded={() => void load()}
+                  onEnded={() => {
+                    void load();
+                    // The phone's own copy the coach had taken over: ask who holds it now (hand back, reclaim).
+                    if (inProgress?.id === coachLog.id) void refreshFromServer();
+                  }}
                 />
               ) : (
               <WorkoutCard

@@ -78,7 +78,7 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
   const local = active.log && active.log.id === logId ? { status: active.log.status, heldByOther: active.heldByOther } : null;
   const localRef = useRef(local);
   localRef.current = local;
-  const { refreshFromServer, pullCoachCopy } = active;
+  const { refreshFromServer, pullCoachCopy, adoptReclaimed } = active;
   const [realtime, setRealtime] = useState<'connecting' | 'up' | 'down'>('connecting');
   const [pullFailed, setPullFailed] = useState(false);
   const [known, setKnown] = useState(false);
@@ -187,13 +187,16 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
     setReclaiming(true);
     try {
       const ok = await reclaimLog(logId);
+      // Watched from the server's copy (no copy here): take the log onto the phone first, so the client carries on
+      // logging on the same pages instead of "This workout isn't open on this phone any more".
+      if (ok && !localRef.current) await adoptReclaimed(logId);
       if (ok) await refreshFromServer();
       await check();
       return ok;
     } finally {
       setReclaiming(false);
     }
-  }, [logId, refreshFromServer, check]);
+  }, [logId, refreshFromServer, check, adoptReclaimed]);
 
   // A save's answer (heldByOther) is the instant signal; the server check covers the rest.
   return {

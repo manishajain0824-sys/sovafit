@@ -75,6 +75,17 @@ export async function fetchLog(id: string): Promise<WorkoutLogDoc | null> {
   return logRowToDoc(data as unknown as LogTreeRow);
 }
 
+/**
+ * Who logs one of the client's logs now, and its status (workout_logs.logged_by, status), or null when it is missing or
+ * not readable. Throws when the server can't be reached.
+ */
+export async function fetchLogHolder(id: string): Promise<{ loggedBy: string | null; status: LogStatus } | null> {
+  if (!UUID.test(id)) return null;
+  const { data, error } = await supabase.from('workout_logs').select('logged_by, status').eq('id', id).maybeSingle();
+  if (error) throw failed('log holder', error);
+  return data ? { loggedBy: data.logged_by, status: data.status } : null;
+}
+
 export type LastResultSet = {
   setType: SetType;
   actualReps: number | null;

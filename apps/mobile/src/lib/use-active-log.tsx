@@ -51,7 +51,7 @@ import {
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
 import { registerDevice } from './push';
-import { adoptCoachCopy } from './coach-watch';
+import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
 import { useSession } from './session';
@@ -142,6 +142,11 @@ export type ActiveLog = {
    * False when the server couldn't be reached (offline): the caller retries.
    */
   pullCoachCopy: () => Promise<boolean>;
+  /**
+   * After "Continue on my phone" on a workout this phone had no copy of (watched from the server's copy): takes the
+   * server's log as the phone's open workout, so the client carries on logging here. True when it is open here now.
+   */
+  adoptReclaimed: (logId: string) => Promise<boolean>;
 };
 
 type Instance = { store: LogStore; sync: LogSync; reload: () => Promise<void> };
@@ -602,6 +607,18 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     pulling.current = p;
     return p;
   }, []);
+  const adoptReclaimed = useCallback(async (logId: string): Promise<boolean> => {
+    const me = current.current;
+    if (!me) return false;
+    const server = await within(fetchLog(logId), REMOTE_CHECK_MS);
+    if (!server || current.current !== me) return false;
+    const placed = await me.store.update((s) => adoptAfterReclaim(s, server));
+    if (current.current !== me || placed?.log.id !== logId || placed.log.status !== 'in_progress') return false;
+    if (heldRef.current === logId) heldRef.current = null;
+    setHeldId(heldRef.current);
+    setLog(placed.log);
+    return true;
+  }, [setLog]);
   const heldByOther = log !== null && heldId === log.id;
   const forgetFinished = useCallback(() => setFinished(null), []);
 
@@ -630,6 +647,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       heldByOther,
       refreshFromServer,
       pullCoachCopy,
+      adoptReclaimed,
     }),
     [
       log,
@@ -655,6 +673,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       heldByOther,
       refreshFromServer,
       pullCoachCopy,
+      adoptReclaimed,
     ],
   );
   return <ActiveLogContext.Provider value={value}>{children}</ActiveLogContext.Provider>;

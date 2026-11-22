@@ -4,6 +4,8 @@ import { REMINDER_DELAY_MS, WorkoutDoc, completeSetWith, startLogFromWorkout, ty
 import { describe, expect, it } from 'vitest';
 import { reminderAfterUndo } from './active-log-logic';
 import {
+  adoptAfterReclaim,
+  coachCardEnded,
   coachCardModel,
   coachHeldLog,
   coachLoggingTitle,
@@ -276,5 +278,35 @@ describe('the reminder after Undo of Mark all', () => {
     const log = lowerLog();
     const l = tick(log, setsOf(log, 0)[0].id, at(0));
     expect(reminderAfterUndo(l, Date.parse(at(25)))).toEqual({ kind: 'cancel' });
+  });
+});
+
+describe('review fixes: reclaim from the server watch, and the Today card', () => {
+  const log = lowerLog();
+  it('takes the reclaimed log onto a phone that had no copy, as synced, so the client carries on logging', () => {
+    expect(adoptAfterReclaim(null, log)).toEqual({ log, lastSyncedRevision: log.revision });
+    // A finished workout already uploaded doesn't stand in the way.
+    const old = { log: { ...lowerLog(), status: 'completed' as const, revision: 4 }, lastSyncedRevision: 4 };
+    expect(adoptAfterReclaim(old, log)?.log.id).toBe(log.id);
+  });
+  it('never replaces another open workout, a finished one still uploading, or a newer copy of the same log', () => {
+    const other = { log: lowerLog(), lastSyncedRevision: 0 };
+    expect(adoptAfterReclaim(other, log)).toBe(other);
+    const uploading = { log: { ...lowerLog(), status: 'completed' as const, revision: 5 }, lastSyncedRevision: 3 };
+    expect(adoptAfterReclaim(uploading, log)).toBe(uploading);
+    const newer = { log: { ...log, revision: log.revision + 2 }, lastSyncedRevision: 0 };
+    expect(adoptAfterReclaim(newer, log)).toBe(newer);
+    // Nothing to adopt when the server's log isn't open any more.
+    expect(adoptAfterReclaim(null, { ...log, status: 'completed' })).toBeNull();
+    expect(adoptAfterReclaim(null, null)).toBeNull();
+  });
+  it('ends Today’s coach card when the client holds the log again (hand back, reclaim) or it stops being in progress', () => {
+    const me = 'client-1';
+    expect(coachCardEnded({ loggedBy: 'coach-1', status: 'in_progress' }, me)).toBe(false);
+    expect(coachCardEnded({ loggedBy: me, status: 'in_progress' }, me)).toBe(true);
+    expect(coachCardEnded({ loggedBy: 'coach-1', status: 'completed' }, me)).toBe(true);
+    expect(coachCardEnded(null, me)).toBe(true);
+    // Offline: the card stays as it is until the next read.
+    expect(coachCardEnded(undefined, me)).toBe(false);
   });
 });
