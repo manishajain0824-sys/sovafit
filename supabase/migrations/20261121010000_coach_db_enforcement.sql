@@ -75,6 +75,21 @@ create trigger coach_secure_sessions_on_epoch
   after insert or update of epoch_at on public.coach_security
   for each row execute function private.coach_secure_sessions_on_epoch();
 
+-- A rewrite (the website's upsert) is a fresh vouch: created_at moves to the database's now, so a row the check refused
+-- for being older than the last epoch change is repaired. It still has to pass the rest of the rule (auth_at after the
+-- change, or the kept session), so a session that signed in before the change stays refused.
+create function private.coach_secure_sessions_touch() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.created_at := now();
+  return new;
+end;
+$$;
+revoke execute on function private.coach_secure_sessions_touch() from public, anon, authenticated, service_role;
+create trigger coach_secure_sessions_touch
+  before update on public.coach_secure_sessions
+  for each row execute function private.coach_secure_sessions_touch();
+
 -- 2. The check ---------------------------------------------------------------------------------------------------------
 
 -- Kill switch, without a migration: `update public.app_config set coach_db_two_step = false;` (service role / SQL

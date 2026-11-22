@@ -1,5 +1,5 @@
 begin;
-select plan(100);
+select plan(103);
 
 -- Coach two-step enforced by the database (20261121010000_coach_db_enforcement.sql). A coach's session reaches the
 -- data of the workspaces they coach only while the coach website has vouched for it in coach_secure_sessions; a
@@ -271,22 +271,40 @@ select is(public.coach_session_ok(), false, 'epoch bump: an ended session is ref
 select tests.act_as_session(:'ann', :'s4', 'aal1', now() - interval '1 day');
 select is(public.coach_session_ok(), true, 'epoch bump: the kept session keeps working');
 
--- A row written after the bump for a session that signed in before it (a racing page load) still doesn't count.
+-- Rewrites after an epoch change (one transaction: now() is fixed, so the change is put an hour back). The website
+-- rewrites a row the database refuses; created_at then moves to now (trigger), and the rest of the rule decides.
 reset role;
-update public.coach_security set epoch_at = now() + interval '1 hour', epoch_keep_session = null where user_id = :'ann';
+update public.coach_security set epoch_at = now() - interval '1 hour', epoch_keep_session = null where user_id = :'ann';
+-- A row older than the change, for a session that signed in again after it (say an authenticator step-up).
 insert into public.coach_secure_sessions (session_id, user_id, via, auth_at, created_at, expires_at) values
-  (:'s2', :'ann', 'totp', now(), now() + interval '2 hours', now() + interval '7 days');
+  (:'s2', :'ann', 'totp', now(), now() - interval '2 hours', now() + interval '7 days');
 select tests.act_as_session(:'ann', :'s2', 'aal1');
-select is(public.coach_session_ok(), false, 'epoch bump: a session signed in before the bump is refused even with a new row');
+select is(public.coach_session_ok(), false, 'epoch bump: a row written before the change is refused');
 reset role;
-update public.coach_secure_sessions set auth_at = now() + interval '2 hours' where session_id = :'s2';
+insert into public.coach_secure_sessions as s (session_id, user_id, via, auth_at, expires_at)
+values (:'s2', :'ann', 'totp', now(), now() + interval '7 days')
+on conflict (session_id) do update set via = excluded.via, auth_at = excluded.auth_at, expires_at = excluded.expires_at;
+select is((select created_at from public.coach_secure_sessions where session_id = :'s2'), now(), 'a rewrite moves created_at to the database''s now');
 select tests.act_as_session(:'ann', :'s2', 'aal1');
-select is(public.coach_session_ok(), true, 'epoch bump: a sign-in after the bump with a new row works');
+select is(public.coach_session_ok(), true, 'epoch bump: rewriting the row of a session signed in since the change repairs it');
 select is(public.is_coach_of(:'ws_a'), true, 'epoch bump: is_coach_of applies the same rule (after)');
+
+-- A session that signed in before the change (a racing page load): a rewrite doesn't help.
 reset role;
-update public.coach_secure_sessions set auth_at = now() where session_id = :'s2';
+insert into public.coach_secure_sessions as s (session_id, user_id, via, auth_at, expires_at)
+values (:'s2', :'ann', 'totp', now() - interval '2 hours', now() + interval '7 days')
+on conflict (session_id) do update set via = excluded.via, auth_at = excluded.auth_at, expires_at = excluded.expires_at;
 select tests.act_as_session(:'ann', :'s2', 'aal1');
+select is(public.coach_session_ok(), false, 'epoch bump: rewriting the row of a session signed in before the change still refuses it');
 select is(public.is_coach_of(:'ws_a'), false, 'epoch bump: is_coach_of applies the same rule (before)');
+
+-- Unless it is the session that made the change.
+reset role;
+update public.coach_security set epoch_keep_session = :'s2' where user_id = :'ann';
+select tests.act_as_session(:'ann', :'s2', 'aal1');
+select is(public.coach_session_ok(), true, 'epoch bump: the kept session counts whatever its sign-in time');
+reset role;
+update public.coach_security set epoch_keep_session = null where user_id = :'ann';
 
 -- The admin reset ends them all.
 reset role;
