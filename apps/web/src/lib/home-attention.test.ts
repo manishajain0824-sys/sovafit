@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { attentionGroups, type ClientCheck } from '@caltracker/shared';
-import { attentionCounts, attentionEntries, attentionRows, dayWord, fixFor, reasonLine, type HomeReason } from './home-attention';
+import { attentionCounts, attentionEntries, attentionRows, dayWord, filterOf, fixFor, reasonFlagLine, reasonLine, type HomeReason } from './home-attention';
 
 // Saturday 7 November 2026.
 const TODAY = '2026-11-07';
@@ -31,6 +31,23 @@ describe('attentionEntries', () => {
   it('lists each client once, most urgent first, scans-only last, and leaves out new bests', () => {
     expect(entries.map((e) => e.clientId)).toEqual(['mia', 'jordan', 'leo', 'ana', 'quinn', 'zoe']);
     expect(entries.find((e) => e.clientId === 'sam')).toBeUndefined();
+  });
+
+  it('puts a submitted form first, once per client, with its flags and a Review button', () => {
+    const withForms = attentionEntries(groups, [], new Set(), [
+      { id: 'f2', clientId: 'leo', name: 'Initial client interview', flagCount: 2 },
+      { id: 'f1', clientId: 'leo', name: 'Older form', flagCount: 0 },
+      { id: 'f3', clientId: 'vera', name: 'Nutrition habits', flagCount: 0 },
+    ]);
+    expect(withForms.map((e) => e.clientId).slice(0, 2)).toEqual(['leo', 'vera']);
+    const leo = withForms.find((e) => e.clientId === 'leo')!;
+    expect(leo.reasons.map((r) => r.kind)).toEqual(['form_submitted', 'program_ending']);
+    const r = leo.reasons[0]!;
+    expect(reasonLine(r, '2026-11-07')).toBe('Sent “Initial client interview”');
+    expect(reasonFlagLine(r)).toBe('2 to follow up');
+    expect(reasonFlagLine(withForms.find((e) => e.clientId === 'vera')!.reasons[0]!)).toBeNull();
+    expect(fixFor(r, 'leo', 'Leo Park')).toEqual({ label: 'Review', href: '/clients/leo/forms/f2', ariaLabel: "Review Leo Park's Initial client interview" });
+    expect(filterOf('form_submitted')).toBeNull();
   });
 
   it("keeps a client's reasons in urgency order", () => {
