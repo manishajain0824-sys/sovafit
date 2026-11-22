@@ -426,7 +426,9 @@ revoke all on table public.client_form_answers from anon, authenticated, service
 -- No delete: clearing an answer saves an empty one; answers go only with their form.
 grant select on public.client_form_answers to authenticated;
 grant insert (form_id, question_id, value) on public.client_form_answers to authenticated;
-grant update (value) on public.client_form_answers to authenticated;
+-- form_id and question_id too, because PostgREST's upsert (on conflict do update) sets every column it sent; the
+-- trigger above refuses any change to either, so only value can really change.
+grant update (form_id, question_id, value) on public.client_form_answers to authenticated;
 grant select, insert, update, delete on public.client_form_answers to service_role;
 
 alter table public.client_form_answers enable row level security;

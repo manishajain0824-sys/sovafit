@@ -1,5 +1,5 @@
 begin;
-select plan(77);
+select plan(80);
 
 -- Questionnaires (migration 20261121011000_forms.sql): templates, filled-in forms (sent to a client or filled in by
 -- the coach, linked or not), answers, the lock on submit, versions, "Add to client", and the pushes.
@@ -131,6 +131,14 @@ select lives_ok(format($$insert into public.client_form_answers (form_id, questi
   'Vera changes her answer (autosave upsert)');
 select is((select value ->> 'choices' from public.client_form_answers where form_id = :'f1' and question_id = 'main_goal'),
   '["sport"]', 'the answer is the latest tap');
+select lives_ok(format($$insert into public.client_form_answers (form_id, question_id, value)
+  values (%L, 'main_goal', '{"choices":["sport"]}') on conflict (form_id, question_id) do update
+  set form_id = excluded.form_id, question_id = excluded.question_id, value = excluded.value$$, :'f1'),
+  'the upsert as supabase-js sends it (every column in the update) works');
+select throws_ok(format($$update public.client_form_answers set question_id = 'why' where form_id = %L and question_id = 'main_goal'$$, :'f1'),
+  '42501', null, 'an answer can''t be moved to another question');
+select throws_ok(format($$update public.client_form_answers set form_id = gen_random_uuid() where form_id = %L and question_id = 'main_goal'$$, :'f1'),
+  '42501', null, 'or to another form');
 select throws_ok(format($$insert into public.client_form_answers (form_id, question_id, value) values (%L, 'nope', '{}')$$, :'f1'),
   '22023', null, 'a question not in the form is refused');
 select lives_ok(format($$update public.client_forms set progress = 2 where id = %L$$, :'f1'), 'Vera records her progress');
