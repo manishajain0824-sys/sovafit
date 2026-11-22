@@ -73,6 +73,8 @@ export function FormsTabView({
     ),
   );
 
+  // Beside the answers (desktop) the list is narrow: waiting rows keep only their status line.
+  const narrow = desktop && detail !== null;
   const waiting = forms.filter((f) => f.status !== 'submitted' && f.filledBy === 'client');
   const done = forms.filter((f) => f.status === 'submitted').sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''));
 
@@ -119,14 +121,16 @@ export function FormsTabView({
                   </span>
                 }
                 title={f.name}
-                meta={<span suppressHydrationWarning>{sentLine(f)}</span>}
+                meta={<span suppressHydrationWarning>{narrow ? `${statusText(f)} · ${sentLine(f)}` : sentLine(f)}</span>}
                 end={
-                  <span className={shared.status} data-ph-safe="">
-                    {statusText(f)}
-                  </span>
+                  narrow ? undefined : (
+                    <span className={shared.status} data-ph-safe="">
+                      {statusText(f)}
+                    </span>
+                  )
                 }
                 action={
-                  readOnly ? undefined : (
+                  readOnly || narrow ? undefined : (
                     <Button variant="quiet" size="compact" pending={busy === f.id} onClick={() => void act(f.id, () => remindForm(f.id), () => setToast({ text: `Reminded ${client.firstName}` }))} phSafe>
                       Remind
                     </Button>

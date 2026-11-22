@@ -17,7 +17,26 @@
   font-size: var(--ct-size-screen-title);
   font-weight: var(--ct-weight-screen-title);
   letter-spacing: var(--ct-tracking-screen-title);
+  min-height: var(--ct-tap-min);
+  width: 100%;
 }
+/* The name, tap to rename (board QN2: dashed underline). */
+.titleButton {
+  min-height: var(--ct-tap-min);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dashed var(--ct-border-strong);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+.titleButton:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 .titleInput:focus-visible { outline: none; border-bottom: 2px solid var(--ct-ink); }
 @media (max-width: 599.98px) { .titleInput { font-size: 26px; } }
 .saved { display: inline-flex; flex: none; align-items: center; gap: var(--ct-space-1); color: var(--ct-ink-muted); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); white-space: nowrap; }
@@ -158,7 +177,7 @@
 .addQuestion:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 @media (max-width: 599.98px) { .addQuestion { display: none; } }
 .emptySection { margin: 0; padding: var(--ct-space-4) 0; color: var(--ct-ink-muted); }
-.phoneBar { display: flex; align-items: center; gap: var(--ct-space-2); width: 100%; }
+.phoneBar { display: flex; flex: 1; align-items: center; justify-content: flex-start; gap: var(--ct-space-2); width: 100%; margin-right: auto; }
 
 /* ---------- Edit question (QN3) ---------- */
 .editor { display: flex; flex-direction: column; gap: var(--ct-space-4); }

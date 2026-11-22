@@ -58,6 +58,11 @@ export function FormBuilder({ id, initialName, initialDoc }: { id: string; initi
   const [editing, setEditing] = useState<Editing>(null);
   const [asking, setAsking] = useState<Asking>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+  useEffect(() => {
+    if (deleted && asking === null) router.replace('/forms');
+  }, [deleted, asking, router]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<ErrorCode | null>(null);
@@ -231,28 +236,33 @@ export function FormBuilder({ id, initialName, initialDoc }: { id: string; initi
       <div className={styles.head}>
         <PageHeader
           back={{ href: '/forms', label: 'Forms' }}
-          titleAs="p"
           title={
-            <span className={styles.titleRow}>
+            renaming ? (
               <input
                 className={styles.titleInput}
                 aria-label="Form name"
+                autoFocus
                 value={name}
                 maxLength={FORM_NAME_MAX}
                 onChange={(e) => change({ name: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur();
+                }}
                 onBlur={() => {
+                  setRenaming(false);
                   if (name.trim() === '') change({ name: 'Untitled form' });
                 }}
               />
-            </span>
+            ) : (
+              <button type="button" className={styles.titleButton} onClick={() => setRenaming(true)} aria-label={`Rename ${name}`}>
+                {name}
+              </button>
+            )
           }
           action={phone ? undefined : savedNote}
           more={phone ? formMenu : undefined}
         />
         {phone ? savedNote : null}
-        <h1 style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
-          {name}
-        </h1>
       </div>
 
       <div className={styles.toolbar}>
@@ -445,7 +455,8 @@ export function FormBuilder({ id, initialName, initialDoc }: { id: string; initi
             dirty.current = false;
             const r = await deleteForm(id);
             if (!r.ok) return r.code;
-            router.push('/forms');
+            // Leave once the pop-up has closed (closing steps back in history, which would undo an earlier push).
+            setDeleted(true);
             return null;
           }}
         />

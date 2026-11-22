@@ -105,7 +105,6 @@ export function FormsView({ templates, clients, tabs }: { templates: FormTemplat
             meta={<span data-ph-safe="">{rowMeta(t)}</span>}
             current={desktop && open?.id === t.id}
             onOpen={() => (desktop ? setSelected(t.id) : router.push(`/forms/${t.id}`))}
-            openLabel={desktop ? `Show ${t.name}` : `Edit ${t.name}`}
             action={
               tablet && t.doc ? (
                 <Button variant="quiet" size="compact" onClick={() => setSending(t.id)} aria-label={`Send ${t.name}`}>
