@@ -4,7 +4,10 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import {
   InviteInput,
   codeForMessage,
+  formatPlainDay,
+  formsForPerson,
   invitePlanError,
+  localDateOf,
   localToday,
   type ErrorCode,
   type InvitePlan,
@@ -53,10 +56,13 @@ type Sent = {
 };
 
 /** Sent on window once the invite window has closed (and its step of history is gone). */
+/** A Not linked form the coach filled in (QN11): offered when the invited name matches. */
+export type SavedForm = { id: string; name: string; personName: string | null; createdAt: string };
+
 export const INVITE_CLOSED_EVENT = 'caltracker:invite-closed';
 
 /** "+ Invite client" and its window. */
-export function InviteClientButton(props: { coachName: string; library: LibraryWorkout[]; programs: Program[]; hints: PickerHints }) {
+export function InviteClientButton(props: { coachName: string; library: LibraryWorkout[]; programs: Program[]; hints: PickerHints; savedForms?: SavedForm[] }) {
   const [open, setOpen] = useState(false);
   // A fresh window (empty form) each time it opens.
   const [round, setRound] = useState(0);
@@ -103,12 +109,14 @@ function InviteDialog({
   library,
   programs,
   hints,
+  savedForms = [],
   onClose,
 }: {
   coachName: string;
   library: LibraryWorkout[];
   programs: Program[];
   hints: PickerHints;
+  savedForms?: SavedForm[];
   onClose: () => void;
 }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
@@ -194,6 +202,7 @@ function InviteDialog({
                 library={library}
                 programs={programs}
                 hints={hints}
+                savedForms={savedForms}
                 onDirty={setDirty}
                 onPending={setPending}
                 onSent={(s) => {
@@ -220,11 +229,13 @@ function OneClientForm({
   library,
   programs,
   hints,
+  savedForms,
   onDirty,
   onPending,
   onSent,
 }: {
   formId: string;
+  savedForms: SavedForm[];
   onDirty: (dirty: boolean) => void;
   onPending: (pending: boolean) => void;
   today: IsoDate;
@@ -237,6 +248,9 @@ function OneClientForm({
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
+  // Saved forms for this person (QN11), ticked by default; unticking keeps one in Library › Forms › Filled.
+  const matches = formsForPerson(savedForms, firstName, lastName);
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [result, setResult] = useState<StatusView | null>(null);
@@ -279,7 +293,7 @@ function OneClientForm({
 
     startTransition(async () => {
       try {
-        const outcome = await inviteClient({ invite: parsed.data, plan, today });
+        const outcome = await inviteClient({ invite: parsed.data, plan, today, formIds: matches.filter((f) => !unticked.has(f.id)).map((f) => f.id) });
         if (!outcome.ok) return setError(outcome.code);
         const { result: r } = outcome;
         if (r.status === 'sent' || r.status === 'resent' || r.status === 'with_another_coach') {
@@ -350,6 +364,28 @@ function OneClientForm({
           {FIELD_MESSAGES[fieldError.field]}
         </ErrorText>
       ) : null}
+
+      {matches.map((f) => (
+        <label key={f.id} className={styles.savedForm}>
+          <input
+            type="checkbox"
+            checked={!unticked.has(f.id)}
+            onChange={(e) =>
+              setUnticked((old) => {
+                const next = new Set(old);
+                if (e.target.checked) next.delete(f.id);
+                else next.add(f.id);
+                return next;
+              })
+            }
+          />
+          <span>
+            <b>{`${f.personName ?? ''} has ${matches.length === 1 ? '1 saved form' : `${matches.length} saved forms`}`}</b>
+            <br />
+            <span suppressHydrationWarning>{`Add “${f.name}” (${formatPlainDay(localDateOf(f.createdAt))}) to their profile`}</span>
+          </span>
+        </label>
+      ))}
 
       <InvitePlanStep plan={planState} today={today} library={library} programs={programs} hints={hints} onChange={() => setError(null)} />
 

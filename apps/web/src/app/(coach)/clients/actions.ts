@@ -71,7 +71,7 @@ const INVITE_OPEN = new Set(['sent', 'resent', 'with_another_coach']);
  * workouts with it (set_invite_plan); they go on the client's calendar when they join. The invite stands even if the
  * plan can't be kept: the coach is told to add it from the client's Training page instead.
  */
-export async function inviteClient(input: { invite: InviteInput; plan: InvitePlan; today: IsoDate }): Promise<InviteClientOutcome> {
+export async function inviteClient(input: { invite: InviteInput; plan: InvitePlan; today: IsoDate; formIds?: string[] }): Promise<InviteClientOutcome> {
   const { workspaceId } = await requireCoach();
   const invite = InviteInput.safeParse(input.invite);
   if (!invite.success) return fail('invite_email_invalid', 'action:clients.inviteClient');
@@ -103,6 +103,12 @@ export async function inviteClient(input: { invite: InviteInput; plan: InvitePla
   // Always set the plan, "Nothing yet" included: re-inviting the same email clears a plan chosen earlier, so a stale
   // one is never applied when they join.
   const kept = row ? await supabase.rpc('set_invite_plan', { p_invite_id: row.id, ...invitePlanArgs(plan.data) }) : null;
+  // Saved forms the coach ticked (QN11): they wait for this invite and land on the client's Forms tab when they join.
+  // Best effort: the invite stands either way, and the forms stay in Library › Forms › Filled if this fails.
+  const formIds = (input.formIds ?? []).filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 20);
+  if (row && formIds.length > 0) {
+    await supabase.from('client_forms').update({ pending_invite_id: row.id }).eq('workspace_id', workspaceId).is('client_id', null).in('id', formIds);
+  }
   let planError: ErrorCode | null = null;
   if (plan.data.kind !== 'none' && (!kept || kept.error)) {
     planError = plan.data.kind === 'program' ? 'invite_plan_program_failed' : 'invite_plan_workouts_failed';

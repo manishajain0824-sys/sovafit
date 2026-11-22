@@ -262,3 +262,32 @@
 .switch[aria-checked='true']::after { transform: translateX(24px); }
 .switch:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); border-radius: var(--ct-radius-pill); }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pickAvatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-blue);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-section-heading);
+}
+.pickAvatarNew { background: var(--ct-surface); font-size: var(--ct-size-body); }
+
+/* Templates | Filled (board QN10): the picked one is ink. */
+.viewChips { display: flex; gap: var(--ct-space-2); }
+.viewChip {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-border);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-bg);
+  color: var(--ct-ink);
+  font: inherit;
+  font-weight: var(--ct-weight-section-heading);
+  cursor: pointer;
+}
+.viewChip[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-ink); color: var(--ct-bg); }
+.viewChip:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }

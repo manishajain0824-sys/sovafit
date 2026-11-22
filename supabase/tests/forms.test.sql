@@ -1,5 +1,5 @@
 begin;
-select plan(80);
+select plan(95);
 
 -- Questionnaires (migration 20261121011000_forms.sql): templates, filled-in forms (sent to a client or filled in by
 -- the coach, linked or not), answers, the lock on submit, versions, "Add to client", and the pushes.
@@ -228,19 +228,71 @@ select tests.act_as(:'coach_a');
 select throws_ok(format($$select public.attach_client_form(%L, %L)$$, :'f3', :'bea'), '42501', null,
   'coach A can''t attach it to a client of B');
 select is(public.attach_client_form(:'f3', :'tom'), true, 'Add to client: Tom joined');
-select results_eq(format($$select client_id, person_name, status from public.client_forms where id = %L$$, :'f3'),
-  format($$values (%L::uuid, null::text, 'submitted'::text)$$, :'tom'), 'it is on Tom''s page, still complete');
+select results_eq(format($$select client_id, status, attached_at is not null from public.client_forms where id = %L$$, :'f3'),
+  format($$values (%L::uuid, 'submitted'::text, true)$$, :'tom'), 'it is on Tom''s page, still complete');
 select is(public.attach_client_form(:'f3', :'vera'), false, 'and can''t move again');
 select tests.act_as(:'tom');
-select is((select count(*)::int from public.client_form_answers where form_id = :'f3'), 1, 'Tom reads it once attached');
+select is((select count(*)::int from public.client_forms where id = :'f3'), 0, 'Tom can''t see the coach''s in-person form');
+select is((select count(*)::int from public.client_form_answers where form_id = :'f3'), 0, 'nor its answers');
 update public.client_forms set progress = 1 where id = :'f3';
-select is((select progress from public.client_forms where id = :'f3'), 0, 'read-only for Tom');
+select pg_temp.as_owner();
+select is((select progress from public.client_forms where id = :'f3'), 0, 'nor change it');
 
--- A coach-filled form for a client is invisible to them until complete.
+-- Undo of Add to client: back to Not linked under its name, for coaches of the workspace, within 10 minutes.
+select tests.act_as(:'coach_b');
+select is(public.detach_client_form(:'f3'), false, 'coach B can''t undo it');
+select tests.act_as(:'tom');
+select is(public.detach_client_form(:'f3'), false, 'Tom can''t either');
 select tests.act_as(:'coach_a');
-insert into public.client_forms (workspace_id, client_id, filled_by, template_id) values (:'ws_a', :'vera', 'coach', :'tpl_a');
+select is(public.detach_client_form(:'f3'), true, 'coach A undoes it');
+select results_eq(format($$select client_id, person_name, attached_at from public.client_forms where id = %L$$, :'f3'),
+  $$values (null::uuid, 'Nina Park'::text, null::timestamptz)$$, 'back under Nina Park, Not linked');
+select is(public.attach_client_form(:'f3', :'tom'), true, 'and can add it again');
+select pg_temp.as_owner();
+-- Setup only: the lock holds for everyone, so step around the triggers to age the attach.
+set local session_replication_role = replica;
+update public.client_forms set attached_at = now() - interval '11 minutes' where id = :'f3';
+set local session_replication_role = origin;
+select tests.act_as(:'coach_a');
+select throws_ok(format($$select public.detach_client_form(%L)$$, :'f3'), '22023', null, 'not after 10 minutes');
+select is(public.detach_client_form(:'f1'), false, 'or a form the client filled in');
+
+-- A coach-filled form for a client is invisible to them, in progress or complete.
+select tests.act_as(:'coach_a');
+insert into public.client_forms (workspace_id, client_id, filled_by, template_id) values (:'ws_a', :'vera', 'coach', :'tpl_a')
+returning id as f4 \gset
+update public.client_forms set status = 'submitted' where id = :'f4';
 select tests.act_as(:'vera');
-select is((select count(*)::int from public.client_forms where filled_by = 'coach'), 0, 'Vera doesn''t see the coach''s draft');
+select is((select count(*)::int from public.client_forms where filled_by = 'coach'), 0, 'Vera doesn''t see the coach''s forms');
+
+-- QN11: an unlinked form waits for an invite and lands on the person's page when they join.
+select pg_temp.as_owner();
+select tests.create_user('qn-june@t.local', 'June Park') as june \gset
+select tests.create_invite(:'ws_a', 'qn-june@t.local', 'June Park', :'coach_a', 'qn-june-token') as inv_june \gset
+select tests.create_invite(:'ws_b', 'qn-other@t.local', 'Other Person', :'coach_b', 'qn-other-token') as inv_b \gset
+select tests.act_as(:'coach_a');
+insert into public.client_forms (workspace_id, filled_by, person_name, template_id) values (:'ws_a', 'coach', 'June Park', :'tpl_a')
+returning id as f5 \gset
+select throws_ok(format($$update public.client_forms set pending_invite_id = %L where id = %L$$, :'inv_b', :'f5'), '22023', null,
+  'an invite of another workspace is refused');
+select lives_ok(format($$update public.client_forms set pending_invite_id = %L where id = %L$$, :'inv_june', :'f5'),
+  'the coach keeps it for June''s invite');
+select throws_ok(format($$update public.client_forms set pending_invite_id = %L where id = %L$$, :'inv_june', :'f1'), '22023', null,
+  'only an unlinked form he filled in');
+select tests.act_as(:'coach_b');
+update public.client_forms set pending_invite_id = :'inv_b' where id = :'f5';
+select pg_temp.as_owner();
+select is((select pending_invite_id from public.client_forms where id = :'f5'), :'inv_june'::uuid, 'coach B can''t touch it');
+-- June joins the way claim_invites does it: a definer function (the owner) running with June signed in.
+select tests.add_client(:'ws_a', :'june');
+select set_config('request.jwt.claims', json_build_object('sub', :'june', 'role', 'authenticated')::text, true);
+select lives_ok(format($$update public.client_invites set accepted_at = now(), accepted_by = %L where id = %L$$, :'june', :'inv_june'),
+  'June accepts the invite');
+select pg_temp.as_owner();
+select results_eq(format($$select client_id, pending_invite_id, attached_at is not null from public.client_forms where id = %L$$, :'f5'),
+  format($$values (%L::uuid, null::uuid, true)$$, :'june'), 'the waiting form is on June''s page');
+select tests.act_as(:'june');
+select is((select count(*)::int from public.client_forms where id = :'f5'), 0, 'and June still can''t see it');
 
 select * from finish();
 rollback;

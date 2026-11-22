@@ -1,7 +1,8 @@
 'use client';
 
 import { formMinutes, formOutline, type FormDoc, type FormQuestion } from '@caltracker/shared';
-import { AdaptiveDialog } from '@/components/ui';
+import { useRef } from 'react';
+import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
 import { followUpLabel } from './question-tags';
 import styles from './preview.module.css';
 
@@ -62,9 +63,26 @@ function PreviewQuestion({ doc, q }: { doc: FormDoc; q: FormQuestion }) {
 }
 
 /** Preview (boards QN1–QN2): the whole form, section by section, the way the client will see it. */
-export function FormPreview({ name, doc, onClose }: { name: string; doc: FormDoc; onClose: () => void }) {
+export function FormPreview({ name, doc, onClose, onFillIn }: { name: string; doc: FormDoc; onClose: () => void; onFillIn?: () => void }) {
+  const ref = useRef<AdaptiveDialogHandle>(null);
   return (
-    <AdaptiveDialog historyId="form-preview" title={name} subtitle={`${formOutline(doc)} · about ${formMinutes(doc)} min`} size="wide" onClose={onClose} fullScreenOnPhone>
+    <AdaptiveDialog
+      ref={ref}
+      historyId="form-preview"
+      title={name}
+      subtitle={`${formOutline(doc)} · about ${formMinutes(doc)} min`}
+      size="wide"
+      onClose={onClose}
+      fullScreenOnPhone
+      footer={
+        onFillIn ? (
+          // Fill in myself (QN9) opens after this closes: a pop-up never opens another.
+          <Button variant="secondary" onClick={() => void ref.current?.close().then(onFillIn)} phSafe>
+            Fill in myself
+          </Button>
+        ) : undefined
+      }
+    >
       <div className={styles.body}>
         {doc.sections.map((s, i) => (
           <section key={s.id} className={styles.section} aria-label={s.title}>

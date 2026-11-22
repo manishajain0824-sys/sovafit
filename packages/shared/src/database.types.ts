@@ -938,6 +938,7 @@ export type Database = {
       }
       client_forms: {
         Row: {
+          attached_at: string | null
           client_id: string | null
           created_at: string
           created_by: string | null
@@ -947,6 +948,7 @@ export type Database = {
           lineage_id: string
           name: string
           note: string
+          pending_invite_id: string | null
           person_name: string | null
           progress: number
           reminded_at: string | null
@@ -962,6 +964,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          attached_at?: string | null
           client_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -971,6 +974,7 @@ export type Database = {
           lineage_id: string
           name: string
           note?: string
+          pending_invite_id?: string | null
           person_name?: string | null
           progress?: number
           reminded_at?: string | null
@@ -986,6 +990,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          attached_at?: string | null
           client_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -995,6 +1000,7 @@ export type Database = {
           lineage_id?: string
           name?: string
           note?: string
+          pending_invite_id?: string | null
           person_name?: string | null
           progress?: number
           reminded_at?: string | null
@@ -1010,6 +1016,13 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "client_forms_pending_invite_id_fkey"
+            columns: ["pending_invite_id"]
+            isOneToOne: false
+            referencedRelation: "client_invites"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "client_forms_source_form_id_fkey"
             columns: ["source_form_id"]
@@ -4240,6 +4253,7 @@ export type Database = {
         }
         Returns: string
       }
+      detach_client_form: { Args: { p_form: string }; Returns: boolean }
       document_path_client: { Args: { name: string }; Returns: string }
       document_path_workspace: { Args: { name: string }; Returns: string }
       duplicate_program: {
