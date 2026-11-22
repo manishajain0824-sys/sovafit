@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BADGE_HEIGHT, BADGE_MAX_FONT_SCALE, badgeHitSlop, badgeMetrics, exerciseTone, toneForLabel } from './badge-style';
+import { BADGE_HEIGHT, BADGE_MAX_FONT_SCALE, badgeHitSlop, badgeMetrics, exerciseTone, tagColumnWidth, toneForLabel } from './badge-style';
 
 describe('the one badge (LG6)', () => {
   it('is 26 pt tall with 13 pt text on a fixed 16 pt line at the default text size', () => {
@@ -29,5 +29,16 @@ describe('the one badge (LG6)', () => {
     expect(toneForLabel('B2')).toEqual(b2);
     expect(toneForLabel('W')).toBeNull();
     expect(toneForLabel(null)).toBeNull();
+  });
+
+  it('widens the tag column with Dynamic Type so "↓ Drop" never overlaps the boxes (58 pt at the default size)', () => {
+    expect(tagColumnWidth(1)).toBe(58);
+    expect(tagColumnWidth(0.8)).toBe(58);
+    const big = tagColumnWidth(1.3);
+    // The label grows 1.3×: its width plus the padding must fit.
+    expect(big).toBeGreaterThanOrEqual(Math.ceil(40 * 1.3 + 16));
+    expect(big).toBeGreaterThan(58);
+    // Stops growing with the badge.
+    expect(tagColumnWidth(3)).toBe(big);
   });
 });

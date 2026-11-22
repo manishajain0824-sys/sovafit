@@ -1,0 +1,99 @@
+# LG5 review fixes (build 10): the coach started the workout on his iPad (no copy on the phone).
+#   1. He hands it back: Today's "Demo is logging for you" card goes and the normal card (Continue) comes back.
+#   2. He takes it again, then stops: from the watch, "Continue on my phone" takes the workout onto the phone and the
+#      client carries on logging on the same pages (never "This workout isn't open on this phone any more").
+# Run via `pnpm --filter mobile e2e .maestro/coach-watch-reclaim.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today-lower, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-tasks, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: coach-start, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: coach-tick, EMAIL: '${EMAIL}', NAME: '1' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- extendedWaitUntil:
+    visible:
+      id: today-coach-logging
+    timeout: 20000
+
+# ---- 1. Hand back: the coach's card goes by itself ----
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: coach-hand-back, EMAIL: '${EMAIL}' }
+- extendedWaitUntil:
+    notVisible:
+      id: today-coach-logging
+    timeout: 15000
+- extendedWaitUntil:
+    visible: 'Continue'
+    timeout: 15000
+- takeScreenshot: b10-review-1-hand-back-card
+
+# ---- 2. He takes it over again, then stops; the client continues from the watch ----
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: coach-take-over, EMAIL: '${EMAIL}' }
+- extendedWaitUntil:
+    visible:
+      id: today-coach-logging
+    timeout: 20000
+- tapOn:
+    id: today-coach-watch
+- extendedWaitUntil:
+    visible:
+      id: coach-watch-read-only
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: tick-1-0-0
+      text: 'checkbox, checked'
+    timeout: 10000
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: coach-idle, EMAIL: '${EMAIL}' }
+- extendedWaitUntil:
+    visible:
+      id: coach-logging-reclaim
+    timeout: 20000
+- tapOn:
+    id: coach-logging-reclaim
+# Same pages, now the client's: the bar goes and set 2 can be ticked here.
+- extendedWaitUntil:
+    notVisible:
+      id: coach-watch-bar
+    timeout: 15000
+- assertNotVisible: 'This workout isn’t open on this phone any more.'
+- assertVisible:
+    id: exercise-name-1
+    text: 'Leg Press'
+- tapOn:
+    id: tick-1-0-1
+- extendedWaitUntil:
+    visible:
+      id: tick-1-0-1
+      text: 'checkbox, checked'
+    timeout: 5000
+- assertVisible:
+    id: page-done
+- takeScreenshot: b10-review-2-reclaimed-logging
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

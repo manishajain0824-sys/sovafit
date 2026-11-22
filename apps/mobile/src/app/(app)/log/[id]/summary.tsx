@@ -221,7 +221,8 @@ export default function SummaryScreen() {
         <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header" testID="summary-name">
           {log.name}
         </Text>
-        {coach.byCoach ? <LoggedByCoachPill /> : null}
+        {/* LG5: "Logged by Luca" when the coach logged it for the client. */}
+        {coach.byCoach ? <LoggedByCoachPill coachFirst={coachFirst} /> : null}
         <Text testID="summary-sets" style={[text('body'), styles.bold]}>
           {summaryHeadline(log, units)}
         </Text>

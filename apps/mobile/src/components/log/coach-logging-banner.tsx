@@ -2,16 +2,17 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Screen } from '@/components/ui';
 import { coachBannerHeading, idleMinutes } from '@/lib/active-log-logic';
 import type { CoachLogging } from '@/lib/coach-logging';
+import { loggedByLabel } from '@/lib/coach-watch';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-/** "Logged by coach" on a finished workout the coach logged in a session. */
-export function LoggedByCoachPill() {
+/** "Logged by Luca" on a finished workout the coach logged in a session ("Logged by coach" without a name). */
+export function LoggedByCoachPill({ coachFirst = null }: { coachFirst?: string | null }) {
   const { text, space, radius } = useTheme();
   return (
     <View testID="logged-by-coach" style={[styles.pill, { borderRadius: radius.card, paddingHorizontal: space[2.5], paddingVertical: space[1] }]}>
       {/* Text on a pastel tile is always ink, never muted. */}
-      <Text style={[text('caption'), styles.ink]}>Logged by coach</Text>
+      <Text style={[text('caption'), styles.ink]}>{loggedByLabel(coachFirst)}</Text>
     </View>
   );
 }

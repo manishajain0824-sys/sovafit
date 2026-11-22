@@ -71,4 +71,9 @@ describe('sessionBestRows', () => {
   it('leaves the comparison out while the history is unknown', () => {
     expect(sessionBestRows(logWith([[60, 8]]), null, 'kg')[0]!.compare).toBeNull();
   });
+  it('reads a Weight per side best set as "/ side" (the plates on one side, never a total)', () => {
+    const log = logWith([[27.2155, 8]]);
+    log.blocks[0]!.exercises[0]!.weightPerSide = true;
+    expect(sessionBestRows(log, null, 'lb')[0]!.best).toBe('60 lb / side × 8');
+  });
 });

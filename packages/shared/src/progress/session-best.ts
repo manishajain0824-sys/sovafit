@@ -2,7 +2,9 @@ import { liftsByExercise, exerciseNames, heavierLift } from '../awards/prs';
 import { loadStyleOf } from '../awards/load-style';
 import type { LoadStyle } from '../awards/load-style';
 import type { WorkoutLogDoc } from '../logs/schema';
-import { fromKg, groupThousands } from '../units/units';
+import { formatSideWeight, fromKg, groupThousands } from '../units/units';
+import { showsWeightPerSide } from '../workouts/measurements';
+import { liveExercises } from '../logs/flow';
 import type { Units } from '../units/units';
 import { heaviestSessions, setText, type LiftSet } from './heaviest';
 import type { StrengthPoint } from '../awards/strength-series';
@@ -56,13 +58,17 @@ export function sessionBestRows(
   timeZone = 'UTC',
 ): SessionBestRow[] {
   const names = exerciseNames(log);
+  // Weight per side: the best set reads "60 lb / side × 8" (the plates on one side, never a total).
+  const perSide = new Set(
+    log.blocks.flatMap((b) => liveExercises(b).flatMap(({ exercise: e }) => (showsWeightPerSide(e) ? [e.exerciseId] : []))),
+  );
   const day = localDay(log.finishedAt ?? log.lastActivityAt, timeZone);
   const rows: SessionBestRow[] = [];
   for (const [exerciseId, lifts] of liftsByExercise(log)) {
     const name = names.get(exerciseId) ?? '';
     const style = loadStyleOf(name);
-    const best = lifts.reduce((a, b) => (heavierLift(b, a, style) ? b : a));
-    const set = { weightKg: best.weightKg, reps: best.reps };
+    const top = lifts.reduce((a, b) => (heavierLift(b, a, style) ? b : a));
+    const set = { weightKg: top.weightKg, reps: top.reps };
     let compare: SessionCompare | null = null;
     let heaviestYet = false;
     const points = history?.get(exerciseId);
@@ -75,7 +81,8 @@ export function sessionBestRows(
       compare = compareWithLast(set, prev, units, style);
       heaviestYet = sessions[sessions.length - 1]!.heaviestYet;
     }
-    rows.push({ exerciseId, name, best: setText(set, units, style), compare, heaviestYet });
+    const best = perSide.has(exerciseId) && style === 'weight' ? `${formatSideWeight(set.weightKg, units, true)} × ${set.reps}` : setText(set, units, style);
+    rows.push({ exerciseId, name, best, compare, heaviestYet });
   }
   return rows;
 }

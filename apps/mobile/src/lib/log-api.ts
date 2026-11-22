@@ -75,6 +75,17 @@ export async function fetchLog(id: string): Promise<WorkoutLogDoc | null> {
   return logRowToDoc(data as unknown as LogTreeRow);
 }
 
+/**
+ * Who logs one of the client's logs now, and its status (workout_logs.logged_by, status), or null when it is missing or
+ * not readable. Throws when the server can't be reached.
+ */
+export async function fetchLogHolder(id: string): Promise<{ loggedBy: string | null; status: LogStatus } | null> {
+  if (!UUID.test(id)) return null;
+  const { data, error } = await supabase.from('workout_logs').select('logged_by, status').eq('id', id).maybeSingle();
+  if (error) throw failed('log holder', error);
+  return data ? { loggedBy: data.logged_by, status: data.status } : null;
+}
+
 export type LastResultSet = {
   setType: SetType;
   actualReps: number | null;
@@ -123,19 +134,26 @@ export async function fetchProgression(workoutId: string, exerciseIds: string[])
 }
 
 /**
- * The client's log in progress on the server, if any. Used before starting a new one when the phone has none
- * (another phone, or a reinstall), so Start resumes it instead of colliding with the one-in-progress rule.
+ * The client's log in progress on the server, if any, and who logs it (workout_logs.logged_by: the client, or the coach
+ * logging it for them). Used before starting a new one when the phone has none (another phone, or a reinstall), so
+ * Start resumes it instead of colliding with the one-in-progress rule, and never adopts one the coach holds.
  */
-export async function fetchInProgressLog(): Promise<WorkoutLogDoc | null> {
+export async function fetchInProgressLogHeld(): Promise<{ log: WorkoutLogDoc; loggedBy: string | null } | null> {
   const { data, error } = await supabase
     .from('workout_logs')
-    .select(LOG_TREE_SELECT)
+    .select(`${LOG_TREE_SELECT}, logged_by`)
     .eq('client_id', await myId())
     .eq('status', 'in_progress')
     .maybeSingle();
   if (error) throw failed('log in progress', error);
   if (!data) return null;
-  return logRowToDoc(data as unknown as LogTreeRow);
+  const row = data as unknown as LogTreeRow & { logged_by?: string | null };
+  return { log: logRowToDoc(row), loggedBy: typeof row.logged_by === 'string' ? row.logged_by : null };
+}
+
+/** The client's log in progress on the server, if any (see fetchInProgressLogHeld). */
+export async function fetchInProgressLog(): Promise<WorkoutLogDoc | null> {
+  return (await fetchInProgressLogHeld())?.log ?? null;
 }
 
 export type LogComment = { id: string; authorId: string | null; body: string; createdAt: string };
@@ -186,6 +204,8 @@ export type LogForDay = {
   startedAt: string;
   finishedAt: string | null;
   lastActivityAt: string;
+  /** Who logs it (workout_logs.logged_by): the client, or their coach logging it for them (LG5). Missing in old caches. */
+  loggedBy?: string | null;
 };
 
 /**
@@ -195,7 +215,7 @@ export type LogForDay = {
 export async function fetchLogsForDays(from: IsoDate, to: IsoDate): Promise<LogForDay[]> {
   const { data, error } = await supabase
     .from('workout_logs')
-    .select('id, workout_id, status, name, started_at, finished_at, last_activity_at, workouts!inner(scheduled_on)')
+    .select('id, workout_id, status, name, started_at, finished_at, last_activity_at, logged_by, workouts!inner(scheduled_on)')
     .eq('client_id', await myId())
     .neq('status', 'discarded')
     .gte('workouts.scheduled_on', from)
@@ -214,6 +234,7 @@ export async function fetchLogsForDays(from: IsoDate, to: IsoDate): Promise<LogF
       startedAt: row.started_at,
       finishedAt: row.finished_at,
       lastActivityAt: row.last_activity_at,
+      loggedBy: row.logged_by,
     });
   }
   return out;

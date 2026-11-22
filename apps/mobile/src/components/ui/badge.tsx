@@ -47,6 +47,9 @@ export function Badge({
       <Text
         maxFontSizeMultiplier={BADGE_MAX_FONT_SCALE}
         numberOfLines={1}
+        // In a narrow column (the set table's tags) the label shrinks to fit rather than run over its neighbours.
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
         style={[styles.text, { fontSize: 13, lineHeight: 16, color: ink, fontFamily: fontFamilyFor('sans', weight) }]}
       >
         {label}
@@ -92,6 +95,6 @@ const TONE_FILL: Record<Exclude<BadgeTone, ExerciseTone>, string> = {
 };
 
 const styles = StyleSheet.create({
-  badge: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', paddingHorizontal: 8, gap: 4 },
-  text: { textAlign: 'center', includeFontPadding: false },
+  badge: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', maxWidth: '100%', paddingHorizontal: 8, gap: 4 },
+  text: { flexShrink: 1, textAlign: 'center', includeFontPadding: false },
 });

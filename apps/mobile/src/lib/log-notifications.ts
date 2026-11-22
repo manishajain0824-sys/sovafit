@@ -59,10 +59,11 @@ export function setStillTrainingEnabled(on: boolean): void {
   if (!on) cancelReminder();
 }
 
-export function scheduleReminder(name: string, logId: string): void {
+/** `seconds`: from now (default: a full REMINDER_DELAY_MS, for a tick just made). */
+export function scheduleReminder(name: string, logId: string, seconds = REMINDER_DELAY_MS / 1000): void {
   if (!stillTrainingOn) return;
   const data: NotificationData = { kind: 'reminder', logId };
-  schedule(REMINDER_ID, REMINDER_DELAY_MS / 1000, {
+  schedule(REMINDER_ID, seconds, {
     body: `Still training? 💪 Tap to finish your ${name} workout.`,
     sound: true,
     data,

@@ -6,6 +6,7 @@ import {
   formatRest,
   formatSetTarget,
   formatSetsSummary,
+  showsWeightPerSide,
   sectionRuns,
   setLabels,
   workoutEquipment,
@@ -252,7 +253,9 @@ function ExerciseSection({
   const { text, space, radius } = useTheme();
   const [expanded, setExpanded] = useState(false);
   const labels = setLabels(exercise.sets);
-  const summary = formatSetsSummary(exercise.sets, exercise.trackingType, units);
+  // Weight per side (LG3): every weight reads "60 lb / side" (shared rule: only when it measures weight).
+  const side = { weightPerSide: showsWeightPerSide(exercise) };
+  const summary = formatSetsSummary(exercise.sets, exercise.trackingType, units, side);
   const setsWord = `${summary.count} ${summary.count === 1 ? 'set' : 'sets'}`;
   const badges = exerciseBadges(exercise);
   return (
@@ -335,7 +338,7 @@ function ExerciseSection({
                 <View style={[styles.flex, { gap: space[1] }]}>
                   {/* Text on the drop pastel is always ink, never muted. */}
                   <Text style={[text('body'), drop && styles.inkText]}>
-                    {formatSetTarget(set, exercise.trackingType, units)}
+                    {formatSetTarget(set, exercise.trackingType, units, side)}
                   </Text>
                   {rest ? <Text style={[text('caption'), drop && styles.inkText]}>{rest}</Text> : null}
                   {set.note ? <Text style={[text('caption'), drop && styles.inkText]}>{set.note}</Text> : null}

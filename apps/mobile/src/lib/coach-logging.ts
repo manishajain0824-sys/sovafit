@@ -20,7 +20,8 @@ import { AppState } from 'react-native';
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 import type { LogStatus } from '@caltracker/shared';
 import { needsServerCopy, parseLoggerState, type LoggerState } from './active-log-logic';
-import { retryDelayMs, rowChangeAction, shouldPullCoachCopy } from './coach-watch';
+import { nextServerCopy, retryDelayMs, rowChangeAction, shouldPullCoachCopy, type ServerCopy } from './coach-watch';
+import { fetchLog } from './log-api';
 import { supabase } from './supabase';
 import { useActiveLog } from './use-active-log';
 
@@ -56,6 +57,13 @@ export type CoachLogging = {
    * while catching up after the connection dropped or a pull failed.
    */
   live: boolean;
+  /** The first check of who holds it has answered (or failed): until then the screen waits rather than guess. */
+  known: boolean;
+  /**
+   * Bumped on every change of the log's row (each coach save) and each time Realtime (re)connects: the watch from the
+   * server's copy (useServerCopy) reads it again then.
+   */
+  version: number;
 };
 
 /**
@@ -70,9 +78,11 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
   const local = active.log && active.log.id === logId ? { status: active.log.status, heldByOther: active.heldByOther } : null;
   const localRef = useRef(local);
   localRef.current = local;
-  const { refreshFromServer, pullCoachCopy } = active;
+  const { refreshFromServer, pullCoachCopy, adoptReclaimed } = active;
   const [realtime, setRealtime] = useState<'connecting' | 'up' | 'down'>('connecting');
   const [pullFailed, setPullFailed] = useState(false);
+  const [known, setKnown] = useState(false);
+  const [version, setVersion] = useState(0);
   const failures = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The retry runs the latest check (check and pull refer to each other).
@@ -100,6 +110,7 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
     async (opts: { pull: boolean } = { pull: true }) => {
       if (!logId) return;
       const s = await fetchLoggerState(logId).catch(() => null);
+      setKnown(true);
       setServer((prev) =>
         prev && s && prev.status === s.status && prev.heldByOther === s.heldByOther && prev.canReclaim === s.canReclaim ? prev : s,
       );
@@ -134,6 +145,7 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
       .channel(`coach-logging-${logId}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'workout_logs', filter: `id=eq.${logId}` }, (payload) => {
         const row = payload.new as { logged_by?: string | null; status?: string };
+        setVersion((v) => v + 1);
         const act = rowChangeAction(row, me, localRef.current?.heldByOther ?? false);
         if (act.pull) void pull();
         if (act.check) void check({ pull: !act.pull });
@@ -144,7 +156,10 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
         if (live) {
           setRealtime('up');
           // Connected, or back after a drop: catch up on anything missed meanwhile.
-          if (!was) void check();
+          if (!was) {
+            setVersion((v) => v + 1);
+            void check();
+          }
         } else if (
           status === REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR ||
           status === REALTIME_SUBSCRIBE_STATES.TIMED_OUT ||
@@ -172,13 +187,16 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
     setReclaiming(true);
     try {
       const ok = await reclaimLog(logId);
+      // Watched from the server's copy (no copy here): take the log onto the phone first, so the client carries on
+      // logging on the same pages instead of "This workout isn't open on this phone any more".
+      if (ok && !localRef.current) await adoptReclaimed(logId);
       if (ok) await refreshFromServer();
       await check();
       return ok;
     } finally {
       setReclaiming(false);
     }
-  }, [logId, refreshFromServer, check]);
+  }, [logId, refreshFromServer, check, adoptReclaimed]);
 
   // A save's answer (heldByOther) is the instant signal; the server check covers the rest.
   return {
@@ -189,5 +207,74 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
     reclaim,
     reclaiming,
     live: realtime !== 'down' && !pullFailed,
+    known,
+    version,
   };
+}
+
+/**
+ * The server's copy of a log the coach logs and this phone has no open copy of (approved LG5 board: started on the
+ * coach's iPad). Read when `enabled` turns on and again on each `version` (every row change, from useCoachLogging),
+ * one read at a time (a coach typing fast folds into one more read). A failed read is retried with backoff, and the
+ * copy shown is marked stale meanwhile. Never sent anywhere: it is only for the read-only pages.
+ */
+export function useServerCopy(logId: string | undefined, enabled: boolean, version: number): ServerCopy {
+  const [copy, setCopy] = useState<ServerCopy>({ kind: 'idle' });
+  const want = useRef({ logId, enabled });
+  want.current = { logId, enabled };
+  const busy = useRef(false);
+  const again = useRef(false);
+  const mounted = useRef(true);
+  const failures = useRef(0);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pullRef = useRef<() => Promise<void>>(() => Promise.resolve());
+
+  const pull = useCallback(async () => {
+    if (busy.current) {
+      again.current = true;
+      return;
+    }
+    busy.current = true;
+    try {
+      do {
+        again.current = false;
+        const { logId: id, enabled: on } = want.current;
+        if (!on || !id || !mounted.current) return;
+        const fetched = await fetchLog(id).catch(() => undefined);
+        if (!mounted.current) return;
+        if (want.current.logId !== id) {
+          again.current = true;
+          continue;
+        }
+        setCopy((prev) => nextServerCopy(prev, fetched));
+        if (retry.current) clearTimeout(retry.current);
+        retry.current = null;
+        if (fetched === undefined) {
+          failures.current += 1;
+          retry.current = setTimeout(() => void pullRef.current(), retryDelayMs(failures.current));
+        } else {
+          failures.current = 0;
+        }
+      } while (again.current);
+    } finally {
+      busy.current = false;
+    }
+  }, []);
+  pullRef.current = pull;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (retry.current) clearTimeout(retry.current);
+    };
+  }, []);
+  useEffect(() => {
+    setCopy(enabled && logId ? { kind: 'loading' } : { kind: 'idle' });
+    failures.current = 0;
+  }, [logId, enabled]);
+  useEffect(() => {
+    if (enabled && logId) void pull();
+  }, [logId, enabled, version, pull]);
+  return copy;
 }
