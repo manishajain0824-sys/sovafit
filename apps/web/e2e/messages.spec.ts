@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { expect, test, type Page } from '@playwright/test';
-import { serviceClient, signInAsCoach, signInThroughForm, signOutFromProfile } from './helpers';
+import { serviceClient, signInAsCoach, signInThroughForm, signOutFromProfile, vouchForSession } from './helpers';
 
 // Coach messages (docs/superpowers/specs/2026-11-05-messages-design.md). The coach's unread badge is shared by every
 // test here, so the file runs in order, and each test makes (and removes) its own client.
@@ -254,6 +254,8 @@ test('a past client\'s Training tab shows their history read-only', async ({ pag
   // The database refuses a new message too.
   const conv = await admin.from('conversations').select('id').eq('client_id', client.id).single();
   const as = await signedInAs('coach@demo.local', 'demo-password-123');
+  // A two-step session, so it is the removed-client rule that refuses it.
+  await vouchForSession(as);
   const blocked = await as.from('messages').insert({ conversation_id: conv.data!.id, body: 'hello?', workspace_id: workspaceId });
   expect(blocked.error).not.toBeNull();
 });

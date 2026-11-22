@@ -31,7 +31,7 @@ async function websiteAccessToken(context: BrowserContext): Promise<string> {
 }
 
 /** What a caller can see of the workspace through the public API. */
-async function whatItSees(api: SupabaseClient<Database>, workspaceId: string) {
+async function whatItSees(api: SupabaseClient<Database>, workspaceId: string, seededWorkout: string) {
   const [roster, workouts, programs, profiles, coachOf, files] = await Promise.all([
     api.from('workspace_members').select('user_id').eq('workspace_id', workspaceId),
     api.from('workouts').select('id').eq('workspace_id', workspaceId),
@@ -44,6 +44,7 @@ async function whatItSees(api: SupabaseClient<Database>, workspaceId: string) {
   return {
     roster: roster.data?.length ?? 0,
     workouts: workouts.data?.length ?? 0,
+    seesSeeded: (workouts.data ?? []).some((w) => w.id === seededWorkout),
     programs: programs.data?.length ?? 0,
     profiles: profiles.data?.length ?? 0,
     coachOf: coachOf.data,
@@ -62,9 +63,7 @@ test.describe('the database enforces coach two-step', () => {
     // A library workout of the demo workspace, so there is something to see (or not).
     const seeded = await admin.from('workouts').insert({ workspace_id: workspaceId, name: `DB two-step ${Date.now()}` }).select('id').single();
     if (seeded.error) throw seeded.error;
-    const truth = await admin.from('workouts').select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId);
     const roster = await admin.from('workspace_members').select('user_id', { count: 'exact', head: true }).eq('workspace_id', workspaceId);
-    expect(truth.count ?? 0).toBeGreaterThan(0);
     expect(roster.count ?? 0).toBeGreaterThan(1);
 
     // Someone with only the password signs in straight through Supabase, skipping the website's two-step.
@@ -72,8 +71,8 @@ test.describe('the database enforces coach two-step', () => {
     const signedIn = await intruder.auth.signInWithPassword({ email: COACH_EMAIL, password: PASSWORD });
     expect(signedIn.error).toBeNull();
     expect(signedIn.data.session?.user.id).toBe(coachId);
-    const seen = await whatItSees(intruder, workspaceId);
-    expect(seen).toEqual({ roster: 1, workouts: 0, programs: 0, profiles: 1, coachOf: false, avatarFolders: seen.avatarFolders });
+    const seen = await whatItSees(intruder, workspaceId, seeded.data.id);
+    expect(seen).toEqual({ roster: 1, workouts: 0, seesSeeded: false, programs: 0, profiles: 1, coachOf: false, avatarFolders: seen.avatarFolders });
     // The only avatar folder it may list is the coach's own.
     const folders = (await intruder.storage.from('avatars').list()).data ?? [];
     expect(folders.every((f) => f.name === coachId)).toBe(true);
@@ -96,19 +95,20 @@ test.describe('the database enforces coach two-step', () => {
       await expect(page.getByRole('link', { name: /^Demo Client/ }).first()).toBeVisible();
       const token = await websiteAccessToken(context);
       const website = apiClient(token);
-      const allowed = await whatItSees(website, workspaceId);
-      expect(allowed.roster).toBe(roster.count);
-      expect(allowed.workouts).toBe(truth.count);
+      const allowed = await whatItSees(website, workspaceId, seeded.data.id);
+      // Other specs add and remove rows of the demo workspace at the same time: check presence, not exact counts.
+      expect(allowed.roster).toBeGreaterThan(1);
+      expect(allowed.seesSeeded).toBe(true);
       expect(allowed.coachOf).toBe(true);
       expect(allowed.profiles).toBeGreaterThan(1);
       expect((await website.rpc('coach_session_ok')).data).toBe(true);
 
       // The password-only session is still refused: the website vouched for its own session, not every session.
-      expect((await whatItSees(intruder, workspaceId)).workouts).toBe(0);
+      expect((await whatItSees(intruder, workspaceId, seeded.data.id)).workouts).toBe(0);
 
       // Signing out on the website ends that session's database access at once, though its token hasn't expired.
       await page.request.post('/auth/sign-out', { maxRedirects: 0 });
-      const after = await whatItSees(website, workspaceId);
+      const after = await whatItSees(website, workspaceId, seeded.data.id);
       expect(after.workouts).toBe(0);
       expect(after.coachOf).toBe(false);
     } finally {

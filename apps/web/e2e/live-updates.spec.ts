@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { REALTIME_SUBSCRIBE_STATES, createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { serviceClient, signInAsCoach } from './helpers';
+import { serviceClient, signInAsCoach, vouchForSession } from './helpers';
 
 // Live updates for the coach: the phone saves through save_workout_log (as the signed-in client), and the coach's open
 // page updates by itself, without a reload. Each test seeds its own client in the demo workspace.
@@ -240,10 +240,14 @@ async function listen(who: SupabaseClient<Database>, filter: string) {
   return { heard, stop: () => who.removeChannel(channel) };
 }
 
-test('Realtime sends a client\'s change to their coach, not to another client or another workspace\'s coach', async () => {
+test('Realtime sends a client\'s change to their coach, not to another client, another workspace\'s coach or a password-only session', async () => {
   const client = await newClient(`Rt${unique()}`);
   const other = await newClient(`RtOther${unique()}`);
+  // The coach's two-step session (vouched for, as the website does), and a password-only session of the same coach that
+  // skipped the website (database two-step: it must hear nothing).
   const coach = await signedInAs('coach@demo.local', 'demo-password-123');
+  await vouchForSession(coach);
+  const passwordOnly = await signedInAs('coach@demo.local', 'demo-password-123');
 
   // A coach of another workspace, who tries to listen to the demo workspace.
   const strangerEmail = `live-stranger-${unique()}@example.com`;
@@ -256,11 +260,13 @@ test('Realtime sends a client\'s change to their coach, not to another client or
   const owner = await admin.from('workspace_members').insert({ workspace_id: ws.data.id, user_id: u.data.user.id, role: 'owner' });
   if (owner.error) throw owner.error;
   const stranger = await signedInAs(strangerEmail, PASSWORD);
+  await vouchForSession(stranger);
 
   const filter = `workspace_id=eq.${workspaceId}`;
   const coachEars = await listen(coach, filter);
   const otherEars = await listen(other.phone, filter);
   const strangerEars = await listen(stranger, filter);
+  const passwordOnlyEars = await listen(passwordOnly, filter);
   try {
     const log = makeLog(null, 'Realtime check', 1);
     await log.save(client.phone, 0);
@@ -270,7 +276,9 @@ test('Realtime sends a client\'s change to their coach, not to another client or
     await new Promise((r) => setTimeout(r, 2000));
     expect(otherEars.heard).not.toContain(log.id);
     expect(strangerEars.heard).not.toContain(log.id);
+    expect(passwordOnlyEars.heard).not.toContain(log.id);
   } finally {
+    await passwordOnlyEars.stop();
     await coachEars.stop();
     await otherEars.stop();
     await strangerEars.stop();
