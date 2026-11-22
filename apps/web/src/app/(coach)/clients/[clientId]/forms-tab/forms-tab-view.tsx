@@ -1,11 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  answerSections,
-  formFlags,
   formatPlainDay,
   formatRelativeInstantDay,
   formatTimeOfDay,
@@ -17,6 +15,9 @@ import { MoreMenu } from '@/components/more-menu';
 import { FlagIcon, FormIcon, LinkIcon, LockIcon, SendIcon } from '@/components/forms/form-icons';
 import { SendFormDialog, type SendableForm } from '@/components/forms/send-form-dialog';
 import { UndoToast } from '@/components/forms/undo-toast';
+import { AnswerList } from '@/components/forms/answer-list';
+import { FillInDialog } from '@/components/forms/fill-in-dialog';
+import { undoAddFormToClient } from '../../../forms/filled/actions';
 import shared from '@/components/forms/forms.module.css';
 import { failureCode } from '@/lib/action-errors';
 import type { ClientFormDetail, ClientFormSummary } from '@/lib/forms';
@@ -58,8 +59,20 @@ export function FormsTabView({
   const desktop = useMediaQuery('(min-width: 1200px)');
   const phone = useMediaQuery('(max-width: 599.98px)');
   const [sending, setSending] = useState(false);
-  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [filling, setFilling] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
+  const params = useSearchParams();
+  // Just added from Library › Forms › Filled (QN10): the page opens with "Added to Vera Kim · Undo".
+  const [toast, setToast] = useState<{ text: string; undo?: () => void; undoAdd?: string } | null>(() =>
+    params.get('added') === '1' && detail?.filledBy === 'coach' ? { text: `Added to ${`${client.firstName} ${client.lastName}`.trim()}`, undoAdd: detail.id } : null,
+  );
+  const undoAdd = (id: string) => {
+    setToast(null);
+    void undoAddFormToClient(id).then((r) => {
+      if (r.ok) router.push('/forms?view=filled');
+      else setError(r.code);
+    });
+  };
   const [busy, setBusy] = useState<string | null>(null);
   const base = `/clients/${client.id}/forms`;
   useSheetOnLoad(
@@ -76,6 +89,13 @@ export function FormsTabView({
   // Beside the answers (desktop) the list is narrow: waiting rows keep only their status line.
   const narrow = desktop && detail !== null;
   const waiting = forms.filter((f) => f.status !== 'submitted' && f.filledBy === 'client');
+  // Forms the coach is filling in himself for this client (QN9).
+  const filling_ = forms.filter((f) => f.status !== 'submitted' && f.filledBy === 'coach');
+  const added = params.get('added') === '1' && detail?.filledBy === 'coach' ? detail : null;
+  useEffect(() => {
+    // Take ?added off the address so a reload doesn't offer Undo again.
+    if (added) router.replace(`${base}/${added.id}`, { scroll: false });
+  }, [added, base, router]);
   const done = forms.filter((f) => f.status === 'submitted').sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''));
 
   const act = async (id: string, fn: () => Promise<{ ok: true } | { ok: false; code: ErrorCode }>, after?: () => void) => {
@@ -100,9 +120,14 @@ export function FormsTabView({
       <div className={shared.previewHead}>
         <h2 className={styles.heading}>Forms</h2>
         {readOnly ? null : (
-          <Button variant="primary" size={phone ? 'compact' : 'regular'} onClick={() => setSending(true)} phSafe>
-            <SendIcon size={phone ? 14 : 16} /> Send form
-          </Button>
+          <span className={styles.headButtons}>
+            <Button variant="secondary" size={phone ? 'compact' : 'regular'} onClick={() => setFilling(true)} phSafe>
+              Fill in myself
+            </Button>
+            <Button variant="primary" size={phone ? 'compact' : 'regular'} onClick={() => setSending(true)} phSafe>
+              <SendIcon size={phone ? 14 : 16} /> Send form
+            </Button>
+          </span>
         )}
       </div>
       {error ? <ErrorText code={error} /> : null}
@@ -151,6 +176,30 @@ export function FormsTabView({
         </section>
       ) : null}
 
+      {filling_.length > 0 ? (
+        <section aria-labelledby="forms-filling">
+          <h3 id="forms-filling" className={shared.kicker}>
+            Filling in
+          </h3>
+          <RowList aria-label="Filling in">
+            {filling_.map((f) => (
+              <ListRow
+                key={f.id}
+                href={`/forms/filled/${f.id}`}
+                leading={
+                  <span className={shared.rowIcon}>
+                    <FormIcon />
+                  </span>
+                }
+                title={f.name}
+                meta={<span suppressHydrationWarning>{`${statusText(f)} · filled by you, in person`}</span>}
+                itemProps={{ 'data-testid': 'filling-form' }}
+              />
+            ))}
+          </RowList>
+        </section>
+      ) : null}
+
       {done.length > 0 ? (
         <section aria-labelledby="forms-done">
           <h3 id="forms-done" className={shared.kicker}>
@@ -169,7 +218,11 @@ export function FormsTabView({
                 }
                 title={f.name}
                 meta={
-                  <span suppressHydrationWarning>{`v${f.version} · ${formatPlainDay(localDateOf(f.submittedAt ?? f.createdAt))}${f.filledBy === 'coach' ? ' · filled in by you' : ''}`}</span>
+                  <span suppressHydrationWarning>
+                    {f.filledBy === 'coach'
+                      ? `Filled by ${f.filledByName ?? 'you'} · in person · ${formatPlainDay(localDateOf(f.submittedAt ?? f.createdAt))}`
+                      : `v${f.version} · ${formatPlainDay(localDateOf(f.submittedAt ?? f.createdAt))}`}
+                  </span>
                 }
                 end={
                   f.flagCount > 0 ? (
@@ -230,7 +283,10 @@ export function FormsTabView({
           }}
         />
       ) : null}
-      {toast ? <UndoToast text={toast.text} onUndo={toast.undo} onDone={() => setToast(null)} /> : null}
+      {filling ? (
+        <FillInDialog forms={templates} client={client} onClose={() => setFilling(false)} />
+      ) : null}
+      {toast ? <UndoToast text={toast.text} onUndo={toast.undo ?? (toast.undoAdd ? () => undoAdd(toast.undoAdd!) : undefined)} onDone={() => setToast(null)} /> : null}
     </div>
   );
 }
@@ -261,8 +317,6 @@ function Answers({
     if (submitted && detail.reviewedAt === null) void markFormReviewed(detail.id);
   }, [submitted, detail.id, detail.reviewedAt]);
 
-  const flags = detail.doc && submitted ? formFlags(detail.doc, detail.answers) : [];
-  const sections = detail.doc && submitted ? answerSections(detail.doc, detail.answers) : [];
   const again = async () => {
     setPending(true);
     setError(null);
@@ -291,7 +345,7 @@ function Answers({
         <h2 id="form-answers-title" className={styles.answersTitle}>
           {detail.name}
         </h2>
-        {readOnly || !submitted ? null : (
+        {readOnly || !submitted || detail.filledBy === 'coach' ? null : (
           <Button variant="secondary" size="compact" pending={pending} onClick={() => void again()} phSafe>
             Send again
           </Button>
@@ -316,7 +370,9 @@ function Answers({
           <span className={shared.status}>{`Version ${detail.version}`}</span>
         )}
         <span className={shared.caption} suppressHydrationWarning>
-          {`Sent ${formatPlainDay(localDateOf(detail.createdAt))}${detail.submittedAt ? ` · submitted ${formatTimeOfDay(detail.submittedAt)}` : ''}`}
+          {detail.filledBy === 'coach'
+            ? `Filled by ${detail.filledByName ?? 'you'} · in person · ${formatPlainDay(localDateOf(detail.createdAt))}`
+            : `Sent ${formatPlainDay(localDateOf(detail.createdAt))}${detail.submittedAt ? ` · submitted ${formatTimeOfDay(detail.submittedAt)}` : ''}`}
         </span>
       </div>
       {error ? <ErrorText code={error} /> : null}
@@ -324,46 +380,7 @@ function Answers({
       {!detail.doc ? <p className={shared.caption}>This form can&apos;t be shown. Reload the page.</p> : null}
       {!submitted ? <p className={shared.caption}>{`${client.firstName} hasn't sent it yet. Answers show here once they do.`}</p> : null}
 
-      {flags.length > 0 ? (
-        <div className={styles.flags} role="note">
-          <p className={styles.flagsTitle}>
-            <FlagIcon size={14} />
-            {`${flags.length} to follow up`}
-          </p>
-          <ul className={styles.flagList}>
-            {flags.map((f) => (
-              <li key={f.questionId}>
-                <b>{f.label}</b>
-                {f.detail ? ` · ${f.detail}` : ''}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      <div className={styles.sections}>
-        {sections.map((s) => (
-          <section key={s.id} className={styles.section} aria-label={s.title}>
-            <h3 className={shared.kicker}>{s.title}</h3>
-            <dl className={styles.rows}>
-              {s.rows.map((r) => (
-                <div key={r.questionId} className={styles.row} data-flagged={r.flagged ? '' : undefined}>
-                  <dt className={styles.q}>{r.label}</dt>
-                  <dd className={styles.a}>
-                    {r.value}
-                    {r.flagged ? (
-                      <span className={styles.followUp}>
-                        <FlagIcon size={11} /> Follow up
-                      </span>
-                    ) : null}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
-        {submitted && sections.length === 0 && detail.doc ? <p className={shared.caption}>No answers.</p> : null}
-      </div>
+      {detail.doc && submitted ? <AnswerList doc={detail.doc} answers={detail.answers} /> : null}
     </article>
   );
 }
