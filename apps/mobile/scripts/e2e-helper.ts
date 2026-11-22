@@ -36,6 +36,9 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-tasks client@demo.local   the coach's tasks (TK3/TK4); cleanup-tasks removes them
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts coach-start client@demo.local   the coach starts today's workout (no phone copy)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts coach-tick client@demo.local <block>   the coach ticks block's next set
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-form vera.e2e@x.com   coach "Luca Bravo" (own workspace) sends
+//                    client "Vera Kim" the ready-made "Initial client interview" with a note (QN6/QN7); cleanup-form
+//                    deletes both accounts and the workspace; form-status prints the form's status and progress
 // `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh).
 import { execSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -1072,10 +1075,77 @@ export async function seedFoodTargets(email: string): Promise<void> {
   if (error) throw error;
 }
 
+// ---- Questionnaires (boards QN6, QN7): a fictional coach Luca with his own workspace, and his client Vera ----------
+
+const FORM_COACH = 'luca.e2e@x.com';
+const FORM_WORKSPACE = 'E2E Luca Coaching';
+const FORM_NOTE = 'Hi Vera, a few questions so I can plan your training. About 10 min.';
+
+/** A confirmed account (password e2e-password-123), made once. */
+async function ensureUser(email: string, name: string): Promise<string> {
+  const found = await findUserId(email);
+  if (found) return found;
+  await createUser(email, name);
+  return (await findUserId(email))!;
+}
+
+/**
+ * Coach Luca Bravo (owner of "E2E Luca Coaching", which gets the ready-made interview) and client Vera Kim (`email`),
+ * then a fresh form: Vera's earlier forms are deleted and Luca sends the ready-made interview with a note. The service
+ * role writes the row the website's Send writes (created_by Luca; the trigger copies the template).
+ */
+export async function seedForm(email: string): Promise<void> {
+  const coachId = await ensureUser(FORM_COACH, 'Luca Bravo');
+  const clientId = await ensureUser(email, 'Vera Kim');
+  let { data: ws } = await admin.from('workspaces').select('id').eq('name', FORM_WORKSPACE).maybeSingle();
+  if (!ws) {
+    const made = await admin.from('workspaces').insert({ name: FORM_WORKSPACE }).select('id').single();
+    if (made.error) throw made.error;
+    ws = made.data;
+    const members = await admin.from('workspace_members').insert([
+      { workspace_id: ws.id, user_id: coachId, role: 'owner' },
+      { workspace_id: ws.id, user_id: clientId, role: 'client' },
+    ]);
+    if (members.error) throw members.error;
+  }
+  const gone = await admin.from('client_forms').delete().eq('client_id', clientId);
+  if (gone.error) throw gone.error;
+  const { data: tpl, error: tplErr } = await admin.from('form_templates').select('id').eq('workspace_id', ws.id).eq('ready_made', true).single();
+  if (tplErr) throw tplErr;
+  const { error } = await admin.from('client_forms').insert({
+    workspace_id: ws.id,
+    client_id: clientId,
+    filled_by: 'client',
+    template_id: tpl.id,
+    note: FORM_NOTE,
+    created_by: coachId,
+  } as Database['public']['Tables']['client_forms']['Insert']);
+  if (error) throw error;
+}
+
+/** "<status> <progress> <answers>" of Vera's newest form, for the flows to check what the server has. */
+export async function formStatus(email: string): Promise<string> {
+  const clientId = await findUserId(email);
+  if (!clientId) throw new Error(`No user with email ${email}`);
+  const { data, error } = await admin.from('client_forms').select('id, status, progress').eq('client_id', clientId).order('created_at', { ascending: false }).limit(1).single();
+  if (error) throw error;
+  const { count } = await admin.from('client_form_answers').select('question_id', { count: 'exact', head: true }).eq('form_id', data.id);
+  return `${data.status} ${data.progress} ${count ?? 0}`;
+}
+
+/** Deletes Luca's workspace (forms and answers cascade) and both accounts. */
+export async function cleanupForm(email: string): Promise<void> {
+  const { error } = await admin.from('workspaces').delete().eq('name', FORM_WORKSPACE);
+  if (error) throw error;
+  await cleanup(email);
+  await cleanup(FORM_COACH);
+}
+
 async function run(action: string, email: string, name: string): Promise<string | void> {
   if (action === 'confirmlink') return confirmLink(email);
   if (action === 'invitelink') return inviteLink(email, name);
   if (action === 'log-notes') return logNotes(email);
+  if (action === 'form-status') return formStatus(email);
   if (action === 'invite') await invite(email, name);
   else if (action === 'confirm') await confirm(email);
   else if (action === 'create-user') await createUser(email, name);
@@ -1116,6 +1186,8 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'seed-tasks') await seedTasks(email);
   else if (action === 'cleanup-tasks') await cleanupTasks(email);
   else if (action === 'coach-tick') await coachTick(email, name);
+  else if (action === 'seed-form') await seedForm(email);
+  else if (action === 'cleanup-form') await cleanupForm(email);
   else throw new Error(`Unknown action ${action}`);
 }
 

@@ -1,0 +1,249 @@
+# A form from the coach (boards QN6, QN7). Coach "Luca Bravo" (his own workspace) sends client "Vera Kim" the ready-made
+# "Initial client interview". Today shows the tile at the top → Start opens the start screen with Luca's note → one
+# section per screen: chips, 0–10, Next blocked by an empty required question ("Type an answer"), "Other" opens a box →
+# × asks "Finish later?" → Today says "2 of 4 sections done · Continue" → Continue opens section 3 → Yes shows the
+# follow-up → Review → Send to Luca → the tile is gone and the server has the form submitted.
+# Run via `pnpm --filter mobile e2e .maestro/forms.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: vera.e2e@x.com
+  PASSWORD: e2e-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-form, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+# ---- QN6: the tile, then the start screen ----
+- extendedWaitUntil:
+    visible:
+      id: today-form
+    timeout: 20000
+# The tile reads as one button to VoiceOver, so its lines are inside one label.
+- assertVisible: '.*New form from Luca: Initial client interview. About 10 min · 4 sections.*'
+- takeScreenshot: qn6-1-tile
+- tapOn:
+    id: today-form
+- extendedWaitUntil:
+    visible:
+      id: form-intro
+    timeout: 10000
+- assertVisible: 'Hi Vera, a few questions so I can plan your training. About 10 min.'
+- assertVisible: 'Goals & Motivation'
+- assertVisible: '16 questions'
+- takeScreenshot: qn6-2-start
+- tapOn:
+    id: form-start
+# ---- QN7 section 1: chips and 0–10; Next blocked by an empty required question ----
+- extendedWaitUntil:
+    visible: 'Section 1 of 4'
+    timeout: 5000
+- tapOn:
+    id: chip-main_goal-get_stronger
+- extendedWaitUntil:
+    visible:
+      id: form-saved
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: square-importance-8
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: square-importance-8
+- scrollUntilVisible:
+    element:
+      id: square-confidence-6
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: square-confidence-6
+- tapOn:
+    id: form-next
+- extendedWaitUntil:
+    visible:
+      id: missing-in_months
+    timeout: 5000
+- assertVisible: 'Type an answer'
+- takeScreenshot: qn7-1-blocked
+- tapOn:
+    id: text-in_months
+- inputText: Squat my bodyweight
+# Done on the keyboard closes the box, which saves it.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: form-saved
+    timeout: 10000
+- tapOn:
+    id: form-next
+# ---- Section 2: "Other" opens a short box ----
+- extendedWaitUntil:
+    visible: 'Section 2 of 4'
+    timeout: 5000
+- tapOn:
+    id: chip-gym_experience-under_1_year
+- tapOn:
+    id: chip-outside_gym-walking
+- tapOn:
+    id: chip-outside_gym-yoga
+- scrollUntilVisible:
+    element:
+      id: chip-outside_gym-other
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: chip-outside_gym-other
+- extendedWaitUntil:
+    visible:
+      id: other-outside_gym
+    timeout: 5000
+- inputText: Climbing twice a month
+- pressKey: Enter
+- takeScreenshot: qn7-2-other
+- scrollUntilVisible:
+    element:
+      id: chip-recent_training-1_2_days_a_week
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: chip-recent_training-1_2_days_a_week
+- extendedWaitUntil:
+    visible:
+      id: form-saved
+    timeout: 10000
+- tapOn:
+    id: form-next
+# ---- Section 3, then × → Finish later ----
+- extendedWaitUntil:
+    visible: 'Section 3 of 4'
+    timeout: 5000
+- tapOn:
+    id: form-close
+- extendedWaitUntil:
+    visible:
+      id: finish-later-sheet
+    timeout: 5000
+- assertVisible: 'Your answers are saved. Pick up from Today.'
+- takeScreenshot: qn7-3-finish-later
+- tapOn:
+    id: finish-later
+- extendedWaitUntil:
+    visible: '.*Form from Luca: Initial client interview. 2 of 4 sections done.*'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: qn6-3-continue
+- tapOn:
+    id: today-form
+- extendedWaitUntil:
+    visible: 'Section 3 of 4'
+    timeout: 10000
+- tapOn:
+    id: square-days-3
+- tapOn:
+    id: chip-want_from_coach-a_plan
+- scrollUntilVisible:
+    element:
+      id: chip-coaching_style-balanced
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: chip-coaching_style-balanced
+- extendedWaitUntil:
+    visible:
+      id: form-saved
+    timeout: 10000
+- tapOn:
+    id: form-next
+# ---- Section 4: a Yes shows the follow-up ----
+- extendedWaitUntil:
+    visible: 'Section 4 of 4'
+    timeout: 5000
+- tapOn:
+    id: chip-work_activity-mixed
+- scrollUntilVisible:
+    element:
+      id: slider-sleep
+    direction: DOWN
+    centerElement: true
+- swipe:
+    from:
+      id: slider-sleep
+    direction: LEFT
+    duration: 600
+- assertVisible:
+    id: slider-value-sleep
+    text: '.*hours.*'
+- scrollUntilVisible:
+    element:
+      id: yesno-medical-no
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: yesno-medical-no
+- scrollUntilVisible:
+    element:
+      id: yesno-medication-no
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: yesno-medication-no
+- scrollUntilVisible:
+    element:
+      id: yesno-surgeries-no
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: yesno-surgeries-no
+- scrollUntilVisible:
+    element:
+      id: yesno-pain-yes
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: yesno-pain-yes
+- scrollUntilVisible:
+    element:
+      id: chip-pain_where-knee
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: chip-pain_where-knee
+- extendedWaitUntil:
+    visible:
+      id: form-saved
+    timeout: 10000
+- takeScreenshot: qn7-4-follow-up
+- tapOn:
+    id: form-next
+# ---- Review and send ----
+- extendedWaitUntil:
+    visible:
+      id: form-review
+    timeout: 5000
+- assertVisible: 'All done, Vera'
+- assertVisible: 'Check anything you like, then send it to Luca.'
+- takeScreenshot: qn7-5-review
+- tapOn:
+    id: form-send
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible:
+      id: today-form
+    timeout: 10000
+- takeScreenshot: qn7-6-sent
+# The server has it: submitted, all 4 sections, the answers saved.
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: form-status, EMAIL: '${EMAIL}' }
+- assertTrue: ${output.call.startsWith('submitted 4 ')}
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-form, EMAIL: '${EMAIL}' }
