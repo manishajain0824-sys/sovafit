@@ -11,7 +11,13 @@ export async function POST() {
   // The database stops letting this session's token reach coach data now, not when the token expires (up to an hour).
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims ? sessionClaims(data.claims) : null;
-  if (claims?.sessionId) await forgetSession(claims.userId, claims.sessionId).catch(() => undefined);
+  if (claims?.sessionId) {
+    const { userId, sessionId } = claims;
+    // One retry; if it still fails the sign-out goes on (the token expires within the hour) and the failure is logged.
+    await forgetSession(userId, sessionId)
+      .catch(() => forgetSession(userId, sessionId))
+      .catch((e: unknown) => console.error('sign-out: could not forget the two-step session', e instanceof Error ? e.message : e));
+  }
   // 'local': end only this browser's session. The default ('global') would also sign the coach out of the
   // mobile/iPad app and every other browser.
   await supabase.auth.signOut({ scope: 'local' });

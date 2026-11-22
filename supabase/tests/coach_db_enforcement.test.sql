@@ -1,5 +1,5 @@
 begin;
-select plan(77);
+select plan(100);
 
 -- Coach two-step enforced by the database (20261121010000_coach_db_enforcement.sql). A coach's session reaches the
 -- data of the workspaces they coach only while the coach website has vouched for it in coach_secure_sessions; a
@@ -33,6 +33,33 @@ select ok(not has_table_privilege('authenticated', 'public.coach_secure_sessions
 select ok(not has_function_privilege('anon', 'public.coach_locked_workspaces()', 'execute')
   and not has_function_privilege('anon', 'public.coach_session_ok()', 'execute'), 'anon cannot call the helpers');
 
+-- Every security definer function a signed-in user can call bypasses RLS, so each must authorise a coach through the
+-- two-step-aware helpers, or be on this reviewed list (functions that only ever act on the caller's own rows, as a client,
+-- or answer a yes/no about the caller). A new one fails here: gate it, or add it with a reason.
+select is(
+  (select array_agg(p.proname::text order by p.proname::text collate "C")
+   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
+     and p.prosrc !~ '(is_coach_of|is_client_in|coach_session_ok|coach_secure_session|coach_locked_workspaces|admin_require|can_view_community|can_read_conversation|can_post_to_conversation)'),
+  array[
+    'admin_me',                    -- the caller's own admin row
+    'claim_invites',               -- a client claiming invites to their own email; refuses coaches
+    'exercise_usable_in',          -- yes/no: a built-in or this workspace's exercise (policies; tables are restricted)
+    'get_invite_preview',          -- by invite token, for the invite page; no account involved
+    'get_my_coach',                -- a client's own coach
+    'get_my_coach_profile',        -- a client's own coach
+    'has_blocked',                 -- the caller's own blocks
+    'is_coach_anywhere',           -- yes/no about the caller
+    'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
+    'my_removal',                  -- the caller's own removal (a past client)
+    'recent_exercises_for_client', -- the caller's own logs
+    'register_push_device',        -- the caller's own device
+    'save_workout_log',            -- the caller logging their own workout as a client
+    'shares_workspace_with',       -- yes/no about one given person; no data
+    'unregister_push_device'       -- the caller's own device
+  ]::text[] collate "C",
+  'every definer function callable by signed-in users checks two-step for coaches, or is on the reviewed list');
+
 -- ---------- People and data ----------
 -- Ann coaches A (client Cat). Bob coaches B (client Dan). Dee coaches D and is also Ann's client. Ada is an admin.
 
@@ -49,6 +76,13 @@ select tests.add_client(:'ws_a', :'cat');
 select tests.add_client(:'ws_b', :'dan');
 select tests.add_client(:'ws_a', :'dee');
 insert into public.admin_users (user_id, role) values (:'ada', 'owner');
+select tests.create_user('sid@enf.test', 'Sid Staff') as sid \gset
+insert into public.workspace_members (workspace_id, user_id, role) values (:'ws_a', :'sid', 'staff');
+select id as comm_a from public.communities where workspace_id = :'ws_a' \gset
+insert into public.community_posts (id, community_id, workspace_id, author_id, body)
+values (gen_random_uuid(), :'comm_a', :'ws_a', :'cat', 'Cat post') returning id as cat_post \gset
+insert into public.community_notifications (workspace_id, community_id, recipient_id, kind, post_id, actor_id)
+values (:'ws_a', :'comm_a', :'ann', 'comment', :'cat_post', :'cat');
 
 select tests.create_workout(:'ws_a', 'A library') as a_lib \gset
 select tests.create_workout(:'ws_a', 'Cat day', :'cat', current_date) as cat_day \gset
@@ -140,6 +174,25 @@ select throws_ok(format($$select public.remove_client(%L, %L)$$, :'ws_a', :'cat'
 select is((select count(*)::int from public.progression_history(:'cat', array[]::uuid[])), 0, 'aal1 coach: progression_history empty');
 select is(public.can_read_conversation(:'a_conv'), false, 'aal1 coach: can_read_conversation false');
 
+select is((select count(*)::int from public.profiles where id = :'sid'), 0, 'aal1 coach: no fellow staff profile');
+select is((select count(*)::int from public.community_profiles where id = :'sid'), 0, 'aal1 coach: no fellow staff in community_profiles');
+select is(public.coach_person_locked(:'cat', array[:'ws_a'::uuid]), true, 'aal1 coach: their client is locked (one person at a time)');
+
+-- Community: every coach also has a community membership, which must not open the definer RPCs without two-step.
+select is(public.can_view_community(:'comm_a'), false, 'aal1 coach: cannot view the community');
+select throws_ok(format($$select public.create_community_post(%L, %L, 'Hi all')$$, gen_random_uuid(), :'comm_a'), '42501', null,
+  'aal1 coach: cannot post to the community');
+select throws_ok(format($$select public.report_community_content('spam', %L)$$, :'cat_post'), '42501', null,
+  'aal1 coach: cannot report community content');
+select is(public.community_member_count(:'comm_a'), null, 'aal1 coach: no member count');
+select throws_ok(format($$select public.preview_community_card(%L, '{}'::jsonb)$$, :'comm_a'), '42501', null,
+  'aal1 coach: cannot preview a community card');
+select public.mark_community_notifications_read();
+reset role;
+select is((select read_at from public.community_notifications where recipient_id = :'ann'), null,
+  'aal1 coach: marking notifications read leaves their workspace''s alone');
+select tests.act_as_session(:'ann', :'s1', 'aal1');
+
 -- What the two-step pages need before two-step stays open.
 select is((select count(*)::int from public.workspace_members where user_id = :'ann' and role = 'owner'), 1,
   'aal1 coach: own coach membership readable (the website knows they are a coach)');
@@ -175,13 +228,29 @@ select is(public.is_coach_of(:'ws_a'), true, 'vouched session: is_coach_of');
 select ok(pg_temp.visible_in(:'ws_a') @> array['workouts', 'workout_sets', 'workout_logs', 'log_sets', 'client_notes',
   'conversations', 'messages', 'body_measurements', 'programs', 'exercises', 'client_invites', 'client_goals'],
   'vouched session: sees their workspace in every seeded table');
-select is((select count(*)::int from public.workspace_members where workspace_id = :'ws_a'), 3, 'vouched session: sees the roster');
+select is((select count(*)::int from public.workspace_members where workspace_id = :'ws_a'), 4, 'vouched session: sees the roster (Ann, Sid, Cat, Dee)');
 select is((select count(*)::int from public.profiles where id = :'cat'), 1, 'vouched session: sees the client profile');
 select is((select count(*)::int from storage.objects where bucket_id in ('client-documents', 'scan-attachments', 'meal-photos')), 3,
   'vouched session: sees the client files');
 select lives_ok(format($$insert into public.client_notes (workspace_id, client_id, body) values (%L, %L, 'ok')$$,
   :'ws_a', :'cat'), 'vouched session: adds a client note');
 select lives_ok($$select public.update_workspace_name('A')$$, 'vouched session: renames the business');
+
+select is((select count(*)::int from public.profiles where id = :'sid'), 1, 'vouched session: sees fellow staff');
+select is(public.can_view_community(:'comm_a'), true, 'vouched session: views the community');
+select lives_ok(format($$select public.create_community_post(%L, %L, 'Welcome!')$$, gen_random_uuid(), :'comm_a'),
+  'vouched session: posts to the community');
+select is(public.community_member_count(:'comm_a'), 4, 'vouched session: member count (Ann, Sid, Cat, Dee)');
+select public.mark_community_notifications_read();
+reset role;
+select isnt((select read_at from public.community_notifications where recipient_id = :'ann'), null,
+  'vouched session: marks their notifications read');
+select tests.act_as_session(:'ann', :'s2', 'aal1');
+
+-- A locked coach can't use coach_person_locked to probe a workspace they don't coach.
+select tests.act_as_session(:'bob', gen_random_uuid(), 'aal1');
+select is(public.coach_person_locked(:'cat', array[:'ws_a'::uuid]), false, 'coach_person_locked answers only for the caller''s own locked workspaces');
+select tests.act_as_session(:'ann', :'s2', 'aal1');
 
 -- Another workspace is still blocked.
 select is(pg_temp.visible_in(:'ws_b'), '{}'::text[], 'vouched session: nothing of another workspace');
@@ -249,6 +318,25 @@ select is((select count(*)::int from public.workouts where workspace_id = :'ws_d
 select is((select count(*)::int from public.workouts where client_id = :'dee'), 1, 'coach who is also a client: sees their own plan');
 select is((select count(*)::int from public.workout_logs where client_id = :'dee'), 1, 'coach who is also a client: sees their own log');
 select is((select count(*)::int from public.profiles where id = :'ann'), 1, 'coach who is also a client: sees their coach');
+
+select tests.act_as_session(:'cat', gen_random_uuid(), 'aal1');
+select is(public.can_view_community(:'comm_a'), true, 'client: views the community');
+select lives_ok(format($$select public.create_community_post(%L, %L, 'Client post')$$, gen_random_uuid(), :'comm_a'),
+  'client: posts to the community');
+select lives_ok($$select public.mark_community_notifications_read()$$, 'client: marks notifications read');
+select is((select count(*)::int from public.profiles where id = :'ann'), 1, 'client: still sees their coach');
+
+-- ---------- The kill switch (app_config.coach_db_two_step) ----------
+
+reset role;
+update public.app_config set coach_db_two_step = false;
+select tests.act_as_session(:'ann', :'s1', 'aal1');
+select is(public.is_coach_of(:'ws_a'), true, 'switch off: a password-only coach session passes again');
+select ok(pg_temp.visible_in(:'ws_a') @> array['workouts', 'client_notes'], 'switch off: restrictive policies open too');
+reset role;
+update public.app_config set coach_db_two_step = true;
+select tests.act_as_session(:'ann', :'s1', 'aal1');
+select is(public.is_coach_of(:'ws_a'), false, 'switch back on: refused again');
 
 -- ---------- Service role and admins: unaffected ----------
 

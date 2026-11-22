@@ -310,6 +310,22 @@ t('injected rolls are deterministic: 0 hits shiny and a drop, 0.5 hits neither',
   assert(owned.some((s) => s.sticker_key === 'pink-river-dolphin'));
 });
 
+t('a password-only coach session (no two-step on the website) cannot ask for a recompute', async () => {
+  const { ws, coach, exerciseId } = await makeWorkspace();
+  const client = await addClient(ws);
+  const { logId } = await makeLog(ws, client.id, exerciseId, five(60));
+  const handler = handlerWith();
+  assertEquals((await call(handler, { logId }, asUser(client.token))).status, 200);
+  // A second sign-in of the same coach straight through Supabase: the database never vouched for this session.
+  const { data: user } = await admin.auth.admin.getUserById(coach.id);
+  const c = createClient(URL_, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+  const signedIn = await c.auth.signInWithPassword({ email: user.user!.email!, password: PASSWORD });
+  if (signedIn.error) throw signedIn.error;
+  assertEquals((await call(handler, { logId, recompute: true }, asUser(signedIn.data.session!.access_token))).status, 403);
+  // The coach's two-step session may.
+  assertEquals((await call(handler, { logId, recompute: true }, asUser(coach.token))).status, 200);
+});
+
 t('a recompute after a coach correction lowers the PR and leaves the stickers alone', async () => {
   const { ws, coach, exerciseId } = await makeWorkspace();
   const client = await addClient(ws);

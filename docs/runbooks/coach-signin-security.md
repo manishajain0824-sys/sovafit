@@ -100,6 +100,16 @@ If coaches suddenly see empty pages, check that the website can write `coach_sec
 (`SUPABASE_SERVICE_ROLE_KEY` set on the Worker): the page then fails loudly ("vouch for session") rather than showing
 nothing.
 
+**Deploying and rolling back.**
+- Deploy at a quiet time (no coach mid-session). Apply the migration and the web release together: an old web release
+  never vouches for sessions, so with the new database every coach page would fail.
+- If the web release is rolled back, roll the database half back too, or switch it off (below). Never leave a web
+  release without vouching in front of a database that enforces it.
+
+**Kill switch (no migration):** `update public.app_config set coach_db_two_step = false;` (SQL editor, service role)
+makes the database treat every session as secure again; the website's own two-step rule still applies. Use it only in an
+emergency (for example the website can't write `coach_secure_sessions`). Set it back to `true` as soon as that is fixed.
+
 ## Recovery codes
 
 10 codes like `k7f2-9xqm` (8 characters from a 31-letter alphabet without look-alikes). Only

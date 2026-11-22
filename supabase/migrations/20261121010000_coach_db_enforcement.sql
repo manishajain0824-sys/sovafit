@@ -77,17 +77,22 @@ create trigger coach_secure_sessions_on_epoch
 
 -- 2. The check ---------------------------------------------------------------------------------------------------------
 
+-- Kill switch, without a migration: `update public.app_config set coach_db_two_step = false;` (service role / SQL
+-- editor) turns the database half off (every session counts as secure again; the website's own rule still applies).
+-- Only for an emergency (say the website can't write coach_secure_sessions): turn it back on as soon as it's fixed.
+alter table public.app_config add column coach_db_two_step boolean not null default true;
+
 -- Is the caller's session one the coach website vouched for, and still good? Same rule as the website's 'stale'
 -- verdict: after the last epoch change only the session that made it (epoch_keep_session) and sessions signed in since
 -- count (amr timestamps are whole seconds: the same second counts as after). Security definer (reads the tables
 -- whatever the caller's RLS); search_path '' and every name qualified. A Supabase JWT always carries a uuid session_id.
 create function private.coach_secure_session() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (
+  select exists (select 1 from public.app_config c where not c.coach_db_two_step) or exists (
     select 1
     from public.coach_secure_sessions s
     left join public.coach_security k on k.user_id = s.user_id
-    where s.session_id = nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'session_id', '')::uuid
+    where s.session_id = nullif(auth.jwt() ->> 'session_id', '')::uuid
       and s.user_id = (select auth.uid())
       and s.expires_at > now()
       and (k.epoch_at is null or s.session_id = k.epoch_keep_session
@@ -119,17 +124,23 @@ language sql stable security definer set search_path = '' as $$
     and not private.coach_secure_session();
 $$;
 
--- Everyone (clients and fellow coaches) in those locked workspaces, except the caller: their profiles and avatars.
-create function public.coach_locked_people() returns uuid[]
+-- Is this person (not the caller) in a workspace the caller coaches but may not touch right now? Their profile and avatar
+-- stay hidden. One person at a time: a locked coach can't list their roster through it. `p_locked` is the caller's
+-- coach_locked_workspaces() (computed once per statement by the policy); empty = nothing locked, answered at once.
+create function public.coach_person_locked(p_user uuid, p_locked uuid[]) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce(array_agg(distinct m.user_id), '{}'::uuid[])
-  from public.workspace_members m
-  where m.workspace_id = any (public.coach_locked_workspaces()) and m.user_id <> (select auth.uid());
+  select cardinality(p_locked) > 0 and p_user is distinct from (select auth.uid()) and exists (
+    select 1 from public.workspace_members m
+    where m.user_id = p_user
+      and m.workspace_id = any (p_locked)
+      -- Only the caller's own locked workspaces count, whatever array is passed in.
+      and m.workspace_id = any (public.coach_locked_workspaces())
+  );
 $$;
 
-revoke execute on function public.coach_session_ok(), public.coach_locked_workspaces(), public.coach_locked_people()
+revoke execute on function public.coach_session_ok(), public.coach_locked_workspaces(), public.coach_person_locked(uuid, uuid[])
   from public, anon;
-grant execute on function public.coach_session_ok(), public.coach_locked_workspaces(), public.coach_locked_people()
+grant execute on function public.coach_session_ok(), public.coach_locked_workspaces(), public.coach_person_locked(uuid, uuid[])
   to authenticated, service_role;
 
 -- 3. is_coach_of and the hand-written coach checks ---------------------------------------------------------------------
@@ -139,10 +150,14 @@ grant execute on function public.coach_session_ok(), public.coach_locked_workspa
 create or replace function public.is_coach_of(ws uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
+    select 1 from public.workspace_members m
+    where m.workspace_id = ws and m.user_id = (select auth.uid()) and m.role in ('owner', 'staff')
+      and exists (select 1 from public.app_config c where not c.coach_db_two_step)
+  ) or exists (
     select 1
     from public.workspace_members m
     join public.coach_secure_sessions s
-      on s.session_id = nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'session_id', '')::uuid
+      on s.session_id = nullif(auth.jwt() ->> 'session_id', '')::uuid
      and s.user_id = m.user_id
     left join public.coach_security k on k.user_id = s.user_id
     where m.workspace_id = ws and m.user_id = (select auth.uid()) and m.role in ('owner', 'staff')
@@ -152,8 +167,9 @@ language sql stable security definer set search_path = '' as $$
   );
 $$;
 
--- Same as 20261121005000_client_roster_privacy.sql, except the coach's side (me.role owner/staff) now needs a secure
--- session. A client still sees their coaches (them.role owner/staff).
+-- Same as 20261121005000_client_roster_privacy.sql, except that when the caller is a coach in the shared workspace
+-- (me.role owner/staff) every person there, clients and fellow staff alike, needs a secure session. A client still
+-- sees their coaches (them.role owner/staff).
 create or replace function public.can_read_profile(p_user uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select p_user = (select auth.uid())
@@ -162,7 +178,7 @@ language sql stable security definer set search_path = '' as $$
       from public.workspace_members me
       join public.workspace_members them on them.workspace_id = me.workspace_id
       where me.user_id = (select auth.uid()) and them.user_id = p_user
-        and ((me.role in ('owner', 'staff') and private.coach_secure_session()) or them.role in ('owner', 'staff'))
+        and case when me.role in ('owner', 'staff') then private.coach_secure_session() else them.role in ('owner', 'staff') end
     );
 $$;
 
@@ -248,8 +264,8 @@ create policy coach_two_step on public.workspace_members as restrictive for all 
 
 -- Profiles: their own always; nobody from a locked workspace.
 create policy coach_two_step on public.profiles as restrictive for all to authenticated
-  using (id = (select auth.uid()) or id <> all ((select public.coach_locked_people())::uuid[]))
-  with check (id = (select auth.uid()) or id <> all ((select public.coach_locked_people())::uuid[]));
+  using (not public.coach_person_locked(id, (select public.coach_locked_workspaces())))
+  with check (not public.coach_person_locked(id, (select public.coach_locked_workspaces())));
 
 -- The business itself: reading its name stays open (the sign-in pages show it); changing anything doesn't.
 create policy coach_two_step on public.workspaces as restrictive for update to authenticated
@@ -259,26 +275,53 @@ create policy coach_two_step on public.workspaces as restrictive for update to a
 -- Storage: the workspace (or, for avatars, the person) a file belongs to, from its path. Every workspace bucket starts
 -- with the workspace id; exercise-images has custom/<workspace id>/…; avatars start with the person's id. Built-in
 -- exercise images and any other path have no owner here and pass.
-create function public.coach_storage_path_open(p_bucket text, p_name text, p_locked uuid[], p_people uuid[]) returns boolean
-language sql immutable set search_path = '' as $$
+create function public.coach_storage_path_open(p_bucket text, p_name text, p_locked uuid[]) returns boolean
+language sql stable set search_path = '' as $$
   select case
     when cardinality(p_locked) = 0 then true
-    when p_bucket = 'avatars' then not coalesce(
-      substring(lower(p_name) from '^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/')::uuid = any (p_people), false)
+    when p_bucket = 'avatars' then not coalesce(public.coach_person_locked(
+      substring(lower(p_name) from '^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/')::uuid, p_locked), false)
     when p_bucket = 'exercise-images' then not coalesce(
       substring(lower(p_name) from '^custom/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/')::uuid = any (p_locked), false)
     else not coalesce(
       substring(lower(p_name) from '^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/')::uuid = any (p_locked), false)
   end;
 $$;
-revoke execute on function public.coach_storage_path_open(text, text, uuid[], uuid[]) from public, anon;
-grant execute on function public.coach_storage_path_open(text, text, uuid[], uuid[]) to authenticated, service_role;
+revoke execute on function public.coach_storage_path_open(text, text, uuid[]) from public, anon;
+grant execute on function public.coach_storage_path_open(text, text, uuid[]) to authenticated, service_role;
 
 create policy coach_two_step on storage.objects as restrictive for all to authenticated
-  using (public.coach_storage_path_open(bucket_id, name,
-    (select public.coach_locked_workspaces()), (select public.coach_locked_people())))
-  with check (public.coach_storage_path_open(bucket_id, name,
-    (select public.coach_locked_workspaces()), (select public.coach_locked_people())));
+  using (public.coach_storage_path_open(bucket_id, name, (select public.coach_locked_workspaces())))
+  with check (public.coach_storage_path_open(bucket_id, name, (select public.coach_locked_workspaces())));
+
+-- 5. Community: the membership path ---------------------------------------------------------------------------------
+
+-- Every coach also has a community_members row (role 'coach'), so can_view_community's membership branch would let a
+-- password-only coach post, report, count members and preview cards through the definer RPCs. Same as
+-- 20261106013000_community.sql, except a coach's membership counts only with a secure session (clients unchanged).
+create or replace function public.can_view_community(p_community_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.communities c
+    where c.id = p_community_id
+      and (
+        public.is_coach_of(c.workspace_id)
+        or exists (
+          select 1 from public.community_members cm
+          where cm.community_id = c.id and cm.user_id = (select auth.uid()) and cm.removed_at is null
+            and (cm.role <> 'coach' or public.coach_session_ok())
+        )
+      )
+  );
+$$;
+
+-- Same as before, except notifications in a workspace the caller coaches without a secure session are left alone.
+create or replace function public.mark_community_notifications_read() returns void
+language sql security definer set search_path = '' as $$
+  update public.community_notifications n set read_at = now()
+  where n.recipient_id = (select auth.uid()) and n.read_at is null
+    and n.workspace_id <> all ((select public.coach_locked_workspaces())::uuid[]);
+$$;
 
 -- Realtime: postgres_changes (the only Realtime the apps use) checks each change against the subscriber's RLS with
 -- their JWT, so the policies above cover it. No broadcast or presence channels are authorised in realtime.messages.

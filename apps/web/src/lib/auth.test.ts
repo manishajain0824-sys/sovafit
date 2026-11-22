@@ -8,6 +8,8 @@ const getUser = vi.fn();
 const listFactors = vi.fn();
 const rows: Record<string, unknown> = {};
 const counts: Record<string, number> = {};
+/** What coach_session_ok answers with this token (the database's own check). */
+const rpcOk = { value: false };
 function query(table: string) {
   const builder = {
     select: () => builder,
@@ -21,7 +23,8 @@ function query(table: string) {
   return builder;
 }
 vi.mock('@/lib/supabase/server', () => ({
-  createServerSupabase: () => Promise.resolve({ auth: { getClaims, getUser, mfa: { listFactors } }, from: query }),
+  createServerSupabase: () =>
+    Promise.resolve({ auth: { getClaims, getUser, mfa: { listFactors } }, from: query, rpc: () => Promise.resolve({ data: rpcOk.value, error: null }) }),
 }));
 const jar: Record<string, string> = {};
 vi.mock('next/headers', () => ({ cookies: () => Promise.resolve({ get: (name: string) => (jar[name] ? { value: jar[name] } : undefined) }) }));
@@ -55,6 +58,7 @@ beforeEach(async () => {
   listFactors.mockResolvedValue({ data: { all: [], totp: [] }, error: null });
   rows.coach_security = { device_epoch: 0, epoch_at: null, codes_generated_at: '2026-11-21T00:00:00Z' };
   rows.coach_secure_sessions = null;
+  rpcOk.value = false;
   vouchForSession.mockReset();
   vouchForSession.mockResolvedValue(undefined);
   counts.coach_passkeys = 0;
@@ -145,12 +149,21 @@ describe('requireCoach: vouching for the session in the database', () => {
   it('does not write again while the database row is good', async () => {
     getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });
     rows.coach_secure_sessions = { expires_at: new Date(Date.now() + 86_400_000).toISOString() };
+    rpcOk.value = true;
     await requireCoach();
     expect(vouchForSession).not.toHaveBeenCalled();
+  });
+  it('writes again when the database refuses the row it has', async () => {
+    getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });
+    rows.coach_secure_sessions = { expires_at: new Date(Date.now() + 86_400_000).toISOString() };
+    rpcOk.value = false;
+    await requireCoach();
+    expect(vouchForSession).toHaveBeenCalledTimes(1);
   });
   it('writes again when the row is about to run out', async () => {
     getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });
     rows.coach_secure_sessions = { expires_at: new Date(Date.now() + 60_000).toISOString() };
+    rpcOk.value = true;
     await requireCoach();
     expect(vouchForSession).toHaveBeenCalledTimes(1);
   });

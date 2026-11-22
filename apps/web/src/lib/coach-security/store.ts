@@ -326,7 +326,8 @@ export async function vouchForSession(
 ): Promise<void> {
   const db = service();
   const { error } = await db.from('coach_secure_sessions').upsert(
-    { session_id: sessionId, user_id: userId, via, auth_at: authAt.toISOString(), expires_at: expiresAt.toISOString(), created_at: new Date().toISOString() },
+    // created_at is the database's own clock (its default), never this server's.
+    { session_id: sessionId, user_id: userId, via, auth_at: authAt.toISOString(), expires_at: expiresAt.toISOString() },
     { onConflict: 'session_id' },
   );
   check(error, 'vouch for session');

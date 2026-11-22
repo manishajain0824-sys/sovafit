@@ -84,6 +84,7 @@ export type Database = {
       }
       app_config: {
         Row: {
+          coach_db_two_step: boolean
           id: boolean
           ios_latest_build: number
           ios_min_build: number
@@ -91,6 +92,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          coach_db_two_step?: boolean
           id?: boolean
           ios_latest_build?: number
           ios_min_build?: number
@@ -98,6 +100,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          coach_db_two_step?: boolean
           id?: boolean
           ios_latest_build?: number
           ios_min_build?: number
@@ -4134,7 +4137,6 @@ export type Database = {
           set_type: Database["public"]["Enums"]["set_type"]
         }[]
       }
-      coach_locked_people: { Args: never; Returns: string[] }
       coach_locked_workspaces: { Args: never; Returns: string[] }
       coach_meal_log_counts: {
         Args: { p_workspace_id: string }
@@ -4142,6 +4144,10 @@ export type Database = {
           coach_meal_id: string
           logged: number
         }[]
+      }
+      coach_person_locked: {
+        Args: { p_locked: string[]; p_user: string }
+        Returns: boolean
       }
       coach_save_workout_log: {
         Args: { p_client_id: string; p_doc: Json }
@@ -4165,12 +4171,7 @@ export type Database = {
       }
       coach_session_ok: { Args: never; Returns: boolean }
       coach_storage_path_open: {
-        Args: {
-          p_bucket: string
-          p_locked: string[]
-          p_name: string
-          p_people: string[]
-        }
+        Args: { p_bucket: string; p_locked: string[]; p_name: string }
         Returns: boolean
       }
       community_likes_to_reactions: { Args: never; Returns: undefined }

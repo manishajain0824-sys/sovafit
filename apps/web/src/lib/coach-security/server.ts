@@ -163,12 +163,22 @@ export function clearTrustedDevice(jar: CookieJar, host: string | null): void {
 
 // ---- Telling the database (20261121010000_coach_db_enforcement.sql) ----
 
-/** This session's row in coach_secure_sessions (own rows through RLS), or null. */
-export async function loadVouch(supabase: SupabaseClient<Database>, sessionId: string | null): Promise<{ expires_at: string } | null> {
-  if (!sessionId) return null;
-  const { data, error } = await supabase.from('coach_secure_sessions').select('expires_at').eq('session_id', sessionId).maybeSingle();
-  if (error) throw new Error(`Could not load the session's two-step state: ${error.message}`);
-  return data;
+export type VouchState = { expires_at: string | null; ok: boolean };
+
+/**
+ * What the database thinks of this session: its coach_secure_sessions row (own rows through RLS) and whether the
+ * database's own check passes (coach_session_ok, with this token). A row the database refuses — say it was written
+ * before a sign-out-everywhere it didn't hear about — gets written again.
+ */
+export async function loadVouch(supabase: SupabaseClient<Database>, sessionId: string | null): Promise<VouchState> {
+  if (!sessionId) return { expires_at: null, ok: false };
+  const [row, ok] = await Promise.all([
+    supabase.from('coach_secure_sessions').select('expires_at').eq('session_id', sessionId).maybeSingle(),
+    supabase.rpc('coach_session_ok'),
+  ]);
+  if (row.error) throw new Error(`Could not load the session's two-step state: ${row.error.message}`);
+  if (ok.error) throw new Error(`Could not check the session's two-step state: ${ok.error.message}`);
+  return { expires_at: row.data?.expires_at ?? null, ok: ok.data === true };
 }
 
 /** When the proof behind a secure verdict runs out: the trusted-device cookie, else the session-step cookie. */
@@ -193,16 +203,16 @@ export function freshStepExpiry(): Date {
 }
 
 /**
- * On a secure page load: vouch unless the database already has a row that isn't about to run out (so it is one
- * service-role write per session, not per page). Five minutes of slack so a browser upload in flight isn't cut off.
+ * On a secure page load: vouch unless the database already accepts this session with a row that isn't about to run
+ * out (so it is one service-role write per session, not per page). Five minutes of slack so a browser upload in flight isn't cut off.
  */
 export async function ensureVouched(
   state: SecurityState,
   claims: SessionClaims,
-  existing: { expires_at: string } | null,
+  existing: VouchState | null,
 ): Promise<void> {
   if (state.verdict.kind !== 'secure') return;
-  if (existing && Date.parse(existing.expires_at) > Date.now() + 5 * 60_000) return;
+  if (existing?.ok && existing.expires_at && Date.parse(existing.expires_at) > Date.now() + 5 * 60_000) return;
   const via = state.verdict.via;
   await vouch(claims, via, proofExpiry(state.facts, via));
 }
