@@ -29,6 +29,8 @@ select is(
     'body_metrics(client_id)>auth.users:c', 'body_metrics(entered_by)>auth.users:n',
     'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
+    'client_form_answers(answered_by)>auth.users:n',
+    'client_forms(client_id)>auth.users:c', 'client_forms(created_by)>auth.users:n',
     'client_goals(client_id)>auth.users:c',
     'client_invites(accepted_by)>auth.users:c', 'client_invites(created_by)>auth.users:n',
     'client_limitations(client_id)>auth.users:c',
@@ -51,6 +53,7 @@ select is(
     'corrective_exercises(created_by)>auth.users:n',
     'exercise_favorites(coach_id)>auth.users:c',
     'exercises(created_by)>auth.users:n',
+    'form_templates(created_by)>auth.users:n',
     'meals(client_id)>auth.users:c',
     'messages(sender_id)>auth.users:c',
     'notification_prefs(user_id)>auth.users:c',
@@ -190,6 +193,9 @@ insert into public.client_flags (workspace_id, client_id, region, side, type, no
 insert into public.client_notes (workspace_id, client_id, body, created_by) values (:'ws', :'vic', 'Note', :'coach');
 insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
 insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
+insert into public.client_forms (workspace_id, client_id, template_id)
+values (:'ws', :'vic', (select id from public.form_templates where workspace_id = :'ws' limit 1)) returning id as vic_form \gset
+insert into public.client_form_answers (form_id, question_id, value) values (:'vic_form', 'why', '{"text":"Kids"}');
 
 -- A movement assessment with a rating and a number.
 insert into public.assessment_cycles (workspace_id, client_id, number, created_by) values (:'ws', :'vic', 1, :'coach')

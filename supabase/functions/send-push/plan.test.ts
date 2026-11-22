@@ -214,3 +214,19 @@ Deno.test('a task push goes only to devices on build 10 or later', () => {
   const msg = planBatch([row()], ctx({ tokens: [TOKEN, OLD], builds: [10, 9] }), noon);
   assertEquals(msg.sends[0]!.tokens, [TOKEN, OLD]);
 });
+
+Deno.test('a form push goes only to devices on build 11 or later', () => {
+  const OLD = 'b'.repeat(64);
+  const F = '77777777-7777-4777-8777-777777777777';
+  const r = row({
+    type: 'form_request',
+    groupKey: `form_request:${F}`,
+    data: { actorName: 'Luca', formId: F, name: 'Initial client interview', minutes: 10, reminder: false },
+  });
+  const both = planBatch([r], ctx({ tokens: [TOKEN, OLD], builds: [11, 10] }), noon);
+  assertEquals(both.sends.map((s) => s.tokens), [[TOKEN]]);
+  assertEquals(both.sends[0]!.payload.title, 'Luca sent you a form');
+  assertEquals(both.sends[0]!.payload.body, 'Initial client interview · about 10 min');
+  const onlyOld = planBatch([r], ctx({ tokens: [OLD], builds: [10] }), noon);
+  assertEquals(onlyOld.results, [{ id: r.id, outcome: 'no_device' }]);
+});

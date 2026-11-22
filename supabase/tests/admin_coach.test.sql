@@ -21,11 +21,11 @@ select is(
     'assessment_checkpoint_results', 'assessment_checks', 'assessment_cycles', 'assessment_exercise_picks',
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
     'assessment_tests', 'assessments',
-    'award_bonus_queue', 'awards', 'body_measurements', 'body_metrics', 'client_documents', 'client_flags', 'client_goals', 'client_invite_plan_items', 'client_invites',
+    'award_bonus_queue', 'awards', 'body_measurements', 'body_metrics', 'client_documents', 'client_flags', 'client_form_answers', 'client_forms', 'client_goals', 'client_invite_plan_items', 'client_invites',
     'client_limitations', 'client_notes', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_meals', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
-    'exercises', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'nutrition_targets',
+    'exercises', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'nutrition_targets',
     'past_clients', 'personal_records', 'program_assignments', 'program_workouts', 'programs', 'push_outbox',
     'sticker_awards', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_sets',
     'workout_substitutes', 'workouts', 'workspace_members'
@@ -274,6 +274,9 @@ insert into public.client_flags (workspace_id, client_id, region, side, type, no
 insert into public.client_notes (workspace_id, client_id, body, created_by) values (:'ws', :'vic', 'Note', :'coach');
 insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
 insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
+insert into public.client_forms (workspace_id, client_id, template_id)
+values (:'ws', :'vic', (select id from public.form_templates where workspace_id = :'ws' limit 1)) returning id as vic_form \gset
+insert into public.client_form_answers (form_id, question_id, value) values (:'vic_form', 'why', '{"text":"Kids"}');
 insert into public.meals (workspace_id, client_id, eaten_on, name, calories, coach_meal_id)
 values (:'ws', :'vic', current_date, 'AC Oats', 400, :'coach_meal');
 insert into public.nutrition_targets (workspace_id, client_id, calories, updated_by) values (:'ws', :'vic', 2000, :'coach');

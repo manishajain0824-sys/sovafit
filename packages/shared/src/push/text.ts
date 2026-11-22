@@ -41,6 +41,12 @@ export function pushText(group: OutboxGroup): PushText {
       const verb = group.data.activity === 'comment' ? 'commented on' : 'reacted to';
       return { title: 'Community', body: `${subject} ${verb} your post.` };
     }
+    case 'form_request': {
+      const size = `${group.data.name} · about ${group.data.minutes} min`;
+      return group.data.reminder
+        ? { title: coach ? `Reminder from ${coach}` : 'Reminder from your coach', body: size }
+        : { title: `${Coach} sent you a form`, body: size };
+    }
     case 'task_due': {
       // Never the task text: it could be about the client's health.
       const from = coach ? ` from ${coach}` : ' from your coach';
