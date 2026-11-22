@@ -373,3 +373,7 @@
 @media (min-width: 1024px) {
   .inviteFields { display: grid; grid-template-columns: 1fr 1fr; }
 }
+/* A saved form for the person being invited (board QN11): blue box, ticked by default. */
+.savedForm { display: flex; align-items: flex-start; gap: var(--ct-space-3); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: color-mix(in srgb, var(--ct-blue) 40%, var(--ct-bg)); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); cursor: pointer; }
+.savedForm input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--ct-ink); }
+.savedForm b { font-size: var(--ct-size-body); }
