@@ -16,8 +16,10 @@ import {
   firstMissingInForm,
   followUpParents,
   formFlags,
+  filledStatus,
   formMinutes,
   formOutline,
+  formsForPerson,
   formatAnswer,
   isAnswered,
   isShown,
@@ -240,5 +242,25 @@ describe('builder edits', () => {
 
   it('names a copy', () => {
     expect(formCopyName('Initial client interview')).toBe('Initial client interview copy');
+  });
+});
+
+describe('saved forms for an invite (QN11)', () => {
+  const forms = [
+    { id: 'a', personName: 'Vera Kim' },
+    { id: 'b', personName: '  véra   KIM ' },
+    { id: 'c', personName: 'Vera Kimball' },
+    { id: 'd', personName: null },
+  ];
+  it('matches first + last name, ignoring case, accents and spaces', () => {
+    expect(formsForPerson(forms, 'Vera', 'Kim').map((f) => f.id)).toEqual(['a', 'b']);
+  });
+  it('needs both names', () => {
+    expect(formsForPerson(forms, 'Vera', '')).toEqual([]);
+    expect(formsForPerson(forms, '', 'Kim')).toEqual([]);
+  });
+  it('says Complete or how far along', () => {
+    expect(filledStatus('submitted', 4, 4)).toBe('Complete');
+    expect(filledStatus('in_progress', 2, 4)).toBe('2 of 4');
   });
 });
