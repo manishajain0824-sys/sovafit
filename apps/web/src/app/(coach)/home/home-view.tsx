@@ -25,6 +25,7 @@ import {
   FILTER_LABEL,
   fixFor,
   isUrgent,
+  reasonFlagLine,
   reasonLine,
   type AttentionFilter,
 } from '@/lib/home-attention';
@@ -34,6 +35,8 @@ import { useBrowserToday } from '@/lib/local-today';
 import { ClientSearch } from './client-search';
 import { RowMenu } from './row-menu';
 import { avatarTone, initials } from '../clients/avatar';
+import { FlagIcon } from '@/components/forms/form-icons';
+import type { SubmittedForm } from '@/lib/forms';
 import styles from './home.module.css';
 import { useUrlChoice } from '@/lib/url-state';
 
@@ -111,7 +114,20 @@ function Skeleton() {
   );
 }
 
-export function HomeView({ coachFirstName, coachId, data, live }: { coachFirstName: string; coachId: string; data: HomeData; live: LiveLog[] }) {
+export function HomeView({
+  coachFirstName,
+  coachId,
+  data,
+  live,
+  formsToReview = [],
+}: {
+  coachFirstName: string;
+  coachId: string;
+  data: HomeData;
+  live: LiveLog[];
+  /** Forms clients sent that the coach hasn't opened (board QN8), newest first. */
+  formsToReview?: SubmittedForm[];
+}) {
   const today = useBrowserToday();
   const greeting = useGreeting();
   const nowMs = useMinute();
@@ -153,7 +169,7 @@ export function HomeView({ coachFirstName, coachId, data, live }: { coachFirstNa
   const { byId, rows, progress, newPrs, groups, scansDue } = view;
   const cards = trainingNow(live, new Set(byId.keys()), nowMs);
   const liveByClient = liveLogByClient(live);
-  const entries = attentionEntries(groups, scansDue, new Set(cards.map((c) => c.clientId)));
+  const entries = attentionEntries(groups, scansDue, new Set(cards.map((c) => c.clientId)), formsToReview.filter((f) => byId.has(f.clientId)));
   const counts = attentionCounts(entries);
   // A chip whose count drops to 0 (after a live refresh) disappears: fall back to All.
   const active: AttentionFilter = counts[filter] > 0 ? filter : 'all';
@@ -271,6 +287,12 @@ export function HomeView({ coachFirstName, coachId, data, live }: { coachFirstNa
                         <span className={cx(styles.reason, isUrgent(reason) && styles.reasonUrgent)}>
                           {reasonLine(reason, today)}
                           {more > 0 ? <span className={styles.more}> +{more} more</span> : null}
+                          {reasonFlagLine(reason) ? (
+                            <span className={styles.reasonFlag}>
+                              <FlagIcon size={12} />
+                              {reasonFlagLine(reason)}
+                            </span>
+                          ) : null}
                         </span>
                       }
                       action={

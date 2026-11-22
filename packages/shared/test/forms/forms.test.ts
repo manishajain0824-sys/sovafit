@@ -7,10 +7,10 @@ import {
   addQuestion,
   answerSections,
   answeredCount,
-  copyName,
+  formCopyName,
   deleteQuestion,
   duplicateQuestion,
-  duplicateSection,
+  duplicateFormSection,
   emptyForm,
   firstMissing,
   firstMissingInForm,
@@ -22,7 +22,7 @@ import {
   isAnswered,
   isShown,
   moveQuestion,
-  moveSection,
+  moveFormSection,
   newQuestion,
   parseFormAnswer,
   parseFormDoc,
@@ -228,17 +228,17 @@ describe('builder edits', () => {
   });
 
   it('duplicates a section with fresh ids and follow-ups pointing inside the copy', () => {
-    const { doc: d, id } = duplicateSection(doc, 'health', seq());
+    const { doc: d, id } = duplicateFormSection(doc, 'health', seq());
     const copy = d.sections.find((s) => s.id === id)!;
     expect(copy.title).toBe('Health & Lifestyle copy');
     const where = copy.questions.find((x) => x.title === 'Where?')!;
     const pain = copy.questions.find((x) => x.title === 'Any pain or limits right now?')!;
     expect(where.showIf?.questionId).toBe(pain.id);
     expect(parseFormDoc(d)).not.toBeNull();
-    expect(moveSection(d, id, -1).sections.map((s) => s.title).at(-2)).toBe('Health & Lifestyle copy');
+    expect(moveFormSection(d, id, -1).sections.map((s) => s.title).at(-2)).toBe('Health & Lifestyle copy');
   });
 
   it('names a copy', () => {
-    expect(copyName('Initial client interview')).toBe('Initial client interview copy');
+    expect(formCopyName('Initial client interview')).toBe('Initial client interview copy');
   });
 });

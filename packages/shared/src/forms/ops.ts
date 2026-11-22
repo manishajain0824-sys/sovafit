@@ -66,28 +66,28 @@ function dropBrokenFollowUps(doc: FormDoc): FormDoc {
   };
 }
 
-export function addSection(doc: FormDoc, title: string, rand?: () => number): { doc: FormDoc; id: string } {
+export function addFormSection(doc: FormDoc, title: string, rand?: () => number): { doc: FormDoc; id: string } {
   const id = newFormId(allIds(doc), 's', rand);
   return { doc: { ...doc, sections: [...doc.sections, { id, title, questions: [] }] }, id };
 }
 
-export function renameSection(doc: FormDoc, sectionId: string, title: string): FormDoc {
+export function renameFormSection(doc: FormDoc, sectionId: string, title: string): FormDoc {
   return mapSection(doc, sectionId, (s) => {
     return { ...without(s, 'short'), title };
   });
 }
 
-export function moveSection(doc: FormDoc, sectionId: string, by: -1 | 1): FormDoc {
+export function moveFormSection(doc: FormDoc, sectionId: string, by: -1 | 1): FormDoc {
   const i = doc.sections.findIndex((s) => s.id === sectionId);
   return dropBrokenFollowUps({ ...doc, sections: move(doc.sections, i, i + by) });
 }
 
-export function deleteSection(doc: FormDoc, sectionId: string): FormDoc {
+export function deleteFormSection(doc: FormDoc, sectionId: string): FormDoc {
   return dropBrokenFollowUps({ ...doc, sections: doc.sections.filter((s) => s.id !== sectionId) });
 }
 
 /** A copy of a section right after it ("… copy"), with new ids; its follow-ups point at the copied questions. */
-export function duplicateSection(doc: FormDoc, sectionId: string, rand?: () => number): { doc: FormDoc; id: string } {
+export function duplicateFormSection(doc: FormDoc, sectionId: string, rand?: () => number): { doc: FormDoc; id: string } {
   const i = doc.sections.findIndex((s) => s.id === sectionId);
   const src = doc.sections[i];
   if (!src) return { doc, id: sectionId };
@@ -270,6 +270,6 @@ export function followUpParents(doc: FormDoc, questionId: string): FormQuestion[
 }
 
 /** "Initial client interview copy" for Duplicate (QN1). */
-export function copyName(name: string): string {
+export function formCopyName(name: string): string {
   return `${name} copy`.slice(0, 80);
 }

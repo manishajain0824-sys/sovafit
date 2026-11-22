@@ -169,6 +169,8 @@
 .reason { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); }
 .reasonUrgent { color: var(--ct-magenta-deep); }
 .more { color: var(--ct-ink-muted); font-weight: var(--ct-weight-body); }
+/* A submitted form's flags (board QN8): its own line, with the flag icon and words. */
+.reasonFlag { display: flex; align-items: center; gap: var(--ct-space-1); color: var(--ct-ink); }
 
 .showAll {
   align-self: flex-start;
