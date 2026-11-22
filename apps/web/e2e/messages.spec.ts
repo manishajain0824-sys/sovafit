@@ -288,6 +288,8 @@ test('from 1000 px wide, Messages opens the latest conversation when nothing is 
 });
 
 test('an unsent message is kept per conversation and across a reload, sending clears it, and signing out removes it', async ({ page }) => {
+  // Two full sign-ins through the form (Cloudflare check, two-step) and a sign-out: more than the default 30 s on CI.
+  test.setTimeout(60_000);
   const a = await makeClient('Drafty');
   const b = await makeClient('Second');
   // Its own session (through the form), since this test signs out and the shared one must stay valid.

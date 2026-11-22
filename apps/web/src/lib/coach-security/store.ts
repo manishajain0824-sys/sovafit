@@ -325,13 +325,16 @@ export async function vouchForSession(
   expiresAt: Date,
 ): Promise<void> {
   const db = service();
-  const { error } = await db.from('coach_secure_sessions').upsert(
-    // created_at is the database's own clock (its default), never this server's.
-    { session_id: sessionId, user_id: userId, via, auth_at: authAt.toISOString(), expires_at: expiresAt.toISOString() },
-    { onConflict: 'session_id' },
-  );
-  check(error, 'vouch for session');
-  const old = await db.from('coach_secure_sessions').delete().eq('user_id', userId).lt('expires_at', new Date().toISOString());
+  // Both at once: the sign-in path waits on this. The clean-up only touches rows that have already run out.
+  const [vouched, old] = await Promise.all([
+    db.from('coach_secure_sessions').upsert(
+      // created_at is the database's own clock (its default), never this server's.
+      { session_id: sessionId, user_id: userId, via, auth_at: authAt.toISOString(), expires_at: expiresAt.toISOString() },
+      { onConflict: 'session_id' },
+    ),
+    db.from('coach_secure_sessions').delete().eq('user_id', userId).lt('expires_at', new Date().toISOString()),
+  ]);
+  check(vouched.error, 'vouch for session');
   check(old.error, 'forget ended sessions');
 }
 
