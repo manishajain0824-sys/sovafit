@@ -62,6 +62,10 @@ export function LogMetricSheet({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const keyboardPad = useKeyboardPad(visible);
+  // With the keyboard up the sheet is short, and its content doesn't scroll inside the page sheet: the "What" chips
+  // become one row that scrolls sideways, so the value and the date stay fully above the pinned Save (b11 review: the
+  // date row was cut in half) and every metric can still be picked.
+  const typing = keyboardPad > 0;
 
   useEffect(() => {
     if (!visible) return;
@@ -141,11 +145,14 @@ export function LogMetricSheet({
             </Text>
             <CloseButton testID="metric-sheet-close" onPress={close} />
           </View>
-          <ScrollView contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
             {!editing ? (
               <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="What">
                 <Text style={text('sectionHeading')}>What</Text>
-                <View style={[styles.wrap, { gap: space[2] }]}>
+                {typing ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.row, { gap: space[2] }]}>
                   {METRIC_KEYS.map((k) => {
                     const on = k === key;
                     return (
@@ -169,7 +176,34 @@ export function LogMetricSheet({
                       </Pressable>
                     );
                   })}
-                </View>
+                  </ScrollView>
+                ) : (
+                  <View style={[styles.wrap, { gap: space[2] }]}>
+                  {METRIC_KEYS.map((k) => {
+                    const on = k === key;
+                    return (
+                      <Pressable
+                        key={k}
+                        testID={`metric-chip-${k}`}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: on }}
+                        onPress={() => {
+                          setKey(k);
+                          setError(null);
+                        }}
+                        style={({ pressed }) => [
+                          styles.chip,
+                          { borderRadius: radius.pill, paddingHorizontal: space[4] },
+                          on ? styles.chipOn : styles.chipOff,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text style={[text('sectionHeading'), on && styles.onText]}>{METRIC_CATALOGUE[k].label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                  </View>
+                )}
               </View>
             ) : null}
 

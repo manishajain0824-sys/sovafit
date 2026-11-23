@@ -6,6 +6,7 @@ import { MessagesProvider } from '@/lib/use-messages';
 import { ActiveLogProvider } from '@/lib/use-active-log';
 import { CommunityProvider } from '@/lib/use-community';
 import { FoodProvider } from '@/lib/use-food';
+import { FormsProvider } from '@/lib/use-forms';
 import { PushProvider } from '@/lib/use-push';
 import { palette } from '@/theme/theme';
 
@@ -30,6 +31,7 @@ export default function AppLayout() {
     <MessagesProvider>
     <CommunityProvider>
     <FoodProvider>
+    <FormsProvider>
     <PushProvider>
     <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg } }}>
       <Stack.Protected guard={hasCoach} redirectTo={landing}>
@@ -55,6 +57,8 @@ export default function AppLayout() {
         <Stack.Screen name="coach-meals/[id]" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="tasks" />
+        {/* A form from the coach (QN6, QN7): × asks "Finish later?", so no swipe back past it. */}
+        <Stack.Screen name="form/[id]" options={{ gestureEnabled: false }} />
         <Stack.Screen name="apple-health" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="privacy" />
@@ -66,6 +70,7 @@ export default function AppLayout() {
       </Stack.Protected>
     </Stack>
     </PushProvider>
+    </FormsProvider>
     </FoodProvider>
     </CommunityProvider>
     </MessagesProvider>

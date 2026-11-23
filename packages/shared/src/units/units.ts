@@ -134,6 +134,16 @@ export function formatClock(seconds: number): string {
  *   so the box shows them as invalid and nothing is saved rather than guessing.
  * A result too big to count exactly (a very long string) is NaN. Callers apply their own max (rest 3600 s).
  */
+/**
+ * What a time box shows while digits are typed on the number pad (it has no ':' key): the colon goes in by itself,
+ * microwave style, so '130' shows '1:30' and '1005' shows '10:05'. One or two digits stay as typed (seconds). Anything
+ * but digits is dropped, so a deleted colon or a pasted '1:30' reads the same. parseClock reads every result.
+ */
+export function clockTyping(text: string): string {
+  const d = text.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  return d.length <= 2 ? d : `${d.slice(0, -2)}:${d.slice(-2)}`;
+}
+
 export function parseClock(text: string): number | null {
   const t = text.trim();
   if (t === '') return null;

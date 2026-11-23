@@ -57,7 +57,8 @@ export default function DeleteAccountScreen() {
         )}
       </Pressable>
       {error ? <ErrorText testID="delete-account-error" code={error.code}>{error.text}</ErrorText> : null}
-      <Text style={[text('caption'), styles.centre, styles.hint]}>The button turns on once you type {DELETE_WORD}.</Text>
+      {/* Only while it's off: any letter case works, so "type DELETE" next to an on button read as wrong (b11 review). */}
+      {ready ? null : <Text style={[text('caption'), styles.centre, styles.hint]}>The button turns on once you type {DELETE_WORD}.</Text>}
       {/* A real button, not a "Cancel" link: the way out is the ‹ at the top or this. */}
       <Button testID="delete-account-cancel" variant="secondary" title="Keep my account" onPress={back} />
     </View>

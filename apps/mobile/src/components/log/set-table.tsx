@@ -14,7 +14,7 @@ import {
   type KeyboardTypeOptions,
 } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import type { ActualPatch, StepField, Units } from '@caltracker/shared';
+import { clockTyping, type ActualPatch, type StepField, type Units } from '@caltracker/shared';
 import { ChevronIcon } from '@/components/ui/icons';
 import { invalidAnnouncement, readTyped, type CellModel, type RowModel } from '@/lib/log-flow-model';
 import { revealDelta } from '@/lib/keyboard-reveal';
@@ -30,7 +30,8 @@ import { useTheme } from '@/theme/use-theme';
 const KEYBOARD: Record<StepField, KeyboardTypeOptions> = {
   weight: 'decimal-pad',
   reps: 'number-pad',
-  duration: 'numbers-and-punctuation',
+  // The number pad (b11 review); the colon goes in by itself as digits are typed (clockTyping).
+  duration: 'number-pad',
   distance: 'decimal-pad',
 };
 
@@ -395,7 +396,6 @@ function Cell({
       accessibilityState={{ disabled: disabled || readOnly }}
       keyboardType={KEYBOARD[cell.field]}
       // No return key type on a number pad: React Native would add its own Done row above the keypad (see KeyboardBar).
-      returnKeyType={cell.field === 'duration' ? 'done' : undefined}
       // The box's Pressable takes every touch and focuses this box: the box under the finger when it went down, even
       // if the list moved before it lifted (approved LG2 board: a tap focuses exactly the tapped box).
       pointerEvents="none"
@@ -429,7 +429,8 @@ function Cell({
         }
         setInvalid(null);
       }}
-      onChangeText={(t) => {
+      onChangeText={(typed) => {
+        const t = cell.field === 'duration' ? clockTyping(typed) : typed;
         setDraft(t);
         const read = readTyped(cell.field, t, units, row.done);
         if (read.kind === 'invalid') {

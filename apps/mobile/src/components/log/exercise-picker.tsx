@@ -56,7 +56,8 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
         active && { backgroundColor: palette.ink },
       ]}
     >
-      <Text style={[text('caption'), active && { color: palette.bg }]}>{label}</Text>
+      {/* Ink on the grey chip (the muted caption grey was hard to read; b11 review). */}
+      <Text style={[text('caption'), { color: active ? palette.bg : palette.ink }]}>{label}</Text>
     </Pressable>
   );
 }
