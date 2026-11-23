@@ -44,26 +44,41 @@ export function contrastRatio(fg: string, bg: string): number {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
-const pastels = ['lime', 'pink', 'blue', 'drop', 'celebrateBg', 'tape'] as const;
-const neutrals = ['bg', 'surface', 'surfaceSidebar'] as const;
+const surfaces = ['bg', 'card', 'fill'] as const;
+const plain = ['bg', 'card'] as const;
 
-export const CONTRAST_PAIRS: ReadonlyArray<{
-  fg: ColorToken | 'white';
-  bg: ColorToken;
-  min: number;
-  use: string;
-}> = [
-  ...neutrals.map((bg) => ({ fg: 'ink' as const, bg, min: 15, use: 'Body text' })),
-  ...pastels.map((bg) => ({ fg: 'ink' as const, bg, min: 12, use: 'Text on a pastel tile' })),
-  ...neutrals.map((bg) => ({ fg: 'inkMuted' as const, bg, min: 4.5, use: 'Secondary text' })),
-  { fg: 'white', bg: 'ink', min: 15, use: 'Label on a primary button' },
-  { fg: 'borderStrong', bg: 'bg', min: 3, use: 'Input borders and chip outlines (non-text, UI rules §2.8)' },
-  { fg: 'borderStrong', bg: 'surface', min: 3, use: 'Input borders on a grey surface' },
-  { fg: 'magenta', bg: 'bg', min: 3, use: 'Handwritten notes (large text only)' },
-  { fg: 'white', bg: 'magenta', min: 3, use: 'Finish button label (large bold text only)' },
-  { fg: 'danger', bg: 'bg', min: 4.5, use: 'Delete account link' },
-  { fg: 'dangerDeep', bg: 'dangerBg', min: 4.5, use: 'Delete my account button label (off)' },
-  { fg: 'white', bg: 'danger', min: 4.5, use: 'Delete my account button label (on)' },
-  { fg: 'danger', bg: 'dangerBg', min: 4.5, use: 'F (failure) set type letter in the workout builder' },
+/**
+ * Every text/background and outline/background pair the themes use (TH1 board), with its minimum: 4.5 for text,
+ * 3 for large text, icons and UI outlines. test/contrast.test.ts checks each pair in BOTH themes.
+ */
+export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min: number; use: string }> = [
+  ...surfaces.map((bg) => ({ fg: 'text' as const, bg, min: 4.5, use: 'Main text' })),
+  ...surfaces.map((bg) => ({ fg: 'text2' as const, bg, min: 4.5, use: 'Secondary text, captions' })),
+  ...surfaces.map((bg) => ({ fg: 'copperText' as const, bg, min: 4.5, use: 'Links, active tab, copper words' })),
+  ...plain.map((bg) => ({ fg: 'primary' as const, bg, min: 3, use: 'Primary button shape against the page' })),
+  { fg: 'onPrimary', bg: 'primary', min: 4.5, use: 'Label on a primary (copper) button' },
+  ...plain.map((bg) => ({ fg: 'brand' as const, bg, min: 3, use: 'Copper marks: active tab bar, rings (graphics only)' })),
+  { fg: 'onBrand', bg: 'brand', min: 3, use: 'The C ring on the copper logo tile' },
+  { fg: 'meter', bg: 'fill', min: 3, use: 'Progress bar fill on its track' },
+  ...plain.map((bg) => ({ fg: 'line' as const, bg, min: 3, use: 'Input, chip and tick outlines' })),
+  ...plain.map((bg) => ({ fg: 'selected' as const, bg, min: 3, use: 'Selected chip or day fill' })),
+  { fg: 'onSelected', bg: 'selected', min: 4.5, use: 'Text on a selected chip' },
+  { fg: 'text', bg: 'mine', min: 4.5, use: 'Text in my chat bubble' },
+  ...plain.map((bg) => ({ fg: 'success' as const, bg, min: 4.5, use: 'Done, on track' })),
+  { fg: 'success', bg: 'successBg', min: 4.5, use: 'Done on its tint' },
+  { fg: 'text', bg: 'successBg', min: 4.5, use: 'Text in a done row' },
+  { fg: 'onSuccess', bg: 'success', min: 3, use: 'Tick mark on a done circle' },
+  ...plain.map((bg) => ({ fg: 'warning' as const, bg, min: 4.5, use: 'Plan ending, live' })),
+  { fg: 'warning', bg: 'warningBg', min: 4.5, use: 'Warning on its tint' },
+  { fg: 'copperText', bg: 'warningBg', min: 4.5, use: 'Live pill' },
+  ...plain.map((bg) => ({ fg: 'info' as const, bg, min: 4.5, use: 'Info, notes' })),
+  { fg: 'info', bg: 'infoBg', min: 4.5, use: 'Info on its tint' },
+  { fg: 'text', bg: 'infoBg', min: 4.5, use: "Coach's note text" },
+  ...plain.map((bg) => ({ fg: 'error' as const, bg, min: 4.5, use: 'Errors, Delete' })),
+  { fg: 'error', bg: 'errorBg', min: 4.5, use: 'Error on its tint' },
+  { fg: 'onError', bg: 'error', min: 4.5, use: 'Label on a Delete button' },
+  { fg: 'text', bg: 'heroStart', min: 4.5, use: 'Text on the hero card' },
+  { fg: 'text', bg: 'heroEnd', min: 4.5, use: 'Text on the hero card' },
+  { fg: 'text2', bg: 'heroEnd', min: 4.5, use: 'Secondary text on the hero card' },
+  { fg: 'text', bg: 'heroGlow', min: 4.5, use: "Text over the hero card's copper glow" },
 ];
-

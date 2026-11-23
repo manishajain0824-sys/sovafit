@@ -31,14 +31,14 @@
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-section-heading);
 }
-.avatar-lime { background: var(--ct-lime); }
+.avatar-lime { background: var(--ct-brand); }
 .avatar-pink { background: var(--ct-pink); }
 .avatar-blue { background: var(--ct-blue); }
 .name {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  font-size: var(--ct-size-screen-title);
+  font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title);
   font-weight: var(--ct-weight-screen-title);
   letter-spacing: var(--ct-tracking-screen-title);
   line-height: 1.15;
@@ -366,7 +366,7 @@
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 
 /* Goal */
-.countdown { margin: 0; font-size: var(--ct-size-big-number); font-weight: var(--ct-weight-big-number); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.countdown { margin: 0; font-size: var(--ct-size-big-number); font-family: var(--ct-family-big-number); font-weight: var(--ct-weight-big-number); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .goalText { margin: 0; font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
 
 /* Inline editors */

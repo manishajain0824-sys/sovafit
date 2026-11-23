@@ -145,11 +145,11 @@ const styles = StyleSheet.create({
   light: { color: white, textAlign: 'center' },
   dim: { color: white, opacity: stickerTheme.dimOpacity, textAlign: 'center' },
   button: {
-    backgroundColor: palette.lime,
+    backgroundColor: palette.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
   fact: { textAlign: 'center', opacity: stickerTheme.factOpacity },
-  pill: { backgroundColor: palette.lime },
+  pill: { backgroundColor: palette.brand },
   pillText: { color: palette.ink },
 });

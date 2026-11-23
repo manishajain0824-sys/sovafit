@@ -207,7 +207,7 @@
 /* ---------- Run a test (AS3) ---------- */
 .run { container: run / inline-size; display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; max-width: 1100px; }
 .runHead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ct-space-3); }
-.runTitle { margin: 0; font-size: var(--ct-size-screen-title); font-weight: var(--ct-weight-screen-title); letter-spacing: var(--ct-tracking-screen-title); }
+.runTitle { margin: 0; font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title); font-weight: var(--ct-weight-screen-title); letter-spacing: var(--ct-tracking-screen-title); }
 .close {
   display: inline-flex;
   flex-shrink: 0;

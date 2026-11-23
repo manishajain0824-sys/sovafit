@@ -1,4 +1,4 @@
-export const fontFamilies = { sans: 'Bricolage Grotesque', hand: 'Caveat' } as const;
+export const fontFamilies = { sans: 'Bricolage Grotesque', serif: 'Playfair Display', hand: 'Caveat' } as const;
 
 export type TypeRole =
   | 'screenTitle'
@@ -10,7 +10,8 @@ export type TypeRole =
   | 'hand';
 
 export interface TypeStyle {
-  family: 'sans' | 'hand';
+  /** serif (Playfair Display) is for screen titles and big display numbers only (UI rules §1.10). */
+  family: 'sans' | 'serif' | 'hand';
   weight: 500 | 700 | 800;
   /** `phone` is the native app; `web` is every browser width unless `webPhone` says otherwise. */
   size: { phone: number; tablet: number; web: number; webPhone?: number };
@@ -23,8 +24,10 @@ export interface TypeStyle {
 const same = (n: number) => ({ phone: n, tablet: n, web: n });
 
 export const typeScale: Record<TypeRole, TypeStyle> = {
-  screenTitle: { family: 'sans', weight: 800, size: { phone: 22, tablet: 24, web: 24 }, trackingEm: -0.02 },
-  bigNumber: { family: 'sans', weight: 800, size: same(26), tabular: true },
+  // 2026-11-23 theme (TH2–TH10): titles and big numbers in Playfair Display 700. Logging numbers stay in the sans
+  // (typography's logText keeps the logger in Bricolage).
+  screenTitle: { family: 'serif', weight: 700, size: { phone: 30, tablet: 32, web: 30, webPhone: 28 }, trackingEm: -0.01 },
+  bigNumber: { family: 'serif', weight: 700, size: same(28), tabular: true },
   sectionHeading: { family: 'sans', weight: 700, size: same(16) },
   body: { family: 'sans', weight: 500, size: same(15) },
   // 13 px in a phone-width browser: 12 px was too small to read on an iPhone (phone audit, 2026-11-11).

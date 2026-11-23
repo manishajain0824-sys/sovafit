@@ -1,37 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import { colors } from '../src/index';
+import { colors, DEFAULT_APPEARANCE, parseAppearance, resolveTheme } from '../src/index';
 
-describe('colour tokens (design spec section 2)', () => {
-  it('matches every light value', () => {
-    expect(colors.light).toEqual({
-      bg: '#FFFFFF',
-      surface: '#F4F4F4',
-      surfaceSidebar: '#F6F6F4',
-      border: '#EDEDED',
-      borderStrong: '#8A8A8A',
-      ink: '#121212',
-      inkMuted: 'rgba(18, 18, 18, 0.6)',
-      lime: '#C8F169',
-      pink: '#B9E3FF',
-      blue: '#B9E3FF',
-      drop: '#E3F3FF',
-      magenta: '#2F6FE0',
-      magentaDeep: '#1F4FB0',
-      amber: '#FFB020',
-      celebrateBg: '#FFF8D9',
-      tape: '#FFE48A',
-      danger: '#B3261E',
-      dangerDeep: '#8C1D18',
-      dangerBg: '#FBE9E7',
-      amberDeep: '#C77E00',
-      mapSkin: '#EFEFEC',
-      mapOutline: '#C9C9C4',
-      mapRegion: '#D3D3D3',
-      mapOver: '#E5484D',
-      mapUnderBg: '#D5E3FB',
-      mapNormal: '#BFE6CB',
-      mapNormalLine: '#1E6E38',
-    });
+describe('colour tokens (TH1, 2026-11-23)', () => {
+  it('has the same names in both themes', () => {
+    expect(Object.keys(colors.dark).sort()).toEqual(Object.keys(colors.light).sort());
+  });
+
+  it('matches the TH1 board', () => {
+    expect(colors.light).toMatchObject({ bg: '#F3E9DE', card: '#FBF6F0', fill: '#E8D8C8', text: '#171717', text2: '#5F5750', copperText: '#8E5030', brand: '#B8734F', line: '#857A71', divider: '#E2D3C3' });
+    expect(colors.dark).toMatchObject({ bg: '#171717', card: '#292725', fill: '#33302D', text: '#F3E9DE', text2: '#A69D94', copperText: '#D49A73', brand: '#B8734F', line: '#85796F', divider: '#49423C' });
+  });
+
+  it('keeps the older names as aliases of the roles', () => {
+    for (const t of ['light', 'dark'] as const) {
+      const c = colors[t];
+      expect(c.ink).toBe(c.text);
+      expect(c.inkMuted).toBe(c.text2);
+      expect(c.surface).toBe(c.fill);
+      expect(c.border).toBe(c.divider);
+      expect(c.borderStrong).toBe(c.line);
+      expect(c.danger).toBe(c.error);
+    }
+  });
+
+  it('has no lime (UI rules §2.1: copper = primary)', () => {
+    expect(Object.keys(colors.light)).not.toContain('lime');
+    expect(Object.values(colors.light).map((v) => v.toUpperCase())).not.toContain('#C8F169');
+  });
+});
+
+describe('appearance', () => {
+  it('defaults the app to the phone and the coach site to dark', () => {
+    expect(DEFAULT_APPEARANCE).toEqual({ app: 'system', web: 'dark' });
+  });
+  it('parses stored values and falls back on junk', () => {
+    expect(parseAppearance('light', 'dark')).toBe('light');
+    expect(parseAppearance('sepia', 'dark')).toBe('dark');
+    expect(parseAppearance(undefined, 'system')).toBe('system');
+  });
+  it('resolves system from the device', () => {
+    expect(resolveTheme('system', 'dark')).toBe('dark');
+    expect(resolveTheme('system', null)).toBe('light');
+    expect(resolveTheme('light', 'dark')).toBe('light');
   });
 });
 

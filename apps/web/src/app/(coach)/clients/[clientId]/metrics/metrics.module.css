@@ -3,7 +3,7 @@
 /* ---------- Body section ---------- */
 .section { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; container-type: inline-size; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); }
-.heading { margin: 0; flex: 1; font-size: var(--ct-size-screen-title); font-weight: var(--ct-weight-screen-title); }
+.heading { margin: 0; flex: 1; font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title); font-weight: var(--ct-weight-screen-title); }
 /* Phone: Body and + Log metric on one line, the range full width under them. */
 .head .ranges { order: 3; flex-basis: 100%; }
 @container (min-width: 560px) {
@@ -55,7 +55,7 @@
 .name { grid-area: name; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
 .change { grid-area: change; justify-self: end; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .value { grid-area: value; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ct-space-1); min-width: 0; }
-.number { font-size: var(--ct-size-big-number); font-weight: var(--ct-weight-big-number); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.number { font-size: var(--ct-size-big-number); font-family: var(--ct-family-big-number); font-weight: var(--ct-weight-big-number); font-variant-numeric: tabular-nums; line-height: 1.1; }
 .unit { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
 .spark { grid-area: spark; justify-self: end; width: 96px; height: 36px; }
 .spark polyline { stroke: var(--ct-magenta); }

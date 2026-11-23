@@ -23,7 +23,7 @@
 .inboxHead { display: flex; flex-direction: column; gap: var(--ct-space-2-5); padding: var(--ct-space-4) var(--ct-space-4) var(--ct-space-3); }
 .heading {
   margin: 0;
-  font-size: var(--ct-size-screen-title);
+  font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title);
   font-weight: var(--ct-weight-screen-title);
   letter-spacing: var(--ct-tracking-screen-title);
   line-height: 1.15;
@@ -61,7 +61,7 @@
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
-.avatar-lime { background: var(--ct-lime); }
+.avatar-lime { background: var(--ct-brand); }
 .avatar-pink { background: var(--ct-pink); }
 .avatar-blue { background: var(--ct-blue); }
 .row :global(a) { min-height: 64px; }
@@ -151,7 +151,7 @@
   border-radius: var(--ct-radius-card);
   color: var(--ct-ink);
 }
-.itemMine .bubble { background: var(--ct-lime); border-bottom-right-radius: var(--ct-radius-input); }
+.itemMine .bubble { background: var(--ct-brand); border-bottom-right-radius: var(--ct-radius-input); }
 .itemTheirs .bubble { background: var(--ct-surface); border-bottom-left-radius: var(--ct-radius-input); }
 .bubbleFailed { box-shadow: inset 0 0 0 2px var(--ct-magenta); }
 .text { margin: 0; font-size: var(--ct-size-body); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }

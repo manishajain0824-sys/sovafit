@@ -1,12 +1,55 @@
+/**
+ * Colour tokens, one set per theme. Values are the PO-approved copper / ivory / obsidian palette (TH1 board,
+ * 2026-11-23), contrast-checked in test/contrast.test.ts.
+ *
+ * Two groups of names:
+ * - Theme roles (TH1): bg, card, fill, text, text2, copperText, primary, onPrimary, brand, meter, line, divider,
+ *   selected, onSelected, mine, success…errorBg, hero*. New code uses these.
+ * - Older names kept as aliases so the whole app switches theme at once without renaming ~2,000 call sites:
+ *   ink = text, inkMuted = text2, surface = fill, border = divider, borderStrong = line, danger* = error*, the blues
+ *   (pink/blue/drop/magenta*) = info or success tints, amber* = warning, celebrateBg/tape = warning tint.
+ *   Lime is gone: "create" buttons are copper primary now (UI rules §2.1).
+ */
 export type ColorToken =
+  // Theme roles (TH1)
   | 'bg'
+  | 'card'
+  | 'fill'
+  | 'text'
+  | 'text2'
+  | 'copperText'
+  | 'primary'
+  | 'onPrimary'
+  | 'brand'
+  | 'meter'
+  | 'line'
+  | 'divider'
+  | 'selected'
+  | 'onSelected'
+  | 'mine'
+  | 'success'
+  | 'successBg'
+  | 'onSuccess'
+  | 'warning'
+  | 'warningBg'
+  | 'info'
+  | 'infoBg'
+  | 'error'
+  | 'errorBg'
+  | 'onError'
+  | 'heroStart'
+  | 'heroEnd'
+  | 'heroGlow'
+  | 'scrim'
+  | 'onBrand'
+  | 'brandDot'
+  // Aliases (older names)
   | 'surface'
   | 'surfaceSidebar'
   | 'border'
   | 'borderStrong'
   | 'ink'
   | 'inkMuted'
-  | 'lime'
   | 'pink'
   | 'blue'
   | 'drop'
@@ -19,6 +62,7 @@ export type ColorToken =
   | 'dangerDeep'
   | 'dangerBg'
   | 'amberDeep'
+  // Body map (movement assessments, flags)
   | 'mapSkin'
   | 'mapOutline'
   | 'mapRegion'
@@ -27,44 +71,156 @@ export type ColorToken =
   | 'mapNormal'
   | 'mapNormalLine';
 
-// Values copied verbatim from docs/superpowers/specs/2026-11-03-design-system-design.md section 2.
-export const colors: { light: Record<ColorToken, string> } = {
-  light: {
-    bg: '#FFFFFF',
-    surface: '#F4F4F4',
-    surfaceSidebar: '#F6F6F4',
-    border: '#EDEDED',
-    // 2026-11-17 (UI rules §2.8): input borders, chip outlines and other non-text edges that must reach 3:1.
-    borderStrong: '#8A8A8A',
-    ink: '#121212',
-    inkMuted: 'rgba(18, 18, 18, 0.6)',
-    lime: '#C8F169',
-    // 2026-11-09: the PO swapped pink for blue. Token names kept so nothing else changes:
-    // pink = light blue, drop = very light blue, magenta = strong blue, magentaDeep = deep blue.
-    pink: '#B9E3FF',
-    blue: '#B9E3FF',
-    drop: '#E3F3FF',
-    magenta: '#2F6FE0',
-    magentaDeep: '#1F4FB0',
-    amber: '#FFB020',
-    celebrateBg: '#FFF8D9',
-    tape: '#FFE48A',
-    // 2026-11-10: destructive actions only (Delete account), from the approved Delete account board.
-    danger: '#B3261E',
-    dangerDeep: '#8C1D18',
-    dangerBg: '#FBE9E7',
-    // 2026-11-20: the body map (movement assessments, flags), from the approved AS4 / AS9 boards. amberDeep outlines a
-    // flag's dashed ring. The map's cues besides colour: over = solid mapOver, under = magenta hatching on mapUnderBg,
-    // normal = mapNormal with a mapNormalLine outline and tick, unmarked = mapRegion.
-    amberDeep: '#C77E00',
-    mapSkin: '#EFEFEC',
-    mapOutline: '#C9C9C4',
-    mapRegion: '#D3D3D3',
-    mapOver: '#E5484D',
-    mapUnderBg: '#D5E3FB',
-    mapNormal: '#BFE6CB',
-    mapNormalLine: '#1E6E38',
-  },
+type Roles = Omit<
+  Record<ColorToken, string>,
+  | 'surface'
+  | 'surfaceSidebar'
+  | 'border'
+  | 'borderStrong'
+  | 'ink'
+  | 'inkMuted'
+  | 'pink'
+  | 'blue'
+  | 'drop'
+  | 'magenta'
+  | 'magentaDeep'
+  | 'amber'
+  | 'celebrateBg'
+  | 'tape'
+  | 'danger'
+  | 'dangerDeep'
+  | 'dangerBg'
+  | 'amberDeep'
+>;
+
+/** The older names, resolved from a theme's roles. Same mapping in both themes. */
+function withAliases(r: Roles): Record<ColorToken, string> {
+  return {
+    ...r,
+    surface: r.fill,
+    surfaceSidebar: r.bg,
+    border: r.divider,
+    borderStrong: r.line,
+    ink: r.text,
+    inkMuted: r.text2,
+    pink: r.infoBg,
+    blue: r.infoBg,
+    drop: r.successBg,
+    magenta: r.info,
+    magentaDeep: r.info,
+    amber: r.warning,
+    amberDeep: r.warning,
+    celebrateBg: r.warningBg,
+    tape: r.warningBg,
+    danger: r.error,
+    dangerDeep: r.error,
+    dangerBg: r.errorBg,
+  };
+}
+
+const light: Roles = {
+  bg: '#F3E9DE', // Warm Ivory
+  card: '#FBF6F0',
+  fill: '#E8D8C8', // Pale Sand
+  text: '#171717', // Obsidian
+  text2: '#5F5750',
+  copperText: '#8E5030',
+  primary: '#8E5030',
+  onPrimary: '#FFFFFF',
+  brand: '#B8734F', // Burnished Copper: marks only, never small text on light
+  meter: '#8E5030',
+  line: '#857A71',
+  divider: '#E2D3C3',
+  selected: '#171717',
+  onSelected: '#F3E9DE',
+  mine: '#EBD7C6',
+  success: '#3F6B51',
+  successBg: '#DCE7DF',
+  onSuccess: '#FFFFFF',
+  warning: '#8A5A1E',
+  warningBg: '#F3E0CF',
+  info: '#3A6585',
+  infoBg: '#DCE7F0',
+  error: '#A3443A',
+  errorBg: '#F3DAD6',
+  onError: '#FFFFFF',
+  heroStart: '#FBF6F0',
+  heroEnd: '#F1E2D3',
+  heroGlow: '#E9C9AE',
+  scrim: 'rgba(23, 23, 23, 0.45)',
+  onBrand: '#171717',
+  brandDot: '#F3E9DE',
+  mapSkin: '#EADCCD',
+  mapOutline: '#857A71',
+  mapRegion: '#D6C3B0',
+  mapOver: '#C0594D',
+  mapUnderBg: '#DCE7F0',
+  mapNormal: '#C9DDCF',
+  mapNormalLine: '#3F6B51',
+};
+
+const dark: Roles = {
+  bg: '#171717', // Obsidian
+  card: '#292725', // Graphite
+  fill: '#33302D',
+  text: '#F3E9DE',
+  text2: '#A69D94',
+  copperText: '#D49A73',
+  primary: '#B8734F',
+  onPrimary: '#171717',
+  brand: '#B8734F',
+  meter: '#B8734F',
+  line: '#85796F',
+  divider: '#49423C',
+  selected: '#F3E9DE',
+  onSelected: '#171717',
+  mine: '#4A3528',
+  success: '#8FAE9B',
+  successBg: '#2F3A33',
+  onSuccess: '#171717',
+  warning: '#D49A73',
+  warningBg: '#3B2F26',
+  info: '#9CBAD0',
+  infoBg: '#2B343B',
+  error: '#D9837A',
+  errorBg: '#3C2826',
+  onError: '#171717',
+  heroStart: '#2E2A27',
+  heroEnd: '#211F1D',
+  heroGlow: '#7A4E36',
+  scrim: 'rgba(0, 0, 0, 0.6)',
+  onBrand: '#171717',
+  brandDot: '#F3E9DE',
+  mapSkin: '#3A3632',
+  mapOutline: '#85796F',
+  mapRegion: '#4F4842',
+  mapOver: '#D9837A',
+  mapUnderBg: '#2B343B',
+  mapNormal: '#2F3A33',
+  mapNormalLine: '#8FAE9B',
+};
+
+export const colors: { light: Record<ColorToken, string>; dark: Record<ColorToken, string> } = {
+  light: withAliases(light),
+  dark: withAliases(dark),
 };
 
 export type ThemeName = keyof typeof colors;
+
+/** The appearance a person picks. 'system' follows the phone or computer. */
+export type Appearance = 'system' | 'light' | 'dark';
+export const APPEARANCES: readonly Appearance[] = ['system', 'light', 'dark'];
+
+/** Defaults (PO, 2026-11-23): the client app follows the phone; the coach site starts dark. */
+export const DEFAULT_APPEARANCE = { app: 'system', web: 'dark' } as const satisfies Record<string, Appearance>;
+
+/** A stored value, or the default when it's missing or unknown. */
+export function parseAppearance(value: unknown, fallback: Appearance): Appearance {
+  return value === 'system' || value === 'light' || value === 'dark' ? value : fallback;
+}
+
+/** The theme to draw for an appearance, given what the device prefers. */
+export function resolveTheme(appearance: Appearance, deviceScheme: ThemeName | null | undefined): ThemeName {
+  if (appearance === 'light' || appearance === 'dark') return appearance;
+  return deviceScheme === 'dark' ? 'dark' : 'light';
+}

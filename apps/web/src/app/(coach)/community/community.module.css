@@ -77,7 +77,7 @@
   border: 0;
   background: transparent;
   color: var(--ct-bg);
-  font-size: var(--ct-size-screen-title);
+  font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title);
   cursor: pointer;
   text-shadow: 0 0 4px var(--ct-ink);
 }
@@ -187,7 +187,7 @@
   gap: var(--ct-space-3);
   padding: var(--ct-space-3) var(--ct-space-4);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-lime);
+  background: var(--ct-brand);
   color: var(--ct-ink);
 }
 .shareCardText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

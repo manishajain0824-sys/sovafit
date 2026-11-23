@@ -37,7 +37,7 @@
 .methodSub { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .badge {
   align-self: flex-start; padding: 1px 8px; border: 1.5px solid var(--ct-ink); border-radius: var(--ct-radius-pill);
-  background: var(--ct-lime); font-size: 11px; font-weight: 700;
+  background: var(--ct-brand); font-size: 11px; font-weight: 700;
 }
 .chevron { flex: none; color: var(--ct-ink-muted); }
 

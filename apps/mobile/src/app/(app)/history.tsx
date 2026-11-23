@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   heavy: { fontFamily: fontFamilyFor('sans', 800) },
   overline: { color: palette.ink, fontFamily: fontFamilyFor('sans', 700), textTransform: 'uppercase', letterSpacing: 0.6 },
-  month: { backgroundColor: palette.lime, borderWidth: borderWidth.card, borderColor: palette.ink },
+  month: { backgroundColor: palette.brand, borderWidth: borderWidth.card, borderColor: palette.ink },
   logRow: { minHeight: 60, borderWidth: borderWidth.card, borderColor: palette.border },
   dateCol: { width: tapTarget.min, alignItems: 'center' },
   dayNum: { fontSize: 18, fontFamily: fontFamilyFor('sans', 800) },

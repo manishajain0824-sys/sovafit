@@ -54,8 +54,8 @@
 }
 .tone-pink { background: var(--ct-pink); }
 .tone-blue { background: var(--ct-blue); }
-.tone-lime { background: var(--ct-lime); }
-.newTick { width: 8px; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-lime); }
+.tone-lime { background: var(--ct-brand); }
+.newTick { width: 8px; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
 .swipeHint { margin: 0 0 0 auto; font-size: var(--ct-size-caption); color: color-mix(in srgb, var(--ct-bg) 60%, transparent); }
 @media (hover: hover) and (pointer: fine) { .swipeHint { display: none; } }
 .paneGap { padding-top: var(--ct-space-4-5); }
@@ -97,14 +97,14 @@
 }
 .ghost { border: 2px solid var(--ct-bg); color: var(--ct-bg); background: transparent; }
 .ghost:hover { color: var(--ct-bg); }
-.takeOver { border: 0; background: var(--ct-lime); color: var(--ct-ink); padding: 0 var(--ct-space-4-5); }
+.takeOver { border: 0; background: var(--ct-brand); color: var(--ct-ink); padding: 0 var(--ct-space-4-5); }
 .takeOver:disabled { opacity: 0.6; cursor: progress; }
 .title { margin: 0; font-size: 34px; font-weight: var(--ct-weight-screen-title); letter-spacing: -0.02em; line-height: 1.15; }
 .stats { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--ct-space-1) 22px; font-size: 15px; color: color-mix(in srgb, var(--ct-bg) 80%, transparent); }
 .stats b { color: var(--ct-bg); font-variant-numeric: tabular-nums; }
 .stats .prStat { color: var(--ct-tape); }
 .bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ct-bg) 20%, transparent); overflow: hidden; }
-.barFill { height: 100%; border-radius: 3px; background: var(--ct-lime); transition: width 0.4s ease; }
+.barFill { height: 100%; border-radius: 3px; background: var(--ct-brand); transition: width 0.4s ease; }
 .error { margin: 0; color: var(--ct-tape); font-weight: var(--ct-weight-section-heading); }
 
 /* ---------- Whole workout on a dotted timeline ---------- */
@@ -135,20 +135,20 @@
 
 .exercise { display: flex; gap: var(--ct-space-4); align-items: center; border-radius: 18px; }
 .here {
-  background: color-mix(in srgb, var(--ct-lime) 22%, var(--ct-bg));
+  background: color-mix(in srgb, var(--ct-brand) 22%, var(--ct-bg));
   padding: var(--ct-space-2-5);
   margin: 0 calc(-1 * var(--ct-space-2-5));
-  box-shadow: inset 4px 0 0 var(--ct-lime);
+  box-shadow: inset 4px 0 0 var(--ct-brand);
 }
 .flash { animation: flash 1.6s ease-out; }
 @keyframes flash {
-  0% { background-color: var(--ct-lime); }
+  0% { background-color: var(--ct-brand); }
   100% { background-color: transparent; }
 }
 .here.flash { animation-name: flashHere; }
 @keyframes flashHere {
-  0% { background-color: var(--ct-lime); }
-  100% { background-color: color-mix(in srgb, var(--ct-lime) 22%, var(--ct-bg)); }
+  0% { background-color: var(--ct-brand); }
+  100% { background-color: color-mix(in srgb, var(--ct-brand) 22%, var(--ct-bg)); }
 }
 .photo { width: 72px; height: 72px; border-radius: 14px; flex: none; object-fit: cover; background: var(--ct-surface); }
 .exerciseText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--ct-space-1); }
@@ -164,7 +164,7 @@
   vertical-align: middle;
 }
 .setLine { font-size: 15px; font-weight: 600; }
-.doneSets { color: color-mix(in srgb, var(--ct-lime) 30%, var(--ct-ink)); }
+.doneSets { color: color-mix(in srgb, var(--ct-brand) 30%, var(--ct-ink)); }
 .plannedSets { color: color-mix(in srgb, var(--ct-ink) 50%, transparent); }
 .setLineTodo { font-weight: var(--ct-weight-body); color: var(--ct-ink-muted); }
 .prTag { background: var(--ct-tape); color: var(--ct-ink); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: var(--ct-weight-screen-title); margin-left: var(--ct-space-1); }
@@ -174,7 +174,7 @@
 .subStatusText { font-weight: var(--ct-weight-screen-title); }
 .subPlanned { font-size: 12px; }
 .count { font-size: 16px; font-weight: var(--ct-weight-screen-title); font-variant-numeric: tabular-nums; }
-.count-done { color: color-mix(in srgb, var(--ct-lime) 30%, var(--ct-ink)); }
+.count-done { color: color-mix(in srgb, var(--ct-brand) 30%, var(--ct-ink)); }
 .count-todo { color: color-mix(in srgb, var(--ct-ink) 45%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {

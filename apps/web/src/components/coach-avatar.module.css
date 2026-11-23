@@ -11,6 +11,6 @@
 }
 .small { width: 28px; height: 28px; font-size: var(--ct-size-caption); }
 .large { width: 96px; height: 96px; font-size: 32px; }
-.lime { background: var(--ct-lime); }
+.lime { background: var(--ct-brand); }
 .pink { background: var(--ct-pink); }
 .blue { background: var(--ct-blue); }

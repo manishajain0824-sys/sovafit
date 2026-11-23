@@ -4,6 +4,29 @@ import { typeScale } from './typography';
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
 
+/** One theme's colours as `--ct-*` declarations (no selector). */
+export function colorVars(theme: ThemeName): string {
+  return Object.entries(colors[theme]).map(([k, v]) => `--ct-${kebab(k)}:${v};`).join('');
+}
+
+/** The `<html data-theme>` values the coach site writes: an appearance the person picked. */
+export const THEME_ATTRIBUTE = 'data-theme';
+
+/**
+ * Both themes for a site with an Appearance switch. Light is the base (`toCssVariables`); `<html data-theme="dark">`
+ * swaps in the dark colours, and `data-theme="system"` follows the computer's setting. The server writes the
+ * attribute from a cookie, so the first paint is already in the right theme (no flash).
+ */
+export function toThemedCssVariables(): string {
+  const dark = `${colorVars('dark')}color-scheme:dark;`;
+  return (
+    toCssVariables('light') +
+    `:root{color-scheme:light;}` +
+    `:root[${THEME_ATTRIBUTE}="dark"]{${dark}}` +
+    `@media (prefers-color-scheme: dark){:root[${THEME_ATTRIBUTE}="system"]{${dark}}}`
+  );
+}
+
 /** Below the web app's tablet breakpoint (an iPhone in a browser). */
 export const WEB_PHONE_MEDIA = '(max-width: 599.98px)';
 
@@ -12,8 +35,7 @@ export const WEB_PHONE_MEDIA = '(max-width: 599.98px)';
  * sizes that differ in a browser on a phone (`size.webPhone`).
  */
 export function toCssVariables(theme: ThemeName = 'light'): string {
-  const vars: string[] = [];
-  for (const [k, v] of Object.entries(colors[theme])) vars.push(`--ct-${kebab(k)}:${v};`);
+  const vars: string[] = [colorVars(theme)];
   for (const [k, v] of Object.entries(radius)) vars.push(`--ct-radius-${k}:${v}px;`);
   for (const [k, v] of Object.entries(space)) vars.push(`--ct-space-${k.replace('.', '-')}:${v}px;`);
   for (const [k, v] of Object.entries(borderWidth)) vars.push(`--ct-border-width-${kebab(k)}:${v}px;`);
@@ -31,6 +53,7 @@ export function toCssVariables(theme: ThemeName = 'light'): string {
     const role = kebab(k);
     vars.push(`--ct-size-${role}:${v.size.web}px;`);
     vars.push(`--ct-weight-${role}:${v.weight};`);
+    vars.push(`--ct-family-${role}:var(--ct-font-${v.family}),${v.family === 'serif' ? 'Georgia,serif' : 'system-ui,sans-serif'};`);
     if (v.trackingEm !== undefined) vars.push(`--ct-tracking-${role}:${v.trackingEm}em;`);
     if (v.rotateDeg !== undefined) vars.push(`--ct-rotate-${role}:${v.rotateDeg}deg;`);
   }

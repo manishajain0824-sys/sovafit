@@ -77,7 +77,7 @@ export default function CoachProfileScreen() {
             testID="coach-open-chat"
             label={first ? `Message ${first}` : 'Message your coach'}
             icon={<ChatIcon />}
-            fill={palette.lime}
+            fill={palette.brand}
             badge={unread ? `${unread} new` : null}
             onPress={() => router.push('/coach/chat')}
           />
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderWidth: borderWidth.card,
     borderColor: palette.ink,
-    backgroundColor: palette.lime,
+    backgroundColor: palette.brand,
   },
   goalText: { flex: 1, gap: 2 },
   goalTitle: { fontSize: 17 },

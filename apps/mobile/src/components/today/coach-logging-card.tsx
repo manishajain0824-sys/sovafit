@@ -149,6 +149,6 @@ const styles = StyleSheet.create({
   // No fixed line height: it would clip the text at large Dynamic Type sizes.
   title: { fontSize: 24 },
   track: { height: 6, borderRadius: 3, backgroundColor: palette.inkMuted, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: palette.lime },
-  watch: { minHeight: tapTarget.min + 4, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.lime },
+  fill: { height: '100%', backgroundColor: palette.brand },
+  watch: { minHeight: tapTarget.min + 4, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.brand },
 });

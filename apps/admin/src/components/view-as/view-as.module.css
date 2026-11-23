@@ -53,4 +53,4 @@
   color: var(--ct-ink);
   cursor: pointer;
 }
-.tab[aria-selected='true'] { background: var(--ct-lime); font-weight: 800; }
+.tab[aria-selected='true'] { background: var(--ct-success-bg); font-weight: 800; }

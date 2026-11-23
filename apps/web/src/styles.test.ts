@@ -43,7 +43,7 @@ describe('web CSS only uses tokens that exist', () => {
   ]);
 
   it('defines some tokens (sanity check)', () => {
-    expect(defined.has('--ct-lime')).toBe(true);
+    expect(defined.has('--ct-primary')).toBe(true);
   });
 
   it.each(css.map(([f]) => f))('%s uses only defined tokens', (file) => {

@@ -38,7 +38,7 @@
   min-width: 0;
   background: var(--ct-bg);
 }
-.tile-lime { background: var(--ct-lime); }
+.tile-lime { background: var(--ct-success-bg); }
 .tile-cream { background: var(--ct-celebrate-bg); }
 .tileLabel { font-size: 12px; font-weight: 800; letter-spacing: 0.08em; }
 .tileValue { font-size: 34px; font-weight: 800; line-height: 1.1; }
@@ -73,7 +73,7 @@
   line-height: 1.4;
   white-space: nowrap;
 }
-.pill-lime { background: var(--ct-lime); }
+.pill-lime { background: var(--ct-success-bg); }
 .pill-tape { background: var(--ct-tape); }
 .pill-blue { background: var(--ct-blue); }
 .pill-grey { background: var(--ct-surface); }
@@ -165,7 +165,7 @@
 
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .tab { padding: 8px 14px; border-radius: 12px; border: 2px solid var(--ct-ink); font-weight: 800; text-decoration: none; color: var(--ct-ink); background: var(--ct-bg); }
-.tabActive { background: var(--ct-lime); }
+.tabActive { background: var(--ct-success-bg); }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .filters > * { flex: 0 1 260px; }
 .details { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
@@ -279,7 +279,7 @@ li.searchResult { cursor: pointer; }
   background: var(--ct-bg);
   box-sizing: border-box;
 }
-.toggle[aria-checked='true'] .toggleTrack { background: var(--ct-lime); }
+.toggle[aria-checked='true'] .toggleTrack { background: var(--ct-success-bg); }
 .toggle[aria-checked='true'] .toggleKnob { left: auto; right: 2px; }
 .toggle:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4px; border-radius: 8px; }
 

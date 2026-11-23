@@ -66,5 +66,5 @@ export function TabIcon({ name, focused }: { name: TabIconName; focused: boolean
 
 const styles = StyleSheet.create({
   slot: { width: 56, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  pill: { backgroundColor: palette.lime, borderWidth: 2, borderColor: palette.ink },
+  pill: { backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.ink },
 });

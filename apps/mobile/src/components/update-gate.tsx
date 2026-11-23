@@ -103,7 +103,7 @@ function Backdrop({ width }: { width: number }) {
       <View
         style={[
           styles.dot,
-          { right: 70, top: 250, width: 12, height: 12, backgroundColor: palette.lime, borderWidth: 2, borderColor: palette.ink },
+          { right: 70, top: 250, width: 12, height: 12, backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.ink },
         ]}
       />
     </View>
@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
     borderRadius: MARK_RADIUS,
     borderWidth: MARK_BORDER,
     borderColor: palette.ink,
-    backgroundColor: palette.lime,
+    backgroundColor: palette.brand,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: palette.lime,
+    backgroundColor: palette.brand,
     borderWidth: 2,
     borderColor: palette.ink,
     alignItems: 'center',
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
 
   spacer: { flex: 1 },
   buttonWrap: { alignSelf: 'stretch', paddingBottom: BUTTON_BASE },
-  buttonBase: { position: 'absolute', left: 0, right: 0, bottom: 0, top: BUTTON_BASE, borderRadius: BUTTON_RADIUS, backgroundColor: palette.lime },
+  buttonBase: { position: 'absolute', left: 0, right: 0, bottom: 0, top: BUTTON_BASE, borderRadius: BUTTON_RADIUS, backgroundColor: palette.brand },
   buttonFace: {
     minHeight: BUTTON_HEIGHT,
     borderRadius: BUTTON_RADIUS,

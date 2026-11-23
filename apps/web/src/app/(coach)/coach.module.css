@@ -198,7 +198,7 @@
   .tabIcon { display: flex; align-items: center; justify-content: center; width: 48px; height: 28px; border-radius: var(--ct-radius-pill); }
   .tabIcon svg { width: 24px; height: 24px; }
   .tabOn { color: var(--ct-ink); }
-  .tabOn .tabIcon { background: var(--ct-lime); }
+  .tabOn .tabIcon { background: var(--ct-brand); }
   .tab:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: -4px; border-radius: 12px; }
   .tabBadge {
     position: absolute;
@@ -281,7 +281,7 @@
   /* A finger leaves a "hover" behind where it tapped More; only a mouse gets the hover tint. */
   @media (hover: none) { .navItem:hover { background: var(--ct-bg); } }
   .navItemCurrent,
-  .navItemCurrent:hover { border-color: var(--ct-ink); background: var(--ct-lime); color: var(--ct-ink); }
+  .navItemCurrent:hover { border-color: var(--ct-ink); background: var(--ct-brand); color: var(--ct-ink); }
   .navLabel {
     position: static;
     width: auto;

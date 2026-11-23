@@ -31,8 +31,8 @@
   color: var(--ct-ink);
 }
 .link:hover { background: var(--ct-surface); }
-.active { background: var(--ct-lime); border-color: var(--ct-ink); font-weight: 800; }
-.active:hover { background: var(--ct-lime); }
+.active { background: var(--ct-success-bg); border-color: var(--ct-ink); font-weight: 800; }
+.active:hover { background: var(--ct-success-bg); }
 .spacer { display: none; }
 .who { font-size: 13px; font-weight: 500; color: var(--ct-ink-muted); padding: 8px 10px 0; }
 .signOut {

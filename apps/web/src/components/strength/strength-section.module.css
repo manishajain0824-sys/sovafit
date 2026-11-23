@@ -1,7 +1,7 @@
 /* Colours, sizes and weights only via var(--ct-*). */
 .section { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
 .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ct-space-1) var(--ct-space-3); }
-.heading { margin: 0; font-size: var(--ct-size-screen-title); font-weight: var(--ct-weight-screen-title); }
+.heading { margin: 0; font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title); font-weight: var(--ct-weight-screen-title); }
 .caption { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .empty { margin: 0; font-size: var(--ct-size-body); color: var(--ct-ink-muted); }
 .end { flex-direction: row; align-items: center; gap: var(--ct-space-3); color: var(--ct-ink); }

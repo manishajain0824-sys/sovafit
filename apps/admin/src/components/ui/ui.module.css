@@ -24,9 +24,9 @@
 .primary {
   background: var(--ct-ink);
   color: var(--ct-bg);
-  box-shadow: 0 var(--ct-base) 0 var(--ct-lime);
+  box-shadow: 0 var(--ct-base) 0 var(--ct-brand);
 }
-.primary:active:not(:disabled) { box-shadow: 0 calc(var(--ct-base) - var(--ct-press)) 0 var(--ct-lime); }
+.primary:active:not(:disabled) { box-shadow: 0 calc(var(--ct-base) - var(--ct-press)) 0 var(--ct-brand); }
 
 .secondary {
   background: transparent;
@@ -119,7 +119,7 @@
   white-space: nowrap;
 }
 
-.tone-lime { background: var(--ct-lime); }
+.tone-lime { background: var(--ct-brand); }
 .tone-pink { background: var(--ct-pink); }
 .tone-blue { background: var(--ct-blue); }
 .tone-grey { background: var(--ct-surface); }
@@ -173,7 +173,7 @@
 .authPanel {
   position: relative;
   overflow: hidden;
-  background: var(--ct-lime);
+  background: var(--ct-brand);
   padding: 28px var(--ct-space-4) 64px;
 }
 .authPanel .logoMark { box-shadow: 0 0 0 3px var(--ct-bg), var(--ct-shadow-sticker); }

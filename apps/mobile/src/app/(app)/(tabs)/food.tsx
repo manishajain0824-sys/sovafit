@@ -158,7 +158,7 @@ export default function FoodScreen() {
 const styles = StyleSheet.create({
   titlePad: { paddingHorizontal: 4 },
   // The lime "create" button (Patterns board): one way in to adding a meal.
-  add: { minHeight: 52, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.ink, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center' },
+  add: { minHeight: 52, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.ink, backgroundColor: palette.brand, alignItems: 'center', justifyContent: 'center' },
   failedBox: { gap: space[2], padding: space[3], borderRadius: radius.input, backgroundColor: palette.drop },
   actions: { flexDirection: 'row', gap: space[4] },
 });

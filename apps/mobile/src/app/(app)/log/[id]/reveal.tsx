@@ -211,7 +211,7 @@ export default function RevealScreen() {
         <View style={styles.wait}>
           {nothing || missing ? null : (
             <ActivityIndicator
-              color={palette.lime}
+              color={palette.brand}
               accessibilityLabel="Loading"
             />
           )}
@@ -256,9 +256,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.ink },
   wait: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   waitText: { color: white, textAlign: 'center' },
-  coachLine: { color: palette.lime, textAlign: 'center' },
+  coachLine: { color: palette.brand, textAlign: 'center' },
   waitButton: {
-    backgroundColor: palette.lime,
+    backgroundColor: palette.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },

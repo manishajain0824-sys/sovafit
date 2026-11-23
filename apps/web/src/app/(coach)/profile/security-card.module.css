@@ -35,7 +35,7 @@
   position: absolute; top: 10px; left: 4px; width: 24px; height: 24px; border-radius: var(--ct-radius-pill); background: var(--ct-bg);
   transition: transform 150ms ease;
 }
-.switch[aria-checked='true'] .knob { transform: translateX(20px); background: var(--ct-lime); }
+.switch[aria-checked='true'] .knob { transform: translateX(20px); background: var(--ct-brand); }
 .switch:disabled { cursor: not-allowed; opacity: 0.6; }
 
 .dialogBody { margin: 0; }

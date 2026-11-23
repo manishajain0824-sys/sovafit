@@ -1,7 +1,9 @@
 # CalTracker coach website: UI rules
 
 Version 1.0, 2026-11-17, approved by the product owner. Drawn from three UX reviews of the coach website (findings are cited as A#n / B#n / C#n), `packages/design-tokens` and `apps/web/src/components/ui`.
-Every screen change follows these rules. If a rule does not fit, raise it with the PO; no one-off exceptions. Light mode only: **dark mode is not supported** (don't add `prefers-color-scheme` styles).
+Every screen change follows these rules. If a rule does not fit, raise it with the PO; no one-off exceptions.
+
+**Two themes (2026-11-23, TH boards).** Every screen ships **Light and Dark** from the same tokens (`packages/design-tokens`, copper / ivory / obsidian). Defaults: client app **Match my phone**, coach site **Dark**. The Appearance switch (Light / Dark / Match my phone) is stored per device (phone) or per browser (cookie, so the first paint is already right: no flash). The colour and type rules in §1.10, §2, §3 and §4 cover the client app too (same tokens package). The name stays **CalTracker** everywhere.
 
 ---
 
@@ -22,24 +24,28 @@ Every screen change follows these rules. If a rule does not fit, raise it with t
 7. Spacing only from `--ct-space-N` (4pt grid): 1=4, 2=8, 2.5=10, 3=12, 3.5=14, 4=16, 4.5=18, 6=24. **Add** 8=32, 10=40, 12=48. No raw px.
 8. Rhythm: 12 between rows/fields, 24 between sections, pop-up padding 16 (phone) / 24 (larger).
 9. Radius from tokens only: `--ct-radius-button` 16, `--ct-radius-input` 12, card 20, pill 999.
-10. Type: screen title 24, section 16/700, body 15/500, caption 12 (13 on phone), button 16/800. Nothing under 12px; input text 16px on phone (no iOS zoom).
+10. Type: screen titles and big display numbers in a serif (**Playfair Display** 700: title 30, 28 on phone web; big number 28). Body, labels, buttons and **logging numbers** stay in Bricolage Grotesque: section 16/700, body 15/500, caption 12 (13 on phone), button 16/800. Use `var(--ct-family-<role>)` for the family. Nothing under 12px; input text 16px on phone (no iOS zoom).
 
 ## 2. Colour roles
 
-1. **Lime = create/add only** ("+ New workout", "+ Exercise", "+ Add scan"). Never selected, done, active, focus or highlight.
-2. Ink = main action, text, selection, focus.
-3. **Selected segmented tab** = white pill (`--ct-bg`) + 1.5px ink border (`--ct-border-width-secondary-button`), ink text 800. Unselected = text on `--ct-surface`.
-4. Selected toggle/filter chip = ink fill, white text (the existing Clients/Home/Messages pattern). Switch "on" = ink track.
-5. **Done/complete** = ink ✓ icon + text label ("Done", "Logged"); optional `--ct-drop` (light blue) background. Not lime.
-6. Blue (`--ct-magenta` strong blue) = info and Finish. Amber = warning. `--ct-danger*` = destructive and errors only.
+Token roles (TH1; light / dark): `bg`, `card`, `fill`, `text`, `text2`, `copper-text`, `primary` / `on-primary`, `brand`, `meter`, `line`, `divider`, `selected` / `on-selected`, `mine`, `success`, `warning`, `info`, `error` (each with a `-bg` tint). Older names are aliases of these (`ink` = `text`, `ink-muted` = `text2`, `surface` = `fill`, `border` = `divider`, `border-strong` = `line`, `danger*` = `error*`); new code uses the role names.
+
+1. **Copper = primary.** The one main action per view (Start workout, Add meal, Invite client, Send, Watch live): `primary` fill + `on-primary` text. Other add buttons: outline with "+". **No lime anywhere.**
+2. Ink (dark: ivory) = `text`, selection, focus. Primary button = copper: light `#8E5030` + white, dark `#B8734F` + Obsidian.
+3. **Selected segmented tab** = `card` pill + 1.5px `text` outline (`--ct-border-width-secondary-button`), text 800. Unselected = `text2` on `fill`.
+4. Selected toggle/filter chip = `selected` fill (ink / ivory), `on-selected` text. Switch "on" = `selected` track.
+5. **Done/complete** = **sage** ✓ (`success`) + a text label, or the `success-bg` tint. Copper text (`copper-text`) only for achievements (PRs, stickers, goals).
+6. Finish is the primary (copper) button. Info = `info`, warning = `warning`, error = `error`; each has a `-bg` tint for chips.
 7. Never colour alone: every status has a text label.
-8. Non-text contrast ≥ 3:1 for input borders, chip outlines, focus rings. **Add** `--ct-border-strong: #8A8A8A` (3.4:1 on white, 3.1:1 on surface). `--ct-border` (#EDEDED) is for dividers/cards only.
+8. `line` (#857A71 / #85796F, ≥ 3:1) for inputs, chips, ticks. `divider` for rows only. Cards have **no borders and no shadows** (they sit on `card`).
+9. **Brand copper `#B8734F`** (`brand`) is for marks only: active tab bar, rings, progress. Copper *text* uses `copper-text`. Colour never stands alone.
+10. **Pictures:** only our own CalTracker exercise illustrations, the user's own uploads and our stickers. Never the scraped exercise-db photos. At most one abstract copper gradient per screen (the hero card). No stock photos.
 
 ## 3. Focus
 
-1. Visible focus ring on every interactive element via `:focus-visible`: **2px ink outline, 2px offset** (already in `globals.css`; don't override it with `outline: none`).
-2. On ink-filled and red buttons: white 2px inner ring + ink outer ring (`box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ct-ink)`).
-3. Never lime. Inputs: ink border on focus *plus* the ring (fix `.input:focus-visible { outline: none }`).
+1. Visible focus ring on every interactive element via `:focus-visible`: **2px `text` colour outline, 2px offset** (ink on light, ivory on dark; already in `globals.css`; don't override it with `outline: none`). The copper ring is only for "now editing" in the logger.
+2. On filled buttons (copper, selected, red): a 2px `bg` inner ring + `text` outer ring (`--ct-focus-ring-gap`).
+3. Inputs: `text` border on focus *plus* the ring.
 
 ## 4. Buttons
 
@@ -47,13 +53,13 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS.
 
 | Variant | Look | Use |
 |---|---|---|
-| `primary` (Main) | ink fill, white text, decorative lime under-shadow | the one main action (Assign, Send, Post, Sign in). **Max one per view.** Hierarchy must read without the shadow. |
-| `create` (Add/New) | lime fill, 1.5px ink border, ink text, "+" prefix | making a new thing. Only lime button. |
-| `secondary` | 1.5px ink outline, transparent | Cancel, alternatives |
-| `quiet` (tonal) | `--ct-surface` fill, ink text, no border | repeated inline row actions (Assign, Resend, Show all) so long lists stay calm |
-| `danger` | `--ct-danger` fill, white text | **only** the confirm button of a destructive confirm |
-| danger menu item | red text, no fill | "Delete…", "Remove…" in ⋯ (`MoreMenuItem.danger`) |
-| `finish` | blue fill | Finish in live sessions only (exists today) |
+| `primary` (Main) | copper `primary` fill, `on-primary` text, no under-shadow | the one main action (Start workout, Add meal, Invite client, Assign, Send, Post, Sign in, Finish). **Max one per view.** |
+| `create` | merged into `primary` (copper with "+") when it is the view's main action; otherwise a `secondary` outline with "+" | making a new thing |
+| `secondary` | 1.5px `line` outline, transparent, `text` label | Cancel, Preview, alternatives |
+| `quiet` (tonal) | `fill`, `text`, no border | repeated inline row actions (Assign, Resend, Log session) so long lists stay calm |
+| `danger` | `error` fill, `on-error` text | **only** the confirm button of a destructive confirm |
+| danger menu item | `error` text, no fill | "Delete…", "Remove…" in ⋯ (`MoreMenuItem.danger`) |
+| `finish` | merged into `primary` | Finish in live sessions |
 
 1. Min height 48 (`--ct-button-min-height`); compact 44 (dense toolbars, rows). Icon-only = 44×44 + `aria-label`.
 2. **Disabled = same button at 50% opacity**, no under-shadow, `cursor: not-allowed`, set with `aria-disabled="true"` (not `disabled`) so it stays focusable; activating it does nothing but shows/announces why, e.g. helper text "Pick at least 1 client" linked by `aria-describedby`.
@@ -116,7 +122,7 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS.
 2. **Save appears only when dirty.** No unsaved changes → no Save button, just a quiet "All changes saved" status. The moment something changes → Save (`primary`) appears with an "Unsaved changes" status. While saving: "Saving…" (`pending`); on failure an inline "Couldn't save — Retry". Status text is `aria-live="polite"`.
 3. The existing leave-page warning (unsaved changes) stays.
 4. "+ Exercise" (`create`) is otherwise the only loud button. Phone bottom bar: "+ Exercise" + ⋯, plus Save when dirty.
-5. **Exception to the header rule (PO/coach request, Luca):** on tablet/desktop the builder header keeps Reorder, "+ Pick one" and "+ Section" visible as `secondary` (outline) buttons beside "+ Exercise". "+" marks any add action; only the main add ("+ Exercise") is lime. On phone they live in the More sheet.
+5. **Exception to the header rule (PO/coach request, Luca):** on tablet/desktop the builder header keeps Reorder, "+ Pick one" and "+ Section" visible as `secondary` (outline) buttons beside "+ Exercise". "+" marks any add action; only the main add ("+ Exercise") is copper (primary). On phone they live in the More sheet.
 
 **Library menu**
 1. Desktop (labelled sidebar ≥ 1200): Library expands **in the sidebar** (Workouts, Exercise library, Programs as indented items); expanded while on any Library page. The page's segmented tabs stay (they're the in-page switch); the sidebar shows where you are.
@@ -171,11 +177,13 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS.
 
 ## 12. Definition of done (any UI PR)
 
+0. Screenshots and checks in **both themes**. A token test (`packages/design-tokens/test/contrast.test.ts`) fails CI if any pair in TH1 drops below its minimum (text 4.5 : 1; large text, icons and outlines 3 : 1).
+
 1. Mockup approved by the PO showing phone, tablet and desktop.
 2. Screenshots in the PR at **390×844 (and 375×667 for forms/pop-ups), 820×1180, 1280×800**; pop-ups shown open; plus phone landscape (844×390) for pop-ups.
 3. Checked yourself in Xcode simulators + Maestro for phone/iPad (keyboard, safe area, Split View).
-4. Automated 3-size Playwright check: no horizontal scroll · no target < 44px · no text < 12px · main action visible on first screen (or in a pinned bar/footer) · no title ellipsis at 375 for seed names.
-5. By eye: ≤ 1 main button; lime only on create; no lime selected/done; focus ring visible on every control (Tab through); disabled buttons focusable with a reason; long editors show Save only when dirty; title once; "‹ Parent"; plain `ListRow`s, whole row opens; `SearchBox` + smart search; `AdaptiveDialog` (pinned header/footer, no nested dialogs, Discard prompt, focus returns); states (loading/empty/error) present; only `var(--ct-*)` tokens and shared breakpoints; Back/swipe-back closes exactly one layer (test `page.goBack()` after opening every sheet/editor/dialog); Library menu per §8.
+4. Automated 3-size Playwright check, in both themes: no horizontal scroll · no target < 44px · no text < 12px · main action visible on first screen (or in a pinned bar/footer) · no title ellipsis at 375 for seed names.
+5. By eye, in light and dark: ≤ 1 copper (primary) button; no lime; done is sage ✓ + label; focus ring visible on every control (Tab through); disabled buttons focusable with a reason; long editors show Save only when dirty; title once; "‹ Parent"; plain `ListRow`s, whole row opens; `SearchBox` + smart search; `AdaptiveDialog` (pinned header/footer, no nested dialogs, Discard prompt, focus returns); states (loading/empty/error) present; only `var(--ct-*)` tokens and shared breakpoints; Back/swipe-back closes exactly one layer (test `page.goBack()` after opening every sheet/editor/dialog); Library menu per §8.
 6. `pnpm check` (typecheck, lint, tests) passes on hosted CI.
 
 ---

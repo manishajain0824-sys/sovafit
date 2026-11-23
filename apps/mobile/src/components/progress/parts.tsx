@@ -85,7 +85,7 @@ export function Segmented<K extends string>({
   );
 }
 
-export type StatTone = 'lime' | 'ink' | 'surface' | 'bg';
+export type StatTone = 'card' | 'ink' | 'surface' | 'bg';
 
 /** A small number with a label under it ("3/4" / "workouts"). One element for VoiceOver. */
 export function StatBox({ value, label, sub, tone = 'surface', testID }: { value: string; label: string; sub?: string | null; tone?: StatTone; testID?: string }) {
@@ -99,7 +99,7 @@ export function StatBox({ value, label, sub, tone = 'surface', testID }: { value
       style={[
         styles.stat,
         { borderRadius: radius.input + 2, padding: space[2.5], backgroundColor: palette[tone] },
-        (tone === 'lime' || tone === 'bg') && styles.inked,
+        (tone === 'card' || tone === 'bg') && styles.inked,
       ]}
     >
       <Text style={[text('bigNumber'), onInk && styles.onText]} numberOfLines={1} adjustsFontSizeToFit>

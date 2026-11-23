@@ -5,27 +5,27 @@ import { LOG_TEXT_SCALE, logMaxFontScale, logTextStyle, textStyle } from './typo
 describe('textStyle', () => {
   it('builds the phone screen title from the tokens', () => {
     expect(textStyle('screenTitle', 'phone')).toEqual({
-      fontFamily: 'BricolageGrotesque_800ExtraBold',
-      fontSize: 22,
-      letterSpacing: -0.44,
-      color: '#121212',
+      fontFamily: 'PlayfairDisplay_700Bold',
+      fontSize: 30,
+      letterSpacing: -0.3,
+      color: '#171717',
     });
   });
 
   it('uses the tablet size on tablets', () => {
-    expect(textStyle('screenTitle', 'tablet').fontSize).toBe(24);
+    expect(textStyle('screenTitle', 'tablet').fontSize).toBe(32);
   });
 
-  it('makes the note easy to read: the app font, bold, deep magenta, not tilted', () => {
+  it('makes the note easy to read: the app font, bold, info blue, not tilted', () => {
     const hand = textStyle('hand', 'phone');
     expect(hand.fontFamily).toBe('BricolageGrotesque_700Bold');
     expect(hand.fontSize).toBe(17);
-    expect(hand.color).toBe('#1F4FB0');
+    expect(hand.color).toBe('#3A6585');
     expect(hand.transform).toBeUndefined();
   });
 
   it('mutes captions', () => {
-    expect(textStyle('caption', 'phone').color).toBe('rgba(18, 18, 18, 0.6)');
+    expect(textStyle('caption', 'phone').color).toBe('#5F5750');
   });
 
   it('uses tabular figures for big numbers', () => {
@@ -41,8 +41,8 @@ describe('logTextStyle', () => {
   it('makes the logging pages 10% bigger, in whole points', () => {
     expect(LOG_TEXT_SCALE).toBe(1.1);
     const sizes = (['screenTitle', 'sectionHeading', 'body', 'caption', 'button'] as const).map((r) => logTextStyle(r, 'phone').fontSize);
-    expect(sizes).toEqual([24, 18, 17, 13, 17]);
-    expect(logTextStyle('screenTitle', 'tablet').fontSize).toBe(26);
+    expect(sizes).toEqual([33, 18, 17, 13, 17]);
+    expect(logTextStyle('screenTitle', 'tablet').fontSize).toBe(35);
     expect(logTextStyle('button', 'tablet').fontSize).toBe(18);
   });
 
@@ -74,5 +74,11 @@ describe('fontFamilyFor', () => {
     expect(fontFamilyFor('sans', 700)).toBe('BricolageGrotesque_700Bold');
     expect(fontFamilyFor('sans', 800)).toBe('BricolageGrotesque_800ExtraBold');
     expect(fontFamilyFor('hand', 700)).toBe('Caveat_700Bold');
+    expect(fontFamilyFor('serif', 700)).toBe('PlayfairDisplay_700Bold');
+  });
+
+  it('keeps the logger in the sans (PO, 2026-11-23): logging numbers never use the serif', () => {
+    expect(logTextStyle('bigNumber', 'phone').fontFamily).toBe('BricolageGrotesque_800ExtraBold');
+    expect(textStyle('bigNumber', 'phone').fontFamily).toBe('PlayfairDisplay_700Bold');
   });
 });
