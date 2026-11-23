@@ -11,6 +11,9 @@ describe('own exercise images only (UI rules §2.10)', () => {
     expect(ownExerciseImages(null)).toEqual([]);
     expect(ownExerciseImages([null, undefined, ''])).toEqual([]);
   });
+  it('keeps a coach upload for a custom exercise', () => {
+    expect(ownExerciseImages(['custom/ws/ex/a.webp', 'free-exercise-db/Squat/0.webp'])).toEqual(['custom/ws/ex/a.webp']);
+  });
   it('rejects look-alike paths', () => {
     expect(isOwnExerciseImage('free-exercise-db/caltracker/0.webp')).toBe(false);
     expect(isOwnExerciseImage('caltracker/x/0.webp')).toBe(true);
