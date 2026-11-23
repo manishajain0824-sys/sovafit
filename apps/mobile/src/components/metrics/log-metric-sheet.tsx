@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderWidth, buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import {
@@ -62,6 +62,12 @@ export function LogMetricSheet({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const keyboardPad = useKeyboardPad(visible);
+  // With the keyboard up, the visible part of the sheet is short: bring the value and the date row fully above the
+  // pinned Save (b11 review: the date row was cut in half while typing).
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    if (keyboardPad > 0) requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  }, [keyboardPad]);
 
   useEffect(() => {
     if (!visible) return;
@@ -141,7 +147,7 @@ export function LogMetricSheet({
             </Text>
             <CloseButton testID="metric-sheet-close" onPress={close} />
           </View>
-          <ScrollView contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={scrollRef} contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
             {!editing ? (
               <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="What">
                 <Text style={text('sectionHeading')}>What</Text>
