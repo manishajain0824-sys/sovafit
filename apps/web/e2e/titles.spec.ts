@@ -44,8 +44,8 @@ test('coach pages have specific tab titles', async ({ page }) => {
   const expected: [string, string][] = [
     ['/home', 'Home · CalTracker'],
     ['/clients', 'Clients · CalTracker'],
-    [`/clients/${clientId}`, 'Demo Client · Clients · CalTracker'],
-    [`/clients/${clientId}/logs/${logId}`, `${logName} · Demo Client · Clients · CalTracker`],
+    [`/clients/${clientId}`, 'Demo Rivera · Clients · CalTracker'],
+    [`/clients/${clientId}/logs/${logId}`, `${logName} · Demo Rivera · Clients · CalTracker`],
     ['/workouts', 'Workouts · CalTracker'],
     ['/workouts/new', 'New workout · Workouts · CalTracker'],
     [`/workouts/${w.data.id}`, `${workoutName} · Workouts · CalTracker`],

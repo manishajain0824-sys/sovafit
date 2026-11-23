@@ -247,7 +247,7 @@ test('invites are listed newest first under Invited, apart from the clients', as
   // Active (the default) lists clients only; invites wait under Invited.
   const table = page.getByRole('list', { name: 'Clients', exact: true });
   const invites = page.getByRole('list', { name: 'Invites', exact: true });
-  await expect(table.getByRole('listitem').filter({ hasText: 'Demo Client' })).toBeVisible();
+  await expect(table.getByRole('listitem').filter({ hasText: 'Demo Rivera' })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: newer })).toHaveCount(0);
   await showInvites(page);
   await expect(invites.getByRole('listitem').filter({ hasText: newer })).toBeVisible();
@@ -256,7 +256,7 @@ test('invites are listed newest first under Invited, apart from the clients', as
   const at = (text: string) => rows.findIndex((r) => r.includes(text));
   expect(at(newer)).toBeGreaterThan(-1);
   expect(at(newer)).toBeLessThan(at(older));
-  expect(at('Demo Client')).toBe(-1);
+  expect(at('Demo Rivera')).toBe(-1);
 });
 
 test('a 45-row CSV is sent in chunks and every row is reported', async ({ page }) => {
@@ -352,6 +352,6 @@ test('CSV upload previews valid rows and line errors, then sends the valid ones'
 
 test('the demo client is listed under Clients', async ({ page }) => {
   const clients = page.getByRole('list', { name: 'Clients', exact: true });
-  await expect(clients.getByRole('listitem').filter({ hasText: 'Demo Client' })).toBeVisible();
+  await expect(clients.getByRole('listitem').filter({ hasText: 'Demo Rivera' })).toBeVisible();
   await expect(page.getByText('No clients yet')).toHaveCount(0);
 });

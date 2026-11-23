@@ -92,7 +92,7 @@ test.describe('the database enforces coach two-step', () => {
       await expect(page).toHaveURL(/\/home$/);
       await page.goto('/clients');
       // The website itself works: the client list loads (its data comes through the same database rules).
-      await expect(page.getByRole('link', { name: /^Demo Client/ }).first()).toBeVisible();
+      await expect(page.getByRole('link', { name: /^Demo Rivera/ }).first()).toBeVisible();
       const token = await websiteAccessToken(context);
       const website = apiClient(token);
       const allowed = await whatItSees(website, workspaceId, seeded.data.id);
