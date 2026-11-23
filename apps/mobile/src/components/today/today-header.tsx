@@ -40,7 +40,8 @@ export function TodayHeader({
   const { text, space, colors } = useTheme();
   const router = useRouter();
   const unread = badgeLabel(useUnreadCount());
-  const { community, unread: news } = useCommunity();
+  // The bell always shows (review, build 12): while the community loads or is offline it has no count.
+  const { unread: news } = useCommunity();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const fullName = useCachedLoad(
@@ -76,7 +77,7 @@ export function TodayHeader({
         </Svg>
         {unread ? <CountBadge label={unread} corner testID="today-coach-badge" /> : null}
       </Pressable>
-      {community ? (
+      {(
         <Pressable
           testID="today-bell"
           onPress={() => router.push(NOTIFICATIONS_HREF)}
@@ -91,7 +92,7 @@ export function TodayHeader({
           </Svg>
           {news > 0 ? <View style={styles.dot} testID="today-bell-dot" /> : null}
         </Pressable>
-      ) : null}
+      )}
       <Pressable
         testID="today-settings"
         onPress={() => router.push(PROFILE_HREF)}

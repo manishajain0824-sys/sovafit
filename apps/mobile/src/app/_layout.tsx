@@ -2,7 +2,7 @@ import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { UpdateGate } from '@/components/update-gate';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
@@ -35,11 +35,13 @@ function useStoredAppearance(): boolean {
 /** React Navigation's own colours (screen backgrounds during transitions) follow the theme too. */
 function NavigationTheme({ children }: { children: ReactNode }) {
   const { colors, scheme } = useTheme();
-  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
-  const value = {
-    ...base,
-    colors: { ...base.colors, primary: colors.copperText, background: colors.bg, card: colors.bg, text: colors.text, border: colors.divider, notification: colors.primary },
-  };
+  const value = useMemo(() => {
+    const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: { ...base.colors, primary: colors.copperText, background: colors.bg, card: colors.bg, text: colors.text, border: colors.divider, notification: colors.primary },
+    };
+  }, [scheme, colors]);
   return <ThemeProvider value={value}>{children}</ThemeProvider>;
 }
 

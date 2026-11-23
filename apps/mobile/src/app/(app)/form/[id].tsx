@@ -547,9 +547,10 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 8 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   metaText: { fontFamily: fontFamilyFor('sans', 700), fontSize: 14 },
-  noteBox: { backgroundColor: palette.infoBg, borderRadius: 14, paddingVertical: space[3], paddingHorizontal: space[3.5], marginTop: space[3] },
+  // The coach's words on the soft copper tint, like the coach's side of the chat (review, build 12).
+  noteBox: { backgroundColor: palette.mine, borderRadius: 14, paddingVertical: space[3], paddingHorizontal: space[3.5], marginTop: space[3] },
   noteHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  noteWho: { fontFamily: fontFamilyFor('sans', 800) },
+  noteWho: { fontFamily: fontFamilyFor('sans', 800), color: palette.copperText },
   noteText: { lineHeight: 21 },
   sectionList: { marginTop: space[3] },
   sectionRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3.5], borderTopWidth: 1, borderTopColor: palette.divider },

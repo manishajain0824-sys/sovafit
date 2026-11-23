@@ -48,7 +48,7 @@ export default function CoachProfileScreen() {
             <View style={styles.ring}>
               <CoachAvatar name={name ?? 'Coach'} url={coach?.avatarUrl ?? null} size={132} />
             </View>
-            <Text style={[text('screenTitle'), styles.name]} testID="coach-name" numberOfLines={2}>{name ?? 'Your coach'}</Text>
+            <Text style={[text('screenTitle'), styles.name]} testID="coach-name" numberOfLines={2} maxFontSizeMultiplier={1.3}>{name ?? 'Your coach'}</Text>
             {coach?.businessName ? <Text style={[text('sectionHeading'), styles.business]} numberOfLines={1}>{coach.businessName}</Text> : null}
             {since ? <Text style={[text('body'), styles.muted]} testID="coach-since">{since}</Text> : null}
           </View>
@@ -69,7 +69,7 @@ export default function CoachProfileScreen() {
                 </View>
                 {countdown ? (
                   <View style={styles.countdown} testID="coach-goal-countdown">
-                    {countdown.number ? <Text style={[text('bigNumber'), styles.countdownNumber, { color: colors.copperText }]}>{countdown.number}</Text> : null}
+                    {countdown.number ? <Text style={[text('bigNumber'), styles.countdownNumber, { color: colors.copperText }]} maxFontSizeMultiplier={1.4}>{countdown.number}</Text> : null}
                     <Text style={[text('caption'), styles.countdownLabel]}>{countdown.label}</Text>
                   </View>
                 ) : null}

@@ -382,33 +382,7 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
   );
 }
 
-// ---- The coach's goal (kept for the new-client screen) ------------------------------------------------------
-
-/** "GOAL  Run a 5K under 30 min  49 days": the goal the coach set, one tap from the Coach screen. Hidden without one. */
-export function GoalStrip() {
-  const { text, space } = useTheme();
-  const router = useRouter();
-  const coach = useCoachProfile();
-  const goal = coach?.goal ?? null;
-  if (!goal) return null;
-  const days = goalStripDays(goalCountdown(goal.targetDate, localToday()));
-  return (
-    <Pressable
-      testID="today-goal"
-      onPress={() => router.push(COACH_HREF)}
-      accessibilityRole="button"
-      accessibilityLabel={`Goal: ${goal.goal}${days ? `, ${days}` : ''}`}
-      accessibilityHint="Opens your coach"
-      style={({ pressed }) => [styles.row, styles.card, { paddingHorizontal: space[3.5], paddingVertical: space[3], gap: space[2.5], minHeight: 52 }, pressed && styles.pressed]}
-    >
-      <Text style={[text('caption'), styles.goalLabel]}>GOAL</Text>
-      <Text style={[text('body'), styles.bold, styles.flex]} numberOfLines={2}>
-        {goal.goal}
-      </Text>
-      {days ? <DaysTag days={days} /> : null}
-    </Pressable>
-  );
-}
+// ---- The coach's goal ----------------------------------------------------------------------------------------
 
 /** "45 days": a copper outline tag (copper text marks achievements and goals only, UI rules §2.5). */
 function DaysTag({ days }: { days: string }) {
@@ -668,7 +642,6 @@ const styles = StyleSheet.create({
   doneTick: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
   progressTrack: { height: 8, borderRadius: 4, backgroundColor: palette.fill, overflow: 'hidden', marginTop: 2 },
   progressFill: { height: '100%', backgroundColor: palette.meter },
-  goalLabel: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), letterSpacing: 0.4 },
   meta: { color: palette.text2 },
   chip: { backgroundColor: palette.fill, borderRadius: radius.pill },
   chipText: { color: palette.text, fontSize: 13, fontFamily: fontFamilyFor('sans', 700) },

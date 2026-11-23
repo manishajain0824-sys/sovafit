@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeScale } from '@caltracker/design-tokens';
 import { TabIcon } from '@/components/tab-icons';
 import { fontFamilyFor } from '@/theme/fonts';
+import { useUnreadCount } from '@/lib/use-messages';
 import { useTheme } from '@/theme/use-theme';
 
 /** Tab labels, like iOS's, stop growing past this text size. */
@@ -18,6 +19,8 @@ export const unstable_settings = { initialRouteName: 'today' };
 // of Today opens the Coach screen (app/(app)/coach), and Community is a tab of its own.
 export default function TabsLayout() {
   const { colors } = useTheme();
+  // The Coach tab is gone, so unread coach messages show on Today's icon (the chat bubble lives on Today).
+  const unread = useUnreadCount();
   const bottomInset = useSafeAreaInsets().bottom;
   return (
     <Tabs
@@ -43,7 +46,13 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="today"
-        options={{ title: 'Today', tabBarButtonTestID: 'tab-today', tabBarIcon: ({ focused, color }) => <TabIcon name="today" focused={focused} color={color} /> }}
+        options={{
+          title: 'Today',
+          tabBarButtonTestID: 'tab-today',
+          tabBarIcon: ({ focused, color }) => <TabIcon name="today" focused={focused} color={color} />,
+          tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
+          tabBarBadgeStyle: { backgroundColor: colors.primary, color: colors.onPrimary },
+        }}
       />
       <Tabs.Screen
         name="workouts"

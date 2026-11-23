@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   name: { fontSize: 22 },
   business: { color: palette.ink, fontSize: 14 },
-  coming: { color: palette.magentaDeep },
+  coming: { color: palette.copperText },
   title: { fontSize: 18 },
   teaser: { backgroundColor: palette.celebrateBg, borderWidth: borderWidth.card, borderColor: palette.line, borderRadius: radius.card },
   locked: {

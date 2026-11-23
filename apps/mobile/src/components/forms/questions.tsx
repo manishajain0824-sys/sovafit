@@ -43,6 +43,8 @@ type Props = {
 export function QuestionBlock({ question: q, answer, onAnswer, missing }: Props) {
   const { text } = useTheme();
   const layout = questionLayout(q);
+  // "Type an answer" goes as soon as the box has words (review, build 12), before the typed answer is saved.
+  const [typed, setTyped] = useState(false);
   return (
     <View testID={`question-${q.id}`} style={styles.question}>
       <Text style={[text('sectionHeading'), styles.title]} accessibilityRole="header">
@@ -50,7 +52,7 @@ export function QuestionBlock({ question: q, answer, onAnswer, missing }: Props)
         {!q.required ? <Text style={[text('caption'), styles.optional]}> (optional)</Text> : null}
       </Text>
       {q.type === 'multi' && layout === 'chips' ? <Text style={[text('caption'), styles.hint]}>Pick any</Text> : null}
-      {missing ? (
+      {missing && !typed ? (
         <Text testID={`missing-${q.id}`} accessibilityLiveRegion="polite" style={[text('caption'), styles.missing]}>
           {missingText(q)}
         </Text>
@@ -81,6 +83,7 @@ export function QuestionBlock({ question: q, answer, onAnswer, missing }: Props)
         <TypedBox
           testID={`text-${q.id}`}
           initial={answer?.text ?? ''}
+          onTyping={setTyped}
           onSave={(t) => onAnswer(t.trim() === '' ? {} : { text: t })}
           placeholder="Type here"
         />
@@ -89,6 +92,7 @@ export function QuestionBlock({ question: q, answer, onAnswer, missing }: Props)
         <TypedBox
           testID={`number-${q.id}`}
           initial={answer?.n !== undefined ? String(answer.n) : ''}
+          onTyping={setTyped}
           keyboardType="decimal-pad"
           placeholder={q.unit ? `Number (${q.unit})` : 'Number'}
           onSave={(t) => {
@@ -316,9 +320,12 @@ function TypedBox({
   placeholder,
   keyboardType,
   autoFocus,
+  onTyping,
 }: {
   initial: string;
   onSave: (text: string) => void;
+  /** Told whether the box has any words, on every keystroke. */
+  onTyping?: (hasText: boolean) => void;
   testID: string;
   placeholder: string;
   keyboardType?: 'decimal-pad';
@@ -360,6 +367,7 @@ function TypedBox({
       value={value}
       onChangeText={(t) => {
         setValue(t);
+        onTyping?.(t.trim() !== '');
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => commit(t), TYPING_SAVE_MS);
       }}
