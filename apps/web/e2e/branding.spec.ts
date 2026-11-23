@@ -169,7 +169,7 @@ test('clients page: clients show round initials avatars', async ({ page }) => {
   await signInAsDemoCoach(page);
   const clients = page.getByRole('list', { name: 'Clients', exact: true });
   const demo = clients.getByRole('listitem').filter({ hasText: 'Demo Rivera' });
-  await expect(demo.locator('[data-avatar]')).toHaveText('DC');
+  await expect(demo.locator('[data-avatar]')).toHaveText('DR');
   await expect(demo.locator('[data-avatar]')).toHaveCSS('border-radius', '999px');
   // "+ Invite client" sits in the page header, above the list, so it is always in view on a laptop.
   const invite = page.getByRole('button', { name: 'Invite client', exact: true });
