@@ -250,7 +250,7 @@ test('coach home lists an overdue client, and Add scan opens the form', async ({
   await expect(group.locator('li').filter({ hasText: selfLogged.last })).toContainText('No body scan yet');
   await expect(group.locator('li').filter({ hasText: removed.last })).toHaveCount(0);
 
-  await group.locator('li').filter({ hasText: due.last }).getByRole('link', { name: /^Add a scan for/ }).click();
+  await group.locator('li').filter({ hasText: due.last }).getByRole('link', { name: /^Add scan for/ }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${due.id}`));
   await expect(page.getByRole('dialog', { name: 'Add a scan' })).toBeVisible();
   await expect(page).not.toHaveURL(/scan=1/);

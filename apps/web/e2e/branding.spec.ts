@@ -133,8 +133,8 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   await signInAsDemoCoach(page);
   const nav = page.getByRole('navigation', { name: 'Main' });
   const sidebar = page.locator('[data-coach-sidebar]');
-  // An 80 px rail with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
-  expect((await sidebar.boundingBox())!.width).toBe(80);
+  // A 76 px rail (TH8) with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
+  expect((await sidebar.boundingBox())!.width).toBe(76);
   for (const name of ['Clients', 'Library', 'Meals']) {
     const link = nav.getByRole(name === 'Library' ? 'button' : 'link', { name });
     await expect(link).toHaveAttribute('aria-label', name);
@@ -239,7 +239,7 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await expect(page.getByLabel('Pinned YouTube video')).toHaveCSS('background-color', 'rgb(51, 48, 45)'); // fill, dark theme
+  await expect(page.getByLabel('Pinned YouTube video')).toHaveCSS('background-color', 'rgb(41, 39, 37)'); // card, dark theme
 
   // New-exercise form.
   await page.goto('/exercises/new');

@@ -98,6 +98,6 @@ describe('reasonLine and fixFor', () => {
   it('labels each fix with the client', () => {
     expect(fixFor({ kind: 'nothing_planned' }, 'c', 'Ana Ruiz').ariaLabel).toBe('Assign to Ana Ruiz');
     expect(fixFor({ kind: 'quiet', days: 6, atLeast: false }, 'c', 'Ana Ruiz').ariaLabel).toBe('Message Ana Ruiz');
-    expect(fixFor({ kind: 'scan_due', lastScanOn: null }, 'c', 'Ana Ruiz').ariaLabel).toBe('Add a scan for Ana Ruiz');
+    expect(fixFor({ kind: 'scan_due', lastScanOn: null }, 'c', 'Ana Ruiz').ariaLabel).toBe('Add scan for Ana Ruiz');
   });
 });

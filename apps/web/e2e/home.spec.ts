@@ -206,7 +206,7 @@ test('two undone workouts in the last 2 days list the client under Missed, with 
   const row = list.locator('li').filter({ hasText: last });
   await expect(row).toContainText('Missed 2 workouts in a row');
   // One fix button per row (the row itself opens the client).
-  await expect(row.getByRole('link', { name: /^(Message|Assign to|Add a scan for) / })).toHaveCount(1);
+  await expect(row.getByRole('link', { name: /^(Message|Assign to|Add scan for) / })).toHaveCount(1);
   await expect(row.getByRole('link', { name: `Message Home ${last}` })).toHaveAttribute('href', `/messages/${clientId}`);
 });
 
@@ -230,7 +230,7 @@ test('a client with nothing planned is listed with Assign', async ({ page }) => 
   const list = await attentionList(page);
   const row = list.locator('li').filter({ hasText: last });
   await expect(row).toContainText('Nothing planned in the next 7 days');
-  await expect(row.getByRole('link', { name: /^(Message|Assign to|Add a scan for) / })).toHaveCount(1);
+  await expect(row.getByRole('link', { name: /^(Message|Assign to|Add scan for) / })).toHaveCount(1);
   await expect(row.getByRole('link', { name: /^Assign to / })).toHaveAttribute('href', `/clients/${clientId}/training`);
 });
 
