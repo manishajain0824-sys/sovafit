@@ -14,6 +14,7 @@ import {
   questionLayout,
   ratingEnds,
   sendLabel,
+  sentNotice,
   sliderDisplay,
   sliderEnds,
   sliderValue,
@@ -149,5 +150,13 @@ describe('question layout (QN7)', () => {
     expect(sliderValue(sleep, 0.31)).toBe(6.5);
     expect(sliderValue(sleep, -1)).toBe(4);
     expect(sliderValue(sleep, 2)).toBe(12);
+  });
+});
+
+describe('sentNotice', () => {
+  it('names the coach, and says when it will go with no signal', () => {
+    expect(sentNotice('Luca', false)).toBe('Sent to Luca');
+    expect(sentNotice(null, false)).toBe('Sent to your coach');
+    expect(sentNotice('Luca', true)).toBe("Will send to Luca when you're back online");
   });
 });

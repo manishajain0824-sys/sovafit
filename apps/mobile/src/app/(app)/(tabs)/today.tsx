@@ -9,7 +9,7 @@ import { CoachIntroCard, StickerTeaser } from '@/components/today/new-client';
 import { PushCard } from '@/components/today/push-card';
 import { TaskUndoBar, TasksTile } from '@/components/today/tasks-tile';
 import { FormTileCard } from '@/components/forms/form-tile';
-import { useFormTile } from '@/lib/use-forms';
+import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog } from '@/lib/coach-watch';
 import { CoachMessageCard, CommunityPeek, FoodCard, GoalStrip, RestCard, WeekAndSticker, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
@@ -17,7 +17,7 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
 import { TodayHeader } from '@/components/today/today-header';
-import { Button, Card, ErrorText, Screen } from '@/components/ui';
+import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
 import { finishedIsLoaded, within, workoutStatuses } from '@/lib/active-log-logic';
 import {
   cacheTodayDetail,
@@ -33,7 +33,7 @@ import { useSession } from '@/lib/session';
 import { signOutAndForget } from '@/lib/sign-out';
 import { cacheFirstTime, fetchFirstName, readCachedFirstName } from '@/lib/today-api';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
-import { greeting, headerDate, upNextDue, upNextLine, welcome } from '@/lib/today-logic';
+import { greeting, headerDate, upNextDue, upNextLine } from '@/lib/today-logic';
 import { nextUpLabel } from '@/lib/log-flow-model';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
@@ -159,6 +159,7 @@ export default function Today() {
   const tile = useMemo(() => (tasks.tasks ? tileModel(tasks.tasks, tasks.ticks, tasks.today) : null), [tasks.tasks, tasks.ticks, tasks.today]);
   // A form from the coach (board QN6): one tile at the top of Today until she sends it.
   const formTile = useFormTile(refreshKey);
+  const formNotice = useFormNotice();
   const toastTask = tasks.ticks.toast ? tasks.tasks?.find((t) => t.id === tasks.ticks.toast!.taskId) ?? null : null;
   const coachFirstName = coachFirst(coach?.name);
   const firstName = useCachedLoad(
@@ -372,7 +373,6 @@ export default function Today() {
     }
   }
 
-  const firstTime = data?.kind === 'first-time';
   const pushCard = userId ? <PushCard userId={userId} coachName={coach?.name ?? null} /> : null;
 
   return (
@@ -385,13 +385,15 @@ export default function Today() {
       <View style={{ gap: space[3.5] }}>
         <TodayHeader
           date={headerDate(today)}
-          greeting={firstTime ? welcome(firstName.data) : greeting(firstName.data)}
+          greeting={greeting(firstName.data)}
           workspaceName={workspace?.workspaceName ?? ''}
           offline={data?.kind === 'today' && data.offline}
           onSignOut={() => void signOutAndForget()}
         />
 
         {/* The coach's form, at the very top (QN6); gone once she sends it. */}
+        {/* After Send to Luca: a short "Sent to Luca" where the form's tile was (b11 review). */}
+        <Toast message={formNotice.notice} onHide={formNotice.clear} testID="today-form-sent" />
         {data !== null && formTile ? (
           <FormTileCard tile={formTile} coach={coachFirstName} coachName={coach?.name ?? null} coachAvatarUrl={coach?.avatarUrl ?? null} />
         ) : null}

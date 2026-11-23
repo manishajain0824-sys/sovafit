@@ -214,3 +214,9 @@ export function numberAnswer(text: string): FormAnswer | null {
   const n = Number(t);
   return Number.isFinite(n) ? { n } : null;
 }
+
+/** Today's toast after Send (b11 review): "Sent to Luca", or with no signal, that it goes once back online. */
+export function sentNotice(coachName: string | null, offline: boolean): string {
+  const to = coachName ?? 'your coach';
+  return offline ? `Will send to ${to} when you're back online` : `Sent to ${to}`;
+}

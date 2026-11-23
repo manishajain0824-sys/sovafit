@@ -41,12 +41,13 @@ import {
   questionsLabel,
   reviewIntro,
   sendLabel,
+  sentNotice,
   type FormStep,
 } from '@/lib/forms-logic';
 import { coachFirst } from '@/lib/tasks-logic';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useCachedLoad } from '@/lib/use-cached-load';
-import { useForm } from '@/lib/use-forms';
+import { useForm, useFormNotice } from '@/lib/use-forms';
 import { useSession } from '@/lib/session';
 import { fetchFirstName, readCachedFirstName } from '@/lib/today-api';
 import { contentMaxWidth, palette, pressedOpacity, space, white } from '@/theme/theme';
@@ -64,6 +65,7 @@ export default function FormScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const f = useForm(id);
+  const notice = useFormNotice();
   const doc = useMemo(() => (f.form ? parseFormDoc(f.form.snapshot) : null), [f.form]);
   const coach = useCoachProfile();
   const coachName = coachFirst(coach?.name);
@@ -159,6 +161,7 @@ export default function FormScreen() {
     }
     // Queued behind every answer before it, so it reaches the server last; Today hides the tile at once.
     f.submit();
+    notice.show(sentNotice(coachName, f.saveState === 'offline'));
     leave();
   }
 
@@ -513,7 +516,8 @@ const styles = StyleSheet.create({
   headerTitle: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, color: palette.ink },
   headerSub: { fontFamily: fontFamilyFor('sans', 700), fontSize: 13 },
   headerGap: { height: 0 },
-  saved: { width: 72, alignItems: 'flex-end' },
+  // The same 16 pt from the edge as the content (b11 review: "Saved" sat tighter than the × on the left).
+  saved: { width: 76, alignItems: 'flex-end', paddingRight: space[1] },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   savedText: { fontFamily: fontFamilyFor('sans', 800), color: palette.ink, textAlign: 'right' },
   bar: { flexDirection: 'row', gap: 4, paddingHorizontal: space[4], paddingBottom: space[2.5], borderBottomWidth: 1, borderBottomColor: palette.border },

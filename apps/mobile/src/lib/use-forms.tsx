@@ -42,6 +42,9 @@ type FormsContext = {
   progress: (formId: string, progress: number) => void;
   submit: (formId: string) => void;
   flush: () => void;
+  /** A one-off line for Today's toast after a send ("Sent to Luca"); cleared once shown. */
+  notice: string | null;
+  setNotice: (notice: string | null) => void;
 };
 
 const Ctx = createContext<FormsContext | null>(null);
@@ -64,6 +67,7 @@ function Loaded({ userId, children }: { userId: string; children: ReactNode }) {
   const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
   const [confirmed, setConfirmed] = useState(0);
   const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
+  const [notice, setNotice] = useState<string | null>(null);
   const box = useRef<FormQueue | null>(null);
 
   useEffect(() => {
@@ -106,8 +110,10 @@ function Loaded({ userId, children }: { userId: string; children: ReactNode }) {
       progress: (f, p) => void box.current?.progress(f, p),
       submit: (f) => void box.current?.submit(f),
       flush: () => void box.current?.flush(),
+      notice,
+      setNotice,
     }),
-    [userId, items, offline, refused, sent, confirmed],
+    [userId, items, offline, refused, sent, confirmed, notice],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -248,3 +254,13 @@ export function useForm(formId: string): UseForm {
     reload,
   };
 }
+
+/** Today's toast after a form is sent (b11 review: "Sent to Luca"). */
+export function useFormNotice(): { notice: string | null; show: (notice: string) => void; clear: () => void } {
+  const ctx = useContext(Ctx);
+  return useMemo(
+    () => ({ notice: ctx?.notice ?? null, show: (n: string) => ctx?.setNotice(n), clear: () => ctx?.setNotice(null) }),
+    [ctx],
+  );
+}
+
