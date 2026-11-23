@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import type { Locator, Page } from '@playwright/test';
+import { fillSignIn } from './helpers';
 
 // Fixtures for the faster-assigning specs: fresh clients (so no other test's workouts are on their days), library
 // workouts and programs seeded straight into the tables, and a click counter for the main paths.
@@ -133,9 +134,6 @@ export async function deleteCoach(admin: SupabaseClient<Database>, c: { coachId:
 
 export async function signInAs(page: Page, email: string, password = COACH_PASSWORD) {
   await page.context().clearCookies();
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await fillSignIn(page, email, password);
   await page.waitForURL(/\/home$/);
 }

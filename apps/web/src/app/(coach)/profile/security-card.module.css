@@ -1,0 +1,47 @@
+/* Profile › Sign-in security (SEC3). Phone, iPad and desktop: rows keep text left and the action right; the trusted
+   devices button drops under its text on a phone (as in the mockup). Every control is at least 44 px tall. */
+.card { display: flex; flex-direction: column; }
+.heading { margin: 0 0 var(--ct-space-3); font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.block { display: flex; flex-direction: column; gap: var(--ct-space-2); padding-bottom: var(--ct-space-4); border-bottom: 1px solid var(--ct-border); }
+.label { margin: 0; font-size: var(--ct-size-caption); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ct-ink-muted); }
+.list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.passkey { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 56px; }
+.icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--ct-radius-input); background: var(--ct-surface); }
+.text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.name { font-weight: 700; overflow-wrap: anywhere; }
+.sub { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.textButton {
+  min-height: var(--ct-tap-min); min-width: var(--ct-tap-min); padding: 0 var(--ct-space-2); border: 0; background: none;
+  font: inherit; font-weight: var(--ct-weight-section-heading); color: var(--ct-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.textButton:disabled { color: var(--ct-ink-muted); cursor: not-allowed; }
+.addButton { align-self: flex-start; }
+
+.row {
+  display: flex; align-items: center; gap: var(--ct-space-3); padding: var(--ct-space-4) 0;
+  border-bottom: 1px solid var(--ct-border);
+}
+.row:last-of-type { border-bottom: 0; padding-bottom: 0; }
+
+/* The on/off switch: a 52 × 32 track inside a 44 px tap target. */
+.switch {
+  position: relative; flex: none; width: 52px; height: var(--ct-tap-min); padding: 0; border: 0; background: none; cursor: pointer;
+}
+.switch::before {
+  content: ''; position: absolute; inset: 6px 0; border-radius: var(--ct-radius-pill); background: var(--ct-border-strong);
+}
+.switch[aria-checked='true']::before { background: var(--ct-ink); }
+.knob {
+  position: absolute; top: 10px; left: 4px; width: 24px; height: 24px; border-radius: var(--ct-radius-pill); background: var(--ct-bg);
+  transition: transform 150ms ease;
+}
+.switch[aria-checked='true'] .knob { transform: translateX(20px); background: var(--ct-lime); }
+.switch:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.dialogBody { margin: 0; }
+.dialogForm { display: flex; flex-direction: column; gap: var(--ct-space-4); }
+
+@media (max-width: 599.98px) {
+  .rowWrap { flex-wrap: wrap; }
+  .rowWrap .text { flex-basis: 100%; }
+}

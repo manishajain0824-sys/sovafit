@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { TRUSTED_DEVICE_COOKIE, trustedDeviceToken } from '../src/lib/coach-security/tokens';
 
 /** The web app under test (same port as playwright.config.ts: E2E_WEB_PORT, 3000 by default). */
 export const WEB_URL = `http://localhost:${process.env.E2E_WEB_PORT ?? '3000'}`;
@@ -16,12 +17,70 @@ export const COACH_EMAIL = 'coach@demo.local';
 /** Where the setup project (auth.setup.ts) saves the demo coach's signed-in cookies. Git-ignored. */
 export const COACH_STATE = join(__dirname, '.auth', 'coach.json');
 
-/** Signs in through the real sign-in form (the setup project, and specs that test signing in itself). */
-export async function signInThroughForm(page: Page, email = COACH_EMAIL, password = 'demo-password-123') {
+/** The user id for an email (service role), for fixtures. */
+export async function userIdByEmail(email: string): Promise<string> {
+  const admin = serviceClient();
+  for (let page = 1; page < 50; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    const hit = data.users.find((u) => u.email?.toLowerCase() === email.toLowerCase());
+    if (hit) return hit.id;
+    if (data.users.length < 1000) break;
+  }
+  throw new Error(`No account for ${email}`);
+}
+
+/**
+ * Coach sign-in security (lib/coach-security): a password alone never opens the coach site. Specs that aren't about
+ * sign-in security sign in as a coach who has finished the two-step set-up on a trusted device: this marks the set-up
+ * finished and puts a correctly signed trusted-device cookie (TRUSTED_DEVICE_SECRET from apps/web/.env.local, read by
+ * global-setup) in the browser, exactly as "Trust this device for 30 days" does. coach-signin-security.spec covers the
+ * real set-up, code step, recovery codes and the trusted device itself.
+ */
+export async function trustThisDevice(context: BrowserContext, email: string): Promise<string> {
+  const secret = process.env.TRUSTED_DEVICE_SECRET;
+  if (!secret) throw new Error('TRUSTED_DEVICE_SECRET is not set: run pnpm --filter web env:local');
+  const userId = await userIdByEmail(email);
+  const admin = serviceClient();
+  const existing = await admin.from('coach_security').select('device_epoch, codes_generated_at').eq('user_id', userId).maybeSingle();
+  if (existing.error) throw existing.error;
+  if (!existing.data?.codes_generated_at) {
+    const up = await admin.from('coach_security').upsert({ user_id: userId, codes_generated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (up.error) throw up.error;
+  }
+  const token = await trustedDeviceToken(secret, userId, existing.data?.device_epoch ?? 0);
+  await context.addCookies([{ name: TRUSTED_DEVICE_COOKIE, value: token, url: WEB_URL, httpOnly: true, sameSite: 'Lax' }]);
+  return userId;
+}
+
+/** Waits for the Cloudflare check (test keys pass by themselves), then presses Continue. */
+export async function submitSignIn(page: Page) {
+  const button = page.getByRole('button', { name: 'Continue', exact: true });
+  await expect(button).toBeEnabled({ timeout: 30_000 });
+  await button.click();
+}
+
+/** Fills and sends the sign-in form on this (trusted) device. Where it lands is up to the caller to check. */
+export async function fillSignIn(page: Page, email: string, password: string) {
+  // An email with no account (the "unknown email" check) just signs in without the cookie.
+  await trustThisDevice(page.context(), email).catch((e: unknown) => {
+    if (!(e instanceof Error && e.message.startsWith('No account'))) throw e;
+  });
   await page.goto('/sign-in');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await submitSignIn(page);
+  // The Cloudflare check, the password and the two-step decision take a moment on a busy machine: wait for the form to
+  // finish (it leaves /sign-in, or shows an error) before the caller checks where it landed.
+  await Promise.race([
+    page.waitForURL((url) => url.pathname !== '/sign-in', { timeout: 20_000 }),
+    page.locator('[data-error-code]').first().waitFor({ timeout: 20_000 }),
+  ]).catch(() => undefined);
+}
+
+/** Signs in through the real sign-in form (the setup project, and specs that test signing in itself). */
+export async function signInThroughForm(page: Page, email = COACH_EMAIL, password = 'demo-password-123') {
+  await fillSignIn(page, email, password);
   await expect(page).toHaveURL(/\/home$/);
 }
 
@@ -46,8 +105,8 @@ export async function signInAsCoach(page: Page) {
 /** Signs out the way a coach does: Profile, Sign out, then Sign out again in the "Sign out?" check. */
 export async function signOutFromProfile(page: Page) {
   await page.goto('/profile');
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('dialog', { name: 'Sign out?' }).getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Sign out?' }).getByRole('button', { name: 'Sign out', exact: true }).click();
 }
 
 /** Service-role client: test fixtures and cleanup only, never app code. */
@@ -395,3 +454,35 @@ export async function dateField(dialog: Locator, label: 'Date' | 'Start date' = 
 
 /** The Move button of "Move to…": "Move to Sat 14 Nov" once a day is picked, plain "Move" while the date is invalid. */
 export const moveButton = (dialog: Locator) => dialog.getByRole('button', { name: /^Move( to .+)?$/ });
+
+/** The newest "Your CalTracker code" email to this address (Mailpit), as its code. */
+export async function emailCodeFor(email: string, after = 0): Promise<string> {
+  const api = `${MAILPIT_URL}/api/v1`;
+  let code: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const res = await fetch(`${api}/search?query=${encodeURIComponent(`to:"${email}" subject:"Your CalTracker code"`)}`);
+        const body = (await res.json()) as { messages: { ID: string; Created: string; To: { Address: string }[] }[] };
+        const msg = body.messages.find((m) => m.To.some((t) => t.Address.toLowerCase() === email.toLowerCase()) && Date.parse(m.Created) >= after);
+        if (!msg) return undefined;
+        const full = (await (await fetch(`${api}/message/${msg.ID}`)).json()) as { Text: string; HTML: string };
+        code = /\b(\d{6,10})\b/.exec(full.Text || full.HTML.replace(/<[^>]+>/g, ' '))?.[1];
+        return code;
+      },
+      { timeout: 20_000 },
+    )
+    .toBeTruthy();
+  return code!;
+}
+
+/** The first set-up starts with a code to the account's email: send it and enter it. */
+export async function proveEmail(page: Page, email: string) {
+  await expect(page.getByRole('heading', { name: 'Check it’s you' })).toBeVisible();
+  const since = Date.now() - 2000;
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await page.getByLabel('Code from the email').fill(await emailCodeFor(email, since));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Secure your account' })).toBeVisible();
+}
+

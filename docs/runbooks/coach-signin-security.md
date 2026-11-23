@@ -1,0 +1,146 @@
+# Coach sign-in security
+
+Two-step sign-in for the coach website (apps/web) and its admin reset (apps/admin). Mockups SEC1–SEC4, approved by
+the product owner on 2026-11-21. Clients (the iPhone app, invite acceptance) are not affected: they keep signing in with
+email and password only, and nothing here runs for them.
+
+## The rule
+
+A coach session counts as **secure** only if one of these is true (`apps/web/src/lib/coach-security/rule.ts`):
+
+1. **Passkey sign-in.** Supabase records it in the signed access token: `amr: [{ method: "passkey", ... }]`, `aal: "aal1"`
+   (checked locally against Supabase Auth v2.198: passkeys are a first factor only, so the session stays AAL1).
+2. **Authenticator code.** `aal: "aal2"` with an `amr` entry `method: "totp"`.
+3. **Recovery code** used in this session. The only thing it may do is set up a new method and save new codes.
+4. **Trusted device.** An HttpOnly, Secure, SameSite=Lax cookie `ct_trusted_device`, HMAC-SHA256 signed with
+   `TRUSTED_DEVICE_SECRET` over user id + expiry (30 days) + the coach's device epoch. Made only after a code step with
+   "Trust this device for 30 days" ticked.
+
+1 and 2 also need the **method check** once per session (`/security/check`): every passkey and authenticator on the
+account must have been added through CalTracker (`coach_passkeys`, `coach_security.totp_factor_id`). Supabase lets a
+password-only session add a passkey, or enrol an authenticator, on an account that doesn't have one yet; anything not
+approved is removed and that sign-in is ended. Passing it sets a session-bound cookie `ct_session_step` (signed, tied
+to the token's `session_id`).
+
+Any sign-in older than the coach's `coach_security.epoch_at` (moved by **Sign out everywhere** and the **admin reset**)
+no longer counts; that session is signed out.
+
+Otherwise: a coach with nothing set up goes to the set-up (`/security/setup`, SEC2, no skip); a coach with a method goes
+to the code step (`/security/verify`, SEC1).
+
+The **first** set-up (a new coach, or after an admin reset) starts with a one-time code sent to the account's email
+(Supabase email OTP, the "Magic Link" template), so someone who only has the password can't set two-step up before the
+coach does.
+
+Wrong codes (authenticator, recovery or email code) are counted per account. Each try takes a slot in one database
+statement before Supabase is asked, so parallel requests can't race past the limit; the 5th wrong code in a row (or a
+6th try) locks code entry for 15 minutes. Email codes for the first set-up: at most 3 per 15 minutes.
+
+**Lock-out as a nuisance:** someone with only the password can lock a coach's code entry for 15 minutes on purpose.
+Passkey sign-in still works during a lock-out, and a password reset (Forgot password?) ends the intruder's sessions,
+so the coach can always get back in and shut them out.
+Every wrong code, lock-out, recovery code used, password change, removed method, sign-out-everywhere and admin reset is
+logged in `coach_security_events` (service role only).
+
+A recovery code and a password change end every **other** session and trusted device (the epoch moves on, keeping the
+session that made the change, and Supabase signs the others out); "Sign out everywhere" ends all of them, this one too.
+
+### CalTracker admins who also coach
+
+Their admin-site authenticator is never removed by the coach site (only the authenticator CalTracker itself approved
+is) and never approved by it at runtime: authenticators that existed before this change were approved by the migration.
+While an unapproved one exists, a sign-in that used a code only counts when the code was checked on the coach site
+against the approved authenticator. In the set-up such an admin can use their existing app: its code proves it. The
+admin reset keeps an admin's authenticator for the admin site (the coach site stops trusting it). An admin who lost the
+phone with that authenticator needs another owner to remove the factor in Supabase (Authentication → Users → the user →
+factors) before they can set up again.
+
+### Where it is enforced (server side)
+
+- `requireCoach()` (`apps/web/src/lib/auth.ts`): the full rule, with the coach's `coach_security` row. Every coach page,
+  the coach layout and every coach server action call it (`guard-coverage.test.ts` fails the build otherwise).
+- The proxy (`apps/web/src/lib/supabase/middleware.ts`): a quick check without the database on every page request;
+  password-only sessions are sent to `/security`.
+- The two-step pages and their actions (`apps/web/src/app/security/`) check the verdict themselves: they run before
+  the session is secure.
+
+### What is not covered
+
+The database's row-level security doesn't know about this rule (a trusted-device cookie is invisible to it), so someone
+with only the password could still read a coach's data **through the Supabase API directly** with their AAL1 token.
+Closing that needs the rule in the database itself (for example a custom access-token hook that marks secure sessions,
+plus restrictive policies for coach roles). Follow-up, not in this change.
+
+## Recovery codes
+
+10 codes like `k7f2-9xqm` (8 characters from a 31-letter alphabet without look-alikes). Only
+`HMAC-SHA256(RECOVERY_CODE_PEPPER, "<user id>:<code>")` is stored in `coach_recovery_codes`, which has RLS on and no
+policy: no client can read it, not even the owner. The web app touches it only through the service role inside
+`apps/web/src/lib/coach-security/store.ts`. Using a code removes the authenticator app (the coach lost it; Supabase only
+lets an AAL2 session remove it) and forces a new set-up plus new codes in the same session.
+
+## Environment variables (web Worker)
+
+| Name | What | Local / CI |
+| --- | --- | --- |
+| `SUPABASE_SERVICE_ROLE_KEY` | Secret. Used only by `lib/coach-security/store.ts`. | the local stack's |
+| `TRUSTED_DEVICE_SECRET` | Secret, 32+ characters. Signs both cookies. Changing it signs every trusted device out. | random, `write-local-env.sh` |
+| `RECOVERY_CODE_PEPPER` | Secret, 32+ characters. Changing it voids every recovery code. Never rotate casually. | random, `write-local-env.sh` |
+| `TURNSTILE_SITE_KEY` | Public. Cloudflare Turnstile widget on sign-in and forgot-password. | `1x00000000000000000000AA` (test, always passes) |
+| `TURNSTILE_SECRET_KEY` | Secret. Checked server-side before Supabase is called. A production build refuses sign-in without it. | `1x0000000000000000000000000000000AA` (test) |
+
+Make secrets with `openssl rand -base64 32`. Set them on the Worker by hand (they survive deploys):
+`printf '%s' "$VALUE" | pnpm --filter web exec wrangler secret put NAME --name caltracker-web-staging`.
+
+## Passkeys: relying party (per environment, permanent)
+
+Supabase Auth holds the passkey settings per project, so each environment has its own:
+
+| Environment | Relying Party ID | Origins |
+| --- | --- | --- |
+| Local | `localhost` | `http://localhost:3000` |
+| Staging | `staging.caltracker.app` | `https://staging.caltracker.app` |
+| Production | decide at go-live (`caltracker.app` lets passkeys work on every subdomain) | `https://caltracker.app` |
+
+**The RP ID can't change later**: every passkey made under one ID stops working under another. Staging passkeys will
+not carry over to production.
+
+Local: the pinned Supabase CLI (2.67.1) doesn't know `[auth.passkey]`, so passkeys are off on the default local and CI
+stacks (their Auth is v2.184 and has no passkeys either; the passkey e2e tests skip themselves there). To try passkeys
+locally, run Auth v2.198+ (`echo -n v2.198.0 > supabase/.temp/gotrue-version` before `supabase start`) and add to the
+auth container `GOTRUE_PASSKEY_ENABLED=true`, `GOTRUE_WEBAUTHN_RP_ID=localhost`,
+`GOTRUE_WEBAUTHN_RP_DISPLAY_NAME=CalTracker`, `GOTRUE_WEBAUTHN_RP_ORIGINS=http://localhost:3000`. Once the CLI is
+upgraded, the same goes in `supabase/config.toml` as `[auth.passkey] enabled = true` and `[auth.webauthn] rp_id …`.
+
+## Hosted settings (staging), applied by hand after review
+
+1. Authentication → Passkeys: enable; RP display name `CalTracker`; RP ID `staging.caltracker.app`; origins
+   `https://staging.caltracker.app`. Then check it took: `curl -s https://<staging-ref>.supabase.co/auth/v1/settings -H
+   "apikey: <anon key>"` must show `"passkeys_enabled":true`. (While it doesn't, passkey sign-ins are refused.)
+2. Authentication → Sign In / Providers → **Allow new users to sign up: off**. Coach creation (admin-coach,
+   `inviteUserByEmail`) and invite acceptance (accept-invite, `admin.createUser`) use admin APIs and keep working.
+3. Leave Supabase's own **CAPTCHA protection off**: it would demand a Turnstile token on every sign-in, including the
+   iPhone app's client sign-in, which has no widget. Turnstile is checked by the coach website itself.
+4. Cloudflare → Turnstile: add a widget for `staging.caltracker.app` (managed mode). Put its keys on the web Worker as
+   `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
+5. Web Worker secrets: `SUPABASE_SERVICE_ROLE_KEY` (staging's), `TRUSTED_DEVICE_SECRET`, `RECOVERY_CODE_PEPPER`.
+6. Authentication → Attack protection → **Prevent use of leaked passwords: on** (Pro plan).
+7. Authentication → Emails → **Secure email change** (asks both the old and the new address): **on**, so a password
+   alone can't move the account to an attacker's email (which would also redirect the set-up code).
+8. Authentication → Emails → **Email OTP length**: between 6 and 10 digits (the coach site accepts 6–10).
+9. Authentication → Emails → **Magic Link** template: subject `Your CalTracker code`, body with the code
+   (`{{ .Token }}`), as in `supabase/templates/magic-link.html`. The first set-up sends it. Check the email rate limit
+   (Authentication → Rate limits) allows it.
+
+All of 4–5 must be in place before the change deploys: without `TURNSTILE_SECRET_KEY` the staging build refuses
+password sign-ins, and without the service role key no coach can finish the set-up.
+
+## Admin reset
+
+Coach page → Two-step sign-in → **Reset two-step sign-in** (owners, two-step sign-in). The admin-coach Edge Function
+checks owner + AAL2, then `public.admin_reset_two_step` bumps the epoch (every session of the coach stops counting on
+the coach site), clears recovery codes, approved passkeys, trusted devices and any lock-out, deletes the coach's
+Supabase sessions (`auth.sessions`; if the hosted database refuses that, the reset still goes on and says so: the
+coach is still locked out of the coach site, and their access token expires within an hour) and writes the audit row
+(`reset_two_step`); then the authenticator factors (not an admin's) and passkeys are removed from Supabase Auth. The
+password is not touched; the coach sets two-step up again, starting with the email code, at their next sign-in.

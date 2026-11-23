@@ -18,7 +18,10 @@ export const getClient = cache(async (clientId: string) => {
 });
 
 /** One workout log as a doc (with its client id), or null. */
-export const getLog = cache(async (logId: string) => loadLog(await createServerSupabase(), logId));
+export const getLog = cache(async (logId: string) => {
+  await requireCoach();
+  return loadLog(await createServerSupabase(), logId);
+});
 
 /** One workout (library or a client's calendar copy) as a doc, or null. */
 export const getWorkoutDoc = cache(async (id: string) => {

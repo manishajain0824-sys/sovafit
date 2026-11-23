@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { COACH_EMAIL, seedLog, serviceClient, signInAsCoach } from './helpers';
+import { COACH_EMAIL, seedLog, serviceClient, signInAsCoach, fillSignIn } from './helpers';
 
 // Coach home (/home). Every test seeds its own uniquely named client(s) in the demo workspace and only looks at its
 // own rows, so tests can run side by side. Dates are the machine's local dates, which is what the browser uses too.
@@ -69,10 +69,7 @@ async function attentionList(page: Page, chip?: 'Missed' | 'Plan ending' | 'Scan
 }
 
 test('signing in lands on /home and Home is the current nav item', async ({ page }) => {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(COACH_EMAIL);
-  await page.getByLabel('Password', { exact: true }).fill('demo-password-123');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await fillSignIn(page, COACH_EMAIL, 'demo-password-123');
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { level: 1, name: /Good (morning|afternoon|evening)/ })).toBeVisible();

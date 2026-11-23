@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { seedLog, serviceClient, signInAsCoach } from './helpers';
+import { seedLog, serviceClient, signInAsCoach, fillSignIn } from './helpers';
 
 // Activity feed and the done / missed marks on the client calendar (phase 3a Task 10). Every test seeds its own
 // uniquely named workouts and logs, so tests can share the demo client and run side by side.
@@ -96,10 +96,7 @@ test('a finished workout shows in the activity feed with its sets and volume in 
 
   const name = `Feed ${unique()}`;
   const id = await log({ workspaceId: ws.data.id, clientId: mine, name, startedAt: ago(120), finishedAt: ago(67) });
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await fillSignIn(page, email, password);
   await expect(page).toHaveURL(/\/home$/);
   await page.getByRole('link', { name: 'Activity', exact: true }).click();
   await expect(page).toHaveURL(/\/activity$/);
@@ -142,10 +139,7 @@ test('"N to review" counts every waiting workout, not just the first page', asyn
   if (comment.error) throw comment.error;
   await log({ workspaceId: ws.data.id, clientId: ben, name: 'Ben in person', sets: 1, startedAt: ago(10), finishedAt: ago(9), loggedBy: coach.data.user.id });
 
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await fillSignIn(page, email, password);
   await expect(page).toHaveURL(/\/home$/);
   await page.goto('/activity');
   const main = page.getByRole('main');

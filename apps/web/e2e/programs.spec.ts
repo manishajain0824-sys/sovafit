@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createProgram, createWorkout, programCell, serviceClient, signInAsCoach, openProgramSettings, listRow } from './helpers';
+import { createProgram, createWorkout, programCell, serviceClient, signInAsCoach, openProgramSettings, listRow, fillSignIn } from './helpers';
 
 // Program builder (phase 2 Task 15): a weekly grid of library workouts.
 const admin = serviceClient();
@@ -204,10 +204,7 @@ test.describe('a coach with an empty library', () => {
   });
 
   test('sees "No workouts yet" and a link to create one, in the library and the "+" picker', async ({ page }) => {
-    await page.goto('/sign-in');
-    await page.getByLabel('Email').fill(email);
-    await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await fillSignIn(page, email, password);
     await expect(page).toHaveURL(/\/home$/);
 
     await page.goto('/programs/new');

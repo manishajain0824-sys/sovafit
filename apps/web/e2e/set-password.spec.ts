@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { expect, test } from '@playwright/test';
-import { MAILPIT_URL, WEB_URL, signOutFromProfile } from './helpers';
+import { MAILPIT_URL, WEB_URL, submitSignIn } from './helpers';
 
 // Local Supabase's mail catcher (Mailpit) HTTP API.
 const MAILPIT = `${MAILPIT_URL}/api/v1`;
@@ -84,16 +84,21 @@ test('provisioned coach opens the invite link, sets a password, then signs in wi
     await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
     await page.getByLabel('Confirm password').fill(NEW_PASSWORD);
     await page.getByRole('button', { name: 'Set password' }).click();
-    await expect(page).toHaveURL(/\/home$/);
-    await expect(page.getByText('Fresh Gym')).toBeVisible();
+    // Coach sign-in security: a new coach sets up two-step before the coach site opens (no skip).
+    await expect(page).toHaveURL(/\/security\/setup$/);
+    // It starts with a code to the account's email (a password alone can't set two-step up first).
+    await expect(page.getByRole('heading', { name: 'Check it’s you' })).toBeVisible();
+    await page.goto('/home');
+    await expect(page).toHaveURL(/\/security\/setup/);
 
-    await signOutFromProfile(page);
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page).toHaveURL(/\/sign-in/);
 
+    // The new password works; the set-up is still waiting.
     await page.getByLabel('Email').fill(email);
     await page.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/home$/);
+    await submitSignIn(page);
+    await expect(page).toHaveURL(/\/security\/setup$/);
   } finally {
     await admin.from('workspaces').delete().eq('id', workspaceId);
     await admin.auth.admin.deleteUser(userId);
@@ -113,6 +118,9 @@ async function freshToken(type: 'magiclink' | 'recovery'): Promise<string> {
   return data.properties.hashed_token;
 }
 
+/** Where a link sign-in to /clients lands: this site's two-step step, which then goes on to /clients. */
+const CLIENTS_AFTER_TWO_STEP = new RegExp(`^${WEB_URL}/security/(setup|verify)\\?next=%2Fclients$`);
+
 // A user has one active magic-link/recovery token at a time, so these tests share the demo coach one at a time.
 test.describe('/auth/confirm with real tokens', () => {
   test.describe.configure({ mode: 'serial' });
@@ -126,7 +134,8 @@ test.describe('/auth/confirm with real tokens', () => {
     const otherPage = await other.newPage();
     await otherPage.goto(`${WEB_URL}/auth/confirm?token_hash=${token}&type=magiclink&next=/clients`);
     await otherPage.getByRole('button', { name: 'Continue' }).click();
-    await expect(otherPage).toHaveURL(new RegExp(`${WEB_URL}/clients$`));
+    // Signed in by the link, but a link alone doesn't open the coach site: two-step comes first.
+    await expect(otherPage).toHaveURL(CLIENTS_AFTER_TWO_STEP, { timeout: 15_000 });
     await other.close();
   });
 
@@ -137,7 +146,7 @@ test.describe('/auth/confirm with real tokens', () => {
       const token = await freshToken('magiclink');
       await page.goto(`/auth/confirm?token_hash=${token}&type=magiclink&next=${next}`);
       await page.getByRole('button', { name: 'Continue' }).click();
-      await expect(page).toHaveURL(new RegExp(`^${WEB_URL}/clients$`));
+      await expect(page).toHaveURL(CLIENTS_AFTER_TWO_STEP, { timeout: 15_000 });
     });
   }
 
@@ -152,7 +161,7 @@ test.describe('/auth/confirm with real tokens', () => {
       await next.evaluate((el, value) => ((el as HTMLInputElement).value = value), evil);
       await expect(next).toHaveValue(evil);
       await page.getByRole('button', { name: 'Continue' }).click();
-      await expect(page).toHaveURL(new RegExp(`^${WEB_URL}/clients$`));
+      await expect(page).toHaveURL(CLIENTS_AFTER_TWO_STEP, { timeout: 15_000 });
     });
   }
 
@@ -210,7 +219,7 @@ test('forgot password: same message for any email, and the emailed link lets a c
     await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
     await page.getByLabel('Confirm password').fill(NEW_PASSWORD);
     await page.getByRole('button', { name: 'Set password' }).click();
-    await expect(page).toHaveURL(/\/home$/);
+    await expect(page).toHaveURL(/\/security\/setup$/);
   } finally {
     await admin.from('workspaces').delete().eq('id', workspaceId);
     await admin.auth.admin.deleteUser(userId);
