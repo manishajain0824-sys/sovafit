@@ -1,8 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { borderWidth } from '@caltracker/design-tokens';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
@@ -25,7 +24,7 @@ export default function NotFoundScreen() {
           accessibilityRole="button"
           style={({ pressed }) => [styles.button, pressed && styles.pressed]}
         >
-          <Text style={[text('screenTitle'), styles.buttonLabel]}>Back to home</Text>
+          <Text style={[text('button'), styles.buttonLabel]}>Back to home</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -36,17 +35,15 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.bg },
   column: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 28, textAlign: 'center' },
-  body: { fontSize: 16, lineHeight: 23, color: palette.inkMuted, textAlign: 'center' },
+  body: { fontSize: 16, lineHeight: 23, color: palette.text2, textAlign: 'center' },
   button: {
     minWidth: 240,
     minHeight: 52,
-    borderRadius: 16,
-    borderWidth: borderWidth.card,
-    borderColor: palette.ink,
-    backgroundColor: palette.ink,
+    borderRadius: 26,
+    backgroundColor: palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonLabel: { fontSize: 17, color: white },
+  buttonLabel: { fontSize: 17, color: palette.onPrimary },
   pressed: { opacity: pressedOpacity },
 });

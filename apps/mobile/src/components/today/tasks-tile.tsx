@@ -2,7 +2,7 @@
 // bar. The words and the order come from lib/tasks-logic.ts and the shared task rules.
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { borderWidth } from '@caltracker/design-tokens';
 import { taskMeta, type ClientTask, type IsoDate, type TaskMeta, type TaskState } from '@caltracker/shared';
@@ -19,7 +19,7 @@ export const TASKS_HREF = '/tasks';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
-function MetaIcon({ icon, color }: { icon: TaskMeta['icon']; color: string }) {
+function MetaIcon({ icon, color }: { icon: TaskMeta['icon']; color: ColorValue }) {
   if (!icon) return null;
   return (
     <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1, minWidth: 0 },
   pressed: { opacity: pressedOpacity },
-  tile: { borderWidth: borderWidth.card, borderColor: palette.ink, backgroundColor: palette.bg, overflow: 'hidden' },
+  tile: { borderWidth: borderWidth.card, borderColor: palette.line, backgroundColor: palette.bg, overflow: 'hidden' },
   from: { fontFamily: fontFamilyFor('sans', 700), color: palette.ink },
   title: { color: palette.ink },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -192,12 +192,12 @@ const styles = StyleSheet.create({
     height: TICK,
     borderRadius: TICK / 2,
     borderWidth: borderWidth.card,
-    borderColor: palette.ink,
+    borderColor: palette.line,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: palette.bg,
   },
-  tickDone: { backgroundColor: palette.ink },
+  tickDone: { backgroundColor: palette.success },
   undoBar: { alignSelf: 'stretch', backgroundColor: palette.ink, minHeight: 56 },
   onInk: { color: white },
   undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.brand },

@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "caltracker",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "app.caltracker.client",
       "supportsTablet": true,
@@ -70,7 +70,11 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120,
           "resizeMode": "contain",
-          "backgroundColor": "#FFFFFF"
+          "backgroundColor": "#F3E9DE",
+          "dark": {
+            "image": "./assets/images/splash-icon.png",
+            "backgroundColor": "#171717"
+          }
         }
       ],
       "expo-localization",

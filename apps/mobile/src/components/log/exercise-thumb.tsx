@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
   },
   image: { width: '100%', height: '100%' },
   dumbbell: { flexDirection: 'row', alignItems: 'center' },
-  bar: { width: space[2], height: borderWidth.card, backgroundColor: palette.inkMuted },
-  plate: { width: space[1], height: space[4], borderRadius: borderWidth.card / 2, backgroundColor: palette.inkMuted },
+  bar: { width: space[2], height: borderWidth.card, backgroundColor: palette.text2 },
+  plate: { width: space[1], height: space[4], borderRadius: borderWidth.card / 2, backgroundColor: palette.text2 },
   plateSmall: { height: space[2.5] },
 });

@@ -100,9 +100,9 @@ const styles = StyleSheet.create({
   dayLogged: { backgroundColor: palette.surface, borderColor: palette.surface },
   dayEmpty: { backgroundColor: palette.bg, borderColor: palette.border },
   // Selected: a thick ink outline (same rule as the Workouts strip).
-  daySelected: { backgroundColor: palette.bg, borderColor: palette.ink, borderWidth: 3 },
+  daySelected: { backgroundColor: palette.bg, borderColor: palette.line, borderWidth: 3 },
   todayDot: { width: 6, height: 6, borderRadius: 3 },
   todayDotOn: { backgroundColor: palette.magenta },
-  quiet: { color: palette.inkMuted },
+  quiet: { color: palette.text2 },
   mark: { height: 14, lineHeight: 14 },
 });

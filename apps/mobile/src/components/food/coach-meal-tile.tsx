@@ -20,7 +20,7 @@ export function CoachMealTile({ meal, photoUrl, onPress }: { meal: CoachMeal; ph
         {photoUrl ? (
           <Image source={{ uri: photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
         ) : meal.photo ? null : (
-          <BowlIcon size={32} color={palette.inkMuted} />
+          <BowlIcon size={32} color={palette.text2} />
         )}
       </View>
       <Text style={[font(800, 15), styles.name]}>{meal.name}</Text>
@@ -30,8 +30,8 @@ export function CoachMealTile({ meal, photoUrl, onPress }: { meal: CoachMeal; ph
 }
 
 const styles = StyleSheet.create({
-  tile: { flex: 1, borderWidth: 2, borderColor: palette.ink, borderRadius: 18, overflow: 'hidden', backgroundColor: palette.bg },
+  tile: { flex: 1, borderWidth: 2, borderColor: palette.line, borderRadius: 18, overflow: 'hidden', backgroundColor: palette.bg },
   photo: { height: 110, borderBottomWidth: 2, borderBottomColor: palette.ink, overflow: 'hidden', backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   name: { paddingTop: 10, paddingHorizontal: 10, paddingBottom: 2, lineHeight: 18 },
-  macros: { paddingHorizontal: 10, paddingBottom: 10, color: palette.inkMuted },
+  macros: { paddingHorizontal: 10, paddingBottom: 10, color: palette.text2 },
 });

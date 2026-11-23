@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 18, marginTop: 4 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   ink: { color: palette.ink },
-  muted: { color: palette.inkMuted },
+  muted: { color: palette.text2 },
   centre: { textAlign: 'center' },
   // The coach's note is in the app's own font, never the handwriting one.
   note: { backgroundColor: palette.drop },

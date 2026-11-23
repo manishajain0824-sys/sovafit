@@ -81,7 +81,7 @@ export function PushCard({ userId, coachName }: { userId: string; coachName: str
         accessibilityLabel="Not now"
         style={({ pressed }) => [styles.close, pressed && styles.pressed]}
       >
-        <CloseIcon color={palette.inkMuted} />
+        <CloseIcon color={palette.text2} />
       </Pressable>
     </View>
   );
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
     minHeight: tapTarget.min,
     borderRadius: tapTarget.min / 2,
     borderWidth: borderWidth.card,
-    borderColor: palette.ink,
+    borderColor: palette.line,
     backgroundColor: palette.bg,
     alignItems: 'center',
     justifyContent: 'center',

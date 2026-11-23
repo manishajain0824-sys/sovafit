@@ -10,9 +10,9 @@ export function font(weight: 500 | 700 | 800, size: number): TextStyle {
 
 export const foodText = StyleSheet.create({
   title: font(800, 30),
-  overline: { ...font(800, 13), textTransform: 'uppercase', letterSpacing: 0.6, color: palette.inkMuted },
+  overline: { ...font(800, 13), textTransform: 'uppercase', letterSpacing: 0.6, color: palette.text2 },
   heading: font(800, 18),
-  muted: { color: palette.inkMuted },
+  muted: { color: palette.text2 },
 });
 
 /** The mockups' hard ink shadow under lime cards and the main button. */

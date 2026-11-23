@@ -1,18 +1,47 @@
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { UpdateGate } from '@/components/update-gate';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
 import { SessionProvider, useSession } from '@/lib/session';
+import { loadAppearance } from '@/theme/use-appearance';
 import { FONT_ASSETS } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 
-// Keep the native splash up until the fonts are ready, so text never flashes in the system font.
+// Keep the native splash up until the fonts and the Appearance setting are ready, so text never flashes in the system
+// font and the first screen is already in the chosen theme.
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+/** Reads the stored Appearance (Light / Dark / Match my phone) and applies it before anything is drawn. */
+function useStoredAppearance(): boolean {
+  const [applied, setApplied] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void loadAppearance().then(() => {
+      if (alive) setApplied(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return applied;
+}
+
+/** React Navigation's own colours (screen backgrounds during transitions) follow the theme too. */
+function NavigationTheme({ children }: { children: ReactNode }) {
+  const { colors, scheme } = useTheme();
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const value = {
+    ...base,
+    colors: { ...base.colors, primary: colors.copperText, background: colors.bg, card: colors.bg, text: colors.text, border: colors.divider, notification: colors.primary },
+  };
+  return <ThemeProvider value={value}>{children}</ThemeProvider>;
+}
 
 /** Never hold the app on the splash longer than this, even if font loading stalls. */
 const FONT_TIMEOUT_MS = 3000;
@@ -48,8 +77,9 @@ function RootStack() {
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
   const [timedOut, setTimedOut] = useState(false);
-  // If loading fails or stalls, carry on with the system font rather than hang on the splash.
-  const ready = fontsLoaded || fontError !== null || timedOut;
+  const appearanceApplied = useStoredAppearance();
+  // If loading fails or stalls, carry on with the system font (and the phone's theme) rather than hang on the splash.
+  const ready = ((fontsLoaded || fontError !== null) && appearanceApplied) || timedOut;
 
   useEffect(() => {
     const t = setTimeout(() => setTimedOut(true), FONT_TIMEOUT_MS);
@@ -64,8 +94,9 @@ export default function RootLayout() {
 
   if (!ready) return null;
   return (
+    <NavigationTheme>
     <SessionProvider>
-      <StatusBar style="dark" />
+      <StatusBar style="auto" />
       <AnalyticsProvider>
         {/* A build below app_config.ios_min_build sees only the update screen, signed in or out. */}
         <View style={{ flex: 1 }}>
@@ -76,5 +107,6 @@ export default function RootLayout() {
         </View>
       </AnalyticsProvider>
     </SessionProvider>
+    </NavigationTheme>
   );
 }

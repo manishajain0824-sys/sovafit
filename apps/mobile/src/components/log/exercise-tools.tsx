@@ -159,6 +159,6 @@ const styles = StyleSheet.create({
     borderColor: palette.borderStrong,
   },
   toolText: { color: palette.ink, fontFamily: fontFamilyFor('sans', 700), fontSize: 14 },
-  dotted: { borderWidth: borderWidth.card, borderStyle: 'dashed', borderColor: palette.ink },
+  dotted: { borderWidth: borderWidth.card, borderStyle: 'dashed', borderColor: palette.line },
   ink: { color: palette.ink },
 });

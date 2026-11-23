@@ -43,7 +43,7 @@ export function TextField({ label, hint, testID, style, onFocus, onBlur, error, 
         accessibilityLabel={label}
         accessibilityHint={error ? errorTextContent(error) : hint}
         aria-invalid={error ? true : undefined}
-        placeholderTextColor={palette.inkMuted}
+        placeholderTextColor={palette.text2}
         onFocus={(e) => {
           setFocused(true);
           reveal(wrapRef);
@@ -142,7 +142,7 @@ export function ErrorText({ code, children, testID }: { code: ErrorCode; childre
 
 const styles = StyleSheet.create({
   input: { backgroundColor: palette.surface, borderWidth: 2, borderColor: 'transparent' },
-  focused: { borderColor: palette.ink, backgroundColor: palette.bg },
+  focused: { borderColor: palette.line, backgroundColor: palette.bg },
   invalid: { borderColor: palette.danger },
   inputRow: { justifyContent: 'center' },
   eye: { position: 'absolute', right: 2, width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },

@@ -128,7 +128,7 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
           // the label, so it is said once either way.
           accessibilityLabel={body === '' ? undefined : placeholder}
           placeholder={placeholder}
-          placeholderTextColor={palette.inkMuted}
+          placeholderTextColor={palette.text2}
           multiline
           maxLength={BODY_MAX}
           value={body}
@@ -160,39 +160,40 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[3.5],
     borderRadius: radius.pill,
     borderWidth: borderWidth.secondaryButton,
-    borderColor: palette.borderStrong,
-    backgroundColor: palette.bg,
+    borderColor: palette.line,
   },
   chipText: { fontSize: 14 },
-  wrap: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: palette.bg, borderTopWidth: borderWidth.card, borderTopColor: palette.border },
+  wrap: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: palette.bg, borderTopWidth: 1, borderTopColor: palette.divider },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2] },
-  photoButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surface },
+  photoButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
   input: {
     flex: 1,
     maxHeight: 132,
     minHeight: 44,
     borderRadius: 22,
     borderWidth: borderWidth.secondaryButton,
-    borderColor: palette.ink,
+    borderColor: palette.line,
+    backgroundColor: palette.card,
+    color: palette.text,
     paddingHorizontal: space[3.5],
     paddingTop: space[3],
     paddingBottom: space[3],
   },
-  // Main action = ink (Patterns board); faded while there is nothing to send.
+  // Main action = copper (UI rules §2.1); faded (50%) while there is nothing to send.
   send: {
     minHeight: 44,
     minWidth: 64,
     paddingHorizontal: space[4],
     borderRadius: 22,
-    backgroundColor: palette.ink,
+    backgroundColor: palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendText: { color: white },
-  disabled: { opacity: 0.4 },
+  sendText: { color: palette.onPrimary },
+  disabled: { opacity: 0.5 },
   thumbs: { flexDirection: 'row', gap: space[2] },
   thumb: { width: 64, height: 64 },
-  thumbImage: { width: 64, height: 64, borderRadius: radius.input, backgroundColor: palette.border },
+  thumbImage: { width: 64, height: 64, borderRadius: radius.input, backgroundColor: palette.fill },
   remove: { position: 'absolute', top: -6, right: -6, width: 24, height: 24, borderRadius: 12, backgroundColor: palette.ink, alignItems: 'center', justifyContent: 'center' },
   removeText: { color: white, lineHeight: 16 },
 });

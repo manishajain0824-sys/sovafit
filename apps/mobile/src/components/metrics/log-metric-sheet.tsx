@@ -189,7 +189,7 @@ export function LogMetricSheet({
                   editable={units !== null}
                   autoFocus={!editing}
                   placeholder="0"
-                  placeholderTextColor={palette.inkMuted}
+                  placeholderTextColor={palette.text2}
                   style={[text('bigNumber'), styles.input]}
                 />
                 <Text style={text('sectionHeading')}>{unit}</Text>
@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
-  chipOn: { backgroundColor: palette.ink, borderColor: palette.ink },
+  chipOn: { backgroundColor: palette.ink, borderColor: palette.line },
   chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
   onText: { color: palette.bg },
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.borderStrong, backgroundColor: palette.surface },

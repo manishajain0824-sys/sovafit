@@ -75,12 +75,12 @@ export function LineChart({
           <Svg width={width} height={H}>
             <Line x1={PAD.left} x2={width - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom} stroke={palette.border} strokeWidth={2} />
             <Line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={H - PAD.bottom} stroke={palette.border} strokeWidth={2} />
-            <SvgText x={PAD.left - 8} y={py(rawMax) + 4} fill={palette.inkMuted} fontSize={12} textAnchor="end">{yLabel(rawMax)}</SvgText>
+            <SvgText x={PAD.left - 8} y={py(rawMax) + 4} fill={palette.text2} fontSize={12} textAnchor="end">{yLabel(rawMax)}</SvgText>
             {rawMax !== rawMin ? (
-              <SvgText x={PAD.left - 8} y={py(rawMin) + 4} fill={palette.inkMuted} fontSize={12} textAnchor="end">{yLabel(rawMin)}</SvgText>
+              <SvgText x={PAD.left - 8} y={py(rawMin) + 4} fill={palette.text2} fontSize={12} textAnchor="end">{yLabel(rawMin)}</SvgText>
             ) : null}
-            <SvgText x={px(xMin)} y={H - 8} fill={palette.inkMuted} fontSize={12} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</SvgText>
-            {xMax !== xMin ? <SvgText x={px(xMax)} y={H - 8} fill={palette.inkMuted} fontSize={12} textAnchor="end">{xLabel(xMax)}</SvgText> : null}
+            <SvgText x={px(xMin)} y={H - 8} fill={palette.text2} fontSize={12} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</SvgText>
+            {xMax !== xMin ? <SvgText x={px(xMax)} y={H - 8} fill={palette.text2} fontSize={12} textAnchor="end">{xLabel(xMax)}</SvgText> : null}
             <Path d={path} fill="none" stroke={palette.ink} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
             {points.map((p, i) => (
               <Circle

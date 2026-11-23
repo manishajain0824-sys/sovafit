@@ -1154,7 +1154,7 @@ function SectionPages({
             accessibilityRole="button"
             style={({ pressed }) => [styles.done, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[logText('button'), styles.onInk]} numberOfLines={1}>
+            <Text style={[logText('button'), styles.onPrimary]} numberOfLines={1}>
               {nextLabel}
             </Text>
           </Pressable>
@@ -1266,7 +1266,7 @@ const ELAPSED_MAX_SCALE = 1.2;
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   onInk: { color: white },
-  muted: { color: palette.inkMuted },
+  muted: { color: palette.text2 },
   header: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: palette.border, backgroundColor: palette.bg },
   closeButton: {
     width: tapTarget.min,
@@ -1277,7 +1277,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: { flex: 1, alignItems: 'center', minHeight: tapTarget.min, justifyContent: 'center' },
-  elapsed: { width: 56, textAlign: 'right', color: palette.inkMuted },
+  elapsed: { width: 56, textAlign: 'right', color: palette.text2 },
   centre: { textAlign: 'center' },
   edge: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pageContent: { alignItems: 'center' },
@@ -1289,8 +1289,9 @@ const styles = StyleSheet.create({
     minHeight: tapTarget.logging,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.ink,
+    backgroundColor: palette.primary,
   },
+  onPrimary: { color: palette.onPrimary },
   syncPill: { position: 'absolute', top: 60, left: 0, right: 0, alignItems: 'center' },
   toast: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
 });

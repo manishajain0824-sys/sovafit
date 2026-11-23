@@ -346,7 +346,7 @@ export function openPostMenu(menu: ReturnType<typeof useContentMenu>, post: Feed
 
 const styles = StyleSheet.create({
   post: { backgroundColor: palette.bg, borderWidth: 2, borderColor: palette.border },
-  pinned: { backgroundColor: palette.celebrateBg, borderColor: palette.ink },
+  pinned: { backgroundColor: palette.celebrateBg, borderColor: palette.line },
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexWrap: 'wrap' },
   flex: { flex: 1 },

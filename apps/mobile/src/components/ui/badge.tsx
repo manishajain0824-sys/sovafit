@@ -1,7 +1,7 @@
 // The one badge (approved LG6 board): a centred 26 pt pill or tag, its label 13 pt / 800 on a fixed line height, which
 // grows with the phone's text size up to 1.3×. Pressable ones keep a 44 pt tap area through hitSlop, not paint.
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle, type ColorValue } from 'react-native';
 import { BADGE_MAX_FONT_SCALE, badgeHitSlop, badgeMetrics, type ExerciseTone } from '@/lib/badge-style';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -85,7 +85,7 @@ export function Badge({
   );
 }
 
-const TONE_FILL: Record<Exclude<BadgeTone, ExerciseTone>, string> = {
+const TONE_FILL: Record<Exclude<BadgeTone, ExerciseTone>, ColorValue> = {
   drop: palette.drop,
   surface: palette.surface,
   ink: palette.ink,

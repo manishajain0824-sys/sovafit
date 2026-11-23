@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path, Polyline } from 'react-native-svg';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { SeriesPoint } from '@caltracker/shared';
@@ -22,7 +22,7 @@ export function HeartIcon({ size = 22 }: { size?: number }) {
 }
 
 /** The heart on a white tile. */
-export function HeartTile({ size = 40, tint = palette.bg }: { size?: number; tint?: string }) {
+export function HeartTile({ size = 40, tint = palette.bg }: { size?: number; tint?: ColorValue }) {
   return (
     <View style={[styles.tile, { width: size, height: size, borderRadius: size / 4, backgroundColor: tint }]}>
       <HeartIcon size={size * 0.55} />
@@ -94,7 +94,7 @@ export function LinkRow({
   sub: string;
   onPress: () => void;
   testID: string;
-  tint?: string;
+  tint?: ColorValue;
 }) {
   const { text, space, radius } = useTheme();
   return (
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     height: TRACK_H,
     borderRadius: TRACK_H / 2,
     borderWidth: borderWidth.card,
-    borderColor: palette.ink,
+    borderColor: palette.line,
     justifyContent: 'center',
     paddingHorizontal: 3,
     minWidth: tapTarget.min,

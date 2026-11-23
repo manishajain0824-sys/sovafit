@@ -1,3 +1,4 @@
+import type { ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { palette } from '@/theme/theme';
 
@@ -32,7 +33,7 @@ export function HistoryIcon({ size = 18 }: { size?: number }) {
 }
 
 /** An ×, for closing and "Not now". */
-export function CloseIcon({ size = 14, color = palette.ink }: { size?: number; color?: string }) {
+export function CloseIcon({ size = 14, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.6} strokeLinecap="round" {...hidden}>
       <Path d="M6 6l12 12M18 6L6 18" />

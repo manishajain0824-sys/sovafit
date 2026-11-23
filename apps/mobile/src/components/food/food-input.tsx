@@ -16,7 +16,7 @@ export function FoodInput({
     <View ref={ref} style={wrapStyle}>
       <TextInput
         {...rest}
-        placeholderTextColor={palette.inkMuted}
+        placeholderTextColor={palette.text2}
         onFocus={(e) => {
           reveal(ref);
           onFocus?.(e);

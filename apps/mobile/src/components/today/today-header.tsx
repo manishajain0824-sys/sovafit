@@ -1,19 +1,34 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
+import { badgeLabel } from '@caltracker/shared';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { OfflineTitle } from '@/components/ui';
+import { CountBadge } from '@/components/ui/count-badge';
+import { accountInitials } from '@/lib/settings-logic';
+import { fetchFullName, readCachedFullName } from '@/lib/today-api';
+import { useCachedLoad } from '@/lib/use-cached-load';
+import { useCommunity } from '@/lib/use-community';
+import { useUnreadCount } from '@/lib/use-messages';
+import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme/use-theme';
 
-const GEAR =
-  'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z';
+const CHAT = 'M20 11.5c0 4.1-3.6 7.5-8 7.5-1.2 0-2.3-.2-3.3-.6L4 20l1.3-3.6C4.5 15 4 13.3 4 11.5 4 7.4 7.6 4 12 4s8 3.4 8 7.5z';
+const BELL = ['M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z', 'M10 20.5a2 2 0 0 0 4 0'];
+
+/** The Coach screen (opened first, not straight into the chat: TH2 / PO 2026-11-23). */
+export const COACH_HREF = '/coach';
+/** The in-app notifications list: the same one as the Community bell. */
+export const NOTIFICATIONS_HREF = '/community/notifications';
+/** Profile (the old Settings screen). */
+export const PROFILE_HREF = '/settings';
 
 /**
- * Today's header: the date, "Hi <name>", and a gear that opens Settings (a screen of its own, so Back from
- * Settings › Notifications comes back to Settings). `workspaceName` and `onSignOut` are no longer used here: Settings
- * reads the coach and signs out itself (kept so Today's call stays as it is). `offline`: the grey Offline pill beside
- * the greeting while Today shows the workouts saved on the phone.
+ * Today's header (TH2): the date and "Hi <name>" in the serif, and three round buttons on the right: the chat bubble
+ * (unread messages count; opens the Coach screen), the bell (in-app notifications; a dot when something is new) and
+ * the profile initials (opens Profile). `offline`: the grey Offline pill beside the greeting while Today shows the
+ * workouts saved on the phone. `workspaceName` / `onSignOut` are no longer used (kept so Today's call stays as it is).
  */
 export function TodayHeader({
   date,
@@ -26,31 +41,71 @@ export function TodayHeader({
   workspaceName?: string;
   onSignOut?: () => void;
 }) {
-  const { text, space } = useTheme();
+  const { text, space, colors } = useTheme();
   const router = useRouter();
+  const unread = badgeLabel(useUnreadCount());
+  const { community, unread: news } = useCommunity();
+  const { session } = useSession();
+  const userId = session?.user.id ?? null;
+  const fullName = useCachedLoad(
+    userId,
+    () => (userId ? readCachedFullName(userId) : Promise.resolve(null)),
+    () => (userId ? fetchFullName(userId) : Promise.resolve(null)),
+    0,
+  ).data;
+  const initials = accountInitials(fullName, session?.user.email ?? null);
+  const icon = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: colors.text, strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+
   return (
-    <View style={[styles.row, { gap: space[3], paddingHorizontal: space[1] }]}>
+    <View style={[styles.row, { gap: space[2], paddingHorizontal: space[1] }]}>
       <View style={styles.flex}>
-        <Text style={[text('caption'), styles.date]} testID="today-date">
+        <Text style={[text('body'), styles.date]} testID="today-date">
           {date}
         </Text>
         <OfflineTitle offline={offline}>
-          <Text style={[text('screenTitle'), styles.greeting]} accessibilityRole="header" testID="today-greeting" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+          <Text style={[text('screenTitle'), styles.greeting]} accessibilityRole="header" testID="today-greeting" maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2}>
             {greeting}
           </Text>
         </OfflineTitle>
       </View>
       <Pressable
-        testID="today-settings"
-        onPress={() => router.push('/settings')}
+        testID="today-coach-bubble"
+        onPress={() => router.push(COACH_HREF)}
         accessibilityRole="button"
-        accessibilityLabel="Settings"
-        style={({ pressed }) => [styles.gear, pressed && styles.pressed]}
+        accessibilityLabel={unread ? `Coach, ${unread} unread` : 'Coach'}
+        style={({ pressed }) => [styles.round, pressed && styles.pressed]}
       >
-        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <Circle cx={12} cy={12} r={3} />
-          <Path d={GEAR} />
+        <Svg {...icon}>
+          <Path d={CHAT} />
         </Svg>
+        {unread ? <CountBadge label={unread} corner testID="today-coach-badge" /> : null}
+      </Pressable>
+      {community ? (
+        <Pressable
+          testID="today-bell"
+          onPress={() => router.push(NOTIFICATIONS_HREF)}
+          accessibilityRole="button"
+          accessibilityLabel={news > 0 ? `Notifications, ${badgeLabel(news)} new` : 'Notifications'}
+          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+        >
+          <Svg {...icon}>
+            {BELL.map((d) => (
+              <Path key={d} d={d} />
+            ))}
+          </Svg>
+          {news > 0 ? <View style={styles.dot} testID="today-bell-dot" /> : null}
+        </Pressable>
+      ) : null}
+      <Pressable
+        testID="today-settings"
+        onPress={() => router.push(PROFILE_HREF)}
+        accessibilityRole="button"
+        accessibilityLabel="Profile"
+        style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+      >
+        <Text style={[text('sectionHeading'), styles.initials]} maxFontSizeMultiplier={1.3}>
+          {initials}
+        </Text>
       </Pressable>
     </View>
   );
@@ -58,17 +113,18 @@ export function TodayHeader({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
-  flex: { flex: 1 },
-  // The board's header: a 14 pt date over a 30 pt greeting.
-  date: { fontSize: 14 },
-  greeting: { fontSize: 30 },
-  gear: {
+  flex: { flex: 1, minWidth: 0 },
+  date: { fontSize: 14, color: palette.text2 },
+  greeting: { fontSize: 32 },
+  round: {
     width: tapTarget.min,
     height: tapTarget.min,
     borderRadius: tapTarget.min / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.surface,
+    backgroundColor: palette.fill,
   },
+  initials: { fontSize: 15 },
+  dot: { position: 'absolute', top: 8, right: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.bg },
   pressed: { opacity: pressedOpacity },
 });

@@ -4,10 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeScale } from '@caltracker/design-tokens';
 import { TabIcon } from '@/components/tab-icons';
 import { fontFamilyFor } from '@/theme/fonts';
-import { useUnreadCount } from '@/lib/use-messages';
-import { palette, white } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 
-// Files are discovered alphabetically (coach/ first), so a bare navigation into the tabs would open Coach. Today is home.
 /** Tab labels, like iOS's, stop growing past this text size. */
 const TAB_LABEL_MAX_SCALE = 1.4;
 
@@ -16,20 +14,21 @@ export const unstable_settings = { initialRouteName: 'today' };
 // Today is the tab group's anchor: opening the group without naming a tab (a guard redirect, a deep link into a
 // tab) starts on Today, not on whichever tab the router would pick.
 // Food took the Zoo's place (2026-11-07); the Zoo book is now a screen opened from Progress (zooHref()).
-// The other tabs in the spec (Community, Me) arrive with their phases.
+// 2026-11-23 theme (TH2): Today, Workouts, Community, Food, Progress. The Coach tab is gone: the chat bubble at the top
+// of Today opens the Coach screen (app/(app)/coach), and Community is a tab of its own.
 export default function TabsLayout() {
-  const unread = useUnreadCount();
+  const { colors } = useTheme();
   const bottomInset = useSafeAreaInsets().bottom;
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: palette.ink,
-        tabBarInactiveTintColor: palette.inkMuted,
+        tabBarActiveTintColor: colors.copperText,
+        tabBarInactiveTintColor: colors.text2,
         tabBarShowLabel: true,
         // Phones without a home indicator (iPhone SE) get no bottom inset, and iOS's 49 pt bar cut the labels off under
         // the 34 pt icon pill: give it room there.
-        tabBarStyle: [{ backgroundColor: palette.bg, borderTopColor: palette.border }, bottomInset === 0 && styles.noInsetBar],
+        tabBarStyle: [{ backgroundColor: colors.bg, borderTopColor: colors.divider }, bottomInset === 0 && styles.noInsetBar],
         // Caption size: bold labels, the active one heavier. Colour comes from the tint.
         tabBarLabel: ({ focused, color, children }) => (
           // Labels stop growing at 1.4× so the five always fit (iOS's own tab bar does the same); the screen reader
@@ -38,42 +37,40 @@ export default function TabsLayout() {
             {children}
           </Text>
         ),
-        tabBarIconStyle: { width: 56, height: 34 },
-        sceneStyle: { backgroundColor: palette.bg },
+        tabBarIconStyle: { width: 56, height: 30 },
+        sceneStyle: { backgroundColor: colors.bg },
       }}
     >
       <Tabs.Screen
         name="today"
-        options={{ title: 'Today', tabBarButtonTestID: 'tab-today', tabBarIcon: ({ focused }) => <TabIcon name="today" focused={focused} /> }}
+        options={{ title: 'Today', tabBarButtonTestID: 'tab-today', tabBarIcon: ({ focused, color }) => <TabIcon name="today" focused={focused} color={color} /> }}
       />
       <Tabs.Screen
         name="workouts"
         options={{
           title: 'Workouts',
           tabBarButtonTestID: 'tab-workouts',
-          tabBarIcon: ({ focused }) => <TabIcon name="workouts" focused={focused} />,
+          tabBarIcon: ({ focused, color }) => <TabIcon name="workouts" focused={focused} color={color} />,
         }}
       />
       <Tabs.Screen
-        name="coach"
+        name="community"
         options={{
-          title: 'Coach',
-          tabBarButtonTestID: 'tab-coach',
-          tabBarIcon: ({ focused }) => <TabIcon name="coach" focused={focused} />,
-          tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
-          tabBarBadgeStyle: { backgroundColor: palette.magenta, color: white },
+          title: 'Community',
+          tabBarButtonTestID: 'tab-community',
+          tabBarIcon: ({ focused, color }) => <TabIcon name="community" focused={focused} color={color} />,
         }}
       />
       <Tabs.Screen
         name="food"
-        options={{ title: 'Food', tabBarButtonTestID: 'tab-food', tabBarIcon: ({ focused }) => <TabIcon name="food" focused={focused} /> }}
+        options={{ title: 'Food', tabBarButtonTestID: 'tab-food', tabBarIcon: ({ focused, color }) => <TabIcon name="food" focused={focused} color={color} /> }}
       />
       <Tabs.Screen
         name="progress"
         options={{
           title: 'Progress',
           tabBarButtonTestID: 'tab-progress',
-          tabBarIcon: ({ focused }) => <TabIcon name="progress" focused={focused} />,
+          tabBarIcon: ({ focused, color }) => <TabIcon name="progress" focused={focused} color={color} />,
         }}
       />
     </Tabs>

@@ -150,10 +150,10 @@ const styles = StyleSheet.create({
   overline: { textTransform: 'uppercase', letterSpacing: 0.6 },
   small: { fontSize: 13 },
   flex: { flex: 1 },
-  goal: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.card, borderColor: palette.ink },
-  chip: { backgroundColor: palette.drop, borderWidth: borderWidth.secondaryButton, borderColor: palette.ink, overflow: 'hidden', paddingVertical: 3 },
+  goal: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.card, borderColor: palette.line },
+  chip: { backgroundColor: palette.drop, borderWidth: borderWidth.secondaryButton, borderColor: palette.line, overflow: 'hidden', paddingVertical: 3 },
   list: { borderTopWidth: 1, borderTopColor: palette.border },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 68, borderBottomWidth: 1, borderBottomColor: palette.border },
-  rowTitle: { fontSize: 14, color: palette.inkMuted },
+  rowTitle: { fontSize: 14, color: palette.text2 },
   rowValue: { fontSize: 22, lineHeight: 28 },
 });

@@ -401,7 +401,7 @@ function Cell({
       accessibilityLabel={label}
       accessibilityHint={invalid ?? (readOnly ? READ_ONLY_HINT : (WORD_HINTS[cell.placeholder.replace(/kg|lb/, 'unit')] ?? undefined))}
       placeholder={row.done ? '' : cell.placeholder || '–'}
-      placeholderTextColor={faded ? palette.borderStrong : palette.inkMuted}
+      placeholderTextColor={faded ? palette.borderStrong : palette.text2}
       onFocus={() => {
         setFocused(true);
         atFocus.current = cell.value;
@@ -841,11 +841,11 @@ const styles = StyleSheet.create({
   rowFrame: { borderWidth: borderWidth.card * 2, borderColor: 'transparent' },
   // A ticked set: a light grey row with an ink ✓ (no lime: lime is for creating something new).
   rowDone: { backgroundColor: palette.surface },
-  lastCol: { width: 80, color: palette.inkMuted },
+  lastCol: { width: 80, color: palette.text2 },
   flex: { flex: 1 },
   onInk: { color: white },
   // Every row keeps the outline's width (clear), so outlining the current set never narrows its boxes.
-  rowRecent: { borderColor: palette.ink },
+  rowRecent: { borderColor: palette.line },
   // The tag column: a fixed box, its badge or number centred in it (LG6 board), on every kind of row.
   // Its width is tagColumnWidth: fits "↓ Drop" (the widest badge) at the phone's text size, on every kind of row.
   tag: { minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
@@ -861,9 +861,9 @@ const styles = StyleSheet.create({
   },
   // A ticked set: borderless grey cells (approved LT boards), still editable.
   inputDone: { borderColor: 'transparent', backgroundColor: palette.border },
-  inputFocused: { borderColor: palette.ink, borderWidth: 2.5 },
+  inputFocused: { borderColor: palette.line, borderWidth: 2.5 },
   // Read only: no box to type in, just the number on the row (dashed, so it doesn't look tappable).
-  inputReadOnly: { backgroundColor: 'transparent', borderStyle: 'dashed', borderColor: palette.inkMuted },
+  inputReadOnly: { backgroundColor: 'transparent', borderStyle: 'dashed', borderColor: palette.text2 },
   inputInvalid: { borderColor: palette.magentaDeep },
   invalidText: { color: palette.magentaDeep, textAlign: 'center' },
   centre: { textAlign: 'center' },
@@ -885,8 +885,8 @@ const styles = StyleSheet.create({
   },
   tickSpace: { width: tapTarget.min },
   tickOpen: { backgroundColor: palette.bg, borderColor: palette.borderStrong },
-  tickDone: { backgroundColor: palette.ink, borderColor: palette.ink },
-  tickReadOnly: { borderStyle: 'dashed', borderColor: palette.inkMuted },
+  tickDone: { backgroundColor: palette.ink, borderColor: palette.line },
+  tickReadOnly: { borderStyle: 'dashed', borderColor: palette.text2 },
   tickMarkDone: { color: white },
   pressed: { opacity: pressedOpacity },
   disabled: { opacity: 0.4 },

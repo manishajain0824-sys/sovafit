@@ -123,7 +123,7 @@ export default function FoodProgressScreen() {
 const styles = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   flex: { flex: 1 },
-  track: { height: 12, backgroundColor: palette.surface, borderWidth: borderWidth.secondaryButton, borderColor: palette.ink, overflow: 'hidden' },
+  track: { height: 12, backgroundColor: palette.surface, borderWidth: borderWidth.secondaryButton, borderColor: palette.line, overflow: 'hidden' },
   fill: { height: '100%' },
   fillNear: { backgroundColor: palette.ink },
   fillPart: { backgroundColor: palette.brand },
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', flexWrap: 'wrap' },
   dotCol: { width: '14.28%', alignItems: 'center', gap: 4, marginBottom: 6 },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.card },
-  dotHit: { backgroundColor: palette.brand, borderColor: palette.ink },
-  dotUnder: { backgroundColor: palette.bg, borderColor: palette.ink },
+  dotHit: { backgroundColor: palette.brand, borderColor: palette.line },
+  dotUnder: { backgroundColor: palette.bg, borderColor: palette.line },
   dotFaint: { backgroundColor: palette.bg, borderColor: palette.border },
 });

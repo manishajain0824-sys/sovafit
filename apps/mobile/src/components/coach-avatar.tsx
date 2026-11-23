@@ -26,7 +26,7 @@ export function CoachAvatar({
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showPhoto = url !== null && failedUrl !== url;
   const box = { width: size, height: size, borderRadius: size / 2 };
-  const outline = ring > 0 ? { borderWidth: ring, borderColor: palette.ink } : null;
+  const outline = ring > 0 ? { borderWidth: ring, borderColor: palette.line } : null;
   const inner = { width: size - 2 * ring, height: size - 2 * ring, borderRadius: (size - 2 * ring) / 2 };
 
   return (

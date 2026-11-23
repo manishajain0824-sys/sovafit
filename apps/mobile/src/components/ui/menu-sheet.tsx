@@ -95,7 +95,7 @@ export function MenuSheet({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: palette.inkMuted },
+  backdrop: { flex: 1, backgroundColor: palette.text2 },
   sheet: { backgroundColor: palette.surface },
   inner: { padding: space[2], gap: space[2] },
   group: { backgroundColor: palette.bg, overflow: 'hidden' },

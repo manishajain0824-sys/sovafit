@@ -2,7 +2,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { borderWidth } from '@caltracker/design-tokens';
 import { thumbPathOf } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { Bubble } from '@/components/messages/bubble';
@@ -75,7 +74,7 @@ export default function CoachChat() {
         accessibilityLabel={first ? `Back to ${first}’s profile` : 'Back to your coach’s profile'}
         fallback="/coach"
       />
-      <CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={40} ring={2} />
+      <CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={40} />
       <View style={styles.headerText} accessibilityRole="header">
         <Text style={[text('sectionHeading'), styles.headerName]} testID="coach-chat-name" numberOfLines={1}>{coachName ?? 'Your coach'}</Text>
         {coachName ? <Text style={[text('body'), styles.headerSub]}>Your coach</Text> : null}
@@ -182,18 +181,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[4],
     paddingTop: space[2],
     paddingBottom: space[3],
-    borderBottomWidth: borderWidth.card,
-    borderBottomColor: palette.border,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.divider,
   },
   headerText: { flex: 1 },
   headerName: { fontSize: 18 },
-  headerSub: { fontSize: 13, color: palette.inkMuted },
+  headerSub: { fontSize: 14, color: palette.text2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },
   flip: { transform: [{ scaleY: -1 }] },
   list: { paddingHorizontal: space[4], paddingVertical: space[3], gap: space[2] },
-  day: { alignSelf: 'center', paddingVertical: space[1], fontSize: 12, color: palette.inkMuted },
+  day: { alignSelf: 'center', paddingVertical: space[1], fontSize: 13, color: palette.text2 },
   more: { alignSelf: 'center', padding: space[3] },
-  banner: { padding: space[3], gap: space[2], backgroundColor: palette.celebrateBg },
-  viewer: { flex: 1, backgroundColor: palette.ink, alignItems: 'center', justifyContent: 'center' },
+  banner: { padding: space[3], gap: space[2], backgroundColor: palette.warningBg },
+  viewer: { flex: 1, backgroundColor: palette.onBrand, alignItems: 'center', justifyContent: 'center' },
   viewerImage: { width: '100%', height: '100%' },
 });

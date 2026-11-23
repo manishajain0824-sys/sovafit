@@ -1,3 +1,4 @@
+import type { ColorValue } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { palette } from '@/theme/theme';
 
@@ -5,7 +6,7 @@ import { palette } from '@/theme/theme';
 const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
-export function CameraIcon({ size = 20, color = palette.ink }: { size?: number; color?: string }) {
+export function CameraIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
       <Rect x={3} y={6} width={18} height={14} rx={3} />
@@ -49,7 +50,7 @@ export function SearchIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-export function BowlIcon({ size = 20, color = palette.ink }: { size?: number; color?: string }) {
+export function BowlIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
       <Path d="M4 11h16a8 8 0 0 1-16 0z" />

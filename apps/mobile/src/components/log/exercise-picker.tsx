@@ -10,6 +10,7 @@ import {
   type ExerciseIndexRow,
   type ExercisePick,
   type SearchFilters,
+  ownExerciseImages,
 } from '@caltracker/shared';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import { ErrorText, TextField } from '@/components/ui';
@@ -32,7 +33,7 @@ const toggle = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filt
 const detailOf = (r: ExerciseIndexRow): ExerciseDetail => ({
   id: r.id,
   name: r.name,
-  imagePaths: r.imagePath ? [r.imagePath] : [],
+  imagePaths: ownExerciseImages([r.imagePath]),
   primaryMuscles: r.primaryMuscles,
   secondaryMuscles: r.secondaryMuscles,
   equipment: r.equipment,

@@ -141,6 +141,6 @@ const styles = StyleSheet.create({
   logo: { width: LOGO, height: LOGO },
   // Under the logo at the screen's centre (the logo itself never moves off the splash's spot until the name arrives).
   words: { position: 'absolute', top: '50%', left: 0, right: 0, marginTop: LOGO / 2 + NAME_GAP, paddingHorizontal: 24, alignItems: 'center' },
-  lead: { fontFamily: fontFamilyFor('sans', 700), fontSize: 20, color: palette.inkMuted, textAlign: 'center' },
+  lead: { fontFamily: fontFamilyFor('sans', 700), fontSize: 20, color: palette.text2, textAlign: 'center' },
   name: { fontFamily: fontFamilyFor('sans', 800), fontSize: 36, color: palette.ink, textAlign: 'center' },
 });

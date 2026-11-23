@@ -104,8 +104,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: pressedOpacity },
   divider: { borderTopWidth: borderWidth.card, borderTopColor: palette.border },
   toggle: { minHeight: 56 },
-  overline: { color: palette.inkMuted, fontFamily: fontFamilyFor('sans', 800), letterSpacing: 0.4, paddingBottom: 8 },
+  overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), letterSpacing: 0.4, paddingBottom: 8 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
-  muted: { color: palette.inkMuted },
-  struck: { color: palette.inkMuted, textDecorationLine: 'line-through' },
+  muted: { color: palette.text2 },
+  struck: { color: palette.text2, textDecorationLine: 'line-through' },
 });

@@ -31,10 +31,10 @@ const styles = StyleSheet.create({
     paddingVertical: space[2.5],
     borderRadius: 16,
     borderWidth: borderWidth.card,
-    borderColor: palette.ink,
+    borderColor: palette.line,
     backgroundColor: palette.bg,
   },
-  kicker: { fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6, color: palette.inkMuted },
+  kicker: { fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6, color: palette.text2 },
   title: { fontSize: 15 },
   body: { fontSize: 14 },
 });

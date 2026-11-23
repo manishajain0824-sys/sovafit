@@ -6,6 +6,7 @@
 // changes, so a coach's pinned link or a custom exercise seen by one account is never shown to another on the
 // same phone. Each entry remembers when it was fetched and is fetched again after 24 hours (a stale copy is
 // still used when the server can't be reached). At most 200 entries are kept; the oldest go first.
+import { ownExerciseImages } from '@caltracker/shared';
 import { demoUrl } from './demo-link';
 import type { KeyValueStorage } from './log-store';
 
@@ -66,7 +67,9 @@ function toDetail(v: unknown): ExerciseDetail | null {
   return {
     id: d.id,
     name: d.name,
-    imagePaths: d.imagePaths,
+    // Pictures rule (UI rules §2.10): our own illustrations and coach uploads only, never the scraped photos, even
+    // from a copy saved on the phone before this rule.
+    imagePaths: ownExerciseImages(d.imagePaths),
     primaryMuscles: d.primaryMuscles,
     secondaryMuscles: d.secondaryMuscles,
     equipment: d.equipment,

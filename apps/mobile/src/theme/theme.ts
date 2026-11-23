@@ -1,12 +1,20 @@
 import { breakpoints, colors, radius, space, tapTarget, type ColorToken } from '@caltracker/design-tokens';
+import type { ColorValue } from 'react-native';
+import { dynamicColor } from './dynamic-color';
 
 export type Device = 'phone' | 'tablet';
 
-/** Version 1 is light only (app.json pins userInterfaceStyle to light). */
-export const palette: Record<ColorToken, string> = colors.light;
+/**
+ * Every colour token, light and dark in one value (dynamic-color.ios.ts): iOS draws the right one for the current
+ * appearance, so StyleSheets made at load time switch too. Components that need a plain string (SVG, gradients)
+ * use `useTheme().colors`, which re-renders on a theme change.
+ */
+export const palette = Object.fromEntries(
+  (Object.keys(colors.light) as ColorToken[]).map((k) => [k, dynamicColor(colors.light[k], colors.dark[k])]),
+) as Record<ColorToken, ColorValue>;
 
-/** White, for labels on ink and magenta buttons. Kept here so screens never write a raw colour. */
-export const white = palette.bg;
+/** Text on an ink (dark: ivory) selected fill. Kept here so screens never write a raw colour. */
+export const white = palette.onSelected;
 
 export function deviceFor(width: number): Device {
   return width >= breakpoints.tablet ? 'tablet' : 'phone';

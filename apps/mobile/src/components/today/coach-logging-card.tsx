@@ -140,7 +140,7 @@ function useLatest<T>(value: T): { current: T } {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: palette.ink, borderWidth: borderWidth.card, borderColor: palette.ink },
+  card: { backgroundColor: palette.ink, borderWidth: borderWidth.card, borderColor: palette.line },
   row: { flexDirection: 'row', alignItems: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.blue },
   onInk: { color: white },
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   // No fixed line height: it would clip the text at large Dynamic Type sizes.
   title: { fontSize: 24 },
-  track: { height: 6, borderRadius: 3, backgroundColor: palette.inkMuted, overflow: 'hidden' },
+  track: { height: 6, borderRadius: 3, backgroundColor: palette.text2, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: palette.brand },
   watch: { minHeight: tapTarget.min + 4, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.brand },
 });

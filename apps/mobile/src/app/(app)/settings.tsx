@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { Units } from '@caltracker/shared';
+import { AppearanceList } from '@/components/settings/appearance-list';
 import { BackCircle, SettingsGroup, SettingsRow } from '@/components/settings/settings-list';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { appleHealthStatus } from '@/lib/apple-health-logic';
@@ -20,11 +21,12 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { usePush } from '@/lib/use-push';
 import { useSaveUnits, useUnits } from '@/lib/use-units';
 import type { ShownError } from '@/lib/error-shown';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
- * Settings (approved Settings board, 2026-11-19), a screen of its own so Back from Notifications, Apple Health or
+ * Profile (TH7; was "Settings", approved Settings board 2026-11-19), opened from the initials at the top of Today. The
+ * account, then APPEARANCE (Match my phone / Light / Dark, applied at once), then everything as before. A screen of its own so Back from Notifications, Apple Health or
  * Privacy comes back here (one step). The account (name, email, coach), then ACCOUNT (kg/lb, Privacy & delete
  * account), CONNECTIONS (Apple Health), NOTIFICATIONS (three groups, "Paused" with a way to iPhone Settings while iOS
  * has them off), HELP (help, terms & privacy, version) and Sign out, which asks first. Delete account lives under
@@ -67,8 +69,8 @@ export default function SettingsScreen() {
         <View style={styles.start}>
           <BackCircle testID="settings-close" label="Back to Today" fallback="/today" />
         </View>
-        <Text style={text('screenTitle')} accessibilityRole="header">
-          Settings
+        <Text style={text('screenTitle')} accessibilityRole="header" testID="profile-title">
+          Profile
         </Text>
       </View>
 
@@ -88,6 +90,13 @@ export default function SettingsScreen() {
             {accountLine(email, coach)}
           </Text>
         </View>
+      </View>
+
+      <View>
+        <Text style={[text('caption'), styles.groupTitle]} accessibilityRole="header">
+          Appearance
+        </Text>
+        <AppearanceList />
       </View>
 
       <SettingsGroup title="Account">
@@ -144,7 +153,7 @@ export default function SettingsScreen() {
   );
 }
 
-/** kg / lb on the Units row: saves as soon as one is tapped. Selected = white pill with an ink border (UI rules §2.3). */
+/** kg / lb on the Units row: saves as soon as one is tapped. Selected = card pill with a text outline (UI rules §2.3). */
 function UnitsSwitch() {
   const { text, space, radius } = useTheme();
   const units = useUnits();
@@ -191,10 +200,11 @@ const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   flex: { flex: 1 },
   account: { flexDirection: 'row', alignItems: 'center' },
-  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: palette.drop, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 18 },
-  muted: { color: palette.inkMuted },
-  segments: { flexDirection: 'row', backgroundColor: palette.surface },
+  muted: { color: palette.text2 },
+  groupTitle: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, paddingHorizontal: 4, paddingBottom: 4 },
+  segments: { flexDirection: 'row', backgroundColor: palette.fill },
   segment: { minHeight: tapTarget.min, minWidth: tapTarget.min + 12, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: 'transparent' },
-  segmentOn: { backgroundColor: white, borderColor: palette.ink },
+  segmentOn: { backgroundColor: palette.card, borderColor: palette.text },
 });

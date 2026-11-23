@@ -260,10 +260,10 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   ink: { color: palette.ink },
   circle: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surface },
-  shareBox: { borderWidth: 2, borderColor: palette.ink },
+  shareBox: { borderWidth: 2, borderColor: palette.line },
   shareText: { flex: 1, minHeight: 44, justifyContent: 'center' },
-  placeholder: { color: palette.inkMuted },
-  filter: { minHeight: 44, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.ink, backgroundColor: palette.bg },
+  placeholder: { color: palette.text2 },
+  filter: { minHeight: 44, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.bg },
   filterOn: { backgroundColor: palette.ink, borderWidth: 2 },
   filterOnText: { color: white },
 });

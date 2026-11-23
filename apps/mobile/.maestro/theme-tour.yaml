@@ -1,0 +1,75 @@
+# Build 12 theme: a "use it like a client" tour of the main screens (TH2–TH7), a screenshot at each step. Run once with
+# the simulator in Light and once in Dark (Match my phone, the default, follows it): maestro test -e THEME=light|dark.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+  THEME: light
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    text: 'Not now'
+    optional: true
+- takeScreenshot: ${THEME}-01-today
+- scroll
+- takeScreenshot: ${THEME}-02-today-scrolled
+- tapOn:
+    id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: coach-name
+    timeout: 10000
+- takeScreenshot: ${THEME}-03-coach
+- tapOn:
+    id: coach-open-chat
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-04-chat
+- tapOn:
+    id: coach-composer-input
+- inputText: 'Legs felt strong today'
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-05-chat-keyboard
+- hideKeyboard
+- tapOn:
+    id: coach-chat-back
+- tapOn:
+    id: coach-back
+- tapOn:
+    id: today-bell
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-06-notifications
+- back
+- tapOn:
+    id: today-settings
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 10000
+- takeScreenshot: ${THEME}-07-profile
+- scroll
+- takeScreenshot: ${THEME}-08-profile-scrolled
+- tapOn:
+    id: settings-close
+- tapOn:
+    id: tab-workouts
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-09-workouts
+- tapOn:
+    id: tab-community
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-10-community
+- tapOn:
+    id: tab-food
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-11-food
+- tapOn:
+    id: tab-progress
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-12-progress
+- scroll
+- takeScreenshot: ${THEME}-13-progress-scrolled
