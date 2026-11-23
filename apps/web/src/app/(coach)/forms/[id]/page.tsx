@@ -15,5 +15,5 @@ export default async function FormBuilderPage({ params }: { params: Promise<{ id
   const template = await loadFormTemplate(supabase, workspaceId, id);
   if (!template) notFound();
   if (!template.doc) throw new Error('This form was saved in a newer format. Reload the page.');
-  return <FormBuilder key={template.id} id={template.id} initialName={template.name} initialDoc={template.doc} />;
+  return <FormBuilder key={template.id} id={template.id} initialName={template.name} initialDoc={template.doc} initialSavedAt={template.updatedAt} />;
 }
