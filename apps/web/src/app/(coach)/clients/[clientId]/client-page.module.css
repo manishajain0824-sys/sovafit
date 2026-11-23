@@ -254,7 +254,6 @@
 .todayLoading { min-height: 150px; background: var(--ct-card); }
 .todayTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
 .todayTitle { margin: 0; font-family: var(--ct-family-screen-title); font-size: 26px; font-weight: var(--ct-weight-screen-title); line-height: 1.2; overflow-wrap: anywhere; }
-.todayLines { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: var(--ct-size-caption); font-variant-numeric: tabular-nums; }
 .todayAction { align-self: flex-start; margin-top: var(--ct-space-1); }
 .todayLive { color: var(--ct-text); }
 .liveLabel { display: inline-flex; align-items: center; gap: 6px; }

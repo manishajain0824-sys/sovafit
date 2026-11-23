@@ -52,7 +52,7 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
   }
 
   if (t.kind === 'planned') {
-    const extra = data.todayPreviews[t.workout.id];
+    const programName = data.todayPrograms[t.workout.id];
     const state = t.status.kind === 'done' ? <Chip tone="success">✓ Done</Chip> : t.status.kind === 'training' ? <Chip tone="live">● Live</Chip> : null;
     return (
       <section aria-label="Today" className={styles.today} data-today="planned">
@@ -60,18 +60,11 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
           <Chip tone="neutral">{dayChip}</Chip>
           {state}
         </div>
+        {/* No exercise list here (PO, 2026-11-23): the date, status, name and the button are enough; the workout shows the rest. */}
         <div>
           <h2 className={styles.todayTitle}>{t.workout.name}</h2>
-          {extra?.programName ? <p className={styles.caption}>{extra.programName}</p> : null}
+          {programName ? <p className={styles.caption}>{programName}</p> : null}
         </div>
-        {extra && extra.preview.lines.length > 0 ? (
-          <ul className={styles.todayLines}>
-            {extra.preview.lines.map((l, i) => (
-              <li key={i}>{l.text}</li>
-            ))}
-            {extra.preview.more > 0 ? <li className={styles.caption}>+{extra.preview.more} more</li> : null}
-          </ul>
-        ) : null}
         <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'primary' : 'secondary'} className={styles.todayAction}>
           {t.action.label}
         </ButtonLink>

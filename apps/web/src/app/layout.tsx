@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, Caveat, Playfair_Display } from 'next/font/google'
 import { cookies } from 'next/headers';
 import { toThemedCssVariables } from '@caltracker/design-tokens';
 import { THEME_COOKIE, appearanceFromCookie, themeChrome } from '@/lib/theme';
+import { ChunkReload } from '@/components/chunk-reload';
 import './globals.css';
 
 const sans = Bricolage_Grotesque({ subsets: ['latin'], weight: ['500', '700', '800'], variable: '--ct-font-sans' });
@@ -33,7 +34,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <style id="ct-tokens">{toThemedCssVariables()}</style>
       </head>
-      <body>{children}</body>
+      <body>
+        {/* A tab open across a deploy reloads once if it needs code the new deploy no longer has. */}
+        <ChunkReload />
+        {children}
+      </body>
     </html>
   );
 }
