@@ -73,6 +73,8 @@ env:
 - tapOn:
     id: text-in_months
 - inputText: Squat my bodyweight
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-forms-kb-1
 # Done on the keyboard closes the box, which saves it.
 - pressKey: Enter
 - extendedWaitUntil:
@@ -103,6 +105,8 @@ env:
       id: other-outside_gym
     timeout: 5000
 - inputText: Climbing twice a month
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-forms-kb-2
 - pressKey: Enter
 - takeScreenshot: qn7-2-other
 - scrollUntilVisible:

@@ -47,6 +47,8 @@ env:
 - tapOn:
     id: metric-input
 - inputText: '5'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-metrics-log-kb-1
 - tapOn:
     id: metric-save
 - assertVisible:
@@ -54,6 +56,8 @@ env:
 - assertVisible: 'Enter a waist between .* in\.'
 - eraseText: 3
 - inputText: '32.5'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-metrics-log-kb-2
 - tapOn:
     id: metric-save
 - extendedWaitUntil:
@@ -77,6 +81,8 @@ env:
     id: metric-input
 - eraseText: 6
 - inputText: '32'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-metrics-log-kb-3
 - tapOn:
     id: metric-save
 - extendedWaitUntil:
