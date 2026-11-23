@@ -1,5 +1,4 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { borderWidth } from '@caltracker/design-tokens';
 import { palette, pressedOpacity, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -30,9 +29,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[3],
     paddingVertical: space[2.5],
     borderRadius: 16,
-    borderWidth: borderWidth.card,
-    borderColor: palette.line,
-    backgroundColor: palette.bg,
+    backgroundColor: palette.card,
   },
   kicker: { fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6, color: palette.text2 },
   title: { fontSize: 15 },

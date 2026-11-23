@@ -95,10 +95,10 @@ export function MenuSheet({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: palette.text2 },
-  sheet: { backgroundColor: palette.surface },
+  backdrop: { flex: 1, backgroundColor: palette.scrim },
+  sheet: { backgroundColor: palette.bg },
   inner: { padding: space[2], gap: space[2] },
-  group: { backgroundColor: palette.bg, overflow: 'hidden' },
+  group: { backgroundColor: palette.card, overflow: 'hidden' },
   title: { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[2] },
   divider: { height: StyleSheet.hairlineWidth * 2, backgroundColor: palette.border },
   row: { minHeight: MENU_ROW_MIN, justifyContent: 'center', paddingHorizontal: space[4], paddingVertical: space[3] },

@@ -153,12 +153,12 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', backgroundColor: palette.surface },
   segment: { flex: 1, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   // Selected = white pill with an ink border (UI rules §2.3), not a black fill.
-  segmentOn: { backgroundColor: palette.bg, borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
+  segmentOn: { backgroundColor: palette.card, borderWidth: borderWidth.secondaryButton, borderColor: palette.text },
   segmentOnText: { color: palette.ink, fontFamily: fontFamilyFor('sans', 800) },
   onText: { color: white },
   stat: { flex: 1, minWidth: 0 },
   inked: { borderWidth: borderWidth.card, borderColor: palette.line },
   small: { fontSize: 12 },
-  inkCard: { borderWidth: borderWidth.card, borderColor: palette.line, backgroundColor: palette.bg },
+  inkCard: { backgroundColor: palette.card },
   overline: { textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 13 },
 });

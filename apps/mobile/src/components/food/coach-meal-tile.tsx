@@ -30,7 +30,7 @@ export function CoachMealTile({ meal, photoUrl, onPress }: { meal: CoachMeal; ph
 }
 
 const styles = StyleSheet.create({
-  tile: { flex: 1, borderWidth: 2, borderColor: palette.line, borderRadius: 18, overflow: 'hidden', backgroundColor: palette.bg },
+  tile: { flex: 1, borderRadius: 18, overflow: 'hidden', backgroundColor: palette.card },
   photo: { height: 110, borderBottomWidth: 2, borderBottomColor: palette.ink, overflow: 'hidden', backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   name: { paddingTop: 10, paddingHorizontal: 10, paddingBottom: 2, lineHeight: 18 },
   macros: { paddingHorizontal: 10, paddingBottom: 10, color: palette.text2 },

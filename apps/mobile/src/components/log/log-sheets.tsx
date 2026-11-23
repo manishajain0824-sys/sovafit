@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row' },
   card: { minHeight: tapTarget.logging, backgroundColor: palette.surface },
   // Chosen = ink outline (lime is only for creating).
-  cardChosen: { backgroundColor: palette.bg, borderWidth: 2, borderColor: palette.line },
+  cardChosen: { backgroundColor: palette.card, borderWidth: 2, borderColor: palette.text },
   headRow: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
 });
