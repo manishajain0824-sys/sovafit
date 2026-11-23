@@ -124,15 +124,15 @@
   width: 14px;
   height: 14px;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-border);
+  background: var(--ct-line);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 9px;
   color: var(--ct-bg);
 }
-.railDone { background: var(--ct-ink); }
-.railNow { background: var(--ct-info); animation: pulse 1.6s infinite; }
+.railDone { background: var(--ct-success); color: var(--ct-on-success); }
+.railNow { background: var(--ct-brand); animation: pulse 1.6s infinite; }
 .railLine { flex: 1; border-left: 2px dotted color-mix(in srgb, var(--ct-ink) 20%, transparent); margin-top: var(--ct-space-1); }
 .section:last-child .railLine { display: none; }
 .sectionBody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--ct-space-3-5); }

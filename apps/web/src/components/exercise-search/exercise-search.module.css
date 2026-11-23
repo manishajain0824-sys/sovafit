@@ -73,7 +73,7 @@
 
 .split { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ct-space-4); }
 .listPane, .previewPane { min-height: 0; overflow-y: auto; }
-.previewPane { padding: var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-surface); }
+.previewPane { padding: var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-card); }
 
 .listWrap { display: flex; flex-direction: column; gap: var(--ct-space-2); }
 .list { margin: 0; padding: 0; list-style: none; }
@@ -119,6 +119,7 @@
   font: inherit;
   cursor: pointer;
 }
+.info span {
   display: inline-flex;
   width: 26px;
   height: 26px;
@@ -262,5 +263,5 @@
 }
 
 .placeholder { display: inline-flex; align-items: center; justify-content: center; background: var(--ct-surface); color: var(--ct-ink-muted); }
-.previewPane .placeholder { background: var(--ct-bg); }
+.previewPane .placeholder { background: var(--ct-fill); }
 .detailError { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }

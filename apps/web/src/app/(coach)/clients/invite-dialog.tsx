@@ -69,7 +69,7 @@ export function InviteClientButton(props: { coachName: string; library: LibraryW
   });
   return (
     <>
-      {/* The page's create button (lime, UI rules §4). On a phone it reads "+ Invite". */}
+      {/* The page's one copper button (UI rules §2.1). On a phone it reads "+ Invite". */}
       <Button
         variant="create"
         className={styles.inviteButton}

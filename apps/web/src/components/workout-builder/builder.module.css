@@ -631,9 +631,9 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .measureChip {
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3);
-  border: 1px dashed var(--ct-ink-muted);
+  border: 1px dashed var(--ct-line);
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-bg);
+  background: transparent;
   color: var(--ct-ink-muted);
   font: inherit;
   font-size: 14px;

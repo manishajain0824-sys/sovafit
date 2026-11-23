@@ -62,7 +62,7 @@
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
-/* Done = ink tick with a text label (UI rules §2.5), never lime. */
+/* Done = a tick with a text label (UI rules §2.5). */
 .slotBadge[data-done] { border-color: var(--ct-ink); background: var(--ct-selected); color: var(--ct-on-selected); }
 .cycleActions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
 .cycleActions > * { flex: 1 1 160px; }
@@ -114,7 +114,7 @@
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
-/* Each band its own colour (palette tokens; never lime, which is for create only). The word is always shown. */
+/* Each band its own colour (palette tokens; never copper, which is for actions and achievements). The word is always shown. */
 .band[data-band='needs_work'] { background: var(--ct-error-bg); color: var(--ct-error); }
 .band[data-band='fair'] { background: var(--ct-warning-bg); }
 .band[data-band='good'] { background: var(--ct-info-bg); }

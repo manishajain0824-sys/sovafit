@@ -7,7 +7,7 @@
 .tick { fill: var(--ct-ink-muted); font-size: var(--ct-size-caption); font-family: var(--ct-font-sans), system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .line { fill: none; stroke: var(--ct-ink); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .point { fill: var(--ct-bg); stroke: var(--ct-ink); stroke-width: 2.5; }
-/* The chosen point: ink, not lime (UI rules §2.1: lime is only for create). */
+/* The chosen point: text colour. */
 .pointActive { fill: var(--ct-ink); stroke: var(--ct-ink); stroke-width: 3; }
 .readout { margin: 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); font-variant-numeric: tabular-nums; }
 .summary { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }

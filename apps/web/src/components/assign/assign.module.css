@@ -47,7 +47,7 @@
 }
 .pickerList { margin: 0; padding: 0; list-style: none; }
 
-/* "✓ chosen" on a picked workout (the row itself turns lime via aria-pressed). */
+/* "✓ chosen" on a picked workout (the row itself shows it via aria-pressed). */
 .chosenTag { flex: none; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 
 /* ---------- One pop-up pattern (assign, move, add a workout, assign a program) ---------- */
@@ -79,7 +79,7 @@
 }
 .dayChip:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
 .dayChip:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
-/* A picked day: ink chip, white text (rulebook §2.4: lime is for create only). */
+/* A picked day: the selected fill (rulebook §2.4). */
 .dayChip[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: inset 0 0 0 2px var(--ct-ink); }
 .dayChipLabel { font-weight: var(--ct-weight-section-heading); }
 .dayChipDetail { color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }

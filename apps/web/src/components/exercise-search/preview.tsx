@@ -55,7 +55,8 @@ export function Preview({ row, detail, imageUrl, action, detailFailed, onBack }:
       ) : null}
       {action ? (
         'href' in action ? (
-          <ButtonLink href={action.href} className={styles.addButton}>{action.label}</ButtonLink>
+          // Opening a page (Details, Edit) is not the view's main action: the page's "+ New exercise" is (UI rules §2.1).
+          <ButtonLink href={action.href} variant="secondary" className={styles.addButton}>{action.label}</ButtonLink>
         ) : (
           <Button className={styles.addButton} onClick={action.onClick}>{action.label}</Button>
         )

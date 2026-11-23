@@ -54,7 +54,7 @@ const doneIds = (log: WorkoutLogDoc) =>
     .join(',');
 
 /**
- * Sets ticked since the last copy of the log this view showed, for a brief lime flash. Worked out while rendering
+ * Sets ticked since the last copy of the log this view showed, for a brief copper flash. Worked out while rendering
  * (React's "adjust state when a prop changes"), so the flash starts with the very render that shows the tick.
  */
 function useJustTicked(log: WorkoutLogDoc): ReadonlySet<string> {
@@ -193,7 +193,7 @@ function blockLabel(block: LogBlockDoc, round: { round: number | null; rounds: n
 /**
  * Watching a client (or another coach) log a workout, live: a dark header with the elapsed time, sets, volume and
  * PRs, then the whole workout the way the client's overview shows it, with where they are now. The page's
- * LiveRefresh brings each save in as a new `pane.log`; sets ticked since the last copy flash lime.
+ * LiveRefresh brings each save in as a new `pane.log`; sets ticked since the last copy flash copper.
  */
 export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Units; /** Sits under the Training now tabs. */ joined: boolean }) {
   const router = useRouter();

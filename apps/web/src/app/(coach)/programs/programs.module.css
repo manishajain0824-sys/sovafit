@@ -441,7 +441,7 @@
   font-weight: var(--ct-weight-button);
   cursor: pointer;
 }
-/* On = ink track, white text (rulebook §2.4: lime is for create only). */
+/* On = the selected fill (ink / ivory), rulebook §2.4. */
 .switch[aria-checked='true'] { background: var(--ct-selected); color: var(--ct-on-selected); }
 .switch:disabled { opacity: 0.6; cursor: progress; }
 

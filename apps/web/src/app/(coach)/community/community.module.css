@@ -194,7 +194,7 @@
 }
 .shareCardText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .shareCardText .caption { color: var(--ct-text); }
-/* The workout's name and counts: small, under the sentence. Ink, never muted, on the lime card. */
+/* The workout's name and counts: small, under the sentence. Text colour, never muted, on the shared-workout card. */
 .shareLine { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink); }
 .shareBadge { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); text-transform: uppercase; letter-spacing: 0.04em; }
 .shareTitle { margin: 0 0 2px; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); line-height: 1.3; overflow-wrap: anywhere; }

@@ -11,14 +11,14 @@
   margin-left: 14px;
   padding: 0 var(--ct-space-3);
   border-radius: var(--ct-radius-input);
-  color: var(--ct-ink);
-  font-size: 14px;
+  color: var(--ct-text2);
+  font-size: 15px;
   font-weight: var(--ct-weight-section-heading);
   text-decoration: none;
 }
-.subItem:hover { background: var(--ct-surface); }
+.subItem:hover { background: var(--ct-fill); color: var(--ct-text); }
 .subItem:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }
-.subItemOn, .subItemOn:hover { background: var(--ct-selected); color: var(--ct-on-selected); }
+.subItemOn, .subItemOn:hover { background: var(--ct-fill); color: var(--ct-text); font-weight: var(--ct-weight-button); box-shadow: inset 3px 0 0 var(--ct-brand); }
 @media (min-width: 1200px) {
   .caret { display: inline; }
   .subnav { display: flex; }
@@ -27,7 +27,8 @@
 /* iPad rail: while the Library menu is open, Library is the lit item (not the page you are on). */
 @media (min-width: 600px) and (max-width: 1199.98px) {
   .libraryButton[aria-expanded='true'],
-  .libraryButton[aria-expanded='true']:hover { background: var(--ct-selected); color: var(--ct-on-selected); }
+  .libraryButton[aria-expanded='true']:hover { background: var(--ct-fill); color: var(--ct-text); }
+  .libraryButton[aria-expanded='true'] svg { color: var(--ct-copper-text); }
 }
 
 /* iPad (icon rail): a small menu beside the Library icon. No dimming: the page stays as it is. */
@@ -37,7 +38,7 @@
   width: min(240px, calc(100vw - 100px));
   box-sizing: border-box;
   padding: var(--ct-space-2);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-ink);
+  border: 1px solid var(--ct-divider);
   border-radius: 16px;
   background: var(--ct-card);
   box-shadow: 0 10px 28px color-mix(in srgb, var(--ct-scrim) 50%, transparent);
@@ -56,7 +57,7 @@
   color: var(--ct-ink);
   text-decoration: none;
 }
-.choice:hover, .choice[aria-current='page'] { background: var(--ct-surface); }
+.choice:hover, .choice[aria-current='page'] { background: var(--ct-fill); }
 .choice:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: -2px; }
 .chevron { display: none; }
 .letter {
@@ -148,9 +149,9 @@
 }
 .tab:hover { border-color: var(--ct-border); }
 .tab:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
-/* Selected (UI rules §2.3): a white pill with an ink border, never lime. */
+/* Selected (UI rules §2.3): a card pill with a text-colour outline. */
 .tabOn,
-.tabOn:hover { border-color: var(--ct-ink); background: var(--ct-bg); }
+.tabOn:hover { border-color: var(--ct-text); background: var(--ct-card); }
 
 @media (max-width: 599.98px) {
   .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ct-space-1); width: auto; align-self: stretch; padding: var(--ct-space-1); border-radius: 14px; }

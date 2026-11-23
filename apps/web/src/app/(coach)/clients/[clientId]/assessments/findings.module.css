@@ -50,7 +50,7 @@
 .reviewWord { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 .side[data-review='rejected'] .reviewWord { color: var(--ct-ink-muted); text-decoration: line-through; }
 
-/* ✓ / ×: ink when chosen (UI rules §2.5: done = ink, never lime). */
+/* ✓ / ×: ink when chosen (selected = ink / ivory). */
 .decide {
   display: inline-flex;
   align-items: center;
