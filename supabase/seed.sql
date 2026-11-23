@@ -9,7 +9,7 @@ begin
   for u in
     select * from (values
       (coach, 'coach@demo.local', 'Demo', 'Coach'),
-      (cl, 'client@demo.local', 'Demo', 'Client')
+      (cl, 'client@demo.local', 'Demo', 'Rivera')
     ) as t(id, email, first_name, last_name)
   loop
     insert into auth.users (
