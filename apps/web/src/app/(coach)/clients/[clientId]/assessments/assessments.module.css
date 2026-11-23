@@ -238,7 +238,7 @@
 .viewSwitch { justify-self: start; }
 .watchWide { display: none; }
 .view[data-hidden] { display: none; }
-@container run (min-width: 700px) {
+@container run (min-width: 680px) {
   .runBody { grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: var(--ct-space-6); }
   .segments.viewSwitch { display: none; }
   .view[data-hidden] { display: flex; }
