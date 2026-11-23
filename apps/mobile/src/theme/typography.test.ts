@@ -20,7 +20,7 @@ describe('textStyle', () => {
     const hand = textStyle('hand', 'phone');
     expect(hand.fontFamily).toBe('BricolageGrotesque_700Bold');
     expect(hand.fontSize).toBe(17);
-    expect(hand.color).toBe('#3A6585');
+    expect(hand.color).toBe('#386281');
     expect(hand.transform).toBeUndefined();
   });
 
