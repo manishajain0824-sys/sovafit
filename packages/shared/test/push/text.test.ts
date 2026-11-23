@@ -51,6 +51,8 @@ describe('pushText', () => {
     ['form_request', { actorName: 'Luca', formId: F, name: 'Initial client interview', minutes: 10, reminder: false }, 'Luca sent you a form', 'Initial client interview · about 10 min'],
     ['form_request', { actorName: 'Luca', formId: F, name: 'Initial client interview', minutes: 10, reminder: true }, 'Reminder from Luca', 'Initial client interview · about 10 min'],
     ['form_request', { actorName: '', formId: F, name: 'Intake', minutes: 1, reminder: false }, 'Your coach sent you a form', 'Intake · about 1 min'],
+    ['form_request', { actorName: 'Luca', formId: F, name: '', minutes: 4, reminder: false }, 'Luca sent you a form', 'New form from Luca · about 4 min'],
+    ['form_request', { actorName: 'Luca', formId: F, name: '', minutes: 4, reminder: true }, 'Reminder from Luca', 'A form from Luca is waiting for you · about 4 min'],
     ['task_due', { actorName: 'Luca', count: 1 }, 'Due today, from Luca', 'You have a task from Luca due today.'],
     ['task_due', { actorName: 'Luca', count: 3 }, 'Due today, from Luca', 'You have 3 tasks from Luca due today.'],
     ['task_due', { actorName: '', count: 1 }, 'Due today', 'You have a task from your coach due today.'],
