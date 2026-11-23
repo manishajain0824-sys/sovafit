@@ -1,14 +1,17 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { formatPlainDayMonth, formatPlainDayMonthYear, formatPlainMonth } from '@caltracker/shared';
+import { demoWorkspace, freshClient } from './assign-helpers';
 import { COACH_EMAIL, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach } from './helpers';
 
 // The client calendar's 1, 2 and 4-week views (and the month view beside them), stepping, the remembered view,
-// editing a past workout and dragging in a week view. Each test seeds its own uniquely named workouts on the demo
-// client and removes them afterwards.
+// editing a past workout and dragging in a week view. Each test seeds its own uniquely named workouts on its own
+// client (beforeEach) and removes them afterwards: on the shared demo client, other specs' logs make the calendar
+// refresh itself (LiveRefresh on workout_logs) mid-drag.
 const admin = serviceClient();
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 const seeded: string[] = [];
 const logs: string[] = [];
+const users: string[] = [];
 let clientId: string;
 let coachId: string;
 let workspaceId: string;
@@ -16,19 +19,22 @@ let workspaceId: string;
 test.beforeAll(async () => {
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
   if (error) throw error;
-  const client = data.users.find((u) => u.email === 'client@demo.local');
   const coach = data.users.find((u) => u.email === COACH_EMAIL);
-  if (!client || !coach) throw new Error('Demo users not found; run pnpm db:reset.');
-  clientId = client.id;
+  if (!coach) throw new Error('Demo coach not found; run pnpm db:reset.');
   coachId = coach.id;
-  const ws = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
-  if (ws.error) throw ws.error;
-  workspaceId = ws.data.id;
+  workspaceId = await demoWorkspace(admin);
+});
+
+test.beforeEach(async () => {
+  clientId = await freshClient(admin, workspaceId, 'Vic', `Views${unique()}`);
+  users.push(clientId);
 });
 
 test.afterAll(async () => {
   if (logs.length) await admin.from('workout_logs').delete().in('id', logs);
   if (seeded.length) await admin.from('workouts').delete().in('id', seeded);
+  // Deleting a client takes anything left on their calendar with them.
+  for (const id of users) await admin.auth.admin.deleteUser(id);
 });
 
 /* ---------- Plain YYYY-MM-DD maths (UTC only, never local time) ---------- */
@@ -404,9 +410,13 @@ test.describe('on a touch screen (iPad, phone)', () => {
     const from = centre((await body.boundingBox())!);
     const to = centre((await day(page, target).boundingBox())!);
     const touch = await touchInput(page);
-    // Hold past the 250 ms long press, then move onto the day before and let go.
-    await touch.gesture(from, to, 450);
-    await expect(day(page, target).getByRole('button', { name, exact: true })).toBeVisible();
+    // Hold past the 250 ms long press, then move onto the day before and let go. A gesture made before the page has
+    // hydrated (the drag sensors aren't listening yet) does nothing: try again while the card is still on its day.
+    const dropped = day(page, target).getByRole('button', { name, exact: true });
+    await expect(async () => {
+      if ((await dropped.count()) === 0) await touch.gesture(from, to, 450);
+      await expect(dropped).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
     const moved = await admin.from('workouts').select('scheduled_on').eq('id', id).single();
     expect(moved.data?.scheduled_on).toBe(target);

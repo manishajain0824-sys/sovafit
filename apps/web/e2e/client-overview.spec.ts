@@ -171,6 +171,8 @@ test('Overview is the default tab and shows training, highlights, body metrics, 
 });
 
 test('the coach keeps a goal and notes; an injury chip from the open flags tops Overview', async ({ page }) => {
+  // Many saves and reloads, each a server round trip: 25-30 s on the CI runner, right at the 30 s limit.
+  test.slow();
   const s = await setup();
   await signIn(page, s);
   await page.goto(`/clients/${s.clientId}`);
@@ -229,6 +231,8 @@ test('the coach keeps a goal and notes; an injury chip from the open flags tops 
 });
 
 test('the tabs open Training, Metrics and Documents, ⋯ opens Settings, and old links still land in the right place', async ({ page }) => {
+  // Many saves and reloads, each a server round trip: 25-30 s on the CI runner, right at the 30 s limit.
+  test.slow();
   const s = await setup();
   await signIn(page, s);
   await page.goto(`/clients/${s.clientId}`);

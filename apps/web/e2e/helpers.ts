@@ -233,8 +233,12 @@ export function listRow(list: Locator, name: string): Locator {
 /** The program page's settings (Auto progression, Live Sync, name, weeks) fold away below the plan: open them. */
 export async function openProgramSettings(page: Page): Promise<void> {
   const toggle = page.getByRole('button', { name: /Program settings/ });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  // Right after a load or reload the server-rendered toggle can be clicked before React has hydrated it, and that
+  // click is lost: click again until it opens (re-reading the state first, so a late first click isn't undone).
+  await expect(async () => {
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true', { timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 export async function createProgram(
