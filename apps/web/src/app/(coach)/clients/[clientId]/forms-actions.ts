@@ -30,6 +30,15 @@ function sendFailure(code: string | undefined): ErrorCode {
   return 'form_send_failed';
 }
 
+type Supabase = Awaited<ReturnType<typeof createServerSupabase>>;
+
+/** Inserts a form; a clash on the version (two "Send again" at once: 23505) tries once more with the next number. */
+async function insertForm(supabase: Supabase, row: FormInsert) {
+  const once = () => supabase.from('client_forms').insert(insertable(row)).select('id').single();
+  const first = await once();
+  return first.error?.code === '23505' ? once() : first;
+}
+
 /** Send a template to a client, with an optional note. Returns the new form's id (for Undo). */
 export async function sendForm(clientId: string, templateId: string, note: unknown): Promise<{ ok: true; id: string } | ActionFailure> {
   const { workspaceId } = await requireCoach();
@@ -38,11 +47,7 @@ export async function sendForm(clientId: string, templateId: string, note: unkno
   const text = typeof note === 'string' ? note.trim() : '';
   if (text.length > FORM_NOTE_MAX) return fail('form_invalid', 'action:forms.send');
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase
-    .from('client_forms')
-    .insert(insertable({ workspace_id: workspaceId, client_id: clientId, template_id: templateId, note: text }))
-    .select('id')
-    .single();
+  const { data, error } = await insertForm(supabase, { workspace_id: workspaceId, client_id: clientId, template_id: templateId, note: text });
   if (error) return fail(sendFailure(error.code), 'action:forms.send');
   refresh();
   return { ok: true, id: data.id };
@@ -61,18 +66,12 @@ export async function sendFormAgain(formId: string): Promise<{ ok: true; id: str
     .maybeSingle();
   if (readError) return fail('form_send_failed', 'action:forms.sendAgain');
   if (!src?.client_id) return fail('form_not_found', 'action:forms.sendAgain');
-  const { data, error } = await supabase
-    .from('client_forms')
-    .insert(
-      insertable({
-        workspace_id: workspaceId,
-        client_id: src.client_id,
-        ...(src.template_id ? { template_id: src.template_id } : { source_form_id: formId }),
-        note: src.note,
-      }),
-    )
-    .select('id')
-    .single();
+  const { data, error } = await insertForm(supabase, {
+    workspace_id: workspaceId,
+    client_id: src.client_id,
+    ...(src.template_id ? { template_id: src.template_id } : { source_form_id: formId }),
+    note: src.note,
+  });
   if (error) return fail(sendFailure(error.code), 'action:forms.sendAgain');
   refresh();
   return { ok: true, id: data.id };
