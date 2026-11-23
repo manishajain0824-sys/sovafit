@@ -17,7 +17,13 @@ export async function generateMetadata({ params }: { params: Promise<{ clientId:
  * "Limitations & injuries" (board AS1): the assessment cycle card (Initial → Retest 1 → optional Retest 2, + New
  * cycle), the newest finished assessment's findings, and the client's flags (the same card as on the Overview).
  */
-export default async function ClientLimitationsPage({ params }: { params: Promise<{ clientId: string }> }) {
+export default async function ClientLimitationsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ clientId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { workspaceId } = await requireCoach();
   const { clientId } = await params;
   const client = await getClient(clientId);
@@ -46,6 +52,8 @@ export default async function ClientLimitationsPage({ params }: { params: Promis
       findings={findings}
       flags={flags.get(client.id) ?? []}
       readOnly={client.removedAt !== null}
+      // ?start=1 (Home › Needs attention, AS6): open "Start" for the slot that is due.
+      autoStart={(await searchParams).start === '1'}
     />
   );
 }

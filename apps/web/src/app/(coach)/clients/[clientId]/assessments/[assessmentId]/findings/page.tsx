@@ -6,6 +6,7 @@ import { getClient } from '@/lib/page-data';
 import { pageTitle } from '@/lib/page-titles';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { FindingsView } from '../../findings-view';
+import { clientRunPaths } from '../../links';
 import { loadAssessment } from '../../load';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,6 +42,7 @@ export default async function FindingsPage({ params }: { params: Promise<{ clien
     <FindingsView
       key={assessment.id}
       client={{ id: client.id, name: client.name }}
+      paths={clientRunPaths(client.id, client.name)}
       assessment={assessment}
       initialMarks={marks}
       initialChecks={checks}

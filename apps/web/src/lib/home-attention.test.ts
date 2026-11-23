@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { attentionGroups, type ClientCheck } from '@caltracker/shared';
-import { attentionCounts, attentionEntries, attentionRows, dayWord, filterOf, fixFor, reasonFlagLine, reasonLine, type HomeReason } from './home-attention';
+import { assessmentReasons, attentionCounts, attentionEntries, attentionRows, dayWord, filterOf, fixFor, isAssessmentReason, reasonFlagLine, reasonLine, type HomeReason } from './home-attention';
 
 // Saturday 7 November 2026.
 const TODAY = '2026-11-07';
@@ -56,7 +56,7 @@ describe('attentionEntries', () => {
   });
 
   it('counts clients per chip, a client under every chip they belong to', () => {
-    expect(attentionCounts(entries)).toEqual({ all: 6, missed: 2, plan: 2, scan: 2 });
+    expect(attentionCounts(entries)).toEqual({ all: 6, assessments: 0, missed: 2, plan: 2, scan: 2 });
   });
 
   it('shows the most urgent reason plus how many more, or the filtered reason when a chip is on', () => {
@@ -78,7 +78,39 @@ describe('attentionEntries', () => {
   it('is empty when nobody needs anything', () => {
     const none = attentionEntries(attentionGroups([check('sam', [{ kind: 'new_bests', count: 1 }])]), []);
     expect(none).toEqual([]);
-    expect(attentionCounts(none)).toEqual({ all: 0, missed: 0, plan: 0, scan: 0 });
+    expect(attentionCounts(none)).toEqual({ all: 0, assessments: 0, missed: 0, plan: 0, scan: 0 });
+  });
+});
+
+describe('assessment reasons (AS6)', () => {
+  const T = '2026-11-23';
+  const clients = [
+    { id: 'tom', name: 'Tom Reyes', joinedOn: '2026-11-19', status: { kind: 'initial_not_done' as const } },
+    { id: 'new', name: 'Ada New', joinedOn: '2026-11-22', status: { kind: 'initial_not_done' as const } },
+    { id: 'maya', name: 'Maya Chen', joinedOn: '2026-09-01', status: { kind: 'due' as const, slot: 'retest_1' as const, dueOn: T, initialOn: '2026-10-26' } },
+    { id: 'vera', name: 'Vera Kim', joinedOn: '2026-11-23', status: { kind: 'initial_not_done' as const } },
+  ];
+  const reasons = assessmentReasons(clients, [{ id: 'a1', personName: 'vera  kim', status: 'done' }, { id: 'a2', personName: 'Ada New', status: 'draft' }], T);
+
+  it('lists Initial not done after 3 days, Retest 1 due, and a matching in-person assessment', () => {
+    expect(reasons).toEqual([
+      { clientId: 'tom', reason: { kind: 'initial_not_done', joinedOn: '2026-11-19' } },
+      { clientId: 'maya', reason: { kind: 'retest_due', slot: 'retest_1', initialOn: '2026-10-26' } },
+      { clientId: 'vera', reason: { kind: 'in_person_unlinked', assessmentId: 'a1', count: 1 } },
+    ]);
+  });
+  it('reads, fixes and filters them under Assessments', () => {
+    const [tom, maya, vera] = reasons.map((r) => r.reason) as [HomeReason, HomeReason, HomeReason];
+    expect(reasonLine(tom, T)).toBe('Initial not done · joined 4 days ago');
+    expect(reasonLine(maya, T)).toBe('Retest 1 due · Initial 26 Oct');
+    expect(reasonLine(vera, T)).toBe('Joined · 1 in-person assessment not linked');
+    expect(fixFor(tom, 'tom', 'Tom Reyes')).toEqual({ label: 'Start Initial', href: '/clients/tom/limitations?start=1', ariaLabel: 'Start Initial for Tom Reyes' });
+    expect(fixFor(maya, 'maya', 'Maya Chen').label).toBe('Start Retest 1');
+    expect(fixFor(vera, 'vera', 'Vera Kim')).toMatchObject({ label: 'Add', href: '/assessments/in-person?add=a1' });
+    expect([tom, maya, vera].every(isAssessmentReason)).toBe(true);
+    const entries = attentionEntries(attentionGroups([check('sam', [{ kind: 'missed_in_a_row', count: 3, lastMissedOn: '2026-11-22' }])]), [], new Set(), [], reasons);
+    expect(entries.map((e) => e.clientId)).toEqual(['tom', 'maya', 'sam', 'vera']);
+    expect(attentionCounts(entries)).toMatchObject({ all: 4, assessments: 3, missed: 1 });
   });
 });
 

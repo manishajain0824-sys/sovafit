@@ -6,7 +6,7 @@ import { serviceClient, signInAsCoach } from './helpers';
 import { auditInPage } from './ui-audit-rules';
 import type { Size } from './ui-audit-allowlist';
 
-// Library › Corrective › Exercises (movement assessments step 2b, board AS8) at phone 390, iPad 820 and desktop 1280:
+// Assessments › Corrective › Exercises (movement assessments step 2b, board AS8) at phone 390, iPad 820 and desktop 1280:
 // add a corrective exercise (a new custom exercise with a photo, tagged to glute medius), edit its dose, add an end
 // photo on the exercise page and see the photo in the library, then delete the corrective tag. Screenshots go to
 // CORRECTIVE_SHOTS_DIR when it is set.
@@ -58,12 +58,14 @@ for (const { size, use } of SIZES) {
       });
 
       await signInAsCoach(page);
-      // Library › Corrective lands on Exercises.
+      // Assessments › Corrective lands on Templates (AS3); Exercises is next to it. The old Library address redirects.
       await page.goto('/corrective');
-      await expect(page).toHaveURL(/\/corrective\/exercises$/);
-      await expect(page.getByRole('heading', { level: 1, name: /^Corrective/ })).toBeVisible();
-      await expect(page.getByRole('navigation', { name: 'Library sections' }).getByRole('link', { name: 'Corrective' })).toHaveAttribute('aria-current', 'page');
-      await expect(page.getByRole('navigation', { name: 'Corrective sections' }).getByRole('link', { name: 'Exercises' })).toHaveAttribute('aria-current', 'page');
+      await expect(page).toHaveURL(/\/assessments\/corrective\/templates$/);
+      await page.getByRole('navigation', { name: 'Corrective sections' }).getByRole('link', { name: /^Exercises/ }).click();
+      await expect(page).toHaveURL(/\/assessments\/corrective\/exercises$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Assessments' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Assessments sections' }).getByRole('link', { name: 'Corrective' })).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByRole('navigation', { name: 'Corrective sections' }).getByRole('link', { name: /^Exercises/ })).toHaveAttribute('aria-current', 'page');
       // The built-in defaults are there, grouped by muscle (Glute medius, underactive).
       const glute = page.getByRole('region', { name: 'Glute medius, underactive' });
       await expect(glute.getByRole('button', { name: /^Banded Lateral Walk/i })).toBeVisible();
@@ -171,7 +173,7 @@ for (const { size, use } of SIZES) {
       expect(listed.data!.map((f) => `custom/${workspaceId}/${exerciseId}/${f.name}`)).not.toContain(gone);
 
       // Back in the library, the photo shows on the row; delete the corrective tag (the exercise stays).
-      await page.goto('/corrective/exercises');
+      await page.goto('/assessments/corrective/exercises');
       const mine = glute.getByRole('button', { name: new RegExp(`^${name} Yours`) });
       await expect(glute.getByRole('listitem').filter({ hasText: name }).locator('img')).toHaveCount(1);
       await mine.click();

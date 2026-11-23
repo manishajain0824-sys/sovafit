@@ -442,3 +442,29 @@
 .compareMaps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--ct-space-4); }
 /* Stretch, not center: the map is a size container (inline-size), so a centred one would shrink to 0 px wide. */
 .compareMap { display: flex; flex-direction: column; align-items: stretch; gap: var(--ct-space-2); min-width: 0; text-align: center; }
+.personChip { margin-left: var(--ct-space-2); vertical-align: middle; }
+
+/* The Limitations & injuries step of a run (AS4): the steps beside the flags card on a desktop; the card alone below. */
+.stepLayout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-6); align-items: start; }
+.stepList { display: none; }
+@media (min-width: 1200px) {
+  .stepLayout { grid-template-columns: 240px minmax(0, 1fr); }
+  .stepList { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+}
+.stepList ol { display: flex; flex-direction: column; gap: var(--ct-space-2-5); margin: 0; padding: 0; list-style: none; }
+.stepList li { display: flex; align-items: center; gap: var(--ct-space-2-5); font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); }
+.stepList li[data-state='done'], .stepList li[data-state='current'] { color: var(--ct-ink); }
+.stepMark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
+  font-size: var(--ct-size-caption);
+}
+.stepMark[data-done] { border-color: transparent; background: var(--ct-success-bg); color: var(--ct-success); }
+.stepMark[data-current] { border-color: var(--ct-ink); background: var(--ct-ink); color: var(--ct-bg); }
+.stepMark svg { width: 14px; height: 14px; }
+.chipStart { align-self: flex-start; margin-top: var(--ct-space-1); }

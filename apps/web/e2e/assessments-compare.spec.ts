@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { demoWorkspace, freshClient } from './assign-helpers';
 import { serviceClient, signInAsCoach } from './helpers';
 
-// Movement assessments, step 3 (boards AS1, AS2, AS6, AS7, AS11): save a template in Library › Corrective, start an
+// Movement assessments, step 3 (boards AS1, AS2, AS6, AS7, AS11): save a template in Assessments › Corrective, start an
 // Initial from it, run it, start Retest 1 "Same as Initial", run it, open Compare (68 → 85, the board's example) and
 // the printable report. At phone (touch), iPad (touch) and desktop sizes; each test makes its own client and template.
 // ASSESS_SHOTS=<dir> also saves screenshots there, to compare with the boards.
@@ -53,7 +53,10 @@ async function runTwoTests(page: Page, phone: boolean, front: Rate[], side: Rate
   for (const [c, s, sev] of shoulder) await rating(page, c, s ?? undefined).getByRole('button', { name: sev }).click();
   await expect(page.getByText('Draft saved')).toBeVisible();
   // Step 2: the last test opens Findings; finish from Exercises without a workout.
-  await page.getByRole('button', { name: 'Review findings' }).click();
+  // The Limitations & injuries step (AS4) comes between the last test and the findings review.
+  await page.getByRole('button', { name: 'Next: Limitations & injuries' }).click();
+  await expect(page.getByTestId('assessment-limitations-step')).toBeVisible();
+  await page.getByRole('button', { name: 'Next: Summary' }).click();
   await expect(page.getByTestId('assessment-findings')).toBeVisible();
   await page.getByTestId('pick-exercises').click();
   await page.getByTestId('finish-without-workout').click();
@@ -82,14 +85,13 @@ for (const { size, use } of SIZES) {
       const clientName = `Vera Compare${stamp}`;
       await signInAsCoach(page);
 
-      // ---- Library › Corrective › Templates (AS11): make a template ----
-      // Library › Corrective lands on Exercises (AS8); Templates is the next section.
-      await page.goto('/corrective');
-      await expect(page).toHaveURL(/\/corrective\/exercises$/);
-      await page.getByRole('navigation', { name: 'Corrective sections' }).getByRole('link', { name: 'Templates' }).click();
-      await expect(page).toHaveURL(/\/corrective\/templates$/);
-      await expect(page.getByRole('heading', { level: 1, name: 'Corrective' })).toBeVisible();
-      await expect(page.getByRole('navigation', { name: 'Library sections' }).getByRole('link', { name: 'Corrective' })).toHaveAttribute('aria-current', 'page');
+      // ---- Assessments › Corrective › Templates (AS11): make a template ----
+      // Assessments › Corrective lands on Templates (AS3); Exercises is the next section.
+      await page.goto('/assessments/corrective');
+      await expect(page).toHaveURL(/\/assessments\/corrective\/templates$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Assessments' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Assessments sections' }).getByRole('link', { name: 'Corrective' })).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByRole('navigation', { name: 'Corrective sections' }).getByRole('link', { name: /^Templates/ })).toHaveAttribute('aria-current', 'page');
       await page.getByRole('button', { name: 'New template' }).click();
       const editor = phone ? page.getByRole('dialog', { name: 'New template' }) : page.getByTestId('template-editor');
       await expect(editor).toBeVisible();
@@ -145,7 +147,7 @@ for (const { size, use } of SIZES) {
       await expect(pick.getByRole('checkbox', { name: 'Overhead squat', exact: true })).toBeChecked();
       await expect(pick.getByRole('checkbox', { name: 'Shoulder mobility', exact: true })).toBeChecked();
       await expect(pick.getByRole('checkbox', { name: 'Push-up', exact: true })).not.toBeChecked();
-      await expect(pick.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/corrective/templates');
+      await expect(pick.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/assessments/corrective/templates');
       await shot(page, `${size}-AS2-template-picked`);
       await pick.getByRole('button', { name: 'Start · 2 tests' }).click();
       await page.getByRole('dialog', { name: 'Before the tests' }).getByRole('button', { name: 'Start tests' }).click();
@@ -287,7 +289,7 @@ for (const { size, use } of SIZES) {
       await shot(page, `${size}-AS1-retest-done`);
 
       // ---- Rename and delete the template ----
-      await page.goto('/corrective/templates');
+      await page.goto('/assessments/corrective/templates');
       await page.getByRole('button', { name: `${templateName} 2 tests`, exact: true }).click();
       const edit = phone ? page.getByRole('dialog', { name: 'Edit template' }) : page.getByTestId('template-editor');
       await expect(edit.getByRole('textbox', { name: 'Template name' })).toHaveValue(templateName);

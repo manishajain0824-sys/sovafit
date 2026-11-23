@@ -7,6 +7,7 @@ import {
   formatFullName,
   formatPlainDay,
   formsForPerson,
+  savedItemsPhrase,
   invitePlanError,
   localDateOf,
   localToday,
@@ -58,8 +59,11 @@ type Sent = {
 };
 
 /** Sent on window once the invite window has closed (and its step of history is gone). */
-/** A Not linked form the coach filled in (QN11): offered when the invited name matches. */
-export type SavedForm = { id: string; name: string; personName: string | null; createdAt: string };
+/**
+ * Something saved under a person's name, offered when the invited name matches (QN11, AS5): a Not linked form the
+ * coach filled in, or a finished in-person assessment (`kind: 'assessment'`, `createdAt` its day).
+ */
+export type SavedForm = { id: string; name: string; personName: string | null; createdAt: string; kind?: 'form' | 'assessment' };
 
 export const INVITE_CLOSED_EVENT = 'caltracker:invite-closed';
 
@@ -250,7 +254,7 @@ function OneClientForm({
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
-  // Saved forms for this person (QN11), ticked by default; unticking keeps one in Library › Forms › Filled.
+  // Saved forms for this person (QN11), ticked by default; unticking keeps one in Assessments › Forms › Filled.
   const matches = formsForPerson(savedForms, firstName, lastName);
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
@@ -295,7 +299,14 @@ function OneClientForm({
 
     startTransition(async () => {
       try {
-        const outcome = await inviteClient({ invite: parsed.data, plan, today, formIds: matches.filter((f) => !unticked.has(f.id)).map((f) => f.id) });
+        const ticked = matches.filter((f) => !unticked.has(f.id));
+        const outcome = await inviteClient({
+          invite: parsed.data,
+          plan,
+          today,
+          formIds: ticked.filter((f) => f.kind !== 'assessment').map((f) => f.id),
+          assessmentIds: ticked.filter((f) => f.kind === 'assessment').map((f) => f.id),
+        });
         if (!outcome.ok) return setError(outcome.code);
         const { result: r } = outcome;
         if (r.status === 'sent' || r.status === 'resent' || r.status === 'with_another_coach') {
@@ -371,7 +382,10 @@ function OneClientForm({
       {matches.length > 0 ? (
         <fieldset className={styles.savedForms}>
           <legend className={styles.savedFormsTitle}>
-            {`${formatFullName({ firstName: firstName.trim(), lastName: lastName.trim() })} has ${matches.length === 1 ? '1 saved form' : `${matches.length} saved forms`}`}
+            {`${formatFullName({ firstName: firstName.trim(), lastName: lastName.trim() })} has ${savedItemsPhrase(
+              matches.filter((f) => f.kind === 'assessment').length,
+              matches.filter((f) => f.kind !== 'assessment').length,
+            )}`}
           </legend>
           {matches.map((f) => (
             <label key={f.id} className={styles.savedForm}>
@@ -387,7 +401,11 @@ function OneClientForm({
                   })
                 }
               />
-              <span suppressHydrationWarning>{`Add “${f.name}” (${formatPlainDay(localDateOf(f.createdAt))}) to their profile`}</span>
+              <span suppressHydrationWarning>
+                {f.kind === 'assessment'
+                  ? `Add the Initial assessment (${formatPlainDay(f.createdAt.slice(0, 10))}) to their profile`
+                  : `Add “${f.name}” (${formatPlainDay(localDateOf(f.createdAt))}) to their profile`}
+              </span>
             </label>
           ))}
         </fieldset>

@@ -8,7 +8,7 @@ import type { Size } from './ui-audit-allowlist';
 
 // The coach fills a form in himself (boards QN9–QN11) at iPhone (390), iPad (820) and desktop (1280): Fill in myself
 // from a form's ⋯ for someone who isn't a client yet (Not linked), a chip and a Yes that opens its follow-up, Mark
-// complete with blanks ("… left blank — complete anyway?"), Library › Forms › Filled with search, Add to client with
+// complete with blanks ("… left blank — complete anyway?"), Assessments › Forms › Filled with search, Add to client with
 // Undo, "Filled by … · in person" on the client's Forms tab, Fill in myself from that tab, and the Invite hint.
 // Screenshots go to FORMS_SHOTS_DIR when it is set.
 
@@ -51,7 +51,7 @@ for (const { size, width, use } of SIZES) {
       await signInAsCoach(page);
 
       // ⋯ › Fill in myself › Who is it for?
-      await page.goto('/forms');
+      await page.goto('/assessments/forms');
       await page.getByTestId('form-row').filter({ hasText: 'Initial client interview' }).first().getByRole('button', { name: /^More for/ }).click();
       await page.getByRole('menuitem', { name: 'Fill in myself' }).click();
       const who = page.getByRole('dialog', { name: 'Who is it for?' });
@@ -89,7 +89,7 @@ for (const { size, width, use } of SIZES) {
       await blanks.getByRole('button', { name: 'Complete anyway' }).click();
       await expect(page).toHaveURL(/\/forms\?view=filled$/);
 
-      // Library › Forms › Filled, with smart search.
+      // Assessments › Forms › Filled, with smart search.
       const row = page.getByTestId('filled-row').filter({ hasText: person });
       await expect(row).toContainText('Complete');
       await audit(page, size);

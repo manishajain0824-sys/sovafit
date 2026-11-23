@@ -11,6 +11,7 @@ import {
 import type { ReactNode } from 'react';
 import { Button, ButtonLink, Card, PageHeader } from '@/components/ui';
 import { useLocalToday } from '@/lib/local-today';
+import type { RunPaths } from './links';
 import type { AssessmentDetail } from './load';
 import { FindingsList, ScoreCard } from './parts';
 import styles from './assessments.module.css';
@@ -19,7 +20,7 @@ const UNIT: Record<MeasureDef['unit'], string> = { cm: ' cm', deg: '°', s: ' s'
 const ARCH: Record<FootArch, string> = { flat: 'Flat', normal: 'Normal', high: 'High' };
 
 /** Step 2's parts of the report (step2-slots.tsx), rendered by the page on the server; each may be empty. */
-export type ReportSlots = { priorities?: ReactNode; bodyMap?: ReactNode; suggestedWorkout?: ReactNode };
+export type ReportSlots = { priorities?: ReactNode; bodyMap?: ReactNode; suggestedWorkout?: ReactNode; limitations?: ReactNode; actions?: ReactNode };
 
 /**
  * The report of a finished assessment (AS6): the Movement score with a bar per test, what was observed (L / R), the
@@ -28,11 +29,13 @@ export type ReportSlots = { priorities?: ReactNode; bodyMap?: ReactNode; suggest
  */
 export function SummaryView({
   client,
+  paths,
   assessment,
   compareHref,
   slots = {},
 }: {
   client: { id: string; name: string };
+  paths: RunPaths;
   assessment: AssessmentDetail;
   /** Compare this cycle (two or more finished). */
   compareHref?: string | null;
@@ -51,17 +54,21 @@ export function SummaryView({
   const notes = assessment.tests.filter((t) => t.entry.note || t.entry.typeDone || t.entry.discomfortLeft || t.entry.discomfortRight || Object.keys(t.entry.followUps).length > 0);
   const day = formatPlainDayMonthInYear(assessment.assessedOn, today);
   const title = `${SLOT_LABELS[assessment.slot]} · ${day}`;
-  const byline = `Cycle ${assessment.cycleNumber} · ${assessment.coachName ? `Checked by ${assessment.coachName} on ${day}` : `Checked on ${day}`}`;
+  // An in-person one: "Not linked yet" before it is on a client page; once linked, "Done in person" (AS5). One filed
+  // under Past cycles (the client already had an Initial) has no cycle number of its own.
+  const where = assessment.clientId === null ? 'Not linked yet' : assessment.cycleNumber > 0 ? `Cycle ${assessment.cycleNumber}` : 'Past cycle';
+  const byline = `${where}${assessment.inPerson && assessment.clientId !== null ? ' · Done in person' : ''} · ${assessment.coachName ? `Checked by ${assessment.coachName} on ${day}` : `Checked on ${day}`}`;
 
   return (
     <div className={styles.summary} data-testid="assessment-summary">
       <PageHeader
         title={title}
-        back={{ href: `/clients/${client.id}/limitations`, label: `${client.name} · Limitations & injuries` }}
+        back={{ href: paths.home, label: paths.homeLabel }}
         subtitle={byline}
         stackOnPhone
         action={
           <span className={styles.headerActions} data-print-hide="">
+            {slots.actions}
             {compareHref ? (
               <ButtonLink href={compareHref} variant="secondary" size="compact" phSafe>
                 Compare
@@ -154,6 +161,7 @@ export function SummaryView({
               </ul>
             </Card>
           ) : null}
+          {slots.limitations}
           {slots.suggestedWorkout}
         </div>
       </div>

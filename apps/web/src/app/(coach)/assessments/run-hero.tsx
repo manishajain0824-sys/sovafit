@@ -1,0 +1,209 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useId, useMemo, useRef, useState } from 'react';
+import { smartFilter, type AssessmentSlot, type NextAssessment } from '@caltracker/shared';
+import { Button, SearchBox } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
+import { initialsOf } from '@/components/forms/client-pick';
+import { NAV_ICONS } from '../nav-icons';
+import type { AssessmentTemplate, LibraryTest } from '../clients/[clientId]/assessments/load';
+import { StartDialog } from '../clients/[clientId]/assessments/start-dialog';
+import { retestDefaultKeys } from './actions';
+import styles from './assessments.module.css';
+
+export type HeroClient = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  /** "Retest 1 due" (the status chip's words). */
+  status: string;
+  next: NextAssessment;
+  /** The current cycle, for "Same as Initial" when a retest starts here. */
+  currentCycleId: string | null;
+};
+
+type Pick = { kind: 'client'; client: HeroClient } | { kind: 'person'; name: string };
+type Starting = { client: { id: string; name: string }; slot: AssessmentSlot; newCycle: boolean; keys: string[]; newPerson: boolean };
+
+const fullName = (c: { firstName: string; lastName: string }) => `${c.firstName} ${c.lastName}`.trim();
+const clean = (s: string) => s.trim().replace(/\s+/g, ' ');
+
+/**
+ * "Run an assessment" (AS1, AS2, AS4): one box for a client or a new person's name, then Start. The suggestions list
+ * clients (smart search) and always end with "New person: what you typed". Picking a client starts their next slot
+ * like the client page (Initial, a retest, or Resume); a new person gets an Initial saved under their name. Start
+ * stays dimmed until a name is picked or typed.
+ */
+export function RunHero({ clients, library, templates }: { clients: HeroClient[]; library: LibraryTest[]; templates: AssessmentTemplate[] }) {
+  const router = useRouter();
+  const listId = useId();
+  const hintId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [picked, setPicked] = useState<Pick | null>(null);
+  const [starting, setStarting] = useState<Starting | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const typed = clean(query);
+  const matches = useMemo(() => (typed ? smartFilter(clients, typed, fullName).slice(0, 5) : []), [clients, typed]);
+  const options: Pick[] = [...matches.map((client): Pick => ({ kind: 'client', client })), ...(typed ? [{ kind: 'person', name: typed } as Pick] : [])];
+  const showList = open && typed.length > 0;
+
+  function choose(p: Pick) {
+    setPicked(p);
+    setQuery(p.kind === 'client' ? fullName(p.client) : p.name);
+    setOpen(false);
+  }
+
+  /** What Start runs: the picked one, else the client whose name was typed exactly, else a new person. */
+  function target(): Pick | null {
+    if (picked && clean(picked.kind === 'client' ? fullName(picked.client) : picked.name) === typed) return picked;
+    if (!typed) return null;
+    const exact = clients.find((c) => fullName(c).toLowerCase() === typed.toLowerCase());
+    return exact ? { kind: 'client', client: exact } : { kind: 'person', name: typed };
+  }
+
+  async function start() {
+    const t = target();
+    if (!t || busy) return;
+    if (t.kind === 'person') {
+      setStarting({ client: { id: 'new', name: t.name }, slot: 'initial', newCycle: true, keys: [], newPerson: true });
+      return;
+    }
+    const c = t.client;
+    if (c.next.kind === 'resume') {
+      setBusy(true);
+      router.push(`/clients/${c.id}/assessments/${c.next.assessmentId}`);
+      return;
+    }
+    const { slot, newCycle } = c.next;
+    setBusy(true);
+    try {
+      const keys = slot !== 'initial' && c.currentCycleId ? await retestDefaultKeys(c.currentCycleId) : [];
+      setStarting({ client: { id: c.id, name: fullName(c) }, slot, newCycle, keys, newPerson: false });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setOpen(true);
+      if (options.length > 0) setActive((i) => (e.key === 'ArrowDown' ? (i + 1) % options.length : (i - 1 + options.length) % options.length));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const o = showList ? options[active] : undefined;
+      if (o) choose(o);
+      else void start();
+    } else if (e.key === 'Escape' && showList) {
+      e.preventDefault();
+      setOpen(false);
+    }
+  };
+
+  const can = typed.length > 0;
+  return (
+    <section className={styles.hero} aria-labelledby={`${listId}-title`} data-testid="run-hero">
+      <h2 id={`${listId}-title`} className={styles.heroTitle}>
+        Run an assessment
+      </h2>
+      <div className={styles.heroRow}>
+        <div className={styles.combo}>
+          <SearchBox
+            inputRef={inputRef}
+            value={query}
+            onChange={(v) => {
+              setQuery(v);
+              setOpen(true);
+              setActive(0);
+            }}
+            label="Client or new person's name"
+            placeholder="Client or new person’s name"
+            role="combobox"
+            aria-expanded={showList}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-describedby={hintId}
+            aria-activedescendant={showList && options[active] ? `${listId}-${active}` : undefined}
+            autoComplete="off"
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 120)}
+            onKeyDown={onKey}
+            data-testid="run-hero-input"
+          />
+          {showList ? (
+            <div className={styles.suggest} id={listId} role="listbox" aria-label="Who is it for?">
+              {matches.length > 0 ? <p className={styles.suggestKicker} aria-hidden="true">Clients</p> : null}
+              {options.map((o, i) => {
+                const selected = picked !== null && (o.kind === 'client' ? picked.kind === 'client' && picked.client.id === o.client.id : picked.kind === 'person' && picked.name === o.name);
+                return (
+                  <div key={o.kind === 'client' ? o.client.id : 'new-person'}>
+                    {o.kind === 'person' ? <p className={styles.suggestKicker} aria-hidden="true">Not in the app yet</p> : null}
+                    <div
+                      id={`${listId}-${i}`}
+                      role="option"
+                      aria-selected={i === active}
+                      className={cx(styles.option, i === active && styles.optionActive)}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => choose(o)}
+                      onMouseEnter={() => setActive(i)}
+                    >
+                      <span className={styles.avatar} aria-hidden="true">
+                        {o.kind === 'client' ? initialsOf(o.client.firstName, o.client.lastName) : <PersonPlusIcon />}
+                      </span>
+                      <span className={styles.optionText}>
+                        <span className={styles.optionName}>{o.kind === 'client' ? fullName(o.client) : `New person: “${o.name}”`}</span>
+                        <span className={styles.optionMeta}>{o.kind === 'client' ? `Client · ${o.client.status}` : 'Saved under this name'}</span>
+                      </span>
+                      {selected ? <span className={styles.optionTick} aria-hidden="true">✓</span> : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+        <Button
+          className={styles.heroStart}
+          onClick={() => void start()}
+          disabled={!can}
+          disabledReason="Pick a client or type a name"
+          pending={busy}
+          phSafe
+          data-testid="run-hero-start"
+        >
+          <span className={styles.heroStartIcon}>{NAV_ICONS.assessments}</span>
+          Start assessment
+        </Button>
+      </div>
+      <p id={hintId} className={styles.heroHint} data-ph-safe="">
+        Pick a client, or type a name for someone not in the app yet.
+      </p>
+      {starting ? (
+        <StartDialog
+          client={starting.client}
+          newPerson={starting.newPerson}
+          slot={starting.slot}
+          newCycle={starting.newCycle}
+          library={library}
+          templates={templates}
+          defaultKeys={starting.keys}
+          onClose={() => setStarting(null)}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function PersonPlusIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="10" cy="8" r="3.5" />
+      <path d="M3.5 20c.6-3.6 3.2-5.5 6.5-5.5 1.5 0 2.9.4 4 1.2M18 14v6M15 17h6" />
+    </svg>
+  );
+}

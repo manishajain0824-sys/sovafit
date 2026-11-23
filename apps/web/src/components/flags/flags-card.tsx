@@ -20,13 +20,16 @@ import styles from './flags.module.css';
  */
 export function FlagsCard({
   clientId,
+  assessmentId,
   clientName,
   flags,
   readOnly,
   today,
   className,
 }: {
-  clientId: string;
+  /** Null for someone not in the app yet (an in-person assessment's step, AS4): flags go with `assessmentId`. */
+  clientId: string | null;
+  assessmentId?: string | undefined;
   clientName: string;
   flags: readonly ClientFlag[];
   readOnly: boolean;
@@ -112,6 +115,7 @@ export function FlagsCard({
       {sheet ? (
         <FlagSheet
           clientId={clientId}
+          assessmentId={assessmentId}
           clientName={clientName}
           start={sheet.start}
           today={today}

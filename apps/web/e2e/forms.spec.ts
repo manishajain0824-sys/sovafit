@@ -7,7 +7,7 @@ import { serviceClient, signInAsCoach } from './helpers';
 import { auditInPage } from './ui-audit-rules';
 import type { Size } from './ui-audit-allowlist';
 
-// Questionnaires (boards QN1–QN5, QN8) at iPhone (390), iPad (820) and desktop (1280): Library › Forms with the
+// Questionnaires (boards QN1–QN5, QN8) at iPhone (390), iPad (820) and desktop (1280): Assessments › Forms with the
 // ready-made interview and smart search; the builder (new form, a flagged Yes / No question, autosave survives a
 // reload, delete); Send form from the client's Forms tab with Undo, Remind; and a submitted form's answers with its
 // flags, plus the coach's Needs attention row. Screenshots go to FORMS_SHOTS_DIR when it is set.
@@ -86,10 +86,10 @@ for (const { size, width, use } of SIZES) {
   test.describe(`${size} (${width})`, () => {
     test.use(use);
 
-    test('Library › Forms lists the ready-made interview and finds it with a typo', async ({ page }) => {
+    test('Assessments › Forms lists the ready-made interview and finds it with a typo', async ({ page }) => {
       await signInAsCoach(page);
-      await page.goto('/forms');
-      const tabs = page.getByRole('navigation', { name: 'Library sections' });
+      await page.goto('/assessments/forms');
+      const tabs = page.getByRole('navigation', { name: 'Assessments sections' });
       await expect(tabs.getByRole('link', { name: 'Forms' })).toHaveAttribute('aria-current', 'page');
       const rows = page.getByTestId('form-row');
       await expect(rows.filter({ hasText: 'Initial client interview' }).first()).toContainText('Ready-made');
@@ -110,7 +110,7 @@ for (const { size, width, use } of SIZES) {
       test.slow();
       await signInAsCoach(page);
       const workspaceId = await demoWorkspace(admin);
-      await page.goto(`/forms/${await readyMadeId(workspaceId)}`);
+      await page.goto(`/assessments/forms/${await readyMadeId(workspaceId)}`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Initial client interview');
       await expect(page.getByTestId('builder-question')).toHaveCount(6);
       await expect(page.getByText('All changes saved')).toBeVisible();
@@ -124,7 +124,7 @@ for (const { size, width, use } of SIZES) {
       await shot(page, `qn4-health-${size}`);
 
       // A new form.
-      await page.goto('/forms');
+      await page.goto('/assessments/forms');
       await page.getByRole('button', { name: 'New form' }).click();
       await expect(page).toHaveURL(/\/forms\/[0-9a-f-]{36}$/);
       const id = page.url().split('/').pop()!;

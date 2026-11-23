@@ -98,7 +98,10 @@ for (const { size, use } of SIZES) {
       await rating(page, 'Cave in (valgus)', 'right').getByRole('button', { name: 'Slight' }).click();
       await rating(page, 'Heels lift', 'left').getByRole('button', { name: 'Slight' }).click();
       await expect(page.getByText('Draft saved')).toBeVisible();
-      await page.getByRole('button', { name: 'Review findings' }).click();
+      // The Limitations & injuries step (AS4) comes between the last test and the findings review.
+      await page.getByRole('button', { name: 'Next: Limitations & injuries' }).click();
+      await expect(page.getByTestId('assessment-limitations-step')).toBeVisible();
+      await page.getByRole('button', { name: 'Next: Summary' }).click();
 
       // ---------- Findings (AS4) ----------
       await expect(page.getByTestId('assessment-findings')).toBeVisible();
