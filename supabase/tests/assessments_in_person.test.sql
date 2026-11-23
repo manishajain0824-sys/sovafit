@@ -1,5 +1,5 @@
 begin;
-select plan(51);
+select plan(56);
 
 -- In-person assessments (migration 20261121012000_assessments_in_person.sql): an Initial run for someone not in the app
 -- yet is the coach's only while unlinked; Add to client links it to a current client of the same workspace only; a
@@ -42,7 +42,8 @@ $$;
 select ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.prosecdef
     and p.proname in ('start_in_person_assessment', 'attach_in_person_assessment', 'detach_in_person_assessment',
-      'assessment_attaching', 'client_flags_before_update', 'assessments_before_write', 'assessment_cycles_before_insert')),
+      'assessment_attaching', 'client_flags_before_update', 'client_flags_before_insert', 'assessments_before_write',
+      'assessment_cycles_before_insert', 'assessment_cycles_before_delete')),
   'the new public functions run as the caller');
 select ok((select p.prosecdef from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'private' and p.proname = 'assessments_attach_invited')
@@ -147,6 +148,19 @@ select throws_ok(format($$insert into public.assessment_cycles (workspace_id, cl
 select pg_temp.run_in_person(:'ws_a', 'Someone Else') as ip_other \gset
 select throws_ok(format($$insert into public.client_flags (workspace_id, client_id, assessment_id, region, side, type) values (%L, %L, %L, 'knee', 'L', 'pain')$$, :'ws_a', :'a1', :'ip_other'),
   '42501', null, 'a client''s flag names no assessment');
+-- Deleting a cycle takes the per-client lock first and leaves one that has an assessment.
+select ok((select position('pg_advisory_xact_lock' in prosrc) > 0 from pg_proc where proname = 'assessment_cycles_before_delete'),
+  'the cycle delete takes the per-client lock');
+delete from public.assessment_cycles where client_id = :'a1' and number = 1;
+select is((select count(*)::int from public.assessment_cycles where client_id = :'a1' and number = 1), 1, 'a cycle with assessments stays');
+-- A flag added for an in-person assessment that was linked meanwhile goes to that client.
+select lives_ok(format($$insert into public.client_flags (workspace_id, client_id, assessment_id, region, side, type, note) values (%L, null, %L, 'hip', 'R', 'pain', 'Late flag')$$, :'ws_a', :'ip1'),
+  'a late flag for a linked in-person assessment is kept');
+select is((select client_id from public.client_flags where note = 'Late flag'), :'a1'::uuid, 'and goes to the client it now belongs to');
+-- A client's own assessment never takes a person's name.
+select throws_ok(format($$update public.assessments set person_name = 'Someone' where client_id = %L and slot = 'retest_1'$$, :'a1'),
+  '42501', null, 'a client''s draft can''t be given a name');
+
 -- Undo twice, leaving only a filed cycle: a new Initial still opens cycle 1.
 select pg_temp.as_owner();
 select tests.create_user('ip-a3@t.local', 'Ivo Lund') as a3 \gset

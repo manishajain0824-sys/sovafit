@@ -136,6 +136,10 @@ begin
     return new;
   end if;
   new.attached_at := old.attached_at;
+  -- A name belongs to an in-person one not linked yet; a client's assessment never takes one.
+  if new.person_name is distinct from old.person_name and old.client_id is not null then
+    raise exception 'Only an in-person assessment has a name.' using errcode = '42501';
+  end if;
   -- The invite an unlinked one waits for (the invite hint): an open invite of the same workspace.
   if new.pending_invite_id is distinct from old.pending_invite_id then
     -- Only a finished one waits for an invite (the invite links finished ones only; a draft would be left behind).
@@ -183,7 +187,26 @@ create policy assessments_delete on public.assessments for delete to authenticat
   using (public.is_coach_of(workspace_id)
     and (client_id is null or (status = 'draft' and public.is_client_in(workspace_id, client_id))));
 
--- An empty cycle (left by an Undo of a link) may go.
+-- An empty cycle (left by an Undo of a link) may go. The trigger takes the same per-client lock as start_assessment and
+-- attach, then looks again: a cycle an assessment is being started in (not committed yet when the delete began) stays.
+create function public.assessment_cycles_before_delete() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  -- Deletes cascading from a client, a workspace or an account, and the service role, are not held up.
+  if current_user <> 'authenticated' or pg_trigger_depth() > 1 then
+    return old;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('assessments:' || old.workspace_id::text || ':' || old.client_id::text, 0));
+  if exists (select 1 from public.assessments a where a.cycle_id = old.id) then
+    return null;
+  end if;
+  return old;
+end;
+$$;
+revoke execute on function public.assessment_cycles_before_delete() from public, anon, authenticated;
+create trigger assessment_cycles_before_delete before delete on public.assessment_cycles
+  for each row execute function public.assessment_cycles_before_delete();
+
 create policy assessment_cycles_delete on public.assessment_cycles for delete to authenticated
   using (public.is_coach_of(workspace_id)
     and not exists (select 1 from public.assessments a where a.cycle_id = assessment_cycles.id));
@@ -417,11 +440,34 @@ revoke execute on function public.client_flags_before_update() from public, anon
 create trigger client_flags_before_update before update on public.client_flags
   for each row execute function public.client_flags_before_update();
 
+-- A flag noted for an in-person assessment waits for a link that may be running right now (attach locks the
+-- assessment row first): after it, the flag goes to the client the assessment now belongs to, never left behind.
+create function public.client_flags_before_insert() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+declare
+  v_client uuid;
+begin
+  if new.assessment_id is not null and new.client_id is null then
+    select a.client_id into v_client from public.assessments a
+      where a.id = new.assessment_id and a.workspace_id = new.workspace_id
+      for share;
+    new.client_id := v_client;
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.client_flags_before_insert() from public, anon, authenticated;
+create trigger client_flags_before_insert before insert on public.client_flags
+  for each row execute function public.client_flags_before_insert();
+
 drop policy client_flags_insert on public.client_flags;
 create policy client_flags_insert on public.client_flags for insert to authenticated
   with check (public.is_coach_of(workspace_id) and (
     -- A client's own flag names no assessment (so deleting someone else's in-person one can never take it along).
     (assessment_id is null and public.is_client_in(workspace_id, client_id))
+    -- …or its in-person assessment was linked to this client while it was being added (the trigger above).
+    or (assessment_id is not null and public.is_client_in(workspace_id, client_id) and exists (select 1 from public.assessments a
+          where a.id = assessment_id and a.workspace_id = client_flags.workspace_id and a.client_id = client_flags.client_id))
     or (client_id is null and exists (select 1 from public.assessments a
           where a.id = assessment_id and a.workspace_id = client_flags.workspace_id and a.client_id is null))));
 drop policy client_flags_update on public.client_flags;

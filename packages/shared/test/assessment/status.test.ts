@@ -51,6 +51,13 @@ describe('assessmentStatus', () => {
     expect(cycleView([filed, cycle(1, a('initial', 'done'))]).current?.number).toBe(1);
     expect(cycleView([filed, cycle(1, a('initial', 'done'))]).past.map((c) => c.number)).toEqual([0]);
   });
+  it('lists past cycles newest first by date, filed in-person ones among them', () => {
+    const older = cycle(0, { ...a('initial', 'done', '2026-09-01'), inPerson: true });
+    const newer = cycle(-1, { ...a('initial', 'done', '2026-10-20'), inPerson: true });
+    const c1 = cycle(1, a('initial', 'done', '2026-10-01'), a('retest_1', 'done', '2026-10-29'));
+    const c2 = cycle(2, a('initial', 'done', '2026-11-10'));
+    expect(cycleView([older, newer, c1, c2]).past.map((c) => c.number)).toEqual([1, -1, 0]);
+  });
 });
 
 describe('nextAssessment', () => {

@@ -63,6 +63,8 @@ export type InviteClientOutcome =
       planError: ErrorCode | null;
       /** Set when a saved form couldn't be kept for the invite (it stays in Assessments › Forms › Filled). */
       formsError?: ErrorCode | null;
+      /** Set when a saved in-person assessment couldn't be kept for the invite (it stays in Assessments › In person). */
+      assessmentsError?: ErrorCode | null;
     };
 
 /** Results where an open invite now exists for the email (so a plan can be kept with it). */
@@ -110,6 +112,7 @@ export async function inviteClient(input: { invite: InviteInput; plan: InvitePla
   const formIds = (input.formIds ?? []).filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 20);
   // A form already kept for a different open invite stays with that one.
   let formsError: ErrorCode | null = null;
+  let assessmentsError: ErrorCode | null = null;
   if (formIds.length > 0) {
     const kept = row
       ? await supabase
@@ -138,14 +141,14 @@ export async function inviteClient(input: { invite: InviteInput; plan: InvitePla
           .or(`pending_invite_id.is.null,pending_invite_id.eq.${row.id}`)
           .select('id')
       : null;
-    if (!kept || kept.error || (kept.data ?? []).length < assessmentIds.length) formsError = 'invite_forms_failed';
+    if (!kept || kept.error || (kept.data ?? []).length < assessmentIds.length) assessmentsError = 'invite_assessments_failed';
   }
   let planError: ErrorCode | null = null;
   if (plan.data.kind !== 'none' && (!kept || kept.error)) {
     planError = plan.data.kind === 'program' ? 'invite_plan_program_failed' : 'invite_plan_workouts_failed';
   }
   revalidatePath('/clients');
-  return { ok: true, result, expiresAt: row?.expires_at ?? null, planError, formsError };
+  return { ok: true, result, expiresAt: row?.expires_at ?? null, planError, formsError, assessmentsError };
 }
 
 export type SimpleOutcome = { ok: true } | ActionFailure;

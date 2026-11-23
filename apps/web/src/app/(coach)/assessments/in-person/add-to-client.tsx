@@ -100,7 +100,8 @@ function AddToClientDialog({
   const shown = useMemo(() => (query.trim() ? smartFilter(clients, query, fullName) : clients), [clients, query]);
   const client = clients.find((c) => c.id === picked) ?? null;
   const day = (iso: string) => formatPlainDayMonthInYear(iso, today);
-  const ready = person.assessments.filter((a) => a.status === 'done');
+  // Oldest first: with no Initial yet, the oldest becomes it; the rest go under Past cycles.
+  const ready = person.assessments.filter((a) => a.status === 'done').sort((x, y) => x.assessedOn.localeCompare(y.assessedOn));
   const assessmentIds = ready.map((a) => a.id).filter((id) => !unticked.has(id));
   const formIds = person.forms.map((f) => f.id).filter((id) => !unticked.has(id));
   const count = assessmentIds.length + formIds.length;

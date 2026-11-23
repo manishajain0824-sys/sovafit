@@ -342,7 +342,7 @@ export function FindingsView({
       <header className={base.runHead}>
         <div>
           <p className={base.caption}>
-            <span data-ph-safe="">{client.name}</span> · {SLOT_LABELS[assessment.slot]} · after {testsDone} {testsDone === 1 ? 'test' : 'tests'}
+            <span>{client.name}</span> · {SLOT_LABELS[assessment.slot]} · after {testsDone} {testsDone === 1 ? 'test' : 'tests'}
             {paths.person ? <NewPersonChip /> : null}
           </p>
           <h1 className={base.runTitle}>Findings</h1>

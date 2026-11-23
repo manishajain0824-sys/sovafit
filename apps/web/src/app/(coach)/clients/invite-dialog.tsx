@@ -54,6 +54,7 @@ type Sent = {
   planStep: { lead: string; name: string; rest: string } | null;
   planError: ErrorCode | null;
   formsError?: ErrorCode | null;
+  assessmentsError?: ErrorCode | null;
   /** Extra word from the send (for example they already train with another coach). */
   note: StatusView | null;
 };
@@ -317,6 +318,7 @@ function OneClientForm({
             planStep: outcome.planError ? null : planStep(plan),
             planError: outcome.planError,
             formsError: outcome.formsError ?? null,
+            assessmentsError: outcome.assessmentsError ?? null,
             note: r.status === 'with_another_coach' || r.message ? statusView(r.status, r.message) : null,
           });
           return;
@@ -438,6 +440,7 @@ function SentView({ sent }: { sent: Sent }) {
       {sent.note ? <p className={styles.status}><StatusChip view={sent.note} /></p> : null}
       {sent.planError ? <ErrorText code={sent.planError} /> : null}
       {sent.formsError ? <ErrorText code={sent.formsError} /> : null}
+      {sent.assessmentsError ? <ErrorText code={sent.assessmentsError} /> : null}
       <div className={styles.nextSteps}>
         <h3 className={styles.startHeading}>Next steps for {sent.firstName}</h3>
         <ol className={styles.stepList}>

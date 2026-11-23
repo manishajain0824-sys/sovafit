@@ -70,6 +70,8 @@ function slotsOf(cycle: CycleSummary | null): SlotState[] {
   return [first, second, third];
 }
 
+const lastDay = (c: CycleSummary) => c.assessments.reduce((d, a) => (a.assessedOn > d ? a.assessedOn : d), '');
+
 /** Cycles 1, 2, … run in order; 0 and below are in-person assessments filed under Past cycles. */
 export const isCurrentCycleNumber = (n: number): boolean => n > 0;
 
@@ -86,7 +88,8 @@ export function cycleView(cycles: readonly CycleSummary[]): CycleView {
     current,
     number: current?.number ?? 1,
     slots,
-    past: sorted.filter((c) => c !== current),
+    // Newest first by when they were done (an in-person one filed later can be older than the cycles before it).
+    past: sorted.filter((c) => c !== current).sort((a, b) => lastDay(b).localeCompare(lastDay(a)) || b.number - a.number),
     canStartNewCycle: retest1Done && !anyDraft,
     latestDone: done[done.length - 1] ?? null,
   };

@@ -43,7 +43,7 @@ export function LimitationsStep({
       <header className={styles.runHead}>
         <div>
           <p className={styles.caption}>
-            <span data-ph-safe="">{who.name}</span> · {SLOT_LABELS[assessment.slot]} · step {stepNo} of {total}
+            <span>{who.name}</span> · {SLOT_LABELS[assessment.slot]} · step {stepNo} of {total}
             {paths.person ? <NewPersonChip /> : null}
           </p>
           <h1 className={styles.runTitle}>Limitations &amp; injuries</h1>

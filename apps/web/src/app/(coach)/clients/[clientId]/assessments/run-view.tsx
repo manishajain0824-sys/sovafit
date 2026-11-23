@@ -201,7 +201,7 @@ export function RunView({
       <header className={styles.runHead}>
         <div>
           <p className={styles.caption}>
-            <span data-ph-safe="">{client.name}</span> · {SLOT_LABELS[assessment.slot]} · test {index + 1} of {tests.length}
+            <span>{client.name}</span> · {SLOT_LABELS[assessment.slot]} · test {index + 1} of {tests.length}
             {paths.person ? <NewPersonChip /> : null}
           </p>
           <h1 className={styles.runTitle} data-ph-safe="">{def.name}</h1>

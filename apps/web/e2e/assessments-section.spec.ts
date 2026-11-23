@@ -180,6 +180,9 @@ for (const { size, use } of SIZES) {
       await expect(dialog.getByRole('radio', { name: new RegExp(client.name) })).toBeChecked();
       await expect(dialog.getByRole('checkbox', { name: /Initial assessment/ })).toBeChecked();
       await expect(dialog).toContainText('Becomes their Initial, marked “Done in person”');
+      // The pop-up has finished opening (a screenshot mid-animation shows it see-through).
+      await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+      await page.waitForTimeout(300);
       await shot(page, `${size}-AS5-add-to-client`);
       await dialog.getByTestId('add-to-client-confirm').click();
       await expect(page.getByText(`Added to ${client.name}`)).toBeVisible();
@@ -201,6 +204,48 @@ for (const { size, use } of SIZES) {
       await expect(page.getByTestId('slot-retest_1')).toContainText(/Due \d{1,2} \w{3}/);
       await expectNoSidewaysScroll(page);
       await shot(page, `${size}-AS5-client-page`);
+    });
+
+    test('Clients is sorted by what needs doing; Home › Needs attention has an Assessments chip', async ({ page }) => {
+      const s = stamp();
+      // Joined five days ago, no Initial: "Initial not done" on both screens.
+      const late = await newClient('Pell', `Ravensworth${s}`);
+      await admin.from('workspace_members').update({ created_at: new Date(Date.now() - 5 * 86_400_000).toISOString() }).eq('user_id', late.id).eq('workspace_id', workspaceId);
+      await signInAsCoach(page);
+      await page.goto('/assessments');
+      const rows = page.getByTestId('assessment-client-row');
+      await expect(rows.filter({ hasText: late.name })).toContainText('Initial not done');
+      await expect(rows.filter({ hasText: late.name })).toContainText('Joined 5 days ago');
+      await expect(rows.filter({ hasText: late.name }).getByTestId('client-assessment-action')).toHaveText(size === 'phone' ? 'Start' : 'Start Initial');
+      await page.goto('/home');
+      const chip = page.getByRole('group', { name: 'Filter Needs attention' }).getByRole('button', { name: /^Assessments \d+$/ });
+      await chip.click();
+      // Other tests' clients can push a row past the first few: show them all.
+      const showAll = page.getByRole('button', { name: /^Show all/ });
+      if (await showAll.isVisible()) await showAll.dispatchEvent('click');
+      const row = page.getByRole('list', { name: 'Clients who need attention' }).getByRole('listitem').filter({ hasText: late.name });
+      await expect(row).toContainText('Initial not done · joined 5 days ago');
+      await shot(page, `${size}-AS6-home`);
+      await row.getByRole('link', { name: `Start Initial for ${late.name}` }).click();
+      await expect(page.getByRole('dialog', { name: 'Initial · pick tests' })).toBeVisible();
+
+      // Retest 1 due (28 days after the Initial): "Start Retest 1" opens the retest straight away, as AS6 draws it.
+      const due = await newClient('Tamsin', `Oakes${s}`);
+      const cycle = await admin.from('assessment_cycles').insert({ workspace_id: workspaceId, client_id: due.id, number: 1 }).select('id').single();
+      const initial = await admin
+        .from('assessments')
+        .insert({ workspace_id: workspaceId, client_id: due.id, cycle_id: cycle.data!.id, slot: 'initial', assessed_on: new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10) })
+        .select('id')
+        .single();
+      await admin.from('assessments').update({ status: 'done', score: 75 }).eq('id', initial.data!.id);
+      await page.goto('/home?needs=assessments');
+      // Other tests' clients can push a row past the first few: show them all.
+      const showAll2 = page.getByRole('button', { name: /^Show all/ });
+      if (await showAll2.isVisible()) await showAll2.dispatchEvent('click');
+      const dueRow = page.getByRole('list', { name: 'Clients who need attention' }).getByRole('listitem').filter({ hasText: due.name });
+      await expect(dueRow).toContainText(/Retest 1 due · Initial \d{1,2} \w{3}/);
+      await dueRow.getByRole('link', { name: `Start Retest 1 for ${due.name}` }).click();
+      await expect(page.getByRole('dialog', { name: 'Retest 1 · pick tests' })).toBeVisible();
     });
 
     if (size === 'desktop') {
@@ -233,26 +278,6 @@ for (const { size, use } of SIZES) {
         await shot(page, `${size}-AS5-past-cycle`);
       });
 
-      test('Clients is sorted by what needs doing; Home › Needs attention has an Assessments chip', async ({ page }) => {
-        const s = stamp();
-        // Joined five days ago, no Initial: "Initial not done" on both screens.
-        const late = await newClient('Pell', `Ravensworth${s}`);
-        await admin.from('workspace_members').update({ created_at: new Date(Date.now() - 5 * 86_400_000).toISOString() }).eq('user_id', late.id).eq('workspace_id', workspaceId);
-        await signInAsCoach(page);
-        await page.goto('/assessments');
-        const rows = page.getByTestId('assessment-client-row');
-        await expect(rows.filter({ hasText: late.name })).toContainText('Initial not done');
-        await expect(rows.filter({ hasText: late.name })).toContainText('Joined 5 days ago');
-        await expect(rows.filter({ hasText: late.name }).getByTestId('client-assessment-action')).toHaveText('Start Initial');
-        await page.goto('/home');
-        const chip = page.getByRole('group', { name: 'Filter Needs attention' }).getByRole('button', { name: /^Assessments \d+$/ });
-        await chip.click();
-        const row = page.getByRole('list', { name: 'Clients who need attention' }).getByRole('listitem').filter({ hasText: late.name });
-        await expect(row).toContainText('Initial not done · joined 5 days ago');
-        await shot(page, `${size}-AS6-home`);
-        await row.getByRole('link', { name: `Start Initial for ${late.name}` }).click();
-        await expect(page.getByRole('dialog', { name: 'Initial · pick tests' })).toBeVisible();
-      });
     }
   });
 }
