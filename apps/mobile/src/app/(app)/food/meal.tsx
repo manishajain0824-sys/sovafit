@@ -347,7 +347,7 @@ const styles = StyleSheet.create({
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   field: { gap: 6 },
   // Flat fields: one grey box with a visible edge, no box around it.
-  input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.surface, paddingHorizontal: 14 },
+  input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card, paddingHorizontal: 14 },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   photoSlot: {
     width: 72,

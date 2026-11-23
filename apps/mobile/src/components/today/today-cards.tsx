@@ -556,9 +556,11 @@ export function WeekAndSticker({ refreshKey }: { refreshKey: number }) {
         accessibilityHint="Opens your zoo book"
         style={({ pressed }) => [styles.row, row, styles.divided, pressed && styles.pressed]}
       >
-        <View style={styles.stickerBox}>
-          {newest && !updating ? <Sticker stickerKey={newest.key} size={STICKER} shiny={newest.shiny} variant="sm" /> : null}
-        </View>
+        {newest && !updating ? (
+          <View style={styles.stickerBox}>
+            <Sticker stickerKey={newest.key} size={STICKER} shiny={newest.shiny} variant="sm" />
+          </View>
+        ) : null}
         <View style={[styles.flex, { gap: 2 }]}>
           <Text style={[text('caption'), styles.mealsLine]}>Newest sticker</Text>
           {updating ? (

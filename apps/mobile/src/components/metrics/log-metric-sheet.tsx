@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
   chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
   onText: { color: palette.bg },
-  field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.borderStrong, backgroundColor: palette.surface },
+  field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: palette.card },
   input: { flex: 1, minWidth: 0, paddingVertical: 8 },
   dateText: { flex: 1, textAlign: 'center' },
   step: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },

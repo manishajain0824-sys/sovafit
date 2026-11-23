@@ -6,6 +6,7 @@ env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123
   THEME: light
+  OUT: ""
 ---
 - runScript:
     file: helpers/call.js
@@ -19,21 +20,30 @@ env:
 - extendedWaitUntil:
     visible: 'E2E Log'
     timeout: 20000
-- takeScreenshot: ${THEME}-01-today
+- takeScreenshot: ${OUT}${THEME}-01-today
 - scroll
-- takeScreenshot: ${THEME}-02-today-scrolled
+- takeScreenshot: ${OUT}${THEME}-02-today-scrolled
 - scrollUntilVisible:
     element:
       id: today-coach-bubble
     direction: UP
+- waitForAnimationToEnd
 # Chat bubble -> the Coach screen first (TH5), then the chat.
-- tapOn:
-    id: today-coach-bubble
-- extendedWaitUntil:
-    visible:
-      id: coach-name
-    timeout: 10000
-- takeScreenshot: ${THEME}-03-coach
+# Right after signing in the welcome cover can still be fading and swallow a tap: tap again until the Coach screen opens.
+- repeat:
+    times: 3
+    while:
+      notVisible:
+        id: coach-name
+    commands:
+      - tapOn:
+          id: today-coach-bubble
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 3000
+- assertVisible:
+    id: coach-name
+- takeScreenshot: ${OUT}${THEME}-03-coach
 - tapOn:
     id: coach-open-chat
 - extendedWaitUntil:
@@ -41,13 +51,13 @@ env:
       id: coach-chat-name
     timeout: 10000
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-04-chat
+- takeScreenshot: ${OUT}${THEME}-04-chat
 - tapOn:
     id: coach-composer-input
     optional: true
 - inputText: 'Legs felt strong today'
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-05-chat-keyboard
+- takeScreenshot: ${OUT}${THEME}-05-chat-keyboard
 - hideKeyboard
 - tapOn:
     id: coach-chat-back
@@ -58,9 +68,12 @@ env:
     id: today-bell
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-06-notifications
+- takeScreenshot: ${OUT}${THEME}-06-notifications
 - tapOn:
     id: back
+    optional: true
+- tapOn:
+    id: notifications-back
     optional: true
 # The initials: Profile with Appearance at the top.
 - tapOn:
@@ -69,27 +82,32 @@ env:
     visible:
       id: profile-title
     timeout: 10000
-- takeScreenshot: ${THEME}-07-profile
+- takeScreenshot: ${OUT}${THEME}-07-profile
 - scroll
-- takeScreenshot: ${THEME}-08-profile-scrolled
+- takeScreenshot: ${OUT}${THEME}-08-profile-scrolled
+- scrollUntilVisible:
+    element:
+      id: settings-close
+    direction: UP
+- waitForAnimationToEnd
 - tapOn:
     id: settings-close
 - tapOn:
     id: tab-workouts
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-09-workouts
+- takeScreenshot: ${OUT}${THEME}-09-workouts
 - tapOn:
     id: tab-community
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-10-community
+- takeScreenshot: ${OUT}${THEME}-10-community
 - tapOn:
     id: tab-food
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-11-food
+- takeScreenshot: ${OUT}${THEME}-11-food
 - tapOn:
     id: food-add-meal
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-12-add-meal
+- takeScreenshot: ${OUT}${THEME}-12-add-meal
 - tapOn:
     id: close
     optional: true
@@ -99,9 +117,9 @@ env:
 - tapOn:
     id: tab-progress
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-13-progress
+- takeScreenshot: ${OUT}${THEME}-13-progress
 - scroll
-- takeScreenshot: ${THEME}-14-progress-scrolled
+- takeScreenshot: ${OUT}${THEME}-14-progress-scrolled
 # The logger (TH6): today's workout, the keyboard up on a box (copper ring), then a ticked set (sage).
 - tapOn:
     id: tab-today
@@ -110,18 +128,18 @@ env:
     visible:
       id: exercise-name-0
     timeout: 15000
-- takeScreenshot: ${THEME}-15-logger
+- takeScreenshot: ${OUT}${THEME}-15-logger
 - tapOn:
     id: actual-reps-0-0-0
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-16-logger-keyboard
+- takeScreenshot: ${OUT}${THEME}-16-logger-keyboard
 - tapOn:
     id: keyboard-done
     optional: true
 - tapOn:
     id: tick-0-0-0
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-17-logger-ticked
+- takeScreenshot: ${OUT}${THEME}-17-logger-ticked
 - runScript:
     file: helpers/call.js
     env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }

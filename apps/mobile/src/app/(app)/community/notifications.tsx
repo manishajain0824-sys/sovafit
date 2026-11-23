@@ -47,7 +47,7 @@ export default function NotificationsScreen() {
   return (
     <Screen>
       <View style={[styles.row, { gap: space[2.5] }]}>
-        <BackButton testID="notifications-back" accessibilityLabel="Back to Community" fallback="/community" />
+        <BackButton testID="notifications-back" accessibilityLabel="Back" fallback="/community" />
         <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header">
           Notifications
         </Text>

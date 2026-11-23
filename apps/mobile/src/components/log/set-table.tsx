@@ -846,7 +846,8 @@ const styles = StyleSheet.create({
   onInk: { color: palette.onSuccess },
   onPrimary: { color: palette.onPrimary },
   // Every row keeps the outline's width (clear), so outlining the current set never narrows its boxes.
-  rowRecent: { borderColor: palette.line },
+  // The set being worked on: a soft divider-coloured frame (the copper ring on the box is the main cue, TH6).
+  rowRecent: { borderColor: palette.divider },
   // The tag column: a fixed box, its badge or number centred in it (LG6 board), on every kind of row.
   // Its width is tagColumnWidth: fits "↓ Drop" (the widest badge) at the phone's text size, on every kind of row.
   tag: { minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
