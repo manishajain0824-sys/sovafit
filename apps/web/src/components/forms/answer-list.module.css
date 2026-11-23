@@ -1,11 +1,11 @@
 /* A form's answers, read-only (board QN8): flags first, then each section as question + answer. Flagged answers are
    amber AND say "Follow up". Tokens only. */
 
-.kicker { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-ink-muted); }
+.kicker { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-text2); }
 .flags {
   padding: var(--ct-space-3) var(--ct-space-4);
   border-radius: var(--ct-radius-input);
-  background: color-mix(in srgb, var(--ct-amber) 26%, var(--ct-bg));
+  background: var(--ct-warning-bg);
 }
 .flagsTitle { display: flex; align-items: center; gap: var(--ct-space-2); margin: 0 0 var(--ct-space-1); font-weight: var(--ct-weight-section-heading); }
 .flagList { margin: 0; padding-left: var(--ct-space-6); font-weight: var(--ct-weight-button); }
@@ -19,19 +19,19 @@
   grid-template-columns: minmax(120px, 0.8fr) minmax(0, 1.2fr);
   gap: var(--ct-space-3);
   padding: var(--ct-space-2) var(--ct-space-2);
-  border-top: var(--ct-border-width-card) solid var(--ct-border);
+  border-top: 1px solid var(--ct-divider);
 }
 @media (max-width: 599.98px) {
   .row { grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-1); }
 }
 .row[data-flagged] {
   border-top-color: transparent;
-  border-left: 4px solid var(--ct-amber);
+  border-left: 4px solid var(--ct-warning);
   border-radius: 6px;
-  background: color-mix(in srgb, var(--ct-amber) 22%, var(--ct-bg));
+  background: var(--ct-warning-bg);
 }
-.q { color: var(--ct-ink-muted); font-weight: var(--ct-weight-button); }
-.row[data-flagged] .q { color: var(--ct-ink); }
+.q { color: var(--ct-text2); font-weight: var(--ct-weight-button); }
+.row[data-flagged] .q { color: var(--ct-text); }
 .a { margin: 0; font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
 .followUp {
   display: inline-flex;

@@ -2,10 +2,10 @@
 
 .section { display: flex; flex-direction: column; gap: var(--ct-space-6); max-width: 760px; }
 .question { display: flex; flex-direction: column; gap: var(--ct-space-2); scroll-margin-top: 120px; }
-.question[data-follow-up] { padding-left: var(--ct-space-3); border-left: 3px solid var(--ct-ink); }
+.question[data-follow-up] { padding-left: var(--ct-space-3); border-left: 3px solid var(--ct-text); }
 .title { margin: 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
-.optional { color: var(--ct-ink-muted); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); }
-.hint { margin: 0; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.optional { color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); }
+.hint { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
 .chip,
 .big,
@@ -16,42 +16,42 @@
   gap: var(--ct-space-1);
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-4);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-bg);
-  color: var(--ct-ink);
+  background: var(--ct-card);
+  color: var(--ct-text);
   font: inherit;
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
 }
 .chip[aria-checked='true'],
 .big[aria-checked='true'],
-.box[aria-checked='true'] { border-color: var(--ct-ink); background: var(--ct-ink); color: var(--ct-bg); }
+.box[aria-checked='true'] { border-color: var(--ct-selected); background: var(--ct-selected); color: var(--ct-on-selected); }
 .chip:focus-visible,
 .big:focus-visible,
-.box:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.box:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
 .yesNo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ct-space-2); max-width: 360px; }
 .big { min-height: 48px; border-radius: var(--ct-radius-input); }
 .scale { display: grid; grid-template-columns: repeat(6, minmax(44px, 56px)); gap: var(--ct-space-2); }
 @media (min-width: 600px) { .scale { grid-template-columns: repeat(11, minmax(44px, 52px)); } }
 .box { padding: 0; border-radius: var(--ct-radius-input); }
-.ends { display: flex; justify-content: space-between; max-width: 360px; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.ends { display: flex; justify-content: space-between; max-width: 360px; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 .slider { display: flex; flex-direction: column; gap: var(--ct-space-2); max-width: 360px; }
-.slider input[type='range'] { width: 100%; min-height: var(--ct-tap-min); accent-color: var(--ct-ink); }
-.value { margin: 0; color: var(--ct-ink-muted); font-weight: var(--ct-weight-button); }
-.value b { color: var(--ct-ink); font-size: var(--ct-size-section-heading); }
+.slider input[type='range'] { width: 100%; min-height: var(--ct-tap-min); accent-color: var(--ct-text); }
+.value { margin: 0; color: var(--ct-text2); font-weight: var(--ct-weight-button); }
+.value b { color: var(--ct-text); font-size: var(--ct-size-section-heading); }
 .text {
   width: 100%;
   max-width: 520px;
   min-height: 48px;
   padding: 0 var(--ct-space-3);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-bg);
-  color: var(--ct-ink);
+  background: var(--ct-card);
+  color: var(--ct-text);
   font: inherit;
   font-weight: var(--ct-weight-button);
 }
-.text:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.text:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
 @media (max-width: 599.98px) { .text { font-size: 16px; } }
-.missing { margin: 0; color: var(--ct-danger); font-weight: var(--ct-weight-section-heading); }
+.missing { margin: 0; color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }
