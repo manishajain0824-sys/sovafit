@@ -35,7 +35,7 @@ describe('the pair list', () => {
     expect(has('onSelected', 'selected', 4.5)).toBe(true);
     expect(has('line', 'bg', 3)).toBe(true);
     expect(has('line', 'card', 3)).toBe(true);
-    for (const s of ['success', 'warning', 'info', 'error'] as const) expect(has(s, 'card', 4.5)).toBe(true);
+    for (const s of ['success', 'warning', 'info', 'error'] as const) for (const bg of ['bg', 'card', 'fill'] as const) expect(has(s, bg, 4.5)).toBe(true);
   });
 
   it('matches the PO decisions on buttons, secondary text and dark error', () => {
