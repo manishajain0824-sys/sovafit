@@ -357,7 +357,7 @@ function PhoneDay({ row, meals, ctx }: { row: ReturnType<typeof weekRows>[number
   const [open, setOpen] = useState(false);
   const listId = useId();
   const name = row.isToday ? (
-    <Chip tone="lime" phSafe>
+    <Chip tone="success" phSafe>
       Today
     </Chip>
   ) : (

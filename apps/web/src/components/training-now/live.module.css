@@ -1,19 +1,23 @@
 /* The coach's "watching live" view and the Training now switcher (iPad first). Colours only via var(--ct-*): the
-   dark band is ink, white is the page background, the done green is lime darkened with ink. */
+   band on top is the soft copper hero (the page's one gradient), done is sage, the set being done now is copper. */
 
 /* Full-bleed: undo the coach layout's content padding (coach.module.css .content) so the dark band spans the page. */
-.bleedSides { margin-left: -32px; margin-right: -32px; }
-.bleedTop { margin-top: calc(-1 * var(--ct-space-6)); }
+.bleedSides { margin-left: calc(-1 * var(--ct-space-10)); margin-right: calc(-1 * var(--ct-space-10)); }
+.bleedTop { margin-top: -28px; }
 @media (max-width: 1199.98px) {
+  .bleedSides { margin-left: calc(-1 * var(--ct-space-6)); margin-right: calc(-1 * var(--ct-space-6)); }
+  .bleedTop { margin-top: calc(-1 * var(--ct-space-6)); }
+}
+@media (max-width: 599.98px) {
   .bleedSides { margin-left: calc(-1 * var(--ct-space-4)); margin-right: calc(-1 * var(--ct-space-4)); }
-  .bleedTop { margin-top: calc(-1 * var(--ct-space-4-5)); }
+  .bleedTop { margin-top: calc(-1 * var(--ct-space-2)); }
 }
 
 .inner { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 var(--ct-space-4); }
 
 /* ---------- Training now switcher ---------- */
 .host { display: flex; flex-direction: column; }
-.band { background: var(--ct-ink); color: var(--ct-bg); padding: var(--ct-space-4-5) 0 0; }
+.band { background: var(--ct-hero-end); color: var(--ct-text); padding: var(--ct-space-4-5) 0 0; }
 .bandSolo { padding-bottom: var(--ct-space-4-5); }
 .tabRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2-5); }
 .tabLabel {
@@ -21,7 +25,7 @@
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-screen-title);
   letter-spacing: 0.08em;
-  color: color-mix(in srgb, var(--ct-bg) 60%, transparent);
+  color: var(--ct-text2);
 }
 .tabs { display: flex; flex-wrap: wrap; gap: var(--ct-space-2-5); }
 .tab {
@@ -31,17 +35,17 @@
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3-5) 0 var(--ct-space-1);
   border-radius: var(--ct-radius-pill);
-  border: 2px solid color-mix(in srgb, var(--ct-bg) 35%, transparent);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   background: transparent;
-  color: var(--ct-bg);
+  color: var(--ct-text);
   font: inherit;
   font-size: 14px;
   font-weight: var(--ct-weight-screen-title);
   cursor: pointer;
 }
-.tab[aria-selected='true'] { background: var(--ct-bg); color: var(--ct-ink); border-color: var(--ct-bg); }
-.tabCount { font-size: var(--ct-size-caption); color: color-mix(in srgb, var(--ct-bg) 65%, transparent); font-variant-numeric: tabular-nums; }
-.tab[aria-selected='true'] .tabCount { color: var(--ct-ink-muted); }
+.tab[aria-selected='true'] { background: var(--ct-selected); color: var(--ct-on-selected); border-color: var(--ct-selected); }
+.tabCount { font-size: var(--ct-size-caption); color: var(--ct-text2); font-variant-numeric: tabular-nums; }
+.tab[aria-selected='true'] .tabCount { color: inherit; }
 .avatar {
   width: 28px;
   height: 28px;
@@ -49,20 +53,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  color: var(--ct-ink);
+  font-size: var(--ct-size-caption);
+  background: var(--ct-fill);
+  color: var(--ct-text);
 }
-.tone-pink { background: var(--ct-pink); }
-.tone-blue { background: var(--ct-blue); }
-.tone-lime { background: var(--ct-brand); }
 .newTick { width: 8px; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
-.swipeHint { margin: 0 0 0 auto; font-size: var(--ct-size-caption); color: color-mix(in srgb, var(--ct-bg) 60%, transparent); }
+.swipeHint { margin: 0 0 0 auto; font-size: var(--ct-size-caption); color: var(--ct-text2); }
 @media (hover: hover) and (pointer: fine) { .swipeHint { display: none; } }
 .paneGap { padding-top: var(--ct-space-4-5); }
 .gone { padding-top: var(--ct-space-4-5); color: var(--ct-ink-muted); }
 
 /* ---------- Live header ---------- */
-.head { background: var(--ct-ink); color: var(--ct-bg); padding: var(--ct-space-4-5) 0 22px; }
+.head {
+  background:
+    radial-gradient(110% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
+    linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
+  color: var(--ct-text);
+  padding: var(--ct-space-4-5) 0 22px; }
 .headJoined { padding-top: var(--ct-space-3-5); }
 .headInner { display: flex; flex-direction: column; gap: var(--ct-space-3-5); }
 .headTop { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--ct-space-2-5); }
@@ -75,11 +82,11 @@
   font-weight: var(--ct-weight-screen-title);
   letter-spacing: 0.08em;
 }
-.liveDot { width: 9px; height: 9px; border-radius: var(--ct-radius-pill); background: var(--ct-magenta); animation: pulse 1.6s infinite; }
+.liveDot { width: 9px; height: 9px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); animation: pulse 1.6s infinite; }
 @keyframes pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-magenta) 55%, transparent); }
-  70% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--ct-magenta) 0%, transparent); }
-  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-magenta) 0%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-brand) 55%, transparent); }
+  70% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--ct-brand) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-brand) 0%, transparent); }
 }
 .headActions { display: flex; gap: var(--ct-space-2-5); }
 .ghost,
@@ -95,17 +102,18 @@
   text-decoration: none;
   cursor: pointer;
 }
-.ghost { border: 2px solid var(--ct-bg); color: var(--ct-bg); background: transparent; }
-.ghost:hover { color: var(--ct-bg); }
-.takeOver { border: 0; background: var(--ct-brand); color: var(--ct-ink); padding: 0 var(--ct-space-4-5); }
+.ghost { border: 0; box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); color: var(--ct-text); background: transparent; }
+.ghost:hover { background: var(--ct-fill); }
+/* Take over is the view's one copper button. */
+.takeOver { border: 0; background: var(--ct-primary); color: var(--ct-on-primary); padding: 0 var(--ct-space-4-5); }
 .takeOver:disabled { opacity: 0.6; cursor: progress; }
-.title { margin: 0; font-size: 34px; font-weight: var(--ct-weight-screen-title); letter-spacing: -0.02em; line-height: 1.15; }
-.stats { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--ct-space-1) 22px; font-size: 15px; color: color-mix(in srgb, var(--ct-bg) 80%, transparent); }
-.stats b { color: var(--ct-bg); font-variant-numeric: tabular-nums; }
-.stats .prStat { color: var(--ct-tape); }
-.bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ct-bg) 20%, transparent); overflow: hidden; }
-.barFill { height: 100%; border-radius: 3px; background: var(--ct-brand); transition: width 0.4s ease; }
-.error { margin: 0; color: var(--ct-tape); font-weight: var(--ct-weight-section-heading); }
+.title { margin: 0; font-family: var(--ct-family-screen-title); font-size: 34px; font-weight: var(--ct-weight-screen-title); line-height: 1.15; }
+.stats { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--ct-space-1) 22px; font-size: 15px; color: var(--ct-text2); }
+.stats b { color: var(--ct-text); font-variant-numeric: tabular-nums; }
+.stats .prStat { color: var(--ct-copper-text); }
+.bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ct-text) 12%, transparent); overflow: hidden; }
+.barFill { height: 100%; border-radius: 3px; background: var(--ct-meter); transition: width 0.4s ease; }
+.error { margin: 0; color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }
 
 /* ---------- Whole workout on a dotted timeline ---------- */
 .body { padding: var(--ct-space-2) 0 40px; }
@@ -116,66 +124,66 @@
   width: 14px;
   height: 14px;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-border);
+  background: var(--ct-line);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 9px;
   color: var(--ct-bg);
 }
-.railDone { background: var(--ct-ink); }
-.railNow { background: var(--ct-magenta); animation: pulse 1.6s infinite; }
+.railDone { background: var(--ct-success); color: var(--ct-on-success); }
+.railNow { background: var(--ct-brand); animation: pulse 1.6s infinite; }
 .railLine { flex: 1; border-left: 2px dotted color-mix(in srgb, var(--ct-ink) 20%, transparent); margin-top: var(--ct-space-1); }
 .section:last-child .railLine { display: none; }
 .sectionBody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--ct-space-3-5); }
 .sectionTitle { margin: 0; font-size: 24px; font-weight: var(--ct-weight-screen-title); overflow-wrap: anywhere; }
-.onNow { font-size: 14px; color: var(--ct-magenta); vertical-align: middle; margin-left: var(--ct-space-1); }
-.blockLabel { margin: 0; font-size: 13px; font-weight: var(--ct-weight-screen-title); letter-spacing: 0.06em; color: color-mix(in srgb, var(--ct-ink) 55%, transparent); }
+.onNow { font-size: 14px; color: var(--ct-copper-text); vertical-align: middle; margin-left: var(--ct-space-1); }
+.blockLabel { margin: 0; font-size: 13px; font-weight: var(--ct-weight-screen-title); letter-spacing: 0.06em; color: var(--ct-text2); }
 .list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ct-space-3-5); }
 
 .exercise { display: flex; gap: var(--ct-space-4); align-items: center; border-radius: 18px; }
 .here {
-  background: color-mix(in srgb, var(--ct-brand) 22%, var(--ct-bg));
+  background: var(--ct-warning-bg);
   padding: var(--ct-space-2-5);
   margin: 0 calc(-1 * var(--ct-space-2-5));
   box-shadow: inset 4px 0 0 var(--ct-brand);
 }
 .flash { animation: flash 1.6s ease-out; }
 @keyframes flash {
-  0% { background-color: var(--ct-brand); }
+  0% { background-color: color-mix(in srgb, var(--ct-brand) 45%, transparent); }
   100% { background-color: transparent; }
 }
 .here.flash { animation-name: flashHere; }
 @keyframes flashHere {
-  0% { background-color: var(--ct-brand); }
-  100% { background-color: color-mix(in srgb, var(--ct-brand) 22%, var(--ct-bg)); }
+  0% { background-color: color-mix(in srgb, var(--ct-brand) 45%, transparent); }
+  100% { background-color: var(--ct-warning-bg); }
 }
-.photo { width: 72px; height: 72px; border-radius: 14px; flex: none; object-fit: cover; background: var(--ct-surface); }
+.photo { width: 72px; height: 72px; border-radius: 14px; flex: none; object-fit: cover; background: var(--ct-fill); }
 .exerciseText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--ct-space-1); }
 .exerciseName { font-size: 18px; font-weight: var(--ct-weight-screen-title); overflow-wrap: anywhere; }
 .hereTag {
   margin-left: var(--ct-space-1);
   font-size: 12px;
   font-weight: var(--ct-weight-screen-title);
-  background: var(--ct-ink);
-  color: var(--ct-bg);
+  background: var(--ct-selected);
+  color: var(--ct-on-selected);
   border-radius: 6px;
   padding: 2px 7px;
   vertical-align: middle;
 }
 .setLine { font-size: 15px; font-weight: 600; }
-.doneSets { color: color-mix(in srgb, var(--ct-brand) 30%, var(--ct-ink)); }
-.plannedSets { color: color-mix(in srgb, var(--ct-ink) 50%, transparent); }
+.doneSets { color: var(--ct-success); }
+.plannedSets { color: var(--ct-text2); }
 .setLineTodo { font-weight: var(--ct-weight-body); color: var(--ct-ink-muted); }
-.prTag { background: var(--ct-tape); color: var(--ct-ink); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: var(--ct-weight-screen-title); margin-left: var(--ct-space-1); }
+.prTag { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-brand); color: var(--ct-copper-text); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: var(--ct-weight-screen-title); margin-left: var(--ct-space-1); }
 .tickNote { font-size: 13px; color: var(--ct-ink-muted); }
 /* "Doing the substitute (planned: Split Squats)": a light blue band under the name (approved mockup LG4b). */
-.subStatus { align-self: stretch; padding: var(--ct-space-1) var(--ct-space-2); border-radius: var(--ct-radius-input); background: var(--ct-blue); color: var(--ct-ink); font-size: 14px; overflow-wrap: anywhere; }
+.subStatus { align-self: stretch; padding: var(--ct-space-1) var(--ct-space-2); border-radius: var(--ct-radius-input); background: var(--ct-info-bg); color: var(--ct-text); font-size: 14px; overflow-wrap: anywhere; }
 .subStatusText { font-weight: var(--ct-weight-screen-title); }
 .subPlanned { font-size: 12px; }
 .count { font-size: 16px; font-weight: var(--ct-weight-screen-title); font-variant-numeric: tabular-nums; }
-.count-done { color: color-mix(in srgb, var(--ct-brand) 30%, var(--ct-ink)); }
-.count-todo { color: color-mix(in srgb, var(--ct-ink) 45%, transparent); }
+.count-done { color: var(--ct-success); }
+.count-todo { color: var(--ct-text2); }
 
 @media (prefers-reduced-motion: reduce) {
   .liveDot, .railNow, .flash, .here.flash { animation: none; }
@@ -240,7 +248,7 @@
   border-radius: var(--ct-radius-pill);
   background: var(--ct-ink);
   color: var(--ct-bg);
-  font-size: 11px;
+  font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-screen-title);
   display: inline-flex;
   align-items: center;

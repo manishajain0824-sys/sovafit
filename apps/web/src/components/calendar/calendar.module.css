@@ -45,15 +45,15 @@
   height: 100%;
   padding: var(--ct-space-1);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-surface);
+  background: var(--ct-card);
 }
-.otherMonth { background: var(--ct-surface-sidebar); }
+.otherMonth { background: transparent; box-shadow: inset 0 0 0 1px var(--ct-divider); }
 .otherMonth .dayNumber { color: var(--ct-ink-muted); }
-.today { box-shadow: inset 0 0 0 2px var(--ct-ink); }
+.today { box-shadow: inset 0 0 0 2px var(--ct-brand); }
 /* While a card is dragged: days that take it get a dashed outline; locked (past) days fade back. */
 .dropOpen { outline: 2px dashed color-mix(in srgb, var(--ct-ink) 45%, transparent); outline-offset: -2px; }
 .dropLocked { opacity: 0.45; }
-.dayOver { box-shadow: inset 0 0 0 2px var(--ct-ink); background: var(--ct-blue); }
+.dayOver { box-shadow: inset 0 0 0 2px var(--ct-ink); background: var(--ct-info-bg); }
 .dayNumber {
   padding: var(--ct-space-1) var(--ct-space-1) 0;
   font-size: var(--ct-size-caption);
@@ -63,11 +63,11 @@
 .items { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; }
 
 .item { position: relative; border-radius: var(--ct-radius-input); color: var(--ct-ink); }
-/* Three looks that never rely on colour alone (UI rules §2): upcoming = plain white card; done = light blue with an ink
-   "✓ Done"; missed = a red outline with a "! Missed" chip. Lime is never a status. Programs vs single workouts are told
-   apart by the program's name on the card. */
-.programItem, .singleItem, .upcomingItem { background: var(--ct-bg); box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
-.doneItem { background: var(--ct-drop); box-shadow: none; }
+/* Three looks that never rely on colour alone (UI rules §2): upcoming = a plain fill tile; done = the sage tint with
+   "✓ Done"; missed = a red outline with a "! Missed" chip. Programs vs single workouts are told apart by the program's
+   name on the card. */
+.programItem, .singleItem, .upcomingItem { background: var(--ct-fill); box-shadow: none; }
+.doneItem { background: var(--ct-success-bg); box-shadow: none; }
 /* The "⋯" button sits in the card's top-right corner. The name flows around a spacer the button's size (.menuSpace),
    so its first lines stop short of the button and later lines use the full width; names wrap only between words. */
 .itemRow { position: relative; }
@@ -81,13 +81,13 @@
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-2);
   border-radius: var(--ct-radius-input);
-  color: var(--ct-ink);
+  color: var(--ct-success);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
 .doneNote:hover, .doneNote:focus-visible { background: color-mix(in srgb, var(--ct-ink) 12%, transparent); }
 /* Missed: a red outline and a "! Missed" chip; the word carries the meaning, the colour supports it. */
-.missed { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-danger); }
+.missed { background: var(--ct-card); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-error); }
 .missedNote {
   display: inline-flex;
   align-items: center;
@@ -95,13 +95,13 @@
   margin: 0 var(--ct-space-2) var(--ct-space-1);
   padding: 2px var(--ct-space-2);
   border-radius: var(--ct-radius-pill);
-  background: color-mix(in srgb, var(--ct-danger) 14%, var(--ct-bg));
-  color: var(--ct-danger-deep);
+  background: var(--ct-error-bg);
+  color: var(--ct-error);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
 .doneTick { font-weight: var(--ct-weight-button); }
-/* Being logged right now: a blue "● In progress" chip (blue = info); the word carries the meaning. */
+/* Being logged right now: a copper "● In progress" chip (live); the word carries the meaning. */
 .inProgressNote {
   display: inline-flex;
   align-items: center;
@@ -109,8 +109,8 @@
   margin: 0 var(--ct-space-2) var(--ct-space-1);
   padding: 2px var(--ct-space-2);
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-drop);
-  color: var(--ct-magenta-deep);
+  background: var(--ct-warning-bg);
+  color: var(--ct-copper-text);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
@@ -119,8 +119,8 @@
   margin-left: var(--ct-space-1);
   padding: 0 var(--ct-space-1);
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-ink);
-  color: var(--ct-bg);
+  background: var(--ct-brand);
+  color: var(--ct-on-brand);
   font-weight: var(--ct-weight-button);
 }
 .emptyDayNote { display: none; }
@@ -249,9 +249,9 @@
   margin: var(--ct-space-1) 0 0;
   padding: var(--ct-space-1);
   list-style: none;
-  border: var(--ct-border-width-card) solid var(--ct-border);
+  border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   box-shadow: var(--ct-shadow-sticker);
 }
 .menu[data-placement='up'] { top: auto; bottom: 100%; margin: 0 0 var(--ct-space-1); }
@@ -306,8 +306,8 @@
   box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) transparent;
 }
 .choice:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
-.choiceLime { background: var(--ct-surface); }
-.choiceBlue { background: var(--ct-blue); }
+.choicePrimary { background: var(--ct-surface); }
+.choiceSecondary { background: var(--ct-info-bg); }
 .choiceTitle { font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .choiceBody { color: var(--ct-ink); }
 .back { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); font-weight: var(--ct-weight-section-heading); }
@@ -323,7 +323,7 @@
   align-items: center;
   gap: var(--ct-space-2) var(--ct-space-3);
   padding: var(--ct-space-1) 0;
-  border-top: var(--ct-border-width-card) solid var(--ct-border);
+  border-top: 1px solid var(--ct-divider);
 }
 .assignment:first-child { border-top: 0; }
 /* The row's name and dates open the program: a full-height row, not a button; "Remove from calendar" sits beside it. */
@@ -349,12 +349,12 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   width: min(480px, calc(100vw - 32px));
   max-height: min(640px, calc(100dvh - 32px));
   padding: var(--ct-space-6);
-  border: var(--ct-border-width-card) solid var(--ct-border);
+  border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
 }
-.dialog::backdrop { background: color-mix(in srgb, var(--ct-ink) 35%, transparent); }
+.dialog::backdrop { background: var(--ct-scrim); }
 .dialog[open] { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .dialogTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .dialogBody { margin: 0; }
@@ -387,7 +387,7 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
 .programChoiceName { font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
 .programChoiceSize { grid-column: 2; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .programChoice:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
-/* Picked: a white row with an ink outline (UI rules §2.3; lime only means create). */
+/* Picked: a white row with an ink outline (UI rules §2.3). */
 .programChoice:has(input:checked) { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
 .programChoice:has(input:checked) .programChoiceSize { color: var(--ct-ink); }
 .programChoice:has(input:focus-visible) { outline: 2px solid var(--ct-ink); outline-offset: -2px; }
@@ -433,17 +433,17 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   margin: 0;
   padding: var(--ct-space-2) var(--ct-space-3);
   border-radius: var(--ct-radius-input);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-amber);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-warning);
   color: var(--ct-ink);
 }
-.pastMarker { color: var(--ct-amber); }
+.pastMarker { color: var(--ct-warning); }
 .clashNote {
   display: flex;
   flex-direction: column;
   gap: var(--ct-space-1);
   padding: var(--ct-space-2) var(--ct-space-3);
   border-radius: var(--ct-radius-input);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-amber);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-warning);
   color: var(--ct-ink);
 }
 .clashTitle { margin: 0; font-weight: var(--ct-weight-section-heading); }
@@ -456,9 +456,9 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   align-items: center;
   gap: var(--ct-space-3);
   padding: var(--ct-space-3) var(--ct-space-4);
-  border: var(--ct-border-width-card) solid var(--ct-ink);
+  border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
   box-shadow: var(--ct-shadow-sticker);
 }

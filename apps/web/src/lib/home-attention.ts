@@ -145,7 +145,7 @@ export function fixFor(r: HomeReason, clientId: string, name: string): FixAction
     case 'nothing_planned':
       return { label: 'Assign', href: `/clients/${clientId}/training`, ariaLabel: `Assign to ${name}` };
     case 'scan_due':
-      return { label: 'Add scan', href: `/clients/${clientId}/metrics?scan=1`, ariaLabel: `Add a scan for ${name}` };
+      return { label: 'Add scan', href: `/clients/${clientId}/metrics?scan=1`, ariaLabel: `Add scan for ${name}` };
     case 'form_submitted':
       return { label: 'Review', href: `/clients/${clientId}/forms/${r.formId}`, ariaLabel: `Review ${name}'s ${r.name}` };
   }

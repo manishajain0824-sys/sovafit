@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { ownExerciseImages } from '@caltracker/shared';
 import {
   BUILTIN_CORRECTIVES,
   checkpointLabelMap,
@@ -70,7 +71,7 @@ const choiceFrom = (supabase: Supabase, e: ExerciseRow) => ({
   exerciseId: e.id,
   name: e.name,
   trackingType: toTrackingType(e.tracking_type),
-  imageUrl: e.image_paths[0] ? supabase.storage.from('exercise-images').getPublicUrl(e.image_paths[0]).data.publicUrl : null,
+  imageUrl: imageUrlOf(supabase, ownExerciseImages(e.image_paths)[0]),
 });
 
 /**
@@ -187,3 +188,8 @@ export function findingsFrom(marks: readonly StoredMark[], checks: readonly Also
   return { marks: confirmed, states: markStates(confirmed), rows, checks: [...checks] };
 }
 
+
+/** Public URL of the first picture the apps may show (ownExerciseImages), or null for the placeholder. */
+function imageUrlOf(supabase: SupabaseClient<Database>, path: string | undefined): string | null {
+  return path ? supabase.storage.from('exercise-images').getPublicUrl(path).data.publicUrl : null;
+}

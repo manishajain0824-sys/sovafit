@@ -1,7 +1,8 @@
+import { ownExerciseImages } from '@caltracker/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LOG_TREE_SELECT, logRowToDoc, orderTrainingTabs } from '@caltracker/shared';
 import type { ClientFlag, Database, IsoDate, LogTreeRow, ProgressionHistory, WorkoutDoc, WorkoutLogDoc } from '@caltracker/shared';
-import { avatarTone, initials } from '@/app/(coach)/clients/avatar';
+import { initials } from '@/app/(coach)/clients/avatar';
 import { loadClientFlags } from '@/lib/client-flag-rows';
 import { loadLastTimes, type LastTimes } from '@/lib/coach-session';
 import { exerciseImageUrl } from '@/lib/exercise-index';
@@ -18,7 +19,6 @@ type PaneBase = {
   firstName: string;
   name: string;
   initials: string;
-  tone: 'blue' | 'lime' | 'pink';
   startedAt: string;
   log: WorkoutLogDoc;
   /** The client's open flags, newest first (each person's screen shows its injury chip). */
@@ -93,7 +93,7 @@ export async function loadTrainingNow(
   ]);
   if (exercises.error) throw new Error(`Could not load exercise photos: ${exercises.error.message}`);
   if (awards.error) throw new Error(`Could not load awards: ${awards.error.message}`);
-  const photoOf = new Map(exercises.data.map((e) => [e.id, e.image_paths[0] ? exerciseImageUrl(supabase, e.image_paths[0]) : null]));
+  const photoOf = new Map(exercises.data.map((e) => [e.id, ownExerciseImages(e.image_paths)[0] ? exerciseImageUrl(supabase, ownExerciseImages(e.image_paths)[0]!) : null]));
   const awardOf = new Map(awards.data.map((a) => [a.log_id, a.result as unknown]));
 
   const panes = await Promise.all(
@@ -108,7 +108,6 @@ export async function loadTrainingNow(
         firstName,
         name,
         initials: initials(name),
-        tone: avatarTone(r.client_id),
         startedAt: log.startedAt,
         log,
         flags: flagsOf.get(r.client_id) ?? [],

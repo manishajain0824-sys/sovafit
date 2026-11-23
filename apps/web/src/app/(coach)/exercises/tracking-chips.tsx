@@ -21,7 +21,7 @@ export function TrackingChips({ value, onChange }: { value: string; onChange: (n
               className={styles.chipButton}
               onClick={() => onChange(pressed ? '' : t)}
             >
-              <Chip tone="grey" className={pressed ? styles.chipOn : undefined}>
+              <Chip tone="neutral" className={pressed ? styles.chipOn : undefined}>
                 {TRACKING_LABELS[t]}
               </Chip>
             </button>

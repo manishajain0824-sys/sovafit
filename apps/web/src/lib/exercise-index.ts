@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { ownExerciseImages } from '@caltracker/shared';
 import { EXERCISE_INDEX_COLUMNS, exerciseIndexRowFromDb, type Database, type ExerciseIndexRow } from '@caltracker/shared';
 
 export type LoadedExerciseIndex = { index: ExerciseIndexRow[]; favourites: string[]; recent: string[] };
@@ -65,7 +66,8 @@ async function fetchExerciseIndex(supabase: SupabaseClient<Database>, workspaceI
       .order('id', { ascending: true })
       .range(from, from + PAGE - 1);
     if (error) throw new Error(`Could not load exercises: ${error.message}`);
-    for (const e of data) index.push(exerciseIndexRowFromDb(e));
+    // Only pictures the coach site may show (ownExerciseImages): a row without one shows the placeholder.
+    for (const e of data) index.push({ ...exerciseIndexRowFromDb(e), imagePath: ownExerciseImages(e.image_paths)[0] ?? null });
     if (data.length < PAGE) break;
   }
 
@@ -94,5 +96,5 @@ export async function loadExerciseDetail(
 ): Promise<{ imagePaths: string[]; instructions: string[] }> {
   const { data, error } = await supabase.from('exercises').select('image_paths, instructions').eq('id', id).single();
   if (error) throw new Error(`Could not load exercise: ${error.message}`);
-  return { imagePaths: data.image_paths, instructions: data.instructions };
+  return { imagePaths: ownExerciseImages(data.image_paths), instructions: data.instructions };
 }

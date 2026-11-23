@@ -8,8 +8,8 @@ import { serviceClient, signInAsCoach } from './helpers';
 const IPHONE = { width: 390, height: 844 };
 const TABS = ['Home', 'Clients', 'Library', 'Messages', 'More'];
 const TILES = ['Meals', 'Activity', 'Community', 'Help', 'Profile'];
-// The current tab's icon pill: brand copper.
-const LIME = 'rgb(184, 115, 79)';
+// The current tab (TH8, dark is the coach site's default): copper text and icon, a brand bar along the top.
+const COPPER_TEXT = 'rgb(212, 154, 115)';
 // A seeded demo client (supabase/seed.sql).
 const CLIENT_ID = '00000000-0000-4000-8000-0000000000c2';
 
@@ -54,7 +54,7 @@ test.describe('on an iPhone', () => {
     await signInAsCoach(page);
     const clients = tabBar(page).getByRole('link', { name: 'Clients' });
     await expect(clients).toHaveAttribute('aria-current', 'page');
-    await expect(clients.locator('span').first()).toHaveCSS('background-color', LIME);
+    await expect(clients).toHaveCSS('color', COPPER_TEXT);
     await expect(tabBar(page).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current', 'page');
     await tabBar(page).getByRole('link', { name: 'Home' }).click();
     await expect(page).toHaveURL(/\/home$/);
@@ -66,7 +66,7 @@ test.describe('on an iPhone', () => {
     await signInAsCoach(page);
     await more(page).click();
     await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(more(page).locator('span').first()).toHaveCSS('background-color', LIME);
+    await expect(more(page)).toHaveCSS('color', COPPER_TEXT);
     const dialog = sheet(page);
     await expect(dialog).toBeVisible();
     const tiles = dialog.locator('a[aria-label]:visible');
@@ -97,7 +97,7 @@ test.describe('on an iPhone', () => {
     await expect(page).toHaveURL(/\/meals$/);
     await expect(sheet(page)).toBeHidden();
     await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(more(page).locator('span').first()).toHaveCSS('background-color', LIME);
+    await expect(more(page)).toHaveCSS('color', COPPER_TEXT);
     await more(page).click();
     await expect(sheet(page).getByRole('link', { name: 'Meals' })).toHaveAttribute('aria-current', 'page');
   });
@@ -106,7 +106,7 @@ test.describe('on an iPhone', () => {
     await signInAsCoach(page);
     await libraryTab(page).click();
     await expect(libraryTab(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(libraryTab(page).locator('span').first()).toHaveCSS('background-color', LIME);
+    await expect(libraryTab(page)).toHaveCSS('color', COPPER_TEXT);
     const dialog = librarySheet(page);
     await expect(dialog).toBeVisible();
     const choices = dialog.getByRole('link');
@@ -143,7 +143,7 @@ test.describe('on an iPhone', () => {
     await expect(page).toHaveURL(/\/programs$/);
     await expect(dialog).toBeHidden();
     await expect(libraryTab(page)).toHaveAttribute('aria-current', 'true');
-    await expect(libraryTab(page).locator('span').first()).toHaveCSS('background-color', LIME);
+    await expect(libraryTab(page)).toHaveCSS('color', COPPER_TEXT);
     // The row at the top switches between the three without the sheet.
     const sections = page.getByRole('navigation', { name: 'Library sections' });
     await expect(sections.getByRole('link', { name: 'Programs' })).toHaveAttribute('aria-current', 'page');
@@ -284,7 +284,7 @@ test.describe('the Messages tab shows the unread count', () => {
     await signInAsCoach(page);
     const messages = tabBar(page).getByRole('link', { name: /^Messages/ });
     await expect(messages).toHaveAttribute('aria-label', /^Messages, \d+ unread$/);
-    // The red number matches the count in the name (read together: other tests may change the total meanwhile).
+    // The copper number matches the count in the name (read together: other tests may change the total meanwhile).
     const { label, badge } = await messages.evaluate((el) => ({
       label: el.getAttribute('aria-label') ?? '',
       badge: el.querySelector('[data-tab-badge]')?.textContent ?? '',
@@ -292,7 +292,7 @@ test.describe('the Messages tab shows the unread count', () => {
     const count = Number(/(\d+) unread/.exec(label)![1]);
     expect(count).toBeGreaterThanOrEqual(1);
     expect(badge).toBe(count > 99 ? '99+' : String(count));
-    await expect(messages.locator('[data-tab-badge]')).toHaveCSS('background-color', 'rgb(156, 65, 56)');
+    await expect(messages.locator('[data-tab-badge]')).toHaveCSS('background-color', 'rgb(184, 115, 79)');
   });
 });
 

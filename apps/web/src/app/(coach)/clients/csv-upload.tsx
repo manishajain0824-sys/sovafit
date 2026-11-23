@@ -29,7 +29,7 @@ function HeaderList({ label, headers }: { label: string; headers: readonly strin
       <span className={styles.headerListLabel}>{label}</span>
       <ul>
         {headers.map((h) => (
-          <li key={h}><Chip tone="grey">{h}</Chip></li>
+          <li key={h}><Chip tone="neutral">{h}</Chip></li>
         ))}
       </ul>
     </div>

@@ -155,7 +155,7 @@ export function ProgressSection({
       <div className={styles.head}>
         <h2 id="progress-heading" className={styles.heading}>InBody scans</h2>
         <div className={styles.headActions}>
-          {/* Quiet: + Log metric is the page's one lime button (it also offers the full scan). */}
+          {/* Quiet: + Log metric is the page's one copper button (it also offers the full scan). */}
           {readOnly ? null : <Button variant="quiet" onClick={() => setEditing({ scan: null })}>+ Add scan</Button>}
         </div>
       </div>
@@ -234,7 +234,7 @@ export function ProgressSection({
                         ))}
                       </ul>
                     </td>
-                    <td>{s.source === 'client' ? <Chip tone="blue">Logged by client</Chip> : 'Coach'}</td>
+                    <td>{s.source === 'client' ? <Chip tone="info">Logged by client</Chip> : 'Coach'}</td>
                     <td>
                       {s.printoutUrl ? (
                         <a href={s.printoutUrl} target="_blank" rel="noopener noreferrer">View printout</a>

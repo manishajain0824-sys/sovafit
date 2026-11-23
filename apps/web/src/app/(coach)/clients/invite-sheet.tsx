@@ -171,7 +171,7 @@ function Details({
       </p>
       {invite.expired ? (
         <>
-          <Chip tone="amber" className={styles.inviteSheetChip}>Link expired</Chip>
+          <Chip tone="warning" className={styles.inviteSheetChip}>Link expired</Chip>
           {resendButton(true)}
         </>
       ) : null}

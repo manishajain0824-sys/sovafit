@@ -103,8 +103,11 @@ test('coach shell: sidebar nav marks Clients as the current page and the list us
   await expect(nav.getByRole('button', { name: 'Library' })).toBeVisible();
   const clients = nav.getByRole('link', { name: 'Clients' });
   await expect(clients).toHaveAttribute('aria-current', 'page');
-  await expect(clients).toHaveCSS('background-color', 'rgb(23, 23, 23)');
+  // Dark is the coach site's default (TH8): the current item is the raised fill, ivory text, a copper icon.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(clients).toHaveCSS('background-color', 'rgb(51, 48, 45)');
   await expect(clients).toHaveCSS('color', 'rgb(243, 233, 222)');
+  await expect(clients.locator('svg')).toHaveCSS('color', 'rgb(212, 154, 115)');
   await expect(nav.getByRole('button', { name: 'Library' })).not.toHaveAttribute('aria-current');
   // Sign out lives on Profile now (it asks first), not in the sidebar.
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
@@ -130,8 +133,8 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   await signInAsDemoCoach(page);
   const nav = page.getByRole('navigation', { name: 'Main' });
   const sidebar = page.locator('[data-coach-sidebar]');
-  // An 80 px rail with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
-  expect((await sidebar.boundingBox())!.width).toBe(80);
+  // A 76 px rail (TH8) with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
+  expect((await sidebar.boundingBox())!.width).toBe(76);
   for (const name of ['Clients', 'Library', 'Meals']) {
     const link = nav.getByRole(name === 'Library' ? 'button' : 'link', { name });
     await expect(link).toHaveAttribute('aria-label', name);
@@ -225,7 +228,7 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await group.getByRole('button', { name: 'Time', exact: true }).click();
   await expect(page).toHaveURL(/tracking=time/);
   await expect(page.getByRole('group', { name: 'Tracking type' }).getByRole('button', { name: 'Time', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('link', { name: 'New exercise' })).toHaveCSS('background-color', 'rgb(142, 80, 48)'); // create = copper primary (rulebook §2.1)
+  await expect(page.getByRole('link', { name: 'New exercise' })).toHaveCSS('background-color', 'rgb(184, 115, 79)'); // create = copper primary (rulebook §2.1), dark theme
   expect((await page.getByLabel('Search exercises').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   // Detail page, reached from the preview.
@@ -236,7 +239,7 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await expect(page.getByLabel('Pinned YouTube video')).toHaveCSS('background-color', 'rgb(232, 216, 200)');
+  await expect(page.getByLabel('Pinned YouTube video')).toHaveCSS('background-color', 'rgb(41, 39, 37)'); // card, dark theme
 
   // New-exercise form.
   await page.goto('/exercises/new');

@@ -7,7 +7,7 @@
 .end { flex-direction: row; align-items: center; gap: var(--ct-space-3); color: var(--ct-ink); }
 .endNumbers { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .heaviest { font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.change { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-magenta-deep); white-space: nowrap; }
+.change { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-info); white-space: nowrap; }
 .changeFlat { color: var(--ct-ink-muted); }
 .cellNumber { display: block; text-align: right; color: var(--ct-ink); font-variant-numeric: tabular-nums; }
 .cellHeaviest { font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); }

@@ -8,7 +8,7 @@ import { SharpPhoto } from '@/components/sharp-photo';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import { PhotoError, compressPhoto } from '@/lib/image-resize';
-import { avatarTone, initials } from '../clients/avatar';
+import { initials } from '../clients/avatar';
 import { markRead, sendMessage } from './actions';
 import { Composer, type Draft } from './composer';
 import { messageDraftKey } from '@/lib/message-draft';
@@ -374,7 +374,7 @@ export function Conversation({ conversationId, workspaceId, me, clientId, client
       {embedded ? null : (
         <header className={styles.threadHead}>
           <ParentLink href="/messages" label="Messages" className={styles.back} />
-          <span aria-hidden="true" className={cx(styles.avatar, styles[`avatar-${avatarTone(clientId)}`])}>{initials(clientName)}</span>
+          <span aria-hidden="true" className={styles.avatar}>{initials(clientName)}</span>
           <div className={styles.threadWho}>
             <h2 className={styles.threadTitle}>{clientName}</h2>
             {readOnly ? <p className={styles.threadSub}>Past client · read-only history</p> : null}

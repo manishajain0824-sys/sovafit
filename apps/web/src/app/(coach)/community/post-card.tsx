@@ -127,7 +127,7 @@ export function PostCard({
         <CoachAvatar url={post.authorAvatarUrl} name={post.authorName} seed={post.authorId} />
         <div className={styles.postWho}>
           <p className={styles.postAuthor}>
-            {post.authorName} {post.authorIsCoach ? <Chip tone="lime">Coach</Chip> : null}
+            {post.authorName} {post.authorIsCoach ? <Chip tone="info">Coach</Chip> : null}
           </p>
           <p className={styles.postMeta}>
             {post.pinnedAt ? (
@@ -141,7 +141,7 @@ export function PostCard({
             {post.reported ? (
               <>
                 <span aria-hidden="true"> ·</span>
-                <Chip tone="amber">Reported</Chip>
+                <Chip tone="warning">Reported</Chip>
                 <Link href="/community/reports" className={styles.reviewLink}>
                   Review
                 </Link>

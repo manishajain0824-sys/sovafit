@@ -19,7 +19,7 @@ const EX = '22222222-2222-4222-8222-222222222222';
 const FILE = '33333333-3333-4333-8333-333333333333';
 
 const builtinRows = [
-  { id: 'b-bridge', name: 'Glute Bridge', tracking_type: 'reps', image_paths: ['free/bridge.jpg'] },
+  { id: 'b-bridge', name: 'Glute Bridge', tracking_type: 'reps', image_paths: ['free-exercise-db/bridge.jpg', 'caltracker/bridge.webp'] },
   { id: 'b-walk', name: 'banded lateral walk', tracking_type: 'reps', image_paths: [] },
   { id: 'b-calf', name: 'Calf Stretch Hands Against Wall', tracking_type: 'time', image_paths: [] },
 ];
@@ -49,7 +49,8 @@ describe('builtinItems', () => {
     expect(walk.yours).toBe(false);
     expect(walk.muscles).toContainEqual({ muscleId: 'glute_medius', side: 'L' });
     expect(walk.muscles).toContainEqual({ muscleId: 'glute_medius', side: 'R' });
-    expect(items.find((i) => i.name === 'Glute Bridge')!.imagePath).toBe('free/bridge.jpg');
+    // Only our own illustrations are shown, never the scraped photos (UI rules §2.10).
+    expect(items.find((i) => i.name === 'Glute Bridge')!.imagePath).toBe('caltracker/bridge.webp');
   });
 
   it('leaves out defaults whose exercise is not in the library', () => {

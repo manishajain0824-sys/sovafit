@@ -78,7 +78,7 @@ export function TrainingNowHost({
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set([activeLogId]));
   // Sets done / in all for the coach's own sessions, as their screens report them (the server copy lags behind).
   const [sessionCounts, setSessionCounts] = useState<Record<string, { done: number; total: SetRange }>>({});
-  // Watched people's done counts as last seen, and who ticked a set since (the lime dot).
+  // Watched people's done counts as last seen, and who ticked a set since (the copper dot).
   const watchedCounts = Object.fromEntries(panes.filter((p) => p.kind === 'watch').map((p) => [p.logId, completedSetCount(p.log)]));
   const [seenCounts, setSeenCounts] = useState(watchedCounts);
   const [dots, setDots] = useState<ReadonlySet<string>>(() => new Set());
@@ -200,7 +200,7 @@ export function TrainingNowHost({
                     className={styles.tab}
                     onClick={() => switchTo(p.logId)}
                   >
-                    <span className={cx(styles.avatar, styles[`tone-${p.tone}`])} aria-hidden="true">
+                    <span className={styles.avatar} aria-hidden="true">
                       {p.initials}
                     </span>
                     {p.firstName}

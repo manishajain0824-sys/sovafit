@@ -5,7 +5,7 @@
 .notice {
   padding: var(--ct-space-3) var(--ct-space-3-5);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-drop);
+  background: var(--ct-success-bg);
 }
 
 .lead { margin: 0; }
@@ -27,4 +27,4 @@
 
 /* "or" between the passkey button and the email form (SEC1). */
 .or { display: flex; align-items: center; gap: var(--ct-space-3); margin: 0; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }
-.or::before, .or::after { content: ''; flex: 1; border-top: var(--ct-border-width-card) solid var(--ct-border); }
+.or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--ct-divider); }

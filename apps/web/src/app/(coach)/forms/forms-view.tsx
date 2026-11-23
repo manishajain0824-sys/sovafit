@@ -107,7 +107,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
               <span className={styles.rowTitle}>
                 <span>{t.name}</span>
                 {t.readyMade ? (
-                  <Chip tone="blue" phSafe>
+                  <Chip tone="info" phSafe>
                     Ready-made
                   </Chip>
                 ) : null}
@@ -222,7 +222,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
                 ) : null}
               </div>
               {open.readyMade ? (
-                <Chip tone="blue" phSafe>
+                <Chip tone="info" phSafe>
                   Ready-made
                 </Chip>
               ) : null}

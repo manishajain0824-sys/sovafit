@@ -175,7 +175,8 @@ test('Home lists every client who needs something once, most urgent first, with 
   // One combined list: misses first, then plans running out, then quiet. New bests are a celebration, not listed.
   const rows = attention.getByRole('listitem');
   await expect(rows).toHaveCount(5);
-  await expect(rows).toHaveText([/^Rowan Run/, /^Olive Once/, /^Enid Ending/, /^Nell Nothing/, /^Quinn Quiet/]);
+  // Each row starts with the initials avatar (TH8), then the name.
+  await expect(rows).toHaveText([/^[A-Z]{2}Rowan Run/, /^[A-Z]{2}Olive Once/, /^[A-Z]{2}Enid Ending/, /^[A-Z]{2}Nell Nothing/, /^[A-Z]{2}Quinn Quiet/]);
   await expect(attention.getByText('Sami Steady')).toHaveCount(0);
 
   const row = (name: string) => rows.filter({ hasText: name });
@@ -189,7 +190,7 @@ test('Home lists every client who needs something once, most urgent first, with 
 
   // Each row has exactly one fix: Message for a miss or a quiet client, Assign when the plan runs out.
   // (The row itself is a link too: it opens the client.)
-  for (const r of await rows.all()) await expect(r.getByRole('link', { name: /^(Message|Assign to|Add a scan for) / })).toHaveCount(1);
+  for (const r of await rows.all()) await expect(r.getByRole('link', { name: /^(Message|Assign to|Add scan for) / })).toHaveCount(1);
   await expect(row('Rowan Run').getByRole('link', { name: 'Message Rowan Run' })).toHaveAttribute('href', `/messages/${ids.run}`);
   await expect(row('Quinn Quiet').getByRole('link', { name: 'Message Quinn Quiet' })).toHaveAttribute('href', `/messages/${ids.quiet}`);
   await expect(row('Enid Ending').getByRole('link', { name: 'Assign to Enid Ending' })).toHaveAttribute('href', `/clients/${ids.ending}/training`);
@@ -201,9 +202,9 @@ test('Home lists every client who needs something once, most urgent first, with 
   await chips.filter({ hasText: 'Missed' }).click();
   await expect(chips.filter({ hasText: 'Missed' })).toHaveAttribute('aria-pressed', 'true');
   await expect(chips.first()).toHaveAttribute('aria-pressed', 'false');
-  await expect(rows).toHaveText([/^Rowan Run/, /^Olive Once/]);
+  await expect(rows).toHaveText([/^[A-Z]{2}Rowan Run/, /^[A-Z]{2}Olive Once/]);
   await chips.filter({ hasText: 'Plan ending' }).click();
-  await expect(rows).toHaveText([/^Enid Ending/]);
+  await expect(rows).toHaveText([/^[A-Z]{2}Enid Ending/]);
   await chips.first().click();
   await expect(rows).toHaveCount(5);
 

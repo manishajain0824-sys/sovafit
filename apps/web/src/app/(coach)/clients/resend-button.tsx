@@ -26,7 +26,7 @@ export function useResendInvite({ email, firstName, lastName }: { email: string;
     setMessage(null);
     startTransition(async () => {
       const outcome = await sendInvites([{ email, firstName, lastName }]);
-      if (!outcome.ok) return setMessage({ text: errorMessage(outcome.code), tone: 'amber' });
+      if (!outcome.ok) return setMessage({ text: errorMessage(outcome.code), tone: 'warning' });
       const result = outcome.results[0];
       setMessage(result ? statusView(result.status, result.message) : null);
     });

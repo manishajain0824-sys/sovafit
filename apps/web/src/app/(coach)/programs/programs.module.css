@@ -136,7 +136,7 @@
   padding: var(--ct-space-4);
   border: var(--ct-border-width-card) solid var(--ct-border);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-bg);
+  background: var(--ct-card);
 }
 .searchLabel { display: flex; flex-direction: column; gap: var(--ct-space-2); font-weight: var(--ct-weight-section-heading); }
 .libraryList {
@@ -199,7 +199,7 @@
   border-radius: var(--ct-radius-input);
   background: var(--ct-surface);
 }
-.cellOver { box-shadow: inset 0 0 0 2px var(--ct-ink); background: var(--ct-blue); }
+.cellOver { box-shadow: inset 0 0 0 2px var(--ct-ink); background: var(--ct-info-bg); }
 .chips { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; }
 
 /* Text on a pastel fill is always ink. The name (drag handle, tap = summary) and ⋯ sit side by side, never on top of
@@ -286,9 +286,9 @@
   margin: var(--ct-space-1) 0 0;
   padding: var(--ct-space-1);
   list-style: none;
-  border: var(--ct-border-width-card) solid var(--ct-border);
+  border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   box-shadow: var(--ct-shadow-sticker);
 }
 .menuItem {
@@ -304,7 +304,7 @@
   cursor: pointer;
 }
 .menuItem:hover, .menuItem:focus-visible { background: var(--ct-surface); }
-.menuItem.dangerText { color: var(--ct-danger); }
+.menuItem.dangerText { color: var(--ct-error); }
 .menuItem:disabled { color: var(--ct-ink-muted); cursor: progress; }
 
 /* ---------- Phone plan: week tabs, then the seven days down the page ---------- */
@@ -384,9 +384,9 @@
   align-items: center;
   gap: var(--ct-space-3);
   padding: var(--ct-space-3) var(--ct-space-4);
-  border: var(--ct-border-width-card) solid var(--ct-ink);
+  border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
   box-shadow: var(--ct-shadow-sticker);
 }
@@ -396,12 +396,12 @@
   width: min(480px, calc(100vw - 32px));
   max-height: min(640px, calc(100dvh - 32px));
   padding: var(--ct-space-6);
-  border: var(--ct-border-width-card) solid var(--ct-border);
+  border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
 }
-.dialog::backdrop { background: color-mix(in srgb, var(--ct-ink) 35%, transparent); }
+.dialog::backdrop { background: var(--ct-scrim); }
 .dialog[open] { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .dialogTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .dialogBody { margin: 0; }
@@ -441,8 +441,8 @@
   font-weight: var(--ct-weight-button);
   cursor: pointer;
 }
-/* On = ink track, white text (rulebook §2.4: lime is for create only). */
-.switch[aria-checked='true'] { background: var(--ct-ink); color: var(--ct-bg); }
+/* On = the selected fill (ink / ivory), rulebook §2.4. */
+.switch[aria-checked='true'] { background: var(--ct-selected); color: var(--ct-on-selected); }
 .switch:disabled { opacity: 0.6; cursor: progress; }
 
 /* ---------- Day "+" picker: New workout ---------- */
@@ -454,7 +454,7 @@
   padding: var(--ct-space-2) var(--ct-space-4);
   border: var(--ct-border-width-card) solid var(--ct-ink);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-drop);
+  background: var(--ct-success-bg);
   color: var(--ct-ink);
   font: inherit;
   font-size: var(--ct-size-body);
@@ -527,7 +527,7 @@
 .summaryName { font-weight: var(--ct-weight-button); overflow-wrap: break-word; }
 /* The summary's footer: Copy to…, Move to…, Remove, then the main Edit workout last (right). */
 .summaryActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ct-space-2); }
-.summaryActions .dangerText { color: var(--ct-danger); }
+.summaryActions .dangerText { color: var(--ct-error); }
 @media (max-width: 599.98px) {
   .summaryActions > * { flex: 1 1 100%; }
   /* Stacked on a phone: the main action on top. */
@@ -547,10 +547,10 @@
   padding: var(--ct-space-4) var(--ct-space-6) 0;
   border: 0;
   border-radius: var(--ct-radius-card) var(--ct-radius-card) 0 0;
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
 }
-.sheet::backdrop { background: color-mix(in srgb, var(--ct-ink) 45%, transparent); }
+.sheet::backdrop { background: var(--ct-scrim); }
 .sheet[open] { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .sheetHeader { display: flex; align-items: center; gap: var(--ct-space-3); }
 /* The sheet's top-bar Save: phones only (below), where the keyboard covers the editor's own save bar. */
@@ -598,13 +598,13 @@
   padding: var(--ct-space-3-5) var(--ct-space-4);
   border: var(--ct-border-width-card) solid var(--ct-ink);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.bigChoiceAlt { background: var(--ct-drop); }
+.bigChoiceAlt { background: var(--ct-success-bg); }
 .bigChoiceTitle { font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); }
 .bigChoiceSub { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 

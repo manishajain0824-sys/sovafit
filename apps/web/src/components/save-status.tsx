@@ -9,7 +9,7 @@ export const SAVED_CHIP_MS = 4000;
 
 /**
  * The save state, shown right beside a Save button and announced politely: "Unsaved changes" (amber), "✓ Saved"
- * (lime) for about 4 s after a save, then a quiet "All changes saved". While saving the button itself reads
+ * (sage) for about 4 s after a save, then a quiet "All changes saved". While saving the button itself reads
  * "Saving…", so this only says it for screen readers. Errors are shown by the caller next to the button.
  */
 export function SaveStatus({
@@ -37,9 +37,9 @@ export function SaveStatus({
       {pending ? (
         <span className={styles.visuallyHidden}>Saving…</span>
       ) : dirty ? (
-        <Chip tone="amber">Unsaved changes</Chip>
+        <Chip tone="warning">Unsaved changes</Chip>
       ) : fresh ? (
-        <Chip tone="lime">
+        <Chip tone="success">
           <span aria-hidden="true">✓</span> Saved
         </Chip>
       ) : everSaved ? (

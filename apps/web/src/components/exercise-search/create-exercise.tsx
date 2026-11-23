@@ -17,7 +17,7 @@ export const nameFromQuery = (query: string) => {
 export type CreatedExercise = { id: string; name: string; trackingType: LibraryTrackingType };
 
 /**
- * The search found nothing: a lime "+ Create '<query>'" button, then a short form in place (name, tracking type) that
+ * The search found nothing: a copper "+ Create '<query>'" button, then a short form in place (name, tracking type) that
  * creates a custom exercise for this workspace without leaving the picker. When a near-identical exercise already
  * exists (case and spaces ignored), it asks "Did you mean …?" with "Use it" first.
  */

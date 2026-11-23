@@ -39,7 +39,7 @@
 .table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .table th, .table td { padding: var(--ct-space-2) var(--ct-space-2); text-align: left; font-weight: inherit; }
 .table thead th { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
-.table tbody tr { border-top: var(--ct-border-width-card) solid var(--ct-border); }
+.table tbody tr { border-top: 1px solid var(--ct-divider); }
 .table th:first-child, .table td:first-child { width: 5.5rem; padding-left: 0; }
 /* Not done: muted text only, so the row stays readable. */
 .notDone, .notDone th, .notDone td { color: var(--ct-ink-muted); font-style: italic; }
@@ -77,7 +77,7 @@
 .smallButton:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
 
 .comments { display: flex; flex-direction: column; gap: var(--ct-space-3); margin: 0; padding: 0; list-style: none; }
-.comment { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-1); padding-top: var(--ct-space-3); border-top: var(--ct-border-width-card) solid var(--ct-border); }
+.comment { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-1); padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
 .commentMeta { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .commentBody { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .openSession { align-self: flex-start; }

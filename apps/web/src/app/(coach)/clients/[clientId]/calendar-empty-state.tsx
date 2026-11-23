@@ -23,8 +23,8 @@ export function CalendarEmptyState({
           Nothing on {firstName}&apos;s calendar yet
         </h2>
         <div className={styles.choices}>
-          <ChoiceTile id={`${id}-assign`} tone="lime" title="Assign a program" body="Fill several weeks at once." onClick={onAssign} />
-          <ChoiceTile id={`${id}-add`} tone="blue" title="Add a single workout" body="Pick a day and a workout." onClick={onAdd} />
+          <ChoiceTile id={`${id}-assign`} tone="primary" title="Assign a program" body="Fill several weeks at once." onClick={onAssign} />
+          <ChoiceTile id={`${id}-add`} tone="secondary" title="Add a single workout" body="Pick a day and a workout." onClick={onAdd} />
         </div>
       </section>
     </Card>
@@ -39,7 +39,7 @@ function ChoiceTile({
   onClick,
 }: {
   id: string;
-  tone: 'lime' | 'blue';
+  tone: 'primary' | 'secondary';
   title: string;
   body: string;
   onClick: () => void;
@@ -47,7 +47,7 @@ function ChoiceTile({
   return (
     <button
       type="button"
-      className={cx(styles.choice, tone === 'lime' ? styles.choiceLime : styles.choiceBlue)}
+      className={cx(styles.choice, tone === 'primary' ? styles.choicePrimary : styles.choiceSecondary)}
       // Named by its words (title, then body), so the name matches what is shown.
       onClick={onClick}
     >

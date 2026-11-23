@@ -30,14 +30,14 @@
   margin: var(--ct-space-1) 0 0;
   padding: var(--ct-space-1);
   list-style: none;
-  border: var(--ct-border-width-card) solid var(--ct-border);
+  border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   box-shadow: var(--ct-shadow-sticker);
 }
 .menu[data-placement='up'] { top: auto; bottom: 100%; margin: 0 0 var(--ct-space-1); }
 /* A line between the everyday items and Delete. */
-.separated { margin-top: var(--ct-space-1); padding-top: var(--ct-space-1); border-top: var(--ct-border-width-card) solid var(--ct-border); }
+.separated { margin-top: var(--ct-space-1); padding-top: var(--ct-space-1); border-top: 1px solid var(--ct-divider); }
 .item {
   display: flex;
   align-items: center;
@@ -60,4 +60,4 @@
 .item:disabled { color: var(--ct-ink-muted); cursor: progress; }
 .item:disabled:hover { background: transparent; }
 .button[aria-busy='true'] { cursor: progress; }
-.danger { color: var(--ct-danger); font-weight: var(--ct-weight-section-heading); }
+.danger { color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }

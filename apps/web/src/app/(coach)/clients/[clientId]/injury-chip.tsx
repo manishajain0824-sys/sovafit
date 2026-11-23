@@ -19,7 +19,7 @@ export function InjuryChip({ flags }: { flags: readonly ClientFlag[] }) {
     <div className={styles.injury} data-testid="injury-chip">
       <button type="button" className={styles.injuryChip} aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)}>
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className={styles.injuryIcon}>
-          <path d="M12 3l10 18H2z" fill="var(--ct-amber)" stroke="var(--ct-ink)" strokeWidth="2.2" strokeLinejoin="round" />
+          <path d="M12 3l10 18H2z" fill="var(--ct-warning)" stroke="var(--ct-ink)" strokeWidth="2.2" strokeLinejoin="round" />
           <path d="M12 10v5M12 18v.5" stroke="var(--ct-ink)" strokeWidth="2.4" strokeLinecap="round" />
         </svg>
         <span className={styles.injuryText}>

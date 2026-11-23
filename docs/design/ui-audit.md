@@ -1,4 +1,4 @@
-# UI audit (automatic 3-size check)
+# UI audit (automatic 3-size check, both themes)
 
 `apps/web/e2e/ui-audit.spec.ts` is the automatic part of the UI rulebook's "Definition of done" (§12 of
 `docs/design/ui-rules.md` once it lands). It runs in the normal e2e job on every PR, spread over the 4 shards.
@@ -6,7 +6,9 @@
 ## What it checks
 
 Every main coach page (Home, Clients, each client tab, Workouts, a workout builder, Exercises, an exercise, Programs, a
-program, Meals, Messages, Activity, Community, Profile, Help) and the sign-in page, at three sizes:
+program, Meals, Messages, Activity, Community, Profile, Help) and the sign-in page, at three sizes, each in **both
+themes** (Dark, the coach site's default, then Light; the spec sets the `ct-theme` cookie that Profile › Appearance
+writes, so the server draws the page in that theme):
 
 | Size | Viewport | Touch | Smallest control |
 |---|---|---|---|
@@ -22,7 +24,7 @@ program, Meals, Messages, Activity, Community, Profile, Help) and the sign-in pa
 | `overlap` | two visible controls cover each other (content scrolling under a pinned bar does not count) |
 | `logo` | there is not exactly one visible CalTracker logo |
 | `heading` | the page's `h1` is missing or not on the first screen |
-| axe | axe-core finds a serious or critical WCAG 2.2 AA problem (phone and desktop only) |
+| axe | axe-core finds a serious or critical WCAG 2.2 AA problem, colour contrast included, in each theme (phone and desktop only) |
 
 A failing test lists every problem on every page of its group in one message, e.g.
 
@@ -46,7 +48,8 @@ E2E_WEB_PORT=3461 pnpm exec next start -p 3461 & # any free port
 E2E_WEB_PORT=3461 pnpm exec playwright test e2e/ui-audit.spec.ts
 ```
 
-Add `--grep "at phone"` (or `tablet`, `desktop`) for one size, or `--grep "library"` for one group of pages.
+Add `--grep "at phone"` (or `tablet`, `desktop`) for one size, `--grep "dark"` (or `light`) for one theme, or
+`--grep "library"` for one group of pages.
 
 ## The allow-list (known issues)
 
