@@ -129,6 +129,14 @@ Settings and sign-in flows (no exercises needed):
 - `settings.yaml`, `notification-settings.yaml`: Settings (account, Privacy & delete account, notification groups), Back one step at a time.
 - `sign-in-checks.yaml`: sign-in field errors, Return to the next field, show/hide password.
 
+## Forms from the coach (build 11)
+
+A form the coach sends shows as a tile at the top of Today (Start, then "2 of 4 sections done · Continue") and opens
+`/form/<id>` (also the `form_request` push). One section per screen; every tap is queued on the phone
+(`src/lib/form-queue.ts`, AsyncStorage) and sent in order, with the send last, so it works offline. "Saved" shows only
+once the server has every tap. Answers are health data: they never go to analytics or logs.
+`forms.yaml` covers the whole path (coach "Luca Bravo" and client "Vera Kim" are made and removed by the helper).
+
 ## Metrics and Apple Health
 
 Progress › **Metrics** shows six body metrics (weight, body fat, muscle mass, VO2 max, waist, resting heart rate) from

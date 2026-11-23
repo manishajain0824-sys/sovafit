@@ -276,7 +276,7 @@ export default function SummaryScreen() {
           <View style={[styles.flex, { gap: 2 }]}>
             <Text style={text('sectionHeading')}>{ladder.isNew ? `New sticker: ${ladderName}` : `Sticker: ${ladderName}`}</Text>
             <Text style={[text('body'), styles.soft]}>{stickerSentence(logVolumeKg(log), units, ladder.multiple, ladderName)}</Text>
-            <TextButton title="Save image" testID="summary-save-image" onPress={() => void saveImage()} />
+            <TextButton title="Save image" testID="summary-save-image" align="start" onPress={() => void saveImage()} />
           </View>
           <Toast message={saveToast} onHide={clearToast} testID="summary-save-toast" />
           <OffScreen>

@@ -36,6 +36,9 @@
 //   coach-hand-back    the coach hands it back to the phone
 //   coach-idle         backdates the coach's last activity by 21 minutes, so the client may take it back
 //   coach-finish       the coach ticks every open set with its planned numbers and finishes the session
+//   seed-form          coach "Luca Bravo" (own workspace) sends client "Vera Kim" (EMAIL, made if missing) the ready-made
+//                      "Initial client interview"; form-status returns "<status> <progress> <answers>" of her newest
+//                      form; cleanup-form deletes the workspace and both accounts
 var url = HELPER_URL + '/' + ACTION + '?email=' + encodeURIComponent(EMAIL);
 if (typeof NAME !== 'undefined') url += '&name=' + encodeURIComponent(NAME);
 var res = http.get(url);

@@ -188,6 +188,8 @@ export default function AddMealScreen() {
               style={({ pressed }) => [styles.pill, styles.photo, (pressed || busy) && { opacity: pressedOpacity }]}
             >
               <CameraIcon />
+              {/* A word next to the camera, so it reads as "add from a photo" (b11 review). */}
+              <Text style={font(700, 15)}>Photo</Text>
             </Pressable>
           </View>
           {error ? <ErrorText testID="add-meal-error" code={error.code}>{error.text}</ErrorText> : null}
@@ -285,10 +287,10 @@ const styles = StyleSheet.create({
   searchInput: { minHeight: 44 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
-  photo: { width: 48, paddingHorizontal: 0 },
+  photo: { flexDirection: 'row', gap: 6 },
   heading: { marginTop: 18, marginBottom: 6 },
   list: { paddingHorizontal: 0, borderTopWidth: 1, borderTopColor: palette.border },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 60, paddingLeft: 16, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: palette.border },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 60, paddingLeft: 16, paddingRight: 16, borderBottomWidth: 1, borderBottomColor: palette.border },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   plus: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   empty: { padding: 16 },

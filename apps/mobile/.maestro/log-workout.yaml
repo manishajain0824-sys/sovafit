@@ -95,11 +95,15 @@ env:
 - tapOn:
     id: finish-note
 - inputText: 'Felt strong'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-log-workout-kb-1
 - hideKeyboard
 # Leaving the box saves the note; typing on afterwards is never overwritten by that save.
 - tapOn:
     id: finish-note
 - inputText: ' today'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-log-workout-kb-2
 - hideKeyboard
 - assertVisible:
     id: finish-note
