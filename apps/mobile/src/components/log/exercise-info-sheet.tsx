@@ -88,7 +88,8 @@ export function ExerciseInfoSheet({
                     i < (detail?.primaryMuscles.length ?? 0) ? styles.tagPrimary : styles.tagSecondary,
                   ]}
                 >
-                  <Text style={text('caption')}>{title(m)}</Text>
+                  {/* Ink, not the muted caption grey: readable on the grey chip (b11 review). */}
+                  <Text style={[text('caption'), { color: palette.ink }]}>{title(m)}</Text>
                 </View>
               ))}
             </View>

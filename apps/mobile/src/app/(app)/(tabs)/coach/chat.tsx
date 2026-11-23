@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth } from '@caltracker/design-tokens';
 import { thumbPathOf } from '@caltracker/shared';
@@ -107,7 +108,7 @@ export default function CoachChat() {
           <Button title="Try again" variant="secondary" onPress={chat.reload} />
         </View>
       ) : null}
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoid style={styles.fill}>
         {unavailable ? (
           <View style={styles.center}><Text style={text('body')}>Your conversation isn’t available right now.</Text></View>
         ) : (
@@ -160,7 +161,7 @@ export default function CoachChat() {
             quickReplies={showQuickReplies(items ?? [], chat.me) ? QUICK_REPLIES : []}
           />
         )}
-      </KeyboardAvoidingView>
+      </KeyboardAvoid>
       <Modal visible={openPhoto !== null} transparent animationType="fade" onRequestClose={() => setOpenPhoto(null)}>
         <Pressable style={styles.viewer} onPress={() => setOpenPhoto(null)} accessibilityRole="button" accessibilityLabel="Close photo">
           {openPhoto ? <Image source={{ uri: openPhoto }} style={styles.viewerImage} resizeMode="contain" accessibilityIgnoresInvertColors /> : null}

@@ -63,6 +63,7 @@ export {
   groupThousands,
   fromMeters,
   kgToInput,
+  clockTyping,
   parseClock,
   toKg,
   toMeters,
