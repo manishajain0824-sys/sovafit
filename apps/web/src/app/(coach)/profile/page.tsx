@@ -2,17 +2,48 @@ import { CoachAvatar } from '@/components/coach-avatar';
 import { Card, PageHeader } from '@/components/ui';
 import { coachAvatarUrl } from '@/lib/avatar-url';
 import { requireCoach } from '@/lib/auth';
+import { loadSecurityRow } from '@/lib/coach-security/server';
+import { recoveryCodesLeft } from '@/lib/coach-security/store';
+import { createServerSupabase } from '@/lib/supabase/server';
 import { AvatarPicker } from './avatar-picker';
 import { PasswordForm } from './password-form';
+import { SecurityCard, type SecurityCardData } from './security-card';
 import { ProfileForm } from './profile-form';
 import { SignOut } from './sign-out';
 import styles from './profile.module.css';
 
 export const metadata = { title: 'Profile' };
 
+const addedLabel = (iso: string) => `Added ${new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`;
+
+/** SEC3: what the Sign-in security card shows. The coach's own rows (RLS); the code count through the store. */
+async function loadSecurityCard(userId: string, email: string): Promise<SecurityCardData> {
+  const supabase = await createServerSupabase();
+  const row = await loadSecurityRow(supabase, userId);
+  const [passkeys, devices, codesLeft] = await Promise.all([
+    supabase.from('coach_passkeys').select('passkey_id, friendly_name, created_at').eq('user_id', userId).order('created_at'),
+    supabase
+      .from('coach_trusted_devices')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .eq('device_epoch', row?.device_epoch ?? 0)
+      .gt('expires_at', new Date().toISOString()),
+    recoveryCodesLeft(userId),
+  ]);
+  if (passkeys.error) throw new Error(`Could not load passkeys: ${passkeys.error.message}`);
+  if (devices.error) throw new Error(`Could not load trusted devices: ${devices.error.message}`);
+  return {
+    email,
+    passkeys: passkeys.data.map((p) => ({ id: p.passkey_id, name: p.friendly_name || 'Passkey', addedLabel: addedLabel(p.created_at) })),
+    authenticator: Boolean(row?.totp_factor_id),
+    codesLeft,
+    trustedDevices: devices.count ?? 0,
+  };
+}
+
 export default async function ProfilePage() {
   const coach = await requireCoach();
-  const avatarUrl = await coachAvatarUrl();
+  const [avatarUrl, security] = await Promise.all([coachAvatarUrl(), loadSecurityCard(coach.userId, coach.email)]);
   const fullName = `${coach.firstName} ${coach.lastName}`.trim() || coach.email;
 
   return (
@@ -45,6 +76,8 @@ export default async function ProfilePage() {
         <h2 className={styles.sectionHeading}>Change password</h2>
         <PasswordForm />
       </Card>
+
+      <SecurityCard data={security} />
 
       <div className={styles.signOutRow}>
         <SignOut />

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { seedLog, serviceClient } from './helpers';
+import { seedLog, serviceClient, fillSignIn } from './helpers';
 
 // The client page's tabs (Overview, Training, Metrics, Food, Documents) and Overview: Training counts, Highlights,
 // Body metrics, Updates, Profile, and the coach's
@@ -98,10 +98,7 @@ async function scan(s: Setup, daysAgo: number, values: Record<string, number>) {
 }
 
 async function signIn(page: Page, s: Setup) {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(s.coachEmail);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await fillSignIn(page, s.coachEmail, PASSWORD);
   await expect(page).toHaveURL(/\/home$/);
 }
 

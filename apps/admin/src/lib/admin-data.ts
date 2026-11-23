@@ -21,6 +21,24 @@ export type CoachSummary = {
   programs: Array<{ id: string; name: string; weeks: number }>;
   meals_shared: number;
   median_reply_minutes_30d: number | null;
+  /** The "Two-step sign-in" panel (SEC4). */
+  two_step: {
+    passkeys: string[];
+    authenticator: boolean;
+    recovery_codes_left: number;
+    set_up: boolean | null;
+    last_signin_at: string | null;
+    last_signin_method: 'passkey' | 'totp' | 'recovery' | 'trusted_device' | 'setup' | null;
+  };
+};
+
+/** "passkey", "code", … for "Last sign-in · Today 9:12 · passkey". */
+export const SIGNIN_METHOD_LABEL: Record<NonNullable<CoachSummary['two_step']['last_signin_method']>, string> = {
+  passkey: 'passkey',
+  totp: 'authenticator code',
+  recovery: 'recovery code',
+  trusted_device: 'trusted device',
+  setup: 'first set-up',
 };
 
 export type ClientDetail = {
@@ -96,6 +114,7 @@ export function auditActionLabel(action: string): string {
     resend_invite: 'Resent an invite',
     add_coach: 'Added a coach',
     delete_coach: 'Deleted a coach',
+    reset_two_step: 'Reset a coach’s two-step sign-in',
   };
   return labels[action] ?? action;
 }

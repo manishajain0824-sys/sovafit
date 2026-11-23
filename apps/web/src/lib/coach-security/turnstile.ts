@@ -1,0 +1,75 @@
+// Cloudflare Turnstile on the coach sign-in and forgot-password forms (SEC1). The browser widget hands us a token; the
+// server checks it with Cloudflare before calling Supabase. Only the coach website does this: Supabase's own captcha
+// setting stays off, because it would also demand a token from the iPhone app's client sign-in.
+//
+// TURNSTILE_SITE_KEY (public) and TURNSTILE_SECRET_KEY (secret) are runtime env (Worker vars/secrets). Locally and in
+// CI they are Cloudflare's test keys (always pass), written by apps/web/scripts/write-local-env.sh.
+
+/** The hidden form field the widget fills (Cloudflare's own name). */
+export const TURNSTILE_FIELD = 'cf-turnstile-response';
+
+export const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+/** Cloudflare's documented always-pass test keys. */
+export const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA';
+export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA';
+
+export type TurnstileEnv = { secret: string | undefined; production: boolean };
+
+export function turnstileEnv(): TurnstileEnv {
+  return { secret: process.env.TURNSTILE_SECRET_KEY || undefined, production: process.env.NODE_ENV === 'production' };
+}
+
+/** The site key for the widget, or null when Turnstile is not configured (development without keys). */
+export function turnstileSiteKey(): string | null {
+  return process.env.TURNSTILE_SITE_KEY || null;
+}
+
+export type TurnstileExpect = {
+  /** The site the visitor is on (request Host, without the port). Null skips the check. */
+  hostname: string | null;
+  /** The widget's action: 'sign_in' or 'forgot_password', so a token from one form can't be spent on the other. */
+  action: 'sign_in' | 'forgot_password';
+};
+
+/**
+ * True when Cloudflare says the token is good, was made on this site and for this form. Without a secret: allowed in
+ * development, refused in a production build (fail closed: a missing secret must not silently switch the check off on
+ * staging or production). Cloudflare's test secret answers with a dummy hostname and action, so those two checks are
+ * skipped for it (local and CI only).
+ */
+export async function verifyTurnstile(
+  token: unknown,
+  remoteIp: string | null,
+  expect: TurnstileExpect,
+  env: TurnstileEnv = turnstileEnv(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  if (!env.secret) return !env.production;
+  // Cloudflare's always-pass test secret is for localhost (dev and CI) only: a production build serving a real site
+  // with it would let any script through, so it fails closed there.
+  if (env.secret === TURNSTILE_TEST_SECRET_KEY && env.production && !isLocalHost(expect.hostname)) return false;
+  if (typeof token !== 'string' || token.length === 0 || token.length > 2048) return false;
+  const body = new URLSearchParams({ secret: env.secret, response: token });
+  if (remoteIp) body.set('remoteip', remoteIp);
+  try {
+    const res = await fetchImpl(TURNSTILE_VERIFY_URL, { method: 'POST', body, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { success?: unknown; hostname?: unknown; action?: unknown };
+    if (data.success !== true) return false;
+    if (env.secret === TURNSTILE_TEST_SECRET_KEY) return true;
+    if (expect.hostname && data.hostname !== expect.hostname) return false;
+    return data.action === expect.action;
+  } catch {
+    return false;
+  }
+}
+
+function isLocalHost(hostname: string | null): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1';
+}
+
+/** "staging.caltracker.app:443" → "staging.caltracker.app". */
+export function hostnameOf(host: string | null): string | null {
+  if (!host) return null;
+  return host.replace(/:\d+$/, '').toLowerCase() || null;
+}

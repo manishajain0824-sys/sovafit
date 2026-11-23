@@ -159,8 +159,10 @@ enable_refresh_token_rotation = true
 # Allows refresh tokens to be reused after expiry, up to the specified interval in seconds.
 # Requires enable_refresh_token_rotation = true.
 refresh_token_reuse_interval = 10
-# Allow/disallow new user signups to your project.
-enable_signup = true
+# Allow/disallow new user signups to your project. Off: nobody can make their own account. Coaches are created by an
+# admin (admin-coach Edge Function, inviteUserByEmail) and clients by accept-invite (admin createUser), and both admin
+# APIs still work with sign-up off. Hosted projects set it in the dashboard (docs/runbooks/coach-signin-security.md).
+enable_signup = false
 # Allow/disallow anonymous sign-ins to your project.
 enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
@@ -196,7 +198,8 @@ web3 = 30
 # secret = ""
 
 [auth.email]
-# Allow/disallow new user signups via email to your project.
+# Despite the name, this switches email + password sign-in on or off (GOTRUE_EXTERNAL_EMAIL_ENABLED), so it stays on.
+# New accounts are blocked by [auth] enable_signup above.
 enable_signup = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
@@ -231,6 +234,11 @@ content_path = "./supabase/templates/invite.html"
 [auth.email.template.recovery]
 subject = "Reset your CalTracker password"
 content_path = "./supabase/templates/recovery.html"
+
+# The one-time code a coach enters before their first two-step set-up (signInWithOtp, docs/runbooks/coach-signin-security.md).
+[auth.email.template.magic_link]
+subject = "Your CalTracker code"
+content_path = "./supabase/templates/magic-link.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
@@ -294,6 +302,16 @@ verify_enabled = false
 otp_length = 6
 template = "Your code is {{ .Code }}"
 max_frequency = "5s"
+
+# Passkeys (first-factor sign-in for coaches, docs/runbooks/coach-signin-security.md). The pinned CLI (2.67.1) rejects
+# these sections and its Auth (v2.184) has no passkeys, so they stay commented until the CLI is upgraded. Hosted
+# projects set them in the dashboard; the RP ID can never change once passkeys exist.
+# [auth.passkey]
+# enabled = true
+# [auth.webauthn]
+# rp_display_name = "CalTracker"
+# rp_id = "localhost"
+# rp_origins = ["http://localhost:3000"]
 
 # Configure MFA via WebAuthn
 # [auth.mfa.web_authn]

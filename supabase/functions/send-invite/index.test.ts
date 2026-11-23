@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHandler } from './index.ts';
 import { selfInviteMessage } from '@caltracker/shared';
 import type { Mailer } from './mailer.ts';
+import { vouchForSession } from '../_shared/coach-session.test-helper.ts';
 
 const URL_ = Deno.env.get('SUPABASE_URL') ?? 'http://127.0.0.1:54321';
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -76,6 +77,8 @@ async function jwtFor(email: string) {
     password: PASSWORD,
   });
   if (error) throw error;
+  // Coaches act through a session the website vouched for after two-step (database two-step).
+  await vouchForSession(admin, data.session.access_token);
   return data.session.access_token;
 }
 

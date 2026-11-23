@@ -1,13 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signOutFromProfile } from './helpers';
+import { signOutFromProfile, fillSignIn } from './helpers';
 
 const PASSWORD = 'demo-password-123';
 
 async function signIn(page: Page, email: string, password: string) {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await fillSignIn(page, email, password);
 }
 
 test('demo coach signs in and lands on /home with the workspace name', async ({ page }) => {
@@ -45,7 +42,7 @@ test('coach can sign out from Profile, after a check', async ({ page }) => {
   await expect(page).toHaveURL(/\/home$/);
   await page.goto('/profile');
   // "Stay signed in" changes nothing.
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   const check = page.getByRole('dialog', { name: 'Sign out?' });
   await expect(check).toBeVisible();
   await check.getByRole('button', { name: 'Stay signed in' }).click();

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { fillSignIn } from './helpers';
 import {
   CLIENT_CSV_MAX_ROWS,
   EMAIL_HEADERS,
@@ -26,7 +27,7 @@ test('sign-in page is branded', async ({ page }) => {
   const bodyFont = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
   expect(bodyFont).toContain('Bricolage');
 
-  const button = page.getByRole('button', { name: 'Sign in' });
+  const button = page.getByRole('button', { name: 'Sign in with passkey' });
   await expect(button).toHaveCSS('background-color', 'rgb(18, 18, 18)');
   const boxShadow = await button.evaluate((el) => getComputedStyle(el).boxShadow);
   expect(boxShadow).toContain('rgb(200, 241, 105)');
@@ -70,10 +71,7 @@ const PAGES = [
 for (const p of PAGES) {
   test(`${p.name} page is branded`, async ({ page }) => {
     if (p.signInAs) {
-      await page.goto('/sign-in');
-      await page.getByLabel('Email').fill(p.signInAs);
-      await page.getByLabel('Password', { exact: true }).fill('demo-password-123');
-      await page.getByRole('button', { name: 'Sign in' }).click();
+      await fillSignIn(page, p.signInAs, 'demo-password-123');
       await expect(page).not.toHaveURL(/sign-in/);
     }
     await page.goto(p.path);
@@ -92,10 +90,7 @@ for (const p of PAGES) {
 }
 
 async function signInAsDemoCoach(page: Page) {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('coach@demo.local');
-  await page.getByLabel('Password', { exact: true }).fill('demo-password-123');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await fillSignIn(page, 'coach@demo.local', 'demo-password-123');
   await expect(page).toHaveURL(/\/home$/);
   await page.goto('/clients');
 }
@@ -111,7 +106,7 @@ test('coach shell: sidebar nav marks Clients as the current page and the list us
   await expect(clients).toHaveCSS('color', 'rgb(255, 255, 255)');
   await expect(nav.getByRole('button', { name: 'Library' })).not.toHaveAttribute('aria-current');
   // Sign out lives on Profile now (it asks first), not in the sidebar.
-  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
 
   const cardBorders = await page.evaluate(() => {
     const token = getComputedStyle(document.documentElement).getPropertyValue('--ct-border').trim();

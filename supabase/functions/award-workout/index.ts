@@ -45,6 +45,11 @@ export interface HandlerDeps {
   rng?: Rng;
   /** The current time, for the streak stored in client_stats. Tests may fix it. */
   now?: () => Date;
+  /**
+   * A client acting as the caller (anon key + their JWT), so the coach check runs under the database's own rules,
+   * two-step included (20261121010000_coach_db_enforcement.sql). Defaults to SUPABASE_URL + SUPABASE_ANON_KEY.
+   */
+  asCaller?: (token: string) => SupabaseClient;
 }
 
 type Owned = { key: string; count: number; shiny: boolean };
@@ -91,27 +96,23 @@ function sameSecret(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRng, now = () => new Date() }: HandlerDeps) {
+export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRng, now = () => new Date(), asCaller = defaultAsCaller }: HandlerDeps) {
   /** The caller: 'cron' for the secret, a user id for a valid JWT, or null. */
-  async function caller(req: Request): Promise<'cron' | { userId: string } | null> {
+  async function caller(req: Request): Promise<'cron' | { userId: string; token: string } | null> {
     const secret = req.headers.get('x-award-secret');
     if (secret !== null) return cronSecret && sameSecret(secret, cronSecret) ? 'cron' : null;
     const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) return null;
     const { data, error } = await admin.auth.getUser(token);
-    return error || !data.user ? null : { userId: data.user.id };
+    return error || !data.user ? null : { userId: data.user.id, token };
   }
 
-  async function isCoachOf(userId: string, workspaceId: string): Promise<boolean> {
-    const { data, error } = await admin
-      .from('workspace_members')
-      .select('role')
-      .eq('workspace_id', workspaceId)
-      .eq('user_id', userId)
-      .in('role', ['owner', 'staff'])
-      .maybeSingle();
+  // Asked with the caller's own token (not the service role), like send-invite: a coach's password-only session, which
+  // the database refuses coach access, can't trigger a recompute either.
+  async function isCoachOf(token: string, workspaceId: string): Promise<boolean> {
+    const { data, error } = await asCaller(token).rpc('is_coach_of', { ws: workspaceId });
     if (error) logFailure('coach check', error);
-    return Boolean(data);
+    return data === true;
   }
 
   async function handle(req: Request): Promise<Response> {
@@ -142,7 +143,7 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRn
 
       if (who !== 'cron' && inputs.log.client_id !== who.userId) {
         // Only the client earns from their own workout; their coach may ask for a recompute after a correction.
-        if (!(recompute === true && (await isCoachOf(who.userId, inputs.log.workspace_id)))) {
+        if (!(recompute === true && (await isCoachOf(who.token, inputs.log.workspace_id)))) {
           return fail('This workout belongs to someone else.', 403);
         }
       }
@@ -234,6 +235,13 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRn
       return serverError();
     }
   };
+}
+
+function defaultAsCaller(token: string): SupabaseClient {
+  return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 }
 
 if (import.meta.main) {

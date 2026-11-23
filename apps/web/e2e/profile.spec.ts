@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { expect, test, type Page } from '@playwright/test';
-import { WEB_URL } from './helpers';
+import { WEB_URL, fillSignIn } from './helpers';
 
 // A coach of its own, so renaming the business or changing the password never disturbs the shared demo coach.
 const admin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -35,10 +35,7 @@ function provision(email: string): { userId: string; workspaceId: string } {
 }
 
 async function signIn(page: Page, email: string, password: string) {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await fillSignIn(page, email, password);
   await expect(page).toHaveURL(/\/home$/);
 }
 

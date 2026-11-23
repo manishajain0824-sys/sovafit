@@ -86,7 +86,7 @@ test.describe('on an iPhone', () => {
     await expect(dialog.getByRole('navigation', { name: 'Legal' }).getByRole('link', { name: 'Privacy' })).toBeVisible();
     await expect(dialog.getByRole('navigation', { name: 'Legal' }).getByRole('link', { name: 'Terms' })).toBeVisible();
     // Sign out lives on Profile now.
-    await expect(dialog.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
   });
 
   test('a tile navigates and closes the sheet, and More is then the current tab', async ({ page }) => {
