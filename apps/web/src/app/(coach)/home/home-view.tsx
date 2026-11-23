@@ -34,7 +34,7 @@ import { liveLogByClient, minutesSince, trainingNow, type LiveLog } from '@/lib/
 import { useBrowserToday } from '@/lib/local-today';
 import { ClientSearch } from './client-search';
 import { RowMenu } from './row-menu';
-import { avatarTone, initials } from '../clients/avatar';
+import { initials } from '../clients/avatar';
 import { FlagIcon } from '@/components/forms/form-icons';
 import type { SubmittedForm } from '@/lib/forms';
 import styles from './home.module.css';
@@ -66,15 +66,15 @@ function useMinute(): number {
 const fullName = (c: { firstName: string; lastName: string }) => `${c.firstName} ${c.lastName}`.trim() || 'Client';
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function Avatar({ name, toneKey }: { name: string; toneKey: string }) {
+function Avatar({ name }: { name: string }) {
   return (
-    <span aria-hidden="true" className={cx(styles.avatar, styles[`avatar-${avatarTone(toneKey)}`])}>
+    <span aria-hidden="true" className={styles.avatar}>
       {initials(name)}
     </span>
   );
 }
 
-/** One dark card per client training right now; the whole card opens the live view. */
+/** One soft copper card per client training right now; the whole card opens the live view. */
 function LiveCard({ log, client, nowMs }: { log: LiveLog; client: HomeClient; nowMs: number }) {
   const name = fullName(client);
   const pct = log.total === 0 ? 0 : Math.round((log.done / log.total) * 100);
@@ -85,17 +85,17 @@ function LiveCard({ log, client, nowMs }: { log: LiveLog; client: HomeClient; no
         className={styles.liveCard}
       >
         <span className={styles.liveWho}>
-          <Avatar name={name} toneKey={client.id} />
+          <Avatar name={name} />
           <span className={styles.who}>
             <span className={styles.name}>{name}</span>
-            <span className={styles.liveSub}>{log.name} · {minutesSince(log.startedAt, nowMs)} min</span>
+            <span className={styles.liveSub}>
+              {log.name} · {log.done} of {log.totalText} sets · {minutesSince(log.startedAt, nowMs)} min
+            </span>
           </span>
+          <span className={styles.liveFoot}>Watch live</span>
         </span>
         <span className={styles.liveTrack} aria-hidden="true">
           <span className={styles.liveFill} style={{ width: `${pct}%` }} />
-        </span>
-        <span className={styles.liveFoot}>
-          {log.done} of {log.totalText} sets · Watch live<span aria-hidden="true"> →</span>
         </span>
       </Link>
     </li>
@@ -223,7 +223,7 @@ export function HomeView({
                   const sub = r.status.kind === 'done' ? `${r.workout.name} · ${formatLogDuration(r.status.durationS)}` : r.workout.name;
                   return (
                     <li key={r.workout.id} className={styles.todayRow} data-today-row="">
-                      <Avatar name={name} toneKey={r.client.id} />
+                      <Avatar name={name} />
                       <span className={styles.who}>
                         <span className={styles.name} title={name}>{name}</span>
                         <span className={styles.sub} title={sub}>{sub}</span>
@@ -283,6 +283,7 @@ export function HomeView({
                       key={clientId}
                       href={`/clients/${clientId}`}
                       title={name}
+                      leading={<Avatar name={name} />}
                       meta={
                         <span className={cx(styles.reason, isUrgent(reason) && styles.reasonUrgent)}>
                           {reasonLine(reason, today)}

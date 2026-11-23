@@ -1,3 +1,4 @@
+import { ownExerciseImages } from '@caltracker/shared';
 import {
   BUILTIN_CORRECTIVES,
   MUSCLE_GROUPS,
@@ -67,7 +68,7 @@ export function coachItems(rows: readonly CoachCorrectiveRow[]): LibraryItem[] {
       exerciseId: r.exercise_id,
       name: r.exercise.name,
       trackingType: toTrackingType(r.exercise.tracking_type),
-      imagePath: r.exercise.image_paths[0] ?? null,
+      imagePath: ownExerciseImages(r.exercise.image_paths)[0] ?? null,
       imageUrl: null,
       direction: r.direction,
       muscles,
@@ -104,7 +105,7 @@ export function builtinItems(exercises: readonly BuiltinExerciseRow[]): LibraryI
       exerciseId: e.id,
       name: e.name,
       trackingType: toTrackingType(e.tracking_type),
-      imagePath: e.image_paths[0] ?? null,
+      imagePath: ownExerciseImages(e.image_paths)[0] ?? null,
       imageUrl: null,
       direction: b.direction,
       muscles: b.muscles.flatMap(bothSides),

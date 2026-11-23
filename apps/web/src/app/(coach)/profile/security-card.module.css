@@ -30,12 +30,12 @@
 .switch::before {
   content: ''; position: absolute; inset: 6px 0; border-radius: var(--ct-radius-pill); background: var(--ct-border-strong);
 }
-.switch[aria-checked='true']::before { background: var(--ct-ink); }
+.switch[aria-checked='true']::before { background: var(--ct-selected); }
 .knob {
-  position: absolute; top: 10px; left: 4px; width: 24px; height: 24px; border-radius: var(--ct-radius-pill); background: var(--ct-bg);
+  position: absolute; top: 10px; left: 4px; width: 24px; height: 24px; border-radius: var(--ct-radius-pill); background: var(--ct-card);
   transition: transform 150ms ease;
 }
-.switch[aria-checked='true'] .knob { transform: translateX(20px); background: var(--ct-brand); }
+.switch[aria-checked='true'] .knob { transform: translateX(20px); background: var(--ct-on-selected); }
 .switch:disabled { cursor: not-allowed; opacity: 0.6; }
 
 .dialogBody { margin: 0; }

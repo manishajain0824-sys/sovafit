@@ -8,7 +8,7 @@ import { MoreMenu } from '@/components/more-menu';
 import { Chip } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { cx } from '@/components/ui/cx';
-import { avatarTone, initials } from '../avatar';
+import { initials } from '../avatar';
 import { RemoveClientDialog } from '../row-actions';
 import styles from './client-page.module.css';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
@@ -45,13 +45,13 @@ export function ClientHeader({ client }: { client: { id: string; name: string; f
         <ChevronIcon direction="left" size={22} />
         <span className={styles.barBackText} aria-hidden="true">Clients</span>
       </BackLink>
-      <span aria-hidden="true" className={cx(styles.avatar, styles[`avatar-${avatarTone(client.id)}`])}>
+      <span aria-hidden="true" className={styles.avatar}>
         {initials(client.name)}
       </span>
       <h1 id={CLIENT_NAME_ID} tabIndex={-1} className={styles.name} title={client.name}>
         {client.name}
       </h1>
-      {past ? <Chip tone="grey" phSafe className={styles.pastChip}>Past client</Chip> : null}
+      {past ? <Chip tone="neutral" phSafe className={styles.pastChip}>Past client</Chip> : null}
       <div className={styles.barActions}>
         {past ? (
           <Link href={`/clients/${client.id}/training#message-history`} className={styles.barIconButton} aria-label="Message history" title="Message history">

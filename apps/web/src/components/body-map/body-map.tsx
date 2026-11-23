@@ -212,7 +212,7 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       <defs>
         <pattern id={hatchId} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="5" height="5" fill="var(--ct-map-under-bg)" />
-          <rect width="2.6" height="5" fill="var(--ct-magenta)" />
+          <rect width="2.6" height="5" fill="var(--ct-info)" />
         </pattern>
         <clipPath id={clipId}>
           <path d={FIGURE_SILHOUETTE} />
@@ -303,7 +303,7 @@ export function BodyMapLegend({ className }: { className?: string }) {
           <defs>
             <pattern id={`lg${uid}`} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="5" height="5" fill="var(--ct-map-under-bg)" />
-              <rect width="2.6" height="5" fill="var(--ct-magenta)" />
+              <rect width="2.6" height="5" fill="var(--ct-info)" />
             </pattern>
           </defs>
           <rect x="0.5" y="0.5" width="13" height="13" rx="3.5" fill={`url(#lg${uid})`} />

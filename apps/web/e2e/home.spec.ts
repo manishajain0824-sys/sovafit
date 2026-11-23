@@ -110,13 +110,13 @@ test('an in-progress log shows a Training now card and a Live row with Watch', a
   const row = rowFor(page, last);
   await expect(row).toContainText('● Live');
   await expect(row.getByRole('link', { name: /^Watch: / })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
-  // The dark card under "Training now" opens the live view too.
+  // The copper card under "Training now" opens the live view too.
   const now = page.getByRole('region', { name: 'Training now' });
   // Named by what it shows (name, workout, sets, "Watch live"), so the name matches the visible text.
-  const card = now.getByRole('link', { name: new RegExp(`^Home ${last} Push · \\d+ min \\d+ of \\d+ sets · Watch live`) });
+  const card = now.getByRole('link', { name: new RegExp(`^Home ${last} Push · \\d+ of \\d+ sets · \\d+ min Watch live`) });
   await expect(card).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
-  await expect(card).toContainText(/Push · \d+ min/);
-  await expect(card).toContainText(/\d+ of \d+ sets · Watch live →/);
+  await expect(card).toContainText(/Push · \d+ of/);
+  await expect(card).toContainText(/\d+ of \d+ sets · \d+ min/);
   await card.click();
   await expect(page).toHaveURL(`/clients/${clientId}/logs/${logId}`);
 });
@@ -206,7 +206,7 @@ test('two undone workouts in the last 2 days list the client under Missed, with 
   const row = list.locator('li').filter({ hasText: last });
   await expect(row).toContainText('Missed 2 workouts in a row');
   // One fix button per row (the row itself opens the client).
-  await expect(row.getByRole('link', { name: /^(Message|Assign to|Add a scan for) / })).toHaveCount(1);
+  await expect(row.getByRole('link', { name: /^(Message|Assign to|Add scan for) / })).toHaveCount(1);
   await expect(row.getByRole('link', { name: `Message Home ${last}` })).toHaveAttribute('href', `/messages/${clientId}`);
 });
 
@@ -230,7 +230,7 @@ test('a client with nothing planned is listed with Assign', async ({ page }) => 
   const list = await attentionList(page);
   const row = list.locator('li').filter({ hasText: last });
   await expect(row).toContainText('Nothing planned in the next 7 days');
-  await expect(row.getByRole('link', { name: /^(Message|Assign to|Add a scan for) / })).toHaveCount(1);
+  await expect(row.getByRole('link', { name: /^(Message|Assign to|Add scan for) / })).toHaveCount(1);
   await expect(row.getByRole('link', { name: /^Assign to / })).toHaveAttribute('href', `/clients/${clientId}/training`);
 });
 

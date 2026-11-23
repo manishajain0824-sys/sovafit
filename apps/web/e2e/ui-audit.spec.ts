@@ -5,16 +5,18 @@ import type { Database } from '@caltracker/shared';
 import { seedLog, serviceClient, signInAsCoach } from './helpers';
 import { AXE_ALLOW, UI_ALLOW, type AxeAllow, type Size, type UiAllow } from './ui-audit-allowlist';
 import { SIZES, auditInPage, type Found } from './ui-audit-rules';
+import { THEME_COOKIE } from '../src/lib/theme';
 
 // The 3-size UI audit (docs/design/ui-audit.md). Opens every main coach page on a phone (390 x 844, touch), an iPad
-// (820 x 1180, touch) and a desktop (1440 x 900) and checks the rulebook's automatic rules:
+// (820 x 1180, touch) and a desktop (1440 x 900), in both themes (Dark, the coach site's default, and Light: the
+// Appearance cookie is set per run), and checks the rulebook's automatic rules:
 //   hscroll  the page never scrolls sideways
 //   target   every visible control is at least 44 x 44 on touch sizes, 24 x 24 on desktop (WCAG 2.5.8)
 //   text     no visible text under 12 px
 //   overlap  no two visible controls on top of each other
 //   logo     exactly one visible logo (sidebar or header)
 //   heading  the page's main heading (h1) is visible on the first screen
-// plus axe-core (serious and critical WCAG 2.2 AA problems) on phone and desktop.
+// plus axe-core (serious and critical WCAG 2.2 AA problems, colour contrast included) on phone and desktop.
 // Known problems on screens not yet migrated are in ui-audit-allowlist.ts. Each test checks one group of pages at one
 // size and reports every problem it found in one message. Read-only apart from the workout and program it seeds.
 
@@ -238,8 +240,16 @@ async function auditGroup(page: Page, size: Size, pages: AuditPage[], testInfo: 
   for (const e of stale) testInfo.annotations.push({ type: 'allow-list entry not needed here', description: `${entryId(e)} at ${size}` });
 }
 
+/** Both themes (UI rules §12.0). The server draws the page from this cookie, the same one Profile › Appearance sets. */
+const THEMES = ['dark', 'light'] as const;
+async function useTheme(page: Page, theme: (typeof THEMES)[number]) {
+  const url = page.url().startsWith('http') ? page.url() : `${test.info().project.use.baseURL ?? 'http://localhost:3000'}/`;
+  await page.context().addCookies([{ name: THEME_COOKIE, value: theme, url }]);
+}
+
+for (const theme of THEMES)
 for (const { size, use } of SIZES) {
-  test.describe(`UI audit at ${size} (${use.viewport.width}x${use.viewport.height})`, () => {
+  test.describe(`UI audit at ${size} (${use.viewport.width}x${use.viewport.height}), ${theme}`, () => {
     test.use(use);
 
     for (const group of GROUPS) {
@@ -313,15 +323,17 @@ for (const { size, use } of SIZES) {
         const usedAxe = new Set<AxeAllow>();
         try {
           await signInAsCoach(page);
+          await useTheme(page, theme);
           await auditGroup(page, size, group.pages.map(fill), testInfo, report, usedUi, usedAxe);
           if (group.signedOut) {
             await page.context().clearCookies();
+            await useTheme(page, theme);
             await auditGroup(page, size, group.signedOut, testInfo, report, usedUi, usedAxe);
           }
         } finally {
           for (const c of cleanup) await c();
         }
-        const message = `UI audit found ${report.length} page(s) breaking the rules at ${size}. Fix the screen, or (only for a screen not yet migrated) see docs/design/ui-audit.md.\n\n${report.join('\n\n')}`;
+        const message = `UI audit found ${report.length} page(s) breaking the rules at ${size} (${theme}). Fix the screen, or (only for a screen not yet migrated) see docs/design/ui-audit.md.\n\n${report.join('\n\n')}`;
         expect(report, message).toEqual([]);
       });
     }

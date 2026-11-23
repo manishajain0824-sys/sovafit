@@ -3,8 +3,8 @@ import { cx } from './cx';
 import type { Tone } from './tile';
 import styles from './ui.module.css';
 
-/** Pastel fills, plus `amber`: an amber outline on white for warnings (the words carry the meaning, not the colour). */
-export type ChipTone = Tone | 'amber';
+/** A status chip: a tint plus a word (never colour alone). See `Tone` for what each one means. */
+export type ChipTone = Tone;
 
 export type ChipProps = HTMLAttributes<HTMLSpanElement> & {
   tone?: ChipTone;
@@ -14,6 +14,6 @@ export type ChipProps = HTMLAttributes<HTMLSpanElement> & {
   phSafe?: boolean;
 };
 
-export function Chip({ tone = 'grey', wrap = false, phSafe = false, className, ...rest }: ChipProps) {
+export function Chip({ tone = 'neutral', wrap = false, phSafe = false, className, ...rest }: ChipProps) {
   return <span {...rest} data-ph-safe={phSafe ? '' : undefined} className={cx(styles.chip, styles[`tone-${tone}`], wrap && styles.chipWrap, className)} />;
 }

@@ -35,7 +35,7 @@ test.afterAll(async () => {
   if (id) await admin.from('exercise_favorites').delete().eq('coach_id', id);
 });
 
-test('"db curl" finds Dumbbell Bicep Curl, the preview shows photos, and Add to workout picks it', async ({ page }) => {
+test('"db curl" finds Dumbbell Bicep Curl, the preview shows no scraped photos, and Add to workout picks it', async ({ page }) => {
   const dialog = await openPicker(page);
   await dialog.getByLabel('Search exercises').fill('db curl');
   await expect(dialog.getByRole('option').first()).toHaveAccessibleName('Dumbbell Bicep Curl');
@@ -43,7 +43,9 @@ test('"db curl" finds Dumbbell Bicep Curl, the preview shows photos, and Add to 
   const preview = dialog.getByRole('region', { name: 'Exercise preview' });
   await expect(preview.getByRole('heading', { name: 'Dumbbell Bicep Curl' })).toBeVisible();
   await expect(preview.getByText(/^biceps$/i)).toBeVisible();
-  await expect(preview.getByRole('img')).toHaveCount(2);
+  // Its only pictures are scraped free-exercise-db photos, which the apps never show (UI rules §2.10): the placeholder.
+  await expect(preview.getByRole('img', { name: 'Dumbbell Bicep Curl (no photo)' })).toBeVisible();
+  await expect(preview.locator('img[src*="free-exercise-db"]')).toHaveCount(0);
 
   await preview.getByRole('button', { name: 'Add to workout' }).click();
   await expect(preview.getByRole('button', { name: 'Remove from workout' })).toBeVisible();

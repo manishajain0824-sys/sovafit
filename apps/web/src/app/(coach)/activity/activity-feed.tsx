@@ -62,9 +62,9 @@ export function ActivityFeed({ rows, now }: { rows: FeedRow[]; now: string }) {
                 }
                 meta={
                   <>
-                    {r.reviewed ? null : <Chip tone="blue">To review</Chip>}
-                    {r.hasPr ? <Chip tone="lime">PR</Chip> : null}
-                    {r.autoFinished ? <Chip tone="amber">Auto-finished</Chip> : null}
+                    {r.reviewed ? null : <Chip tone="info">To review</Chip>}
+                    {r.hasPr ? <Chip tone="achievement">PR</Chip> : null}
+                    {r.autoFinished ? <Chip tone="warning">Auto-finished</Chip> : null}
                     {r.byCoach ? <Chip>Logged by coach</Chip> : null}
                     {r.planned ? null : <Chip>Unplanned</Chip>}
                     <span className={styles.facts}>

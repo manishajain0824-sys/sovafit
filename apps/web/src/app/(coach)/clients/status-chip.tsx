@@ -8,7 +8,7 @@ const WRAP_AFTER_CHARS = 32;
 export function StatusChip({ view }: { view: StatusView }) {
   return (
     <Chip tone={view.tone} wrap={view.text.length > WRAP_AFTER_CHARS}>
-      {view.tone === 'amber' ? <span aria-hidden="true">⚠</span> : null}
+      {view.tone === 'warning' ? <span aria-hidden="true">⚠</span> : null}
       {view.text}
     </Chip>
   );

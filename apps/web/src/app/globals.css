@@ -15,7 +15,8 @@
 @layer ct-base {
 *, *::before, *::after { box-sizing: border-box; }
 
-html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+/* color-scheme comes from the theme tokens (light, or dark under data-theme). */
+html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;

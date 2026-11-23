@@ -233,8 +233,11 @@ export function LibraryNavItem({ className }: { className?: string | undefined }
         <span className={coach.navLabel} data-ph-safe="">
           Library
         </span>
-        <span className={styles.caret} aria-hidden="true">
-          {expanded ? '▾' : '▸'}
+        {/* A clear chevron (a tiny ▸ read as a stray dot at desktop size): down when the Library list is open. */}
+        <span className={styles.caret} aria-hidden="true" data-open={expanded ? '' : undefined}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
         </span>
       </button>
       {expanded ? (

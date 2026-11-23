@@ -31,6 +31,20 @@ describe('web CSS uses design tokens only', () => {
   });
 });
 
+// An unclosed rule (a lost "}" after a merge) silently swallows every rule after it in that file.
+describe('web CSS has balanced braces', () => {
+  it.each(cssFiles)('%s', (file) => {
+    const text = readFileSync(join(srcDir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/'[^']*'|"[^"]*"/g, '');
+    let depth = 0;
+    for (const ch of text) {
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+      expect(depth, `${file} closes a rule it never opened`).toBeGreaterThanOrEqual(0);
+    }
+    expect(depth, `${file} leaves a rule open`).toBe(0);
+  });
+});
+
 // A var(--ct-*) that no token defines is silently ignored by the browser (e.g. a padding of --ct-space-5, which
 // doesn't exist, became 0 and squashed a dialog). Every token a stylesheet uses must be defined.
 describe('web CSS only uses tokens that exist', () => {

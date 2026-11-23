@@ -13,9 +13,9 @@
   align-items: center;
   gap: var(--ct-space-3);
   padding: var(--ct-space-3) var(--ct-space-4);
-  border: var(--ct-border-width-card) solid var(--ct-ink);
+  border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
   box-shadow: var(--ct-shadow-sticker);
   font-weight: var(--ct-weight-section-heading);

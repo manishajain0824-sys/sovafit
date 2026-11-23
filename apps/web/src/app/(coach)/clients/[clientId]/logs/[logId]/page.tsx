@@ -106,12 +106,12 @@ export default async function LogPage({
         </ul>
         <div className={styles.chips}>
           {log.status !== 'completed' ? <Chip>{log.status === 'in_progress' ? 'In progress' : 'Discarded'}</Chip> : null}
-          {awardHasPrs(award.data?.result) ? <Chip tone="lime">PR</Chip> : null}
-          {log.autoFinished ? <Chip tone="amber">Auto-finished</Chip> : null}
-          {byCoach ? <Chip tone="blue">Logged by coach</Chip> : null}
+          {awardHasPrs(award.data?.result) ? <Chip tone="achievement">PR</Chip> : null}
+          {log.autoFinished ? <Chip tone="warning">Auto-finished</Chip> : null}
+          {byCoach ? <Chip tone="info">Logged by coach</Chip> : null}
           {isPlannedLog(log) ? null : <Chip>Unplanned</Chip>}
           {correctedAt ? (
-            <Chip tone="blue">
+            <Chip tone="info">
               Edited by coach · <LocalDate iso={correctedAt} />
             </Chip>
           ) : null}

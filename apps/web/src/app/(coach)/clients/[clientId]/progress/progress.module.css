@@ -18,7 +18,7 @@
   cursor: pointer;
 }
 /* Picked filter chip: ink fill, white text (UI rules §2.4). */
-.range[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct-bg); box-shadow: none; }
+.range[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: none; }
 /* Touch screens: every range is at least 44 px wide ("All" was 43 px) with 8 px between them. */
 @media (max-width: 899.98px), (hover: none) and (pointer: coarse) {
   .ranges { flex-wrap: wrap; gap: var(--ct-space-2); }
@@ -82,8 +82,8 @@
 .cardsTitle { margin: 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
 .cardsNote { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 /* Plain rows with dividers, like ListRow (UI rules §7): no grey cards inside the page. */
-.cardList { display: flex; flex-direction: column; margin: var(--ct-space-2) 0 0; padding: 0; list-style: none; border-top: var(--ct-border-width-card) solid var(--ct-border); }
-.scanCard { display: flex; flex-direction: column; gap: var(--ct-space-2); min-height: 56px; padding: var(--ct-space-3) 0 var(--ct-space-3) var(--ct-space-1); border-bottom: var(--ct-border-width-card) solid var(--ct-border); }
+.cardList { display: flex; flex-direction: column; margin: var(--ct-space-2) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--ct-divider); }
+.scanCard { display: flex; flex-direction: column; gap: var(--ct-space-2); min-height: 56px; padding: var(--ct-space-3) 0 var(--ct-space-3) var(--ct-space-1); border-bottom: 1px solid var(--ct-divider); }
 .scanCardTop { display: flex; align-items: center; gap: var(--ct-space-2); }
 .scanWho { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .scanDate { font-weight: var(--ct-weight-section-heading); font-variant-numeric: tabular-nums; }

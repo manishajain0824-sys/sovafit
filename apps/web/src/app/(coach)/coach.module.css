@@ -9,8 +9,8 @@
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-4);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-ink);
-  color: var(--ct-bg);
+  background: var(--ct-selected);
+  color: var(--ct-on-selected);
   font-weight: var(--ct-weight-button);
   text-decoration: none;
   transform: translateY(calc(-100% - var(--ct-space-4)));
@@ -20,7 +20,7 @@
 
 .shell {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100dvh;
 }
 
@@ -31,52 +31,67 @@
   display: flex;
   flex-direction: column;
   gap: var(--ct-space-4);
-  padding: var(--ct-space-4-5) var(--ct-space-3);
-  background: var(--ct-surface-sidebar);
-  border-right: 1px solid var(--ct-border);
+  padding: var(--ct-space-4-5) var(--ct-space-3-5);
+  background: var(--ct-bg);
+  border-right: 1px solid var(--ct-divider);
   overflow-y: auto;
   /* Above the page, so nothing in main (a sticky save bar, a toast) draws over the menu. */
   z-index: 15;
 }
 
-.brand { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: 0 var(--ct-space-2-5); }
+.brand { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--ct-space-2) var(--ct-space-2); }
 .logoMark { display: none; }
 .workspace {
   margin: 0;
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-caption);
-  color: var(--ct-ink-muted);
+  /* Lines up under the wordmark, past the mark. */
+  padding-left: calc(19px * 1.45 + 19px * 0.36);
+  color: var(--ct-text2);
   overflow-wrap: anywhere;
 }
 
-.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav { display: flex; flex-direction: column; gap: var(--ct-space-1); }
 
 .navItem {
   display: flex;
   align-items: center;
-  gap: var(--ct-space-2-5);
+  gap: var(--ct-space-3);
   width: 100%;
   min-height: var(--ct-tap-min);
-  padding: var(--ct-space-2) var(--ct-space-2-5);
+  padding: var(--ct-space-2) var(--ct-space-3);
   border: 0;
   border-radius: var(--ct-radius-input);
   background: transparent;
-  color: var(--ct-ink);
+  color: var(--ct-text2);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: var(--ct-weight-section-heading);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
 }
-.navItem:hover { background: var(--ct-surface); }
+.navItem:hover { background: var(--ct-fill); color: var(--ct-text); }
 .navItem svg { flex: none; }
+/* The page you are on (TH8): raised fill, text colour, a copper icon and a thin brand bar at the menu's left edge. */
 .navItemCurrent,
-.navItemCurrent:hover { background: var(--ct-ink); color: var(--ct-bg); }
+.navItemCurrent:hover { background: var(--ct-fill); color: var(--ct-text); font-weight: var(--ct-weight-button); }
+.navItemCurrent svg { color: var(--ct-copper-text); }
+.navItemCurrent::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--ct-space-3-5));
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ct-brand);
+}
 
 /* iPad rail: the Library menu is open, so the page you are on is not lit meanwhile (Library is, library.module.css). */
 @media (min-width: 600px) and (max-width: 1199.98px) {
-  .sidebar:has([data-library-button][aria-expanded='true']) .navItemCurrent:not([data-library-button]) { background: transparent; color: var(--ct-ink); }
+  .sidebar:has([data-library-button][aria-expanded='true']) .navItemCurrent:not([data-library-button]) { background: transparent; color: var(--ct-text2); }
+  .sidebar:has([data-library-button][aria-expanded='true']) .navItemCurrent:not([data-library-button]) svg { color: inherit; }
 }
 
 .bottom { margin-top: auto; display: flex; flex-direction: column; gap: 2px; }
@@ -99,16 +114,16 @@
   min-width: var(--ct-tap-min);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-section-heading);
-  color: var(--ct-ink-muted);
+  color: var(--ct-text2);
 }
-.legal a:hover { color: var(--ct-ink); }
+.legal a:hover { color: var(--ct-text); }
 .navBadge {
   margin-left: auto;
   min-width: 20px;
   padding: 0 var(--ct-space-1);
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-magenta);
-  color: var(--ct-bg);
+  background: var(--ct-primary);
+  color: var(--ct-on-primary);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
   line-height: 20px;
@@ -119,14 +134,14 @@
 
 .content {
   min-width: 0;
-  padding: var(--ct-space-6) 32px 48px;
+  padding: 28px var(--ct-space-10) var(--ct-space-12);
 }
 
 /* Below 1200 px (iPad portrait and landscape, small laptops) the sidebar becomes an 80 px rail so the calendar, program
    grid and builder get the width. Each item keeps a short label under its icon (touch has no hover tooltips). The rail
    still scrolls, so Profile stays reachable on short screens (zoom, split view). */
 @media (max-width: 1199.98px) {
-  .shell { grid-template-columns: 80px minmax(0, 1fr); }
+  .shell { grid-template-columns: 76px minmax(0, 1fr); }
   .sidebar { padding: var(--ct-space-3-5) var(--ct-space-1); align-items: center; gap: var(--ct-space-3); }
   .brand { padding: 0; align-items: center; }
   .logoFull, .workspace { display: none; }
@@ -144,13 +159,18 @@
     font-weight: var(--ct-weight-section-heading);
     text-align: center;
   }
-  .navBadge { position: absolute; top: 2px; right: 6px; margin: 0; }
+  .navBadge { position: absolute; top: 2px; right: 2px; margin: 0; box-shadow: 0 0 0 2px var(--ct-bg); }
+  /* The rail has no room for the edge bar: the raised fill and copper icon mark the page. */
+  .navItemCurrent::before { display: none; }
   .legal { flex-direction: column; align-items: center; padding: 0; }
   .legal a { justify-content: center; min-width: var(--ct-tap-min); }
   .navLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
 }
 @media (max-width: 899.98px) {
-  .content { padding: var(--ct-space-4-5) var(--ct-space-4) 40px; }
+  .content { padding: var(--ct-space-6) var(--ct-space-6) 40px; }
+}
+@media (max-width: 599.98px) {
+  .content { padding: var(--ct-space-2) var(--ct-space-4) 40px; }
 }
 
 /* iPhone (below the 600 px tablet breakpoint): no rail. A tab bar is fixed to the bottom (Home, Clients, Messages,
@@ -174,7 +194,7 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
     height: var(--coach-menu-room);
     padding: 0 var(--ct-space-1) calc(var(--ct-space-1) + env(safe-area-inset-bottom));
-    border-top: var(--ct-border-width-card) solid var(--ct-border);
+    border-top: 1px solid var(--ct-divider);
     background: var(--ct-bg);
   }
   .tab {
@@ -188,7 +208,7 @@
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--ct-ink-muted);
+    color: var(--ct-text2);
     font: inherit;
     font-size: 12px;
     font-weight: var(--ct-weight-button);
@@ -197,9 +217,20 @@
   }
   .tabIcon { display: flex; align-items: center; justify-content: center; width: 48px; height: 28px; border-radius: var(--ct-radius-pill); }
   .tabIcon svg { width: 24px; height: 24px; }
-  .tabOn { color: var(--ct-ink); }
-  .tabOn .tabIcon { background: var(--ct-brand); }
-  .tab:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: -4px; border-radius: 12px; }
+  /* The tab you are on (TH8): copper text and icon, a thin brand bar along the top edge. */
+  .tabOn { color: var(--ct-copper-text); }
+  .tabOn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 28px;
+    height: 3px;
+    margin-left: -14px;
+    border-radius: 0 0 2px 2px;
+    background: var(--ct-brand);
+  }
+  .tab:focus-visible { outline: 2px solid var(--ct-text); outline-offset: -4px; border-radius: 12px; }
   .tabBadge {
     position: absolute;
     top: 4px;
@@ -208,8 +239,9 @@
     height: 20px;
     padding: 0 6px;
     border-radius: var(--ct-radius-pill);
-    background: var(--ct-danger);
-    color: var(--ct-bg);
+    background: var(--ct-primary);
+    color: var(--ct-on-primary);
+    box-shadow: 0 0 0 2px var(--ct-bg);
     font-size: 13px;
     font-weight: var(--ct-weight-button);
     line-height: 20px;
@@ -226,7 +258,7 @@
     position: fixed;
     z-index: 40;
     inset: 0;
-    background: color-mix(in srgb, var(--ct-ink) 45%, transparent);
+    background: var(--ct-scrim);
   }
 
   .sidebar { display: none; }
@@ -248,6 +280,7 @@
     border-radius: 26px 26px 0 0;
     background: var(--ct-bg);
   }
+  .sidebarOpen .navItemCurrent::before { display: none; }
   .grabHandle {
     display: block;
     grid-column: 1 / -1;
@@ -255,7 +288,7 @@
     width: 40px;
     height: 5px;
     border-radius: 3px;
-    background: color-mix(in srgb, var(--ct-ink) 20%, transparent);
+    background: var(--ct-line);
   }
   .brand { display: none; }
 
@@ -270,18 +303,19 @@
     height: 96px;
     margin: 0;
     padding: 0 var(--ct-space-1);
-    border: var(--ct-border-width-card) solid var(--ct-border);
-    border-radius: 18px;
-    background: var(--ct-bg);
+    border: 0;
+    border-radius: var(--ct-radius-card);
+    background: var(--ct-card);
+    color: var(--ct-text);
     font-size: 14px;
     font-weight: var(--ct-weight-button);
     text-align: center;
   }
   .navItem svg { width: 26px; height: 26px; }
   /* A finger leaves a "hover" behind where it tapped More; only a mouse gets the hover tint. */
-  @media (hover: none) { .navItem:hover { background: var(--ct-bg); } }
+  @media (hover: none) { .navItem:hover { background: var(--ct-card); } }
   .navItemCurrent,
-  .navItemCurrent:hover { border-color: var(--ct-ink); background: var(--ct-brand); color: var(--ct-ink); }
+  .navItemCurrent:hover { background: var(--ct-fill); color: var(--ct-text); }
   .navLabel {
     position: static;
     width: auto;
@@ -295,7 +329,6 @@
     right: var(--ct-space-2-5);
     min-width: 22px;
     line-height: 22px;
-    background: var(--ct-danger);
   }
   .legal {
     grid-column: 1 / -1;

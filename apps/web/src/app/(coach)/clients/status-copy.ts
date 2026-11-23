@@ -12,12 +12,12 @@ const COPY: Record<InviteResultStatus, string> = {
 
 /** Chip colour for a send result. The words always carry the meaning; colour only supports them. */
 const TONE: Record<InviteResultStatus, ChipTone> = {
-  sent: 'lime',
-  resent: 'lime',
-  already_member: 'grey',
-  with_another_coach: 'pink',
-  is_coach: 'grey',
-  error: 'amber',
+  sent: 'success',
+  resent: 'success',
+  already_member: 'neutral',
+  with_another_coach: 'error',
+  is_coach: 'neutral',
+  error: 'warning',
 };
 
 export function statusCopy(status: InviteResultStatus, message?: string): string {

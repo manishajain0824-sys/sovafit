@@ -21,7 +21,7 @@ type Props = {
   yLabel: (y: number) => string;
   xLabel: (x: number) => string;
   /**
-   * An optional second line, drawn dashed in strong blue (--ct-magenta), one value per point (null: no value there).
+   * An optional second line, drawn dashed in strong blue (--ct-info), one value per point (null: no value there).
    * With it a legend names both lines (`name` for the main one, `secondary.name` for this one).
    */
   secondary?: { name: string; values: readonly (number | null)[] } | undefined;

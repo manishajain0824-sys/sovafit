@@ -213,9 +213,9 @@ export function PhoneExerciseList({ workspaceId, initialQuery, initialSource, in
               meta={
                 row.primaryMuscles[0] || row.equipment || row.source === 'custom' ? (
                   <span className={styles.phoneTags} aria-hidden="true">
-                    {row.primaryMuscles[0] ? <Chip tone="blue">{capital(row.primaryMuscles[0])}</Chip> : null}
-                    {row.equipment ? <Chip tone="grey">{capital(row.equipment)}</Chip> : null}
-                    {row.source === 'custom' ? <Chip tone="lime">Custom</Chip> : null}
+                    {row.primaryMuscles[0] ? <Chip tone="neutral">{capital(row.primaryMuscles[0])}</Chip> : null}
+                    {row.equipment ? <Chip tone="neutral">{capital(row.equipment)}</Chip> : null}
+                    {row.source === 'custom' ? <Chip tone="info">Custom</Chip> : null}
                   </span>
                 ) : null
               }

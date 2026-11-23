@@ -15,7 +15,7 @@
   align-items: center;
   gap: var(--ct-space-4);
   padding: var(--ct-space-4-5) 32px;
-  border-bottom: var(--ct-border-width-card) solid var(--ct-border);
+  border-bottom: 1px solid var(--ct-divider);
 }
 .brand {
   flex: 1;
@@ -29,7 +29,7 @@
 .main a { color: var(--ct-ink); font-weight: var(--ct-weight-section-heading); }
 .nav a { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); font-size: var(--ct-size-body); }
 .nav a:hover,
-.main a:hover { color: var(--ct-magenta-deep); }
+.main a:hover { color: var(--ct-info); }
 
 .main {
   width: 100%;
@@ -53,7 +53,7 @@
   padding: var(--ct-space-4) var(--ct-space-4-5);
   border: var(--ct-border-width-card) solid var(--ct-ink);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-drop);
+  background: var(--ct-success-bg);
 }
 .main .summary p { font-size: var(--ct-size-body); line-height: 1.5; }
 .main .summaryTitle { font-size: 16px; font-weight: var(--ct-weight-screen-title); }

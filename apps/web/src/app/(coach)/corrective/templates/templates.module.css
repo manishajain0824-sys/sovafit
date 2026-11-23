@@ -28,15 +28,15 @@
   gap: var(--ct-space-4);
   min-width: 0;
   padding-left: var(--ct-space-6);
-  border-left: var(--ct-border-width-card) solid var(--ct-border);
+  border-left: 1px solid var(--ct-divider);
 }
 .paneTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .editorBody { display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; }
 .paneActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-3); }
 .paneSave { display: inline-flex; align-items: center; gap: var(--ct-space-3); margin-left: auto; }
 .savedNote { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); }
-.dangerText { color: var(--ct-danger); }
-.dialogDelete { display: flex; padding-top: var(--ct-space-2); border-top: var(--ct-border-width-card) solid var(--ct-border); }
+.dangerText { color: var(--ct-error); }
+.dialogDelete { display: flex; padding-top: var(--ct-space-2); border-top: 1px solid var(--ct-divider); }
 
 /* ---------- The tests, in order ---------- */
 .testsBlock { display: flex; flex-direction: column; gap: var(--ct-space-3); }
@@ -85,7 +85,7 @@
   cursor: pointer;
 }
 .iconButton[aria-disabled='true'] { opacity: 0.35; cursor: not-allowed; }
-.iconButton[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct-bg); }
+.iconButton[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); }
 @media (hover: hover) { .iconButton:not([aria-disabled='true']):not([aria-pressed='true']):hover { background: var(--ct-surface); } }
 
 /* ---------- Add / swap a test (inline, never a second pop-up) ---------- */
@@ -101,7 +101,7 @@
   min-height: 56px;
   padding: var(--ct-space-1) var(--ct-space-1);
   border: 0;
-  border-bottom: var(--ct-border-width-card) solid var(--ct-border);
+  border-bottom: 1px solid var(--ct-divider);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -114,7 +114,7 @@
 .pickerPlus { flex-shrink: 0; width: var(--ct-tap-min); text-align: center; font-size: 20px; font-weight: var(--ct-weight-button); }
 
 /* ---------- Delete, asked inline ---------- */
-.confirm { display: flex; flex-direction: column; gap: var(--ct-space-3); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-danger-bg); }
+.confirm { display: flex; flex-direction: column; gap: var(--ct-space-3); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-error-bg); }
 .confirmText { margin: 0; }
 .confirmActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ct-space-2); }
 @media (max-width: 599.98px) {

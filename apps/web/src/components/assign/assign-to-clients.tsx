@@ -28,9 +28,8 @@ import {
 import { formatShortDay } from '@/components/calendar/format';
 import { isTouchScreen } from '@/components/calendar/show-dialog';
 import { ReloadButton } from '@/components/reload-button';
-import { avatarTone, initials } from '@/app/(coach)/clients/avatar';
+import { initials } from '@/app/(coach)/clients/avatar';
 import { AdaptiveDialog, Button, Chip, ErrorText, SearchBox, SearchEmpty, useSearchQuery, type AdaptiveDialogHandle, type ChipTone, type FieldError } from '@/components/ui';
-import { cx } from '@/components/ui/cx';
 import { failureCode, isStaleDeployError } from '@/lib/action-errors';
 import { useLocalToday } from '@/lib/local-today';
 import calendar from '@/components/calendar/calendar.module.css';
@@ -41,8 +40,8 @@ export type AssignKind = 'workout' | 'program' | 'copy';
 /** For a copy (Copy to… on a calendar workout), `date` is the workout's own day. */
 type Source = { kind: AssignKind; id: string; name: string; date?: IsoDate };
 
-/** The client's status chip: free (lime), a missed workout (pink, as on the Clients list) or something planned. */
-const CHIP_TONE: Record<PlanStatus['kind'], ChipTone> = { nothing: 'lime', missed: 'pink', planned: 'grey' };
+/** The client's status chip: free (info), a missed workout (error, as on the Clients list) or something planned. */
+const CHIP_TONE: Record<PlanStatus['kind'], ChipTone> = { nothing: 'info', missed: 'error', planned: 'neutral' };
 const nameOf = (c: AssignClient) => `${c.firstName} ${c.lastName}`.trim() || 'Client';
 const MAYBE_SENT = 'Check the calendars before assigning again: the first try may have gone through.';
 
@@ -375,7 +374,7 @@ export function AssignToClientsDialog({
                 <li key={c.id} className={styles.client}>
                   <label className={styles.clientLabel}>
                     <input type="checkbox" checked={on || assigned(c.id)} disabled={assigned(c.id) || pending} onChange={() => toggle(c.id)} data-ph-capture-attribute-label="assign_pick_client" />
-                    <span aria-hidden="true" className={cx(styles.avatar, styles[`avatar-${avatarTone(c.id)}`])}>
+                    <span aria-hidden="true" className={styles.avatar}>
                       {initials(nameOf(c))}
                     </span>
                     <span className={styles.clientName}>{nameOf(c)}</span>
