@@ -4,7 +4,7 @@
 /* ---------- Header: date, greeting, the week in one line; search on the right ---------- */
 .header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--ct-space-4); }
 .headText { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
-.date { margin: 0; font-size: var(--ct-size-body); color: var(--ct-ink-muted); }
+.date { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text2); }
 .title {
   margin: 0;
   font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title);
@@ -12,10 +12,10 @@
   letter-spacing: var(--ct-tracking-screen-title);
   line-height: 1.15;
 }
-.stats { margin: 0; font-size: var(--ct-size-body); color: var(--ct-ink-muted); }
-.stats b { color: var(--ct-ink); font-weight: var(--ct-weight-button); }
+.stats { margin: 0; font-size: var(--ct-size-body); color: var(--ct-text2); }
+.stats b { color: var(--ct-text); font-weight: var(--ct-weight-button); }
 
-.search { flex: 0 1 280px; min-width: 220px; }
+.search { flex: 0 1 300px; min-width: 220px; }
 
 
 /* ---------- Sections ---------- */
@@ -25,16 +25,16 @@
   align-items: baseline;
   gap: var(--ct-space-2);
   margin: 0;
-  font-size: calc(var(--ct-size-section-heading) + 2px);
-  font-weight: var(--ct-weight-screen-title);
+  font-size: var(--ct-size-section-heading);
+  font-weight: var(--ct-weight-button);
 }
-.count { font-size: var(--ct-size-body); font-weight: var(--ct-weight-body); color: var(--ct-ink-muted); }
-.empty { margin: 0; color: var(--ct-ink-muted); }
+.count { font-size: var(--ct-size-body); font-weight: var(--ct-weight-body); color: var(--ct-text2); }
+.empty { margin: 0; color: var(--ct-text2); }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .name { font-weight: var(--ct-weight-button); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sub { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: var(--ct-size-caption); color: var(--ct-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .avatar {
   flex: none;
@@ -44,43 +44,57 @@
   width: 36px;
   height: 36px;
   border-radius: var(--ct-radius-pill);
-  color: var(--ct-ink);
+  background: var(--ct-fill);
+  color: var(--ct-text);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
-.avatar-lime { background: var(--ct-brand); }
-.avatar-pink { background: var(--ct-pink); }
-.avatar-blue { background: var(--ct-blue); }
 
 /* ---------- Training now: a pulsing dot and one dark card per client ---------- */
 .sectionHeading .liveDot { align-self: center; }
-.liveDot { flex: none; width: 9px; height: 9px; border-radius: var(--ct-radius-pill); background: var(--ct-magenta); }
+.liveDot { flex: none; width: 9px; height: 9px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
 @keyframes livePulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-magenta) 55%, transparent); }
-  70% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--ct-magenta) 0%, transparent); }
-  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-magenta) 0%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-brand) 55%, transparent); }
+  70% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--ct-brand) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-brand) 0%, transparent); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .liveDot { animation: livePulse 1.6s infinite; }
 }
-.liveGrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--ct-space-3); }
+.liveGrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--ct-space-3); max-width: 860px; }
+/* The page's one soft copper gradient (UI rules §2.10): someone is training right now. The whole card opens the live view. */
 .liveCard {
   display: flex;
   flex-direction: column;
   gap: var(--ct-space-2-5);
-  padding: var(--ct-space-4);
+  padding: var(--ct-space-3-5) var(--ct-space-4);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-ink);
-  color: var(--ct-bg);
+  background:
+    radial-gradient(110% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
+    linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
+  color: var(--ct-text);
   text-decoration: none;
 }
-.liveCard:hover .liveFoot { text-decoration: underline; }
 .liveCard:focus-visible { outline-offset: 3px; }
-.liveWho { display: flex; align-items: center; gap: var(--ct-space-2-5); min-width: 0; }
-.liveSub { font-size: var(--ct-size-caption); color: color-mix(in srgb, var(--ct-bg) 70%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.liveTrack { display: block; height: 6px; border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-bg) 20%, transparent); overflow: hidden; }
-.liveFill { display: block; height: 100%; border-radius: var(--ct-radius-pill); background: var(--ct-bg); }
-.liveFoot { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.liveWho { display: flex; align-items: center; gap: var(--ct-space-3); min-width: 0; }
+.liveWho .avatar { width: 44px; height: 44px; background: var(--ct-card); }
+.liveSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.liveTrack { display: block; height: 4px; border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-text) 12%, transparent); overflow: hidden; }
+.liveFill { display: block; height: 100%; border-radius: var(--ct-radius-pill); background: var(--ct-meter); }
+/* Looks like the outline button (TH8 "Watch live"); the card itself is the link. */
+.liveFoot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4);
+  border-radius: var(--ct-radius-pill);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  font-size: 15px;
+  font-weight: var(--ct-weight-button);
+  white-space: nowrap;
+}
+.liveCard:hover .liveFoot { background: var(--ct-fill); }
 
 /* ---------- Today | Needs attention: side by side when wide, stacked on iPad portrait and narrower ---------- */
 .columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--ct-space-6); align-items: start; container-type: inline-size; }
@@ -92,19 +106,20 @@
 .todayList {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: var(--ct-space-1) var(--ct-space-2);
   display: flex;
   flex-direction: column;
-  border: var(--ct-border-width-secondary-button) solid var(--ct-border);
   border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
 }
-.todayRow { display: flex; align-items: center; gap: var(--ct-space-3); padding: var(--ct-space-2) var(--ct-space-3-5); min-width: 0; }
-.todayRow + .todayRow { border-top: var(--ct-border-width-secondary-button) solid var(--ct-border); }
+.todayRow { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 64px; padding: var(--ct-space-2) var(--ct-space-2); min-width: 0; }
+.todayRow + .todayRow { border-top: 1px solid var(--ct-divider); }
 
+/* Status pills (TH8): Not started is plain, Live is copper on a warm tint, Done is sage with a tick. */
 .pill { flex: none; padding: 3px var(--ct-space-2-5); border-radius: var(--ct-radius-pill); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); white-space: nowrap; }
-.pill-idle { background: var(--ct-surface); }
-.pill-live { background: var(--ct-drop); color: var(--ct-magenta-deep); }
-.pill-done { background: var(--ct-drop); }
+.pill-idle { background: var(--ct-fill); color: var(--ct-text2); }
+.pill-live { background: var(--ct-warning-bg); color: var(--ct-copper-text); }
+.pill-done { background: var(--ct-success-bg); color: var(--ct-success); }
 
 .action {
   flex: none;
@@ -114,17 +129,18 @@
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3-5);
   border-radius: var(--ct-radius-pill);
-  font-size: var(--ct-size-caption);
+  font-size: 15px;
   font-weight: var(--ct-weight-button);
   text-decoration: none;
   white-space: nowrap;
-  color: var(--ct-ink);
+  color: var(--ct-text);
 }
-.action:hover { text-decoration: underline; }
-.action-filled { background: var(--ct-ink); color: var(--ct-bg); }
-.action-outlined { box-shadow: inset 0 0 0 2px var(--ct-ink); }
-.action-light { box-shadow: inset 0 0 0 2px var(--ct-border); }
-.action-white { background: var(--ct-bg); }
+/* Row actions are quiet (TH8 note 2): a list of "Log session" buttons doesn't turn the page copper. Only Watch live
+   gets an outline. */
+.action-filled, .action-light, .action-white { background: var(--ct-fill); }
+.action-filled:hover, .action-light:hover, .action-white:hover { background: var(--ct-divider); }
+.action-outlined { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
+.action-outlined:hover { background: var(--ct-fill); }
 
 .menuWrap { position: relative; flex: none; }
 .moreButton {
@@ -132,43 +148,50 @@
   height: var(--ct-tap-min);
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-surface);
-  color: var(--ct-ink);
+  background: transparent;
+  color: var(--ct-text);
   font: inherit;
   font-weight: var(--ct-weight-button);
   cursor: pointer;
 }
-.moreButton:hover, .moreButton[aria-expanded='true'] { background: var(--ct-border); }
+.moreButton:hover, .moreButton[aria-expanded='true'] { background: var(--ct-fill); }
 
-/* Narrow rows: the pill and the main action drop under the name so the name keeps its room; ⋯ stays on the first line
-   at the row's end. */
+/* Phone rows (TH8): avatar, name, the one action and ⋯ on one line. The status pill is left to the action and the
+   sub line ("Watch live", "View", "52 min"), and stays in the row for screen readers. */
 @media (max-width: 599.98px) {
-  .todayRow {
-    display: grid;
-    grid-template-columns: 36px minmax(0, 1fr) auto auto;
-    grid-template-areas: 'avatar who who more' '. pill action action';
-    align-items: center;
-    gap: var(--ct-space-2) var(--ct-space-3);
-  }
-  .todayRow .avatar { grid-area: avatar; }
-  .todayRow .who { grid-area: who; }
-  .todayRow .pill { grid-area: pill; justify-self: start; }
-  .todayRow .action { grid-area: action; justify-self: end; }
-  .todayRow .menuWrap { grid-area: more; }
+  .todayRow { gap: var(--ct-space-2-5); padding-inline: var(--ct-space-1); }
+  .todayRow .pill { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .todayRow .action { padding: 0 var(--ct-space-3); }
+  .todayRow .menuWrap { margin-left: calc(-1 * var(--ct-space-1)); }
 }
 
 /* ---------- Needs attention ---------- */
-.filters { display: flex; flex-wrap: wrap; gap: var(--ct-space-1) var(--ct-space-1); }
-/* The button is the 44 px tap target; the pill inside is what shows. */
-.filter { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); min-width: var(--ct-tap-min); justify-content: center; padding: 0; border: 0; background: transparent; color: var(--ct-ink); font: inherit; cursor: pointer; }
-.filterPill { padding: var(--ct-space-1) var(--ct-space-2-5); border-radius: var(--ct-radius-pill); background: var(--ct-surface); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
-.filter[aria-pressed='true'] .filterPill { background: var(--ct-ink); color: var(--ct-bg); }
-.filter:hover .filterPill { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.filters { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+/* Filter chips (TH8): a line outline; the picked one is the selected fill (ink / ivory). */
+.filter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ct-tap-min);
+  min-width: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  font: inherit;
+  cursor: pointer;
+}
+.filterPill { font-size: 15px; font-weight: var(--ct-weight-section-heading); white-space: nowrap; }
+.filter[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: none; }
+.filter[aria-pressed='true'] .filterPill { font-weight: var(--ct-weight-button); }
+.filter:hover:not([aria-pressed='true']) { background: var(--ct-fill); }
 
 .attentionList { min-width: 0; }
-.reason { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); }
-.reasonUrgent { color: var(--ct-magenta-deep); }
-.more { color: var(--ct-ink-muted); font-weight: var(--ct-weight-body); }
+.reason { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text2); }
+.reasonUrgent { color: var(--ct-error); font-weight: var(--ct-weight-button); }
+.more { color: var(--ct-text2); font-weight: var(--ct-weight-body); }
 
 .showAll {
   align-self: flex-start;
@@ -177,16 +200,16 @@
   border: 0;
   border-radius: var(--ct-radius-pill);
   background: transparent;
-  color: var(--ct-ink);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-border);
+  color: var(--ct-text);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
   font: inherit;
   font-weight: var(--ct-weight-button);
   cursor: pointer;
 }
-.showAll:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.showAll:hover { background: var(--ct-fill); }
 
 /* ---------- Loading ---------- */
-.skeleton { border-radius: var(--ct-radius-card); background: var(--ct-surface); }
+.skeleton { border-radius: var(--ct-radius-card); background: var(--ct-card); }
 .skeletonTitle { height: 72px; max-width: 360px; }
 .skeletonList { height: 240px; }
 @media (max-width: 700px) {

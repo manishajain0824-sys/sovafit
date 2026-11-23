@@ -5,7 +5,7 @@ import { createContext, useCallback, useEffect, useMemo, useRef, useState } from
 import { dayLabel } from '@caltracker/shared';
 import { ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
-import { avatarTone, initials } from '../clients/avatar';
+import { initials } from '../clients/avatar';
 import { badgeText, filterInbox, type InboxRow } from './model';
 import { clockTime, useNow, useTimeZone } from './time';
 import { useBrowserSupabase, useChanges, useOnWake } from './use-realtime';
@@ -114,7 +114,7 @@ export function MessagesShell({
                 emphasis={r.unread > 0}
                 className={styles.row}
                 leading={
-                  <span aria-hidden="true" className={cx(styles.avatar, styles[`avatar-${avatarTone(r.clientId)}`])}>
+                  <span aria-hidden="true" className={styles.avatar}>
                     {initials(r.name)}
                   </span>
                 }

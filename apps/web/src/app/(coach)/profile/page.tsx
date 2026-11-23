@@ -5,6 +5,9 @@ import { requireCoach } from '@/lib/auth';
 import { loadSecurityRow } from '@/lib/coach-security/server';
 import { recoveryCodesLeft } from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { cookies } from 'next/headers';
+import { THEME_COOKIE, appearanceFromCookie } from '@/lib/theme';
+import { AppearanceCard } from './appearance-card';
 import { AvatarPicker } from './avatar-picker';
 import { PasswordForm } from './password-form';
 import { SecurityCard, type SecurityCardData } from './security-card';
@@ -45,6 +48,7 @@ export default async function ProfilePage() {
   const coach = await requireCoach();
   const [avatarUrl, security] = await Promise.all([coachAvatarUrl(), loadSecurityCard(coach.userId, coach.email)]);
   const fullName = `${coach.firstName} ${coach.lastName}`.trim() || coach.email;
+  const appearance = appearanceFromCookie((await cookies()).get(THEME_COOKIE)?.value);
 
   return (
     <div className={styles.page}>
@@ -57,6 +61,8 @@ export default async function ProfilePage() {
           preview={<CoachAvatar url={avatarUrl} name={fullName} seed={coach.userId} size="large" />}
         />
       </Card>
+
+      <AppearanceCard initial={appearance} />
 
       <Card className={styles.card}>
         <h2 className={styles.sectionHeading}>Your details</h2>

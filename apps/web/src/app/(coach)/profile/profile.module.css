@@ -34,8 +34,8 @@
   border: 0;
   border-radius: var(--ct-radius-input);
   background: transparent;
-  color: var(--ct-ink);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-border);
+  color: var(--ct-text);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
   font: inherit;
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
@@ -46,16 +46,16 @@
 }
 
 /* ---------- Sign out (asks first; a bottom sheet on an iPhone) ---------- */
-.signOutRow { display: flex; padding-top: var(--ct-space-4); border-top: 1px solid var(--ct-border); }
+.signOutRow { display: flex; padding-top: var(--ct-space-4); border-top: 1px solid var(--ct-divider); }
 .signOutDialog {
   width: min(420px, calc(100vw - 32px));
   padding: var(--ct-space-6);
-  border: var(--ct-border-width-card) solid var(--ct-border);
+  border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-bg);
-  color: var(--ct-ink);
+  background: var(--ct-card);
+  color: var(--ct-text);
 }
-.signOutDialog::backdrop { background: color-mix(in srgb, var(--ct-ink) 45%, transparent); }
+.signOutDialog::backdrop { background: var(--ct-scrim); }
 .signOutDialog[open] { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .grab { display: none; }
 .signOutTitle { margin: 0; font-size: 20px; font-weight: var(--ct-weight-screen-title); }
@@ -80,10 +80,42 @@
     width: 40px;
     height: 5px;
     border-radius: 3px;
-    background: color-mix(in srgb, var(--ct-ink) 20%, transparent);
+    background: var(--ct-line);
   }
   .signOutActions { flex-direction: column; gap: var(--ct-space-3); padding-top: var(--ct-space-1); }
   .signOutActions > * { width: 100%; }
+}
+
+/* ---------- Appearance (TH7): a three-part switch; the picked one is a card pill with a text-colour outline ---------- */
+.themeSwitch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 14px; background: var(--ct-fill); }
+.themeOption {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ct-space-2);
+  min-width: 0;
+  min-height: var(--ct-tap-min);
+  padding: var(--ct-space-1) var(--ct-space-2);
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: 15px;
+  font-weight: var(--ct-weight-section-heading);
+  text-align: center;
+  cursor: pointer;
+}
+.themeOption svg { flex: none; }
+.themeOption:hover { color: var(--ct-text); }
+.themeOption[aria-checked='true'] { background: var(--ct-card); color: var(--ct-text); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); font-weight: var(--ct-weight-button); }
+/* iPhone (TH7): a three-row list, the picked row ticked in copper. */
+@media (max-width: 599.98px) {
+  .themeSwitch { display: flex; flex-direction: column; gap: 0; padding: 0 var(--ct-space-3); background: var(--ct-bg); border-radius: var(--ct-radius-input); }
+  .themeOption { justify-content: flex-start; gap: var(--ct-space-3); min-height: 52px; padding: 0 var(--ct-space-1); border-radius: 0; color: var(--ct-text); font-size: 16px; }
+  .themeOption + .themeOption { border-top: 1px solid var(--ct-divider); }
+  .themeOption[aria-checked='true'] { background: transparent; box-shadow: none; }
+  .themeOption[aria-checked='true']::after { content: '✓'; margin-left: auto; color: var(--ct-copper-text); font-weight: var(--ct-weight-button); }
 }
 
 /* Read-only values are text, not fields (UI rules §9.4). */

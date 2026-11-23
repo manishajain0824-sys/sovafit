@@ -7,8 +7,8 @@
 }
 
 .titleRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-3) var(--ct-space-4); }
-.titleCount { font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
-/* A small outlined button (inviting is the rarer job here). Phones say just "+ Invite". */
+.titleCount { font-family: var(--ct-family-screen-title); font-size: 20px; font-weight: var(--ct-weight-screen-title); color: var(--ct-text2); }
+/* The page's one copper button (TH9). Phones say just "+ Invite". */
 .inviteButton { flex: none; min-height: var(--ct-tap-min); padding: var(--ct-space-2) var(--ct-space-4); gap: var(--ct-space-1); font-size: 15px; }
 @media (max-width: 599.98px) { .inviteWord { display: none; } }
 .title {
@@ -44,13 +44,11 @@
   width: 32px;
   height: 32px;
   border-radius: var(--ct-radius-pill);
-  color: var(--ct-ink);
+  background: var(--ct-fill);
+  color: var(--ct-text);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
-.avatar-lime { background: var(--ct-brand); }
-.avatar-pink { background: var(--ct-pink); }
-.avatar-blue { background: var(--ct-blue); }
 
 .rowButton {
   min-height: var(--ct-tap-min);
@@ -70,7 +68,7 @@
   gap: var(--ct-space-2);
   padding: var(--ct-space-3) var(--ct-space-3-5);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-surface);
+  background: var(--ct-fill);
 }
 .csvBody { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .csvBody[hidden] { display: none; }
@@ -108,7 +106,7 @@
 .headerListLabel { font-size: 14px; font-weight: var(--ct-weight-section-heading); }
 .headerList ul { display: flex; flex-wrap: wrap; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; }
 /* Chips sit on the grey help box, so give them a white fill to stay visible. */
-.headerList li > span { background: var(--ct-bg); }
+.headerList li > span { background: var(--ct-card); }
 
 .csvActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-4-5); }
 .fileInput { max-width: 100%; font: inherit; font-size: 14px; color: var(--ct-ink-muted); }
@@ -136,7 +134,7 @@
 .lineErrors { display: flex; flex-direction: column; gap: var(--ct-space-2); }
 .lineErrors ul { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; }
 .lineErrors li { display: flex; gap: var(--ct-space-2); font-weight: var(--ct-weight-section-heading); }
-.errorMarker { color: var(--ct-magenta); font-weight: var(--ct-weight-button); }
+.errorMarker { color: var(--ct-error); font-weight: var(--ct-weight-button); }
 
 .previewScroll { overflow-x: auto; }
 .previewTable { width: 100%; border-collapse: collapse; }
@@ -176,29 +174,32 @@
   padding: 0 var(--ct-space-3-5);
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-surface);
-  color: var(--ct-ink);
+  background: transparent;
+  color: var(--ct-text);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: var(--ct-weight-section-heading);
   white-space: nowrap;
   cursor: pointer;
 }
-.filterChip:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
-/* "Missed this week" stands out while not picked; picked chips are ink (UI rules §2.4). */
-.filterAlert { background: var(--ct-drop); color: var(--ct-magenta-deep); }
-.filterChip[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct-bg); box-shadow: none; }
+.filterChip:hover { background: var(--ct-fill); }
+/* "Missed this week" keeps its red words while not picked; the picked chip is the selected fill (UI rules §2.4). */
+.filterAlert { color: var(--ct-error); }
+.filterChip[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: none; font-weight: var(--ct-weight-button); }
 .filterCount { font-variant-numeric: tabular-nums; }
 .listBar { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); min-height: var(--ct-tap-min); }
-.shownCaption { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.shownCaption { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
 .sortField { margin-left: auto; display: flex; align-items: center; gap: var(--ct-space-1); font-size: 14px; color: var(--ct-ink-muted); }
 .sortSelect {
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-1);
+  padding: 0 var(--ct-space-3);
   border: 0;
-  border-radius: var(--ct-radius-input);
+  border-radius: var(--ct-radius-pill);
   background: transparent;
-  color: var(--ct-ink);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  color: var(--ct-text);
   font: inherit;
   font-weight: var(--ct-weight-button);
   cursor: pointer;
@@ -219,10 +220,10 @@
 .statusCell { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .statusLine { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); }
 .inkText { color: var(--ct-ink); }
-/* Colour supports the words, never replaces them. Text stays ink or magenta-deep; amber is only a dot. */
-.statusAlert { color: var(--ct-magenta-deep); font-weight: var(--ct-weight-section-heading); }
-.statusWarn { color: var(--ct-ink); font-weight: var(--ct-weight-section-heading); }
-.statusWarn::before, .planWarn::before { content: '● '; color: var(--ct-amber); }
+/* Colour supports the words, never replaces them. */
+.statusAlert { color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }
+.statusWarn { color: var(--ct-warning); font-weight: var(--ct-weight-section-heading); }
+.statusWarn::before, .planWarn::before { content: '● '; color: var(--ct-warning); }
 .statusMuted { color: var(--ct-ink-muted); }
 .statusGood { color: var(--ct-ink); }
 .inviteEmail { min-width: 0; max-width: 100%; overflow-wrap: break-word; }
@@ -230,46 +231,46 @@
 .inlineStatus { flex-basis: 100%; }
 .inviteSection { display: flex; flex-direction: column; gap: var(--ct-space-1); }
 .subHeading { margin: var(--ct-space-3) 0 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
-.behind { color: var(--ct-magenta-deep); }
+.behind { color: var(--ct-error); }
 .completion { display: flex; align-items: center; gap: var(--ct-space-2); }
-.bar { flex: none; display: block; width: 40px; height: 6px; border-radius: var(--ct-radius-pill); background: var(--ct-border); overflow: hidden; }
-.barFill { display: block; height: 100%; border-radius: var(--ct-radius-pill); background: var(--ct-ink); }
-.barLow { background: var(--ct-magenta); }
+.bar { flex: none; display: block; width: 40px; height: 6px; border-radius: var(--ct-radius-pill); background: var(--ct-fill); overflow: hidden; }
+.barFill { display: block; height: 100%; border-radius: var(--ct-radius-pill); background: var(--ct-meter); }
+.barLow { background: var(--ct-error); }
 .planStack { display: flex; flex-direction: column; min-width: 0; }
 .planTitle { overflow-wrap: anywhere; }
 .planDetail { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .planWarn { color: var(--ct-ink); font-weight: var(--ct-weight-section-heading); }
 .muted { color: var(--ct-ink-muted); }
 /* Settings: Remove client… is an outline in red (the red fill is only for the confirm). */
-.dangerOutline { color: var(--ct-danger-deep); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-danger); }
+.dangerOutline { color: var(--ct-error); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-error); }
 
 /* ---------- Invite a client window ---------- */
 .inviteBody { display: flex; flex-direction: column; gap: var(--ct-space-4); }
-.segmented { display: flex; gap: var(--ct-space-1); width: max-content; max-width: 100%; padding: var(--ct-space-1); border-radius: var(--ct-radius-pill); background: var(--ct-surface); }
+.segmented { display: flex; gap: 3px; width: max-content; max-width: 100%; padding: 3px; border-radius: 14px; background: var(--ct-fill); }
 .segment, .planOption {
   min-height: 40px;
   padding: 0 var(--ct-space-4);
   border: 0;
-  border-radius: var(--ct-radius-pill);
+  border-radius: 11px;
   background: transparent;
-  color: var(--ct-ink);
+  color: var(--ct-text2);
   font: inherit;
   font-size: 14px;
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
 }
-/* Selected tab (UI rules §2.3): a white pill with an ink border; a selected plan choice stays an ink fill (§2.4). */
-.segment[aria-selected='true'] { background: var(--ct-bg); color: var(--ct-ink); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); font-weight: var(--ct-weight-button); }
-.planOption[aria-pressed='true'] { background: var(--ct-bg); color: var(--ct-ink); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); font-weight: var(--ct-weight-button); }
+/* Selected tab (UI rules §2.3): a card pill with a text-colour outline. */
+.segment[aria-selected='true'],
+.planOption[aria-pressed='true'] { background: var(--ct-card); color: var(--ct-text); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); font-weight: var(--ct-weight-button); }
 .tabPanel { display: flex; flex-direction: column; gap: var(--ct-space-4); }
 .tabPanel[hidden] { display: none; }
 .inviteForm { display: flex; flex-direction: column; gap: var(--ct-space-4); }
 .nameGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); }
-.startBox { display: flex; flex-direction: column; gap: var(--ct-space-2-5); padding: var(--ct-space-3-5) var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-surface-sidebar); }
+.startBox { display: flex; flex-direction: column; gap: var(--ct-space-2-5); padding: var(--ct-space-3-5) var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-fill); }
 .startHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2-5); }
 .startHeading { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 /* The same segmented look as One client / Many (CSV): a grey track, the picked one a white pill with an ink border. */
-.planToggle { display: flex; flex-wrap: wrap; gap: var(--ct-space-1); padding: var(--ct-space-1); border-radius: var(--ct-radius-pill); background: var(--ct-surface); }
+.planToggle { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 14px; background: var(--ct-bg); }
 .planOption { min-height: 36px; padding: 0 var(--ct-space-3); }
 /* Touch screens: the invite window's choices are full 44 px tap targets. */
 @media (max-width: 899.98px), (hover: none) and (pointer: coarse) {
@@ -284,7 +285,7 @@
 .programGrid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--ct-space-2-5); }
 .startNote { margin: 0; font-size: 14px; color: var(--ct-ink-muted); }
 .startEmpty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); }
-.startPicker { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-2); border-radius: var(--ct-radius-input); background: var(--ct-bg); }
+.startPicker { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-2); border-radius: var(--ct-radius-input); background: var(--ct-card); }
 .chosenList { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; list-style: none; }
 .chosenItem {
   display: grid;
@@ -293,7 +294,7 @@
   gap: var(--ct-space-2-5);
   padding: var(--ct-space-2) var(--ct-space-3);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-surface);
+  background: var(--ct-card);
 }
 .chosenName { align-self: center; font-weight: var(--ct-weight-button); }
 .chosenRemove { align-self: center; }
@@ -302,10 +303,10 @@
   align-self: flex-start;
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-4);
-  border: var(--ct-border-width-secondary-button) dashed var(--ct-ink-muted);
-  border-radius: var(--ct-radius-input);
-  background: var(--ct-bg);
-  color: var(--ct-ink);
+  border: var(--ct-border-width-secondary-button) dashed var(--ct-line);
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text);
   font: inherit;
   font-size: 14px;
   font-weight: var(--ct-weight-section-heading);
@@ -323,14 +324,14 @@
   width: 72px;
   height: 72px;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-drop);
-  color: var(--ct-ink);
+  background: var(--ct-success-bg);
+  color: var(--ct-success);
   font-size: 34px;
   font-weight: var(--ct-weight-button);
 }
 .sentLine { margin: 0; color: var(--ct-ink-muted); }
 .sentLine b { color: var(--ct-ink); }
-.nextSteps { display: flex; flex-direction: column; gap: var(--ct-space-2); width: 100%; padding: var(--ct-space-3-5) var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-surface-sidebar); text-align: left; }
+.nextSteps { display: flex; flex-direction: column; gap: var(--ct-space-2); width: 100%; padding: var(--ct-space-3-5) var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-fill); text-align: left; }
 .stepList { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding-left: 1.25em; font-size: 14px; }
 
 @media (max-width: 520px) {
@@ -340,7 +341,7 @@
 /* ---------- A pending invite's window (invite-sheet.tsx) ---------- */
 .inviteSheet { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .inviteWaiting { display: flex; align-items: center; gap: var(--ct-space-2); margin: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
-.waitingDot { flex: none; width: 8px; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-amber); }
+.waitingDot { flex: none; width: 8px; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-warning); }
 .inviteSheetChip { align-self: flex-start; }
 .sheetWide { width: 100%; }
 .inviteFields { display: flex; flex-direction: column; gap: var(--ct-space-3); }
@@ -352,10 +353,10 @@
   gap: var(--ct-space-3);
   padding: var(--ct-space-3) var(--ct-space-3-5);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-surface);
+  background: var(--ct-fill);
 }
 .startsWithText { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; overflow-wrap: anywhere; }
-.inviteSheetEnd { padding-top: var(--ct-space-2); border-top: var(--ct-border-width-card) solid var(--ct-border); }
+.inviteSheetEnd { padding-top: var(--ct-space-2); border-top: 1px solid var(--ct-divider); }
 .dangerLink {
   display: inline-flex;
   align-items: center;
@@ -363,7 +364,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ct-danger-deep);
+  color: var(--ct-error);
   font: inherit;
   font-weight: var(--ct-weight-button);
   cursor: pointer;

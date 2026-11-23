@@ -3,12 +3,12 @@
   width: min(1080px, calc(100vw - 32px));
   height: min(760px, calc(100dvh - 32px));
   padding: var(--ct-space-6);
-  border: var(--ct-border-width-card) solid var(--ct-border);
+  border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
 }
-.dialog::backdrop { background: color-mix(in srgb, var(--ct-ink) 35%, transparent); }
+.dialog::backdrop { background: var(--ct-scrim); }
 .dialog[open] { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .dialogHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
 .close {
@@ -43,7 +43,7 @@
   cursor: pointer;
 }
 .filter:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
-.filter[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct-bg); }
+.filter[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); }
 
 /* The picks row. Empty, it takes no room (out of the flow, so no gap either) and the list starts right under the
    filters (B#9); it stays mounted so screen readers still hear each pick. */
@@ -81,7 +81,7 @@
 .rowWrap:hover { background: var(--ct-surface); }
 /* The row shown in the preview pane: a quiet grey fill and outline, so it never looks picked (B#8). The tick box
    alone says what is picked. */
-.rowWrap[data-active] { background: var(--ct-surface); box-shadow: inset 0 0 0 var(--ct-border-width-card) var(--ct-border-strong); }
+.rowWrap[data-active] { background: var(--ct-fill); box-shadow: inset 3px 0 0 var(--ct-brand); }
 .row {
   display: flex;
   flex: 1;
@@ -104,9 +104,9 @@
   height: 24px;
   align-items: center;
   justify-content: center;
-  border: var(--ct-border-width-card) solid var(--ct-ink);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   border-radius: var(--ct-space-1);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   font-weight: var(--ct-weight-button);
 }
 .info {
@@ -119,13 +119,12 @@
   font: inherit;
   cursor: pointer;
 }
-.info span {
   display: inline-flex;
   width: 26px;
   height: 26px;
   align-items: center;
   justify-content: center;
-  border: var(--ct-border-width-card) solid var(--ct-ink);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   border-radius: 50%;
   font-family: Georgia, serif;
   font-style: italic;
@@ -176,7 +175,7 @@
   justify-content: space-between;
   gap: var(--ct-space-2);
   padding: var(--ct-space-2) var(--ct-space-3);
-  border: 2px solid var(--ct-amber);
+  border: 2px solid var(--ct-warning);
   border-radius: var(--ct-radius-input);
   background: var(--ct-bg);
 }
@@ -257,7 +256,7 @@
   .row { padding: var(--ct-space-1) var(--ct-space-2); gap: var(--ct-space-2); }
   .thumb { width: 40px; height: 40px; }
   .row .tags { flex-wrap: nowrap; overflow: hidden; }
-  .footer { flex-wrap: wrap; align-items: center; justify-content: space-between; padding-top: var(--ct-space-2); border-top: var(--ct-border-width-card) solid var(--ct-border); }
+  .footer { flex-wrap: wrap; align-items: center; justify-content: space-between; padding-top: var(--ct-space-2); border-top: 1px solid var(--ct-divider); }
   .footer .cancel { display: none; }
   .footerAdd { flex: 1 1 180px; min-width: 0; }
 }

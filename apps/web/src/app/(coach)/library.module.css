@@ -18,7 +18,7 @@
 }
 .subItem:hover { background: var(--ct-surface); }
 .subItem:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }
-.subItemOn, .subItemOn:hover { background: var(--ct-ink); color: var(--ct-bg); }
+.subItemOn, .subItemOn:hover { background: var(--ct-selected); color: var(--ct-on-selected); }
 @media (min-width: 1200px) {
   .caret { display: inline; }
   .subnav { display: flex; }
@@ -27,7 +27,7 @@
 /* iPad rail: while the Library menu is open, Library is the lit item (not the page you are on). */
 @media (min-width: 600px) and (max-width: 1199.98px) {
   .libraryButton[aria-expanded='true'],
-  .libraryButton[aria-expanded='true']:hover { background: var(--ct-ink); color: var(--ct-bg); }
+  .libraryButton[aria-expanded='true']:hover { background: var(--ct-selected); color: var(--ct-on-selected); }
 }
 
 /* iPad (icon rail): a small menu beside the Library icon. No dimming: the page stays as it is. */
@@ -39,8 +39,8 @@
   padding: var(--ct-space-2);
   border: var(--ct-border-width-secondary-button) solid var(--ct-ink);
   border-radius: 16px;
-  background: var(--ct-bg);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--ct-ink) 16%, transparent);
+  background: var(--ct-card);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--ct-scrim) 50%, transparent);
   color: var(--ct-ink);
 }
 
@@ -88,9 +88,9 @@
   max-height: calc(100dvh - 40px - var(--coach-menu-room));
   overflow-y: auto;
   padding: var(--ct-space-3) var(--ct-space-4) 18px;
-  border-top: var(--ct-border-width-card) solid var(--ct-ink);
+  border-top: 1px solid var(--ct-divider);
   border-radius: 24px 24px 0 0;
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
 }
 .grab {

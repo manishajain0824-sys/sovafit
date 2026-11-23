@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Caveat, Playfair_Display } from 'next/font/google';
-import { toCssVariables } from '@caltracker/design-tokens';
+import { cookies } from 'next/headers';
+import { toThemedCssVariables } from '@caltracker/design-tokens';
+import { THEME_COOKIE, appearanceFromCookie, themeChrome } from '@/lib/theme';
 import './globals.css';
 
 const sans = Bricolage_Grotesque({ subsets: ['latin'], weight: ['500', '700', '800'], variable: '--ct-font-sans' });
@@ -13,13 +15,23 @@ export const metadata: Metadata = { title: { template: '%s · CalTracker', defau
   // iOS Safari turns long digit runs (names like "Week 1794…") into phone links, which breaks hydration.
   formatDetection: { telephone: false },
 };
-export const viewport: Viewport = { colorScheme: 'light' };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+/** The appearance this browser saved (Profile › Appearance), or Dark, the coach site's default. */
+async function savedAppearance() {
+  return appearanceFromCookie((await cookies()).get(THEME_COOKIE)?.value);
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  return themeChrome(await savedAppearance());
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Written into the first HTML from the cookie, so the page never flashes the other theme while it loads.
+  const appearance = await savedAppearance();
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${hand.variable}`}>
+    <html lang="en" data-theme={appearance} className={`${sans.variable} ${serif.variable} ${hand.variable}`}>
       <head>
-        <style id="ct-tokens">{toCssVariables()}</style>
+        <style id="ct-tokens">{toThemedCssVariables()}</style>
       </head>
       <body>{children}</body>
     </html>

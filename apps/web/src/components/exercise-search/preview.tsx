@@ -41,8 +41,8 @@ export function Preview({ row, detail, imageUrl, action, detailFailed, onBack }:
         )}
       </div>
       <div className={styles.tags} aria-label="Muscles and equipment">
-        {muscles.map((m, i) => <Chip key={m} tone="pink">{i < row.primaryMuscles.length ? m : `${m} (secondary)`}</Chip>)}
-        {row.equipment ? <Chip tone="grey">{row.equipment}</Chip> : null}
+        {muscles.map((m, i) => <Chip key={m} tone="neutral">{i < row.primaryMuscles.length ? m : `${m} (secondary)`}</Chip>)}
+        {row.equipment ? <Chip tone="neutral">{row.equipment}</Chip> : null}
       </div>
       {detailFailed ? <p className={styles.detailError}>Couldn&apos;t load details</p> : null}
       {steps.length > 0 ? (

@@ -13,11 +13,11 @@
   margin-left: calc(-1 * var(--ct-space-2));
   padding: 0 var(--ct-space-2) 0 var(--ct-space-1);
   border-radius: var(--ct-radius-pill);
-  color: var(--ct-ink);
+  color: var(--ct-text);
   font-weight: var(--ct-weight-section-heading);
   text-decoration: none;
 }
-.barBack:hover { background: var(--ct-surface); }
+.barBack:hover { background: var(--ct-fill); }
 .barBack:focus-visible, .barIconButton:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .avatar {
   display: inline-flex;
@@ -27,13 +27,11 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  color: var(--ct-ink);
+  background: var(--ct-fill);
+  color: var(--ct-text);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-section-heading);
 }
-.avatar-lime { background: var(--ct-brand); }
-.avatar-pink { background: var(--ct-pink); }
-.avatar-blue { background: var(--ct-blue); }
 .name {
   flex: 1 1 auto;
   min-width: 0;
@@ -66,11 +64,11 @@
 }
 .barIconButton:hover, .barIconButton[aria-expanded='true'] { background: var(--ct-surface); }
 /* Message is an outlined round button; from tablet width it also says "Message". */
-.barMessage { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.barMessage { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
 .barMessageText { display: none; }
 .menuWrap { position: relative; }
 .barMenu.barMenu { min-width: 13rem; z-index: 25; }
-.menuDanger { color: var(--ct-danger); font-weight: var(--ct-weight-section-heading); }
+.menuDanger { color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }
 @media (min-width: 600px) {
   .barBackText { display: inline; }
   .barMessage { padding: 0 var(--ct-space-4); }
@@ -100,7 +98,7 @@
     margin: calc(-1 * var(--ct-space-4-5)) calc(-1 * var(--ct-space-4)) 0;
     padding: var(--ct-space-1) var(--ct-space-2) 0 var(--ct-space-4);
     /* Paints the strip above it (under the notch) too, so nothing scrolls through there. */
-    box-shadow: 0 calc(-1 * env(safe-area-inset-top)) 0 var(--ct-bg), 0 6px 12px -10px color-mix(in srgb, var(--ct-ink) 40%, transparent);
+    box-shadow: 0 calc(-1 * env(safe-area-inset-top)) 0 var(--ct-bg);
   }
   /* Anything scrolled into view (a #heading link, the current day, a focused field) lands below the bar, not under it.
      Mobile Safari ignores scroll-padding on the page for a #link, so each target also gets a scroll margin. */
@@ -109,7 +107,7 @@
 }
 
 /* Tabs: a row of links that scrolls sideways when it doesn't fit (never wraps under itself). */
-.tabs { overflow-x: auto; border-bottom: var(--ct-border-width-card) solid var(--ct-border); }
+.tabs { overflow-x: auto; border-bottom: 1px solid var(--ct-divider); }
 /* More tabs off one edge (client-tabs.tsx sets the attributes): that edge fades out, a hint that the strip scrolls. */
 .tabs[data-more-after] { mask-image: linear-gradient(to right, black calc(100% - 48px), transparent); }
 .tabs[data-more-before] { mask-image: linear-gradient(to left, black calc(100% - 48px), transparent); }
@@ -146,8 +144,8 @@
   height: 30px;
   transform: translate(-50%, -50%);
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-bg);
-  box-shadow: inset 0 0 0 var(--ct-border-width-card) var(--ct-border);
+  background: var(--ct-card);
+  box-shadow: inset 0 0 0 1px var(--ct-divider);
   z-index: -1;
 }
 .tabsArrowBefore { left: 0; }
@@ -173,16 +171,27 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--ct-tap-min);
+  position: relative;
   padding: 0 var(--ct-space-3);
-  border-bottom: var(--ct-border-width-secondary-button) solid transparent;
-  color: var(--ct-ink-muted);
+  color: var(--ct-text2);
   font-weight: var(--ct-weight-section-heading);
   text-decoration: none;
   white-space: nowrap;
 }
-.tab:hover { color: var(--ct-ink); }
-.tab:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: -2px; }
-.tabCurrent { color: var(--ct-ink); border-bottom-color: var(--ct-ink); }
+.tab:hover { color: var(--ct-text); }
+.tab:focus-visible { outline: 2px solid var(--ct-text); outline-offset: -2px; }
+/* The open tab (TH10): text colour, bold, a copper underline. */
+.tabCurrent { color: var(--ct-text); font-weight: var(--ct-weight-button); }
+.tabCurrent::after {
+  content: '';
+  position: absolute;
+  left: var(--ct-space-2-5);
+  right: var(--ct-space-2-5);
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ct-brand);
+}
 .panel { display: flex; flex-direction: column; gap: var(--ct-space-4-5); min-width: 0; padding-top: var(--ct-space-2); }
 
 /* ---------- Injury chip (Overview and the Log session screen) ---------- */
@@ -196,9 +205,9 @@
   padding: var(--ct-space-1) var(--ct-space-3);
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: color-mix(in srgb, var(--ct-amber) 28%, var(--ct-bg));
-  box-shadow: inset 0 0 0 var(--ct-border-width-card) var(--ct-amber);
-  color: var(--ct-ink);
+  background: var(--ct-warning-bg);
+  box-shadow: inset 0 0 0 1px var(--ct-warning);
+  color: var(--ct-text);
   font: inherit;
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-section-heading);
@@ -209,12 +218,12 @@
 .injuryIcon, .injuryChevron { flex: none; }
 .injuryChip[aria-expanded='true'] .injuryChevron { transform: rotate(90deg); }
 .injuryText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.injuryMore { flex: none; color: var(--ct-ink-muted); }
+.injuryMore { flex: none; color: var(--ct-text2); }
 .injuryNote {
   margin: 0;
   padding: var(--ct-space-2) var(--ct-space-3);
   border-radius: var(--ct-radius-input);
-  background: color-mix(in srgb, var(--ct-amber) 14%, var(--ct-bg));
+  background: var(--ct-warning-bg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -231,23 +240,27 @@
   max-width: 720px;
   min-width: 0;
   padding: var(--ct-space-4) var(--ct-space-4-5) var(--ct-space-4-5);
-  border: var(--ct-border-width-card) solid var(--ct-ink);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-bg);
-  box-shadow: 0 4px 0 var(--ct-ink);
+  /* The page's one soft copper gradient (TH10): Today is what the coach acts on. */
+  background:
+    radial-gradient(110% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
+    linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
 }
-.todayLoading { min-height: 150px; border-color: var(--ct-border); box-shadow: none; background: var(--ct-surface); }
+.todayLoading { min-height: 150px; background: var(--ct-card); }
 .todayTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
-.todayTitle { margin: 0; font-size: 20px; font-weight: var(--ct-weight-screen-title); letter-spacing: -0.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.todayTitle { margin: 0; font-family: var(--ct-family-screen-title); font-size: 26px; font-weight: var(--ct-weight-screen-title); line-height: 1.2; overflow-wrap: anywhere; }
 .todayLines { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: var(--ct-size-caption); font-variant-numeric: tabular-nums; }
-.todayAction { width: 100%; margin-top: var(--ct-space-1); }
-.todayLive { border-color: var(--ct-ink); background: var(--ct-ink); color: var(--ct-bg); }
-.liveLabel { display: inline-flex; align-items: center; gap: var(--ct-space-2); color: var(--ct-bg); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-screen-title); letter-spacing: 0.08em; text-transform: uppercase; }
-.liveDot { width: 10px; height: 10px; border-radius: 50%; background: var(--ct-bg); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ct-bg) 25%, transparent); }
-.liveSince, .liveSets { margin: 0; color: color-mix(in srgb, var(--ct-bg) 75%, transparent); font-size: var(--ct-size-caption); font-variant-numeric: tabular-nums; }
-.liveTrack { height: 8px; border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-bg) 18%, transparent); overflow: hidden; }
-.liveFill { display: block; height: 100%; border-radius: inherit; background: var(--ct-bg); }
-.todayLive .todayActionLive { background: var(--ct-bg); color: var(--ct-ink); box-shadow: none; }
+.todayAction { align-self: flex-start; margin-top: var(--ct-space-1); }
+.todayLive { color: var(--ct-text); }
+.liveLabel { display: inline-flex; align-items: center; gap: 6px; }
+.liveDot { width: 8px; height: 8px; border-radius: 50%; background: var(--ct-brand); }
+.liveMeta { display: flex; flex-wrap: wrap; gap: 0 var(--ct-space-2); }
+.liveSince, .liveSets { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-variant-numeric: tabular-nums; }
+.liveSets { color: var(--ct-text); font-weight: var(--ct-weight-section-heading); }
+.liveTrack { height: 6px; max-width: 360px; border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-text) 12%, transparent); overflow: hidden; }
+.liveFill { display: block; height: 100%; border-radius: inherit; background: var(--ct-meter); }
+/* iPhone: the main button runs the card's width, in thumb reach. */
+@media (max-width: 599.98px) { .todayAction { align-self: stretch; } }
 
 /* ---------- Overview ---------- */
 .grid { display: grid; gap: var(--ct-space-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
@@ -287,10 +300,10 @@
   margin: calc(-1 * var(--ct-space-1)) calc(-1 * var(--ct-space-2));
   padding: var(--ct-space-1) var(--ct-space-2);
   border-radius: var(--ct-radius-input);
-  color: var(--ct-ink);
+  color: var(--ct-text);
   text-decoration: none;
 }
-.cardHeadLink:hover { background: var(--ct-surface); }
+.cardHeadLink:hover { background: var(--ct-fill); }
 .cardHeadLink:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .cardHeadEnd { display: inline-flex; flex: none; align-items: center; gap: var(--ct-space-2); }
 .emptyRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
@@ -299,8 +312,8 @@
 .link { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); font-weight: var(--ct-weight-section-heading); }
 
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-2); margin: 0; }
-.stat { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; padding: var(--ct-space-2) var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-surface); }
-.stat dt { order: 1; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.stat { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; padding: var(--ct-space-2) var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-fill); }
+.stat dt { order: 1; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); text-transform: uppercase; letter-spacing: 0.06em; }
 .stat dd { order: 2; margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .stat dt { overflow-wrap: break-word; }
 /* A word instead of a number ("Not assigned yet"): body size, so it wraps between words in a narrow tile. */
@@ -317,27 +330,27 @@
   width: 100%;
   min-height: var(--ct-tap-min);
   padding: var(--ct-space-2) var(--ct-space-2-5);
-  border: 2px solid transparent;
+  border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-surface);
-  color: var(--ct-ink);
+  background: var(--ct-fill);
+  color: var(--ct-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.metric[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-bg); }
+.metric[aria-pressed='true'] { background: var(--ct-card); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); }
 .metric:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .metricLabel { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
-.metricValue { font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); font-variant-numeric: tabular-nums; }
+.metricValue { font-family: var(--ct-family-big-number); font-size: 20px; font-weight: var(--ct-weight-big-number); font-variant-numeric: lining-nums tabular-nums; }
 .metricChange { font-size: var(--ct-size-caption); font-variant-numeric: tabular-nums; }
 .periodRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
 .periodSelect {
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3);
-  border: 2px solid transparent;
-  border-radius: var(--ct-radius-input);
-  background: var(--ct-surface);
-  color: var(--ct-ink);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-fill);
+  color: var(--ct-text);
   font: inherit;
   font-size: var(--ct-size-caption);
   cursor: pointer;
@@ -346,7 +359,7 @@
 
 /* Updates feed */
 .feed { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.feedItem { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ct-space-2); padding: var(--ct-space-2) 0; border-top: var(--ct-border-width-card) solid var(--ct-border); }
+.feedItem { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ct-space-2); padding: var(--ct-space-2) 0; border-top: 1px solid var(--ct-divider); }
 .feedItem:first-child { border-top: 0; }
 .feedText { min-width: 0; overflow-wrap: anywhere; }
 /* An update that opens something (a workout, a scan): at least 24 px tall with a mouse (UI rules §4), without overlapping its neighbours. */
@@ -366,7 +379,7 @@
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 
 /* Goal */
-.countdown { margin: 0; font-size: var(--ct-size-big-number); font-family: var(--ct-family-big-number); font-weight: var(--ct-weight-big-number); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.countdown { margin: 0; color: var(--ct-copper-text); font-size: var(--ct-size-big-number); font-family: var(--ct-family-big-number); font-weight: var(--ct-weight-big-number); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .goalText { margin: 0; font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
 
 /* Inline editors */
@@ -388,7 +401,7 @@
 }
 .textButton:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .notes { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.note { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-2) 0; border-top: var(--ct-border-width-card) solid var(--ct-border); }
+.note { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-2) 0; border-top: 1px solid var(--ct-divider); }
 .status { margin: 0; min-height: 1.25em; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .chart { min-width: 0; }
 
@@ -403,8 +416,8 @@
   padding: var(--ct-space-1) var(--ct-space-2) var(--ct-space-1) var(--ct-space-3-5);
   border: 0;
   border-radius: var(--ct-radius-button);
-  background: var(--ct-surface);
-  color: var(--ct-ink);
+  background: var(--ct-card);
+  color: var(--ct-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -418,7 +431,7 @@
 @media (prefers-reduced-motion: reduce) { .programsChevron { transition: none; } }
 .programsList { display: flex; flex-direction: column; margin: 0; padding: 0 var(--ct-space-1) 0 var(--ct-space-3); list-style: none; }
 .programsList[hidden] { display: none; }
-.programRow { display: flex; align-items: center; gap: var(--ct-space-1); min-width: 0; border-top: var(--ct-border-width-card) solid var(--ct-border); }
+.programRow { display: flex; align-items: center; gap: var(--ct-space-1); min-width: 0; border-top: 1px solid var(--ct-divider); }
 .programRow:first-child { border-top: 0; }
 @media (min-width: 600px) {
   .programs { max-width: 720px; }

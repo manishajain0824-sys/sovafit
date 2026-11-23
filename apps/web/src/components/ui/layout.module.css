@@ -39,14 +39,22 @@
 }
 
 /* ---------- RowList / ListRow ---------- */
-.rowList { container-type: inline-size; min-width: 0; }
+.rowList {
+  container-type: inline-size;
+  min-width: 0;
+  /* Rows sit on one borderless card (TH8 / TH9); dividers between rows only. */
+  padding: var(--ct-space-1) var(--ct-space-2);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+}
 .rowListItems { margin: 0; padding: 0; list-style: none; }
 .listRow {
   display: flex;
   align-items: stretch;
-  border-bottom: 1px solid var(--ct-border);
-  color: var(--ct-ink);
+  border-bottom: 1px solid var(--ct-divider);
+  color: var(--ct-text);
 }
+.listRow:last-child { border-bottom: 0; }
 .listRowLink {
   flex: 1;
   display: flex;
@@ -84,7 +92,7 @@
 }
 .listRowEnd { flex: none; display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .listRowActions { flex: none; display: inline-flex; align-items: center; gap: var(--ct-space-1); padding-right: var(--ct-space-2); }
-.listRowCurrent { background: var(--ct-surface); box-shadow: inset 4px 0 0 var(--ct-ink); }
+.listRowCurrent { background: var(--ct-fill); box-shadow: inset 3px 0 0 var(--ct-brand); }
 .cell { display: none; }
 
 /* Wide lists with column headers (a desktop table). */
@@ -102,7 +110,7 @@
   justify-content: flex-end;
   gap: var(--ct-space-2) var(--ct-space-3);
   padding: var(--ct-space-3) 0;
-  border-top: 1px solid var(--ct-border);
+  border-top: 1px solid var(--ct-divider);
   background: var(--ct-bg);
 }
 .actionBarStatus { flex: 1; min-width: 0; margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
@@ -122,10 +130,12 @@
     display: flex;
     gap: var(--ct-space-3);
     padding: var(--ct-space-2);
-    border-bottom: 1px solid var(--ct-border);
+    border-bottom: 1px solid var(--ct-divider);
     font-size: var(--ct-size-caption);
-    font-weight: var(--ct-weight-section-heading);
-    color: var(--ct-ink-muted);
+    font-weight: var(--ct-weight-button);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ct-text2);
   }
   /* The headings line up with the rows: no gap after an empty leading slot (--row-leading-width includes the gap when a
      list has avatars), and the last slot is as wide as the rows' action area (--row-actions-width, set by a list with
@@ -140,7 +150,7 @@
 
 @media (max-width: 599.98px) {
   /* Edge to edge inside the 16 px page gutter. */
-  .rowList { margin-inline: calc(-1 * var(--ct-space-2)); }
+  .rowList { padding-inline: var(--ct-space-1); }
 
   .actionBarSpacer { display: block; }
   .actionBar {
@@ -166,7 +176,7 @@
 /* ---------- Unlayered: hover and focus states ---------- */
 .backLink:hover { text-decoration: underline; }
 @media (hover: hover) {
-  .listRow:hover { background: var(--ct-surface); }
+  .listRow:hover { background: color-mix(in srgb, var(--ct-fill) 60%, transparent); }
   /* A row with nothing to open has no hover. */
   .listRow:has(> .listRowStatic):hover { background: none; }
 }

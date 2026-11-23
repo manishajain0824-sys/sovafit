@@ -6,14 +6,14 @@
 .subheading { margin: 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
 .muted { margin: 0; color: var(--ct-ink-muted); }
 .caption { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); font-variant-numeric: tabular-nums; }
-.over { color: var(--ct-magenta-deep); font-weight: var(--ct-weight-section-heading); }
+.over { color: var(--ct-info); font-weight: var(--ct-weight-section-heading); }
 .note { margin: 0; white-space: pre-wrap; font-size: var(--ct-size-caption); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Bars */
 .track { display: block; height: var(--ct-space-2); border-radius: var(--ct-radius-pill); background: var(--ct-surface); overflow: hidden; }
 .trackThin { height: var(--ct-space-1); }
-.fill { display: block; height: 100%; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
-.fill[data-over='true'] { background: var(--ct-amber); }
+.fill { display: block; height: 100%; border-radius: var(--ct-radius-pill); background: var(--ct-meter); }
+.fill[data-over='true'] { background: var(--ct-warning); }
 .srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Square 44 px buttons: the week arrows and "message about this meal". */
@@ -61,7 +61,7 @@
   cursor: pointer;
 }
 .thumb:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
-.thumbEmpty { cursor: default; background: var(--ct-drop); }
+.thumbEmpty { cursor: default; background: var(--ct-success-bg); }
 .thumbImg { width: 100%; height: 100%; object-fit: cover; }
 .mealSmall { gap: var(--ct-space-2-5); padding: var(--ct-space-1) 0; border-bottom: 0; }
 .mealSmall .thumb { width: 40px; height: 40px; }
@@ -89,7 +89,7 @@
 
 /* Never logged */
 .empty { display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-2-5); padding: var(--ct-space-6) var(--ct-space-4); text-align: center; }
-.emptyIcon { display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 50%; background: var(--ct-drop); }
+.emptyIcon { display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 50%; background: var(--ct-success-bg); }
 .emptyButton { margin-top: var(--ct-space-2); }
 
 /* The week */

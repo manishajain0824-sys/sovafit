@@ -1,12 +1,11 @@
 import type { Metadata } from 'next';
 import { COMPLETION_WINDOW_DAYS, formatFullName, localToday, type InvitePlan } from '@caltracker/shared';
 import { PageHeader, RowList } from '@/components/ui';
-import { cx } from '@/components/ui/cx';
 import { requireCoach } from '@/lib/auth';
 import { loadHomeData } from '@/lib/coach-home';
 import { loadPickerHistory, pickerHints } from '@/lib/picker-hints';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { avatarTone, initials } from './avatar';
+import { initials } from './avatar';
 import { ClientDirectory, type DirectoryInvite, type InvitePlanSummary } from './client-directory';
 import { InviteClientButton } from './invite-dialog';
 import { newestInviteFirst } from './pending-order';
@@ -24,9 +23,9 @@ const LIBRARY_LIMIT = 200;
 
 const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 
-function Avatar({ name, toneKey }: { name: string; toneKey: string }) {
+function Avatar({ name }: { name: string }) {
   return (
-    <span aria-hidden="true" data-avatar="" className={cx(styles.avatar, styles[`avatar-${avatarTone(toneKey)}`])}>
+    <span aria-hidden="true" data-avatar="" className={styles.avatar}>
       {initials(name)}
     </span>
   );
@@ -154,7 +153,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                 firstName={p.first_name || p.email.split('@')[0] || 'Client'}
                 lastName={p.last_name}
                 removed={`Removed ${dateFormat.format(new Date(p.removed_at))}`}
-                leading={<Avatar name={p.full_name || p.email} toneKey={p.user_id} />}
+                leading={<Avatar name={p.full_name || p.email} />}
               />
             ))}
           </RowList>

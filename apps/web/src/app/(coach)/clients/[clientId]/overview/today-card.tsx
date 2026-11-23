@@ -26,22 +26,25 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
     return (
       <section aria-label="Today" className={cx(styles.today, styles.todayLive)} data-today="live">
         <div className={styles.todayTop}>
-          <span className={styles.liveLabel}>
+          <Chip tone="neutral">{dayChip}</Chip>
+          <Chip tone="live" className={styles.liveLabel}>
             <span className={styles.liveDot} aria-hidden="true" />
             Training now
-          </span>
-          <span className={styles.liveSince}>
-            started {formatTimeOfDay(t.log.startedAt)} · {t.minutes} min
-          </span>
+          </Chip>
         </div>
         <h2 className={styles.todayTitle}>{t.log.name}</h2>
+        <div className={styles.liveMeta}>
+          <p className={styles.liveSets}>
+            {t.log.done} of {t.log.totalText} sets done
+          </p>
+          <p className={styles.liveSince}>
+            started {formatTimeOfDay(t.log.startedAt)} · {t.minutes} min
+          </p>
+        </div>
         <div className={styles.liveTrack} aria-hidden="true">
           <span className={styles.liveFill} style={{ width: `${pct}%` }} />
         </div>
-        <p className={styles.liveSets}>
-          {t.log.done} of {t.log.totalText} sets done
-        </p>
-        <ButtonLink href={t.action.href} className={cx(styles.todayAction, styles.todayActionLive)}>
+        <ButtonLink href={t.action.href} className={styles.todayAction}>
           {t.action.label}
         </ButtonLink>
       </section>
@@ -50,11 +53,11 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
 
   if (t.kind === 'planned') {
     const extra = data.todayPreviews[t.workout.id];
-    const state = t.status.kind === 'done' ? <Chip tone="blue">✓ Done</Chip> : t.status.kind === 'training' ? <Chip tone="pink">● Live</Chip> : null;
+    const state = t.status.kind === 'done' ? <Chip tone="success">✓ Done</Chip> : t.status.kind === 'training' ? <Chip tone="live">● Live</Chip> : null;
     return (
       <section aria-label="Today" className={styles.today} data-today="planned">
         <div className={styles.todayTop}>
-          <Chip tone="grey">{dayChip}</Chip>
+          <Chip tone="neutral">{dayChip}</Chip>
           {state}
         </div>
         <div>
@@ -84,7 +87,7 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
   return (
     <section aria-label="Today" className={styles.today} data-today="nothing">
       <div className={styles.todayTop}>
-        <Chip tone="grey">{dayChip}</Chip>
+        <Chip tone="neutral">{dayChip}</Chip>
       </div>
       <div>
         <h2 className={styles.todayTitle}>Nothing planned today</h2>

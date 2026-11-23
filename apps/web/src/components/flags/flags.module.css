@@ -18,7 +18,7 @@
   gap: var(--ct-space-2-5);
   min-height: 60px;
   padding-block: var(--ct-space-2);
-  border-top: var(--ct-border-width-card) solid var(--ct-border);
+  border-top: 1px solid var(--ct-divider);
 }
 .number {
   flex: none;
@@ -50,8 +50,8 @@
   line-height: 1.5;
   white-space: nowrap;
 }
-.type-pain { background: var(--ct-danger-bg); color: var(--ct-danger); }
-.type-injury { background: var(--ct-ink); color: var(--ct-bg); }
+.type-pain { background: var(--ct-error-bg); color: var(--ct-error); }
+.type-injury { background: var(--ct-selected); color: var(--ct-on-selected); }
 .type-limitation { background: var(--ct-surface); color: var(--ct-ink); }
 
 .resolved { display: flex; flex-direction: column; }
@@ -63,7 +63,7 @@
   min-height: var(--ct-tap-min);
   padding: 0;
   border: 0;
-  border-top: var(--ct-border-width-card) solid var(--ct-border);
+  border-top: 1px solid var(--ct-divider);
   background: none;
   color: var(--ct-ink-muted);
   font: inherit;
@@ -143,13 +143,13 @@
   padding: var(--ct-space-2) var(--ct-space-3);
   border-radius: var(--ct-radius-input);
   background: var(--ct-bg);
-  box-shadow: inset 0 0 0 2px var(--ct-amber);
+  box-shadow: inset 0 0 0 2px var(--ct-warning);
   color: var(--ct-ink);
   font-size: var(--ct-size-body);
   font-weight: 700;
   text-decoration: none;
 }
 .reminder:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
-@media (hover: hover) { .reminder:hover { background: color-mix(in srgb, var(--ct-amber) 10%, var(--ct-bg)); } }
+@media (hover: hover) { .reminder:hover { background: color-mix(in srgb, var(--ct-warning) 10%, var(--ct-bg)); } }
 .reminderIcon, .reminderChevron { flex: none; }
 .reminderText { flex: 1; min-width: 0; overflow-wrap: anywhere; }

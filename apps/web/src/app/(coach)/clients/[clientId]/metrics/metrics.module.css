@@ -32,8 +32,8 @@
 @media (hover: hover) { .range:not([aria-pressed='true']):hover { background: var(--ct-bg); } }
 
 /* ---------- Metric cards: plain rows on a phone, 2 columns of cards on iPad, 3 on desktop ---------- */
-.cards { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; border-top: var(--ct-border-width-card) solid var(--ct-border); }
-.cards > li { display: flex; min-width: 0; border-bottom: var(--ct-border-width-card) solid var(--ct-border); }
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--ct-divider); }
+.cards > li { display: flex; min-width: 0; border-bottom: 1px solid var(--ct-divider); }
 .card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -58,7 +58,7 @@
 .number { font-size: var(--ct-size-big-number); font-family: var(--ct-family-big-number); font-weight: var(--ct-weight-big-number); font-variant-numeric: tabular-nums; line-height: 1.1; }
 .unit { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
 .spark { grid-area: spark; justify-self: end; width: 96px; height: 36px; }
-.spark polyline { stroke: var(--ct-magenta); }
+.spark polyline { stroke: var(--ct-meter); }
 .meta { grid-area: meta; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .notYet { grid-area: value; font-size: var(--ct-size-body); color: var(--ct-ink-muted); }
 .logHint { font-weight: var(--ct-weight-button); color: var(--ct-ink); }
@@ -123,7 +123,7 @@
   background: var(--ct-surface);
 }
 .unitBox:focus-within { border-color: var(--ct-ink); background: var(--ct-bg); outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
-.unitBox[data-invalid] { border-color: var(--ct-danger); }
+.unitBox[data-invalid] { border-color: var(--ct-error); }
 .unitInput { flex: 1; min-width: 0; padding: var(--ct-space-3) 0; border: 0; background: transparent; color: var(--ct-ink); font: inherit; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-button); outline: none; }
 .unitText { flex: none; font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
 .last { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
@@ -135,8 +135,8 @@
   min-height: 56px;
   padding: var(--ct-space-3) 0;
   border: 0;
-  border-top: var(--ct-border-width-card) solid var(--ct-border);
-  border-bottom: var(--ct-border-width-card) solid var(--ct-border);
+  border-top: 1px solid var(--ct-divider);
+  border-bottom: 1px solid var(--ct-divider);
   background: transparent;
   color: var(--ct-ink);
   font: inherit;

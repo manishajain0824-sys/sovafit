@@ -44,7 +44,7 @@ export function MuscleChips({ item }: { item: Pick<LibraryItem, 'muscles'> }) {
     <ul className={styles.chipList} aria-label="Muscle groups">
       {tagsByMuscle(item.muscles).map((g) => (
         <li key={g.muscleId}>
-          <Chip tone="grey">{muscleTagLabel(g.muscleId, g.sides)}</Chip>
+          <Chip tone="neutral">{muscleTagLabel(g.muscleId, g.sides)}</Chip>
         </li>
       ))}
     </ul>
@@ -84,7 +84,7 @@ export function CorrectiveSummary({ item, headingLevel = 2, actions }: { item: L
 
 export function YoursChip() {
   return (
-    <Chip tone="lime" phSafe className={styles.yours}>
+    <Chip tone="neutral" phSafe className={styles.yours}>
       Yours
     </Chip>
   );

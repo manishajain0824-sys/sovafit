@@ -138,7 +138,7 @@ export function PlannedVsActual({
                         </Chip>
                       ) : null}
                       {swapped ? <Chip>Swapped from {swapped}</Chip> : null}
-                      {added ? <Chip tone="blue">Added</Chip> : null}
+                      {added ? <Chip tone="info">Added</Chip> : null}
                     </header>
                     <ClientNote text={ex.note} label={`Client's note on ${ex.exerciseName}`} />
                     <table className={styles.table} aria-label={ex.exerciseName}>

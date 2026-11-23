@@ -6,11 +6,9 @@
   justify-content: center;
   border-radius: var(--ct-radius-pill);
   object-fit: cover;
-  color: var(--ct-ink);
+  background: var(--ct-fill);
+  color: var(--ct-text);
   font-weight: var(--ct-weight-button);
 }
 .small { width: 28px; height: 28px; font-size: var(--ct-size-caption); }
 .large { width: 96px; height: 96px; font-size: 32px; }
-.lime { background: var(--ct-brand); }
-.pink { background: var(--ct-pink); }
-.blue { background: var(--ct-blue); }

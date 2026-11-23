@@ -1057,7 +1057,7 @@ function BuilderStatus({
           <span aria-hidden="true">⚠</span> Not saved
         </span>
       ) : dirty ? (
-        <Chip tone="amber">Unsaved changes</Chip>
+        <Chip tone="warning">Unsaved changes</Chip>
       ) : fresh ? (
         <span className={styles.statusSaved}>
           <span aria-hidden="true">✓</span> Saved

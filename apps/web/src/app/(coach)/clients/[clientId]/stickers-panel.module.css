@@ -9,7 +9,7 @@
 .stickerName { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .scroll { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.table th, .table td { padding: var(--ct-space-1) var(--ct-space-2); text-align: left; border-top: var(--ct-border-width-card) solid var(--ct-border); }
+.table th, .table td { padding: var(--ct-space-1) var(--ct-space-2); text-align: left; border-top: 1px solid var(--ct-divider); }
 .table thead th { border-top: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .table tbody th { font-weight: var(--ct-weight-section-heading); }
 .table th:first-child, .table td:first-child { padding-left: 0; }

@@ -200,7 +200,7 @@ export function TrainingNowHost({
                     className={styles.tab}
                     onClick={() => switchTo(p.logId)}
                   >
-                    <span className={cx(styles.avatar, styles[`tone-${p.tone}`])} aria-hidden="true">
+                    <span className={styles.avatar} aria-hidden="true">
                       {p.initials}
                     </span>
                     {p.firstName}

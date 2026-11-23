@@ -19,7 +19,7 @@ export function FlagReminder({ clientId, firstName, flags }: { clientId: string;
   return (
     <Link href={flagsHref(clientId)} className={styles.reminder} data-testid="flag-reminder" aria-label={`${text}. Open ${firstName}’s limitations and injuries`}>
       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className={styles.reminderIcon}>
-        <path d="M12 3l10 18H2z" fill="var(--ct-amber)" stroke="var(--ct-ink)" strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M12 3l10 18H2z" fill="var(--ct-warning)" stroke="var(--ct-ink)" strokeWidth="2.2" strokeLinejoin="round" />
         <path d="M12 10v5M12 18v.5" stroke="var(--ct-ink)" strokeWidth="2.4" strokeLinecap="round" />
       </svg>
       <span className={styles.reminderText}>{text}</span>

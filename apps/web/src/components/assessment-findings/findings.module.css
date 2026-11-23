@@ -35,19 +35,19 @@
   font-weight: var(--ct-weight-button);
   white-space: nowrap;
 }
-.markChip[data-status='over'] { background: color-mix(in srgb, var(--ct-map-over) 14%, var(--ct-bg)); color: var(--ct-danger-deep); }
-.markChip[data-status='under'] { background: var(--ct-map-under-bg); color: color-mix(in srgb, var(--ct-magenta) 60%, var(--ct-ink)); }
+.markChip[data-status='over'] { background: color-mix(in srgb, var(--ct-map-over) 14%, var(--ct-bg)); color: var(--ct-error); }
+.markChip[data-status='under'] { background: var(--ct-map-under-bg); color: color-mix(in srgb, var(--ct-info) 60%, var(--ct-ink)); }
 .markChip[data-status='normal'] { background: var(--ct-map-normal); color: var(--ct-map-normal-line); }
 .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .markChip[data-status='over'] .swatch { background: var(--ct-map-over); }
-.markChip[data-status='under'] .swatch { background: repeating-linear-gradient(45deg, var(--ct-magenta) 0 2px, var(--ct-map-under-bg) 2px 4px); }
+.markChip[data-status='under'] .swatch { background: repeating-linear-gradient(45deg, var(--ct-info) 0 2px, var(--ct-map-under-bg) 2px 4px); }
 .markChip[data-status='normal'] .swatch { background: var(--ct-map-normal); box-shadow: inset 0 0 0 1.5px var(--ct-map-normal-line); }
 
 .caption { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .kicker { margin: 0 0 var(--ct-space-1); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-ink-muted); }
 .confirmed { display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; }
 .rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.row { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; padding: var(--ct-space-1) 0; border-bottom: var(--ct-border-width-card) solid var(--ct-border); }
+.row { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; padding: var(--ct-space-1) 0; border-bottom: 1px solid var(--ct-divider); }
 .row:last-child { border-bottom: 0; }
 .rowMain { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
 .rowName { font-weight: var(--ct-weight-button); overflow-wrap: anywhere; }

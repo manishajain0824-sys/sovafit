@@ -7,12 +7,12 @@ import styles from './ui.module.css';
 
 /**
  * The button set (docs/design/ui-rules.md §4):
- * - `primary` (Main): ink, white text, a decorative lime under-shadow. The one main action of a view.
- * - `create`: lime with an ink border, for making a new thing ("+ New workout"). The only lime button.
- * - `secondary`: ink outline (Cancel, alternatives).
- * - `quiet`: light grey, ink text, no border: the one action repeated on every list row (Assign, Resend).
+ * - `primary` (Main): copper pill, the one main action of a view (Invite client, Watch live, Send, Finish).
+ * - `create`: the same copper button, for making a new thing when that is the view's main action ("+ New workout").
+ * - `secondary`: a `line` outline, text colour (Cancel, alternatives, other "+" adds).
+ * - `quiet`: tonal `fill`, no border: the one action repeated on every list row (Log session, Assign, Resend).
  * - `danger`: red, only the confirm button of a destructive confirm ("Delete workout").
- * - `finish`: blue, Finish in live sessions only.
+ * - `finish`: the same copper button, Finish in live sessions.
  */
 export type ButtonVariant = 'primary' | 'create' | 'secondary' | 'quiet' | 'danger' | 'finish';
 /** `regular` is 48 px tall; `compact` 44 px, for dense toolbars and list rows. */

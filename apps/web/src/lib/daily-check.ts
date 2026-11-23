@@ -77,9 +77,9 @@ export const STATUS_LABEL: Record<ClientStatus | 'invited', string> = {
 
 /** Chip colours: the words carry the meaning, the colour only supports it. */
 export const STATUS_TONE: Record<ClientStatus | 'invited', ChipTone> = {
-  needs_attention: 'pink',
-  program_ending: 'amber',
-  nothing_planned: 'blue',
-  on_track: 'lime',
-  invited: 'grey',
+  needs_attention: 'error',
+  program_ending: 'warning',
+  nothing_planned: 'neutral',
+  on_track: 'success',
+  invited: 'neutral',
 };

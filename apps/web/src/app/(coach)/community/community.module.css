@@ -76,10 +76,10 @@
   min-height: var(--ct-tap-min);
   border: 0;
   background: transparent;
-  color: var(--ct-bg);
+  color: var(--ct-text);
   font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title);
   cursor: pointer;
-  text-shadow: 0 0 4px var(--ct-ink);
+  text-shadow: 0 0 4px var(--ct-bg);
 }
 
 /* Posts */
@@ -89,11 +89,11 @@
   gap: var(--ct-space-3);
   padding: var(--ct-space-4);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-surface);
+  background: var(--ct-card);
   border: var(--ct-border-width-card) solid var(--ct-border);
   scroll-margin-top: var(--ct-space-6);
 }
-.post:target { box-shadow: 0 0 0 var(--ct-border-width-secondary-button) var(--ct-magenta); }
+.post:target { box-shadow: 0 0 0 var(--ct-border-width-secondary-button) var(--ct-info); }
 .postHeader { display: flex; align-items: center; gap: var(--ct-space-3); }
 .postWho { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .postAuthor { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--ct-space-2); font-weight: var(--ct-weight-section-heading); }
@@ -144,7 +144,7 @@
   box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-border);
   overflow: hidden;
 }
-.reactionChip[data-mine='true'] { background: var(--ct-pink); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.reactionChip[data-mine='true'] { background: var(--ct-info-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
 .reactionToggle, .reactionCount, .reactionAdd, .reactionChoice {
   min-height: var(--ct-tap-min);
   min-width: var(--ct-tap-min);
@@ -176,7 +176,7 @@
 }
 .reactionChoice { font-size: var(--ct-size-body); border-radius: var(--ct-radius-pill); }
 .reactionChoice:hover { background: var(--ct-bg); }
-.reactionChoice[aria-pressed='true'] { background: var(--ct-pink); }
+.reactionChoice[aria-pressed='true'] { background: var(--ct-info-bg); }
 
 .photoStack { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; list-style: none; }
 .photoLink { display: block; overflow: hidden; border-radius: var(--ct-radius-input); background: var(--ct-bg); }
@@ -187,16 +187,18 @@
   gap: var(--ct-space-3);
   padding: var(--ct-space-3) var(--ct-space-4);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-brand);
-  color: var(--ct-ink);
+  /* A shared workout is an achievement: a copper outline, not a fill. */
+  background: var(--ct-card);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-brand);
+  color: var(--ct-text);
 }
 .shareCardText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.shareCardText .caption { color: var(--ct-ink); }
+.shareCardText .caption { color: var(--ct-text); }
 /* The workout's name and counts: small, under the sentence. Ink, never muted, on the lime card. */
 .shareLine { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink); }
 .shareBadge { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); text-transform: uppercase; letter-spacing: 0.04em; }
 .shareTitle { margin: 0 0 2px; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); line-height: 1.3; overflow-wrap: anywhere; }
-.shiny { filter: saturate(1.4) drop-shadow(0 0 6px var(--ct-amber)); }
+.shiny { filter: saturate(1.4) drop-shadow(0 0 6px var(--ct-warning)); }
 
 /* Comments are plain rows split by a thin line, not boxes inside the post's card. */
 .comments { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }

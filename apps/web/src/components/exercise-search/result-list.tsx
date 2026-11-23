@@ -61,9 +61,9 @@ export function ResultList({
                 <span className={styles.rowText} aria-hidden="true">
                   <span className={styles.rowName}><Highlighted name={row.name} ranges={highlight} /></span>
                   <span className={styles.tags}>
-                    {row.primaryMuscles.slice(0, 2).map((m) => <Chip key={m} tone="pink">{m}</Chip>)}
-                    {row.equipment ? <Chip tone="grey">{row.equipment}</Chip> : null}
-                    {row.source === 'custom' ? <Chip tone="lime">Custom</Chip> : null}
+                    {row.primaryMuscles.slice(0, 2).map((m) => <Chip key={m} tone="neutral">{m}</Chip>)}
+                    {row.equipment ? <Chip tone="neutral">{row.equipment}</Chip> : null}
+                    {row.source === 'custom' ? <Chip tone="info">Custom</Chip> : null}
                   </span>
                 </span>
               </div>

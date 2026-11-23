@@ -29,7 +29,7 @@ import { useBrowserToday } from '@/lib/local-today';
 import { useRememberUrl } from '@/lib/history-back';
 import { useUrlChoice } from '@/lib/url-state';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
-import { avatarTone, initials } from './avatar';
+import { initials } from './avatar';
 import { INVITE_CLOSED_EVENT } from './invite-dialog';
 import { LOW_COMPLETION_PERCENT, lastWorkoutText, planLines, statusText } from './directory-copy';
 import type { ConfirmHandle } from './confirm-button';
@@ -88,9 +88,9 @@ const STATUS_CLASS: Record<DirectoryRow['status']['kind'], string | undefined> =
 
 /** A row's one status chip (UI rules §7.4): the words carry the meaning, the colour only supports them. */
 const CHIP_VIEW: Record<DirectoryChip['kind'], { tone: ChipTone; text: (c: DirectoryChip) => string }> = {
-  missed: { tone: 'pink', text: (c) => `Missed ${c.kind === 'missed' ? c.count : 0}` },
-  on_track: { tone: 'blue', text: () => 'On track' },
-  nothing_planned: { tone: 'grey', text: () => 'Nothing planned' },
+  missed: { tone: 'error', text: (c) => `Missed ${c.kind === 'missed' ? c.count : 0}` },
+  on_track: { tone: 'success', text: () => 'On track' },
+  nothing_planned: { tone: 'neutral', text: () => 'Nothing planned' },
 };
 /** What the caption above the rows says ("9 active", "3 invites waiting"). */
 const shownCaption = (filter: DirectoryFilter, n: number) =>
@@ -105,9 +105,9 @@ function searchInvites(invites: readonly DirectoryInvite[], query: string): Dire
     .map((h) => h.item);
 }
 
-function Avatar({ name, toneKey }: { name: string; toneKey: string }) {
+function Avatar({ name }: { name: string }) {
   return (
-    <span aria-hidden="true" data-avatar="" className={cx(styles.avatar, styles[`avatar-${avatarTone(toneKey)}`])}>
+    <span aria-hidden="true" data-avatar="" className={styles.avatar}>
       {initials(name)}
     </span>
   );
@@ -138,7 +138,7 @@ function ClientRow({ name, row, today, lookbackDays, id }: { id: string; name: s
     <ListRow
       href={`/clients/${id}`}
       title={name || 'Client'}
-      leading={<Avatar name={name} toneKey={id} />}
+      leading={<Avatar name={name} />}
       itemProps={{ 'data-client-id': id }}
       className={styles.clientRow}
       meta={
@@ -241,7 +241,7 @@ function InviteRow({ invite, today, onOpen }: { invite: DirectoryInvite; today: 
   return (
     <ListRow
       title={invite.name}
-      leading={<Avatar name={invite.name} toneKey={invite.email} />}
+      leading={<Avatar name={invite.name} />}
       itemProps={{ 'data-invite-id': invite.id }}
       onOpen={onOpen}
       openLabel={`${invite.name || invite.email}, invite${expired ? ', link expired' : ''}`}
@@ -250,7 +250,7 @@ function InviteRow({ invite, today, onOpen }: { invite: DirectoryInvite; today: 
         <>
           <span className={styles.inviteEmail}>{emailWithBreak(invite.email)}</span>
           <span>{today ? invitedLabel(localDateOf(invite.sentAt), today) : 'Invited'}</span>
-          {expired ? <Chip tone="amber">Link expired</Chip> : null}
+          {expired ? <Chip tone="warning">Link expired</Chip> : null}
           {planText ? <span>{planText}</span> : null}
           {message ? (
             <span role="status" className={styles.inlineStatus}>

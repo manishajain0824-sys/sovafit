@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ownExerciseImages } from '@caltracker/shared';
 import { exercisePageTitle } from '@/lib/page-titles';
 import { getExercise } from '@/lib/page-data';
 import { notFound } from 'next/navigation';
@@ -126,9 +127,9 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
             <ExercisePhotos workspaceId={workspaceId} exerciseId={ex.id} name={ex.name} paths={ex.image_paths} />
           </section>
         </Card>
-      ) : ex.image_paths.length > 0 ? (
+      ) : ownExerciseImages(ex.image_paths).length > 0 ? (
         <div className={styles.images}>
-          {ex.image_paths.map((p) => (
+          {ownExerciseImages(ex.image_paths).map((p) => (
             // eslint-disable-next-line @next/next/no-img-element -- plain img keeps the app host-agnostic (no image optimizer)
             <img key={p} src={imageUrl(p)} alt={`${ex.name} demonstration`} width={240} height={160} loading="lazy" />
           ))}
@@ -142,12 +143,12 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
         {ex.primary_muscles.length + secondary.length > 0 ? (
           <div className={styles.muscleChips}>
             {ex.primary_muscles.map((m) => (
-              <Chip key={m} tone="blue">
+              <Chip key={m} tone="neutral">
                 {capital(m)}
               </Chip>
             ))}
             {secondary.map((m) => (
-              <Chip key={m} tone="grey">
+              <Chip key={m} tone="neutral">
                 {capital(m)}
               </Chip>
             ))}

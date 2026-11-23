@@ -110,13 +110,13 @@ test('an in-progress log shows a Training now card and a Live row with Watch', a
   const row = rowFor(page, last);
   await expect(row).toContainText('● Live');
   await expect(row.getByRole('link', { name: /^Watch: / })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
-  // The dark card under "Training now" opens the live view too.
+  // The copper card under "Training now" opens the live view too.
   const now = page.getByRole('region', { name: 'Training now' });
   // Named by what it shows (name, workout, sets, "Watch live"), so the name matches the visible text.
-  const card = now.getByRole('link', { name: new RegExp(`^Home ${last} Push · \\d+ min \\d+ of \\d+ sets · Watch live`) });
+  const card = now.getByRole('link', { name: new RegExp(`^Home ${last} Push · \\d+ of \\d+ sets · \\d+ min Watch live`) });
   await expect(card).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
-  await expect(card).toContainText(/Push · \d+ min/);
-  await expect(card).toContainText(/\d+ of \d+ sets · Watch live →/);
+  await expect(card).toContainText(/Push · \d+ of/);
+  await expect(card).toContainText(/\d+ of \d+ sets · \d+ min/);
   await card.click();
   await expect(page).toHaveURL(`/clients/${clientId}/logs/${logId}`);
 });
