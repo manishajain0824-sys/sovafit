@@ -7,7 +7,7 @@ import { deviceLabel } from '@/lib/coach-security/device-label';
 import { coachNextPath } from '@/lib/coach-security/next-path';
 import { generateRecoveryCodes, hashRecoveryCode, normaliseRecoveryCode } from '@/lib/coach-security/recovery-codes';
 import { sessionStepFor } from '@/lib/coach-security/rule';
-import { recoveryPepper, sessionClaims, setSessionStep, setTrustedDevice } from '@/lib/coach-security/server';
+import { freshStepExpiry, proofExpiry, recoveryPepper, sessionClaims, setSessionStep, setTrustedDevice, vouch } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
 import { loadSecurityContext, type SecurityContext } from './context';
 
@@ -95,7 +95,10 @@ export async function verifyCode(input: { code: string; trust: boolean; next?: s
     return fail('two_step_method_removed');
   }
   const jar = await cookies();
-  await setSessionStep(jar, ctx.host, await freshClaims(ctx), 'checked');
+  const claims = await freshClaims(ctx);
+  await setSessionStep(jar, ctx.host, claims, 'checked');
+  // Secure now (once the set-up is finished): tell the database too (database two-step).
+  if (ctx.state.facts.codesSaved) await vouch(claims, 'totp', freshStepExpiry());
   if (input.trust === true) {
     const expires = await setTrustedDevice(jar, ctx.host, ctx.claims.userId, ctx.row?.device_epoch ?? 0);
     await store.addTrustedDevice(ctx.claims.userId, deviceLabel(ctx.userAgent), ctx.row?.device_epoch ?? 0, expires);
@@ -177,6 +180,7 @@ export async function finishAuthenticatorSetup(input: { factorId: string }): Pro
   // Anything else unapproved on the account (an intruder's passkey or authenticator) goes now.
   await store.checkMethods(ctx.claims.userId, { usedPasskey: false, usedCode: false, codeProven: true });
   await setSessionStep(await cookies(), ctx.host, claims, 'verified');
+  if (ctx.state.facts.codesSaved) await vouch(claims, 'verified', freshStepExpiry());
   if (allowed !== 'settings') await store.recordSignIn(ctx.claims.userId, 'setup');
   return { ok: true };
 }
@@ -190,6 +194,7 @@ export async function finishPasskeySetup(input: { passkeyId: string }): Promise<
   if (!(await store.approvePasskey(ctx.claims.userId, input.passkeyId, deviceLabel(ctx.userAgent)))) return fail('sign_in_passkey_failed');
   await store.checkMethods(ctx.claims.userId, { usedPasskey: false, usedCode: false, codeProven: true });
   await setSessionStep(await cookies(), ctx.host, ctx.claims, 'verified');
+  if (ctx.state.facts.codesSaved) await vouch(ctx.claims, 'verified', freshStepExpiry());
   if (allowed !== 'settings') await store.recordSignIn(ctx.claims.userId, 'setup');
   return { ok: true };
 }
@@ -217,5 +222,7 @@ export async function confirmRecoveryCodes(input: { next?: string | null }): Pro
   if (v.kind !== 'save_codes') return fail('permission_denied');
   if ((await store.recoveryCodesLeft(ctx.claims.userId)) === 0) return fail('two_step_setup_failed');
   await store.markCodesSaved(ctx.claims.userId);
+  // The first set-up is finished: this session is secure, for the database too.
+  await vouch(ctx.claims, 'setup', proofExpiry(ctx.state.facts, 'setup'));
   return { ok: true, next };
 }

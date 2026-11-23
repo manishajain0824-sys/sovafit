@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import type { Units } from '@caltracker/shared';
 import { createServerSupabase } from '@/lib/supabase/server';
 import type { Verdict } from '@/lib/coach-security/rule';
-import { loadSecurityRow, readSecurityCookies, securityState, sessionClaims } from '@/lib/coach-security/server';
+import { ensureVouched, loadSecurityRow, loadVouch, readSecurityCookies, securityState, sessionClaims } from '@/lib/coach-security/server';
 
 export type CoachContext = {
   userId: string;
@@ -30,6 +30,7 @@ export type CoachContext = {
  * Coach sign-in security (lib/coach-security/rule.ts): a session that isn't secure (passkey, authenticator code,
  * recovery code being turned into a new method, or a trusted device) goes to the set-up or the code step. Every coach
  * page, the coach layout and every coach server action call this, so the rule holds for actions too, not only pages.
+ * A secure session is also vouched for in the database (coach_secure_sessions), which otherwise refuses a coach's token.
  * Wrapped in cache() so one request (layout, page and tab title) checks and queries once.
  */
 export const requireCoach = cache(async (): Promise<CoachContext> => {
@@ -42,7 +43,7 @@ export const requireCoach = cache(async (): Promise<CoachContext> => {
   const claims = user ? sessionClaims(user) : null;
   if (!user?.sub || !claims) redirect('/sign-in');
 
-  const [{ data, error }, profile, securityRow, securityCookies] = await Promise.all([
+  const [{ data, error }, profile, securityRow, securityCookies, vouched] = await Promise.all([
     supabase
       .from('workspace_members')
       .select('workspace_id, workspaces(name)')
@@ -53,6 +54,7 @@ export const requireCoach = cache(async (): Promise<CoachContext> => {
     supabase.from('profiles').select('first_name, last_name, units, bio, avatar_path, updated_at').eq('id', user.sub).maybeSingle(),
     loadSecurityRow(supabase, user.sub),
     cookies().then((jar) => readSecurityCookies((name) => jar.get(name)?.value)),
+    loadVouch(supabase, claims.sessionId),
   ]);
   if (error) throw new Error(`Could not load membership: ${error.message}`);
   if (profile.error) throw new Error(`Could not load profile: ${profile.error.message}`);
@@ -62,6 +64,9 @@ export const requireCoach = cache(async (): Promise<CoachContext> => {
 
   const security = await securityState(supabase, claims, securityRow, securityCookies);
   if (security.route || security.verdict.kind !== 'secure') redirect(security.route ?? '/security');
+  // The database only lets this token reach the coach's data once the website has vouched for the session (database
+  // two-step, 20261121010000_coach_db_enforcement.sql). Done before any page query runs; a no-op once it is there.
+  await ensureVouched(security, claims, vouched);
   return {
     userId: user.sub,
     email: user.email ?? '',

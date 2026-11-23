@@ -8,6 +8,8 @@ const getUser = vi.fn();
 const listFactors = vi.fn();
 const rows: Record<string, unknown> = {};
 const counts: Record<string, number> = {};
+/** What coach_session_ok answers with this token (the database's own check). */
+const rpcOk = { value: false };
 function query(table: string) {
   const builder = {
     select: () => builder,
@@ -21,7 +23,8 @@ function query(table: string) {
   return builder;
 }
 vi.mock('@/lib/supabase/server', () => ({
-  createServerSupabase: () => Promise.resolve({ auth: { getClaims, getUser, mfa: { listFactors } }, from: query }),
+  createServerSupabase: () =>
+    Promise.resolve({ auth: { getClaims, getUser, mfa: { listFactors } }, from: query, rpc: () => Promise.resolve({ data: rpcOk.value, error: null }) }),
 }));
 const jar: Record<string, string> = {};
 vi.mock('next/headers', () => ({ cookies: () => Promise.resolve({ get: (name: string) => (jar[name] ? { value: jar[name] } : undefined) }) }));
@@ -31,6 +34,9 @@ vi.mock('next/navigation', () => ({
     throw new Error(`redirect ${to}`);
   },
 }));
+// The service-role write that vouches for a secure session in the database (database two-step).
+const vouchForSession = vi.fn<(...a: unknown[]) => Promise<void>>();
+vi.mock('@/lib/coach-security/store', () => ({ vouchForSession: (...a: unknown[]) => vouchForSession(...a) }));
 // cache() needs a React server request; outside one, call straight through.
 vi.mock('react', () => ({ cache: <T,>(fn: T) => fn }));
 
@@ -51,6 +57,10 @@ beforeEach(async () => {
   listFactors.mockReset();
   listFactors.mockResolvedValue({ data: { all: [], totp: [] }, error: null });
   rows.coach_security = { device_epoch: 0, epoch_at: null, codes_generated_at: '2026-11-21T00:00:00Z' };
+  rows.coach_secure_sessions = null;
+  rpcOk.value = false;
+  vouchForSession.mockReset();
+  vouchForSession.mockResolvedValue(undefined);
   counts.coach_passkeys = 0;
   rows.workspace_members = [{ workspace_id: 'ws1', workspaces: { name: 'Gym' } }];
   rows.profiles = { first_name: 'Ana', last_name: 'Coach', units: 'kg', bio: '', avatar_path: null, updated_at: null };
@@ -120,5 +130,51 @@ describe('requireCoach: sign-in security', () => {
     getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });
     rows.coach_security = { device_epoch: 0, epoch_at: null, codes_generated_at: null };
     await expect(requireCoach()).rejects.toThrow('redirect /security/setup');
+  });
+});
+
+// Database two-step (20261121010000_coach_db_enforcement.sql): the database refuses a coach's token until the website
+// vouches for the session. requireCoach does that on the first secure page load, and never for an insecure session.
+describe('requireCoach: vouching for the session in the database', () => {
+  it('vouches for a secure session the database does not know yet, with its sign-in time and proof expiry', async () => {
+    getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });
+    await requireCoach();
+    expect(vouchForSession).toHaveBeenCalledTimes(1);
+    const [userId, sessionId, via, authAt, expiresAt] = vouchForSession.mock.calls[0] as [string, string, string, Date, Date];
+    expect([userId, sessionId, via]).toEqual(['u1', 's1', 'totp']);
+    expect(authAt.getTime()).toBe(NOW * 1000);
+    // The session-step cookie's expiry (7 days).
+    expect(Math.abs(expiresAt.getTime() - (NOW + 7 * 24 * 3600) * 1000)).toBeLessThan(5000);
+  });
+  it('does not write again while the database row is good', async () => {
+    getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });
+    rows.coach_secure_sessions = { expires_at: new Date(Date.now() + 86_400_000).toISOString() };
+    rpcOk.value = true;
+    await requireCoach();
+    expect(vouchForSession).not.toHaveBeenCalled();
+  });
+  it('writes again when the database refuses the row it has', async () => {
+    getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });
+    rows.coach_secure_sessions = { expires_at: new Date(Date.now() + 86_400_000).toISOString() };
+    rpcOk.value = false;
+    await requireCoach();
+    expect(vouchForSession).toHaveBeenCalledTimes(1);
+  });
+  it('writes again when the row is about to run out', async () => {
+    getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });
+    rows.coach_secure_sessions = { expires_at: new Date(Date.now() + 60_000).toISOString() };
+    rpcOk.value = true;
+    await requireCoach();
+    expect(vouchForSession).toHaveBeenCalledTimes(1);
+  });
+  it('never vouches for a password-only session', async () => {
+    getClaims.mockResolvedValue({ data: { claims: { sub: 'u1', session_id: 's2', aal: 'aal1', amr: [{ method: 'password', timestamp: NOW }] } }, error: null });
+    await expect(requireCoach()).rejects.toThrow('redirect');
+    expect(vouchForSession).not.toHaveBeenCalled();
+  });
+  it('fails closed: a failed write stops the page rather than serving it without data', async () => {
+    getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });
+    vouchForSession.mockRejectedValue(new Error('coach-security: vouch for session: down'));
+    await expect(requireCoach()).rejects.toThrow('vouch for session');
   });
 });

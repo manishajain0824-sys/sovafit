@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { coachNextPath } from './next-path';
-import { loadSecurityRow, readSecurityCookies, securityState, sessionClaims } from './server';
+import { ensureVouched, loadSecurityRow, readSecurityCookies, securityState, sessionClaims } from './server';
 import { recordSignIn } from './store';
 
 /**
@@ -32,6 +32,8 @@ export async function landingPath(supabase: SupabaseClient<Database>, nextValue:
     const state = await securityState(supabase, claims, row, securityCookies);
     if (state.verdict.kind === 'secure') {
       if (state.verdict.via === 'trusted_device') await recordSignIn(claims.userId, 'trusted_device');
+      // A new session on a trusted device: the database learns it's secure before the first page asks for data.
+      await ensureVouched(state, claims, null);
       return next;
     }
     if (!state.route) return viaRouter;

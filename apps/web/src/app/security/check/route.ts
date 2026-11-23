@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
 import { coachNextPath } from '@/lib/coach-security/next-path';
-import { clearSessionStep, setSessionStep } from '@/lib/coach-security/server';
+import { clearSessionStep, freshStepExpiry, setSessionStep, vouch } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
 import { loadSecurityContext } from '../context';
 
@@ -37,5 +37,7 @@ export async function GET(request: NextRequest) {
   }
   await setSessionStep(jar, ctx.host, ctx.claims, 'checked');
   await store.recordSignIn(ctx.claims.userId, usedPasskey ? 'passkey' : 'totp');
+  // Secure now (once the set-up is finished): the database may let this session's token reach the coach's data.
+  if (ctx.state.facts.codesSaved) await vouch(ctx.claims, usedPasskey ? 'passkey' : 'totp', freshStepExpiry());
   return go(ctx.state.facts.codesSaved ? next : `/security/setup?next=${encodeURIComponent(next)}`);
 }

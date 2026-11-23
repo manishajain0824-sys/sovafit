@@ -109,6 +109,24 @@ export async function signOutFromProfile(page: Page) {
   await page.getByRole('dialog', { name: 'Sign out?' }).getByRole('button', { name: 'Sign out', exact: true }).click();
 }
 
+/**
+ * Database two-step (supabase/migrations/20261121010000_coach_db_enforcement.sql): a coach's token reaches their
+ * workspace only for a session the coach website vouched for after two-step. A spec that signs a coach in with a
+ * password outside the browser stands in for the website here (service role). Harmless for clients.
+ */
+export async function vouchForSession(signedIn: SupabaseClient<Database>): Promise<void> {
+  const { data } = await signedIn.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('vouchForSession: not signed in');
+  const claims = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { sub: string; session_id: string };
+  const now = Date.now();
+  const { error } = await serviceClient().from('coach_secure_sessions').upsert(
+    { session_id: claims.session_id, user_id: claims.sub, via: 'totp', auth_at: new Date(now - 60_000).toISOString(), expires_at: new Date(now + 86_400_000).toISOString() },
+    { onConflict: 'session_id' },
+  );
+  if (error) throw error;
+}
+
 /** Service-role client: test fixtures and cleanup only, never app code. */
 export function serviceClient(): SupabaseClient<Database> {
   let url = process.env.SUPABASE_URL;

@@ -71,14 +71,58 @@ begin
 end;
 $$;
 
+-- Coach two-step (20261121010000_coach_db_enforcement.sql): the database gives a coach access only through a session
+-- the coach website vouched for (coach_secure_sessions). act_as and act_as_aal sign in like a coach who passed two-step
+-- just now: one fixed session per user, vouched for, amr timestamp = now. Tests of the two-step rule itself build their
+-- own claims (tests.act_as_session) instead.
+create or replace function tests.session_of(user_id uuid)
+returns uuid
+language sql
+immutable
+as $$
+  select md5('tests.session:' || user_id::text)::uuid;
+$$;
+
+-- Security definer: callers are often already `authenticated`, which can't write this table.
+create or replace function tests.vouch_session(p_user uuid, p_session uuid, p_expires timestamptz default now() + interval '7 days')
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if to_regclass('public.coach_secure_sessions') is null then
+    return;
+  end if;
+  execute 'insert into public.coach_secure_sessions (session_id, user_id, via, auth_at, expires_at)
+    values ($1, $2, ''totp'', date_trunc(''second'', now()), $3)
+    on conflict (session_id) do update set expires_at = excluded.expires_at, auth_at = excluded.auth_at, created_at = now()'
+    using p_session, p_user, p_expires;
+end;
+$$;
+
+-- Claims for one session: sub, session_id, aal, amr (one entry at p_auth_at, default now).
+create or replace function tests.act_as_session(user_id uuid, session_id uuid, aal text default 'aal1',
+  auth_at timestamptz default now())
+returns void
+language plpgsql
+as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', user_id, 'role', 'authenticated', 'aal', aal,
+    'session_id', session_id,
+    'amr', json_build_array(json_build_object('method', case when aal = 'aal2' then 'totp' else 'password' end,
+      'timestamp', floor(extract(epoch from auth_at))::bigint)))::text, true);
+  set local role authenticated;
+end;
+$$;
+
 create or replace function tests.act_as(user_id uuid)
 returns void
 language plpgsql
 as $$
 begin
-  perform set_config('request.jwt.claims',
-    json_build_object('sub', user_id, 'role', 'authenticated')::text, true);
-  set local role authenticated;
+  perform tests.vouch_session(user_id, tests.session_of(user_id));
+  perform tests.act_as_session(user_id, tests.session_of(user_id), 'aal1');
 end;
 $$;
 
@@ -89,9 +133,8 @@ returns void
 language plpgsql
 as $$
 begin
-  perform set_config('request.jwt.claims',
-    json_build_object('sub', user_id, 'role', 'authenticated', 'aal', aal)::text, true);
-  set local role authenticated;
+  perform tests.vouch_session(user_id, tests.session_of(user_id));
+  perform tests.act_as_session(user_id, tests.session_of(user_id), aal);
 end;
 $$;
 

@@ -305,3 +305,41 @@ export async function recordSignIn(userId: string, method: SignInMethod): Promis
     .upsert({ user_id: userId, last_signin_at: now, last_signin_method: method, updated_at: now }, { onConflict: 'user_id' });
   check(error, 'record sign-in');
 }
+
+// ---- Vouching for a session (database-level two-step, 20261121010000_coach_db_enforcement.sql) ----
+
+export type SecureVia = 'passkey' | 'totp' | 'verified' | 'trusted_device' | 'setup';
+
+/**
+ * Tells the database this Supabase session passed the coach-site rule, so its token may reach the coach's workspace
+ * data directly too (PostgREST, Storage, Realtime). Without a row a coach's token gets nothing of the workspaces they
+ * coach. `authAt`: when the session last proved who it is (newest JWT amr time) — the database refuses it if that is
+ * older than the last sign-out-everywhere. `expiresAt`: when the website's own proof (cookie) runs out. Also drops this
+ * coach's rows that have run out.
+ */
+export async function vouchForSession(
+  userId: string,
+  sessionId: string,
+  via: SecureVia,
+  authAt: Date,
+  expiresAt: Date,
+): Promise<void> {
+  const db = service();
+  // Both at once: the sign-in path waits on this. The clean-up only touches rows that have already run out.
+  const [vouched, old] = await Promise.all([
+    db.from('coach_secure_sessions').upsert(
+      // created_at is the database's own clock (its default), never this server's.
+      { session_id: sessionId, user_id: userId, via, auth_at: authAt.toISOString(), expires_at: expiresAt.toISOString() },
+      { onConflict: 'session_id' },
+    ),
+    db.from('coach_secure_sessions').delete().eq('user_id', userId).lt('expires_at', new Date().toISOString()),
+  ]);
+  check(vouched.error, 'vouch for session');
+  check(old.error, 'forget ended sessions');
+}
+
+/** Sign-out: this session's token stops reaching coach data at once, not when it expires. */
+export async function forgetSession(userId: string, sessionId: string): Promise<void> {
+  const { error } = await service().from('coach_secure_sessions').delete().eq('user_id', userId).eq('session_id', sessionId);
+  check(error, 'forget session');
+}
