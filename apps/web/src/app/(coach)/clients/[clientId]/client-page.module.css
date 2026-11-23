@@ -183,6 +183,11 @@
 .tab:hover { color: var(--ct-ink); }
 .tab:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: -2px; }
 .tabCurrent { color: var(--ct-ink); border-bottom-color: var(--ct-ink); }
+/* iPad (QN5 board): all seven tabs in one row, so no arrows cover a tab. Tighter padding, no gap. */
+@media (min-width: 600px) and (max-width: 1199.98px) {
+  .tabs .tabList { gap: 0; }
+  .tabList .tab { padding: 0 var(--ct-space-2); }
+}
 .panel { display: flex; flex-direction: column; gap: var(--ct-space-4-5); min-width: 0; padding-top: var(--ct-space-2); }
 
 /* ---------- Injury chip (Overview and the Log session screen) ---------- */

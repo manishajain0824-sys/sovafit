@@ -5,8 +5,10 @@
 // TURNSTILE_SITE_KEY (public) and TURNSTILE_SECRET_KEY (secret) are runtime env (Worker vars/secrets). Locally and in
 // CI they are Cloudflare's test keys (always pass), written by apps/web/scripts/write-local-env.sh.
 
-/** The hidden form field the widget fills (Cloudflare's own name). */
-export const TURNSTILE_FIELD = 'cf-turnstile-response';
+import 'server-only';
+import { TURNSTILE_FIELD } from './turnstile-field';
+
+export { TURNSTILE_FIELD };
 
 export const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 /** Cloudflare's documented always-pass test keys. */

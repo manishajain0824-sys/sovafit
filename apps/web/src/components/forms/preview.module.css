@@ -1,0 +1,46 @@
+/* Preview: a form the way the client sees it on the phone (board QN7), read-only. Tokens only. */
+
+.body { display: flex; flex-direction: column; gap: var(--ct-space-8); }
+.section { display: flex; flex-direction: column; gap: var(--ct-space-4); }
+.step { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); }
+.sectionTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-screen-title); }
+.question { display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.question[data-follow-up] { padding-left: var(--ct-space-3); border-left: 3px solid var(--ct-ink); }
+.questionTitle { margin: 0; font-weight: var(--ct-weight-section-heading); }
+.optional { color: var(--ct-ink-muted); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); }
+.followNote { margin: 0; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--ct-space-4);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
+  border-radius: var(--ct-radius-pill);
+  font-weight: var(--ct-weight-button);
+}
+.yesNo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ct-space-2); max-width: 420px; }
+.yesNo .chip { border-radius: var(--ct-radius-input); }
+.scale { display: grid; grid-template-columns: repeat(6, minmax(0, 52px)); gap: var(--ct-space-2); }
+.scaleBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
+  border-radius: var(--ct-radius-input);
+  font-weight: var(--ct-weight-button);
+}
+.ends { display: flex; justify-content: space-between; max-width: 340px; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.track { height: 6px; max-width: 340px; border-radius: var(--ct-radius-pill); background: var(--ct-surface); }
+.box {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  max-width: 420px;
+  padding: 0 var(--ct-space-3);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
+  border-radius: var(--ct-radius-input);
+  color: var(--ct-ink-muted);
+}

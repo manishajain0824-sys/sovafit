@@ -249,15 +249,20 @@ jobs:
       # --with-deps installs system packages with apt, which only exists on Linux runners.
       - run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
         working-directory: apps/web
-      - name: Smoke test staging (includes the session-refresh check)
+      # The `::error::` / `::warning::` lines below are only printed when a check here fails; GitHub also shows this
+      # script's source in the log, so seeing the text there does not mean it fired (look for an annotation).
+      - name: Smoke test staging (includes the two-step sign-in and session-refresh check)
         run: |
           if [ -z "$STAGING_SMOKE_COACH_EMAIL" ] || [ -z "$STAGING_SMOKE_COACH_PASSWORD" ]; then
             if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-              echo "::warning::STAGING_SMOKE_COACH_EMAIL / STAGING_SMOKE_COACH_PASSWORD not set: the sign-in and session-refresh check will be skipped (allowed on manual runs only)."
+              echo "::warning::STAGING_SMOKE_COACH_EMAIL / STAGING_SMOKE_COACH_PASSWORD not set: the sign-in checks will be skipped (allowed on manual runs only)."
             else
-              echo "::error::STAGING_SMOKE_COACH_EMAIL / STAGING_SMOKE_COACH_PASSWORD are not set, so the session-refresh check cannot run. Add them (see docs/runbooks/staging.md)."
+              echo "::error::STAGING_SMOKE_COACH_EMAIL / STAGING_SMOKE_COACH_PASSWORD are not set, so the sign-in checks cannot run. Add them (see docs/runbooks/staging.md)."
               exit 1
             fi
+          fi
+          if [ -z "$STAGING_SMOKE_COACH_TOTP_SECRET" ]; then
+            echo "::warning::STAGING_SMOKE_COACH_TOTP_SECRET is not set: the signed-in checks (workouts, programs, activity, session refresh) are skipped; only the signed-out ones and the password-only check run. Set it up once: docs/runbooks/staging.md, \"Give the smoke coach two-step sign-in\"."
           fi
           pnpm --filter web test:e2e:staging
         env:
@@ -265,12 +270,13 @@ jobs:
           STAGING_URL: ${{ env.STAGING_SITE_URL }}
           STAGING_SMOKE_COACH_EMAIL: ${{ secrets.STAGING_SMOKE_COACH_EMAIL }}
           STAGING_SMOKE_COACH_PASSWORD: ${{ secrets.STAGING_SMOKE_COACH_PASSWORD }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: staging-smoke-report
-          path: apps/web/test-results
-          retention-days: 7
+          STAGING_SMOKE_COACH_TOTP_SECRET: ${{ secrets.STAGING_SMOKE_COACH_TOTP_SECRET }}
+          # Public values (the same ones built into the web app): the smoke coach's password goes straight to Supabase
+          # Auth, because Turnstile on the website's form never passes an automated browser. See smoke.spec.ts.
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+      # No test-results artifact: the repo is public, and Playwright's failure snapshots show what was typed into the
+      # sign-in form (the smoke coach's password). The error is in the log above.
 
   seed-staging:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action != 'deploy'

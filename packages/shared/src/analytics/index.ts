@@ -6,7 +6,7 @@ export { sanitize } from './sanitize';
 export { firstLoadBreakdown, slowFirstLoad } from './load-timing';
 export type { FirstLoadBreakdown, NavTiming } from './load-timing';
 export { scrubUrl } from './scrub-url';
-export { isInternalEmail, parseInternalEmails } from './internal';
+export { isInternalEmail, isInternalEmailHash, parseInternalEmailHashes, parseInternalEmails, sha256Hex } from './internal';
 export { LEGACY_PERSON_PROPS } from './person';
 export { ABANDON_AFTER_MS, TaskTracker } from './task-tracker';
 export type { Emit } from './task-tracker';
