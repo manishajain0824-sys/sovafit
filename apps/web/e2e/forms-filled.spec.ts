@@ -129,6 +129,15 @@ for (const { size, width, use } of SIZES) {
       await audit(page, size);
       await shot(page, `qn10-client-tab-${size}`);
 
+      // Detach (the wrong person): back to Filled, with Undo.
+      await submitted.getByRole('button', { name: /^More for/ }).click();
+      await page.getByRole('menuitem', { name: 'Move back to Filled' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Moved back to Filled' })).toBeVisible();
+      await expect(submitted).toHaveCount(0, { timeout: 15_000 });
+      expect((await admin.from('client_forms').select('client_id').eq('id', formId).single()).data?.client_id).toBeNull();
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await expect(submitted).toHaveCount(1, { timeout: 15_000 });
+
       // Fill in myself from her Forms tab: no "Who is it for?", straight to her.
       await page.getByRole('button', { name: 'Fill in myself' }).click();
       const pick = page.getByRole('dialog', { name: 'Fill in myself' });
@@ -159,9 +168,11 @@ for (const { size, width, use } of SIZES) {
       const dialog = page.getByRole('dialog', { name: 'Invite a client' });
       await dialog.getByRole('textbox', { name: 'First name' }).fill('Vera');
       await dialog.getByRole('textbox', { name: 'Last name' }).fill(last);
-      const hint = dialog.getByRole('checkbox', { name: /has 1 saved form/ });
+      // One header for the person, then a tick per form.
+      const box = dialog.getByRole('group', { name: `Vera ${last} has 1 saved form` });
+      await expect(box).toBeVisible();
+      const hint = box.getByRole('checkbox', { name: /^Add “Initial client interview” \(.+\) to their profile$/ });
       await expect(hint).toBeChecked();
-      await expect(dialog.getByText('Add “Initial client interview”')).toBeVisible();
       await shot(page, `qn11-invite-${size}`);
       await dialog.getByRole('textbox', { name: 'Last name' }).fill(`${last}x`);
       await expect(hint).toHaveCount(0);
