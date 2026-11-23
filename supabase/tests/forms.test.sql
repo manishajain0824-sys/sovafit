@@ -1,5 +1,5 @@
 begin;
-select plan(95);
+select plan(102);
 
 -- Questionnaires (migration 20261121011000_forms.sql): templates, filled-in forms (sent to a client or filled in by
 -- the coach, linked or not), answers, the lock on submit, versions, "Add to client", and the pushes.
@@ -102,6 +102,21 @@ select is((select count(*)::int from public.push_outbox where user_id = :'vera' 
   and group_key = 'form_request:' || :'f1' and not_before > now() + interval '10 seconds'
   and data ->> 'actorName' = 'Luca' and (data ->> 'minutes')::int = 10 and data ->> 'reminder' = 'false'), 1,
   'Vera gets a push 15 s later (time for Undo), with the size but no answers');
+select is((select data ->> 'name' from public.push_outbox where group_key = 'form_request:' || :'f1'), 'Intake',
+  'the ready-made interview is named on the lock screen');
+select tests.act_as(:'coach_a');
+insert into public.client_forms (workspace_id, client_id, template_id)
+values (:'ws_a', :'tom', (select id from public.form_templates where name = 'Nutrition habits')) returning id as f_custom \gset
+select pg_temp.as_owner();
+select is((select data ->> 'name' from public.push_outbox where group_key = 'form_request:' || :'f_custom'), '',
+  'a coach''s own form name never goes on the lock screen');
+delete from public.client_forms where id = :'f_custom';
+-- One of each version per client.
+set local session_replication_role = replica;
+select throws_ok(format($$insert into public.client_forms (workspace_id, client_id, template_id, lineage_id, version, name, snapshot, status)
+  select workspace_id, client_id, template_id, lineage_id, version, name, snapshot, status from public.client_forms where id = %L$$, :'f1'),
+  '23505', null, 'two forms can''t share a version');
+set local session_replication_role = origin;
 
 -- Later template edits never touch a sent form.
 select tests.act_as(:'coach_a');
@@ -238,7 +253,7 @@ update public.client_forms set progress = 1 where id = :'f3';
 select pg_temp.as_owner();
 select is((select progress from public.client_forms where id = :'f3'), 0, 'nor change it');
 
--- Undo of Add to client: back to Not linked under its name, for coaches of the workspace, within 10 minutes.
+-- Detach / Undo of Add to client: back to Not linked under its name, for coaches of the workspace, at any time.
 select tests.act_as(:'coach_b');
 select is(public.detach_client_form(:'f3'), false, 'coach B can''t undo it');
 select tests.act_as(:'tom');
@@ -254,7 +269,8 @@ set local session_replication_role = replica;
 update public.client_forms set attached_at = now() - interval '11 minutes' where id = :'f3';
 set local session_replication_role = origin;
 select tests.act_as(:'coach_a');
-select throws_ok(format($$select public.detach_client_form(%L)$$, :'f3'), '22023', null, 'not after 10 minutes');
+select is(public.detach_client_form(:'f3'), true, 'Detach works later too (it was added to the wrong person)');
+select is(public.attach_client_form(:'f3', :'tom'), true, 'and it can go to the right one');
 select is(public.detach_client_form(:'f1'), false, 'or a form the client filled in');
 
 -- A coach-filled form for a client is invisible to them, in progress or complete.
@@ -262,6 +278,10 @@ select tests.act_as(:'coach_a');
 insert into public.client_forms (workspace_id, client_id, filled_by, template_id) values (:'ws_a', :'vera', 'coach', :'tpl_a')
 returning id as f4 \gset
 update public.client_forms set status = 'submitted' where id = :'f4';
+-- Started on her page (no person name): Detach names it after her.
+select is(public.detach_client_form(:'f4'), true, 'a form started on a client''s page can be detached too');
+select is((select person_name from public.client_forms where id = :'f4'), 'Vera Kim', 'under her name');
+select is(public.attach_client_form(:'f4', :'vera'), true, 'and added back');
 select tests.act_as(:'vera');
 select is((select count(*)::int from public.client_forms where filled_by = 'coach'), 0, 'Vera doesn''t see the coach''s forms');
 
