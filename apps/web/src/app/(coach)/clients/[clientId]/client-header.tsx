@@ -69,6 +69,8 @@ export function ClientHeader({ client }: { client: { id: string; name: string; f
           className={styles.menuWrap}
           items={[
             { label: 'Client settings', onSelect: () => router.push(`/clients/${client.id}/settings`) },
+            // Questionnaires (QN5): opens the Forms tab with the Send form pop-up.
+            ...(past ? [] : [{ label: 'Send form', onSelect: () => router.push(`/clients/${client.id}/forms?sheet=send-form`) }]),
             ...(past ? [] : [{ label: 'Remove client…', onSelect: () => setRemoving(true), danger: true }]),
           ]}
         />

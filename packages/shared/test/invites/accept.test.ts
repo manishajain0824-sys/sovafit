@@ -27,7 +27,7 @@ describe('INVITE_TOKEN_PATTERN', () => {
 });
 
 describe('AcceptInviteRequest', () => {
-  const valid = { token, password: 'password1', firstName: ' Sam ', lastName: ' Lee ' };
+  const valid = { token, password: 'password-10', firstName: ' Sam ', lastName: ' Lee ' };
 
   it('trims the names and keeps the password exactly as typed', () => {
     expect(AcceptInviteRequest.parse({ ...valid, password: ' pass word ' })).toEqual({
@@ -39,14 +39,14 @@ describe('AcceptInviteRequest', () => {
   });
 
   it('defaults a missing last name to empty', () => {
-    expect(AcceptInviteRequest.parse({ token, password: 'password1', firstName: 'Cher' }).lastName).toBe('');
+    expect(AcceptInviteRequest.parse({ token, password: 'password-10', firstName: 'Cher' }).lastName).toBe('');
   });
 
   it(`requires a password of ${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters`, () => {
-    expect(PASSWORD_MIN_LENGTH).toBe(8);
+    expect(PASSWORD_MIN_LENGTH).toBe(10);
     expect(PASSWORD_MAX_LENGTH).toBe(72);
-    expect(AcceptInviteRequest.safeParse({ ...valid, password: '1234567' }).success).toBe(false);
-    expect(AcceptInviteRequest.safeParse({ ...valid, password: '12345678' }).success).toBe(true);
+    expect(AcceptInviteRequest.safeParse({ ...valid, password: '123456789' }).success).toBe(false);
+    expect(AcceptInviteRequest.safeParse({ ...valid, password: '1234567890' }).success).toBe(true);
     expect(AcceptInviteRequest.safeParse({ ...valid, password: 'x'.repeat(72) }).success).toBe(true);
     expect(AcceptInviteRequest.safeParse({ ...valid, password: 'x'.repeat(73) }).success).toBe(false);
   });

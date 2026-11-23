@@ -1,3 +1,4 @@
+import 'server-only';
 import { posthogEventLabel, type TimelineEvent } from '@caltracker/shared';
 
 type PosthogEnv = { POSTHOG_PERSONAL_KEY?: string | undefined; POSTHOG_PROJECT_ID?: string | undefined };

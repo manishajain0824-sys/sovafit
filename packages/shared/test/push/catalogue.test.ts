@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PUSH_GROUP_TITLES, PUSH_MIN_BUILD, PUSH_TYPES, notificationCatalogue, tokensFor } from '../../src/push/catalogue';
 
 describe('notificationCatalogue', () => {
-  it('has the 12 keys, all on by default', () => {
-    expect(PUSH_TYPES).toHaveLength(12);
+  it('has the 13 keys, all on by default', () => {
+    expect(PUSH_TYPES).toHaveLength(13);
     expect(PUSH_TYPES.every((t) => notificationCatalogue[t].defaultOn)).toBe(true);
     expect(Object.keys(notificationCatalogue).sort()).toEqual([...PUSH_TYPES].sort());
   });
@@ -22,6 +22,7 @@ describe('notificationCatalogue', () => {
       'community_coach_post',
       'community_activity',
       'task_due',
+      'form_request',
     ]);
   });
 
@@ -53,6 +54,8 @@ describe('tokensFor', () => {
 
   it('sends a task push only to devices on build 10 or later', () => {
     expect(PUSH_MIN_BUILD.task_due).toBe(10);
+    expect(PUSH_MIN_BUILD.form_request).toBe(11);
+    expect(tokensFor('form_request', ['b10', 'b11'], [10, 11])).toEqual(['b11']);
     expect(tokensFor('task_due', ['old', 'new', 'unknown', 'newer'], [9, 10, null, 12])).toEqual(['new', 'newer']);
     expect(tokensFor('task_due', ['a'], undefined)).toEqual([]);
   });

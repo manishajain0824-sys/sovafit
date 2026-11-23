@@ -24,14 +24,24 @@ fi
 # Usage analytics: the PostHog project key is public (write-only). Read it from STAGING_POSTHOG_KEY or the
 # Keychain item caltracker-posthog-staging-key; without it analytics stays off.
 POSTHOG_KEY=${STAGING_POSTHOG_KEY:-$(security find-generic-password -s caltracker-posthog-staging-key -w 2>/dev/null || true)}
-# Owner/test accounts hidden from analytics reports (comma separated). Kept out of the repo: read it from
-# ANALYTICS_INTERNAL_EMAILS or the Keychain item caltracker-analytics-internal-emails; empty means nobody is internal.
-INTERNAL_EMAILS=${ANALYTICS_INTERNAL_EMAILS:-$(security find-generic-password -s caltracker-analytics-internal-emails -w 2>/dev/null || true)}
+# Owner/test accounts hidden from analytics reports. Kept out of the repo, and only their SHA-256 hashes go into the
+# app (anything EXPO_PUBLIC_ ships inside it). Either ANALYTICS_INTERNAL_EMAIL_HASHES (comma-separated hashes) or the
+# plain addresses from ANALYTICS_INTERNAL_EMAILS / the Keychain item caltracker-analytics-internal-emails, hashed here.
+# Empty means nobody is internal.
+INTERNAL_HASHES=${ANALYTICS_INTERNAL_EMAIL_HASHES:-}
+if [ -z "$INTERNAL_HASHES" ]; then
+  INTERNAL_EMAILS=${ANALYTICS_INTERNAL_EMAILS:-$(security find-generic-password -s caltracker-analytics-internal-emails -w 2>/dev/null || true)}
+  INTERNAL_HASHES=$(node -e '
+    const { createHash } = require("node:crypto");
+    console.log(process.argv[1].split(",").map((e) => e.trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+$/.test(e))
+      .map((e) => createHash("sha256").update(e).digest("hex")).join(","));
+  ' "$INTERNAL_EMAILS")
+fi
 cat > .env.local <<EOT
 EXPO_PUBLIC_SUPABASE_URL=$STAGING_URL
 EXPO_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY
 EXPO_PUBLIC_POSTHOG_KEY=$POSTHOG_KEY
 EXPO_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
-EXPO_PUBLIC_ANALYTICS_INTERNAL_EMAILS=$INTERNAL_EMAILS
+EXPO_PUBLIC_ANALYTICS_INTERNAL_EMAIL_HASHES=$INTERNAL_HASHES
 EOT
 echo "Wrote apps/mobile/.env.local (staging: $STAGING_URL). Run 'pnpm --filter mobile env:local' to go back to local."

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { COMPLETION_WINDOW_DAYS, formatFullName, localToday, type InvitePlan } from '@caltracker/shared';
 import { PageHeader, RowList } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
+import { loadUnlinkedForms } from '@/lib/forms';
 import { loadHomeData } from '@/lib/coach-home';
 import { loadPickerHistory, pickerHints } from '@/lib/picker-hints';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -74,7 +75,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const utcToday = localToday('UTC');
 
   // A fixed number of workspace-scoped reads (never one per client), all in parallel.
-  const [data, invites, past, library, programs, pickerHistory] = await Promise.all([
+  const [data, invites, past, library, programs, pickerHistory, savedForms] = await Promise.all([
     // Current clients with 4 weeks back and 2 months ahead of planned workouts, their programs and last workouts.
     loadHomeData(supabase, workspaceId, utcToday, LAST_WORKOUT_LOOKBACK_DAYS, {
       backDays: COMPLETION_WINDOW_DAYS,
@@ -94,6 +95,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     supabase.from('workouts').select('id, name').eq('workspace_id', workspaceId).is('client_id', null).order('name').limit(LIBRARY_LIMIT),
     supabase.from('programs').select('id, name, weeks').eq('workspace_id', workspaceId).order('name'),
     loadPickerHistory(supabase, workspaceId, userId),
+    // Saved forms filled in for someone not a client yet (QN11: the invite offers to add them).
+    loadUnlinkedForms(supabase, workspaceId)
   ]);
   if (past.error) throw new Error(`Could not load past clients: ${past.error.message}`);
   if (invites.error) throw new Error(`Could not load invites: ${invites.error.message}`);
@@ -129,6 +132,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             library={library.data}
             programs={programs.data}
             hints={pickerHints(pickerHistory, library.data)}
+            savedForms={savedForms.map((f) => ({ id: f.id, name: f.name, personName: f.personName, createdAt: f.createdAt }))}
           />
         }
       />

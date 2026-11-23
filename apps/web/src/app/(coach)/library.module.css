@@ -154,11 +154,12 @@
 .tabOn:hover { border-color: var(--ct-text); background: var(--ct-card); }
 
 @media (max-width: 599.98px) {
-  .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ct-space-1); width: auto; align-self: stretch; padding: var(--ct-space-1); border-radius: 14px; }
+  /* Five tabs: a 3 + 2 grid (QN1). */
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-1); width: auto; align-self: stretch; padding: var(--ct-space-1); border-radius: 14px; }
   .tabs li { display: contents; }
   .tab { padding: 0 var(--ct-space-1); border-radius: 10px; font-size: 14px; }
 }
-/* Very narrow phones (iPhone SE 1st gen, zoomed text): four labels don't fit in one row, so two rows of two. */
+/* Very narrow phones (iPhone SE 1st gen, zoomed text): three labels don't fit in one row, so rows of two. */
 @media (max-width: 359.98px) {
   .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

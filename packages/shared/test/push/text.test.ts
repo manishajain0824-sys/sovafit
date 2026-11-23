@@ -12,6 +12,7 @@ const P = '33333333-3333-4333-8333-333333333333';
 const C = '44444444-4444-4444-8444-444444444444';
 const M = '55555555-5555-4555-8555-555555555555';
 const N = '66666666-6666-4666-8666-666666666666';
+const F = '77777777-7777-4777-8777-777777777777';
 
 let seq = 0;
 const row = (type: ServerPushType, data: unknown, groupKey = `${type}:k`): OutboxRowInput => {
@@ -47,6 +48,11 @@ describe('pushText', () => {
     ['workout_comment', { actorName: 'Luca', logId: L, workoutName: 'Upper A' }, 'Comment on your workout', 'Luca commented on Upper A.'],
     ['meal_comment', { actorName: 'Luca', mealId: M, mealName: 'lunch' }, 'Comment on your meal', 'Luca commented on your lunch.'],
     ['food_targets', { actorName: 'Luca' }, 'New food targets', 'Luca updated your daily targets.'],
+    ['form_request', { actorName: 'Luca', formId: F, name: 'Initial client interview', minutes: 10, reminder: false }, 'Luca sent you a form', 'Initial client interview · about 10 min'],
+    ['form_request', { actorName: 'Luca', formId: F, name: 'Initial client interview', minutes: 10, reminder: true }, 'Reminder from Luca', 'Initial client interview · about 10 min'],
+    ['form_request', { actorName: '', formId: F, name: 'Intake', minutes: 1, reminder: false }, 'Your coach sent you a form', 'Intake · about 1 min'],
+    ['form_request', { actorName: 'Luca', formId: F, name: '', minutes: 4, reminder: false }, 'Luca sent you a form', 'New form from Luca · about 4 min'],
+    ['form_request', { actorName: 'Luca', formId: F, name: '', minutes: 4, reminder: true }, 'Reminder from Luca', 'A form from Luca is waiting for you · about 4 min'],
     ['task_due', { actorName: 'Luca', count: 1 }, 'Due today, from Luca', 'You have a task from Luca due today.'],
     ['task_due', { actorName: 'Luca', count: 3 }, 'Due today, from Luca', 'You have 3 tasks from Luca due today.'],
     ['task_due', { actorName: '', count: 1 }, 'Due today', 'You have a task from your coach due today.'],

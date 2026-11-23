@@ -192,6 +192,8 @@
 .reason { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text2); }
 .reasonUrgent { color: var(--ct-error); font-weight: var(--ct-weight-button); }
 .more { color: var(--ct-text2); font-weight: var(--ct-weight-body); }
+/* A submitted form's flags (board QN8): its own line, with the flag icon and words. */
+.reasonFlag { display: flex; align-items: center; gap: var(--ct-space-1); color: var(--ct-text); }
 
 .showAll {
   align-self: flex-start;

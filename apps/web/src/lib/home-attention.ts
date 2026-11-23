@@ -9,11 +9,13 @@ import type { AttentionGroup, AttentionReason, IsoDate } from '@caltracker/share
 /** A daily-check problem (new bests are a celebration, never a problem), or a body scan 30+ days ago. */
 export type HomeReason =
   | Exclude<AttentionReason, { kind: 'new_bests' }>
-  | { kind: 'scan_due'; lastScanOn: IsoDate | null };
+  | { kind: 'scan_due'; lastScanOn: IsoDate | null }
+  /** The client sent a form the coach hasn't opened yet (board QN8). */
+  | { kind: 'form_submitted'; formId: string; name: string; flagCount: number };
 export type HomeReasonKind = HomeReason['kind'];
 
-/** Most urgent first: misses, then plans running out, then quiet, then scans. */
-export const REASON_RANK: readonly HomeReasonKind[] = ['missed_in_a_row', 'missed', 'program_ending', 'nothing_planned', 'quiet', 'scan_due'];
+/** Most urgent first: a form to review (it may hold a health flag), misses, then plans running out, quiet, scans. */
+export const REASON_RANK: readonly HomeReasonKind[] = ['form_submitted', 'missed_in_a_row', 'missed', 'program_ending', 'nothing_planned', 'quiet', 'scan_due'];
 
 export type AttentionEntry = { clientId: string; reasons: HomeReason[] };
 
@@ -32,6 +34,7 @@ export function filterOf(kind: HomeReasonKind): Exclude<AttentionFilter, 'all'> 
       return 'scan';
     case 'nothing_planned':
     case 'quiet':
+    case 'form_submitted':
       return null;
   }
 }
@@ -46,6 +49,7 @@ export function attentionEntries(
   groups: readonly AttentionGroup[],
   scansDue: ReadonlyArray<{ clientId: string; lastScanOn: IsoDate | null }>,
   trainingIds: ReadonlySet<string> = new Set(),
+  formsToReview: ReadonlyArray<{ id: string; clientId: string; name: string; flagCount: number }> = [],
 ): AttentionEntry[] {
   const byClient = new Map<string, HomeReason[]>();
   const add = (clientId: string, reason: HomeReason) => {
@@ -63,7 +67,16 @@ export function attentionEntries(
     }
   }
   for (const s of scansDue) add(s.clientId, { kind: 'scan_due', lastScanOn: s.lastScanOn });
-  return [...byClient].map(([clientId, reasons]) => ({ clientId, reasons: reasons.sort((a, b) => rank(a.kind) - rank(b.kind)) }));
+  // Newest first; one row per client, so a client's newest unread form is the one shown.
+  for (const f of formsToReview) {
+    if (byClient.get(f.clientId)?.some((r) => r.kind === 'form_submitted')) continue;
+    add(f.clientId, { kind: 'form_submitted', formId: f.id, name: f.name, flagCount: f.flagCount });
+  }
+  // Clients listed for a form come first, like their reason.
+  const formFirst = (e: [string, HomeReason[]]) => (e[1].some((r) => r.kind === 'form_submitted') ? 0 : 1);
+  return [...byClient]
+    .sort((a, b) => formFirst(a) - formFirst(b))
+    .map(([clientId, reasons]) => ({ clientId, reasons: reasons.sort((a, b) => rank(a.kind) - rank(b.kind)) }));
 }
 
 /** How many clients each chip lists. A client counts under every chip one of their reasons belongs to. */
@@ -106,7 +119,14 @@ export function reasonLine(r: HomeReason, today: IsoDate): string {
       return `No workout in ${r.days}${r.atLeast ? '+' : ''} days`;
     case 'scan_due':
       return r.lastScanOn === null ? 'No body scan yet' : `Last body scan ${plural(diffDays(r.lastScanOn, today), 'day', 'days')} ago`;
+    case 'form_submitted':
+      return `Sent “${r.name}”`;
   }
+}
+
+/** The second line of a submitted form: "2 to follow up" (flagged Yes answers), or null. */
+export function reasonFlagLine(r: HomeReason): string | null {
+  return r.kind === 'form_submitted' && r.flagCount > 0 ? `${r.flagCount} to follow up` : null;
 }
 
 /** True for the reasons shown in the warning colour (a missed workout); the rest are reminders. */
@@ -126,5 +146,7 @@ export function fixFor(r: HomeReason, clientId: string, name: string): FixAction
       return { label: 'Assign', href: `/clients/${clientId}/training`, ariaLabel: `Assign to ${name}` };
     case 'scan_due':
       return { label: 'Add scan', href: `/clients/${clientId}/metrics?scan=1`, ariaLabel: `Add scan for ${name}` };
+    case 'form_submitted':
+      return { label: 'Review', href: `/clients/${clientId}/forms/${r.formId}`, ariaLabel: `Review ${name}'s ${r.name}` };
   }
 }
