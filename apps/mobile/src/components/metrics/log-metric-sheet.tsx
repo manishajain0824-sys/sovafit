@@ -147,7 +147,13 @@ export function LogMetricSheet({
             </Text>
             <CloseButton testID="metric-sheet-close" onPress={close} />
           </View>
-          <ScrollView ref={scrollRef} contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            ref={scrollRef}
+            // The scroll view shrinks after the keyboard's padding lands: scroll again once it has its new size.
+            onLayout={() => {
+              if (keyboardPad > 0) scrollRef.current?.scrollToEnd({ animated: false });
+            }}
+            contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
             {!editing ? (
               <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="What">
                 <Text style={text('sectionHeading')}>What</Text>
