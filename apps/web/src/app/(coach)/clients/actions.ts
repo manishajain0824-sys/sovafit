@@ -61,6 +61,8 @@ export type InviteClientOutcome =
       expiresAt: string | null;
       /** Set when the invite went out but the program or workouts could not be kept with it. */
       planError: ErrorCode | null;
+      /** Set when a saved form couldn't be kept for the invite (it stays in Library › Forms › Filled). */
+      formsError?: ErrorCode | null;
     };
 
 /** Results where an open invite now exists for the email (so a plan can be kept with it). */
@@ -106,15 +108,27 @@ export async function inviteClient(input: { invite: InviteInput; plan: InvitePla
   // Saved forms the coach ticked (QN11): they wait for this invite and land on the client's Forms tab when they join.
   // Best effort: the invite stands either way, and the forms stay in Library › Forms › Filled if this fails.
   const formIds = (input.formIds ?? []).filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 20);
-  if (row && formIds.length > 0) {
-    await supabase.from('client_forms').update({ pending_invite_id: row.id }).eq('workspace_id', workspaceId).is('client_id', null).in('id', formIds);
+  // A form already kept for a different open invite stays with that one.
+  let formsError: ErrorCode | null = null;
+  if (formIds.length > 0) {
+    const kept = row
+      ? await supabase
+          .from('client_forms')
+          .update({ pending_invite_id: row.id })
+          .eq('workspace_id', workspaceId)
+          .is('client_id', null)
+          .in('id', formIds)
+          .or(`pending_invite_id.is.null,pending_invite_id.eq.${row.id}`)
+          .select('id')
+      : null;
+    if (!kept || kept.error || (kept.data ?? []).length < formIds.length) formsError = 'invite_forms_failed';
   }
   let planError: ErrorCode | null = null;
   if (plan.data.kind !== 'none' && (!kept || kept.error)) {
     planError = plan.data.kind === 'program' ? 'invite_plan_program_failed' : 'invite_plan_workouts_failed';
   }
   revalidatePath('/clients');
-  return { ok: true, result, expiresAt: row?.expires_at ?? null, planError };
+  return { ok: true, result, expiresAt: row?.expires_at ?? null, planError, formsError };
 }
 
 export type SimpleOutcome = { ok: true } | ActionFailure;
