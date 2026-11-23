@@ -204,7 +204,7 @@ const toFilled = (r: FilledRow): FilledForm => ({
   pendingInviteId: r.pending_invite_id,
 });
 
-/** Library › Forms › Filled (QN10): forms the coach filled in himself for someone not on a client page yet. */
+/** Assessments › Forms › Filled (QN10): forms the coach filled in himself for someone not on a client page yet. */
 export async function loadUnlinkedForms(supabase: Supabase, workspaceId: string): Promise<FilledForm[]> {
   const { data, error } = await supabase
     .from('client_forms')

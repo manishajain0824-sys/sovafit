@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { BUILTIN_CORRECTIVE_NAMES } from '@caltracker/shared';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { builtinItems, coachItems, mergeLibrary, type CoachCorrectiveRow, type LibraryItem } from '@/lib/corrective-library';
@@ -7,7 +8,7 @@ import { builtinItems, coachItems, mergeLibrary, type CoachCorrectiveRow, type L
  * The corrective library for the signed-in coach: their own corrective exercises (with muscles and exercise) and the
  * built-in defaults whose exercise is in the library, merged (yours first, a tagged built-in once).
  */
-export async function loadCorrectiveLibrary(workspaceId: string): Promise<{ items: LibraryItem[]; builtins: LibraryItem[] }> {
+export const loadCorrectiveLibrary = cache(async (workspaceId: string): Promise<{ items: LibraryItem[]; builtins: LibraryItem[] }> => {
   const supabase = await createServerSupabase();
   const [own, tags, builtinExercises] = await Promise.all([
     supabase
@@ -53,4 +54,4 @@ export async function loadCorrectiveLibrary(workspaceId: string): Promise<{ item
   });
   const builtins = builtinItems(builtinExercises.data).map(withUrl);
   return { items: mergeLibrary(coachItems(rows).map(withUrl), builtins), builtins };
-}
+});

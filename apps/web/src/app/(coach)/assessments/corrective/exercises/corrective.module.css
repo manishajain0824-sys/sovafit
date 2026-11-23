@@ -1,4 +1,4 @@
-/* Library › Corrective › Exercises (board AS8). Colours only via var(--ct-*); page breakpoints 600 / 1200. */
+/* Assessments › Corrective › Exercises (board AS8). Colours only via var(--ct-*); page breakpoints 600 / 1200. */
 .page { display: flex; flex-direction: column; gap: var(--ct-space-4-5); max-width: 1100px; min-width: 0; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-6); align-items: start; }
 @media (min-width: 1200px) {

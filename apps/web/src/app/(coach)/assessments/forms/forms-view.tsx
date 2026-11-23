@@ -16,7 +16,7 @@ import styles from '@/components/forms/forms.module.css';
 import { failureCode } from '@/lib/action-errors';
 import type { FilledForm, FormTemplate } from '@/lib/forms';
 import { useMediaQuery } from '@/lib/use-media-query';
-import { cancelForm } from '../clients/[clientId]/forms-actions';
+import { cancelForm } from '../../clients/[clientId]/forms-actions';
 import { createForm, deleteForm } from './actions';
 import { deleteFilledForm, undoAddFormToClient } from './filled/actions';
 
@@ -30,7 +30,7 @@ function rowMeta(t: FormTemplate): string {
 }
 
 /**
- * Library › Forms (board QN1): the list with search, a row's ⋯ (Edit, Preview, Duplicate, Delete…), Send on iPad, and
+ * Assessments › Forms (board QN1): the list with search, a row's ⋯ (Edit, Preview, Duplicate, Delete…), Send on iPad, and
  * on desktop the open form's outline beside the list (Edit, Duplicate, Send to a client), like Corrective › Templates.
  * A row opens the builder on iPhone and iPad.
  */
@@ -38,7 +38,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
   const router = useRouter();
   // Templates or Filled (QN10), kept in the address so Back and a reload keep it.
   const view = useSearchParams().get('view') === 'filled' ? 'filled' : 'templates';
-  const setView = (v: 'templates' | 'filled') => router.replace(v === 'filled' ? '/forms?view=filled' : '/forms', { scroll: false });
+  const setView = (v: 'templates' | 'filled') => router.replace(v === 'filled' ? '/assessments/forms?view=filled' : '/assessments/forms', { scroll: false });
   const [filling, setFilling] = useState<string | null>(null);
   const [adding, setAdding] = useState<FilledForm | null>(null);
   const phone = useMediaQuery(PHONE);
@@ -64,7 +64,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
     try {
       const r = await createForm(copyOf);
       if (!r.ok) return setError(r.code);
-      router.push(`/forms/${r.id}`);
+      router.push(`/assessments/forms/${r.id}`);
     } catch (e) {
       setError(failureCode(e, 'form_save_failed'));
     } finally {
@@ -76,7 +76,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
     <MoreMenu
       label={`More for ${t.name}`}
       items={[
-        { label: 'Edit', onSelect: () => router.push(`/forms/${t.id}`) },
+        { label: 'Edit', onSelect: () => router.push(`/assessments/forms/${t.id}`) },
         { label: 'Preview', onSelect: () => setPreviewing(t.id), disabled: !t.doc },
         { label: 'Fill in myself', onSelect: () => setFilling(t.id), disabled: !t.doc },
         { label: 'Duplicate', onSelect: () => void create(t.id) },
@@ -115,7 +115,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
             }
             meta={<span data-ph-safe="">{rowMeta(t)}</span>}
             current={desktop && open?.id === t.id}
-            onOpen={() => (desktop ? setSelected(t.id) : router.push(`/forms/${t.id}`))}
+            onOpen={() => (desktop ? setSelected(t.id) : router.push(`/assessments/forms/${t.id}`))}
             action={
               tablet && t.doc ? (
                 <Button variant="quiet" size="compact" onClick={() => setSending(t.id)} aria-label={`Send ${t.name}`}>
@@ -143,7 +143,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
         {shownFilled.map((f) => (
           <ListRow
             key={f.id}
-            href={`/forms/filled/${f.id}`}
+            href={`/assessments/forms/filled/${f.id}`}
             leading={
               <span className={styles.pickAvatar} aria-hidden="true">
                 {initialsOf(...((f.personName ?? '?').split(' ') as [string, string]))}
@@ -161,7 +161,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
               <MoreMenu
                 label={`More for ${f.personName ?? 'this form'}`}
                 items={[
-                  { label: 'Open', onSelect: () => router.push(`/forms/filled/${f.id}`) },
+                  { label: 'Open', onSelect: () => router.push(`/assessments/forms/filled/${f.id}`) },
                   { label: 'Add to client…', onSelect: () => setAdding(f) },
                   {
                     label: 'Delete…',
@@ -185,7 +185,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Library"
+        title="Assessments"
         action={
           <Button variant="create" size={phone ? 'compact' : 'regular'} onClick={() => void create()} pending={busy} aria-label="New form" phSafe>
             {phone ? '+ New' : '+ New form'}
@@ -198,7 +198,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
         <div className={styles.listPane}>
           <div className={styles.viewChips} role="group" aria-label="Show">
             <button type="button" className={styles.viewChip} aria-pressed={view === 'templates'} onClick={() => setView('templates')}>
-              Templates
+              {`Templates · ${templates.length}`}
             </button>
             <button type="button" className={styles.viewChip} aria-pressed={view === 'filled'} onClick={() => setView('filled')}>
               {`Filled · ${filled.length}`}
@@ -228,7 +228,7 @@ export function FormsView({ templates, filled, clients, tabs }: { templates: For
               ) : null}
             </div>
             <div className={styles.actions}>
-              <Button variant="secondary" size="compact" onClick={() => router.push(`/forms/${open.id}`)} phSafe>
+              <Button variant="secondary" size="compact" onClick={() => router.push(`/assessments/forms/${open.id}`)} phSafe>
                 Edit
               </Button>
               <Button variant="secondary" size="compact" onClick={() => void create(open.id)} phSafe>

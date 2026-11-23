@@ -13,7 +13,7 @@ export type SendClient = { id: string; firstName: string; lastName: string };
 
 /**
  * "Send a form" (board QN5): pick a form, add an optional note, send. One step. From the client's Forms tab the client
- * is fixed; from Library › Forms (a row's Send, or "Send to a client") the form is fixed and the coach picks the client
+ * is fixed; from Assessments › Forms (a row's Send, or "Send to a client") the form is fixed and the coach picks the client
  * with the shared smart search. The client gets a push and a tile on Today.
  */
 export function SendFormDialog({
@@ -27,7 +27,7 @@ export function SendFormDialog({
   forms: SendableForm[];
   /** Fixed client (the client's Forms tab). */
   client?: SendClient;
-  /** Clients to pick from (Library › Forms). */
+  /** Clients to pick from (Assessments › Forms). */
   clients?: SendClient[];
   initialFormId?: string | null;
   onSent: (formId: string, client: SendClient) => void;
@@ -111,7 +111,7 @@ export function SendFormDialog({
         {fixedForm ? null : (
           <fieldset className={styles.pickList}>
             <legend className={styles.fieldLabel}>Form</legend>
-            {forms.length === 0 ? <p className={styles.caption}>No forms yet. Make one in Library › Forms.</p> : null}
+            {forms.length === 0 ? <p className={styles.caption}>No forms yet. Make one in Assessments › Forms.</p> : null}
             {forms.map((f) => (
               <label key={f.id} className={styles.pick}>
                 <input type="radio" name="send-form-form" checked={formId === f.id} onChange={() => setFormId(f.id)} />

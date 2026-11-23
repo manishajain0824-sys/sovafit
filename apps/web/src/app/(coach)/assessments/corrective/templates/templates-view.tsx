@@ -7,8 +7,8 @@ import { AdaptiveDialog, Button, ErrorText, ListRow, PageHeader, RowList, Search
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { failureCode } from '@/lib/action-errors';
 import { useMediaQuery } from '@/lib/use-media-query';
-import type { AssessmentTemplate, LibraryTest } from '../../clients/[clientId]/assessments/load';
-import { TestIcon } from '../../clients/[clientId]/assessments/parts';
+import type { AssessmentTemplate, LibraryTest } from '../../../clients/[clientId]/assessments/load';
+import { TestIcon } from '../../../clients/[clientId]/assessments/parts';
 import { createTemplate, deleteTemplate, updateTemplate } from './actions';
 import styles from './templates.module.css';
 
@@ -18,7 +18,7 @@ type KnownTest = { key: string; name: string; summary: string; offered: boolean 
 const plural = (n: number) => `${n} ${n === 1 ? 'test' : 'tests'}`;
 
 /**
- * Library › Corrective › Templates (AS11): the coach's saved sets of tests. The list, and the open template beside it
+ * Assessments › Corrective › Templates (AS11): the coach's saved sets of tests. The list, and the open template beside it
  * on iPad and desktop (or full screen on a phone). Edit: rename, move tests up and down, swap a test for another, remove
  * one, add one. Delete asks first (inline, so the phone's full-screen editor never opens a second pop-up).
  */
@@ -72,11 +72,10 @@ export function TemplatesView({
   return (
     <>
       <PageHeader
-        title="Corrective"
-        subtitle={<span className={styles.intro}>Assessment templates: a set of tests in your order, picked when you start an assessment.</span>}
+        title="Assessments"
         action={
           <Button variant="create" size={phone ? 'compact' : 'regular'} onClick={() => setSelected('new')} aria-label="New template" phSafe>
-            + Template
+            {phone ? '+ New' : '+ New template'}
           </Button>
         }
       />

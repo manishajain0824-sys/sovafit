@@ -63,6 +63,13 @@ export const NAV_ICONS = {
       <path d="M6.5 20c.5-3.4 2.7-5.5 5.5-5.5s5 2.1 5.5 5.5M1.8 18c.3-2 1.5-3.4 3.2-3.6M22.2 18c-.3-2-1.5-3.4-3.2-3.6" />
     </Icon>
   ),
+  // A clipboard with a tick: Assessments (AS1).
+  assessments: (
+    <Icon>
+      <rect x="5" y="4.5" width="14" height="17" rx="2.5" />
+      <path d="M9 4.5V3.8A1.3 1.3 0 0 1 10.3 2.5h3.4A1.3 1.3 0 0 1 15 3.8v.7M9 4.5h6M9 13.5l2 2 4-4.5" />
+    </Icon>
+  ),
   help: (
     <Icon>
       <circle cx="12" cy="12" r="9" />

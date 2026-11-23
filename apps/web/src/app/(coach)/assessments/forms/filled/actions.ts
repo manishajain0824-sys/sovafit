@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const QUESTION = /^[A-Za-z0-9_-]{1,40}$/;
 const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 const refresh = () => {
-  revalidatePath('/forms');
+  revalidatePath('/assessments/forms');
   revalidatePath('/clients/[clientId]', 'layout');
 };
 
@@ -102,7 +102,7 @@ export async function addFormToClient(formId: string, clientId: string): Promise
   return { ok: true };
 }
 
-/** Undo of Add to client: back to Library › Forms › Filled. */
+/** Undo of Add to client: back to Assessments › Forms › Filled. */
 export async function undoAddFormToClient(formId: string): Promise<{ ok: true } | ActionFailure> {
   await requireCoach();
   if (!isUuid(formId)) return fail('request_invalid', 'action:forms.fill.detach');
@@ -150,7 +150,7 @@ export async function formClientChoices(): Promise<FormClientChoice[]> {
     .sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`));
 }
 
-/** Detach: a form the coach filled in goes back to Library › Forms › Filled at any time (it was the wrong person). */
+/** Detach: a form the coach filled in goes back to Assessments › Forms › Filled at any time (it was the wrong person). */
 export async function detachFilledForm(formId: string): Promise<{ ok: true } | ActionFailure> {
   await requireCoach();
   if (!isUuid(formId)) return fail('request_invalid', 'action:forms.fill.detachLater');

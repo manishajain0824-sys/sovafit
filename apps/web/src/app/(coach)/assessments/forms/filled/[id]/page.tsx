@@ -41,7 +41,7 @@ export default async function FilledFormPage({ params }: { params: Promise<{ id:
       initialAnswers={form.answers}
       initialProgress={form.progress}
       person={{ name, initials: initialsOf(name), linked: client !== null }}
-      backHref={client ? `/clients/${client.id}/forms` : '/forms?view=filled'}
+      backHref={client ? `/clients/${client.id}/forms` : '/assessments/forms?view=filled'}
       backLabel={client ? client.firstName : 'Forms'}
     />
   );

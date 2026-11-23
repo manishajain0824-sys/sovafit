@@ -95,7 +95,7 @@ export function FillView({
         setCompleting(false);
         return;
       }
-      router.push(r.clientId ? `/clients/${r.clientId}/forms/${formId}` : '/forms?view=filled');
+      router.push(r.clientId ? `/clients/${r.clientId}/forms/${formId}` : '/assessments/forms?view=filled');
     } catch (e) {
       setError(failureCode(e, 'form_save_failed'));
       setCompleting(false);

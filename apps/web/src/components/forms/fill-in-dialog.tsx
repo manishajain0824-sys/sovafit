@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { smartFilter, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, SearchBox, type AdaptiveDialogHandle } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
-import { startFilledForm } from '@/app/(coach)/forms/filled/actions';
+import { startFilledForm } from '@/app/(coach)/assessments/forms/filled/actions';
 import { ClientPick, type PickClient } from './client-pick';
 import type { SendableForm } from './send-form-dialog';
 import styles from './forms.module.css';
@@ -57,7 +57,7 @@ export function FillInDialog({
         return;
       }
       await ref.current?.close();
-      router.push(`/forms/filled/${r.id}`);
+      router.push(`/assessments/forms/filled/${r.id}`);
     } catch (e) {
       setError(failureCode(e, 'form_save_failed'));
       setPending(false);

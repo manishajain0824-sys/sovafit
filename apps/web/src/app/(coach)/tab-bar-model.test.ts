@@ -16,9 +16,13 @@ describe('currentTab', () => {
     }
   });
   it('marks More for the pages that live in the More sheet', () => {
-    for (const path of ['/meals', '/activity', '/community', '/profile', '/help']) {
+    for (const path of ['/meals', '/activity', '/community', '/profile', '/help', '/assessments', '/assessments/corrective/templates', '/assessments/forms/abc']) {
       expect(currentTab(path)).toBe('more');
     }
+  });
+  it('no longer counts Corrective and Forms as Library (they moved to Assessments)', () => {
+    expect(isLibraryPath('/assessments/corrective')).toBe(false);
+    expect(isLibraryPath('/assessments/forms')).toBe(false);
   });
   it('marks nothing elsewhere, and does not match a prefix of another word', () => {
     expect(currentTab('/assign')).toBeNull();

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { isMuscleId } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
-import { LibraryTabs } from '../../library-tabs';
+import { AssessmentsTop } from '../../top';
 import { CorrectiveTabs } from '../corrective-tabs';
 import { CorrectiveLibrary } from './library-view';
 import { loadCorrectiveLibrary } from './load';
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Corrective exercises' };
 type SearchParams = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
-/** Library › Corrective › Exercises (board AS8). */
+/** Assessments › Corrective › Exercises (board AS8). */
 export default async function CorrectiveExercisesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const { workspaceId } = await requireCoach();
   const sp = await searchParams;
@@ -27,8 +27,8 @@ export default async function CorrectiveExercisesPage({ searchParams }: { search
       initialMuscle={isMuscleId(muscle) ? muscle : null}
       tabs={
         <>
-          <LibraryTabs current="/corrective" />
-          <CorrectiveTabs current="/corrective/exercises" />
+          <AssessmentsTop current="corrective" />
+          <CorrectiveTabs current="/assessments/corrective/exercises" />
         </>
       }
     />

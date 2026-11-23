@@ -18,6 +18,7 @@ export function NavLink({
   icon,
   leading,
   badge = 0,
+  rail,
   className,
 }: {
   href: string;
@@ -25,6 +26,8 @@ export function NavLink({
   icon?: NavIconName;
   leading?: ReactNode;
   badge?: number;
+  /** The label on the iPad rail when the full one is too wide (a soft hyphen: "Assess-ments"). */
+  rail?: string | undefined;
   /** Extra class, e.g. hiding a page from the phone's More sheet when the tab bar already has it. */
   className?: string | undefined;
 }) {
@@ -40,9 +43,20 @@ export function NavLink({
       className={cx(styles.navItem, current && styles.navItemCurrent, className)}
     >
       {leading ?? (icon ? NAV_ICONS[icon] : null)}
-      <span className={styles.navLabel} data-ph-safe="">
-        {label}
-      </span>
+      {rail ? (
+        <>
+          <span className={cx(styles.navLabel, styles.navLabelFull)} data-ph-safe="">
+            {label}
+          </span>
+          <span className={cx(styles.navLabel, styles.navLabelRail)} data-ph-safe="" aria-hidden="true">
+            {rail}
+          </span>
+        </>
+      ) : (
+        <span className={styles.navLabel} data-ph-safe="">
+          {label}
+        </span>
+      )}
       {badge > 0 ? (
         <span className={styles.navBadge} data-nav-badge="" aria-hidden="true">
           {badge > 99 ? '99+' : badge}

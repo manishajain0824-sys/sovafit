@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { loadLibrary, loadTemplates } from '../../clients/[clientId]/assessments/load';
-import { LibraryTabs } from '../../library-tabs';
+import { loadLibrary, loadTemplates } from '../../../clients/[clientId]/assessments/load';
+import { AssessmentsTop } from '../../top';
 import { CorrectiveTabs } from '../corrective-tabs';
 import { TemplatesView } from './templates-view';
 import styles from './templates.module.css';
@@ -10,7 +10,7 @@ import styles from './templates.module.css';
 export const metadata: Metadata = { title: 'Assessment templates · Corrective' };
 
 /**
- * Library › Corrective › Templates (AS11): saved sets of movement-assessment tests, in the coach's order. Picking one
+ * Assessments › Corrective › Templates (AS11): saved sets of movement-assessment tests, in the coach's order. Picking one
  * when starting an assessment (AS2) fills the test list.
  */
 export default async function TemplatesPage() {
@@ -34,8 +34,8 @@ export default async function TemplatesPage() {
         retired={retired}
         tabs={
           <>
-            <LibraryTabs current="/corrective" />
-            <CorrectiveTabs current="/corrective/templates" />
+            <AssessmentsTop current="corrective" />
+            <CorrectiveTabs current="/assessments/corrective/templates" />
           </>
         }
       />

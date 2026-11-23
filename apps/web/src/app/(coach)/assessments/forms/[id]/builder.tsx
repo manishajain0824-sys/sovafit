@@ -64,7 +64,7 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
   const [renaming, setRenaming] = useState(false);
   const [deleted, setDeleted] = useState(false);
   useEffect(() => {
-    if (deleted && asking === null) router.replace('/forms');
+    if (deleted && asking === null) router.replace('/assessments/forms');
   }, [deleted, asking, router]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
@@ -201,7 +201,7 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
             void run(async () => {
               await flush();
               return createForm(id);
-            }, (newId) => router.push(`/forms/${newId}`)),
+            }, (newId) => router.push(`/assessments/forms/${newId}`)),
         },
         { label: 'Delete…', onSelect: () => setAsking({ kind: 'deleteForm' }), danger: true },
       ]}
@@ -282,7 +282,7 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
     <div className={styles.page}>
       <div className={styles.head}>
         <PageHeader
-          back={{ href: '/forms', label: 'Forms' }}
+          back={{ href: '/assessments/forms', label: 'Forms' }}
           title={
             renaming ? (
               <input

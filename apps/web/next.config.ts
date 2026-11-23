@@ -21,6 +21,15 @@ const nextConfig: NextConfig = {
   devIndicators: { position: 'bottom-right' },
   // Don't announce the framework in an x-powered-by header.
   poweredByHeader: false,
+  // Corrective and Forms moved from Library to Assessments (AS1): old links, bookmarks and notifications keep working.
+  redirects() {
+    return Promise.resolve([
+      { source: '/corrective', destination: '/assessments/corrective', permanent: true },
+      { source: '/corrective/:path*', destination: '/assessments/corrective/:path*', permanent: true },
+      { source: '/forms', destination: '/assessments/forms', permanent: true },
+      { source: '/forms/:path*', destination: '/assessments/forms/:path*', permanent: true },
+    ]);
+  },
   headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

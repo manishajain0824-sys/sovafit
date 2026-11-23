@@ -103,8 +103,9 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS.
 
 ## 8. Navigation, headers, phone actions
 
-**Canonical nav order (from `layout.tsx` / `phone-tab-bar.tsx`):** Home · Clients · Library (Workouts, Exercise library, Programs) · Messages · Meals · Activity · Community; bottom: Help · Profile.
-- iPhone tab bar: Home, Clients, Library, Messages, More (Meals, Activity, Community, Help, Profile).
+**Canonical nav order (from `layout.tsx` / `phone-tab-bar.tsx`):** Home · Clients · Library (Workouts, Exercise library, Programs) · Messages · Meals · Activity · Community · Assessments (clipboard icon; Clients, In person, Corrective, Forms inside); bottom: Help · Profile.
+- iPhone tab bar: Home, Clients, Library, Messages, More. More's tiles: **Assessments first**, then Meals, Activity, Community, Help, Profile (AS1).
+- Corrective and Forms live in Assessments, not Library (AS1). Their old addresses (`/corrective…`, `/forms…`) redirect to `/assessments/corrective…` and `/assessments/forms…` (`next.config.ts`), so old links and notifications still work. On the iPad rail its label breaks as "Assess-ments".
 - Rail and sidebar show the same items in the same order. **Fix:** the sidebar renders Messages last; move it to straight after Library.
 
 **`PageHeader`**
@@ -128,7 +129,7 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS.
 1. Desktop (labelled sidebar ≥ 1200): Library expands **in the sidebar** (Workouts, Exercise library, Programs as indented items); expanded while on any Library page. The page's segmented tabs stay (they're the in-page switch); the sidebar shows where you are.
 2. Tablet (icon rail): a small **menu** beside the Library icon, aligned to it, **no dimming**; closes on outside tap/Esc; focus moves into it and returns to the icon.
 3. Phone: the Library sheet (tab bar).
-4. Labels: "Workouts", "Exercise library", "Programs" everywhere.
+4. Labels: "Workouts", "Exercise library", "Programs" everywhere. Library has only these three (`LIBRARY_PATHS` in `tab-bar-model.ts`); Assessments is a More page (`MORE_PATHS`).
 
 **Back and swipe-back go exactly one step**
 1. Every full-screen editor, sheet or pop-up that covers the page **pushes a history entry** (e.g. `?exercise=<id>`, `?sheet=assign`), so Back / iOS swipe-back closes that layer and returns to the page under it — never jumps to the previous page.

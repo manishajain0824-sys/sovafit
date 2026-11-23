@@ -33,7 +33,7 @@ const SHOWS: { id: LibraryShow; label: string }[] = [
 ];
 
 /**
- * Library › Corrective › Exercises (board AS8): the coach's corrective exercises ("Yours", first) and the built-in
+ * Assessments › Corrective › Exercises (board AS8): the coach's corrective exercises ("Yours", first) and the built-in
  * defaults, grouped by muscle and direction, with a search (shared smart search), All / Under / Over / Yours and a
  * muscle filter. Phone: one list. iPad: groups in two columns. Desktop: the list and the open exercise side by side.
  */
@@ -81,8 +81,7 @@ export function CorrectiveLibrary({
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Corrective"
-        count={items.length}
+        title="Assessments"
         stackOnPhone
         action={
           <Button variant="create" className={styles.createButton} onClick={() => setDialog({ step: 'edit', item: null })} data-ph-capture-attribute-label="corrective_new" phSafe>

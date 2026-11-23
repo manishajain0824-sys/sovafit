@@ -6,7 +6,7 @@ import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
-// Library › Forms (QN1–QN4): create, autosave, duplicate and delete a questionnaire template. The workspace comes
+// Assessments › Forms (QN1–QN4): create, autosave, duplicate and delete a questionnaire template. The workspace comes
 // from requireCoach(), never the browser; RLS (20261121011000_forms.sql) checks again that the caller coaches it.
 // Forms already sent keep their own frozen copy, so nothing here can change one.
 
@@ -39,7 +39,7 @@ export async function createForm(copyOf?: string): Promise<{ ok: true; id: strin
     .select('id')
     .single();
   if (error) return fail('form_save_failed', 'action:forms.create');
-  revalidatePath('/forms');
+  revalidatePath('/assessments/forms');
   return { ok: true, id: data.id };
 }
 
@@ -69,7 +69,7 @@ export async function saveForm(
     if (still.error) return quietFail('form_save_failed');
     return fail(still.data ? 'form_changed_elsewhere' : 'form_not_found', 'action:forms.save');
   }
-  revalidatePath('/forms');
+  revalidatePath('/assessments/forms');
   return { ok: true, savedAt: data[0]!.updated_at };
 }
 
@@ -80,6 +80,6 @@ export async function deleteForm(id: string): Promise<{ ok: true } | ActionFailu
   const { data, error } = await supabase.from('form_templates').delete().eq('id', id).eq('workspace_id', workspaceId).select('id');
   if (error) return fail('form_delete_failed', 'action:forms.delete');
   if (data.length === 0) return fail('form_not_found', 'action:forms.delete');
-  revalidatePath('/forms');
+  revalidatePath('/assessments/forms');
   return { ok: true };
 }

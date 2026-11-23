@@ -7,7 +7,7 @@ import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PATH = '/corrective/exercises';
+const PATH = '/assessments/corrective/exercises';
 
 export type SaveCorrectiveInput = {
   /** null adds a new one. */
