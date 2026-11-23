@@ -95,7 +95,28 @@ async function coachClient() {
   const coach = createClient<Database>(localUrl(), key, { auth: { persistSession: false } });
   const { error } = await coach.auth.signInWithPassword({ email: 'coach@demo.local', password: 'demo-password-123' });
   if (error) throw new Error(`Seed coach sign-in failed (run pnpm db:reset): ${error.message}`);
+  await vouchForSession(coach);
   return coach;
+}
+
+/**
+ * Database two-step (20261121010000_coach_db_enforcement.sql): a coach's token reaches the workspace only for a
+ * session the coach website vouched for after two-step. This helper signs the coach in with a password, so it stands
+ * in for the website (service role), as apps/web/e2e/helpers.ts does.
+ */
+async function vouchForSession(signedIn: ReturnType<typeof createClient<Database>>): Promise<void> {
+  const { data } = await signedIn.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('vouchForSession: not signed in');
+  const claims = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { sub: string; session_id: string };
+  const now = Date.now();
+  const { error } = await serviceClient()
+    .from('coach_secure_sessions')
+    .upsert(
+      { session_id: claims.session_id, user_id: claims.sub, via: 'totp', auth_at: new Date(now - 60_000).toISOString(), expires_at: new Date(now + 86_400_000).toISOString() },
+      { onConflict: 'session_id' },
+    );
+  if (error) throw error;
 }
 
 const admin = serviceClient();
