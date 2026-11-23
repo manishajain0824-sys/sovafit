@@ -17,7 +17,9 @@ export type OverviewEvent =
   | { kind: 'workout'; id: string; at: string; name: string; plannedOn: IsoDate | null; byCoach: boolean }
   | { kind: 'scan'; id: string; at: string; measuredOn: IsoDate; source: 'coach' | 'client'; weightKg: number | null }
   | { kind: 'sticker'; id: string; at: string; name: string }
-  | { kind: 'task'; id: string; at: string; title: string };
+  | { kind: 'task'; id: string; at: string; title: string }
+  /** The client sent a form (board QN8). Never its answers. */
+  | { kind: 'form'; id: string; at: string; formId: string; name: string; flagCount: number };
 
 export type ClientOverview = {
   clientId: string;
@@ -58,7 +60,7 @@ export async function loadClientOverview(
 ): Promise<ClientOverview> {
   const clientId = client.id;
   const since = `${addDays(utcToday, -32)}T00:00:00Z`;
-  const [workouts, unplanned, stats, stickerCount, recentStickers, scans, recentScans, recentLogs, profile, member, invite, past, goal, flags, notes, todays, live, tasks, taskDone] =
+  const [workouts, unplanned, stats, stickerCount, recentStickers, scans, recentScans, recentLogs, profile, member, invite, past, goal, flags, notes, todays, live, tasks, taskDone, formsSent] =
     await Promise.all([
       supabase
         .from('workouts')
@@ -173,6 +175,16 @@ export async function loadClientOverview(
         .eq('completed_by', clientId)
         .order('completed_at', { ascending: false })
         .limit(UPDATES_SHOWN),
+      // Updates: forms the client sent, newest first ("Vera sent “Initial client interview”").
+      supabase
+        .from('client_forms')
+        .select('id, name, flag_count, submitted_at')
+        .eq('workspace_id', workspaceId)
+        .eq('client_id', clientId)
+        .eq('filled_by', 'client')
+        .eq('status', 'submitted')
+        .order('submitted_at', { ascending: false })
+        .limit(UPDATES_SHOWN),
     ]);
   for (const [what, r] of [
     ['workouts', workouts],
@@ -192,6 +204,7 @@ export async function loadClientOverview(
     ["today's workouts", todays],
     ['tasks', tasks],
     ['done tasks', taskDone],
+    ['sent forms', formsSent],
   ] as const) {
     if (r.error) throw new Error(`Could not load ${what}: ${r.error.message}`);
   }
@@ -208,6 +221,9 @@ export async function loadClientOverview(
       l.finished_at
         ? [{ kind: 'workout', id: `log-${l.id}`, at: l.finished_at, name: l.name, plannedOn: l.workouts?.scheduled_on ?? null, byCoach: l.logged_by !== null && l.logged_by !== clientId }]
         : [],
+    ),
+    ...(formsSent.data ?? []).flatMap((f): OverviewEvent[] =>
+      f.submitted_at ? [{ kind: 'form', id: `form-${f.id}`, at: f.submitted_at, formId: f.id, name: f.name, flagCount: f.flag_count }] : [],
     ),
     ...(taskDone.data ?? []).flatMap((c): OverviewEvent[] =>
       c.client_tasks ? [{ kind: 'task', id: `task-${c.id}`, at: c.completed_at, title: c.client_tasks.title }] : [],

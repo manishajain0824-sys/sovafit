@@ -803,3 +803,6 @@ export * from './anatomy/index';
 
 // Coach-assigned tasks (boards TK1–TK4): occurrences, due / overdue, the order and the labels.
 export * from './tasks/index';
+
+// Questionnaires (boards QN1–QN8): the form document, the ready-made interview, answers, flags and builder edits.
+export * from './forms/index';

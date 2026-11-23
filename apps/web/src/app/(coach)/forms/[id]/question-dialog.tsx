@@ -1,0 +1,336 @@
+'use client';
+
+import { useId, useRef, useState } from 'react';
+import {
+  FORM_MAX_OPTIONS,
+  FORM_OPTION_MAX,
+  FORM_QUESTION_TITLE_MAX,
+  FORM_QUESTION_TYPES,
+  FORM_TYPE_LABELS,
+  followUpParents,
+  newOption,
+  withQuestionType,
+  type FormDoc,
+  type FormQuestion,
+} from '@caltracker/shared';
+import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
+import { FlagIcon, TypeIcon } from '@/components/forms/form-icons';
+import { SwitchRow } from '@/components/forms/switch-row';
+import styles from './builder.module.css';
+
+const num = (v: string): number | undefined => {
+  const n = Number(v.replace(',', '.'));
+  return v.trim() !== '' && Number.isFinite(n) ? n : undefined;
+};
+
+/**
+ * Edit question (board QN3): the question, its type (one chip row of seven), answer chips for a choice (tap to rename,
+ * × to remove, + Answer, drag to reorder), the "Other / details" box, Required, a Yes / No's flag, and Follow-up ("Show
+ * if <earlier question> is <answer>"). Slider and Number take a range and unit; 0–10 what its ends mean. Full screen on
+ * a phone, centred on iPad and desktop. Save hands the question back; the builder autosaves the form.
+ */
+export function QuestionDialog({
+  doc,
+  sectionTitle,
+  question,
+  isNew,
+  onSave,
+  onClose,
+}: {
+  doc: FormDoc;
+  sectionTitle: string;
+  question: FormQuestion;
+  isNew: boolean;
+  onSave: (q: FormQuestion) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<AdaptiveDialogHandle>(null);
+  const titleId = useId();
+  const [q, setQ] = useState<FormQuestion>(question);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [touched, setTouched] = useState(false);
+  const parents = followUpParents(doc, q.id);
+  const parent = q.showIf ? parents.find((p) => p.id === q.showIf!.questionId) : undefined;
+  const choice = q.type === 'single' || q.type === 'multi';
+  const titleMissing = q.title.trim() === '';
+  const optionsMissing = choice && (q.options ?? []).filter((o) => o.label.trim() !== '').length === 0;
+  const dirty = JSON.stringify(q) !== JSON.stringify(question);
+
+  const set = (patch: Partial<FormQuestion>) => setQ((old) => ({ ...old, ...patch }));
+  const setOptions = (options: NonNullable<FormQuestion['options']>) => set({ options });
+
+  const save = async () => {
+    setTouched(true);
+    if (titleMissing || optionsMissing) return;
+    const clean: FormQuestion = {
+      ...q,
+      title: q.title.trim(),
+      ...(choice ? { options: (q.options ?? []).map((o) => ({ ...o, label: o.label.trim() })).filter((o) => o.label !== '') } : {}),
+    };
+    await ref.current?.close();
+    onSave(clean);
+  };
+
+  const followOn = (on: boolean) => {
+    if (!on) {
+      const { showIf: _off, ...rest } = q;
+      void _off;
+      return setQ(rest);
+    }
+    const p = parents.at(-1);
+    if (!p) return;
+    set({ showIf: { questionId: p.id, equals: p.type === 'yesno' ? 'yes' : (p.options?.[0]?.id ?? 'yes') } });
+  };
+
+  return (
+    <AdaptiveDialog
+      ref={ref}
+      historyId={`edit-question-${q.id}`}
+      title={isNew ? 'New question' : 'Edit question'}
+      titleSafe
+      subtitle={sectionTitle}
+      onClose={onClose}
+      dirty={dirty && !isNew}
+      size="wide"
+      fullScreenOnPhone
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => ref.current?.requestClose()} phSafe>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={() => void save()} phSafe>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className={styles.editor}>
+        <div className={styles.field}>
+          <label htmlFor={titleId} className={styles.label}>
+            Question
+          </label>
+          <input
+            id={titleId}
+            className={styles.input}
+            value={q.title}
+            maxLength={FORM_QUESTION_TITLE_MAX}
+            aria-invalid={touched && titleMissing ? true : undefined}
+            aria-describedby={touched && titleMissing ? `${titleId}-e` : undefined}
+            onChange={(e) => set({ title: e.target.value })}
+            onFocus={(e) => {
+              if (isNew) e.target.select();
+            }}
+          />
+          {touched && titleMissing ? (
+            <p id={`${titleId}-e`} className={styles.label} style={{ color: 'var(--ct-danger)' }}>
+              ⚠ Type the question.
+            </p>
+          ) : null}
+        </div>
+
+        <div className={styles.field} role="radiogroup" aria-label="Type">
+          <span className={styles.label} aria-hidden="true">
+            Type
+          </span>
+          <div className={styles.types}>
+            {FORM_QUESTION_TYPES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="radio"
+                aria-checked={q.type === t}
+                className={styles.typeChip}
+                onClick={() => setQ(withQuestionType(q, t))}
+                data-ph-capture-attribute-label={`form_type_${t}`}
+              >
+                <TypeIcon type={t} size={15} />
+                {FORM_TYPE_LABELS[t]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {choice ? (
+          <div className={styles.field}>
+            <div className={styles.fieldHead}>
+              <span className={styles.label}>Answers</span>
+              <span className={styles.label} style={{ fontWeight: 'var(--ct-weight-caption)', color: 'var(--ct-ink-muted)', fontSize: 'var(--ct-size-caption)' }}>
+                tap to rename · drag to reorder
+              </span>
+            </div>
+            <div className={styles.answers}>
+              {(q.options ?? []).map((o, i) => (
+                <span
+                  key={o.id}
+                  className={styles.answer}
+                  draggable={editing !== o.id}
+                  data-dragging={dragFrom === i ? '' : undefined}
+                  onDragStart={() => setDragFrom(i)}
+                  onDragEnd={() => setDragFrom(null)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    if (dragFrom === null || dragFrom === i) return;
+                    const list = [...(q.options ?? [])];
+                    const [moved] = list.splice(dragFrom, 1);
+                    list.splice(i, 0, moved!);
+                    setOptions(list);
+                    setDragFrom(null);
+                  }}
+                >
+                  {editing === o.id ? (
+                    <input
+                      className={styles.answerInput}
+                      aria-label="Answer"
+                      autoFocus
+                      value={o.label}
+                      maxLength={FORM_OPTION_MAX}
+                      onChange={(e) => setOptions((q.options ?? []).map((x) => (x.id === o.id ? { ...x, label: e.target.value } : x)))}
+                      onBlur={() => setEditing(null)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          setEditing(null);
+                        }
+                      }}
+                    />
+                  ) : (
+                    <button type="button" className={styles.answerLabel} onClick={() => setEditing(o.id)} aria-label={`Rename ${o.label || 'answer'}`}>
+                      {o.label || 'Answer'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.answerRemove}
+                    aria-label={`Remove ${o.label || 'answer'}`}
+                    onClick={() => setOptions((q.options ?? []).filter((x) => x.id !== o.id))}
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+              {(q.options ?? []).length < FORM_MAX_OPTIONS ? (
+                <button
+                  type="button"
+                  className={styles.answerAdd}
+                  onClick={() => {
+                    const o = newOption({ ...doc, sections: [...doc.sections, { id: '__draft', title: 'x', questions: [q] }] }, '');
+                    setOptions([...(q.options ?? []), o]);
+                    setEditing(o.id);
+                  }}
+                >
+                  + Answer
+                </button>
+              ) : null}
+            </div>
+            {touched && optionsMissing ? (
+              <p className={styles.label} style={{ color: 'var(--ct-danger)' }}>
+                ⚠ Add at least one answer.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {q.type === 'yesno' ? (
+          <div className={styles.field}>
+            <span className={styles.label}>Client sees</span>
+            <div className={styles.yesNoPreview} aria-hidden="true">
+              <span>Yes</span>
+              <span>No</span>
+            </div>
+          </div>
+        ) : null}
+
+        {q.type === 'rating' ? (
+          <div className={styles.pair}>
+            <label className={styles.field}>
+              <span className={styles.label}>0 means</span>
+              <input className={styles.input} value={q.minLabel ?? ''} maxLength={30} onChange={(e) => set({ minLabel: e.target.value })} />
+            </label>
+            <label className={styles.field}>
+              <span className={styles.label}>10 means</span>
+              <input className={styles.input} value={q.maxLabel ?? ''} maxLength={30} onChange={(e) => set({ maxLabel: e.target.value })} />
+            </label>
+          </div>
+        ) : null}
+
+        {q.type === 'slider' || q.type === 'number' ? (
+          <div className={styles.pair}>
+            <label className={styles.field}>
+              <span className={styles.label}>From</span>
+              <input className={styles.input} inputMode="decimal" defaultValue={q.min ?? ''} onChange={(e) => set({ min: num(e.target.value) })} />
+            </label>
+            <label className={styles.field}>
+              <span className={styles.label}>To</span>
+              <input className={styles.input} inputMode="decimal" defaultValue={q.max ?? ''} onChange={(e) => set({ max: num(e.target.value) })} />
+            </label>
+            {q.type === 'slider' ? (
+              <label className={styles.field}>
+                <span className={styles.label}>Step</span>
+                <input className={styles.input} inputMode="decimal" defaultValue={q.step ?? 1} onChange={(e) => set({ step: num(e.target.value) ?? 1 })} />
+              </label>
+            ) : null}
+            <label className={styles.field}>
+              <span className={styles.label}>Unit</span>
+              <input className={styles.input} value={q.unit ?? ''} maxLength={12} placeholder="e.g. h" onChange={(e) => set({ unit: e.target.value })} />
+            </label>
+          </div>
+        ) : null}
+
+        <div className={styles.switches}>
+          {choice ? <SwitchRow label="“Other / details” box" help="A short text box after the chips" checked={q.other === true} onChange={(on) => set({ other: on })} /> : null}
+          <SwitchRow label="Required" checked={q.required} onChange={(on) => set({ required: on })} />
+          {q.type === 'yesno' ? (
+            <SwitchRow
+              label="Flag for follow-up"
+              help="Highlight for you when the answer is Yes"
+              icon={<FlagIcon size={14} />}
+              checked={q.flag === true}
+              onChange={(on) => set({ flag: on })}
+            />
+          ) : null}
+          {parents.length > 0 ? (
+            <SwitchRow label="Follow-up" help="Show only after a certain answer" checked={q.showIf !== undefined} onChange={followOn} />
+          ) : null}
+        </div>
+
+        {q.showIf && parent ? (
+          <div className={styles.followBox}>
+            <label className={styles.followRow}>
+              <span className={styles.label}>Show if</span>
+              <select
+                className={styles.select}
+                value={parent.id}
+                onChange={(e) => {
+                  const p = parents.find((x) => x.id === e.target.value)!;
+                  set({ showIf: { questionId: p.id, equals: p.type === 'yesno' ? 'yes' : (p.options?.[0]?.id ?? 'yes') } });
+                }}
+              >
+                {parents.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className={styles.followRow} role="radiogroup" aria-label="is">
+              <span className={styles.label}>is</span>
+              {(parent.type === 'yesno' ? [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }] : (parent.options ?? [])).map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={q.showIf!.equals === o.id}
+                  className={styles.typeChip}
+                  onClick={() => set({ showIf: { questionId: parent.id, equals: o.id } })}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </AdaptiveDialog>
+  );
+}
