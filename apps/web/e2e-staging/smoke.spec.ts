@@ -1,10 +1,66 @@
-import { randomBytes } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { createHmac, randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test, type Browser, type BrowserContext } from '@playwright/test';
+import { createServerClient } from '@supabase/ssr';
 
-test('sign-in page loads', async ({ page }) => {
+// Smoke tests against the deployed staging site (docs/runbooks/staging.md, "Give the smoke coach two-step sign-in").
+//
+// The website's own password form can't be used here: Cloudflare Turnstile (managed mode) never hands a token to an
+// automated browser, which is the point of it. So the smoke coach's password goes to Supabase Auth directly, as the
+// iPhone app's sign-in does (Supabase's own captcha stays off on purpose), and the resulting AAL1 session is put into
+// the browser as the website's cookies. From there everything is the website's real flow: the proxy and requireCoach
+// must stop that session at the code step, the code is typed into /security/verify, and only then do coach pages open.
+// The authenticator's secret is the GitHub secret STAGING_SMOKE_COACH_TOTP_SECRET; without it the signed-in checks
+// skip and only the signed-out ones (and the password-only check) run.
+//
+// Never log or attach the password or the secret: the repo is public, so CI logs and artifacts are too.
+
+const email = process.env.STAGING_SMOKE_COACH_EMAIL;
+const password = process.env.STAGING_SMOKE_COACH_PASSWORD;
+const totpSecret = process.env.STAGING_SMOKE_COACH_TOTP_SECRET?.replace(/[\s=]/g, '').toUpperCase() || undefined;
+const supabaseUrl = process.env.STAGING_SUPABASE_URL;
+const anonKey = process.env.STAGING_SUPABASE_ANON_KEY;
+const hasPassword = Boolean(email && password && supabaseUrl && anonKey);
+const MISSING_PASSWORD = 'STAGING_SMOKE_COACH_EMAIL / STAGING_SMOKE_COACH_PASSWORD / STAGING_SUPABASE_URL / STAGING_SUPABASE_ANON_KEY are not all set';
+
+/** Email + password only (AAL1), stored as the website's Supabase cookies in this browser context. */
+async function passwordOnlySession(context: BrowserContext, baseURL: string) {
+  const jar: { name: string; value: string; maxAge: number | undefined }[] = [];
+  const supabase = createServerClient(supabaseUrl!, anonKey!, {
+    cookies: {
+      getAll: () => [],
+      setAll: (list) => {
+        for (const c of list) jar.push({ name: c.name, value: c.value, maxAge: c.options.maxAge });
+      },
+    },
+  });
+  const { error } = await supabase.auth.signInWithPassword({ email: email!, password: password! });
+  if (error) throw new Error(`Smoke coach password sign-in failed: ${error.code ?? error.status ?? 'unknown'}`);
+  const now = Date.now() / 1000;
+  await context.addCookies(
+    jar.filter((c) => c.value).map((c) => ({
+      name: c.name,
+      value: c.value,
+      url: new URL('/', baseURL).toString(), // host-only, like the cookies the website itself writes
+      secure: true,
+      sameSite: 'Lax' as const,
+      expires: c.maxAge ? Math.floor(now + c.maxAge) : -1,
+    })),
+  );
+}
+
+test('sign-in page loads with the Cloudflare check', async ({ page }) => {
   await page.goto('/sign-in');
   await expect(page.getByLabel('Email')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in with passkey', exact: true })).toBeVisible();
+  await page.getByLabel('Email').fill('nobody@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('not-a-real-password');
+  // The Turnstile widget loads and renders, and Continue stays disabled while it has no token.
+  await page.waitForFunction(() => Boolean((window as { turnstile?: unknown }).turnstile), null, { timeout: 30_000 });
+  await expect.poll(() => page.locator('[data-turnstile]').evaluate((el) => el.childElementCount), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
 });
 
 test('invite page with a bogus token shows the not-found copy', async ({ page }) => {
@@ -12,88 +68,157 @@ test('invite page with a bogus token shows the not-found copy', async ({ page })
   await expect(page.getByText("This invite link isn't valid.")).toBeVisible();
 });
 
-const email = process.env.STAGING_SMOKE_COACH_EMAIL;
-const password = process.env.STAGING_SMOKE_COACH_PASSWORD;
-
-test('proxy refreshes an expired session and rewrites the cookies', async ({ page, context }) => {
-  if (!email || !password) {
-    console.log('SKIPPED sign-in/session-refresh check: STAGING_SMOKE_COACH_EMAIL / STAGING_SMOKE_COACH_PASSWORD are not set.');
+test('a password alone stops at the two-step step', async ({ page, context, baseURL }) => {
+  if (!hasPassword) {
+    console.log(`SKIPPED password-only check: ${MISSING_PASSWORD}.`);
     test.skip();
     return;
   }
-
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/home$/);
-
-  // Force a refresh: mark the stored session as expired (expires_at in 2001) while keeping the valid
-  // refresh token. Supabase's client treats the session as expired on the next request and calls the
-  // refresh endpoint, which makes the proxy write new cookies. This is deterministic and needs no
-  // change to staging's JWT expiry. The rewritten value has the same length, so the chunk layout holds.
-  const isAuth = (name: string) => /^sb-.+-auth-token(\.\d+)?$/.test(name);
-  const before = (await context.cookies()).filter((c) => isAuth(c.name));
-  expect(before.length).toBeGreaterThan(0);
-  const sorted = [...before].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const joined = sorted.map((c) => c.value).join('');
-  expect(joined.startsWith('base64-')).toBe(true);
-  const json = Buffer.from(joined.slice('base64-'.length), 'base64url').toString('utf8');
-  expect(json).toMatch(/"expires_at":\d{10}/);
-  const expired = 'base64-' + Buffer.from(json.replace(/"expires_at":\d{10}/, '"expires_at":1000000000')).toString('base64url');
-  expect(expired.length).toBe(joined.length);
-
-  let offset = 0;
-  await context.addCookies(
-    sorted.map((c) => {
-      const value = expired.slice(offset, offset + c.value.length);
-      offset += c.value.length;
-      return { name: c.name, value, domain: c.domain, path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite, expires: c.expires };
-    }),
-  );
-
-  await page.reload();
-  await expect(page).toHaveURL(/\/home$/); // still signed in, not bounced to /sign-in
-
-  const after = (await context.cookies()).filter((c) => isAuth(c.name));
-  const afterJoined = [...after].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((c) => c.value).join('');
-  expect(afterJoined).not.toBe(expired); // cookies were rewritten by the proxy
-  const afterJson = Buffer.from(afterJoined.slice('base64-'.length), 'base64url').toString('utf8');
-  expect(Number(afterJson.match(/"expires_at":(\d+)/)![1])).toBeGreaterThan(Date.now() / 1000);
+  await passwordOnlySession(context, baseURL!);
+  // /security/verify once the smoke coach has its authenticator; /security/setup before that.
+  for (const path of ['/home', '/clients', '/workouts']) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/security\/(verify|setup)(\?|$)/, { timeout: 15_000 });
+  }
 });
 
-test('signed-in coach can open the workouts and programs pages', async ({ page }) => {
-  if (!email || !password) {
-    console.log('SKIPPED workouts/programs check: STAGING_SMOKE_COACH_EMAIL / STAGING_SMOKE_COACH_PASSWORD are not set.');
-    test.skip();
-    return;
+// ---- Signed in through two-step (needs STAGING_SMOKE_COACH_TOTP_SECRET) ----
+
+/** RFC 6238 code (SHA-1, 30 s, 6 digits) for a base32 secret: what an authenticator app shows. */
+function totp(secret: string, step: number): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const c of secret) {
+    const i = alphabet.indexOf(c);
+    if (i < 0) throw new Error('STAGING_SMOKE_COACH_TOTP_SECRET is not base32');
+    bits += i.toString(2).padStart(5, '0');
   }
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step));
+  const h = createHmac('sha1', key).update(counter).digest();
+  const o = h[h.length - 1]! & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
 
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/home$/);
+// Supabase refuses a code it has already accepted for this factor (and a refused code counts towards the 15-minute
+// lock-out), so never send the same 30-second window twice, not even from a retry in a new worker process. Also avoid
+// the last seconds of a window, so the code is still current when it reaches the server.
+const usedStepFile = join(tmpdir(), 'caltracker-staging-smoke', 'totp-step');
 
-  await page.goto('/workouts');
-  await expect(page.getByRole('heading', { name: 'Workouts' })).toBeVisible();
-  await page.goto('/programs');
-  await expect(page.getByRole('heading', { name: 'Programs' })).toBeVisible();
-});
-
-test('signed-in coach can open the activity page', async ({ page }) => {
-  if (!email || !password) {
-    console.log('SKIPPED activity check: STAGING_SMOKE_COACH_EMAIL / STAGING_SMOKE_COACH_PASSWORD are not set.');
-    test.skip();
-    return;
+async function freshCode(secret: string): Promise<string> {
+  let last = -1;
+  try {
+    last = Number(readFileSync(usedStepFile, 'utf8')) || -1;
+  } catch {
+    // first sign-in of this run
   }
+  for (;;) {
+    const now = Date.now() / 1000;
+    const step = Math.floor(now / 30);
+    if (step > last && now - step * 30 < 25) {
+      mkdirSync(join(usedStepFile, '..'), { recursive: true });
+      writeFileSync(usedStepFile, String(step));
+      return totp(secret, step);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
 
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/home$/);
+async function signInWithTwoStep(browser: Browser, baseURL: string): Promise<Awaited<ReturnType<BrowserContext['storageState']>>> {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await passwordOnlySession(context, baseURL);
+    await page.goto('/home');
+    await expect(page).toHaveURL(/\/security\/verify(\?|$)/, { timeout: 15_000 });
+    await expect(page.getByLabel('6-digit code')).toBeVisible();
+    // Not trusted: this session must count as secure because of the code step itself.
+    await page.getByLabel('Trust this device for 30 days').uncheck();
+    await page.getByLabel('6-digit code').fill(await freshCode(totpSecret!));
+    await page.getByRole('button', { name: 'Verify', exact: true }).click();
+    await expect(page).toHaveURL(/\/home$/, { timeout: 15_000 });
+    return await context.storageState();
+  } finally {
+    await context.close();
+  }
+}
 
-  await page.goto('/activity');
-  await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+test.describe('signed-in coach', () => {
+  // One two-step sign-in for the group (a code works once), shared through the cookies.
+  test.describe.configure({ mode: 'serial' });
+  let signedIn: Awaited<ReturnType<BrowserContext['storageState']>>;
+
+  test.beforeAll(async ({ browser, baseURL }) => {
+    test.setTimeout(120_000); // may wait up to ~35 s for a fresh code window
+    if (!hasPassword || !totpSecret) return;
+    signedIn = await signInWithTwoStep(browser, baseURL!);
+  });
+
+  test.beforeEach(() => {
+    if (!hasPassword || !totpSecret) {
+      console.log(`SKIPPED signed-in checks: ${hasPassword ? 'STAGING_SMOKE_COACH_TOTP_SECRET is not set' : MISSING_PASSWORD} (see docs/runbooks/staging.md, "Give the smoke coach two-step sign-in").`);
+      test.skip();
+    }
+  });
+
+  test('can open the workouts and programs pages', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: signedIn });
+    const page = await context.newPage();
+    await page.goto('/workouts');
+    await expect(page.getByRole('heading', { name: 'Workouts' })).toBeVisible();
+    await page.goto('/programs');
+    await expect(page.getByRole('heading', { name: 'Programs' })).toBeVisible();
+    await context.close();
+  });
+
+  test('can open the activity page', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: signedIn });
+    const page = await context.newPage();
+    await page.goto('/activity');
+    await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+    await context.close();
+  });
+
+  // Last, because the refresh rotates the session's refresh token.
+  test('proxy refreshes an expired session and rewrites the cookies', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: signedIn });
+    const page = await context.newPage();
+    await page.goto('/home');
+    await expect(page).toHaveURL(/\/home$/);
+
+    // Force a refresh: mark the stored session as expired (expires_at in 2001) while keeping the valid
+    // refresh token. Supabase's client treats the session as expired on the next request and calls the
+    // refresh endpoint, which makes the proxy write new cookies. This is deterministic and needs no
+    // change to staging's JWT expiry. The rewritten value has the same length, so the chunk layout holds.
+    const isAuth = (name: string) => /^sb-.+-auth-token(\.\d+)?$/.test(name);
+    const before = (await context.cookies()).filter((c) => isAuth(c.name));
+    expect(before.length).toBeGreaterThan(0);
+    const sorted = [...before].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const joined = sorted.map((c) => c.value).join('');
+    expect(joined.startsWith('base64-')).toBe(true);
+    const json = Buffer.from(joined.slice('base64-'.length), 'base64url').toString('utf8');
+    expect(json).toMatch(/"expires_at":\d{10}/);
+    const expired = 'base64-' + Buffer.from(json.replace(/"expires_at":\d{10}/, '"expires_at":1000000000')).toString('base64url');
+    expect(expired.length).toBe(joined.length);
+
+    let offset = 0;
+    await context.addCookies(
+      sorted.map((c) => {
+        const value = expired.slice(offset, offset + c.value.length);
+        offset += c.value.length;
+        return { name: c.name, value, domain: c.domain, path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite, expires: c.expires };
+      }),
+    );
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/home$/); // still signed in (and still past two-step), not bounced
+
+    const after = (await context.cookies()).filter((c) => isAuth(c.name));
+    const afterJoined = [...after].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((c) => c.value).join('');
+    expect(afterJoined).not.toBe(expired); // cookies were rewritten by the proxy
+    const afterJson = Buffer.from(afterJoined.slice('base64-'.length), 'base64url').toString('utf8');
+    expect(Number(afterJson.match(/"expires_at":(\d+)/)![1])).toBeGreaterThan(Date.now() / 1000);
+    await context.close();
+  });
 });

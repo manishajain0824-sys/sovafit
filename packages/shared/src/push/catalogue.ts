@@ -15,6 +15,7 @@ export const PUSH_TYPES = [
   'community_coach_post',
   'community_activity',
   'task_due',
+  'form_request',
 ] as const;
 
 export type PushType = (typeof PUSH_TYPES)[number];
@@ -62,14 +63,16 @@ export const notificationCatalogue: Record<PushType, CatalogueEntry> = {
   community_activity: entry('community', 'Reactions and comments', 'Grouped, e.g. “Sam and 4 others”'),
   // Coach-assigned tasks (board TK4): one push at 9 am on a due day, never the task text.
   task_due: entry('coach', 'Tasks due today', 'At 9 am on the due day'),
+  // Questionnaires (board QN6): a form sent, and each Remind. Never the answers.
+  form_request: entry('coach', 'Forms from your coach', 'When a form is sent, and reminders'),
 };
 
 export function isPushType(value: unknown): value is PushType {
   return typeof value === 'string' && (PUSH_TYPES as readonly string[]).includes(value);
 }
 
-/** The oldest iOS build that can open a push type, where an older one can't (tasks first ship in build 10). */
-export const PUSH_MIN_BUILD: Partial<Record<ServerPushType, number>> = { task_due: 10 };
+/** The oldest iOS build that can open a push type, where an older one can't (tasks first ship in build 10, forms in 11). */
+export const PUSH_MIN_BUILD: Partial<Record<ServerPushType, number>> = { task_due: 10, form_request: 11 };
 
 /**
  * The device tokens a push of `type` goes to: every one, unless the type needs a newer app; then only the devices on

@@ -894,6 +894,161 @@ export type Database = {
           },
         ]
       }
+      client_form_answers: {
+        Row: {
+          answered_by: string | null
+          created_at: string
+          form_id: string
+          question_id: string
+          updated_at: string
+          value: Json
+          workspace_id: string
+        }
+        Insert: {
+          answered_by?: string | null
+          created_at?: string
+          form_id: string
+          question_id: string
+          updated_at?: string
+          value: Json
+          workspace_id: string
+        }
+        Update: {
+          answered_by?: string | null
+          created_at?: string
+          form_id?: string
+          question_id?: string
+          updated_at?: string
+          value?: Json
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_form_answers_form_id_fkey"
+            columns: ["form_id"]
+            isOneToOne: false
+            referencedRelation: "client_forms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_form_answers_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_forms: {
+        Row: {
+          attached_at: string | null
+          client_id: string | null
+          created_at: string
+          created_by: string | null
+          filled_by: string
+          flag_count: number
+          id: string
+          lineage_id: string
+          name: string
+          note: string
+          pending_invite_id: string | null
+          person_name: string | null
+          progress: number
+          reminded_at: string | null
+          reviewed_at: string | null
+          snapshot: Json
+          source_form_id: string | null
+          started_at: string | null
+          status: string
+          submitted_at: string | null
+          template_id: string | null
+          updated_at: string
+          version: number
+          workspace_id: string
+        }
+        Insert: {
+          attached_at?: string | null
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          filled_by?: string
+          flag_count?: number
+          id?: string
+          lineage_id: string
+          name: string
+          note?: string
+          pending_invite_id?: string | null
+          person_name?: string | null
+          progress?: number
+          reminded_at?: string | null
+          reviewed_at?: string | null
+          snapshot: Json
+          source_form_id?: string | null
+          started_at?: string | null
+          status: string
+          submitted_at?: string | null
+          template_id?: string | null
+          updated_at?: string
+          version: number
+          workspace_id: string
+        }
+        Update: {
+          attached_at?: string | null
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          filled_by?: string
+          flag_count?: number
+          id?: string
+          lineage_id?: string
+          name?: string
+          note?: string
+          pending_invite_id?: string | null
+          person_name?: string | null
+          progress?: number
+          reminded_at?: string | null
+          reviewed_at?: string | null
+          snapshot?: Json
+          source_form_id?: string | null
+          started_at?: string | null
+          status?: string
+          submitted_at?: string | null
+          template_id?: string | null
+          updated_at?: string
+          version?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_forms_pending_invite_id_fkey"
+            columns: ["pending_invite_id"]
+            isOneToOne: false
+            referencedRelation: "client_invites"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_forms_source_form_id_fkey"
+            columns: ["source_form_id"]
+            isOneToOne: false
+            referencedRelation: "client_forms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_forms_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "form_templates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_forms_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_goals: {
         Row: {
           client_id: string
@@ -2374,6 +2529,47 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "exercises_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      form_templates: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          doc: Json
+          id: string
+          name: string
+          ready_made: boolean
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          doc: Json
+          id?: string
+          name: string
+          ready_made?: boolean
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          doc?: Json
+          id?: string
+          name?: string
+          ready_made?: boolean
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_templates_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -4039,6 +4235,10 @@ export type Database = {
         }
         Returns: string
       }
+      attach_client_form: {
+        Args: { p_client: string; p_form: string }
+        Returns: boolean
+      }
       auto_finish_stale_logs: { Args: never; Returns: number }
       award_bonus_queue_version: {
         Args: { p_client_id: string; p_workspace_id: string }
@@ -4251,6 +4451,7 @@ export type Database = {
         }
         Returns: string
       }
+      detach_client_form: { Args: { p_form: string }; Returns: boolean }
       document_path_client: { Args: { name: string }; Returns: string }
       document_path_workspace: { Args: { name: string }; Returns: string }
       duplicate_program: {
@@ -4266,6 +4467,7 @@ export type Database = {
         Args: { p_dead_tokens: string[]; p_results: Json }
         Returns: undefined
       }
+      form_doc_ok: { Args: { p_doc: Json }; Returns: boolean }
       get_invite_preview: {
         Args: { token: string }
         Returns: {

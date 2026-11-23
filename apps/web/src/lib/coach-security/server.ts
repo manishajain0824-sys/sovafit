@@ -1,3 +1,4 @@
+import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { decide, lastAuthAt, routeFor, type AmrEntry, type SecurityFacts, type Verdict } from './rule';

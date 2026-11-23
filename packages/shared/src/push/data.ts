@@ -28,6 +28,14 @@ const schemas = {
     notificationId: Uuid,
   }),
   task_due: z.object({ actorName: Name, count: z.number().int().positive() }),
+  // The form's name and size only, never a question or an answer.
+  form_request: z.object({
+    actorName: Name,
+    formId: Uuid,
+    name: Name,
+    minutes: z.number().int().positive(),
+    reminder: z.boolean(),
+  }),
 } satisfies Record<ServerPushType, z.ZodType>;
 
 /** Per-type data shapes: `PushData['message']`. */

@@ -1,3 +1,4 @@
+import 'server-only';
 import { buildServerErrorEvent, type ServerErrorEvent } from '@caltracker/shared';
 import { headers } from 'next/headers';
 import { after } from 'next/server';

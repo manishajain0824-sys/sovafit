@@ -11,7 +11,7 @@ import { errorTextContent, reportErrorShown } from '@/lib/error-shown';
 type TextFieldProps = TextInputProps & {
   label: string;
   testID: string;
-  /** Short help under the field, e.g. "At least 8 characters". */
+  /** Short help under the field, e.g. "At least 10 characters". */
   hint?: string;
   /** The field's error, shown under it in red with ⚠ (UI rules §9.6). */
   error?: ErrorCode | null | undefined;

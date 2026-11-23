@@ -4,7 +4,11 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import {
   InviteInput,
   codeForMessage,
+  formatFullName,
+  formatPlainDay,
+  formsForPerson,
   invitePlanError,
+  localDateOf,
   localToday,
   type ErrorCode,
   type InvitePlan,
@@ -48,15 +52,19 @@ type Sent = {
   /** Step 3 of "Next steps", or null with nothing planned (or when the plan couldn't be kept). */
   planStep: { lead: string; name: string; rest: string } | null;
   planError: ErrorCode | null;
+  formsError?: ErrorCode | null;
   /** Extra word from the send (for example they already train with another coach). */
   note: StatusView | null;
 };
 
 /** Sent on window once the invite window has closed (and its step of history is gone). */
+/** A Not linked form the coach filled in (QN11): offered when the invited name matches. */
+export type SavedForm = { id: string; name: string; personName: string | null; createdAt: string };
+
 export const INVITE_CLOSED_EVENT = 'caltracker:invite-closed';
 
 /** "+ Invite client" and its window. */
-export function InviteClientButton(props: { coachName: string; library: LibraryWorkout[]; programs: Program[]; hints: PickerHints }) {
+export function InviteClientButton(props: { coachName: string; library: LibraryWorkout[]; programs: Program[]; hints: PickerHints; savedForms?: SavedForm[] }) {
   const [open, setOpen] = useState(false);
   // A fresh window (empty form) each time it opens.
   const [round, setRound] = useState(0);
@@ -103,12 +111,14 @@ function InviteDialog({
   library,
   programs,
   hints,
+  savedForms = [],
   onClose,
 }: {
   coachName: string;
   library: LibraryWorkout[];
   programs: Program[];
   hints: PickerHints;
+  savedForms?: SavedForm[];
   onClose: () => void;
 }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
@@ -194,6 +204,7 @@ function InviteDialog({
                 library={library}
                 programs={programs}
                 hints={hints}
+                savedForms={savedForms}
                 onDirty={setDirty}
                 onPending={setPending}
                 onSent={(s) => {
@@ -220,11 +231,13 @@ function OneClientForm({
   library,
   programs,
   hints,
+  savedForms,
   onDirty,
   onPending,
   onSent,
 }: {
   formId: string;
+  savedForms: SavedForm[];
   onDirty: (dirty: boolean) => void;
   onPending: (pending: boolean) => void;
   today: IsoDate;
@@ -237,6 +250,9 @@ function OneClientForm({
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
+  // Saved forms for this person (QN11), ticked by default; unticking keeps one in Library › Forms › Filled.
+  const matches = formsForPerson(savedForms, firstName, lastName);
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [result, setResult] = useState<StatusView | null>(null);
@@ -279,7 +295,7 @@ function OneClientForm({
 
     startTransition(async () => {
       try {
-        const outcome = await inviteClient({ invite: parsed.data, plan, today });
+        const outcome = await inviteClient({ invite: parsed.data, plan, today, formIds: matches.filter((f) => !unticked.has(f.id)).map((f) => f.id) });
         if (!outcome.ok) return setError(outcome.code);
         const { result: r } = outcome;
         if (r.status === 'sent' || r.status === 'resent' || r.status === 'with_another_coach') {
@@ -289,6 +305,7 @@ function OneClientForm({
             expiresAt: outcome.expiresAt,
             planStep: outcome.planError ? null : planStep(plan),
             planError: outcome.planError,
+            formsError: outcome.formsError ?? null,
             note: r.status === 'with_another_coach' || r.message ? statusView(r.status, r.message) : null,
           });
           return;
@@ -351,6 +368,31 @@ function OneClientForm({
         </ErrorText>
       ) : null}
 
+      {matches.length > 0 ? (
+        <fieldset className={styles.savedForms}>
+          <legend className={styles.savedFormsTitle}>
+            {`${formatFullName({ firstName: firstName.trim(), lastName: lastName.trim() })} has ${matches.length === 1 ? '1 saved form' : `${matches.length} saved forms`}`}
+          </legend>
+          {matches.map((f) => (
+            <label key={f.id} className={styles.savedForm}>
+              <input
+                type="checkbox"
+                checked={!unticked.has(f.id)}
+                onChange={(e) =>
+                  setUnticked((old) => {
+                    const next = new Set(old);
+                    if (e.target.checked) next.delete(f.id);
+                    else next.add(f.id);
+                    return next;
+                  })
+                }
+              />
+              <span suppressHydrationWarning>{`Add “${f.name}” (${formatPlainDay(localDateOf(f.createdAt))}) to their profile`}</span>
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+
       <InvitePlanStep plan={planState} today={today} library={library} programs={programs} hints={hints} onChange={() => setError(null)} />
 
       <p className={styles.getsLine}>
@@ -377,6 +419,7 @@ function SentView({ sent }: { sent: Sent }) {
       </p>
       {sent.note ? <p className={styles.status}><StatusChip view={sent.note} /></p> : null}
       {sent.planError ? <ErrorText code={sent.planError} /> : null}
+      {sent.formsError ? <ErrorText code={sent.formsError} /> : null}
       <div className={styles.nextSteps}>
         <h3 className={styles.startHeading}>Next steps for {sent.firstName}</h3>
         <ol className={styles.stepList}>

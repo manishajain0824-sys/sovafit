@@ -31,6 +31,7 @@ const SECTIONS = [
   { href: '/exercises', letter: 'E', name: 'Exercise library', sub: 'Built-in and your own' },
   { href: '/programs', letter: 'P', name: 'Programs', sub: 'Weeks on a schedule' },
   { href: '/corrective', letter: 'C', name: 'Corrective', sub: 'Assessment templates' },
+  { href: '/forms', letter: 'F', name: 'Forms', sub: 'Questionnaires for clients' },
 ] as const;
 
 /**

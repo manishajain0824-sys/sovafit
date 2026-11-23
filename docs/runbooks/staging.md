@@ -21,12 +21,15 @@ Pipeline: `.github/workflows/deploy-staging.yml`. GitHub Environments are not av
 | `STAGING_SUPABASE_SERVICE_ROLE_KEY` (new) | Supabase -> Project Settings -> API -> `service_role` | seed-staging job only | Rotating the JWT secret changes it; copy the new key into the secret. Never put it in chat or files |
 | `STAGING_SMOKE_COACH_EMAIL` (new) | Email of a staging coach used only by the smoke test | smoke job | Change the coach, update the secret |
 | `STAGING_SMOKE_COACH_PASSWORD` (new) | That coach's password, chosen on the `/set-password` page (see "Create the smoke coach" below) | smoke job | Set a new password via the reset email, update the secret |
+| `STAGING_SMOKE_COACH_TOTP_SECRET` (new) | The smoke coach's authenticator secret, the letters shown under the QR code when its authenticator app is set up (see "Give the smoke coach two-step sign-in" below) | smoke job | Admin reset of the smoke coach's two-step sign-in, set it up again, update the secret |
 | `STAGING_POSTHOG_KEY` | PostHog -> Project settings -> Project API key (public by design) | web build (`NEXT_PUBLIC_POSTHOG_KEY`); also copied on every deploy to the web Worker secret and the Edge Function secret `POSTHOG_SERVER_KEY` for server error reports | Rotate in PostHog, update the secret, run Deploy staging |
 | `POSTHOG_PERSONAL_API_KEY` (new, owner creates) | PostHog -> Settings -> Personal API keys -> Create, scoped to this project only, permission **Person: write** (nothing else) | deploy (copied into the Edge Function secrets) so `delete-account` can erase the person from PostHog | Create a new key, update the secret, run Deploy staging, delete the old key |
 | `POSTHOG_PROJECT_ID` (new, owner adds) | PostHog -> Project settings -> Project ID (a number) | deploy, with the key above | Only changes if the project changes |
 | `ANALYTICS_INTERNAL_EMAILS` (optional) | Comma-separated owner/test addresses to hide from analytics reports | deploy (web Worker secret, server-only) | Edit the secret, run Deploy staging |
 
-Both `STAGING_SMOKE_*` secrets are required for automatic runs: if either is missing the smoke job fails with an `::error::` (the session-refresh check must never be skipped silently). Only a manual "Run workflow" run may continue without them, and it prints a `::warning::`. Use a dedicated test coach, not a real person's account.
+`STAGING_SMOKE_COACH_EMAIL` and `STAGING_SMOKE_COACH_PASSWORD` are required for automatic runs: if either is missing the smoke job fails with an `::error::`. Only a manual "Run workflow" run may continue without them, and it prints a `::warning::`. (The log always shows the job's script, including the text of that `::error::` line; it only fired if the run has an annotation saying so.) `STAGING_SMOKE_COACH_TOTP_SECRET` is optional: without it the job prints a `::warning::` and skips the signed-in checks (workouts, programs, activity, session refresh), while the signed-out checks still run (the sign-in page with its Turnstile widget, the invite page, and a password-only session that must be stopped at two-step). Use a dedicated test coach, not a real person's account.
+
+The smoke job uploads no test report: the repo is public, and Playwright's failure snapshots and traces show what was typed into the sign-in form. Traces and screenshots are off in `playwright.staging.config.ts` for the same reason.
 
 ## One-time product owner setup
 
@@ -43,7 +46,7 @@ Both `STAGING_SMOKE_*` secrets are required for automatic runs: if either is mis
    - **Reset password** (recommended): the same with `supabase/templates/recovery.html`, link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/set-password`.
    - Local development applies these files automatically through `supabase/config.toml`; the hosted project does not read them, so paste them by hand. Check `Site URL` (step 2) is `https://staging.caltracker.app`, because the link is built from it.
    - The link only shows a **Continue** button; the one-time token is spent when the coach presses it. Email scanners (Outlook Safe Links and similar) open links but do not click, so they can no longer use the link up. The link format in the templates did not change.
-5. Supabase Dashboard -> Authentication -> Providers (Email) / Policies: set **Minimum password length** to **8**. Local config already says 8 (`minimum_password_length` in `supabase/config.toml`); the hosted project does not read it. The web and mobile apps also require 8.
+5. Supabase Dashboard -> Authentication -> Providers (Email) / Policies: set **Minimum password length** to **10**. Local config already says 10 (`minimum_password_length` in `supabase/config.toml`); the hosted project does not read it. The web and mobile apps also require 10 for new passwords (existing shorter passwords still sign in).
 6. Cloudflare: `caltracker.app` must be an active zone on the account the API token belongs to. The first deploy creates the `staging.caltracker.app` DNS record and certificate automatically (custom domain in `apps/web/wrangler.jsonc`).
 7. **Sticker catch-up job** (once per project, staging and production each with their own value). Every 15 minutes the database awards stickers for finished workouts the phone never reported, by calling the `award-workout` Edge Function with a shared secret. Until these are set, every run of the job fails (shown in `cron.job_run_details`) and only the phone's own call awards stickers.
    - Make a long random secret on your computer, for example `openssl rand -hex 32`. Do not paste it into chat, files or GitHub.
@@ -143,6 +146,36 @@ The smoke job needs a real staging coach who has a password.
 2. Open the invite email, follow the link (it lands on `/set-password` on staging) and choose a password.
 3. Add the secrets `STAGING_SMOKE_COACH_EMAIL` (that email) and `STAGING_SMOKE_COACH_PASSWORD` (that password).
 4. Re-run Deploy staging (or merge the next change). Until the secrets exist, the automatic smoke job fails by design.
+5. Give it two-step sign-in (next section). Until then the signed-in smoke checks skip with a warning.
+
+## Give the smoke coach two-step sign-in (one time)
+
+Since two-step sign-in, a password alone only reaches the code step, so the smoke test also needs the smoke coach's
+authenticator secret. Do this once, by hand, in a private browser window (nothing is saved on your computer):
+
+1. Open `https://staging.caltracker.app/sign-in`, sign in with the smoke coach's email and password (Continue).
+2. "Check it's you": press **Email me a code**, open the email in the smoke mailbox, type the code, Continue.
+3. "Secure your account": pick **Authenticator app** (not Face ID / Touch ID: the test can't use a passkey).
+4. Under the QR code is the secret (groups of 4 letters and digits). Copy it exactly. Add it to your authenticator app
+   too (scan the QR code), so a person can still sign in as the smoke coach.
+5. Type the 6-digit code from the app, **Verify**.
+6. "Recovery codes": Download them and keep them with the smoke coach's password (password manager), then **I saved them**.
+7. GitHub -> Settings -> Secrets and variables -> Actions -> New repository secret: name
+   `STAGING_SMOKE_COACH_TOTP_SECRET`, value = the secret from step 4 (spaces are fine, they are ignored).
+8. Actions -> Deploy staging -> Run workflow (branch `main`, action `deploy`). The smoke job must show the signed-in
+   checks as passed, not skipped. Close the private window.
+
+Each run then signs in as the smoke coach: the password goes straight to Supabase Auth (as the iPhone app does),
+because Cloudflare Turnstile on the website's form never lets an automated browser through, which is what it is for.
+Everything after that is the website's real two-step flow: the coach pages must send that password-only session to
+`/security/verify`, the test types a code worked out from the secret (without "Trust this device"), and only then
+do the coach pages open.
+It never reuses a code (Supabase refuses a used one, and 5 wrong codes lock code entry for 15 minutes), so it may wait
+up to half a minute for a fresh one. If the smoke job fails with the code step locked, wait 15 minutes and re-run.
+
+Never put the secret in chat, files or logs: with the password it is a full sign-in. If it may have leaked: Admin site
+-> the smoke coach -> **Reset two-step sign-in**, change the password (Forgot password?), repeat the steps above and
+update both GitHub secrets.
 
 ## A coach cannot get in (expired or used-up invite link)
 
@@ -174,7 +207,7 @@ These use `STAGING_SUPABASE_SERVICE_ROLE_KEY`. The values are passed as environm
 
 ## If the Cloudflare proxy session refresh fails
 
-`apps/web/src/proxy.ts` (Next 16 Node.js middleware) refreshes the Supabase session cookies. OpenNext on Cloudflare marks Node.js middleware support as experimental. The smoke test expires the stored session (sets `expires_at` in the past while keeping the refresh token), reloads `/clients`, and checks the user stays signed in and the cookies were rewritten.
+`apps/web/src/proxy.ts` (Next 16 Node.js middleware) refreshes the Supabase session cookies. OpenNext on Cloudflare marks Node.js middleware support as experimental. The smoke test expires the stored session (sets `expires_at` in the past while keeping the refresh token), reloads the page, and checks the user stays signed in and the cookies were rewritten.
 
 If that check fails on staging, fallback (a deliberate deviation, record it in the plan):
 
