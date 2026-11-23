@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { unreadCount, type Database, type Message } from '@caltracker/shared';
 import { buildInbox, type InboxRow } from './model';
@@ -244,6 +245,9 @@ export async function loadThread(
     conversationId = data?.id ?? null;
   } else {
     const { data, error } = await supabase.rpc('get_or_create_conversation', { p_client_id: client.id });
+    // The client's account was deleted between loading the client and opening the conversation (a foreign key
+    // violation on conversations.client_id): there is nothing to open, so the page is not found, not a server error.
+    if (error?.code === '23503') notFound();
     if (error) throw new Error(`Could not open the conversation: ${error.message}`);
     conversationId = data;
   }

@@ -8,6 +8,8 @@ const admin = serviceClient();
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
 test('build a workout with warm-up, drop and superset, then reload and delete it', async ({ page }) => {
+  // Many saves and reloads, each a server round trip: 25-30 s on the CI runner, right at the 30 s limit.
+  test.slow();
   const name = `Upper A ${unique()}`;
   await signInAsCoach(page);
   await page.goto('/workouts');
@@ -273,6 +275,8 @@ test.describe('sections and pick-one groups', () => {
   }
 
   test('builds the Upper / Core workout with sections and a pick-one finisher', async ({ page }) => {
+    // Builds a long workout through the UI: 25-30 s on the CI runner, right at the 30 s limit.
+    test.slow();
     const name = `Upper / Core ${unique()}`;
     await page.getByLabel('Workout name').fill(name);
 

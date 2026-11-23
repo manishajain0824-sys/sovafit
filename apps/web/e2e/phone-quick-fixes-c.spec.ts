@@ -56,6 +56,9 @@ test.describe('iPhone 13 (390 x 664 page area)', () => {
     await dialog.getByRole('button', { name: 'Send invite' }).click();
 
     const sent = page.getByRole('dialog', { name: 'Invite sent to Pia' });
+    // Sending goes through the send-invite Edge Function and the mail catcher: several seconds on a busy CI runner
+    // (as in coach-feedback-fixes CW4). Wait for the Sent view first, then check where it opens.
+    await expect(sent).toBeVisible({ timeout: 20_000 });
     await expect(sent.getByRole('heading', { name: 'Invite sent to Pia' })).toBeInViewport({ ratio: 1 });
     await expect.poll(() => sent.evaluate((d) => d.scrollTop)).toBe(0);
     await sent.getByRole('button', { name: 'Done' }).click();

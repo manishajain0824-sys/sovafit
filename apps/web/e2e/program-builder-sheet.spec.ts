@@ -112,6 +112,8 @@ test('tapping a placed workout shows its summary', async ({ page }) => {
 });
 
 test('Edit, Update everywhere: every day gets the change', async ({ page }) => {
+  // Many saves and reloads, each a server round trip: 25-30 s on the CI runner, right at the 30 s limit.
+  test.slow();
   const { workout, program } = await programWith(page, [1, 3]);
   const sheet = await openEditor(page, 1, workout);
   await sheet.getByLabel('Workout name').fill(`${workout} v2`);
@@ -131,6 +133,8 @@ test('Edit, Update everywhere: every day gets the change', async ({ page }) => {
 });
 
 test('Edit, Just this day: only that day changes, the other keeps the old version', async ({ page }) => {
+  // Many saves and reloads, each a server round trip: 25-30 s on the CI runner, right at the 30 s limit.
+  test.slow();
   const { workout } = await programWith(page, [1, 3]);
   const sheet = await openEditor(page, 3, workout);
   for (const n of [1, 2, 3]) await setRow(page, 'Barbell Squat', `set ${n}`).getByLabel(/^Weight/).fill('80');

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { browserToday, demoWorkspace, freshClient, seedLibraryWorkout, unique } from './assign-helpers';
+import { browserToday, demoWorkspace, freshClient, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
 import { serviceClient, showInvites, signInAsCoach } from './helpers';
 import { SIZES, auditInPage } from './ui-audit-rules';
 import type { Size } from './ui-audit-allowlist';
@@ -252,7 +252,12 @@ for (const { size, use } of SIZES) {
       const tag = unique();
       const workspaceId = await demoWorkspace(admin);
       const coach = await admin.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'owner').single();
-      const programs = await admin.from('programs').select('id, name').eq('workspace_id', workspaceId).limit(1);
+      // Its own program: "the first program in the workspace" can be another spec's, deleted by it mid-test (the
+      // Program option then disappears, or the saved plan item goes with it).
+      const programName = `CW4 plan ${tag}`;
+      const programId = await seedProgram(admin, workspaceId, programName, 1, []);
+      cleanup.push(() => admin.from('programs').delete().eq('id', programId));
+      const programs = { data: [{ id: programId, name: programName }] };
       const now = Date.now();
       const email = `ana-${tag}@example.com`;
       const fresh = await admin
