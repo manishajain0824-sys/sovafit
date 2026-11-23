@@ -9,6 +9,11 @@
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "app.caltracker.client",
+      "icon": {
+        "light": "./assets/images/icon.png",
+        "dark": "./assets/images/icon-dark.png",
+        "tinted": "./assets/images/icon-tinted.png"
+      },
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -17,7 +22,7 @@
     "android": {
       "package": "app.caltracker.client",
       "adaptiveIcon": {
-        "backgroundColor": "#C8F169",
+        "backgroundColor": "#8E5030",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"

@@ -256,7 +256,7 @@ test('the browser tab and home-screen icons are the CalTracker mark, served with
   const svg = await request.get(icon!, { maxRedirects: 0 });
   expect(svg.status()).toBe(200);
   expect(svg.headers()['content-type']).toContain('image/svg+xml');
-  expect(await svg.text()).toContain('#C8F169');
+  expect(await svg.text()).toContain('#8E5030'); // the copper icon (PO, 2026-11-23)
   const png = await request.get(apple!, { maxRedirects: 0 });
   expect(png.status()).toBe(200);
   expect(png.headers()['content-type']).toContain('image/png');
