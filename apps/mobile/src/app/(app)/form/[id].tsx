@@ -2,9 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +11,7 @@ import {
   type LayoutChangeEvent,
   type ScrollViewInstance,
 } from 'react-native';
+import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   answeredCount,
@@ -294,7 +293,7 @@ function Shell({
       ) : (
         <View style={styles.headerGap} />
       )}
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoid style={styles.fill}>
         {busy ? (
           <View style={styles.centre}>
             <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
@@ -316,7 +315,7 @@ function Shell({
             <View style={styles.column}>{footer}</View>
           </View>
         ) : null}
-      </KeyboardAvoidingView>
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }
