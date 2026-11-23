@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, WORKOUT_TREE_SELECT, rowToTask, addDays, metricDailyEntries, readAllPages, toMetricEntries, workoutPreview, workoutRowToDoc } from '@caltracker/shared';
-import type { ClientFlag, ClientTask, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan, Units, WorkoutPreview, WorkoutTreeRow } from '@caltracker/shared';
+import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, metricDailyEntries, readAllPages, toMetricEntries } from '@caltracker/shared';
+import type { ClientFlag, ClientTask, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
 import { FLAG_COLUMNS, rowToFlag } from './client-flag-rows';
 import { loadLiveLogs, type LiveLog } from './home-live';
 
@@ -39,14 +39,14 @@ export type ClientOverview = {
   /** The coach's tasks for this client (open and done) with their completions. */
   tasks: ClientTask[];
   /** The Today card: the first exercises and program of each workout planned around today (UTC, a day either side). */
-  todayPreviews: Record<string, { preview: WorkoutPreview; programName: string | null }>;
+  /** The program each of today's workouts (± a day, for time zones) came from, by workout id; null when none. */
+  todayPrograms: Record<string, string | null>;
   /** The client's workouts in progress (the Today card's "Training now"). */
   live: LiveLog[];
 };
 
-// The select string is built by concatenation, so supabase-js cannot infer its shape; TodayTreeRow describes it.
-const TODAY_SELECT = `${WORKOUT_TREE_SELECT}, program_assignments(program_name)`;
-type TodayTreeRow = WorkoutTreeRow & { program_assignments: { program_name: string } | null };
+// The Today card shows the program name only (no exercise list), so the workout tree isn't loaded.
+const TODAY_SELECT = 'id, program_assignments(program_name)';
 
 const NOTES_LIMIT = 200;
 const TASKS_LIMIT = 500;
@@ -56,7 +56,6 @@ export async function loadClientOverview(
   workspaceId: string,
   client: { id: string; firstName: string; removedAt: string | null },
   utcToday: IsoDate,
-  units: Units,
 ): Promise<ClientOverview> {
   const clientId = client.id;
   const since = `${addDays(utcToday, -32)}T00:00:00Z`;
@@ -288,12 +287,7 @@ export async function loadClientOverview(
     notes: (notes.data ?? []).map((n) => ({ id: n.id, body: n.body, createdAt: n.created_at, updatedAt: n.updated_at })),
     // Built by concatenation, so supabase-js cannot infer the shape; TaskRow describes it.
     tasks: ((tasks.data ?? []) as unknown as TaskRow[]).map(rowToTask),
-    todayPreviews: Object.fromEntries(
-      ((todays.data ?? []) as unknown as TodayTreeRow[]).map((w) => [
-        w.id,
-        { preview: workoutPreview(workoutRowToDoc(w), units), programName: w.program_assignments?.program_name ?? null },
-      ]),
-    ),
+    todayPrograms: Object.fromEntries((todays.data ?? []).map((w) => [w.id, w.program_assignments?.program_name ?? null])),
     live,
   };
 }
