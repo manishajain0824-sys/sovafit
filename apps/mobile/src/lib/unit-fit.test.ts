@@ -4,13 +4,14 @@ import { insideNeed, numberBoxWidth, unitsInside } from './unit-fit';
 const row = (...cells: Array<[string, string]>) => cells.map(([value, unit]) => ({ value, unit, weight: unit.startsWith('lb') }));
 
 describe('unitsInside', () => {
+  // Box widths are a superset row's boxes on a 375–390 pt phone with the TH6 54 pt ticks (about 105 pt each).
   it('puts each-side units inside a phone-width box (SS3/SS4)', () => {
-    expect(unitsInside(null, 90, row(['60', 'lb each'], ['12', 'reps each']), 1)).toBe(true);
-    expect(unitsInside(null, 90, row(['20', 'lb'], ['12', 'reps']), 1)).toBe(true);
+    expect(unitsInside(null, 105, row(['60', 'lb each'], ['12', 'reps each']), 1)).toBe(true);
+    expect(unitsInside(null, 105, row(['20', 'lb'], ['12', 'reps']), 1)).toBe(true);
   });
   it('does not flip while typing 95 → 100 (room is kept for three digits)', () => {
-    const before = unitsInside(null, 90, row(['95', 'lb each'], ['10', 'reps each']), 1);
-    const after = unitsInside(before, 90, row(['100', 'lb each'], ['10', 'reps each']), 1);
+    const before = unitsInside(null, 105, row(['95', 'lb each'], ['10', 'reps each']), 1);
+    const after = unitsInside(before, 105, row(['100', 'lb each'], ['10', 'reps each']), 1);
     expect(before).toBe(true);
     expect(after).toBe(before);
     expect(insideNeed({ value: '95', unit: 'lb each', weight: true })).toBe(insideNeed({ value: '100', unit: 'lb each', weight: true }));
@@ -24,7 +25,7 @@ describe('unitsInside', () => {
     expect(unitsInside(false, need + 5, cells, 1)).toBe(true);
   });
   it('goes under the box for long numbers, large text, or before the box is measured', () => {
-    expect(unitsInside(null, 90, row(['102.5', 'lb each']), 1)).toBe(false);
+    expect(unitsInside(null, 105, row(['102.5', 'lb each']), 1)).toBe(false);
     expect(unitsInside(null, 200, row(['60', 'lb']), 1.3)).toBe(false);
     expect(unitsInside(null, 0, row(['60', 'lb']), 1)).toBe(false);
   });

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { exerciseImageUrl } from '@/lib/exercise-detail-api';
@@ -61,12 +62,37 @@ export function ExerciseDemo({
   );
 }
 
-/** One labelled chip of the tools row (44 pt tall). */
+const TOOL_ICON: Record<'note' | 'swap' | 'more', string[]> = {
+  note: ['M5 4h14v12l-4 4H5z', 'M15 20v-4h4M8.5 9h7M8.5 12.5h5'],
+  swap: ['M4 8h14l-3-3M20 16H6l3 3'],
+  more: [],
+};
+
+/** The TH6 icon before a tool's word (decorative; the button's label says it). */
+function ToolIcon({ name, color }: { name: 'note' | 'swap' | 'more'; color: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+      {TOOL_ICON[name].map((d) => (
+        <Path key={d} d={d} />
+      ))}
+      {name === 'more' ? (
+        <>
+          <Circle cx={5} cy={12} r={1.8} fill={color} stroke="none" />
+          <Circle cx={12} cy={12} r={1.8} fill={color} stroke="none" />
+          <Circle cx={19} cy={12} r={1.8} fill={color} stroke="none" />
+        </>
+      ) : null}
+    </Svg>
+  );
+}
+
+/** One chip of the tools row (TH6): at least 44 × 44 pt, an icon, and its word (none for ···). */
 export function Tool({
   title,
   label,
   testID,
   dotted,
+  icon,
   onPress,
 }: {
   title: string;
@@ -74,18 +100,26 @@ export function Tool({
   testID: string;
   /** A dashed ring: something is waiting here (the coach added a substitute). */
   dotted?: boolean;
+  icon?: 'note' | 'swap' | 'more';
   onPress: () => void;
 }) {
-  const { logText: text, radius, space } = useTheme();
+  const { logText: text, radius, space, colors } = useTheme();
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.tool, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, dotted && styles.dotted, pressed && { opacity: pressedOpacity }]}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.tool,
+        { borderRadius: radius.pill, paddingHorizontal: icon === 'more' ? 0 : space[3.5], gap: 6 },
+        dotted && styles.dotted,
+        pressed && { opacity: pressedOpacity },
+      ]}
     >
-      <Text style={[text('caption'), styles.toolText]}>{title}</Text>
+      {icon ? <ToolIcon name={icon} color={colors.text} /> : null}
+      {icon === 'more' ? null : <Text style={[text('body'), styles.toolText]}>{title}</Text>}
     </Pressable>
   );
 }
@@ -119,10 +153,11 @@ export function ExerciseTools({
   return (
     <View style={[styles.tools, { gap: space[2] }]}>
       {onMessage ? (
-        <Tool title="Note" label={`Note for ${coachName ?? 'your coach'} about ${name}`} testID={`message-${idKey}`} onPress={onMessage} />
+        <Tool icon="note" title="Note" label={`Note for ${coachName ?? 'your coach'} about ${name}`} testID={`message-${idKey}`} onPress={onMessage} />
       ) : null}
       {onSwap ? (
         <Tool
+          icon="swap"
           title="Swap"
           label={hasSubstitute ? `Substitute available for ${name}` : `Swap ${name}`}
           testID={`swap-${idKey}`}
@@ -130,7 +165,7 @@ export function ExerciseTools({
           onPress={onSwap}
         />
       ) : null}
-      {onMore ? <Tool title="···" label={`More for ${name}`} testID={`more-${idKey}`} onPress={onMore} /> : null}
+      {onMore ? <Tool icon="more" title="···" label={`More for ${name}`} testID={`more-${idKey}`} onPress={onMore} /> : null}
     </View>
   );
 }
@@ -150,15 +185,15 @@ const styles = StyleSheet.create({
   playMark: { color: palette.ink, marginLeft: 3 },
   tools: { flexDirection: 'row', flexWrap: 'wrap' },
   tool: {
+    flexDirection: 'row',
     minWidth: tapTarget.min + 4,
-    minHeight: tapTarget.min,
+    minHeight: tapTarget.min + 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.bg,
     borderWidth: borderWidth.secondaryButton,
-    borderColor: palette.borderStrong,
+    borderColor: palette.line,
   },
-  toolText: { color: palette.ink, fontFamily: fontFamilyFor('sans', 700), fontSize: 14 },
-  dotted: { borderWidth: borderWidth.card, borderStyle: 'dashed', borderColor: palette.ink },
+  toolText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700), fontSize: 15 },
+  dotted: { borderWidth: borderWidth.card, borderStyle: 'dashed', borderColor: palette.line },
   ink: { color: palette.ink },
 });

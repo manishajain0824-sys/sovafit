@@ -5,8 +5,8 @@
 /** Above this text size the unit always goes under the box. */
 export const UNIT_INSIDE_MAX_SCALE = 1.15;
 
-/** About how wide a typed number is at the logging boxes' size (18 pt bold): measured ≈ 10.5 pt a character. */
-const NUMBER_CHAR = 10.5;
+/** About how wide a typed number is at the logging boxes' size (24 pt extra bold, TH6): ≈ 14.5 pt a character. */
+const NUMBER_CHAR = 14.5;
 /** About how wide the unit is at 12 pt ("reps each" ≈ 54 pt). */
 const UNIT_CHAR = 6;
 /** The gap between number and unit, and the box's own padding on both sides. */

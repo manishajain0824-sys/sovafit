@@ -1,6 +1,7 @@
 export { Button, TextButton, useReduceMotion, type ButtonVariant } from './button';
 export { Card } from './card';
 export { HandNote } from './hand-note';
+export { Hero, HERO_RADIUS } from './hero';
 export { Logo } from './logo';
 export { Screen } from './screen';
 export { ErrorText, TextField, type TextFieldHandle } from './text-field';

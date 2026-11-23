@@ -12,7 +12,7 @@ import { memoryStorage } from './log-fixtures';
 const make = (id: string, over: Partial<ExerciseDetail> = {}): ExerciseDetail => ({
   id,
   name: `Exercise ${id}`,
-  imagePaths: [`${id}/0.jpg`, `${id}/1.jpg`],
+  imagePaths: [`caltracker/${id}/0.webp`, `caltracker/${id}/1.webp`],
   primaryMuscles: ['quadriceps'],
   secondaryMuscles: ['glutes'],
   equipment: 'barbell',
@@ -39,6 +39,14 @@ describe('createDetailCache', () => {
     expect(storage.map.has(detailKey('u1', 'e1'))).toBe(true);
     const offline = createDetailCache(storage, never, 'u1');
     expect(await offline.load(['e1'])).toEqual({ e1: squat });
+  });
+
+  it('drops scraped free-exercise-db photos from a copy saved before the pictures rule (UI rules §2.10)', async () => {
+    const storage = memoryStorage();
+    const old = { ...squat, imagePaths: ['free-exercise-db/Squat/0.webp', 'caltracker/e1/0.webp', 'custom/ws/e1/a.webp'] };
+    await createDetailCache(storage, () => Promise.resolve([old]), 'u1').load(['e1']);
+    const offline = createDetailCache(storage, never, 'u1');
+    expect((await offline.load(['e1'])).e1?.imagePaths).toEqual(['caltracker/e1/0.webp', 'custom/ws/e1/a.webp']);
   });
 
   it('leaves out an exercise found nowhere, and ignores an unreadable stored value', async () => {

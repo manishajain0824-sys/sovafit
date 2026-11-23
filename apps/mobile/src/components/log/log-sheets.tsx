@@ -214,7 +214,7 @@ export function FinishSheet({
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
-  backdrop: { flex: 1, backgroundColor: palette.inkMuted },
+  backdrop: { flex: 1, backgroundColor: palette.text2 },
   sheet: { backgroundColor: palette.bg },
   feelings: { flexDirection: 'row', flexWrap: 'wrap' },
   feel: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.surface },
@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row' },
   card: { minHeight: tapTarget.logging, backgroundColor: palette.surface },
   // Chosen = ink outline (lime is only for creating).
-  cardChosen: { backgroundColor: palette.bg, borderWidth: 2, borderColor: palette.ink },
+  cardChosen: { backgroundColor: palette.card, borderWidth: 2, borderColor: palette.text },
   headRow: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
 });

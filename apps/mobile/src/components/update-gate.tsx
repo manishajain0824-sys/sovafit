@@ -103,7 +103,7 @@ function Backdrop({ width }: { width: number }) {
       <View
         style={[
           styles.dot,
-          { right: 70, top: 250, width: 12, height: 12, backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.ink },
+          { right: 70, top: 250, width: 12, height: 12, backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.line },
         ]}
       />
     </View>
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
     height: MARK,
     borderRadius: MARK_RADIUS,
     borderWidth: MARK_BORDER,
-    borderColor: palette.ink,
+    borderColor: palette.line,
     backgroundColor: palette.brand,
     overflow: 'hidden',
     alignItems: 'center',
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   eyebrow: { ...sans(800), fontSize: 13, letterSpacing: 1.04, color: palette.magentaDeep, textAlign: 'center' },
   eyebrowGap: { marginTop: 10 },
   headline: { ...sans(800), fontSize: 32, lineHeight: 35, color: palette.ink, textAlign: 'center' },
-  body: { ...sans(500), fontSize: 16, lineHeight: 24, color: palette.inkMuted, textAlign: 'center', maxWidth: 300 },
+  body: { ...sans(500), fontSize: 16, lineHeight: 24, color: palette.text2, textAlign: 'center', maxWidth: 300 },
 
   card: {
     alignSelf: 'stretch',
@@ -222,14 +222,14 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: palette.brand,
     borderWidth: 2,
-    borderColor: palette.ink,
+    borderColor: palette.line,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepNumberText: { ...sans(800), fontSize: 16, color: palette.ink },
   stepText: { flex: 1, gap: 2 },
   stepTitle: { ...sans(800), fontSize: 16, color: palette.ink },
-  stepDetail: { ...sans(500), fontSize: 14, color: palette.inkMuted },
+  stepDetail: { ...sans(500), fontSize: 14, color: palette.text2 },
 
   spacer: { flex: 1 },
   buttonWrap: { alignSelf: 'stretch', paddingBottom: BUTTON_BASE },
@@ -246,5 +246,5 @@ const styles = StyleSheet.create({
   },
   buttonText: { ...sans(800), fontSize: 18, color: white },
   // Bricolage ships 500/700/800 only; the board's 600 footer uses 700.
-  footer: { ...sans(700), fontSize: 13, color: palette.inkMuted, textAlign: 'center' },
+  footer: { ...sans(700), fontSize: 13, color: palette.text2, textAlign: 'center' },
 });

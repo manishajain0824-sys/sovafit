@@ -7,13 +7,14 @@
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
-import { borderWidth, tapTarget } from '@caltracker/design-tokens';
+import { tapTarget } from '@caltracker/design-tokens';
 import type { WorkoutLogDoc } from '@caltracker/shared';
 import { coachCardEnded, coachCardModel, coachLoggingTitle } from '@/lib/coach-watch';
 import { fetchLog, fetchLogHolder } from '@/lib/log-api';
 import { supabase } from '@/lib/supabase';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { Hero } from '@/components/ui/hero';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export function CoachLoggingCard({
@@ -91,10 +92,7 @@ export function CoachLoggingCard({
   const title = coachLoggingTitle(coachFirst);
   const fraction = model ? Math.min(1, model.done / model.total) : 0;
   return (
-    <View
-      testID="today-coach-logging"
-      style={[styles.card, { borderRadius: radius.card + 4, padding: space[4.5], gap: space[2.5] }]}
-    >
+    <Hero testID="today-coach-logging">
       <View style={[styles.row, { gap: space[2] }]}>
         <View style={styles.dot} />
         <Text style={[text('caption'), styles.onInk, styles.bold]} accessibilityRole="header">
@@ -126,9 +124,9 @@ export function CoachLoggingCard({
         accessibilityHint={`Shows the workout as ${coachFirst ?? 'your coach'} logs it. You can look, not change anything.`}
         style={({ pressed }) => [styles.watch, { borderRadius: radius.pill, marginTop: space[1] }, pressed && { opacity: pressedOpacity }]}
       >
-        <Text style={[text('sectionHeading'), styles.ink]}>Watch live</Text>
+        <Text style={[text('sectionHeading'), styles.onPrimary]}>Watch live</Text>
       </Pressable>
-    </View>
+    </Hero>
   );
 }
 
@@ -140,15 +138,16 @@ function useLatest<T>(value: T): { current: T } {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: palette.ink, borderWidth: borderWidth.card, borderColor: palette.ink },
+
   row: { flexDirection: 'row', alignItems: 'center' },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.blue },
-  onInk: { color: white },
-  ink: { color: palette.ink },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.brand },
+  // On the copper hero (TH8's "Training now"): main text, the copper bar and the one copper button.
+  onInk: { color: palette.text },
+  onPrimary: { color: palette.onPrimary },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   // No fixed line height: it would clip the text at large Dynamic Type sizes.
   title: { fontSize: 24 },
-  track: { height: 6, borderRadius: 3, backgroundColor: palette.inkMuted, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: palette.brand },
-  watch: { minHeight: tapTarget.min + 4, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.brand },
+  track: { height: 8, borderRadius: 4, backgroundColor: palette.fill, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 4, backgroundColor: palette.meter },
+  watch: { minHeight: tapTarget.min + 4, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
 });

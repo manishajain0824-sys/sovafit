@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { borderWidth, tapTarget } from '@caltracker/design-tokens';
+import { tapTarget } from '@caltracker/design-tokens';
 import { BellIcon } from '@/components/settings/icons';
 import { CloseIcon } from '@/components/ui/icons';
 import { afterPushDismiss, pushCardDismissKey, pushCardSnoozeKey, pushCardText, showPushCard } from '@/lib/push-logic';
@@ -81,21 +81,20 @@ export function PushCard({ userId, coachName }: { userId: string; coachName: str
         accessibilityLabel="Not now"
         style={({ pressed }) => [styles.close, pressed && styles.pressed]}
       >
-        <CloseIcon color={palette.inkMuted} />
+        <CloseIcon color={palette.text2} />
       </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, backgroundColor: palette.surface },
+  banner: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, backgroundColor: palette.card },
   line: { flex: 1, fontSize: 14, fontFamily: fontFamilyFor('sans', 700) },
   turnOn: {
     minHeight: tapTarget.min,
     borderRadius: tapTarget.min / 2,
-    borderWidth: borderWidth.card,
-    borderColor: palette.ink,
-    backgroundColor: palette.bg,
+    borderWidth: 1.5,
+    borderColor: palette.line,
     alignItems: 'center',
     justifyContent: 'center',
   },

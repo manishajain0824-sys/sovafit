@@ -43,8 +43,11 @@ env:
     visible:
       id: coach-composer-input
     timeout: 20000
+# The chat sits on the Coach screen (no tab bar): ‹ twice goes back to Today.
 - tapOn:
-    id: tab-today
+    id: coach-chat-back
+- tapOn:
+    id: coach-back
 # This week shows done of planned; the sticker tile opens the zoo book.
 - scrollUntilVisible:
     element:

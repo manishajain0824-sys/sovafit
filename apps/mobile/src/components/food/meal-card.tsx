@@ -45,7 +45,7 @@ export function MealCard({ meal, urls, onPress }: { meal: ShownMeal; urls: Recor
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderWidth: 2, borderColor: palette.border, borderRadius: 18 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18, backgroundColor: palette.card },
   body: { flex: 1, gap: 2 },
-  failed: { color: palette.magentaDeep },
+  failed: { color: palette.error },
 });

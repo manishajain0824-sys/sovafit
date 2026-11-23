@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
-import { borderWidth } from '@caltracker/design-tokens';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { exerciseImageUrl } from '@/lib/exercise-detail-api';
 import { exerciseThumbSize, palette, pressedOpacity, space } from '@/theme/theme';
@@ -84,15 +83,13 @@ const styles = StyleSheet.create({
     width: exerciseThumbSize,
     height: exerciseThumbSize,
     overflow: 'hidden',
-    backgroundColor: palette.surface,
-    borderWidth: borderWidth.card,
-    borderColor: palette.border,
+    backgroundColor: palette.fill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   image: { width: '100%', height: '100%' },
   dumbbell: { flexDirection: 'row', alignItems: 'center' },
-  bar: { width: space[2], height: borderWidth.card, backgroundColor: palette.inkMuted },
-  plate: { width: space[1], height: space[4], borderRadius: borderWidth.card / 2, backgroundColor: palette.inkMuted },
+  bar: { width: space[2], height: 2, backgroundColor: palette.text2 },
+  plate: { width: space[1], height: space[4], borderRadius: 1, backgroundColor: palette.text2 },
   plateSmall: { height: space[2.5] },
 });

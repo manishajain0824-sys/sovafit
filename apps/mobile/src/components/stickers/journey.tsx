@@ -55,7 +55,7 @@ function Tappable({ id, label, onPress, children }: { id: string; label: string;
 const styles = StyleSheet.create({
   path: { flexDirection: 'row', flexWrap: 'wrap' },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
-  dotOn: { backgroundColor: palette.magenta, borderColor: palette.magenta },
+  dotOn: { backgroundColor: palette.brand, borderColor: palette.brand },
   landmark: { alignItems: 'center' },
   ink: { color: palette.ink },
 });

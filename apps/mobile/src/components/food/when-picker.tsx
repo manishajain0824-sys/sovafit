@@ -77,7 +77,7 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
           </View>
 
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Done" testID="when-done" style={({ pressed }) => [styles.done, pressed && { opacity: pressedOpacity }]}>
-            <Text style={[font(800, 17), styles.onInk]}>Done</Text>
+            <Text style={[font(800, 17), styles.onPrimary]}>Done</Text>
           </Pressable>
         </View>
       </View>
@@ -109,7 +109,7 @@ function Stepper({ glyph, label, onPress, testID }: { glyph: string; label: stri
 
 const styles = StyleSheet.create({
   line: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
-  scrim: { flex: 1, backgroundColor: palette.ink, opacity: stickerTheme.scrimOpacity },
+  scrim: { flex: 1, backgroundColor: palette.onBrand, opacity: stickerTheme.scrimOpacity },
   sheet: { backgroundColor: palette.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 12, paddingHorizontal: 16 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -118,10 +118,12 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { gap: 8 },
   chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
-  chipOn: { backgroundColor: palette.ink, borderColor: palette.ink },
+  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
   onInk: { color: white },
+  onPrimary: { color: palette.onPrimary },
+
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   time: { minWidth: 110, textAlign: 'center' },
   stepper: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
-  done: { marginTop: 6, minHeight: 52, borderRadius: 26, backgroundColor: palette.ink, alignItems: 'center', justifyContent: 'center' },
+  done: { marginTop: 6, minHeight: 52, borderRadius: 26, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
 });

@@ -114,6 +114,7 @@ import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useUnits } from '@/lib/use-units';
 import { contentMaxWidth, palette, pressedOpacity, white } from '@/theme/theme';
+import { fontFamilyFor } from '@/theme/fonts';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -1154,7 +1155,7 @@ function SectionPages({
             accessibilityRole="button"
             style={({ pressed }) => [styles.done, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[logText('button'), styles.onInk]} numberOfLines={1}>
+            <Text style={[logText('button'), styles.onPrimary]} numberOfLines={1}>
               {nextLabel}
             </Text>
           </Pressable>
@@ -1253,7 +1254,7 @@ function EdgePage({ width, dir, title }: { width: number; dir: -1 | 1; title: st
   return (
     <View testID={dir < 0 ? 'edge-prev' : 'edge-next'} style={[styles.edge, { width, padding: space[4], gap: space[2] }]}>
       <Text style={[text('caption'), styles.centre]}>{dir < 0 ? '‹ Previous section' : 'Next section ›'}</Text>
-      <Text style={[text('screenTitle'), styles.centre]}>{title}</Text>
+      <Text style={[text('screenTitle'), styles.sansTitle, styles.centre]}>{title}</Text>
     </View>
   );
 }
@@ -1266,7 +1267,7 @@ const ELAPSED_MAX_SCALE = 1.2;
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   onInk: { color: white },
-  muted: { color: palette.inkMuted },
+  muted: { color: palette.text2 },
   header: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: palette.border, backgroundColor: palette.bg },
   closeButton: {
     width: tapTarget.min,
@@ -1277,8 +1278,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: { flex: 1, alignItems: 'center', minHeight: tapTarget.min, justifyContent: 'center' },
-  elapsed: { width: 56, textAlign: 'right', color: palette.inkMuted },
+  elapsed: { width: 56, textAlign: 'right', color: palette.text2 },
   centre: { textAlign: 'center' },
+  sansTitle: { fontFamily: fontFamilyFor('sans', 800), fontSize: 24, letterSpacing: -0.3 },
   edge: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pageContent: { alignItems: 'center' },
   column: { width: '100%', maxWidth: contentMaxWidth },
@@ -1289,8 +1291,9 @@ const styles = StyleSheet.create({
     minHeight: tapTarget.logging,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.ink,
+    backgroundColor: palette.primary,
   },
+  onPrimary: { color: palette.onPrimary },
   syncPill: { position: 'absolute', top: 60, left: 0, right: 0, alignItems: 'center' },
   toast: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
 });

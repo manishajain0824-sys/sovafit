@@ -1,12 +1,34 @@
 import { breakpoints, colors, radius, space, tapTarget, type ColorToken } from '@caltracker/design-tokens';
+import type { ColorValue } from 'react-native';
+import { dynamicColor } from './dynamic-color';
 
 export type Device = 'phone' | 'tablet';
 
-/** Version 1 is light only (app.json pins userInterfaceStyle to light). */
-export const palette: Record<ColorToken, string> = colors.light;
+/**
+ * Every colour token, light and dark in one value (dynamic-color.ios.ts): iOS draws the right one for the current
+ * appearance, so StyleSheets made at load time switch too. Components that need a plain string (SVG, gradients)
+ * use `useTheme().colors`, which re-renders on a theme change.
+ */
+export const palette = Object.fromEntries(
+  (Object.keys(colors.light) as ColorToken[]).map((k) => [k, dynamicColor(colors.light[k], colors.dark[k])]),
+) as Record<ColorToken, ColorValue>;
 
-/** White, for labels on ink and magenta buttons. Kept here so screens never write a raw colour. */
-export const white = palette.bg;
+/**
+ * The logger's planned (not yet typed) numbers: secondary text, one step brighter in dark so they read at arm's
+ * length in a gym (7.3 : 1 on the dark card; review, build 12). Light keeps the secondary text (6.6 : 1).
+ */
+export const PLANNED_DARK = '#BDB4AB';
+export const plannedText = dynamicColor(colors.light.text2, PLANNED_DARK);
+
+/**
+ * A segmented control's selected segment (review, build 12): a solid light pill, near-white on light and ivory on dark,
+ * with a dark label, so the choice reads at a glance in both themes. The other segments stay plain on the sand track.
+ */
+export const segmentOnFill = dynamicColor(colors.light.card, colors.dark.text);
+export const segmentOnText = dynamicColor(colors.light.text, colors.dark.onSelected);
+
+/** Text on an ink (dark: ivory) selected fill. Kept here so screens never write a raw colour. */
+export const white = palette.onSelected;
 
 export function deviceFor(width: number): Device {
   return width >= breakpoints.tablet ? 'tablet' : 'phone';

@@ -8,14 +8,14 @@ import { BigButton } from './big-button';
 
 function BowlIcon({ size = 20 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
       <Path d="M4 11h16a8 8 0 0 1-16 0z" />
       <Path d="M8 7c0-1.5 1-2 1-3M12 7c0-1.5 1-2 1-3M16 7c0-1.5 1-2 1-3" />
     </Svg>
   );
 }
 
-/** "Meals from <coach> · N" (yellow), opening the coach's shared meals. Hidden when the coach shares none. */
+/** "Meals from <coach> · N" (an outline pill), opening the coach's shared meals. Hidden when the coach shares none. */
 export function CoachMealsButton({ firstName }: { firstName: string | null }) {
   const router = useRouter();
   const food = useFood();
@@ -33,7 +33,7 @@ export function CoachMealsButton({ firstName }: { firstName: string | null }) {
       testID="open-coach-meals"
       label={button.label}
       icon={<BowlIcon />}
-      fill={palette.celebrateBg}
+      tone="secondary"
       badge={button.badge}
       accessibilityLabel={button.accessibilityLabel}
       onPress={() => router.push('/coach-meals')}

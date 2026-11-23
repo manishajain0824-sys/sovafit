@@ -224,7 +224,7 @@ export default function MealScreen() {
             ph-label="log_meal_save"
             style={({ pressed }) => [styles.save, (pressed || busy) && { opacity: pressedOpacity }]}
           >
-            <Text style={[font(800, 17), styles.onInk]}>{busy ? 'Saving…' : 'Save meal'}</Text>
+            <Text style={[font(800, 17), styles.onPrimary]}>{busy ? 'Saving…' : 'Save meal'}</Text>
           </Pressable>
         </View>
       }
@@ -347,7 +347,7 @@ const styles = StyleSheet.create({
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   field: { gap: 6 },
   // Flat fields: one grey box with a visible edge, no box around it.
-  input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.surface, paddingHorizontal: 14 },
+  input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card, paddingHorizontal: 14 },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   photoSlot: {
     width: 72,
@@ -367,6 +367,8 @@ const styles = StyleSheet.create({
   number: { minHeight: 46 },
   note: { minHeight: 80, paddingVertical: 12, textAlignVertical: 'top' },
   footer: { paddingTop: 8 },
-  save: { minHeight: 52, borderRadius: radius.pill, backgroundColor: palette.ink, alignItems: 'center', justifyContent: 'center' },
+  save: { minHeight: 52, borderRadius: radius.pill, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
+  onPrimary: { color: palette.onPrimary },
+
   onInk: { color: white },
 });

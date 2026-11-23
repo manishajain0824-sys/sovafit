@@ -21,6 +21,6 @@ export function PhotoViewer({ url, onClose }: { url: string | null; onClose: () 
 }
 
 const styles = StyleSheet.create({
-  viewer: { flex: 1, backgroundColor: palette.ink, justifyContent: 'center' },
+  viewer: { flex: 1, backgroundColor: palette.onBrand, justifyContent: 'center' },
   full: { width: '100%', height: '100%' },
 });

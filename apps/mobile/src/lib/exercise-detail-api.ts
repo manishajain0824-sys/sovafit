@@ -2,6 +2,7 @@
 // built-in exercises and their own workspace's custom ones, and their own workspace's pinned demo links.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'react-native';
+import { ownExerciseImages } from '@caltracker/shared';
 import { demoUrl } from './demo-link';
 import { createDetailCache, type DetailCache, type ExerciseDetail } from './exercise-detail';
 import { supabase } from './supabase';
@@ -35,7 +36,7 @@ async function fetchRemote(ids: string[]): Promise<ExerciseDetail[]> {
   return own.data.map((e) => ({
     id: e.id,
     name: e.name,
-    imagePaths: e.image_paths,
+    imagePaths: ownExerciseImages(e.image_paths),
     primaryMuscles: e.primary_muscles,
     secondaryMuscles: e.secondary_muscles,
     equipment: e.equipment,

@@ -25,6 +25,8 @@ async function drag(page: Page, from: Locator, to: Locator) {
 const saved = (page: Page) => expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
 
 test('build a 2-week program, drag a workout, then shrink to 1 week after a warning', async ({ page }) => {
+  // Builds a workout and a program through the UI, drags, and reloads twice: about 30 s on the CI runner.
+  test.slow();
   const workout = `Full body ${unique()}`;
   const program = `Strength 2wk ${unique()}`;
   created.workouts.push(workout);

@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, t
 import { Button, ErrorText, OfflineTitle } from '@/components/ui';
 import { PROGRESS_LOAD_FAILED } from '@/lib/body-api';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { palette, pressedOpacity, white, TITLE_MAX_SCALE } from '@/theme/theme';
+import { palette, pressedOpacity, white, TITLE_MAX_SCALE, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { ChevronIcon } from '@/components/ui/icons';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -153,12 +153,12 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', backgroundColor: palette.surface },
   segment: { flex: 1, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   // Selected = white pill with an ink border (UI rules §2.3), not a black fill.
-  segmentOn: { backgroundColor: palette.bg, borderWidth: borderWidth.secondaryButton, borderColor: palette.ink },
-  segmentOnText: { color: palette.ink, fontFamily: fontFamilyFor('sans', 800) },
+  segmentOn: { backgroundColor: segmentOnFill },
+  segmentOnText: { color: segmentOnText, fontFamily: fontFamilyFor('sans', 800) },
   onText: { color: white },
   stat: { flex: 1, minWidth: 0 },
-  inked: { borderWidth: borderWidth.card, borderColor: palette.ink },
+  inked: { borderWidth: borderWidth.card, borderColor: palette.line },
   small: { fontSize: 12 },
-  inkCard: { borderWidth: borderWidth.card, borderColor: palette.ink, backgroundColor: palette.bg },
+  inkCard: { backgroundColor: palette.card },
   overline: { textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 13 },
 });

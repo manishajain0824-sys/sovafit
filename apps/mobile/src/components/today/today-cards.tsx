@@ -2,7 +2,7 @@
 // its own data (from the phone's copy first), so one slow read never holds up the rest.
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget, typeScale } from '@caltracker/design-tokens';
 import {
   formatLogDuration,
@@ -17,8 +17,7 @@ import {
 } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { Sticker } from '@/components/stickers/sticker';
-import { Button, TextButton } from '@/components/ui';
-import { CountBadge } from '@/components/ui/count-badge';
+import { Button, Hero as HeroSurface, TextButton } from '@/components/ui';
 import type { WorkoutStatus } from '@/lib/active-log-logic';
 import { useSession } from '@/lib/session';
 import { fetchLatestPosts, readCachedPosts } from '@/lib/today-api';
@@ -27,6 +26,7 @@ import {
   coachPreview,
   communityHeadline,
   doneLine,
+  foodCard,
   foodLine,
   goalStripDays,
   newCountLabel,
@@ -53,32 +53,37 @@ import { useMessages } from '@/lib/use-messages';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { palette, pressedOpacity, radius, white } from '@/theme/theme';
+import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
+import { CalendarIcon, ChevronRight, PeopleIcon, TrophyIcon } from './icons';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
-export const HERO_RADIUS = 22;
-const HERO_SHADOW = 4;
+export { HERO_RADIUS } from '@/components/ui/hero';
 const STICKER = 48;
-/** Between the lines of the small tiles (6 pt, as on the boards). */
-const TILE_GAP = 6;
+const HERO_RADIUS_LOCAL = 24;
 
 
 /** The coach chat, with the Coach screen underneath it (Back lands on the coach's profile). */
 export const COACH_CHAT_HREF = '/coach/chat';
+/** The Coach screen (the goal lives there). */
+const COACH_HREF = '/coach';
 /** The add-meal sheet. */
 const ADD_MEAL_HREF = '/food/add';
 
 /** Where Preview goes: the Workouts tab's Preview screen (plan, totals and a sticky Start). */
 export const previewHref = (id: string): Href => ({ pathname: '/plan/[id]', params: { id } });
 
-/** A big bordered card with a hard ink shadow (the workout, rest day and new-client coach cards). */
+/**
+ * The big card at the top of Today: the copper-gradient hero for today's workout (one per screen, UI rules §2.10);
+ * any other tone is a plain card (the new-client coach card).
+ */
 export function Hero({ tone, children, testID }: { tone: 'card' | 'blue' | 'drop'; children: ReactNode; testID?: string }) {
   const { space } = useTheme();
+  if (tone === 'card') return <HeroSurface testID={testID}>{children}</HeroSurface>;
   return (
-    <View testID={testID} style={[styles.hero, { backgroundColor: palette[tone], padding: space[4.5], gap: space[2.5] }]}>
+    <View testID={testID} style={[styles.plainHero, { padding: space[4.5], gap: space[2.5] }]}>
       {children}
     </View>
   );
@@ -134,7 +139,7 @@ export function WorkoutCard({
           <Overline>{going ? 'Today’s workout · In progress' : 'Today’s workout'}</Overline>
         </View>
         {chip && !going ? (
-          <View style={[styles.chip, { paddingHorizontal: space[2], paddingVertical: space[1] / 2 }]}>
+          <View style={[styles.chip, { paddingHorizontal: space[2.5], paddingVertical: space[1] }]}>
             <Text style={[text('caption'), styles.chipText]} accessibilityLabel={`Program ${workout.programName ?? ''}, ${chip}`}>
               {chip}
             </Text>
@@ -227,13 +232,13 @@ function DoneRow({
       ]}
     >
       <View style={styles.doneTick}>
-        <Text style={[text('sectionHeading'), styles.onInk]}>✓</Text>
+        <Text style={[text('sectionHeading'), styles.onSuccess]}>✓</Text>
       </View>
       <View style={styles.flex}>
         <Text testID={`done-${workout.id}`} style={text('sectionHeading')} numberOfLines={2}>{`${workout.name} done`}</Text>
-        <Text style={[text('body'), styles.ink]}>{line}</Text>
+        <Text style={[text('body'), styles.muted]}>{line}</Text>
       </View>
-      <Text testID={`view-log-${workout.id}`} style={text('sectionHeading')}>
+      <Text testID={`view-log-${workout.id}`} style={[text('sectionHeading'), styles.copper]}>
         Summary ›
       </Text>
     </Pressable>
@@ -272,7 +277,7 @@ function UpNextRow({ upNext }: { upNext: UpNext }) {
           {upNext.name}
         </Text>
       </View>
-      <Text style={text('sectionHeading')}>Preview ›</Text>
+      <Text style={[text('sectionHeading'), styles.copper]}>Preview ›</Text>
     </Pressable>
   );
 }
@@ -332,12 +337,13 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
     void loadDay?.(today);
   }, [loadDay, today, refreshKey]);
   const meals = food?.mealsOn(today);
+  const card = useMemo(() => (meals ? foodCard(meals, food?.targets ?? null) : null), [meals, food?.targets]);
   const line = useMemo(() => (meals ? foodLine(meals, food?.targets ?? null) : null), [meals, food?.targets]);
   const stacked = useStacked();
-  if (!line) return null;
+  if (!card || !line) return null;
 
   return (
-    <View testID="today-food" style={[styles.quiet, { borderRadius: 18, paddingHorizontal: space[4], paddingVertical: space[3.5], gap: 6 }]}>
+    <View testID="today-food" style={[styles.card, { paddingHorizontal: space[4], paddingVertical: space[4], gap: space[3] }]}>
       {/* Large text: the title and + Add meal stack, so neither is squeezed. */}
       <View style={[stacked ? styles.foodStack : styles.row, { gap: space[2] }]}>
         <Text style={[text('sectionHeading'), styles.cardTitle, !stacked && styles.flex]} accessibilityRole="header">
@@ -354,45 +360,45 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
           <Text style={text('sectionHeading')}>+ Add meal</Text>
         </Pressable>
       </View>
-      <Text testID="today-food-line" style={[text('body'), styles.ink]} accessibilityLabel={line.label}>
-        {line.parts.map((p, i) => (
-          <Text key={i}>
-            {i > 0 ? ' · ' : ''}
-            <Text style={styles.heavy}>{p.strong}</Text>
-            {p.rest}
-          </Text>
+      <View testID="today-food-line" accessible accessibilityLabel={line.label} style={[stacked ? styles.column : styles.row, styles.top, { gap: space[4] }]}>
+        {[card.calories, card.protein].map((bar, i) => (
+          <View key={i} style={[stacked ? undefined : styles.flex, { gap: 6 }]}>
+            <Text style={[text('body'), styles.barText]} numberOfLines={1}>
+              <Text style={styles.heavy}>{i === 0 ? 'Calories ' : 'Protein '}</Text>
+              <Text style={styles.muted}>{bar.value}</Text>
+            </Text>
+            {bar.fraction !== null ? (
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${Math.round(Math.min(1, bar.fraction) * 100)}%` }]} />
+              </View>
+            ) : null}
+          </View>
         ))}
+      </View>
+      <Text style={[text('caption'), styles.mealsLine]} numberOfLines={1}>
+        {card.meals}
       </Text>
     </View>
   );
 }
 
-// ---- The coach's goal --------------------------------------------------------------------------------------
+// ---- The coach's goal ----------------------------------------------------------------------------------------
 
-/** "GOAL  Run a 5K under 30 min  49 days": the goal the coach set, one tap from the Coach tab. Hidden without one. */
-export function GoalStrip() {
+/** "45 days": a copper outline tag (copper text marks achievements and goals only, UI rules §2.5). */
+function DaysTag({ days }: { days: string }) {
   const { text, space } = useTheme();
-  const router = useRouter();
-  const coach = useCoachProfile();
-  const goal = coach?.goal ?? null;
-  if (!goal) return null;
-  const days = goalStripDays(goalCountdown(goal.targetDate, localToday()));
   return (
-    <Pressable
-      testID="today-goal"
-      onPress={() => router.navigate(COACH_CHAT_HREF)}
-      accessibilityRole="button"
-      accessibilityLabel={`Goal: ${goal.goal}${days ? `, ${days}` : ''}`}
-      accessibilityHint="Opens the Coach tab"
-      style={({ pressed }) => [styles.row, styles.quiet, { borderRadius: 16, paddingHorizontal: space[3.5], paddingVertical: space[3], gap: space[2.5], minHeight: 52 }, pressed && styles.pressed]}
-    >
-      <Text style={[text('caption'), styles.goalLabel]}>GOAL</Text>
-      <Text style={[text('body'), styles.bold, styles.flex]} numberOfLines={2}>
-        {goal.goal}
+    <View style={[styles.daysTag, { paddingHorizontal: space[2.5] }]}>
+      <Text style={[text('caption'), styles.daysText]} maxFontSizeMultiplier={1.4}>
+        {days}
       </Text>
-      {days ? <Text style={[text('caption'), styles.goalDays]}>{days}</Text> : null}
-    </Pressable>
+    </View>
   );
+}
+
+/** A round icon well on the left of a row (the goal's trophy, the week's calendar). */
+function IconWell({ children }: { children: ReactNode }) {
+  return <View style={styles.well}>{children}</View>;
 }
 
 // ---- Latest coach message ----------------------------------------------------------------------------------
@@ -421,11 +427,11 @@ export function CoachMessageCard() {
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint="Opens your chat with your coach"
-      style={({ pressed }) => [styles.row, styles.quiet, { borderRadius: radius.card, padding: space[3.5], gap: space[3] }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, styles.card, { borderRadius: radius.card, padding: space[4], gap: space[3] }, pressed && styles.pressed]}
     >
-      <CoachAvatar name={coach?.name || 'Coach'} url={coach?.avatarUrl ?? null} size={44} ring={2} />
+      <CoachAvatar name={coach?.name || 'Coach'} url={coach?.avatarUrl ?? null} size={44} />
       <View style={[styles.flex, { gap: space[1] / 2 }]}>
-        <Text style={text('sectionHeading')} numberOfLines={1}>
+        <Text style={[text('sectionHeading'), styles.small]} numberOfLines={1}>
           {first}
           {ago ? <Text style={[text('caption'), styles.ago]}>{` · ${ago}`}</Text> : null}
         </Text>
@@ -438,12 +444,15 @@ export function CoachMessageCard() {
   );
 }
 
-// ---- This week and Newest sticker --------------------------------------------------------------------------
+// ---- Goal, This week and Newest sticker: one card, three rows (TH2) ------------------------------------------
 
 export function WeekAndSticker({ refreshKey }: { refreshKey: number }) {
-  const { text, space } = useTheme();
+  const { text, space, colors } = useTheme();
   const router = useRouter();
-  const stacked = useStacked();
+  const coach = useCoachProfile();
+  const goal = coach?.goal ?? null;
+  const coachFirst = coach?.name?.trim().split(/\s+/)[0] ?? null;
+  const days = goal ? goalStripDays(goalCountdown(goal.targetDate, localToday())) : null;
   // The app's one source for these numbers (useProgressFacts), so Today, Progress and the Zoo book always agree. While
   // the latest workout is still syncing or being awarded it says "Updating…" instead of numbers that are about to change.
   const { facts, hub, album } = useProgressFacts(refreshKey);
@@ -451,35 +460,67 @@ export function WeekAndSticker({ refreshKey }: { refreshKey: number }) {
   const tile = useMemo(() => (facts.week ? weekTile(facts.week) : null), [facts.week]);
   const newest = facts.stickers?.newest ?? null;
   const zooLabel = facts.stickers ? `Zoo ${facts.stickers.count} of ${STICKERS.length}` : '';
-  const half: StyleProp<ViewStyle> = stacked ? undefined : styles.flex;
+  const weekFraction = facts.week && facts.week.planned > 0 ? Math.min(1, facts.week.done / facts.week.planned) : null;
+  const row = { paddingVertical: space[3], gap: space[3], minHeight: 56 };
 
   return (
-    <View style={[stacked ? styles.column : styles.row, styles.stretch, { gap: space[2.5] }]}>
+    <View style={[styles.card, { paddingHorizontal: space[4], paddingVertical: space[1] }]}>
+      {goal ? (
+        <Pressable
+          testID="today-goal"
+          onPress={() => router.push(COACH_HREF)}
+          accessibilityRole="button"
+          accessibilityLabel={`Goal${coachFirst ? ` set by ${coachFirst}` : ''}: ${goal.goal}${days ? `, ${days}` : ''}`}
+          accessibilityHint="Opens your coach"
+          style={({ pressed }) => [styles.row, row, pressed && styles.pressed]}
+        >
+          <IconWell>
+            <TrophyIcon color={colors.copperText} />
+          </IconWell>
+          <View style={styles.flex}>
+            <Text style={[text('caption'), styles.mealsLine]}>{coachFirst ? `Goal · set by ${coachFirst}` : 'Goal'}</Text>
+            <Text style={[text('sectionHeading'), styles.rowTitle]} numberOfLines={2}>
+              {goal.goal}
+            </Text>
+          </View>
+          {days ? <DaysTag days={days} /> : null}
+        </Pressable>
+      ) : null}
       <Pressable
         testID="today-week"
         onPress={() => router.navigate('/progress')}
         accessibilityRole="button"
         accessibilityLabel={updating ? 'This week: updating' : tile ? `This week: ${tile.big} ${tile.small}` : 'This week'}
         accessibilityHint="Opens Progress"
-        style={({ pressed }) => [styles.tile, styles.weekTile, { padding: space[3.5], gap: TILE_GAP }, half, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.row, row, goal && styles.divided, pressed && styles.pressed]}
       >
-        <Overline>This week</Overline>
-        {updating ? (
-          <Text style={[text('sectionHeading'), styles.ink]} testID="today-week-updating">
-            Updating…
-          </Text>
-        ) : tile ? (
-          <>
-            <Text style={[text('bigNumber'), styles.weekBig]} maxFontSizeMultiplier={1.4}>
-              {tile.big}
+        <IconWell>
+          <CalendarIcon color={colors.text} />
+        </IconWell>
+        <View style={[styles.flex, { gap: 2 }]}>
+          <Text style={[text('caption'), styles.mealsLine]}>This week</Text>
+          {updating ? (
+            <Text style={[text('sectionHeading'), styles.rowTitle]} testID="today-week-updating">
+              Updating…
             </Text>
-            <Text style={[text('caption'), styles.ink]}>{tile.small}</Text>
-          </>
-        ) : hub.status === 'loading' ? (
-          <ActivityIndicator color={palette.ink} accessibilityLabel="Loading this week" />
-        ) : (
-          <Text style={[text('caption'), styles.ink]}>Shows when you’re online.</Text>
-        )}
+          ) : tile ? (
+            <>
+              <Text style={[text('sectionHeading'), styles.rowTitle]} maxFontSizeMultiplier={1.4}>
+                {`${tile.big} ${tile.small.split(' · ')[0] ?? ''}`.trim()}
+              </Text>
+              {weekFraction !== null ? (
+                <View style={[styles.track, styles.weekTrack]}>
+                  <View style={[styles.fill, { width: `${Math.round(weekFraction * 100)}%` }]} />
+                </View>
+              ) : null}
+              {tile.small.includes(' · ') ? <Text style={[text('caption'), styles.mealsLine]}>{tile.small.split(' · ').slice(1).join(' · ')}</Text> : null}
+            </>
+          ) : hub.status === 'loading' ? (
+            <ActivityIndicator color={colors.text} accessibilityLabel="Loading this week" style={styles.start} />
+          ) : (
+            <Text style={[text('caption'), styles.mealsLine]}>Shows when you’re online.</Text>
+          )}
+        </View>
       </Pressable>
       <Pressable
         testID="today-sticker"
@@ -487,29 +528,32 @@ export function WeekAndSticker({ refreshKey }: { refreshKey: number }) {
         accessibilityRole="button"
         accessibilityLabel={updating ? 'Newest sticker: updating' : newest ? `Newest sticker: ${newest.name}${newest.shiny ? ', shiny' : ''}. ${zooLabel}` : 'Newest sticker: none yet'}
         accessibilityHint="Opens your zoo book"
-        style={({ pressed }) => [styles.tile, { padding: space[3.5], gap: TILE_GAP }, half, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.row, row, styles.divided, pressed && styles.pressed]}
       >
-        <Overline>Newest sticker</Overline>
-        {updating ? (
-          <Text style={[text('sectionHeading'), styles.ink]} testID="today-sticker-updating">
-            Updating…
-          </Text>
-        ) : newest ? (
-          <View style={[styles.row, { gap: space[2] }]}>
-            <View style={[styles.stickerBox, styles.tilt]}>
-              <Sticker stickerKey={newest.key} size={STICKER - 8} shiny={newest.shiny} variant="sm" />
-            </View>
-            <Text style={[text('sectionHeading'), styles.flex]} numberOfLines={2} testID="today-sticker-name">
+        {newest && !updating ? (
+          <View style={styles.stickerBox}>
+            <Sticker stickerKey={newest.key} size={STICKER} shiny={newest.shiny} variant="sm" />
+          </View>
+        ) : null}
+        <View style={[styles.flex, { gap: 2 }]}>
+          <Text style={[text('caption'), styles.mealsLine]}>Newest sticker</Text>
+          {updating ? (
+            <Text style={[text('sectionHeading'), styles.rowTitle]} testID="today-sticker-updating">
+              Updating…
+            </Text>
+          ) : newest ? (
+            <Text style={[text('sectionHeading'), styles.rowTitle]} numberOfLines={2} testID="today-sticker-name">
               {newest.name}
             </Text>
-          </View>
-        ) : facts.stickers ? (
-          <Text style={[text('caption'), styles.ink]}>None yet</Text>
-        ) : album.status === 'loading' ? (
-          <ActivityIndicator color={palette.ink} accessibilityLabel="Loading your stickers" />
-        ) : (
-          <Text style={[text('caption'), styles.ink]}>Shows when you’re online.</Text>
-        )}
+          ) : facts.stickers ? (
+            <Text style={[text('sectionHeading'), styles.rowTitle]}>None yet</Text>
+          ) : album.status === 'loading' ? (
+            <ActivityIndicator color={colors.text} accessibilityLabel="Loading your stickers" style={styles.start} />
+          ) : (
+            <Text style={[text('caption'), styles.mealsLine]}>Shows when you’re online.</Text>
+          )}
+        </View>
+        <ChevronRight color={colors.text} />
       </Pressable>
     </View>
   );
@@ -518,7 +562,7 @@ export function WeekAndSticker({ refreshKey }: { refreshKey: number }) {
 // ---- Community peek ----------------------------------------------------------------------------------------
 
 export function CommunityPeek({ units, refreshKey }: { units: Units; refreshKey: number }) {
-  const { text, space } = useTheme();
+  const { text, space, colors } = useTheme();
   const router = useRouter();
   const me = useSession().session?.user.id ?? null;
   const { community, ready, removed, coaches, blocked, unread, reported } = useCommunity();
@@ -540,27 +584,33 @@ export function CommunityPeek({ units, refreshKey }: { units: Units; refreshKey:
   // Still loading: the line's shape, so the page doesn't jump when it arrives.
   if (!ready || !community) {
     return (
-      <View testID="today-community-loading" style={[styles.row, styles.quiet, styles.peek, { paddingHorizontal: space[4] }]}>
+      <View testID="today-community-loading" style={[styles.row, styles.card, styles.peek, { paddingHorizontal: space[4], gap: space[3] }]}>
+        <PeopleIcon color={colors.text2} />
         <Text style={[text('sectionHeading'), styles.flex]}>Community</Text>
       </View>
     );
   }
   const badge = newCountLabel(unread);
-  const line = headline ? `Community · ${headline}` : 'Community';
+  const line = headline ?? 'Community';
 
   return (
     <Pressable
       testID="today-community"
-      onPress={() => router.push('/community')}
+      onPress={() => router.navigate('/community')}
       accessibilityRole="button"
-      accessibilityLabel={[line, badge].filter(Boolean).join('. ')}
+      accessibilityLabel={['Community', headline, badge].filter(Boolean).join('. ')}
       accessibilityHint="Opens the community"
-      style={({ pressed }) => [styles.row, styles.quiet, styles.peek, { paddingHorizontal: space[4], gap: space[2.5] }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, styles.card, styles.peek, { paddingHorizontal: space[4], gap: space[3] }, pressed && styles.pressed]}
     >
+      <PeopleIcon color={colors.text2} />
       <Text style={[text('sectionHeading'), styles.flex]} numberOfLines={1} testID="today-community-line">
         {line}
       </Text>
-      {badge ? <CountBadge label={badge} /> : null}
+      {badge ? (
+        <View style={[styles.newTag, { paddingHorizontal: space[2.5] }]}>
+          <Text style={[text('caption'), styles.newTagText]}>{badge}</Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -573,98 +623,64 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   start: { alignSelf: 'flex-start' },
   pressed: { opacity: pressedOpacity },
-  ink: { color: palette.ink },
-  hero: {
-    borderWidth: borderWidth.card,
-    borderColor: palette.ink,
-    borderRadius: HERO_RADIUS,
-    shadowColor: palette.ink,
-    shadowOffset: { width: 0, height: HERO_SHADOW },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    marginBottom: HERO_SHADOW,
-  },
+  ink: { color: palette.text },
+  muted: { color: palette.text2 },
+  copper: { color: palette.copperText },
+  // Cards sit on the card colour: no border, no shadow (UI rules §2.8).
+  card: { backgroundColor: palette.card, borderRadius: radius.card },
+  plainHero: { backgroundColor: palette.card, borderRadius: HERO_RADIUS_LOCAL },
   // No fixed line height: it would clip the text at large Dynamic Type sizes.
   heroTitle: { fontSize: 30 },
   restTitle: { fontSize: 18 },
-  restCard: { backgroundColor: palette.surface },
+  restCard: { backgroundColor: palette.card },
   foodStack: { flexDirection: 'column', alignItems: 'flex-start' },
   wrap: { flexWrap: 'wrap' },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
-  heavy: { fontFamily: fontFamilyFor('sans', 800) },
-  onInk: { color: white },
-  doneTick: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.ink, alignItems: 'center', justifyContent: 'center' },
-  progressTrack: {
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: palette.bg,
-    borderWidth: borderWidth.secondaryButton,
-    borderColor: palette.ink,
-    overflow: 'hidden',
-    marginTop: 2,
-  },
-  progressFill: { height: '100%', backgroundColor: palette.ink },
-  goalLabel: { color: palette.inkMuted, fontFamily: fontFamilyFor('sans', 800), letterSpacing: 0.4 },
-  goalDays: { color: palette.inkMuted, fontFamily: fontFamilyFor('sans', 700) },
-  meta: { color: palette.ink },
-  chip: { backgroundColor: palette.bg, borderWidth: borderWidth.secondaryButton, borderColor: palette.ink, borderRadius: radius.pill },
-  chipText: { color: palette.ink, fontSize: 12 },
-  nextBox: { backgroundColor: palette.bg, borderWidth: borderWidth.card, borderColor: palette.ink, borderRadius: 16 },
-  nextDay: { color: palette.inkMuted },
-  nextName: { fontSize: 17 },
-  outlined: { borderWidth: borderWidth.card, borderColor: palette.ink },
-  quiet: { borderWidth: borderWidth.card, borderColor: palette.border },
-  doneCard: { borderRadius: 18 },
+  heavy: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
+  small: { fontSize: 14 },
+  onSuccess: { color: palette.onSuccess },
+  doneTick: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
+  progressTrack: { height: 8, borderRadius: 4, backgroundColor: palette.fill, overflow: 'hidden', marginTop: 2 },
+  progressFill: { height: '100%', backgroundColor: palette.meter },
+  meta: { color: palette.text2 },
+  chip: { backgroundColor: palette.fill, borderRadius: radius.pill },
+  chipText: { color: palette.text, fontSize: 13, fontFamily: fontFamilyFor('sans', 700) },
+  quiet: { backgroundColor: palette.card },
+  doneCard: { borderRadius: radius.card },
   clip: { overflow: 'hidden' },
-  hairline: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
+  hairline: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.divider },
+  divided: { borderTopWidth: 1, borderTopColor: palette.divider },
   upNextStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   upNextLabel: {
     fontFamily: fontFamilyFor('sans', 800),
     fontSize: typeScale.caption.size.phone,
-    letterSpacing: typeScale.caption.size.phone * 0.04,
+    letterSpacing: typeScale.caption.size.phone * 0.06,
     textTransform: 'uppercase',
-    color: palette.inkMuted,
+    color: palette.text2,
   },
-  cardTitle: { fontSize: 18 },
-  addMeal: {
-    minHeight: tapTarget.min,
-    borderRadius: tapTarget.min / 2,
-    borderWidth: borderWidth.card,
-    borderColor: palette.ink,
-    backgroundColor: palette.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  barLabel: { color: palette.ink, fontSize: 13 },
-  barValue: { color: palette.inkMuted, fontSize: 13 },
-  track: { height: 10, borderRadius: 5, backgroundColor: palette.surface, borderWidth: borderWidth.secondaryButton, borderColor: palette.ink, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: palette.brand },
-  mealsLine: { color: palette.inkMuted, fontSize: 13 },
-  ago: { color: palette.inkMuted },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: palette.magenta },
-  tile: { borderWidth: borderWidth.card, borderColor: palette.ink, borderRadius: 20, backgroundColor: palette.bg },
-  weekTile: { backgroundColor: palette.celebrateBg },
-  weekBig: { fontSize: 22 },
-  tilt: { transform: [{ rotate: '-4deg' }] },
-  stickerBox: {
-    width: STICKER,
-    height: STICKER,
-    borderRadius: 12,
-    backgroundColor: palette.drop,
-    borderWidth: borderWidth.card,
-    borderColor: palette.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
+  cardTitle: { fontSize: 17 },
+  addMeal: { minHeight: tapTarget.min, borderRadius: tapTarget.min / 2, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
+  barText: { fontSize: 14, color: palette.text },
+  track: { height: 8, borderRadius: 4, backgroundColor: palette.fill, overflow: 'hidden' },
+  weekTrack: { width: 150, marginTop: 4 },
+  fill: { height: '100%', borderRadius: 4, backgroundColor: palette.meter },
+  mealsLine: { color: palette.text2 },
+  rowTitle: { fontSize: 16 },
+  ago: { color: palette.text2 },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: palette.brand },
+  well: { width: 36, height: 36, borderRadius: 18, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
+  daysTag: { minHeight: 26, borderRadius: 13, borderWidth: 1.5, borderColor: palette.brand, justifyContent: 'center' },
+  daysText: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) },
+  newTag: { minHeight: 26, borderRadius: 13, backgroundColor: palette.fill, justifyContent: 'center' },
+  newTagText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
+  stickerBox: { width: STICKER, height: STICKER, alignItems: 'center', justifyContent: 'center' },
   smallButton: {
     minHeight: tapTarget.min,
-    borderRadius: 14,
+    borderRadius: tapTarget.min / 2,
     borderWidth: borderWidth.secondaryButton,
-    borderColor: palette.ink,
-    backgroundColor: palette.bg,
+    borderColor: palette.line,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  peek: { minHeight: 56, borderRadius: 18 },
+  peek: { minHeight: 56 },
 });

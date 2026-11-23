@@ -271,8 +271,9 @@ test('from 1000 px wide, Messages opens the latest conversation when nothing is 
   await box.fill(latest);
   await box.press('Enter');
   await expect(page.getByRole('log').getByText(latest)).toBeVisible();
-  // Saved, not only shown (the bubble appears before the server has it).
-  await expect.poll(async () => (await admin.from('messages').select('id').eq('body', latest)).data?.length ?? 0).toBe(1);
+  // Saved, not only shown (the bubble appears before the server has it). Sending is a server round trip that takes
+  // several seconds on a busy CI runner.
+  await expect.poll(async () => (await admin.from('messages').select('id').eq('body', latest)).data?.length ?? 0, { timeout: 15_000 }).toBe(1);
 
   // Nothing unread: the latest conversation opens in place of the empty pane.
   await page.goto('/messages');

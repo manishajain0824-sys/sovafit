@@ -59,7 +59,7 @@ export function OfflineTitle({ offline, children, testID = 'offline-pill' }: { o
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', minHeight: 28, backgroundColor: palette.surface },
-  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: palette.inkMuted },
-  label: { color: palette.inkMuted, fontFamily: fontFamilyFor('sans', 700) },
-  note: { color: palette.inkMuted },
+  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: palette.text2 },
+  label: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
+  note: { color: palette.text2 },
 });

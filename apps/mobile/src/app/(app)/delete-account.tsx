@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
   bulletRow: { flexDirection: 'row', paddingLeft: 6 },
   callout: {
     borderWidth: borderWidth.card,
-    borderColor: palette.ink,
+    borderColor: palette.line,
     borderRadius: 18,
     backgroundColor: palette.celebrateBg,
   },
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: 14,
     borderWidth: borderWidth.card,
-    borderColor: palette.ink,
+    borderColor: palette.line,
     fontSize: 18,
     letterSpacing: 1,
     color: palette.ink,

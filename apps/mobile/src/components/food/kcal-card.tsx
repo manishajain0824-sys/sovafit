@@ -1,23 +1,25 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { KcalCard as KcalCardData } from '@caltracker/shared';
+import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
-import { font, inkShadow } from './food-type';
+import { Hero } from '@/components/ui/hero';
+import { font } from './food-type';
 
 /** The big number stops growing here; the words next to it keep growing (and wrap). */
 const BIG_MAX_SCALE = 1.4;
 
 const NAMES = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' } as const;
 
-/** The lime card: kcal left (or the day's total), each macro (with a bar when it has a target), and who set the targets. */
+/** The day's copper hero card (TH4): kcal left (or the day's total), each macro (with a bar when it has a target), and who set the targets. */
 export function KcalCard({ card, coachName }: { card: KcalCardData; coachName: string | null }) {
   const footer = card.hasTargets ? (coachName ? `Targets set by ${coachName}` : 'Targets set by your coach') : "Your coach hasn't set targets yet";
   return (
-    <View style={[styles.card, inkShadow]} accessibilityLabel={`${card.headline} ${card.caption}`} testID="food-kcal-card">
-      <View style={styles.head}>
-        <Text style={[font(800, 34), styles.big]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
+    <Hero style={styles.card} testID="food-kcal-card">
+      <View accessible accessibilityLabel={`${card.headline} ${card.caption}`} style={styles.head}>
+        <Text style={styles.big} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
           {card.headline}
         </Text>
-        <Text style={font(700, 16)} testID="food-kcal-caption">
+        <Text style={font(700, 17)} testID="food-kcal-caption">
           {card.caption}
         </Text>
       </View>
@@ -27,7 +29,7 @@ export function KcalCard({ card, coachName }: { card: KcalCardData; coachName: s
           <View key={b.key} style={styles.bar}>
             <View style={styles.barHead}>
               <Text style={[font(800, 14), styles.flex]}>{NAMES[b.key]}</Text>
-              <Text style={font(700, 13)} testID={`food-bar-${b.key}`}>
+              <Text style={[font(700, 14), styles.muted]} testID={`food-bar-${b.key}`}>
                 {b.text}
               </Text>
             </View>
@@ -40,21 +42,23 @@ export function KcalCard({ card, coachName }: { card: KcalCardData; coachName: s
           </View>
         );
       })}
-      <Text style={font(700, 12)} testID="food-targets-by">
+      <Text style={[font(700, 13), styles.muted]} testID="food-targets-by">
         {footer}
       </Text>
-    </View>
+    </Hero>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.ink, borderRadius: 22, padding: 16, gap: 12 },
+  card: { gap: 12 },
   // Wraps ("kcal left today" under the number) instead of cutting either off at large text sizes.
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
-  big: { lineHeight: 38 },
+  // The big number in the serif (UI rules §1.10).
+  big: { fontFamily: fontFamilyFor('serif', 700), fontSize: 52, lineHeight: 60, color: palette.text },
+  muted: { color: palette.text2 },
   bar: { gap: 4 },
   barHead: { flexDirection: 'row', alignItems: 'baseline' },
   flex: { flex: 1 },
-  track: { height: 12, borderRadius: 6, backgroundColor: palette.bg, borderWidth: 1.5, borderColor: palette.ink, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: palette.ink },
+  track: { height: 8, borderRadius: 4, backgroundColor: palette.fill, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 4, backgroundColor: palette.meter },
 });

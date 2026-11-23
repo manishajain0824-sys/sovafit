@@ -36,6 +36,8 @@ export default function AppLayout() {
     <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg } }}>
       <Stack.Protected guard={hasCoach} redirectTo={landing}>
         <Stack.Screen name="(tabs)" />
+        {/* The Coach screen and chat, opened from the chat bubble at the top of Today (a full screen with Back). */}
+        <Stack.Screen name="coach" />
         <Stack.Screen name="workout/[id]" />
         <Stack.Screen name="plan/[id]" />
         <Stack.Screen name="history" />
@@ -44,7 +46,6 @@ export default function AppLayout() {
         {/* The reveal replaces the logging screen and then the summary; no swipe back into either. */}
         <Stack.Screen name="log/[id]/reveal" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="log/[id]/summary" />
-        <Stack.Screen name="community/index" />
         <Stack.Screen name="community/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="community/[id]" />
         <Stack.Screen name="community/notifications" />

@@ -354,7 +354,7 @@ const styles = StyleSheet.create({
   doneLabel: { color: palette.ink, fontSize: 14 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   ink: { color: palette.ink },
-  soft: { color: palette.inkMuted },
+  soft: { color: palette.text2 },
   up: { color: palette.magentaDeep },
   grey: { backgroundColor: palette.surface },
   outlined: { borderWidth: borderWidth.secondaryButton, borderColor: palette.border },

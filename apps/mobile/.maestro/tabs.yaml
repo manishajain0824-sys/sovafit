@@ -1,4 +1,5 @@
-# The phone's tab bar has exactly five tabs: Today, Workouts, Coach, Food and Progress. The Zoo book is no longer a
+# The phone's tab bar has exactly five tabs (build 12, TH2): Today, Workouts, Community, Food and Progress. The Coach
+# screen opens from the chat bubble on Today. The Zoo book is no longer a
 # tab: it opens from the card at the top of Progress.
 appId: app.caltracker.client
 env:
@@ -15,7 +16,7 @@ env:
 - assertVisible:
     id: tab-workouts
 - assertVisible:
-    id: tab-coach
+    id: tab-community
 - assertVisible:
     id: tab-food
 - assertVisible:
@@ -23,9 +24,33 @@ env:
 - assertNotVisible:
     id: tab-zoo
 - assertNotVisible:
-    id: tab-community
+    id: tab-coach
 - assertNotVisible:
     id: tab-me
+# Top of Today: chat bubble -> Coach screen (not straight into the chat), bell -> notifications, initials -> Profile.
+- tapOn:
+    id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: coach-name
+    timeout: 10000
+- assertVisible:
+    id: coach-open-chat
+- assertNotVisible:
+    id: open-community
+- tapOn:
+    id: coach-back
+- tapOn:
+    id: today-settings
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 10000
+- assertVisible: 'Appearance'
+- assertVisible:
+    id: appearance-system-on
+- tapOn:
+    id: settings-close
 - tapOn:
     id: tab-progress
 - tapOn:

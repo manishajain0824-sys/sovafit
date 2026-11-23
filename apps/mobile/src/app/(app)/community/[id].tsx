@@ -131,7 +131,7 @@ export default function PostScreen() {
           testID="comment-input"
           accessibilityLabel="Write a comment"
           placeholder="Write a comment…"
-          placeholderTextColor={palette.inkMuted}
+          placeholderTextColor={palette.text2}
           multiline
           maxLength={COMMENT_BODY_MAX}
           value={draft}
@@ -156,7 +156,7 @@ export default function PostScreen() {
             pressed && { opacity: pressedOpacity },
           ]}
         >
-          {sending ? <ActivityIndicator color={white} /> : <Text style={[text('sectionHeading'), styles.onInk]}>Post</Text>}
+          {sending ? <ActivityIndicator color={palette.onPrimary} /> : <Text style={[text('sectionHeading'), styles.onPrimary]}>Post</Text>}
         </Pressable>
       </View>
       {/* Under the box it is about (Patterns board: errors sit under the field). */}
@@ -280,7 +280,9 @@ const styles = StyleSheet.create({
   menuButton: { minWidth: 44, minHeight: 44, marginVertical: -10, alignItems: 'center', justifyContent: 'center' },
   onInk: { color: white },
   // Main action: ink (lime is only for creating something).
-  send: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.ink },
+  send: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.primary },
+  onPrimary: { color: palette.onPrimary },
+
   sendOff: { opacity: 0.5 },
-  input: { flex: 1, minHeight: 44, maxHeight: 120, borderWidth: 1.5, borderColor: palette.ink, color: palette.ink, textAlignVertical: 'center' },
+  input: { flex: 1, minHeight: 44, maxHeight: 120, borderWidth: 1.5, borderColor: palette.line, color: palette.ink, textAlignVertical: 'center' },
 });

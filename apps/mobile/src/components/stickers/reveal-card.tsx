@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { buttonMinHeight } from '@caltracker/design-tokens';
 import type { RevealCardView } from '@/lib/awards-logic';
 import { tapHaptic } from '@/lib/log-notifications';
-import { palette, pressedOpacity, stickerTheme, white } from '@/theme/theme';
+import { palette, pressedOpacity, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Sticker } from './sticker';
 
@@ -124,13 +124,13 @@ export function RevealCard({
           style={({ pressed }) => [
             styles.button,
             {
-              borderRadius: radius.button,
+              borderRadius: radius.pill,
               minHeight: buttonMinHeight[device],
               opacity: pressed ? pressedOpacity : 1,
             },
           ]}
         >
-          <Text style={text('button')}>{buttonTitle}</Text>
+          <Text style={[text('button'), { color: palette.onBrand }]}>{buttonTitle}</Text>
         </Pressable>
       </View>
     </View>
@@ -142,8 +142,8 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { flexGrow: 1, justifyContent: 'space-between' },
   center: { alignItems: 'center' },
-  light: { color: white, textAlign: 'center' },
-  dim: { color: white, opacity: stickerTheme.dimOpacity, textAlign: 'center' },
+  light: { color: palette.brandDot, textAlign: 'center' },
+  dim: { color: palette.brandDot, opacity: stickerTheme.dimOpacity, textAlign: 'center' },
   button: {
     backgroundColor: palette.brand,
     alignItems: 'center',
@@ -151,5 +151,5 @@ const styles = StyleSheet.create({
   },
   fact: { textAlign: 'center', opacity: stickerTheme.factOpacity },
   pill: { backgroundColor: palette.brand },
-  pillText: { color: palette.ink },
+  pillText: { color: palette.onBrand },
 });

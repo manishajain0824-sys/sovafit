@@ -50,7 +50,7 @@ import { useCachedLoad } from '@/lib/use-cached-load';
 import { useForm, useFormNotice } from '@/lib/use-forms';
 import { useSession } from '@/lib/session';
 import { fetchFirstName, readCachedFirstName } from '@/lib/today-api';
-import { contentMaxWidth, palette, pressedOpacity, space, white } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity, space } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 
@@ -328,7 +328,7 @@ function SavedMark({ state }: { state: 'saved' | 'saving' | 'offline' }) {
   const label = state === 'saved' ? 'Saved' : state === 'saving' ? 'Saving…' : 'Offline, will sync';
   return (
     <View testID={`form-${state}`} style={styles.savedRow} accessibilityLabel={label}>
-      {state === 'saved' ? <CloudIcon size={13} color={palette.ink} /> : null}
+      {state === 'saved' ? <CloudIcon size={13} color={palette.text2} /> : null}
       <Text style={[text('caption'), styles.savedText]}>{label}</Text>
     </View>
   );
@@ -370,11 +370,11 @@ function Intro({
       </Text>
       <View style={styles.meta}>
         <View style={styles.metaItem}>
-          <ClockIcon size={15} color={palette.ink} />
+          <ClockIcon size={15} color={palette.text2} />
           <Text style={[text('body'), styles.metaText]}>{formMinutesLabel(doc)}</Text>
         </View>
         <View style={styles.metaItem}>
-          <CloudIcon size={15} color={palette.ink} />
+          <CloudIcon size={15} color={palette.text2} />
           <Text style={[text('body'), styles.metaText]}>Saves as you go</Text>
         </View>
       </View>
@@ -430,7 +430,7 @@ function Review({
           return (
             <View key={s.id} testID={`review-section-${i}`} style={styles.sectionRow}>
               <View style={[styles.num, done && styles.numDone]}>
-                {done ? <TickIcon size={16} color={white} /> : <Text style={styles.numText}>{i + 1}</Text>}
+                {done ? <TickIcon size={16} color={palette.onSuccess} /> : <Text style={styles.numText}>{i + 1}</Text>}
               </View>
               <View style={styles.flex}>
                 <Text style={styles.sectionName}>{s.title}</Text>
@@ -513,59 +513,62 @@ const styles = StyleSheet.create({
   pressed: { opacity: pressedOpacity },
   header: { flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[3], paddingTop: space[1], paddingBottom: space[2] },
   headerText: { flex: 1, alignItems: 'center' },
-  headerTitle: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, color: palette.ink },
+  headerTitle: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, color: palette.text },
   headerSub: { fontFamily: fontFamilyFor('sans', 700), fontSize: 13 },
   headerGap: { height: 0 },
   // The same 16 pt from the edge as the content (b11 review: "Saved" sat tighter than the × on the left).
   saved: { width: 76, alignItems: 'flex-end', paddingRight: space[1] },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  savedText: { fontFamily: fontFamilyFor('sans', 800), color: palette.ink, textAlign: 'right' },
-  bar: { flexDirection: 'row', gap: 4, paddingHorizontal: space[4], paddingBottom: space[2.5], borderBottomWidth: 1, borderBottomColor: palette.border },
-  barSeg: { flex: 1, height: 6, borderRadius: 3, backgroundColor: palette.border, overflow: 'hidden' },
-  barFill: { height: '100%', backgroundColor: palette.ink },
+  savedText: { fontFamily: fontFamilyFor('sans', 800), color: palette.text, textAlign: 'right' },
+  bar: { flexDirection: 'row', gap: 4, paddingHorizontal: space[4], paddingBottom: space[2.5], borderBottomWidth: 1, borderBottomColor: palette.divider },
+  barSeg: { flex: 1, height: 6, borderRadius: 3, backgroundColor: palette.divider, overflow: 'hidden' },
+  barFill: { height: '100%', backgroundColor: palette.meter },
   content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3.5], paddingBottom: space[8] },
   column: { width: '100%', maxWidth: contentMaxWidth },
   notice: { backgroundColor: palette.dangerBg, borderRadius: 14, padding: space[3], marginBottom: space[3] },
-  footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg, borderTopWidth: 1, borderTopColor: palette.border },
+  footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg, borderTopWidth: 1, borderTopColor: palette.divider },
   footRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   roundBack: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    borderWidth: 2,
-    borderColor: palette.ink,
+    borderWidth: 1.5,
+    borderColor: palette.line,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
   },
-  bigTitle: { fontFamily: fontFamilyFor('sans', 800), fontSize: 24, lineHeight: 28, color: palette.ink },
+  // The form's big title in the serif (UI rules §1.10).
+  bigTitle: { fontFamily: fontFamilyFor('serif', 700), fontSize: 28, lineHeight: 34, color: palette.text },
   questionGap: { marginTop: 18 },
   message: { gap: space[2], paddingTop: space[6] },
-  bigIcon: { width: 56, height: 56, borderRadius: 16, backgroundColor: palette.drop, alignItems: 'center', justifyContent: 'center' },
+  bigIcon: { width: 56, height: 56, borderRadius: 16, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
   introTitle: { marginTop: 14 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 8 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   metaText: { fontFamily: fontFamilyFor('sans', 700), fontSize: 14 },
-  noteBox: { backgroundColor: palette.surface, borderRadius: 14, paddingVertical: space[3], paddingHorizontal: space[3.5], marginTop: space[3] },
+  // The coach's words on the soft copper tint, like the coach's side of the chat (review, build 12).
+  noteBox: { backgroundColor: palette.mine, borderRadius: 14, paddingVertical: space[3], paddingHorizontal: space[3.5], marginTop: space[3] },
   noteHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  noteWho: { fontFamily: fontFamilyFor('sans', 800) },
+  noteWho: { fontFamily: fontFamilyFor('sans', 800), color: palette.copperText },
   noteText: { lineHeight: 21 },
   sectionList: { marginTop: space[3] },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3.5], borderTopWidth: 1, borderTopColor: palette.border },
-  num: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
-  numDone: { backgroundColor: palette.ink, borderColor: palette.ink },
-  numText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 15, color: palette.ink },
-  sectionName: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, color: palette.ink },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3.5], borderTopWidth: 1, borderTopColor: palette.divider },
+  num: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
+  // A finished section: sage ✓ (UI rules §2.5).
+  numDone: { backgroundColor: palette.success, borderColor: palette.success },
+  numText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 15, color: palette.text },
+  sectionName: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, color: palette.text },
   sectionCount: { fontFamily: fontFamilyFor('sans', 700), fontSize: 13 },
   reviewIntro: { marginTop: 6 },
   edit: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
-  editText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 14, color: palette.ink, textDecorationLine: 'underline' },
+  editText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 14, color: palette.text, textDecorationLine: 'underline' },
   dimWrap: { flex: 1, justifyContent: 'flex-end' },
-  dim: { flex: 1, backgroundColor: palette.ink, opacity: 0.35 },
-  sheet: { backgroundColor: palette.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: space[4], paddingTop: space[2.5], alignItems: 'center' },
-  grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: palette.border, marginBottom: space[3] },
+  dim: { flex: 1, backgroundColor: palette.scrim },
+  sheet: { backgroundColor: palette.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: space[4], paddingTop: space[2.5], alignItems: 'center' },
+  grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: palette.divider, marginBottom: space[3] },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  sheetTitle: { fontFamily: fontFamilyFor('sans', 800), fontSize: 20, color: palette.ink },
+  sheetTitle: { fontFamily: fontFamilyFor('sans', 800), fontSize: 20, color: palette.text },
   sheetBody: { marginTop: 6 },
   sheetButtons: { gap: space[2.5], marginTop: space[4.5] },
 });
