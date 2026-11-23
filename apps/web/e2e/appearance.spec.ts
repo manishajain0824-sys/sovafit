@@ -37,6 +37,8 @@ test('Appearance switches at once and the choice survives a reload with no flash
   // Match my device follows the computer's setting through CSS.
   await page.getByRole('radiogroup', { name: 'Appearance' }).getByRole('radio', { name: 'Match my device' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'system');
+  // The browser bar colour follows too, at once: a light and a dark theme-color by media query.
+  await expect(page.locator('meta[name="theme-color"][media]')).toHaveCount(2);
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('body')).toHaveCSS('background-color', BG.dark);
   await page.emulateMedia({ colorScheme: 'light' });

@@ -39,15 +39,21 @@ export function themeChrome(appearance: Appearance): {
 
 /**
  * Switches this browser to an appearance at once: the page's `data-theme`, the cookie the server reads on the next
- * page, and the browser bar colour for a fixed choice (Match my device gets its two-colour version on the next load).
+ * page, and the browser bar colour (`<meta name="theme-color">`), rebuilt for the choice: one colour for Light or
+ * Dark, a light and a dark one (by media query) for Match my device.
  */
 export function applyAppearance(appearance: Appearance): void {
   document.documentElement.dataset.theme = appearance;
   document.cookie = themeCookie(appearance);
-  const { themeColor } = themeChrome(appearance);
-  if (typeof themeColor === 'string') {
-    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
-      m.content = themeColor;
-    });
+  const { colorScheme, themeColor } = themeChrome(appearance);
+  document.documentElement.style.colorScheme = colorScheme;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
+  const entries = typeof themeColor === 'string' ? [{ media: null, color: themeColor }] : themeColor;
+  for (const e of entries) {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.content = e.color;
+    if (e.media) meta.media = e.media;
+    document.head.appendChild(meta);
   }
 }

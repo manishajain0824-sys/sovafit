@@ -2,7 +2,8 @@
    Programs row. Colours only via var(--ct-*). */
 
 /* Desktop (labelled sidebar): Library opens in place, its three pages indented under it. */
-.caret { display: none; margin-left: auto; font-size: 12px; }
+.caret { display: none; margin-left: auto; color: var(--ct-text2); line-height: 0; transition: transform 120ms ease-out; }
+.caret[data-open] { transform: rotate(90deg); }
 .subnav { display: none; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .subItem {
   display: flex;
@@ -20,7 +21,7 @@
 .subItem:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }
 .subItemOn, .subItemOn:hover { background: var(--ct-fill); color: var(--ct-text); font-weight: var(--ct-weight-button); box-shadow: inset 3px 0 0 var(--ct-brand); }
 @media (min-width: 1200px) {
-  .caret { display: inline; }
+  .caret { display: inline-flex; }
   .subnav { display: flex; }
   .libraryButton[aria-current] { font-weight: 800; }
 }
