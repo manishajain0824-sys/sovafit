@@ -1,12 +1,11 @@
 # Build 12 theme: a "use it like a client" tour of the main screens (TH2–TH7), a screenshot at each step, including
 # the keyboard up on the chat and on a logging box. Run once per theme with the simulator's appearance set (Match my
-# phone, the default, follows it): pnpm --filter mobile e2e .maestro/theme-tour.yaml (THEME=light|dark names the shots).
+# phone, the default, follows it): pnpm --filter mobile e2e -e THEME=light .maestro/theme-tour.yaml (then THEME=dark).
+# THEME only names the shots (a default in env: would win over -e). Shots land in Maestro's debug output folder.
 appId: app.caltracker.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123
-  THEME: light
-  OUT: ""
 ---
 - runScript:
     file: helpers/call.js
@@ -20,9 +19,9 @@ env:
 - extendedWaitUntil:
     visible: 'E2E Log'
     timeout: 20000
-- takeScreenshot: ${OUT}${THEME}-01-today
+- takeScreenshot: ${THEME}-01-today
 - scroll
-- takeScreenshot: ${OUT}${THEME}-02-today-scrolled
+- takeScreenshot: ${THEME}-02-today-scrolled
 - scrollUntilVisible:
     element:
       id: today-coach-bubble
@@ -43,7 +42,7 @@ env:
           timeout: 3000
 - assertVisible:
     id: coach-name
-- takeScreenshot: ${OUT}${THEME}-03-coach
+- takeScreenshot: ${THEME}-03-coach
 - tapOn:
     id: coach-open-chat
 - extendedWaitUntil:
@@ -51,13 +50,13 @@ env:
       id: coach-chat-name
     timeout: 10000
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}${THEME}-04-chat
+- takeScreenshot: ${THEME}-04-chat
 - tapOn:
     id: coach-composer-input
     optional: true
 - inputText: 'Legs felt strong today'
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}${THEME}-05-chat-keyboard
+- takeScreenshot: ${THEME}-05-chat-keyboard
 - hideKeyboard
 - tapOn:
     id: coach-chat-back
@@ -68,7 +67,7 @@ env:
     id: today-bell
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}${THEME}-06-notifications
+- takeScreenshot: ${THEME}-06-notifications
 - tapOn:
     id: back
     optional: true
@@ -82,9 +81,9 @@ env:
     visible:
       id: profile-title
     timeout: 10000
-- takeScreenshot: ${OUT}${THEME}-07-profile
+- takeScreenshot: ${THEME}-07-profile
 - scroll
-- takeScreenshot: ${OUT}${THEME}-08-profile-scrolled
+- takeScreenshot: ${THEME}-08-profile-scrolled
 - scrollUntilVisible:
     element:
       id: settings-close
@@ -95,19 +94,19 @@ env:
 - tapOn:
     id: tab-workouts
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}${THEME}-09-workouts
+- takeScreenshot: ${THEME}-09-workouts
 - tapOn:
     id: tab-community
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}${THEME}-10-community
+- takeScreenshot: ${THEME}-10-community
 - tapOn:
     id: tab-food
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}${THEME}-11-food
+- takeScreenshot: ${THEME}-11-food
 - tapOn:
     id: food-add-meal
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}${THEME}-12-add-meal
+- takeScreenshot: ${THEME}-12-add-meal
 - tapOn:
     id: close
     optional: true
@@ -117,9 +116,9 @@ env:
 - tapOn:
     id: tab-progress
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}${THEME}-13-progress
+- takeScreenshot: ${THEME}-13-progress
 - scroll
-- takeScreenshot: ${OUT}${THEME}-14-progress-scrolled
+- takeScreenshot: ${THEME}-14-progress-scrolled
 # The logger (TH6): today's workout, the keyboard up on a box (copper ring), then a ticked set (sage).
 - tapOn:
     id: tab-today
@@ -128,18 +127,18 @@ env:
     visible:
       id: exercise-name-0
     timeout: 15000
-- takeScreenshot: ${OUT}${THEME}-15-logger
+- takeScreenshot: ${THEME}-15-logger
 - tapOn:
     id: actual-reps-0-0-0
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}${THEME}-16-logger-keyboard
+- takeScreenshot: ${THEME}-16-logger-keyboard
 - tapOn:
     id: keyboard-done
     optional: true
 - tapOn:
     id: tick-0-0-0
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}${THEME}-17-logger-ticked
+- takeScreenshot: ${THEME}-17-logger-ticked
 - runScript:
     file: helpers/call.js
     env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }
