@@ -191,6 +191,7 @@
   height: 3px;
   border-radius: 2px;
   background: var(--ct-brand);
+}
 /* iPad (QN5 board): all seven tabs in one row, so no arrows cover a tab. Tighter padding, no gap. */
 @media (min-width: 600px) and (max-width: 1199.98px) {
   .tabs .tabList { gap: 0; }
