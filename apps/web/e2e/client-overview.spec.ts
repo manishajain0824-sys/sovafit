@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { seedLog, serviceClient, fillSignIn } from './helpers';
+import { seedLog, seedSectionedWorkout, serviceClient, fillSignIn } from './helpers';
 
 // The client page's tabs (Overview, Training, Metrics, Food, Documents) and Overview: Training counts, Highlights,
 // Body metrics, Updates, Profile, and the coach's
@@ -168,6 +168,28 @@ test('Overview is the default tab and shows training, highlights, body metrics, 
   const profile = card(page, 'Profile');
   await expect(profile.getByRole('link', { name: /^tara-.*@example\.com$/ })).toBeVisible();
   await expect(profile.getByText(/Dubai \(Asia\/Dubai\)/)).toBeVisible();
+});
+
+test('the Today card keeps the date, status, name and button but lists no exercises, on a phone, an iPad and a desktop', async ({ page }) => {
+  const s = await setup();
+  const name = `Legs ${unique()}`;
+  await seedSectionedWorkout(admin, {
+    workspaceId: s.workspaceId, clientId: s.clientId, name, scheduledOn: dayOffset(0), sections: [],
+    blocks: [{ exercises: ['Barbell Squat', 'Barbell Deadlift'] }],
+  });
+  await signIn(page, s);
+  for (const size of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1280, height: 900 }]) {
+    await page.setViewportSize(size);
+    await page.goto(`/clients/${s.clientId}`);
+    const today = page.getByRole('region', { name: 'Today', exact: true });
+    await expect(today).toHaveAttribute('data-today', 'planned');
+    await expect(today.getByText(/^Today · /)).toBeVisible();
+    await expect(today.getByRole('heading', { name })).toBeVisible();
+    await expect(today.getByRole('link').first()).toBeVisible();
+    await expect(today.getByRole('list')).toHaveCount(0);
+    await expect(today.getByText(/Barbell (Squat|Deadlift)/)).toHaveCount(0);
+    await expect(today.getByText(/^\+\d+ more$/)).toHaveCount(0);
+  }
 });
 
 test('the coach keeps a goal and notes; an injury chip from the open flags tops Overview', async ({ page }) => {

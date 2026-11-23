@@ -45,7 +45,7 @@ export default async function ClientOverviewPage({ params, searchParams }: { par
   const target = oldLinkTarget(client.id, query);
   if (target) redirect(target);
 
-  const data = await loadClientOverview(await createServerSupabase(), workspaceId, client, localToday('UTC'), units);
+  const data = await loadClientOverview(await createServerSupabase(), workspaceId, client, localToday('UTC'));
   return (
     <>
       {/* The Today card follows a session as it starts, moves on and finishes. */}
