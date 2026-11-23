@@ -46,6 +46,8 @@ export function contrastRatio(fg: string, bg: string): number {
 
 const surfaces = ['bg', 'card', 'fill'] as const;
 const plain = ['bg', 'card'] as const;
+/** Status text also sits on the sand fill (quiet Delete buttons, tiles, chips). */
+const statusSurfaces = ['bg', 'card', 'fill'] as const;
 
 /**
  * Every text/background and outline/background pair the themes use (TH1 board), with its minimum: 4.5 for text,
@@ -64,17 +66,17 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   ...plain.map((bg) => ({ fg: 'selected' as const, bg, min: 3, use: 'Selected chip or day fill' })),
   { fg: 'onSelected', bg: 'selected', min: 4.5, use: 'Text on a selected chip' },
   { fg: 'text', bg: 'mine', min: 4.5, use: 'Text in my chat bubble' },
-  ...plain.map((bg) => ({ fg: 'success' as const, bg, min: 4.5, use: 'Done, on track' })),
+  ...statusSurfaces.map((bg) => ({ fg: 'success' as const, bg, min: 4.5, use: 'Done, on track' })),
   { fg: 'success', bg: 'successBg', min: 4.5, use: 'Done on its tint' },
   { fg: 'text', bg: 'successBg', min: 4.5, use: 'Text in a done row' },
   { fg: 'onSuccess', bg: 'success', min: 3, use: 'Tick mark on a done circle' },
-  ...plain.map((bg) => ({ fg: 'warning' as const, bg, min: 4.5, use: 'Plan ending, live' })),
+  ...statusSurfaces.map((bg) => ({ fg: 'warning' as const, bg, min: 4.5, use: 'Plan ending, live' })),
   { fg: 'warning', bg: 'warningBg', min: 4.5, use: 'Warning on its tint' },
   { fg: 'copperText', bg: 'warningBg', min: 4.5, use: 'Live pill' },
-  ...plain.map((bg) => ({ fg: 'info' as const, bg, min: 4.5, use: 'Info, notes' })),
+  ...statusSurfaces.map((bg) => ({ fg: 'info' as const, bg, min: 4.5, use: 'Info, notes' })),
   { fg: 'info', bg: 'infoBg', min: 4.5, use: 'Info on its tint' },
   { fg: 'text', bg: 'infoBg', min: 4.5, use: "Coach's note text" },
-  ...plain.map((bg) => ({ fg: 'error' as const, bg, min: 4.5, use: 'Errors, Delete' })),
+  ...statusSurfaces.map((bg) => ({ fg: 'error' as const, bg, min: 4.5, use: 'Errors, Delete' })),
   { fg: 'error', bg: 'errorBg', min: 4.5, use: 'Error on its tint' },
   { fg: 'onError', bg: 'error', min: 4.5, use: 'Label on a Delete button' },
   { fg: 'text', bg: 'heroStart', min: 4.5, use: 'Text on the hero card' },
