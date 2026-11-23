@@ -134,7 +134,7 @@ test.describe('session logger', () => {
     const bar = page.locator('[data-phone-action-bar]');
     await expect(bar.getByRole('button', { name: 'Finish session' })).toBeVisible();
     await expect(bar.getByRole('button', { name: 'Cancel session…' })).toHaveCount(0);
-    expect(await cancel.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(163, 68, 58)');
+    expect(await cancel.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(156, 65, 56)');
 
     await cancel.click();
     const sheet = page.getByRole('dialog', { name: 'Discard this session?' });

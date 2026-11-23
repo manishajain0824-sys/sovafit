@@ -291,7 +291,7 @@ test.describe('the Messages tab shows the unread count', () => {
     const count = Number(/(\d+) unread/.exec(label)![1]);
     expect(count).toBeGreaterThanOrEqual(1);
     expect(badge).toBe(count > 99 ? '99+' : String(count));
-    await expect(messages.locator('[data-tab-badge]')).toHaveCSS('background-color', 'rgb(163, 68, 58)');
+    await expect(messages.locator('[data-tab-badge]')).toHaveCSS('background-color', 'rgb(156, 65, 56)');
   });
 });
 
