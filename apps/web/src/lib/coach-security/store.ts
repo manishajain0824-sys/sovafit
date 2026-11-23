@@ -1,8 +1,9 @@
+import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 
-// The ONLY place the coach website uses the service-role key (SUPABASE_SERVICE_ROLE_KEY, a Worker secret). Server-only:
-// imported from server actions, route handlers and server components, never from a 'use client' file (a unit test
+// The ONLY place the coach website uses the service-role key (SUPABASE_SERVICE_ROLE_KEY, a Worker secret). Server-only
+// (`import 'server-only'` above makes a browser import a build error): imported from server actions, route handlers and server components, never from a 'use client' file (a unit test
 // checks). Every function takes the user id from the caller's verified session (requireCoach or the security pages),
 // never from the browser, and touches only that user's sign-in security:
 //   * recovery codes (no client access at all: the table has no RLS policy);

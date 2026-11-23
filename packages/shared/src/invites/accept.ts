@@ -5,7 +5,7 @@ import { FirstName, LastName } from './schema';
 export const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,100}$/;
 
 /** Same minimum as Supabase Auth's `minimum_password_length`. */
-export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MIN_LENGTH = 10;
 /** bcrypt (Supabase Auth) fails on more than 72 bytes, so longer passwords are refused up front. */
 export const PASSWORD_MAX_LENGTH = 72;
 

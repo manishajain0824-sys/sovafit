@@ -222,7 +222,7 @@ t('rejects a short password, a blank first name, bad JSON and other methods', as
   const { ws, ownerId } = await makeWorkspace('Join H');
   const to = email('invalid');
   const { token } = await makeInvite(ws, ownerId, to);
-  for (const extra of [{ password: '1234567' }, { password: 'x'.repeat(73) }, { firstName: '  ' }, { lastName: 'x'.repeat(101) }]) {
+  for (const extra of [{ password: '123456789' }, { password: 'x'.repeat(73) }, { firstName: '  ' }, { lastName: 'x'.repeat(101) }]) {
     const res = await join(token, extra);
     assertEquals(res.status, 400, JSON.stringify(extra));
     assertEquals(await res.json(), { ok: false, reason: 'invalid_request' });
@@ -281,7 +281,7 @@ t('a password Auth refuses comes back as weak_password, not a generic error', as
   await makeUser(to, { confirmed: false });
   const { token } = await makeInvite(ws, ownerId, to);
   const patched = patchableAdmin();
-  // Hosted projects can require more than our 8 characters; simulate Auth refusing the password.
+  // Hosted projects can require more than our 10 characters; simulate Auth refusing the password.
   patched.auth.admin.updateUserById = () =>
     Promise.resolve({
       data: { user: null },
