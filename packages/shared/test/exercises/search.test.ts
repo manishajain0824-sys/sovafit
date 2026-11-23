@@ -399,7 +399,7 @@ describe('exerciseIndexRowFromDb', () => {
     category: 'strength',
     tracking_type: 'weight_reps' as const,
     source: 'free-exercise-db',
-    image_paths: ['a/0.jpg', 'a/1.jpg'],
+    image_paths: ['caltracker/a/0.webp', 'caltracker/a/1.webp'],
   };
 
   it('selects exactly the columns it reads', () => {
@@ -416,8 +416,13 @@ describe('exerciseIndexRowFromDb', () => {
       category: 'strength',
       trackingType: 'weight_reps',
       source: 'builtin',
-      imagePath: 'a/0.jpg',
+      imagePath: 'caltracker/a/0.webp',
     });
+  });
+
+  it('never picks a scraped free-exercise-db photo (UI rules §2.10)', () => {
+    expect(exerciseIndexRowFromDb({ ...db, image_paths: ['free-exercise-db/Squat/0.webp'] }).imagePath).toBeNull();
+    expect(exerciseIndexRowFromDb({ ...db, image_paths: ['free-exercise-db/Squat/0.webp', 'custom/w/e/a.webp'] }).imagePath).toBe('custom/w/e/a.webp');
   });
 
   it('marks custom exercises and allows no photo', () => {
