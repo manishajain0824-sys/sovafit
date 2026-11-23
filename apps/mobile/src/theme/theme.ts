@@ -13,6 +13,20 @@ export const palette = Object.fromEntries(
   (Object.keys(colors.light) as ColorToken[]).map((k) => [k, dynamicColor(colors.light[k], colors.dark[k])]),
 ) as Record<ColorToken, ColorValue>;
 
+/**
+ * The logger's planned (not yet typed) numbers: secondary text, one step brighter in dark so they read at arm's
+ * length in a gym (7.3 : 1 on the dark card; review, build 12). Light keeps the secondary text (6.6 : 1).
+ */
+export const PLANNED_DARK = '#BDB4AB';
+export const plannedText = dynamicColor(colors.light.text2, PLANNED_DARK);
+
+/**
+ * A segmented control's selected segment (review, build 12): a solid light pill, near-white on light and ivory on dark,
+ * with a dark label, so the choice reads at a glance in both themes. The other segments stay plain on the sand track.
+ */
+export const segmentOnFill = dynamicColor(colors.light.card, colors.dark.text);
+export const segmentOnText = dynamicColor(colors.light.text, colors.dark.onSelected);
+
 /** Text on an ink (dark: ivory) selected fill. Kept here so screens never write a raw colour. */
 export const white = palette.onSelected;
 

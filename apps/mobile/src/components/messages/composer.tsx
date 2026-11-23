@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sendText: { color: palette.onPrimary },
-  disabled: { opacity: 0.5 },
+  disabled: { opacity: 0.6 },
   thumbs: { flexDirection: 'row', gap: space[2] },
   thumb: { width: 64, height: 64 },
   thumbImage: { width: 64, height: 64, borderRadius: radius.input, backgroundColor: palette.fill },

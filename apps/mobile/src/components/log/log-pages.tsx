@@ -25,7 +25,7 @@ import {
 } from '@/lib/log-flow-model';
 import { ChevronIcon } from '@/components/ui/icons';
 import { LockIcon } from '@/components/settings/icons';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity, white, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
 import { AddSetButton, SetRowLine, SetTable, type TableHandlers } from './set-table';
@@ -284,7 +284,7 @@ export function OptionPage({ model, ...common }: Common & { model: OptionPageMod
                 pressed && { opacity: pressedOpacity },
               ]}
             >
-              <Text style={[text('sectionHeading'), styles.segmentText, c.chosen && styles.bold]} numberOfLines={2}>
+              <Text style={[text('sectionHeading'), styles.segmentText, c.chosen && styles.bold, c.chosen && { color: segmentOnText }]} numberOfLines={2}>
                 {c.name}
               </Text>
             </Pressable>
@@ -544,7 +544,7 @@ const styles = StyleSheet.create({
   switch: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'flex-end', justifyContent: 'center' },
   segments: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: borderWidth.secondaryButton, borderColor: palette.borderStrong },
   segment: { flexGrow: 1, flexBasis: '45%', minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  segmentOn: { borderWidth: 1.5, borderColor: palette.text, backgroundColor: palette.card },
+  segmentOn: { backgroundColor: segmentOnFill },
   segmentOff: { opacity: 0.4 },
   segmentText: { color: palette.ink, textAlign: 'center', fontSize: 15 },
   wrap: { flexWrap: 'wrap' },

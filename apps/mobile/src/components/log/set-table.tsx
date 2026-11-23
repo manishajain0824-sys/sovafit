@@ -22,7 +22,8 @@ import type { ExerciseTone } from '@/lib/badge-style';
 import { Badge } from '@/components/ui/badge';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { fontFamilyFor } from '@/theme/fonts';
+import { palette, plannedText, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -40,6 +41,8 @@ const SPOKEN: Record<StepField, string> = { weight: 'weight', reps: 'reps', dura
  * 1.4 at the app's sizes: shared out over the logging pages' bigger text, the largest size in points stays the same.
  */
 const MAX_FONT_SCALE = logMaxFontScale(1.4);
+/** Below this box width (pt) the logging number steps down from 24 to 20 pt. */
+const NARROW_BOX = 84;
 
 /**
  * The number boxes of the open workout, in page order, so the bar above the number pad can move between them (‹ ›).
@@ -401,7 +404,7 @@ function Cell({
       accessibilityLabel={label}
       accessibilityHint={invalid ?? (readOnly ? READ_ONLY_HINT : (WORD_HINTS[cell.placeholder.replace(/kg|lb/, 'unit')] ?? undefined))}
       placeholder={row.done ? '' : cell.placeholder || '–'}
-      placeholderTextColor={faded ? palette.borderStrong : palette.text2}
+      placeholderTextColor={faded ? palette.borderStrong : plannedText}
       onFocus={() => {
         setFocused(true);
         atFocus.current = cell.value;
@@ -441,7 +444,7 @@ function Cell({
         setInvalid(null);
         onType(read.patch);
       }}
-      style={[text('sectionHeading'), styles.inputInner, { textAlign: inside ? 'right' : 'center' }]}
+      style={[text('sectionHeading'), styles.number, boxWidth > 0 && boxWidth < NARROW_BOX && styles.numberNarrow, styles.inputInner, { textAlign: inside ? 'right' : 'center' }]}
     />
   );
   return (
@@ -679,7 +682,7 @@ function SetRowLineView({
         >
           {/* An open tick is a blank circle (approved LT boards). */}
           {row.done ? (
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.tickMarkDone]}>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.tickMark, styles.tickMarkDone]}>
               ✓
             </Text>
           ) : null}
@@ -841,7 +844,7 @@ const styles = StyleSheet.create({
   rowFrame: { borderWidth: 2, borderColor: 'transparent' },
   // A ticked set (TH6): a sage row with a filled sage ✓. Colour is never the only sign: the ✓ says it too.
   rowDone: { backgroundColor: palette.successBg },
-  lastCol: { width: 80, color: palette.text2 },
+  lastCol: { width: 66, color: palette.text2 },
   flex: { flex: 1 },
   onInk: { color: palette.onSuccess },
   onPrimary: { color: palette.onPrimary },
@@ -855,7 +858,8 @@ const styles = StyleSheet.create({
   headingText: { minHeight: 0, letterSpacing: 0.6 },
   cell: { flex: 1 },
   input: {
-    minHeight: tapTarget.min,
+    // TH6: 54 pt boxes (the logging size) with 24 pt bold numbers.
+    minHeight: tapTarget.logging,
     backgroundColor: palette.card,
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
@@ -874,23 +878,27 @@ const styles = StyleSheet.create({
   ink: { color: palette.text },
   boxRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   // The number itself: the box around it draws the border (boxStyle on its Pressable).
-  inputInner: { minHeight: tapTarget.min - 2 * borderWidth.secondaryButton, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
+  number: { fontFamily: fontFamilyFor('sans', 800), fontSize: 24 },
+  // A narrow box (a superset row or an iPhone SE): one step smaller so "132.5" still fits whole.
+  numberNarrow: { fontSize: 20 },
+  inputInner: { minHeight: tapTarget.logging - 2 * borderWidth.secondaryButton, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   fill: { flex: 1 },
   unitInside: { color: palette.text2, fontSize: 12 },
   more: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   moreSpace: { width: tapTarget.min },
   tick: {
-    width: tapTarget.min,
-    height: tapTarget.min,
-    borderRadius: tapTarget.min / 2,
+    width: tapTarget.logging,
+    height: tapTarget.logging,
+    borderRadius: tapTarget.logging / 2,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
   },
-  tickSpace: { width: tapTarget.min },
+  tickSpace: { width: tapTarget.logging },
   tickOpen: { backgroundColor: 'transparent', borderColor: palette.line },
   tickDone: { backgroundColor: palette.success, borderColor: palette.success },
   tickReadOnly: { borderStyle: 'dashed', borderColor: palette.text2 },
+  tickMark: { fontSize: 22 },
   tickMarkDone: { color: palette.onSuccess },
   pressed: { opacity: pressedOpacity },
   disabled: { opacity: 0.4 },

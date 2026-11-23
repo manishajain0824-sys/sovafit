@@ -21,7 +21,7 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { usePush } from '@/lib/use-push';
 import { useSaveUnits, useUnits } from '@/lib/use-units';
 import type { ShownError } from '@/lib/error-shown';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
@@ -184,7 +184,7 @@ function UnitsSwitch() {
               accessibilityLabel={u === 'kg' ? 'Kilograms' : 'Pounds'}
               style={({ pressed }) => [styles.segment, { borderRadius: radius.pill, paddingHorizontal: space[4] }, on && styles.segmentOn, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={text('sectionHeading')}>{u}</Text>
+              <Text style={[text('sectionHeading'), on ? styles.segmentOnLabel : styles.segmentLabel]}>{u}</Text>
             </Pressable>
           );
         })}
@@ -206,5 +206,7 @@ const styles = StyleSheet.create({
   groupTitle: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, paddingHorizontal: 4, paddingBottom: 4 },
   segments: { flexDirection: 'row', backgroundColor: palette.fill },
   segment: { minHeight: tapTarget.min, minWidth: tapTarget.min + 12, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: 'transparent' },
-  segmentOn: { backgroundColor: palette.card, borderColor: palette.text },
+  segmentOn: { backgroundColor: segmentOnFill, borderColor: segmentOnFill },
+  segmentOnLabel: { color: segmentOnText },
+  segmentLabel: { color: palette.text2 },
 });
