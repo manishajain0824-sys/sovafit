@@ -368,6 +368,9 @@ async function handleGone(gone: Entry[]) {
 }
 
 function onPopState(e: PopStateEvent) {
+  // Back while a press on a link was about to take the layer's entry: the entry is the layer's again, so this Back
+  // closes the layer as usual.
+  disarm(true);
   const landing = seqOf(e.state);
   currentSeq = landing;
   const gone: Entry[] = [];
@@ -415,8 +418,9 @@ const BYPASS = new WeakSet<HTMLAnchorElement>();
 
 /** A link tapped while layers are open or changes are unsaved: ask first, close the layers, then follow it. */
 function onClick(e: MouseEvent) {
-  // The click the press above was for: the link goes on as usual (its page takes the layer's entry).
-  disarm(false);
+  // The click the press above was for: the link goes on as usual (its page takes the layer's entry). Any other click
+  // (pressed on the link, dragged off and let go: the browser clicks what both have in common) gives the entry back.
+  if (armed) disarm((e.target as Element | null)?.closest?.('a[href]') !== armed.a);
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const a = (e.target as Element | null)?.closest?.('a[href]');
   if (!(a instanceof HTMLAnchorElement)) return;
@@ -473,7 +477,7 @@ function leaveFromOneLayer(url: URL): Entry | null {
  * the press on (leaveFromOneLayer). No click after all (a scroll, a long press): the entry is the layer's again, and
  * stepped over if the layer closed meanwhile.
  */
-let armed: { entry: Entry; released: boolean; timer: ReturnType<typeof setTimeout> } | null = null;
+let armed: { entry: Entry; a: HTMLAnchorElement; released: boolean; timer: ReturnType<typeof setTimeout> } | null = null;
 const ARMED_MS = 1_500;
 
 function disarm(restore: boolean) {
@@ -508,7 +512,7 @@ function onPointerDown(e: PointerEvent) {
   if (!link || [...guards].some((g) => g.active && !g.bypassed)) return;
   const entry = leaveFromOneLayer(link.url);
   if (!entry) return;
-  armed = { entry, released: false, timer: setTimeout(() => disarm(true), ARMED_MS) };
+  armed = { entry, a: link.a, released: false, timer: setTimeout(() => disarm(true), ARMED_MS) };
 }
 
 /** The push for a link followed from a layer (leaveFromOneLayer), written over the layer's entry instead. */

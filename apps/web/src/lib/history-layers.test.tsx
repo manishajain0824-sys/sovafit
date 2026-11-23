@@ -523,6 +523,48 @@ describe('links inside a layer', () => {
     expect(window.location.pathname).toBe('/workouts/w1');
   });
 
+  it('pressing a link, dragging off and letting go elsewhere leaves the layer as it was', async () => {
+    const onBack = vi.fn();
+    pushLayer(onBack);
+    await settle(10);
+    const layerSeq = seq();
+    const a = link('/programs');
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    act(() => {
+      a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      // The browser clicks what the press and the release have in common.
+      elsewhere.click();
+    });
+    a.remove();
+    elsewhere.remove();
+    await settle(10);
+    // Still the layer's entry, and Back closes the layer as usual (and lands on the page under it).
+    expect(seq()).toBe(layerSeq);
+    await userBack();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(seq()).toBe(base);
+    // Nothing left waiting to take over a later push.
+    window.history.pushState({ router: true }, '', '/programs');
+    expect(seq()).toBeGreaterThan(base);
+    await userBack();
+    expect(seq()).toBe(base);
+  });
+
+  it('Back right after pressing a link in a layer still closes the layer', async () => {
+    const onBack = vi.fn();
+    pushLayer(onBack);
+    await settle(10);
+    const a = link('/programs');
+    act(() => {
+      a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    });
+    a.remove();
+    await userBack();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(seq()).toBe(base);
+  });
+
   it('a link to another part of the same page in a layer still steps back over the layer first', async () => {
     pushLayer(() => undefined);
     await settle(10);
