@@ -23,7 +23,7 @@ import {
   sliderRange,
   sliderValue,
 } from '@/lib/forms-logic';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { TickIcon } from './form-icons';
@@ -117,7 +117,7 @@ function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPr
       accessibilityLabel={label}
       style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
     >
-      {on ? <TickIcon size={14} color={white} /> : null}
+      {on ? <TickIcon size={14} color={palette.onSelected} /> : null}
       <Text style={[text('body'), styles.chipText, on && styles.onText]}>{label}</Text>
     </Pressable>
   );
@@ -225,7 +225,7 @@ function YesNo({ q, answer, onAnswer }: { q: FormQuestion; answer: FormAnswer | 
             accessibilityLabel={label}
             style={({ pressed }) => [styles.yesNoButton, on && styles.chipOn, pressed && styles.pressed]}
           >
-            {on ? <TickIcon size={15} color={white} /> : null}
+            {on ? <TickIcon size={15} color={palette.onSelected} /> : null}
             <Text style={[text('body'), styles.yesNoText, on && styles.onText]}>{label}</Text>
           </Pressable>
         );
@@ -370,7 +370,7 @@ function TypedBox({
       }}
       onEndEditing={() => commit(value)}
       placeholder={placeholder}
-      placeholderTextColor={palette.inkMuted}
+      placeholderTextColor={palette.text2}
       maxLength={FORM_TEXT_ANSWER_MAX}
       keyboardType={keyboardType}
       autoFocus={autoFocus}
@@ -383,10 +383,10 @@ function TypedBox({
 
 const styles = StyleSheet.create({
   question: { gap: 0 },
-  title: { fontFamily: fontFamilyFor('sans', 800), fontSize: 17, lineHeight: 22, color: palette.ink },
+  title: { fontFamily: fontFamilyFor('sans', 800), fontSize: 17, lineHeight: 22, color: palette.text },
   optional: { fontFamily: fontFamilyFor('sans', 500), fontSize: 13 },
   hint: { marginTop: 2, fontFamily: fontFamilyFor('sans', 500), fontSize: 13 },
-  missing: { marginTop: 4, color: palette.danger, fontFamily: fontFamilyFor('sans', 700), fontSize: 14 },
+  missing: { marginTop: 4, color: palette.error, fontFamily: fontFamilyFor('sans', 700), fontSize: 14 },
   pressed: { opacity: pressedOpacity },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, marginTop: 10 },
   chip: {
@@ -394,26 +394,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: palette.borderStrong,
-    backgroundColor: palette.bg,
+    borderColor: palette.line,
+    backgroundColor: palette.card,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  chipOn: { backgroundColor: palette.ink, borderColor: palette.ink },
-  chipText: { fontFamily: fontFamilyFor('sans', 700), color: palette.ink },
-  onText: { color: white },
+  // Selected (UI rules §2.4): the solid ink (dark: ivory) fill.
+  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
+  chipText: { fontFamily: fontFamilyFor('sans', 700), color: palette.text },
+  onText: { color: palette.onSelected },
   squares: { flexDirection: 'row', flexWrap: 'wrap', gap: SQUARE_GAP, marginTop: 10 },
   square: {
     height: 44,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: palette.borderStrong,
-    backgroundColor: palette.bg,
+    borderColor: palette.line,
+    backgroundColor: palette.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  squareText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, color: palette.ink },
+  squareText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, color: palette.text },
   ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
   endText: { fontFamily: fontFamilyFor('sans', 700) },
   yesNo: { flexDirection: 'row', gap: GAP, marginTop: 10 },
@@ -422,41 +423,41 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: palette.borderStrong,
-    backgroundColor: palette.bg,
+    borderColor: palette.line,
+    backgroundColor: palette.card,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  yesNoText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, color: palette.ink },
-  sliderValue: { marginTop: 6, fontFamily: fontFamilyFor('sans', 800), fontSize: 28, color: palette.ink },
-  sliderUnit: { fontFamily: fontFamilyFor('sans', 700), color: palette.inkMuted },
+  yesNoText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, color: palette.text },
+  sliderValue: { marginTop: 6, fontFamily: fontFamilyFor('sans', 800), fontSize: 28, color: palette.text },
+  sliderUnit: { fontFamily: fontFamilyFor('sans', 700), color: palette.text2 },
   sliderBox: { height: 44, justifyContent: 'center' },
-  track: { position: 'absolute', left: 0, right: 0, height: 6, borderRadius: 3, backgroundColor: palette.border },
-  trackFill: { position: 'absolute', left: 0, height: 6, borderRadius: 3, backgroundColor: palette.ink },
+  track: { position: 'absolute', left: 0, right: 0, height: 6, borderRadius: 3, backgroundColor: palette.fill },
+  trackFill: { position: 'absolute', left: 0, height: 6, borderRadius: 3, backgroundColor: palette.meter },
   thumb: {
     position: 'absolute',
     width: THUMB,
     height: THUMB,
     borderRadius: THUMB / 2,
-    backgroundColor: palette.bg,
+    backgroundColor: palette.card,
     borderWidth: 2.5,
-    borderColor: palette.ink,
+    borderColor: palette.brand,
   },
-  thumbIdle: { borderColor: palette.borderStrong },
+  thumbIdle: { borderColor: palette.line },
   box: {
     marginTop: 10,
     minHeight: 48,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: palette.borderStrong,
+    borderColor: palette.line,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontFamily: fontFamilyFor('sans', 500),
     fontSize: 16,
-    color: palette.ink,
+    color: palette.text,
   },
-  boxFocused: { borderWidth: 2, borderColor: palette.ink },
-  followUp: { borderLeftWidth: 3, borderLeftColor: palette.ink, paddingLeft: 12 },
+  boxFocused: { borderWidth: 2, borderColor: palette.text },
+  followUp: { borderLeftWidth: 3, borderLeftColor: palette.brand, paddingLeft: 12 },
 });

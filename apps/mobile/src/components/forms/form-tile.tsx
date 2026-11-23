@@ -3,11 +3,10 @@
 // sections done · Continue" with a progress bar. Gone once she sends it.
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { borderWidth } from '@caltracker/design-tokens';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { HERO_RADIUS } from '@/components/today/today-cards';
 import { aboutLine, doneLine, tileFromLine, type FormTile } from '@/lib/forms-logic';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { ClockIcon } from './form-icons';
@@ -52,7 +51,7 @@ export function FormTileCard({
             </Text>
           ) : (
             <View style={[styles.row, { gap: 4 }]}>
-              <ClockIcon size={14} color={palette.ink} />
+              <ClockIcon size={14} color={palette.text2} />
               <Text style={[text('caption'), styles.meta]}>{aboutLine(tile.doc)}</Text>
             </View>
           )}
@@ -78,20 +77,19 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1, minWidth: 0 },
   pressed: { opacity: pressedOpacity },
-  tile: { borderWidth: borderWidth.card, borderColor: palette.ink, backgroundColor: palette.bg, overflow: 'hidden' },
-  from: { fontFamily: fontFamilyFor('sans', 700), color: palette.ink },
-  title: { color: palette.ink, fontFamily: fontFamilyFor('sans', 800), fontSize: 18 },
-  meta: { fontFamily: fontFamilyFor('sans', 700), color: palette.ink },
+  tile: { backgroundColor: palette.card, overflow: 'hidden' },
+  from: { fontFamily: fontFamilyFor('sans', 700), color: palette.text2 },
+  title: { color: palette.text, fontFamily: fontFamilyFor('sans', 800), fontSize: 18 },
+  meta: { fontFamily: fontFamilyFor('sans', 700), color: palette.text },
   action: {
     minHeight: 44,
     borderRadius: 22,
-    backgroundColor: palette.ink,
+    // The tile's one main action: copper (UI rules §2.1).
+    backgroundColor: palette.primary,
     justifyContent: 'center',
-    borderBottomWidth: 3,
-    borderBottomColor: palette.brand,
   },
-  actionText: { color: white },
+  actionText: { color: palette.onPrimary },
   barWrap: { flexDirection: 'row' },
-  bar: { flex: 1, height: 6, borderRadius: 3, backgroundColor: palette.border, overflow: 'hidden' },
-  barFill: { height: '100%', backgroundColor: palette.ink },
+  bar: { flex: 1, height: 6, borderRadius: 3, backgroundColor: palette.fill, overflow: 'hidden' },
+  barFill: { height: '100%', backgroundColor: palette.meter },
 });
