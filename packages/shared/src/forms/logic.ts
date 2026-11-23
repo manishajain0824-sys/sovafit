@@ -226,14 +226,17 @@ export function resumeSection(doc: FormDoc, progress: number): number {
  * Saved (Not linked) forms whose person is the one being invited (board QN11): the same first + last name, ignoring
  * case, accents, punctuation and extra spaces. The coach confirms each with its tick, so an exact name is enough.
  */
+/** One key for "Vera Kim", "vera  kim" and "Véra Kim": how a saved name matches a person (QN11, AS5). */
+export const personNameKey = (s: string): string => s.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
 export function formsForPerson<T extends { personName: string | null }>(forms: readonly T[], firstName: string, lastName: string): T[] {
-  const key = (s: string) => s.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const key = personNameKey;
   const want = key(`${firstName} ${lastName}`);
   if (!key(firstName) || !key(lastName)) return [];
   return forms.filter((f) => f.personName !== null && key(f.personName) === want);
 }
 
-/** "Complete" or "2 of 4" for a form someone is filling in (Library › Forms › Filled, QN10). */
+/** "Complete" or "2 of 4" for a form someone is filling in (Assessments › Forms › Filled, QN10). */
 export function filledStatus(status: string, progress: number, sections: number): string {
   return status === 'submitted' ? 'Complete' : `${Math.min(progress, sections)} of ${sections}`;
 }
