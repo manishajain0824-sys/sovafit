@@ -144,6 +144,16 @@ for (const { size, use } of SIZES) {
       await add.getByTestId('add-muscle-save').click();
       await expect(add).toBeHidden();
       await expect(page.getByTestId('mark-upper_traps-over')).toContainText('added by you');
+      // "Draft saved" still shows from the previous autosave while this one waits out its debounce, so it can't tell
+      // that the last marks have landed: wait for them in the database before the reload (or the reload drops them).
+      await expect
+        .poll(async () => {
+          const a = await admin.from('assessments').select('id').eq('client_id', client.id).single();
+          if (a.error) return [];
+          const marks = await admin.from('assessment_muscle_marks').select('muscle_id, side, status').eq('assessment_id', a.data.id);
+          return (marks.data ?? []).map((m) => `${m.muscle_id}.${m.side}.${m.status}`).sort();
+        }, { timeout: 15_000 })
+        .toEqual(expect.arrayContaining(['calves.L.over', 'upper_traps.L.over']));
       await expect(page.getByText('Draft saved')).toBeVisible();
       await shot(page, `${size}-AS4-findings-reviewed`);
 

@@ -4,7 +4,9 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import { createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, moveButton, openProgramSettings } from './helpers';
 
 // Client calendar and assignment (phase 2 Task 16). Every test builds its own workouts and programs with unique
-// names, so tests can share the demo client and still run side by side.
+// names, and gets its own client (beforeEach): on the shared demo client, other specs running alongside log workouts,
+// and every such log makes this calendar refresh itself (LiveRefresh on workout_logs) in the middle of a test, which
+// can put back what the calendar showed before a move had landed.
 const admin = serviceClient();
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 const created: { workouts: string[]; programs: string[]; users: string[] } = { workouts: [], programs: [], users: [] };
@@ -12,14 +14,13 @@ let clientId: string;
 let workspaceId: string;
 
 test.beforeAll(async () => {
-  const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
-  if (error) throw error;
-  const client = data.users.find((u) => u.email === 'client@demo.local');
-  if (!client) throw new Error('Demo client client@demo.local not found; run pnpm db:reset.');
-  clientId = client.id;
   const ws = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
   if (ws.error) throw ws.error;
   workspaceId = ws.data.id;
+});
+
+test.beforeEach(async () => {
+  clientId = await freshClient('Cal', `Own${unique()}`);
 });
 
 test.afterAll(async () => {
@@ -152,6 +153,8 @@ test('assign a program from next Monday; a double click still copies it once', a
 });
 
 test('a lost response, then a different date, then the same date again still copies the program once', async ({ page }) => {
+  // Builds a workout and a program through the UI, then assigns three times: about 28 s on the CI runner.
+  test.slow();
   const lastName = `Retry${unique()}`;
   const me = await freshClient('Rory', lastName);
   const workout = `Retry ${unique()}`;
@@ -786,7 +789,10 @@ test('Undo after moving the added workout: if the delete fails, it stays on the 
   await (await dateField(move)).fill(second);
   await moveButton(move).click();
   await expect(item(page, second, workout)).toBeVisible();
+  // The pop-up's history step is gone and the move has landed, so nothing still in flight can answer after Undo.
+  await expect(page).not.toHaveURL(/[?&]sheet=/);
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  await expect.poll(async () => (await admin.from('workouts').select('scheduled_on').eq('name', workout).eq('client_id', clientId).single()).data?.scheduled_on).toBe(second);
 
   // Undo's delete fails.
   const pageUrl = new RegExp(`/clients/${clientId}/training(\\?.*)?$`);

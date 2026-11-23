@@ -158,14 +158,16 @@ test('"Move to…" says where it went, and Undo moves it back', async ({ page })
   await moveButton(move).click();
   await expect(page.getByText(`Moved ${name} to ${shortDay(later)}.`)).toBeVisible();
   await expect(day(later).getByRole('button', { name, exact: true })).toBeVisible();
+  const scheduledOn = async () => (await admin.from('workouts').select('scheduled_on').eq('client_id', client).eq('name', name).single()).data?.scheduled_on;
+  // The move has landed (Undo would otherwise wait for it, then make its own round trip).
+  await expect.poll(scheduledOn).toBe(later);
 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText(`Moved ${name} back to ${shortDay(today)}.`)).toBeVisible();
   await expect(day(today).getByRole('button', { name, exact: true })).toBeVisible();
   await expect(day(later).getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect.poll(scheduledOn).toBe(today);
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
-  const saved = await admin.from('workouts').select('scheduled_on').eq('client_id', client).eq('name', name).single();
-  expect(saved.data?.scheduled_on).toBe(today);
 });
 
 test('Undo after "Move to…" only says it moved back when it could: a workout deleted since is not "moved back"', async ({ page }) => {
