@@ -3,7 +3,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { COACH_STATE, WEB_URL } from './helpers';
 
 // Regression for "Library is not opening" (after the copper theme, PR #211): on an iPad (icon rail) and an iPhone
-// (bottom tabs), in the dark theme (the default) and in light, a tap on Library shows its five choices on screen,
+// (bottom tabs), in the dark theme (the default) and in light, a tap on Library shows its three choices on screen,
 // on top of the page, in readable colours, and a tap on one opens that page. Desktop is in library-nav.spec.ts.
 
 const SIZES = [
