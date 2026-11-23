@@ -1,3 +1,4 @@
+import { ownExerciseImages } from './own-images';
 import { EXERCISE_ALIASES, EXERCISE_NAME_SYNONYMS } from './aliases';
 import { COMMON_EXERCISES } from './popular';
 import { EXERCISE_OTHER_NAMES } from './synonyms';
@@ -88,7 +89,8 @@ export function exerciseIndexRowFromDb(e: ExerciseIndexDbRow): ExerciseIndexRow 
     // A type this build doesn't know (a newer server's) reads as the fallback, so the picker and the log never crash.
     trackingType: toTrackingType(e.tracking_type),
     source: e.source === 'custom' ? 'custom' : 'builtin',
-    imagePath: e.image_paths[0] ?? null,
+    // Pictures rule (UI rules §2.10): our own illustrations and coach uploads only, never the scraped photos.
+    imagePath: ownExerciseImages(e.image_paths)[0] ?? null,
   };
 }
 
