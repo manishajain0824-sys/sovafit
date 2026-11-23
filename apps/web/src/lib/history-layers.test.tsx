@@ -463,8 +463,12 @@ describe('links inside a layer', () => {
     expect(window.location.search).toBe('');
   });
 
-  it('a link taken out of the page while the layer comes off goes through the router', async () => {
+  it('a link taken out of the page while the layers come off goes through the router', async () => {
+    // Two layers (a menu item that opened a pop-up): their entries come off first, then the link is followed.
+    pushLayer(() => undefined);
+    await settle(10);
     const layer = pushLayer(() => undefined);
+    await settle(10);
     const a = link('/programs?x=1');
     const push = vi.fn();
     const w = window as unknown as { next?: { router?: { push: (href: string) => void } } };
@@ -475,6 +479,69 @@ describe('links inside a layer', () => {
     delete w.next;
     expect(push).toHaveBeenCalledWith('/programs?x=1');
     void layer;
+  });
+
+  it('a link to another page in the one layer on top goes at once, and that page takes the layer\'s entry', async () => {
+    const onBack = vi.fn();
+    const layer = pushLayer(onBack);
+    await settle(10);
+    const layerSeq = seq();
+    expect(layerSeq).toBeGreaterThan(base);
+    const length = window.history.length;
+    const a = link('/programs');
+    let prevented: boolean | null = null;
+    const onLink = (e: Event) => {
+      if (e.target !== a) return;
+      prevented = e.defaultPrevented;
+      e.preventDefault();
+    };
+    document.addEventListener('click', onLink);
+    act(() => a.click());
+    document.removeEventListener('click', onLink);
+    a.remove();
+    // Not held back for a step back (that is what raced the router on a slow iPad).
+    expect(prevented).toBe(false);
+    // The layer closes as the link is followed: nothing to step over.
+    await act(() => layer.release());
+    await settle(10);
+    expect(window.history.length).toBe(length);
+    // The router's push for that page (seconds later, on a slow connection) is written over the layer's entry.
+    await settle(100);
+    window.history.pushState({ router: true }, '', '/programs');
+    expect(window.location.pathname).toBe('/programs');
+    expect(window.history.length).toBe(length);
+    // Back from it lands on the page the layer was opened on, and the layer isn't asked about it.
+    await userBack();
+    expect(window.location.pathname).toBe('/workouts/w1');
+    expect(seq()).toBe(base);
+    expect(onBack).not.toHaveBeenCalled();
+    // Only that one push: the next is an ordinary push again (a new entry on top).
+    const before = seq();
+    window.history.pushState({ router: true }, '', '/programs');
+    expect(seq()).toBeGreaterThan(before);
+    await userBack();
+    expect(window.location.pathname).toBe('/workouts/w1');
+  });
+
+  it('a link to another part of the same page in a layer still steps back over the layer first', async () => {
+    pushLayer(() => undefined);
+    await settle(10);
+    const a = link('/workouts/w1?tab=2');
+    let followed = 0;
+    const onLink = (e: Event) => {
+      if (e.target !== a) return;
+      followed++;
+      e.preventDefault();
+    };
+    document.addEventListener('click', onLink);
+    act(() => a.click());
+    // Held back while the layer's entry comes off, then followed once.
+    expect(followed).toBe(0);
+    await settle(200);
+    document.removeEventListener('click', onLink);
+    a.remove();
+    expect(followed).toBe(1);
+    expect(seq()).toBe(base);
   });
 
   it('leaves new-tab, download and outside links to the browser', async () => {
