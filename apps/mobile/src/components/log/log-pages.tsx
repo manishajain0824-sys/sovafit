@@ -172,7 +172,7 @@ function ExerciseHead({
     <View style={[styles.rowCentre, { gap: space[3] }]}>
       <ExerciseDemo name={ex.name} detail={details[ex.exerciseId]} testID={`demo-${idKey}`} onPress={onInfo} />
       <View style={[styles.flex, { gap: 2 }]}>
-        <Text ref={headingRef} testID={`exercise-name-${page}`} style={[text('screenTitle'), styles.name]} accessibilityRole="header">
+        <Text ref={headingRef} testID={`exercise-name-${page}`} style={[text('screenTitle'), styles.sans, styles.name]} accessibilityRole="header">
           {ex.name}
         </Text>
         {ex.restLine ? (
@@ -397,7 +397,7 @@ export function SupersetPage({
       <CoachNote coachName={coachName} note={coachNote} />
       <View style={[styles.titleRow, { columnGap: space[3] }]}>
         <View style={[styles.flex, { gap: 2 }]}>
-          <Text ref={headingRef} testID={`superset-heading-${page}`} style={text('screenTitle')} accessibilityRole="header">
+          <Text ref={headingRef} testID={`superset-heading-${page}`} style={[text('screenTitle'), styles.sans, styles.name]} accessibilityRole="header">
             {model.heading}
           </Text>
           <Text testID={`superset-intro-${page}`} style={[text('body'), styles.soft]}>
@@ -530,10 +530,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bold: { fontFamily: fontFamilyFor('sans', 800) },
   rowCentre: { flexDirection: 'row', alignItems: 'center' },
-  name: { fontSize: 22 },
+  // The logger stays in Bricolage (PO, 2026-11-23): no serif here, even for the exercise name.
+  sans: { fontFamily: fontFamilyFor('sans', 800), letterSpacing: -0.3 },
+  name: { fontSize: 24 },
   soft: { color: palette.text2 },
-  note: { backgroundColor: palette.drop, color: palette.ink, overflow: 'hidden' },
-  overline: { color: palette.ink, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.4 },
+  note: { backgroundColor: palette.infoBg, color: palette.text, overflow: 'hidden' },
+  overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.4 },
   strip: { backgroundColor: palette.tape, color: palette.ink, overflow: 'hidden' },
   doing: { flexDirection: 'row', alignItems: 'center' },
   ink: { color: palette.ink },

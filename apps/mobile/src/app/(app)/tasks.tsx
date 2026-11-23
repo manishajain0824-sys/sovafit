@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { borderWidth } from '@caltracker/design-tokens';
 import { taskDoneText, type TaskState } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { TaskMetaLine, TaskTick, TaskUndoBar } from '@/components/today/tasks-tile';
@@ -102,7 +101,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1, minWidth: 0 },
   pressed: { opacity: pressedOpacity },
-  divider: { borderTopWidth: borderWidth.card, borderTopColor: palette.border },
+  divider: { borderTopWidth: 1, borderTopColor: palette.divider },
   toggle: { minHeight: 56 },
   overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), letterSpacing: 0.4, paddingBottom: 8 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },

@@ -141,12 +141,13 @@ export function ErrorText({ code, children, testID }: { code: ErrorCode; childre
 }
 
 const styles = StyleSheet.create({
-  input: { backgroundColor: palette.surface, borderWidth: 2, borderColor: 'transparent' },
-  focused: { borderColor: palette.line, backgroundColor: palette.bg },
-  invalid: { borderColor: palette.danger },
+  // TH7: fields sit on the card colour with the line outline (≥ 3:1); the text colour outline while typing.
+  input: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.line, color: palette.text },
+  focused: { borderColor: palette.text },
+  invalid: { borderColor: palette.error },
   inputRow: { justifyContent: 'center' },
   eye: { position: 'absolute', right: 2, width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
-  fieldError: { color: palette.dangerDeep, fontSize: 14 },
+  fieldError: { color: palette.error, fontSize: 14 },
   errorRow: { flexDirection: 'row', alignItems: 'flex-start' },
   errorText: { flex: 1 },
 });

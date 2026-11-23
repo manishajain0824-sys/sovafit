@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
   muted: { color: palette.text2 },
   centre: { textAlign: 'center' },
   // The coach's note is in the app's own font, never the handwriting one.
-  note: { backgroundColor: palette.drop },
+  note: { backgroundColor: palette.infoBg },
   noteLabel: { color: palette.magentaDeep, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.6 },
   noteBody: { fontSize: 16, lineHeight: 22 },
   overline: { color: palette.ink, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.6 },

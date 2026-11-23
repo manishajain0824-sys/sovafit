@@ -12,17 +12,13 @@ import { useCachedLoad } from '@/lib/use-cached-load';
 import { useCommunity } from '@/lib/use-community';
 import { useUnreadCount } from '@/lib/use-messages';
 import { useSession } from '@/lib/session';
+import { TODAY_TOP } from '@/lib/today-nav';
 import { useTheme } from '@/theme/use-theme';
 
 const CHAT = 'M20 11.5c0 4.1-3.6 7.5-8 7.5-1.2 0-2.3-.2-3.3-.6L4 20l1.3-3.6C4.5 15 4 13.3 4 11.5 4 7.4 7.6 4 12 4s8 3.4 8 7.5z';
 const BELL = ['M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z', 'M10 20.5a2 2 0 0 0 4 0'];
 
-/** The Coach screen (opened first, not straight into the chat: TH2 / PO 2026-11-23). */
-export const COACH_HREF = '/coach';
-/** The in-app notifications list: the same one as the Community bell. */
-export const NOTIFICATIONS_HREF = '/community/notifications';
-/** Profile (the old Settings screen). */
-export const PROFILE_HREF = '/settings';
+const { coach: COACH_HREF, notifications: NOTIFICATIONS_HREF, profile: PROFILE_HREF } = TODAY_TOP;
 
 /**
  * Today's header (TH2): the date and "Hi <name>" in the serif, and three round buttons on the right: the chat bubble

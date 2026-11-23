@@ -82,5 +82,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   item: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.surface, minHeight: 44 },
-  dot: { width: 10, height: 10, backgroundColor: palette.magenta },
+  dot: { width: 10, height: 10, backgroundColor: palette.brand },
 });

@@ -16,15 +16,15 @@ export function ResumeBanner({ name, onPress }: { name: string; onPress: () => v
         pressed && styles.pressed,
       ]}
     >
-      {/* Text on a pastel tile is always ink, never muted. */}
-      <Text style={[text('caption'), styles.ink]}>Workout in progress</Text>
-      <Text style={text('sectionHeading')}>{`Resume ${name}`}</Text>
+      <Text style={[text('caption'), styles.on]}>Workout in progress</Text>
+      <Text style={[text('sectionHeading'), styles.on]}>{`Resume ${name}`}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  resume: { backgroundColor: palette.brand },
+  // The page's one main action while a workout is going: the copper (primary) banner.
+  resume: { backgroundColor: palette.primary },
   pressed: { opacity: pressedOpacity },
-  ink: { color: palette.ink },
+  on: { color: palette.onPrimary },
 });

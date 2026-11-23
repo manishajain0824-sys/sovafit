@@ -20,7 +20,7 @@ import {
 import { CoachAvatar } from '@/components/coach-avatar';
 import { SharpPhoto } from '@/components/photo/sharp-photo';
 import { PREVIEW_COMMENTS, block, deletePost, report, type FeedPost, type PreviewComment } from '@/lib/community-api';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { PinIcon } from './icons';
 import { CardView, LinkedText } from './parts';
@@ -345,21 +345,22 @@ export function openPostMenu(menu: ReturnType<typeof useContentMenu>, post: Feed
 }
 
 const styles = StyleSheet.create({
-  post: { backgroundColor: palette.bg, borderWidth: 2, borderColor: palette.border },
-  pinned: { backgroundColor: palette.celebrateBg, borderColor: palette.line },
+  post: { backgroundColor: palette.card },
+  pinned: { backgroundColor: palette.warningBg, borderColor: palette.warningBg },
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexWrap: 'wrap' },
   flex: { flex: 1 },
   bold: { fontFamily: fontFamilyFor('sans', 800) },
-  eyebrow: { color: palette.ink, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.6 },
-  coachBadge: { backgroundColor: palette.ink, paddingHorizontal: 6, paddingVertical: 1 },
-  coachBadgeText: { color: white, fontFamily: fontFamilyFor('sans', 800) },
+  eyebrow: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.6 },
+  // The coach's word is the achievement colour: a thin copper outline tag (TH3).
+  coachBadge: { borderWidth: 1.5, borderColor: palette.brand, paddingHorizontal: 7, paddingVertical: 1 },
+  coachBadgeText: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) },
   menuButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   photo: { alignSelf: 'center' },
-  pill: { minHeight: 44, flexDirection: 'row', alignItems: 'center', backgroundColor: palette.surface },
+  pill: { minHeight: 44, flexDirection: 'row', alignItems: 'center', backgroundColor: palette.fill },
   countsLine: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  counts: { color: palette.ink },
-  preview: { borderTopWidth: 1.5, borderTopColor: palette.border },
+  counts: { color: palette.text },
+  preview: { borderTopWidth: 1, borderTopColor: palette.divider },
   previewLine: { flexDirection: 'row', alignItems: 'flex-start' },
   viewAll: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
 });

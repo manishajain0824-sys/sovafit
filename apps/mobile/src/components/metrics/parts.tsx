@@ -35,7 +35,7 @@ export function Sparkline({ points, width = 96, height = 34 }: { points: readonl
   const pts = sparklinePoints(points, width, height);
   return (
     <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} {...hidden}>
-      {pts ? <Polyline points={pts} fill="none" stroke={palette.magenta} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
+      {pts ? <Polyline points={pts} fill="none" stroke={palette.brand} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
     </Svg>
   );
 }

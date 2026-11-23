@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
-  chipOn: { backgroundColor: palette.ink, borderColor: palette.line },
+  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
   chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
   onText: { color: palette.bg },
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.borderStrong, backgroundColor: palette.surface },

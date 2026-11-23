@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
   chipPart: { minHeight: 44, minWidth: 22, justifyContent: 'center' },
   // The chip is a row: centre the label vertically too.
   addChip: { alignItems: 'center' },
-  mine: { backgroundColor: palette.drop, borderColor: palette.line, borderWidth: 2 },
+  mine: { backgroundColor: palette.mine, borderColor: palette.brand, borderWidth: 1.5 },
   scrim: { flex: 1, backgroundColor: palette.onBrand, opacity: stickerTheme.scrimOpacity },
   sheet: { backgroundColor: palette.bg },
   choices: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },

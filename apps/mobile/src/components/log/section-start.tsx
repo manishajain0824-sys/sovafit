@@ -10,6 +10,7 @@ import { logControls } from '@/lib/coach-watch';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import type { FlowSection, StartGroup, StartItem } from '@/lib/log-flow-model';
 import { contentMaxWidth, palette, pressedOpacity, white } from '@/theme/theme';
+import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { ExerciseThumb } from './exercise-thumb';
 
@@ -121,7 +122,7 @@ export function SectionStart({
           {of > 1 ? (
             <Text testID="section-place" style={text('caption')}>{`Section ${index + 1} of ${of}`}</Text>
           ) : null}
-          <Text testID="section-title" style={[text('screenTitle'), styles.title]} accessibilityRole="header">
+          <Text testID="section-title" style={[text('screenTitle'), styles.sans, styles.title]} accessibilityRole="header">
             {section.title}
           </Text>
           <Text testID="section-count" style={text('body')}>
@@ -194,7 +195,7 @@ export function WorkoutOverview({
         <View style={[styles.column, { gap: space[2] }]}>
           <CloseButton testID="overview-close" accessibilityLabel="Back to your sets" onPress={onClose} />
           <Text style={[text('caption'), styles.onInk]}>{readOnly ? 'Logged by your coach' : started ? 'Workout in progress' : 'Today’s workout'}</Text>
-          <Text testID="overview-name" style={[text('screenTitle'), styles.onInk, styles.title]} accessibilityRole="header">
+          <Text testID="overview-name" style={[text('screenTitle'), styles.sans, styles.onInk, styles.title]} accessibilityRole="header">
             {name}
           </Text>
           <View style={[styles.heroButton, { borderRadius: radius.pill, marginTop: space[2] }]}>
@@ -248,6 +249,8 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   backRow: { alignItems: 'flex-start' },
   iconButton: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'flex-start', justifyContent: 'center' },
+  // The logger stays in Bricolage (PO, 2026-11-23).
+  sans: { fontFamily: fontFamilyFor('sans', 800), letterSpacing: -0.3 },
   title: { fontSize: 30, lineHeight: 36 },
   item: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },

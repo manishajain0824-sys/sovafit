@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   // Every day carries today's border width (transparent), so today's ring doesn't widen its column.
   day: { height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.card, borderColor: 'transparent' },
   dayDone: { backgroundColor: palette.success },
-  today: { borderWidth: borderWidth.card, borderColor: palette.magenta },
+  today: { borderWidth: 2, borderColor: palette.brand },
   small: { fontSize: 13 },
   onInk: { color: white },
   muted: { color: palette.text2 },

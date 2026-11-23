@@ -49,6 +49,6 @@ export function CoachAvatar({
 }
 
 const styles = StyleSheet.create({
-  box: { alignItems: 'center', justifyContent: 'center', backgroundColor: palette.pink, overflow: 'hidden' },
-  self: { backgroundColor: palette.tape },
+  box: { alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill, overflow: 'hidden' },
+  self: { backgroundColor: palette.fill },
 });

@@ -8,19 +8,18 @@ import { PostItem, type PostContext } from '@/components/community/post-item';
 import { usePostMedia } from '@/components/community/use-post-media';
 import { Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { CountBadge } from '@/components/ui/count-badge';
-import { BackButton } from '@/components/ui/nav-buttons';
 import { loadFeed, memberCount, myProfile, namesOf, type FeedPost } from '@/lib/community-api';
 import { useLive } from '@/lib/community-live';
 import { useCommunity } from '@/lib/use-community';
 import { useSession } from '@/lib/session';
 import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y } from '@/lib/offline-pill';
 import { useUnits } from '@/lib/use-units';
-import { palette, pressedOpacity, white, TITLE_MAX_SCALE } from '@/theme/theme';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 
 /**
- * The community feed, opened from the Coach tab: a box to share, filters (all, the coach's posts, wins), pinned posts
+ * The community feed, a tab of its own (TH3; no Back): a box to share, filters (all, the coach's posts, wins), pinned posts
  * first, then newest, each with its newest comments. New posts, comments and reactions arrive live.
  */
 export default function CommunityScreen() {
@@ -123,6 +122,7 @@ export default function CommunityScreen() {
 
   return (
     <Screen
+      inTabs
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
@@ -131,7 +131,6 @@ export default function CommunityScreen() {
       }}
     >
       <View style={[styles.row, { gap: space[2.5] }]}>
-        <BackButton testID="community-back" fallback="/coach" />
         <View style={styles.flex} accessibilityRole="header" accessible accessibilityLabel={[
             'Community',
             subtitle,
@@ -258,12 +257,13 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexWrap: 'wrap' },
   flex: { flex: 1 },
-  ink: { color: palette.ink },
-  circle: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surface },
-  shareBox: { borderWidth: 2, borderColor: palette.line },
+  ink: { color: palette.text },
+  circle: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
+  shareBox: { backgroundColor: palette.card },
   shareText: { flex: 1, minHeight: 44, justifyContent: 'center' },
   placeholder: { color: palette.text2 },
-  filter: { minHeight: 44, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.bg },
-  filterOn: { backgroundColor: palette.ink, borderWidth: 2 },
-  filterOnText: { color: white },
+  filter: { minHeight: 44, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.line },
+  // Selected chip: the solid ink (dark: ivory) fill (UI rules §2.4).
+  filterOn: { backgroundColor: palette.selected, borderColor: palette.selected },
+  filterOnText: { color: palette.onSelected },
 });

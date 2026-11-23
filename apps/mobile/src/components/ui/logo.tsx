@@ -1,14 +1,23 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { typeScale } from '@caltracker/design-tokens';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
-// Generated from packages/design-tokens/assets/logo-mark.svg by scripts/generate-logo.ts (@2x/@3x picked by density).
-import logoMark from '../../../assets/images/logo-mark.png';
 
 const SIZE = { md: 19, lg: 34 } as const;
 
-/** The CalTracker mark (a "C" progress ring with a pink dot) next to the lowercase wordmark.
- *  Read as one image named CalTracker. */
+/** The CalTracker mark (a "C" progress ring finishing with a dot, on a copper tile: the 2026-11-23 theme) drawn from
+ *  the theme's tokens, next to the lowercase wordmark. Read as one image named CalTracker. */
+export function LogoMark({ size }: { size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 120 120" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Rect width={120} height={120} rx={27} fill={palette.brand} />
+      <Path d="M84 36 A34 34 0 1 0 84 84" fill="none" stroke={palette.onBrand} strokeWidth={16} strokeLinecap="round" />
+      <Circle cx={90} cy={60} r={9} fill={palette.brandDot} />
+    </Svg>
+  );
+}
+
 export function Logo({ size = 'md' }: { size?: keyof typeof SIZE }) {
   const fontSize = SIZE[size];
   const markSize = Math.round(fontSize * 1.45);
@@ -19,7 +28,7 @@ export function Logo({ size = 'md' }: { size?: keyof typeof SIZE }) {
   };
   return (
     <View accessible accessibilityRole="image" accessibilityLabel="CalTracker" style={[styles.row, { gap: fontSize * 0.36 }]}>
-      <Image source={logoMark} style={{ width: markSize, height: markSize }} />
+      <LogoMark size={markSize} />
       <Text style={[styles.text, font]} maxFontSizeMultiplier={1.4}>
         caltracker
       </Text>

@@ -68,7 +68,7 @@ function Arrow({ direction, label, onPress, disabled, testID }: { direction: 'le
 
 function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolean; onPress: () => void }) {
   const label = `${day.dow} ${day.num}${day.isToday ? ', today' : day.hasMeals ? ', meals logged' : ''}`;
-  const ink = !day.hasMeals && !day.isToday ? styles.quiet : null;
+  const ink = selected ? styles.onSelected : !day.hasMeals && !day.isToday ? styles.quiet : null;
   return (
     <Pressable
       onPress={onPress}
@@ -78,15 +78,14 @@ function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolea
       testID={day.isToday ? 'food-day-today' : `food-day-${day.day}`}
       style={({ pressed }) => [
         styles.day,
-        day.hasMeals ? styles.dayLogged : styles.dayEmpty,
-        selected && styles.daySelected,
+        selected ? styles.daySelected : styles.dayEmpty,
         pressed && { opacity: pressedOpacity },
       ]}
     >
-      <View testID={day.isToday ? 'food-today-dot' : undefined} style={[styles.todayDot, day.isToday && styles.todayDotOn]} />
+      <View testID={day.isToday ? 'food-today-dot' : undefined} style={[styles.todayDot, day.isToday && !selected && styles.todayDotOn]} />
       <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(700, 12), ink]}>{day.dow}</Text>
       <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 18), ink]}>{day.num}</Text>
-      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 12), styles.mark, ink]}>{day.hasMeals ? '●' : ''}</Text>
+      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 10), styles.mark, selected ? styles.onSelected : styles.pip]}>{day.hasMeals ? '●' : ''}</Text>
     </Pressable>
   );
 }
@@ -96,13 +95,14 @@ const styles = StyleSheet.create({
   title: { flex: 1, textAlign: 'center' },
   arrow: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.3 },
-  day: { flex: 1, minHeight: 66, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 4 },
-  dayLogged: { backgroundColor: palette.surface, borderColor: palette.surface },
-  dayEmpty: { backgroundColor: palette.bg, borderColor: palette.border },
-  // Selected: a thick ink outline (same rule as the Workouts strip).
-  daySelected: { backgroundColor: palette.bg, borderColor: palette.line, borderWidth: 3 },
+  day: { flex: 1, minHeight: 66, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 4 },
+  dayEmpty: { backgroundColor: palette.card },
+  // Selected: the solid ink (dark: ivory) tile, the same as the Workouts strip (TH3–TH4).
+  daySelected: { backgroundColor: palette.selected },
+  onSelected: { color: palette.onSelected },
+  pip: { color: palette.brand },
   todayDot: { width: 6, height: 6, borderRadius: 3 },
-  todayDotOn: { backgroundColor: palette.magenta },
+  todayDotOn: { backgroundColor: palette.text },
   quiet: { color: palette.text2 },
   mark: { height: 14, lineHeight: 14 },
 });

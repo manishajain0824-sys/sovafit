@@ -22,7 +22,7 @@ import type { ExerciseTone } from '@/lib/badge-style';
 import { Badge } from '@/components/ui/badge';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -262,7 +262,7 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
             accessibilityLabel="Done typing"
             style={({ pressed }) => [styles.barDone, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
           >
-            <Text style={[text('sectionHeading'), styles.onInk]}>Done</Text>
+            <Text style={[text('sectionHeading'), styles.onPrimary]}>Done</Text>
           </Pressable>
         </View>
       ) : null}
@@ -838,12 +838,13 @@ export function AddSetButton({ testID, onPress, title = '+ Add set' }: { testID:
 const styles = StyleSheet.create({
   table: {},
   row: { flexDirection: 'row', alignItems: 'center' },
-  rowFrame: { borderWidth: borderWidth.card * 2, borderColor: 'transparent' },
-  // A ticked set: a light grey row with an ink ✓ (no lime: lime is for creating something new).
-  rowDone: { backgroundColor: palette.surface },
+  rowFrame: { borderWidth: 2, borderColor: 'transparent' },
+  // A ticked set (TH6): a sage row with a filled sage ✓. Colour is never the only sign: the ✓ says it too.
+  rowDone: { backgroundColor: palette.successBg },
   lastCol: { width: 80, color: palette.text2 },
   flex: { flex: 1 },
-  onInk: { color: white },
+  onInk: { color: palette.onSuccess },
+  onPrimary: { color: palette.onPrimary },
   // Every row keeps the outline's width (clear), so outlining the current set never narrows its boxes.
   rowRecent: { borderColor: palette.line },
   // The tag column: a fixed box, its badge or number centred in it (LG6 board), on every kind of row.
@@ -854,25 +855,27 @@ const styles = StyleSheet.create({
   cell: { flex: 1 },
   input: {
     minHeight: tapTarget.min,
-    backgroundColor: palette.bg,
+    backgroundColor: palette.card,
     borderWidth: borderWidth.secondaryButton,
-    borderColor: palette.borderStrong,
+    borderColor: palette.line,
+    color: palette.text,
     textAlign: 'center',
   },
   // A ticked set: borderless grey cells (approved LT boards), still editable.
-  inputDone: { borderColor: 'transparent', backgroundColor: palette.border },
-  inputFocused: { borderColor: palette.line, borderWidth: 2.5 },
+  inputDone: { borderColor: 'transparent', backgroundColor: 'transparent' },
+  // The box being typed in: the copper ring (the logger's "now editing" state, UI rules §3).
+  inputFocused: { borderColor: palette.brand, borderWidth: 3 },
   // Read only: no box to type in, just the number on the row (dashed, so it doesn't look tappable).
   inputReadOnly: { backgroundColor: 'transparent', borderStyle: 'dashed', borderColor: palette.text2 },
-  inputInvalid: { borderColor: palette.magentaDeep },
-  invalidText: { color: palette.magentaDeep, textAlign: 'center' },
+  inputInvalid: { borderColor: palette.error },
+  invalidText: { color: palette.error, textAlign: 'center' },
   centre: { textAlign: 'center' },
-  ink: { color: palette.ink },
+  ink: { color: palette.text },
   boxRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   // The number itself: the box around it draws the border (boxStyle on its Pressable).
   inputInner: { minHeight: tapTarget.min - 2 * borderWidth.secondaryButton, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   fill: { flex: 1 },
-  unitInside: { color: palette.ink, fontSize: 12 },
+  unitInside: { color: palette.text2, fontSize: 12 },
   more: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   moreSpace: { width: tapTarget.min },
   tick: {
@@ -881,13 +884,13 @@ const styles = StyleSheet.create({
     borderRadius: tapTarget.min / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: borderWidth.card,
+    borderWidth: 2,
   },
   tickSpace: { width: tapTarget.min },
-  tickOpen: { backgroundColor: palette.bg, borderColor: palette.borderStrong },
-  tickDone: { backgroundColor: palette.ink, borderColor: palette.line },
+  tickOpen: { backgroundColor: 'transparent', borderColor: palette.line },
+  tickDone: { backgroundColor: palette.success, borderColor: palette.success },
   tickReadOnly: { borderStyle: 'dashed', borderColor: palette.text2 },
-  tickMarkDone: { color: white },
+  tickMarkDone: { color: palette.onSuccess },
   pressed: { opacity: pressedOpacity },
   disabled: { opacity: 0.4 },
   addSet: { minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
@@ -898,11 +901,11 @@ const styles = StyleSheet.create({
     height: KEYBOARD_BAR_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: palette.surface,
+    backgroundColor: palette.card,
     borderTopWidth: 1,
-    borderTopColor: palette.borderStrong,
+    borderTopColor: palette.divider,
   },
   barArrow: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   barOff: { opacity: 0.3 },
-  barDone: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.ink },
+  barDone: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.primary },
 });
