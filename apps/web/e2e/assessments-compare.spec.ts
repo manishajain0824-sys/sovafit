@@ -303,8 +303,10 @@ for (const { size, use } of SIZES) {
       await expect(again.getByRole('textbox', { name: 'Template name' })).toHaveValue(renamed);
       await again.getByRole('button', { name: /^Delete/ }).click();
       await expect(again.getByTestId('delete-confirm')).toContainText(`Delete “${renamed}”?`);
-      // On the phone the confirm sits in the sticky footer: on screen without scrolling (QA 2026-11-21).
-      await expect(again.getByRole('button', { name: 'Delete template' })).toBeInViewport();
+      // On the phone the confirm sits in the sticky footer: on screen without scrolling (QA 2026-11-21). Wider, the
+      // editor sits under the Assessments box and tabs, so it may be a scroll away.
+      if (phone) await expect(again.getByRole('button', { name: 'Delete template' })).toBeInViewport();
+      else await again.getByRole('button', { name: 'Delete template' }).scrollIntoViewIfNeeded();
       await shot(page, `${size}-template-delete-confirm`);
       await again.getByRole('button', { name: 'Delete template' }).click();
       await expect(page.getByRole('button', { name: `${renamed} 2 tests`, exact: true })).toHaveCount(0);

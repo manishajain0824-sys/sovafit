@@ -89,6 +89,8 @@ describe('assessment reasons (AS6)', () => {
     { id: 'new', name: 'Ada New', joinedOn: '2026-11-22', status: { kind: 'initial_not_done' as const } },
     { id: 'maya', name: 'Maya Chen', joinedOn: '2026-09-01', status: { kind: 'due' as const, slot: 'retest_1' as const, dueOn: T, initialOn: '2026-10-26' } },
     { id: 'vera', name: 'Vera Kim', joinedOn: '2026-11-23', status: { kind: 'initial_not_done' as const } },
+    // A long-standing client without assessments isn't listed (Assessments › Clients shows them).
+    { id: 'old', name: 'Olu Long', joinedOn: '2026-06-01', status: { kind: 'initial_not_done' as const } },
   ];
   const reasons = assessmentReasons(clients, [{ id: 'a1', personName: 'vera  kim', status: 'done' }, { id: 'a2', personName: 'Ada New', status: 'draft' }], T);
 

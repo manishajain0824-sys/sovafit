@@ -223,6 +223,9 @@ for (const { size, use } of SIZES) {
 
       // Stop test keeps what was entered; the summary shows it, and a stopped test isn't scored.
       await page.getByRole('button', { name: 'Stop test' }).click();
+      // The Limitations & injuries step (AS4) comes after the last test.
+      await expect(page.getByTestId('assessment-limitations-step')).toBeVisible();
+      await page.getByRole('button', { name: 'Next: Summary' }).click();
       await finishWithoutWorkout(page);
       await expect(page.getByTestId('assessment-summary')).toBeVisible();
       // Only the single-leg squat counts: 10 lines, R knee severe → 18 of 20 = 90.

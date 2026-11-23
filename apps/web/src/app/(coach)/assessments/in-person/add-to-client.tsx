@@ -46,7 +46,7 @@ export function AddToClientButton({
   const [undoError, setUndoError] = useState<ErrorCode | null>(null);
   return (
     <>
-      <Button variant="quiet" size={size} onClick={() => setOpen(true)} aria-label={`Add ${person.name} to a client`} data-testid="add-to-client">
+      <Button variant="quiet" size={size} onClick={() => setOpen(true)} aria-label={`Add to client: ${person.name}`} data-testid="add-to-client">
         {label ?? 'Add to client'}
       </Button>
       {open ? (

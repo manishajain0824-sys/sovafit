@@ -160,6 +160,12 @@ export function reasonLine(r: HomeReason, today: IsoDate): string {
 export const isAssessmentReason = (r: HomeReason): boolean => filterOf(r.kind) === 'assessments';
 
 /**
+ * "Initial not done" is a new client's reminder: listed from INITIAL_GRACE_DAYS to this many days after joining, so a
+ * roster of long-standing clients without assessments doesn't fill Needs attention (they show on Assessments › Clients).
+ */
+export const INITIAL_LISTED_DAYS = 14;
+
+/**
  * Home's assessment reasons (AS6) for current clients: "Initial not done" once they have had INITIAL_GRACE_DAYS to get
  * one, "Retest 1 due", and "in-person assessment not linked" when a finished one is saved under their name (then the
  * fix is to link it, so "Initial not done" isn't listed too).
@@ -179,7 +185,7 @@ export function assessmentReasons(
   for (const c of clients) {
     const mine = saved.get(personNameKey(c.name)) ?? [];
     if (mine.length > 0) out.push({ clientId: c.id, reason: { kind: 'in_person_unlinked', assessmentId: mine[0]!, count: mine.length } });
-    else if (c.status.kind === 'initial_not_done' && c.joinedOn && diffDays(c.joinedOn, today) >= INITIAL_GRACE_DAYS) {
+    else if (c.status.kind === 'initial_not_done' && c.joinedOn && diffDays(c.joinedOn, today) >= INITIAL_GRACE_DAYS && diffDays(c.joinedOn, today) <= INITIAL_LISTED_DAYS) {
       out.push({ clientId: c.id, reason: { kind: 'initial_not_done', joinedOn: c.joinedOn } });
     }
     if (c.status.kind === 'due') out.push({ clientId: c.id, reason: { kind: 'retest_due', slot: c.status.slot, initialOn: c.status.initialOn } });
