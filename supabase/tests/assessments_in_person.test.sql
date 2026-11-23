@@ -1,5 +1,5 @@
 begin;
-select plan(45);
+select plan(51);
 
 -- In-person assessments (migration 20261121012000_assessments_in_person.sql): an Initial run for someone not in the app
 -- yet is the coach's only while unlinked; Add to client links it to a current client of the same workspace only; a
@@ -142,6 +142,25 @@ select throws_ok(format($$select public.start_assessment(%L, %L, 'retest_2', fal
 select throws_ok(format($$insert into public.assessment_cycles (workspace_id, client_id, number) values (%L, %L, -5)$$, :'ws_a', :'a1'),
   '23514', null, 'a coach can''t make a past cycle by hand');
 
+-- ---------- Review fixes ----------
+-- A client's own flag can't point at someone else's in-person assessment (deleting that one would take it along).
+select pg_temp.run_in_person(:'ws_a', 'Someone Else') as ip_other \gset
+select throws_ok(format($$insert into public.client_flags (workspace_id, client_id, assessment_id, region, side, type) values (%L, %L, %L, 'knee', 'L', 'pain')$$, :'ws_a', :'a1', :'ip_other'),
+  '42501', null, 'a client''s flag names no assessment');
+-- Undo twice, leaving only a filed cycle: a new Initial still opens cycle 1.
+select pg_temp.as_owner();
+select tests.create_user('ip-a3@t.local', 'Ivo Lund') as a3 \gset
+select tests.add_client(:'ws_a', :'a3');
+select tests.act_as(:'coach_a');
+select pg_temp.run_in_person(:'ws_a', 'Ivo Lund') as u1 \gset
+select pg_temp.run_in_person(:'ws_a', 'Ivo Lund') as u2 \gset
+select public.attach_in_person_assessment(:'u1', :'a3');
+select is(public.attach_in_person_assessment(:'u2', :'a3'), 'past', 'the second goes under Past cycles');
+select ok(public.detach_in_person_assessment(:'u1'), 'Undo the Initial');
+select lives_ok(format($$select public.start_assessment(%L, %L, 'initial', true, current_date, null, null, '', array['push_up'])$$, :'ws_a', :'a3'),
+  'with only a filed cycle left, a new Initial still starts');
+select is((select max(number) from public.assessment_cycles where client_id = :'a3'), 1, 'in cycle 1');
+
 -- ---------- Invite hint ----------
 select pg_temp.run_in_person(:'ws_a', 'June Park') as ip4 \gset
 select pg_temp.as_owner();
@@ -151,6 +170,8 @@ select tests.create_invite(:'ws_b', 'ip-other@t.local', 'Other', :'coach_b', 'ip
 select tests.act_as(:'coach_a');
 select throws_ok(format($$update public.assessments set pending_invite_id = %L where id = %L$$, :'inv_b', :'ip4'), '22023', null,
   'an invite of another workspace is refused');
+select throws_ok(format($$update public.assessments set pending_invite_id = %L where id = %L$$, :'inv_june', :'ip_draft'), '22023', null,
+  'only a finished one waits for an invite');
 select lives_ok(format($$update public.assessments set pending_invite_id = %L where id = %L$$, :'inv_june', :'ip4'),
   'the coach keeps it for June''s invite');
 select pg_temp.as_owner();

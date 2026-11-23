@@ -133,6 +133,7 @@ export async function inviteClient(input: { invite: InviteInput; plan: InvitePla
           .update({ pending_invite_id: row.id })
           .eq('workspace_id', workspaceId)
           .is('client_id', null)
+          .eq('status', 'done')
           .in('id', assessmentIds)
           .or(`pending_invite_id.is.null,pending_invite_id.eq.${row.id}`)
           .select('id')

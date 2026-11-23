@@ -138,8 +138,9 @@ begin
   new.attached_at := old.attached_at;
   -- The invite an unlinked one waits for (the invite hint): an open invite of the same workspace.
   if new.pending_invite_id is distinct from old.pending_invite_id then
-    if old.client_id is not null or (new.pending_invite_id is not null and not exists (select 1 from public.client_invites i
-        where i.id = new.pending_invite_id and i.workspace_id = old.workspace_id and i.accepted_at is null)) then
+    -- Only a finished one waits for an invite (the invite links finished ones only; a draft would be left behind).
+    if old.client_id is not null or (new.pending_invite_id is not null and (old.status <> 'done' or not exists (select 1 from public.client_invites i
+        where i.id = new.pending_invite_id and i.workspace_id = old.workspace_id and i.accepted_at is null))) then
       raise exception 'Pick an open invite.' using errcode = '22023';
     end if;
     if (new.status, new.score, new.assessed_on, new.foot_arch_left, new.foot_arch_right, new.note, new.person_name)
@@ -274,6 +275,70 @@ begin
 end;
 $$;
 
+-- start_assessment: as before, but only cycles 1, 2, … count as "the newest" (a filed in-person cycle, numbered 0 or
+-- below, is never current, also when an Undo left it as the client's only cycle).
+create or replace function public.start_assessment(
+  p_workspace_id uuid,
+  p_client_id uuid,
+  p_slot text,
+  p_new_cycle boolean,
+  p_assessed_on date,
+  p_foot_arch_left text,
+  p_foot_arch_right text,
+  p_note text,
+  p_test_keys text[]
+) returns uuid
+language plpgsql security invoker set search_path = '' as $$
+declare
+  v_cycle uuid;
+  v_number integer;
+  v_id uuid;
+  v_count integer;
+begin
+  if not public.is_coach_of(p_workspace_id) or not public.is_client_in(p_workspace_id, p_client_id) then
+    raise exception 'You can''t assess this client.' using errcode = '42501';
+  end if;
+  -- One start at a time per client, before anything is read: two starts (a Retest 2 and "+ New cycle", say) can't
+  -- both pass the order checks against the same picture of the cycles.
+  perform pg_advisory_xact_lock(hashtextextended('assessments:' || p_workspace_id::text || ':' || p_client_id::text, 0));
+  if p_test_keys is null or cardinality(p_test_keys) not between 1 and 20
+    or cardinality(p_test_keys) <> (select count(distinct k) from unnest(p_test_keys) k) then
+    raise exception 'Pick between 1 and 20 different tests.' using errcode = '22023';
+  end if;
+
+  select c.id, c.number into v_cycle, v_number from public.assessment_cycles c
+    where c.workspace_id = p_workspace_id and c.client_id = p_client_id and c.number > 0
+    order by c.number desc limit 1;
+  if p_new_cycle or v_cycle is null then
+    if p_slot <> 'initial' then
+      raise exception 'A new cycle starts with its Initial.' using errcode = '22023';
+    end if;
+    insert into public.assessment_cycles (workspace_id, client_id, number)
+      values (p_workspace_id, p_client_id, coalesce(v_number, 0) + 1)
+      returning id into v_cycle;
+  end if;
+
+  insert into public.assessments (workspace_id, client_id, cycle_id, slot, assessed_on, foot_arch_left, foot_arch_right, note)
+    values (p_workspace_id, p_client_id, v_cycle, p_slot, p_assessed_on, p_foot_arch_left, p_foot_arch_right, coalesce(p_note, ''))
+    returning id into v_id;
+
+  insert into public.assessment_tests (workspace_id, assessment_id, position, definition_id)
+    select p_workspace_id, v_id, (k.ord - 1)::smallint, d.id
+    from unnest(p_test_keys) with ordinality as k(key, ord)
+    join lateral (
+      select x.id from public.assessment_test_definitions x
+      where x.test_key = k.key and (x.workspace_id is null or x.workspace_id = p_workspace_id) and x.retired_at is null
+      order by (x.workspace_id is null), x.version desc
+      limit 1
+    ) d on true;
+  get diagnostics v_count = row_count;
+  if v_count <> cardinality(p_test_keys) then
+    raise exception 'That test is not in the library.' using errcode = '22023';
+  end if;
+  return v_id;
+end;
+$$;
+
 -- start_in_person_assessment: an Initial for someone not in the app yet, saved under their name. Same test rules as
 -- start_assessment. Returns the new assessment's id.
 create function public.start_in_person_assessment(
@@ -355,7 +420,8 @@ create trigger client_flags_before_update before update on public.client_flags
 drop policy client_flags_insert on public.client_flags;
 create policy client_flags_insert on public.client_flags for insert to authenticated
   with check (public.is_coach_of(workspace_id) and (
-    public.is_client_in(workspace_id, client_id)
+    -- A client's own flag names no assessment (so deleting someone else's in-person one can never take it along).
+    (assessment_id is null and public.is_client_in(workspace_id, client_id))
     or (client_id is null and exists (select 1 from public.assessments a
           where a.id = assessment_id and a.workspace_id = client_flags.workspace_id and a.client_id is null))));
 drop policy client_flags_update on public.client_flags;
@@ -432,7 +498,12 @@ begin
     where a.id = p_assessment and a.in_person and a.client_id is not null and public.is_coach_of(a.workspace_id)
       and a.attached_at > now() - interval '15 minutes'
     for update;
-  if v.id is null or exists (select 1 from public.assessments o where o.cycle_id = v.cycle_id and o.id <> v.id) then
+  if v.id is null then
+    return false;
+  end if;
+  -- The same per-client lock as start_assessment and attach: a retest being started can't slip into the cycle unseen.
+  perform pg_advisory_xact_lock(hashtextextended('assessments:' || v.workspace_id::text || ':' || v.client_id::text, 0));
+  if exists (select 1 from public.assessments o where o.cycle_id = v.cycle_id and o.id <> v.id) then
     return false;
   end if;
   perform set_config('caltracker.assessment_attach', 'on', true);
