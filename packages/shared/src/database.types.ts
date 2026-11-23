@@ -84,6 +84,7 @@ export type Database = {
       }
       app_config: {
         Row: {
+          coach_db_two_step: boolean
           id: boolean
           ios_latest_build: number
           ios_min_build: number
@@ -91,6 +92,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          coach_db_two_step?: boolean
           id?: boolean
           ios_latest_build?: number
           ios_min_build?: number
@@ -98,6 +100,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          coach_db_two_step?: boolean
           id?: boolean
           ios_latest_build?: number
           ios_min_build?: number
@@ -1496,6 +1499,171 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      coach_passkeys: {
+        Row: {
+          created_at: string
+          friendly_name: string
+          passkey_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          friendly_name?: string
+          passkey_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          friendly_name?: string
+          passkey_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      coach_recovery_codes: {
+        Row: {
+          code_hash: string
+          created_at: string
+          id: number
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          code_hash: string
+          created_at?: string
+          id?: never
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          code_hash?: string
+          created_at?: string
+          id?: never
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      coach_secure_sessions: {
+        Row: {
+          auth_at: string
+          created_at: string
+          expires_at: string
+          session_id: string
+          user_id: string
+          via: string
+        }
+        Insert: {
+          auth_at: string
+          created_at?: string
+          expires_at: string
+          session_id: string
+          user_id: string
+          via: string
+        }
+        Update: {
+          auth_at?: string
+          created_at?: string
+          expires_at?: string
+          session_id?: string
+          user_id?: string
+          via?: string
+        }
+        Relationships: []
+      }
+      coach_security: {
+        Row: {
+          codes_generated_at: string | null
+          device_epoch: number
+          epoch_at: string | null
+          epoch_keep_session: string | null
+          failed_attempts: number
+          last_signin_at: string | null
+          last_signin_method: string | null
+          locked_until: string | null
+          totp_factor_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          codes_generated_at?: string | null
+          device_epoch?: number
+          epoch_at?: string | null
+          epoch_keep_session?: string | null
+          failed_attempts?: number
+          last_signin_at?: string | null
+          last_signin_method?: string | null
+          locked_until?: string | null
+          totp_factor_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          codes_generated_at?: string | null
+          device_epoch?: number
+          epoch_at?: string | null
+          epoch_keep_session?: string | null
+          failed_attempts?: number
+          last_signin_at?: string | null
+          last_signin_method?: string | null
+          locked_until?: string | null
+          totp_factor_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      coach_security_events: {
+        Row: {
+          at: string
+          details: Json
+          id: number
+          kind: string
+          user_id: string
+        }
+        Insert: {
+          at?: string
+          details?: Json
+          id?: never
+          kind: string
+          user_id: string
+        }
+        Update: {
+          at?: string
+          details?: Json
+          id?: never
+          kind?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      coach_trusted_devices: {
+        Row: {
+          created_at: string
+          device_epoch: number
+          expires_at: string
+          id: string
+          label: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          device_epoch: number
+          expires_at: string
+          id?: string
+          label?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          device_epoch?: number
+          expires_at?: string
+          id?: string
+          label?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       communities: {
         Row: {
@@ -4043,6 +4211,10 @@ export type Database = {
       admin_remove_admin: { Args: { p_user_id: string }; Returns: undefined }
       admin_remove_client: { Args: { p_user_id: string }; Returns: undefined }
       admin_require_owner: { Args: never; Returns: boolean }
+      admin_reset_two_step: {
+        Args: { p_admin_id: string; p_details: Json; p_user_id: string }
+        Returns: Json
+      }
       admin_send_test_push: { Args: { p_user_id: string }; Returns: string }
       admin_set_admin: {
         Args: {
@@ -4165,6 +4337,7 @@ export type Database = {
           set_type: Database["public"]["Enums"]["set_type"]
         }[]
       }
+      coach_locked_workspaces: { Args: never; Returns: string[] }
       coach_meal_log_counts: {
         Args: { p_workspace_id: string }
         Returns: {
@@ -4172,9 +4345,34 @@ export type Database = {
           logged: number
         }[]
       }
+      coach_person_locked: {
+        Args: { p_locked: string[]; p_user: string }
+        Returns: boolean
+      }
       coach_save_workout_log: {
         Args: { p_client_id: string; p_doc: Json }
         Returns: Json
+      }
+      coach_security_bump_epoch: {
+        Args: { p_keep_session?: string; p_user_id: string }
+        Returns: number
+      }
+      coach_security_note_failure: {
+        Args: { p_kind: string; p_user_id: string }
+        Returns: string
+      }
+      coach_security_take_attempt: {
+        Args: { p_user_id: string }
+        Returns: number
+      }
+      coach_security_take_email_send: {
+        Args: { p_user_id: string }
+        Returns: boolean
+      }
+      coach_session_ok: { Args: never; Returns: boolean }
+      coach_storage_path_open: {
+        Args: { p_bucket: string; p_locked: string[]; p_name: string }
+        Returns: boolean
       }
       community_likes_to_reactions: { Args: never; Returns: undefined }
       community_member_count: {

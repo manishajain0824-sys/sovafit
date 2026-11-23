@@ -20,17 +20,28 @@ const refreshThen = (result: unknown) => () => {
 };
 
 import { updateSession } from './middleware';
+import { SESSION_STEP_COOKIE, sessionStepToken } from '@/lib/coach-security/tokens';
 
-const req = (path: string) => new NextRequest(new URL(path, 'https://caltracker.test'));
+vi.stubEnv('TRUSTED_DEVICE_SECRET', 'unit-test-secret-unit-test-secret-1234');
 
-beforeEach(() => {
+let checkedCookie = '';
+const req = (path: string, headers: Record<string, string> = {}) =>
+  new NextRequest(new URL(path, 'https://caltracker.test'), { headers: { cookie: `${SESSION_STEP_COOKIE}=${checkedCookie}`, ...headers } });
+const NOW = Math.floor(Date.now() / 1000);
+/** A coach who passed the authenticator code (AAL2). */
+const secure = { sub: 'u1', session_id: 's1', aal: 'aal2', amr: [{ method: 'totp', timestamp: NOW }] };
+const passwordOnly = { sub: 'u1', session_id: 's1', aal: 'aal1', amr: [{ method: 'password', timestamp: NOW }] };
+
+beforeEach(async () => {
+  // The secure session below passed the method check in this session.
+  checkedCookie = await sessionStepToken('unit-test-secret-unit-test-secret-1234', 'u1', 's1', 'checked');
   getClaims.mockReset();
   getUser.mockReset();
 });
 
 describe('updateSession', () => {
   it('lets a signed-in coach through without a getUser call', async () => {
-    getClaims.mockResolvedValue({ data: { claims: { sub: 'u1' } }, error: null });
+    getClaims.mockResolvedValue({ data: { claims: secure }, error: null });
     const res = await updateSession(req('/workouts'));
     expect(res.headers.get('location')).toBeNull();
     expect(getUser).not.toHaveBeenCalled();
@@ -47,7 +58,7 @@ describe('updateSession', () => {
   });
 
   it('passes refreshed session cookies on to the page', async () => {
-    getClaims.mockImplementation(refreshThen({ data: { claims: { sub: 'u1' } }, error: null }));
+    getClaims.mockImplementation(refreshThen({ data: { claims: secure }, error: null }));
     const res = await updateSession(req('/workouts'));
     expect(res.headers.get('location')).toBeNull();
     expect(res.cookies.get('sb-test-auth-token')?.value).toBe('fresh');
@@ -57,5 +68,36 @@ describe('updateSession', () => {
     const res = await updateSession(req('/workouts'));
     expect(res.headers.get('location')).toBe('https://caltracker.test/sign-in');
     expect(res.cookies.get('sb-test-auth-token')?.value).toBe('fresh');
+  });
+
+  // Coach sign-in security: the quick check without the database (requireCoach applies the full rule).
+  it('sends an authenticator-code session without the method check to /security', async () => {
+    checkedCookie = '';
+    getClaims.mockResolvedValue({ data: { claims: secure }, error: null });
+    const res = await updateSession(req('/home'));
+    expect(res.headers.get('location')).toBe('https://caltracker.test/security?next=%2Fhome');
+  });
+  it('sends a password-only session to /security, remembering where it was going', async () => {
+    getClaims.mockResolvedValue({ data: { claims: passwordOnly }, error: null });
+    const res = await updateSession(req('/clients/abc?tab=x'));
+    expect(res.headers.get('location')).toBe('https://caltracker.test/security?next=%2Fclients%2Fabc%3Ftab%3Dx');
+  });
+  it('sends an unchecked passkey sign-in to /security too', async () => {
+    checkedCookie = '';
+    getClaims.mockResolvedValue({ data: { claims: { ...passwordOnly, amr: [{ method: 'passkey', timestamp: NOW }] } }, error: null });
+    const res = await updateSession(req('/home'));
+    expect(res.headers.get('location')).toBe('https://caltracker.test/security?next=%2Fhome');
+  });
+  it('lets a password-only session open the sign-in, security, set-password and not-a-coach pages', async () => {
+    getClaims.mockResolvedValue({ data: { claims: passwordOnly }, error: null });
+    for (const path of ['/security', '/security/verify', '/security/setup', '/set-password', '/not-a-coach', '/sign-in', '/invite/abc']) {
+      const res = await updateSession(req(path));
+      expect(res.headers.get('location'), path).toBeNull();
+    }
+  });
+  it('leaves server actions to requireCoach (no redirect of the POST)', async () => {
+    getClaims.mockResolvedValue({ data: { claims: passwordOnly }, error: null });
+    const res = await updateSession(req('/clients', { 'next-action': 'abc123' }));
+    expect(res.headers.get('location')).toBeNull();
   });
 });

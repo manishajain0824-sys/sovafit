@@ -16,8 +16,8 @@
 --
 -- Access (plain RLS with is_coach_of / is_client_in; the triggers do the checks RLS can't express)
 --   coach of the workspace  manages templates; sends forms to current clients, fills in his own, reminds, attaches an
---                           unlinked form to a current client (or to an open invite, attached when they join), undoes
---                           that within 10 minutes, deletes a form until it is submitted (an unlinked one at any
+--                           unlinked form to a current client (or to an open invite, attached when they join), moves a
+--                           form he filled in back to Filled at any time (Detach, Undo), deletes a form until it is submitted (an unlinked one at any
 --                           time); reads every form and answer in the workspace.
 --   the client              reads the forms sent to them while a current client. Coach-filled (in-person) forms and
 --                           their answers stay the coach's, even once on the client's page. Writes answers, progress and the submit only on a form sent to
@@ -144,7 +144,7 @@ create table public.client_forms (
   reminded_at timestamptz,
   submitted_at timestamptz,
   reviewed_at timestamptz,
-  -- When an unlinked coach-filled form was added to a client ("Add to client"; its Undo works for 10 minutes).
+  -- When an unlinked coach-filled form was added to a client ("Add to client"; Detach sends it back to Filled).
   attached_at timestamptz,
   -- A coach-filled unlinked form waiting for an invite (QN11): attached to the person when they accept it.
   pending_invite_id uuid references public.client_invites on delete set null,
@@ -153,6 +153,8 @@ create table public.client_forms (
   constraint client_forms_submitted check ((status = 'submitted') = (submitted_at is not null))
 );
 create index client_forms_client_idx on public.client_forms (workspace_id, client_id, created_at desc);
+-- One of each version per client (two "Send again" at once: the second gets 23505 and tries the next number).
+create unique index client_forms_version_key on public.client_forms (lineage_id, client_id, version) where client_id is not null;
 create index client_forms_client_id_idx on public.client_forms (client_id);
 create index client_forms_template_idx on public.client_forms (template_id);
 create index client_forms_source_idx on public.client_forms (source_form_id);
@@ -218,7 +220,7 @@ create trigger client_forms_before_insert before insert on public.client_forms
 --   a coach, a form he fills in        progress; status to submitted (Mark complete); person_name until attached.
 --   a coach, an unlinked form          client_id, once, to a current client ("Add to client"), whatever the status;
 --                                      pending_invite_id, to an open invite of the workspace (QN11).
---   a coach, a form he added           client_id back to null within 10 minutes (Undo), back under its name.
+--   a coach, a form he filled in       client_id back to null at any time (Detach, Undo), back under a name.
 -- No caller (the database owner, the admin tools) is held to the column list, but still to the lock. Neither is an
 -- accepted invite attaching its waiting forms (client_forms_attach_invited sets caltracker.form_attach for that).
 create function public.client_forms_before_update() returns trigger
@@ -252,11 +254,12 @@ begin
       new.attached_at := now();
       new.pending_invite_id := null;
     elsif new.client_id is null then
-      -- Undo of Add to client: a coach-filled form, within 10 minutes, back under the person's name.
-      if old.filled_by <> 'coach' or old.person_name is null or old.attached_at is null
-         or old.attached_at < now() - interval '10 minutes' or (not v_system and not v_coach) then
-        raise exception 'It''s too late to undo that.' using errcode = '22023';
+      -- Detach (and the Undo of Add to client): a coach-filled form goes back to Library › Forms › Filled under the
+      -- person's name, at any time (a form added to the wrong person can always be moved).
+      if old.filled_by <> 'coach' or coalesce(new.person_name, old.person_name) is null or (not v_system and not v_coach) then
+        raise exception 'Only a form you filled in can go back to Filled.' using errcode = '22023';
       end if;
+      new.person_name := coalesce(new.person_name, old.person_name);
       new.version := 1;
       new.attached_at := null;
     else
@@ -275,7 +278,7 @@ begin
 
   if old.status = 'submitted' then
     if not (v_changed <@ case when old.client_id is null then array['client_id', 'person_name', 'reviewed_at', 'pending_invite_id']
-                              when old.filled_by = 'coach' then array['client_id', 'reviewed_at']
+                              when old.filled_by = 'coach' then array['client_id', 'person_name', 'reviewed_at']
                               else array['reviewed_at'] end)
        or (old.reviewed_at is not null and 'reviewed_at' = any (v_changed)) then
       raise exception 'This form is complete and locked. Send it again for a new version.' using errcode = '42501';
@@ -392,13 +395,16 @@ $$;
 revoke execute on function public.attach_client_form(uuid, uuid) from public, anon;
 grant execute on function public.attach_client_form(uuid, uuid) to authenticated;
 
--- Undo of "Add to client" (within 10 minutes): the form goes back to Library › Forms › Filled under its name.
+-- Detach, and the Undo of "Add to client": a coach-filled form goes back to Library › Forms › Filled. One started on a
+-- client's page has no person name yet, so it takes the client's name.
 create function public.detach_client_form(p_form uuid) returns boolean
 language plpgsql set search_path = '' as $$
 declare
   v_id uuid;
 begin
-  update public.client_forms f set client_id = null
+  update public.client_forms f
+  set client_id = null,
+      person_name = coalesce(f.person_name, nullif(btrim(left((select p.full_name from public.profiles p where p.id = f.client_id), 80)), ''), 'Client')
   where f.id = p_form and f.client_id is not null and f.filled_by = 'coach' and public.is_coach_of(f.workspace_id)
   returning f.id into v_id;
   return v_id is not null;
@@ -454,7 +460,8 @@ begin
   if tg_op = 'UPDATE' and (new.form_id <> old.form_id or new.question_id <> old.question_id) then
     raise exception 'That can''t be changed.' using errcode = '42501';
   end if;
-  select * into v_form from public.client_forms f where f.id = new.form_id;
+  -- for share: a submit of the same form waits for this answer (or this answer sees the form submitted and stops).
+  select * into v_form from public.client_forms f where f.id = new.form_id for share;
   if v_form.id is null then
     raise exception 'form not found' using errcode = '42501';
   end if;
@@ -550,7 +557,10 @@ language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'actorName', coalesce(private.push_first_name(p_actor), ''),
     'formId', p_form.id,
-    'name', p_form.name,
+    -- The ready-made interview's name only: a coach's own form name could say something private ("Post-surgery
+    -- check"), so the lock screen gets a generic line for those.
+    'name', case when exists (select 1 from public.form_templates t
+                              where t.id = p_form.template_id and t.ready_made and t.name = p_form.name) then p_form.name else '' end,
     'minutes', greatest(1, round(jsonb_array_length(jsonb_path_query_array(p_form.snapshot, '$.sections[*].questions[*]')) * 18 / 60.0))::integer,
     'reminder', p_reminder);
 $$;

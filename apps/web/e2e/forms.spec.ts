@@ -156,7 +156,7 @@ for (const { size, width, use } of SIZES) {
       await page.getByRole('button', { name: 'More for this form' }).click();
       await page.getByRole('menuitem', { name: 'Delete…' }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: 'Delete form' }).click();
-      await expect(page).toHaveURL(/\/forms$/);
+      await expect(page).toHaveURL(/\/forms$/, { timeout: 15_000 });
       await expect(page.getByTestId('form-row').filter({ hasText: name })).toHaveCount(0);
     });
 

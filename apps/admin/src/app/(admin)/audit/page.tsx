@@ -19,7 +19,7 @@ function auditTarget(r: AuditRow) {
   if (r.action === 'delete_coach') {
     return nameOr(r.target_name?.trim() || (typeof details.coach_name === 'string' ? details.coach_name : ''), 'Deleted coach');
   }
-  const href = r.action === 'add_coach' ? `/coaches/${r.target_user_id}` : `/clients/${r.target_user_id}`;
+  const href = r.action === 'add_coach' || r.action === 'reset_two_step' ? `/coaches/${r.target_user_id}` : `/clients/${r.target_user_id}`;
   return <Link href={href} className={styles.rowLink}>{nameOr(r.target_name, 'Open')}</Link>;
 }
 

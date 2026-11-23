@@ -17,7 +17,7 @@ import { SendFormDialog, type SendableForm } from '@/components/forms/send-form-
 import { UndoToast } from '@/components/forms/undo-toast';
 import { AnswerList } from '@/components/forms/answer-list';
 import { FillInDialog } from '@/components/forms/fill-in-dialog';
-import { undoAddFormToClient } from '../../../forms/filled/actions';
+import { addFormToClient, detachFilledForm, undoAddFormToClient } from '../../../forms/filled/actions';
 import shared from '@/components/forms/forms.module.css';
 import { failureCode } from '@/lib/action-errors';
 import type { ClientFormDetail, ClientFormSummary } from '@/lib/forms';
@@ -74,6 +74,21 @@ export function FormsTabView({
     });
   };
   const [busy, setBusy] = useState<string | null>(null);
+  // Detach (review fix): a form the coach filled in for the wrong person goes back to Filled, with Undo.
+  const detach = (f: ClientFormSummary) =>
+    void act(f.id, () => detachFilledForm(f.id), () =>
+      setToast({
+        text: 'Moved back to Filled',
+        undo: () => {
+          setToast(null);
+          void act(f.id, () => addFormToClient(f.id, client.id));
+        },
+      }),
+    );
+  const detachMenu = (f: ClientFormSummary) =>
+    readOnly || f.filledBy !== 'coach' ? undefined : (
+      <MoreMenu label={`More for ${f.name}`} items={[{ label: 'Move back to Filled', onSelect: () => detach(f) }]} />
+    );
   const base = `/clients/${client.id}/forms`;
   useSheetOnLoad(
     useCallback(
@@ -193,6 +208,7 @@ export function FormsTabView({
                 }
                 title={f.name}
                 meta={<span suppressHydrationWarning>{`${statusText(f)} · filled by you, in person`}</span>}
+                more={detachMenu(f)}
                 itemProps={{ 'data-testid': 'filling-form' }}
               />
             ))}
@@ -233,6 +249,7 @@ export function FormsTabView({
                   ) : undefined
                 }
                 linkProps={{ replace: true }}
+                more={detachMenu(f)}
                 itemProps={{ 'data-testid': 'submitted-form' }}
               />
             ))}

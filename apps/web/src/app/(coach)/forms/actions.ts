@@ -44,23 +44,31 @@ export async function createForm(copyOf?: string): Promise<{ ok: true; id: strin
 }
 
 /**
- * The builder's autosave: the whole name and document, checked against the shared schema. Returns the save time so
- * the page can show "All changes saved".
+ * The builder's autosave: the whole name and document, checked against the shared schema. `expected` is the save
+ * time the page last saw: if the form changed since (another tab, or another coach of the workspace), nothing is
+ * written and the page says "Changed elsewhere · Reload" instead of overwriting it. `retry` marks the page's own
+ * retries of a failed save, which are not reported again (one report per failure, not per try).
  */
-export async function saveForm(id: string, input: { name: unknown; doc: unknown }): Promise<{ ok: true; savedAt: string } | ActionFailure> {
+export async function saveForm(
+  id: string,
+  input: { name: unknown; doc: unknown },
+  opts: { expected?: string; retry?: boolean } = {},
+): Promise<{ ok: true; savedAt: string } | ActionFailure> {
   const { workspaceId } = await requireCoach();
   const name = cleanName(input?.name);
   const doc = parseFormDoc(input?.doc);
   if (!isUuid(id) || !name || !doc) return fail('form_invalid', 'action:forms.save');
+  const quietFail = (code: 'form_save_failed'): ActionFailure => (opts.retry ? { ok: false, code } : fail(code, 'action:forms.save'));
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase
-    .from('form_templates')
-    .update({ name, doc: doc as never })
-    .eq('id', id)
-    .eq('workspace_id', workspaceId)
-    .select('updated_at');
-  if (error) return fail(error.code === '23514' ? 'form_invalid' : 'form_save_failed', 'action:forms.save');
-  if (data.length === 0) return fail('form_not_found', 'action:forms.save');
+  let update = supabase.from('form_templates').update({ name, doc: doc as never }).eq('id', id).eq('workspace_id', workspaceId);
+  if (typeof opts.expected === 'string') update = update.eq('updated_at', opts.expected);
+  const { data, error } = await update.select('updated_at');
+  if (error) return error.code === '23514' ? fail('form_invalid', 'action:forms.save') : quietFail('form_save_failed');
+  if (data.length === 0) {
+    const still = await supabase.from('form_templates').select('id').eq('id', id).eq('workspace_id', workspaceId).maybeSingle();
+    if (still.error) return quietFail('form_save_failed');
+    return fail(still.data ? 'form_changed_elsewhere' : 'form_not_found', 'action:forms.save');
+  }
   revalidatePath('/forms');
   return { ok: true, savedAt: data[0]!.updated_at };
 }

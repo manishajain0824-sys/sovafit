@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { PageHeader } from '@/components/ui';
+import { requireCoach } from '@/lib/auth';
 import { NAV_ICONS, type NavIconName } from '../nav-icons';
 import { HOW_TOS } from './how-tos';
 import { SupportBox } from './support-box';
@@ -29,7 +30,8 @@ function topicIcon(href: string): NavIconName {
 }
 
 /** Help: five short how-tos that open in place, and how to reach support (copy the address, or open the mail app). */
-export default function HelpPage() {
+export default async function HelpPage() {
+  await requireCoach();
   return (
     <div className={styles.page}>
       <PageHeader title="Help" subtitle={<span data-ph-safe="">Short how-tos. Still stuck? Write to us, we reply within a working day.</span>} />

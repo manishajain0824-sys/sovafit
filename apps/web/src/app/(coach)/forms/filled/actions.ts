@@ -102,7 +102,7 @@ export async function addFormToClient(formId: string, clientId: string): Promise
   return { ok: true };
 }
 
-/** Undo of Add to client (within 10 minutes): back to Library › Forms › Filled. */
+/** Undo of Add to client: back to Library › Forms › Filled. */
 export async function undoAddFormToClient(formId: string): Promise<{ ok: true } | ActionFailure> {
   await requireCoach();
   if (!isUuid(formId)) return fail('request_invalid', 'action:forms.fill.detach');
@@ -148,4 +148,16 @@ export async function formClientChoices(): Promise<FormClientChoice[]> {
       };
     })
     .sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`));
+}
+
+/** Detach: a form the coach filled in goes back to Library › Forms › Filled at any time (it was the wrong person). */
+export async function detachFilledForm(formId: string): Promise<{ ok: true } | ActionFailure> {
+  await requireCoach();
+  if (!isUuid(formId)) return fail('request_invalid', 'action:forms.fill.detachLater');
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc('detach_client_form', { p_form: formId });
+  if (error) return fail('form_detach_failed', 'action:forms.fill.detachLater');
+  if (!data) return fail('form_not_found', 'action:forms.fill.detachLater');
+  refresh();
+  return { ok: true };
 }

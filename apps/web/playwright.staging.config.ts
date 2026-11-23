@@ -9,7 +9,11 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: process.env.STAGING_URL ?? 'https://staging.caltracker.app',
-    trace: 'retain-on-failure',
+    // No traces, screenshots or videos: they record what the tests type (the smoke coach's password and two-step
+    // code), and the repo is public. The list reporter's output is enough to see what failed.
+    trace: 'off',
+    screenshot: 'off',
+    video: 'off',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 });

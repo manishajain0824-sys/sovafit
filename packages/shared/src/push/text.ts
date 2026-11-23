@@ -42,10 +42,17 @@ export function pushText(group: OutboxGroup): PushText {
       return { title: 'Community', body: `${subject} ${verb} your post.` };
     }
     case 'form_request': {
-      const size = `${group.data.name} · about ${group.data.minutes} min`;
-      return group.data.reminder
-        ? { title: coach ? `Reminder from ${coach}` : 'Reminder from your coach', body: size }
-        : { title: `${Coach} sent you a form`, body: size };
+      // The name only for the ready-made interview: the database sends '' for a coach's own form name, which could
+      // say something private.
+      const name = group.data.name.trim();
+      const min = `about ${group.data.minutes} min`;
+      if (group.data.reminder) {
+        return {
+          title: coach ? `Reminder from ${coach}` : 'Reminder from your coach',
+          body: name ? `${name} · ${min}` : `A form from ${coachLower} is waiting for you · ${min}`,
+        };
+      }
+      return { title: `${Coach} sent you a form`, body: name ? `${name} · ${min}` : `New form from ${coachLower} · ${min}` };
     }
     case 'task_due': {
       // Never the task text: it could be about the client's health.

@@ -1,0 +1,57 @@
+/* Two-step sign-in pages (SEC1 code step, SEC2 set-up). They sit in the AuthShell card, so they work at phone, iPad
+   and desktop width without their own breakpoints. */
+.form { display: flex; flex-direction: column; gap: var(--ct-space-4); }
+.full { width: 100%; }
+.lead { margin: 0; color: var(--ct-ink-muted); }
+
+/* "Trust this device for 30 days". */
+.checkRow { display: inline-flex; align-items: center; gap: var(--ct-space-3); min-height: var(--ct-tap-min); font-weight: 600; cursor: pointer; align-self: flex-start; }
+.checkRow input { width: 24px; height: 24px; margin: 0; accent-color: var(--ct-ink); flex: none; }
+
+/* Text links under the main button ("Use a recovery code", "Back", "Sign out"). */
+.links { display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-1); }
+.link {
+  display: inline-flex; align-items: center; justify-content: center; min-height: var(--ct-tap-min); min-width: var(--ct-tap-min);
+  padding: 0 var(--ct-space-2); border: 0; background: none; font: inherit; font-weight: var(--ct-weight-section-heading);
+  color: var(--ct-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+
+.codeInput { font-variant-numeric: tabular-nums; letter-spacing: 0.3em; }
+
+/* SEC2 step 1: pick a method. */
+.methods { display: flex; flex-direction: column; gap: var(--ct-space-3); margin: 0; padding: 0; list-style: none; }
+.method {
+  display: flex; align-items: center; gap: var(--ct-space-3); width: 100%; min-height: 64px; padding: var(--ct-space-3);
+  border: var(--ct-border-width-card) solid var(--ct-border); border-radius: var(--ct-radius-card); background: var(--ct-bg);
+  font: inherit; color: var(--ct-ink); text-align: left; cursor: pointer;
+}
+.method:hover { border-color: var(--ct-ink); }
+.method:disabled { cursor: progress; opacity: 0.7; }
+.methodRecommended { border-color: var(--ct-ink); background: var(--ct-drop); }
+.methodIcon {
+  display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px;
+  background: var(--ct-bg); border: var(--ct-border-width-card) solid var(--ct-border);
+}
+.methodText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.methodName { font-weight: 700; }
+.methodSub { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.badge {
+  align-self: flex-start; padding: 1px 8px; border: 1.5px solid var(--ct-ink); border-radius: var(--ct-radius-pill);
+  background: var(--ct-lime); font-size: 11px; font-weight: 700;
+}
+.chevron { flex: none; color: var(--ct-ink-muted); }
+
+/* SEC2 authenticator: the QR code and the key to type instead. */
+.qrBox { align-self: center; padding: var(--ct-space-2); border: var(--ct-border-width-card) solid var(--ct-border); border-radius: var(--ct-radius-card); background: var(--ct-bg); }
+.qr { display: block; width: 168px; height: 168px; }
+.secret { margin: 0; text-align: center; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.secret code { display: block; margin-top: 2px; color: var(--ct-ink); font-size: var(--ct-size-body); letter-spacing: 0.08em; word-break: break-all; }
+
+/* SEC2 step 3: recovery codes, two columns, monospaced. */
+.codes {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--ct-space-2) var(--ct-space-4); margin: 0;
+  padding: var(--ct-space-4); border-radius: var(--ct-radius-input); background: var(--ct-drop); list-style: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; text-align: center;
+}
+.codeActions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ct-space-3); }
+.done { margin: 0; text-align: center; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }

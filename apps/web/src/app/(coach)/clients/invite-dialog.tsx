@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import {
   InviteInput,
   codeForMessage,
+  formatFullName,
   formatPlainDay,
   formsForPerson,
   invitePlanError,
@@ -51,6 +52,7 @@ type Sent = {
   /** Step 3 of "Next steps", or null with nothing planned (or when the plan couldn't be kept). */
   planStep: { lead: string; name: string; rest: string } | null;
   planError: ErrorCode | null;
+  formsError?: ErrorCode | null;
   /** Extra word from the send (for example they already train with another coach). */
   note: StatusView | null;
 };
@@ -303,6 +305,7 @@ function OneClientForm({
             expiresAt: outcome.expiresAt,
             planStep: outcome.planError ? null : planStep(plan),
             planError: outcome.planError,
+            formsError: outcome.formsError ?? null,
             note: r.status === 'with_another_coach' || r.message ? statusView(r.status, r.message) : null,
           });
           return;
@@ -365,27 +368,30 @@ function OneClientForm({
         </ErrorText>
       ) : null}
 
-      {matches.map((f) => (
-        <label key={f.id} className={styles.savedForm}>
-          <input
-            type="checkbox"
-            checked={!unticked.has(f.id)}
-            onChange={(e) =>
-              setUnticked((old) => {
-                const next = new Set(old);
-                if (e.target.checked) next.delete(f.id);
-                else next.add(f.id);
-                return next;
-              })
-            }
-          />
-          <span>
-            <b>{`${f.personName ?? ''} has ${matches.length === 1 ? '1 saved form' : `${matches.length} saved forms`}`}</b>
-            <br />
-            <span suppressHydrationWarning>{`Add “${f.name}” (${formatPlainDay(localDateOf(f.createdAt))}) to their profile`}</span>
-          </span>
-        </label>
-      ))}
+      {matches.length > 0 ? (
+        <fieldset className={styles.savedForms}>
+          <legend className={styles.savedFormsTitle}>
+            {`${formatFullName({ firstName: firstName.trim(), lastName: lastName.trim() })} has ${matches.length === 1 ? '1 saved form' : `${matches.length} saved forms`}`}
+          </legend>
+          {matches.map((f) => (
+            <label key={f.id} className={styles.savedForm}>
+              <input
+                type="checkbox"
+                checked={!unticked.has(f.id)}
+                onChange={(e) =>
+                  setUnticked((old) => {
+                    const next = new Set(old);
+                    if (e.target.checked) next.delete(f.id);
+                    else next.add(f.id);
+                    return next;
+                  })
+                }
+              />
+              <span suppressHydrationWarning>{`Add “${f.name}” (${formatPlainDay(localDateOf(f.createdAt))}) to their profile`}</span>
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
 
       <InvitePlanStep plan={planState} today={today} library={library} programs={programs} hints={hints} onChange={() => setError(null)} />
 
@@ -413,6 +419,7 @@ function SentView({ sent }: { sent: Sent }) {
       </p>
       {sent.note ? <p className={styles.status}><StatusChip view={sent.note} /></p> : null}
       {sent.planError ? <ErrorText code={sent.planError} /> : null}
+      {sent.formsError ? <ErrorText code={sent.formsError} /> : null}
       <div className={styles.nextSteps}>
         <h3 className={styles.startHeading}>Next steps for {sent.firstName}</h3>
         <ol className={styles.stepList}>

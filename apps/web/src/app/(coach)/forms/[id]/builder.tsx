@@ -36,11 +36,14 @@ import { createForm, deleteForm, saveForm } from '../actions';
 import { QuestionDialog } from './question-dialog';
 import styles from './builder.module.css';
 
-type SaveState = { kind: 'saved' } | { kind: 'saving' } | { kind: 'error'; code: ErrorCode };
+/** stopped: autosave gave up after a few tries (Retry); stale: changed in another tab or by another coach (Reload). */
+type SaveState = { kind: 'saved' } | { kind: 'saving' } | { kind: 'stopped'; code: ErrorCode } | { kind: 'stale' };
 type Editing = { sectionId: string; question: FormQuestion; isNew: boolean } | null;
 type Asking = { kind: 'section'; mode: 'add' | 'rename'; sectionId?: string } | { kind: 'deleteFormSection'; sectionId: string } | { kind: 'deleteForm' } | null;
 
 const AUTOSAVE_MS = 700;
+/** Waits before each automatic retry of a failed save; then it stops and offers Retry. */
+const RETRY_MS = [2000, 8000, 30000];
 
 /**
  * The form builder (boards QN2–QN4). Every change saves itself a moment later ("All changes saved"; PO decision: the
@@ -48,7 +51,7 @@ const AUTOSAVE_MS = 700;
  * Phone and iPad pick a section with chips; desktop with the Sections list on the left. A question opens Edit question
  * (QN3); ⋯ moves, duplicates and deletes; the drag handle reorders (pointer), ⋯ Move up / down does the same by keyboard.
  */
-export function FormBuilder({ id, initialName, initialDoc }: { id: string; initialName: string; initialDoc: FormDoc }) {
+export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { id: string; initialName: string; initialDoc: FormDoc; initialSavedAt: string }) {
   const router = useRouter();
   const phone = useMediaQuery('(max-width: 599.98px)');
   const [name, setName] = useState(initialName);
@@ -67,43 +70,80 @@ export function FormBuilder({ id, initialName, initialDoc }: { id: string; initi
   const [dropId, setDropId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<ErrorCode | null>(null);
 
-  // Autosave: the latest name + document go out AUTOSAVE_MS after the last change, one save at a time.
+  // Autosave: the latest name + document go out AUTOSAVE_MS after the last change, one save at a time. Each save says
+  // which version it builds on (savedAt), so a change made elsewhere is never overwritten. A failed save is tried
+  // again a few times (backing off, reported once), then autosave stops and offers Retry.
   const latest = useRef({ name, doc });
+  const savedAt = useRef(initialSavedAt);
   const dirty = useRef(false);
   const inFlight = useRef(false);
+  const failures = useRef(0);
+  const stopped = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The retry timer calls the current flush through this (a callback can't schedule itself).
+  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const flush = useCallback(async () => {
-    if (inFlight.current || !dirty.current) return;
+    if (inFlight.current || !dirty.current || stopped.current) return;
     inFlight.current = true;
     dirty.current = false;
     setSave({ kind: 'saving' });
     const { name: n, doc: d } = latest.current;
+    let retryIn: number | null = null;
     try {
-      const r = await saveForm(id, { name: n.trim() || 'Untitled form', doc: d });
-      if (!r.ok) {
+      const r = await saveForm(id, { name: n.trim() || 'Untitled form', doc: d }, { expected: savedAt.current, retry: failures.current > 0 });
+      if (r.ok) {
+        savedAt.current = r.savedAt;
+        failures.current = 0;
+        if (!dirty.current) setSave({ kind: 'saved' });
+      } else if (r.code === 'form_changed_elsewhere') {
+        stopped.current = true;
+        setSave({ kind: 'stale' });
+      } else {
         dirty.current = true;
-        setSave({ kind: 'error', code: r.code });
-      } else if (!dirty.current) {
-        setSave({ kind: 'saved' });
+        retryIn = RETRY_MS[failures.current] ?? null;
+        failures.current += 1;
+        if (retryIn === null || r.code !== 'form_save_failed') {
+          stopped.current = true;
+          setSave({ kind: 'stopped', code: r.code });
+        }
       }
     } catch (e) {
       dirty.current = true;
-      setSave({ kind: 'error', code: failureCode(e, 'form_save_failed') });
+      retryIn = RETRY_MS[failures.current] ?? null;
+      failures.current += 1;
+      if (retryIn === null) {
+        stopped.current = true;
+        setSave({ kind: 'stopped', code: failureCode(e, 'form_save_failed') });
+      }
     } finally {
       inFlight.current = false;
-      if (dirty.current && timer.current === null) timer.current = setTimeout(tick, AUTOSAVE_MS * 3);
+      if (!stopped.current && dirty.current && timer.current === null) {
+        timer.current = setTimeout(() => {
+          timer.current = null;
+          void flushRef.current();
+        }, retryIn ?? AUTOSAVE_MS);
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- tick is defined below and stable through the ref.
   }, [id]);
+  useEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
   const tick = useCallback(() => {
     timer.current = null;
     void flush();
   }, [flush]);
+  const retryNow = () => {
+    stopped.current = false;
+    failures.current = 0;
+    dirty.current = true;
+    void flush();
+  };
   const change = (next: { name?: string; doc?: FormDoc }) => {
     if (next.name !== undefined) setName(next.name);
     if (next.doc !== undefined) setDoc(next.doc);
     latest.current = { name: next.name ?? latest.current.name, doc: next.doc ?? latest.current.doc };
     dirty.current = true;
+    if (stopped.current) return;
     setSave({ kind: 'saving' });
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(tick, AUTOSAVE_MS);
@@ -169,10 +209,17 @@ export function FormBuilder({ id, initialName, initialDoc }: { id: string; initi
   );
 
   const savedNote =
-    save.kind === 'error' ? (
+    save.kind === 'stale' ? (
       <span className={`${styles.saved} ${styles.savedError}`} role="status">
-        ⚠ Not saved
-        <button type="button" className={styles.retry} onClick={() => void flush()}>
+        ⚠ Changed elsewhere
+        <button type="button" className={styles.retry} onClick={() => window.location.reload()}>
+          Reload
+        </button>
+      </span>
+    ) : save.kind === 'stopped' ? (
+      <span className={`${styles.saved} ${styles.savedError}`} role="status">
+        ⚠ Couldn&apos;t save
+        <button type="button" className={styles.retry} onClick={retryNow}>
           Retry
         </button>
       </span>
