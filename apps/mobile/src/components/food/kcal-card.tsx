@@ -48,7 +48,7 @@ export function KcalCard({ card, coachName }: { card: KcalCardData; coachName: s
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: palette.lime, borderWidth: 2, borderColor: palette.ink, borderRadius: 22, padding: 16, gap: 12 },
+  card: { backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.ink, borderRadius: 22, padding: 16, gap: 12 },
   // Wraps ("kcal left today" under the number) instead of cutting either off at large text sizes.
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
   big: { lineHeight: 38 },

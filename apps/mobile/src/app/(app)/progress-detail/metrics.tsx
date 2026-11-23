@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
   entry: { minHeight: tapTarget.min },
   action: { minHeight: tapTarget.min, minWidth: tapTarget.min, justifyContent: 'center', alignItems: 'flex-end' },
   underline: { textDecorationLine: 'underline' },
-  create: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.lime, borderWidth: borderWidth.secondaryButton, borderColor: palette.ink },
+  create: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.brand, borderWidth: borderWidth.secondaryButton, borderColor: palette.ink },
   outline: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.ink },
   pressed: { opacity: pressedOpacity },
   sheet: { flex: 1, backgroundColor: palette.bg },

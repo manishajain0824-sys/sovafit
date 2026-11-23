@@ -8,7 +8,8 @@ import { serviceClient, signInAsCoach } from './helpers';
 const IPHONE = { width: 390, height: 844 };
 const TABS = ['Home', 'Clients', 'Library', 'Messages', 'More'];
 const TILES = ['Meals', 'Activity', 'Community', 'Help', 'Profile'];
-const LIME = 'rgb(200, 241, 105)';
+// The current tab's icon pill: brand copper.
+const LIME = 'rgb(184, 115, 79)';
 // A seeded demo client (supabase/seed.sql).
 const CLIENT_ID = '00000000-0000-4000-8000-0000000000c2';
 
@@ -291,7 +292,7 @@ test.describe('the Messages tab shows the unread count', () => {
     const count = Number(/(\d+) unread/.exec(label)![1]);
     expect(count).toBeGreaterThanOrEqual(1);
     expect(badge).toBe(count > 99 ? '99+' : String(count));
-    await expect(messages.locator('[data-tab-badge]')).toHaveCSS('background-color', 'rgb(179, 38, 30)');
+    await expect(messages.locator('[data-tab-badge]')).toHaveCSS('background-color', 'rgb(156, 65, 56)');
   });
 });
 

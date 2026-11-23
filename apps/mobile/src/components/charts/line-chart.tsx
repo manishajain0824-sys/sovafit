@@ -88,7 +88,7 @@ export function LineChart({
                 cx={px(p.x)}
                 cy={py(p.y)}
                 r={i === current ? 7 : 4.5}
-                fill={i === current ? palette.lime : palette.bg}
+                fill={i === current ? palette.brand : palette.bg}
                 stroke={palette.ink}
                 strokeWidth={i === current ? 3 : 2.5}
               />

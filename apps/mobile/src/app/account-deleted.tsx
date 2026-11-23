@@ -31,7 +31,7 @@ export default function AccountDeletedScreen() {
     <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <View style={[styles.column, { gap: space[4.5], paddingHorizontal: space[6] }]}>
         <Svg width={72} height={72} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <Circle cx={12} cy={12} r={10} fill={palette.lime} />
+          <Circle cx={12} cy={12} r={10} fill={palette.brand} />
           <Path d="M7.5 12.5l3 3 6-6.5" />
         </Svg>
         <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header" testID="account-deleted-title">

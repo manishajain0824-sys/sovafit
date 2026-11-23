@@ -36,6 +36,8 @@ export function logTextStyle(role: TypeRole, device: Device): TextStyle {
   const base = textStyle(role, device);
   return {
     ...base,
+    // The logger stays in Bricolage (PO, 2026-11-23): the serif is for screen titles and big display numbers only.
+    ...(t.family === 'serif' && { fontFamily: fontFamilyFor('sans', 800) }),
     fontSize,
     ...(t.trackingEm !== undefined && { letterSpacing: round2(t.trackingEm * fontSize) }),
   };

@@ -48,7 +48,7 @@ export default function ConsistencyScreen() {
           <>
             <View style={[styles.row, { gap: space[2] }]}>
               <StatBox
-                tone="lime"
+                tone="card"
                 value={facts.updating ? UPDATING : view.planned ? `${view.planned.done} of ${view.planned.planned}` : '–'}
                 label="planned done"
                 sub={facts.updating ? null : (view.planned?.since ?? null)}
@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
   barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   bar: { width: '100%' },
   barAll: { backgroundColor: palette.ink, borderWidth: borderWidth.card, borderColor: palette.ink },
-  barSome: { backgroundColor: palette.lime, borderWidth: borderWidth.card, borderColor: palette.ink },
+  barSome: { backgroundColor: palette.brand, borderWidth: borderWidth.card, borderColor: palette.ink },
   barQuiet: { backgroundColor: palette.surface },
   legend: { flexDirection: 'row', flexWrap: 'wrap' },
   swatch: { width: 12, height: 12, borderRadius: 3 },

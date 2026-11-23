@@ -101,7 +101,7 @@
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
-.avatar-lime { background: var(--ct-lime); }
+.avatar-lime { background: var(--ct-brand); }
 .avatar-pink { background: var(--ct-pink); }
 .avatar-blue { background: var(--ct-blue); }
 .clientName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ct-weight-section-heading); }

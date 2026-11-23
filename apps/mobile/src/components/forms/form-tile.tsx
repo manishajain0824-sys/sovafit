@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.ink,
     justifyContent: 'center',
     borderBottomWidth: 3,
-    borderBottomColor: palette.lime,
+    borderBottomColor: palette.brand,
   },
   actionText: { color: white },
   barWrap: { flexDirection: 'row' },

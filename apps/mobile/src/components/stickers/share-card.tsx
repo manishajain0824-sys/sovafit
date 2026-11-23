@@ -41,7 +41,7 @@ export function OffScreen({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  card: { width: SHARE_CARD_WIDTH, backgroundColor: palette.lime, alignItems: 'center' },
+  card: { width: SHARE_CARD_WIDTH, backgroundColor: palette.brand, alignItems: 'center' },
   ink: { color: palette.ink },
   center: { textAlign: 'center', color: palette.ink },
   off: { position: 'absolute', left: -2000, top: 0 },

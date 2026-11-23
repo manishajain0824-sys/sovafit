@@ -19,18 +19,19 @@ test('sign-in page is branded', async ({ page }) => {
   await expect(logo).toContainText('caltracker');
   await expect(page.getByText('Welcome back, coach!')).toBeVisible();
 
-  const lime = await page.evaluate(() =>
-    getComputedStyle(document.documentElement).getPropertyValue('--ct-lime').trim(),
+  const primary = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--ct-primary').trim(),
   );
-  expect(lime).toBe('#C8F169');
+  expect(['#8E5030', '#B8734F']).toContain(primary);
 
   const bodyFont = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
   expect(bodyFont).toContain('Bricolage');
 
   const button = page.getByRole('button', { name: 'Sign in with passkey' });
-  await expect(button).toHaveCSS('background-color', 'rgb(18, 18, 18)');
-  const boxShadow = await button.evaluate((el) => getComputedStyle(el).boxShadow);
-  expect(boxShadow).toContain('rgb(200, 241, 105)');
+  // Copper = primary (UI rules §2.1), no under-shadow.
+  const bg = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(['rgb(142, 80, 48)', 'rgb(184, 115, 79)']).toContain(bg);
+  expect(await button.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
 });
 
 test('"Forgot password?" on sign-in is a 44 px tap target', async ({ page }) => {
@@ -102,8 +103,8 @@ test('coach shell: sidebar nav marks Clients as the current page and the list us
   await expect(nav.getByRole('button', { name: 'Library' })).toBeVisible();
   const clients = nav.getByRole('link', { name: 'Clients' });
   await expect(clients).toHaveAttribute('aria-current', 'page');
-  await expect(clients).toHaveCSS('background-color', 'rgb(18, 18, 18)');
-  await expect(clients).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(clients).toHaveCSS('background-color', 'rgb(23, 23, 23)');
+  await expect(clients).toHaveCSS('color', 'rgb(243, 233, 222)');
   await expect(nav.getByRole('button', { name: 'Library' })).not.toHaveAttribute('aria-current');
   // Sign out lives on Profile now (it asks first), not in the sidebar.
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
@@ -167,8 +168,8 @@ test('coach shell keeps the full sidebar on iPad landscape and laptop', async ({
 test('clients page: clients show round initials avatars', async ({ page }) => {
   await signInAsDemoCoach(page);
   const clients = page.getByRole('list', { name: 'Clients', exact: true });
-  const demo = clients.getByRole('listitem').filter({ hasText: 'Demo Client' });
-  await expect(demo.locator('[data-avatar]')).toHaveText('DC');
+  const demo = clients.getByRole('listitem').filter({ hasText: 'Demo Rivera' });
+  await expect(demo.locator('[data-avatar]')).toHaveText('DR');
   await expect(demo.locator('[data-avatar]')).toHaveCSS('border-radius', '999px');
   // "+ Invite client" sits in the page header, above the list, so it is always in view on a laptop.
   const invite = page.getByRole('button', { name: 'Invite client', exact: true });
@@ -224,7 +225,7 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await group.getByRole('button', { name: 'Time', exact: true }).click();
   await expect(page).toHaveURL(/tracking=time/);
   await expect(page.getByRole('group', { name: 'Tracking type' }).getByRole('button', { name: 'Time', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('link', { name: 'New exercise' })).toHaveCSS('background-color', 'rgb(200, 241, 105)'); // create = lime (rulebook §2.1)
+  await expect(page.getByRole('link', { name: 'New exercise' })).toHaveCSS('background-color', 'rgb(142, 80, 48)'); // create = copper primary (rulebook §2.1)
   expect((await page.getByLabel('Search exercises').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   // Detail page, reached from the preview.
@@ -235,7 +236,7 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await expect(page.getByLabel('Pinned YouTube video')).toHaveCSS('background-color', 'rgb(244, 244, 244)');
+  await expect(page.getByLabel('Pinned YouTube video')).toHaveCSS('background-color', 'rgb(232, 216, 200)');
 
   // New-exercise form.
   await page.goto('/exercises/new');
@@ -255,7 +256,7 @@ test('the browser tab and home-screen icons are the CalTracker mark, served with
   const svg = await request.get(icon!, { maxRedirects: 0 });
   expect(svg.status()).toBe(200);
   expect(svg.headers()['content-type']).toContain('image/svg+xml');
-  expect(await svg.text()).toContain('#C8F169');
+  expect(await svg.text()).toContain('#8E5030'); // the copper icon (PO, 2026-11-23)
   const png = await request.get(apple!, { maxRedirects: 0 });
   expect(png.status()).toBe(200);
   expect(png.headers()['content-type']).toContain('image/png');

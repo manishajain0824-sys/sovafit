@@ -19,7 +19,8 @@
   min-height: var(--ct-button-min-height);
   padding: var(--ct-space-3) var(--ct-space-6);
   border: 0;
-  border-radius: var(--ct-radius-button);
+  /* Buttons are pills in the 2026-11-23 theme (TH boards). */
+  border-radius: var(--ct-radius-pill);
   font: inherit;
   font-size: var(--ct-size-button);
   font-weight: var(--ct-weight-button);
@@ -30,32 +31,18 @@
   transition: transform 80ms ease-out, box-shadow 80ms ease-out;
 }
 
-.primary {
-  background: var(--ct-ink);
-  color: var(--ct-bg);
-  box-shadow: 0 var(--ct-base) 0 var(--ct-lime);
+.primary,
+.finish,
+.create {
+  /* Copper = primary (UI rules §2.1): the one main action per view. Finish and "+ New" are the same button. */
+  background: var(--ct-primary);
+  color: var(--ct-on-primary);
 }
 
 .secondary {
   background: transparent;
-  color: var(--ct-ink);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink);
-}
-
-.finish {
-  background: var(--ct-magenta);
-  color: var(--ct-bg);
-  /* White on magenta passes contrast only as large text: at least 19 px bold. */
-  font-size: max(19px, var(--ct-size-button));
-  font-weight: var(--ct-weight-button);
-  box-shadow: 0 var(--ct-base) 0 var(--ct-magenta-deep);
-}
-
-/* Add / New: the only lime button (UI rules §2.1). */
-.create {
-  background: var(--ct-lime);
-  color: var(--ct-ink);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink);
+  color: var(--ct-text);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
 }
 
 /* Tonal: the one action repeated on every list row, so long lists stay calm. */
@@ -66,15 +53,14 @@
 
 /* Only the confirm button of a destructive confirm. */
 .danger {
-  background: var(--ct-danger);
-  color: var(--ct-bg);
+  background: var(--ct-error);
+  color: var(--ct-on-error);
 }
 
 /* Dense toolbars and list rows: 44 px, still a full tap target. */
 .compact {
   min-height: var(--ct-button-compact-height);
   padding: var(--ct-space-2) var(--ct-space-4);
-  border-radius: var(--ct-radius-input);
 }
 
 
@@ -145,7 +131,7 @@
 .tileLabel { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink); }
 .tileValue {
   margin: var(--ct-space-1) 0 0;
-  font-size: var(--ct-size-big-number);
+  font-size: var(--ct-size-big-number); font-family: var(--ct-family-big-number);
   font-weight: var(--ct-weight-big-number);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -164,7 +150,7 @@
   white-space: nowrap;
 }
 
-.tone-lime { background: var(--ct-lime); }
+.tone-lime { background: var(--ct-brand); }
 .tone-pink { background: var(--ct-pink); }
 .tone-blue { background: var(--ct-blue); }
 .tone-grey { background: var(--ct-surface); }
@@ -200,7 +186,7 @@
 /* ---------- Screen title ---------- */
 .screenTitle {
   margin: 0;
-  font-size: var(--ct-size-screen-title);
+  font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title);
   font-weight: var(--ct-weight-screen-title);
   letter-spacing: var(--ct-tracking-screen-title);
   line-height: 1.15;
@@ -218,7 +204,7 @@
 .authPanel {
   position: relative;
   overflow: hidden;
-  background: var(--ct-lime);
+  background: var(--ct-brand);
   padding: 28px var(--ct-space-4) 64px;
 }
 .authTagline {
@@ -326,13 +312,12 @@
 /* Can't be used yet: the same button at half strength, still focusable (aria-disabled), no under-shadow. */
 .button[aria-disabled='true'],
 .button:disabled { cursor: not-allowed; opacity: 0.5; }
-.primary[aria-disabled='true'],
-.finish[aria-disabled='true'] { box-shadow: none; }
 .button[aria-busy='true'] { cursor: progress; }
-.quiet:hover:not([aria-disabled='true']) { background: var(--ct-border); }
-.danger:hover:not([aria-disabled='true']) { background: var(--ct-danger-deep); }
-.primary:active:not([aria-disabled='true']) { box-shadow: 0 calc(var(--ct-base) - var(--ct-press)) 0 var(--ct-lime); }
-.finish:active:not([aria-disabled='true']) { box-shadow: 0 calc(var(--ct-base) - var(--ct-press)) 0 var(--ct-magenta-deep); }
+.quiet:hover:not([aria-disabled='true']) { background: var(--ct-divider); }
+.primary:hover:not([aria-disabled='true']),
+.finish:hover:not([aria-disabled='true']),
+.create:hover:not([aria-disabled='true']),
+.danger:hover:not([aria-disabled='true']) { filter: brightness(1.08); }
 @media (prefers-reduced-motion: no-preference) {
   .primary:active:not([aria-disabled='true']),
   .secondary:active:not([aria-disabled='true']),
@@ -344,11 +329,12 @@
 .button:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 .primary:focus-visible,
 .finish:focus-visible,
+.create:focus-visible,
 .danger:focus-visible { box-shadow: var(--ct-focus-ring-gap); }
 /* Fields: an ink border on focus plus the same ring for the keyboard. */
 .input:focus { outline: none; border-color: var(--ct-ink); background: var(--ct-bg); }
 .input:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
-.input[aria-invalid='true'] { border-color: var(--ct-magenta); }
+.input[aria-invalid='true'] { border-color: var(--ct-error); }
 .revealButton:hover,
 .revealButton[aria-pressed='true'] { color: var(--ct-ink); }
 .revealButton:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }

@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   },
   tags: { flexDirection: 'row', flexWrap: 'wrap' },
   tag: {},
-  tagPrimary: { backgroundColor: palette.lime },
+  tagPrimary: { backgroundColor: palette.brand },
   tagSecondary: { backgroundColor: palette.surface },
   step: { flexDirection: 'row' },
   flex: { flex: 1 },

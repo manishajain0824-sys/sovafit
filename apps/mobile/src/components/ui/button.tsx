@@ -2,7 +2,7 @@ import { Link, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
-import { palette, white } from '@/theme/theme';
+import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
@@ -22,11 +22,11 @@ export function useReduceMotion(): boolean {
   return reduce;
 }
 
+// Copper = primary (UI rules §2.1). Finish is the same copper button. No under-shadow base any more.
 const FACE: Record<ButtonVariant, { fill: string; base: string | null; label: string }> = {
-  primary: { fill: palette.ink, base: palette.lime, label: white },
-  secondary: { fill: palette.bg, base: null, label: palette.ink },
-  // White on magenta passes contrast only as large bold text, so the finish label is at least 19 pt.
-  finish: { fill: palette.magenta, base: palette.magentaDeep, label: white },
+  primary: { fill: palette.primary, base: null, label: palette.onPrimary },
+  secondary: { fill: 'transparent', base: null, label: palette.text },
+  finish: { fill: palette.primary, base: null, label: palette.onPrimary },
 };
 
 type ButtonProps = {
@@ -51,7 +51,7 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
   const face = FACE[variant];
   const off = disabled || busy;
   const label = size === 'logging' ? logText('button') : text('button');
-  const fontSize = variant === 'finish' ? Math.max(19, label.fontSize ?? 0) : label.fontSize;
+  const fontSize = label.fontSize;
 
   return (
     <Pressable
@@ -65,7 +65,7 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
       {({ pressed }) => (
         <>
           {face.base ? (
-            <View style={[styles.base, { backgroundColor: face.base, borderRadius: radius.button }]} />
+            <View style={[styles.base, { backgroundColor: face.base, borderRadius: radius.pill }]} />
           ) : null}
           <View
             style={[
@@ -73,7 +73,7 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
               {
                 minHeight: buttonMinHeight[device],
                 backgroundColor: face.fill,
-                borderRadius: radius.button,
+                borderRadius: radius.pill,
               },
               variant === 'secondary' && styles.secondary,
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
   wrap: { alignSelf: 'stretch' },
   base: { position: 'absolute', left: 0, right: 0, bottom: 0, top: buttonBase },
   face: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12 },
-  secondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.ink },
+  secondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   centre: { textAlign: 'center' },
   disabled: { opacity: 0.7 },
   faded: { opacity: 0.75 },

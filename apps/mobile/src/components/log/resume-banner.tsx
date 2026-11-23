@@ -24,7 +24,7 @@ export function ResumeBanner({ name, onPress }: { name: string; onPress: () => v
 }
 
 const styles = StyleSheet.create({
-  resume: { backgroundColor: palette.lime },
+  resume: { backgroundColor: palette.brand },
   pressed: { opacity: pressedOpacity },
   ink: { color: palette.ink },
 });

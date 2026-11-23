@@ -13,15 +13,15 @@ type LogoProps = {
 export function LogoMark({ className }: { className?: string | undefined }) {
   return (
     <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false" className={cx(styles.logoMark, className)}>
-      <rect width="120" height="120" rx="27" style={{ fill: 'var(--ct-lime)' }} />
+      <rect width="120" height="120" rx="27" style={{ fill: 'var(--ct-brand)' }} />
       <path
         d="M84 36 A34 34 0 1 0 84 84"
         fill="none"
         strokeWidth="16"
         strokeLinecap="round"
-        style={{ stroke: 'var(--ct-ink)' }}
+        style={{ stroke: 'var(--ct-on-brand)' }}
       />
-      <circle cx="90" cy="60" r="9" style={{ fill: 'var(--ct-pink)' }} />
+      <circle cx="90" cy="60" r="9" style={{ fill: 'var(--ct-brand-dot)' }} />
     </svg>
   );
 }

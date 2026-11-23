@@ -35,7 +35,7 @@ export function Foil({ size }: { size: number }) {
       <Animated.View style={[styles.bands, { width: size * 0.5, transform: [{ translateX: x }, { rotate: '20deg' }] }]}>
         <View style={[styles.band, { backgroundColor: palette.pink, opacity: 0.35 }]} />
         <View style={[styles.band, { backgroundColor: white, opacity: 0.5, flex: 0.5 }]} />
-        <View style={[styles.band, { backgroundColor: palette.lime, opacity: 0.3 }]} />
+        <View style={[styles.band, { backgroundColor: palette.brand, opacity: 0.3 }]} />
       </Animated.View>
     </View>
   );

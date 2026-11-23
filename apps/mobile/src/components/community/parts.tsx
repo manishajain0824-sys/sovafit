@@ -108,7 +108,7 @@ export function CardView({ card, units, authorName }: { card: CommunityCard; uni
 
 const styles = StyleSheet.create({
   link: { textDecorationLine: 'underline', color: palette.ink },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.lime, borderWidth: 2, borderColor: palette.ink },
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.ink },
   sticker: { flexShrink: 0, transform: [{ rotate: '-4deg' }] },
   cardText: { flex: 1 },
   ink: { color: palette.ink },

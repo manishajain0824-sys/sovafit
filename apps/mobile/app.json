@@ -9,6 +9,11 @@
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "app.caltracker.client",
+      "icon": {
+        "light": "./assets/images/icon.png",
+        "dark": "./assets/images/icon-dark.png",
+        "tinted": "./assets/images/icon-tinted.png"
+      },
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -17,7 +22,7 @@
     "android": {
       "package": "app.caltracker.client",
       "adaptiveIcon": {
-        "backgroundColor": "#C8F169",
+        "backgroundColor": "#8E5030",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -59,6 +64,7 @@
             "./node_modules/@expo-google-fonts/bricolage-grotesque/500Medium/BricolageGrotesque_500Medium.ttf",
             "./node_modules/@expo-google-fonts/bricolage-grotesque/700Bold/BricolageGrotesque_700Bold.ttf",
             "./node_modules/@expo-google-fonts/bricolage-grotesque/800ExtraBold/BricolageGrotesque_800ExtraBold.ttf",
+            "./node_modules/@expo-google-fonts/playfair-display/700Bold/PlayfairDisplay_700Bold.ttf",
             "./node_modules/@expo-google-fonts/caveat/700Bold/Caveat_700Bold.ttf"
           ]
         }

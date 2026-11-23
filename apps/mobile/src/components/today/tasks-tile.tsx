@@ -200,5 +200,5 @@ const styles = StyleSheet.create({
   tickDone: { backgroundColor: palette.ink },
   undoBar: { alignSelf: 'stretch', backgroundColor: palette.ink, minHeight: 56 },
   onInk: { color: white },
-  undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.lime },
+  undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.brand },
 });

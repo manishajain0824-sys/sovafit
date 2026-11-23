@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toCssVariables } from '../src/index';
+import { toCssVariables, toThemedCssVariables } from '../src/index';
 
 describe('toCssVariables', () => {
   const css = toCssVariables();
@@ -8,12 +8,13 @@ describe('toCssVariables', () => {
     expect(css.endsWith('}')).toBe(true);
   });
   it('emits colour, radius, size and shadow variables', () => {
-    expect(css).toContain('--ct-lime:#C8F169;');
-    expect(css).toContain('--ct-surface-sidebar:#F6F6F4;');
-    expect(css).toContain('--ct-ink-muted:rgba(18, 18, 18, 0.6);');
+    expect(css).toContain('--ct-bg:#F3E9DE;');
+    expect(css).toContain('--ct-primary:#8E5030;');
+    expect(css).toContain('--ct-ink-muted:#5F5750;');
+    expect(css).not.toContain('--ct-lime');
     expect(css).toContain('--ct-radius-card:20px;');
     expect(css).toContain('--ct-space-2-5:10px;');
-    expect(css).toContain('--ct-size-screen-title:24px;');
+    expect(css).toContain('--ct-size-screen-title:30px;');
     expect(css).toContain('--ct-shadow-sticker:0 2px 6px rgba(0,0,0,.2);');
   });
   it('contains no undefined', () => {
@@ -26,14 +27,14 @@ describe('toCssVariables shape tokens', () => {
   it('emits button base, press depth, border widths and sizing', () => {
     expect(css).toContain('--ct-base:4px;');
     expect(css).toContain('--ct-press:2px;');
-    expect(css).toContain('--ct-border-width-card:2px;');
+    expect(css).toContain('--ct-border-width-card:0px;');
     expect(css).toContain('--ct-border-width-secondary-button:1.5px;');
     expect(css).toContain('--ct-button-min-height:48px;');
     expect(css).toContain('--ct-tap-min:44px;');
     expect(css).toContain('--ct-button-compact-height:44px;');
   });
   it('emits the UI-rules additions: strong border, 32/40/48 spacing and the focus ring', () => {
-    expect(css).toContain('--ct-border-strong:#8A8A8A;');
+    expect(css).toContain('--ct-border-strong:#857A71;');
     expect(css).toContain('--ct-space-8:32px;');
     expect(css).toContain('--ct-space-10:40px;');
     expect(css).toContain('--ct-space-12:48px;');
@@ -44,7 +45,7 @@ describe('toCssVariables shape tokens', () => {
   it('emits type weights and tracking, and no hand rotation', () => {
     expect(css).toContain('--ct-weight-body:500;');
     expect(css).toContain('--ct-weight-button:800;');
-    expect(css).toContain('--ct-tracking-screen-title:-0.02em;');
+    expect(css).toContain('--ct-tracking-screen-title:-0.01em;');
     expect(css).toContain('--ct-tracking-button:0.03em;');
     expect(css).not.toContain('--ct-rotate-hand');
   });
@@ -56,7 +57,22 @@ describe('toCssVariables on phone-width screens', () => {
   it('keeps the web caption size for iPads and desktops', () => {
     expect(base).toContain('--ct-size-caption:12px;');
   });
-  it('makes captions 13 px below the 600 px breakpoint, and changes nothing else there', () => {
-    expect(phone).toBe(' (max-width: 599.98px){:root{--ct-size-caption:13px;}}');
+  it('makes titles 28 px and captions 13 px below the 600 px breakpoint, and changes nothing else there', () => {
+    expect(phone).toBe(' (max-width: 599.98px){:root{--ct-size-screen-title:28px;--ct-size-caption:13px;}}');
+  });
+});
+
+describe('toThemedCssVariables', () => {
+  const css = toThemedCssVariables();
+  it('starts with the light base and adds dark for data-theme="dark" and for "system" on a dark computer', () => {
+    expect(css.startsWith(toCssVariables('light'))).toBe(true);
+    expect(css).toContain(':root[data-theme="dark"]{--ct-bg:#171717;');
+    expect(css).toContain('@media (prefers-color-scheme: dark){:root[data-theme="system"]{--ct-bg:#171717;');
+    expect(css).toContain('--ct-primary:#B8734F;');
+    expect(css).toContain('--ct-on-primary:#171717;');
+  });
+  it('gives titles the serif and body the sans', () => {
+    expect(css).toContain('--ct-family-screen-title:var(--ct-font-serif),Georgia,serif;');
+    expect(css).toContain('--ct-family-body:var(--ct-font-sans),system-ui,sans-serif;');
   });
 });

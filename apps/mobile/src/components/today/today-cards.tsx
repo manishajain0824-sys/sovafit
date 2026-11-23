@@ -75,7 +75,7 @@ const ADD_MEAL_HREF = '/food/add';
 export const previewHref = (id: string): Href => ({ pathname: '/plan/[id]', params: { id } });
 
 /** A big bordered card with a hard ink shadow (the workout, rest day and new-client coach cards). */
-export function Hero({ tone, children, testID }: { tone: 'lime' | 'blue' | 'drop'; children: ReactNode; testID?: string }) {
+export function Hero({ tone, children, testID }: { tone: 'card' | 'blue' | 'drop'; children: ReactNode; testID?: string }) {
   const { space } = useTheme();
   return (
     <View testID={testID} style={[styles.hero, { backgroundColor: palette[tone], padding: space[4.5], gap: space[2.5] }]}>
@@ -128,7 +128,7 @@ export function WorkoutCard({
   const going = status?.kind === 'in_progress';
   const fraction = progress ? progress.done / Math.max(1, progress.total.max) : 0;
   return (
-    <Hero tone="lime" testID={`today-workout-${workout.id}`}>
+    <Hero tone="card" testID={`today-workout-${workout.id}`}>
       <View style={styles.row}>
         <View style={styles.flex}>
           <Overline>{going ? 'Today’s workout · In progress' : 'Today’s workout'}</Overline>
@@ -631,14 +631,14 @@ const styles = StyleSheet.create({
     borderRadius: tapTarget.min / 2,
     borderWidth: borderWidth.card,
     borderColor: palette.ink,
-    backgroundColor: palette.lime,
+    backgroundColor: palette.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
   barLabel: { color: palette.ink, fontSize: 13 },
   barValue: { color: palette.inkMuted, fontSize: 13 },
   track: { height: 10, borderRadius: 5, backgroundColor: palette.surface, borderWidth: borderWidth.secondaryButton, borderColor: palette.ink, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: palette.lime },
+  fill: { height: '100%', backgroundColor: palette.brand },
   mealsLine: { color: palette.inkMuted, fontSize: 13 },
   ago: { color: palette.inkMuted },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: palette.magenta },
