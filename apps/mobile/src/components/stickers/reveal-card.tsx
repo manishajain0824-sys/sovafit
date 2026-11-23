@@ -124,13 +124,13 @@ export function RevealCard({
           style={({ pressed }) => [
             styles.button,
             {
-              borderRadius: radius.button,
+              borderRadius: radius.pill,
               minHeight: buttonMinHeight[device],
               opacity: pressed ? pressedOpacity : 1,
             },
           ]}
         >
-          <Text style={text('button')}>{buttonTitle}</Text>
+          <Text style={[text('button'), { color: palette.onBrand }]}>{buttonTitle}</Text>
         </Pressable>
       </View>
     </View>

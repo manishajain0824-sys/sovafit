@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
   titleBlock: { gap: 2 },
   boxes: { flexDirection: 'row', gap: 6 },
   box: { flex: 1, borderRadius: 14, padding: 8, alignItems: 'center' },
-  kcalBox: { backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.line },
+  kcalBox: { backgroundColor: palette.warningBg },
   otherBox: { backgroundColor: palette.surface },
   section: { gap: 6 },
   ingredients: { lineHeight: 24 },

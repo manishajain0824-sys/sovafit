@@ -234,7 +234,7 @@ export default function RevealScreen() {
                 style={({ pressed }) => [
                   styles.waitButton,
                   {
-                    borderRadius: radius.button,
+                    borderRadius: radius.pill,
                     minHeight: buttonMinHeight[device],
                     marginTop: space[6],
                     paddingHorizontal: space[6],
@@ -242,7 +242,7 @@ export default function RevealScreen() {
                   },
                 ]}
               >
-                <Text style={text('button')}>Continue</Text>
+                <Text style={[text('button'), { color: palette.onBrand }]}>Continue</Text>
               </Pressable>
             </>
           ) : null}
