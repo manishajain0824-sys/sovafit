@@ -111,7 +111,7 @@ export const ERROR_CODES = {
   avatar_save_failed: "Couldn't save your photo. Please try again.",
   avatar_remove_failed: "Couldn't remove your photo. Please try again.",
   password_current_required: 'Enter your current password.',
-  password_too_short: 'Use at least 8 characters.',
+  password_too_short: 'Use at least 10 characters.',
   password_too_long: 'That password is too long. Use 72 bytes or fewer.',
   password_mismatch: 'The two passwords do not match.',
   password_save_failed: 'We could not save your password. Please try again, or ask for a new link.',

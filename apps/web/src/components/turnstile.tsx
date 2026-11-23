@@ -2,7 +2,7 @@
 
 import Script from 'next/script';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { TURNSTILE_FIELD } from '@/lib/coach-security/turnstile';
+import { TURNSTILE_FIELD } from '@/lib/coach-security/turnstile-field';
 
 // Cloudflare Turnstile (SEC1): runs by itself and asks for a tap only when unsure. The token goes into a hidden
 // `cf-turnstile-response` field of the surrounding form; the server action checks it with Cloudflare. A token works

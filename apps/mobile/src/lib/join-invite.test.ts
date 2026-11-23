@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { joinInvite, joinMessage, loadInvite, type JoinFailure, joinCode } from './join-invite';
 
 const token = 'A'.repeat(43);
-const input = { token, password: 'password1', firstName: 'Sam', lastName: 'Lee' };
+const input = { token, password: 'password-10', firstName: 'Sam', lastName: 'Lee' };
 
 function fakeClient(opts: {
   preview?: { data: unknown; error: unknown } | Error;
@@ -82,7 +82,7 @@ describe('joinInvite', () => {
     const { client, invoke, signInWithPassword } = fakeClient({ invoke: { data: { ok: true, email: 'sam@x.com' }, error: null } });
     expect(await joinInvite(client, input)).toEqual({ ok: true, email: 'sam@x.com' });
     expect(invoke).toHaveBeenCalledWith('accept-invite', { body: input });
-    expect(signInWithPassword).toHaveBeenCalledWith({ email: 'sam@x.com', password: 'password1' });
+    expect(signInWithPassword).toHaveBeenCalledWith({ email: 'sam@x.com', password: 'password-10' });
   });
 
   it('passes a refusal reason through without signing in', async () => {

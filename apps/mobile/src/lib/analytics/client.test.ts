@@ -78,7 +78,8 @@ describe('identifyPerson (phone)', () => {
 
   it('sends the id only: no name or email, and unsets the ones older builds sent', async () => {
     vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test');
-    vi.stubEnv('EXPO_PUBLIC_ANALYTICS_INTERNAL_EMAILS', 'owner@example.com');
+    // SHA-256 of owner@example.com: the app gets hashes only, never the addresses.
+    vi.stubEnv('EXPO_PUBLIC_ANALYTICS_INTERNAL_EMAIL_HASHES', 'c8cd3c6427301eaf6665bccacd65ddb614527acc843a15463e3faba57124c351');
     const identify = vi.fn();
     const capture = vi.fn();
     vi.doMock('posthog-react-native', () => ({ default: class { capture = capture; identify = identify; reset = vi.fn(); } }));

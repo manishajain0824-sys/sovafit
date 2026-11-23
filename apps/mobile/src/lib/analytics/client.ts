@@ -3,9 +3,9 @@ import {
   LEGACY_PERSON_PROPS,
   TaskTracker,
   beforeSend,
-  isInternalEmail,
+  isInternalEmailHash,
   isQuickUndo,
-  parseInternalEmails,
+  parseInternalEmailHashes,
   sanitize,
   type EventName,
   type OutgoingEvent,
@@ -26,8 +26,11 @@ export interface AnalyticsPerson {
   workspaceId: string | null;
 }
 
-// Owner/test accounts hidden from reports (comma separated, set at build time; unset means nobody).
-const INTERNAL = parseInternalEmails(process.env.EXPO_PUBLIC_ANALYTICS_INTERNAL_EMAILS as string | undefined);
+// Owner/test accounts hidden from reports: SHA-256 hashes of the lower-cased addresses (comma separated, set at build
+// time; unset means nobody). Everything EXPO_PUBLIC_ ships inside the app, so the addresses themselves never do.
+const INTERNAL_HASHES = parseInternalEmailHashes(
+  process.env.EXPO_PUBLIC_ANALYTICS_INTERNAL_EMAIL_HASHES as string | undefined,
+);
 
 export function getAnalyticsClient(): PostHog | null {
   if (client) return client;
@@ -87,7 +90,7 @@ export function identifyPerson(person: AnalyticsPerson): void {
     ph.identify(person.id, {
       role: 'client',
       ...(person.workspaceId ? { workspace_id: person.workspaceId } : {}),
-      internal: isInternalEmail(person.email, INTERNAL),
+      internal: isInternalEmailHash(person.email, INTERNAL_HASHES),
     });
     // Older builds sent name, email and workspace name: remove them from the PostHog person.
     ph.capture('$set', { $unset: [...LEGACY_PERSON_PROPS] });
