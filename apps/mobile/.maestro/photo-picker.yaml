@@ -13,7 +13,7 @@ env:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
 - tapOn:
-    id: tab-coach
+    id: today-coach-bubble
 - tapOn:
     id: coach-open-chat
 - extendedWaitUntil:

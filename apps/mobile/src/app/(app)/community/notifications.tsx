@@ -47,7 +47,7 @@ export default function NotificationsScreen() {
   return (
     <Screen>
       <View style={[styles.row, { gap: space[2.5] }]}>
-        <BackButton testID="notifications-back" accessibilityLabel="Back to Community" fallback="/community" />
+        <BackButton testID="notifications-back" accessibilityLabel="Back" fallback="/community" />
         <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header">
           Notifications
         </Text>
@@ -82,5 +82,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   item: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.surface, minHeight: 44 },
-  dot: { width: 10, height: 10, backgroundColor: palette.magenta },
+  dot: { width: 10, height: 10, backgroundColor: palette.brand },
 });

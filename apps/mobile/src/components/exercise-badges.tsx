@@ -46,5 +46,5 @@ export function ExerciseBadges({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap' },
   start: { alignSelf: 'flex-start' },
-  help: { color: palette.inkMuted },
+  help: { color: palette.text2 },
 });

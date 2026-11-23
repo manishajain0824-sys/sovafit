@@ -12,7 +12,7 @@ export function MealThumb({ uri, size = 44, radius = 10, testID }: { uri: string
       {uri ? (
         <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors testID="meal-photo" />
       ) : (
-        <BowlIcon size={Math.round(size * 0.45)} color={palette.inkMuted} />
+        <BowlIcon size={Math.round(size * 0.45)} color={palette.text2} />
       )}
     </View>
   );

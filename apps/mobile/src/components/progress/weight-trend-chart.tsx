@@ -59,7 +59,7 @@ export function WeightTrendChart({
           <Svg width={width} height={H}>
             <Line x1={0} x2={width} y1={H - 1} y2={H - 1} stroke={palette.border} strokeWidth={2} />
             {raw.map((p, i) => (
-              <Circle key={`${p.date}-${i}`} cx={x(p.date)} cy={y(p.value)} r={4} fill={palette.blue} />
+              <Circle key={`${p.date}-${i}`} cx={x(p.date)} cy={y(p.value)} r={4} fill={palette.brand} />
             ))}
             {trend.length > 1 ? (
               <Path d={path} fill="none" stroke={palette.ink} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />

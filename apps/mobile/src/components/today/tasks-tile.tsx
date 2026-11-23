@@ -2,9 +2,8 @@
 // bar. The words and the order come from lib/tasks-logic.ts and the shared task rules.
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
-import { borderWidth } from '@caltracker/design-tokens';
 import { taskMeta, type ClientTask, type IsoDate, type TaskMeta, type TaskState } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { useReduceMotion } from '@/components/ui/button';
@@ -19,7 +18,7 @@ export const TASKS_HREF = '/tasks';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
-function MetaIcon({ icon, color }: { icon: TaskMeta['icon']; color: string }) {
+function MetaIcon({ icon, color }: { icon: TaskMeta['icon']; color: ColorValue }) {
   if (!icon) return null;
   return (
     <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
@@ -166,7 +165,7 @@ export function TaskUndoBar({ coach, onUndo }: { coach: string | null; onUndo: (
         accessibilityLabel="Undo"
         style={({ pressed }) => [styles.undoButton, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && styles.pressed]}
       >
-        <Text style={[text('button'), styles.bold]}>Undo</Text>
+        <Text style={[text('button'), styles.bold, styles.onPrimary]}>Undo</Text>
       </Pressable>
     </View>
   );
@@ -180,25 +179,25 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1, minWidth: 0 },
   pressed: { opacity: pressedOpacity },
-  tile: { borderWidth: borderWidth.card, borderColor: palette.ink, backgroundColor: palette.bg, overflow: 'hidden' },
-  from: { fontFamily: fontFamilyFor('sans', 700), color: palette.ink },
-  title: { color: palette.ink },
+  tile: { backgroundColor: palette.card, overflow: 'hidden' },
+  from: { fontFamily: fontFamilyFor('sans', 700), color: palette.text2 },
+  title: { color: palette.text },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   meta: { fontFamily: fontFamilyFor('sans', 700) },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
-  more: { minHeight: 48, borderTopWidth: borderWidth.card, borderTopColor: palette.border },
+  more: { minHeight: 48, borderTopWidth: 1, borderTopColor: palette.divider },
   tick: {
     width: TICK,
     height: TICK,
     borderRadius: TICK / 2,
-    borderWidth: borderWidth.card,
-    borderColor: palette.ink,
+    borderWidth: 2,
+    borderColor: palette.line,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.bg,
   },
-  tickDone: { backgroundColor: palette.ink },
+  tickDone: { backgroundColor: palette.success, borderColor: palette.success },
   undoBar: { alignSelf: 'stretch', backgroundColor: palette.ink, minHeight: 56 },
   onInk: { color: white },
-  undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.brand },
+  onPrimary: { color: palette.onPrimary },
+  undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.primary },
 });

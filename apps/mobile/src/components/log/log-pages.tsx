@@ -25,7 +25,7 @@ import {
 } from '@/lib/log-flow-model';
 import { ChevronIcon } from '@/components/ui/icons';
 import { LockIcon } from '@/components/settings/icons';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity, white, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
 import { AddSetButton, SetRowLine, SetTable, type TableHandlers } from './set-table';
@@ -172,7 +172,7 @@ function ExerciseHead({
     <View style={[styles.rowCentre, { gap: space[3] }]}>
       <ExerciseDemo name={ex.name} detail={details[ex.exerciseId]} testID={`demo-${idKey}`} onPress={onInfo} />
       <View style={[styles.flex, { gap: 2 }]}>
-        <Text ref={headingRef} testID={`exercise-name-${page}`} style={[text('screenTitle'), styles.name]} accessibilityRole="header">
+        <Text ref={headingRef} testID={`exercise-name-${page}`} style={[text('screenTitle'), styles.sans, styles.name]} accessibilityRole="header">
           {ex.name}
         </Text>
         {ex.restLine ? (
@@ -284,7 +284,7 @@ export function OptionPage({ model, ...common }: Common & { model: OptionPageMod
                 pressed && { opacity: pressedOpacity },
               ]}
             >
-              <Text style={[text('sectionHeading'), styles.segmentText, c.chosen && styles.bold]} numberOfLines={2}>
+              <Text style={[text('sectionHeading'), styles.segmentText, c.chosen && styles.bold, c.chosen && { color: segmentOnText }]} numberOfLines={2}>
                 {c.name}
               </Text>
             </Pressable>
@@ -397,7 +397,7 @@ export function SupersetPage({
       <CoachNote coachName={coachName} note={coachNote} />
       <View style={[styles.titleRow, { columnGap: space[3] }]}>
         <View style={[styles.flex, { gap: 2 }]}>
-          <Text ref={headingRef} testID={`superset-heading-${page}`} style={text('screenTitle')} accessibilityRole="header">
+          <Text ref={headingRef} testID={`superset-heading-${page}`} style={[text('screenTitle'), styles.sans, styles.name]} accessibilityRole="header">
             {model.heading}
           </Text>
           <Text testID={`superset-intro-${page}`} style={[text('body'), styles.soft]}>
@@ -530,10 +530,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bold: { fontFamily: fontFamilyFor('sans', 800) },
   rowCentre: { flexDirection: 'row', alignItems: 'center' },
-  name: { fontSize: 22 },
-  soft: { color: palette.inkMuted },
-  note: { backgroundColor: palette.drop, color: palette.ink, overflow: 'hidden' },
-  overline: { color: palette.ink, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.4 },
+  // The logger stays in Bricolage (PO, 2026-11-23): no serif here, even for the exercise name.
+  sans: { fontFamily: fontFamilyFor('sans', 800), letterSpacing: -0.3 },
+  name: { fontSize: 24 },
+  soft: { color: palette.text2 },
+  note: { backgroundColor: palette.infoBg, color: palette.text, overflow: 'hidden' },
+  overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.4 },
   strip: { backgroundColor: palette.tape, color: palette.ink, overflow: 'hidden' },
   doing: { flexDirection: 'row', alignItems: 'center' },
   ink: { color: palette.ink },
@@ -542,7 +544,7 @@ const styles = StyleSheet.create({
   switch: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'flex-end', justifyContent: 'center' },
   segments: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: borderWidth.secondaryButton, borderColor: palette.borderStrong },
   segment: { flexGrow: 1, flexBasis: '45%', minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  segmentOn: { borderWidth: borderWidth.card, borderColor: palette.ink, backgroundColor: palette.bg },
+  segmentOn: { backgroundColor: segmentOnFill },
   segmentOff: { opacity: 0.4 },
   segmentText: { color: palette.ink, textAlign: 'center', fontSize: 15 },
   wrap: { flexWrap: 'wrap' },
@@ -553,12 +555,12 @@ const styles = StyleSheet.create({
   slimFull: { alignSelf: 'stretch' },
   slimMain: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
   divider: { borderTopWidth: 1, borderTopColor: palette.border },
-  card: { borderWidth: borderWidth.secondaryButton, borderColor: palette.border, backgroundColor: palette.bg },
+  card: { backgroundColor: palette.card },
   foldAll: { minHeight: tapTarget.min, justifyContent: 'center' },
   foldBox: { backgroundColor: palette.surface, overflow: 'hidden' },
   foldLine: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.logging },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center' },
-  dotDone: { backgroundColor: palette.ink },
+  dotDone: { backgroundColor: palette.text },
   dotOpen: { borderWidth: borderWidth.card, borderColor: palette.borderStrong },
   dotMark: { color: white, fontFamily: fontFamilyFor('sans', 800), fontSize: 14 },
 });

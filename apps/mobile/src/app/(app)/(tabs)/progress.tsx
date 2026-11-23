@@ -1,7 +1,6 @@
 import { useRouter, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { borderWidth } from '@caltracker/design-tokens';
 import {
   bestsRow,
   consistencyRow,
@@ -13,7 +12,8 @@ import {
   strengthTile,
   zooRow,
 } from '@caltracker/shared';
-import { OfflineTitle, Screen } from '@/components/ui';
+import { Hero, OfflineTitle, Screen } from '@/components/ui';
+import { ChevronRight, TrophyIcon } from '@/components/today/icons';
 import { buildProgress } from '@/lib/progress';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { metricsTile } from '@/lib/metrics-view';
@@ -24,19 +24,18 @@ import { zooHref } from '@/lib/zoo-href';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
-import { ChevronIcon } from '@/components/ui/icons';
 
-type RowModel = { key: string; title: string; value: string; sub: string; href: Href; testID: string };
+type RowModel = { key: string; title: string; value: string; sub: string; href: Href; testID: string; achievement?: boolean };
 
 /**
- * Progress (approved Progress board, 2026-11-19): the streak and this week in one line, the coach's goal, then one
- * plain row per section (Strength, Metrics, Personal bests, Consistency, Zoo book, Food), each with its key number.
+ * Progress (TH4; approved Progress board, 2026-11-19): THIS WEEK as the copper hero (workouts, new PRs and the streak
+ * as big serif numbers, then the week's sentence), the coach's goal, then the six sections in one card of tiles (Strength, Metrics, Personal bests, Consistency, Zoo book, Food), each with its key number.
  * The streak, bests, stickers and week come from the shared progressFacts (the same numbers as Today, Consistency and
  * the Zoo book); while the latest workout is still syncing they say "Updating…". Every number is the copy saved on
  * the phone first, so it shows with no signal.
  */
 export default function ProgressScreen() {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, colors } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
   const coach = useCoachProfile();
@@ -56,9 +55,9 @@ export default function ProgressScreen() {
     const rows: RowModel[] = [
       { key: 'strength', title: 'Strength', ...(h ? strengthTile(h.exercises, units, today) : loading), href: '/progress-detail/strength', testID: 'progress-strength' },
       { key: 'metrics', title: 'Metrics', ...(metrics.data ? metricsTile(metrics.data, units, today) : loading), href: '/progress-detail/metrics', testID: 'progress-metrics' },
-      { key: 'bests', title: 'Personal bests', ...(bestsRow(facts) ?? loading), href: '/progress-detail/bests', testID: 'progress-bests' },
+      { key: 'bests', achievement: true, title: 'Personal bests', ...(bestsRow(facts) ?? loading), href: '/progress-detail/bests', testID: 'progress-bests' },
       { key: 'consistency', title: 'Consistency', ...(consistencyRow(facts, everTrained) ?? loading), href: '/progress-detail/consistency', testID: 'progress-consistency' },
-      { key: 'zoo', title: 'Zoo book', ...(zooRow(facts) ?? loading), href: zooHref(), testID: 'progress-zoo' },
+      { key: 'zoo', achievement: true, title: 'Zoo book', ...(zooRow(facts) ?? loading), href: zooHref(), testID: 'progress-zoo' },
       {
         key: 'food',
         title: 'Food',
@@ -74,49 +73,75 @@ export default function ProgressScreen() {
 
   const coachName = coach?.name.split(' ')[0] ?? 'your coach';
 
+  const week = facts.week;
+  const stats = week && !facts.updating
+    ? [
+        { big: week.workoutsValue, small: week.planned + week.extra === 1 ? 'workout' : 'workouts' },
+        { big: String(week.prs), small: week.prs === 1 ? 'new PR' : 'new PRs' },
+        { big: `${week.streak} wk`, small: 'streak' },
+      ]
+    : null;
+  const rows = model.rows;
+
   return (
     <Screen inTabs refreshing={refreshing} onRefresh={onRefresh}>
-      <View style={{ gap: space[1] }}>
-        <OfflineTitle offline={offline}>
-          <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
-            Progress
-          </Text>
-        </OfflineTitle>
-        <Text style={text('body')} testID="progress-week" accessibilityLiveRegion="polite">
-          {model.headline ? (
-            <>
-              <Text style={styles.strong}>{model.headline.strong}</Text>
-              {model.headline.rest ? ` · ${model.headline.rest}` : ''}
-            </>
-          ) : (
-            ' '
-          )}
+      <OfflineTitle offline={offline}>
+        <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+          Progress
         </Text>
-      </View>
+      </OfflineTitle>
+
+      <Hero testID="progress-week-card">
+        <Text style={[text('caption'), styles.overline]}>This week</Text>
+        {stats ? (
+          <View style={[styles.statRow, { gap: space[2] }]}>
+            {stats.map((st) => (
+              <View key={st.small} style={[styles.stat, { padding: space[3], borderRadius: radius.input + 2 }]} accessible accessibilityLabel={`${st.big} ${st.small}`}>
+                <Text style={[text('bigNumber'), styles.statBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
+                  {st.big}
+                </Text>
+                <Text style={[text('caption'), styles.statSmall]} numberOfLines={1}>
+                  {st.small}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        <Text style={[text('sectionHeading'), styles.sentence]} testID="progress-week" accessibilityLiveRegion="polite">
+          {week && !facts.updating && week.sentence
+            ? week.sentence
+            : model.headline
+              ? [model.headline.strong, model.headline.rest].filter(Boolean).join(' · ')
+              : ' '}
+        </Text>
+      </Hero>
 
       {model.goal ? (
-        <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card - 2, padding: space[3], gap: space[2.5] }]}>
+        <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card, padding: space[4], gap: space[3] }]}>
+          <View style={styles.well}>
+            <TrophyIcon color={colors.copperText} />
+          </View>
           <View style={styles.flex}>
-            <Text style={[text('caption'), styles.overline]}>{`Goal · set by ${coachName}`}</Text>
-            <Text style={text('sectionHeading')} testID="goal-text">
+            <Text style={[text('caption'), styles.muted]}>{`Goal · set by ${coachName}`}</Text>
+            <Text style={[text('sectionHeading'), styles.goalTitle]} testID="goal-text">
               {model.goal.text}
             </Text>
             {model.goal.date ? (
-              <Text style={text('caption')} testID="goal-date">
+              <Text style={[text('caption'), styles.muted]} testID="goal-date">
                 {`Target date ${model.goal.date}`}
               </Text>
             ) : null}
           </View>
           {model.goal.countdown ? (
-            <Text testID="goal-countdown" style={[text('sectionHeading'), styles.small, styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }]}>
+            <Text testID="goal-countdown" style={[text('caption'), styles.daysTag, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }]}>
               {model.goal.countdown}
             </Text>
           ) : null}
         </View>
       ) : null}
 
-      <View style={styles.list}>
-        {model.rows.map((r) => (
+      <View style={[styles.grid, { borderRadius: radius.card }]}>
+        {rows.map((r, i) => (
           <Pressable
             key={r.key}
             testID={r.testID}
@@ -124,18 +149,26 @@ export default function ProgressScreen() {
             accessibilityRole="button"
             accessibilityLabel={`${r.title}: ${r.value}, ${r.sub}`}
             accessibilityHint={`Opens ${r.title}`}
-            style={({ pressed }) => [styles.row, { gap: space[3], paddingVertical: space[3.5] }, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [
+              styles.tile,
+              { padding: space[4], gap: 2 },
+              i % 2 === 0 && styles.tileLeft,
+              i >= 2 && styles.tileTop,
+              pressed && { opacity: pressedOpacity },
+            ]}
           >
-            <View style={styles.flex}>
-              <Text style={[text('sectionHeading'), styles.rowTitle]}>{r.title}</Text>
-              <Text style={[text('sectionHeading'), styles.rowValue]} testID={`${r.testID}-value`}>
-                {r.value}
+            <View style={styles.tileHead}>
+              <Text style={[text('sectionHeading'), styles.rowTitle, r.achievement && styles.copper]} numberOfLines={1}>
+                {r.title}
               </Text>
-              <Text style={text('caption')} testID={`${r.testID}-sub`}>
-                {r.sub}
-              </Text>
+              <ChevronRight color={colors.text2} size={16} />
             </View>
-            <ChevronIcon size={16} />
+            <Text style={[text('sectionHeading'), styles.rowValue]} testID={`${r.testID}-value`} numberOfLines={2}>
+              {r.value}
+            </Text>
+            <Text style={[text('caption'), styles.muted]} testID={`${r.testID}-sub`} numberOfLines={2}>
+              {r.sub}
+            </Text>
           </Pressable>
         ))}
       </View>
@@ -146,14 +179,25 @@ export default function ProgressScreen() {
 const loading = { value: '…', sub: 'Loading' };
 
 const styles = StyleSheet.create({
-  strong: { fontFamily: fontFamilyFor('sans', 800) },
-  overline: { textTransform: 'uppercase', letterSpacing: 0.6 },
-  small: { fontSize: 13 },
+  overline: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, fontFamily: fontFamilyFor('sans', 800) },
   flex: { flex: 1 },
-  goal: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.card, borderColor: palette.ink },
-  chip: { backgroundColor: palette.drop, borderWidth: borderWidth.secondaryButton, borderColor: palette.ink, overflow: 'hidden', paddingVertical: 3 },
-  list: { borderTopWidth: 1, borderTopColor: palette.border },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 68, borderBottomWidth: 1, borderBottomColor: palette.border },
-  rowTitle: { fontSize: 14, color: palette.inkMuted },
-  rowValue: { fontSize: 22, lineHeight: 28 },
+  muted: { color: palette.text2 },
+  copper: { color: palette.copperText },
+  statRow: { flexDirection: 'row' },
+  stat: { flex: 1, backgroundColor: palette.card },
+  statBig: { fontSize: 30 },
+  statSmall: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
+  sentence: { fontSize: 16 },
+  goal: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.card },
+  goalTitle: { fontSize: 16 },
+  well: { width: 36, height: 36, borderRadius: 18, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
+  daysTag: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700), borderWidth: 1.5, borderColor: palette.brand, overflow: 'hidden', paddingVertical: 3 },
+  // The six sections in one card, two tiles per row with hairline dividers (TH4).
+  grid: { backgroundColor: palette.card, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' },
+  tile: { width: '50%', minHeight: 112 },
+  tileLeft: { borderRightWidth: 1, borderRightColor: palette.divider },
+  tileTop: { borderTopWidth: 1, borderTopColor: palette.divider },
+  tileHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  rowTitle: { fontSize: 14, color: palette.text2, flexShrink: 1 },
+  rowValue: { fontSize: 18 },
 });

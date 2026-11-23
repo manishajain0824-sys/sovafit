@@ -12,7 +12,7 @@ import { FormTileCard } from '@/components/forms/form-tile';
 import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog } from '@/lib/coach-watch';
-import { CoachMessageCard, CommunityPeek, FoodCard, GoalStrip, RestCard, WeekAndSticker, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { CoachMessageCard, CommunityPeek, FoodCard, RestCard, WeekAndSticker, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
@@ -488,7 +488,6 @@ export default function Today() {
             <FoodCard refreshKey={refreshKey} />
             <CoachMessageCard />
             {pushCard}
-            <GoalStrip />
             <WeekAndSticker refreshKey={refreshKey} />
             <CommunityPeek units={units} refreshKey={refreshKey} />
           </>

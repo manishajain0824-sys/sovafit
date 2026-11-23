@@ -94,6 +94,6 @@ const styles = StyleSheet.create({
   plot: { flex: 1, backgroundColor: palette.surface, borderRadius: 8, overflow: 'hidden' },
   segment: { position: 'absolute', height: LINE, backgroundColor: palette.ink },
   dot: { position: 'absolute', width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: palette.ink },
-  dotLast: { backgroundColor: palette.magenta },
+  dotLast: { backgroundColor: palette.brand },
   xLabels: { flexDirection: 'row', justifyContent: 'space-between' },
 });

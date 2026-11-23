@@ -11,7 +11,7 @@ export function useStacked(): boolean {
   return useWindowDimensions().fontScale >= STACK_AT_FONT_SCALE;
 }
 
-/** Small bold capitals over a card ("TODAY'S WORKOUT"). Ink, so it reads on every pastel. */
+/** Small bold capitals over a card ("TODAY'S WORKOUT"), in the secondary text colour (TH2). */
 export function Overline({ children }: { children: string }) {
   return (
     <Text style={styles.overline} accessibilityRole="header">
@@ -24,8 +24,8 @@ const styles = StyleSheet.create({
   overline: {
     fontFamily: fontFamilyFor('sans', typeScale.screenTitle.weight),
     fontSize: typeScale.caption.size.phone,
-    letterSpacing: typeScale.caption.size.phone * 0.06,
+    letterSpacing: typeScale.caption.size.phone * 0.09,
     textTransform: 'uppercase',
-    color: palette.ink,
+    color: palette.text2,
   },
 });

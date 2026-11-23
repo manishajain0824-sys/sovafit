@@ -6,8 +6,8 @@ import { useTheme } from '@/theme/use-theme';
 import { ChevronIcon } from './icons';
 
 /**
- * Settings' plain lists (approved Settings board, 2026-11-19): a small uppercase group title, then rows with dividers,
- * the whole row tappable, a grey value and a chevron on the right.
+ * Profile's lists (TH7): a small uppercase group title, then a card of rows with dividers between them, the whole row
+ * tappable, a secondary-text value and a chevron on the right.
  */
 export function SettingsGroup({ title, children, testID }: { title: string; children: ReactNode; testID?: string }) {
   const { text, space } = useTheme();
@@ -16,7 +16,9 @@ export function SettingsGroup({ title, children, testID }: { title: string; chil
       <Text style={[text('caption'), styles.groupTitle, { paddingHorizontal: space[1], paddingBottom: space[1] }]} accessibilityRole="header">
         {title}
       </Text>
-      <View style={styles.group}>{children}</View>
+      <View style={styles.group}>
+        <View style={styles.inner}>{children}</View>
+      </View>
     </View>
   );
 }
@@ -56,7 +58,7 @@ export function SettingsRow({
       )}
     </>
   );
-  const frame = [styles.row, { gap: space[3], paddingHorizontal: space[1] }];
+  const frame = [styles.row, { gap: space[3], paddingHorizontal: space[3] }];
   if (!onPress) {
     return (
       <View style={frame} testID={testID} accessible={!accessory} accessibilityLabel={value ? `${label}, ${value}` : label}>
@@ -86,12 +88,14 @@ export function BackCircle({ label, fallback, testID }: { label: string; fallbac
 import { BackButton } from '@/components/ui/nav-buttons';
 
 const styles = StyleSheet.create({
-  groupTitle: { textTransform: 'uppercase', letterSpacing: 0.6 },
-  group: { borderTopWidth: 1, borderTopColor: palette.border },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 54, borderBottomWidth: 1, borderBottomColor: palette.border },
+  groupTitle: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2 },
+  // A card of rows; each row draws the divider under it and the last one is tucked under the card's edge.
+  group: { backgroundColor: palette.card, borderRadius: 16, overflow: 'hidden' },
+  inner: { marginBottom: -1 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 54, borderBottomWidth: 1, borderBottomColor: palette.divider },
   label: { flex: 1, fontSize: 16 },
-  value: { color: palette.inkMuted },
-  danger: { color: palette.danger },
+  value: { color: palette.text2 },
+  danger: { color: palette.error },
   dim: { opacity: 0.55 },
   pressed: { opacity: pressedOpacity },
 });

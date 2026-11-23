@@ -151,8 +151,8 @@ const styles = StyleSheet.create({
   bars: { flexDirection: 'row', alignItems: 'flex-end', height: BAR_MAX + 44 },
   barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   bar: { width: '100%' },
-  barAll: { backgroundColor: palette.ink, borderWidth: borderWidth.card, borderColor: palette.ink },
-  barSome: { backgroundColor: palette.brand, borderWidth: borderWidth.card, borderColor: palette.ink },
+  barAll: { backgroundColor: palette.success },
+  barSome: { backgroundColor: palette.meter },
   barQuiet: { backgroundColor: palette.surface },
   legend: { flexDirection: 'row', flexWrap: 'wrap' },
   swatch: { width: 12, height: 12, borderRadius: 3 },
@@ -161,9 +161,9 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   // Every day carries today's border width (transparent), so today's ring doesn't widen its column.
   day: { height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.card, borderColor: 'transparent' },
-  dayDone: { backgroundColor: palette.ink },
-  today: { borderWidth: borderWidth.card, borderColor: palette.magenta },
+  dayDone: { backgroundColor: palette.success },
+  today: { borderWidth: 2, borderColor: palette.brand },
   small: { fontSize: 13 },
   onInk: { color: white },
-  muted: { color: palette.inkMuted },
+  muted: { color: palette.text2 },
 });

@@ -1,6 +1,6 @@
 import { Link, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -23,7 +23,7 @@ export function useReduceMotion(): boolean {
 }
 
 // Copper = primary (UI rules §2.1). Finish is the same copper button. No under-shadow base any more.
-const FACE: Record<ButtonVariant, { fill: string; base: string | null; label: string }> = {
+const FACE: Record<ButtonVariant, { fill: ColorValue; base: ColorValue | null; label: ColorValue }> = {
   primary: { fill: palette.primary, base: null, label: palette.onPrimary },
   secondary: { fill: 'transparent', base: null, label: palette.text },
   finish: { fill: palette.primary, base: null, label: palette.onPrimary },

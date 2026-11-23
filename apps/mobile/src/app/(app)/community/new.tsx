@@ -140,7 +140,7 @@ export default function NewPostScreen() {
         testID="new-post-body"
         accessibilityLabel="Post text"
         placeholder={card ? 'Add a caption (optional)' : 'What’s on your mind?'}
-        placeholderTextColor={palette.inkMuted}
+        placeholderTextColor={palette.text2}
         multiline
         maxLength={POST_BODY_MAX}
         value={body}

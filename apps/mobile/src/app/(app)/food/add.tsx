@@ -148,7 +148,7 @@ export default function AddMealScreen() {
       <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.head}>
-            <Text style={[font(800, 24), styles.flex]} accessibilityRole="header">
+            <Text style={[foodText.title, styles.sheetTitle, styles.flex]} accessibilityRole="header">
               Add a meal
             </Text>
             <CloseButton testID="add-meal-close" onPress={() => router.back()} />
@@ -272,6 +272,8 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
+  // Sheet title in the serif, a little smaller than a screen title (review, build 12).
+  sheetTitle: { fontSize: 26 },
   search: {
     marginTop: 6,
     minHeight: 50,
@@ -281,8 +283,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: palette.borderStrong,
-    backgroundColor: palette.surface,
+    borderColor: palette.line,
+    backgroundColor: palette.card,
   },
   searchInput: { minHeight: 44 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },

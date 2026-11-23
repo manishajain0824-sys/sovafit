@@ -19,9 +19,9 @@ env:
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
-# The Coach tab carries an unread badge here (the badge is not reachable by Maestro; the helper checks it below).
+# The chat bubble on Today carries an unread badge here (the badge is not reachable by Maestro; the helper checks it below).
 - tapOn:
-    id: tab-coach
+    id: today-coach-bubble
 - extendedWaitUntil:
     visible:
       id: coach-name

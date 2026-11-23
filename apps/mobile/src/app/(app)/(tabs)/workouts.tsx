@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { borderWidth, tapTarget } from '@caltracker/design-tokens';
+import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate } from '@caltracker/shared';
 import { NameSheet } from '@/components/log/name-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
@@ -11,6 +11,8 @@ import { fetchLogsForDays, type LogForDay } from '@/lib/log-api';
 import { logsForWeek } from '@/lib/plan-cache';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
+import { ExerciseThumb } from '@/components/log/exercise-thumb';
+import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { weekdayShort } from '@/lib/workouts';
 import { LOAD_FAILED, cachePlan, fetchComingUp, fetchPlannedBetween, readCachedPlan } from '@/lib/workouts-api';
@@ -201,6 +203,10 @@ export default function Workouts() {
             w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)),
             details,
           )}
+          pictures={[...new Set(w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)))]
+            .map((id) => details[id])
+            .filter((d): d is ExerciseDetail => !!d && d.imagePaths.length > 0)
+            .slice(0, 5)}
           status={statuses[w.doc.id] ?? null}
           canStart={canStartSessionOn(w.scheduledOn, today)}
           starting={starting === w.doc.id}
@@ -250,7 +256,7 @@ function HistoryButton({ onPress }: { onPress: () => void }) {
       accessibilityHint="Shows your finished workouts"
       style={({ pressed }) => [
         styles.historyButton,
-        { borderRadius: radius.button, paddingHorizontal: space[3.5], gap: 6 },
+        { borderRadius: radius.pill, paddingHorizontal: space[4], gap: 6 },
         pressed && styles.pressed,
       ]}
     >
@@ -279,11 +285,12 @@ function WeekArrow({ label, direction, onPress }: { label: string; direction: 'l
 const DAY_MAX_SCALE = 1.4;
 
 /**
- * One day of the strip (same rule as Food's): the selected day has a thick ink outline, today has a small blue dot on
- * top, workout days are grey with a ● (✓ once done), rest days light. Text stops growing at 1.4× so the seven fit.
+ * One day of the strip (TH3, same rule as Food's): the selected day is a solid ink (dark: ivory) tile, the others sit
+ * on the card colour; a small copper dot marks days with a workout (✓ once done) and today's date is bold copper-free
+ * ink with a dot on top. Text stops growing at 1.4× so the seven fit.
  */
 function DayButton({ day, onPress }: { day: StripDay; onPress: () => void }) {
-  const { text, radius } = useTheme();
+  const { text } = useTheme();
   const mark = day.done ? '✓' : day.hasWorkout ? '●' : '';
   return (
     <Pressable
@@ -294,18 +301,22 @@ function DayButton({ day, onPress }: { day: StripDay; onPress: () => void }) {
       accessibilityState={{ selected: day.selected }}
       style={({ pressed }) => [
         styles.day,
-        { borderRadius: radius.input + 2, paddingVertical: 6 },
-        day.hasWorkout ? styles.dayWorkout : styles.dayRest,
-        day.selected && styles.daySelected,
+        { borderRadius: 16, paddingVertical: 6 },
+        day.selected ? styles.daySelected : styles.dayRest,
         pressed && styles.pressed,
       ]}
     >
-      <View testID={day.isToday ? 'today-dot' : undefined} style={[styles.todayDot, day.isToday && styles.todayDotOn]} />
-      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[text('caption'), styles.dayDow, !day.hasWorkout && !day.isToday && styles.muted]}>{day.dow}</Text>
-      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[text('sectionHeading'), styles.dayNum, !day.hasWorkout && !day.isToday && styles.muted]}>
+      <View testID={day.isToday ? 'today-dot' : undefined} style={[styles.todayDot, day.isToday && !day.selected && styles.todayDotOn]} />
+      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[text('caption'), styles.dayDow, day.selected && styles.onSelected]}>{day.dow}</Text>
+      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[text('sectionHeading'), styles.dayNum, day.selected && styles.onSelected]}>
         {day.num}
       </Text>
-      <Text maxFontSizeMultiplier={DAY_MAX_SCALE} testID={day.done ? `done-mark-${day.date}` : undefined} style={[text('caption'), styles.dayMark]}>
+      <Text
+        maxFontSizeMultiplier={DAY_MAX_SCALE}
+        testID={day.done ? `done-mark-${day.date}` : undefined}
+        accessibilityElementsHidden
+        style={[text('caption'), styles.dayMark, day.done ? styles.doneMark : styles.pip, day.selected && styles.onSelected]}
+      >
         {mark}
       </Text>
     </Pressable>
@@ -323,10 +334,13 @@ function DayCard({
   onResume,
   onView,
   onPreview,
+  pictures = [],
 }: {
   workout: PlannedWorkout;
   heading: string;
   tags: string[];
+  /** Up to five of the workout's exercises that have our own illustration (TH3; never the scraped photos). */
+  pictures?: ExerciseDetail[];
   status: WorkoutStatus | null;
   /** Today's and earlier workouts can be started; later ones can only be previewed. */
   canStart: boolean;
@@ -350,7 +364,7 @@ function DayCard({
         ) : null}
       </View>
       <Text style={text('screenTitle')}>{workout.doc.name}</Text>
-      <Text style={text('body')}>{planMeta(totals, true)}</Text>
+      <Text style={[text('body'), styles.muted]}>{planMeta(totals, true)}</Text>
       {tags.length > 0 ? (
         <View style={[styles.tags, { gap: 6 }]} accessibilityLabel={`Muscles: ${tags.join(', ')}`}>
           {tags.map((t) => (
@@ -360,8 +374,15 @@ function DayCard({
           ))}
         </View>
       ) : null}
+      {pictures.length > 0 ? (
+        <View style={[styles.tags, { gap: space[2] }]} testID={`day-pictures-${workout.doc.id}`}>
+          {pictures.map((d) => (
+            <ExerciseThumb key={d.id} name={d.name} detail={d} testID={`day-picture-${d.id}`} />
+          ))}
+        </View>
+      ) : null}
       {status?.kind === 'done' ? (
-        <Text testID={`done-${workout.doc.id}`} style={text('sectionHeading')}>
+        <Text testID={`done-${workout.doc.id}`} style={[text('sectionHeading'), styles.done]}>
           {`Done ✓ · ${formatLogDuration(status.durationS)}`}
         </Text>
       ) : null}
@@ -427,7 +448,7 @@ const styles = StyleSheet.create({
     minHeight: tapTarget.min,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: palette.surface,
+    backgroundColor: palette.fill,
   },
   arrow: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   day: {
@@ -436,28 +457,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    borderWidth: borderWidth.card,
   },
-  dayWorkout: { backgroundColor: palette.surface, borderColor: palette.surface },
-  dayRest: { backgroundColor: palette.bg, borderColor: palette.border },
-  // Selected: a thick ink outline (lime is only for creating; ink fill is no longer "today").
-  daySelected: { backgroundColor: palette.bg, borderColor: palette.ink, borderWidth: 3 },
+  dayRest: { backgroundColor: palette.card },
+  // Selected: the solid ink (dark: ivory) tile, the same as a selected chip (UI rules §2.4).
+  daySelected: { backgroundColor: palette.selected },
+  onSelected: { color: palette.onSelected },
   todayDot: { width: 6, height: 6, borderRadius: 3 },
-  todayDotOn: { backgroundColor: palette.magenta },
-  dayDow: { fontFamily: fontFamilyFor('sans', 700), color: palette.ink },
-  dayNum: { fontSize: 18, fontFamily: fontFamilyFor('sans', 800) },
-  dayMark: { fontFamily: fontFamilyFor('sans', 800), color: palette.ink, minHeight: 16 },
+  todayDotOn: { backgroundColor: palette.text },
+  dayDow: { fontFamily: fontFamilyFor('sans', 700), color: palette.text2 },
+  dayNum: { fontSize: 19, fontFamily: fontFamilyFor('sans', 800), color: palette.text },
+  dayMark: { fontFamily: fontFamilyFor('sans', 800), minHeight: 16, fontSize: 10 },
+  // A workout day: a small copper dot (brand mark); done: a sage ✓.
+  pip: { color: palette.brand },
+  doneMark: { color: palette.success, fontSize: 12 },
+  done: { color: palette.success },
   wrapRow: { flexWrap: 'wrap' },
   titleGrow: { flexGrow: 1 },
-  muted: { color: palette.inkMuted },
+  muted: { color: palette.text2 },
   ink: { color: palette.ink },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
-  overline: { fontFamily: fontFamilyFor('sans', 700), textTransform: 'uppercase', letterSpacing: 0.6 },
-  dayCard: { borderWidth: borderWidth.card, borderColor: palette.ink, borderRadius: radius.card, backgroundColor: palette.bg },
-  restCard: { borderColor: palette.border },
-  weekChip: { backgroundColor: palette.surface, borderWidth: borderWidth.secondaryButton, borderColor: palette.ink },
+  overline: { fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2 },
+  dayCard: { borderRadius: radius.card, backgroundColor: palette.card },
+  restCard: {},
+  weekChip: { backgroundColor: palette.fill },
   tags: { flexDirection: 'row', flexWrap: 'wrap' },
-  tag: { backgroundColor: palette.surface },
-  comingUp: { minHeight: 60, borderWidth: borderWidth.card, borderColor: palette.border },
+  tag: { backgroundColor: palette.fill },
+  comingUp: { minHeight: 60, backgroundColor: palette.card },
   dateCol: { width: tapTarget.min, alignItems: 'center' },
 });

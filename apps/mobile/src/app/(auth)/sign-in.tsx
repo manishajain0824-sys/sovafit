@@ -101,5 +101,5 @@ export default function SignIn() {
 }
 
 const styles = StyleSheet.create({
-  note: { color: palette.inkMuted, textAlign: 'center' },
+  note: { color: palette.text2, textAlign: 'center' },
 });

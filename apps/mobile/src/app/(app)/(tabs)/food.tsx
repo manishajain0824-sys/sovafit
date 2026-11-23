@@ -124,7 +124,7 @@ export default function FoodScreen() {
         ph-label="log_add_meal"
         style={({ pressed }) => [styles.add, pressed && { opacity: pressedOpacity }]}
       >
-        <Text style={font(800, 17)}>+ Add meal</Text>
+        <Text style={[font(800, 17), styles.onPrimary]}>+ Add meal</Text>
       </Pressable>
 
       {food.failed.map((op) => (
@@ -157,8 +157,9 @@ export default function FoodScreen() {
 
 const styles = StyleSheet.create({
   titlePad: { paddingHorizontal: 4 },
-  // The lime "create" button (Patterns board): one way in to adding a meal.
-  add: { minHeight: 52, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.ink, backgroundColor: palette.brand, alignItems: 'center', justifyContent: 'center' },
-  failedBox: { gap: space[2], padding: space[3], borderRadius: radius.input, backgroundColor: palette.drop },
+  // Add meal is the screen's one copper button (TH4, UI rules §2.1).
+  add: { minHeight: 52, borderRadius: radius.pill, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
+  onPrimary: { color: palette.onPrimary },
+  failedBox: { gap: space[2], padding: space[3], borderRadius: radius.input, backgroundColor: palette.errorBg },
   actions: { flexDirection: 'row', gap: space[4] },
 });

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MACRO_KEYS, formatMacro, type MacroKey } from '@caltracker/shared';
-import { font, foodText, inkShadow } from '@/components/food/food-type';
+import { font, foodText } from '@/components/food/food-type';
 import { Button, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
@@ -108,9 +108,9 @@ export default function CoachMealScreen() {
           accessibilityRole="button"
           accessibilityLabel="Log this meal"
           testID="coach-meal-log"
-          style={({ pressed }) => [styles.log, inkShadow, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.log, pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={[font(800, 17), styles.onInk]}>Log this meal</Text>
+          <Text style={[font(800, 17), styles.onPrimary]}>Log this meal</Text>
         </Pressable>
       </View>
     </View>
@@ -126,9 +126,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: palette.bg,
-    borderWidth: 2,
-    borderColor: palette.ink,
+    backgroundColor: palette.fill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -136,13 +134,14 @@ const styles = StyleSheet.create({
   titleBlock: { gap: 2 },
   boxes: { flexDirection: 'row', gap: 6 },
   box: { flex: 1, borderRadius: 14, padding: 8, alignItems: 'center' },
-  kcalBox: { backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.ink },
+  kcalBox: { backgroundColor: palette.warningBg },
   otherBox: { backgroundColor: palette.surface },
   section: { gap: 6 },
   ingredients: { lineHeight: 24 },
   howTo: { lineHeight: 22 },
   sticky: { position: 'absolute', left: 16, right: 16 },
   // Main action: ink (lime is only for creating something).
-  log: { minHeight: 56, borderRadius: 18, backgroundColor: palette.ink, alignItems: 'center', justifyContent: 'center' },
+  onPrimary: { color: palette.onPrimary },
+  log: { minHeight: 56, borderRadius: 28, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   onInk: { color: palette.bg },
 });

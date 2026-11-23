@@ -2,7 +2,7 @@ import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { messageYoutubeIds, photoDisplaySize, thumbPathOf, type Message, type OutboxItem } from '@caltracker/shared';
 import { SharpPhoto, useNaturalSize } from '@/components/photo/sharp-photo';
 import { clockTime } from '@/lib/chat-format';
-import { palette, pressedOpacity, radius, space, white } from '@/theme/theme';
+import { palette, pressedOpacity, radius, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type BubbleProps = {
@@ -107,16 +107,17 @@ const styles = StyleSheet.create({
   rowMine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
   rowTheirs: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   // The corner nearest the sender is tucked in (client right, coach left), as in the approved chat mockup.
-  bubble: { borderRadius: 18, paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] },
-  bubbleMine: { backgroundColor: palette.ink, borderBottomRightRadius: 6 },
-  bubbleTheirs: { backgroundColor: palette.surface, borderBottomLeftRadius: 6 },
-  bubbleFailed: { borderWidth: 2, borderColor: palette.danger },
-  mineText: { color: white },
+  bubble: { borderRadius: 20, paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] },
+  // TH5: my messages on a soft copper tint, the coach's on the card colour.
+  bubbleMine: { backgroundColor: palette.mine, borderBottomRightRadius: 6 },
+  bubbleTheirs: { backgroundColor: palette.card, borderBottomLeftRadius: 6 },
+  bubbleFailed: { borderWidth: 2, borderColor: palette.error },
+  mineText: { color: palette.text },
   photos: { gap: space[1] },
   youtube: { gap: space[1] },
-  youtubeImage: { width: 224, height: 126, borderRadius: radius.input, backgroundColor: palette.border },
+  youtubeImage: { width: 224, height: 126, borderRadius: radius.input, backgroundColor: palette.fill },
   meta: { flexDirection: 'row', gap: space[1], alignItems: 'center' },
-  retry: { textDecorationLine: 'underline', color: palette.ink },
+  retry: { textDecorationLine: 'underline', color: palette.text },
   failedTap: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space[1] },
-  failedText: { color: palette.danger },
+  failedText: { color: palette.error },
 });

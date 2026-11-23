@@ -244,9 +244,9 @@ export default function StrengthScreen() {
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
-  pickerButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.card, borderColor: palette.ink, backgroundColor: palette.bg },
+  pickerButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.card, borderColor: palette.line, backgroundColor: palette.bg },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
-  chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.ink, backgroundColor: palette.bg },
+  chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: palette.bg },
   chipOn: { backgroundColor: palette.ink },
   onInk: { color: white },
   tiles: { flexDirection: 'row' },

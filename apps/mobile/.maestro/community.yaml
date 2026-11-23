@@ -23,12 +23,11 @@ env:
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
 - extendedWaitUntil:
     visible:
-      id: tab-coach
+      id: tab-community
     timeout: 20000
+# Community is a tab of its own (build 12, TH3).
 - tapOn:
-    id: tab-coach
-- tapOn:
-    id: open-community
+    id: tab-community
 - extendedWaitUntil:
     visible: 'E2E Welcome to the group!.*'
     timeout: 15000
