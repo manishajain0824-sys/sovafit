@@ -41,6 +41,8 @@ env:
     id: actual-weight-0-0-1
 - waitForAnimationToEnd
 - inputText: '140'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-log-flow-kb-1
 - tapOn:
     id: tick-0-0-1
 - tapOn:
@@ -58,6 +60,8 @@ env:
 - waitForAnimationToEnd
 - eraseText
 - inputText: '6'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-log-flow-kb-2
 # Done typing (Enter ends editing; the simulator has no on-screen keypad, so its Done typing bar can't show).
 - pressKey: Enter
 - assertVisible:

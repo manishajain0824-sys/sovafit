@@ -44,8 +44,11 @@ export function mealTypeTag(meal: Named, timeZone?: string): MealType | null {
   return name.toLowerCase() === type.toLowerCase() ? null : type;
 }
 
-/** "≈ 442 kcal from macros" once any of the three is filled; a check, never saved. */
+/**
+ * "Protein, carbs and fat add up to about 442 kcal" once any of the three is filled; a check, never saved. Worded as a
+ * sum so it reads right next to typed calories too (b11 review: "≈ 48 kcal from macros" beside "300" looked broken).
+ */
 export function macroSumHint(m: MealMacros): string | null {
   const kcal = kcalFromMacros(m);
-  return kcal === null ? null : `≈ ${group(kcal)} kcal from macros`;
+  return kcal === null ? null : `Protein, carbs and fat add up to about ${group(kcal)} kcal`;
 }

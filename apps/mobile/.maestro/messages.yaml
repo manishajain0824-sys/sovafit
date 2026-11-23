@@ -41,6 +41,8 @@ env:
 - tapOn:
     id: coach-composer-input
 - inputText: 'Yes, see you Monday'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-messages-kb-1
 - tapOn:
     id: coach-send
 - extendedWaitUntil:

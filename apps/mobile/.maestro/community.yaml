@@ -97,6 +97,8 @@ env:
 - tapOn:
     id: comment-input
 - inputText: 'E2E Thanks coach!'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-community-kb-1
 - hideKeyboard
 - tapOn:
     id: comment-send
@@ -125,6 +127,8 @@ env:
 - tapOn:
     id: new-post-body
 - inputText: 'E2E Hello from Maestro'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-community-kb-2
 # Not hideKeyboard: on the composer it can land on Post or Add photos. Tap the title (the × sits on the right).
 - tapOn: 'New post'
 - tapOn:

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clockTyping,
   formatClock,
   formatDistance,
   formatDuration,
@@ -181,5 +182,22 @@ describe('half pounds', () => {
     expect(fromKg(60.101, 'kg')).toBe(60.1);
     expect(kgToInput(60.101, 'kg')).toBe(60.101);
     expect(formatWeight(46.493, 'kg')).toBe('46.5 kg');
+  });
+});
+
+describe('clockTyping (the time box on the number pad)', () => {
+  it('puts the colon in by itself from three digits', () => {
+    expect(clockTyping('130')).toBe('1:30');
+    expect(clockTyping('1005')).toBe('10:05');
+    expect(clockTyping('45')).toBe('45');
+    expect(clockTyping('')).toBe('');
+  });
+  it('reads a deleted colon or a pasted time the same way', () => {
+    expect(clockTyping('1:3')).toBe('13');
+    expect(clockTyping('1:305')).toBe('13:05');
+    expect(clockTyping('0130')).toBe('1:30');
+  });
+  it('gives text parseClock reads back to the same seconds', () => {
+    for (const typed of ['5', '45', '130', '1000', '0130']) expect(parseClock(clockTyping(typed))).toBe(parseClock(typed));
   });
 });

@@ -28,6 +28,8 @@ env:
 # Let the keypad finish coming up (the page scrolls the box above it) before typing.
 - waitForAnimationToEnd
 - inputText: '50'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-log-checks-kb-1
 - tapOn:
     id: tick-0-0-0
 - assertVisible:
@@ -48,6 +50,8 @@ env:
     id: actual-reps-0-0-2
 - waitForAnimationToEnd
 - inputText: '12.5'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-log-checks-kb-2
 - extendedWaitUntil:
     visible:
       id: invalid-actual-reps-0-0-2
@@ -97,6 +101,8 @@ env:
       id: note-input
     timeout: 5000
 - inputText: 'Knee felt fine'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-log-checks-kb-3
 - tapOn:
     id: note-save
 - extendedWaitUntil:
@@ -124,6 +130,8 @@ env:
 - tapOn:
     id: exercise-search
 - inputText: 'hammer curl'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-log-checks-kb-4
 - extendedWaitUntil:
     visible:
       id: exercise-result-0
@@ -170,6 +178,8 @@ env:
 - tapOn:
     id: exercise-search
 - inputText: 'plank'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-log-checks-kb-5
 - extendedWaitUntil:
     visible:
       id: exercise-result-0
@@ -181,11 +191,16 @@ env:
       id: exercise-name-3
       text: '.*Plank.*'
     timeout: 10000
-# A timed exercise: one TIME column, typed as m:ss.
+# A timed exercise: one TIME column on the number pad; the colon goes in by itself (115 shows 1:15).
 - tapOn:
     id: actual-duration-3-0-0
 - waitForAnimationToEnd
-- inputText: '1:15'
+- inputText: '115'
+- assertVisible:
+    id: actual-duration-3-0-0
+    text: '1:15'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-log-checks-kb-6
 - tapOn:
     id: tick-3-0-0
 - assertVisible:

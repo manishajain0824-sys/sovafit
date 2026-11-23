@@ -92,10 +92,12 @@ type TextButtonProps = {
   testID?: string;
   /** Delete, Remove, Block: red text (the action itself asks to confirm). */
   destructive?: boolean;
+  /** 'start': flush with the text it sits under (no side padding) instead of centred. */
+  align?: 'center' | 'start';
 } & ({ href: Href; replace?: boolean; onPress?: never } | { onPress: () => void; href?: never; replace?: never });
 
 /** Ink, underlined text that acts as a link or a quiet button. At least 44 pt tall to tap. */
-export function TextButton({ title, testID, href, replace, onPress, destructive = false }: TextButtonProps) {
+export function TextButton({ title, testID, href, replace, onPress, destructive = false, align = 'center' }: TextButtonProps) {
   const { text } = useTheme();
   const body = (
     <Pressable
@@ -103,7 +105,7 @@ export function TextButton({ title, testID, href, replace, onPress, destructive 
       onPress={onPress}
       accessibilityRole={href ? 'link' : 'button'}
       hitSlop={4}
-      style={({ pressed }) => [styles.textButton, pressed && styles.faded]}
+      style={({ pressed }) => [styles.textButton, align === 'start' && styles.textButtonStart, pressed && styles.faded]}
     >
       <Text style={[text('body'), styles.underline, destructive && styles.destructive]}>{title}</Text>
     </Pressable>
@@ -126,6 +128,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.7 },
   faded: { opacity: 0.75 },
   textButton: { minHeight: tapTarget.min, justifyContent: 'center', alignSelf: 'center', paddingHorizontal: 8 },
+  textButtonStart: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   underline: { textDecorationLine: 'underline', textAlign: 'center' },
   destructive: { color: palette.danger },
 });
