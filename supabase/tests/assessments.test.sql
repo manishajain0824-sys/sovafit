@@ -26,7 +26,7 @@ select ok(not has_table_privilege('anon', 'public.assessments', 'select')
 select ok(not has_column_privilege('authenticated', 'public.assessment_tests', 'definition', 'insert')
   and not has_column_privilege('authenticated', 'public.assessment_tests', 'definition', 'update')
   and not has_column_privilege('authenticated', 'public.assessment_tests', 'test_key', 'insert')
-  and not has_column_privilege('authenticated', 'public.assessments', 'client_id', 'update')
+  and not has_column_privilege('authenticated', 'public.assessments', 'in_person', 'update')
   and not has_column_privilege('authenticated', 'public.assessments', 'finished_at', 'update')
   and not has_column_privilege('authenticated', 'public.assessments', 'coach_id', 'insert')
   and not has_table_privilege('authenticated', 'public.assessment_test_definitions', 'insert'),
