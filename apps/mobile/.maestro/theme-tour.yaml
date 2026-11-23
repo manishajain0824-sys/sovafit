@@ -1,22 +1,32 @@
-# Build 12 theme: a "use it like a client" tour of the main screens (TH2–TH7), a screenshot at each step. Run once with
-# the simulator in Light and once in Dark (Match my phone, the default, follows it): maestro test -e THEME=light|dark.
+# Build 12 theme: a "use it like a client" tour of the main screens (TH2–TH7), a screenshot at each step, including
+# the keyboard up on the chat and on a logging box. Run once per theme with the simulator's appearance set (Match my
+# phone, the default, follows it): pnpm --filter mobile e2e .maestro/theme-tour.yaml (THEME=light|dark names the shots).
 appId: app.caltracker.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123
   THEME: light
 ---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today, EMAIL: '${EMAIL}' }
 - launchApp:
     clearState: true
+    permissions: { notifications: allow }
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
-- tapOn:
-    text: 'Not now'
-    optional: true
+- extendedWaitUntil:
+    visible: 'E2E Log'
+    timeout: 20000
 - takeScreenshot: ${THEME}-01-today
 - scroll
 - takeScreenshot: ${THEME}-02-today-scrolled
+- scrollUntilVisible:
+    element:
+      id: today-coach-bubble
+    direction: UP
+# Chat bubble -> the Coach screen first (TH5), then the chat.
 - tapOn:
     id: today-coach-bubble
 - extendedWaitUntil:
@@ -26,10 +36,15 @@ env:
 - takeScreenshot: ${THEME}-03-coach
 - tapOn:
     id: coach-open-chat
+- extendedWaitUntil:
+    visible:
+      id: coach-chat-name
+    timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: ${THEME}-04-chat
 - tapOn:
     id: coach-composer-input
+    optional: true
 - inputText: 'Legs felt strong today'
 - waitForAnimationToEnd
 - takeScreenshot: ${THEME}-05-chat-keyboard
@@ -38,12 +53,16 @@ env:
     id: coach-chat-back
 - tapOn:
     id: coach-back
+# The bell: the in-app notifications list.
 - tapOn:
     id: today-bell
     optional: true
 - waitForAnimationToEnd
 - takeScreenshot: ${THEME}-06-notifications
-- back
+- tapOn:
+    id: back
+    optional: true
+# The initials: Profile with Appearance at the top.
 - tapOn:
     id: today-settings
 - extendedWaitUntil:
@@ -68,8 +87,44 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: ${THEME}-11-food
 - tapOn:
+    id: food-add-meal
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-12-add-meal
+- tapOn:
+    id: close
+    optional: true
+- swipe:
+    direction: DOWN
+    optional: true
+- tapOn:
     id: tab-progress
 - waitForAnimationToEnd
-- takeScreenshot: ${THEME}-12-progress
+- takeScreenshot: ${THEME}-13-progress
 - scroll
-- takeScreenshot: ${THEME}-13-progress-scrolled
+- takeScreenshot: ${THEME}-14-progress-scrolled
+# The logger (TH6): today's workout, the keyboard up on a box (copper ring), then a ticked set (sage).
+- tapOn:
+    id: tab-today
+- tapOn: 'Start workout'
+- extendedWaitUntil:
+    visible:
+      id: exercise-name-0
+    timeout: 15000
+- takeScreenshot: ${THEME}-15-logger
+- tapOn:
+    id: actual-reps-0-0-0
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-16-logger-keyboard
+- tapOn:
+    id: keyboard-done
+    optional: true
+- tapOn:
+    id: tick-0-0-0
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-17-logger-ticked
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }
