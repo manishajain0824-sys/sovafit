@@ -18,7 +18,7 @@ import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useUnits } from '@/lib/use-units';
 import { buttonMinHeight } from '@caltracker/design-tokens';
-import { palette, pressedOpacity, stickerTheme, white } from '@/theme/theme';
+import { palette, pressedOpacity, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
@@ -253,9 +253,9 @@ export default function RevealScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.ink },
+  screen: { flex: 1, backgroundColor: palette.onBrand },
   wait: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  waitText: { color: white, textAlign: 'center' },
+  waitText: { color: palette.brandDot, textAlign: 'center' },
   coachLine: { color: palette.brand, textAlign: 'center' },
   waitButton: {
     backgroundColor: palette.brand,

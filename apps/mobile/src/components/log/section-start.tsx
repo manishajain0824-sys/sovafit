@@ -9,7 +9,7 @@ import { BackButton, CloseButton } from '@/components/ui/nav-buttons';
 import { logControls } from '@/lib/coach-watch';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import type { FlowSection, StartGroup, StartItem } from '@/lib/log-flow-model';
-import { contentMaxWidth, palette, pressedOpacity, white } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { ExerciseThumb } from './exercise-thumb';
@@ -258,10 +258,11 @@ const styles = StyleSheet.create({
   label: { letterSpacing: 0.8 },
   centre: { textAlign: 'center' },
   ink: { color: palette.ink },
-  onInk: { color: white },
-  hero: { backgroundColor: palette.ink },
+  onInk: { color: palette.brandDot },
+  // The start screen's stage stays dark in both themes.
+  hero: { backgroundColor: palette.onBrand },
   heroButton: { alignSelf: 'flex-start' },
-  startPill: { minHeight: tapTarget.logging, justifyContent: 'center', backgroundColor: white },
+  startPill: { minHeight: tapTarget.logging, justifyContent: 'center', backgroundColor: palette.brandDot },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { backgroundColor: palette.surface, overflow: 'hidden' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min },
