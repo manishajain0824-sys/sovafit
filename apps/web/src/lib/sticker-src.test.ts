@@ -7,7 +7,7 @@ describe('stickerSrc', () => {
     expect(stickerSrc('t-rex')).toEqual({ src: '/stickers/t-rex-sm.webp' });
   });
   it('uses the emoji for a sticker whose art is not made yet, and a paw for an unknown key', () => {
-    expect(stickerSrc('kraken')).toEqual({ emoji: '🐙' });
+    expect(stickerSrc('mermaid')).toEqual({ emoji: '🧜' });
     expect(stickerSrc('argentinosaurus')).toEqual({ emoji: '🦕' });
     expect(stickerSrc('dodo')).toEqual({ emoji: '🐾' });
   });
