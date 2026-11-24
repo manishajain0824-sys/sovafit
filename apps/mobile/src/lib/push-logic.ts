@@ -28,17 +28,22 @@ export function pushDataOf(contentData: unknown, triggerPayload: unknown): Obj |
 }
 
 const LOG_SUMMARY = /^\/log\/([0-9a-f-]{36})\/summary$/i;
+const WORKOUT = /^\/workout\/([0-9a-f-]{36})$/i;
 
 /**
  * Where a tapped push opens, or null to ignore it (not one of ours, or the local still-training reminder, which
  * log-notifications handles). "Coach logged your session" opens the sticker reveal the first time on this phone.
  * A message opens the chat (/coach/chat): the server's route is the old Coach tab (/coach), which is now the coach's
  * profile, pushed on top of the chat.
+ * A workout (assigned, changed, today's reminder) opens its preview on the Workouts tab (/plan/<id>): the server sends
+ * /workout/<id>, which older builds open as the old detail screen.
  */
 export function tapTarget(data: unknown, revealed: ReadonlySet<string>): string | null {
   if (!isObj(data) || data.kind === 'reminder' || !isPushRoute(data.route)) return null;
   const route = data.route;
   if (data.type === 'message' && route === '/coach') return CHAT;
+  const workoutId = WORKOUT.exec(route)?.[1];
+  if (workoutId) return `/plan/${workoutId}`;
   if (data.type === 'coach_logged') {
     const logId = LOG_SUMMARY.exec(route)?.[1];
     if (logId && !revealed.has(logId)) return `/log/${logId}/reveal?coach=1`;
