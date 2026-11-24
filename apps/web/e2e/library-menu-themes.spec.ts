@@ -149,3 +149,23 @@ for (const delay of [0, 900, 1500]) {
     await page.context().close();
   });
 }
+
+// iOS Safari clips a position: fixed element inside the rail (a sticky, scrolling <aside>) to the rail: on Luca's iPad
+// the menu opened but nothing showed. Desktop engines don't clip it, so check where the menu lives instead.
+for (const { device, width, height } of [SIZES[0], SIZES[1]]) {
+  test(`${device} (${width}): the Library menu is drawn outside the scrolling rail, so iOS Safari can't clip it`, async ({ browser }) => {
+    const page = await touchPage(browser, { width, height }, 'light');
+    await page.goto('/home');
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).tap();
+    const menu = page.getByRole('menu', { name: 'Library' });
+    await expect(menu).toBeVisible();
+    expect(await menu.evaluate((el) => el.closest('aside, [data-coach-sidebar], nav') === null)).toBe(true);
+    // Its box reaches past the rail's right edge (not cut down to the rail).
+    const rail = (await page.locator('[data-coach-sidebar]').boundingBox())!;
+    const box = (await menu.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(rail.x + rail.width);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await page.context().close();
+  });
+}
