@@ -52,8 +52,9 @@ env:
 - tapOn:
     id: notifications-back
 
-# Open the coach's post (the newest). React to it: fire from the "+" button, muscle by pressing and holding the post,
-# then tap muscle again to take it back.
+# Open the coach's post (the newest). React to it with the bubble (build 13, RB2/RB3): "+ React" opens it, fire
+# toggles on; press and hold "+ React" opens it too, muscle toggles on, then tap the muscle chip to take it back.
+# The old reactions sheet is gone.
 - tapOn:
     id: comments-button
     index: 0
@@ -64,25 +65,49 @@ env:
 - tapOn:
     id: reaction-add
     index: 0
+- extendedWaitUntil:
+    visible:
+      id: reaction-bubble
+    timeout: 5000
+- assertNotVisible:
+    id: react-cancel
 - tapOn:
-    id: react-fire
+    id: bubble-fire
 - extendedWaitUntil:
     visible:
       id: reaction-fire-toggle
     timeout: 10000
-- longPressOn: 'E2E Welcome to the group!.*'
+- assertNotVisible:
+    id: reaction-bubble
+- longPressOn:
+    id: reaction-add
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: reaction-bubble
+    timeout: 5000
+- takeScreenshot: b13-reaction-bubble-post
 - tapOn:
-    id: react-muscle
+    id: bubble-muscle
 - extendedWaitUntil:
     visible:
       id: reaction-muscle-toggle
     timeout: 10000
+# Several reactions per person, as before: fire is still mine.
+- assertVisible:
+    id: reaction-fire-toggle
 - tapOn:
     id: reaction-muscle-toggle
 - extendedWaitUntil:
     notVisible:
       id: reaction-muscle-toggle
     timeout: 10000
+# Press and hold on the post itself no longer opens anything.
+- longPressOn: 'E2E Welcome to the group!.*'
+- assertNotVisible:
+    id: reaction-bubble
+- assertNotVisible:
+    id: react-cancel
 # Tapping a count lists who reacted.
 - tapOn:
     id: reaction-fire-count
@@ -92,7 +117,7 @@ env:
     timeout: 5000
 - tapOn: 'OK'
 
-# Comment on it, and react to the comment by pressing and holding it.
+# Comment on it, and react to the comment.
 - tapOn:
     id: comment-input
 - inputText: 'E2E Thanks coach!'
@@ -104,9 +129,16 @@ env:
 - extendedWaitUntil:
     visible: 'E2E Thanks coach!'
     timeout: 10000
-- longPressOn: 'E2E Thanks coach!'
+# React to the comment from its own "+ React" (the post's is index 0).
 - tapOn:
-    id: react-clap
+    id: reaction-add
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: reaction-bubble
+    timeout: 5000
+- tapOn:
+    id: bubble-clap
 - extendedWaitUntil:
     visible:
       id: reaction-clap-toggle
@@ -119,6 +151,65 @@ env:
     visible: 'View 1 comment'
     timeout: 10000
 - assertVisible: '.*E2E Thanks coach!'
+
+# The feed's reaction chip (RB1): my fire shows, ringed as mine. A quick tap toggles muscle on; press and hold opens
+# the bubble and party toggles on as a second (third) reaction; a quick tap again takes muscle back.
+- assertVisible:
+    id: reaction-pill-text
+    index: 0
+    text: '🔥 1.*'
+- tapOn:
+    id: reaction-pill
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: reaction-pill-text
+      index: 0
+      # Your own reactions come first on the chip, so the order isn't fixed.
+      text: '(?=.*🔥 1)(?=.*💪 1).*'
+    timeout: 10000
+- longPressOn:
+    id: reaction-pill
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: reaction-bubble
+    timeout: 5000
+- takeScreenshot: b13-reaction-bubble-feed
+- tapOn:
+    id: bubble-party
+- extendedWaitUntil:
+    visible:
+      id: reaction-pill-text
+      index: 0
+      text: '(?=.*🔥 1)(?=.*💪 1)(?=.*🎉 1).*'
+    timeout: 10000
+- tapOn:
+    id: reaction-pill
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: reaction-pill-text
+      index: 0
+      text: '(?=.*🔥 1)(?=.*🎉 1).*'
+    timeout: 10000
+# Tap outside closes the bubble with no change.
+- longPressOn:
+    id: reaction-pill
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: reaction-bubble
+    timeout: 5000
+# Tap outside the bubble (the screen-wide backdrop catches it).
+- tapOn:
+    point: '50%,78%'
+- assertNotVisible:
+    id: reaction-bubble
+- assertVisible:
+    id: reaction-pill-text
+    index: 0
+    text: '(?=.*🔥 1)(?=.*🎉 1).*'
 
 # Write a post.
 - tapOn:
@@ -139,6 +230,7 @@ env:
 # Report the buddy's post (newest first: my post, the coach's, the buddy's), then block them: their post disappears.
 - scrollUntilVisible:
     element: 'E2E Buddy says hi'
+    centerElement: true
 - tapOn:
     id: post-menu
     index: 2

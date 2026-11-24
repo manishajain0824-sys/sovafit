@@ -20,7 +20,7 @@ const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 /**
  * The Coach screen (TH5), opened from the chat bubble on Today: who the coach is (photo with a copper ring, name,
  * business, since when, their bio), the goal they set (the copper hero), and at the bottom Message <coach> (the one
- * copper button, with the unread count) and Meals from <coach>. Community is a tab now, so its button is gone. Every
+ * copper button, with the unread count) and Recipes from <coach>. Community is a tab now, so its button is gone. Every
  * line comes from real data and hides when empty. Back (‹) returns to Today in one step.
  */
 export default function CoachProfileScreen() {

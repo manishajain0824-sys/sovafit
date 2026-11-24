@@ -1,0 +1,95 @@
+# Food tab: "Recipes from <coach>" (build 13, FD1 option A). The seed coach shares "Protein oats". The card sits under
+# today's totals and + Add meal; a tile opens the recipe (FD2); See all (1) opens the searchable list; Log this meal
+# opens the meal form filled in. Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-food-targets, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-coach-meals, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- extendedWaitUntil:
+    visible:
+      id: tab-food
+    timeout: 20000
+- tapOn:
+    id: tab-food
+- extendedWaitUntil:
+    visible:
+      id: food-recipes-card
+    timeout: 10000
+- assertVisible: 'Recipes from .*'
+- assertVisible:
+    id: food-recipes-see-all
+    # VoiceOver label: "See all 1 recipe from <coach>".
+    text: 'See all 1 recipe.*'
+- takeScreenshot: b13-food-recipes-card
+
+# See all opens the list (same as the Coach screen's button), titled Recipes.
+- tapOn:
+    id: food-recipes-see-all
+- extendedWaitUntil:
+    visible:
+      id: coach-meals-title
+      text: 'Recipes from .*'
+    timeout: 10000
+- assertVisible:
+    id: coach-meals-search
+- tapOn:
+    id: coach-meals-back
+- extendedWaitUntil:
+    visible:
+      id: food-recipes-card
+    timeout: 10000
+
+# A tile opens the recipe page.
+- tapOn:
+    id: 'food-recipe-Protein oats'
+- extendedWaitUntil:
+    visible:
+      id: coach-meal-name
+      text: 'Protein oats'
+    timeout: 10000
+- assertVisible:
+    id: coach-meal-calories
+    text: '450.*'
+- assertVisible:
+    id: coach-meal-protein
+- assertVisible:
+    id: coach-meal-log
+- takeScreenshot: b13-food-recipe-detail
+- tapOn:
+    id: coach-meal-log
+
+# Log a meal starts filled in.
+- assertVisible:
+    id: meal-name
+    text: 'Protein oats'
+- tapOn:
+    id: meal-save
+# Today's meals sit under the Recipes card: scroll down to the logged one.
+- scrollUntilVisible:
+    element: 'Protein oats, .*, 450 kcal · 35 P · 52 C · 11 F'
+    direction: DOWN
+    timeout: 20000
+- extendedWaitUntil:
+    visible: 'Protein oats, .*, 450 kcal · 35 P · 52 C · 11 F'
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible: 'Saving…'
+    timeout: 20000
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-food, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-coach-meals, EMAIL: '-' }

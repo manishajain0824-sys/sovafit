@@ -6,6 +6,7 @@ import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
 import { KcalCard } from '@/components/food/kcal-card';
 import { MealCard } from '@/components/food/meal-card';
+import { RecipesCard } from '@/components/food/recipes-card';
 import { OfflineTitle, Screen, TextButton } from '@/components/ui';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { MAX_WEEKS_BACK, msUntilMidnight } from '@/lib/food-logic';
@@ -16,7 +17,8 @@ import { useTheme } from '@/theme/use-theme';
 
 /**
  * Food: a 7-day strip, the day's kcal card against the coach's targets, + Add meal (the Add a meal sheet: search,
- * recent meals in one tap, a photo, a new meal) and the day's meals. Works with no signal: meals are queued on the phone and saved when back online.
+ * recent meals in one tap, a photo, a new meal), "Recipes from <coach>" (hidden when the coach shares none) and the
+ * day's meals. Works with no signal: meals are queued on the phone and saved when back online.
  */
 export default function FoodScreen() {
   const { text } = useTheme();
@@ -29,6 +31,13 @@ export default function FoodScreen() {
   const [urls, setUrls] = useState<Record<string, string>>({});
 
   const loadDay = food?.loadDay;
+  // The coach's recipes for the Recipes card: the saved list shows at once, a fresh one loads on each visit.
+  const loadCoachMeals = food?.loadCoachMeals;
+  useFocusEffect(
+    useCallback(() => {
+      void loadCoachMeals?.();
+    }, [loadCoachMeals]),
+  );
   // Today moves on at midnight, on coming back to the app and on returning to the tab; a person looking at today
   // follows it to the new day, one looking at an earlier day stays there.
   const todayRef = useRef(today);
@@ -126,6 +135,8 @@ export default function FoodScreen() {
       >
         <Text style={[font(800, 17), styles.onPrimary]}>+ Add meal</Text>
       </Pressable>
+
+      <RecipesCard meals={food.coachMeals} coachName={food.coachName} />
 
       {food.failed.map((op) => (
         <View key={op.opId} style={styles.failedBox} testID="food-failed">

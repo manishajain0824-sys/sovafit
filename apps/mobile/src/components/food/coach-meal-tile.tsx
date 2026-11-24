@@ -2,9 +2,9 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { chipMacroLine, type CoachMeal } from '@caltracker/shared';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { font } from './food-type';
-import { BowlIcon } from './icons';
+import { PlateIcon } from './icons';
 
-/** One meal of the coach's grid: photo (or a plain grey tile with a bowl), name, "450 kcal · 35 g P". */
+/** One recipe of the coach's grid: photo (or the plain plate-and-fork placeholder), name, "450 kcal · 35 g P". */
 export function CoachMealTile({ meal, photoUrl, onPress }: { meal: CoachMeal; photoUrl: string | undefined; onPress: () => void }) {
   const macros = chipMacroLine(meal.macros);
   return (
@@ -20,7 +20,7 @@ export function CoachMealTile({ meal, photoUrl, onPress }: { meal: CoachMeal; ph
         {photoUrl ? (
           <Image source={{ uri: photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
         ) : meal.photo ? null : (
-          <BowlIcon size={32} color={palette.text2} />
+          <PlateIcon size={32} />
         )}
       </View>
       <Text style={[font(800, 15), styles.name]}>{meal.name}</Text>
@@ -31,7 +31,7 @@ export function CoachMealTile({ meal, photoUrl, onPress }: { meal: CoachMeal; ph
 
 const styles = StyleSheet.create({
   tile: { flex: 1, borderRadius: 18, overflow: 'hidden', backgroundColor: palette.card },
-  photo: { height: 110, borderBottomWidth: 2, borderBottomColor: palette.ink, overflow: 'hidden', backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
+  photo: { height: 110, overflow: 'hidden', backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
   name: { paddingTop: 10, paddingHorizontal: 10, paddingBottom: 2, lineHeight: 18 },
   macros: { paddingHorizontal: 10, paddingBottom: 10, color: palette.text2 },
 });

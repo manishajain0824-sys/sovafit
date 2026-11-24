@@ -13,7 +13,6 @@ import {
   postAge,
   reactionCountLabel,
   summarizeReactions,
-  topReactionsLine,
   viewAllCommentsLabel,
   type Units,
 } from '@caltracker/shared';
@@ -221,27 +220,14 @@ export function PostItem({
   );
 
   const pill = [styles.pill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: space[1] }];
-  // An on-screen way to react in the feed (press and hold isn't available to everyone, e.g. VoiceOver).
-  const reactionPill = (
-    <Pressable
-      testID="reaction-pill"
-      accessibilityRole="button"
-      accessibilityLabel={`${reactionCountLabel(reactionTotal)}. Add a reaction`}
-      accessibilityHint="Or press and hold the post"
-      onPress={reactions.openPicker}
-      style={({ pressed }) => [pill, pressed && { opacity: pressedOpacity }]}
-    >
-      <Text style={text('sectionHeading')}>{reactionTotal > 0 ? topReactionsLine(reactions.rows, 2) : '+ React'}</Text>
-    </Pressable>
-  );
+  // The feed's reaction chip: a quick tap toggles 💪, press and hold opens the bubble (RB1–RB3).
+  const reactionPill = reactions.feedChip(pill);
 
   return (
-    // Tap a feed post to open it; press and hold anywhere to react (the reaction button does the same, for screen
-    // readers too).
+    // Tap a feed post to open it. Reacting is on the reaction chip only (press and hold it for the bubble).
     <Pressable
       accessible={false}
       onPress={detail ? undefined : onOpenComments}
-      onLongPress={reactions.openPicker}
       style={[
         detail ? null : styles.post,
         pinned && styles.pinned,
@@ -316,7 +302,9 @@ export function PostItem({
         </View>
       ) : null}
       {preview.length > 0 || viewAll ? (
-        <View style={[styles.preview, { gap: 6, paddingTop: space[2] }]} testID="comment-preview">
+        <View style={{ gap: 6 }} testID="comment-preview">
+          {/* A plain View, not a top border: iOS can draw per-side border colours in the wrong theme. */}
+          <View style={[styles.previewDivider, { marginBottom: space[2] - 6 }]} />
           {preview.map((c) => (
             <PreviewLine key={c.id} comment={c} avatarUrl={avatarOf?.(c.authorAvatarPath) ?? null} self={c.authorId === ctx.me} />
           ))}
@@ -333,7 +321,6 @@ export function PostItem({
         </View>
       ) : null}
       {menu.element}
-      {reactions.picker}
       <PhotoViewer url={viewing} onClose={() => setViewing(null)} />
     </Pressable>
   );
@@ -360,7 +347,7 @@ const styles = StyleSheet.create({
   pill: { minHeight: 44, flexDirection: 'row', alignItems: 'center', backgroundColor: palette.fill },
   countsLine: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   counts: { color: palette.text },
-  preview: { borderTopWidth: 1, borderTopColor: palette.divider },
+  previewDivider: { height: 1, backgroundColor: palette.divider },
   previewLine: { flexDirection: 'row', alignItems: 'flex-start' },
   viewAll: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
 });
