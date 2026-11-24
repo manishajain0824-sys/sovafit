@@ -29,7 +29,7 @@ describe('routeFor', () => {
   it.each<[ServerPushType, string]>([
     ['workout_assigned', '/workouts'],
     ['workout_changed', `/workout/${W}`],
-    ['daily_reminder', '/today'],
+    ['daily_reminder', `/workout/${W}`],
     ['coach_logged', `/log/${L}/summary`],
     ['message', '/coach'],
     ['workout_comment', `/log/${L}/summary`],
@@ -43,6 +43,13 @@ describe('routeFor', () => {
     expect(routeFor(type, base[type])).toBe(route);
     expect(isPushRoute(route)).toBe(true);
   });
+
+  it('an assigned workout opens that workout when the push names it', () =>
+    expect(routeFor('workout_assigned', { actorName: 'Luca', name: 'Upper A', workoutId: W })).toBe(`/workout/${W}`));
+  it('the daily reminder opens the workout when there is only one today', () =>
+    expect(routeFor('daily_reminder', { workoutId: W, workoutName: 'Upper A', more: 0 })).toBe(`/workout/${W}`));
+  it('the daily reminder opens Today when there are several', () =>
+    expect(routeFor('daily_reminder', { workoutId: W, workoutName: 'Upper A', more: 1 })).toBe('/today'));
 });
 
 describe('isPushRoute', () => {
@@ -62,6 +69,11 @@ describe('isPushRoute', () => {
 describe('parsePushData', () => {
   it('accepts every type’s shape', () => {
     for (const type of Object.keys(base) as ServerPushType[]) expect(parsePushData(type, base[type])).toEqual(base[type]);
+  });
+  it('accepts an assigned workout with its id, and rejects a bad id', () => {
+    const d = { actorName: 'Luca', name: 'Upper A', workoutId: W };
+    expect(parsePushData('workout_assigned', d)).toEqual(d);
+    expect(parsePushData('workout_assigned', { ...d, workoutId: 'nope' })).toBeNull();
   });
   it('rejects a wrong shape', () => expect(parsePushData('message', { actorName: 'Luca' })).toBeNull());
   it('rejects ids that are not uuids', () =>

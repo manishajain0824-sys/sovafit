@@ -15,6 +15,8 @@ import {
   formatDuration,
   formatSideWeight,
   showsWeightPerSide,
+  targetFieldsFor,
+  weightUnitLabel,
   groupDropSets,
   planSetRange,
   setRangeText,
@@ -30,6 +32,7 @@ import type { WorkoutStatus } from './active-log-logic';
 import type { ExerciseDetail } from './exercise-detail';
 import type { LastResults } from './log-api';
 import { formatDayLabel, weekdayShort } from './workouts';
+import './weight-wording';
 
 /** Week and day of the program a workout was copied for (both from 1). */
 export type ProgramDay = { week: number; day: number };
@@ -51,36 +54,22 @@ export function programDayOf(startDate: IsoDate | null, plannedOn: IsoDate | nul
   return { week: Math.floor(d / 7) + 1, day: (d % 7) + 1 };
 }
 
-export type PlanTotals = { exercises: number; sets: SetRange; minutes: number };
-
-/** Work time guessed for a set with no target time. */
-const SET_WORK_S = 40;
-/** Getting set up for each exercise. */
-const EXERCISE_SETUP_S = 60;
+export type PlanTotals = { exercises: number; sets: SetRange };
 
 /**
- * Exercises (a pick-one group counts once), sets (the shared rule: every tickable row, warm-ups and drops too; a
- * pick-one group as a range) and a rough time: each set's work (its target time, else 40 s) plus its rest, plus a
- * minute per exercise, to the nearest 5 minutes and never under 5. The time counts a pick-one group's first option.
+ * Exercises (a pick-one group counts once) and sets (the shared rule: every tickable row, warm-ups and drops too; a
+ * pick-one group as a range). No time estimate: the PO dropped it in build 13.
  */
 export function planTotals(doc: Pick<WorkoutDoc, 'blocks'>): PlanTotals {
-  let seconds = 0;
-  for (const b of doc.blocks) {
-    const done = b.kind === 'choice' ? b.exercises.slice(0, 1) : b.exercises;
-    for (const e of done) {
-      seconds += EXERCISE_SETUP_S;
-      for (const s of e.sets) seconds += (s.targetDurationS ?? SET_WORK_S) + s.restSeconds;
-    }
-  }
   const exercises = countExercises(doc.blocks.map((b) => ({ kind: b.kind, exercises: b.exercises.length })));
-  return { exercises, sets: planSetRange(doc.blocks), minutes: Math.max(5, Math.round(seconds / 60 / 5) * 5) };
+  return { exercises, sets: planSetRange(doc.blocks) };
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** "6 exercises · 18–19 sets · about 50 min" (the day card) or "5 exercises · about 45 min" (Coming up). */
+/** "6 exercises · 18–19 sets" (the day card) or "5 exercises" (Coming up). */
 export function planMeta(t: PlanTotals, withSets: boolean): string {
-  return [plural(t.exercises, 'exercise'), withSets ? setRangeText(t.sets) : null, `about ${t.minutes} min`]
+  return [plural(t.exercises, 'exercise'), withSets ? setRangeText(t.sets) : null]
     .filter(Boolean)
     .join(' · ');
 }
@@ -198,12 +187,30 @@ function dropText(s: WorkoutExerciseDoc['sets'][number], trackingType: WorkoutEx
 }
 
 /**
- * The preview's line for an exercise, in pieces so warm-ups and drops can carry their tags: "[W] 20 kg × 10 · then 3 × 8
- * at 60 kg [↓ Drop] 25 kg to failure". Every set shows, so the line agrees with the set count and the logger. Weight per
- * side reads every weight "60 lb / side" (LG3 board; never a total).
+ * The unit an exercise's weights are in, said once beside its name on the preview (build 13, PO-chosen "each said
+ * once"): "lb each" for weight_per_side (per dumbbell), else "lb" / "kg"; null when it measures no weight.
+ */
+export function weightUnitNote(e: Pick<WorkoutExerciseDoc, 'trackingType' | 'weightPerSide'>, units: Units): string | null {
+  if (!targetFieldsFor(e.trackingType).includes('weight')) return null;
+  return weightUnitLabel(units, showsWeightPerSide(e));
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The text with the weight unit dropped after each number ("35 lb each × 12" → "35 × 12"); other units stay. */
+export function withoutWeightUnit(text: string, unit: string | null): string {
+  if (!unit) return text;
+  return text.replace(new RegExp(`(\\d) ${escapeRe(unit)}(?![a-z])`, 'g'), '$1');
+}
+
+/**
+ * The preview's line for an exercise, in pieces so warm-ups and drops can carry their tags: "[W] 20 × 10 · then 3 × 8
+ * at 60 [↓ Drop] 25 to failure". Every set shows, so the line agrees with the set count and the logger. The weight's
+ * unit is said once beside the name (weightUnitNote), so the line leaves it out; time and distance keep theirs.
  */
 export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType' | 'weightPerSide'>, units: Units): PlanPart[] {
   const side = { weightPerSide: showsWeightPerSide(e) };
+  const unit = weightUnitNote(e, units);
   const parts: PlanPart[] = [];
   for (const s of e.sets.filter((x) => x.setType === 'warmup')) {
     parts.push({ kind: 'warmup', text: formatSetsSummary([{ ...s, setType: 'normal' }], e.trackingType, units, side).text });
@@ -215,7 +222,7 @@ export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType
     parts.push({ kind: 'work', text: parts.length > 0 ? `then ${text}` : text });
   }
   for (const s of e.sets.filter((x) => x.setType === 'drop')) parts.push({ kind: 'drop', text: dropText(s, e.trackingType, units, side) });
-  return parts;
+  return parts.map((p) => ({ ...p, text: withoutWeightUnit(p.text, unit) }));
 }
 
 /** The same line as words, for screen readers: "warm-up 20 kg × 10, then 3 × 8 at 60 kg, drop 25 kg to failure". */
@@ -235,7 +242,9 @@ export function lastTimeLine(
   if (last === null) return null;
   const entry = last[e.exerciseId];
   if (!entry) return null;
-  return formatLastResult(entry.sets, e.trackingType, units, { weightPerSide: showsWeightPerSide(e) });
+  const line = formatLastResult(entry.sets, e.trackingType, units, { weightPerSide: showsWeightPerSide(e) });
+  // The unit is said once beside the name: "Last time: 35 × 12".
+  return line === null ? null : withoutWeightUnit(line, weightUnitNote(e, units));
 }
 
 /** "SUPERSET · 3 ROUNDS" and "Back to back, then rest 1:00" for a planned superset (rest: the last exercise's rest). */

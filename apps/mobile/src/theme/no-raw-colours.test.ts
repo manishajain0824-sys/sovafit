@@ -27,3 +27,16 @@ it('has no raw colours outside src/theme', () => {
     );
   expect(hits).toEqual([]);
 });
+
+// iOS drew per-side border colours (borderTopColor…) in the wrong theme after a re-render when the in-app Appearance
+// differs from the phone (thick dark lines in Light; build 13 review). Dividers are <Divider /> views instead.
+it('has no per-side border colours', () => {
+  const hits = files(SRC).flatMap((f) =>
+    readFileSync(f, 'utf8')
+      .split('\n')
+      .map((line, i) => ({ line, i }))
+      .filter(({ line }) => /border(Top|Bottom|Left|Right)Color\s*:\s*(palette|white|plannedText)\b/.test(line))
+      .map(({ line, i }) => `${relative(SRC, f)}:${i + 1}: ${line.trim()}`),
+  );
+  expect(hits).toEqual([]);
+});

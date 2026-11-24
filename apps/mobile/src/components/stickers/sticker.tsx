@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, Image, StyleSheet, View } from 'react-native';
 import { useReduceMotion } from '@/components/ui';
 import { stickerImage } from '@/lib/sticker-assets';
-import { palette, stickerTheme } from '@/theme/theme';
+import { lockedSilhouette, palette, stickerTheme } from '@/theme/theme';
 import { Foil } from './foil';
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
@@ -60,7 +60,13 @@ export function Sticker({
       ) : null}
       <Animated.View style={[styles.art, { transform: [{ scale }] }]}>
         <View style={{ width: size, height: size }}>
-          <Image source={stickerImage(stickerKey, variant)} style={{ width: size, height: size }} resizeMode="contain" />
+          {variant === 'locked' ? (
+            // A locked sticker: the art's own shape, filled with one theme colour (≥ 3 : 1 on the page and cards in
+            // both themes; the baked 12 % ink silhouettes vanished on Dark).
+            <Image source={stickerImage(stickerKey, 'sm')} style={{ width: size, height: size, tintColor: lockedSilhouette }} resizeMode="contain" />
+          ) : (
+            <Image source={stickerImage(stickerKey, variant)} style={{ width: size, height: size }} resizeMode="contain" />
+          )}
           {shiny ? <Foil size={size} /> : null}
         </View>
       </Animated.View>

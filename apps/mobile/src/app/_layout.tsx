@@ -12,6 +12,7 @@ import { loadAppearance } from '@/theme/use-appearance';
 import { FONT_ASSETS } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import '@/lib/weight-wording';
 
 // Keep the native splash up until the fonts and the Appearance setting are ready, so text never flashes in the system
 // font and the first screen is already in the chosen theme.

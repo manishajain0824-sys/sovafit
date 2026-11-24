@@ -21,6 +21,7 @@ import {
   type IsoDate,
 } from '@caltracker/shared';
 import { MoreMenu } from '@/components/more-menu';
+import { StableImg } from '@/components/stable-img';
 import { Button, ButtonLink, Chip, ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery, type ChipTone } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { HomeData } from '@/lib/coach-home';
@@ -105,7 +106,9 @@ function searchInvites(invites: readonly DirectoryInvite[], query: string): Dire
     .map((h) => h.item);
 }
 
-function Avatar({ name }: { name: string }) {
+/** The client's own photo (set in the app; a signed thumbnail link) or their initials. */
+function Avatar({ name, url = null }: { name: string; url?: string | null }) {
+  if (url) return <StableImg src={url} className={cx(styles.avatar, styles.avatarPhoto)} />;
   return (
     <span aria-hidden="true" data-avatar="" className={styles.avatar}>
       {initials(name)}
@@ -123,7 +126,7 @@ const Dash = () => (
 /** The wide list's columns (a table with headers from about 720 px of list width; the meta line says it below that). */
 const COLUMNS = ['Client', 'Status', 'Last workout', '4 weeks', 'Plan'];
 
-function ClientRow({ name, row, today, lookbackDays, id }: { id: string; name: string; row: DirectoryRow | null; today: IsoDate | null; lookbackDays: number }) {
+function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null }: { id: string; name: string; row: DirectoryRow | null; today: IsoDate | null; lookbackDays: number; avatarUrl?: string | null }) {
   const plan = row && today ? planLines(row.plan, today) : null;
   const pct = row?.fourWeeks.percent ?? null;
   const chip = row && today ? directoryChip(row) : null;
@@ -138,7 +141,7 @@ function ClientRow({ name, row, today, lookbackDays, id }: { id: string; name: s
     <ListRow
       href={`/clients/${id}`}
       title={name || 'Client'}
-      leading={<Avatar name={name} />}
+      leading={<Avatar name={name} url={avatarUrl} />}
       itemProps={{ 'data-client-id': id }}
       className={styles.clientRow}
       meta={
@@ -295,6 +298,7 @@ export function ClientDirectory({
   lookbackDays,
   initialQuery = '',
   planOptions,
+  avatarUrls = {},
 }: {
   data: HomeData;
   invites: DirectoryInvite[];
@@ -302,6 +306,8 @@ export function ClientDirectory({
   initialQuery?: string;
   /** Library workouts, programs and picker hints, for a pending invite's "Change plan". */
   planOptions: PlanOptions;
+  /** Signed thumbnail links to clients' own photos, by client id (no entry: initials). */
+  avatarUrls?: Readonly<Record<string, string>>;
 }) {
   const today = useBrowserToday();
   const { query: typed, setQuery, debounced: query } = useSearchQuery({ initial: initialQuery, urlParam: 'q' });
@@ -475,7 +481,7 @@ export function ClientDirectory({
       {shownClients.length > 0 ? (
         <RowList aria-label="Clients" columns={COLUMNS} className={styles.clientList}>
           {shownClients.map((c) => (
-            <ClientRow key={c.id} id={c.id} name={c.name} row={c.row} today={today} lookbackDays={lookbackDays} />
+            <ClientRow key={c.id} id={c.id} name={c.name} row={c.row} today={today} lookbackDays={lookbackDays} avatarUrl={avatarUrls[c.id] ?? null} />
           ))}
         </RowList>
       ) : null}

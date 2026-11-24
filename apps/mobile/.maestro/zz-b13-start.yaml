@@ -1,0 +1,12 @@
+appId: app.caltracker.client
+---
+- tapOn:
+    id: 'start-.*'
+- extendedWaitUntil:
+    visible:
+      id: pages-title
+    timeout: 20000
+- tapOn:
+    id: tick-0-0-0
+    optional: true
+- waitForAnimationToEnd

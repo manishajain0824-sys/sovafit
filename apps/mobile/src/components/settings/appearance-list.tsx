@@ -4,6 +4,7 @@ import type { Appearance } from '@caltracker/design-tokens';
 import { APPEARANCE_OPTIONS } from '@/theme/appearance';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useAppearance } from '@/theme/use-appearance';
+import { Divider } from '@/components/ui/divider';
 import { useTheme } from '@/theme/use-theme';
 
 const ICON: Record<Appearance, string[]> = {
@@ -33,8 +34,9 @@ export function AppearanceList() {
               accessibilityState={{ checked: on }}
               accessibilityLabel={o.label}
               onPress={() => set(o.value)}
-              style={({ pressed }) => [styles.row, i > 0 && styles.divided, { gap: space[3], paddingHorizontal: space[3] }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.row, { gap: space[3], paddingHorizontal: space[3] }, pressed && styles.pressed]}
             >
+              {i > 0 ? <Divider edge="top" inset={space[3]} /> : null}
               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.text2} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
                 {o.value === 'system' ? <Rect x={7} y={3} width={10} height={18} rx={2.5} /> : null}
                 {ICON[o.value].slice(o.value === 'system' ? 1 : 0).map((d) => (
@@ -59,7 +61,6 @@ export function AppearanceList() {
 const styles = StyleSheet.create({
   group: { backgroundColor: palette.card, borderRadius: 16, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 54 },
-  divided: { borderTopWidth: 1, borderTopColor: palette.divider },
   label: { flex: 1, fontSize: 16 },
   hint: { color: palette.text2, paddingHorizontal: 4 },
   pressed: { opacity: pressedOpacity },
