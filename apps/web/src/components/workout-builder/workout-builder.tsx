@@ -57,6 +57,8 @@ import { SAVED_CHIP_MS } from '@/components/save-status';
 import { Button, Chip, ErrorText, notAContact, PhoneActionBar, TextAreaField } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
+import { fingerprint, reloadAfterDeploy, reloadingForDeploy } from '@/lib/page-draft';
+import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { AddSectionMenu } from './add-section-menu';
 import { SectionHeader } from './section-header';
 import { BlockEditor, restState, type BlockActions } from './block-editor';
@@ -257,6 +259,19 @@ export function WorkoutBuilder({
     return () => ro.disconnect();
   }, []);
   const dirty = useMemo(() => JSON.stringify(doc) !== savedJson, [doc, savedJson]);
+  // Unsaved changes survive a reload, a deploy's automatic one included (lib/page-draft.ts).
+  const savedPrint = useMemo(() => (isNew && !everSaved ? 'new' : fingerprint(savedJson)), [isNew, everSaved, savedJson]);
+  const draft = usePageDraft<WorkoutDoc>({
+    scope: `workout:${isNew ? `new:${mode === 'library' ? 'library' : mode.date}` : initial.id}`,
+    base: savedPrint,
+    value: doc,
+    dirty,
+    parse: (raw) => (raw && typeof raw === 'object' && Array.isArray((raw as { blocks?: unknown }).blocks) ? (raw as WorkoutDoc) : null),
+    onRestore: (d) => {
+      setDoc(d);
+      setRestOff(restOffIn(d));
+    },
+  });
   // The workspace's remembered choices per exercise: read with the page, then again after each save. A ref, not
   // state: the picker may hold an onPick from an earlier render.
   const prefs = useRef<Record<string, ExercisePrefs>>(initialPrefs);
@@ -310,6 +325,7 @@ export function WorkoutBuilder({
   useEffect(() => {
     if (!dirty || !embedded) return;
     const warn = (e: BeforeUnloadEvent) => {
+      if (reloadingForDeploy()) return;
       e.preventDefault();
       // Older browsers need returnValue set to show the prompt.
       e.returnValue = '';
@@ -336,7 +352,10 @@ export function WorkoutBuilder({
       try {
         outcome = await (saveWith ?? saveWorkout)(parsed.data);
       } catch (e) {
-        setFormError(failureCode(e, 'save_offline'));
+        const code = failureCode(e, 'save_offline');
+        // After a deploy: reload once to pick up the new version; the draft brings these changes back.
+        if (code === 'stale_deploy' && reloadAfterDeploy()) return;
+        setFormError(code);
         return;
       }
       if (outcome === null) return;
@@ -895,6 +914,13 @@ export function WorkoutBuilder({
         ))}
         {formError ? <ErrorText code={formError} /> : null}
         {formError === 'stale_deploy' ? <ReloadButton className={styles.smallButton} /> : null}
+        <RestoredNote
+          draft={draft}
+          onDiscard={() => {
+            setDoc(withSingleReps(initial));
+            setRestOff(restOffIn(initial));
+          }}
+        />
         {full ? <p className={styles.caption}>{fullNote}</p> : null}
       </div>
 

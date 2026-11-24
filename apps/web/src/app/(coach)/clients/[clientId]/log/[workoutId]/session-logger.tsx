@@ -69,7 +69,8 @@ import {
 } from '@caltracker/shared';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
-import { failureMessage } from '@/lib/action-errors';
+import { failureMessage, isStaleDeployError } from '@/lib/action-errors';
+import { reloadAfterDeploy } from '@/lib/page-draft';
 import { laterDayNotice, type LastTimes } from '@/lib/coach-session';
 import { backOrReplace } from '@/lib/history-back';
 import { useBrowserToday } from '@/lib/local-today';
@@ -651,6 +652,8 @@ export function SessionLogger({
         setSave({ kind: 'saved' });
         return server.status === doc.status;
       } catch (e) {
+        // After a deploy no retry can work: reload once. The edits are kept on this device and merged back on load.
+        if (isStaleDeployError(e) && reloadAfterDeploy()) return false;
         setSave({ kind: 'error', message: failureMessage(e, "Couldn't save. Check your connection; it will try again.") });
         timer.current = setTimeout(() => void flushRef.current(), RETRY_MS);
         return false;

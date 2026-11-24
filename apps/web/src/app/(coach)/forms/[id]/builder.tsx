@@ -30,7 +30,9 @@ import { MoreMenu } from '@/components/more-menu';
 import { CheckIcon, CopyIcon, DragIcon, EyeIcon } from '@/components/forms/form-icons';
 import { FormPreview } from '@/components/forms/form-preview';
 import { AnswerChips, QuestionTags } from '@/components/forms/question-tags';
-import { failureCode } from '@/lib/action-errors';
+import { failureCode, isStaleDeployError } from '@/lib/action-errors';
+import { reloadAfterDeploy, reloadingForDeploy } from '@/lib/page-draft';
+import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { createForm, deleteForm, saveForm } from '../actions';
 import { QuestionDialog } from './question-dialog';
@@ -75,6 +77,8 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
   // again a few times (backing off, reported once), then autosave stops and offers Retry.
   const latest = useRef({ name, doc });
   const savedAt = useRef(initialSavedAt);
+  // The same, for the draft below (read while rendering).
+  const [savedVersion, setSavedVersion] = useState(initialSavedAt);
   const dirty = useRef(false);
   const inFlight = useRef(false);
   const failures = useRef(0);
@@ -93,6 +97,7 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
       const r = await saveForm(id, { name: n.trim() || 'Untitled form', doc: d }, { expected: savedAt.current, retry: failures.current > 0 });
       if (r.ok) {
         savedAt.current = r.savedAt;
+        setSavedVersion(r.savedAt);
         failures.current = 0;
         if (!dirty.current) setSave({ kind: 'saved' });
       } else if (r.code === 'form_changed_elsewhere') {
@@ -109,6 +114,11 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
       }
     } catch (e) {
       dirty.current = true;
+      // After a deploy no retry can work: reload once to pick up the new version; the draft brings the changes back.
+      if (isStaleDeployError(e) && reloadAfterDeploy()) {
+        stopped.current = true;
+        return;
+      }
       retryIn = RETRY_MS[failures.current] ?? null;
       failures.current += 1;
       if (retryIn === null) {
@@ -148,9 +158,30 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(tick, AUTOSAVE_MS);
   };
+  // Changes not autosaved yet survive a reload, a deploy's automatic one included (lib/page-draft.ts). The base is
+  // the version the last save reached, so a draft of an older version is never put back over a newer one.
+  const draft = usePageDraft<{ name: string; doc: FormDoc }>({
+    scope: `form:${id}`,
+    base: savedVersion,
+    value: { name, doc },
+    dirty: save.kind !== 'saved',
+    parse: (raw) => {
+      const v = raw as { name?: unknown; doc?: unknown } | null;
+      return v && typeof v.name === 'string' && v.doc && typeof v.doc === 'object' && Array.isArray((v.doc as { sections?: unknown }).sections)
+        ? { name: v.name, doc: v.doc as FormDoc }
+        : null;
+    },
+  });
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, when the draft comes back from storage
+    if (draft.kept) change(draft.kept);
+    // Once, when the draft comes back (change is a fresh function each render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.kept]);
   // Leaving with a save still to go: warn, and try to send it.
   useEffect(() => {
     const onLeave = (e: BeforeUnloadEvent) => {
+      if (reloadingForDeploy()) return;
       if (!dirty.current && !inFlight.current) return;
       void flush();
       e.preventDefault();
@@ -328,6 +359,7 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
         {formMenu}
       </div>
       {actionError ? <ErrorText code={actionError} /> : null}
+      <RestoredNote draft={draft} />
 
       <ul className={styles.chips} aria-label="Sections">
         {doc.sections.map((s) => (

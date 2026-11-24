@@ -17,6 +17,8 @@ import { ReloadButton } from '@/components/reload-button';
 import { QuickDayPicker, type QuickDayPickerHandle } from '@/components/assign/quick-day-picker';
 import { AdaptiveDialog, Button, ButtonLink, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
+import { reloadAfterDeploy } from '@/lib/page-draft';
+import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { assignProgram } from './actions';
 import type { PickerProgram } from './client-calendar';
 import styles from '@/components/calendar/calendar.module.css';
@@ -107,10 +109,27 @@ export function AssignDialog({
 }) {
   const completeAssign = useAnalyticsTask('assign_program');
   const dialogRef = useRef<AdaptiveDialogHandle>(null);
-  const [programId, setProgramId] = useState(
-    () => programs.find((p) => p.id === defaultProgramId)?.id ?? programs[0]?.id ?? '',
-  );
-  const [startDate, setStartDate] = useState(() => nextMonday(today));
+  const [initialProgramId] = useState(() => programs.find((p) => p.id === defaultProgramId)?.id ?? programs[0]?.id ?? '');
+  const [programId, setProgramId] = useState(initialProgramId);
+  const [initialStart] = useState(() => nextMonday(today));
+  const [startDate, setStartDate] = useState(initialStart);
+  // The picks survive a reload (the dialog reopens from ?sheet=), a deploy's automatic one included (lib/page-draft.ts).
+  const draft = usePageDraft<{ programId: string; startDate: string }>({
+    scope: 'assign-program',
+    base: 'assign',
+    value: { programId, startDate },
+    dirty: programId !== initialProgramId || startDate !== initialStart,
+    parse: (raw) => {
+      const v = raw as { programId?: unknown; startDate?: unknown } | null;
+      return v && typeof v.programId === 'string' && typeof v.startDate === 'string' && programs.some((p) => p.id === v.programId)
+        ? { programId: v.programId, startDate: v.startDate }
+        : null;
+    },
+    onRestore: (v) => {
+      setProgramId(v.programId);
+      setStartDate(v.startDate);
+    },
+  });
   const [assignmentId] = useState(() => crypto.randomUUID());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -144,7 +163,10 @@ export function AssignDialog({
       setError(outcome.code);
     } catch (e) {
       // The same id is kept, so trying again can't copy the program twice.
-      setError(failureCode(e, 'assign_offline'));
+      const code = failureCode(e, 'assign_offline');
+      // After a deploy nothing reached the server: reload once (the dialog and its picks come back).
+      if (code === 'stale_deploy' && reloadAfterDeploy()) return;
+      setError(code);
     } finally {
       busy.current = false;
       setPending(false);
@@ -257,6 +279,7 @@ export function AssignDialog({
           ) : null}
         </>
       )}
+      <RestoredNote draft={draft} inline />
       {error ? <ErrorText code={error} /> : null}
     </AdaptiveDialog>
   );

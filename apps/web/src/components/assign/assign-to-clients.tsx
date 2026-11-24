@@ -31,6 +31,9 @@ import { ReloadButton } from '@/components/reload-button';
 import { initials } from '@/app/(coach)/clients/avatar';
 import { AdaptiveDialog, Button, Chip, ErrorText, SearchBox, SearchEmpty, useSearchQuery, type AdaptiveDialogHandle, type ChipTone, type FieldError } from '@/components/ui';
 import { failureCode, isStaleDeployError } from '@/lib/action-errors';
+import { reloadAfterDeploy } from '@/lib/page-draft';
+import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
+import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
 import { useLocalToday } from '@/lib/local-today';
 import calendar from '@/components/calendar/calendar.module.css';
 import { QuickDayPicker, type QuickDayPickerHandle } from './quick-day-picker';
@@ -65,6 +68,13 @@ export function AssignButton({
 }) {
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  // A reload with the dialog open (?sheet=, UI rules §8.3; a deploy's automatic reload too) opens it again, with its
+  // picks (usePageDraft below).
+  useSheetOnLoad((sheet) => {
+    if (sheet !== `assign-${kind}-${id}`) return false;
+    setOpen(true);
+    return true;
+  });
 
   useEffect(() => {
     if (!toast) return;
@@ -259,6 +269,8 @@ export function AssignToClientsDialog({
       // The summary names the program or workout, so it stays hidden in recordings.
       setError({ code: 'assign_partial_failed', text: assignSummary(source.name, all, verb), safe: false });
     } catch (e) {
+      // After a deploy nothing reached the server: reload once (the dialog and its picks come back).
+      if (isStaleDeployError(e) && reloadAfterDeploy()) return;
       // The same clients and days keep their ids, so trying again can't copy twice.
       setError({ code: failureCode(e, isCopy ? 'copy_offline' : 'assign_offline') });
       if (!isStaleDeployError(e)) setUncertain(true);
@@ -274,6 +286,25 @@ export function AssignToClientsDialog({
   const dirty =
     results.size === 0 &&
     (selected.size !== startSelected.size || [...selected].some((id) => !startSelected.has(id)) || date !== initialDate || freeDay);
+  // The picks survive a reload, a deploy's automatic one included (lib/page-draft.ts).
+  type Picks = { selected: string[]; date: string; freeDay: boolean };
+  const draft = usePageDraft<Picks>({
+    scope: `assign:${source.kind}:${source.id}`,
+    base: 'assign',
+    value: { selected: [...selected], date, freeDay },
+    dirty,
+    parse: (raw) => {
+      const v = raw as Partial<Picks> | null;
+      return v && Array.isArray(v.selected) && v.selected.every((x) => typeof x === 'string') && typeof v.date === 'string' && typeof v.freeDay === 'boolean'
+        ? { selected: v.selected, date: v.date, freeDay: v.freeDay }
+        : null;
+    },
+    onRestore: (v) => {
+      setSelected(new Set(v.selected));
+      setDate(v.date);
+      setFreeDay(v.freeDay);
+    },
+  });
   const assignBlocked = n === 0 ? 'Pick at least 1 client' : dateError ?? (missingProgram ? 'This program no longer exists' : null);
   const action = isCopy ? 'Copy' : 'Assign';
   const label = pending
@@ -455,6 +486,7 @@ export function AssignToClientsDialog({
           ) : null}
         </>
       )}
+      <RestoredNote draft={draft} inline />
       {error ? <ErrorText code={error.code} safe={error.safe}>
           {error.text}
         </ErrorText> : null}

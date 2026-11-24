@@ -1,0 +1,85 @@
+import { expect, test, type Page } from '@playwright/test';
+import { pickExercise, serviceClient, setRow, signInAsCoach } from './helpers';
+
+// A deploy while the coach is mid-edit (Luca on /workouts/new, 2026-11-24): the page's server actions are gone, so its
+// save fails with stale_deploy. The page then reloads itself once and puts the unsaved workout back
+// (lib/page-draft.ts) instead of losing it.
+const admin = serviceClient();
+const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+const created: string[] = [];
+
+test.afterAll(async () => {
+  if (created.length) await admin.from('workouts').delete().in('name', created).is('client_id', null);
+});
+
+/** What Next 16 answers when a page from before a deploy calls a server action the new deploy doesn't have. */
+async function failActions(page: Page, path: RegExp, times: number): Promise<{ count: () => number }> {
+  let n = 0;
+  await page.route(path, (route) => {
+    if (route.request().method() !== 'POST' || !route.request().headers()['next-action'] || n >= times) return route.continue();
+    n += 1;
+    return route.fulfill({
+      status: 409,
+      headers: { 'content-type': 'text/plain', 'x-nextjs-action-not-found': '1' },
+      body: 'Server Action unavailable.',
+    });
+  });
+  return { count: () => n };
+}
+
+test('a save refused after a deploy reloads the builder and keeps the unsaved workout', async ({ page }) => {
+  test.slow();
+  const name = `Deploy draft ${unique()}`;
+  created.push(name);
+  await signInAsCoach(page);
+  await page.goto('/workouts/new');
+  await page.getByLabel('Workout name').fill(name);
+  await pickExercise(page, '+ Exercise', 'Barbell Squat');
+  await setRow(page, 'Barbell Squat', 'set 1').getByLabel('Reps', { exact: true }).fill('8');
+
+  // The deploy happens now: the next two saves are refused.
+  const refused = await failActions(page, /\/workouts\/new$/, 2);
+  // No "Leave page?" prompt: the page reloads by itself (Playwright would otherwise dismiss it, and the reload stop).
+  const prompts: string[] = [];
+  page.on('dialog', (d) => {
+    prompts.push(d.type());
+    void d.accept();
+  });
+  const reloaded = page.waitForEvent('load');
+  await page.getByRole('button', { name: 'Save workout' }).click();
+  await reloaded;
+  expect(prompts).toEqual([]);
+  expect(refused.count()).toBe(1);
+
+  // Back, with what was typed.
+  await expect(page.getByTestId('draft-restored')).toContainText('Restored your unsaved changes.');
+  await expect(page.getByLabel('Workout name')).toHaveValue(name);
+  await expect(setRow(page, 'Barbell Squat', 'set 1').getByLabel('Reps', { exact: true })).toHaveValue('8');
+
+  // Refused again straight away: it doesn't reload in a loop, it asks the coach (and still keeps the draft).
+  await page.getByRole('button', { name: 'Save workout' }).click();
+  await expect(page.getByText('CalTracker was just updated.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reload', exact: true })).toBeVisible();
+  expect(refused.count()).toBe(2);
+  await expect(page.getByLabel('Workout name')).toHaveValue(name);
+
+  // Now it goes through, and nothing is kept any more.
+  await page.getByRole('button', { name: 'Save workout' }).click();
+  await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
+  await expect(page.getByText('Saved')).toBeVisible();
+  const kept = await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('caltracker:page-draft:')));
+  expect(kept).toEqual([]);
+});
+
+test('a reload after Discard does not bring old changes back', async ({ page }) => {
+  await signInAsCoach(page);
+  await page.goto('/workouts/new');
+  await page.getByLabel('Workout name').fill(`Discarded ${unique()}`);
+  await page.getByRole('link', { name: 'Clients' }).first().click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click();
+  await expect(page).toHaveURL(/\/clients$/);
+  await page.goto('/workouts/new');
+  await page.reload();
+  await expect(page.getByLabel('Workout name')).toHaveValue('');
+  await expect(page.getByTestId('draft-restored')).toHaveCount(0);
+});
