@@ -1,8 +1,10 @@
-# The Today tab: the date and "Hi <name>" header, the latest coach message (opens the chat), the This week and
-# Newest sticker tiles (each opens its own screen), the Community line, and Sign out behind the gear.
+# The Today tab (TD boards, build 13): the mountain hero with "Hi <name>" and the date, the workout photo card
+# (tapping the card opens the preview; no separate Preview button), the Streak and Newest sticker tiles (each opens
+# its own screen), Food today, the Community card, and Sign out behind the profile button. The coach message card is
+# gone from Today: the chat bubble at the top opens the coach.
 # Run via `pnpm --filter mobile e2e .maestro/today-cards.yaml` (starts the helper bridge and passes HELPER_URL).
-# Seeds its own workout and coach message, so it passes on a fresh database (a client with neither sees the
-# first-time welcome instead of "Hi <name>"); both are removed at the end.
+# Seeds its own workout, so it passes on a fresh database (a client with none sees the first-time welcome instead
+# of "Hi <name>"); it is removed at the end.
 appId: app.caltracker.client
 env:
   EMAIL: client@demo.local
@@ -11,12 +13,6 @@ env:
 - runScript:
     file: helpers/call.js
     env: { ACTION: assign, EMAIL: '${EMAIL}' }
-- runScript:
-    file: helpers/call.js
-    env: { ACTION: cleanup-messages, EMAIL: '${EMAIL}' }
-- runScript:
-    file: helpers/call.js
-    env: { ACTION: coach-message, EMAIL: '${EMAIL}', NAME: 'E2E Today card hello' }
 - launchApp:
     clearState: true
     permissions: { notifications: allow }
@@ -28,34 +24,40 @@ env:
 - assertVisible: 'Hi .*'
 - assertVisible:
     id: today-settings
-# The latest coach message opens the chat.
 - extendedWaitUntil:
     visible:
-      id: today-coach
+      id: 'today-workout-.*'
     timeout: 20000
-# The notifications card (shown while iOS has not asked yet) pushes the coach card under the tab bar: put it away.
+# No coach message card on Today any more; the chat bubble at the top stays.
+- assertNotVisible:
+    id: today-coach
+- assertVisible:
+    id: today-coach-bubble
+# The old separate Preview button is gone.
+- assertNotVisible: 'Preview'
+- takeScreenshot: today-cards-top
+# Tapping the card (not Start) opens the workout's preview.
+- tapOn:
+    id: 'view-workout-.*'
+- extendedWaitUntil:
+    visible:
+      id: plan-start
+    timeout: 20000
+- tapOn:
+    id: back
+# The notifications card (shown while iOS has not asked yet) takes room: put it away.
 - tapOn:
     id: push-card-later
     optional: true
-- tapOn:
-    id: today-coach
-- extendedWaitUntil:
-    visible:
-      id: coach-composer-input
-    timeout: 20000
-# The chat sits on the Coach screen (no tab bar): ‹ twice goes back to Today.
-- tapOn:
-    id: coach-chat-back
-- tapOn:
-    id: coach-back
-# This week shows done of planned; the sticker tile opens the zoo book.
+# Streak and Newest sticker sit side by side; the sticker tile opens the zoo book.
 - scrollUntilVisible:
     element:
       id: today-sticker
     direction: DOWN
 - extendedWaitUntil:
-    visible: 'This week: .*'
+    visible: 'Streak: .* weeks?\. .*'
     timeout: 20000
+- assertNotVisible: '.*None planned.*'
 - assertVisible:
     id: today-food
 - takeScreenshot: today-cards-phone
@@ -108,9 +110,6 @@ env:
     visible:
       id: email-input
     timeout: 20000
-- runScript:
-    file: helpers/call.js
-    env: { ACTION: cleanup-messages, EMAIL: '${EMAIL}' }
 - runScript:
     file: helpers/call.js
     env: { ACTION: cleanup-workouts, EMAIL: '-' }
