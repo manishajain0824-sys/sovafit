@@ -121,6 +121,14 @@ Deno.test('community rows group into one send with grouped text', () => {
   assertEquals(sends[0]!.payload.route, `/community/${POST}`);
 });
 
+Deno.test('an assigned workout opens that workout; an older row without the id opens the Workouts tab', () => {
+  const base = { type: 'workout_assigned' as const, data: { actorName: 'Luca', name: 'Upper A', workoutId: WORKOUT } };
+  const withId = row({ ...base, groupKey: `workout_assigned:${WORKOUT}` });
+  const old = row({ ...base, groupKey: 'workout_assigned:old', data: { actorName: 'Luca', name: 'Strength Block' } });
+  const { sends } = planBatch([withId, old], ctx(), noon);
+  assertEquals(sends.map((s) => s.payload.route), [`/workout/${WORKOUT}`, '/workouts']);
+});
+
 Deno.test('send-push renders the test type', () => {
   // An admin's "Send test notification": fixed text, sent even at night and with every type switched off.
   const r = row({ type: 'test', groupKey: 'test:1', data: {}, createdAt: night.toISOString() });
