@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { COACH_CHAT_HREF, COACH_PROFILE_HREF, coachProfileHint, openChatFrom } from './coach-nav';
+import { chatInStack, COACH_CHAT_HREF, COACH_PROFILE_HREF, coachProfileHint, openChatFrom, type NavState } from './coach-nav';
 
 describe('coach navigation (build 13: chat first)', () => {
   it('the chat is the root of the coach stack, so Back from the Coach screen lands on it', () => {
@@ -17,6 +17,21 @@ describe('coach navigation (build 13: chat first)', () => {
     expect(openChatFrom('/coach')).toBe('dismissTo');
     expect(openChatFrom('/coach-meals')).toBe('dismissTo');
     expect(openChatFrom('/coach-meals/0b0f6a1e-2c55-4f7e-9d4e-3a1b2c3d4e5f')).toBe('dismissTo');
+  });
+
+  it('pushes a chat on Recipes opened from the Food tab, where no chat sits underneath', () => {
+    expect(openChatFrom('/coach-meals', false)).toBe('push');
+    expect(openChatFrom('/coach-meals/0b0f6a1e-2c55-4f7e-9d4e-3a1b2c3d4e5f', false)).toBe('push');
+  });
+
+  it('finds the chat in the open stacks', () => {
+    const tabs = { name: '(tabs)' };
+    const meals = { name: 'coach-meals' };
+    const app = (routes: Array<{ name: string; state?: NavState }>): NavState => ({ routes: [{ name: '(app)', state: { routes } }] });
+    expect(chatInStack(undefined)).toBe(false);
+    expect(chatInStack(app([tabs, meals]))).toBe(false);
+    expect(chatInStack(app([tabs, { name: 'coach', state: { routes: [{ name: 'chat' }, { name: 'index' }] } }, meals]))).toBe(true);
+    expect(chatInStack(app([tabs, { name: 'coach', state: { routes: [{ name: 'index' }] } }]))).toBe(false);
   });
 
   it('opens the chat from anywhere else', () => {

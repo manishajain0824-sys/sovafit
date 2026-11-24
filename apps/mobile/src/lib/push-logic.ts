@@ -49,12 +49,12 @@ export function tapTarget(data: unknown, revealed: ReadonlySet<string>): string 
 /**
  * How to open a tapped push's target from the current screen. The chat is never stacked a second time: nothing happens
  * when it is already open, from the Coach screen (or Meals from <coach>) the app goes back down to the chat under it
- * (dismissTo), and from anywhere else the chat opens as the root of the coach stack (navigate), so its Back returns
+ * (dismissTo) — or pushes one when Recipes was opened from the Food tab with no chat under it — and from anywhere else the chat opens as the root of the coach stack (navigate), so its Back returns
  * to where the client was (Today). Every other target is pushed.
  */
-export function openPushTarget(target: string, currentPath: string): 'navigate' | 'dismissTo' | 'push' | null {
+export function openPushTarget(target: string, currentPath: string, hasChat = true): 'navigate' | 'dismissTo' | 'push' | null {
   if (target !== CHAT) return 'push';
-  return openChatFrom(currentPath);
+  return openChatFrom(currentPath, hasChat);
 }
 
 /** "Not now" (×) on the Today banner hides it this long. */

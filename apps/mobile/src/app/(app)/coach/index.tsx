@@ -1,4 +1,4 @@
-import { usePathname, useRouter } from 'expo-router';
+import { usePathname, useRootNavigationState, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { CoachMealsButton } from '@/components/coach/coach-meals-button';
 import { ChatIcon } from '@/components/coach/icons';
 import { Hero } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
-import { COACH_CHAT_HREF, openChatFrom } from '@/lib/coach-nav';
+import { chatInStack, COACH_CHAT_HREF, openChatFrom } from '@/lib/coach-nav';
 import { coachFirstName, coachSinceLabel, goalCountdown } from '@/lib/coach-tab';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useUnreadCount } from '@/lib/use-messages';
@@ -29,6 +29,7 @@ export default function CoachProfileScreen() {
   const { text, colors } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
+  const navState = useRootNavigationState();
   // Null while loading, when there is no coach link, or on first launch offline: the name then says "Your coach".
   const coach = useCoachProfile();
   const timeZone = useMemo(zone, []);
@@ -89,8 +90,9 @@ export default function CoachProfileScreen() {
             tone="primary"
             badge={unread ? `${unread} new` : null}
             onPress={() => {
-              const how = openChatFrom(pathname);
+              const how = openChatFrom(pathname, chatInStack(navState));
               if (how === 'dismissTo') router.dismissTo(COACH_CHAT_HREF);
+              else if (how === 'push') router.push(COACH_CHAT_HREF);
               else if (how === 'navigate') router.navigate(COACH_CHAT_HREF);
             }}
           />
