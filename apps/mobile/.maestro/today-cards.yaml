@@ -49,7 +49,10 @@ env:
 - tapOn:
     id: push-card-later
     optional: true
-# The chat bubble opens the chat directly (build 13); one ‹ goes back to Today.
+# The chat bubble opens the chat directly (build 13); one ‹ goes back to Today. (Back on Today first: a late iOS
+# "Not Now" can land on the tab bar.)
+- tapOn:
+    id: tab-today
 - tapOn:
     id: today-coach-bubble
 - extendedWaitUntil:

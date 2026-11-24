@@ -45,11 +45,12 @@ env:
     commands:
       - assertVisible: 'CalTracker uses your photos so you can set your profile photo.*'
       - tapOn: "Don’t Allow"
+# The picker's own dismiss is "Cancel" on older iOS and a × ("Close") on iOS 26.
 - extendedWaitUntil:
-    visible: 'Cancel'
+    visible: '(Cancel|Close)'
     timeout: 15000
 - takeScreenshot: profile-photo-picker
-- tapOn: 'Cancel'
+- tapOn: '(Cancel|Close)'
 - extendedWaitUntil:
     visible:
       id: profile-avatar
