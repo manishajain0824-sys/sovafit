@@ -137,6 +137,8 @@ It is **off until the product owner turns it on**. One time, in this order:
 4. Merge anything (or Actions -> Deploy staging -> Run workflow). In the "Deploy web app" step's log look for
    `Skew protection: preview URLs on`. Cloudflare -> Workers -> `caltracker-web-staging` -> Settings -> Domains &
    Routes should now show **Preview URLs: enabled**.
+   If Preview URLs stay off, Cloudflare may want the Worker's workers.dev address on as well: remove the
+   `"workers_dev": false` line from `apps/web/scripts/enable-skew-protection.mjs` (in a pull request) and deploy again.
 5. Only tabs opened after that first protected deploy are covered (older ones have no deployment id yet).
 
 To turn it off: delete the variable (or set it to anything but `true`); the next deploy is unprotected again.
