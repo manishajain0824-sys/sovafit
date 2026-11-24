@@ -4,6 +4,7 @@ import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { Units } from '@caltracker/shared';
 import { AppearanceList } from '@/components/settings/appearance-list';
+import { ProfilePhotoButton } from '@/components/profile/profile-photo';
 import { BackCircle, SettingsGroup, SettingsRow } from '@/components/settings/settings-list';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { appleHealthStatus } from '@/lib/apple-health-logic';
@@ -13,7 +14,7 @@ import { HELP_LEGAL_ROWS } from '@/lib/help-legal';
 import { NOTIFICATION_GROUPS, groupState, groupTitle, notificationsPaused } from '@/lib/notification-settings-logic';
 import { appRelease, openHelpLegal } from '@/lib/open-help-legal';
 import { useSession } from '@/lib/session';
-import { SIGN_OUT_QUESTION, accountInitials, accountLine } from '@/lib/settings-logic';
+import { SIGN_OUT_QUESTION, accountLine } from '@/lib/settings-logic';
 import { signOutAndForget } from '@/lib/sign-out';
 import { fetchFullName, readCachedFullName } from '@/lib/today-api';
 import { useCachedLoad } from '@/lib/use-cached-load';
@@ -26,7 +27,7 @@ import { useTheme } from '@/theme/use-theme';
 
 /**
  * Profile (TH7; was "Settings", approved Settings board 2026-11-19), opened from the initials at the top of Today. The
- * account, then APPEARANCE (Match my phone / Light / Dark, applied at once), then everything as before. A screen of its own so Back from Notifications, Apple Health or
+ * account (with the profile photo: AV1, build 13), then APPEARANCE (Match my phone / Light / Dark, applied at once), then everything as before. A screen of its own so Back from Notifications, Apple Health or
  * Privacy comes back here (one step). The account (name, email, coach), then ACCOUNT (kg/lb, Privacy & delete
  * account), CONNECTIONS (Apple Health), NOTIFICATIONS (three groups, "Paused" with a way to iPhone Settings while iOS
  * has them off), HELP (help, terms & privacy, version) and Sign out, which asks first. Delete account lives under
@@ -74,13 +75,10 @@ export default function SettingsScreen() {
         </Text>
       </View>
 
-      <View style={[styles.account, { gap: space[3] }]} testID="settings-account" accessible accessibilityLabel={[name, accountLine(email, coach)].filter(Boolean).join(', ')}>
-        <View style={styles.avatar}>
-          <Text style={text('sectionHeading')} maxFontSizeMultiplier={1.4}>
-            {accountInitials(name, email)}
-          </Text>
-        </View>
-        <View style={styles.flex}>
+      {/* The photo is its own button (AV1); the name and email read as one line after it. */}
+      <View style={[styles.account, { gap: space[4] }]} testID="settings-account">
+        <ProfilePhotoButton userId={userId} name={name} email={email} />
+        <View style={styles.flex} accessible accessibilityLabel={[name, accountLine(email, coach)].filter(Boolean).join(', ')}>
           {name ? (
             <Text style={[text('sectionHeading'), styles.name]} testID="settings-name">
               {name}
@@ -200,13 +198,10 @@ function UnitsSwitch() {
   );
 }
 
-const AVATAR = 52;
-
 const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   flex: { flex: 1 },
   account: { flexDirection: 'row', alignItems: 'center' },
-  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 18 },
   muted: { color: palette.text2 },
   groupTitle: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, paddingHorizontal: 4, paddingBottom: 4 },

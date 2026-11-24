@@ -7,6 +7,7 @@ import { badgeLabel } from '@caltracker/shared';
 import { heroButtonFill, heroDateText, palette, pressedOpacity, space as SPACE, TITLE_MAX_SCALE, todayHeroScrim } from '@/theme/theme';
 import { OfflineTitle } from '@/components/ui';
 import { CountBadge } from '@/components/ui/count-badge';
+import { PhotoCircle, useMyPhotoUrl } from '@/components/profile/profile-photo';
 import { accountInitials } from '@/lib/settings-logic';
 import { fetchFullName, readCachedFullName } from '@/lib/today-api';
 import { useCachedLoad } from '@/lib/use-cached-load';
@@ -62,8 +63,8 @@ export function TodayBackdrop() {
 
 /**
  * Today's header (TD1): three round buttons on the right, over the photo: the chat bubble (unread messages count;
- * opens the chat with the coach), the bell (in-app notifications; a dot when something is new) and the profile initials
- * (opens Profile). Under them "Hi <name>" in the serif and the date. `offline`: the grey Offline pill beside the
+ * opens the chat with the coach), the bell (in-app notifications; a dot when something is new) and the profile photo or
+ * initials (opens Profile). Under them "Hi <name>" in the serif and the date. `offline`: the grey Offline pill beside the
  * greeting while Today shows the workouts saved on the phone. `workspaceName` / `onSignOut` are no longer used (kept
  * so Today's call stays as it is).
  */
@@ -92,6 +93,7 @@ export function TodayHeader({
     0,
   ).data;
   const initials = accountInitials(fullName, session?.user.email ?? null);
+  const photo = useMyPhotoUrl(userId);
   const icon = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: colors.text, strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
   return (
@@ -130,9 +132,13 @@ export function TodayHeader({
           accessibilityLabel="Profile"
           style={({ pressed }) => [styles.round, pressed && styles.pressed]}
         >
-          <Text style={[text('sectionHeading'), styles.initials]} maxFontSizeMultiplier={1.3}>
-            {initials}
-          </Text>
+          {photo.url ? (
+            <PhotoCircle url={photo.url} initials={initials} size={tapTarget.min} testID="today-profile-photo" />
+          ) : (
+            <Text style={[text('sectionHeading'), styles.initials]} maxFontSizeMultiplier={1.3}>
+              {initials}
+            </Text>
+          )}
         </Pressable>
       </View>
       <View style={{ paddingHorizontal: space[1], gap: space[1] }}>

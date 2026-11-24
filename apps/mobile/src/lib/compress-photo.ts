@@ -5,12 +5,14 @@ import { FULL_MAX_EDGE, THUMB_MAX_EDGE, fitWithin, type PhotoExt } from '@caltra
 import { randomUUID } from 'expo-crypto';
 import type { OutboxPhoto } from './outbox';
 
-async function render(uri: string, size: { width: number; height: number }, format: SaveFormat, compress: number) {
+/** One resized copy of the photo in `format` (shared with the profile photo). */
+export async function render(uri: string, size: { width: number; height: number }, format: SaveFormat, compress: number) {
   const ref = await ImageManipulator.manipulate(uri).resize(size).renderAsync();
   return ref.saveAsync({ format, compress });
 }
 
-async function encode(uri: string, size: { width: number; height: number }, quality: number): Promise<{ uri: string; ext: PhotoExt }> {
+/** WebP when the phone can write it, else JPEG (shared with the profile photo). */
+export async function encode(uri: string, size: { width: number; height: number }, quality: number): Promise<{ uri: string; ext: PhotoExt }> {
   try {
     const webp = await render(uri, size, SaveFormat.WEBP, quality);
     if (/\.webp$/i.test(webp.uri)) return { uri: webp.uri, ext: 'webp' };

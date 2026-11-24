@@ -211,6 +211,8 @@
 /* The wide list's action column (Assign, or an empty slot): the kit lines the header up with it. */
 .clientList { --row-actions-width: calc(88px + var(--ct-space-1) + var(--ct-tap-min) + var(--ct-space-2)); }
 .clientList .avatar, .inviteList .avatar { width: 36px; height: 36px; }
+/* A client's own photo fills the circle. */
+.avatarPhoto { object-fit: cover; }
 .clientRow, .inviteRow { min-width: 0; }
 .rowChip { flex: none; }
 .rowAction { flex: none; }

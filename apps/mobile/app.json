@@ -43,15 +43,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "CalTracker uses your photos so you can send them to your coach, share them in your community and log your meals.",
-          "cameraPermission": "CalTracker uses your camera so you can photograph your meals for your coach.",
+          "photosPermission": "CalTracker uses your photos so you can set your profile photo, send photos to your coach, share them in your community and log your meals.",
+          "cameraPermission": "CalTracker uses your camera so you can take your profile photo and photograph your meals for your coach.",
           "microphonePermission": false
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "CalTracker uses your photos so you can send them to your coach.",
+          "photosPermission": "CalTracker uses your photos so you can set your profile photo, send photos to your coach, share them in your community and log your meals.",
           "savePhotosPermission": "Save your sticker cards to Photos.",
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": []
