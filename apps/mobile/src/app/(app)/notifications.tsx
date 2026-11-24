@@ -13,6 +13,7 @@ import { usePush } from '@/lib/use-push';
 import { palette, pressedOpacity, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
+import { Divider } from '@/components/ui/divider';
 
 const TIME_TITLES: Record<TimeField, string> = {
   reminderTime: 'Reminder time',
@@ -155,7 +156,8 @@ function SettingsRowView({
       {paused && row.kind === 'switch' && row.on ? <Text style={text('caption')}>Paused</Text> : null}
     </View>
   );
-  const frame = [styles.item, { gap: space[3], paddingHorizontal: space[4] }, !last && styles.divider];
+  const frame = [styles.item, { gap: space[3], paddingHorizontal: space[4] }];
+  const line = last ? null : <Divider inset={space[4]} />;
   if (row.kind === 'time') {
     return (
       <Pressable
@@ -170,6 +172,7 @@ function SettingsRowView({
         {label}
         <Text style={text('sectionHeading')}>{clockLabel(row.value)}</Text>
         <ChevronIcon size={16} />
+        {line}
       </Pressable>
     );
   }
@@ -187,6 +190,7 @@ function SettingsRowView({
       <View style={[styles.track, row.on ? styles.trackOn : styles.trackOff]}>
         <View style={[styles.knob, row.on && styles.knobOn]} />
       </View>
+      {line}
     </Pressable>
   );
 }
@@ -212,7 +216,6 @@ const styles = StyleSheet.create({
   groupTitle: { textTransform: 'uppercase', letterSpacing: 0.6 },
   group: { borderWidth: borderWidth.card, borderColor: palette.line, overflow: 'hidden' },
   item: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 6 },
-  divider: { borderBottomWidth: 1, borderBottomColor: palette.border },
   track: {
     width: TRACK_W,
     height: TRACK_H,

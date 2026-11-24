@@ -51,36 +51,22 @@ export function programDayOf(startDate: IsoDate | null, plannedOn: IsoDate | nul
   return { week: Math.floor(d / 7) + 1, day: (d % 7) + 1 };
 }
 
-export type PlanTotals = { exercises: number; sets: SetRange; minutes: number };
-
-/** Work time guessed for a set with no target time. */
-const SET_WORK_S = 40;
-/** Getting set up for each exercise. */
-const EXERCISE_SETUP_S = 60;
+export type PlanTotals = { exercises: number; sets: SetRange };
 
 /**
- * Exercises (a pick-one group counts once), sets (the shared rule: every tickable row, warm-ups and drops too; a
- * pick-one group as a range) and a rough time: each set's work (its target time, else 40 s) plus its rest, plus a
- * minute per exercise, to the nearest 5 minutes and never under 5. The time counts a pick-one group's first option.
+ * Exercises (a pick-one group counts once) and sets (the shared rule: every tickable row, warm-ups and drops too; a
+ * pick-one group as a range). No time estimate: the PO dropped it in build 13.
  */
 export function planTotals(doc: Pick<WorkoutDoc, 'blocks'>): PlanTotals {
-  let seconds = 0;
-  for (const b of doc.blocks) {
-    const done = b.kind === 'choice' ? b.exercises.slice(0, 1) : b.exercises;
-    for (const e of done) {
-      seconds += EXERCISE_SETUP_S;
-      for (const s of e.sets) seconds += (s.targetDurationS ?? SET_WORK_S) + s.restSeconds;
-    }
-  }
   const exercises = countExercises(doc.blocks.map((b) => ({ kind: b.kind, exercises: b.exercises.length })));
-  return { exercises, sets: planSetRange(doc.blocks), minutes: Math.max(5, Math.round(seconds / 60 / 5) * 5) };
+  return { exercises, sets: planSetRange(doc.blocks) };
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** "6 exercises · 18–19 sets · about 50 min" (the day card) or "5 exercises · about 45 min" (Coming up). */
+/** "6 exercises · 18–19 sets" (the day card) or "5 exercises" (Coming up). */
 export function planMeta(t: PlanTotals, withSets: boolean): string {
-  return [plural(t.exercises, 'exercise'), withSets ? setRangeText(t.sets) : null, `about ${t.minutes} min`]
+  return [plural(t.exercises, 'exercise'), withSets ? setRangeText(t.sets) : null]
     .filter(Boolean)
     .join(' · ');
 }

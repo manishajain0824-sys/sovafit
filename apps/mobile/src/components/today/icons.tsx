@@ -50,3 +50,36 @@ export function BellIcon({ color, size = 20 }: P) {
     </Svg>
   );
 }
+
+export function ClockIcon({ color, size = 18 }: P) {
+  return (
+    <Svg {...frame(color, size)}>
+      <Circle cx={12} cy={12} r={8.5} />
+      <Path d="M12 7.5V12l3 2" />
+    </Svg>
+  );
+}
+
+export function DumbbellIcon({ color, size = 18 }: P) {
+  return (
+    <Svg {...frame(color, size)}>
+      <Path d="M3 12h18M6 8v8M9 9.5v5M18 8v8M15 9.5v5" />
+    </Svg>
+  );
+}
+
+export function FlameIcon({ color, size = 18 }: P) {
+  return (
+    <Svg {...frame(color, size)}>
+      <Path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.4 2.6-5.2 3.6-8.4 2.3 1.4 2.9 3.6 2.6 5.3 1-.6 1.7-1.8 1.8-3 1.6 1.4 4 3.6 4 6.4 0 3-2.4 5.3-6 5.3z" />
+    </Svg>
+  );
+}
+
+export function PlusIcon({ color, size = 18 }: P) {
+  return (
+    <Svg {...frame(color, size)}>
+      <Path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}

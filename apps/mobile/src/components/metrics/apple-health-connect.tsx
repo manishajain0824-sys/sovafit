@@ -6,6 +6,7 @@ import { APPLE_HEALTH_METRICS, APPLE_HEALTH_NOTES, defaultAppleHealthState, type
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { HeartTile, SwitchRow } from './parts';
+import { Divider } from '@/components/ui/divider';
 
 /**
  * "Connect Apple Health" (approved Connect Apple Health board, trimmed on LT6): what it does, a switch per metric
@@ -51,7 +52,8 @@ export function AppleHealthConnect({
           {`Auto-fill Metrics from your scale or watch. ${coachFirstName ?? 'Your coach'} sees them.`}
         </Text>
       </View>
-      <View style={styles.list}>
+      <View>
+        <Divider edge="top" />
         {APPLE_HEALTH_METRICS.map((m) => (
           <SwitchRow
             key={m}
@@ -75,6 +77,5 @@ export function AppleHealthConnect({
 }
 
 const styles = StyleSheet.create({
-  list: { borderTopWidth: 1, borderTopColor: palette.border },
   centre: { textAlign: 'center' },
 });
