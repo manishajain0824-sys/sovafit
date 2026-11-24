@@ -83,3 +83,16 @@ export function PlusIcon({ color, size = 18 }: P) {
     </Svg>
   );
 }
+
+/** A paw print: the zoo of animal stickers. */
+export function PawIcon({ color, size = 18 }: P) {
+  return (
+    <Svg {...frame(color, size)}>
+      <Circle cx={6.5} cy={10} r={1.8} />
+      <Circle cx={10} cy={6} r={1.8} />
+      <Circle cx={14} cy={6} r={1.8} />
+      <Circle cx={17.5} cy={10} r={1.8} />
+      <Path d="M12 11c-2.6 0-5 3.2-5 5.6 0 1.6 1.2 2.4 2.6 2.4.9 0 1.6-.5 2.4-.5s1.5.5 2.4.5c1.4 0 2.6-.8 2.6-2.4 0-2.4-2.4-5.6-5-5.6z" />
+    </Svg>
+  );
+}

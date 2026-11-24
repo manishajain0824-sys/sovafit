@@ -41,18 +41,20 @@ export function badgeHitSlop(height: number, width: number): { top: number; bott
   return { top: v, bottom: v, left: h, right: h };
 }
 
-export type ExerciseTone = { fill: string; accent: string };
+/** An exercise's colour: its pastel `fill`, the `accent` border and stripe, and the dark `ink` its label is written in. */
+export type ExerciseTone = { fill: string; accent: string; ink: string };
 
 /**
  * Each exercise of a superset its own colour, from the palette (approved LG1 board): B1 blue, B2 yellow, B3 green,
  * then round again. The tag and the left stripe on its rows use it; the letter always shows, so colour is never the
- * only cue.
+ * only cue. The fills stay pastel in Dark too, so their label stays dark text (build 13 review: near-white on pastel
+ * was unreadable).
  */
 const TONES: readonly ExerciseTone[] = [
-  { fill: palette.blue, accent: palette.magenta },
-  { fill: palette.tape, accent: palette.amberDeep },
-  { fill: palette.mapNormal, accent: palette.mapNormalLine },
-  { fill: palette.dangerBg, accent: palette.danger },
+  { fill: palette.blue, accent: palette.magenta, ink: palette.ink },
+  { fill: palette.tape, accent: palette.amberDeep, ink: palette.ink },
+  { fill: palette.mapNormal, accent: palette.mapNormalLine, ink: palette.ink },
+  { fill: palette.dangerBg, accent: palette.danger, ink: palette.ink },
 ];
 
 /** The colour of the exercise at `index` (0 = A1 / B1). */
@@ -65,4 +67,18 @@ export function exerciseTone(index: number): ExerciseTone {
 export function toneForLabel(label: string | null | undefined): ExerciseTone | null {
   const m = label ? /^[A-Z](\d+)$/.exec(label.trim()) : null;
   return m ? exerciseTone(Number(m[1]) - 1) : null;
+}
+
+/** The badge's named tones (components/ui/badge.tsx); an object tone is an exercise's colour. */
+export const BADGE_TONES = ['drop', 'surface', 'ink', 'tape', 'blue', 'bg'] as const;
+export type NamedBadgeTone = (typeof BADGE_TONES)[number];
+
+/**
+ * A badge's fill and label colour in one theme. Named tones follow the theme (the ink tone writes in the page colour);
+ * an exercise's pastel tone is the same in both, dark text on a light fill.
+ */
+export function badgeColours(tone: NamedBadgeTone | ExerciseTone, scheme: 'light' | 'dark'): { fill: string; ink: string } {
+  if (typeof tone === 'object') return { fill: tone.fill, ink: tone.ink };
+  const c = colors[scheme];
+  return { fill: c[tone], ink: tone === 'ink' ? c.bg : c.ink };
 }

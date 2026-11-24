@@ -15,8 +15,8 @@ import { contentMaxWidth, palette, space } from '@/theme/theme';
 import { Divider } from '@/components/ui/divider';
 
 const PAD = space[6];
-/** Room left above a focused field, so its label stays visible. */
-const ABOVE_FOCUSED = space[4];
+/** Room left above a focused field, so the label line above it stays visible too (build 13 review: 16 pt cut it). */
+const ABOVE_FOCUSED = space[10];
 
 type RevealField = (field: RefObject<HostInstance | null>) => void;
 const RevealContext = createContext<RevealField>(() => undefined);
@@ -50,6 +50,7 @@ export function Screen({
   onRefresh,
   onScrollBegin,
   footer,
+  header,
   inSheet = false,
   backdrop,
   bleedTop = false,
@@ -69,6 +70,11 @@ export function Screen({
    * keyboard is up, since the keyboard covers it).
    */
   footer?: ReactNode;
+  /**
+   * Pinned above the scrolling content: a sheet's title and close button, so they stay in view while the keyboard
+   * is up and the body scrolls (build 13 review, New meal). Same centred column as the content.
+   */
+  header?: ReactNode;
   /**
    * Shown as an iOS page sheet (presentation: 'modal'). KeyboardAvoidingView measures from the sheet's top, not the
    * screen's, and leaves a footer under the keyboard; here the content is lifted by the keyboard's own height instead.
@@ -150,6 +156,11 @@ export function Screen({
           style={[styles.fill, inSheet && { paddingBottom: keyboardHeight }]}
           behavior={Platform.OS === 'ios' && !inSheet ? 'padding' : undefined}
         >
+          {header ? (
+            <View style={styles.header}>
+              <View style={styles.column}>{header}</View>
+            </View>
+          ) : null}
           <ScrollView
             ref={scrollRef}
             style={styles.fill}
@@ -159,6 +170,7 @@ export function Screen({
               centred && styles.centred,
               backdrop ? { paddingTop: insets.top + space[1] } : null,
               bleedTop && styles.bleedTop,
+              header ? styles.underHeader : null,
             ]}
             scrollEnabled={!scrollLocked}
             keyboardShouldPersistTaps="handled"
@@ -197,6 +209,8 @@ const styles = StyleSheet.create({
   centred: { justifyContent: 'center' },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
   bleedTop: { paddingTop: 0 },
+  header: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: PAD, paddingBottom: space[3], backgroundColor: palette.bg },
+  underHeader: { paddingTop: space[3] },
   footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, gap: space[6] },
 });

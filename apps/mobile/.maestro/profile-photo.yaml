@@ -45,11 +45,12 @@ env:
     commands:
       - assertVisible: 'CalTracker uses your photos so you can set your profile photo.*'
       - tapOn: "Don’t Allow"
-- extendedWaitUntil:
-    visible: 'Cancel'
-    timeout: 15000
+# iOS 26's picker runs in its own process (its × isn't in the app's hierarchy): close it by its top-left ×.
+- waitForAnimationToEnd:
+    timeout: 5000
 - takeScreenshot: profile-photo-picker
-- tapOn: 'Cancel'
+- tapOn:
+    point: '9%,11%'
 - extendedWaitUntil:
     visible:
       id: profile-avatar
