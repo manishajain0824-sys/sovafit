@@ -85,8 +85,9 @@ describe('importExercises', () => {
     expect(rows.every((r) => r.source === 'builtin' && r.workspace_id === null)).toBe(true);
     expect(objects).toBe(2 * imageCount());
 
-    const { data } = await admin.from('exercises').select('image_paths').eq('external_id', 'Plank').single();
-    expect(data?.image_paths).toEqual(subset.find((e) => e.id === 'Plank')!.images.map(exerciseImageObjectPath));
+    // Rope_Jumping has no CalTracker picture, so it keeps its free-exercise-db ones.
+    const { data } = await admin.from('exercises').select('image_paths').eq('external_id', 'Rope_Jumping').single();
+    expect(data?.image_paths).toEqual(subset.find((e) => e.id === 'Rope_Jumping')!.images.map(exerciseImageObjectPath));
     const full = await admin.storage.from('exercise-images').download(data!.image_paths[0]!);
     expect(full.data?.type).toBe('image/webp');
     const thumb = await admin.storage.from('exercise-images').download(thumbPathOf(data!.image_paths[0]!));
@@ -143,7 +144,7 @@ describe('importExercises', () => {
   });
 
   it('refuses a picture whose sha256 differs from the manifest and leaves it off the exercise', async () => {
-    const plank = subset.find((e) => e.id === 'Plank')!;
+    const plank = subset.find((e) => e.id === 'Rope_Jumping')!; // no CalTracker picture, so image_paths shows the failure
     const file = path.join(subsetDir, plank.images[0]!);
     const original = await readFile(file);
     await admin.storage.from('exercise-images').remove([exerciseImageObjectPath(plank.images[0]!), thumbPathOf(exerciseImageObjectPath(plank.images[0]!))]);
@@ -151,7 +152,7 @@ describe('importExercises', () => {
     try {
       const summary = await importExercises(admin, { fixtureDir: subsetDir, log: quiet });
       expect(summary.imagesFailed).toBe(1);
-      const { data } = await admin.from('exercises').select('image_paths').eq('external_id', 'Plank').single();
+      const { data } = await admin.from('exercises').select('image_paths').eq('external_id', 'Rope_Jumping').single();
       expect(data?.image_paths).toEqual(plank.images.slice(1).map(exerciseImageObjectPath));
       const gone = await admin.storage.from('exercise-images').download(exerciseImageObjectPath(plank.images[0]!));
       expect(gone.error).not.toBeNull();
@@ -163,7 +164,7 @@ describe('importExercises', () => {
 
   it('uploads CalTracker\'s own pictures once, each with a thumbnail', async () => {
     const own = await loadOwnImages();
-    const paths = Object.entries(own.exercises).filter(([id]) => id.startsWith('caltracker:')).flatMap(([, e]) => ownImageObjectPaths(e));
+    const paths = Object.entries(own.exercises).filter(([id]) => id.startsWith('caltracker:') || subset.some((e) => e.id === id)).flatMap(([, e]) => ownImageObjectPaths(e));
     await admin.storage.from('exercise-images').remove(paths.flatMap((p) => [p, thumbPathOf(p)]));
     const first = await importExercises(admin, { fixtureDir: subsetDir, log: quiet });
     const second = await importExercises(admin, { fixtureDir: subsetDir, log: quiet });
@@ -177,28 +178,30 @@ describe('importExercises', () => {
     }
   });
 
-  it('refuses an exercise with both its own pictures and free-exercise-db pictures', async () => {
-    const real = await loadManifest();
-    const manifestFile = path.join(subsetDir, 'both-manifest.json');
-    const manifest = { ...real, exercises: { ...real.exercises, 'caltracker:burpee': { ...real.exercises.Barbell_Squat!, match: 'alias' } } };
-    await writeFile(manifestFile, JSON.stringify(manifest));
-    await expect(importExercises(admin, { fixtureDir: subsetDir, manifestFile, log: quiet })).rejects.toThrow(/both its own pictures/);
+  it('shows CalTracker\'s own pictures instead of free-exercise-db ones, keeping the scraped photos in the bucket', async () => {
+    await importExercises(admin, { fixtureDir: subsetDir, log: quiet });
+    const own = await loadOwnImages();
+    const { data } = await admin.from('exercises').select('image_paths').eq('external_id', 'Barbell_Squat').single();
+    expect(data?.image_paths).toEqual(ownImageObjectPaths(own.exercises.Barbell_Squat!));
+    const squat = subset.find((e) => e.id === 'Barbell_Squat')!;
+    const scraped = await admin.storage.from('exercise-images').download(exerciseImageObjectPath(squat.images[0]!));
+    expect(scraped.data?.type).toBe('image/webp');
   });
 
   it('gives a CalTracker extra the pictures of its alias match', async () => {
     const real = await loadManifest();
     const manifestFile = path.join(subsetDir, 'manifest.json');
     const squat = real.exercises.Barbell_Squat!;
-    const manifest = { ...real, exercises: { ...real.exercises, 'caltracker:dumbbell-walking-lunge': { ...squat, match: 'alias' } } };
+    const manifest = { ...real, exercises: { ...real.exercises, 'caltracker:half-kneeling-adductor-stretch': { ...squat, match: 'alias' } } };
     await writeFile(manifestFile, JSON.stringify(manifest));
     try {
       await importExercises(admin, { fixtureDir: subsetDir, manifestFile, log: quiet });
-      const { data } = await admin.from('exercises').select('image_paths').eq('external_id', 'caltracker:dumbbell-walking-lunge').single();
+      const { data } = await admin.from('exercises').select('image_paths').eq('external_id', 'caltracker:half-kneeling-adductor-stretch').single();
       expect(data?.image_paths).toEqual(squat.images.map((i) => exerciseImageObjectPath(i.path)));
     } finally {
       await importExercises(admin, { fixtureDir: subsetDir, log: quiet });
     }
-    const { data } = await admin.from('exercises').select('image_paths').eq('external_id', 'caltracker:dumbbell-walking-lunge').single();
+    const { data } = await admin.from('exercises').select('image_paths').eq('external_id', 'caltracker:half-kneeling-adductor-stretch').single();
     expect(data?.image_paths).toEqual([]);
   });
 });
