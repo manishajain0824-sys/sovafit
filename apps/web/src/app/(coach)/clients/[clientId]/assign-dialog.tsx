@@ -20,6 +20,9 @@ import { failureCode } from '@/lib/action-errors';
 import { reloadAfterDeploy } from '@/lib/page-draft';
 import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { assignProgram } from './actions';
+import { prepareAssignSource, type AssignBlank } from '../../assign/prepare-actions';
+import { BlankExercisesPanel } from '@/components/workout-builder/blank-exercises-prompt';
+import { useRouter } from 'next/navigation';
 import type { PickerProgram } from './client-calendar';
 import styles from '@/components/calendar/calendar.module.css';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
@@ -102,7 +105,8 @@ export function AssignDialog({
   existing: readonly ExistingWorkout[];
   /** The coach's own today, from the browser. */
   today: IsoDate;
-  onAssigned: (programName: string, count: number) => void;
+  /** `fillNote`: what the assign filled in the program's workouts (board WB2), for the toast; null when nothing. */
+  onAssigned: (programName: string, count: number, fillNote: string | null) => void;
   /** With no programs yet: add a single workout instead (closes this and opens "+ Add workout"). */
   onAddWorkout?: () => void;
   onClose: () => void;
@@ -137,6 +141,9 @@ export function AssignDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
   const busy = useRef(false);
+  // Board WB2: the program's exercises with no values, asked about once before assigning.
+  const [blanks, setBlanks] = useState<AssignBlank[] | null>(null);
+  const router = useRouter();
 
   const program = programs.find((p) => p.id === programId) ?? null;
   const validStart = IsoDateSchema.safeParse(startDate).success;
@@ -149,18 +156,28 @@ export function AssignDialog({
   const clashTitleId = useId();
   const dayPicker = useRef<QuickDayPickerHandle>(null);
 
-  async function assign() {
+  async function assign(clientPicks: readonly string[] | null = null) {
     if (busy.current || !program || startError) return;
     busy.current = true;
     setPending(true);
     setError(null);
     try {
+      const prep = await prepareAssignSource({ kind: 'program', id: program.id }, clientPicks);
+      if (!prep.ok) {
+        setError(prep.code);
+        return;
+      }
+      if (prep.ask) {
+        setBlanks(prep.ask);
+        return;
+      }
+      setBlanks(null);
       const outcome = await assignProgram({ assignmentId, programId: program.id, clientId, startDate, today });
       if (outcome.ok) {
         completeAssign();
         // Close first (its step of history goes with it), then report.
         await dialogRef.current?.close();
-        onAssigned(program.name, outcome.count);
+        onAssigned(program.name, outcome.count, prep.note);
         return;
       }
       setError(outcome.code);
@@ -195,12 +212,12 @@ export function AssignDialog({
           <Button variant="secondary" onClick={cancel} disabled={pending} data-ph-capture-attribute-label="assign_cancel" data-ph-safe="">
             Cancel
           </Button>
-          {clashes.length > 0 ? (
+          {clashes.length > 0 && !blanks ? (
             <Button variant="secondary" onClick={() => dayPicker.current?.openField()} disabled={pending}>
               Pick another date
             </Button>
           ) : null}
-          {programs.length > 0 ? (
+          {programs.length > 0 && !blanks ? (
             <Button onClick={() => void assign()} pending={pending} disabled={!program || startError !== null} data-ph-capture-attribute-label="assign_save" data-ph-safe="">
               {pending ? 'Assigning…' : clashes.length > 0 ? 'Add alongside' : 'Assign'}
             </Button>
@@ -229,6 +246,16 @@ export function AssignDialog({
             ) : null}
           </div>
         </>
+      ) : blanks && program ? (
+        <BlankExercisesPanel
+          blanks={blanks}
+          addValuesLabel="Add values in the program"
+          onAddValues={() => {
+            const href = `/programs/${program.id}`;
+            void dialogRef.current?.close().then(() => router.push(href));
+          }}
+          onClientPicks={() => void assign(blanks.map((b) => b.id))}
+        />
       ) : (
         <>
           <p className={styles.dialogBody}>Copies the program&apos;s workouts onto {clientName}&apos;s calendar.</p>
@@ -238,6 +265,7 @@ export function AssignDialog({
             onChange={(id) => {
               setProgramId(id);
               setError(null);
+              setBlanks(null);
             }}
           />
           <QuickDayPicker

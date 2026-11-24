@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { browserToday, demoWorkspace, freshClient, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
-import { serviceClient, showInvites, signInAsCoach } from './helpers';
+import { serviceClient, showInvites, signInAsCoach, answerBlankExercises } from './helpers';
 import { SIZES, auditInPage } from './ui-audit-rules';
 import type { Size } from './ui-audit-allowlist';
 
@@ -127,6 +127,8 @@ for (const { size, use } of SIZES) {
       const done = page.getByRole('button', { name: 'Done', exact: true });
       if (await done.isVisible()) await done.click();
       await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+      // A blank exercise: the question shows inside the sheet (board WB2).
+      await answerBlankExercises(page);
       await expect(sheet).toBeHidden();
       await expect(page.getByText(`Added ${name} to`)).toBeVisible();
       const today = await browserToday(page);
@@ -144,6 +146,7 @@ for (const { size, use } of SIZES) {
       if (await done.isVisible()) await done.click();
       await sheet.getByRole('checkbox', { name: 'Also save to Library' }).check();
       await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+      await answerBlankExercises(page);
       await expect(sheet).toBeHidden();
       await expect(page.getByText(`Added ${libName} to`)).toBeVisible();
       await expect(page.getByText('and saved it to your Library')).toBeVisible();
@@ -176,7 +179,7 @@ for (const { size, use } of SIZES) {
 
       // Edited for her: "Save to Library" -> the name is taken -> "<name> (Vera, <day>)".
       const copy = await admin.from('workouts').select('id').eq('client_id', id).eq('name', libName).single();
-      const setRow = await admin.from('workout_sets').select('id').eq('workout_id', copy.data!.id).limit(1).single();
+      const setRow = await admin.from('workout_sets').select('id').eq('workout_id', copy.data!.id).order('position').limit(1).single();
       await admin.from('workout_sets').update({ target_reps_min: 12, target_reps_max: 12 }).eq('id', setRow.data!.id);
       await admin.from('workouts').update({ customised_at: new Date().toISOString() }).eq('id', copy.data!.id);
       await page.reload();

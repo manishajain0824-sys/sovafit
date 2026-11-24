@@ -67,10 +67,13 @@ export function formatWeight(kg: number, unit: Units): string {
  */
 /** What follows a per-side weight: "60 lb / side". The number is the plates on one side, never a total. */
 export const PER_SIDE_SUFFIX = ' / side';
+/** What follows a dumbbell or kettlebell exercise's weight: "8 lb each", the weight of one dumbbell (WB4). */
+export const EACH_SUFFIX = ' each';
 
 /**
  * How an app words a weight_per_side weight. Build 13: weight_per_side now means PER DUMBBELL, and the client app says
- * "35 lb each" ('each'); the coach site keeps "/ side" until its own change lands. Each app sets it once at start.
+ * "35 lb each" ('each'); the coach site passes `each` per exercise instead (from its equipment). Each app sets it once
+ * at start.
  */
 export type PerSideWording = 'side' | 'each';
 let perSideWording: PerSideWording = 'side';
@@ -81,17 +84,25 @@ export function setPerSideWording(wording: PerSideWording): void {
 
 /** What follows a weight_per_side weight in this app: " / side" or " each". */
 export function perSideSuffix(): string {
-  return perSideWording === 'each' ? ' each' : PER_SIDE_SUFFIX;
+  return perSideWording === 'each' ? EACH_SUFFIX : PER_SIDE_SUFFIX;
 }
 
-/** The weight unit as a header or box label shows it: "lb", or "lb / side" ("lb each") for weight_per_side. */
-export function weightUnitLabel(units: Units, weightPerSide?: boolean | null): string {
-  return weightPerSide === true ? `${units}${perSideSuffix()}` : units;
+/**
+ * The weight unit as a header or box label shows it: "lb", or for weight_per_side "lb / side" or "lb each". `each`
+ * (a dumbbell or kettlebell exercise, see weightIsEach) defaults to the app's wording (setPerSideWording).
+ */
+export function weightUnitLabel(units: Units, weightPerSide?: boolean | null, each: boolean = perSideWording === 'each'): string {
+  if (weightPerSide !== true) return units;
+  return `${units}${each ? EACH_SUFFIX : PER_SIDE_SUFFIX}`;
 }
 
-/** "60 lb", or "60 lb / side" ("35 lb each") for weight_per_side. No conversion: the number as entered. */
-export function formatSideWeight(kg: number, units: Units, weightPerSide?: boolean | null): string {
-  return weightPerSide === true ? `${formatWeight(kg, units)}${perSideSuffix()}` : formatWeight(kg, units);
+/**
+ * "60 lb", or for weight_per_side "60 lb / side" or "8 lb each" (`each`, defaulting to the app's wording). No
+ * conversion: the number as entered.
+ */
+export function formatSideWeight(kg: number, units: Units, weightPerSide?: boolean | null, each: boolean = perSideWording === 'each'): string {
+  if (weightPerSide !== true) return formatWeight(kg, units);
+  return `${formatWeight(kg, units)}${each ? EACH_SUFFIX : PER_SIDE_SUFFIX}`;
 }
 
 export function formatTotalWeight(kg: number, unit: Units): string {

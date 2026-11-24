@@ -5,6 +5,8 @@ import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from './sections';
 import { toggleMeasurement } from './measurements';
 import type { Measurement } from './measurements';
 import { fitSetTargets, targetFieldsFor } from './targets';
+import { autoFillSource, followSource, followsSource } from './autofill';
+import { weightIsEach } from './weight-basis';
 
 /**
  * An exercise picked in the builder. `trackingType` is the library kind, or the coach's last choice of measurements
@@ -16,6 +18,8 @@ export type ExercisePick = {
   trackingType: TrackingType;
   eachSide?: boolean;
   weightPerSide?: boolean;
+  /** The library exercise's equipment, when the picker knows it: dumbbells and kettlebells are "lb each" (WB4). */
+  equipment?: string | null;
 };
 
 /** Sets a new exercise starts with by default, and the most one exercise may have. */
@@ -51,6 +55,10 @@ function newSet(makeId: () => string, rest: number, from?: WorkoutSetDoc): Worko
   };
 }
 
+/** Equipment and Weight per side for a picked exercise: from its equipment when known (WB4), else its last choice. */
+const weightOf = (ex: ExercisePick): Pick<WorkoutExerciseDoc, 'weightPerSide' | 'equipment'> =>
+  ex.equipment !== undefined ? { weightPerSide: weightIsEach(ex.equipment), equipment: ex.equipment } : { weightPerSide: ex.weightPerSide === true };
+
 function newExercise(ex: ExercisePick, rest: number, rounds: number, makeId: () => string): WorkoutExerciseDoc {
   return {
     id: makeId(),
@@ -59,12 +67,30 @@ function newExercise(ex: ExercisePick, rest: number, rounds: number, makeId: () 
     trackingType: ex.trackingType,
     note: null,
     eachSide: ex.eachSide === true,
-    weightPerSide: ex.weightPerSide === true,
+    ...weightOf(ex),
     tempo: null,
-    sets: Array.from({ length: rounds }, () => newSet(makeId, rest)),
+    // Every set after the first follows it (auto-fill, WB1).
+    sets: Array.from({ length: rounds }, (_, i) => (i > 0 ? { ...newSet(makeId, rest), autoFilled: true } : newSet(makeId, rest))),
     substitutes: [],
   };
 }
+
+/** A copy of a set with no auto-fill mark (substitute sets never have one). */
+function withoutLink(s: WorkoutSetDoc): WorkoutSetDoc {
+  const out = { ...s };
+  delete out.autoFilled;
+  return out;
+}
+
+/**
+ * "+ Set"'s copy of `from` (the last set): it keeps following set 1 (auto-fill, WB1) when `from` is set 1 itself or
+ * still follows it; a copy of a set the coach changed keeps those values as its own. Warm-ups and drops never follow.
+ */
+const following = (sets: readonly WorkoutSetDoc[], from: WorkoutSetDoc | undefined, s: WorkoutSetDoc): WorkoutSetDoc => {
+  const i = from ? sets.indexOf(from) : -1;
+  const linked = s.setType === 'normal' && i >= 0 && (i === autoFillSource(sets) || followsSource(sets, i));
+  return { ...s, autoFilled: linked };
+};
 
 /**
  * "+ Set": a copy of the exercise's last set (its type, failure flag, targets and rest) with a new id and no note.
@@ -349,7 +375,7 @@ export function addSet(doc: WorkoutDoc, blockId: string, workoutExerciseId: stri
         ? 0
         : (lastNonDrop(b.exercises[b.exercises.length - 1]!.sets)?.restSeconds ?? DEFAULT_REST);
     }
-    const added = { ...e, sets: [...e.sets, copyOfLast(makeId, e.sets, rest)] };
+    const added = { ...e, sets: [...e.sets, following(e.sets, e.sets[e.sets.length - 1], copyOfLast(makeId, e.sets, rest))] };
     const next = { ...b, exercises: b.exercises.map((x, xi) => (xi === i ? added : x)) };
     // An earlier exercise whose set in this round was the round's last now goes straight on to this one: its rest,
     // no longer shown, is zeroed so the client doesn't rest on it (uneven supersets).
@@ -370,17 +396,18 @@ export function addRound(doc: WorkoutDoc, blockId: string, makeId: () => string)
     if (b.kind !== 'superset' || b.exercises.some((e) => full(e.sets) || e.substitutes.some((x) => full(x.sets)))) return b;
     const last = b.exercises.length - 1;
     // Each exercise copies its own last working set (type and to-failure included; drops are skipped), like "+ Set".
-    const grow = (sets: WorkoutSetDoc[], i: number): WorkoutSetDoc[] => {
+    const grow = (sets: WorkoutSetDoc[], i: number, link: boolean): WorkoutSetDoc[] => {
       const from = lastNonDrop(sets);
       const rest = i === last ? (from?.restSeconds ?? DEFAULT_REST) : 0;
-      return [...sets, from ? fitKind({ ...from, id: makeId(), note: null, restSeconds: rest }) : newSet(makeId, rest)];
+      const added = from ? fitKind({ ...from, id: makeId(), note: null, restSeconds: rest }) : newSet(makeId, rest);
+      return [...sets, link ? following(sets, from, added) : added];
     };
     const grown = {
       ...b,
       exercises: b.exercises.map((e, i) => ({
         ...e,
-        sets: grow(e.sets, i),
-        substitutes: e.substitutes.map((sub) => ({ ...sub, sets: grow(sub.sets, i) })),
+        sets: grow(e.sets, i, true),
+        substitutes: e.substitutes.map((sub) => ({ ...sub, sets: grow(sub.sets, i, false) })),
       })),
     };
     // Uneven supersets: a set that was its round's last and now goes straight on to a later exercise rests 0.
@@ -452,6 +479,32 @@ export function updateSet(
   return mapExercise(doc, blockId, workoutExerciseId, (e) => ({ ...e, sets }));
 }
 
+/**
+ * A coach's edit to one set of the planned exercise, with auto-fill (WB1): an edit to the exercise's first working
+ * set is copied to every later set that still follows it (see followSource); an edit to any other set makes it the
+ * coach's own, never overwritten again. Refused (same doc) when it would leave a drop first, like updateSet.
+ */
+export function editSet(doc: WorkoutDoc, blockId: string, workoutExerciseId: string, setId: string, patch: Patch): WorkoutDoc {
+  const block = doc.blocks.find((b) => b.id === blockId);
+  const ei = block ? block.exercises.findIndex((e) => e.id === workoutExerciseId) : -1;
+  const ex = block?.exercises[ei];
+  if (!block || !ex) return doc;
+  const index = ex.sets.findIndex((s) => s.id === setId);
+  if (index < 0) return doc;
+  const before = autoFillSource(ex.sets);
+  const edited = ex.sets.map((s, i) => {
+    if (i !== index) return s;
+    const next = fitKind({ ...s, ...patch });
+    return i === before ? next : { ...next, autoFilled: false };
+  });
+  if (edited[0]?.setType === 'drop') return doc;
+  const after = autoFillSource(edited);
+  const isSource = index === before || index === after;
+  const withEdit: WorkoutBlockDoc = { ...block, exercises: block.exercises.map((e, i) => (i === ei ? { ...e, sets: edited } : e)) };
+  const sets = isSource ? followSource(edited, (i) => setShowsRest(withEdit, ei, i)) : edited;
+  return mapExercise(doc, blockId, workoutExerciseId, (e) => ({ ...e, sets }));
+}
+
 export function replaceExercise(
   doc: WorkoutDoc,
   blockId: string,
@@ -466,7 +519,7 @@ export function replaceExercise(
     trackingType: ex.trackingType,
     // Each side and Weight per side come with the new exercise (its last choice); the tempo and note stay with the slot.
     eachSide: ex.eachSide === true,
-    weightPerSide: ex.weightPerSide === true,
+    ...weightOf(ex),
     sets: e.sets.map((s) => fitSet(s, allowed)),
     // A substitute that is now the exercise itself would be an alternative to itself.
     substitutes: e.substitutes.filter((sub) => sub.exerciseId !== ex.id),
@@ -531,7 +584,8 @@ export function addSubstitute(
     exerciseName: ex.name,
     trackingType: ex.trackingType,
     note: null,
-    sets: e.sets.map((s) => ({ ...fitSet(s, allowed), id: makeId() })),
+    // Substitute sets never auto-fill (the builder's auto-fill is for the planned exercise).
+    sets: e.sets.map((s) => withoutLink({ ...fitSet(s, allowed), id: makeId() })),
   };
   return mapExercise(doc, blockId, workoutExerciseId, (x) => ({ ...x, substitutes: [...x.substitutes, sub] }));
 }

@@ -22,6 +22,7 @@ import {
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import { Chip } from '@/components/ui';
+import { useWeightEachIds } from '@/components/weight-each';
 import styles from './log.module.css';
 
 const hasField = (t: TrackingType, f: 'weight' | 'reps' | 'duration' | 'distance') =>
@@ -99,6 +100,7 @@ export function PlannedVsActual({
   edit?: Edit | undefined;
 }) {
   const distUnit = distanceUnitFor(units);
+  const eachIds = useWeightEachIds();
   return (
     <div className={styles.runs}>
       {sectionRuns(log.blocks, log.sections).map((run) => (
@@ -121,7 +123,8 @@ export function PlannedVsActual({
                 // ("Doing the substitute" while the workout is going on, as the live view says it).
                 const substitute = substituteStatus(ex, log.status !== 'in_progress');
                 // Weight per side: every weight reads "/ side", the per-side number as logged.
-                const side: WeightOpts = { weightPerSide: showsWeightPerSide(ex) };
+                // A dumbbell or kettlebell exercise reads "8 lb each" instead (board WB4).
+                const side: WeightOpts = { weightPerSide: showsWeightPerSide(ex), weightEach: eachIds.has(ex.exerciseId) };
                 const swapped =
                   !substitute && ex.swappedFromExerciseId ? (swappedFrom[ex.swappedFromExerciseId] ?? 'another exercise') : null;
                 // Only a log that followed a plan (even one deleted since) has added exercises; an unplanned one is
@@ -172,7 +175,7 @@ export function PlannedVsActual({
                               <td>
                                 {edit && draft ? (
                                   <span className={styles.inputs}>
-                                    {hasField(ex.trackingType, 'weight') ? field('weight', `weight (${weightUnitLabel(units, side.weightPerSide)})`, 'decimal') : null}
+                                    {hasField(ex.trackingType, 'weight') ? field('weight', `weight (${weightUnitLabel(units, side.weightPerSide, side.weightEach === true)})`, 'decimal') : null}
                                     {hasField(ex.trackingType, 'reps') ? field('reps', 'reps', 'numeric') : null}
                                     {hasField(ex.trackingType, 'duration') ? field('time', 'time (m:ss)', 'text') : null}
                                     {hasField(ex.trackingType, 'distance') ? field('distance', `distance (${distUnit})`, 'decimal') : null}

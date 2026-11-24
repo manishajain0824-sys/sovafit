@@ -18,6 +18,7 @@ import { ParentBackLink } from '@/components/back-link';
 import { ListRow, PageHeader, RowList } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { loadClientStrengthIn } from '@/lib/client-strength';
+import { loadEachExerciseIds } from '@/lib/weight-each';
 import { metricsTabHref, strengthExerciseHref } from '@/lib/metrics-paths';
 import { getClient, getExercise } from '@/lib/page-data';
 import { pageTitle } from '@/lib/page-titles';
@@ -52,9 +53,12 @@ export default async function ExerciseProgressPage({
   const [{ clientId, exerciseId }, query] = await Promise.all([params, searchParams]);
   const client = await getClient(clientId);
   if (!client) notFound();
-  const { exercises, timeZone } = await loadClientStrengthIn(await createServerSupabase(), workspaceId, client.id, exerciseId);
+  const supabase = await createServerSupabase();
+  const { exercises, timeZone } = await loadClientStrengthIn(supabase, workspaceId, client.id, exerciseId);
   const exercise = exercises.find((e) => e.exerciseId === exerciseId);
   if (!exercise) notFound();
+  // A dumbbell or kettlebell exercise's weights are per dumbbell (board WB4); anything else's, plates on each side.
+  const each = exercise.weightPerSide ? (await loadEachExerciseIds(supabase, [exerciseId])).length > 0 : false;
 
   const range = pickRange(query.range);
   const today = localToday(timeZone);
@@ -74,7 +78,7 @@ export default async function ExerciseProgressPage({
       <PageHeader title={exercise.name} subtitle={subtitle} />
       {exercise.weightPerSide ? (
         <p className={styles.empty} data-testid="per-side-note">
-          Weights are per side (plates on each side), compared as logged.
+          {each ? 'Weights are per dumbbell, compared as logged.' : 'Weights are per side (plates on each side), compared as logged.'}
         </p>
       ) : null}
 

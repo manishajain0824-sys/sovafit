@@ -3,6 +3,9 @@ import { formatPlainDay, formatPlainDayMonth } from '@caltracker/shared';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, moveButton, openProgramSettings } from './helpers';
 
+/** The server-action call that checks a library workout or program for blank exercises before assigning it (WB2). */
+const isAssignCheck = (body: string | null) => /^\[\{"kind":"(workout|program)","id":/.test(body ?? '');
+
 // Client calendar and assignment (phase 2 Task 16). Every test builds its own workouts and programs with unique
 // names, and gets its own client (beforeEach): on the shared demo client, other specs running alongside log workouts,
 // and every such log makes this calendar refresh itself (LiveRefresh on workout_logs) in the middle of a test, which
@@ -174,6 +177,8 @@ test('a lost response, then a different date, then the same date again still cop
   const pageUrl = new RegExp(`/clients/${me}/training(\\?.*)?$`);
   let lost = false;
   await page.route(pageUrl, async (route) => {
+    // The blank-exercise check before an assign (board WB2) always goes through: only the add itself is lost.
+    if (isAssignCheck(route.request().postData())) return route.continue();
     if (route.request().method() !== 'POST' || lost) return route.continue();
     lost = true;
     await route.fetch();
@@ -696,6 +701,8 @@ test('+ Add workout: a failed save is undone on the calendar with a message', as
   // The save never reaches the server.
   const pageUrl = new RegExp(`/clients/${clientId}/training(\\?.*)?$`);
   await page.route(pageUrl, async (route) => {
+    // The blank-exercise check before an assign (board WB2) always goes through: only the add itself is lost.
+    if (isAssignCheck(route.request().postData())) return route.continue();
     if (route.request().method() !== 'POST') return route.continue();
     await route.fulfill({ status: 500, body: 'lost' });
   });
@@ -722,6 +729,8 @@ test('+ Add workout: a save whose answer is lost but that landed is kept, not un
   const pageUrl = new RegExp(`/clients/${clientId}/training(\\?.*)?$`);
   let lost = false;
   await page.route(pageUrl, async (route) => {
+    // The blank-exercise check before an assign (board WB2) always goes through: only the add itself is lost.
+    if (isAssignCheck(route.request().postData())) return route.continue();
     if (route.request().method() !== 'POST' || lost) return route.continue();
     lost = true;
     await route.fetch();
@@ -751,6 +760,8 @@ test('+ Add workout: when even the check fails, picking the same again reuses th
   const pageUrl = new RegExp(`/clients/${clientId}/training(\\?.*)?$`);
   let posts = 0;
   await page.route(pageUrl, async (route) => {
+    // The blank-exercise check before an assign (board WB2) always goes through: only the add itself is lost.
+    if (isAssignCheck(route.request().postData())) return route.continue();
     if (route.request().method() !== 'POST' || posts >= 2) return route.continue();
     posts += 1;
     if (posts === 1) await route.fetch();

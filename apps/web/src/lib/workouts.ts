@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { WORKOUT_TREE_SELECT, isTrackingType, workoutRowToDoc } from '@caltracker/shared';
+import { WORKOUT_BUILDER_SELECT, isTrackingType, workoutRowToDoc } from '@caltracker/shared';
 import type { Database, ExercisePrefs, IsoDate, WorkoutDoc, WorkoutTreeRow } from '@caltracker/shared';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -10,7 +10,7 @@ export async function loadWorkoutDoc(
   id: string,
 ): Promise<{ doc: WorkoutDoc; clientId: string | null; scheduledOn: IsoDate | null } | null> {
   if (!UUID.test(id)) return null;
-  const { data, error } = await supabase.from('workouts').select(WORKOUT_TREE_SELECT).eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('workouts').select(WORKOUT_BUILDER_SELECT).eq('id', id).maybeSingle();
   if (error) throw new Error(`Could not load workout: ${error.message}`);
   if (!data) return null;
   // The select string is built by concatenation, so supabase-js cannot infer its shape; WorkoutTreeRow describes it

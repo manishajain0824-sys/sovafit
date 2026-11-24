@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { WeightEachProvider } from '@/components/weight-each';
+import { loadEachExerciseIds } from '@/lib/weight-each';
 import { logPageTitle } from '@/lib/page-titles';
 import { ParentBackLink } from '@/components/back-link';
 import { notFound } from 'next/navigation';
@@ -49,17 +51,21 @@ export default async function LogPage({
     const now = await loadTrainingNow(supabase, { workspaceId, coachId: userId });
     const active = pickActivePane(now.panes, [switchedTo, log.status === 'in_progress' ? log.id : null]);
     if (active) {
+      const paneIds = now.panes.flatMap((p) => p.log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)));
       return (
-        <TrainingNowHost panes={now.panes} inProgressIds={now.inProgressIds} activeLogId={active} workspaceId={workspaceId} units={units} renderedAt={renderTime()} coachId={userId} />
+        <WeightEachProvider ids={await loadEachExerciseIds(supabase, paneIds)}>
+          <TrainingNowHost panes={now.panes} inProgressIds={now.inProgressIds} activeLogId={active} workspaceId={workspaceId} units={units} renderedAt={renderTime()} coachId={userId} />
+        </WeightEachProvider>
       );
     }
   }
 
   const swappedIds = [...new Set(log.blocks.flatMap((b) => b.exercises.flatMap((e) => (e.swappedFromExerciseId ? [e.swappedFromExerciseId] : []))))];
-  const [comments, swapped, award] = await Promise.all([
+  const [comments, swapped, award, eachIds] = await Promise.all([
     supabase.from('workout_log_comments').select('id, body, created_at, author_id').eq('log_id', log.id).order('created_at').order('id'),
     swappedIds.length ? supabase.from('exercises').select('id, name').in('id', swappedIds) : Promise.resolve({ data: [], error: null }),
     supabase.from('awards').select('result').eq('log_id', log.id).maybeSingle(),
+    loadEachExerciseIds(supabase, log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))),
   ]);
   if (award.error) throw new Error(`Could not load awards: ${award.error.message}`);
   if (comments.error) throw new Error(`Could not load comments: ${comments.error.message}`);
@@ -124,7 +130,9 @@ export default async function LogPage({
         <ClientNote text={log.notes} label={byCoach ? 'Session note' : "Client's note on this workout"} />
       </header>
 
-      <CorrectForm log={log} units={units} swappedFrom={swappedFrom} canCorrect={log.status === 'completed'} startEditing={query.edit === '1'} />
+      <WeightEachProvider ids={eachIds}>
+        <CorrectForm log={log} units={units} swappedFrom={swappedFrom} canCorrect={log.status === 'completed'} startEditing={query.edit === '1'} />
+      </WeightEachProvider>
       <Comments logId={log.id} comments={commentViews} />
       <LiveRefresh on={[{ table: 'workout_logs', filter: `id=eq.${log.id}` }, { table: 'awards', filter: `log_id=eq.${log.id}` }]} renderedAt={renderTime()} />
     </div>

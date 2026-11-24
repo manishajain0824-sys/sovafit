@@ -80,4 +80,5 @@ describe('computedReadableInSafe', () => {
 it('no data-ph-safe element holds a computed aria-label, title, alt or placeholder', () => {
   const hits = files(SRC).flatMap((f) => computedReadableInSafe(readFileSync(f, 'utf8'), f.slice(SRC.length + 1)));
   expect(hits).toEqual([]);
-});
+  // Parses every .tsx file: on a busy CI runner this can pass the default 5 s (it timed out twice), so allow more.
+}, 30_000);

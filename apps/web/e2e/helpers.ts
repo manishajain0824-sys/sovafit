@@ -508,3 +508,25 @@ export async function proveEmail(page: Page, email: string) {
   await expect(page.getByRole('heading', { name: 'Secure your account' })).toBeVisible();
 }
 
+
+/**
+ * Board WB2: Save (or Assign) asks once about exercises with no values. In a test whose workout leaves an exercise
+ * blank on purpose, answer "Client picks" (the workout saves as the test built it, the blank sets under a filled one
+ * filled). Does nothing when the question doesn't come within a moment.
+ */
+export async function answerBlankExercises(page: Page): Promise<boolean> {
+  // A pop-up on a page of its own; inside a sheet, a panel in the builder.
+  const ask = page.getByRole('alertdialog').filter({ hasText: /has no |have no numbers/ }).or(page.getByTestId('blank-exercises-panel'));
+  const shown = await ask.first().waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false);
+  if (shown) {
+    await ask.first().getByRole('button', { name: 'Client picks (shows their last time)' }).click();
+    await ask.first().waitFor({ state: 'hidden' });
+  }
+  return shown;
+}
+
+/** Clicks Save (by its accessible name) and answers the blank-exercise question if it comes (answerBlankExercises). */
+export async function saveAnswering(page: Page, name = 'Save workout'): Promise<void> {
+  await page.getByRole('button', { name }).click();
+  await answerBlankExercises(page);
+}
