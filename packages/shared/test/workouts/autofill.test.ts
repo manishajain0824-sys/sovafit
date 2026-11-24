@@ -249,3 +249,21 @@ describe('"each" wording for dumbbells (WB4)', () => {
     expect(exerciseCollapsedLine(b.blocks[0]!.exercises[0]!, 'lb')).toMatch(/^1 × 5 @ 135 lb(?! each| \/ side)/);
   });
 });
+
+describe('the app-wide per-side wording (build 13) still works with the coach site\'s explicit "each"', () => {
+  it('defaults to the app setting; an explicit flag wins', async () => {
+    const u = await import('../../src/units/units');
+    const { formatSetTarget } = await import('../../src/workouts/targets');
+    const set = { targetRepsMin: 12, targetRepsMax: 12, targetWeightKg: 3.62873896, targetDurationS: null, targetDistanceM: null, toFailure: false };
+    try {
+      u.setPerSideWording('each');
+      expect(u.weightUnitLabel('lb', true)).toBe('lb each');
+      expect(u.formatSideWeight(3.62873896, 'lb', true)).toBe('8 lb each');
+      expect(formatSetTarget(set, 'weight_reps', 'lb', { weightPerSide: true })).toBe('12 reps · 8 lb each');
+      expect(u.weightUnitLabel('lb', true, false)).toBe('lb / side');
+    } finally {
+      u.setPerSideWording('side');
+    }
+    expect(u.weightUnitLabel('lb', true)).toBe('lb / side');
+  });
+});

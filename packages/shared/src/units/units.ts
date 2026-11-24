@@ -71,19 +71,36 @@ export const PER_SIDE_SUFFIX = ' / side';
 export const EACH_SUFFIX = ' each';
 
 /**
- * The weight unit as a header or box label shows it: "lb", or for a Weight per side exercise "lb / side", or
- * "lb each" when `each` (a dumbbell or kettlebell exercise, see weightIsEach).
+ * How an app words a weight_per_side weight. Build 13: weight_per_side now means PER DUMBBELL, and the client app says
+ * "35 lb each" ('each'); the coach site passes `each` per exercise instead (from its equipment). Each app sets it once
+ * at start.
  */
-export function weightUnitLabel(units: Units, weightPerSide?: boolean | null, each = false): string {
+export type PerSideWording = 'side' | 'each';
+let perSideWording: PerSideWording = 'side';
+
+export function setPerSideWording(wording: PerSideWording): void {
+  perSideWording = wording;
+}
+
+/** What follows a weight_per_side weight in this app: " / side" or " each". */
+export function perSideSuffix(): string {
+  return perSideWording === 'each' ? EACH_SUFFIX : PER_SIDE_SUFFIX;
+}
+
+/**
+ * The weight unit as a header or box label shows it: "lb", or for weight_per_side "lb / side" or "lb each". `each`
+ * (a dumbbell or kettlebell exercise, see weightIsEach) defaults to the app's wording (setPerSideWording).
+ */
+export function weightUnitLabel(units: Units, weightPerSide?: boolean | null, each: boolean = perSideWording === 'each'): string {
   if (weightPerSide !== true) return units;
   return `${units}${each ? EACH_SUFFIX : PER_SIDE_SUFFIX}`;
 }
 
 /**
- * "60 lb", or for a Weight per side exercise "60 lb / side", or "8 lb each" when `each` (dumbbells, kettlebells). No
+ * "60 lb", or for weight_per_side "60 lb / side" or "8 lb each" (`each`, defaulting to the app's wording). No
  * conversion: the number as entered.
  */
-export function formatSideWeight(kg: number, units: Units, weightPerSide?: boolean | null, each = false): string {
+export function formatSideWeight(kg: number, units: Units, weightPerSide?: boolean | null, each: boolean = perSideWording === 'each'): string {
   if (weightPerSide !== true) return formatWeight(kg, units);
   return `${formatWeight(kg, units)}${each ? EACH_SUFFIX : PER_SIDE_SUFFIX}`;
 }

@@ -1,4 +1,4 @@
-import { EACH_SUFFIX, PER_SIDE_SUFFIX, formatClock, formatDistance, formatWeight, kgToInput, toKg } from '../units/units';
+import { EACH_SUFFIX, formatClock, formatDistance, formatWeight, kgToInput, perSideSuffix, toKg } from '../units/units';
 import type { Units } from '../units/units';
 import { setShowsRest } from './doc-ops';
 import type { WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
@@ -107,7 +107,7 @@ export function exerciseCollapsedLine(
   if (exercise.eachSide) head += ' each side';
   const weight = fields.includes('weight') ? weightSpan(working, units) : null;
   // Dumbbells and kettlebells read "each" (from the equipment, WB4); an older Weight per side on anything else "/ side".
-  const suffix = weightIsEach(exercise.equipment) ? EACH_SUFFIX : exercise.equipment === undefined && exercise.weightPerSide === true ? PER_SIDE_SUFFIX : '';
+  const suffix = weightIsEach(exercise.equipment) ? EACH_SUFFIX : exercise.equipment === undefined && exercise.weightPerSide === true ? perSideSuffix() : '';
   if (weight) head += ` @ ${weight}${suffix}`;
   if (empty > 0) head += ` + ${plural(empty, 'empty set')}`;
   if (warmups > 0 && hasNormal) head = `${plural(warmups, 'warm-up')} + ${head}`;
