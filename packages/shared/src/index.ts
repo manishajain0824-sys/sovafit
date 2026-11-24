@@ -262,7 +262,7 @@ export {
   trackingTypeOf,
 } from './workouts/measurements';
 export type { ExercisePrefs, Measurement, SetColumn, SetColumnField } from './workouts/measurements';
-export { TEMPO_MESSAGE, TEMPO_PATTERN, TEMPO_PLACEHOLDER, parseTempo, validTempo } from './workouts/tempo';
+export { TEMPO_MESSAGE, TEMPO_PATTERN, TEMPO_PLACEHOLDER, parseTempo, tidyTempo, validTempo } from './workouts/tempo';
 export type { TempoResult } from './workouts/tempo';
 export type { ExerciseOptionsPatch, ExercisePick, SubstitutePatch } from './workouts/doc-ops';
 export { COPY_SUFFIX, copyName, duplicateWorkoutDoc } from './workouts/duplicate';
