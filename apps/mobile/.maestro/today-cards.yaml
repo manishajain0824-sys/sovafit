@@ -49,6 +49,19 @@ env:
 - tapOn:
     id: push-card-later
     optional: true
+# The chat bubble opens the chat directly (build 13); one ‹ goes back to Today.
+- tapOn:
+    id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: coach-composer-input
+    timeout: 20000
+- tapOn:
+    id: coach-chat-back
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 10000
 # Streak and Newest sticker sit side by side; the sticker tile opens the zoo book.
 - scrollUntilVisible:
     element:

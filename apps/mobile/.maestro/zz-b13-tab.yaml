@@ -1,0 +1,5 @@
+appId: app.caltracker.client
+---
+- tapOn:
+    id: ${TAB}
+- waitForAnimationToEnd

@@ -58,7 +58,7 @@ export { HERO_RADIUS } from '@/components/ui/hero';
 const HERO_RADIUS_LOCAL = 24;
 const STICKER = 44;
 
-/** The coach chat, with the Coach screen underneath it (Back lands on the coach's profile). */
+/** The coach chat (the root of the coach stack: Back returns to Today; the Coach screen opens from its header). */
 export const COACH_CHAT_HREF = '/coach/chat';
 /** The add-meal sheet. */
 const ADD_MEAL_HREF = '/food/add';

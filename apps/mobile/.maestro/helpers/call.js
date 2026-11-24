@@ -39,6 +39,7 @@
 //   seed-form          coach "Luca Bravo" (own workspace) sends client "Vera Kim" (EMAIL, made if missing) the ready-made
 //                      "Initial client interview"; form-status returns "<status> <progress> <answers>" of her newest
 //                      form; cleanup-form deletes the workspace and both accounts
+//   sim-push           delivers a coach-message push (EMAIL = its text) to the booted simulator (xcrun simctl push)
 var url = HELPER_URL + '/' + ACTION + '?email=' + encodeURIComponent(EMAIL);
 if (typeof NAME !== 'undefined') url += '&name=' + encodeURIComponent(NAME);
 var res = http.get(url);
