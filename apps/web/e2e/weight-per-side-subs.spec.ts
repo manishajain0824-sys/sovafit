@@ -138,8 +138,8 @@ for (const s of SIZES) {
       await set1.getByLabel('Reps').fill('5');
       await set1.getByLabel('Weight (kg)').fill('60');
       await expect(scope.getByText(/each\)/)).toHaveCount(0);
-      // The card header names the equipment (board WB4); the phone's exercise screen has no such header.
-      if (s.size !== 'iphone') await expect(scope.getByText('Barbell', { exact: true })).toBeVisible();
+      // The card header names the equipment (board WB4); the iPhone and iPad portrait editors have no such header.
+      if (s.size === 'desktop') await expect(scope.getByText('Barbell', { exact: true })).toBeVisible();
       await shoot(page, `wb4-barbell-${s.size}`);
       if (s.size === 'iphone') await scope.getByRole('button', { name: 'Done' }).click();
       await page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach((e) => e.remove()));
