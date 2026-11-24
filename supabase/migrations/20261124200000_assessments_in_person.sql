@@ -31,6 +31,8 @@ alter table public.assessments
   add column in_person boolean not null default false,
   -- When it was linked to a client (null while unlinked, and for assessments started on a client page).
   add column attached_at timestamptz,
+  -- The link made a new cycle for it (so its Undo removes that cycle, and never one the client already had).
+  add column attach_made_cycle boolean not null default false,
   -- An unlinked one waiting for an invite: linked to the person when they accept it (the invite hint, like QN11).
   add column pending_invite_id uuid references public.client_invites on delete set null,
   add constraint assessments_owner check (
@@ -99,6 +101,7 @@ begin
     end if;
     new.in_person := new.client_id is null;
     new.attached_at := null;
+    new.attach_made_cycle := false;
     new.pending_invite_id := null;
     if new.client_id is null then
       if new.slot <> 'initial' or new.cycle_id is not null then
@@ -132,12 +135,15 @@ begin
       raise exception 'Add an in-person assessment to a client with Add to client.' using errcode = '42501';
     end if;
     new.attached_at := case when new.client_id is null then null else now() end;
+    new.attach_made_cycle := new.client_id is not null
+      and coalesce(current_setting('caltracker.assessment_attach_new_cycle', true), '') = 'on';
     new.pending_invite_id := null;
     new.finished_at := old.finished_at;
     new.updated_at := now();
     return new;
   end if;
   new.attached_at := old.attached_at;
+  new.attach_made_cycle := old.attach_made_cycle;
   -- A name belongs to an in-person one not linked yet; a client's assessment never takes one.
   if new.person_name is distinct from old.person_name and old.client_id is not null then
     raise exception 'Only an in-person assessment has a name.' using errcode = '42501';
@@ -468,10 +474,12 @@ create policy client_flags_insert on public.client_flags for insert to authentic
     -- A client's own flag names no assessment (so deleting someone else's in-person one can never take it along).
     (assessment_id is null and public.is_client_in(workspace_id, client_id))
     -- …or its in-person assessment was linked to this client while it was being added (the trigger above).
+    -- Only ever an in-person one: a flag on a client's own assessment would go when that draft is cancelled.
     or (assessment_id is not null and public.is_client_in(workspace_id, client_id) and exists (select 1 from public.assessments a
-          where a.id = assessment_id and a.workspace_id = client_flags.workspace_id and a.client_id = client_flags.client_id))
+          where a.id = assessment_id and a.workspace_id = client_flags.workspace_id and a.client_id = client_flags.client_id
+            and a.in_person))
     or (client_id is null and exists (select 1 from public.assessments a
-          where a.id = assessment_id and a.workspace_id = client_flags.workspace_id and a.client_id is null))));
+          where a.id = assessment_id and a.workspace_id = client_flags.workspace_id and a.client_id is null and a.in_person))));
 drop policy client_flags_update on public.client_flags;
 create policy client_flags_update on public.client_flags for update to authenticated
   using (public.is_coach_of(workspace_id))
@@ -488,6 +496,7 @@ declare
   v_cycle uuid;
   v_number integer;
   v_where text := 'initial';
+  v_made boolean := false;
   v_system boolean := coalesce(current_setting('caltracker.assessment_attach_invite', true), '') = 'on';
 begin
   select a.* into v from public.assessments a where a.id = p_assessment and a.client_id is null for update;
@@ -512,6 +521,7 @@ begin
       where c.workspace_id = v.workspace_id and c.client_id = p_client;
     insert into public.assessment_cycles (workspace_id, client_id, number) values (v.workspace_id, p_client, v_number)
       returning id into v_cycle;
+    v_made := true;
     v_where := 'past';
   else
     select c.id into v_cycle from public.assessment_cycles c
@@ -520,13 +530,16 @@ begin
     if v_cycle is null then
       insert into public.assessment_cycles (workspace_id, client_id, number) values (v.workspace_id, p_client, 1)
         returning id into v_cycle;
+      v_made := true;
     end if;
   end if;
   -- The invite path runs signed in as the person joining: the cycle is still the coach's work.
   if v_system then
     update public.assessment_cycles set created_by = v.coach_id where id = v_cycle;
   end if;
+  perform set_config('caltracker.assessment_attach_new_cycle', case when v_made then 'on' else '' end, true);
   update public.assessments set client_id = p_client, cycle_id = v_cycle where id = v.id;
+  perform set_config('caltracker.assessment_attach_new_cycle', '', true);
   update public.client_flags set client_id = p_client where assessment_id = v.id and client_id is null;
   perform set_config('caltracker.assessment_attach', '', true);
   return v_where;
@@ -535,8 +548,9 @@ $$;
 revoke execute on function public.attach_in_person_assessment(uuid, uuid) from public, anon;
 grant execute on function public.attach_in_person_assessment(uuid, uuid) to authenticated;
 
--- The Undo of a link: back to In person, within 15 minutes and while nothing else was added to its cycle. Its flags
--- go back with it; the cycle made for it goes. Returns false when there is nothing to undo.
+-- The Undo of a link: back to In person, within 15 minutes, while the person is still a current client and nothing else
+-- was added to its cycle. Its flags go back with it; the cycle goes only if the link made it (an empty cycle the client
+-- already had stays). Returns false when there is nothing to undo.
 create function public.detach_in_person_assessment(p_assessment uuid) returns boolean
 language plpgsql security invoker set search_path = '' as $$
 declare
@@ -545,6 +559,7 @@ begin
   select a.* into v from public.assessments a
     where a.id = p_assessment and a.in_person and a.client_id is not null and public.is_coach_of(a.workspace_id)
       and a.attached_at > now() - interval '15 minutes'
+      and public.is_client_in(a.workspace_id, a.client_id)
     for update;
   if v.id is null then
     return false;
@@ -557,7 +572,9 @@ begin
   perform set_config('caltracker.assessment_attach', 'on', true);
   update public.assessments set client_id = null, cycle_id = null where id = v.id;
   update public.client_flags set client_id = null where assessment_id = v.id and client_id = v.client_id;
-  delete from public.assessment_cycles c where c.id = v.cycle_id;
+  if v.attach_made_cycle then
+    delete from public.assessment_cycles c where c.id = v.cycle_id;
+  end if;
   perform set_config('caltracker.assessment_attach', '', true);
   return true;
 end;

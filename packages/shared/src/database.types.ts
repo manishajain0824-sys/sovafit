@@ -480,6 +480,7 @@ export type Database = {
       assessments: {
         Row: {
           assessed_on: string
+          attach_made_cycle: boolean
           attached_at: string | null
           client_id: string | null
           coach_id: string | null
@@ -501,6 +502,7 @@ export type Database = {
         }
         Insert: {
           assessed_on: string
+          attach_made_cycle?: boolean
           attached_at?: string | null
           client_id?: string | null
           coach_id?: string | null
@@ -522,6 +524,7 @@ export type Database = {
         }
         Update: {
           assessed_on?: string
+          attach_made_cycle?: boolean
           attached_at?: string | null
           client_id?: string | null
           coach_id?: string | null

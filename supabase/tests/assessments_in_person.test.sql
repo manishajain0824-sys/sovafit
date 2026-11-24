@@ -1,5 +1,5 @@
 begin;
-select plan(56);
+select plan(77);
 
 -- In-person assessments (migration 20261124200000_assessments_in_person.sql): an Initial run for someone not in the app
 -- yet is the coach's only while unlinked; Add to client links it to a current client of the same workspace only; a
@@ -174,6 +174,74 @@ select ok(public.detach_in_person_assessment(:'u1'), 'Undo the Initial');
 select lives_ok(format($$select public.start_assessment(%L, %L, 'initial', true, current_date, null, null, '', array['push_up'])$$, :'ws_a', :'a3'),
   'with only a filed cycle left, a new Initial still starts');
 select is((select max(number) from public.assessment_cycles where client_id = :'a3'), 1, 'in cycle 1');
+
+-- ---------- Second review (data safety) ----------
+-- A flag can only hang off an in-person assessment: one pointing at a client's own assessment would go when that
+-- draft is cancelled.
+select id as a1_retest from public.assessments where client_id = :'a1' and slot = 'retest_1' \gset
+select throws_ok(format($$insert into public.client_flags (workspace_id, client_id, assessment_id, region, side, type) values (%L, %L, %L, 'knee', 'L', 'pain')$$, :'ws_a', :'a1', :'a1_retest'),
+  '42501', null, 'a flag can''t point at a client''s own assessment');
+select throws_ok(format($$insert into public.client_flags (workspace_id, client_id, assessment_id, region, side, type) values (%L, null, %L, 'knee', 'L', 'pain')$$, :'ws_a', :'a1_retest'),
+  '42501', null, 'nor through the late-flag path (client filled in from the assessment)');
+
+-- Attach: only a current client of the workspace.
+select pg_temp.as_owner();
+select tests.create_user('ip-a4@t.local', 'Noor Hale') as a4 \gset
+select tests.create_user('ip-stranger@t.local', 'Not A Client') as stranger \gset
+select tests.create_user('ip-a5@t.local', 'Remi Tate') as a5 \gset
+select tests.create_user('ip-a6@t.local', 'Lia Moss') as a6 \gset
+select tests.add_client(:'ws_a', :'a4');
+select tests.add_client(:'ws_a', :'a5');
+select tests.add_client(:'ws_a', :'a6');
+delete from public.workspace_members where workspace_id = :'ws_a' and user_id = :'a6';
+select tests.act_as(:'coach_a');
+select pg_temp.run_in_person(:'ws_a', 'Noor Hale') as r1 \gset
+select throws_ok(format($$select public.attach_in_person_assessment(%L, %L)$$, :'r1', :'coach_a'), '42501', null,
+  'not to a member of the workspace who isn''t a client (the coach)');
+select throws_ok(format($$select public.attach_in_person_assessment(%L, %L)$$, :'r1', :'stranger'), '42501', null,
+  'not to someone outside the workspace');
+select throws_ok(format($$select public.attach_in_person_assessment(%L, %L)$$, :'r1', :'a6'), '42501', null,
+  'not to a past client');
+
+-- Undo removes only what the link made: a cycle the client already had (empty, after a cancelled draft) stays.
+select public.start_assessment(:'ws_a', :'a4', 'initial', true, current_date, null, null, '', array['push_up']) as a4_draft \gset
+delete from public.assessments where id = :'a4_draft';
+select id as a4_cycle from public.assessment_cycles where client_id = :'a4' \gset
+select is(public.attach_in_person_assessment(:'r1', :'a4'), 'initial', 'Noor''s goes into her empty cycle 1');
+select is((select cycle_id from public.assessments where id = :'r1'), :'a4_cycle'::uuid, 'the cycle she already had');
+select ok(public.detach_in_person_assessment(:'r1'), 'Undo');
+select is((select count(*)::int from public.assessment_cycles where id = :'a4_cycle'), 1, 'her own cycle stays');
+
+-- Undo by another workspace's coach does nothing.
+select is(public.attach_in_person_assessment(:'r1', :'a4'), 'initial', 'added again');
+select tests.act_as(:'coach_b');
+select is(public.detach_in_person_assessment(:'r1'), false, 'coach B can''t undo it');
+select tests.act_as(:'coach_a');
+select is((select client_id from public.assessments where id = :'r1'), :'a4'::uuid, 'it stays Noor''s');
+
+-- Undo once the client was removed: refused, it stays on their (past) page.
+select pg_temp.run_in_person(:'ws_a', 'Remi Tate') as r2 \gset
+select is(public.attach_in_person_assessment(:'r2', :'a5'), 'initial', 'Remi''s is added');
+select pg_temp.as_owner();
+delete from public.workspace_members where workspace_id = :'ws_a' and user_id = :'a5';
+select tests.act_as(:'coach_a');
+select is(public.detach_in_person_assessment(:'r2'), false, 'no Undo once Remi is no longer a client');
+select is((select client_id from public.assessments where id = :'r2'), :'a5'::uuid, 'it stays on Remi''s page');
+
+-- A coach session that hasn't done the two-step: nothing.
+select pg_temp.run_in_person(:'ws_a', 'Noor Hale') as r3 \gset
+select pg_temp.as_owner();
+select gen_random_uuid() as s_locked \gset
+select tests.act_as_session(:'coach_a', :'s_locked', 'aal1');
+select is((select count(*)::int from public.assessments where id = :'r3'), 0, 'two-step locked: can''t read an in-person one');
+select throws_ok(format($$select public.start_in_person_assessment(%L, 'Locked Out', current_date, null, null, '', array['push_up'])$$, :'ws_a'),
+  '42501', null, 'two-step locked: can''t run one');
+select throws_ok(format($$select public.attach_in_person_assessment(%L, %L)$$, :'r3', :'a4'), '42501', null, 'two-step locked: can''t attach');
+select is(public.detach_in_person_assessment(:'r1'), false, 'two-step locked: can''t undo');
+select throws_ok(format($$insert into public.client_flags (workspace_id, client_id, assessment_id, region, side, type) values (%L, null, %L, 'knee', 'L', 'pain')$$, :'ws_a', :'r3'),
+  '42501', null, 'two-step locked: can''t add a flag to it');
+select tests.act_as(:'coach_a');
+select is((select client_id from public.assessments where id = :'r1'), :'a4'::uuid, 'Noor''s is still hers');
 
 -- ---------- Invite hint ----------
 select pg_temp.run_in_person(:'ws_a', 'June Park') as ip4 \gset
