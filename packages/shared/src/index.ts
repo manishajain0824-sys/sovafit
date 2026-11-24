@@ -77,6 +77,7 @@ export {
   setPerSideWording,
   type PerSideWording,
   displayWeight,
+  prefillWeightKg,
   setWeightDisplayRounding,
   weightUnitLabel,
   fromKg,

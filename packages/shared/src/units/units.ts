@@ -80,6 +80,16 @@ export function displayWeight(kg: number, unit: Units): number {
 }
 
 /**
+ * The weight a logger pre-fills, stored in kg: the number displayWeight shows, in the client's own unit, so ticking the
+ * pre-fill logs what they actually loaded (an lb plan viewed in kg: 35 lb -> 16 kg). A kg weight viewed in kg that
+ * wasn't entered in lb stays exact (61.25 stays 61.25). Idempotent, so a logged value pre-fills itself again.
+ */
+export function prefillWeightKg(kg: number, unit: Units): number {
+  if (unit === 'kg') return enteredInLb(kg) ? Math.round(kg * 2) / 2 : kg;
+  return toKg(fromKg(kg, 'lb'), 'lb');
+}
+
+/**
  * Whether formatWeight reads weights through displayWeight. The client app turns it on at start (weight-wording.ts);
  * the coach site leaves it off and keeps "15.9 kg".
  */
