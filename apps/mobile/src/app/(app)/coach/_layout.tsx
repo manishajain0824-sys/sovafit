@@ -1,9 +1,10 @@
 import { Stack } from 'expo-router';
 import { palette } from '@/theme/theme';
 
-// The Coach screen (opened from Today's chat bubble): the coach's profile first, the chat on top of it. A tapped message
-// push opens /coach/chat with the profile underneath, so Back always lands on the profile, and Back from there on Today.
-export const unstable_settings = { initialRouteName: 'index' };
+// The coach area (build 13, chat first): the chat is the root, opened from Today's chat bubble or a tapped message push;
+// the Coach screen (profile) is pushed on top of it from the chat header. Back from the Coach screen lands on the chat,
+// Back from the chat on Today. Opening /coach directly still keeps the chat underneath it. Rules: lib/coach-nav.ts.
+export const unstable_settings = { initialRouteName: 'chat' };
 
 export default function CoachLayout() {
   return <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg } }} />;
