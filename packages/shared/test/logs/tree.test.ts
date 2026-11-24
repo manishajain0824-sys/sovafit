@@ -270,7 +270,7 @@ describe('logRowToDoc', () => {
       'log_blocks(',
       'log_exercises(',
       // log_exercises links to exercises twice (the exercise and the one it was swapped from).
-      'exercises!log_exercises_exercise_id_fkey(name, tracking_type, equipment)',
+      'exercises!log_exercises_exercise_id_fkey(name, tracking_type)',
       'log_sets(',
       'planned_workout_exercise_id',
       'swapped_from_exercise_id',

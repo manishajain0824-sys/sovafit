@@ -222,17 +222,7 @@ describe('"each" wording for dumbbells (WB4)', () => {
   });
 });
 
-describe('client wording (WB3, WB4 client app)', () => {
-  it('a dumbbell per-side exercise reads "each": column, no Weight per side badge', async () => {
-    const { setColumns, exerciseBadges, weightEachOf } = await import('../../src/workouts/measurements');
-    const db = { trackingType: 'weight_reps' as const, weightPerSide: true, equipment: 'dumbbell' };
-    expect(weightEachOf(db)).toBe(true);
-    expect(weightEachOf({ ...db, equipment: 'barbell' })).toBe(false);
-    expect(setColumns('weight_reps', 'lb', { weightPerSide: true, weightEach: true })[0]!.heading).toBe('LB EACH');
-    expect(exerciseBadges(db).badges).toEqual([]);
-    expect(exerciseBadges({ ...db, equipment: 'barbell' }).badges).toEqual(['Weight per side']);
-  });
-
+describe('client wording (WB3)', () => {
   it('an open exercise reads "your pick"; reps with no weight "weight your pick"', async () => {
     const { openPick } = await import('../../src/logs/format');
     const t = (repsMin: number | null, weightKg: number | null) => ({ repsMin, repsMax: repsMin, weightKg, durationS: null, distanceM: null, toFailure: false });

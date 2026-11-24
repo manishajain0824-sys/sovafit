@@ -249,7 +249,6 @@ export {
   MEASUREMENT_NAMES,
   applyExercisePrefs,
   showsWeightPerSide,
-  weightEachOf,
   canPickMeasurements,
   effectiveTrackingType,
   exerciseBadges,

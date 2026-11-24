@@ -46,7 +46,6 @@ export function startLogFromWorkout(workout: WorkoutDoc, makeId: () => string, n
         note: null,
         eachSide: e.eachSide === true,
         weightPerSide: e.weightPerSide === true,
-        ...(e.equipment !== undefined ? { equipment: e.equipment } : {}),
         tempo: e.tempo ?? null,
         sets: e.sets.map((s) => logSetFromPlan(s, makeId)),
         substituteId: null,

@@ -18,7 +18,7 @@ export const LOG_TREE_SELECT =
   'log_exercises(id, position, exercise_id, planned_workout_exercise_id, swapped_from_exercise_id, note, ' +
   'tracking_type, each_side, weight_per_side, tempo, ' +
   'substitute_id, substitute_options, ' +
-  'exercises!log_exercises_exercise_id_fkey(name, tracking_type, equipment), ' +
+  'exercises!log_exercises_exercise_id_fkey(name, tracking_type), ' +
   'log_sets(id, position, set_type, target_reps_min, target_reps_max, target_weight_kg, target_duration_s, ' +
   'target_distance_m, to_failure, rest_seconds, actual_reps, actual_weight_kg, actual_duration_s, ' +
   'actual_distance_m, completed_at)))';
@@ -78,7 +78,7 @@ export type LogTreeRow = {
       each_side?: boolean;
       weight_per_side?: boolean;
       tempo?: string | null;
-      exercises: { name: string; tracking_type: TrackingType; equipment?: string | null } | null;
+      exercises: { name: string; tracking_type: TrackingType } | null;
       log_sets: LogTreeSetRow[];
     }>;
   }>;
@@ -137,7 +137,6 @@ export function logRowToDoc(row: LogTreeRow): WorkoutLogDoc {
         id: e.id,
         exerciseId: e.exercise_id,
         exerciseName: e.exercises?.name ?? '',
-        ...(e.exercises && e.exercises.equipment !== undefined ? { equipment: e.exercises.equipment } : {}),
         trackingType: effectiveTrackingType(e.tracking_type, e.exercises?.tracking_type),
         plannedWorkoutExerciseId: e.planned_workout_exercise_id,
         swappedFromExerciseId: e.swapped_from_exercise_id,

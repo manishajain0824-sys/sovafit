@@ -14,7 +14,7 @@ import { validTempo } from './tempo';
 export const WORKOUT_TREE_SELECT =
   'id, name, notes, client_id, scheduled_on, ' +
   'workout_blocks(id, position, kind, section_id, section_name, ' +
-  'workout_exercises(id, position, exercise_id, note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type, equipment), ' +
+  'workout_exercises(id, position, exercise_id, note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type), ' +
   'workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type)), ' +
   'workout_sets(id, position, set_type, target_reps_min, target_reps_max, target_weight_kg, target_duration_s, ' +
   'target_distance_m, to_failure, rest_seconds, note)))';
@@ -24,7 +24,7 @@ export const WORKOUT_TREE_SELECT =
  * equipment (dumbbells read "lb each"). Only the coach site reads these, so the client app's select stays as it is.
  */
 export const WORKOUT_BUILDER_SELECT = WORKOUT_TREE_SELECT.replace(
-  'weight_per_side, tempo, exercises(name, tracking_type, equipment), ',
+  'weight_per_side, tempo, exercises(name, tracking_type), ',
   'weight_per_side, tempo, client_picks, exercises(name, tracking_type, equipment), ',
 ).replace('to_failure, rest_seconds, note)))', 'to_failure, rest_seconds, note, auto_filled)))');
 

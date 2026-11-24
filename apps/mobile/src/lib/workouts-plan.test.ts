@@ -261,7 +261,7 @@ describe('planRowLabel', () => {
   });
 });
 
-describe('boards WB3 and WB4: "your pick" and "each"', () => {
+describe('board WB3: "your pick"', () => {
   const blank = { targetRepsMin: null, targetRepsMax: null, targetWeightKg: null };
   it('an exercise the coach left open reads "3 sets · your pick"', () => {
     expect(planLineParts(ex([set(blank), set(blank), set(blank)]), 'lb')).toEqual([{ kind: 'work', text: '3 sets · your pick' }]);
@@ -269,10 +269,5 @@ describe('boards WB3 and WB4: "your pick" and "each"', () => {
   it('reps with no weight read "weight your pick"', () => {
     const reps = { targetRepsMin: 12, targetRepsMax: 12, targetWeightKg: null };
     expect(planLineParts(ex([set(reps), set(reps)]), 'lb')[0].text).toMatch(/· weight your pick$/);
-  });
-  it('a dumbbell exercise saved per side reads "lb each"; a barbell one still "/ side"', () => {
-    const w = { targetRepsMin: 12, targetRepsMax: 12, targetWeightKg: 3.62873896 };
-    expect(planLineParts(ex([set(w), set(w)], { weightPerSide: true, equipment: 'dumbbell' }), 'lb')[0].text).toBe('2 × 12 at 8 lb each');
-    expect(planLineParts(ex([set(w), set(w)], { weightPerSide: true, equipment: 'barbell' }), 'lb')[0].text).toBe('2 × 12 at 8 lb / side');
   });
 });
