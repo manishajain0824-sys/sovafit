@@ -71,7 +71,7 @@ test('the client page shows the streak, the zoo book and the personal bests', as
   await page.goto(`/clients/${clientId}/training`);
 
   await expect(page.getByText('3-week streak')).toBeVisible();
-  await expect(page.getByText('Zoo book: 2 of 60 stickers')).toBeVisible();
+  await expect(page.getByText('Zoo book: 2 of 104 stickers')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Latest stickers' }).getByRole('listitem')).toHaveCount(2);
   await expect(page.getByRole('img', { name: 'Axolotl' })).toBeVisible();
 

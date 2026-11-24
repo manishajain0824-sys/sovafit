@@ -1,5 +1,6 @@
 import { formatWeight, streakLabel, type Units } from '@caltracker/shared';
 import { LocalDate } from '@/app/(coach)/workouts/local-date';
+import { StickerImg } from '@/components/sticker-img';
 import { Card } from '@/components/ui';
 import type { ClientStickers } from '@/lib/client-stickers';
 import styles from './stickers-panel.module.css';
@@ -24,8 +25,7 @@ export function StickersPanel({ data, units }: { data: ClientStickers; units: Un
           <ul className={styles.stickers} aria-label="Latest stickers">
             {data.recent.map((s) => (
               <li key={s.key} className={styles.sticker}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- small static WebP from /public, like the exercise images */}
-                <img src={`/stickers/${s.key}-sm.webp`} alt={s.name} width={64} height={64} loading="lazy" />
+                <StickerImg stickerKey={s.key} size={64} alt={s.name} />
                 <span className={styles.stickerName}>{s.name}{s.shiny ? ' ✨' : ''}</span>
               </li>
             ))}
