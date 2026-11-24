@@ -62,7 +62,7 @@ export function TodayBackdrop() {
 
 /**
  * Today's header (TD1): three round buttons on the right, over the photo: the chat bubble (unread messages count;
- * opens the Coach screen), the bell (in-app notifications; a dot when something is new) and the profile initials
+ * opens the chat with the coach), the bell (in-app notifications; a dot when something is new) and the profile initials
  * (opens Profile). Under them "Hi <name>" in the serif and the date. `offline`: the grey Offline pill beside the
  * greeting while Today shows the workouts saved on the phone. `workspaceName` / `onSignOut` are no longer used (kept
  * so Today's call stays as it is).
