@@ -312,13 +312,12 @@ export function whenInstant(when: When): Date {
 /**
  * The time a meal and day picked in "When did you eat?" are saved with (there is no time to pick). On today it is now,
  * when now is that meal's time; otherwise the meal's usual time (Breakfast 8:00, Lunch 12:30, Dinner 19:00, Snack 15:30),
- * on the phone's clock, but never later than now. The type is not stored but read back from the time.
+ * on the phone's clock, even when that is later today (pre-logging dinner at 1 pm saves 19:00), because the type is not
+ * stored but read back from the time: the meal picked always stays the meal saved. Days after today can't be picked.
  */
 export function whenFor(type: MealType, day: IsoDate, now: Date = new Date()): When {
   const at = whenNow(now);
   if (day === at.day && mealTypeForMinutes(at.minutes) === type) return at;
-  // Never a time still to come: a later meal picked for today is saved at now.
-  if (day === at.day && USUAL_MEAL_MINUTES[type] > at.minutes) return at;
   return { day, minutes: USUAL_MEAL_MINUTES[type] };
 }
 

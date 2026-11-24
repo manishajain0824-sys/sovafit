@@ -35,9 +35,10 @@ describe('whenFor', () => {
   it('on today, uses the usual time of an earlier meal (the type comes from the time)', () => {
     expect(whenFor('Breakfast', TODAY, now)).toEqual({ day: TODAY, minutes: 8 * 60 });
   });
-  it('on today, never saves a time still to come: a later meal is saved at now', () => {
-    expect(whenFor('Dinner', TODAY, now)).toEqual({ day: TODAY, minutes: 795 });
-    expect(whenFor('Snack', TODAY, now)).toEqual({ day: TODAY, minutes: 795 });
+  it('on today, keeps the meal picked even when its usual time is later (Dinner at 1 pm stays Dinner)', () => {
+    expect(whenFor('Dinner', TODAY, now)).toEqual({ day: TODAY, minutes: 19 * 60 });
+    expect(whenLabel(whenFor('Dinner', TODAY, now), TODAY)).toBe('Dinner · Today');
+    expect(whenFor('Snack', TODAY, now)).toEqual({ day: TODAY, minutes: 15 * 60 + 30 });
   });
   it('on an earlier day, uses the usual time for the meal', () => {
     expect(whenFor('Breakfast', '2026-11-18', now)).toEqual({ day: '2026-11-18', minutes: 8 * 60 });
