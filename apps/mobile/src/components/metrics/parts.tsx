@@ -6,6 +6,7 @@ import type { SeriesPoint } from '@caltracker/shared';
 import { sparklinePoints } from '@/lib/metrics-view';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { Divider } from '@/components/ui/divider';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
@@ -67,8 +68,9 @@ export function SwitchRow({
       accessibilityState={{ checked: on, disabled }}
       disabled={disabled}
       onPress={onToggle}
-      style={({ pressed }) => [styles.item, { gap: space[3] }, !last && styles.divider, (pressed || disabled) && styles.dim]}
+      style={({ pressed }) => [styles.item, { gap: space[3] }, (pressed || disabled) && styles.dim]}
     >
+      {last ? null : <Divider edge="bottom" />}
       <View style={[styles.flex, { gap: 2 }]}>
         <Text style={text('sectionHeading')}>{label}</Text>
         {note ? <Text style={text('caption')}>{note}</Text> : null}
@@ -127,7 +129,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   tile: { alignItems: 'center', justifyContent: 'center' },
   item: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 6 },
-  divider: { borderBottomWidth: 1, borderBottomColor: palette.border },
   dim: { opacity: pressedOpacity },
   link: { flexDirection: 'row', alignItems: 'center', minHeight: 64 },
   track: {

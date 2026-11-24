@@ -107,7 +107,12 @@ export function QuestionBlock({ question: q, answer, onAnswer, missing }: Props)
 
 /** A follow-up question (shown only after the matching answer): indented, with a rule on the left. */
 export function FollowUp({ children }: { children: React.ReactNode }) {
-  return <View style={styles.followUp}>{children}</View>;
+  return (
+    <View style={styles.followUp}>
+      <View style={styles.rule} />
+      {children}
+    </View>
+  );
 }
 
 function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID: string }) {
@@ -467,5 +472,7 @@ const styles = StyleSheet.create({
     color: palette.text,
   },
   boxFocused: { borderWidth: 2, borderColor: palette.text },
-  followUp: { borderLeftWidth: 3, borderLeftColor: palette.brand, paddingLeft: 12 },
+  followUp: { paddingLeft: 12 },
+  // The copper rule on the left, as its own view (no per-side border colour: iOS could draw it in the wrong theme).
+  rule: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: palette.brand },
 });

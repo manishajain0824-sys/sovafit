@@ -5,6 +5,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { clockLabel, timeOptions } from '@/lib/notification-settings-logic';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { Divider } from '@/components/ui/divider';
 
 const OPTIONS = timeOptions();
 const ROW_HEIGHT = 56;
@@ -53,6 +54,7 @@ export function TimeOptionsSheet({
                 >
                   <Text style={[text(on ? 'sectionHeading' : 'body'), styles.flex]}>{clockLabel(item)}</Text>
                   {on ? <Text style={text('sectionHeading')}>✓</Text> : null}
+                  <Divider inset={space[4]} />
                 </Pressable>
               );
             }}
@@ -72,8 +74,6 @@ const styles = StyleSheet.create({
     height: ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
   },
   pressed: { opacity: pressedOpacity },
 });

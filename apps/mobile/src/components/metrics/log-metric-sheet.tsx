@@ -26,6 +26,7 @@ import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { useTheme } from '@/theme/use-theme';
+import { Divider } from '@/components/ui/divider';
 
 /**
  * "Log a metric" (approved log sheet, client version without the InBody scan link): pick the metric, type the value
@@ -260,7 +261,8 @@ export function LogMetricSheet({
             ) : null}
             {editing ? <TextButton testID="metric-delete" title="Delete this entry" destructive onPress={confirmDelete} /> : null}
           </ScrollView>
-          <View style={[styles.footer, { padding: space[4] }]}>
+          <View style={{ padding: space[4] }}>
+            <Divider edge="top" />
             <Button
               testID="metric-save"
               title={editing ? 'Save change' : `Save ${def.label.toLowerCase().replace('vo2', 'VO2')}`}
@@ -308,7 +310,6 @@ const styles = StyleSheet.create({
   step: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.4 },
   pressed: { opacity: pressedOpacity },
-  footer: { borderTopWidth: 1, borderTopColor: palette.border },
 });
 
 /**
