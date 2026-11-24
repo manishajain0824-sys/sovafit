@@ -1,16 +1,20 @@
 import type { PushData, ServerPushType } from './data';
 
-/** The in-app route a tapped notification opens (expo-router paths). */
+/**
+ * The in-app route a tapped notification opens (expo-router paths). A workout opens as /workout/<id>, which every app
+ * build accepts; current builds show it as the Workouts tab's preview (/plan/<id>, apps/mobile push-logic tapTarget).
+ */
 export function routeFor<T extends ServerPushType>(type: T, data: PushData[T]): string {
   // The switch narrows `type`, not `data`; each branch reads only its own type's fields.
   const d = data as Record<string, unknown>;
   switch (type) {
     case 'workout_assigned':
-      return '/workouts';
+      return typeof d.workoutId === 'string' ? `/workout/${d.workoutId}` : '/workouts';
     case 'workout_changed':
       return `/workout/${String(d.workoutId)}`;
     case 'daily_reminder':
-      return '/today';
+      // One workout today: that workout. Several: Today, which lists them.
+      return d.more === 0 ? `/workout/${String(d.workoutId)}` : '/today';
     case 'coach_logged':
     case 'workout_comment':
       return `/log/${String(d.logId)}/summary`;

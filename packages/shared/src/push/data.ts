@@ -11,7 +11,9 @@ const Name = z.string().max(200);
  * never stored, so they can never reach a lock screen. Unknown keys are stripped.
  */
 const schemas = {
-  workout_assigned: z.object({ actorName: Name, name: Name }),
+  // workoutId: the workout the tap opens (a single workout, or a program's first one). Rows queued before it was
+  // added have none and open the Workouts tab.
+  workout_assigned: z.object({ actorName: Name, name: Name, workoutId: Uuid.optional() }),
   workout_changed: z.object({ actorName: Name, workoutId: Uuid, workoutName: Name }),
   daily_reminder: z.object({ workoutId: Uuid, workoutName: Name, more: z.number().int().nonnegative() }),
   coach_logged: z.object({ actorName: Name, logId: Uuid }),
