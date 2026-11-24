@@ -236,7 +236,8 @@ export function LogMetricSheet({
                   keyboardType="decimal-pad"
                   editable={units !== null}
                   autoFocus={!editing}
-                  placeholder="0"
+                  // A dash, not "0": the serif number font made an empty "0" read as the letter "o" (build 13 review).
+                  placeholder="—"
                   placeholderTextColor={palette.text2}
                   style={[text('bigNumber'), styles.input]}
                 />

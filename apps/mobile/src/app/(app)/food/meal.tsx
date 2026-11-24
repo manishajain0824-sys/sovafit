@@ -228,18 +228,21 @@ export default function MealScreen() {
           </Pressable>
         </View>
       }
+      // Pinned: the title and close stay in view while the keyboard is up; only the fields scroll (build 13 review).
+      header={
+        <View style={styles.header}>
+          <Text style={[font(800, 24), styles.flex]} accessibilityRole="header">
+            {before ? 'Edit meal' : 'New meal'}
+          </Text>
+          {before ? (
+            <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="More" testID="meal-more" style={({ pressed }) => [styles.round, pressed && { opacity: pressedOpacity }]}>
+              <MoreIcon />
+            </Pressable>
+          ) : null}
+          <CloseButton testID="meal-cancel" onPress={() => router.back()} />
+        </View>
+      }
     >
-      <View style={styles.header}>
-        <Text style={[font(800, 24), styles.flex]} accessibilityRole="header">
-          {before ? 'Edit meal' : 'New meal'}
-        </Text>
-        {before ? (
-          <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="More" testID="meal-more" style={({ pressed }) => [styles.round, pressed && { opacity: pressedOpacity }]}>
-            <MoreIcon />
-          </Pressable>
-        ) : null}
-        <CloseButton testID="meal-cancel" onPress={() => router.back()} />
-      </View>
       <MenuSheet
         title={menuOpen ? '' : null}
         items={[{ label: 'Delete meal', testID: 'meal-delete', destructive: true, onPress: confirmDelete }]}
