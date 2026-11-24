@@ -60,3 +60,24 @@
   /* Above the phone tab bar. */
   .bar { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
+
+/* ‹ Back and ✕ (Luca's feedback): both ask "Leave this form?". */
+.topRow { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); }
+.close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-fill);
+  color: var(--ct-text);
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.close:hover { background: var(--ct-divider); }

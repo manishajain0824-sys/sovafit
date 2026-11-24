@@ -12,6 +12,7 @@ import { FillInDialog } from '@/components/forms/fill-in-dialog';
 import { FormPreview } from '@/components/forms/form-preview';
 import { SendFormDialog } from '@/components/forms/send-form-dialog';
 import { UndoToast } from '@/components/forms/undo-toast';
+import { usePendingDiscardId } from '@/lib/pending-discard';
 import styles from '@/components/forms/forms.module.css';
 import { failureCode } from '@/lib/action-errors';
 import type { FilledForm, FormTemplate } from '@/lib/forms';
@@ -34,8 +35,11 @@ function rowMeta(t: FormTemplate): string {
  * on desktop the open form's outline beside the list (Edit, Duplicate, Send to a client), like Corrective › Templates.
  * A row opens the builder on iPhone and iPad.
  */
-export function FormsView({ templates, filled, clients, tabs }: { templates: FormTemplate[]; filled: FilledForm[]; clients: PickClient[]; tabs: ReactNode }) {
+export function FormsView({ templates, filled: allFilled, clients, tabs }: { templates: FormTemplate[]; filled: FilledForm[]; clients: PickClient[]; tabs: ReactNode }) {
   const router = useRouter();
+  // A form just discarded (✕ › Discard form) is gone from the list while its Undo toast shows.
+  const discarding = usePendingDiscardId();
+  const filled = useMemo(() => (discarding ? allFilled.filter((f) => f.id !== discarding) : allFilled), [allFilled, discarding]);
   // Templates or Filled (QN10), kept in the address so Back and a reload keep it.
   const view = useSearchParams().get('view') === 'filled' ? 'filled' : 'templates';
   const setView = (v: 'templates' | 'filled') => router.replace(v === 'filled' ? '/forms?view=filled' : '/forms', { scroll: false });

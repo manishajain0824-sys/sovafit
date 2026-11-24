@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, metricDailyEntries, readAllPages, toMetricEntries } from '@caltracker/shared';
-import type { ClientFlag, ClientTask, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
+import type { ClientFlag, ClientTask, FlagChange, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
 import { FLAG_COLUMNS, rowToFlag } from './client-flag-rows';
 import { loadLiveLogs, type LiveLog } from './home-live';
 import { held } from './after-gate';
@@ -21,7 +21,9 @@ export type OverviewEvent =
   | { kind: 'sticker'; id: string; at: string; name: string }
   | { kind: 'task'; id: string; at: string; title: string }
   /** The client sent a form (board QN8). Never its answers. */
-  | { kind: 'form'; id: string; at: string; formId: string; name: string; flagCount: number };
+  | { kind: 'form'; id: string; at: string; formId: string; name: string; flagCount: number }
+  /** The client added, changed or healed an injury in the iPhone app ("Vera added: Right knee · Pain"). */
+  | { kind: 'flag'; id: string; at: string; flag: Pick<ClientFlag, 'region' | 'side' | 'type'>; change: FlagChange; clientNote: string };
 
 export type ClientOverview = {
   clientId: string;
@@ -226,6 +228,11 @@ export async function loadClientOverview(
     ),
     ...(formsSent.data ?? []).flatMap((f): OverviewEvent[] =>
       f.submitted_at ? [{ kind: 'form', id: `form-${f.id}`, at: f.submitted_at, formId: f.id, name: f.name, flagCount: f.flag_count }] : [],
+    ),
+    ...(flags.data ?? []).map(rowToFlag).flatMap((f): OverviewEvent[] =>
+      f.clientChange && f.clientChangedAt && f.region !== null
+        ? [{ kind: 'flag', id: `flag-${f.id}`, at: f.clientChangedAt, flag: f, change: f.clientChange, clientNote: f.clientNote ?? '' }]
+        : [],
     ),
     ...(taskDone.data ?? []).flatMap((c): OverviewEvent[] =>
       c.client_tasks ? [{ kind: 'task', id: `task-${c.id}`, at: c.completed_at, title: c.client_tasks.title }] : [],

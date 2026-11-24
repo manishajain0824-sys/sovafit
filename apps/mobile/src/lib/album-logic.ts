@@ -7,7 +7,7 @@ import {
   formatMultiple,
   liveStreak,
   streakWords,
-  type RareRequirement,
+  type LegendRequirement,
   type StickerDef,
   type Units,
 } from '@caltracker/shared';
@@ -37,8 +37,10 @@ export type AlbumItem = {
   /** "×3" when owned, else null. */
   badge: string | null;
   firstEarnedAt: string | null;
-  /** What unlocks a locked rare find ("12-week streak"); null otherwise. */
+  /** What unlocks a locked rare find or Legend ("12-week streak", "100 workouts · you're at 42"); null otherwise. */
   requirement: string | null;
+  /** The tag on the sticker: the copper DINO or the gold LEGEND; null for the others. */
+  tag: 'dino' | 'legend' | null;
 };
 
 export type AlbumModel = {
@@ -53,13 +55,19 @@ export type AlbumModel = {
     collected: AlbumItem[];
   };
   animals: { title: string; items: AlbumItem[] };
+  /** The dinosaurs on the weight ladder; null while the new stickers are off (see albumModel). */
+  dinos: { title: string; items: AlbumItem[] } | null;
   rare: { title: string; items: AlbumItem[] };
+  /** The gold Legends; null while the new stickers are off. */
+  legends: { title: string; items: AlbumItem[] } | null;
   drops: AlbumItem[];
 };
 
 const byKey = new Map(STICKERS.map((s) => [s.key, s]));
 
-export function requirementText(req: RareRequirement, units: Units): string {
+const clock = (hour: number) => (hour === 0 ? '12 am' : hour < 12 ? `${hour} am` : hour === 12 ? '12 pm' : `${hour - 12} pm`);
+
+export function requirementText(req: LegendRequirement, units: Units): string {
   switch (req.kind) {
     case 'workouts':
       return `${req.value} workouts`;
@@ -69,6 +77,41 @@ export function requirementText(req: RareRequirement, units: Units): string {
       return `${req.value} personal bests`;
     case 'volume':
       return formatLogVolume(req.value, units);
+    case 'comeback':
+      return `Back after ${req.days}+ days off`;
+    case 'winter':
+      return `${req.value} workouts in one winter`;
+    case 'early':
+      return `${req.value} workouts before ${clock(req.hour)}`;
+    case 'late':
+      return `${req.value} workouts after ${clock(req.hour)}`;
+    case 'prsInOneWorkout':
+      return `Bests on ${req.value} exercises in one workout`;
+    case 'luck':
+      return `1-in-${req.oneIn} lucky find`;
+  }
+}
+
+/**
+ * "you're at 42" for a Legend counted in the stats the phone has (workouts, streak, bests, volume); else null. Once the
+ * count is reached it comes with an award (past history counts), so it says "comes with your next workout".
+ */
+function legendProgressText(req: LegendRequirement, stats: AlbumStats | null, streak: number, units: Units): string | null {
+  if (!stats) return null;
+  const at = (n: number, target: number, shown: string) => (n >= target ? 'comes with your next workout' : `you're at ${shown}`);
+  switch (req.kind) {
+    case 'workouts':
+      return at(stats.workouts, req.value, String(stats.workouts));
+    case 'streak': {
+      const best = Math.max(streak, stats.bestStreak);
+      return at(best, req.value, String(best));
+    }
+    case 'prs':
+      return at(stats.prCount, req.value, String(stats.prCount));
+    case 'volume':
+      return at(stats.lifetimeVolumeKg, req.value, formatLogVolume(stats.lifetimeVolumeKg, units).replace(/ lifted$/, ''));
+    default:
+      return null;
   }
 }
 
@@ -83,10 +126,18 @@ export function albumModel(
   currentWeek?: string,
   /** The streak from the shared progressFacts (the same one Today and Progress show); else worked out from `stats`. */
   streakNow?: number,
+  /**
+   * Whether the server grants the dinosaurs and Legends yet (useNewStickers). Off: their sections are hidden (and
+   * dinosaurs aren't counted as animals) unless the client somehow owns one.
+   */
+  newStickers = false,
 ): AlbumModel {
   const owned = new Map(awards.filter((a) => byKey.has(a.key)).map((a) => [a.key, a]));
+  const streak = streakNow ?? (!stats ? 0 : currentWeek ? liveStreak(stats.streak, stats.streakWeek, currentWeek) : stats.streak);
   const item = (def: StickerDef): AlbumItem => {
     const a = owned.get(def.key);
+    const needs = !a && def.requirement ? requirementText(def.requirement, units) : null;
+    const progress = needs && def.kind === 'legend' && def.requirement ? legendProgressText(def.requirement, stats, streak, units) : null;
     return {
       key: def.key,
       name: def.name,
@@ -97,17 +148,21 @@ export function albumModel(
       shiny: a?.shiny ?? false,
       badge: a ? `×${a.count}` : null,
       firstEarnedAt: a?.firstEarnedAt ?? null,
-      requirement: !a && def.requirement ? requirementText(def.requirement, units) : null,
+      requirement: needs && progress ? `${needs} · ${progress}` : needs,
+      tag: def.kind === 'legend' ? 'legend' : def.tier === 'dino' ? 'dino' : null,
     };
   };
   const ofKind = (kind: StickerDef['kind']) => STICKERS.filter((s) => s.kind === kind);
 
-  const animals = ofKind('ladder')
+  const ladder = ofKind('ladder')
     .slice()
-    .sort((a, b) => (a.weightKg ?? 0) - (b.weightKg ?? 0))
-    .map(item);
+    .sort((a, b) => (a.weightKg ?? 0) - (b.weightKg ?? 0));
+  const animals = ladder.filter((s) => s.tier !== 'dino').map(item);
+  const dinoItems = ladder.filter((s) => s.tier === 'dino').map(item);
   const rare = ofKind('rare').map(item);
-  const streak = streakNow ?? (!stats ? 0 : currentWeek ? liveStreak(stats.streak, stats.streakWeek, currentWeek) : stats.streak);
+  const legendItems = ofKind('legend').map(item);
+  const show = (items: AlbumItem[]) => newStickers || items.some((i) => i.owned);
+  const counted = (items: AlbumItem[]) => `${items.filter((i) => i.owned).length} of ${items.length}`;
   const words = streakWords({ current: streak, best: stats?.bestStreak ?? 0 }, (stats?.workouts ?? 0) > 0 || owned.size > 0);
   const next = LANDMARK_JOURNEY.find((s) => s.week > streak) ?? null;
 
@@ -125,7 +180,11 @@ export function albumModel(
       title: `${animals.filter((a) => a.owned).length} of ${animals.length} · Shiny ${animals.filter((a) => a.shiny).length} / ${animals.length}`,
       items: animals,
     },
-    rare: { title: `${rare.filter((r) => r.owned).length} of ${rare.length}`, items: rare },
+    dinos: show(dinoItems)
+      ? { title: `${counted(dinoItems)} · Shiny ${dinoItems.filter((a) => a.shiny).length} / ${dinoItems.length}`, items: dinoItems }
+      : null,
+    rare: { title: counted(rare), items: rare },
+    legends: show(legendItems) ? { title: counted(legendItems), items: legendItems } : null,
     drops: ofKind('drop').map(item),
   };
 }

@@ -55,8 +55,14 @@ for (const { size, width, use } of SIZES) {
       await page.getByTestId('form-row').filter({ hasText: 'Initial client interview' }).first().getByRole('button', { name: /^More for/ }).click();
       await page.getByRole('menuitem', { name: 'Fill in myself' }).click();
       const who = page.getByRole('dialog', { name: 'Who is it for?' });
-      await who.getByRole('searchbox', { name: 'Name or client' }).fill(person);
-      await expect(who.getByText('Not a client yet')).toBeVisible();
+      await expect(who.getByRole('searchbox', { name: 'Find a client' })).toHaveAttribute('placeholder', 'Find a client');
+      // Start with nobody picked says what to do.
+      await who.getByRole('button', { name: 'Start' }).click();
+      await expect(who.getByRole('alert')).toContainText('Someone else');
+      await who.getByRole('radio', { name: /Someone else/ }).check();
+      await who.getByRole('button', { name: 'Start' }).click();
+      await expect(who.getByText('Type their name.')).toBeVisible();
+      await who.getByRole('textbox', { name: 'Name' }).fill(person);
       await shot(page, `qn9-who-${size}`);
       await who.getByRole('button', { name: 'Start' }).click();
       await expect(page).toHaveURL(/\/forms\/filled\/[0-9a-f-]{36}$/);

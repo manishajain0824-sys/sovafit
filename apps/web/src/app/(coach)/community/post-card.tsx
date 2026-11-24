@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { COMMENT_BODY_MAX, cardText, postAge, splitLinks, type CommunityCard, type Units } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { SharpPhoto } from '@/components/sharp-photo';
+import { StickerImg } from '@/components/sticker-img';
 import { MoreMenu } from '@/components/more-menu';
 import { Button, Chip, ErrorText } from '@/components/ui';
 import { addComment, deleteComment, deletePost, setPinned, type CommunityOutcome } from './actions';
@@ -38,8 +39,7 @@ function CardView({ card, units, authorName }: { card: CommunityCard; units: Uni
   return (
     <div className={styles.shareCard} data-testid="share-card">
       {t.stickerKey ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={`/stickers/${t.stickerKey}-sm.webp`} alt="" width={72} height={72} className={t.shiny ? styles.shiny : undefined} />
+        <StickerImg stickerKey={t.stickerKey} size={72} alt="" className={t.shiny ? styles.shiny : undefined} />
       ) : null}
       <div className={styles.shareCardText}>
         {t.badge ? <p className={styles.shareBadge}>{t.badge}</p> : null}

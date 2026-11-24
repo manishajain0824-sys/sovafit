@@ -15,6 +15,22 @@ export function FlagTypeChip({ type }: { type: FlagType }) {
   );
 }
 
+/** The coach's own note (only he sees it), then the client's words, labelled with their name. */
+function FlagNotes({ flag, clientFirstName }: { flag: ClientFlag; clientFirstName: string }) {
+  const own = flag.note.trim();
+  const theirs = flag.clientNote?.trim() ?? '';
+  return (
+    <>
+      {own ? <span className={styles.note}>“{own}”</span> : null}
+      {theirs ? (
+        <span className={styles.note} data-testid="flag-client-note">
+          {clientFirstName}: “{theirs}”
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * The flag list (boards AS9 / AS1): open flags numbered as on the map (newest first) with their type, since when, the
  * note and Resolve; resolved ones behind a collapsed "Resolved (n)" with Reopen. Shared by the Overview card and the
@@ -22,12 +38,15 @@ export function FlagTypeChip({ type }: { type: FlagType }) {
  */
 export function FlagList({
   flags,
+  clientFirstName,
   readOnly,
   busyId,
   onResolve,
   onReopen,
 }: {
   flags: readonly ClientFlag[];
+  /** For "added by Vera" and the client's own note. */
+  clientFirstName: string;
   readOnly: boolean;
   /** The flag being saved (its button shows it). */
   busyId: string | null;
@@ -56,9 +75,12 @@ export function FlagList({
                 <span className={styles.rowHead}>
                   <span className={styles.place}>{flagPlace(f)}</span>
                   <FlagTypeChip type={f.type} />
-                  <span className={styles.caption}>since {formatPlainDayMonth(f.since)}</span>
+                  <span className={styles.caption}>
+                    since {formatPlainDayMonth(f.since)}
+                    {f.addedByClient ? ` · added by ${clientFirstName}` : ''}
+                  </span>
                 </span>
-                {f.note.trim() ? <span className={styles.note}>“{f.note.trim()}”</span> : null}
+                <FlagNotes flag={f} clientFirstName={clientFirstName} />
               </div>
               {readOnly ? null : (
                 <Button
@@ -96,8 +118,9 @@ export function FlagList({
                   <span className={styles.caption}>
                     since {formatPlainDayMonth(f.since)}
                     {f.resolvedOn ? ` · resolved ${formatPlainDayMonth(f.resolvedOn)}` : ''}
+                    {f.addedByClient ? ` · added by ${clientFirstName}` : ''}
                   </span>
-                  {f.note.trim() ? <span className={styles.note}>“{f.note.trim()}”</span> : null}
+                  <FlagNotes flag={f} clientFirstName={clientFirstName} />
                 </div>
                 {readOnly ? null : (
                   <Button

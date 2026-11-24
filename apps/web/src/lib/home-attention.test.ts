@@ -50,6 +50,23 @@ describe('attentionEntries', () => {
     expect(filterOf('form_submitted')).toBeNull();
   });
 
+  it('lists a flag the client added in the app, after forms, with the client note and a View button', () => {
+    const withFlags = attentionEntries(groups, [], new Set(), [{ id: 'f1', clientId: 'leo', name: 'Intake', flagCount: 0 }], [
+      { clientId: 'vera', firstName: 'Vera', flag: { region: 'knee', side: 'R', type: 'pain' }, change: 'added', clientNote: 'Sharp when I go deep' },
+      { clientId: 'vera', firstName: 'Vera', flag: { region: 'neck', side: 'centre', type: 'pain' }, change: 'updated', clientNote: '' },
+      { clientId: 'leo', firstName: 'Leo', flag: { region: 'ankle', side: 'L', type: 'injury' }, change: 'healed', clientNote: '' },
+    ]);
+    expect(withFlags.map((e) => e.clientId).slice(0, 2)).toEqual(['leo', 'vera']);
+    const vera = withFlags.find((e) => e.clientId === 'vera')!;
+    expect(vera.reasons.map((r) => r.kind)).toEqual(['flag_changed']);
+    const r = vera.reasons[0]!;
+    expect(reasonLine(r, TODAY)).toBe('Vera added: Right knee · Pain');
+    expect(reasonFlagLine(r)).toBe('“Sharp when I go deep”');
+    expect(fixFor(r, 'vera', 'Vera Lind')).toEqual({ label: 'View', href: '/clients/vera/limitations', ariaLabel: "View Vera Lind's injuries and limitations" });
+    expect(filterOf('flag_changed')).toBeNull();
+    expect(withFlags.find((e) => e.clientId === 'leo')!.reasons.map((x) => x.kind)).toEqual(['form_submitted', 'flag_changed', 'program_ending']);
+  });
+
   it("keeps a client's reasons in urgency order", () => {
     expect(entries.find((e) => e.clientId === 'jordan')!.reasons.map((r) => r.kind)).toEqual(['missed', 'program_ending']);
     expect(entries.find((e) => e.clientId === 'ana')!.reasons.map((r) => r.kind)).toEqual(['nothing_planned', 'scan_due']);

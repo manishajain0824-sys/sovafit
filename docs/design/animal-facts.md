@@ -1,6 +1,6 @@
 # CalTracker Sticker Fun Facts
 
-**Status: All 60 entries verified on 2026-11-04 (see last section for notes).**
+**Status: the first 60 entries verified on 2026-11-04, the 44 dinosaurs and Legends on 2026-11-24 (see last section for notes).**
 
 Fun facts for the sticker reveal screen (each at most 140 characters), with habitat, rarity where relevant, and a source. Rarity figures are as of November 2026. See the end of the file for verification notes.
 
@@ -89,6 +89,66 @@ Fun facts for the sticker reveal screen (each at most 140 characters), with habi
 | Machu Picchu | Machu Picchu sits about 2,430 metres above sea level, on a saddle between two Andean peaks. | Cusco region, Peru | — | https://whc.unesco.org/en/list/274/ |
 | Great Wall of China | The Great Wall is many walls built over centuries, adding up to about 21,196 km counting every branch. | Northern China | — | https://www.britannica.com/topic/Great-Wall-of-China |
 
+## Dinosaurs (21, added 2026-11-24)
+
+Accurate science, kid-friendly. "Lived" is left out: the fact card shows only the fact for these.
+
+| Sticker | Fun fact (≤140 chars) | Notes | Source |
+|---|---|---|---|
+| Microraptor | Microraptor had feathered wings on its arms and legs, and its feathers were glossy black with a blue shine. | — | https://www.amnh.org/explore/news-blogs/microraptor-black-iridescent-feathers |
+| Compsognathus | Compsognathus was about the size of a chicken, and it was one of the first nearly complete dinosaur skeletons ever found. | — | https://en.wikipedia.org/wiki/Compsognathus |
+| Velociraptor | Real Velociraptors were about the size of a turkey and covered in feathers, much smaller than in the movies. | — | https://www.amnh.org/research/science-news/2007/velociraptor-had-feathers |
+| Pteranodon | Pteranodon was a flying reptile, not a dinosaur, and its wings stretched up to about 7 metres from tip to tip. | — | https://www.britannica.com/animal/Pteranodon |
+| Oviraptor | Oviraptor's name means 'egg thief', but fossils show its family sat on nests to keep their own eggs safe. | — | https://www.amnh.org/explore/ology/ology-cards/019-oviraptor-philoceratops |
+| Dilophosaurus | Dilophosaurus had two thin crests on its head, and there is no evidence it had a neck frill or spat venom. | — | https://news.utexas.edu/2020/07/07/famous-jurassic-park-dinosaur-is-less-lizard-more-bird |
+| Pachycephalosaurus | Pachycephalosaurus had a solid dome of bone on top of its head, up to about 23 centimetres thick. | — | https://www.nationalgeographic.com/animals/facts/pachycephalosaurus-wyomingensis |
+| Allosaurus | Allosaurus was a top hunter about 150 million years ago, long before T. rex was around. | — | https://www.nps.gov/dino/learn/nature/allosaurus-fragilis.htm |
+| Parasaurolophus | Parasaurolophus's long, hollow head crest may have worked like a trumpet for deep, booming calls. | — | https://newsreleases.sandia.gov/scientists-use-digital-paleontology-to-produce-voice-of-parasaurolophus-dinosaur/ |
+| Iguanodon | Iguanodon had a spiky thumb, which early scientists mistakenly put on its nose like a horn. | — | https://www.nhm.ac.uk/discover/the-discovery-of-iguanodon.html |
+| Stegosaurus | Stegosaurus lived about 150 million years ago, so T. rex lived closer in time to us than to Stegosaurus. | — | https://pubs.usgs.gov/gip/dinosaurs/together.html |
+| Ankylosaurus | Ankylosaurus was covered in bony armour and could swing a heavy club of bone at the end of its tail. | — | https://www.nhm.ac.uk/discover/ankylosaurs-the-dinosaurs-with-built-in-armour.html |
+| Triceratops | Triceratops had one of the biggest skulls of any land animal ever, over 2 metres long. | — | https://www.nhm.ac.uk/discover/dino-directory/triceratops.html |
+| Woolly mammoth | Woolly mammoths were not dinosaurs, and some lived on an Arctic island until about 4,000 years ago. | — | https://uni-tuebingen.de/en/university/news-and-publications/press-release/the-last-mammoths-died-on-a-remote-island/ |
+| Spinosaurus | Spinosaurus had a tall sail on its back and probably spent lots of time in rivers, catching fish. | — | https://elifesciences.org/articles/80092 |
+| T. rex | T. rex had one of the strongest bites of any land animal ever, strong enough to crunch through bone. | — | https://www.nationalgeographic.com/science/article/120228-t-rex-bite-bates-science-biology-letters-dinosaurs |
+| Mosasaurus | Mosasaurus was a giant sea reptile, not a dinosaur, and its closest living relatives are lizards and snakes. | — | https://www.amnh.org/explore/videos/dinosaurs-and-fossils/fossil-mosasaurus-research-video |
+| Diplodocus | Diplodocus was about 26 metres long, and much of that length was its long, thin, whip-like tail. | — | https://www.nhm.ac.uk/discover/quick-questions/how-big-was-diplodocus-carnegii.html |
+| Brachiosaurus | Brachiosaurus's front legs were longer than its back legs, so it stood tall like a giraffe to reach treetops. | — | https://www.nhm.ac.uk/discover/dino-directory/brachiosaurus.html |
+| Megalodon | Megalodon was a giant prehistoric shark with teeth up to 18 centimetres long, as big as a grown-up's hand. | — | https://ocean.si.edu/node/108411 |
+| Argentinosaurus | Argentinosaurus is one of the biggest land animals ever found, and just one of its backbones measures about 1.6 metres. | — | https://www.guinnessworldrecords.com/news/2018/11/what-was-the-biggest-dinosaur-how-scientists-determine-giant-prehistoric-record-546363 |
+
+## Legends (23, added 2026-11-24)
+
+Each fact names the culture the creature comes from.
+
+| Sticker | Fun fact (≤140 chars) | Culture | Source |
+|---|---|---|---|
+| Phoenix | In Greek and Egyptian legend, the phoenix lives for hundreds of years, then is born again from its own ashes. | Greek and Egyptian | https://www.britannica.com/topic/phoenix-mythological-bird |
+| Yeti | In Himalayan folklore from Nepal and Tibet, the yeti is a shaggy snow creature said to leave giant footprints. | Himalayan | https://kids.britannica.com/students/article/Abominable-Snowman/315747 |
+| Baku | In Japanese folklore, the baku is a gentle creature that eats bad dreams so you can sleep peacefully. | Japanese | https://en.wikipedia.org/wiki/Baku_(mythology) |
+| Jackalope | In American folklore from Wyoming, the jackalope is a rabbit with antlers that can copy cowboys' voices. | American | https://cityofdouglas.org/255/The-Legend-of-the-Jackalope |
+| Chimera | In Greek mythology, the chimera was a fire-breathing mix of a lion, a goat and a serpent. | Greek | https://www.britannica.com/topic/Chimera-Greek-mythology |
+| Minotaur | In Greek mythology, the minotaur was half man, half bull, and lived in a giant maze called the Labyrinth. | Greek | https://www.britannica.com/topic/Minotaur |
+| Griffin | In Greek and Persian legend, the griffin has an eagle's head and wings and a lion's body, and guards gold. | Greek and Persian | https://www.britannica.com/EBchecked/topic/246060/griffin |
+| Manticore | In Persian legend, the manticore has a lion's body and a spiky tail, and its name means 'man-eater'. | Persian | https://www.worldhistory.org/Manticore/ |
+| Selkie | In Scottish and Irish folklore, selkies are seals that can take off their skins and walk on land as people. | Scottish and Irish | https://en.wikipedia.org/wiki/Selkie |
+| Kelpie | In Scottish folklore, the kelpie is a shape-shifting water horse that lives in lochs and rivers. | Scottish | https://www.dsl.ac.uk/entry/snd/kelpie |
+| Sphinx | In Greek myth, the sphinx asked travellers a riddle, and in Egypt the Great Sphinx guards the pyramids. | Greek and Egyptian | https://www.britannica.com/topic/sphinx |
+| Pegasus | In Greek mythology, Pegasus was a white winged horse, and a group of stars in the night sky is named after him. | Greek | https://www.britannica.com/topic/Pegasus-Greek-mythology |
+| Centaur | In Greek mythology, centaurs were half human, half horse, and the wise centaur Chiron taught many heroes. | Greek | https://www.worldhistory.org/Chiron/ |
+| Dragon | In European legends, dragons guard treasure in caves, and a red dragon is on the flag of Wales. | European | https://www.historic-uk.com/HistoryUK/HistoryofWales/The-Red-Dragon-of-Wales/ |
+| Kitsune | In Japanese folklore, a kitsune grows a new tail every hundred years, until it has nine. | Japanese | https://en.wikipedia.org/wiki/Kitsune |
+| Qilin | In Chinese legend, the qilin is a gentle hooved creature, and seeing one is said to bring good luck. | Chinese | https://www.britannica.com/topic/qilin |
+| Hydra | In Greek mythology, the hydra was a many-headed serpent that grew two new heads for each one cut off. | Greek | https://www.britannica.com/topic/Hydra-Greek-mythology |
+| Cerberus | In Greek mythology, Cerberus was a three-headed dog that guarded the gates of the underworld. | Greek | https://www.britannica.com/topic/Cerberus |
+| Roc | In Middle Eastern legend, told in the Arabian Nights, the roc is a bird so huge it could carry an elephant. | Middle Eastern | https://www.britannica.com/topic/roc-legendary-bird |
+| Loch Ness monster | In Scottish folklore, Nessie is a long-necked creature said to live in Loch Ness, one of Scotland's deepest lakes. | Scottish | https://www.visitscotland.com/things-to-do/nature-outdoors/lochs/deepest-lochs |
+| Kraken | In Norse legend from Norway, the kraken is a sea monster so big that sailors mistook it for an island. | Norse | https://snl.no/kraken |
+| Mermaid | In European folklore, mermaids are half human, half fish, and sailors told tales of them singing on rocks. | European | https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/mermaids |
+| Unicorn | In European folklore, the unicorn is a horse with one spiral horn, and it is Scotland's national animal. | European | https://www.visitscotland.com/inspiration/culture/national-animal-unicorn |
+
+**Status (2026-11-24):** all 44 checked against the cited source (or, where the page itself could not be read, its search-indexed text).
+
 ## Verification notes
 
 All 60 entries were checked on 2026-11-04 against the cited page or, where that page was blocked, against the search-indexed text of the same official source. Changes are listed in the separate change log.
@@ -98,3 +158,4 @@ All 60 entries were checked on 2026-11-04 against the cited page or, where that 
 - **Eiffel Tower:** The popular "15 cm taller in summer" claim is contradicted by the official site, which says a few millimetres. The fact now follows the official site.
 - **"Lives in"** for Pink fairy armadillo, Marathon and Mount Everest is approximate.
 - **Wonders (added 2026-11-04):** Britannica, UNESCO and Visit Petra pages were blocked for direct fetching (403/451), so these were confirmed through search-indexed text of the same pages. El Castillo's 30 m includes the summit temple; no official page states a height (Britannica gives 24 m to the platform), so the 30 m rests on secondary sources. Open the Britannica and UNESCO pages by hand once before launch. See the change log for contested measures.
+- **Dinosaurs and Legends (added 2026-11-24):** six dinosaur facts were corrected while checking. Compsognathus was "one of the first small dinosaurs found" (it was one of the first nearly complete dinosaur skeletons). Pteranodon's wingspan went from about 6 m to up to about 7 m (Britannica). Pachycephalosaurus's dome went from 25 cm to about 23 cm (National Geographic; Guinness says 20 cm). Diplodocus's "could crack its tail like a whip" was dropped: a 2022 study found the tail tip was far too slow to crack. Its fact now gives its 26 m length (NHM). Megalodon's teeth now have their size (up to 18 cm, Smithsonian). Argentinosaurus's vertebra is now "about 1.6 metres", because sources disagree on whether that is its height or its length. Contested points: the kelpie lives in rivers in some accounts and in lochs in others (the fact says both). The manticore is known from a Greek writer at the Persian court (Ctesias), who gives its Persian name. The Hydra's "two heads for each one cut off" follows the usual retelling.

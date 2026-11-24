@@ -293,3 +293,14 @@
 }
 .viewChip[aria-pressed='true'] { border-color: var(--ct-selected); background: var(--ct-selected); color: var(--ct-on-selected); }
 .viewChip:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
+
+/* "Who is it for?" (Luca's feedback): "Someone else" (a walk-in or trial) as its own row with a Name field. The search
+   sits on top in the pop-up; on the iPhone sheet "Someone else" comes first (same rule as the AdaptiveDialog sheet). */
+.whoList { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.whoSearch { order: -1; }
+.pickSomeone { border: var(--ct-border-width-secondary-button) dashed var(--ct-line); }
+.pickSomeone:has(input:checked) { border-style: solid; }
+@media (max-width: 599.98px), (max-height: 499.98px) {
+  .whoSearch { order: 0; }
+  .wideOnly { display: none; }
+}
