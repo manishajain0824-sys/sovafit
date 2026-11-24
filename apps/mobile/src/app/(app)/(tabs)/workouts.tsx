@@ -205,7 +205,7 @@ export default function Workouts() {
           )}
           pictures={[...new Set(w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)))]
             .map((id) => details[id])
-            .filter((d): d is ExerciseDetail => !!d && d.imagePaths.length > 0)
+            .filter((d): d is ExerciseDetail => !!d && (d.imagePaths.length > 0 || (d.coachPictures?.length ?? 0) > 0))
             .slice(0, 5)}
           status={statuses[w.doc.id] ?? null}
           canStart={canStartSessionOn(w.scheduledOn, today)}

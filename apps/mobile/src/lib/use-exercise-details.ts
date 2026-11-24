@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ExerciseDetail } from './exercise-detail';
-import { exerciseDetailsFor, prefetchExerciseImages } from './exercise-detail-api';
+import { exerciseDetailsFor, knownCoachPictureUrls, prefetchCoachPictures, prefetchExerciseImages, signCoachPictures } from './exercise-detail-api';
 import { useSession } from './session';
 
 /**
@@ -32,6 +32,7 @@ export function useExerciseDetails(ids: readonly string[]): Record<string, Exerc
       .then((found) => {
         if (!alive) return;
         for (const d of Object.values(found)) prefetchExerciseImages(d.imagePaths);
+        prefetchCoachPictures(Object.values(found));
         setDetails((prev) => ({ ...prev, ...found }));
       })
       .catch(() => undefined); // photos are a nicety: the name alone is fine
@@ -40,4 +41,29 @@ export function useExerciseDetails(ids: readonly string[]): Record<string, Exerc
     };
   }, [userId, key]);
   return details;
+}
+
+/**
+ * Signed links for the coach's own pictures of these exercises (board EX2), by storage path. Starts from links already
+ * signed this session, and fills in once signed. Exercises without coach pictures cost nothing.
+ */
+export function useCoachPictureUrls(details: readonly (ExerciseDetail | undefined)[]): Record<string, string> {
+  const key = details
+    .flatMap((d) => (d?.coachPictures ?? []).flatMap((p) => [p.path, p.thumbPath]))
+    .sort()
+    .join('\n');
+  const [urls, setUrls] = useState<Record<string, string>>(() => (key ? knownCoachPictureUrls(key.split('\n')) : {}));
+  useEffect(() => {
+    if (!key) return;
+    let alive = true;
+    const paths = key.split('\n');
+    setUrls(knownCoachPictureUrls(paths));
+    void signCoachPictures(paths).then((found) => {
+      if (alive) setUrls(found);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  return urls;
 }

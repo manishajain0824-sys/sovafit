@@ -1,12 +1,16 @@
-import { Image, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { ExerciseDetail } from '@/lib/exercise-detail';
+import { shownPictures, type ExerciseDetail } from '@/lib/exercise-detail';
+import { useCoachPictureUrls } from '@/lib/use-exercise-details';
+import { useCoachProfile } from '@/lib/use-coach-profile';
+import { coachFirst, fromLine } from '@/lib/tasks-logic';
 import { exerciseDemoUrl } from '@/lib/demo-link';
 import { exerciseImageUrl } from '@/lib/exercise-detail-api';
 import { openDemo } from '@/lib/open-demo';
 import { Button } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { contentMaxWidth, exercisePhotoHeight, palette } from '@/theme/theme';
+import { contentMaxWidth, exercisePhotoHeight, palette, photoLabelFill, pressedOpacity, segmentOnFill, segmentOnText, photoLabelText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /** "quadriceps" -> "Quadriceps" (the data stores muscles in lower case). */
@@ -31,6 +35,8 @@ export function ExerciseInfoSheet({
   const muscles = detail ? [...detail.primaryMuscles, ...detail.secondaryMuscles] : [];
   // Re-checked here as well as when it was loaded: a real YouTube video link, else a YouTube search for the exercise.
   const videoUrl = exerciseDemoUrl(detail?.videoUrl, name);
+  // The coach's own pictures (board EX2) replace ours when they have some and the links load.
+  const shown = shownPictures(detail, useCoachPictureUrls([detail]));
 
   return (
     <Modal visible={name !== null} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
@@ -47,14 +53,16 @@ export function ExerciseInfoSheet({
             <CloseButton testID="exercise-sheet-close" onPress={onClose} />
           </View>
 
-          {detail && detail.imagePaths.length > 0 ? (
+          {shown.kind === 'coach' ? <CoachPictures name={name ?? 'Exercise'} pictures={shown.pictures} /> : null}
+
+          {shown.kind === 'default' && shown.paths.length > 0 ? (
             <View style={{ gap: space[2] }}>
-              {detail.imagePaths.slice(0, 2).map((p, i, shown) => (
+              {shown.paths.slice(0, 2).map((p, i, all) => (
                 <Image
                   key={p}
                   source={{ uri: exerciseImageUrl(p) }}
                   resizeMode="cover"
-                  accessibilityLabel={`${name ?? 'Exercise'} ${shown.length === 1 ? 'photo' : i === 0 ? 'start position' : 'end position'}`}
+                  accessibilityLabel={`${name ?? 'Exercise'} ${all.length === 1 ? 'photo' : i === 0 ? 'start position' : 'end position'}`}
                   style={[styles.photo, { borderRadius: radius.card }]}
                 />
               ))}
@@ -117,7 +125,64 @@ export function ExerciseInfoSheet({
   );
 }
 
+/**
+ * The coach's own pictures (board EX2): one big picture with a small "From <coach>" label, and a Start / End switch
+ * (44 pt) when they gave both. One picture: no switch.
+ */
+function CoachPictures({ name, pictures }: { name: string; pictures: { url: string; thumbUrl: string }[] }) {
+  const { text, space, radius } = useTheme();
+  const coach = coachFirst(useCoachProfile()?.name);
+  const [index, setIndex] = useState(0);
+  const at = Math.min(index, pictures.length - 1);
+  const picture = pictures[at];
+  if (!picture) return null;
+  const labels = ['Start', 'End'] as const;
+  return (
+    <View testID="exercise-sheet-coach-pictures" style={[styles.photo, styles.coachPhoto, { borderRadius: radius.card }]}>
+      <Image
+        source={{ uri: picture.url }}
+        resizeMode="cover"
+        accessibilityLabel={`${name} ${pictures.length === 1 ? 'photo' : at === 0 ? 'start position' : 'end position'}, from ${coach ?? 'your coach'}`}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={[styles.overlayRow, { padding: space[2], gap: space[2] }]} pointerEvents="box-none">
+        <View testID="exercise-sheet-from-coach" style={[styles.fromChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: space[1] }]}>
+          <Text style={[text('sectionHeading'), styles.small, styles.onPhoto]}>{fromLine(coach)}</Text>
+        </View>
+        {pictures.length > 1 ? (
+          <View accessibilityRole="tablist" accessibilityLabel="Picture" style={[styles.switchTrack, { borderRadius: radius.pill, padding: space[1] / 2 }]}>
+            {labels.map((label, i) => {
+              const on = i === at;
+              return (
+                <Pressable
+                  key={label}
+                  testID={`exercise-sheet-picture-${label.toLowerCase()}`}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => setIndex(i)}
+                  style={({ pressed }) => [styles.switchSegment, { borderRadius: radius.pill, paddingHorizontal: space[3] }, on && styles.switchOn, pressed && { opacity: pressedOpacity }]}
+                >
+                  <Text style={[text('sectionHeading'), styles.small, on ? styles.switchOnText : styles.onPhoto]}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  coachPhoto: { overflow: 'hidden', justifyContent: 'flex-end' },
+  overlayRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  fromChip: { backgroundColor: photoLabelFill },
+  onPhoto: { color: photoLabelText },
+  switchTrack: { flexDirection: 'row', backgroundColor: photoLabelFill },
+  switchSegment: { minHeight: 44, minWidth: 56, alignItems: 'center', justifyContent: 'center' },
+  switchOn: { backgroundColor: segmentOnFill },
+  small: { fontSize: 13 },
+  switchOnText: { color: segmentOnText },
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start' },

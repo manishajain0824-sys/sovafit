@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import type { ExerciseDetail } from '@/lib/exercise-detail';
+import { thumbSource, type ExerciseDetail } from '@/lib/exercise-detail';
+import { useCoachPictureUrls } from '@/lib/use-exercise-details';
 import { exerciseImageUrl } from '@/lib/exercise-detail-api';
 import { palette, pressedOpacity, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -33,7 +34,8 @@ export function ExerciseDemo({
   size?: number;
 }) {
   const { radius } = useTheme();
-  const first = detail?.imagePaths[0];
+  // The coach's own thumbnail (board EX2) when they have one, else our illustration.
+  const first = thumbSource(detail, useCoachPictureUrls([detail]), exerciseImageUrl);
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <Pressable
@@ -49,7 +51,7 @@ export function ExerciseDemo({
       ]}
     >
       {first && failed !== first ? (
-        <Image source={{ uri: exerciseImageUrl(first) }} style={styles.image} resizeMode="cover" onError={() => setFailed(first)} />
+        <Image source={{ uri: first }} style={styles.image} resizeMode="cover" onError={() => setFailed(first)} />
       ) : (
         <PlaceholderIcon />
       )}

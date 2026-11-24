@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
-import type { ExerciseDetail } from '@/lib/exercise-detail';
+import { thumbSource, type ExerciseDetail } from '@/lib/exercise-detail';
+import { useCoachPictureUrls } from '@/lib/use-exercise-details';
 import { exerciseImageUrl } from '@/lib/exercise-detail-api';
 import { exerciseThumbSize, palette, pressedOpacity, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -34,13 +35,14 @@ export function ExerciseThumb({
   onPress?: () => void;
 }) {
   const { radius } = useTheme();
-  const first = detail?.imagePaths[0];
+  // The coach's own thumbnail (board EX2) when they have one, else our illustration.
+  const first = thumbSource(detail, useCoachPictureUrls([detail]), exerciseImageUrl);
   // A photo that can't load (offline, removed) shows the placeholder instead of an empty square.
   const [failed, setFailed] = useState<string | null>(null);
   const photo =
     first && failed !== first ? (
       <Image
-        source={{ uri: exerciseImageUrl(first) }}
+        source={{ uri: first }}
         style={styles.image}
         resizeMode="cover"
         onError={() => setFailed(first)}

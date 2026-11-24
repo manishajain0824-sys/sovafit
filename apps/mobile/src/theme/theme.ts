@@ -27,6 +27,11 @@ export const plannedText = dynamicColor(colors.light.text2, PLANNED_DARK);
 export const segmentOnFill = dynamicColor(colors.light.card, colors.dark.text);
 export const segmentOnText = dynamicColor(colors.light.text, colors.dark.onSelected);
 
+/** A dark see-through pill on top of a photo (the "From <coach>" label, the Start / End switch), same in both themes. */
+export const photoLabelFill = 'rgba(19, 18, 17, 0.72)';
+/** Text on photoLabelFill. */
+export const photoLabelText = '#FFFFFF';
+
 /** Text on an ink (dark: ivory) selected fill. Kept here so screens never write a raw colour. */
 export const white = palette.onSelected;
 

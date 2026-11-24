@@ -6,7 +6,7 @@
 // changes, so a coach's pinned link or a custom exercise seen by one account is never shown to another on the
 // same phone. Each entry remembers when it was fetched and is fetched again after 24 hours (a stale copy is
 // still used when the server can't be reached). At most 200 entries are kept; the oldest go first.
-import { ownExerciseImages } from '@caltracker/shared';
+import { ownExerciseImages, type OverridePicture } from '@caltracker/shared';
 import { demoUrl } from './demo-link';
 import type { KeyValueStorage } from './log-store';
 
@@ -21,6 +21,11 @@ export type ExerciseDetail = {
   instructions: string[];
   /** A canonical YouTube watch link (the coach's pinned one, else the exercise's own), or null. */
   videoUrl: string | null;
+  /**
+   * The coach's own pictures of this built-in (board EX2), start then end: paths in the private
+   * exercise-override-photos bucket, shown through signed links instead of imagePaths. Absent when there are none.
+   */
+  coachPictures?: OverridePicture[];
 };
 
 export const DETAIL_TTL_MS = 24 * 60 * 60 * 1000;
@@ -48,6 +53,33 @@ export type DetailCache = {
 
 const isStrings = (x: unknown): x is string[] => Array.isArray(x) && x.every((s) => typeof s === 'string');
 
+/** The coach's pictures from a stored or fetched value: well-formed ones only, at most 2 (anything else is dropped). */
+function toCoachPictures(v: unknown): OverridePicture[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((p): p is OverridePicture => typeof p === 'object' && p !== null && typeof (p as OverridePicture).path === 'string' && typeof (p as OverridePicture).thumbPath === 'string')
+    .slice(0, 2)
+    .map((p) => ({ path: p.path, thumbPath: p.thumbPath }));
+}
+
+/** What a screen shows for an exercise: the coach's pictures (signed links) when they have some and they load, else ours. */
+export type ShownPictures =
+  | { kind: 'coach'; pictures: { url: string; thumbUrl: string }[] }
+  | { kind: 'default'; paths: string[] };
+
+/**
+ * Picks the pictures to show. `signed` maps a coach picture's storage path to its signed link; a coach picture whose
+ * link isn't there (offline, file gone) is skipped, and with none left our illustrations show, never an empty box.
+ */
+export function shownPictures(detail: ExerciseDetail | undefined, signed: Readonly<Record<string, string>>): ShownPictures {
+  const pictures = (detail?.coachPictures ?? []).flatMap((p) => {
+    const url = signed[p.path];
+    const thumbUrl = signed[p.thumbPath];
+    return url && thumbUrl ? [{ url, thumbUrl }] : [];
+  });
+  return pictures.length > 0 ? { kind: 'coach', pictures } : { kind: 'default', paths: detail?.imagePaths ?? [] };
+}
+
 /** A detail with its demo link re-checked; null if the value isn't a detail at all. */
 function toDetail(v: unknown): ExerciseDetail | null {
   if (typeof v !== 'object' || v === null) return null;
@@ -64,6 +96,7 @@ function toDetail(v: unknown): ExerciseDetail | null {
   ) {
     return null;
   }
+  const coachPictures = toCoachPictures(d.coachPictures);
   return {
     id: d.id,
     name: d.name,
@@ -75,6 +108,7 @@ function toDetail(v: unknown): ExerciseDetail | null {
     equipment: d.equipment,
     instructions: d.instructions,
     videoUrl: demoUrl(d.videoUrl),
+    ...(coachPictures.length > 0 ? { coachPictures } : {}),
   };
 }
 
@@ -169,4 +203,16 @@ export function createDetailCache(
       return out;
     },
   };
+}
+
+/** The small picture's link: the coach's own thumbnail (signed) when there is one, else our first illustration. */
+export function thumbSource(
+  detail: ExerciseDetail | undefined,
+  signed: Readonly<Record<string, string>>,
+  publicUrl: (path: string) => string,
+): string | undefined {
+  const shown = shownPictures(detail, signed);
+  if (shown.kind === 'coach') return shown.pictures[0]?.thumbUrl;
+  const first = shown.paths[0];
+  return first ? publicUrl(first) : undefined;
 }
