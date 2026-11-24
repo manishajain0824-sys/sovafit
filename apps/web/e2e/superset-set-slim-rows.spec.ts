@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { demoWorkspace, unique } from './assign-helpers';
-import { serviceClient, signInAsCoach } from './helpers';
+import { serviceClient, signInAsCoach, answerBlankExercises } from './helpers';
 import { SIZES } from './ui-audit-rules';
 
 // CW6: a linked superset's "+ Set ▾" adds a set to every exercise (each copies its own last set); ▾ → "Only <name>"
@@ -89,6 +89,8 @@ async function save(page: Page) {
   if (await done.isVisible()) await done.click();
   // dispatchEvent: in `next dev` its corner badge sits over the phone's Save.
   await page.getByRole('button', { name: 'Save workout' }).locator('visible=true').first().dispatchEvent('click');
+  // Blank exercises on purpose (board WB2's question).
+  await answerBlankExercises(page);
   await expect(page.getByText('Saved').first()).toBeVisible();
 }
 

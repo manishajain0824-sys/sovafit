@@ -175,9 +175,11 @@ export function BlockEditor({
     ...(block.sectionId !== null ? [{ id: 'none', name: 'No section' }] : []),
     ...sections.filter((sec) => sec.id !== block.sectionId),
   ];
-  const summary = inSuperset
+  const collapsed = inSuperset
     ? { title: first.exerciseName, line: exerciseCollapsedLine(first, units, { rest: restState(block, member, restOff) === true }), parts: [] }
     : blockCollapsedSummary(block, units);
+  // An exercise left open on purpose says so on its folded line too (board WB2).
+  const summary = !choice && showsClientPicks(first) ? { ...collapsed, line: `Client picks · ${collapsed.line}` } : collapsed;
   const hasErrors = cardHasErrors(block, shown.map((x) => x.ex), errors, !inSuperset || member === 0);
   // A card with a message from the last save stays open, so the coach can see what to fix.
   const unfolded = pane || open || hasErrors;

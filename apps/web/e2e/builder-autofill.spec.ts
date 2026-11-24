@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { demoWorkspace, freshClient, unique } from './assign-helpers';
 import { pickExercise, serviceClient, signInAsCoach } from './helpers';
+import { THEME_COOKIE } from '../src/lib/theme';
 
 // Boards WB1 (auto-fill from set 1) and WB2 (on Save or Assign, no empty sets reach a client), PO-approved
 // 2026-11-23, at iPhone, iPad and desktop widths in dark and light. Fictional people and custom exercises only.
@@ -89,6 +90,11 @@ async function openExercise(page: Page, size: string, name: string): Promise<Loc
   return page.getByRole('region', { name });
 }
 
+/** The coach site's Appearance (dark is its default); set per test, as the UI audit does. */
+async function useScheme(page: Page, scheme: (typeof SCHEMES)[number]) {
+  await page.context().addCookies([{ name: THEME_COOKIE, value: scheme, url: test.info().project.use.baseURL ?? 'http://localhost:3000' }]);
+}
+
 const setRow = (scope: Locator, name: string, n: number) => scope.getByRole('group', { name: `${name} set ${n}`, exact: true });
 const removeDevBadge = (page: Page) => page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach((e) => e.remove()));
 
@@ -102,6 +108,7 @@ for (const s of SIZES) {
         const ex = await customExercise('Seated Cable Row');
         const name = `WB Pull ${unique()}`;
         await signInAsCoach(page);
+        await useScheme(page, scheme);
         await page.goto('/workouts/new');
         await page.getByLabel('Workout name').fill(name);
         await pickExercise(page, '+ Exercise', ex.name);
@@ -114,19 +121,20 @@ for (const s of SIZES) {
         // Sets 2 and 3 copy set 1, shown dashed and read out as copied.
         for (const n of [2, 3]) {
           await expect(setRow(scope, ex.name, n)).toHaveAttribute('data-auto', 'true');
-          await expect(setRow(scope, ex.name, n).getByLabel('Reps, copied from set 1')).toHaveValue('12');
-          await expect(setRow(scope, ex.name, n).getByLabel('Weight (kg), copied from set 1')).toHaveValue('30');
+          await expect(setRow(scope, ex.name, n).getByLabel('Reps', { exact: true })).toHaveAccessibleDescription('Copied from set 1 until you change it');
+          await expect(setRow(scope, ex.name, n).getByLabel('Reps', { exact: true })).toHaveValue('12');
+          await expect(setRow(scope, ex.name, n).getByLabel('Weight (kg)')).toHaveValue('30');
         }
         await expect(scope.getByTestId('autofill-hint')).toHaveText('Sets 2–3 copy set 1 until you change them');
         // Move focus off the boxes, so the dashed (unfocused) look is what is checked and shown.
-        await page.keyboard.press('Tab');
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         expect(await axeProblems(page, `[role="group"][aria-label="${ex.name} set 2"]`)).toEqual([]);
         await shoot(page, `wb1-typed-set1-${s.size}-${scheme}`);
 
         // Set 3 changed: it keeps its own number when set 1 changes again.
-        await setRow(scope, ex.name, 3).getByLabel('Weight (kg), copied from set 1').fill('27.5');
+        await setRow(scope, ex.name, 3).getByLabel('Weight (kg)').fill('27.5');
         await setRow(scope, ex.name, 1).getByLabel('Weight (kg)').fill('32.5');
-        await expect(setRow(scope, ex.name, 2).getByLabel('Weight (kg), copied from set 1')).toHaveValue('32.5');
+        await expect(setRow(scope, ex.name, 2).getByLabel('Weight (kg)')).toHaveValue('32.5');
         await expect(setRow(scope, ex.name, 3).getByLabel('Weight (kg)')).toHaveValue('27.5');
         await expect(setRow(scope, ex.name, 3)).not.toHaveAttribute('data-auto', 'true');
         await expect(scope.getByTestId('autofill-hint')).toHaveText('Set 2 copies set 1 until you change it');
@@ -146,7 +154,7 @@ for (const s of SIZES) {
         await page.reload();
         scope = await openExercise(page, s.size, ex.name);
         await setRow(scope, ex.name, 1).getByLabel('Reps').fill('10');
-        await expect(setRow(scope, ex.name, 2).getByLabel('Reps, copied from set 1')).toHaveValue('10');
+        await expect(setRow(scope, ex.name, 2).getByLabel('Reps', { exact: true })).toHaveValue('10');
         await expect(setRow(scope, ex.name, 3).getByLabel('Reps')).toHaveValue('12');
       });
 
@@ -163,6 +171,7 @@ for (const s of SIZES) {
           { id: curl.id, sets: [{ reps: 12, kg: null }, { reps: 12, kg: null }] },
         ]);
         await signInAsCoach(page);
+        await useScheme(page, scheme);
         await page.goto(`/workouts/${id}`);
         // Something to save.
         await page.getByLabel('Workout name').fill(`${name} v2`);
@@ -181,6 +190,8 @@ for (const s of SIZES) {
           const d = (await ask.boundingBox())!;
           expect(Math.abs(d.x + d.width / 2 - s.viewport.width / 2)).toBeLessThan(4);
         }
+        // Once its opening animation is done (the screenshot and the colour contrast check see the final look).
+        await ask.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((x) => x.finished)));
         expect(await axeProblems(page, '[role="alertdialog"]')).toEqual([]);
         await shoot(page, `wb2-ask-${s.size}-${scheme}`);
 
@@ -193,7 +204,7 @@ for (const s of SIZES) {
         await page.getByRole('button', { name: 'Save workout' }).click();
         await ask.getByRole('button', { name: 'Add values' }).click();
         await expect(ask).toBeHidden();
-        await expect(page.getByRole('group', { name: `${pull.name} set 1`, exact: true }).getByLabel('Reps')).toBeFocused();
+        await expect(page.getByRole('group', { name: `${pull.name} set 1`, exact: true }).getByRole('textbox', { name: 'Reps', exact: true })).toBeFocused();
         if (s.size === 'iphone') await page.getByRole('dialog', { name: pull.name, exact: true }).getByRole('button', { name: 'Done' }).click();
 
         // Client picks: marks it open on purpose and saves; the blank sets under set 1 fill, with Undo.
@@ -210,7 +221,7 @@ for (const s of SIZES) {
         expect(byEx.get(curl.id)!.client_picks).toBe(false);
         const rowSets = [...byEx.get(row.id)!.workout_sets].sort((a, b) => a.position - b.position);
         expect(rowSets.map((x) => [x.target_reps_max, Number(x.target_weight_kg), x.auto_filled])).toEqual([[12, 30, false], [12, 30, true], [12, 30, true]]);
-        await expect(page.getByText(/Client picks · /).first()).toBeVisible();
+        await expect(page.getByTestId('client-picks-tag').or(page.getByText(/Client picks · /)).filter({ visible: true }).first()).toBeVisible();
         await shoot(page, `wb2-client-picks-${s.size}-${scheme}`);
 
         // Undo puts the blanks back (unsaved again).
@@ -237,6 +248,7 @@ for (const s of SIZES) {
         const clientId = await freshClient(admin, workspaceId, 'Vera', last);
         created.users.push(clientId);
         await signInAsCoach(page);
+        await useScheme(page, scheme);
         await page.goto(`/workouts?q=${encodeURIComponent(name)}`);
         await page.getByRole('button', { name: `Assign ${name}`, exact: true }).click();
         const dialog = page.getByRole('dialog', { name: `Assign ${name}` });

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addSection, pickExercise, pickSetType, serviceClient, setRow, signInAsCoach, workoutNotes, workoutPageMenu, fillSignIn } from './helpers';
+import { addSection, pickExercise, pickSetType, serviceClient, setRow, signInAsCoach, workoutNotes, workoutPageMenu, fillSignIn, answerBlankExercises } from './helpers';
 
 // Workout library and builder (phase 2 Task 14). The pounds test uses its own coach in its own workspace, so it never
 // changes the shared demo coach's units while other files run alongside it.
@@ -86,6 +86,8 @@ test('build a workout with warm-up, drop and superset, then reload and delete it
   const saveButton = page.getByRole('button', { name: 'Save workout' });
   await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
   await saveButton.click();
+  // Its superset exercises are left blank on purpose (board WB2's question).
+  await answerBlankExercises(page);
   await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
   const savedChip = page.getByRole('status').filter({ hasText: '✓ Saved' });
   await expect(savedChip).toBeVisible();
@@ -325,6 +327,7 @@ test.describe('sections and pick-one groups', () => {
     for (let i = 0; i < 2; i++) await page.getByRole('button', { name: `Add a set to ${X('Medicine Ball Slam')}`, exact: true }).click();
 
     await page.getByRole('button', { name: 'Save workout' }).click();
+    await answerBlankExercises(page);
     await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('status').filter({ hasText: '✓ Saved' })).toBeVisible();
 
@@ -388,6 +391,7 @@ test.describe('sections and pick-one groups', () => {
     await empty.getByRole('button', { name: 'Remove Core' }).click();
     await expect(empty).toHaveCount(0);
     await page.getByRole('button', { name: 'Save workout' }).click();
+    await answerBlankExercises(page);
     await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
   });
 
@@ -398,6 +402,7 @@ test.describe('sections and pick-one groups', () => {
     await expect(page.getByRole('combobox', { name: /to a section/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '+ Section', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Save workout' }).click();
+    await answerBlankExercises(page);
     await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
     await page.reload();
     await expect(page.getByRole('textbox', { name: 'Section name', exact: true })).toHaveCount(0);

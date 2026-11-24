@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createProgram, createWorkout, programCell, serviceClient, setRow, signInAsCoach, listRow, workoutPageMenu } from './helpers';
+import { createProgram, createWorkout, programCell, serviceClient, setRow, signInAsCoach, listRow, workoutPageMenu, answerBlankExercises } from './helpers';
 
 // Faster building (spec: docs/superpowers/specs/2026-11-06-coach-faster-building-design.md): several exercises at
 // once (each starts with 1 set), duplicate a workout or program, copy a program week. (Copy set 1 / fill down gave way to
@@ -50,6 +50,7 @@ test('add three exercises at once, each with 1 set; + Set copies it, and save', 
   await setRow(page, 'Barbell Squat', 'set 3').getByLabel('Weight (kg)').fill('110');
 
   await page.getByRole('button', { name: 'Save workout' }).click();
+  await answerBlankExercises(page);
   await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
   await expect(page.getByText('Saved')).toBeVisible();
   await page.reload();
