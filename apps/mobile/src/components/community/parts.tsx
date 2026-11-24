@@ -111,5 +111,6 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.line },
   sticker: { flexShrink: 0, transform: [{ rotate: '-4deg' }] },
   cardText: { flex: 1 },
-  ink: { color: palette.ink },
+  // Dark text on copper in both themes (RB4 fix A: #171717 on #B8734F, 4.78 : 1; ivory was 3.13 : 1 in dark).
+  ink: { color: palette.onBrand },
 });
