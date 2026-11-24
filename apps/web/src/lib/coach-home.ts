@@ -32,22 +32,27 @@ const PAGE = 1000; // PostgREST's default max rows per response
 
 /**
  * Reads every row of a query, a page at a time, so a busy coach never silently loses rows past the server cap. It
- * stops only at an empty page: a short page is not proof of the end, because the server's row cap may be lower than
- * PAGE.
+ * stops at an empty page: a short page is not proof of the end, because the server's row cap may be lower than PAGE.
+ *
+ * `withCount` is true for the first page only: a query that then asks for an exact count (`{ count: 'exact' }`, which
+ * the database works out in the same request) lets the common case — every row fits in the first answer — stop
+ * there, instead of a second trip just to see an empty page. Later pages never ask for a count (PostgREST refuses an
+ * offset past the total with a count, which rows deleted in between could cause), and keep reading to an empty page.
  *
  * Pages are offsets, so a row added between two page reads (a client scheduling or logging at that moment) shifts
  * the rows after it, and the next page starts again with rows already read. With `keyOf`, a row whose key was already
  * read is dropped, so the same workout never shows twice (it did: two identical Today rows on Home).
  */
 export async function readAll<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  page: (from: number, to: number, withCount: boolean) => PromiseLike<{ data: T[] | null; error: { message: string } | null; count?: number | null }>,
   what: string,
   keyOf?: (row: T) => string,
 ): Promise<T[]> {
   const rows: T[] = [];
   const seen = new Set<string>();
   for (let from = 0; ; ) {
-    const { data, error } = await page(from, from + PAGE - 1);
+    const first = from === 0;
+    const { data, error, count } = await page(from, from + PAGE - 1, first);
     if (error) throw new Error(`Could not load ${what}: ${error.message}`);
     if (!data || data.length === 0) return rows;
     for (const row of data) {
@@ -59,8 +64,13 @@ export async function readAll<T>(
       rows.push(row);
     }
     from += data.length;
+    // The first answer held every row there is (its count says so): no need to ask for an empty page.
+    if (first && typeof count === 'number' && from >= count) return rows;
   }
 }
+
+/** The select options for a readAll page: an exact count on the first page only (see readAll). */
+export const firstPageCount = (withCount: boolean) => (withCount ? { count: 'exact' as const } : undefined);
 
 /**
  * Everything the coach home needs, in a fixed number of queries (never one per client). Reads go through RLS with
@@ -98,10 +108,10 @@ export async function loadHomeData(
     membersP,
     namesP,
     readAll(
-      (from, to) =>
+      (from, to, withCount) =>
         supabase
           .from('workouts')
-          .select('id, client_id, name, scheduled_on, assignment_id, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by)')
+          .select('id, client_id, name, scheduled_on, assignment_id, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by)', firstPageCount(withCount))
           .eq('workspace_id', workspaceId)
           .gte('scheduled_on', addDays(utcToday, -(window.backDays + 1)))
           .lte('scheduled_on', addDays(utcToday, window.aheadDays + 1))
@@ -112,10 +122,10 @@ export async function loadHomeData(
       (w) => w.id,
     ),
     readAll(
-      (from, to) =>
+      (from, to, withCount) =>
         supabase
           .from('workout_logs')
-          .select('id, client_id, finished_at, name')
+          .select('id, client_id, finished_at, name', firstPageCount(withCount))
           .eq('workspace_id', workspaceId)
           .eq('status', 'completed')
           .gte('finished_at', since)
@@ -132,10 +142,10 @@ export async function loadHomeData(
       .eq('workspace_id', workspaceId)
       .gte('end_date', addDays(utcToday, -1)),
     readAll(
-      (from, to) =>
+      (from, to, withCount) =>
         supabase
           .from('awards')
-          .select('log_id, client_id, result')
+          .select('log_id, client_id, result', firstPageCount(withCount))
           .eq('workspace_id', workspaceId)
           .gte('created_at', prSince)
           .order('created_at', { ascending: false })

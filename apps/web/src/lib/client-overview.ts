@@ -3,6 +3,8 @@ import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, metricDail
 import type { ClientFlag, ClientTask, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
 import { FLAG_COLUMNS, rowToFlag } from './client-flag-rows';
 import { loadLiveLogs, type LiveLog } from './home-live';
+import { held } from './after-gate';
+import { isClientId, type ClientDetails, type ClientRef } from '@/app/(coach)/clients/[clientId]/client';
 
 /**
  * Everything the client Overview shows, in a fixed number of queries, read with the coach's own session (RLS limits
@@ -45,162 +47,163 @@ export type ClientOverview = {
   live: LiveLog[];
 };
 
-// The Today card shows the program name only (no exercise list), so the workout tree isn't loaded.
-const TODAY_SELECT = 'id, program_assignments(program_name)';
 
 const NOTES_LIMIT = 200;
 const TASKS_LIMIT = 500;
 
+/**
+ * The Overview of a client. Its reads go out together with `loaded` (the client check, getClientWithDetails) rather
+ * than after it, so the page waits one trip to the database less; null, as before, when that check finds no client
+ * (the reads' result and any error of theirs are then dropped, see held). The profile, membership and past-client rows
+ * come from that check, not read again.
+ */
 export async function loadClientOverview(
   supabase: SupabaseClient<Database>,
   workspaceId: string,
-  client: { id: string; firstName: string; removedAt: string | null },
+  clientId: string,
+  loaded: Promise<{ client: ClientRef; details: ClientDetails } | null>,
   utcToday: IsoDate,
-): Promise<ClientOverview> {
-  const clientId = client.id;
+): Promise<ClientOverview | null> {
+  if (!isClientId(clientId)) return null;
   const since = `${addDays(utcToday, -32)}T00:00:00Z`;
-  const [workouts, unplanned, stats, stickerCount, recentStickers, scans, recentScans, recentLogs, profile, member, invite, past, goal, flags, notes, todays, live, tasks, taskDone, formsSent] =
-    await Promise.all([
-      supabase
-        .from('workouts')
-        .select('id, name, scheduled_on, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by)')
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .gte('scheduled_on', addDays(utcToday, -31))
-        .lte('scheduled_on', addDays(utcToday, 15))
-        .order('scheduled_on'),
-      // Workouts the client added themselves (as on the calendar: no planned workout, and none of its exercises came
-      // from a plan that was deleted since).
-      supabase
-        .from('workout_logs')
-        .select('id, finished_at, log_blocks(log_exercises(planned_workout_exercise_id))')
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .eq('status', 'completed')
-        .is('workout_id', null)
-        .gte('finished_at', since),
-      supabase.from('client_stats').select('lifetime_volume_kg, pr_count, workouts').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
-      supabase.from('sticker_awards').select('sticker_key', { count: 'exact', head: true }).eq('workspace_id', workspaceId).eq('client_id', clientId),
-      supabase
-        .from('sticker_awards')
-        .select('sticker_key, first_earned_at')
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .order('first_earned_at', { ascending: false })
-        .limit(UPDATES_SHOWN),
-      // The body card's values from metric_entries: Metrics entries (coach, client, Apple Health) together with InBody
-      // scans and old weigh-ins, read page by page (daily Apple Health values pass the 1000-row cap).
-      readAllPages(async (from, to) => {
-        const { data, error } = await supabase
-          .from('metric_entries')
-          .select('origin, id, metric_key, value, measured_on, measured_at, created_at, source, entered_by_role, external_id')
+  const [found, reads] = await Promise.all([
+    loaded,
+    held(
+      Promise.all([
+        supabase
+          .from('workouts')
+          // program_assignments: the Today card's program name (it shows no exercise list, so no workout tree).
+          .select('id, name, scheduled_on, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by), program_assignments(program_name)')
           .eq('workspace_id', workspaceId)
           .eq('client_id', clientId)
-          .in('metric_key', [...OVERVIEW_METRICS])
-          .order('measured_on', { ascending: false })
+          .gte('scheduled_on', addDays(utcToday, -31))
+          .lte('scheduled_on', addDays(utcToday, 15))
+          .order('scheduled_on'),
+        // Workouts the client added themselves (as on the calendar: no planned workout, and none of its exercises came
+        // from a plan that was deleted since).
+        supabase
+          .from('workout_logs')
+          .select('id, finished_at, log_blocks(log_exercises(planned_workout_exercise_id))')
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
+          .eq('status', 'completed')
+          .is('workout_id', null)
+          .gte('finished_at', since),
+        supabase.from('client_stats').select('lifetime_volume_kg, pr_count, workouts').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
+        // The newest few for Updates, and (count) how many there are in all for the highlights, in one request.
+        supabase
+          .from('sticker_awards')
+          .select('sticker_key, first_earned_at', { count: 'exact' })
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
+          .order('first_earned_at', { ascending: false })
+          .limit(UPDATES_SHOWN),
+        // The body card's values from metric_entries: Metrics entries (coach, client, Apple Health) together with InBody
+        // scans and old weigh-ins, read page by page (daily Apple Health values pass the 1000-row cap).
+        readAllPages(async (from, to, first) => {
+          const { data, error, count } = await supabase
+            .from('metric_entries')
+            // An exact count on the first page lets a list that fits in one answer stop there (readAllPages).
+            .select('origin, id, metric_key, value, measured_on, measured_at, created_at, source, entered_by_role, external_id', first ? { count: 'exact' } : undefined)
+            .eq('workspace_id', workspaceId)
+            .eq('client_id', clientId)
+            .in('metric_key', [...OVERVIEW_METRICS])
+            .order('measured_on', { ascending: false })
+            .order('created_at', { ascending: false })
+            .order('origin')
+            .order('id')
+            .order('metric_key')
+            .range(from, to);
+          if (error) throw new Error(`Could not load body metrics: ${error.message}`);
+          return { rows: data, total: count };
+        }),
+        // Updates shows scans by when they were entered, so ask for the newest entries on their own.
+        supabase
+          .from('body_measurements')
+          .select('id, measured_on, created_at, source, body_measurement_values(metric_key, value)')
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
           .order('created_at', { ascending: false })
-          .order('origin')
-          .order('id')
-          .order('metric_key')
-          .range(from, to);
-        if (error) throw new Error(`Could not load body metrics: ${error.message}`);
-        return data;
-      }),
-      // Updates shows scans by when they were entered, so ask for the newest entries on their own.
-      supabase
-        .from('body_measurements')
-        .select('id, measured_on, created_at, source, body_measurement_values(metric_key, value)')
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .order('created_at', { ascending: false })
-        .limit(UPDATES_SHOWN),
-      supabase
-        .from('workout_logs')
-        .select('id, name, finished_at, logged_by, workouts(scheduled_on)')
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .eq('status', 'completed')
-        .order('finished_at', { ascending: false })
-        .limit(UPDATES_SHOWN),
-      supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
-      supabase.from('workspace_members').select('created_at').eq('workspace_id', workspaceId).eq('user_id', clientId).maybeSingle(),
-      // Client emails live in auth.users, which RLS hides: the accepted invite has it (as on the Clients page).
-      supabase
-        .from('client_invites')
-        .select('email')
-        .eq('workspace_id', workspaceId)
-        .eq('accepted_by', clientId)
-        .order('accepted_at', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      supabase.from('past_clients').select('email, joined_at').eq('workspace_id', workspaceId).eq('user_id', clientId).maybeSingle(),
-      supabase.from('client_goals').select('goal, target_date').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
-      supabase
-        .from('client_flags')
-        .select(FLAG_COLUMNS)
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .order('since', { ascending: false })
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('client_notes')
-        .select('id, body, created_at, updated_at')
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .order('created_at', { ascending: false })
-        .limit(NOTES_LIMIT),
-      supabase
-        .from('workouts')
-        .select(TODAY_SELECT)
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .gte('scheduled_on', addDays(utcToday, -1))
-        .lte('scheduled_on', addDays(utcToday, 1)),
-      // A past client can't be training: skip the query.
-      client.removedAt === null ? loadLiveLogs(supabase, workspaceId, clientId) : Promise.resolve([]),
-      supabase
-        .from('client_tasks')
-        .select(TASK_SELECT)
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .order('created_at')
-        .limit(TASKS_LIMIT),
-      // Updates: the tasks the client ticked themselves, newest first ("Vaishali did: …").
-      supabase
-        .from('client_task_completions')
-        .select('id, completed_at, client_tasks(title)')
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .eq('completed_by', clientId)
-        .order('completed_at', { ascending: false })
-        .limit(UPDATES_SHOWN),
-      // Updates: forms the client sent, newest first ("Vera sent “Initial client interview”").
-      supabase
-        .from('client_forms')
-        .select('id, name, flag_count, submitted_at')
-        .eq('workspace_id', workspaceId)
-        .eq('client_id', clientId)
-        .eq('filled_by', 'client')
-        .eq('status', 'submitted')
-        .order('submitted_at', { ascending: false })
-        .limit(UPDATES_SHOWN),
-    ]);
+          .limit(UPDATES_SHOWN),
+        supabase
+          .from('workout_logs')
+          .select('id, name, finished_at, logged_by, workouts(scheduled_on)')
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
+          .eq('status', 'completed')
+          .order('finished_at', { ascending: false })
+          .limit(UPDATES_SHOWN),
+        // Client emails live in auth.users, which RLS hides: the accepted invite has it (as on the Clients page).
+        supabase
+          .from('client_invites')
+          .select('email')
+          .eq('workspace_id', workspaceId)
+          .eq('accepted_by', clientId)
+          .order('accepted_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase.from('client_goals').select('goal, target_date').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
+        supabase
+          .from('client_flags')
+          .select(FLAG_COLUMNS)
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
+          .order('since', { ascending: false })
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('client_notes')
+          .select('id, body, created_at, updated_at')
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
+          .order('created_at', { ascending: false })
+          .limit(NOTES_LIMIT),
+        // Read before the client check is back, so also for a past client; one can't be training, so it is dropped below.
+        loadLiveLogs(supabase, workspaceId, clientId),
+        supabase
+          .from('client_tasks')
+          .select(TASK_SELECT)
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
+          .order('created_at')
+          .limit(TASKS_LIMIT),
+        // Updates: the tasks the client ticked themselves, newest first ("Vaishali did: …").
+        supabase
+          .from('client_task_completions')
+          .select('id, completed_at, client_tasks(title)')
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
+          .eq('completed_by', clientId)
+          .order('completed_at', { ascending: false })
+          .limit(UPDATES_SHOWN),
+        // Updates: forms the client sent, newest first ("Vera sent “Initial client interview”").
+        supabase
+          .from('client_forms')
+          .select('id, name, flag_count, submitted_at')
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
+          .eq('filled_by', 'client')
+          .eq('status', 'submitted')
+          .order('submitted_at', { ascending: false })
+          .limit(UPDATES_SHOWN),
+      ]),
+    ),
+  ]);
+  if (!found) return null;
+  const { client, details } = found;
+  const [workouts, unplanned, stats, recentStickers, scans, recentScans, recentLogs, invite, goal, flags, notes, liveLogs, tasks, taskDone, formsSent] = reads();
+  // A past client can't be training.
+  const live = client.removedAt === null ? liveLogs : [];
   for (const [what, r] of [
     ['workouts', workouts],
     ['client-added workouts', unplanned],
     ['totals', stats],
-    ['stickers', stickerCount],
     ['stickers', recentStickers],
     ['recent body scans', recentScans],
     ['recent workouts', recentLogs],
-    ['profile', profile],
-    ['membership', member],
     ['email', invite],
-    ['past client', past],
     ['goal', goal],
     ['flags', flags],
     ['notes', notes],
-    ["today's workouts", todays],
     ['tasks', tasks],
     ['done tasks', taskDone],
     ['sent forms', formsSent],
@@ -269,7 +272,7 @@ export async function loadClientOverview(
       l.finished_at && l.log_blocks.every((b) => b.log_exercises.every((e) => e.planned_workout_exercise_id === null)) ? [l.finished_at] : [],
     ),
     highlights: {
-      stickers: stickerCount.count ?? 0,
+      stickers: recentStickers.count ?? 0,
       volumeKg: Number(stats.data?.lifetime_volume_kg ?? 0),
       personalBests: stats.data?.pr_count ?? 0,
       workouts: stats.data?.workouts ?? 0,
@@ -277,17 +280,22 @@ export async function loadClientOverview(
     scans: scanRows,
     events,
     profile: {
-      email: invite.data?.email ?? past.data?.email ?? null,
+      email: invite.data?.email ?? details.pastEmail,
       // A removed client's profile is hidden from the coach, so their zone is unknown.
-      timeZone: profile.data?.time_zone || null,
-      joinedAt: member.data?.created_at ?? past.data?.joined_at ?? null,
+      timeZone: details.timeZone,
+      joinedAt: details.joinedAt,
     },
     goal: goal.data ? { goal: goal.data.goal, targetDate: goal.data.target_date } : null,
     flags: (flags.data ?? []).map(rowToFlag),
     notes: (notes.data ?? []).map((n) => ({ id: n.id, body: n.body, createdAt: n.created_at, updatedAt: n.updated_at })),
     // Built by concatenation, so supabase-js cannot infer the shape; TaskRow describes it.
     tasks: ((tasks.data ?? []) as unknown as TaskRow[]).map(rowToTask),
-    todayPrograms: Object.fromEntries((todays.data ?? []).map((w) => [w.id, w.program_assignments?.program_name ?? null])),
+    // Today's workouts (± a day, for time zones) are among the workouts read above.
+    todayPrograms: Object.fromEntries(
+      (workouts.data ?? []).flatMap((w) =>
+        w.scheduled_on && w.scheduled_on >= addDays(utcToday, -1) && w.scheduled_on <= addDays(utcToday, 1) ? [[w.id, w.program_assignments?.program_name ?? null]] : [],
+      ),
+    ),
     live,
   };
 }
