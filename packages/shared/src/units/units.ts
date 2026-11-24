@@ -67,15 +67,25 @@ export function formatWeight(kg: number, unit: Units): string {
  */
 /** What follows a per-side weight: "60 lb / side". The number is the plates on one side, never a total. */
 export const PER_SIDE_SUFFIX = ' / side';
+/** What follows a dumbbell or kettlebell exercise's weight: "8 lb each", the weight of one dumbbell (WB4). */
+export const EACH_SUFFIX = ' each';
 
-/** The weight unit as a header or box label shows it: "lb", or "lb / side" for a Weight per side exercise. */
-export function weightUnitLabel(units: Units, weightPerSide?: boolean | null): string {
-  return weightPerSide === true ? `${units}${PER_SIDE_SUFFIX}` : units;
+/**
+ * The weight unit as a header or box label shows it: "lb", or for a Weight per side exercise "lb / side", or
+ * "lb each" when `each` (a dumbbell or kettlebell exercise, see weightIsEach).
+ */
+export function weightUnitLabel(units: Units, weightPerSide?: boolean | null, each = false): string {
+  if (weightPerSide !== true) return units;
+  return `${units}${each ? EACH_SUFFIX : PER_SIDE_SUFFIX}`;
 }
 
-/** "60 lb", or "60 lb / side" for a Weight per side exercise. No conversion: the per-side number as entered. */
-export function formatSideWeight(kg: number, units: Units, weightPerSide?: boolean | null): string {
-  return weightPerSide === true ? `${formatWeight(kg, units)}${PER_SIDE_SUFFIX}` : formatWeight(kg, units);
+/**
+ * "60 lb", or for a Weight per side exercise "60 lb / side", or "8 lb each" when `each` (dumbbells, kettlebells). No
+ * conversion: the number as entered.
+ */
+export function formatSideWeight(kg: number, units: Units, weightPerSide?: boolean | null, each = false): string {
+  if (weightPerSide !== true) return formatWeight(kg, units);
+  return `${formatWeight(kg, units)}${each ? EACH_SUFFIX : PER_SIDE_SUFFIX}`;
 }
 
 export function formatTotalWeight(kg: number, unit: Units): string {

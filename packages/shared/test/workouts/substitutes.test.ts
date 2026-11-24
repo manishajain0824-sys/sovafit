@@ -67,8 +67,10 @@ describe('substitutes in a workout doc', () => {
     const out = addSubstitute(d, b.id, e.id, pick(10), makeId);
     const sub = at(out, 0).e.substitutes[0]!;
     expect(sub).toMatchObject({ exerciseId: ID(10), exerciseName: 'Exercise 10', trackingType: 'weight_reps', note: null });
-    const noId = (s: { id: string }) => ({ ...s, id: 'x' });
+    const noId = (s: { id: string; autoFilled?: boolean | undefined }) => ({ ...s, id: "x", autoFilled: undefined });
     expect(sub.sets.map(noId)).toEqual(e.sets.map(noId));
+    // Substitute sets never auto-fill.
+    expect(sub.sets.some((s) => 'autoFilled' in s)).toBe(false);
     expect(sub.sets.some((s) => e.sets.some((x) => x.id === s.id))).toBe(false);
     expect(valid(out)).toBe(true);
     expect(d.blocks[0]!.exercises[0]!.substitutes).toEqual([]); // input untouched

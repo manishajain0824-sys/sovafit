@@ -1,8 +1,9 @@
-import { PER_SIDE_SUFFIX, formatClock, formatDistance, formatWeight, kgToInput, toKg } from '../units/units';
+import { EACH_SUFFIX, PER_SIDE_SUFFIX, formatClock, formatDistance, formatWeight, kgToInput, toKg } from '../units/units';
 import type { Units } from '../units/units';
 import { setShowsRest } from './doc-ops';
 import type { WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 import { targetFieldsFor } from './targets';
+import { weightIsEach } from './weight-basis';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -61,6 +62,8 @@ function workingSets(sets: readonly WorkoutSetDoc[]): WorkoutSetDoc[] {
 export function exerciseCollapsedLine(
   exercise: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType' | 'eachSide' | 'tempo'> & {
     weightPerSide?: boolean | undefined;
+    /** The library equipment: a dumbbell or kettlebell exercise's weight reads "@ 8 lb each" (WB4). */
+    equipment?: string | null | undefined;
     substitutes?: readonly unknown[];
   },
   units: Units,
@@ -103,7 +106,9 @@ export function exerciseCollapsedLine(
   let head = main.length > 0 ? `${working.length} × ${main.join(', ')}` : plural(working.length, 'set');
   if (exercise.eachSide) head += ' each side';
   const weight = fields.includes('weight') ? weightSpan(working, units) : null;
-  if (weight) head += ` @ ${weight}${exercise.weightPerSide === true ? PER_SIDE_SUFFIX : ''}`;
+  // Dumbbells and kettlebells read "each" (from the equipment, WB4); an older Weight per side on anything else "/ side".
+  const suffix = weightIsEach(exercise.equipment) ? EACH_SUFFIX : exercise.equipment === undefined && exercise.weightPerSide === true ? PER_SIDE_SUFFIX : '';
+  if (weight) head += ` @ ${weight}${suffix}`;
   if (empty > 0) head += ` + ${plural(empty, 'empty set')}`;
   if (warmups > 0 && hasNormal) head = `${plural(warmups, 'warm-up')} + ${head}`;
 

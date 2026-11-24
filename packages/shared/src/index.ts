@@ -59,6 +59,7 @@ export {
   formatWeight,
   formatSideWeight,
   PER_SIDE_SUFFIX,
+  EACH_SUFFIX,
   weightUnitLabel,
   fromKg,
   groupThousands,
@@ -146,7 +147,23 @@ export type { BlockKind, SetType } from './workouts/schema';
 export { groupDropSets, setLabels } from './workouts/drop-sets';
 export { SET_KINDS, SET_KIND_NAMES, setKindOf, setKindPatch, singleReps, withSingleReps } from './workouts/set-kinds';
 export type { SetKind } from './workouts/set-kinds';
-export { WORKOUT_TREE_SELECT, workoutRowToDoc } from './workouts/tree';
+export { WORKOUT_BUILDER_SELECT, WORKOUT_TREE_SELECT, workoutRowToDoc } from './workouts/tree';
+export {
+  autoFillSource,
+  exercisesWithoutValues,
+  fillEmptySets,
+  filledToast,
+  followSource,
+  followerHint,
+  followsSource,
+  markClientPicks,
+  missingValuesText,
+  showsAutoFilled,
+  showsClientPicks,
+} from './workouts/autofill';
+export type { BlankExercise } from './workouts/autofill';
+export { setHasAnyValue } from './workouts/set-values';
+export { weightIsEach, withWeightBasis } from './workouts/weight-basis';
 export type { WorkoutTreeRow, WorkoutTreeSetRow, WorkoutTreeSubstituteRow } from './workouts/tree';
 export {
   TARGET_FIELDS,
@@ -214,6 +231,7 @@ export {
   replaceExercise,
   setShowsRest,
   updateSet,
+  editSet,
   addSubstitute,
   addSubstituteDrop,
   addSubstituteSet,

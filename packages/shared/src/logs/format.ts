@@ -9,7 +9,11 @@ import type { LogExerciseDoc, LogSetTarget } from './schema';
 import type { SetValues } from './prefill';
 
 /** Display options for a log exercise: Weight per side reads every weight as "60 lb / side". */
-export type WeightOpts = { weightPerSide?: boolean | undefined };
+export type WeightOpts = {
+  weightPerSide?: boolean | undefined;
+  /** With weightPerSide: a dumbbell or kettlebell exercise, read "8 lb each" (WB4) instead of "/ side". */
+  weightEach?: boolean | undefined;
+};
 
 /** A log set's target snapshot, worded exactly like the planned workout ("8–10 reps · 135 lb"). */
 export function formatLogSetTarget(target: LogSetTarget, trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string {
@@ -39,7 +43,7 @@ export type ResultSet = {
 const reps = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;
 
 function resultText(s: ResultSet, trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string | null {
-  const formatWeight = (kg: number, u: Units) => formatSideWeight(kg, u, opts.weightPerSide);
+  const formatWeight = (kg: number, u: Units) => formatSideWeight(kg, u, opts.weightPerSide, opts.weightEach === true);
   // A type this build doesn't know (a newer server's) is worded as the fallback.
   switch (toTrackingType(trackingType)) {
     case 'weight_reps':
@@ -138,9 +142,10 @@ type PlanOf = {
   sets: ReadonlyArray<Pick<LogExerciseDoc['sets'][number], 'setType' | 'target'>>;
   trackingType: TrackingType;
   weightPerSide?: boolean | undefined;
+  weightEach?: boolean | undefined;
 };
 
-const sideOf = (ex: PlanOf): WeightOpts => ({ weightPerSide: ex.weightPerSide === true });
+const sideOf = (ex: PlanOf): WeightOpts => ({ weightPerSide: ex.weightPerSide === true, weightEach: ex.weightEach === true });
 
 /** "Set 2 of 3", "Warm-up 1 of 2" or "Drop 1 of 2". Sets count working sets only; drops count within their group. */
 export function stepName(ex: SetsOf, setIndex: number): string {
