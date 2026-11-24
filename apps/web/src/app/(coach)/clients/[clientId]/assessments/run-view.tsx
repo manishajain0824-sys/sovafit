@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SLOT_LABELS,
   followUpShown,
@@ -17,7 +17,9 @@ import {
 } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, PhoneActionBar, TextAreaField, TextField } from '@/components/ui';
-import { failureCode } from '@/lib/action-errors';
+import { failureCode, isStaleDeployError } from '@/lib/action-errors';
+import { reloadAfterDeploy } from '@/lib/page-draft';
+import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import calendar from '@/components/calendar/calendar.module.css';
 import { saveAssessmentTest } from './actions';
 import type { AssessmentDetail } from './load';
@@ -85,6 +87,10 @@ export function RunView({
   }, []);
   // The revision each test was loaded or last saved at.
   const revisions = useRef<Record<string, number>>(Object.fromEntries(tests.map((t) => [t.id, t.revision])));
+  // The same, for the draft (read while rendering).
+  const [savedRevisions, setSavedRevisions] = useState<Record<string, number>>(() => Object.fromEntries(tests.map((t) => [t.id, t.revision])));
+  // Each test's entry as last loaded or saved, as JSON: a test whose entry differs has marks not saved yet.
+  const [savedJson, setSavedJson] = useState<Record<string, string>>(() => Object.fromEntries(tests.map((t) => [t.id, JSON.stringify(t.entry)])));
   const [index, setIndex] = useState(() => startIndex(tests, testFromUrl));
   const [entries, setEntriesState] = useState<Record<string, TestEntry>>(() => Object.fromEntries(tests.map((t) => [t.id, t.entry])));
   // The newest entries for saves that run after a render (autosave timer, the save queue).
@@ -115,10 +121,14 @@ export function RunView({
           return false;
         }
         revisions.current[testId] = outcome.revision;
+        setSavedRevisions((all) => ({ ...all, [testId]: outcome.revision }));
+        setSavedJson((all) => ({ ...all, [testId]: JSON.stringify(toSave) }));
         if (status) setEntries((all) => ({ ...all, [testId]: { ...(all[testId] ?? toSave), status } }));
         setSave({ kind: 'saved' });
         return true;
       } catch (e) {
+        // After a deploy: reload once to pick up the new version; the draft brings the marks back.
+        if (isStaleDeployError(e) && reloadAfterDeploy()) return false;
         setSave({ kind: 'error', code: failureCode(e, 'assessment_save_failed') });
         return false;
       }
@@ -182,6 +192,43 @@ export function RunView({
     }
   }
 
+  // Marks not saved yet survive a reload, a deploy's automatic one included (lib/page-draft.ts). Only the tests with
+  // unsaved marks are kept, each with the revision it was last saved at; after the reload one is put back (and saved)
+  // only where the server is still at that revision, so a mark saved since, here or in another tab, is never undone.
+  const [restoredGen, setRestoredGen] = useState(0);
+  type Kept = Record<string, { entry: TestEntry; revision: number }>;
+  const unsaved = useMemo(() => {
+    const out: Kept = {};
+    for (const [id, entry] of Object.entries(entries)) {
+      if (JSON.stringify(entry) !== savedJson[id]) out[id] = { entry, revision: savedRevisions[id] ?? 0 };
+    }
+    return out;
+  }, [entries, savedJson, savedRevisions]);
+  const draft = usePageDraft<Kept>({
+    scope: `assessment-run:${assessment.id}`,
+    base: assessment.id,
+    value: unsaved,
+    dirty: Object.keys(unsaved).length > 0,
+    parse: (raw) => {
+      if (!raw || typeof raw !== 'object') return null;
+      const out: Kept = {};
+      for (const t of tests) {
+        const k = (raw as Record<string, { entry?: unknown; revision?: unknown } | undefined>)[t.id];
+        if (!k || k.revision !== t.revision || !k.entry || typeof k.entry !== 'object') continue;
+        out[t.id] = { entry: k.entry as TestEntry, revision: t.revision };
+      }
+      return Object.keys(out).length > 0 ? out : null;
+    },
+  });
+  const keptMarks = draft.kept;
+  useEffect(() => {
+    if (!keptMarks) return;
+    setEntries((all) => ({ ...all, ...Object.fromEntries(Object.entries(keptMarks).map(([id, k]) => [id, k.entry])) }));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, when the draft comes back from storage
+    setRestoredGen((n) => n + 1);
+    for (const id of Object.keys(keptMarks)) void persist(id);
+  }, [keptMarks, setEntries, persist]);
+
   async function close() {
     await flush();
     router.push(`/clients/${client.id}/limitations`);
@@ -214,7 +261,7 @@ export function RunView({
         ))}
       </ol>
 
-      <TestScreen key={test.id} definition={def} entry={entry} onChange={(u) => change(test.id, u)} onStop={() => void leave('stopped')} busy={moving} />
+      <TestScreen key={`${test.id}:${restoredGen}`} definition={def} entry={entry} onChange={(u) => change(test.id, u)} onStop={() => void leave('stopped')} busy={moving} />
 
       {save.kind === 'error' ? (
         <div className={styles.saveError}>
@@ -222,6 +269,7 @@ export function RunView({
           {save.code === 'stale_deploy' || save.code === 'assessment_changed' ? <ReloadButton className={calendar.smallButton} /> : null}
         </div>
       ) : null}
+      <RestoredNote draft={draft} />
       <PhoneActionBar status={status ? <span className={styles.statusOk}>{status}</span> : undefined} label="Test actions">
         <Button variant="secondary" onClick={() => void leave('skipped')} disabled={moving} phSafe>Skip test</Button>
         <Button onClick={() => void leave('done')} pending={moving} phSafe>{last ? 'Review findings' : 'Next test'}</Button>

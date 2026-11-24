@@ -4,6 +4,7 @@ import { useId, useRef } from 'react';
 import { Button } from '@/components/ui';
 import { clearMessageDrafts } from '@/lib/message-draft';
 import { clearAllDrafts } from '@/lib/session-draft';
+import { clearPageDrafts } from '@/lib/page-draft';
 import styles from './profile.module.css';
 import { openRef } from '@/lib/open-layer';
 
@@ -35,6 +36,7 @@ export function SignOut() {
           onSubmit={() => {
             clearAllDrafts();
             clearMessageDrafts();
+            clearPageDrafts();
           }}
         >
           <Button type="submit" data-ph-capture-attribute-label="sign_out" phSafe>

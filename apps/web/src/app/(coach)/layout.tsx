@@ -6,6 +6,7 @@ import { Logo } from '@/components/ui';
 import { coachAvatarUrl } from '@/lib/avatar-url';
 import { requireCoach } from '@/lib/auth';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
+import { DraftOwner } from '@/lib/use-page-draft';
 import { isInternalEmail, parseInternalEmails } from '@caltracker/shared';
 import { CoachSidebar } from './coach-sidebar';
 import type { NavIconName } from './nav-icons';
@@ -46,6 +47,8 @@ export default async function CoachLayout({ children }: { children: React.ReactN
   };
   return (
     <AnalyticsProvider person={person}>
+    {/* Unsaved page drafts (lib/page-draft.ts) belong to this coach only. */}
+    <DraftOwner userId={coach.userId}>
     {/* No session recordings on the coach site: its pages show client data, and there is no consent banner yet.
         (The recording gate component is kept for later but must not be mounted; a unit test checks that.) */}
     <div className={styles.shell}>
@@ -84,6 +87,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
       </CoachSidebar>
       <main id="main-content" tabIndex={-1} className={styles.content}>{children}</main>
     </div>
+    </DraftOwner>
     </AnalyticsProvider>
   );
 }
