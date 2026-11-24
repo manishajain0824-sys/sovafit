@@ -17,6 +17,7 @@ const item = (owned: boolean): AlbumItem => ({
   badge: null,
   firstEarnedAt: null,
   requirement: null,
+  tag: null,
 });
 
 const award = (prs: AwardResult['prs']): AwardResult => ({ ladder: null, drop: null, rare: [], landmarks: [], milestone: null, prs });
