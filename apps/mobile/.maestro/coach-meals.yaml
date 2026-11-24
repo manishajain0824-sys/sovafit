@@ -81,6 +81,11 @@ env:
     text: '450'
 - tapOn:
     id: meal-save
+# The Recipes card sits above today's meals now: scroll down to the logged one.
+- scrollUntilVisible:
+    element: 'Protein oats, .*, 450 kcal · 35 P · 52 C · 11 F'
+    direction: DOWN
+    timeout: 20000
 - extendedWaitUntil:
     visible: 'Protein oats, .*, 450 kcal · 35 P · 52 C · 11 F'
     timeout: 10000

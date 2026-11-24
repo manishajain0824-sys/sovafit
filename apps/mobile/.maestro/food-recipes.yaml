@@ -30,7 +30,8 @@ env:
 - assertVisible: 'Recipes from .*'
 - assertVisible:
     id: food-recipes-see-all
-    text: 'See all \(1\)'
+    # VoiceOver label: "See all 1 recipe from <coach>".
+    text: 'See all 1 recipe.*'
 - takeScreenshot: b13-food-recipes-card
 
 # See all opens the list (same as the Coach screen's button), titled Recipes.

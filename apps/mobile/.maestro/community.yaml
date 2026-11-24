@@ -165,7 +165,8 @@ env:
     visible:
       id: reaction-pill-text
       index: 0
-      text: '🔥 1 · 💪 1'
+      # Your own reactions come first on the chip, so the order isn't fixed.
+      text: '(?=.*🔥 1)(?=.*💪 1).*'
     timeout: 10000
 - longPressOn:
     id: reaction-pill
@@ -181,7 +182,7 @@ env:
     visible:
       id: reaction-pill-text
       index: 0
-      text: '🔥 1 · 💪 1 · 🎉 1'
+      text: '(?=.*🔥 1)(?=.*💪 1)(?=.*🎉 1).*'
     timeout: 10000
 - tapOn:
     id: reaction-pill
