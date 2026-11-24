@@ -23,7 +23,14 @@ function table(name: string) {
     if (name === 'exercises') return { data: builtin ? { id: EX } : null, error: null };
     if (rec.op === 'select') return { data: row, error: null };
     // update / delete / insert answer with the rows they touched
-    const touched = rec.op === 'insert' || (row && !(rec.filters.includes('not start_photo_path null') && !row.start_photo_path) && !(rec.filters.includes('is start_photo_path null') && row.start_photo_path));
+    const matches = (r: Row) =>
+      rec.filters.every((f) => {
+        const [kind, col] = f.split(' ');
+        if (kind === 'not') return r[col!] != null;
+        if (kind === 'is') return r[col!] == null;
+        return true;
+      });
+    const touched = rec.op === 'insert' || (row !== null && matches(row));
     if (touched) {
       if (rec.op === 'delete') row = null;
       else row = { ...(row ?? {}), ...(rec.value as Row) };
@@ -120,7 +127,9 @@ describe('restoreDefaultPictures', () => {
   it('keeps the video and notes', async () => {
     row = { youtube_url: null, coach_notes: 'Knees out', ...cols(A) };
     expect(await restoreDefaultPictures(EX)).toEqual({ ok: true });
-    expect(ops).toEqual([expect.objectContaining({ op: 'update', value: cols(null) })]);
+    // The delete only goes while there is no video and no notes: here it touches nothing, so the pictures are cleared.
+    expect(ops.map((o) => o.op)).toEqual(['delete', 'update']);
+    expect(ops[1]).toEqual(expect.objectContaining({ value: cols(null) }));
     expect(row).toMatchObject({ coach_notes: 'Knees out', start_photo_path: null });
   });
 
