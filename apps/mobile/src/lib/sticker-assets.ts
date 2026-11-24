@@ -15,6 +15,11 @@ const IMAGES: Record<string, Record<StickerImageSize, ImageSourcePropType>> = {
     sm: require('../../assets/stickers/ankylosaurus-sm.webp'),
     locked: require('../../assets/stickers/ankylosaurus-locked.webp'),
   },
+  'argentinosaurus': {
+    lg: require('../../assets/stickers/argentinosaurus.webp'),
+    sm: require('../../assets/stickers/argentinosaurus-sm.webp'),
+    locked: require('../../assets/stickers/argentinosaurus-locked.webp'),
+  },
   'axolotl': {
     lg: require('../../assets/stickers/axolotl.webp'),
     sm: require('../../assets/stickers/axolotl-sm.webp'),
@@ -284,6 +289,11 @@ const IMAGES: Record<string, Record<StickerImageSize, ImageSourcePropType>> = {
     lg: require('../../assets/stickers/megalodon.webp'),
     sm: require('../../assets/stickers/megalodon-sm.webp'),
     locked: require('../../assets/stickers/megalodon-locked.webp'),
+  },
+  'mermaid': {
+    lg: require('../../assets/stickers/mermaid.webp'),
+    sm: require('../../assets/stickers/mermaid-sm.webp'),
+    locked: require('../../assets/stickers/mermaid-locked.webp'),
   },
   'microraptor': {
     lg: require('../../assets/stickers/microraptor.webp'),

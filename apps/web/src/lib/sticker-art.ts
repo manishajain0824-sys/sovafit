@@ -3,6 +3,7 @@
 export const STICKER_ART: ReadonlySet<string> = new Set([
   'allosaurus',
   'ankylosaurus',
+  'argentinosaurus',
   'axolotl',
   'baku',
   'big-ben',
@@ -57,6 +58,7 @@ export const STICKER_ART: ReadonlySet<string> = new Set([
   'manticore',
   'marathon',
   'megalodon',
+  'mermaid',
   'microraptor',
   'minotaur',
   'moose',
