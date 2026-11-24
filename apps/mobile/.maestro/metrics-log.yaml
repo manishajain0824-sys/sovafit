@@ -35,9 +35,15 @@ env:
 # b13: the selected chip stays in view when the chips collapse into one sideways row. With the keyboard down the
 # chips wrap, so pick the last one (far right), then focus the value: the keyboard comes up, the row collapses and
 # must scroll that chip into view on its own (no scrolling here).
-- hideKeyboard
+# The sheet opens with the value focused (one sideways row): reach the last chip and pick it, then put the keyboard
+# away by tapping the "What" label (the chips wrap again).
+- scrollUntilVisible:
+    element:
+      id: metric-chip-resting_hr_bpm
+    direction: RIGHT
 - tapOn:
     id: metric-chip-resting_hr_bpm
+- tapOn: 'What'
 - assertVisible:
     id: metric-save
     text: 'Save resting heart rate'
@@ -70,6 +76,7 @@ env:
 # Out of range is refused in plain words.
 - tapOn:
     id: metric-input
+- eraseText: 10
 - inputText: '5'
 # The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
 - takeScreenshot: b11-metrics-log-kb-1
