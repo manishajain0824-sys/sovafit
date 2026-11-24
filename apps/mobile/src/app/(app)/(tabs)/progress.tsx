@@ -18,7 +18,8 @@ import { buildProgress } from '@/lib/progress';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { metricsTile } from '@/lib/metrics-view';
 import { useProgressFacts } from '@/lib/use-progress-facts';
-import { useBody, useFoodRange, useMetrics, usePullRefresh } from '@/lib/use-progress-data';
+import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
+import { YouFlagsCard } from '@/components/flags/you-flags-card';
 import { useUnits } from '@/lib/use-units';
 import { zooHref } from '@/lib/zoo-href';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
@@ -29,6 +30,7 @@ import { useTheme } from '@/theme/use-theme';
 type RowModel = { key: string; title: string; value: string; sub: string; href: Href; testID: string; achievement?: boolean };
 
 /**
+ * You (was Progress until build 14; the route stays /progress so links and pushes keep working).
  * Progress (TH4; approved Progress board, 2026-11-19): THIS WEEK as the copper hero (workouts, new PRs and the streak
  * as big serif numbers, then the week's sentence), the coach's goal, then the six sections in one card of tiles (Strength, Metrics, Personal bests, Consistency, Zoo book, Food), each with its key number.
  * The streak, bests, stickers and week come from the shared progressFacts (the same numbers as Today, Consistency and
@@ -45,6 +47,7 @@ export default function ProgressScreen() {
   const body = useBody(refreshKey);
   const food = useFoodRange(refreshKey);
   const metrics = useMetrics(refreshKey);
+  const flags = useMyFlags(refreshKey);
   const today = localToday();
   const offline = [hub, album, body, food, metrics].some((l) => l.status === 'offline');
 
@@ -88,7 +91,7 @@ export default function ProgressScreen() {
     <Screen inTabs refreshing={refreshing} onRefresh={onRefresh}>
       <OfflineTitle offline={offline}>
         <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
-          Progress
+          You
         </Text>
       </OfflineTitle>
 
@@ -116,6 +119,9 @@ export default function ProgressScreen() {
               : ' '}
         </Text>
       </Hero>
+
+      {/* Injuries & limitations (coach Luca's request, mockup approved 2026-11-24): below This week. */}
+      <YouFlagsCard flags={flags.data} loading={flags.status === 'loading'} />
 
       {model.goal ? (
         <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card, padding: space[4], gap: space[3] }]}>
