@@ -56,9 +56,42 @@ export function groupThousands(text: string): string {
   return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
+/**
+ * How close (in lb) a stored weight must sit to a whole or half pound to count as one entered in pounds. toKg keeps 3
+ * decimals of kg, so a pound weight is never more than 0.0011 lb off; a kg weight someone typed (3.4 kg = 7.4957 lb)
+ * sits further away.
+ */
+const ENTERED_IN_LB_TOLERANCE = 0.002;
+
+/** True when a stored weight was entered in pounds: it sits on the half-pound grid. */
+function enteredInLb(kg: number): boolean {
+  const halves = (kg / KG_PER_LB) * 2;
+  return Math.abs(halves - Math.round(halves)) * 0.5 <= ENTERED_IN_LB_TOLERANCE;
+}
+
+/**
+ * The number a weight shows as, display only (never for an input or a sum; the stored value is untouched): a weight
+ * entered in lb and viewed in kg goes to the nearest 0.5 kg (35 lb → 16 kg, 60 lb → 27 kg); one entered in kg and
+ * viewed in lb to the nearest pound (fromKg already does that); anything else as fromKg reads it.
+ */
+export function displayWeight(kg: number, unit: Units): number {
+  if (unit === 'kg' && enteredInLb(kg)) return Math.round(kg * 2) / 2;
+  return fromKg(kg, unit);
+}
+
+/**
+ * Whether formatWeight reads weights through displayWeight. The client app turns it on at start (weight-wording.ts);
+ * the coach site leaves it off and keeps "15.9 kg".
+ */
+let roundedDisplay = false;
+
+export function setWeightDisplayRounding(on: boolean): void {
+  roundedDisplay = on;
+}
+
 /** One weight in the viewer's units, thousands grouped: "61.2 kg", "135 lb", "1,000 lb". */
 export function formatWeight(kg: number, unit: Units): string {
-  return `${groupThousands(trim(fromKg(kg, unit), 1))} ${unit}`;
+  return `${groupThousands(trim(roundedDisplay ? displayWeight(kg, unit) : fromKg(kg, unit), 1))} ${unit}`;
 }
 
 /**
