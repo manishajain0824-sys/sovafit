@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { MealMacros } from '@caltracker/shared';
 import {
-  agoText,
   communityHeadline,
   doneLine,
   foodCard,
   foodLine,
-  goalStripDays,
-  restNextLine,
-  restPreviewLabel,
+  restNextText,
+  stickerTile,
+  streakTile,
+  todayCards,
   newCountLabel,
   nextUpDay,
   programChip,
-  weekTile,
   welcome,
+  workoutFacts,
   workoutMeta,
 } from './today-logic';
 
@@ -37,12 +37,9 @@ describe('workout card', () => {
     expect(workoutMeta(4, null)).toBe('4 exercises');
   });
 
-  it('words the rest day, goal strip and done row', () => {
-    expect(restNextLine('Upper Push', '2026-11-21', '2026-11-19')).toBe('Next: Upper Push on Saturday');
-    expect(restPreviewLabel('2026-11-21', '2026-11-19')).toBe('Preview Saturday');
-    expect(goalStripDays({ number: '49', label: 'days to go' })).toBe('49 days');
-    expect(goalStripDays({ number: '1', label: 'day to go' })).toBe('1 day');
-    expect(goalStripDays({ number: null, label: 'Today' })).toBe('Today');
+  it('words the rest day and done row', () => {
+    expect(restNextText('Upper Body', '2026-11-25', '2026-11-23')).toBe('Upper Body · Wednesday');
+    expect(restNextText('Lower', '2026-12-08', '2026-11-23')).toBe('Lower · Tue 8 Dec');
     expect(doneLine('17 of 19 sets', 2, '46 min')).toBe('17 of 19 sets · 2 new bests');
     expect(doneLine(null, 0, '46 min')).toBe('46 min');
   });
@@ -118,44 +115,86 @@ describe('food card', () => {
   });
 });
 
-describe('coach message time', () => {
-  const now = new Date('2026-11-09T12:00:00Z');
-  it('says how long ago in short words', () => {
-    expect(agoText('2026-11-09T11:59:30Z', now)).toBe('just now');
-    expect(agoText('2026-11-09T11:55:00Z', now)).toBe('5 min ago');
-    expect(agoText('2026-11-09T10:00:00Z', now)).toBe('2 h ago');
-    expect(agoText('2026-11-06T12:00:00Z', now)).toBe('3 d ago');
-    expect(agoText('2026-10-20T12:00:00Z', now)).toBe('2 wk ago');
+describe('today cards', () => {
+  const base = { workoutIds: ['w1'], statuses: {}, coachWorkoutId: null, hasNext: false };
+
+  it('(a) a workout today, not started', () => {
+    expect(todayCards(base)).toEqual([{ kind: 'start', id: 'w1' }]);
+  });
+
+  it('(b) a rest day with a workout coming', () => {
+    expect(todayCards({ ...base, workoutIds: [], hasNext: true })).toEqual([{ kind: 'rest-next' }]);
+  });
+
+  it('(c) a rest day with nothing planned', () => {
+    expect(todayCards({ ...base, workoutIds: [] })).toEqual([{ kind: 'rest-none' }]);
+  });
+
+  it('in progress and done, one card per workout', () => {
+    expect(
+      todayCards({ ...base, workoutIds: ['w1', 'w2', 'w3'], statuses: { w1: { kind: 'done' }, w2: { kind: 'in_progress' } } }),
+    ).toEqual([
+      { kind: 'done', id: 'w1' },
+      { kind: 'in-progress', id: 'w2' },
+      { kind: 'start', id: 'w3' },
+    ]);
+  });
+
+  it('the coach logging it wins over the phone’s own status', () => {
+    expect(todayCards({ ...base, statuses: { w1: { kind: 'in_progress' } }, coachWorkoutId: 'w1' })).toEqual([{ kind: 'coach', id: 'w1' }]);
+  });
+
+  it('a next workout never replaces today’s workout', () => {
+    expect(todayCards({ ...base, hasNext: true })).toEqual([{ kind: 'start', id: 'w1' }]);
+  });
+
+  it('reads the duration once the plan is in, and the exercises', () => {
+    expect(workoutFacts(5, 50)).toEqual(['50 min', '5 exercises']);
+    expect(workoutFacts(1, null)).toEqual(['1 exercise']);
+    expect(workoutFacts(3, 0)).toEqual(['3 exercises']);
   });
 });
 
-describe('this week', () => {
-  // The shared week summary (the same one Progress shows), reduced to what the tile reads.
-  const week = (done: number, planned: number, extra: number, streak: number) => ({
-    done,
-    planned,
-    extra,
-    streak,
-    extraLine: planned > 0 && extra > 0 ? `+${extra} extra` : null,
+describe('streak tile', () => {
+  const week = (done: number, planned: number, extra: number, streak: number) => ({ done, planned, extra, streak });
+
+  it('reads the streak in weeks and done of planned, with one mark per planned workout', () => {
+    expect(streakTile(week(1, 3, 0, 1))).toEqual({
+      big: '1 week',
+      caption: '1 of 3 this week',
+      marks: { total: 3, filled: 1 },
+      label: 'Streak: 1 week. 1 of 3 this week',
+    });
+    expect(streakTile(week(0, 2, 0, 0))).toMatchObject({ big: '0 weeks', caption: '0 of 2 this week', marks: { total: 2, filled: 0 } });
+    expect(streakTile(week(4, 4, 1, 6))).toMatchObject({ big: '6 weeks', caption: '4 of 4 this week', marks: { total: 4, filled: 4 } });
   });
 
-  it('reads done of planned and the streak', () => {
-    expect(weekTile(week(1, 4, 0, 5))).toEqual({ big: '1 of 4', small: 'workouts · 5-wk streak' });
-    expect(weekTile(week(0, 1, 0, 0))).toEqual({ big: '0 of 1', small: 'workout' });
+  it('caps the marks at a week of days', () => {
+    expect(streakTile(week(9, 10, 0, 2)).marks).toEqual({ total: 7, filled: 7 });
   });
 
-  it('adds the workouts added on top of the plan, as Progress does', () => {
-    expect(weekTile(week(2, 3, 1, 4))).toEqual({ big: '2 of 3', small: 'workouts · +1 extra · 4-wk streak' });
+  it('counts the workouts done when nothing is planned', () => {
+    expect(streakTile(week(0, 0, 2, 3))).toMatchObject({ big: '3 weeks', caption: '2 this week', marks: null });
   });
 
-  it('counts added workouts alone when nothing is planned', () => {
-    expect(weekTile(week(0, 0, 2, 0))).toEqual({ big: '2', small: 'workouts' });
-    expect(weekTile(week(0, 0, 1, 3))).toEqual({ big: '1', small: 'workout · 3-wk streak' });
+  it('never says “None planned”: a nudge with nothing planned or done', () => {
+    expect(streakTile(week(0, 0, 0, 1))).toMatchObject({ big: '1 week', caption: 'Keep it up', marks: null });
+    expect(streakTile(week(0, 0, 0, 0))).toMatchObject({ big: '0 weeks', caption: 'Finish 1 this week', marks: null });
+  });
+});
+
+describe('sticker tile', () => {
+  it('shows the newest sticker by name', () => {
+    expect(stickerTile({ name: 'Bison', shiny: false })).toEqual({ name: 'Bison', caption: null, label: 'Newest sticker: Bison' });
+    expect(stickerTile({ name: 'Corgi', shiny: true })).toEqual({ name: 'Corgi', caption: 'Shiny', label: 'Newest sticker: Corgi, shiny' });
   });
 
-  it('has a plain line for a week with nothing planned or done', () => {
-    expect(weekTile(week(0, 0, 0, 0))).toEqual({ big: 'None planned', small: 'this week' });
-    expect(weekTile(week(0, 0, 0, 3))).toEqual({ big: 'None planned', small: '3-wk streak' });
+  it('says how to get the first one', () => {
+    expect(stickerTile(null)).toEqual({
+      name: null,
+      caption: 'Log your first workout to get a sticker',
+      label: 'Newest sticker: none yet. Log your first workout to get a sticker',
+    });
   });
 });
 

@@ -2,7 +2,6 @@
 // so it is unit tested. PR, unit, sticker and body rules come from @caltracker/shared; this file only arranges them.
 import {
   STICKERS,
-  ageLabel,
   cardText,
   dailyTotals,
   diffDays,
@@ -14,7 +13,7 @@ import {
   type SetRange,
   setRangeText,
   type Units,
-  type WeekSummary,
+  type WeekCounts,
 } from '@caltracker/shared';
 import type { AlbumAward } from './album-logic';
 import type { FeedPost } from './community-api';
@@ -27,39 +26,16 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 /** Where the Today tab's sticker card goes: the Zoo book screen. One helper for every Zoo link (see zoo-href.ts). */
 export { zooHref } from './zoo-href';
 
-/** "Saturday 7 November", from the phone's own date (no locale data needed). */
+/** "Saturday, 7 November", from the phone's own date (no locale data needed). */
 export function headerDate(today: IsoDate): string {
   const [, m, d] = today.split('-').map(Number);
-  return `${WEEKDAYS[isoWeekday(today) - 1]} ${d} ${MONTHS[(m ?? 1) - 1]}`;
+  return `${WEEKDAYS[isoWeekday(today) - 1]}, ${d} ${MONTHS[(m ?? 1) - 1]}`;
 }
 
 /** "Hi Pat", or "Hi there" while the name isn't known. */
 export function greeting(firstName: string | null): string {
   const name = firstName?.trim().split(/\s+/)[0];
   return name ? `Hi ${name}` : 'Hi there';
-}
-
-// ---- Coach -------------------------------------------------------------------------------------------------
-
-type ChatItem = { body: string; imagePaths: string[]; createdAt: string; senderId?: string };
-
-/** The newest message in the chat (sent, or still on its way from this phone), or null when there are none. */
-export function coachPreview(items: readonly ChatItem[], me: string | null): { text: string; at: string } | null {
-  let last: ChatItem | null = null;
-  for (const i of items) if (!last || Date.parse(i.createdAt) >= Date.parse(last.createdAt)) last = i;
-  if (!last) return null;
-  const mine = last.senderId === undefined || last.senderId === me;
-  const body = last.body.trim().replace(/\s+/g, ' ');
-  const photos = last.imagePaths.length;
-  const text = body || (photos > 1 ? `${photos} photos` : photos === 1 ? 'Photo' : 'Message');
-  return { text: mine ? `You: ${text}` : text, at: last.createdAt };
-}
-
-
-/** "2 unread messages" for VoiceOver. */
-export function unreadLabel(count: number): string | null {
-  if (count <= 0) return null;
-  return `${count} unread ${count === 1 ? 'message' : 'messages'}`;
 }
 
 // ---- Community ---------------------------------------------------------------------------------------------
@@ -132,23 +108,6 @@ export function workoutMeta(exercises: number, plan: { sets: SetRange; minutes: 
   return [plural(exercises, 'exercise'), plan ? setRangeText(plan.sets) : null, plan ? `about ${plan.minutes} min` : null]
     .filter(Boolean)
     .join(' · ');
-}
-
-/** "Next: Upper Push on Saturday" on a rest day (nextUpDay words the day). */
-export function restNextLine(name: string, date: IsoDate, today: IsoDate): string {
-  return `Next: ${name} on ${nextUpDay(date, today)}`;
-}
-
-/** "Preview Saturday" (or "Preview Tue 24 Nov"). */
-export function restPreviewLabel(date: IsoDate, today: IsoDate): string {
-  return `Preview ${nextUpDay(date, today)}`;
-}
-
-/** The goal strip: "49 days", "1 day", or the countdown's words ("Today", "Passed 3 days ago"). */
-export function goalStripDays(countdown: { number: string | null; label: string } | null): string | null {
-  if (!countdown) return null;
-  if (countdown.number === null) return countdown.label;
-  return `${countdown.number} ${countdown.number === '1' ? 'day' : 'days'}`;
 }
 
 /** "17 of 19 sets · 2 new bests" on the done row (the bests only once known, and only when there are some). */
@@ -289,27 +248,6 @@ export function foodCard(
   };
 }
 
-const AGO_UNIT: Record<string, string> = { m: 'min', h: 'h', d: 'd', w: 'wk', y: 'y' };
-
-/** "just now", "5 min ago", "2 h ago", "3 d ago", "2 wk ago" (from shared ageLabel). */
-export function agoText(iso: string, now: Date): string {
-  const short = ageLabel(iso, now);
-  const m = /^(\d+)([a-z])$/.exec(short);
-  return m && m[1] && m[2] ? `${m[1]} ${AGO_UNIT[m[2]] ?? m[2]} ago` : 'just now';
-}
-
-/**
- * The "This week" tile from the shared week summary (the one Progress shows, so the two agree): "1 of 4" over
- * "workouts · +1 extra · 5-wk streak"; with nothing planned, the workouts done alone.
- */
-export function weekTile(w: Pick<WeekSummary, 'done' | 'planned' | 'extra' | 'streak' | 'extraLine'>): { big: string; small: string } {
-  const streakText = w.streak > 0 ? `${w.streak}-wk streak` : null;
-  const count = w.planned > 0 ? w.planned : w.done + w.extra;
-  if (count === 0) return { big: 'None planned', small: streakText ?? 'this week' };
-  const big = w.planned > 0 ? `${w.done} of ${w.planned}` : String(count);
-  return { big, small: [count === 1 ? 'workout' : 'workouts', w.extraLine, streakText].filter(Boolean).join(' · ') };
-}
-
 /** The Community line's headline from the newest post: "Sam set 2 new PRs", "Sam: Morning lift done". */
 export function communityHeadline(row: Pick<PostPreview, 'author' | 'snippet'>): string {
   const who = row.author === 'You' ? 'You' : (firstWord(row.author.replace(/ · Coach$/, '')) ?? row.author);
@@ -325,3 +263,82 @@ export function newCountLabel(unread: number): string | null {
   return unread > 0 ? `${unread > 99 ? '99+' : unread} new` : null;
 }
 
+
+// ---- Today's cards (TD boards, build 13) ---------------------------------------------------------------------
+
+/**
+ * What the top of Today shows, one card per entry: each of today's workouts in its state (a: start, in progress,
+ * done, or the coach logging it for the client), else a rest day: (b) with the next planned workout, (c) with none.
+ */
+export type TodayCard =
+  | { kind: 'start'; id: string }
+  | { kind: 'in-progress'; id: string }
+  | { kind: 'done'; id: string }
+  | { kind: 'coach'; id: string }
+  | { kind: 'rest-next' }
+  | { kind: 'rest-none' };
+
+export function todayCards(s: {
+  workoutIds: readonly string[];
+  statuses: Readonly<Record<string, { kind: string } | null | undefined>>;
+  /** The workout the coach is logging for the client right now, if any (it wins over this phone's own status). */
+  coachWorkoutId: string | null;
+  /** A planned workout is coming after today. */
+  hasNext: boolean;
+}): TodayCard[] {
+  if (s.workoutIds.length === 0) return [s.hasNext ? { kind: 'rest-next' } : { kind: 'rest-none' }];
+  return s.workoutIds.map((id): TodayCard => {
+    if (s.coachWorkoutId === id) return { kind: 'coach', id };
+    const status = s.statuses[id]?.kind;
+    if (status === 'done') return { kind: 'done', id };
+    if (status === 'in_progress') return { kind: 'in-progress', id };
+    return { kind: 'start', id };
+  });
+}
+
+/** "Upper Body · Wednesday" after the rest day's "Next:" (nextUpDay words the day). */
+export function restNextText(name: string, date: IsoDate, today: IsoDate): string {
+  return `${name} · ${nextUpDay(date, today)}`;
+}
+
+/** The workout card's facts: "50 min" (once the plan is read) and "5 exercises". */
+export function workoutFacts(exercises: number, minutes: number | null): string[] {
+  return [minutes !== null && minutes > 0 ? `${minutes} min` : null, plural(exercises, 'exercise')].filter((x): x is string => x !== null);
+}
+
+export type StreakTile = {
+  /** "1 week", "0 weeks". */
+  big: string;
+  /** "1 of 3 this week", "2 this week", "Keep it up", "Finish 1 this week". */
+  caption: string;
+  /** One mark per planned workout this week (at most 7), `filled` of them done; null with nothing planned. */
+  marks: { total: number; filled: number } | null;
+  /** For VoiceOver. */
+  label: string;
+};
+
+/** The Streak tile from the shared week summary (the one Progress shows, so the two agree). */
+export function streakTile(w: Pick<WeekCounts, 'done' | 'planned' | 'extra' | 'streak'>): StreakTile {
+  const big = plural(w.streak, 'week');
+  let caption: string;
+  let marks: StreakTile['marks'] = null;
+  if (w.planned > 0) {
+    caption = `${w.done} of ${w.planned} this week`;
+    const total = Math.min(7, w.planned);
+    marks = { total, filled: Math.min(total, w.done) };
+  } else if (w.done + w.extra > 0) {
+    caption = `${w.done + w.extra} this week`;
+  } else {
+    caption = w.streak > 0 ? 'Keep it up' : 'Finish 1 this week';
+  }
+  return { big, caption, marks, label: `Streak: ${big}. ${caption}` };
+}
+
+/** The Newest sticker tile: the sticker's name, or how to earn the first one. */
+export function stickerTile(newest: { name: string; shiny: boolean } | null): { name: string | null; caption: string | null; label: string } {
+  if (!newest) {
+    const caption = 'Log your first workout to get a sticker';
+    return { name: null, caption, label: `Newest sticker: none yet. ${caption}` };
+  }
+  return { name: newest.name, caption: newest.shiny ? 'Shiny' : null, label: `Newest sticker: ${newest.name}${newest.shiny ? ', shiny' : ''}` };
+}
