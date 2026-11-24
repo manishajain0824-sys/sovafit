@@ -6,6 +6,7 @@ import { badgeLabel } from '@caltracker/shared';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { OfflineTitle } from '@/components/ui';
 import { CountBadge } from '@/components/ui/count-badge';
+import { PhotoCircle, useMyPhotoUrl } from '@/components/profile/profile-photo';
 import { accountInitials } from '@/lib/settings-logic';
 import { fetchFullName, readCachedFullName } from '@/lib/today-api';
 import { useCachedLoad } from '@/lib/use-cached-load';
@@ -23,7 +24,7 @@ const { coach: COACH_HREF, notifications: NOTIFICATIONS_HREF, profile: PROFILE_H
 /**
  * Today's header (TH2): the date and "Hi <name>" in the serif, and three round buttons on the right: the chat bubble
  * (unread messages count; opens the Coach screen), the bell (in-app notifications; a dot when something is new) and
- * the profile initials (opens Profile). `offline`: the grey Offline pill beside the greeting while Today shows the
+ * the profile photo or initials (opens Profile). `offline`: the grey Offline pill beside the greeting while Today shows the
  * workouts saved on the phone. `workspaceName` / `onSignOut` are no longer used (kept so Today's call stays as it is).
  */
 export function TodayHeader({
@@ -51,6 +52,7 @@ export function TodayHeader({
     0,
   ).data;
   const initials = accountInitials(fullName, session?.user.email ?? null);
+  const photo = useMyPhotoUrl(userId);
   const icon = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: colors.text, strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
   return (
@@ -100,9 +102,13 @@ export function TodayHeader({
         accessibilityLabel="Profile"
         style={({ pressed }) => [styles.round, pressed && styles.pressed]}
       >
-        <Text style={[text('sectionHeading'), styles.initials]} maxFontSizeMultiplier={1.3}>
-          {initials}
-        </Text>
+        {photo.url ? (
+          <PhotoCircle url={photo.url} initials={initials} size={tapTarget.min} testID="today-profile-photo" />
+        ) : (
+          <Text style={[text('sectionHeading'), styles.initials]} maxFontSizeMultiplier={1.3}>
+            {initials}
+          </Text>
+        )}
       </Pressable>
     </View>
   );
