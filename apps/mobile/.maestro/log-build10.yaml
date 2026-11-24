@@ -1,6 +1,6 @@
 # Build 10 on "E2E Lower":
-#   LG3: Weight per side reads "45 lb / side" on the preview, and "LB / SIDE" with the Weight per side badge in the
-#        logger (no total);
+#   LG3 (build 13 wording: per dumbbell): weight_per_side reads "45 lb each" on the preview and "LB EACH" in the
+#        logger, with no "Weight per side" badge (no total);
 #   build 9 review: a second Mark all within 5 s joins the first Undo bar ("5 sets ticked"), and Undo takes back both.
 # Run via `pnpm --filter mobile e2e .maestro/log-build10.yaml`.
 appId: app.caltracker.client
@@ -28,7 +28,7 @@ env:
 - tapOn:
     id: 'view-workout-.*'
 - extendedWaitUntil:
-    visible: '.*45 lb / side × 12.*'
+    visible: '.*weights in lb each.*45 × 12.*'
     timeout: 20000
 - takeScreenshot: b10-lg3-1-preview
 - tapOn:
@@ -45,10 +45,9 @@ env:
       id: exercise-name-1
       text: 'Leg Press'
     timeout: 10000
-# The column headings ("LB / SIDE") are hidden from screen readers (each box says its unit), so the screenshot
-# shows them.
-- assertVisible: 'Weight per side'
-- assertVisible: 'Weight per side: the weight is the plates on each side.'
+# The column headings ("LB EACH") are hidden from screen readers (each box says its unit), so the screenshot
+# shows them. The old "Weight per side" badge is gone.
+- assertNotVisible: 'Weight per side'
 - takeScreenshot: b10-lg3-2-logger
 
 # ---- Two Mark alls within 5 s: one bar, one Undo for both ----

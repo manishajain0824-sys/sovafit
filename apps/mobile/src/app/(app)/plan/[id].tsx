@@ -41,6 +41,7 @@ import {
   exerciseRest,
   lastTimeLine,
   planLineParts,
+  weightUnitNote,
   planLineSpoken,
   planMeta,
   planRowLabel,
@@ -323,6 +324,7 @@ function ExerciseRow({
 }) {
   const { text, space, radius } = useTheme();
   const parts = planLineParts(exercise, units);
+  const unitNote = weightUnitNote(exercise, units);
   const lastLine = lastTimeLine(exercise, last, units);
   const rest = grouped ? null : exerciseRest(exercise);
   const sub = [lastLine, rest].filter(Boolean).join(' · ');
@@ -334,7 +336,7 @@ function ExerciseRow({
       accessibilityRole="button"
       accessibilityLabel={planRowLabel({
         tag: badge,
-        name: exercise.exerciseName,
+        name: unitNote ? `${exercise.exerciseName}, weights in ${unitNote}` : exercise.exerciseName,
         badges: badges.badges,
         spokenLine: planLineSpoken(parts),
         help: badges.help,
@@ -367,7 +369,11 @@ function ExerciseRow({
         ) : null}
       </View>
       <View style={[styles.flex, { gap: 2 }]}>
-        <Text style={text('sectionHeading')}>{exercise.exerciseName}</Text>
+        <Text style={text('sectionHeading')}>
+          {exercise.exerciseName}
+          {/* The weight's unit, said once (build 13): the set line below has bare numbers. */}
+          {unitNote ? <Text style={[text('body'), styles.muted]} testID={`plan-unit-${exercise.id}`}>{` · ${unitNote}`}</Text> : null}
+        </Text>
         <PlanLine parts={parts} />
         <ExerciseBadges badges={badges.badges} help={badges.help} showHelp={false} testID={`plan-badges-${exercise.id}`} />
         {sub ? <Text style={[text('caption'), styles.muted]}>{sub}</Text> : null}

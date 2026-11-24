@@ -6,6 +6,8 @@ import { getClient } from '@/lib/page-data';
 import { loadClientFlags } from '@/lib/client-flag-rows';
 import { clientPageTitle } from '@/lib/page-titles';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { held } from '@/lib/after-gate';
+import { isClientId } from '../../client';
 import { loadAssessment, loadCycles, loadInitialKeys, loadLibrary, loadTemplates } from '../../assessments/load';
 import { LimitationsView } from '../../assessments/limitations-view';
 
@@ -19,19 +21,28 @@ export async function generateMetadata({ params }: { params: Promise<{ clientId:
  */
 export default async function ClientLimitationsPage({ params }: { params: Promise<{ clientId: string }> }) {
   const { workspaceId } = await requireCoach();
-  const { clientId } = await params;
-  const client = await getClient(clientId);
-  if (!client) notFound();
-  const supabase = await createServerSupabase();
-  const [cycles, library, templates, flags] = await Promise.all([
-    loadCycles(supabase, workspaceId, client.id),
-    loadLibrary(supabase),
-    loadTemplates(supabase, workspaceId),
-    loadClientFlags(supabase, workspaceId, [client.id]),
+  const [{ clientId }, supabase] = await Promise.all([params, createServerSupabase()]);
+  // The tab's reads go out alongside the client check rather than after it (held: a non-client still gets "not found",
+  // never an error from these reads).
+  const [client, reads] = await Promise.all([
+    getClient(clientId),
+    isClientId(clientId)
+      ? held(
+          Promise.all([
+            loadCycles(supabase, workspaceId, clientId),
+            loadLibrary(supabase),
+            loadTemplates(supabase, workspaceId),
+            loadClientFlags(supabase, workspaceId, [clientId]),
+          ]),
+        )
+      : null,
   ]);
+  if (!client || !reads) notFound();
+  const [cycles, library, templates, flags] = reads();
   const view = cycleView(cycles);
   const [latest, initialKeys] = await Promise.all([
-    view.latestDone ? loadAssessment(supabase, workspaceId, client.id, view.latestDone.id) : null,
+    // The tab doesn't show who did it, so no second read for the coach's name.
+    view.latestDone ? loadAssessment(supabase, workspaceId, client.id, view.latestDone.id, { coachName: false }) : null,
     view.current ? loadInitialKeys(supabase, workspaceId, view.current.id) : [],
   ]);
   const findings = latest ? observedFindings(latest.tests.map((t) => ({ definition: t.definition, status: t.entry.status, results: t.entry.results }))) : [];
