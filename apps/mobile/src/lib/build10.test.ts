@@ -196,37 +196,37 @@ describe('LG3: weight per side on the phone', () => {
   const calf = log.blocks[1].exercises[1];
   const lastTime = [{ setType: 'normal' as const, actualReps: 10, actualWeightKg: 55 * LB, actualDurationS: null, actualDistanceM: null }];
 
-  it('says "LB / SIDE" over the weight and "lb / side" in the boxes, never a total', () => {
+  it('says "LB EACH" over the weight and "lb each" in the boxes (per dumbbell), never a total', () => {
     const row = setRows(legPress, 'lb', [])[0];
-    expect(row.cells.map((c) => c.heading)).toEqual(['LB / SIDE', 'REPS']);
-    expect(row.cells[0].unit).toBe('lb / side');
+    expect(row.cells.map((c) => c.heading)).toEqual(['LB EACH', 'REPS']);
+    expect(row.cells[0].unit).toBe('lb each');
     expect(row.cells[0].placeholder).toBe('45');
     expect(setRows(calf, 'lb', [])[0].cells.map((c) => c.heading)).toEqual(['LB', 'REPS']);
   });
   it('wins over Each side on the weight (the reps still say EACH)', () => {
     const both = { ...legPress, eachSide: true };
-    expect(setRows(both, 'kg', [])[0].cells.map((c) => c.heading)).toEqual(['KG / SIDE', 'REPS EACH']);
+    expect(setRows(both, 'kg', [])[0].cells.map((c) => c.heading)).toEqual(['KG EACH', 'REPS EACH']);
   });
-  it('reads every weight line "/ side": last time, the start list, history and the badge', () => {
+  it('reads every weight line "each" (per dumbbell, build 13): last time, the start list and history; no badge', () => {
     const page = buildPage(log, buildSections(log)[0].pages[1], 'lb', { [legPress.exerciseId]: { finishedAt: NOW, sets: lastTime } });
     if (page.kind !== 'superset') throw new Error('superset expected');
-    expect(page.exercises[0].lastLine).toBe('Last: 55 lb / side × 10');
-    expect(page.exercises[0].badges).toContain('Weight per side');
-    expect(page.exercises[1].badges).not.toContain('Weight per side');
+    expect(page.exercises[0].lastLine).toBe('Last: 55 lb each × 10');
+    // No "Weight per side" badge any more: the weights say "each" themselves (build 13).
+    expect(page.exercises[0].badges).not.toContain('Weight per side');
     const groups = startGroups(log, buildSections(log)[0], 'lb');
     const superset = groups[1];
     if (superset.kind !== 'superset') throw new Error('superset expected');
-    expect(superset.items[0].summary).toBe('45 lb / side × 12, 60 lb / side × 12, 60 lb / side × 12');
+    expect(superset.items[0].summary).toBe('45 lb each × 12, 60 lb each × 12, 60 lb each × 12');
     expect(superset.items[1].summary).toBe('60 lb × 12, 60 lb × 12, 60 lb × 12');
-    expect(historyLines(legPress, lastTime, 'lb')).toEqual(['1 · 55 lb / side × 10']);
+    expect(historyLines(legPress, lastTime, 'lb')).toEqual(['1 · 55 lb each × 10']);
   });
-  it('shows "/ side" on the workout preview and its last time line', () => {
+  it('shows "each" on the workout preview and its last time line', () => {
     const w = lowerWorkout();
     const lp = w.blocks[1].exercises[0];
-    expect(planLineParts(lp, 'lb').map((p) => p.text)).toEqual(['45 lb / side × 12, 60 lb / side × 12, 60 lb / side × 12']);
+    expect(planLineParts(lp, 'lb').map((p) => p.text)).toEqual(['45 lb each × 12, 60 lb each × 12, 60 lb each × 12']);
     const squat = { ...w.blocks[2].exercises[0], weightPerSide: true };
-    expect(planLineParts(squat, 'lb').map((p) => p.text)).toEqual(['2 × 12 at 60 lb / side']);
-    expect(lastTimeLine(lp, { [lp.exerciseId]: { finishedAt: NOW, sets: lastTime } }, 'lb')).toBe('Last time: 55 lb / side × 10');
+    expect(planLineParts(squat, 'lb').map((p) => p.text)).toEqual(['2 × 12 at 60 lb each']);
+    expect(lastTimeLine(lp, { [lp.exerciseId]: { finishedAt: NOW, sets: lastTime } }, 'lb')).toBe('Last time: 55 lb each × 10');
   });
   it('ignores Weight per side on an exercise that measures no weight (shared rule)', () => {
     const raise = { ...log.blocks[0].exercises[0], weightPerSide: true };

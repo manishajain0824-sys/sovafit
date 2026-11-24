@@ -30,6 +30,7 @@ import type { WorkoutStatus } from './active-log-logic';
 import type { ExerciseDetail } from './exercise-detail';
 import type { LastResults } from './log-api';
 import { formatDayLabel, weekdayShort } from './workouts';
+import './weight-wording';
 
 /** Week and day of the program a workout was copied for (both from 1). */
 export type ProgramDay = { week: number; day: number };
@@ -186,7 +187,7 @@ function dropText(s: WorkoutExerciseDoc['sets'][number], trackingType: WorkoutEx
 /**
  * The preview's line for an exercise, in pieces so warm-ups and drops can carry their tags: "[W] 20 kg × 10 · then 3 × 8
  * at 60 kg [↓ Drop] 25 kg to failure". Every set shows, so the line agrees with the set count and the logger. Weight per
- * side reads every weight "60 lb / side" (LG3 board; never a total).
+ * side reads every weight "35 lb each" (LG3 board; never a total).
  */
 export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType' | 'weightPerSide'>, units: Units): PlanPart[] {
   const side = { weightPerSide: showsWeightPerSide(e) };
