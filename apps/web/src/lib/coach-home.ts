@@ -15,6 +15,9 @@ export type HomeClientRow = {
   lastWorkoutName: string | null;
   /** Date of the latest coach-entered body scan (a client's own weight entries don't count); null if none. */
   lastScanOn: IsoDate | null;
+  /** The client's own photo (profiles.avatar_path, set in the app) and when the profile last changed (for `?v=`). */
+  avatarPath?: string | null;
+  avatarUpdatedAt?: string | null;
 };
 /** Planned workouts carry plain calendar dates (scheduled_on), so they need no time zone conversion. */
 export type HomeWorkoutRow = HomeWorkout & { assignmentId: string | null };
@@ -91,7 +94,7 @@ export async function loadHomeData(
   // as soon as the client list is back rather than after every paged read below.
   const namesP = membersP.then(async (members) => {
     const ids = members.data?.map((m) => m.user_id) ?? [];
-    return ids.length ? await supabase.from('profiles').select('id, first_name, last_name').in('id', ids) : { data: [], error: null };
+    return ids.length ? await supabase.from('profiles').select('id, first_name, last_name, avatar_path, updated_at').in('id', ids) : { data: [], error: null };
   });
 
   const [members, profiles, workouts, finished, assignments, awards, scans] = await Promise.all([
@@ -169,6 +172,8 @@ export async function loadHomeData(
       lastFinishedAt: latest.get(m.user_id)?.at ?? null,
       lastWorkoutName: latest.get(m.user_id)?.name ?? null,
       lastScanOn: lastScan.get(m.user_id) ?? null,
+      avatarPath: nameOf.get(m.user_id)?.avatar_path ?? null,
+      avatarUpdatedAt: nameOf.get(m.user_id)?.updated_at ?? null,
     })),
     // A library workout has no client or date; the filters above only let client calendar entries through.
     workouts: workouts.flatMap((w) =>
