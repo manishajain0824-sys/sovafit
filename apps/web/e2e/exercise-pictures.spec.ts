@@ -4,10 +4,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { EXERCISE_OVERRIDE_PHOTO_BUCKET } from '@caltracker/shared';
 import { demoWorkspace } from './assign-helpers';
 import { serviceClient, signInAsCoach } from './helpers';
+import { THEME_COOKIE } from '../src/lib/theme';
 
 // Board EX1 (PO approved 2026-11-24): a coach replaces a built-in exercise's pictures with their own for their
 // workspace, sees them in the library list too, and goes back to the default pictures after a confirm (files deleted).
-// At phone (touch), iPad (touch) and desktop sizes, dark and light. EXPICS_SHOTS=<dir> also saves screenshots.
+// At phone (touch), iPad (touch) and desktop sizes. EXPICS_SHOTS=<dir> also saves screenshots, dark and light.
 
 const admin = serviceClient();
 const PHOTO = join(__dirname, 'fixtures', 'meal.jpg');
@@ -17,15 +18,16 @@ test.beforeAll(async () => {
   workspaceId = await demoWorkspace(admin);
 });
 
-async function shots(page: Page, name: string) {
+async function shot(page: Page, name: string) {
   const dir = process.env.EXPICS_SHOTS;
-  for (const scheme of ['dark', 'light'] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    if (!dir) continue;
-    mkdirSync(dir, { recursive: true });
-    await page.screenshot({ path: join(dir, `${name}-${scheme}.png`), fullPage: true });
-  }
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.waitForTimeout(500); // let a pop-up finish opening
+  await page.screenshot({ path: join(dir, `${name}.png`) });
 }
+
+// The coach site's appearance is a cookie (Dark by default). Light runs only when saving screenshots.
+const THEMES = process.env.EXPICS_SHOTS ? (['dark', 'light'] as const) : (['dark'] as const);
 
 async function exerciseId(name: string): Promise<string> {
   const { data, error } = await admin.from('exercises').select('id').eq('name', name).eq('source', 'builtin').single();
@@ -44,23 +46,27 @@ async function reset(id: string) {
   if (names.length > 0) await admin.storage.from(EXERCISE_OVERRIDE_PHOTO_BUCKET).remove(names.map((n) => `${workspaceId}/${id}/${n}`));
 }
 
-// One built-in per size, untouched by other specs, so the sizes can run in parallel.
+// One built-in per size (each with our illustrations), untouched by other specs, so the sizes can run in parallel.
 const SIZES = [
-  { size: 'phone', exercise: 'Skating', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
-  { size: 'ipad', exercise: 'Recumbent Bike', use: { viewport: { width: 820, height: 1180 }, isMobile: false, hasTouch: true } },
-  { size: 'desktop', exercise: 'Prowler Sprint', use: { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false } },
+  { size: 'phone', exercise: 'Crunch Clap', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+  { size: 'ipad', exercise: 'Medicine Ball Russian Twist', use: { viewport: { width: 820, height: 1180 }, isMobile: false, hasTouch: true } },
+  { size: 'desktop', exercise: 'Kettlebell Sumo Squat', use: { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false } },
 ] as const;
 
 for (const { size, exercise, use } of SIZES) {
   test.describe(`exercise pictures at ${size}`, () => {
     test.use(use);
+    // Same exercise in both themes: one after the other.
+    test.describe.configure({ mode: 'serial' });
 
-    test('replace a built-in exercise’s pictures, see them in the library, then use the defaults again', async ({ page }) => {
+    for (const theme of THEMES) test(`replace a built-in exercise’s pictures, see them in the library, then use the defaults again (${theme})`, async ({ page }) => {
+      const shots = (p: Page, name: string) => shot(p, `${name}-${theme}`);
       test.slow();
       const id = await exerciseId(exercise);
       await reset(id);
       try {
         await signInAsCoach(page);
+        await page.context().addCookies([{ name: THEME_COOKIE, value: theme, url: page.url() }]);
         await page.goto(`/exercises/${id}`);
         const card = page.locator('section[aria-labelledby="pictures-heading"]');
         await expect(card.getByRole('heading', { name: 'Pictures' })).toBeVisible();
