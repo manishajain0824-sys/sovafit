@@ -114,12 +114,12 @@ export const STICKERS: readonly StickerDef[] = [
 
   // Dinosaurs and other prehistoric animals on the weight ladder (product owner, 2026-11-24), ordered by weight.
   Dino('microraptor', 'Microraptor', 1, '🪶', 'Microraptor had feathered wings on its arms and legs, and its feathers were glossy black with a blue shine.'),
-  Dino('compsognathus', 'Compsognathus', 3, '🦎', 'Compsognathus was about the size of a chicken, and it was one of the first small dinosaurs ever found.'),
+  Dino('compsognathus', 'Compsognathus', 3, '🦎', 'Compsognathus was about the size of a chicken, and it was one of the first nearly complete dinosaur skeletons ever found.'),
   Dino('velociraptor', 'Velociraptor', 15, '🦖', 'Real Velociraptors were about the size of a turkey and covered in feathers, much smaller than in the movies.'),
-  Dino('pteranodon', 'Pteranodon', 25, '🪽', 'Pteranodon was a flying reptile, not a dinosaur, and its wings stretched about 6 metres from tip to tip.'),
+  Dino('pteranodon', 'Pteranodon', 25, '🪽', 'Pteranodon was a flying reptile, not a dinosaur, and its wings stretched up to about 7 metres from tip to tip.'),
   Dino('oviraptor', 'Oviraptor', 35, '🥚', "Oviraptor's name means 'egg thief', but fossils show its family sat on nests to keep their own eggs safe."),
   Dino('dilophosaurus', 'Dilophosaurus', 400, '🦖', 'Dilophosaurus had two thin crests on its head, and there is no evidence it had a neck frill or spat venom.'),
-  Dino('pachycephalosaurus', 'Pachycephalosaurus', 450, '🦕', 'Pachycephalosaurus had a solid dome of bone on top of its head, up to about 25 centimetres thick.'),
+  Dino('pachycephalosaurus', 'Pachycephalosaurus', 450, '🦕', 'Pachycephalosaurus had a solid dome of bone on top of its head, up to about 23 centimetres thick.'),
   Dino('allosaurus', 'Allosaurus', 2000, '🦖', 'Allosaurus was a top hunter about 150 million years ago, long before T. rex was around.'),
   Dino('parasaurolophus', 'Parasaurolophus', 2500, '🦕', "Parasaurolophus's long, hollow head crest may have worked like a trumpet for deep, booming calls."),
   Dino('iguanodon', 'Iguanodon', 3000, '🦕', "Iguanodon had a spiky thumb, which early scientists mistakenly put on its nose like a horn."),
@@ -130,10 +130,10 @@ export const STICKERS: readonly StickerDef[] = [
   Dino('spinosaurus', 'Spinosaurus', 7500, '🦖', 'Spinosaurus had a tall sail on its back and probably spent lots of time in rivers, catching fish.'),
   Dino('t-rex', 'T. rex', 8000, '🦖', 'T. rex had one of the strongest bites of any land animal ever, strong enough to crunch through bone.'),
   Dino('mosasaurus', 'Mosasaurus', 14000, '🐊', 'Mosasaurus was a giant sea reptile, not a dinosaur, and its closest living relatives are lizards and snakes.'),
-  Dino('diplodocus', 'Diplodocus', 15000, '🦕', 'Diplodocus had a very long, thin tail, and some scientists think it could crack it like a whip.'),
+  Dino('diplodocus', 'Diplodocus', 15000, '🦕', 'Diplodocus was about 26 metres long, and much of that length was its long, thin, whip-like tail.'),
   Dino('brachiosaurus', 'Brachiosaurus', 40000, '🦕', "Brachiosaurus's front legs were longer than its back legs, so it stood tall like a giraffe to reach treetops."),
-  Dino('megalodon', 'Megalodon', 50000, '🦈', "Megalodon was a giant prehistoric shark with teeth about as long as a grown-up's hand."),
-  Dino('argentinosaurus', 'Argentinosaurus', 70000, '🦕', 'Argentinosaurus is one of the biggest land animals ever found: one of its backbones was nearly as tall as a person.'),
+  Dino('megalodon', 'Megalodon', 50000, '🦈', "Megalodon was a giant prehistoric shark with teeth up to 18 centimetres long, as big as a grown-up's hand."),
+  Dino('argentinosaurus', 'Argentinosaurus', 70000, '🦕', 'Argentinosaurus is one of the biggest land animals ever found, and just one of its backbones measures about 1.6 metres.'),
 
   // Rare finds.
   R('axolotl', 'Axolotl', { kind: 'workouts', value: 10 }, 'Axolotls can regrow lost limbs, a skill scientists study closely.'),
