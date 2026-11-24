@@ -1,6 +1,6 @@
 import { FLAG_SIDES, FLAG_TYPES, isBodyRegionId, openFlagsNewestFirst, type MyFlag } from '@caltracker/shared';
 
-/** A row as my_client_flags returns it (supabase/migrations/20261124000100_client_flags_client_access.sql). */
+/** A row as my_client_flags returns it (supabase/migrations/20261124002000_client_flags_client_access.sql). */
 export type MyFlagRow = {
   id: string;
   region: string | null;

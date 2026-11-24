@@ -1,7 +1,7 @@
 begin;
 select plan(48);
 
--- Clients' own injuries & limitations (migration 20261124000100_client_flags_client_access.sql): a client reads their
+-- Clients' own injuries & limitations (migration 20261124002000_client_flags_client_access.sql): a client reads their
 -- flags without the coach's note, adds their own, and changes, heals or deletes only those. Coach rights unchanged.
 
 -- Fixtures (as postgres): workspace A (coach Lena) with clients Vera and Otto, workspace B (coach Marco) with Bea.

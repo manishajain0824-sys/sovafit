@@ -3,7 +3,7 @@ import { rowToMyFlag, type MyFlagRow } from './my-flags-logic';
 import { supabase } from './supabase';
 
 // The client's injuries & limitations (You tab). Everything goes through the four functions in
-// supabase/migrations/20261124000100_client_flags_client_access.sql: they return the client's flags without the
+// supabase/migrations/20261124002000_client_flags_client_access.sql: they return the client's flags without the
 // coach's private note, and change only flags the client added (42501 otherwise). Health data: errors carry only the
 // database code, never a note. Nothing is saved on the phone.
 
