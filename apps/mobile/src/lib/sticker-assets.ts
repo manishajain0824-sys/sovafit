@@ -250,10 +250,20 @@ const IMAGES: Record<string, Record<StickerImageSize, ImageSourcePropType>> = {
     sm: require('../../assets/stickers/koala-sm.webp'),
     locked: require('../../assets/stickers/koala-locked.webp'),
   },
+  'kraken': {
+    lg: require('../../assets/stickers/kraken.webp'),
+    sm: require('../../assets/stickers/kraken-sm.webp'),
+    locked: require('../../assets/stickers/kraken-locked.webp'),
+  },
   'lion': {
     lg: require('../../assets/stickers/lion.webp'),
     sm: require('../../assets/stickers/lion-sm.webp'),
     locked: require('../../assets/stickers/lion-locked.webp'),
+  },
+  'loch-ness-monster': {
+    lg: require('../../assets/stickers/loch-ness-monster.webp'),
+    sm: require('../../assets/stickers/loch-ness-monster-sm.webp'),
+    locked: require('../../assets/stickers/loch-ness-monster-locked.webp'),
   },
   'machu-picchu': {
     lg: require('../../assets/stickers/machu-picchu.webp'),
@@ -464,6 +474,11 @@ const IMAGES: Record<string, Record<StickerImageSize, ImageSourcePropType>> = {
     lg: require('../../assets/stickers/triceratops.webp'),
     sm: require('../../assets/stickers/triceratops-sm.webp'),
     locked: require('../../assets/stickers/triceratops-locked.webp'),
+  },
+  'unicorn': {
+    lg: require('../../assets/stickers/unicorn.webp'),
+    sm: require('../../assets/stickers/unicorn-sm.webp'),
+    locked: require('../../assets/stickers/unicorn-locked.webp'),
   },
   'velociraptor': {
     lg: require('../../assets/stickers/velociraptor.webp'),
