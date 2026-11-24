@@ -1,19 +1,42 @@
-export type StickerKind = 'ladder' | 'rare' | 'drop' | 'landmark';
+export type StickerKind = 'ladder' | 'rare' | 'drop' | 'landmark' | 'legend';
 
+/** What unlocks a rare find (and most Legends): a count the client reaches over their whole history. */
 export type RareRequirement =
   | { kind: 'workouts'; value: number }
   | { kind: 'streak'; value: number }
   | { kind: 'prs'; value: number }
   | { kind: 'volume'; value: number };
 
+/**
+ * What unlocks a Legend (docs/design/collection.md §6). The counts work like rare finds; the rest:
+ *   comeback: a qualifying workout after at least `days` whole days with no completed workout (not the first ever);
+ *   winter: `value` workouts in one winter (December to February, the client's local time);
+ *   early / late: `value` workouts started before / from `hour` o'clock local time;
+ *   prsInOneWorkout: personal bests on `value` different exercises in one workout;
+ *   luck: a 1-in-`oneIn` chance on each qualifying workout, seeded by the log id.
+ */
+export type LegendRequirement =
+  | RareRequirement
+  | { kind: 'comeback'; days: number }
+  | { kind: 'winter'; value: number }
+  | { kind: 'early'; value: number; hour: number }
+  | { kind: 'late'; value: number; hour: number }
+  | { kind: 'prsInOneWorkout'; value: number }
+  | { kind: 'luck'; oneIn: number };
+
+export type LadderTier = 'common' | 'exotic' | 'dino';
+
 export type StickerDef = {
   key: string;
   kind: StickerKind;
   name: string;
   weightKg?: number;
-  tier?: 'common' | 'exotic';
-  requirement?: RareRequirement;
+  /** Ladder only. 'dino': a dinosaur or other prehistoric animal (the Zoo book's Dinosaurs section). */
+  tier?: LadderTier;
+  requirement?: LegendRequirement;
   fact: string;
+  /** Stands in for the art until the sticker's PNG is processed (scripts/process-stickers.ts). */
+  emoji?: string;
 };
 
 const L = (
@@ -23,6 +46,26 @@ const L = (
   tier: 'common' | 'exotic',
   fact: string,
 ): StickerDef => ({ key, kind: 'ladder', name, weightKg, tier, fact });
+
+/** A dinosaur (or other prehistoric animal) on the weight ladder. */
+const Dino = (key: string, name: string, weightKg: number, emoji: string, fact: string): StickerDef => ({
+  key,
+  kind: 'ladder',
+  name,
+  weightKg,
+  tier: 'dino',
+  fact,
+  emoji,
+});
+
+const G = (key: string, name: string, requirement: LegendRequirement, emoji: string, fact: string): StickerDef => ({
+  key,
+  kind: 'legend',
+  name,
+  requirement,
+  fact,
+  emoji,
+});
 
 const R = (key: string, name: string, requirement: RareRequirement, fact: string): StickerDef => ({
   key,
@@ -69,6 +112,29 @@ export const STICKERS: readonly StickerDef[] = [
   L('humpback-whale', 'Humpback whale', 30000, 'exotic', 'Humpback whales sing songs that carry far across the ocean and can last for hours.'),
   L('blue-whale', 'Blue whale', 150000, 'exotic', 'Blue whales are the largest animals known to have ever lived, up to 105 feet long.'),
 
+  // Dinosaurs and other prehistoric animals on the weight ladder (product owner, 2026-11-24), ordered by weight.
+  Dino('microraptor', 'Microraptor', 1, '🪶', 'Microraptor had feathered wings on its arms and legs, and its feathers were glossy black with a blue shine.'),
+  Dino('compsognathus', 'Compsognathus', 3, '🦎', 'Compsognathus was about the size of a chicken, and it was one of the first small dinosaurs ever found.'),
+  Dino('velociraptor', 'Velociraptor', 15, '🦖', 'Real Velociraptors were about the size of a turkey and covered in feathers, much smaller than in the movies.'),
+  Dino('pteranodon', 'Pteranodon', 25, '🪽', 'Pteranodon was a flying reptile, not a dinosaur, and its wings stretched about 6 metres from tip to tip.'),
+  Dino('oviraptor', 'Oviraptor', 35, '🥚', "Oviraptor's name means 'egg thief', but fossils show its family sat on nests to keep their own eggs safe."),
+  Dino('dilophosaurus', 'Dilophosaurus', 400, '🦖', 'Dilophosaurus had two thin crests on its head, and there is no evidence it had a neck frill or spat venom.'),
+  Dino('pachycephalosaurus', 'Pachycephalosaurus', 450, '🦕', 'Pachycephalosaurus had a solid dome of bone on top of its head, up to about 25 centimetres thick.'),
+  Dino('allosaurus', 'Allosaurus', 2000, '🦖', 'Allosaurus was a top hunter about 150 million years ago, long before T. rex was around.'),
+  Dino('parasaurolophus', 'Parasaurolophus', 2500, '🦕', "Parasaurolophus's long, hollow head crest may have worked like a trumpet for deep, booming calls."),
+  Dino('iguanodon', 'Iguanodon', 3000, '🦕', "Iguanodon had a spiky thumb, which early scientists mistakenly put on its nose like a horn."),
+  Dino('stegosaurus', 'Stegosaurus', 5000, '🦕', 'Stegosaurus lived about 150 million years ago, so T. rex lived closer in time to us than to Stegosaurus.'),
+  Dino('ankylosaurus', 'Ankylosaurus', 5500, '🦕', 'Ankylosaurus was covered in bony armour and could swing a heavy club of bone at the end of its tail.'),
+  Dino('triceratops', 'Triceratops', 6000, '🦕', 'Triceratops had one of the biggest skulls of any land animal ever, over 2 metres long.'),
+  Dino('woolly-mammoth', 'Woolly mammoth', 6500, '🦣', 'Woolly mammoths were not dinosaurs, and some lived on an Arctic island until about 4,000 years ago.'),
+  Dino('spinosaurus', 'Spinosaurus', 7500, '🦖', 'Spinosaurus had a tall sail on its back and probably spent lots of time in rivers, catching fish.'),
+  Dino('t-rex', 'T. rex', 8000, '🦖', 'T. rex had one of the strongest bites of any land animal ever, strong enough to crunch through bone.'),
+  Dino('mosasaurus', 'Mosasaurus', 14000, '🐊', 'Mosasaurus was a giant sea reptile, not a dinosaur, and its closest living relatives are lizards and snakes.'),
+  Dino('diplodocus', 'Diplodocus', 15000, '🦕', 'Diplodocus had a very long, thin tail, and some scientists think it could crack it like a whip.'),
+  Dino('brachiosaurus', 'Brachiosaurus', 40000, '🦕', "Brachiosaurus's front legs were longer than its back legs, so it stood tall like a giraffe to reach treetops."),
+  Dino('megalodon', 'Megalodon', 50000, '🦈', "Megalodon was a giant prehistoric shark with teeth about as long as a grown-up's hand."),
+  Dino('argentinosaurus', 'Argentinosaurus', 70000, '🦕', 'Argentinosaurus is one of the biggest land animals ever found: one of its backbones was nearly as tall as a person.'),
+
   // Rare finds.
   R('axolotl', 'Axolotl', { kind: 'workouts', value: 10 }, 'Axolotls can regrow lost limbs, a skill scientists study closely.'),
   R('quokka', 'Quokka', { kind: 'streak', value: 4 }, 'Quokkas are small kangaroo relatives, and the best-known colony lives on fox-free Rottnest Island.'),
@@ -85,6 +151,31 @@ export const STICKERS: readonly StickerDef[] = [
   D('pink-river-dolphin', 'Pink river dolphin', 'Pink river dolphins can bend their necks up to 90 degrees to swim between flooded trees.'),
   D('kakapo', 'Kākāpō', "The kākāpō is the world's heaviest parrot, and it can't fly."),
   D('white-peacock', 'White peacock', 'White peacocks are a rare white colour form of the Indian peafowl, one of several genetic colour mutations.'),
+
+  // Legends: the gold tier, for big milestones (product owner, 2026-11-24). Special moments first, then by group.
+  G('phoenix', 'Phoenix', { kind: 'comeback', days: 14 }, '🔥', 'In Greek and Egyptian legend, the phoenix lives for hundreds of years, then is born again from its own ashes.'),
+  G('yeti', 'Yeti', { kind: 'winter', value: 12 }, '❄️', 'In Himalayan folklore from Nepal and Tibet, the yeti is a shaggy snow creature said to leave giant footprints.'),
+  G('baku', 'Baku', { kind: 'early', value: 10, hour: 7 }, '🌙', 'In Japanese folklore, the baku is a gentle creature that eats bad dreams so you can sleep peacefully.'),
+  G('jackalope', 'Jackalope', { kind: 'late', value: 10, hour: 21 }, '🐇', "In American folklore from Wyoming, the jackalope is a rabbit with antlers that can copy cowboys' voices."),
+  G('chimera', 'Chimera', { kind: 'prsInOneWorkout', value: 3 }, '🦁', 'In Greek mythology, the chimera was a fire-breathing mix of a lion, a goat and a serpent.'),
+  G('minotaur', 'Minotaur', { kind: 'prs', value: 10 }, '🐂', 'In Greek mythology, the minotaur was half man, half bull, and lived in a giant maze called the Labyrinth.'),
+  G('griffin', 'Griffin', { kind: 'prs', value: 50 }, '🦅', "In Greek and Persian legend, the griffin has an eagle's head and wings and a lion's body, and guards gold."),
+  G('manticore', 'Manticore', { kind: 'prs', value: 100 }, '🦂', "In Persian legend, the manticore has a lion's body and a spiky tail, and its name means 'man-eater'."),
+  G('selkie', 'Selkie', { kind: 'streak', value: 6 }, '🦭', 'In Scottish and Irish folklore, selkies are seals that can take off their skins and walk on land as people.'),
+  G('kelpie', 'Kelpie', { kind: 'streak', value: 16 }, '🐴', 'In Scottish folklore, the kelpie is a shape-shifting water horse that lives in lochs and rivers.'),
+  G('sphinx', 'Sphinx', { kind: 'streak', value: 39 }, '🏺', 'In Greek myth, the sphinx asked travellers a riddle, and in Egypt the Great Sphinx guards the pyramids.'),
+  G('pegasus', 'Pegasus', { kind: 'streak', value: 52 }, '🪽', 'In Greek mythology, Pegasus was a white winged horse, and a group of stars in the night sky is named after him.'),
+  G('centaur', 'Centaur', { kind: 'workouts', value: 75 }, '🏹', 'In Greek mythology, centaurs were half human, half horse, and the wise centaur Chiron taught many heroes.'),
+  G('dragon', 'Dragon', { kind: 'workouts', value: 100 }, '🐉', 'In European legends, dragons guard treasure in caves, and a red dragon is on the flag of Wales.'),
+  G('kitsune', 'Kitsune', { kind: 'workouts', value: 150 }, '🦊', 'In Japanese folklore, a kitsune grows a new tail every hundred years, until it has nine.'),
+  G('qilin', 'Qilin', { kind: 'workouts', value: 200 }, '🐲', 'In Chinese legend, the qilin is a gentle hooved creature, and seeing one is said to bring good luck.'),
+  G('hydra', 'Hydra', { kind: 'workouts', value: 300 }, '🐍', 'In Greek mythology, the hydra was a many-headed serpent that grew two new heads for each one cut off.'),
+  G('cerberus', 'Cerberus', { kind: 'workouts', value: 500 }, '🐕', 'In Greek mythology, Cerberus was a three-headed dog that guarded the gates of the underworld.'),
+  G('roc', 'Roc', { kind: 'volume', value: 2_500_000 }, '🦅', 'In Middle Eastern legend, told in the Arabian Nights, the roc is a bird so huge it could carry an elephant.'),
+  G('loch-ness-monster', 'Loch Ness monster', { kind: 'volume', value: 5_000_000 }, '🌊', "In Scottish folklore, Nessie is a long-necked creature said to live in Loch Ness, one of Scotland's deepest lakes."),
+  G('kraken', 'Kraken', { kind: 'volume', value: 10_000_000 }, '🐙', 'In Norse legend from Norway, the kraken is a sea monster so big that sailors mistook it for an island.'),
+  G('mermaid', 'Mermaid', { kind: 'luck', oneIn: 150 }, '🧜', 'In European folklore, mermaids are half human, half fish, and sailors told tales of them singing on rocks.'),
+  G('unicorn', 'Unicorn', { kind: 'luck', oneIn: 200 }, '🦄', "In European folklore, the unicorn is a horse with one spiral horn, and it is Scotland's national animal."),
 
   // Landmarks, in journey order.
   M('chichen-itza', 'Chichén Itzá', 'El Castillo has 91 steps on each of its 4 sides. Add the top platform and you get 365, one for every day of the year.'),
@@ -126,3 +217,12 @@ export const LANDMARK_JOURNEY: ReadonlyArray<{ week: number; key: string }> = [
   { week: 46, key: 'marathon' },
   { week: 52, key: 'great-wall' },
 ];
+
+/**
+ * The stickers added on 2026-11-24 (the dinosaurs and the Legends). Phones before that build crash on a sticker they
+ * have no art for, so the server only grants these once every phone is new enough (app_config.new_stickers_min_build,
+ * see award_inputs) and the shared rules leave them out until then (planAward's `newStickers`).
+ */
+export function isNewSticker(def: Pick<StickerDef, 'kind' | 'tier'>): boolean {
+  return def.kind === 'legend' || def.tier === 'dino';
+}

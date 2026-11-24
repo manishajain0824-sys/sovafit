@@ -445,8 +445,10 @@ export {
   invitePlanError,
   joinedPlanDay,
 } from './invites/plan';
-export { LANDMARK_JOURNEY, STICKERS } from './awards/catalogue';
-export type { RareRequirement, StickerDef, StickerKind } from './awards/catalogue';
+export { LANDMARK_JOURNEY, STICKERS, isNewSticker } from './awards/catalogue';
+export type { LadderTier, LegendRequirement, RareRequirement, StickerDef, StickerKind } from './awards/catalogue';
+export { LEGENDS, NO_LEGEND_STATS, legendMet, legendProgress, legendStatsAt, luckHit, newLegends } from './awards/legends';
+export type { LegendStats } from './awards/legends';
 export {
   formatMultiple,
   instantMs,

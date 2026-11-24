@@ -190,6 +190,7 @@ describe('photos', () => {
 describe('cards and input', () => {
   it('words a sticker card with its tier (the sentences are in card-sentence.test.ts)', () => {
     expect(cardText({ kind: 'sticker', stickerKey: 'okapi', shiny: false, count: 1 }, 'kg', 'Vera K')).toMatchObject({ badge: 'Rare find!' });
+    expect(cardText({ kind: 'sticker', stickerKey: 'dragon', shiny: false, count: 1 }, 'kg', 'Vera K')).toMatchObject({ badge: 'Legend!' });
     expect(cardText({ kind: 'sticker', stickerKey: 'cat', shiny: true, count: 2 }, 'kg', 'Vera K')).toMatchObject({ badge: 'Shiny!' });
   });
 
