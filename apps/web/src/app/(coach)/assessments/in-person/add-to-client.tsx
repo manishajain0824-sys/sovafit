@@ -1,8 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState } from 'react';
-import { formatPlainDayMonthInYear, localDateOf, personNameKey, smartFilter, type ErrorCode } from '@caltracker/shared';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { errorMessage, formatPlainDayMonthInYear, localDateOf, personNameKey, smartFilter, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, SearchBox, SearchEmpty, type AdaptiveDialogHandle, type ButtonSize } from '@/components/ui';
 import { ClientPick } from '@/components/forms/client-pick';
 import { UndoToast } from '@/components/forms/undo-toast';
@@ -27,6 +27,46 @@ const fullName = (c: { firstName: string; lastName: string }) => `${c.firstName}
  * person", or goes under Past cycles when they already have an Initial; a filled form goes to their Forms tab. One
  * toast after, "Added to Vera Kim · Undo".
  */
+// The "Added to Vera Kim · Undo" toast lives in the coach layout (<AddedToast />), not in the row: adding takes the
+// person off In person (and a finished run's page goes to the client's), which would take a row-held toast and its
+// Undo away with it.
+type Added = { key: number; text: string; added: AddedItem[] };
+let added: Added | null = null;
+const listeners = new Set<() => void>();
+function showAdded(next: Added | null) {
+  added = next;
+  for (const l of listeners) l();
+}
+const subscribeAdded = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+/** The toast after Add to client, with Undo, on whichever coach page the coach is on (in the coach layout). */
+export function AddedToast() {
+  const router = useRouter();
+  const toast = useSyncExternalStore(subscribeAdded, () => added, () => null);
+  const [undoError, setUndoError] = useState<ErrorCode | null>(null);
+  if (undoError) return <UndoToast text={errorMessage(undoError)} onDone={() => setUndoError(null)} />;
+  if (!toast) return null;
+  return (
+    <UndoToast
+      key={toast.key}
+      text={toast.text}
+      onUndo={() => {
+        showAdded(null);
+        void undoAddInPersonToClient(toast.added).then((r) => {
+          if (!r.ok) setUndoError(r.code);
+          router.refresh();
+        });
+      }}
+      onDone={() => {
+        if (added?.key === toast.key) showAdded(null);
+      }}
+    />
+  );
+}
+
 export function AddToClientButton({
   person,
   clients,
@@ -42,8 +82,6 @@ export function AddToClientButton({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(initialOpen);
-  const [toast, setToast] = useState<{ text: string; added: AddedItem[] } | null>(null);
-  const [undoError, setUndoError] = useState<ErrorCode | null>(null);
   return (
     <>
       <Button variant="quiet" size={size} onClick={() => setOpen(true)} aria-label={`Add to client: ${person.name}`} data-testid="add-to-client">
@@ -54,27 +92,12 @@ export function AddToClientButton({
           person={person}
           clients={clients}
           onClose={() => setOpen(false)}
-          onAdded={(client, added) => {
-            setToast({ text: `Added to ${fullName(client)}`, added });
+          onAdded={(client, items) => {
+            showAdded({ key: Date.now(), text: `Added to ${fullName(client)}`, added: items });
             router.refresh();
           }}
         />
       ) : null}
-      {toast ? (
-        <UndoToast
-          text={toast.text}
-          onUndo={() => {
-            const added = toast.added;
-            setToast(null);
-            void undoAddInPersonToClient(added).then((r) => {
-              if (!r.ok) setUndoError(r.code);
-              router.refresh();
-            });
-          }}
-          onDone={() => setToast(null)}
-        />
-      ) : null}
-      {undoError ? <ErrorText code={undoError} /> : null}
     </>
   );
 }
