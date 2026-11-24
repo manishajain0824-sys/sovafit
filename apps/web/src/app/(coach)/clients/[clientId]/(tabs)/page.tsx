@@ -40,6 +40,12 @@ function oldLinkTarget(clientId: string, query: Query): string | null {
 export default async function ClientOverviewPage({ params, searchParams }: { params: Promise<{ clientId: string }>; searchParams: Promise<Query> }) {
   const { workspaceId, units, userId } = await requireCoach();
   const [{ clientId }, query, supabase] = await Promise.all([params, searchParams, createServerSupabase()]);
+  // An old link only needs the client check before it moves on: none of the Overview's reads go out for it.
+  const target = oldLinkTarget(clientId, query);
+  if (target) {
+    if (!(await getClientWithDetails(clientId))) notFound();
+    redirect(target);
+  }
   // The Overview's reads go out alongside the client check (getClientWithDetails, request-cached, shared with the
   // layout), not after it; a non-client still gets "not found" (loadClientOverview gives null then).
   const [loaded, data] = await Promise.all([
@@ -48,8 +54,6 @@ export default async function ClientOverviewPage({ params, searchParams }: { par
   ]);
   if (!loaded || !data) notFound();
   const { client } = loaded;
-  const target = oldLinkTarget(client.id, query);
-  if (target) redirect(target);
   return (
     <>
       {/* The Today card follows a session as it starts, moves on and finishes. */}
