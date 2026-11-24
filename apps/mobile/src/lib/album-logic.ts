@@ -92,18 +92,24 @@ export function requirementText(req: LegendRequirement, units: Units): string {
   }
 }
 
-/** "you're at 42" for a Legend counted in the stats the phone has (workouts, streak, bests, volume); else null. */
+/**
+ * "you're at 42" for a Legend counted in the stats the phone has (workouts, streak, bests, volume); else null. Once the
+ * count is reached it comes with an award (past history counts), so it says "comes with your next workout".
+ */
 function legendProgressText(req: LegendRequirement, stats: AlbumStats | null, streak: number, units: Units): string | null {
   if (!stats) return null;
+  const at = (n: number, target: number, shown: string) => (n >= target ? 'comes with your next workout' : `you're at ${shown}`);
   switch (req.kind) {
     case 'workouts':
-      return `you're at ${stats.workouts}`;
-    case 'streak':
-      return `you're at ${Math.max(streak, stats.bestStreak)}`;
+      return at(stats.workouts, req.value, String(stats.workouts));
+    case 'streak': {
+      const best = Math.max(streak, stats.bestStreak);
+      return at(best, req.value, String(best));
+    }
     case 'prs':
-      return `you're at ${stats.prCount}`;
+      return at(stats.prCount, req.value, String(stats.prCount));
     case 'volume':
-      return `you're at ${formatLogVolume(stats.lifetimeVolumeKg, units).replace(/ lifted$/, '')}`;
+      return at(stats.lifetimeVolumeKg, req.value, formatLogVolume(stats.lifetimeVolumeKg, units).replace(/ lifted$/, ''));
     default:
       return null;
   }

@@ -120,6 +120,10 @@ describe('albumModel: dinosaurs and Legends', () => {
     expect(req.get('chimera')).toBe('Bests on 3 exercises in one workout');
     expect(req.get('unicorn')).toBe('1-in-200 lucky find');
   });
+  it('says a reached Legend comes with the next workout (past history counts)', () => {
+    const m = albumModel([], stats({ workouts: 120 }), 'kg', undefined, 0, true);
+    expect(m.legends?.items.find((i) => i.key === 'dragon')?.requirement).toBe('100 workouts · comes with your next workout');
+  });
   it('still shows a section the client owns a sticker of, even while off', () => {
     expect(albumModel([award('dragon')], null).legends?.title).toBe('1 of 23');
   });
