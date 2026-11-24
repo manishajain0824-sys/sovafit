@@ -33,6 +33,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
 import { exerciseTone } from '@/lib/badge-style';
+import { Divider } from '@/components/ui/divider';
 
 export type PageHandlers = {
   table: (ex: ExerciseModel) => TableHandlers;
@@ -420,7 +421,8 @@ export function SupersetPage({
           const idKey = keyOf(page, ex);
           const help = model.helpAfter[ex.exerciseIndex];
           return (
-            <View key={ex.logExerciseId} style={[i > 0 && styles.divider, { paddingVertical: space[2], gap: space[1] }]}>
+            <View key={ex.logExerciseId} style={{ paddingVertical: space[2], gap: space[1] }}>
+              {i > 0 ? <Divider edge="top" /> : null}
               <View testID={`exercise-row-${idKey}`} style={[styles.slimRow, stacked && styles.slimStacked, { gap: space[2] }]}>
                 <View style={[styles.rowCentre, stacked ? styles.slimFull : styles.slimMain, { gap: space[3] }]}>
                   <ExerciseDemo
@@ -554,7 +556,6 @@ const styles = StyleSheet.create({
   slimStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   slimFull: { alignSelf: 'stretch' },
   slimMain: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
-  divider: { borderTopWidth: 1, borderTopColor: palette.border },
   card: { backgroundColor: palette.card },
   foldAll: { minHeight: tapTarget.min, justifyContent: 'center' },
   foldBox: { backgroundColor: palette.surface, overflow: 'hidden' },

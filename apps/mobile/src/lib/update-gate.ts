@@ -1,7 +1,6 @@
 import { updateStatus, type UpdateStatus } from '@caltracker/shared';
-import { releaseLabel } from './help-legal';
 
-// The required "update the app" screen (the approved update-canvas board). Pure, so it's unit-tested;
+// The required "update the app" screen (minimal, build 13). Pure, so it's unit-tested;
 // use-update-gate.ts reads the build and the config, and components/update-gate.tsx draws the screen.
 
 export type GateConfig = { minBuild: number; latestBuild: number; updateUrl: string };
@@ -13,18 +12,12 @@ export type UpdateConfigSource = { read: () => PromiseLike<{ data: unknown; erro
 /** A slow network must never hold the app: past this the check gives up and lets the user in. */
 export const CONFIG_TIMEOUT_MS = 8000;
 
+/** The minimal update screen (build 13): the app icon, a headline, one line and one button. */
 export const UPDATE_GATE_COPY = {
-  eyebrow: 'NEW VERSION READY',
-  headline: 'Let’s get you\nup to date',
-  body: 'This version is out of date. Update to keep logging your workouts with your coach.',
-  button: 'Open TestFlight',
+  headline: 'Update CalTracker',
+  body: 'A new version is ready.',
+  button: 'Update in TestFlight',
 } as const;
-
-export const UPDATE_STEPS = [
-  { title: 'Open TestFlight', detail: 'Tap the button below' },
-  { title: 'Tap Update', detail: 'Next to CalTracker Coaching' },
-  { title: 'Come back here', detail: 'You’ll pick up right where you left off' },
-] as const;
 
 /** expo-application's nativeBuildVersion ("3") as a number, or null when it's missing or not a whole number. */
 export function parseBuild(build: string | null | undefined): number | null {
@@ -58,12 +51,4 @@ export async function fetchUpdateConfig(source: UpdateConfigSource, timeoutMs = 
 export async function checkForUpdate(source: UpdateConfigSource, nativeBuild: string | null | undefined): Promise<GateCheck> {
   const config = await fetchUpdateConfig(source);
   return { status: updateStatus(parseBuild(nativeBuild), config), config };
-}
-
-/** "Version 1.0.0 (3) · Newest (4) · Tip: turn on Automatic Updates in TestFlight". */
-export function updateFooter(version: string | null | undefined, build: string | null | undefined, latestBuild: number): string {
-  const parts = [`Version ${releaseLabel(version, build)}`];
-  if (latestBuild > 0) parts.push(`Newest (${latestBuild})`);
-  parts.push('Tip: turn on Automatic Updates in TestFlight');
-  return parts.join(' · ');
 }

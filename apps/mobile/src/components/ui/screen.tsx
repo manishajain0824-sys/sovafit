@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { contentMaxWidth, palette, space } from '@/theme/theme';
+import { Divider } from '@/components/ui/divider';
 
 const PAD = space[6];
 /** Room left above a focused field, so its label stays visible. */
@@ -50,6 +51,7 @@ export function Screen({
   onScrollBegin,
   footer,
   inSheet = false,
+  backdrop,
   bleedTop = false,
 }: {
   children: ReactNode;
@@ -73,6 +75,11 @@ export function Screen({
    */
   inSheet?: boolean;
   /**
+   * Drawn full width behind the top of the content and up under the status bar (Today's hero photo). It scrolls with
+   * the content; the content then starts just under the status bar.
+   */
+  backdrop?: ReactNode;
+  /**
    * Content starts at the very top, under the status bar and with no top padding (a full-width hero photo). The
    * content then keeps its own items clear of the status bar.
    */
@@ -81,7 +88,8 @@ export function Screen({
   const scrollRef = useRef<ScrollViewInstance>(null);
   // The bottom inset is room inside the scrolling content, not a fixed strip under it, so content scrolls under
   // the home indicator instead of being cut off by a white band, and still clears it at the end.
-  const bottomInset = useSafeAreaInsets().bottom;
+  const insets = useSafeAreaInsets();
+  const bottomInset = insets.bottom;
   const columnRef = useRef<HostInstance>(null);
   const focused = useRef<RefObject<HostInstance | null> | null>(null);
 
@@ -137,7 +145,7 @@ export function Screen({
   return (
     <RevealContext.Provider value={value}>
     <ScrollLockContext.Provider value={setScrollLocked}>
-      <SafeAreaView style={styles.fill} edges={bleedTop ? ['left', 'right'] : ['top', 'left', 'right']}>
+      <SafeAreaView style={styles.fill} edges={backdrop || bleedTop ? ['left', 'right'] : ['top', 'left', 'right']}>
         <KeyboardAvoidingView
           style={[styles.fill, inSheet && { paddingBottom: keyboardHeight }]}
           behavior={Platform.OS === 'ios' && !inSheet ? 'padding' : undefined}
@@ -149,6 +157,7 @@ export function Screen({
               styles.content,
               !inTabs && { paddingBottom: PAD + (footer ? 0 : bottomInset) },
               centred && styles.centred,
+              backdrop ? { paddingTop: insets.top + space[1] } : null,
               bleedTop && styles.bleedTop,
             ]}
             scrollEnabled={!scrollLocked}
@@ -160,14 +169,18 @@ export function Screen({
               ) : undefined
             }
           >
+            {backdrop ? (
+              <View pointerEvents="none" style={styles.backdrop}>
+                {backdrop}
+              </View>
+            ) : null}
             <View ref={columnRef} style={styles.column}>
               {children}
             </View>
           </ScrollView>
           {footer ? (
             <View style={[styles.footer, { paddingBottom: space[3] + (inTabs || keyboardUp ? 0 : bottomInset) }]}>
-              {/* A plain View, not a top border: iOS can draw per-side border colours in the wrong theme. */}
-              <View style={styles.footerLine} />
+              <Divider edge="top" />
               <View style={styles.column}>{footer}</View>
             </View>
           ) : null}
@@ -182,8 +195,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: space[4], paddingVertical: PAD },
   centred: { justifyContent: 'center' },
+  backdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
   bleedTop: { paddingTop: 0 },
   footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg },
-  footerLine: { position: 'absolute', top: 0, left: 0, right: 0, height: 1, backgroundColor: palette.divider },
   column: { width: '100%', maxWidth: contentMaxWidth, gap: space[6] },
 });

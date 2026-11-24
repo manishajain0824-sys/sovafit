@@ -153,6 +153,9 @@ export default function SettingsScreen() {
   );
 }
 
+const COMPACT_SEGMENT = 28;
+const COMPACT_SLOP = { top: (tapTarget.min - COMPACT_SEGMENT) / 2, bottom: (tapTarget.min - COMPACT_SEGMENT) / 2, left: 0, right: 0 };
+
 /** kg / lb on the Units row: saves as soon as one is tapped. Selected = card pill with a text outline (UI rules §2.3). */
 function UnitsSwitch() {
   const { text, space, radius } = useTheme();
@@ -171,7 +174,7 @@ function UnitsSwitch() {
   };
   return (
     <View style={{ gap: space[1], alignItems: 'flex-end' }}>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Weight units" style={[styles.segments, { borderRadius: radius.pill, padding: 3 }]}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Weight units" style={[styles.segments, { borderRadius: radius.pill, padding: 2 }]}>
         {(['kg', 'lb'] as const).map((u) => {
           const on = u === units;
           return (
@@ -182,9 +185,12 @@ function UnitsSwitch() {
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
               accessibilityLabel={u === 'kg' ? 'Kilograms' : 'Pounds'}
-              style={({ pressed }) => [styles.segment, { borderRadius: radius.pill, paddingHorizontal: space[4] }, on && styles.segmentOn, pressed && { opacity: pressedOpacity }]}
+              hitSlop={COMPACT_SLOP}
+              style={({ pressed }) => [styles.segment, { borderRadius: radius.pill, paddingHorizontal: space[3] }, on && styles.segmentOn, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[text('sectionHeading'), on ? styles.segmentOnLabel : styles.segmentLabel]}>{u}</Text>
+              <Text style={[text('sectionHeading'), styles.segmentText, on ? styles.segmentOnLabel : styles.segmentLabel]} maxFontSizeMultiplier={1.4}>
+                {u}
+              </Text>
             </Pressable>
           );
         })}
@@ -205,8 +211,10 @@ const styles = StyleSheet.create({
   muted: { color: palette.text2 },
   groupTitle: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, paddingHorizontal: 4, paddingBottom: 4 },
   segments: { flexDirection: 'row', backgroundColor: palette.fill },
-  segment: { minHeight: tapTarget.min, minWidth: tapTarget.min + 12, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: 'transparent' },
+  // Compact (build 13): 28 pt segments in a 32 pt pill, still a 44 pt touch area through hitSlop.
+  segment: { minHeight: COMPACT_SEGMENT, minWidth: tapTarget.min, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: 'transparent' },
   segmentOn: { backgroundColor: segmentOnFill, borderColor: segmentOnFill },
   segmentOnLabel: { color: segmentOnText },
   segmentLabel: { color: palette.text2 },
+  segmentText: { fontSize: 14 },
 });
