@@ -9,7 +9,6 @@ import {
   FLAG_TYPE_LABELS,
   MY_FLAG_SIDE_LABELS,
   addDays,
-  bodyRegion,
   defaultFlagSide,
   flagPlace,
   formatShortDate,
@@ -96,7 +95,8 @@ export function FlagSheet({
       : note.trim() !== '' || (start === null && region !== null));
   const close = () => closeAsking(dirty, onClose);
   const place = region ? flagPlace({ region, side }) : null;
-  const title = editing ? flagPlace(editing) : region ? bodyRegion(region)!.name : 'Where is it?';
+  // "Right knee": the place follows the side picked below.
+  const title = place ?? 'Where is it?';
 
   async function run(kind: 'save' | 'heal' | 'delete', work: () => Promise<void>, message: string) {
     if (busyRef.current) return;
@@ -248,7 +248,6 @@ export function FlagSheet({
               busy={busy === 'save'}
               disabled={workspaceId === null || region === null || (busy !== null && busy !== 'save')}
             />
-            {place && !editing ? <Text style={[text('caption'), styles.centre, { marginTop: space[2] }]}>{place}</Text> : null}
           </View>
         </View>
       </SafeAreaView>
@@ -306,5 +305,4 @@ const styles = StyleSheet.create({
   step: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.4 },
   pressed: { opacity: pressedOpacity },
-  centre: { textAlign: 'center', color: palette.text2 },
 });
