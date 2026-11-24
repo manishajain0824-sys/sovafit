@@ -70,3 +70,82 @@ for (const theme of ['dark', 'light'] as const) {
     });
   }
 }
+
+// A real iPad can report the step back that closes a layer late. The tap on a choice must still open its page, and
+// one Back from there must land on the page the menu was opened on.
+for (const delay of [0, 900, 1500]) {
+  for (const { device, width, height } of [SIZES[0], SIZES[2]]) {
+    test(`${device} (${width}): a choice opens its page even when the browser takes ${delay} ms to step back`, async ({ browser }) => {
+      const page = await touchPage(browser, { width, height }, 'dark');
+      await page.addInitScript((ms) => {
+        // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the history as `this`
+        const go = History.prototype.go;
+        History.prototype.go = function slowGo(this: History, n?: number) {
+          setTimeout(() => go.call(this, n), ms);
+        };
+      }, delay);
+      await page.goto('/home');
+      const phone = width < 600;
+      await page.getByRole('navigation', { name: phone ? 'Tabs' : 'Main' }).getByRole('button', { name: 'Library' }).tap();
+      const panel = phone ? page.getByRole('dialog', { name: 'Library' }) : page.getByRole('menu', { name: 'Library' });
+      await panel.getByRole(phone ? 'link' : 'menuitem', { name: /^Workouts/ }).tap();
+      await expect(page).toHaveURL(/\/workouts$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Workouts' })).toBeVisible();
+      // Still there once any late step back has had time to arrive.
+      await page.waitForTimeout(delay + 500);
+      await expect(page).toHaveURL(/\/workouts$/);
+      await expect(panel).toBeHidden();
+      await page.goBack();
+      await expect(page).toHaveURL(/\/home$/);
+      await page.context().close();
+    });
+  }
+}
+
+// Luca's iPad (video, 23 Nov): with the Library menu open he tapped other rail items, and from then on the page shown
+// lagged a step behind his taps. Each tap must land on the page tapped, however late the browser reports steps back.
+for (const delay of [0, 900, 1500]) {
+  test(`iPad: Library open, then Meals, Clients, and Library › Programs each land where tapped (step back ${delay} ms)`, async ({ browser }) => {
+    const page = await touchPage(browser, { width: 820, height: 1180 }, 'light');
+    await page.addInitScript((ms) => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the history as `this`
+      const go = History.prototype.go;
+      History.prototype.go = function slowGo(this: History, n?: number) {
+        setTimeout(() => go.call(this, n), ms);
+      };
+    }, delay);
+    await page.goto('/home');
+    const rail = page.getByRole('navigation', { name: 'Main' });
+    const library = rail.getByRole('button', { name: 'Library' });
+    const menu = page.getByRole('menu', { name: 'Library' });
+    const settled = async (path: RegExp, heading: string | RegExp) => {
+      await expect(page).toHaveURL(path);
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      await page.waitForTimeout(delay + 400);
+      await expect(page).toHaveURL(path);
+      await expect(menu).toBeHidden();
+      await expect(library).toHaveAttribute('aria-expanded', 'false');
+    };
+
+    await library.tap();
+    await expect(menu).toBeVisible();
+    await rail.getByRole('link', { name: 'Meals' }).tap();
+    await settled(/\/meals$/, 'Meals');
+
+    await rail.getByRole('link', { name: 'Clients' }).tap();
+    await settled(/\/clients$/, /^Clients/);
+
+    await library.tap();
+    await menu.getByRole('menuitem', { name: /^Programs/ }).tap();
+    await settled(/\/programs$/, 'Programs');
+
+    // Back goes one page at a time: Clients, then Meals, then Home.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/clients$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/meals$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/home$/);
+    await page.context().close();
+  });
+}
