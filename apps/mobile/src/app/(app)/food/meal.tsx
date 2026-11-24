@@ -43,8 +43,8 @@ const toMacroText = (m: MealMacros | null | undefined): Record<MacroKey, string>
 const toText = (n: number | null) => (n === null ? '' : String(n));
 
 /**
- * New meal / Edit meal: a name, a photo, when it was eaten ("Lunch · Today, 1:15 PM ▾", the type comes from the
- * time), the four numbers (any of them) and a note. Opened from Add a meal (`?day=&minutes=`, maybe a row's
+ * New meal / Edit meal: a name, a photo, when it was eaten ("Lunch · Today ▾": a meal and a day, the time comes
+ * from them), the four numbers (any of them) and a note. Opened from Add a meal (`?day=&minutes=`, maybe a row's
  * numbers or a photo) or from a coach meal (`?coachMealId=`) it starts filled in. × asks before throwing away
  * typing; when editing, ⋯ holds Delete meal. Saving queues the meal on the phone and closes at once.
  */

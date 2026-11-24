@@ -2,15 +2,15 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MEAL_TYPES, foodDayLabel, mealTypeForMinutes, type IsoDate } from '@caltracker/shared';
-import { capWhen, pickerDays, stepWhen, timeLabel, whenForMealType, whenLabel, type When } from '@/lib/food-logic';
+import { pickWhen, pickerDays, whenLabel, type When } from '@/lib/food-logic';
 import { contentMaxWidth, palette, pressedOpacity, stickerTheme, white } from '@/theme/theme';
 import { font, foodText } from './food-type';
 import { CaretIcon, CloseIcon } from './icons';
 
 /**
- * "Lunch · Today, 1:15 PM ▾": when the meal was eaten (the meal type comes from the time). Tapping it opens the
- * picker: meal chips that set a usual time in one tap, the day (today and the six before) and the time in quarter
- * hours (going past midnight moves the day). Never a time still to come. Changes apply as they are made; Done closes.
+ * "Lunch · Today ▾": when the meal was eaten. Tapping it opens the picker: meal chips and the day (today and the six
+ * before). There is no time to pick (b13): the time comes from the meal and the day (see pickWhen). Changes apply as
+ * they are made; Done closes.
  */
 export function WhenLine({ when, today, onChange, testID = 'meal-when' }: { when: When; today: IsoDate; onChange: (w: When) => void; testID?: string }) {
   const [open, setOpen] = useState(false);
@@ -37,7 +37,6 @@ export function WhenLine({ when, today, onChange, testID = 'meal-when' }: { when
 function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boolean; when: When; today: IsoDate; onChange: (w: When) => void; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const days = pickerDays(today);
-  const oldest = days[days.length - 1] ?? today;
   const type = mealTypeForMinutes(when.minutes);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -56,25 +55,16 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
           <Text style={foodText.overline}>Meal</Text>
           <View style={styles.wrap}>
             {MEAL_TYPES.map((t) => (
-              <Chip key={t} label={t} selected={t === type} testID={`when-type-${t}`} onPress={() => onChange(whenForMealType(t, when))} />
+              <Chip key={t} label={t} selected={t === type} testID={`when-type-${t}`} onPress={() => onChange(pickWhen(when, { type: t }))} />
             ))}
           </View>
 
           <Text style={foodText.overline}>Day</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
             {days.map((d) => (
-              <Chip key={d} label={foodDayLabel(d, today)} selected={d === when.day} testID={`when-day-${d}`} onPress={() => onChange(capWhen({ ...when, day: d }))} />
+              <Chip key={d} label={foodDayLabel(d, today)} selected={d === when.day} testID={`when-day-${d}`} onPress={() => onChange(pickWhen(when, { day: d }))} />
             ))}
           </ScrollView>
-
-          <Text style={foodText.overline}>Time</Text>
-          <View style={styles.timeRow}>
-            <Stepper glyph="−" label="15 minutes earlier" testID="when-earlier" onPress={() => onChange(capWhen(stepWhen(when, -1, today, oldest)))} />
-            <Text style={[font(800, 20), styles.time]} accessibilityLiveRegion="polite" testID="when-time">
-              {timeLabel(when.minutes).toUpperCase()}
-            </Text>
-            <Stepper glyph="+" label="15 minutes later" testID="when-later" onPress={() => onChange(capWhen(stepWhen(when, 1, today, oldest)))} />
-          </View>
 
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Done" testID="when-done" style={({ pressed }) => [styles.done, pressed && { opacity: pressedOpacity }]}>
             <Text style={[font(800, 17), styles.onPrimary]}>Done</Text>
@@ -99,14 +89,6 @@ function Chip({ label, selected, onPress, testID }: { label: string; selected: b
   );
 }
 
-function Stepper({ glyph, label, onPress, testID }: { glyph: string; label: string; onPress: () => void; testID: string }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID} style={({ pressed }) => [styles.stepper, pressed && { opacity: pressedOpacity }]}>
-      <Text style={font(800, 24)}>{glyph}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   line: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
   scrim: { flex: 1, backgroundColor: palette.onBrand, opacity: stickerTheme.scrimOpacity },
@@ -121,9 +103,5 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
   onInk: { color: white },
   onPrimary: { color: palette.onPrimary },
-
-  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  time: { minWidth: 110, textAlign: 'center' },
-  stepper: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   done: { marginTop: 6, minHeight: 52, borderRadius: 26, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
 });
