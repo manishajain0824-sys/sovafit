@@ -9,11 +9,12 @@ import { SearchIcon } from '@/components/food/icons';
 import { Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
+import { recipesCountLine, recipesEmptyText, recipesSearchLabel, recipesTitle } from '@/lib/coach-recipes-logic';
 import { useFood } from '@/lib/use-food';
 import { palette, pressedOpacity, white } from '@/theme/theme';
 
 /**
- * Meals from <coach>: every meal the coach shares, searchable, with High protein / Under 500 kcal / Low carb chips
+ * Recipes from <coach> (called "Meals from" before build 13): every meal the coach shares, searchable, with High protein / Under 500 kcal / Low carb chips
  * (all chosen chips must match). Tap one for the recipe and "Log this meal". Shows the last loaded list offline.
  */
 export default function CoachMealsScreen() {
@@ -46,8 +47,6 @@ export default function CoachMealsScreen() {
   }, [missingKey]);
 
   if (!food) return null;
-  const who = food.coachName ?? 'your coach';
-  const possessive = food.coachName ? `${food.coachName}'s` : "your coach's";
 
   function toggle(c: CoachMealChip) {
     setChips((prev) => {
@@ -70,13 +69,13 @@ export default function CoachMealsScreen() {
       }}
     >
       <View style={styles.header}>
-        <BackButton testID="coach-meals-back" accessibilityLabel="Back to Coach" fallback="/coach" />
+        <BackButton testID="coach-meals-back" accessibilityLabel="Back" fallback="/food" />
         <View style={styles.flex}>
-          <Text style={font(800, 24)} accessibilityRole="header">
-            Meals from {who}
+          <Text style={foodText.title} accessibilityRole="header" testID="coach-meals-title">
+            {recipesTitle(food.coachName)}
           </Text>
           <Text style={[font(500, 13), foodText.muted]} testID="coach-meals-count">
-            {all.length === 1 ? '1 meal' : `${all.length} meals`} · tap one to log it
+            {recipesCountLine(all.length)}
           </Text>
         </View>
       </View>
@@ -86,8 +85,8 @@ export default function CoachMealsScreen() {
         <FoodInput
           value={query}
           onChangeText={setQuery}
-          placeholder={`Search ${possessive} meals`}
-          accessibilityLabel={`Search ${possessive} meals`}
+          placeholder={recipesSearchLabel(food.coachName)}
+          accessibilityLabel={recipesSearchLabel(food.coachName)}
           testID="coach-meals-search"
           autoCorrect={false}
           returnKeyType="search"
@@ -116,11 +115,11 @@ export default function CoachMealsScreen() {
 
       {all.length === 0 ? (
         <Text style={[font(500, 15), foodText.muted]} testID="coach-meals-none">
-          {food.coachName ? `${food.coachName} hasn't shared any meals yet.` : "Your coach hasn't shared any meals yet."}
+          {recipesEmptyText(food.coachName)}
         </Text>
       ) : shown.length === 0 ? (
         <Text style={[font(500, 15), foodText.muted]} testID="coach-meals-empty">
-          No meals match. Try fewer filters.
+          No recipes match. Try fewer filters.
         </Text>
       ) : (
         <View style={styles.grid}>

@@ -1,4 +1,4 @@
-# Meals from <coach>: the seed coach shares "Protein oats" (450 kcal, 35 g protein, 52 g carbs, 11 g fat). Open the
+# Recipes from <coach> (renamed from "Meals from" in build 13): the seed coach shares "Protein oats" (450 kcal, 35 g protein, 52 g carbs, 11 g fat). Open the
 # grid from the Coach tab's MEALS cell ("1 from <coach>"), search with a partial word, combine chips, open the
 # recipe, log it (prefilled with its name and numbers), and see it on Food.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
@@ -23,12 +23,14 @@ env:
 - extendedWaitUntil:
     visible:
       id: open-coach-meals
-      text: 'Meals from .*, 1 meal'
+      text: 'Recipes from .*, 1 recipe'
     timeout: 10000
 - tapOn:
     id: open-coach-meals
 - extendedWaitUntil:
-    visible: 'Meals from .*'
+    visible:
+      id: coach-meals-title
+      text: 'Recipes from .*'
     timeout: 10000
 - extendedWaitUntil:
     visible:
@@ -50,15 +52,20 @@ env:
     id: 'coach-meal-Protein oats'
 - tapOn:
     id: coach-meals-chip-lowCarb
-- assertVisible: 'No meals match. Try fewer filters.'
+- assertVisible: 'No recipes match. Try fewer filters.'
 - tapOn:
     id: coach-meals-chip-lowCarb
 
 # The recipe.
 - tapOn:
     id: 'coach-meal-Protein oats'
-- assertVisible: 'I(ngredients|NGREDIENTS)'
-- assertVisible: 'H(ow to make it|OW TO MAKE IT)'
+# FD2: Playfair name, macro tiles, ingredient rows, numbered steps, pinned Log this meal.
+- assertVisible:
+    id: coach-meal-name
+    text: 'Protein oats'
+- assertVisible: 'Ingredients'
+- assertVisible: 'How to make it'
+- takeScreenshot: b13-recipe-detail
 - assertVisible:
     id: coach-meal-calories
     text: '450.*'
