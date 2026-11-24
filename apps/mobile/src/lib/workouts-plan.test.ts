@@ -85,26 +85,16 @@ describe('planTotals', () => {
     expect(planTotals(d)).toMatchObject({ exercises: 1, sets: { min: 2, max: 4 } });
   });
 
-  it('estimates minutes: 40 s per set (or its target time), its rest, and a minute per exercise, to the nearest 5', () => {
-    // 4 sets × (40 + 120) s + 60 s = 700 s ≈ 11.7 min → 10.
-    expect(planTotals(doc([block('straight', [ex([set({ restSeconds: 120 }), set({ restSeconds: 120 }), set({ restSeconds: 120 }), set({ restSeconds: 120 })])])])).minutes).toBe(10);
-    // A timed set uses its target: 3 × (300 + 60) + 60 = 1140 s = 19 min → 20.
-    const timed = ex([1, 2, 3].map(() => set({ targetRepsMin: null, targetRepsMax: null, targetWeightKg: null, targetDurationS: 300, restSeconds: 60 })), {
-      trackingType: 'time',
-    });
-    expect(planTotals(doc([block('straight', [timed])])).minutes).toBe(20);
-  });
-
-  it('never says less than 5 minutes', () => {
-    expect(planTotals(doc([block('straight', [ex([set({ restSeconds: 0 })])])])).minutes).toBe(5);
+  it('has no time estimate (build 13: the PO dropped it)', () => {
+    expect(planTotals(doc([block('straight', [ex([set()])])]))).not.toHaveProperty('minutes');
   });
 });
 
 describe('planMeta', () => {
   it('words the card line and the coming-up line', () => {
-    expect(planMeta({ exercises: 6, sets: { min: 18, max: 18 }, minutes: 50 }, true)).toBe('6 exercises · 18 sets · about 50 min');
-    expect(planMeta({ exercises: 5, sets: { min: 18, max: 19 }, minutes: 45 }, true)).toBe('5 exercises · 18–19 sets · about 45 min');
-    expect(planMeta({ exercises: 1, sets: { min: 1, max: 1 }, minutes: 5 }, false)).toBe('1 exercise · about 5 min');
+    expect(planMeta({ exercises: 6, sets: { min: 18, max: 18 } }, true)).toBe('6 exercises · 18 sets');
+    expect(planMeta({ exercises: 5, sets: { min: 18, max: 19 } }, true)).toBe('5 exercises · 18–19 sets');
+    expect(planMeta({ exercises: 1, sets: { min: 1, max: 1 } }, false)).toBe('1 exercise');
   });
 });
 

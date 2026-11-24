@@ -7,6 +7,7 @@ import { TextField } from '@/components/ui';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import { Divider } from '@/components/ui/divider';
 
 /**
  * The searchable exercise list for the Strength screen: recently trained first, then every exercise grouped by its
@@ -37,7 +38,8 @@ export function StrengthPicker({
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
       <SafeAreaView style={styles.fill} edges={['top', 'left', 'right', 'bottom']}>
-        <View style={[styles.head, { padding: space[4], gap: space[3] }]}>
+        <View style={{ padding: space[4], gap: space[3] }}>
+          <Divider edge="bottom" />
           <View style={styles.row}>
             <Text style={[text('screenTitle'), styles.grow]} accessibilityRole="header">
               Choose an exercise
@@ -79,6 +81,7 @@ export function StrengthPicker({
                   pressed && { opacity: pressedOpacity },
                 ]}
               >
+                <Divider edge="bottom" />
                 <Text style={[text('sectionHeading'), styles.grow]}>{item.name}</Text>
                 <Text style={text('caption')}>{best}</Text>
               </Pressable>
@@ -93,9 +96,8 @@ export function StrengthPicker({
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   grow: { flex: 1 },
-  head: { borderBottomWidth: 1, borderBottomColor: palette.border },
   row: { flexDirection: 'row', alignItems: 'center' },
-  item: { minHeight: tapTarget.min + 4, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: palette.border },
+  item: { minHeight: tapTarget.min + 4, flexDirection: 'row', alignItems: 'center' },
   // Selected = ink outline (lime is only for creating).
   itemOn: { borderWidth: 2, borderColor: palette.line },
 });

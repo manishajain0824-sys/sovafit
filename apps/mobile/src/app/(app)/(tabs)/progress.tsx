@@ -23,6 +23,7 @@ import { useUnits } from '@/lib/use-units';
 import { zooHref } from '@/lib/zoo-href';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
+import { Divider } from '@/components/ui/divider';
 import { useTheme } from '@/theme/use-theme';
 
 type RowModel = { key: string; title: string; value: string; sub: string; href: Href; testID: string; achievement?: boolean };
@@ -152,11 +153,11 @@ export default function ProgressScreen() {
             style={({ pressed }) => [
               styles.tile,
               { padding: space[4], gap: 2 },
-              i % 2 === 0 && styles.tileLeft,
-              i >= 2 && styles.tileTop,
               pressed && { opacity: pressedOpacity },
             ]}
           >
+            {i % 2 === 0 ? <Divider edge="right" /> : null}
+            {i >= 2 ? <Divider edge="top" /> : null}
             <View style={styles.tileHead}>
               <Text style={[text('sectionHeading'), styles.rowTitle, r.achievement && styles.copper]} numberOfLines={1}>
                 {r.title}
@@ -195,8 +196,6 @@ const styles = StyleSheet.create({
   // The six sections in one card, two tiles per row with hairline dividers (TH4).
   grid: { backgroundColor: palette.card, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' },
   tile: { width: '50%', minHeight: 112 },
-  tileLeft: { borderRightWidth: 1, borderRightColor: palette.divider },
-  tileTop: { borderTopWidth: 1, borderTopColor: palette.divider },
   tileHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
   rowTitle: { fontSize: 14, color: palette.text2, flexShrink: 1 },
   rowValue: { fontSize: 18 },

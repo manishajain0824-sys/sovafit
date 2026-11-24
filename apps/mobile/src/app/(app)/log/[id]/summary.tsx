@@ -27,6 +27,7 @@ import { REOPEN_OFFLINE, useActiveLog } from '@/lib/use-active-log';
 import { useUnits } from '@/lib/use-units';
 import { palette, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { Divider } from '@/components/ui/divider';
 
 const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try again.';
 /** Saving the stickers usually takes a moment; after this long the summary says it is still saving. */
@@ -255,6 +256,7 @@ export default function SummaryScreen() {
               accessibilityLabel={[r.name, `best set ${r.best}`, r.compare?.text, r.heaviestYet ? 'heaviest yet' : null].filter(Boolean).join(', ')}
               style={[styles.row, styles.bestRow, { paddingVertical: space[3], gap: space[3] }]}
             >
+              <Divider edge="bottom" />
               <View style={styles.flex}>
                 <Text style={text('sectionHeading')}>{r.name}</Text>
                 <Text style={[text('body'), styles.soft]}>{`Best set ${r.best}`}</Text>
@@ -358,7 +360,7 @@ const styles = StyleSheet.create({
   up: { color: palette.magentaDeep },
   grey: { backgroundColor: palette.surface },
   outlined: { borderWidth: borderWidth.secondaryButton, borderColor: palette.border },
-  bestRow: { borderBottomWidth: 1, borderBottomColor: palette.border, minHeight: 56 },
+  bestRow: { minHeight: 56 },
   endBadge: { alignSelf: 'flex-end' },
   celebrate: { backgroundColor: palette.celebrateBg },
   slow: { backgroundColor: palette.celebrateBg },

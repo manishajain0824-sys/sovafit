@@ -1,0 +1,57 @@
+# Profile photo (AV1, build 13): Profile shows the 76 pt avatar with the copper "+" badge. Tapping it opens the
+# "Profile photo" sheet: Take photo and Choose photo (no Remove photo while the demo client has none), then Cancel.
+# "Choose photo" opens iOS's own picker (as in photo-picker.yaml); it is cancelled, so nothing is uploaded.
+# Run via `pnpm --filter mobile e2e .maestro/profile-photo.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- launchApp:
+    clearState: true
+    permissions: { photos: unset }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: today-settings
+- extendedWaitUntil:
+    visible:
+      id: profile-avatar
+    timeout: 10000
+- assertVisible:
+    id: profile-avatar-badge
+- takeScreenshot: profile-photo-none
+- tapOn:
+    id: profile-avatar
+- extendedWaitUntil:
+    visible: 'Take photo'
+    timeout: 5000
+- assertVisible: 'Profile photo'
+- assertVisible: 'Choose photo'
+- assertNotVisible: 'Remove photo'
+- takeScreenshot: profile-photo-sheet
+- tapOn: 'Cancel'
+- assertNotVisible: 'Take photo'
+- assertVisible:
+    id: profile-avatar
+# Choose photo: iOS's picker opens (square crop comes after a pick); cancel it, Profile is back unchanged.
+- tapOn:
+    id: profile-avatar
+- tapOn: 'Choose photo'
+- runFlow:
+    when:
+      visible: '.*would like to access your photos.*'
+    commands:
+      - assertVisible: 'CalTracker uses your photos so you can set your profile photo.*'
+      - tapOn: "Don’t Allow"
+- extendedWaitUntil:
+    visible: 'Cancel'
+    timeout: 15000
+- takeScreenshot: profile-photo-picker
+- tapOn: 'Cancel'
+- extendedWaitUntil:
+    visible:
+      id: profile-avatar
+    timeout: 10000
+- assertNotVisible: 'Remove photo'

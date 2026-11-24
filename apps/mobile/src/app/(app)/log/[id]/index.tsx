@@ -117,6 +117,7 @@ import { contentMaxWidth, palette, pressedOpacity, white } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { Divider } from '@/components/ui/divider';
 
 type Screen = { mode: 'overview' } | { mode: 'start'; section: number } | { mode: 'pages'; section: number; page: number };
 type Picker = { mode: 'add' } | { mode: 'swap'; ex: LogExerciseDoc };
@@ -1066,6 +1067,7 @@ function SectionPages({
   return (
     <View style={styles.fill}>
       <View style={[styles.header, { paddingTop: insets.top + space[1], paddingHorizontal: space[3], paddingBottom: space[2], gap: space[2] }]}>
+        <Divider edge="bottom" />
         <CloseButton testID="close-section" onPress={onClose} accessibilityLabel={readOnly ? 'Back' : 'Leave workout. Asks: keep going later or discard.'} />
         <Pressable
           testID="pages-title"
@@ -1148,6 +1150,7 @@ function SectionPages({
           onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
           style={[styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: insets.bottom + space[2] }]}
         >
+          <Divider edge="top" />
           <Pressable
             testID="page-done"
             ph-label={nextLabel === 'Finish workout' ? 'log_finish_workout' : undefined}
@@ -1268,7 +1271,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   onInk: { color: white },
   muted: { color: palette.text2 },
-  header: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: palette.border, backgroundColor: palette.bg },
+  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.bg },
   closeButton: {
     width: tapTarget.min,
     height: tapTarget.min,
@@ -1284,7 +1287,7 @@ const styles = StyleSheet.create({
   edge: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pageContent: { alignItems: 'center' },
   column: { width: '100%', maxWidth: contentMaxWidth },
-  footer: { alignItems: 'center', borderTopWidth: 1, borderTopColor: palette.border, backgroundColor: palette.bg },
+  footer: { alignItems: 'center', backgroundColor: palette.bg },
   done: {
     alignSelf: 'stretch',
     maxWidth: contentMaxWidth,

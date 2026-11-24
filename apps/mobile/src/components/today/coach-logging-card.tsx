@@ -7,14 +7,12 @@
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
-import { tapTarget } from '@caltracker/design-tokens';
 import type { WorkoutLogDoc } from '@caltracker/shared';
 import { coachCardEnded, coachCardModel, coachLoggingTitle } from '@/lib/coach-watch';
 import { fetchLog, fetchLogHolder } from '@/lib/log-api';
 import { supabase } from '@/lib/supabase';
 import { fontFamilyFor } from '@/theme/fonts';
-import { Hero } from '@/components/ui/hero';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export function CoachLoggingCard({
@@ -92,14 +90,17 @@ export function CoachLoggingCard({
   const title = coachLoggingTitle(coachFirst);
   const fraction = model ? Math.min(1, model.done / model.total) : 0;
   return (
-    <Hero testID="today-coach-logging">
+    // An inverted card (ink in Light, ivory in Dark; TD4), so it never reads as the client's own workout.
+    <View testID="today-coach-logging" style={[styles.card, { padding: space[4.5] + 2, gap: space[2] }]}>
       <View style={[styles.row, { gap: space[2] }]}>
         <View style={styles.dot} />
-        <Text style={[text('caption'), styles.onInk, styles.bold]} accessibilityRole="header">
+        <Text style={[text('caption'), styles.onInk, styles.overline]} accessibilityRole="header">
           {title}
         </Text>
       </View>
-      <Text style={[text('screenTitle'), styles.onInk, styles.title]}>{log?.name ?? name}</Text>
+      <Text style={[text('screenTitle'), styles.onInk, styles.title]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+        {log?.name ?? name}
+      </Text>
       {model ? (
         <>
           <View
@@ -122,11 +123,11 @@ export function CoachLoggingCard({
         accessibilityRole="button"
         accessibilityLabel="Watch live"
         accessibilityHint={`Shows the workout as ${coachFirst ?? 'your coach'} logs it. You can look, not change anything.`}
-        style={({ pressed }) => [styles.watch, { borderRadius: radius.pill, marginTop: space[1] }, pressed && { opacity: pressedOpacity }]}
+        style={({ pressed }) => [styles.watch, { borderRadius: radius.pill, marginTop: space[2], paddingHorizontal: space[6] }, pressed && { opacity: pressedOpacity }]}
       >
-        <Text style={[text('sectionHeading'), styles.onPrimary]}>Watch live</Text>
+        <Text style={[text('button'), styles.onPrimary]}>Watch live</Text>
       </Pressable>
-    </Hero>
+    </View>
   );
 }
 
@@ -141,13 +142,15 @@ const styles = StyleSheet.create({
 
   row: { flexDirection: 'row', alignItems: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.brand },
-  // On the copper hero (TH8's "Training now"): main text, the copper bar and the one copper button.
-  onInk: { color: palette.text },
+  card: { backgroundColor: palette.selected, borderRadius: 24, overflow: 'hidden' },
+  // On the inverted card: its text, the copper bar and the one copper button.
+  onInk: { color: palette.onSelected },
+  overline: { fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 1.2, opacity: 0.8 },
   onPrimary: { color: palette.onPrimary },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   // No fixed line height: it would clip the text at large Dynamic Type sizes.
-  title: { fontSize: 24 },
-  track: { height: 8, borderRadius: 4, backgroundColor: palette.fill, overflow: 'hidden' },
+  title: { fontSize: 32, letterSpacing: -0.3 },
+  track: { height: 6, borderRadius: 3, backgroundColor: palette.line, overflow: 'hidden', maxWidth: '62%' },
   fill: { height: '100%', borderRadius: 4, backgroundColor: palette.meter },
-  watch: { minHeight: tapTarget.min + 4, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
+  watch: { alignSelf: 'flex-start', minHeight: 52, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
 });

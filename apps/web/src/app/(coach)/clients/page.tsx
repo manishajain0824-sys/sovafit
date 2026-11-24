@@ -5,6 +5,7 @@ import { requireCoach } from '@/lib/auth';
 import { loadUnlinkedForms } from '@/lib/forms';
 import { loadHomeData } from '@/lib/coach-home';
 import { loadPickerHistory, pickerHints } from '@/lib/picker-hints';
+import { signAvatarThumbs } from '@/lib/avatar-url';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { initials } from './avatar';
 import { ClientDirectory, type DirectoryInvite, type InvitePlanSummary } from './client-directory';
@@ -118,6 +119,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       planDetail: planOf(i.client_invite_plan_items),
     }));
 
+  // Clients' own photos (set in the app), signed in one request; anyone without one shows initials.
+  const avatarUrls = await signAvatarThumbs(supabase, data.clients);
   const invitedCount = pending.length;
   return (
     <div className={styles.page}>
@@ -142,6 +145,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         invites={pending}
         lookbackDays={LAST_WORKOUT_LOOKBACK_DAYS}
         initialQuery={initialQuery}
+        avatarUrls={avatarUrls}
         planOptions={{ library: library.data, programs: programs.data, hints: pickerHints(pickerHistory, library.data) }}
       />
 

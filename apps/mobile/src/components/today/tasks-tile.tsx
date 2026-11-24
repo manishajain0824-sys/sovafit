@@ -13,6 +13,7 @@ import { palette, pressedOpacity, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { HERO_RADIUS } from './today-cards';
+import { Divider } from '@/components/ui/divider';
 
 export const TASKS_HREF = '/tasks';
 
@@ -140,6 +141,7 @@ export function TasksTile({
           accessibilityRole="button"
           style={({ pressed }) => [styles.row, styles.more, { paddingHorizontal: space[4], gap: space[2] }, pressed && styles.pressed]}
         >
+          <Divider edge="top" />
           <Text style={[text('body'), styles.flex, styles.bold]}>{moreLine(model.more, coach)}</Text>
           <ChevronIcon size={18} />
         </Pressable>
@@ -185,7 +187,7 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   meta: { fontFamily: fontFamilyFor('sans', 700) },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
-  more: { minHeight: 48, borderTopWidth: 1, borderTopColor: palette.divider },
+  more: { minHeight: 48 },
   tick: {
     width: TICK,
     height: TICK,

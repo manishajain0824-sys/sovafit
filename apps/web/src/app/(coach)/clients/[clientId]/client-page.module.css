@@ -32,6 +32,8 @@
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-section-heading);
 }
+/* A client's own photo fills the circle. */
+.avatarPhoto { object-fit: cover; }
 .name {
   flex: 1 1 auto;
   min-width: 0;
