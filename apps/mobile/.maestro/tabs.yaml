@@ -1,5 +1,5 @@
-# The phone's tab bar has exactly five tabs (build 12, TH2): Today, Workouts, Community, Food and Progress. The Coach
-# screen opens from the chat bubble on Today. The Zoo book is no longer a
+# The phone's tab bar has exactly five tabs (build 12, TH2): Today, Workouts, Community, Food and Progress. The chat
+# bubble on Today opens the chat (build 13); the coach's name in the chat header opens the Coach screen. The Zoo book is no longer a
 # tab: it opens from the card at the top of Progress.
 appId: app.caltracker.client
 env:
@@ -27,9 +27,20 @@ env:
     id: tab-coach
 - assertNotVisible:
     id: tab-me
-# Top of Today: chat bubble -> Coach screen (not straight into the chat), bell -> notifications, initials -> Profile.
+# Top of Today: chat bubble -> the chat itself (build 13), bell -> notifications, initials -> Profile.
+# Chat header (photo + name) -> Coach screen; Back -> the chat; Back -> Today (no loop).
 - tapOn:
     id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: coach-chat-profile
+    timeout: 10000
+- assertVisible:
+    id: coach-chat-name
+- assertNotVisible:
+    id: coach-name
+- tapOn:
+    id: coach-chat-profile
 - extendedWaitUntil:
     visible:
       id: coach-name
@@ -40,6 +51,33 @@ env:
     id: open-community
 - tapOn:
     id: coach-back
+- extendedWaitUntil:
+    visible:
+      id: coach-chat-profile
+    timeout: 10000
+- assertNotVisible:
+    id: coach-name
+# Message <coach> on the Coach screen returns to the same chat (not a second one): one Back still reaches Today.
+- tapOn:
+    id: coach-chat-profile
+- extendedWaitUntil:
+    visible:
+      id: coach-open-chat
+    timeout: 10000
+- tapOn:
+    id: coach-open-chat
+- extendedWaitUntil:
+    visible:
+      id: coach-chat-profile
+    timeout: 10000
+- tapOn:
+    id: coach-chat-back
+- extendedWaitUntil:
+    visible:
+      id: today-coach-bubble
+    timeout: 10000
+- assertNotVisible:
+    id: coach-chat-profile
 - tapOn:
     id: today-settings
 - extendedWaitUntil:

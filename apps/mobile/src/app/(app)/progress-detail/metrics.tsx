@@ -20,6 +20,7 @@ import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { Divider } from '@/components/ui/divider';
 
 const HISTORY_SHOWN = 8;
 
@@ -120,7 +121,8 @@ export default function MetricsScreen() {
               value={range}
               onChange={setRange}
             />
-            <View style={styles.rows}>
+            <View>
+              <Divider edge="top" />
               {rows.map((r) => (
                 <MetricRowView
                   key={r.key}
@@ -207,7 +209,8 @@ function MetricRowView({
   const shown = all ? history : history.slice(0, HISTORY_SHOWN);
   const said = row.latest ? `${row.label}: ${row.value} ${row.unit}, ${row.meta}${row.change ? `, change ${row.change}` : ''}` : `${row.label}: not logged yet. Log it`;
   return (
-    <View style={styles.divider}>
+    <View>
+      <Divider edge="bottom" />
       <Pressable
         testID={`metric-row-${row.key}`}
         accessibilityRole="button"
@@ -296,8 +299,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
   baseline: { flexDirection: 'row', alignItems: 'baseline' },
-  rows: { borderTopWidth: 1, borderTopColor: palette.border },
-  divider: { borderBottomWidth: 1, borderBottomColor: palette.border },
   metricRow: { minHeight: 76 },
   right: { alignItems: 'flex-end' },
   muted: { color: palette.text2 },

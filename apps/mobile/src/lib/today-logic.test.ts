@@ -2,20 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { STICKERS } from '@caltracker/shared';
 import type { FeedPost } from './community-api';
 import {
-  coachPreview,
   greeting,
   headerDate,
   postPreview,
-  unreadLabel,
   zooHref,
   zooSummary,
 } from './today-logic';
 
 describe('header', () => {
   it('reads the phone’s date in full', () => {
-    expect(headerDate('2026-11-07')).toBe('Saturday 7 November');
-    expect(headerDate('2026-11-08')).toBe('Sunday 8 November');
-    expect(headerDate('2027-01-01')).toBe('Friday 1 January');
+    expect(headerDate('2026-11-07')).toBe('Saturday, 7 November');
+    expect(headerDate('2026-11-08')).toBe('Sunday, 8 November');
+    expect(headerDate('2027-01-01')).toBe('Friday, 1 January');
   });
 
   it('greets by first name, or plainly while it isn’t known', () => {
@@ -23,31 +21,6 @@ describe('header', () => {
     expect(greeting('  Mary Ann ')).toBe('Hi Mary');
     expect(greeting(null)).toBe('Hi there');
     expect(greeting(' ')).toBe('Hi there');
-  });
-});
-
-describe('coach preview', () => {
-  const msg = (body: string, createdAt: string, senderId?: string, imagePaths: string[] = []) => ({ body, createdAt, senderId, imagePaths });
-
-  it('shows the newest message, marking my own', () => {
-    expect(
-      coachPreview([msg('Old', '2026-11-06T10:00:00Z', 'coach'), msg('Great   session\nyesterday', '2026-11-06T23:57:00Z', 'coach')], 'me'),
-    ).toEqual({ text: 'Great session yesterday', at: '2026-11-06T23:57:00Z' });
-    expect(coachPreview([msg('Thanks!', '2026-11-07T08:00:00Z', 'me')], 'me')?.text).toBe('You: Thanks!');
-    // Still on its way from this phone (no sender yet): mine.
-    expect(coachPreview([msg('On its way', '2026-11-07T08:00:00Z')], 'me')?.text).toBe('You: On its way');
-  });
-
-  it('describes a photo without words, and is null with no messages', () => {
-    expect(coachPreview([msg('', '2026-11-07T08:00:00Z', 'coach', ['a.jpg'])], 'me')?.text).toBe('Photo');
-    expect(coachPreview([msg('', '2026-11-07T08:00:00Z', 'coach', ['a.jpg', 'b.jpg'])], 'me')?.text).toBe('2 photos');
-    expect(coachPreview([], 'me')).toBeNull();
-  });
-
-  it('labels the unread count for VoiceOver', () => {
-    expect(unreadLabel(0)).toBeNull();
-    expect(unreadLabel(1)).toBe('1 unread message');
-    expect(unreadLabel(3)).toBe('3 unread messages');
   });
 });
 

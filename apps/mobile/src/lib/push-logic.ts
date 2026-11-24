@@ -1,5 +1,6 @@
 // Pure rules for push notifications on the phone (unit tested): the app-icon badge and where a tapped push opens.
 import { isPushRoute } from '@caltracker/shared';
+import { COACH_CHAT_HREF as CHAT, openChatFrom } from './coach-nav';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -31,7 +32,8 @@ const LOG_SUMMARY = /^\/log\/([0-9a-f-]{36})\/summary$/i;
 /**
  * Where a tapped push opens, or null to ignore it (not one of ours, or the local still-training reminder, which
  * log-notifications handles). "Coach logged your session" opens the sticker reveal the first time on this phone.
- * A message opens the chat (/coach/chat): the server's route is the Coach tab, whose first screen is the coach's profile.
+ * A message opens the chat (/coach/chat): the server's route is the old Coach tab (/coach), which is now the coach's
+ * profile, pushed on top of the chat.
  */
 export function tapTarget(data: unknown, revealed: ReadonlySet<string>): string | null {
   if (!isObj(data) || data.kind === 'reminder' || !isPushRoute(data.route)) return null;
@@ -44,16 +46,15 @@ export function tapTarget(data: unknown, revealed: ReadonlySet<string>): string 
   return route;
 }
 
-/** The chat a message push opens (the Coach tab's stack keeps the profile underneath it, so Back lands there). */
-const CHAT = '/coach/chat';
-
 /**
- * How to open a tapped push's target from the current screen: the chat is moved to (navigate), never stacked a second
- * time, and nothing happens when it is already open; every other target is pushed.
+ * How to open a tapped push's target from the current screen. The chat is never stacked a second time: nothing happens
+ * when it is already open, from the Coach screen (or Meals from <coach>) the app goes back down to the chat under it
+ * (dismissTo) — or pushes one when Recipes was opened from the Food tab with no chat under it — and from anywhere else the chat opens as the root of the coach stack (navigate), so its Back returns
+ * to where the client was (Today). Every other target is pushed.
  */
-export function openPushTarget(target: string, currentPath: string): 'navigate' | 'push' | null {
+export function openPushTarget(target: string, currentPath: string, hasChat = true): 'navigate' | 'dismissTo' | 'push' | null {
   if (target !== CHAT) return 'push';
-  return currentPath === CHAT ? null : 'navigate';
+  return openChatFrom(currentPath, hasChat);
 }
 
 /** "Not now" (×) on the Today banner hides it this long. */

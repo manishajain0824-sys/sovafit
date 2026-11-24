@@ -40,3 +40,12 @@ export function CloseIcon({ size = 14, color = palette.ink }: { size?: number; c
     </Svg>
   );
 }
+
+/** A box with an arrow leaving it: opens outside the app (Safari). */
+export function OpenInNewIcon({ size = 18, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </Svg>
+  );
+}

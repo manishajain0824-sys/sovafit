@@ -68,3 +68,48 @@ export const exercisePhotoHeight = tapTarget.logging * 4;
  * phone; body text keeps growing.
  */
 export const TITLE_MAX_SCALE = 1.8;
+
+// ---- Today (TD boards, build 13) ----------------------------------------------------------------------------
+
+/**
+ * Today's workout photo card: the plate photo on a near-black card that stays dark in Light too, so it reads as the
+ * screen's one hero card. Its text and copper button use the Dark theme's values on both themes.
+ */
+export const photoCard = {
+  bg: '#131211',
+  text: colors.dark.text,
+  text2: '#B5ABA1',
+  copperText: colors.dark.copperText,
+  primary: colors.dark.primary,
+  onPrimary: colors.dark.onPrimary,
+  track: '#3A3532',
+  meter: colors.dark.meter,
+  /** Left to right over the photo: the text side stays dark, the plate shows on the right. */
+  scrim: 'linear-gradient(90deg, rgba(19, 18, 17, 0.92) 0%, rgba(19, 18, 17, 0.55) 48%, rgba(19, 18, 17, 0) 72%)',
+} as const;
+
+/**
+ * Over Today's mountain photo: a fade into the page at the bottom (and a light veil at the top for the status bar),
+ * plus, in Dark, a left-side fade so the greeting and the ivory date stay above 4.5 : 1 (TD1 review).
+ */
+export function todayHeroScrim(scheme: 'light' | 'dark'): string {
+  const bg = scheme === 'dark' ? '23, 23, 23' : '243, 233, 222';
+  const down = `linear-gradient(180deg, rgba(${bg}, ${scheme === 'dark' ? 0.35 : 0.2}) 0%, rgba(${bg}, 0) 22%, rgba(${bg}, 0) 64%, rgba(${bg}, 0.7) 84%, rgb(${bg}) 98%)`;
+  return scheme === 'dark' ? `${down}, linear-gradient(90deg, rgba(23, 23, 23, 0.62) 0%, rgba(23, 23, 23, 0.45) 45%, rgba(23, 23, 23, 0) 75%)` : down;
+}
+
+/** The round header buttons over the photo: a soft veil instead of the sand fill. */
+export const heroButtonFill = dynamicColor('rgba(255, 255, 255, 0.6)', 'rgba(255, 255, 255, 0.1)');
+/** The date under the greeting: secondary text on the light sky, ivory over the dark photo (TD1 review). */
+export const heroDateText = dynamicColor(colors.light.text2, colors.dark.text);
+
+/** The rest day's drawn moon (no photo): its copper face and the faint rings around it. */
+export function moonColors(scheme: 'light' | 'dark') {
+  return scheme === 'dark'
+    ? { from: colors.dark.copperText, to: '#6B3B22', toOpacity: 1, ring1: 'rgba(212, 154, 115, 0.12)', ring2: 'rgba(212, 154, 115, 0.18)', opacity: 0.85 }
+    : { from: '#D9A27E', to: colors.light.brand, toOpacity: 0.6, ring1: 'rgba(142, 80, 48, 0.10)', ring2: 'rgba(142, 80, 48, 0.14)', opacity: 0.7 };
+}
+
+/** Which colour token fills a locked sticker's silhouette (zoo book): `line`, ≥ 3 : 1 on `bg` and `card` in both themes. */
+export const LOCKED_SILHOUETTE_TOKEN = 'line' satisfies ColorToken;
+export const lockedSilhouette = palette[LOCKED_SILHOUETTE_TOKEN];
