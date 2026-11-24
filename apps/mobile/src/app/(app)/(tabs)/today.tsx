@@ -436,6 +436,8 @@ export default function Today() {
         {data?.kind === 'first-time' ? (
           <>
             <CoachIntroCard coachName={data.coachName} workspaceName={workspace?.workspaceName ?? ''} />
+            {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
+            <FoodCard refreshKey={refreshKey} />
             {pushCard}
             <StickerTeaser />
           </>
