@@ -63,9 +63,17 @@ export function Sticker({
           {variant === 'locked' ? (
             // A locked sticker: the art's own shape, filled with one theme colour (≥ 3 : 1 on the page and cards in
             // both themes; the baked 12 % ink silhouettes vanished on Dark).
-            <Image source={stickerImage(stickerKey, 'sm')} style={{ width: size, height: size, tintColor: lockedSilhouette }} resizeMode="contain" />
+            // The two branches carry different keys so React never reuses the native image view between them: iOS keeps a
+            // tinted image in template mode after tintColor is removed (same source, so no reload), and the earned art then
+            // paints as a flat system-blue silhouette (build 13, Zoo).
+            <Image
+              key={`${stickerKey}-locked`}
+              source={stickerImage(stickerKey, 'sm')}
+              style={{ width: size, height: size, tintColor: lockedSilhouette }}
+              resizeMode="contain"
+            />
           ) : (
-            <Image source={stickerImage(stickerKey, variant)} style={{ width: size, height: size }} resizeMode="contain" />
+            <Image key={`${stickerKey}-art`} source={stickerImage(stickerKey, variant)} style={{ width: size, height: size }} resizeMode="contain" />
           )}
           {shiny ? <Foil size={size} /> : null}
         </View>
