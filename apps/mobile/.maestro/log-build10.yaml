@@ -28,7 +28,7 @@ env:
 - tapOn:
     id: 'view-workout-.*'
 - extendedWaitUntil:
-    visible: '.*45 lb each × 12.*'
+    visible: '.*weights in lb each.*45 × 12.*'
     timeout: 20000
 - takeScreenshot: b10-lg3-1-preview
 - tapOn:

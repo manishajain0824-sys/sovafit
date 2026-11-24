@@ -29,7 +29,7 @@ import {
   startGroups,
   undoMarkAllStack,
 } from './log-flow-model';
-import { planLineParts, lastTimeLine } from './workouts-plan';
+import { planLineParts, lastTimeLine, weightUnitNote } from './workouts-plan';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -220,13 +220,14 @@ describe('LG3: weight per side on the phone', () => {
     expect(superset.items[1].summary).toBe('60 lb × 12, 60 lb × 12, 60 lb × 12');
     expect(historyLines(legPress, lastTime, 'lb')).toEqual(['1 · 55 lb each × 10']);
   });
-  it('shows "each" on the workout preview and its last time line', () => {
+  it('says "lb each" once beside the name on the preview; the set and last time lines have bare numbers', () => {
     const w = lowerWorkout();
     const lp = w.blocks[1].exercises[0];
-    expect(planLineParts(lp, 'lb').map((p) => p.text)).toEqual(['45 lb each × 12, 60 lb each × 12, 60 lb each × 12']);
+    expect(planLineParts(lp, 'lb').map((p) => p.text)).toEqual(['45 × 12, 60 × 12, 60 × 12']);
+    expect(weightUnitNote(lp, 'lb')).toBe('lb each');
     const squat = { ...w.blocks[2].exercises[0], weightPerSide: true };
-    expect(planLineParts(squat, 'lb').map((p) => p.text)).toEqual(['2 × 12 at 60 lb each']);
-    expect(lastTimeLine(lp, { [lp.exerciseId]: { finishedAt: NOW, sets: lastTime } }, 'lb')).toBe('Last time: 55 lb each × 10');
+    expect(planLineParts(squat, 'lb').map((p) => p.text)).toEqual(['2 × 12 at 60']);
+    expect(lastTimeLine(lp, { [lp.exerciseId]: { finishedAt: NOW, sets: lastTime } }, 'lb')).toBe('Last time: 55 × 10');
   });
   it('ignores Weight per side on an exercise that measures no weight (shared rule)', () => {
     const raise = { ...log.blocks[0].exercises[0], weightPerSide: true };
