@@ -68,8 +68,8 @@ describe('substituteOptionLine', () => {
   });
   it('is null with no note and no plan', () => {
     const planned = split(startLogFromWorkout(workout(), uuid, T0)).substituteOptions[0]!;
-    // Split Squats has no targets yet: "3 sets".
-    expect(substituteOptionLine(planned, 'lb')).toBe('3 sets');
+    // Split Squats has no targets yet: "3 sets · your pick" (board WB3).
+    expect(substituteOptionLine(planned, 'lb')).toBe('3 sets · your pick');
     const empty = { ...planned, sets: [] as typeof planned.sets };
     expect(substituteOptionLine(empty, 'lb')).toBeNull();
   });

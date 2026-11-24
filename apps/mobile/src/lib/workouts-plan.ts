@@ -14,7 +14,9 @@ import {
   formatClock,
   formatDuration,
   formatSideWeight,
+  openPick,
   showsWeightPerSide,
+  weightEachOf,
   groupDropSets,
   planSetRange,
   setRangeText,
@@ -169,10 +171,20 @@ export function previewSubtitle(date: IsoDate, programName: string | null, progr
     .join(' · ');
 }
 
+/** A planned set's targets in the shape openPick reads. */
+const targetOf = (s: WorkoutExerciseDoc['sets'][number]) => ({
+  repsMin: s.targetRepsMin,
+  repsMax: s.targetRepsMax,
+  weightKg: s.targetWeightKg,
+  durationS: s.targetDurationS,
+  distanceM: s.targetDistanceM,
+  toFailure: s.toFailure,
+});
+
 /** One piece of an exercise's plan line: a warm-up (shown with a W tag), the working sets, or a drop (↓ Drop tag). */
 export type PlanPart = { kind: 'warmup' | 'work' | 'drop'; text: string };
 
-type Side = { weightPerSide: boolean };
+type Side = { weightPerSide: boolean; weightEach: boolean };
 
 /** "3 × 8 at 60 kg" (weight and reps), "3 × 30 s at 12 lb" (weight and time), "3 × 30 s"; null when the working sets don't share one target. */
 function sharedTarget(sets: readonly WorkoutExerciseDoc['sets'][number][], trackingType: WorkoutExerciseDoc['trackingType'], units: Units, side: Side): string | null {
@@ -183,17 +195,17 @@ function sharedTarget(sets: readonly WorkoutExerciseDoc['sets'][number][], track
   const min = first.targetRepsMin ?? first.targetRepsMax;
   const max = first.targetRepsMax ?? first.targetRepsMin;
   if (trackingType === 'weight_reps' && !first.toFailure && first.targetWeightKg !== null && min !== null && max !== null) {
-    return `${sets.length} × ${min === max ? min : `${min}–${max}`} at ${formatSideWeight(first.targetWeightKg, units, side.weightPerSide)}`;
+    return `${sets.length} × ${min === max ? min : `${min}–${max}`} at ${formatSideWeight(first.targetWeightKg, units, side.weightPerSide, side.weightEach)}`;
   }
   if (trackingType === 'weight_time' && !first.toFailure && first.targetWeightKg !== null && first.targetDurationS !== null) {
-    return `${sets.length} × ${formatDuration(first.targetDurationS)} at ${formatSideWeight(first.targetWeightKg, units, side.weightPerSide)}`;
+    return `${sets.length} × ${formatDuration(first.targetDurationS)} at ${formatSideWeight(first.targetWeightKg, units, side.weightPerSide, side.weightEach)}`;
   }
   return `${sets.length} × ${text}`;
 }
 
 /** A drop's target: "25 kg to failure", "25 kg × 8". */
 function dropText(s: WorkoutExerciseDoc['sets'][number], trackingType: WorkoutExerciseDoc['trackingType'], units: Units, side: Side): string {
-  if (s.toFailure) return s.targetWeightKg !== null ? `${formatSideWeight(s.targetWeightKg, units, side.weightPerSide)} to failure` : 'to failure';
+  if (s.toFailure) return s.targetWeightKg !== null ? `${formatSideWeight(s.targetWeightKg, units, side.weightPerSide, side.weightEach)} to failure` : 'to failure';
   return formatSetsSummary([{ ...s, setType: 'normal' }], trackingType, units, side).text;
 }
 
@@ -202,8 +214,13 @@ function dropText(s: WorkoutExerciseDoc['sets'][number], trackingType: WorkoutEx
  * at 60 kg [↓ Drop] 25 kg to failure". Every set shows, so the line agrees with the set count and the logger. Weight per
  * side reads every weight "60 lb / side" (LG3 board; never a total).
  */
-export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType' | 'weightPerSide'>, units: Units): PlanPart[] {
-  const side = { weightPerSide: showsWeightPerSide(e) };
+export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType' | 'weightPerSide' | 'equipment'>, units: Units): PlanPart[] {
+  // Dumbbells and kettlebells read "8 lb each" (board WB4).
+  const side = { weightPerSide: showsWeightPerSide(e), weightEach: weightEachOf(e) };
+  // Board WB3: an exercise the coach left open reads "3 sets · your pick" (the last time follows on its own line).
+  const pick = openPick(e.sets.map(targetOf), e.trackingType);
+  const count = e.sets.filter((s) => s.setType === 'normal').length;
+  if (pick === 'all' && count > 0) return [{ kind: 'work', text: `${count} ${count === 1 ? 'set' : 'sets'} · your pick` }];
   const parts: PlanPart[] = [];
   for (const s of e.sets.filter((x) => x.setType === 'warmup')) {
     parts.push({ kind: 'warmup', text: formatSetsSummary([{ ...s, setType: 'normal' }], e.trackingType, units, side).text });
@@ -215,6 +232,9 @@ export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType
     parts.push({ kind: 'work', text: parts.length > 0 ? `then ${text}` : text });
   }
   for (const s of e.sets.filter((x) => x.setType === 'drop')) parts.push({ kind: 'drop', text: dropText(s, e.trackingType, units, side) });
+  // Reps but no weight: the client picks the weight.
+  const work = parts.find((p) => p.kind === 'work');
+  if (pick === 'weight' && work) work.text = `${work.text} · weight your pick`;
   return parts;
 }
 
@@ -228,14 +248,14 @@ export function planLineSpoken(parts: readonly PlanPart[]): string {
  * couldn't be read (`last` null) or there is nothing worth showing. A first time gets no line at all (less to read).
  */
 export function lastTimeLine(
-  e: Pick<WorkoutExerciseDoc, 'exerciseId' | 'trackingType' | 'weightPerSide'>,
+  e: Pick<WorkoutExerciseDoc, 'exerciseId' | 'trackingType' | 'weightPerSide' | 'equipment'>,
   last: LastResults | null,
   units: Units,
 ): string | null {
   if (last === null) return null;
   const entry = last[e.exerciseId];
   if (!entry) return null;
-  return formatLastResult(entry.sets, e.trackingType, units, { weightPerSide: showsWeightPerSide(e) });
+  return formatLastResult(entry.sets, e.trackingType, units, { weightPerSide: showsWeightPerSide(e), weightEach: weightEachOf(e) });
 }
 
 /** "SUPERSET · 3 ROUNDS" and "Back to back, then rest 1:00" for a planned superset (rest: the last exercise's rest). */

@@ -7,6 +7,7 @@
 import { FALLBACK_TRACKING_TYPE, isTrackingType, toTrackingType } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { distanceUnitFor, weightUnitLabel } from '../units/units';
+import { weightIsEach } from './weight-basis';
 import type { Units } from '../units/units';
 import { targetFieldsFor } from './targets';
 import { validTempo } from './tempo';
@@ -72,7 +73,7 @@ const COLUMN_ORDER: readonly SetColumnField[] = ['weight', 'reps', 'duration', '
 export function setColumns(
   trackingType: TrackingType,
   units: Units,
-  opts: { eachSide?: boolean | undefined; weightPerSide?: boolean | undefined } = {},
+  opts: { eachSide?: boolean | undefined; weightPerSide?: boolean | undefined; weightEach?: boolean | undefined } = {},
 ): SetColumn[] {
   const known = isTrackingType(trackingType) ? trackingType : FALLBACK_TRACKING_TYPE;
   const fields = targetFieldsFor(known);
@@ -82,7 +83,7 @@ export function setColumns(
       case 'weight':
         return {
           field,
-          heading: opts.weightPerSide === true ? weightUnitLabel(units, true).toUpperCase() : `${units.toUpperCase()}${each}`,
+          heading: opts.weightPerSide === true ? weightUnitLabel(units, true, opts.weightEach === true).toUpperCase() : `${units.toUpperCase()}${each}`,
         };
       case 'reps':
         return { field, heading: `REPS${each}` };
@@ -98,11 +99,20 @@ type BadgeSource = {
   trackingType: TrackingType;
   eachSide?: boolean | undefined;
   weightPerSide?: boolean | undefined;
+  equipment?: string | null | undefined;
   tempo?: string | null | undefined;
 };
 
 const hasWeight = (trackingType: TrackingType): boolean =>
   targetFieldsFor(isTrackingType(trackingType) ? trackingType : FALLBACK_TRACKING_TYPE).includes('weight');
+
+/**
+ * Whether an exercise's per-side weights read "each" (one dumbbell's weight, "8 lb each") rather than "/ side": Weight
+ * per side is on and its equipment is dumbbells or kettlebells (board WB4).
+ */
+export function weightEachOf(ex: { trackingType: TrackingType; weightPerSide?: boolean | undefined; equipment?: string | null | undefined }): boolean {
+  return showsWeightPerSide(ex) && weightIsEach(ex.equipment);
+}
 
 /** Whether an exercise's weights read "/ side": Weight per side is on and it measures weight. */
 export function showsWeightPerSide(ex: { trackingType: TrackingType; weightPerSide?: boolean | undefined }): boolean {
@@ -128,10 +138,12 @@ export function exerciseBadges(ex: BadgeSource): { badges: string[]; help: strin
   const tempo = validTempo(ex.tempo);
   const badges: string[] = [];
   const help: string[] = [];
-  const perSide = showsWeightPerSide(ex);
+  // A dumbbell's weight is just "8 lb each" (its column says so): no Weight per side badge (board WB4).
+  const each = weightEachOf(ex);
+  const perSide = showsWeightPerSide(ex) && !each;
   if (ex.eachSide === true) {
     badges.push('Each side');
-    help.push(eachSideHelp(ex.trackingType, perSide));
+    help.push(eachSideHelp(ex.trackingType, perSide || each));
   }
   if (perSide) {
     badges.push('Weight per side');

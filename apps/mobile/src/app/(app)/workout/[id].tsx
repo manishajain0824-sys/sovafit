@@ -7,6 +7,7 @@ import {
   formatSetTarget,
   formatSetsSummary,
   showsWeightPerSide,
+  weightEachOf,
   sectionRuns,
   setLabels,
   workoutEquipment,
@@ -254,7 +255,8 @@ function ExerciseSection({
   const [expanded, setExpanded] = useState(false);
   const labels = setLabels(exercise.sets);
   // Weight per side (LG3): every weight reads "60 lb / side" (shared rule: only when it measures weight).
-  const side = { weightPerSide: showsWeightPerSide(exercise) };
+  // Dumbbells and kettlebells read "8 lb each" instead (board WB4).
+  const side = { weightPerSide: showsWeightPerSide(exercise), weightEach: weightEachOf(exercise) };
   const summary = formatSetsSummary(exercise.sets, exercise.trackingType, units, side);
   const setsWord = `${summary.count} ${summary.count === 1 ? 'set' : 'sets'}`;
   const badges = exerciseBadges(exercise);

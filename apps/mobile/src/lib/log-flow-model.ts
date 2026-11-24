@@ -12,6 +12,7 @@ import {
   exerciseBadges,
   setColumns,
   showsWeightPerSide,
+  weightEachOf,
   weightUnitLabel,
   formatSideWeight,
   blockRoundCount,
@@ -483,17 +484,18 @@ const FIELD_ORDER: readonly StepField[] = ['weight', 'reps', 'duration', 'distan
  * Weight per side (approved LG3 board): every weight of the exercise reads "60 lb / side", the column "LB / SIDE". The
  * number is the plates on one side, never a total. Only for an exercise that measures weight (shared rule).
  */
-export function sideOpts(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSide'>): { weightPerSide: boolean } {
-  return { weightPerSide: showsWeightPerSide(ex) };
+export function sideOpts(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSide' | 'equipment'>): { weightPerSide: boolean; weightEach: boolean } {
+  // A dumbbell or kettlebell exercise's weight is one dumbbell's: "8 lb each" (board WB4).
+  return { weightPerSide: showsWeightPerSide(ex), weightEach: weightEachOf(ex) };
 }
 
-function cellFor(field: StepField, set: LogSetDoc, values: SetValues, units: Units, eachSide: boolean, perSide = false): CellModel {
+function cellFor(field: StepField, set: LogSetDoc, values: SetValues, units: Units, eachSide: boolean, perSide = false, weightEach = false): CellModel {
   const each = eachSide ? ' each' : '';
   switch (field) {
     case 'weight': {
       const show = (v: number | null) => (v === null ? '' : String(kgToInput(v, units)));
       // "lb / side" says it all for Weight per side ("each" is about the reps then).
-      return { field, heading: units.toUpperCase(), unit: perSide ? weightUnitLabel(units, true) : `${units}${each}`, value: show(set.actualWeightKg), placeholder: show(values.weightKg) };
+      return { field, heading: units.toUpperCase(), unit: perSide ? weightUnitLabel(units, true, weightEach) : `${units}${each}`, value: show(set.actualWeightKg), placeholder: show(values.weightKg) };
     }
     case 'reps': {
       const show = (v: number | null) => (v === null ? '' : String(v));
@@ -574,9 +576,9 @@ export function setRows(
 ): RowModel[] {
   const fields = fieldsFor(ex);
   const eachSide = ex.eachSide === true;
-  const { weightPerSide } = sideOpts(ex);
+  const { weightPerSide, weightEach } = sideOpts(ex);
   // The headings are the shared set columns' ("LB EACH | REPS EACH | TIME"; "LB / SIDE"), one per field logged.
-  const headings = new Map(setColumns(ex.trackingType, units, { eachSide, weightPerSide }).map((c) => [c.field, c.heading]));
+  const headings = new Map(setColumns(ex.trackingType, units, { eachSide, weightPerSide, weightEach }).map((c) => [c.field, c.heading]));
   const indexes = setIndexes ?? ex.sets.map((_, i) => i);
   const lastBySet = lastFor(ex.sets, lastTime);
   const bodyweight = isBodyweight(ex);
@@ -609,7 +611,7 @@ export function setRows(
       done: set.completedAt !== null,
       // A ticked set shows only what was saved: never the greyed pre-fill.
       cells: fields.map((f) => {
-        const base = cellFor(f, set, values, units, eachSide, weightPerSide);
+        const base = cellFor(f, set, values, units, eachSide, weightPerSide, weightEach);
         let cell = { ...base, heading: headings.get(f) ?? base.heading };
         // Nothing to suggest: say what goes in the box ("max" reps on a drop to failure, "+ kg" added weight, which is
         // optional). Short, so they fit a phone's box; the screen reader hears it in full (set-table.tsx).
@@ -695,7 +697,7 @@ export function progressionLine(ex: LogExerciseDoc, last: LastResults, progressi
   const first = ex.sets.find((x) => x.setType === 'normal');
   if (!s || !first) return null;
   if (resolveSetValues(ex, first.id, prefillSets(ex, last, progression)).weightKg !== s.weightKg) return null;
-  return `Suggested ${formatSideWeight(s.weightKg, progression.units, sideOpts(ex).weightPerSide)} · ${progressionHint(s, progression.units)}`;
+  return `Suggested ${formatSideWeight(s.weightKg, progression.units, sideOpts(ex).weightPerSide, sideOpts(ex).weightEach)} · ${progressionHint(s, progression.units)}`;
 }
 
 export type StraightPageModel = { kind: 'straight'; exercise: ExerciseModel; rows: RowModel[]; allDone: boolean };
@@ -1389,7 +1391,7 @@ export function hasTypedValues(ex: LogExerciseDoc): boolean {
 }
 
 /** "Last time" rows for the history sheet: one line per set ("W · 20 lb × 10", "1 · 35 lb × 12"). */
-export function historyLines(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSide'>, sets: readonly LastResultSet[], units: Units): string[] {
+export function historyLines(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSide' | 'equipment'>, sets: readonly LastResultSet[], units: Units): string[] {
   let working = 0;
   return sets.map((s) => {
     const tag = s.setType === 'warmup' ? 'W' : s.setType === 'drop' ? 'D' : String((working += 1));

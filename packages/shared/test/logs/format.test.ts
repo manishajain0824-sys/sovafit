@@ -158,12 +158,12 @@ describe('planSummary and coachLine', () => {
   it('falls back to a count when targets differ or are empty', () => {
     const pyramid = ex([logSet('normal'), logSet('normal', { weightKg: 70, repsMin: 8, repsMax: 8 })]);
     expect(planSummary(pyramid, 'kg')).toBe('2 sets');
-    expect(planSummary(ex([logSet('normal', { repsMin: null, repsMax: null, weightKg: null })]), 'kg')).toBe('1 set');
+    expect(planSummary(ex([logSet('normal', { repsMin: null, repsMax: null, weightKg: null })]), 'kg')).toBe('1 set · your pick');
   });
   it('words a to-failure plan', () => {
     const f = { repsMin: null, repsMax: null, toFailure: true };
     const none = { ...f, weightKg: null };
-    expect(planSummary(ex([logSet('normal', none), logSet('normal', none), logSet('normal', none)]), 'kg')).toBe('3 × To failure');
+    expect(planSummary(ex([logSet('normal', none), logSet('normal', none), logSet('normal', none)]), 'kg')).toBe('3 × To failure · weight your pick');
     expect(planSummary(ex([logSet('normal', f), logSet('normal', f)]), 'kg')).toBe('2 × 60 kg to failure');
   });
   it('is null when there are no working sets', () => {

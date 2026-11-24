@@ -70,6 +70,11 @@ export const LogExerciseDoc = z.object({
   id: z.uuid(),
   exerciseId: z.uuid(),
   exerciseName: z.string(),
+  /**
+   * The library exercise's equipment, a display field (never saved): a dumbbell or kettlebell exercise's Weight per side
+   * reads "8 lb each" (board WB4). Undefined in logs read before it.
+   */
+  equipment: z.string().nullable().optional(),
   trackingType: TrackingTypeSchema,
   plannedWorkoutExerciseId: z.uuid().nullable(),
   swappedFromExerciseId: z.uuid().nullable(),
