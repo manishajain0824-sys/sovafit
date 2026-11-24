@@ -10,7 +10,8 @@ import { PlateIcon } from './icons';
 
 /**
  * Food tab: "Recipes from <coach>" under today's totals and + Add meal (FD1 option A). The three newest recipes as
- * photo tiles (each opens the recipe) and "See all (N)" (the searchable list). Hidden when the coach shares none.
+ * photo tiles (each opens the recipe) and "See all (N)" (the searchable list) when there are more than three; with
+ * three or fewer every recipe already shows, so See all is hidden (build 13 review). Hidden when the coach shares none.
  */
 export function RecipesCard({ meals, coachName }: { meals: readonly CoachMeal[]; coachName: string | null }) {
   const router = useRouter();
@@ -35,16 +36,18 @@ export function RecipesCard({ meals, coachName }: { meals: readonly CoachMeal[];
         <Text style={[text('sectionHeading'), styles.flex]} accessibilityRole="header">
           {card.title}
         </Text>
+        {card.seeAll ? (
         <Pressable
           testID="food-recipes-see-all"
           accessibilityRole="button"
-          accessibilityLabel={card.seeAllLabel}
+          accessibilityLabel={card.seeAllLabel ?? undefined}
           onPress={() => router.push('/coach-meals')}
           hitSlop={4}
           style={({ pressed }) => [styles.seeAll, pressed && { opacity: pressedOpacity }]}
         >
           <Text style={[text('sectionHeading'), styles.link]}>{card.seeAll}</Text>
         </Pressable>
+        ) : null}
       </View>
       <View style={[styles.tiles, { gap: space[2.5] }]}>
         {card.tiles.map((m) => {
