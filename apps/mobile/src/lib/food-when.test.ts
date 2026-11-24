@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryMeal } from '@caltracker/shared';
-import { capWhen, copyItem, copyLabel, logAgainOp, logNowLabel, mealsToCopy, pickerDays, stepWhen, whenForMealType, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
+import { copyItem, copyLabel, logAgainOp, logNowLabel, mealsToCopy, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
 
 const local = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const TODAY = '2026-11-19';
@@ -27,44 +27,54 @@ describe('whenNow / whenInstant', () => {
   });
 });
 
-describe('whenForMealType', () => {
+describe('whenFor', () => {
   const now = local(2026, 11, 19, 13, 15);
-  it('sets the usual time on the picked day', () => {
-    expect(whenForMealType('Breakfast', { day: TODAY, minutes: 795 }, now)).toEqual({ day: TODAY, minutes: 480 });
-    expect(whenForMealType('Dinner', { day: '2026-11-17', minutes: 0 }, now)).toEqual({ day: '2026-11-17', minutes: 1140 });
+  it('on today, uses now when it is that meal’s time', () => {
+    expect(whenFor('Lunch', TODAY, now)).toEqual({ day: TODAY, minutes: 795 });
   });
-  it('never sets a time still to come today: it means the last one eaten', () => {
-    expect(whenForMealType('Dinner', { day: TODAY, minutes: 795 }, now)).toEqual({ day: '2026-11-18', minutes: 1140 });
-    expect(whenForMealType('Lunch', { day: TODAY, minutes: 795 }, now)).toEqual({ day: TODAY, minutes: 750 });
+  it('on today, uses the usual time of an earlier meal (the type comes from the time)', () => {
+    expect(whenFor('Breakfast', TODAY, now)).toEqual({ day: TODAY, minutes: 8 * 60 });
   });
-  it('just after midnight, a meal still to come means the evening before', () => {
-    const night = local(2026, 11, 20, 0, 30);
-    expect(whenForMealType('Dinner', { day: '2026-11-20', minutes: 30 }, night)).toEqual({ day: TODAY, minutes: 1140 });
-    expect(whenForMealType('Snack', { day: '2026-11-20', minutes: 30 }, night)).toEqual({ day: TODAY, minutes: 930 });
+  it('on today, keeps the meal picked even when its usual time is later (Dinner at 1 pm stays Dinner)', () => {
+    expect(whenFor('Dinner', TODAY, now)).toEqual({ day: TODAY, minutes: 19 * 60 });
+    expect(whenLabel(whenFor('Dinner', TODAY, now), TODAY)).toBe('Dinner · Today');
+    expect(whenFor('Snack', TODAY, now)).toEqual({ day: TODAY, minutes: 15 * 60 + 30 });
+  });
+  it('on an earlier day, uses the usual time for the meal', () => {
+    expect(whenFor('Breakfast', '2026-11-18', now)).toEqual({ day: '2026-11-18', minutes: 8 * 60 });
+    expect(whenFor('Lunch', '2026-11-17', now)).toEqual({ day: '2026-11-17', minutes: 12 * 60 + 30 });
+    expect(whenFor('Dinner', '2026-11-16', now)).toEqual({ day: '2026-11-16', minutes: 19 * 60 });
+    expect(whenFor('Snack', '2026-11-13', now)).toEqual({ day: '2026-11-13', minutes: 15 * 60 + 30 });
+  });
+  it('a late snack just after midnight is now', () => {
+    expect(whenFor('Snack', '2026-11-20', local(2026, 11, 20, 0, 30))).toEqual({ day: '2026-11-20', minutes: 30 });
   });
 });
 
-describe('stepWhen', () => {
-  it('moves by quarter hours', () => {
-    expect(stepWhen({ day: TODAY, minutes: 793 }, 1, TODAY, '2026-11-13')).toEqual({ day: TODAY, minutes: 795 });
-    expect(stepWhen({ day: TODAY, minutes: 793 }, -1, TODAY, '2026-11-13')).toEqual({ day: TODAY, minutes: 780 });
+describe('pickWhen', () => {
+  const now = local(2026, 11, 19, 13, 15);
+  const stored = { day: '2026-11-17', minutes: 12 * 60 + 5 }; // an edited lunch, eaten at 12:05
+  it('keeps the stored time when the same meal and day are tapped again', () => {
+    expect(pickWhen(stored, { type: 'Lunch' }, now)).toBe(stored);
+    expect(pickWhen(stored, { day: '2026-11-17' }, now)).toBe(stored);
   });
-  it('crosses midnight into the next or previous day', () => {
-    expect(stepWhen({ day: '2026-11-18', minutes: 23 * 60 + 45 }, 1, TODAY, '2026-11-13')).toEqual({ day: TODAY, minutes: 0 });
-    expect(stepWhen({ day: TODAY, minutes: 0 }, -1, TODAY, '2026-11-13')).toEqual({ day: '2026-11-18', minutes: 23 * 60 + 45 });
-    expect(stepWhen({ day: TODAY, minutes: 10 }, -1, TODAY, '2026-11-13')).toEqual({ day: TODAY, minutes: 0 });
+  it('a new meal type keeps the day and takes that meal’s time', () => {
+    expect(pickWhen(stored, { type: 'Dinner' }, now)).toEqual({ day: '2026-11-17', minutes: 19 * 60 });
+    expect(pickWhen({ day: TODAY, minutes: 600 }, { type: 'Lunch' }, now)).toEqual({ day: TODAY, minutes: 795 });
   });
-  it('stops at the end of today and the start of the oldest day', () => {
-    expect(stepWhen({ day: TODAY, minutes: 23 * 60 + 50 }, 1, TODAY, '2026-11-13')).toEqual({ day: TODAY, minutes: 23 * 60 + 59 });
-    expect(stepWhen({ day: '2026-11-13', minutes: 0 }, -1, TODAY, '2026-11-13')).toEqual({ day: '2026-11-13', minutes: 0 });
+  it('a new day keeps the meal type', () => {
+    expect(pickWhen(stored, { day: '2026-11-18' }, now)).toEqual({ day: '2026-11-18', minutes: 12 * 60 + 30 });
+    expect(pickWhen(stored, { day: TODAY }, now)).toEqual({ day: TODAY, minutes: 795 });
+    expect(pickWhen({ day: TODAY, minutes: 480 }, { day: '2026-11-18' }, now)).toEqual({ day: '2026-11-18', minutes: 480 });
   });
 });
 
 describe('labels', () => {
   it('names the meal from the time', () => {
-    expect(whenLabel({ day: TODAY, minutes: 795 }, TODAY)).toBe('Lunch · Today, 1:15 PM');
-    expect(whenLabel({ day: '2026-11-18', minutes: 30 }, TODAY)).toBe('Snack · Yesterday, 12:30 AM');
-    expect(whenLabel({ day: '2026-11-16', minutes: 1140 }, TODAY)).toBe('Dinner · Mon 16 Nov, 7:00 PM');
+    // No time: the picker sets it from the meal and the day.
+    expect(whenLabel({ day: TODAY, minutes: 795 }, TODAY)).toBe('Lunch · Today');
+    expect(whenLabel({ day: '2026-11-18', minutes: 30 }, TODAY)).toBe('Snack · Yesterday');
+    expect(whenLabel({ day: '2026-11-16', minutes: 1140 }, TODAY)).toBe('Dinner · Mon 16 Nov');
   });
   it('copy says yesterday only when logging today', () => {
     expect(copyLabel({ day: TODAY, minutes: 795 }, TODAY)).toBe('Copy yesterday’s lunch');
@@ -106,17 +116,6 @@ describe('whenParams / whenFromParams', () => {
     expect(whenFromParams({ day: '2026-11-20', minutes: '30' }, TODAY)).toBeNull();
     expect(whenFromParams({ day: TODAY, minutes: '1440' }, TODAY)).toBeNull();
     expect(whenFromParams({ day: TODAY }, TODAY)).toBeNull();
-  });
-});
-
-describe('capWhen', () => {
-  const now = local(2026, 11, 19, 13, 15);
-  it('moves a time still to come back to now', () => {
-    expect(capWhen({ day: TODAY, minutes: 1140 }, now)).toEqual({ day: TODAY, minutes: 795 });
-  });
-  it('keeps past times', () => {
-    expect(capWhen({ day: TODAY, minutes: 600 }, now)).toEqual({ day: TODAY, minutes: 600 });
-    expect(capWhen({ day: '2026-11-18', minutes: 1380 }, now)).toEqual({ day: '2026-11-18', minutes: 1380 });
   });
 });
 
