@@ -330,7 +330,13 @@ export function WorkoutBuilder({
 
   // Board WB2: exercises with no values ask once before saving; blank sets under a filled one fill themselves.
   const [blankAsk, setBlankAsk] = useState<BlankExercise[] | null>(null);
-  const [fillToast, setFillToast] = useState<{ text: string; before: WorkoutDoc; afterJson: string } | null>(null);
+  type FillUndo = { text: string; before: WorkoutDoc; after: WorkoutDoc; afterJson: string };
+  const [fillToast, setFillToast] = useState<FillUndo | null>(null);
+  // An Undo pressed while that save is still running waits for it to finish (the save would put the fill back).
+  const saving = useRef(false);
+  const queuedUndo = useRef<FillUndo | null>(null);
+  /** Puts the blanks back (unsaved again), unless the coach has changed the workout since. */
+  const undoFill = (t: FillUndo) => setDoc((cur) => (cur === t.after || JSON.stringify(cur) === t.afterJson ? t.before : cur));
 
   function save() {
     setFormError(null);
@@ -378,7 +384,7 @@ export function WorkoutBuilder({
   function saveDoc(start: WorkoutDoc) {
     // Undo takes back the fill only (a Client picks answer stays).
     const before = start;
-    const { doc: next, filled } = fillEmptySets(start);
+    const { doc: next, filled, fromSet1 } = fillEmptySets(start);
     const parsed = WorkoutDoc.safeParse(next);
     if (!parsed.success) {
       showIssues(next);
@@ -386,12 +392,24 @@ export function WorkoutBuilder({
     }
     // The editor shows what is saved: the filled sets (dashed, following set 1) and the marks.
     if (next !== doc) setDoc(next);
-    setFillToast(filled > 0 ? { text: filledToast(filled), before, afterJson: JSON.stringify(parsed.data) } : null);
+    setFillToast(filled > 0 ? { text: filledToast(filled, fromSet1), before, after: next, afterJson: JSON.stringify(parsed.data) } : null);
     const snapshot = next;
+    const data = parsed.data;
     startTransition(async () => {
+      saving.current = true;
+      try {
+        await runSave();
+      } finally {
+        saving.current = false;
+        const q = queuedUndo.current;
+        queuedUndo.current = null;
+        if (q) undoFill(q);
+      }
+    });
+    async function runSave() {
       let outcome: SaveWorkoutOutcome | null;
       try {
-        outcome = await (saveWith ?? saveWorkout)(parsed.data);
+        outcome = await (saveWith ?? saveWorkout)(data);
       } catch (e) {
         setFormError(failureCode(e, 'save_offline'));
         return;
@@ -409,8 +427,8 @@ export function WorkoutBuilder({
       }
       setErrors(new Map());
       // Keep any edits made while saving; they still count as unsaved.
-      setSavedJson(JSON.stringify(parsed.data));
-      setDoc((cur) => (cur === snapshot ? parsed.data : cur));
+      setSavedJson(JSON.stringify(data));
+      setDoc((cur) => (cur === snapshot ? data : cur));
       setEverSaved(true);
       const at = Date.now();
       setSavedAt(at);
@@ -420,7 +438,7 @@ export function WorkoutBuilder({
         // Saved, so nothing to guard: take the guard's history entry off first, then swap the address.
         void guard.release().then(() => router.replace(`/workouts/${outcome.id}`));
       }
-    });
+    }
   }
 
 
@@ -1080,7 +1098,8 @@ export function WorkoutBuilder({
           onUndo={() => {
             const t = fillToast;
             setFillToast(null);
-            setDoc((cur) => (JSON.stringify(cur) === t.afterJson ? t.before : cur));
+            if (saving.current) queuedUndo.current = t;
+            else undoFill(t);
           }}
         />
       ) : null}

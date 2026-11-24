@@ -93,7 +93,7 @@ for (const s of SIZES) {
       await expect(scope.getByRole('checkbox', { name: `Weight per side for ${ex.name}` })).toHaveCount(0);
       await expect(scope.getByText('reps per leg / arm')).toBeVisible();
       await expect(scope.getByText(/W(eigh)?t \(kg.each\)/)).toBeVisible();
-      await shoot(page, `builder-${s.size}`);
+      await shoot(page, `wb4-dumbbell-${s.size}`);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(s.viewport.width);
       if (s.size === 'iphone') await scope.getByRole('button', { name: 'Done' }).click();
 
@@ -113,7 +113,7 @@ for (const s of SIZES) {
       } else {
         await expect(page.getByText(/Weight \(kg.each\)/)).toBeVisible();
       }
-      await shoot(page, `builder-saved-${s.size}`);
+      await shoot(page, `wb4-dumbbell-saved-${s.size}`);
     });
 
     test(`a barbell exercise is total weight and saves weight_per_side false (${s.size})`, async ({ page }) => {
@@ -138,6 +138,9 @@ for (const s of SIZES) {
       await set1.getByLabel('Reps').fill('5');
       await set1.getByLabel('Weight (kg)').fill('60');
       await expect(scope.getByText(/each\)/)).toHaveCount(0);
+      // The card header names the equipment (board WB4); the iPhone and iPad portrait editors have no such header.
+      if (s.size === 'desktop') await expect(scope.getByText('Barbell', { exact: true })).toBeVisible();
+      await shoot(page, `wb4-barbell-${s.size}`);
       if (s.size === 'iphone') await scope.getByRole('button', { name: 'Done' }).click();
       await page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach((e) => e.remove()));
       await page.getByRole('button', { name: 'Save workout' }).click();

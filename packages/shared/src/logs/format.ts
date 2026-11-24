@@ -43,7 +43,7 @@ export type ResultSet = {
 const reps = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;
 
 function resultText(s: ResultSet, trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string | null {
-  const formatWeight = (kg: number, u: Units) => formatSideWeight(kg, u, opts.weightPerSide, opts.weightEach === true);
+  const formatWeight = (kg: number, u: Units) => formatSideWeight(kg, u, opts.weightPerSide, opts.weightEach);
   // A type this build doesn't know (a newer server's) is worded as the fallback.
   switch (toTrackingType(trackingType)) {
     case 'weight_reps':
@@ -145,7 +145,8 @@ type PlanOf = {
   weightEach?: boolean | undefined;
 };
 
-const sideOf = (ex: PlanOf): WeightOpts => ({ weightPerSide: ex.weightPerSide === true, weightEach: ex.weightEach === true });
+// No weightEach given: the app's wording decides (setPerSideWording).
+const sideOf = (ex: PlanOf): WeightOpts => ({ weightPerSide: ex.weightPerSide === true, ...(ex.weightEach !== undefined ? { weightEach: ex.weightEach } : {}) });
 
 /** "Set 2 of 3", "Warm-up 1 of 2" or "Drop 1 of 2". Sets count working sets only; drops count within their group. */
 export function stepName(ex: SetsOf, setIndex: number): string {

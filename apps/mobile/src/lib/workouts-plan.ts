@@ -16,6 +16,8 @@ import {
   formatSideWeight,
   openPick,
   showsWeightPerSide,
+  targetFieldsFor,
+  weightUnitLabel,
   groupDropSets,
   planSetRange,
   setRangeText,
@@ -31,6 +33,7 @@ import type { WorkoutStatus } from './active-log-logic';
 import type { ExerciseDetail } from './exercise-detail';
 import type { LastResults } from './log-api';
 import { formatDayLabel, weekdayShort } from './workouts';
+import './weight-wording';
 
 /** Week and day of the program a workout was copied for (both from 1). */
 export type ProgramDay = { week: number; day: number };
@@ -195,12 +198,30 @@ function dropText(s: WorkoutExerciseDoc['sets'][number], trackingType: WorkoutEx
 }
 
 /**
- * The preview's line for an exercise, in pieces so warm-ups and drops can carry their tags: "[W] 20 kg × 10 · then 3 × 8
- * at 60 kg [↓ Drop] 25 kg to failure". Every set shows, so the line agrees with the set count and the logger. Weight per
- * side reads every weight "60 lb / side" (LG3 board; never a total).
+ * The unit an exercise's weights are in, said once beside its name on the preview (build 13, PO-chosen "each said
+ * once"): "lb each" for weight_per_side (per dumbbell), else "lb" / "kg"; null when it measures no weight.
+ */
+export function weightUnitNote(e: Pick<WorkoutExerciseDoc, 'trackingType' | 'weightPerSide'>, units: Units): string | null {
+  if (!targetFieldsFor(e.trackingType).includes('weight')) return null;
+  return weightUnitLabel(units, showsWeightPerSide(e));
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The text with the weight unit dropped after each number ("35 lb each × 12" → "35 × 12"); other units stay. */
+export function withoutWeightUnit(text: string, unit: string | null): string {
+  if (!unit) return text;
+  return text.replace(new RegExp(`(\\d) ${escapeRe(unit)}(?![a-z])`, 'g'), '$1');
+}
+
+/**
+ * The preview's line for an exercise, in pieces so warm-ups and drops can carry their tags: "[W] 20 × 10 · then 3 × 8
+ * at 60 [↓ Drop] 25 to failure". Every set shows, so the line agrees with the set count and the logger. The weight's
+ * unit is said once beside the name (weightUnitNote), so the line leaves it out; time and distance keep theirs.
  */
 export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType' | 'weightPerSide'>, units: Units): PlanPart[] {
   const side = { weightPerSide: showsWeightPerSide(e) };
+  const unit = weightUnitNote(e, units);
   // Board WB3: an exercise the coach left open reads "3 sets · your pick" (the last time follows on its own line).
   const pick = openPick(e.sets.map(targetOf), e.trackingType);
   const count = e.sets.filter((s) => s.setType === 'normal').length;
@@ -219,7 +240,7 @@ export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType
   // Reps but no weight: the client picks the weight.
   const work = parts.find((p) => p.kind === 'work');
   if (pick === 'weight' && work) work.text = `${work.text} · weight your pick`;
-  return parts;
+  return parts.map((p) => ({ ...p, text: withoutWeightUnit(p.text, unit) }));
 }
 
 /** The same line as words, for screen readers: "warm-up 20 kg × 10, then 3 × 8 at 60 kg, drop 25 kg to failure". */
@@ -239,7 +260,9 @@ export function lastTimeLine(
   if (last === null) return null;
   const entry = last[e.exerciseId];
   if (!entry) return null;
-  return formatLastResult(entry.sets, e.trackingType, units, { weightPerSide: showsWeightPerSide(e) });
+  const line = formatLastResult(entry.sets, e.trackingType, units, { weightPerSide: showsWeightPerSide(e) });
+  // The unit is said once beside the name: "Last time: 35 × 12".
+  return line === null ? null : withoutWeightUnit(line, weightUnitNote(e, units));
 }
 
 /** "SUPERSET · 3 ROUNDS" and "Back to back, then rest 1:00" for a planned superset (rest: the last exercise's rest). */

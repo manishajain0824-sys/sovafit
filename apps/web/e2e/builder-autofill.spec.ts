@@ -260,7 +260,7 @@ for (const s of SIZES) {
         await shoot(page, `wb2-assign-ask-${s.size}-${scheme}`);
         await panel.getByRole('button', { name: 'Client picks (shows their last time)' }).click();
         await expect(dialog).toBeHidden();
-        await expect(page.getByText(/Filled 1 empty set from set 1/)).toBeVisible();
+        await expect(page.getByText(`Filled empty sets in ${name} (library) · updates live-synced copies`, { exact: false })).toBeVisible();
 
         const copy = await admin.from('workouts').select('id').eq('source_workout_id', id).eq('client_id', clientId).single();
         const copied = await admin

@@ -140,32 +140,44 @@ export function showsClientPicks(e: WorkoutExerciseDoc): boolean {
 }
 
 /**
- * Blank working sets take the values of the nearest filled working set above them; with `link`, they then follow the
- * source (auto-filled). Warm-ups and drops are never copied to or from; a blank set with no filled working set above
- * stays blank. Returns the sets and how many were filled.
+ * Blank working sets take the values of the nearest filled working set above them. With `link`, a set filled from the
+ * source (the first working set) then follows it (auto-filled); one filled from any other set gets plain values of
+ * its own (not auto-filled), so a later change to set 1 never overwrites them. Warm-ups and drops are never copied to
+ * or from; a blank set with no filled working set above stays blank. Returns the sets, how many were filled, and how
+ * many of those came from another set than the source.
  */
-function fillSets(sets: readonly WorkoutSetDoc[], trackingType: TrackingType, link: boolean): { sets: WorkoutSetDoc[]; filled: number } {
+function fillSets(
+  sets: readonly WorkoutSetDoc[],
+  trackingType: TrackingType,
+  link: boolean,
+): { sets: WorkoutSetDoc[]; filled: number; fromOther: number } {
+  const source = autoFillSource(sets);
   let filled = 0;
+  let fromOther = 0;
   let above: WorkoutSetDoc | null = null;
-  const out = sets.map((s) => {
+  let aboveIsSource = false;
+  const out = sets.map((s, i) => {
     if (!isWorking(s)) return s;
     if (setHasAnyValue(s, trackingType)) {
       above = s;
+      aboveIsSource = i === source;
       return s;
     }
     if (!above) return s;
     filled += 1;
-    return { ...s, ...copyValues(above), ...(link ? { autoFilled: true } : {}) };
+    if (!aboveIsSource) fromOther += 1;
+    return { ...s, ...copyValues(above), ...(link ? { autoFilled: aboveIsSource } : {}) };
   });
-  return { sets: out, filled };
+  return { sets: out, filled, fromOther };
 }
 
 /**
  * On Save or Assign: every exercise's (and substitute's) blank working sets under a filled one, filled from the
  * nearest filled set above (fillSets). `filled` counts them, for the toast; the same doc when none.
  */
-export function fillEmptySets(doc: WorkoutDoc): { doc: WorkoutDoc; filled: number } {
+export function fillEmptySets(doc: WorkoutDoc): { doc: WorkoutDoc; filled: number; fromSet1: boolean } {
   let filled = 0;
+  let fromOther = 0;
   const blocks = doc.blocks.map((b): WorkoutBlockDoc => {
     let changed = false;
     const exercises = b.exercises.map((e) => {
@@ -175,20 +187,27 @@ export function fillEmptySets(doc: WorkoutDoc): { doc: WorkoutDoc; filled: numbe
         const r = fillSets(sub.sets, sub.trackingType, false);
         if (r.filled === 0) return sub;
         filled += r.filled;
+        fromOther += r.fromOther;
         subChanged = true;
         return { ...sub, sets: r.sets };
       });
       if (main.filled === 0 && !subChanged) return e;
       filled += main.filled;
+      fromOther += main.fromOther;
       changed = true;
       return { ...e, sets: main.filled > 0 ? main.sets : e.sets, substitutes };
     });
     return changed ? { ...b, exercises } : b;
   });
-  return filled === 0 ? { doc, filled } : { doc: { ...doc, blocks }, filled };
+  const fromSet1 = fromOther === 0;
+  return filled === 0 ? { doc, filled, fromSet1 } : { doc: { ...doc, blocks }, filled, fromSet1 };
 }
 
-/** The toast after a fill: "Filled 4 empty sets from set 1", "Filled 1 empty set from set 1". */
-export function filledToast(n: number): string {
-  return `Filled ${n} empty ${n === 1 ? 'set' : 'sets'} from set 1`;
+/**
+ * The toast after a fill: "Filled 4 empty sets from set 1", "Filled 1 empty set from set 1"; when some came from
+ * another set, "Filled 3 empty sets from the sets above".
+ */
+export function filledToast(n: number, fromSet1 = true): string {
+  const what = `Filled ${n} empty ${n === 1 ? 'set' : 'sets'}`;
+  return fromSet1 ? `${what} from set 1` : `${what} from the ${n === 1 ? 'set' : 'sets'} above`;
 }
