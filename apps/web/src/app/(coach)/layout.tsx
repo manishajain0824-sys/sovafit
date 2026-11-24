@@ -1,5 +1,6 @@
 import { CoachAvatar } from '@/components/coach-avatar';
 import { DiscardToast } from '@/components/forms/discard-toast';
+import { AddedToast } from './assessments/in-person/add-to-client';
 import { Suspense } from 'react';
 import { LegalLinks } from '@/components/legal-links';
 import { NavProgress } from '@/components/nav-progress';
@@ -19,7 +20,9 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import styles from './coach.module.css';
 
 // `tab`: on an iPhone the tab bar has it, so the More sheet leaves it out.
-type NavItem = { href: string; label: string; icon: NavIconName; tab?: boolean };
+// `firstInMore`: also the first tile of the iPhone's More sheet (Assessments, AS1), so it is listed twice: first for the
+// sheet, and in its sidebar place (below Community) for iPad and desktop. `rail`: a shorter label for the iPad rail.
+type NavItem = { href: string; label: string; icon: NavIconName; tab?: boolean; firstInMore?: boolean; rail?: string };
 const NAV_BEFORE_LIBRARY: NavItem[] = [
   { href: '/home', label: 'Home', icon: 'home', tab: true },
   { href: '/clients', label: 'Clients', icon: 'clients', tab: true },
@@ -28,6 +31,8 @@ const NAV_AFTER_LIBRARY: NavItem[] = [
   { href: '/meals', label: 'Meals', icon: 'meals' },
   { href: '/activity', label: 'Activity', icon: 'activity' },
   { href: '/community', label: 'Community', icon: 'community' },
+  // Run an assessment (also for someone not in the app yet), with Corrective and Forms (AS1).
+  { href: '/assessments', label: 'Assessments', icon: 'assessments', firstInMore: true, rail: 'Assess\u00ADments' },
 ];
 
 export default async function CoachLayout({ children }: { children: React.ReactNode }) {
@@ -75,8 +80,11 @@ export default async function CoachLayout({ children }: { children: React.ReactN
           <LibraryNavItem className={styles.inTabBar} />
           {/* Same order as the phone tab bar: Messages straight after Library (UI rules §8). */}
           <MessagesNavLink className={styles.inTabBar} />
-          {NAV_AFTER_LIBRARY.map(({ tab, ...item }) => (
-            <NavLink key={item.href} {...item} className={tab ? styles.inTabBar : undefined} />
+          {NAV_AFTER_LIBRARY.filter((i) => i.firstInMore).map((item) => (
+            <NavLink key={`more-${item.href}`} href={item.href} label={item.label} icon={item.icon} className={styles.onlyInMore} />
+          ))}
+          {NAV_AFTER_LIBRARY.map(({ tab, firstInMore, ...item }) => (
+            <NavLink key={item.href} {...item} className={tab ? styles.inTabBar : firstInMore ? styles.notInMore : undefined} />
           ))}
         </nav>
         <div className={styles.bottom}>
@@ -89,6 +97,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
       <main id="main-content" tabIndex={-1} className={styles.content}>{children}</main>
       {/* "Form discarded · Undo" outlives the form page it was started on. */}
       <DiscardToast />
+      <AddedToast />
     </div>
     </DraftOwner>
     </AnalyticsProvider>

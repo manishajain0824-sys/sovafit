@@ -20,13 +20,16 @@ import styles from './flags.module.css';
  */
 export function FlagsCard({
   clientId,
+  assessmentId,
   clientName,
   flags,
   readOnly,
   today,
   className,
 }: {
-  clientId: string;
+  /** Null for someone not in the app yet (an in-person assessment's step, AS4): flags go with `assessmentId`. */
+  clientId: string | null;
+  assessmentId?: string | undefined;
   clientName: string;
   flags: readonly ClientFlag[];
   readOnly: boolean;
@@ -43,9 +46,10 @@ export function FlagsCard({
   const firstName = clientName.trim().split(/\s+/)[0] || 'Client';
   // The client added or changed a flag (the iPhone app): showing the card is the coach seeing it, so it leaves Home ›
   // Needs attention (like opening a submitted form).
-  const unseen = !readOnly && flags.some((f) => f.clientChange && !f.coachSeen);
+  // (A person not linked yet, clientId null, has no app to change flags from.)
+  const unseen = !readOnly && clientId !== null && flags.some((f) => f.clientChange && !f.coachSeen);
   useEffect(() => {
-    if (unseen) void markFlagsSeen(clientId).catch(() => {});
+    if (unseen && clientId !== null) void markFlagsSeen(clientId).catch(() => {});
   }, [unseen, clientId]);
 
   function setResolved(flag: ClientFlag, resolved: boolean) {
@@ -119,6 +123,7 @@ export function FlagsCard({
       {sheet ? (
         <FlagSheet
           clientId={clientId}
+          assessmentId={assessmentId}
           clientName={clientName}
           start={sheet.start}
           today={today}

@@ -6,13 +6,10 @@ const TABS = [
   { href: '/workouts', label: 'Workouts' },
   { href: '/exercises', label: 'Exercises' },
   { href: '/programs', label: 'Programs' },
-  // Movement assessments: templates now (AS11), corrective exercises with step 2 (AS8).
-  { href: '/corrective', label: 'Corrective' },
-  // Questionnaires you send to clients (QN1).
-  { href: '/forms', label: 'Forms' },
 ] as const;
 
-/** The row at the top of the Workouts, Exercises, Programs, Corrective and Forms lists, to switch between them without the Library menu. */
+/** The row at the top of the Workouts, Exercises and Programs lists, to switch between them without the Library menu.
+ * Corrective and Forms moved to Assessments (AS1). */
 export function LibraryTabs({ current }: { current: (typeof TABS)[number]['href'] }) {
   return (
     <nav aria-label="Library sections">

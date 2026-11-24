@@ -1,4 +1,4 @@
-/** The phone tab bar's tabs. Library opens the Workouts / Exercises / Programs / Corrective / Forms sheet; More opens every other page. */
+/** The phone tab bar's tabs. Library opens the Workouts / Exercises / Programs sheet; More opens every other page. */
 export type TabId = 'home' | 'clients' | 'library' | 'messages' | 'more';
 
 const TAB_PATHS: Record<'home' | 'clients' | 'messages', string> = {
@@ -8,10 +8,11 @@ const TAB_PATHS: Record<'home' | 'clients' | 'messages', string> = {
 };
 
 /** The pages behind Library (the sidebar item and the phone tab), detail pages included. */
-const LIBRARY_PATHS = ['/workouts', '/exercises', '/programs', '/corrective', '/forms'];
+const LIBRARY_PATHS = ['/workouts', '/exercises', '/programs'];
 
-/** The pages reached through More (its sheet), so More is the current tab on them. */
-const MORE_PATHS = ['/meals', '/activity', '/community', '/profile', '/help'];
+/** The pages reached through More (its sheet), so More is the current tab on them. Assessments (with Corrective and
+ * Forms inside it, AS1) is the sheet's first tile. */
+const MORE_PATHS = ['/assessments', '/meals', '/activity', '/community', '/profile', '/help'];
 
 const within = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 

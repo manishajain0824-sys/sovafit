@@ -92,7 +92,10 @@ for (const { size, use } of SIZES) {
       await expect(page.getByRole('heading', { level: 1, name: 'Shoulder mobility' })).toBeVisible();
       await rating(page, 'Shoulder hikes up', 'right').getByRole('button', { name: 'Slight' }).click();
       await expect(page.getByText('Draft saved')).toBeVisible();
-      await page.getByRole('button', { name: 'Review findings' }).click();
+      // The Limitations & injuries step (AS4) comes between the last test and the findings review.
+      await page.getByRole('button', { name: 'Next: Limitations & injuries' }).click();
+      await expect(page.getByTestId('assessment-limitations-step')).toBeVisible();
+      await page.getByRole('button', { name: 'Next: Summary' }).click();
       await expect(page.getByTestId('assessment-findings')).toBeVisible();
       // Same-sounding findings of two tests carry the test's name.
       await expect(page.getByRole('list', { name: 'Observed' })).toContainText('Knee caves in · Single-leg squat');
@@ -107,7 +110,9 @@ for (const { size, use } of SIZES) {
         ]),
       );
 
-      // Browser Back: the run screen at the address's test (3), with its saved mark.
+      // Browser Back: the Limitations & injuries step, then the run screen at the address's test (3), with its saved mark.
+      await page.goBack();
+      await expect(page.getByTestId('assessment-limitations-step')).toBeVisible();
       await page.goBack();
       await expect(page).toHaveURL(/\?test=3$/);
       await expect(page.getByRole('heading', { level: 1, name: 'Shoulder mobility' })).toBeVisible();
@@ -116,11 +121,17 @@ for (const { size, use } of SIZES) {
       await shot(page, `${size}-back-from-findings`);
 
       // Going on saves the same marks: nothing changes in the database.
-      await page.getByRole('button', { name: 'Review findings' }).click();
+      // The Limitations & injuries step (AS4) comes between the last test and the findings review.
+      await page.getByRole('button', { name: 'Next: Limitations & injuries' }).click();
+      await expect(page.getByTestId('assessment-limitations-step')).toBeVisible();
+      await page.getByRole('button', { name: 'Next: Summary' }).click();
       await expect(page.getByTestId('assessment-findings')).toBeVisible();
       expect(await savedMarks(id)).toEqual(before);
 
-      // Back twice more from Findings → test 3 → (history) the earlier tests' screens show their saved marks too.
+      // Back from Findings → the Limitations & injuries step → test 3 → (history) the earlier tests' screens show their
+      // saved marks too.
+      await page.goBack();
+      await expect(page.getByTestId('assessment-limitations-step')).toBeVisible();
       await page.goBack();
       await expect(page.getByRole('heading', { level: 1, name: 'Shoulder mobility' })).toBeVisible();
       await page.goto(`/clients/${client.id}/assessments/${id}?test=1`);

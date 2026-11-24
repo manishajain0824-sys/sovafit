@@ -61,8 +61,10 @@ export type InviteClientOutcome =
       expiresAt: string | null;
       /** Set when the invite went out but the program or workouts could not be kept with it. */
       planError: ErrorCode | null;
-      /** Set when a saved form couldn't be kept for the invite (it stays in Library › Forms › Filled). */
+      /** Set when a saved form couldn't be kept for the invite (it stays in Assessments › Forms › Filled). */
       formsError?: ErrorCode | null;
+      /** Set when a saved in-person assessment couldn't be kept for the invite (it stays in Assessments › In person). */
+      assessmentsError?: ErrorCode | null;
     };
 
 /** Results where an open invite now exists for the email (so a plan can be kept with it). */
@@ -73,7 +75,7 @@ const INVITE_OPEN = new Set(['sent', 'resent', 'with_another_coach']);
  * workouts with it (set_invite_plan); they go on the client's calendar when they join. The invite stands even if the
  * plan can't be kept: the coach is told to add it from the client's Training page instead.
  */
-export async function inviteClient(input: { invite: InviteInput; plan: InvitePlan; today: IsoDate; formIds?: string[] }): Promise<InviteClientOutcome> {
+export async function inviteClient(input: { invite: InviteInput; plan: InvitePlan; today: IsoDate; formIds?: string[]; assessmentIds?: string[] }): Promise<InviteClientOutcome> {
   const { workspaceId } = await requireCoach();
   const invite = InviteInput.safeParse(input.invite);
   if (!invite.success) return fail('invite_email_invalid', 'action:clients.inviteClient');
@@ -106,10 +108,11 @@ export async function inviteClient(input: { invite: InviteInput; plan: InvitePla
   // one is never applied when they join.
   const kept = row ? await supabase.rpc('set_invite_plan', { p_invite_id: row.id, ...invitePlanArgs(plan.data) }) : null;
   // Saved forms the coach ticked (QN11): they wait for this invite and land on the client's Forms tab when they join.
-  // Best effort: the invite stands either way, and the forms stay in Library › Forms › Filled if this fails.
+  // Best effort: the invite stands either way, and the forms stay in Assessments › Forms › Filled if this fails.
   const formIds = (input.formIds ?? []).filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 20);
   // A form already kept for a different open invite stays with that one.
   let formsError: ErrorCode | null = null;
+  let assessmentsError: ErrorCode | null = null;
   if (formIds.length > 0) {
     const kept = row
       ? await supabase
@@ -123,12 +126,29 @@ export async function inviteClient(input: { invite: InviteInput; plan: InvitePla
       : null;
     if (!kept || kept.error || (kept.data ?? []).length < formIds.length) formsError = 'invite_forms_failed';
   }
+  // Finished in-person assessments the coach ticked (AS5): linked to the person when they join (their Initial, or
+  // under Past cycles). Best effort like the forms: they stay in Assessments › In person if this fails.
+  const assessmentIds = (input.assessmentIds ?? []).filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 20);
+  if (assessmentIds.length > 0) {
+    const kept = row
+      ? await supabase
+          .from('assessments')
+          .update({ pending_invite_id: row.id })
+          .eq('workspace_id', workspaceId)
+          .is('client_id', null)
+          .eq('status', 'done')
+          .in('id', assessmentIds)
+          .or(`pending_invite_id.is.null,pending_invite_id.eq.${row.id}`)
+          .select('id')
+      : null;
+    if (!kept || kept.error || (kept.data ?? []).length < assessmentIds.length) assessmentsError = 'invite_assessments_failed';
+  }
   let planError: ErrorCode | null = null;
   if (plan.data.kind !== 'none' && (!kept || kept.error)) {
     planError = plan.data.kind === 'program' ? 'invite_plan_program_failed' : 'invite_plan_workouts_failed';
   }
   revalidatePath('/clients');
-  return { ok: true, result, expiresAt: row?.expires_at ?? null, planError, formsError };
+  return { ok: true, result, expiresAt: row?.expires_at ?? null, planError, formsError, assessmentsError };
 }
 
 export type SimpleOutcome = { ok: true } | ActionFailure;

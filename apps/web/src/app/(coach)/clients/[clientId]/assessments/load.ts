@@ -49,7 +49,7 @@ export async function loadLibrary(supabase: Supabase): Promise<LibraryTest[]> {
 export async function loadCycles(supabase: Supabase, workspaceId: string, clientId: string): Promise<CycleSummary[]> {
   const { data, error } = await supabase
     .from('assessment_cycles')
-    .select('id, number, assessments (id, slot, status, assessed_on, score)')
+    .select('id, number, assessments (id, slot, status, assessed_on, score, in_person)')
     .eq('workspace_id', workspaceId)
     .eq('client_id', clientId)
     .order('number', { ascending: false });
@@ -63,6 +63,7 @@ export async function loadCycles(supabase: Supabase, workspaceId: string, client
       status: a.status as 'draft' | 'done',
       assessedOn: a.assessed_on,
       score: a.score,
+      inPerson: a.in_person,
     })),
   }));
 }
@@ -81,8 +82,12 @@ export type AssessmentTest = {
 
 export type AssessmentDetail = {
   id: string;
-  clientId: string;
-  cycleId: string;
+  /** Null for an in-person one not linked to a client yet (then `personName` is set and there is no cycle). */
+  clientId: string | null;
+  cycleId: string | null;
+  personName: string | null;
+  /** Run in person before they were a client ("Done in person" once linked, AS5). */
+  inPerson: boolean;
   cycleNumber: number;
   slot: AssessmentSlot;
   status: 'draft' | 'done';
@@ -97,30 +102,30 @@ export type AssessmentDetail = {
 };
 
 /**
- * One assessment with its tests, ratings and numbers, or null when it isn't this client's (or isn't visible).
+ * One assessment with its tests, ratings and numbers, or null when it isn't this client's (or isn't visible). A null
+ * `clientId` loads an in-person one not linked yet.
  * `coachName: false` leaves out who did it (coachName is then null) for a page that doesn't show it, which saves a
  * second trip to the database after the first.
  */
 export async function loadAssessment(
   supabase: Supabase,
   workspaceId: string,
-  clientId: string,
+  clientId: string | null,
   assessmentId: string,
   { coachName: withCoachName = true }: { coachName?: boolean } = {},
 ): Promise<AssessmentDetail | null> {
-  const { data, error } = await supabase
+  const query = supabase
     .from('assessments')
     .select(
-      `id, client_id, slot, status, assessed_on, foot_arch_left, foot_arch_right, note, score, coach_id, cycle_id,
+      `id, client_id, slot, status, assessed_on, foot_arch_left, foot_arch_right, note, score, coach_id, cycle_id, person_name, in_person,
        assessment_cycles (number),
        assessment_tests (id, position, test_key, definition, status, discomfort_left, discomfort_right, type_done, note, follow_ups, score, revision,
          assessment_checkpoint_results (checkpoint_id, side, severity),
          assessment_measure_results (measure_id, side, value, unit, higher_is_better))`,
     )
     .eq('id', assessmentId)
-    .eq('workspace_id', workspaceId)
-    .eq('client_id', clientId)
-    .maybeSingle();
+    .eq('workspace_id', workspaceId);
+  const { data, error } = await (clientId === null ? query.is('client_id', null) : query.eq('client_id', clientId)).maybeSingle();
   if (error) throw new Error(`Could not load the assessment: ${error.message}`);
   if (!data) return null;
   const tests = [...data.assessment_tests]
@@ -157,6 +162,8 @@ export async function loadAssessment(
     id: data.id,
     clientId: data.client_id,
     cycleId: data.cycle_id,
+    personName: data.person_name,
+    inPerson: data.in_person,
     cycleNumber: data.assessment_cycles?.number ?? 1,
     slot: data.slot as AssessmentSlot,
     status: data.status as 'draft' | 'done',

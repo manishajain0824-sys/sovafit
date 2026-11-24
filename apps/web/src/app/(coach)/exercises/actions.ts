@@ -251,7 +251,7 @@ export async function setExercisePhotos(exerciseId: string, paths: string[]): Pr
 
   revalidatePath('/exercises');
   revalidatePath(`/exercises/${idCheck.data}`);
-  revalidatePath('/corrective/exercises');
+  revalidatePath('/assessments/corrective/exercises');
   return { ok: true };
 }
 

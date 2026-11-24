@@ -1,0 +1,110 @@
+/* The Assessments section (AS1–AS5): the "Run an assessment" box, the tab row, the Clients and In person lists. */
+
+.page { display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; }
+
+/* ---------- Run an assessment ---------- */
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-3);
+  padding: var(--ct-space-4) var(--ct-space-6);
+  border-radius: var(--ct-radius-card);
+  /* The same copper hero as Home's and the live workout's (theme tokens, light and dark). */
+  background:
+    radial-gradient(120% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
+    linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
+}
+.heroTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.heroRow { display: flex; gap: var(--ct-space-3); align-items: flex-start; }
+.combo { position: relative; flex: 1; min-width: 0; }
+.heroStart { flex: none; }
+.heroStartIcon { display: inline-flex; margin-right: var(--ct-space-2); }
+.heroStartIcon svg { width: 18px; height: 18px; }
+.heroHint { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+@media (max-width: 599.98px) {
+  .hero { padding: var(--ct-space-4); }
+  .heroRow { flex-direction: column; align-items: stretch; }
+  .heroStart { width: 100%; }
+}
+
+.suggest {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + var(--ct-space-1));
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-1);
+  padding: var(--ct-space-2);
+  border-radius: var(--ct-radius-card);
+  border: var(--ct-border-width-card) solid var(--ct-border);
+  background: var(--ct-card);
+  box-shadow: 0 12px 32px var(--ct-scrim);
+}
+.suggestKicker { margin: var(--ct-space-1) var(--ct-space-2) 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-ink-muted); }
+.option { display: flex; align-items: center; gap: var(--ct-space-3); min-height: var(--ct-tap-min); padding: var(--ct-space-2); border-radius: var(--ct-radius-input); cursor: pointer; }
+.optionActive { background: var(--ct-fill); }
+.optionText { display: flex; flex-direction: column; min-width: 0; }
+.optionName { font-weight: var(--ct-weight-button); overflow-wrap: anywhere; }
+.optionMeta { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.optionTick { margin-left: auto; font-weight: var(--ct-weight-button); }
+
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ct-fill);
+  color: var(--ct-text);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+}
+
+/* ---------- Tabs: Clients · In person · Corrective · Forms ---------- */
+.tabs { display: flex; gap: var(--ct-space-6); margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--ct-divider); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-1);
+  min-height: var(--ct-tap-min);
+  border-bottom: 2px solid transparent;
+  color: var(--ct-ink-muted);
+  font-weight: var(--ct-weight-button);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tab:hover { color: var(--ct-ink); }
+.tabOn { color: var(--ct-ink); border-bottom-color: var(--ct-brand); }
+.tabCount { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--ct-radius-pill); background: var(--ct-fill); font-size: var(--ct-size-caption); }
+@media (max-width: 599.98px) {
+  .tabs { gap: var(--ct-space-4); }
+}
+
+/* ---------- Lists ---------- */
+.tools { display: flex; flex-wrap: wrap; gap: var(--ct-space-3); align-items: center; }
+.tools > :last-child { flex: 1 1 260px; }
+.meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.when { color: var(--ct-ink-muted); }
+.rowName { overflow-wrap: anywhere; }
+.empty { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-6) 0; }
+.emptyTitle { margin: 0; font-weight: var(--ct-weight-button); }
+.caption { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.footNote { margin: var(--ct-space-2) 0 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+
+/* ---------- Add to client ---------- */
+.dialogBody { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.kicker { margin: var(--ct-space-2) 0 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-ink-muted); }
+.moves { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; border: 0; }
+.move { display: flex; align-items: flex-start; gap: var(--ct-space-3); min-height: var(--ct-tap-min); cursor: pointer; }
+.move input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--ct-ink); }
+.moveText { display: flex; flex-direction: column; }
+.moveName { font-weight: var(--ct-weight-button); }
+.moveDisabled { cursor: default; color: var(--ct-ink-muted); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Column headings line up with the rows: the avatar, and room for Start Retest 1 and ⋯ (RowList columns). */
+.clientRows { --row-leading-width: calc(36px + var(--ct-space-3)); --row-actions-width: calc(150px + var(--ct-space-1) + var(--ct-tap-min) + var(--ct-space-2)); }

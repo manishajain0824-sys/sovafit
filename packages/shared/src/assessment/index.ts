@@ -2,7 +2,17 @@ export * from './types';
 export { BUILTIN_TESTS, BUILTIN_TEST_KEYS } from './library';
 export { SCORE_BANDS, checkpointsOf, movementScore, scoreBand, testScore } from './score';
 export type { NotScored, ScoreBand, ScoreInput, TestScore } from './score';
-export { RETEST_INTERVAL_DAYS, SLOT_LABELS, canStart, cycleView } from './cycle';
+export { RETEST_INTERVAL_DAYS, SLOT_LABELS, canStart, cycleView, isCurrentCycleNumber } from './cycle';
+export {
+  INITIAL_GRACE_DAYS,
+  assessmentNeedsSomething,
+  assessmentStatus,
+  assessmentStatusLabel,
+  compareAssessmentNeed,
+  nextAssessment,
+  savedItemsPhrase,
+} from './status';
+export type { AssessmentStatus, AssessmentStatusKind, NextAssessment } from './status';
 export type { AssessmentSummary, CycleSummary, CycleView, SlotState } from './cycle';
 export { checkpointLabelMap, findingChips, observedFindings } from './findings';
 export type { Finding, FindingChip, FindingSide, FindingsInput } from './findings';

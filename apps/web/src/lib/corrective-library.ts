@@ -13,7 +13,7 @@ import {
 } from '@caltracker/shared';
 
 /**
- * Library › Corrective › Exercises (board AS8): the coach's own corrective exercises ("Yours") and the built-in
+ * Assessments › Corrective › Exercises (board AS8): the coach's own corrective exercises ("Yours") and the built-in
  * defaults, merged, filtered and grouped by muscle. Pure functions, unit tested (corrective-library.test.ts).
  */
 

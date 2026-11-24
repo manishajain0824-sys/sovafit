@@ -24,8 +24,9 @@ import { useMediaQuery } from '@/lib/use-media-query';
 import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import calendar from '@/components/calendar/calendar.module.css';
 import { saveAssessmentTest } from './actions';
+import type { RunPaths } from './links';
 import type { AssessmentDetail } from './load';
-import { EyeIcon } from './parts';
+import { EyeIcon, NewPersonChip } from './parts';
 import styles from './assessments.module.css';
 
 const SIDE_WORD: Record<Side, string> = { L: 'left', R: 'right', none: '' };
@@ -61,11 +62,13 @@ const severityOf = (results: readonly CheckpointResult[], id: string, side: Side
  */
 export function RunView({
   client,
+  paths,
   assessment,
   testFromUrl,
   renderId,
 }: {
   client: { id: string; name: string };
+  paths: RunPaths;
   assessment: AssessmentDetail;
   testFromUrl: number | null;
   /** Unique per server render (see shownRenders). */
@@ -184,9 +187,9 @@ export function RunView({
         go(index + 1);
         return;
       }
-      // After the last test: the findings review (AS4). The assessment stays a draft until the coach finishes it there
-      // (Exercises: "Make suggested workout" or "Finish without a workout").
-      router.push(`/clients/${client.id}/assessments/${assessment.id}/findings`);
+      // After the last test: the Limitations & injuries step (body map, AS4), then the findings review. The assessment
+      // stays a draft until the coach finishes it there.
+      router.push(`${paths.base}/${assessment.id}/limitations`);
       return;
     } catch (e) {
       setSave({ kind: 'error', code: failureCode(e, 'assessment_save_failed') });
@@ -234,7 +237,7 @@ export function RunView({
 
   async function close() {
     await flush();
-    router.push(`/clients/${client.id}/limitations`);
+    router.push(paths.home);
   }
 
   if (!test || stale) return <div className={styles.run} aria-busy="true" data-testid={stale ? 'assessment-run-reloading' : undefined} />;
@@ -248,7 +251,8 @@ export function RunView({
       <header className={styles.runHead}>
         <div>
           <p className={styles.caption}>
-            <span data-ph-safe="">{client.name}</span> · {SLOT_LABELS[assessment.slot]} · test {index + 1} of {tests.length}
+            <span>{client.name}</span> · {SLOT_LABELS[assessment.slot]} · test {index + 1} of {tests.length}
+            {paths.person ? <NewPersonChip /> : null}
           </p>
           <div className={styles.runTitleRow}>
             <h1 className={styles.runTitle} data-ph-safe="">{def.name}</h1>
@@ -276,9 +280,9 @@ export function RunView({
         </div>
       ) : null}
       <RestoredNote draft={draft} />
-      <PhoneActionBar status={status ? <span className={styles.statusOk}>{status}</span> : undefined} label="Test actions">
+      <PhoneActionBar status={status ? <span className={styles.statusOk}>{status}</span> : undefined} label="Test actions" className={styles.runBar}>
         <Button variant="secondary" onClick={() => void leave('skipped')} disabled={moving} phSafe>Skip test</Button>
-        <Button onClick={() => void leave('done')} pending={moving} phSafe>{last ? 'Review findings' : 'Next test'}</Button>
+        <Button onClick={() => void leave('done')} pending={moving} phSafe>{last ? 'Next: Limitations & injuries' : 'Next test'}</Button>
       </PhoneActionBar>
     </div>
   );

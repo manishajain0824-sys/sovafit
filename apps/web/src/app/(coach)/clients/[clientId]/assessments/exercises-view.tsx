@@ -201,7 +201,7 @@ export function ExercisesView({
       <header className={base.runHead}>
         <div>
           <p className={base.caption}>
-            <span data-ph-safe="">{client.name}</span> · {SLOT_LABELS[assessment.slot]} · per confirmed muscle
+            <span>{client.name}</span> · {SLOT_LABELS[assessment.slot]} · per confirmed muscle
           </p>
           <h1 className={base.runTitle}>Exercises</h1>
         </div>

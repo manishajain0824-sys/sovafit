@@ -1,4 +1,4 @@
-/* Questionnaires (boards QN1–QN8): the pieces shared by Library › Forms, the builder and the client's Forms tab.
+/* Questionnaires (boards QN1–QN8): the pieces shared by Assessments › Forms, the builder and the client's Forms tab.
    Tokens only; selected chips are ink, the flag highlight is amber with text (never colour alone). */
 
 .page { display: flex; flex-direction: column; gap: var(--ct-space-4); max-width: 1180px; min-width: 0; }

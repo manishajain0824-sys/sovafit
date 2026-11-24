@@ -131,6 +131,9 @@
 }
 
 .tabBar, .grabHandle { display: none; }
+/* Assessments' copy that leads the iPhone's More sheet (shown only there). */
+.navItem.onlyInMore { display: none; }
+.navLabelRail { display: none; }
 
 .content {
   min-width: 0;
@@ -165,6 +168,9 @@
   .legal { flex-direction: column; align-items: center; padding: 0; }
   .legal a { justify-content: center; min-width: var(--ct-tap-min); }
   .navLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+  /* "Assessments" is too wide for the rail: it breaks at its soft hyphen ("Assess-" / "ments"), as AS1 draws it. */
+  .navLabelFull { display: none; }
+  .navLabelRail { display: inline; white-space: normal; hyphens: manual; text-overflow: clip; }
 }
 @media (max-width: 899.98px) {
   .content { padding: var(--ct-space-6) var(--ct-space-6) 40px; }
@@ -295,6 +301,11 @@
   /* One grid of tiles across both groups; the tab bar's own pages are left out. */
   .nav, .bottom { display: contents; }
   .navItem.inTabBar { display: none; }
+  /* Assessments is the More sheet's first tile (AS1): its first copy shows here, its sidebar one doesn't. */
+  .navItem.onlyInMore { display: flex; }
+  .navItem.notInMore { display: none; }
+  .navLabelFull { display: inline; }
+  .navLabelRail { display: none; }
   .navItem {
     flex-direction: column;
     justify-content: center;

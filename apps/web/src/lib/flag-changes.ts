@@ -26,7 +26,8 @@ export async function loadFlagChanges(supabase: SupabaseClient<Database>, worksp
     .limit(50);
   if (error) throw new Error(`Could not load injury updates: ${error.message}`);
   return data.flatMap((r) =>
-    r.region !== null && isBodyRegionId(r.region) && r.client_changed_at && CHANGES.includes(r.client_change ?? '')
+    // client_id is null only on a flag of an in-person assessment not linked yet, which no client ever changes.
+    r.client_id !== null && r.region !== null && isBodyRegionId(r.region) && r.client_changed_at && CHANGES.includes(r.client_change ?? '')
       ? [
           {
             clientId: r.client_id,

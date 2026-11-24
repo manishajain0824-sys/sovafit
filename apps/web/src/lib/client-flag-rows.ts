@@ -64,7 +64,21 @@ export async function loadClientFlags(
   if (openOnly) query = query.eq('status', 'open');
   const { data, error } = await query.order('since', { ascending: false }).order('created_at', { ascending: false });
   if (error) throw new Error(`Could not load flags: ${error.message}`);
-  for (const r of data) out.get(r.client_id)?.push(rowToFlag(r));
+  for (const r of data) if (r.client_id) out.get(r.client_id)?.push(rowToFlag(r));
   return out;
+}
+
+/** The flags noted in one in-person assessment before the person was a client (its Limitations & injuries step). */
+export async function loadAssessmentFlags(supabase: SupabaseClient<Database>, workspaceId: string, assessmentId: string): Promise<ClientFlag[]> {
+  const { data, error } = await supabase
+    .from('client_flags')
+    .select(FLAG_COLUMNS)
+    .eq('workspace_id', workspaceId)
+    .eq('assessment_id', assessmentId)
+    .is('client_id', null)
+    .order('since', { ascending: false })
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(`Could not load flags: ${error.message}`);
+  return data.map(rowToFlag);
 }
 
