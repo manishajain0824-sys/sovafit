@@ -1,5 +1,5 @@
 import { Link, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
 import { palette } from '@/theme/theme';
@@ -39,13 +39,15 @@ type ButtonProps = {
   busy?: boolean;
   /** 'logging': the workout logging pages' bigger label. */
   size?: 'regular' | 'logging';
+  /** A small decorative icon after the label (e.g. open-in-new); the label carries the meaning. */
+  icon?: ReactNode;
 };
 
 /**
  * Chunky button. Primary and finish sit on a 4 pt coloured base and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
-export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular' }: ButtonProps) {
+export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon }: ButtonProps) {
   const { text, logText, device, radius } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = FACE[variant];
@@ -79,7 +81,14 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
-            <Text style={[label, { color: face.label, fontSize }, styles.centre]}>{title}</Text>
+            {icon ? (
+              <View style={styles.withIcon}>
+                <Text style={[label, { color: face.label, fontSize }, styles.centre]}>{title}</Text>
+                {icon}
+              </View>
+            ) : (
+              <Text style={[label, { color: face.label, fontSize }, styles.centre]}>{title}</Text>
+            )}
           </View>
         </>
       )}
@@ -125,6 +134,7 @@ const styles = StyleSheet.create({
   face: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12 },
   secondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   centre: { textAlign: 'center' },
+  withIcon: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   disabled: { opacity: 0.7 },
   faded: { opacity: 0.75 },
   textButton: { minHeight: tapTarget.min, justifyContent: 'center', alignSelf: 'center', paddingHorizontal: 8 },
