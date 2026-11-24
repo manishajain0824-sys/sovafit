@@ -50,7 +50,7 @@ for (const { size, use } of SIZES) {
         cleanup.push(() => admin.from('client_forms').delete().eq('workspace_id', workspaceId).eq('person_name', person));
         await start(page, theme);
 
-        await page.goto('/forms');
+        await page.goto('/assessments/forms');
         await page.getByTestId('form-row').filter({ hasText: 'Initial client interview' }).first().getByRole('button', { name: /^More for/ }).click();
         await page.getByRole('menuitem', { name: 'Fill in myself' }).click();
         const who = page.getByRole('dialog', { name: 'Who is it for?' });

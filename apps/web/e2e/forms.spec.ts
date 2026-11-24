@@ -252,7 +252,7 @@ test.describe('desktop (1280): delete a used template', () => {
     if (s.error) throw s.error;
 
     await signInAsCoach(page);
-    await page.goto(`/forms/${tpl.data.id}`);
+    await page.goto(`/assessments/forms/${tpl.data.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
     await page.getByRole('button', { name: 'More for this form' }).click();
     await page.getByRole('menuitem', { name: 'Delete…' }).click();

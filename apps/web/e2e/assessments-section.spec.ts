@@ -1,15 +1,17 @@
+import { randomInt } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { demoWorkspace, freshClient } from './assign-helpers';
-import { serviceClient, signInAsCoach } from './helpers';
+import { WEB_URL, serviceClient, signInAsCoach as signIn } from './helpers';
 
 // The Assessments section (boards AS1–AS6, approved 2026-11-23) at iPhone 390, iPad 820 and desktop 1280: the menu item
 // (below Community; the first tile in More on an iPhone), Corrective and Forms moved out of Library (old addresses
 // redirect), "Run an assessment" for someone not in the app yet with the Limitations & injuries step, In person and
 // Add to client (their Initial, "Done in person", with Undo), an in-person one filed under Past cycles when the client
 // already has an Initial, the Clients tab's order, and Home › Needs attention's Assessments chip.
-// AS_SHOTS=<dir> saves screenshots there, for a "use it like a coach" review. Fictional names only.
+// AS_SHOTS=<dir> saves screenshots there, for a "use it like a coach" review; AS_THEME=light|dark picks the theme
+// (else the default, dark). Fictional names only.
 
 const admin = serviceClient();
 const createdUsers: string[] = [];
@@ -25,7 +27,14 @@ test.afterAll(async () => {
   for (const id of createdUsers) await admin.auth.admin.deleteUser(id);
 });
 
-const stamp = () => `${Date.now() % 100000}`;
+const THEME = process.env.AS_THEME;
+async function signInAsCoach(page: Page) {
+  await signIn(page);
+  if (THEME === 'light' || THEME === 'dark') await page.context().addCookies([{ name: 'ct-theme', value: THEME, url: WEB_URL }]);
+}
+
+// Two sizes run side by side and may start in the same millisecond: a random part keeps their names apart.
+const stamp = () => `${String(Date.now() % 100000).padStart(5, '0')}${randomInt(100, 1000)}`;
 
 async function newClient(first: string, last: string): Promise<{ id: string; name: string }> {
   const id = await freshClient(admin, workspaceId, first, last);
@@ -37,7 +46,7 @@ async function shot(page: Page, name: string) {
   const dir = process.env.AS_SHOTS;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
-  await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true });
+  await page.screenshot({ path: join(dir, `${name}${THEME ? `-${THEME}` : ''}.png`), fullPage: true });
 }
 
 async function expectNoSidewaysScroll(page: Page) {
@@ -220,9 +229,12 @@ for (const { size, use } of SIZES) {
       await page.goto('/home');
       const chip = page.getByRole('group', { name: 'Filter Needs attention' }).getByRole('button', { name: /^Assessments \d+$/ });
       await chip.click();
+      // The list is filtered before looking for Show all (it can go away as the filter applies).
+      await expect(chip).toHaveAttribute('aria-pressed', 'true');
+      await expect(page).toHaveURL(/needs=assessments/);
       // Other tests' clients can push a row past the first few: show them all.
       const showAll = page.getByRole('button', { name: /^Show all/ });
-      if (await showAll.isVisible()) await showAll.dispatchEvent('click');
+      if (await showAll.isVisible()) await showAll.dispatchEvent('click', undefined, { timeout: 5_000 }).catch(() => {});
       const row = page.getByRole('list', { name: 'Clients who need attention' }).getByRole('listitem').filter({ hasText: late.name });
       await expect(row).toContainText('Initial not done · joined 5 days ago');
       await shot(page, `${size}-AS6-home`);
@@ -241,7 +253,7 @@ for (const { size, use } of SIZES) {
       await page.goto('/home?needs=assessments');
       // Other tests' clients can push a row past the first few: show them all.
       const showAll2 = page.getByRole('button', { name: /^Show all/ });
-      if (await showAll2.isVisible()) await showAll2.dispatchEvent('click');
+      if (await showAll2.isVisible()) await showAll2.dispatchEvent('click', undefined, { timeout: 5_000 }).catch(() => {});
       const dueRow = page.getByRole('list', { name: 'Clients who need attention' }).getByRole('listitem').filter({ hasText: due.name });
       await expect(dueRow).toContainText(/Retest 1 due · Initial \d{1,2} \w{3}/);
       await dueRow.getByRole('link', { name: `Start Retest 1 for ${due.name}` }).click();
