@@ -83,9 +83,49 @@ describe('albumModel', () => {
     expect(m.animals.title).toBe('0 of 30 · Shiny 0 / 30');
   });
 
-  it('covers the whole catalogue', () => {
+  it('covers the whole catalogue once the new stickers are on', () => {
+    const m = albumModel([], null, 'kg', undefined, undefined, true);
+    const n = m.animals.items.length + (m.dinos?.items.length ?? 0) + m.rare.items.length + (m.legends?.items.length ?? 0) + m.drops.length;
+    expect(n + LANDMARK_JOURNEY.length).toBe(STICKERS.length);
+  });
+});
+
+describe('albumModel: dinosaurs and Legends', () => {
+  it('hides both sections while the server does not grant them yet, and keeps the animals at 30', () => {
     const m = albumModel([], null);
-    expect(m.animals.items.length + m.rare.items.length + m.drops.length + LANDMARK_JOURNEY.length).toBe(STICKERS.length);
+    expect(m.dinos).toBeNull();
+    expect(m.legends).toBeNull();
+    expect(m.animals.items).toHaveLength(30);
+  });
+  it('shows 21 dinosaurs by weight with the DINO tag, and 23 Legends with the LEGEND tag', () => {
+    const m = albumModel([award('t-rex', { shiny: true }), award('dragon')], stats(), 'kg', undefined, undefined, true);
+    expect(m.dinos?.items.map((i) => i.key).slice(0, 3)).toEqual(['microraptor', 'compsognathus', 'velociraptor']);
+    expect(m.dinos?.title).toBe('1 of 21 · Shiny 1 / 21');
+    expect(m.dinos?.items.every((i) => i.tag === 'dino')).toBe(true);
+    expect(m.legends?.title).toBe('1 of 23');
+    expect(m.legends?.items.every((i) => i.tag === 'legend')).toBe(true);
+    expect(m.animals.items.every((i) => i.tag === null)).toBe(true);
+  });
+  it('shows a locked Legend with its requirement and progress where the phone knows it', () => {
+    const m = albumModel([], stats({ workouts: 42, prCount: 3, bestStreak: 5, lifetimeVolumeKg: 120_000 }), 'kg', undefined, 2, true);
+    const req = new Map(m.legends?.items.map((i) => [i.key, i.requirement]));
+    expect(req.get('dragon')).toBe("100 workouts · you're at 42");
+    expect(req.get('selkie')).toBe("6-week streak · you're at 5");
+    expect(req.get('minotaur')).toBe("10 personal bests · you're at 3");
+    expect(req.get('roc')).toMatch(/^2,500,000 kg.* · you're at 120,000 kg$/);
+    expect(req.get('phoenix')).toBe('Back after 14+ days off');
+    expect(req.get('yeti')).toBe('12 workouts in one winter');
+    expect(req.get('baku')).toBe('10 workouts before 7 am');
+    expect(req.get('jackalope')).toBe('10 workouts after 9 pm');
+    expect(req.get('chimera')).toBe('Bests on 3 exercises in one workout');
+    expect(req.get('unicorn')).toBe('1-in-200 lucky find');
+  });
+  it('says a reached Legend comes with the next workout (past history counts)', () => {
+    const m = albumModel([], stats({ workouts: 120 }), 'kg', undefined, 0, true);
+    expect(m.legends?.items.find((i) => i.key === 'dragon')?.requirement).toBe('100 workouts · comes with your next workout');
+  });
+  it('still shows a section the client owns a sticker of, even while off', () => {
+    expect(albumModel([award('dragon')], null).legends?.title).toBe('1 of 23');
   });
 });
 

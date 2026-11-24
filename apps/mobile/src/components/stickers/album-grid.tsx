@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { AlbumItem } from '@/lib/album-logic';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { dinoTag, legendGold, onDinoTag, onLegendGold, palette, pressedOpacity, tierTagText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Sticker } from './sticker';
 
@@ -31,7 +31,7 @@ export function AlbumGrid({
           accessibilityRole={it.owned ? 'button' : undefined}
           accessibilityLabel={
             it.owned
-              ? `${it.name}${it.shiny ? ', shiny' : ''}, ${it.count} collected`
+              ? `${it.name}${it.tag === 'legend' ? ', Legend' : it.tag === 'dino' ? ', dinosaur' : ''}${it.shiny ? ', shiny' : ''}, ${it.count} collected`
               : hideLocked
                 ? 'Surprise drop, not found yet'
                 : `${it.name}, locked${it.requirement ? `, needs ${it.requirement}` : ''}`
@@ -40,6 +40,7 @@ export function AlbumGrid({
           style={({ pressed }) => [styles.cell, { gap: space[1], opacity: pressed ? pressedOpacity : 1 }]}
         >
           <View style={styles.art}>
+            {it.owned && it.tag === 'legend' ? <View style={[styles.ring, { borderColor: legendGold }]} testID={`legend-ring-${it.key}`} /> : null}
             {it.owned ? (
               <Sticker stickerKey={it.key} size={ART} shiny={it.shiny} variant="sm" />
             ) : hideLocked ? (
@@ -54,6 +55,16 @@ export function AlbumGrid({
                 <Text style={[text('caption'), styles.badgeText]}>
                   {it.shiny ? '✦ ' : ''}
                   {it.badge}
+                </Text>
+              </View>
+            ) : null}
+            {it.owned && it.tag ? (
+              <View
+                style={[styles.tag, { borderRadius: radius.pill, paddingHorizontal: space[1], backgroundColor: it.tag === 'legend' ? legendGold : dinoTag }]}
+                testID={`tag-${it.key}`}
+              >
+                <Text style={[text('caption'), styles.tagText, { color: it.tag === 'legend' ? onLegendGold : onDinoTag }]}>
+                  {it.tag === 'legend' ? 'LEGEND' : 'DINO'}
                 </Text>
               </View>
             ) : null}
@@ -78,5 +89,8 @@ const styles = StyleSheet.create({
   mystery: { width: ART, height: ART, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', right: 0, bottom: 0, backgroundColor: palette.ink },
   badgeText: { color: palette.bg },
+  ring: { position: 'absolute', width: ART + 8, height: ART + 8, borderRadius: (ART + 8) / 2, borderWidth: 3 },
+  tag: { position: 'absolute', bottom: 0, left: 0 },
+  tagText: tierTagText,
   label: { textAlign: 'center' },
 });

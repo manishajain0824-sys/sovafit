@@ -12,6 +12,7 @@ import { logVolumeKg, type AwardResult, type LadderAward, type WorkoutLogDoc } f
 import { RevealCard } from '@/components/stickers/reveal-card';
 import { loadLadderAwards, pendingQueue, rememberLadderPick, requestAward } from '@/lib/awards';
 import { buildRevealCards, surpriseCards } from '@/lib/awards-logic';
+import { useNewStickers } from '@/lib/use-new-stickers';
 import { markCoachRevealed } from '@/lib/coach-reveal';
 import { fetchLog } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
@@ -44,6 +45,7 @@ export default function RevealScreen() {
   const byCoach = coach === '1' && !isSurprise;
   const router = useRouter();
   const units = useUnits();
+  const newStickers = useNewStickers();
   const { text, space, radius, device } = useTheme();
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
@@ -150,8 +152,8 @@ export default function RevealScreen() {
       return queued && queued !== 'none'
         ? surpriseCards(queued.result, units, queued.volumeKg)
         : [];
-    return log && ladderAwards ? buildRevealCards(log, award, units, ladderAwards) : [];
-  }, [units, isSurprise, queued, log, award, ladderAwards]);
+    return log && ladderAwards ? buildRevealCards(log, award, units, ladderAwards, newStickers) : [];
+  }, [units, isSurprise, queued, log, award, ladderAwards, newStickers]);
 
   // The animal shown counts for the next workout's preview until the server's list has it.
   const shownKey = !isSurprise && cards[0]?.type === 'ladder' ? cards[0].stickerKey : null;

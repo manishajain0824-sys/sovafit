@@ -18,16 +18,19 @@ import {
   type Units,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
+import { requirementText } from './album-logic';
 import type { KeyValueStorage } from './log-store';
 
 export const NEW_PILL = 'NEW for your zoo book';
+/** The gold pill on a Legend's reveal card (approved mockup, 2026-11-24). */
+export const LEGEND_PILL = 'NEW LEGEND';
 /** A reveal nobody could collect for this long is dropped (the log never uploaded, or the server never answered). */
 export const PENDING_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type RevealCardView = {
   /** Stable per card, so a card remounts (and its pop plays) when it changes. */
   id: string;
-  type: 'ladder' | 'drop' | 'rare' | 'landmark' | 'milestone';
+  type: 'ladder' | 'legend' | 'drop' | 'rare' | 'landmark' | 'milestone';
   /** Sticker art key; null for a milestone, which shows its number instead. */
   stickerKey: string | null;
   /** Small line above the sticker: "You lifted 3,240 lb" on the ladder card, "Surprise!" for a late one. */
@@ -36,6 +39,8 @@ export type RevealCardView = {
   lead2: string | null;
   headline: string;
   pill: string | null;
+  /** Why a Legend was earned ("100 workouts"), above its fact; null for the other cards. */
+  reason: string | null;
   fact: string | null;
   shiny: boolean;
 };
@@ -68,6 +73,7 @@ function ladderView(
     lead2: surprise ? null : 'that’s about',
     headline,
     pill: ladder.isNew ? NEW_PILL : null,
+    reason: null,
     fact: factOf(ladder.key),
     shiny: ladder.shiny,
   };
@@ -78,29 +84,30 @@ function ladderView(
  * with the client's ladder awards of the logs finished before it (ladderAwards: the server's, plus the phone's own
  * previews it has not awarded yet).
  */
-export function previewLadder(log: WorkoutLogDoc, ladderAwards: readonly LadderAward[]): LadderPick | null {
+export function previewLadder(log: WorkoutLogDoc, ladderAwards: readonly LadderAward[], withDinos = false): LadderPick | null {
   const history = log.finishedAt
     ? ladderHistoryBefore(ladderAwards, { id: log.id, finishedAt: log.finishedAt })
     : ladderAwards.map((a) => a.key);
-  return pickLadderAnimal(logVolumeKg(log), history, log.id);
+  return pickLadderAnimal(logVolumeKg(log), history, log.id, null, withDinos);
 }
 
 /**
  * The cards to show, in order. The ladder card comes from this phone's own log at once (so it shows with no
  * signal, without a pill, because only the server knows whether the animal is new); when the server's award is
  * there, its ladder fields replace that and its drop, rare finds, landmarks and milestone follow.
- * A log with no weighted sets has no ladder card.
+ * A log with no weighted sets has no ladder card. `withDinos`: the server grants dinosaurs now (useNewStickers).
  */
 export function buildRevealCards(
   log: WorkoutLogDoc,
   award: AwardResult | null,
   units: Units,
   ladderAwards: readonly LadderAward[],
+  withDinos = false,
 ): RevealCardView[] {
   const volumeKg = logVolumeKg(log);
   const cards: RevealCardView[] = [];
 
-  const local = previewLadder(log, ladderAwards);
+  const local = previewLadder(log, ladderAwards, withDinos);
   const ladder =
     award?.ladder ??
     (local
@@ -112,7 +119,7 @@ export function buildRevealCards(
     if (!award?.ladder) view.headline = `${withoutApprox(formatMultiple(ladder.multiple, nameOf(ladder.key)))}!`;
     cards.push(view);
   }
-  if (award) cards.push(...extraCards(award, false));
+  if (award) cards.push(...extraCards(award, false, units));
   return cards;
 }
 
@@ -122,21 +129,32 @@ export function milestoneLine(award: Pick<AwardResult, 'milestone'> | null): str
 }
 
 /** Every card after the ladder one. `surprise` titles them "Surprise!" (collected on a later app open). */
-function extraCards(award: AwardResult, surprise: boolean): RevealCardView[] {
+function extraCards(award: AwardResult, surprise: boolean, units: Units): RevealCardView[] {
   const out: RevealCardView[] = [];
   for (const c of revealCards(award)) {
     if (c.type === 'ladder') continue;
     // A milestone ("Workout #1") shows once, on the workout's summary: never as a reveal card or a late surprise.
     if (c.type === 'milestone') continue;
     const key = c.key ?? '';
+    const legend = c.type === 'legend';
+    const req = legend ? byKey.get(key)?.requirement : undefined;
     out.push({
       id: `${c.type}:${key}`,
       type: c.type,
       stickerKey: key,
-      lead: surprise ? 'Surprise!' : c.type === 'drop' ? 'A surprise visitor!' : c.type === 'rare' ? 'Rare find!' : 'Landmark reached!',
+      lead: surprise
+        ? 'Surprise!'
+        : legend
+          ? 'A Legend appears!'
+          : c.type === 'drop'
+            ? 'A surprise visitor!'
+            : c.type === 'rare'
+              ? 'Rare find!'
+              : 'Landmark reached!',
       lead2: null,
       headline: `${nameOf(key)}!`,
-      pill: c.type === 'landmark' ? null : NEW_PILL,
+      pill: legend ? LEGEND_PILL : c.type === 'landmark' ? null : NEW_PILL,
+      reason: req ? requirementText(req, units) : null,
       fact: factOf(key),
       shiny: false,
     });
@@ -151,7 +169,7 @@ function extraCards(award: AwardResult, surprise: boolean): RevealCardView[] {
 export function surpriseCards(award: AwardResult, units: Units, volumeKg: number): RevealCardView[] {
   const cards: RevealCardView[] = [];
   if (award.ladder?.shiny) cards.push({ ...ladderView(volumeKg, units, award.ladder, true), lead2: null });
-  cards.push(...extraCards(award, true));
+  cards.push(...extraCards(award, true, units));
   return cards;
 }
 
@@ -294,7 +312,7 @@ export function summaryStickers(award: AwardResult): SummarySticker[] {
       shiny: award.ladder.shiny,
     });
   }
-  for (const key of [award.drop ?? [], award.rare, award.landmarks].flat()) out.push({ key, label: nameOf(key), shiny: false });
+  for (const key of [award.legends ?? [], award.drop ?? [], award.rare, award.landmarks].flat()) out.push({ key, label: nameOf(key), shiny: false });
   return out;
 }
 

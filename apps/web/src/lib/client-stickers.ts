@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { liveStreak, personalBestRows, safeTimeZone, STICKERS, weekKey } from '@caltracker/shared';
+import { collectionSize, liveStreak, newStickersOn, personalBestRows, safeTimeZone, STICKERS, weekKey } from '@caltracker/shared';
 import type { Database, PersonalBestRow } from '@caltracker/shared';
 
 export const RECENT_STICKERS = 6;
@@ -25,7 +25,7 @@ export async function loadClientStickers(
   clientId: string,
   now: Date = new Date(),
 ): Promise<ClientStickers> {
-  const [stats, profile, owned, recent, records] = await Promise.all([
+  const [stats, profile, owned, recent, records, config] = await Promise.all([
     supabase.from('client_stats').select('streak, streak_week, best_streak').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
     supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
     supabase.from('sticker_awards').select('sticker_key', { count: 'exact', head: true }).eq('workspace_id', workspaceId).eq('client_id', clientId),
@@ -43,6 +43,8 @@ export async function loadClientStickers(
       .eq('workspace_id', workspaceId)
       .eq('client_id', clientId)
       .in('kind', ['heaviest', 'e1rm']),
+    // Whether the dinosaurs and Legends are granted yet: the book is 60 stickers until then (collection.md §7).
+    supabase.from('app_config').select('ios_min_build, new_stickers_min_build').maybeSingle(),
   ]);
   if (stats.error) throw new Error(`Could not load the streak: ${stats.error.message}`);
   if (owned.error) throw new Error(`Could not load stickers: ${owned.error.message}`);
@@ -57,7 +59,8 @@ export async function loadClientStickers(
       : 0,
     bestStreak: stats.data?.best_streak ?? 0,
     collected: owned.count ?? 0,
-    total: STICKERS.length,
+    // An unreadable config counts as off, like the phone.
+    total: collectionSize(newStickersOn(config.error ? null : config.data)),
     recent: recent.data.map((r) => ({ key: r.sticker_key, name: names.get(r.sticker_key) ?? r.sticker_key, shiny: r.shiny })),
     bests: personalBestRows(
       records.data.map((r) => ({

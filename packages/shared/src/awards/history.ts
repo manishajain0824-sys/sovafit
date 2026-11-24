@@ -2,6 +2,7 @@ import type { WorkoutLogDoc } from '../logs/schema';
 import { logVolumeKg } from '../logs/summary';
 import type { AwardInput, AwardResult } from './award';
 import { ladderHistoryBefore } from './ladder';
+import { legendStatsAt } from './legends';
 import type { LadderAward } from './ladder';
 import { detectPrs, logBests } from './prs';
 import type { PersonalRecord } from './prs';
@@ -107,7 +108,7 @@ export function clientStatsAt(
   };
 }
 
-export type AwardContext = Omit<AwardInput, 'owned' | 'rng' | 'keepLadder'> & {
+export type AwardContext = Omit<AwardInput, 'owned' | 'rng' | 'keepLadder' | 'newStickers'> & {
   /** The bests over every completed log: what personal_records should hold. */
   records: PersonalRecord[];
   /** The stats over every completed log, as of now: what client_stats should hold. */
@@ -145,6 +146,7 @@ export function awardContext(
     statsBefore: clientStatsAt(before, timeZone, log.finishedAt, prsBefore),
     statsAfter: clientStatsAt(ordered.slice(0, i + 1), timeZone, log.finishedAt, prsBefore + own.length),
     records: all.records,
+    legendStats: legendStatsAt(ordered.slice(0, i + 1), timeZone, all.prs),
     current: clientStatsAt(ordered, timeZone, nowIso, countPrs(all.prs)),
     currentStreakWeek: streakWeek(
       ordered.map((l) => weekKey(l.finishedAt as string, timeZone)),
@@ -160,5 +162,6 @@ export function awardedStickers(r: AwardResult): Array<{ key: string; shiny: boo
     ...(r.drop ? [{ key: r.drop, shiny: false }] : []),
     ...r.rare.map((key) => ({ key, shiny: false })),
     ...r.landmarks.map((key) => ({ key, shiny: false })),
+    ...(r.legends ?? []).map((key) => ({ key, shiny: false })),
   ];
 }

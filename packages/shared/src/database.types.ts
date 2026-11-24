@@ -89,6 +89,7 @@ export type Database = {
           ios_latest_build: number
           ios_min_build: number
           ios_update_url: string
+          new_stickers_min_build: number | null
           updated_at: string
         }
         Insert: {
@@ -97,6 +98,7 @@ export type Database = {
           ios_latest_build?: number
           ios_min_build?: number
           ios_update_url?: string
+          new_stickers_min_build?: number | null
           updated_at?: string
         }
         Update: {
@@ -105,6 +107,7 @@ export type Database = {
           ios_latest_build?: number
           ios_min_build?: number
           ios_update_url?: string
+          new_stickers_min_build?: number | null
           updated_at?: string
         }
         Relationships: []
@@ -4605,6 +4608,7 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      new_stickers_on: { Args: never; Returns: boolean }
       preview_community_card: {
         Args: { p_card: Json; p_community_id: string }
         Returns: Json
