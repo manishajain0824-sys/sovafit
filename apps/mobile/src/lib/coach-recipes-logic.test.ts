@@ -57,10 +57,18 @@ describe('recipesCard', () => {
     expect(card?.seeAllLabel).toBe('See all 4 recipes from Marco');
   });
 
-  it('shows fewer tiles when there are fewer', () => {
+  it('shows fewer tiles when there are fewer, with no See all since every recipe already shows (build 13 review)', () => {
     const card = recipesCard([meal('a', '2026-11-01T00:00:00Z')], null);
     expect(card?.tiles).toHaveLength(1);
-    expect(card?.seeAllLabel).toBe('See all 1 recipe from your coach');
+    expect(card?.seeAll).toBeNull();
+    expect(card?.seeAllLabel).toBeNull();
+  });
+
+  it('hides See all at exactly three recipes and shows it from four', () => {
+    const three = ['a', 'b', 'c'].map((id, i) => meal(id, `2026-11-0${i + 1}T00:00:00Z`));
+    expect(recipesCard(three, 'Marco')?.seeAll).toBeNull();
+    const four = [...three, meal('d', '2026-11-05T00:00:00Z')];
+    expect(recipesCard(four, 'Marco')?.seeAll).toBe('See all (4)');
   });
 });
 
