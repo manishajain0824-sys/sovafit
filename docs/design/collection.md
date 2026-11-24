@@ -7,9 +7,11 @@ The source of truth for the collection. The product spec (Section 6) defines the
 |---|---|---|---|
 | Common | 10 | Workout volume reaches the animal (ladder) | White die-cut ring |
 | Exotic | 20 | Workout volume reaches the animal (ladder) | White ring + lime edge |
+| Dinosaur | 21 | Workout volume reaches the dinosaur (same ladder) | White ring + copper "DINO" tag |
+| Legend | 23 | Big milestone (see §6) | Gold ring + gold "LEGEND" tag |
 | Rare find | 10 | Specific achievement | White ring + pink edge + "RARE" tag |
 | Ultra-rare | 3 | 1-in-100 random drop per qualifying workout | Gold edge + sparkle + "ULTRA-RARE" tag |
-| Shiny | any ladder animal | 1-in-20 roll each time a workout earns its ladder animal | Animated holographic foil overlay |
+| Shiny | any ladder animal or dinosaur | 1-in-20 roll each time a workout earns its ladder sticker | Animated holographic foil overlay |
 
 ## 1. Weight ladder (Common + Exotic) — 30 animals
 After each workout, the badge shows one ladder animal and how many of it the workout volume equals ("You lifted 2.1 rhinos!", "≈ 1,500 rabbits"). Which animal (product owner decision, 2026-11-06: new animals first, so clients collect the light ones too):
@@ -58,6 +60,23 @@ How it stays fair and stable:
 | 28 | Whale shark | 19,000 | Exotic |
 | 29 | Humpback whale | 30,000 | Exotic |
 | 30 | Blue whale | 150,000 | Exotic |
+
+### Dinosaurs on the ladder (product owner, 2026-11-24) — 21
+The dinosaurs (and a few other prehistoric animals) join the same ladder at real, rounded weights. Everything above applies to them unchanged: **each workout still gets exactly one ladder sticker, an animal or a dinosaur** (fixed forever), new ones first, picked at random seeded by the log id, kept forever, shiny rolls the same. In the code they are ladder stickers with `tier: 'dino'`; the Zoo book shows them in their own **Dinosaurs** section (lightest first, with a copper DINO tag and their own shiny count), and the Animals section keeps its 30. The monthly and lifetime comparison lines ("about as much as 23 elephants") stay animals only.
+
+| Dinosaur | Weight (kg) | Dinosaur | Weight (kg) |
+|---|---|---|---|
+| Microraptor | 1 | Stegosaurus | 5,000 |
+| Compsognathus | 3 | Ankylosaurus | 5,500 |
+| Velociraptor | 15 | Triceratops | 6,000 |
+| Pteranodon | 25 | Woolly mammoth | 6,500 |
+| Oviraptor | 35 | Spinosaurus | 7,500 |
+| Dilophosaurus | 400 | T. rex | 8,000 |
+| Pachycephalosaurus | 450 | Mosasaurus | 14,000 |
+| Allosaurus | 2,000 | Diplodocus | 15,000 |
+| Parasaurolophus | 2,500 | Brachiosaurus | 40,000 |
+| Iguanodon | 3,000 | Megalodon | 50,000 |
+| | | Argentinosaurus | 70,000 |
 
 Typical strength sessions land between 2,000 and 15,000 kg, so the 1,000–19,000 kg band has the most variety. The biggest whales are long-term goals for lifetime and monthly totals.
 
@@ -115,8 +134,36 @@ Ordered smallest to largest. All values are source-checked (see the change log f
 | Marathon | 42,195 |
 | Great Wall of China (length, lifetime goal) | 21,196,000 |
 
+## 6. Legends (gold tier) — 23 mythical creatures
+Approved by the product owner on 2026-11-24. Legends are milestones: they come **on top of** the workout's ladder sticker, exactly like rare finds today. That means they are bonuses under the one-bonus-per-workout rule (product owner, 2026-11-10): a workout gives its ladder sticker plus at most one bonus, in the order **milestone, Legend, landmark, rare find, drop**; any other bonus it earned waits in the queue and comes with a later workout, one at a time.
+
+**Past history counts**, like rare finds: the client's whole history with this coach is checked at each award, so a client who already has 100+ workouts gets the Dragon with their next award (and other Legends they already qualify for on the workouts after). Nothing is granted without a workout: a Legend only ever comes with a finished workout's award. Owning one is what stops a repeat.
+
+| Group | Legend | How it's earned |
+|---|---|---|
+| Special | Phoenix | A qualifying workout after at least 14 whole days with no completed workout (last workout on the 1st, back on the 16th or later). Never the very first workout. |
+| | Yeti | 12 workouts in one winter (December to February, client's local time). Any past winter counts. |
+| | Baku | 10 workouts started before 7 am (local time) |
+| | Jackalope | 10 workouts started at or after 9 pm (local time) |
+| | Chimera | Personal bests on 3 different exercises in one workout |
+| Personal bests | Minotaur · Griffin · Manticore | 10 · 50 · 100 personal bests |
+| Weekly streak | Selkie · Kelpie · Sphinx · Pegasus | 6 · 16 · 39 · 52-week streak (best streak counts) |
+| Workouts | Centaur · Dragon · Kitsune · Qilin · Hydra · Cerberus | 75 · 100 · 150 · 200 · 300 · 500 workouts |
+| Lifetime volume | Roc · Loch Ness monster · Kraken | 2,500,000 · 5,000,000 · 10,000,000 kg |
+| Luck | Mermaid · Unicorn | 1-in-150 · 1-in-200 chance on each qualifying workout |
+
+- Workouts and the times above are completed workouts with this coach (coach-logged ones count), in the client's time zone; "started" is the workout's start time.
+- **Luck** is seeded by the log id (`legend:<key>:<log id>`), never `Math.random`: the same workout always gives the same answer, so a retry or a correction can't roll again. Only qualifying workouts get the chance, and only for a Legend not owned yet.
+- **Locked Legends** show in the Zoo book's **Legends** section as a silhouette with their requirement, plus progress where the phone has the count ("Dragon — 100 workouts · you're at 42"; workouts, streak, personal bests and volume). The special ones show the requirement only.
+- **The reveal card** says "A Legend appears!", the gold **NEW LEGEND** pill, why it came ("100 workouts") and its fact. Community share cards say "Legend!".
+- Facts name the culture the creature comes from ("In Japanese folklore, a kitsune grows a new tail every hundred years…").
+- The rules are `packages/shared/src/awards/legends.ts` (`legendStatsAt`, `newLegends`), called from `planAward`.
+
+## 7. Switching the new stickers on (phone compatibility)
+Build 13 and older phones crash when they draw a sticker they have no art for. So the server grants **no dinosaur and no Legend** until every phone in use knows them: `app_config.new_stickers_min_build` (14, the build that ships them) must be ≤ `app_config.ios_min_build`. Raising the minimum build to 14 after that build is approved switches them on by itself; setting `new_stickers_min_build` to null switches them off again (a waiting Legend then stays in the queue, it is not lost). The phone reads the same two values to preview the right ladder sticker and to show the Dinosaurs and Legends sections only once they can be earned. If the new stickers ship in a later build than 14, change `new_stickers_min_build` to that build first.
+
 ## Qualifying workout
-A completed workout with at least 5 completed sets. This applies to random drops and shiny rolls. Coach-logged workouts count.
+A completed workout with at least 5 completed sets. This applies to random drops, shiny rolls, the luck Legends and the Phoenix. Coach-logged workouts count.
 
 ## Placeholders during development
-Until the AI-generated art is ready, the app uses Microsoft Fluent Emoji (flat, MIT-licensed; licence to be confirmed from the official repo before use) where an emoji exists. Otherwise it shows a neutral paw placeholder.
+Until a sticker's AI-generated art is ready (the dinosaurs and Legends, from 2026-11-24), the app and the coach site draw its emoji from the catalogue (`emoji` in `catalogue.ts`) on a round disc, or a paw 🐾 when it has none. To add the art: save `<key>.png` (the catalogue key, e.g. `t-rex.png`) into the main checkout's `art/stickers/` and rerun `scripts/process-stickers.ts`. It writes the WebP files and regenerates the phone's asset map and the web's `STICKER_ART` list, so the placeholder gives way to the art with no other change.

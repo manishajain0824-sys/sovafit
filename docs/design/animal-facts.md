@@ -1,6 +1,6 @@
 # CalTracker Sticker Fun Facts
 
-**Status: All 60 entries verified on 2026-11-04 (see last section for notes).**
+**Status: the first 60 entries verified on 2026-11-04 (see last section for notes). The 44 added on 2026-11-24 (dinosaurs, Legends) still need their sources added.**
 
 Fun facts for the sticker reveal screen (each at most 140 characters), with habitat, rarity where relevant, and a source. Rarity figures are as of November 2026. See the end of the file for verification notes.
 
@@ -88,6 +88,66 @@ Fun facts for the sticker reveal screen (each at most 140 characters), with habi
 | Great Pyramid of Giza | The Great Pyramid was the tallest human-made structure on Earth for about 3,800 years, until a cathedral spire beat it in 1311. | Giza, Egypt | — | https://www.britannica.com/place/How-long-did-the-Great-Pyramid-of-Giza-hold-the-record-as-the-tallest-man-made-structure-in-the-world |
 | Machu Picchu | Machu Picchu sits about 2,430 metres above sea level, on a saddle between two Andean peaks. | Cusco region, Peru | — | https://whc.unesco.org/en/list/274/ |
 | Great Wall of China | The Great Wall is many walls built over centuries, adding up to about 21,196 km counting every branch. | Northern China | — | https://www.britannica.com/topic/Great-Wall-of-China |
+
+## Dinosaurs (21, added 2026-11-24)
+
+Accurate science, kid-friendly. "Lived" is left out: the fact card shows only the fact for these.
+
+| Sticker | Fun fact (≤140 chars) | Notes | Source |
+|---|---|---|---|
+| Microraptor | Microraptor had feathered wings on its arms and legs, and its feathers were glossy black with a blue shine. | — | to verify |
+| Compsognathus | Compsognathus was about the size of a chicken, and it was one of the first small dinosaurs ever found. | — | to verify |
+| Velociraptor | Real Velociraptors were about the size of a turkey and covered in feathers, much smaller than in the movies. | — | to verify |
+| Pteranodon | Pteranodon was a flying reptile, not a dinosaur, and its wings stretched about 6 metres from tip to tip. | — | to verify |
+| Oviraptor | Oviraptor's name means 'egg thief', but fossils show its family sat on nests to keep their own eggs safe. | — | to verify |
+| Dilophosaurus | Dilophosaurus had two thin crests on its head, and there is no evidence it had a neck frill or spat venom. | — | to verify |
+| Pachycephalosaurus | Pachycephalosaurus had a solid dome of bone on top of its head, up to about 25 centimetres thick. | — | to verify |
+| Allosaurus | Allosaurus was a top hunter about 150 million years ago, long before T. rex was around. | — | to verify |
+| Parasaurolophus | Parasaurolophus's long, hollow head crest may have worked like a trumpet for deep, booming calls. | — | to verify |
+| Iguanodon | Iguanodon had a spiky thumb, which early scientists mistakenly put on its nose like a horn. | — | to verify |
+| Stegosaurus | Stegosaurus lived about 150 million years ago, so T. rex lived closer in time to us than to Stegosaurus. | — | to verify |
+| Ankylosaurus | Ankylosaurus was covered in bony armour and could swing a heavy club of bone at the end of its tail. | — | to verify |
+| Triceratops | Triceratops had one of the biggest skulls of any land animal ever, over 2 metres long. | — | to verify |
+| Woolly mammoth | Woolly mammoths were not dinosaurs, and some lived on an Arctic island until about 4,000 years ago. | — | to verify |
+| Spinosaurus | Spinosaurus had a tall sail on its back and probably spent lots of time in rivers, catching fish. | — | to verify |
+| T. rex | T. rex had one of the strongest bites of any land animal ever, strong enough to crunch through bone. | — | to verify |
+| Mosasaurus | Mosasaurus was a giant sea reptile, not a dinosaur, and its closest living relatives are lizards and snakes. | — | to verify |
+| Diplodocus | Diplodocus had a very long, thin tail, and some scientists think it could crack it like a whip. | — | to verify |
+| Brachiosaurus | Brachiosaurus's front legs were longer than its back legs, so it stood tall like a giraffe to reach treetops. | — | to verify |
+| Megalodon | Megalodon was a giant prehistoric shark with teeth about as long as a grown-up's hand. | — | to verify |
+| Argentinosaurus | Argentinosaurus is one of the biggest land animals ever found: one of its backbones was nearly as tall as a person. | — | to verify |
+
+## Legends (23, added 2026-11-24)
+
+Each fact names the culture the creature comes from.
+
+| Sticker | Fun fact (≤140 chars) | Culture | Source |
+|---|---|---|---|
+| Phoenix | In Greek and Egyptian legend, the phoenix lives for hundreds of years, then is born again from its own ashes. | Greek and Egyptian | to verify |
+| Yeti | In Himalayan folklore from Nepal and Tibet, the yeti is a shaggy snow creature said to leave giant footprints. | Himalayan | to verify |
+| Baku | In Japanese folklore, the baku is a gentle creature that eats bad dreams so you can sleep peacefully. | Japanese | to verify |
+| Jackalope | In American folklore from Wyoming, the jackalope is a rabbit with antlers that can copy cowboys' voices. | American | to verify |
+| Chimera | In Greek mythology, the chimera was a fire-breathing mix of a lion, a goat and a serpent. | Greek | to verify |
+| Minotaur | In Greek mythology, the minotaur was half man, half bull, and lived in a giant maze called the Labyrinth. | Greek | to verify |
+| Griffin | In Greek and Persian legend, the griffin has an eagle's head and wings and a lion's body, and guards gold. | Greek and Persian | to verify |
+| Manticore | In Persian legend, the manticore has a lion's body and a spiky tail, and its name means 'man-eater'. | Persian | to verify |
+| Selkie | In Scottish and Irish folklore, selkies are seals that can take off their skins and walk on land as people. | Scottish and Irish | to verify |
+| Kelpie | In Scottish folklore, the kelpie is a shape-shifting water horse that lives in lochs and rivers. | Scottish | to verify |
+| Sphinx | In Greek myth, the sphinx asked travellers a riddle, and in Egypt the Great Sphinx guards the pyramids. | Greek and Egyptian | to verify |
+| Pegasus | In Greek mythology, Pegasus was a white winged horse, and a group of stars in the night sky is named after him. | Greek | to verify |
+| Centaur | In Greek mythology, centaurs were half human, half horse, and the wise centaur Chiron taught many heroes. | Greek | to verify |
+| Dragon | In European legends, dragons guard treasure in caves, and a red dragon is on the flag of Wales. | European | to verify |
+| Kitsune | In Japanese folklore, a kitsune grows a new tail every hundred years, until it has nine. | Japanese | to verify |
+| Qilin | In Chinese legend, the qilin is a gentle hooved creature, and seeing one is said to bring good luck. | Chinese | to verify |
+| Hydra | In Greek mythology, the hydra was a many-headed serpent that grew two new heads for each one cut off. | Greek | to verify |
+| Cerberus | In Greek mythology, Cerberus was a three-headed dog that guarded the gates of the underworld. | Greek | to verify |
+| Roc | In Middle Eastern legend, told in the Arabian Nights, the roc is a bird so huge it could carry an elephant. | Middle Eastern | to verify |
+| Loch Ness monster | In Scottish folklore, Nessie is a long-necked creature said to live in Loch Ness, one of Scotland's deepest lakes. | Scottish | to verify |
+| Kraken | In Norse legend from Norway, the kraken is a sea monster so big that sailors mistook it for an island. | Norse | to verify |
+| Mermaid | In European folklore, mermaids are half human, half fish, and sailors told tales of them singing on rocks. | European | to verify |
+| Unicorn | In European folklore, the unicorn is a horse with one spiral horn, and it is Scotland's national animal. | European | to verify |
+
+**Status (2026-11-24):** drafted from standard references (natural history museums, encyclopaedias); each still needs its source checked and added here before the art ships, like the first 60.
 
 ## Verification notes
 
