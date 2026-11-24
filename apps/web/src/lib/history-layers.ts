@@ -46,6 +46,12 @@ export type LayerHandle = {
 const SEQ = 'ctSeq';
 /** How long to wait for a step back the browser never reports (out of range) before carrying on. */
 const TRAVERSAL_TIMEOUT_MS = 700;
+/**
+ * The same for a step over entries this page pushed itself, which the browser always has: it is only slow (a real
+ * iPad, a busy page). Giving up early there let the step land late, after the next navigation had started, and the
+ * router's "restore" for it threw that navigation away.
+ */
+const OWN_TRAVERSAL_TIMEOUT_MS = 4_000;
 /** How long a dialog's own Escape handling gets to close it (React re-renders) before it counts as "stayed open". */
 export const DECIDE_MS = 0;
 
@@ -114,7 +120,10 @@ function flush() {
  * Steps `delta` entries (negative is back) and resolves once the browser reports it (true), or after a timeout when
  * it never does (false: out of range). Waits its turn behind other steps and decisions.
  */
-function traverse(delta: number, { hide = false, then }: { hide?: boolean; then?: (arrived: boolean) => void } = {}): Promise<boolean> {
+function traverse(
+  delta: number,
+  { hide = false, then, own = false }: { hide?: boolean; then?: (arrived: boolean) => void; own?: boolean } = {},
+): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const run = () => {
       let settled = false;
@@ -131,7 +140,8 @@ function traverse(delta: number, { hide = false, then }: { hide?: boolean; then?
         resolve(arrived);
         flush();
       };
-      traversals.push({ own: true, hide, fromPath: window.location.pathname, done, timer: setTimeout(() => done(false), TRAVERSAL_TIMEOUT_MS) });
+      const wait = own ? OWN_TRAVERSAL_TIMEOUT_MS : TRAVERSAL_TIMEOUT_MS;
+      traversals.push({ own: true, hide, fromPath: window.location.pathname, done, timer: setTimeout(() => done(false), wait) });
       // Looked up each time (not kept), so a test can stand in for the browser.
       window.history.go(delta);
     };
@@ -259,6 +269,7 @@ function settle() {
   if (n === 0) return;
   const over = stack.slice(stack.length - n);
   void traverse(-n, {
+    own: true,
     then: (arrived) => {
       // The browser never reported it: count them gone anyway, so they are never stepped over twice.
       if (!arrived) for (const e of over) if (stack.includes(e)) stack.splice(stack.indexOf(e), 1);
@@ -357,6 +368,9 @@ async function handleGone(gone: Entry[]) {
 }
 
 function onPopState(e: PopStateEvent) {
+  // Back while a press on a link was about to take the layer's entry: the entry is the layer's again, so this Back
+  // closes the layer as usual.
+  disarm(true);
   const landing = seqOf(e.state);
   currentSeq = landing;
   const gone: Entry[] = [];
@@ -404,6 +418,9 @@ const BYPASS = new WeakSet<HTMLAnchorElement>();
 
 /** A link tapped while layers are open or changes are unsaved: ask first, close the layers, then follow it. */
 function onClick(e: MouseEvent) {
+  // The click the press above was for: the link goes on as usual (its page takes the layer's entry). Any other click
+  // (pressed on the link, dragged off and let go: the browser clicks what both have in common) gives the entry back.
+  if (armed) disarm((e.target as Element | null)?.closest?.('a[href]') !== armed.a);
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const a = (e.target as Element | null)?.closest?.('a[href]');
   if (!(a instanceof HTMLAnchorElement)) return;
@@ -418,6 +435,7 @@ function onClick(e: MouseEvent) {
   if (url.pathname === here.pathname && url.search === here.search) return;
   const guard = [...guards].find((g) => g.active && !g.bypassed);
   if (!guard && stack.length === 0) return;
+  if (!guard && leaveFromOneLayer(url)) return;
   e.preventDefault();
   e.stopPropagation();
   void (async () => {
@@ -433,6 +451,74 @@ function onClick(e: MouseEvent) {
     follow(a, url);
   })();
 }
+
+/**
+ * A link to another page tapped in the one layer on top (a menu or sheet item): the new page takes the layer's own
+ * history entry (its push becomes a replace), so Back from it lands on the page the layer was opened on. Nothing steps
+ * back first, so nothing can race the navigation: a step back the browser reports late (a real iPad, a busy page) used
+ * to land after the router had started loading the new page, and the router's "restore" for it threw that away (the
+ * tap closed the menu and did nothing). True when handled this way; the click then goes on to the link as usual.
+ */
+function leaveFromOneLayer(url: URL): Entry | null {
+  if (url.pathname === window.location.pathname) return null;
+  if (stack.length !== 1 || deferred.length > 0 || blocked()) return null;
+  const only = stack[0]!;
+  if (only.kind !== 'layer' || only.address || only.closing || !topIsCurrent()) return null;
+  // Off the stack: the layer's release() (it closes as the link is followed) then has nothing to step over.
+  stack.length = 0;
+  replaceOnPush = { pathname: url.pathname, seq: only.seq, until: Date.now() + REPLACE_ON_PUSH_MS };
+  return only;
+}
+
+/**
+ * A press on a link to another page while one layer is open. Many layers close on any press outside them (a rail or
+ * tab bar link next to an open menu), which used to step back over the layer before the link's click even arrived;
+ * the link then waited for that step, and a slow one landed after it. So the link takes over the layer's entry from
+ * the press on (leaveFromOneLayer). No click after all (a scroll, a long press): the entry is the layer's again, and
+ * stepped over if the layer closed meanwhile.
+ */
+let armed: { entry: Entry; a: HTMLAnchorElement; released: boolean; timer: ReturnType<typeof setTimeout> } | null = null;
+const ARMED_MS = 1_500;
+
+function disarm(restore: boolean) {
+  const a = armed;
+  if (!a) return;
+  armed = null;
+  clearTimeout(a.timer);
+  if (!restore) return;
+  const swap = replaceOnPush;
+  replaceOnPush = null;
+  // The router has already written the new page over it: nothing to put back.
+  if (!swap || currentSeq !== a.entry.seq || stack.length > 0) return;
+  stack.push(a.entry);
+  if (a.released) {
+    a.entry.closing = true;
+    queueSettle();
+  }
+}
+
+function linkTarget(e: Event): { a: HTMLAnchorElement; url: URL } | null {
+  const a = (e.target as Element | null)?.closest?.('a[href]');
+  if (!(a instanceof HTMLAnchorElement)) return null;
+  if ((a.target && a.target !== '_self') || a.hasAttribute('download')) return null;
+  const url = sameOrigin(a);
+  return url ? { a, url } : null;
+}
+
+function onPointerDown(e: PointerEvent) {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  disarm(true);
+  const link = linkTarget(e);
+  if (!link || [...guards].some((g) => g.active && !g.bypassed)) return;
+  const entry = leaveFromOneLayer(link.url);
+  if (!entry) return;
+  armed = { entry, a: link.a, released: false, timer: setTimeout(() => disarm(true), ARMED_MS) };
+}
+
+/** The push for a link followed from a layer (leaveFromOneLayer), written over the layer's entry instead. */
+let replaceOnPush: { pathname: string; seq: number; until: number } | null = null;
+/** How long the router may take to load that page before its push is an ordinary push again. */
+const REPLACE_ON_PUSH_MS = 30_000;
 
 /**
  * Follows the link once our entries are off: tapped again, so its own handlers run (a Link's push, a BackLink's
@@ -462,7 +548,7 @@ function unwindAll(): Promise<void> {
       }
       // Marked closed, so nothing is asked; the layers themselves go when the page changes.
       for (const s of stack) s.closing = true;
-      void traverse(-pushed, { hide: true }).then(() => resolve());
+      void traverse(-pushed, { hide: true, own: true }).then(() => resolve());
     };
     if (blocked()) deferred.push(run);
     else run();
@@ -499,6 +585,15 @@ export function installHistoryLayers() {
     const run = () => {
       if (pendingPushPath === target.pathname) pendingPushPath = null;
       const base = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+      const swap = replaceOnPush;
+      if (swap && (Date.now() > swap.until || target.pathname === swap.pathname)) replaceOnPush = null;
+      if (swap && Date.now() <= swap.until && target.pathname === swap.pathname && currentSeq === swap.seq && stack.length === 0) {
+        // The page a link in a layer opened: it takes the layer's entry (see leaveFromOneLayer).
+        const seq = nextSeq();
+        innerReplace.call(h, { ...base, [SEQ]: seq }, unused, url);
+        currentSeq = seq;
+        return;
+      }
       const ours = stack.filter((s) => s.pushed);
       if (ours.length > 0 && topIsCurrent()) {
         // Code navigating (router.push) with layers or the guard on top: write the new entry on the page's own,
@@ -584,6 +679,8 @@ export function installHistoryLayers() {
   };
 
   window.addEventListener('popstate', onPopState, true);
+  document.addEventListener('pointerdown', onPointerDown, true);
+  window.addEventListener('pointercancel', () => disarm(true), true);
   document.addEventListener('click', onClick, true);
   window.addEventListener('beforeunload', onBeforeUnload);
 }
@@ -601,6 +698,7 @@ async function rewriteUnder(entries: Entry[], apply: () => void, { keep = true }
   if (!keep) for (const g of guards) g.entry = null;
   await traverse(-entries.length, {
     hide: true,
+    own: true,
     then: () => {
       apply();
       for (const e of again) {
@@ -629,7 +727,10 @@ export function pushLayer(onBack: () => BackResult, options: { address?: { param
   push(entry);
   return {
     release: () => {
-      if (!stack.includes(entry)) return Promise.resolve();
+      if (!stack.includes(entry)) {
+        if (armed?.entry === entry) armed.released = true;
+        return Promise.resolve();
+      }
       entry.closing = true;
       queueSettle();
       return waitGone(entry);
@@ -682,7 +783,7 @@ function restoreFocus(openers: HTMLElement[]) {
 /** Resolves once `entry` has left the stack (stepped over, or buried by a navigation); at worst after a timeout. */
 function waitGone(entry: Entry): Promise<void> {
   return new Promise<void>((resolve) => {
-    const giveUp = setTimeout(resolve, TRAVERSAL_TIMEOUT_MS + 100);
+    const giveUp = setTimeout(resolve, OWN_TRAVERSAL_TIMEOUT_MS + 100);
     const check = () => {
       if (stack.includes(entry)) setTimeout(check, 10);
       else {
@@ -752,6 +853,9 @@ function dropGuardEntry(g: Guard): Promise<void> {
 /** For tests: forget everything (history itself is left as it is). */
 export function resetHistoryLayersForTests() {
   stack.length = 0;
+  replaceOnPush = null;
+  if (armed) clearTimeout(armed.timer);
+  armed = null;
   closedAddresses.clear();
   pendingPushPath = null;
   for (const t of traversals) clearTimeout(t.timer);
