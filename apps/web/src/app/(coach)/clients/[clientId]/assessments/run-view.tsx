@@ -280,7 +280,7 @@ export function RunView({
         </div>
       ) : null}
       <RestoredNote draft={draft} />
-      <PhoneActionBar status={status ? <span className={styles.statusOk}>{status}</span> : undefined} label="Test actions">
+      <PhoneActionBar status={status ? <span className={styles.statusOk}>{status}</span> : undefined} label="Test actions" className={styles.runBar}>
         <Button variant="secondary" onClick={() => void leave('skipped')} disabled={moving} phSafe>Skip test</Button>
         <Button onClick={() => void leave('done')} pending={moving} phSafe>{last ? 'Next: Limitations & injuries' : 'Next test'}</Button>
       </PhoneActionBar>

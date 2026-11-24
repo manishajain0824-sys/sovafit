@@ -510,3 +510,11 @@
 .stepMark[data-current] { border-color: var(--ct-ink); background: var(--ct-ink); color: var(--ct-bg); }
 .stepMark svg { width: 14px; height: 14px; }
 .chipStart { align-self: flex-start; margin-top: var(--ct-space-1); }
+
+/* The runner's bar on a phone: "Skip test" and "Next: Limitations & injuries" (the last test) don't fit side by side at
+   390, so the buttons share the width and, when they still don't fit, stack with the main one on top (UI rules §5.8). */
+@media (max-width: 599.98px) {
+  .runBar { flex-wrap: wrap; }
+  .runBar > div:last-child { flex: 1 1 auto; flex-wrap: wrap-reverse; justify-content: flex-end; }
+  .runBar > div:last-child > * { flex: 1 1 auto; }
+}
