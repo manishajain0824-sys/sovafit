@@ -3562,8 +3562,8 @@ export type Database = {
       workout_exercises: {
         Row: {
           block_id: string
-          client_picks: boolean
           client_id: string | null
+          client_picks: boolean
           created_at: string
           each_side: boolean
           exercise_id: string
@@ -3579,8 +3579,8 @@ export type Database = {
         }
         Insert: {
           block_id: string
-          client_picks?: boolean
           client_id?: string | null
+          client_picks?: boolean
           created_at?: string
           each_side?: boolean
           exercise_id: string
@@ -3596,8 +3596,8 @@ export type Database = {
         }
         Update: {
           block_id?: string
-          client_picks?: boolean
           client_id?: string | null
+          client_picks?: boolean
           created_at?: string
           each_side?: boolean
           exercise_id?: string
