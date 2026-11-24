@@ -33,7 +33,6 @@ import { AdaptiveDialog, Button, Chip, ErrorText, SearchBox, SearchEmpty, useSea
 import { failureCode, isStaleDeployError } from '@/lib/action-errors';
 import { reloadAfterDeploy } from '@/lib/page-draft';
 import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
-import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
 import { useLocalToday } from '@/lib/local-today';
 import calendar from '@/components/calendar/calendar.module.css';
 import { QuickDayPicker, type QuickDayPickerHandle } from './quick-day-picker';
@@ -68,13 +67,6 @@ export function AssignButton({
 }) {
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  // A reload with the dialog open (?sheet=, UI rules §8.3; a deploy's automatic reload too) opens it again, with its
-  // picks (usePageDraft below).
-  useSheetOnLoad((sheet) => {
-    if (sheet !== `assign-${kind}-${id}`) return false;
-    setOpen(true);
-    return true;
-  });
 
   useEffect(() => {
     if (!toast) return;
@@ -286,7 +278,8 @@ export function AssignToClientsDialog({
   const dirty =
     results.size === 0 &&
     (selected.size !== startSelected.size || [...selected].some((id) => !startSelected.has(id)) || date !== initialDate || freeDay);
-  // The picks survive a reload, a deploy's automatic one included (lib/page-draft.ts). Not once a try may have gone
+  // The picks survive a reload, a deploy's automatic one included (lib/page-draft.ts): the dialog doesn't reopen by
+  // itself (a leftover ?sheet= must not open it, adaptive-dialog.spec.ts), but opening it again brings them back. Not once a try may have gone
   // through (uncertain, or some clients done): the ids are new after a reload, so assigning again could copy twice.
   type Picks = { selected: string[]; date: string; freeDay: boolean };
   const picks = useMemo(() => ({ selected: [...selected], date, freeDay }), [selected, date, freeDay]);
