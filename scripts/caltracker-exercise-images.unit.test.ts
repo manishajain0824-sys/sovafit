@@ -4,7 +4,6 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { loadExtras } from './caltracker-extras';
 import { folderFor, loadOwnImages, ownImageFiles, ownImageObjectPaths, validateOwnImages } from './caltracker-exercise-images';
-import { loadManifest } from './exercise-images';
 
 const good = { licence: 'Owned', exercises: { 'caltracker:burpee': { name: 'Burpee', folder: 'burpee' } } };
 
@@ -34,13 +33,11 @@ describe('ownImageObjectPaths', () => {
 });
 
 describe('caltracker-exercise-images.json', () => {
-  it('names real exercises that have no free-exercise-db picture, with matching folders', async () => {
+  it('names real exercises, with matching folders', async () => {
     const table = await loadOwnImages();
     const extras = await loadExtras([]);
-    const manifest = await loadManifest();
     for (const [id, entry] of Object.entries(table.exercises)) {
       expect(entry.folder).toBe(folderFor(entry.name));
-      expect(manifest.exercises[id], `${id} also has free-exercise-db pictures`).toBeUndefined();
       if (id.startsWith('caltracker:')) expect(extras.find((e) => e.id === id)?.name).toBe(entry.name);
     }
   });

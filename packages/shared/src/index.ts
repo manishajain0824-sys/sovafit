@@ -34,6 +34,19 @@ export {
 export type { LibraryTrackingType, TrackingType } from './exercises/tracking';
 export { FREE_EXERCISE_DB_IMAGE_PREFIX, exerciseImageObjectPath, mapFreeExercise } from './exercises/free-exercise-db';
 export { CUSTOM_EXERCISE_IMAGE_PREFIX, OWN_EXERCISE_IMAGE_PREFIX, isOwnExerciseImage, ownExerciseImages } from './exercises/own-images';
+export {
+  EXERCISE_OVERRIDE_PHOTO_BUCKET,
+  MAX_OVERRIDE_PICTURES,
+  OVERRIDE_PICTURE_COLUMNS,
+  isOverridePhotoPath,
+  overrideFilesToRemove,
+  overridePhotoPath,
+  overridePictureColumns,
+  overridePictures,
+  overrideThumbPath,
+  parseOverridePictures,
+} from './exercises/override-pictures';
+export type { OverridePhotoExt, OverridePicture, OverridePictureColumns } from './exercises/override-pictures';
 export { equipmentLabel, workoutEquipment } from './exercises/equipment';
 export type { ExerciseInsert, FreeExercise } from './exercises/free-exercise-db';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
