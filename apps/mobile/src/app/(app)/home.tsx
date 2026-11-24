@@ -1,18 +1,31 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, ErrorText, Logo, Screen, TextButton } from '@/components/ui';
+import { OpenInNewIcon } from '@/components/ui/icons';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import type { CoachAccount } from '@/lib/coach-account';
+import { coachSiteUrl, signedInAs, siteHost } from '@/lib/coach-account-logic';
 import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
 import { signOutAndForget } from '@/lib/sign-out';
+import { fontFamilyFor } from '@/theme/fonts';
+import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-/** Shown only while the client has no coach: never invited, or removed. With a coach they get the tabs. */
+/**
+ * Shown only while the client has no coach: never invited, or removed. With a coach they get the tabs. A coach's own
+ * account (owner or staff, no client role) gets "This is a coach account" instead (CA1): it can never join by waiting.
+ */
 const NOTE_ROW = { flexDirection: 'row', alignItems: 'flex-start', gap: 8 } as const;
 const NOTE_TEXT = { flex: 1 } as const;
 
 export default function Home() {
-  const { removedFromWorkspace, claimError, recheck } = useSession();
+  const { removedFromWorkspace, coachAccount, claimError, recheck } = useSession();
+  if (coachAccount) return <CoachAccountScreen account={coachAccount} />;
+  return <AskForInvite removedFromWorkspace={removedFromWorkspace} claimError={claimError} recheck={recheck} />;
+}
+
+function AskForInvite({ removedFromWorkspace, claimError, recheck }: { removedFromWorkspace: string | null; claimError: string | null; recheck: () => Promise<void> }) {
   // e.g. "You're no longer with …, so this workout wasn't saved." after a removal mid-workout.
   const { banner, dismissBanner } = useActiveLog();
   const { text } = useTheme();
@@ -53,3 +66,42 @@ export default function Home() {
     </Screen>
   );
 }
+
+/** CA1: a coach signed into the client app. Opens the coach site in Safari; this screen stays. */
+function CoachAccountScreen({ account }: { account: CoachAccount }) {
+  const { text, space } = useTheme();
+  const { session } = useSession();
+  const url = coachSiteUrl(process.env.EXPO_PUBLIC_COACH_SITE_URL as string | undefined);
+  return (
+    <Screen>
+      <Logo />
+      <Card testID="coach-account">
+        <Text style={text('screenTitle')} accessibilityRole="header" testID="coach-account-title">
+          This is a coach account
+        </Text>
+        <Text style={text('body')} testID="coach-account-explain">
+          {'You’re signed in as '}
+          <Text style={styles.name}>{signedInAs(account.name, session?.user.email)}</Text>
+          {'. Coaches work on the coach site, not in this app.'}
+        </Text>
+        <View style={{ gap: space[2] }}>
+          <Button
+            testID="open-coach-site"
+            title="Open the coach site"
+            icon={<OpenInNewIcon color={palette.onPrimary} />}
+            onPress={() => void Linking.openURL(url).catch(() => undefined)}
+          />
+          <Text style={[text('caption'), styles.centre]} testID="coach-site-host">
+            {siteHost(url)}
+          </Text>
+        </View>
+      </Card>
+      <TextButton testID="sign-out" title="Sign out" onPress={() => void signOutAndForget()} />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  name: { fontFamily: fontFamilyFor('sans', 800), color: palette.ink },
+  centre: { textAlign: 'center' },
+});

@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { ReactionBubbleProvider } from '@/components/community/reaction-bubble';
 import { useAppleHealthAutoSync } from '@/lib/apple-health-sync';
 import { landingHref } from '@/lib/landing';
 import { useSession } from '@/lib/session';
@@ -33,6 +34,8 @@ export default function AppLayout() {
     <FoodProvider>
     <FormsProvider>
     <PushProvider>
+    {/* The community reaction bubble is drawn over every screen, so a held finger can slide onto it. */}
+    <ReactionBubbleProvider>
     <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg } }}>
       <Stack.Protected guard={hasCoach} redirectTo={landing}>
         <Stack.Screen name="(tabs)" />
@@ -69,6 +72,7 @@ export default function AppLayout() {
         <Stack.Screen name="home" />
       </Stack.Protected>
     </Stack>
+    </ReactionBubbleProvider>
     </PushProvider>
     </FormsProvider>
     </FoodProvider>

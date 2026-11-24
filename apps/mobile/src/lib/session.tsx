@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { syncTimeZone } from './awards';
 import { claimWorkspace, currentWorkspace, removedFrom, type ClaimedWorkspace } from './claim';
+import { coachAccountOf, type CoachAccount } from './coach-account';
 import { supabase } from './supabase';
 
 type SessionState = {
@@ -12,6 +13,8 @@ type SessionState = {
   workspace: ClaimedWorkspace | null;
   /** Set when there is no coach because one removed this client: that coach's business name. */
   removedFromWorkspace: string | null;
+  /** Set when there is no coach because this is a coach's own account (owner or staff, no client role). */
+  coachAccount: CoachAccount | null;
   claimError: string | null;
   /** Re-runs claimWorkspace(), e.g. after the coach sent an invite. */
   recheck: () => Promise<void>;
@@ -26,6 +29,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     userId: string;
     workspace: ClaimedWorkspace | null;
     removedFrom: string | null;
+    coachAccount: CoachAccount | null;
   } | null>(null);
   const [claimError, setClaimError] = useState<string | null>(null);
 
@@ -48,15 +52,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const ticket = ++latest.current;
     try {
       const workspace = mode === 'claim' ? await claimWorkspace() : await currentWorkspace();
-      const removed = workspace ? null : await removedFrom();
+      const [removed, coachAccount] = workspace ? [null, null] : await Promise.all([removedFrom(), coachAccountOf(id)]);
       if (ticket !== latest.current) return;
       setClaimError(null);
-      setClaimed({ userId: id, workspace, removedFrom: removed });
+      setClaimed({ userId: id, workspace, removedFrom: removed, coachAccount });
     } catch {
       if (ticket !== latest.current) return;
       setClaimError('Could not check your invite. Try again.');
       // A failed check (often just no signal) never disconnects a client who was connected.
-      setClaimed((prev) => (prev?.userId === id ? prev : { userId: id, workspace: null, removedFrom: null }));
+      setClaimed((prev) => (prev?.userId === id ? prev : { userId: id, workspace: null, removedFrom: null, coachAccount: null }));
     }
   }, []);
   const runClaim = useCallback((id: string) => runCheck(id, 'claim'), [runCheck]);
@@ -94,6 +98,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       session,
       workspace: claimed?.userId === userId ? claimed.workspace : null,
       removedFromWorkspace: claimed?.userId === userId ? claimed.removedFrom : null,
+      coachAccount: claimed?.userId === userId ? claimed.coachAccount : null,
       claimError,
       recheck,
     }),

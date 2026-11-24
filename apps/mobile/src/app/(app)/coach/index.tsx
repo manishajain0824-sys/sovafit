@@ -21,7 +21,7 @@ const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 /**
  * The Coach screen (TH5), opened from the coach's photo and name in the chat header (build 13): who the coach is (photo with a copper ring, name,
  * business, since when, their bio), the goal they set (the copper hero), and at the bottom Message <coach> (the one
- * copper button, with the unread count) and Meals from <coach>. Community is a tab now, so its button is gone. Every
+ * copper button, with the unread count) and Recipes from <coach>. Community is a tab now, so its button is gone. Every
  * line comes from real data and hides when empty. Back (‹) and Message <coach> both return to the chat underneath
  * (never a second chat on top).
  */

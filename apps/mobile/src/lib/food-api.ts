@@ -89,7 +89,7 @@ export async function fetchMealHistory(userId: string, workspaceId: string, sinc
   return history;
 }
 
-/** The coach's live shared meals, kept on the phone so Meals from <coach> works offline. */
+/** The coach's live shared meals, kept on the phone so Recipes from <coach> works offline. */
 export async function fetchCoachMealsCached(userId: string, workspaceId: string): Promise<CoachMeal[]> {
   const meals = await fetchCoachMeals(workspaceId);
   await writeCache(userId, workspaceId, (c) => withCoachMeals(c, meals));

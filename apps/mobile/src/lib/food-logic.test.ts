@@ -104,10 +104,10 @@ describe('meal times', () => {
     expect(minutesOf(at)).toBe(19 * 60 + 5);
     expect(new Date(at).getDate()).toBe(7);
   });
-  it('defaults to now today, and to noon on an earlier day', () => {
+  it('defaults to now today, and to lunch’s usual time on an earlier day', () => {
     const now = new Date(2026, 10, 7, 8, 42);
     expect(defaultMinutes('2026-11-07', '2026-11-07', now)).toBe(8 * 60 + 42);
-    expect(defaultMinutes('2026-11-05', '2026-11-07', now)).toBe(12 * 60);
+    expect(defaultMinutes('2026-11-05', '2026-11-07', now)).toBe(12 * 60 + 30);
   });
   it('steps by 15 minutes within the day', () => {
     expect(stepMinutes(8 * 60 + 7, 1)).toBe(8 * 60 + 15);

@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -35,7 +35,7 @@ import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 type Undo = { id: number; message: string; meals: MealRecord[] };
 
 /**
- * Add a meal (a sheet over Food): when it was eaten ("Lunch · Today, 1:15 PM ▾", the type comes from the time),
+ * Add a meal (a sheet over Food): when it was eaten ("Lunch · Today ▾", a meal and a day),
  * smart search of the client's and the coach's meals, "Copy yesterday's lunch", New meal, a photo, and Recent &
  * frequent. Tapping a row opens the meal form filled in to check first; its + logs it at once with an Undo bar.
  */
@@ -200,6 +200,9 @@ export default function AddMealScreen() {
         </View>
 
         <View style={[styles.column, styles.list]}>
+          {/* Hairlines are 1 pt Views, not per-side border colours: iOS redraws those in the phone's theme, not the
+              app's Appearance override (b13 bug: thick dark lines in Light). */}
+          <View style={styles.divider} />
           {list.length === 0 ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID={searching ? 'meal-search-empty' : 'add-meal-none'}>
               {searching ? 'No meals match. Tap New meal to type it in.' : 'No meals yet'}
@@ -209,34 +212,37 @@ export default function AddMealScreen() {
               const meta = m.source === 'coach' ? [compactMacroLine(m.macros), coachTag].filter(Boolean).join(' · ') : mealSearchMeta(m, today);
               const uri = m.thumbPath ? (m.source === 'coach' ? coachUrls[m.thumbPath] : ownUrls[m.thumbPath]) : undefined;
               return (
-                <View key={m.key} style={styles.row}>
-                  <Pressable
-                    onPress={() => router.push({ pathname: '/food/meal', params: { ...prefillParams(m), ...formParams() } })}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${m.name}, ${meta}`}
-                    accessibilityHint="Opens it to check or change before saving"
-                    testID={`meal-use-${m.name}`}
-                    style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
-                  >
-                    <MealThumb uri={uri} />
-                    <View style={styles.flex}>
-                      <Text style={font(700, 16)}>{m.name}</Text>
-                      <Text style={[font(500, 13), foodText.muted]}>{meta}</Text>
-                    </View>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => logOne(m)}
-                    disabled={isLogging}
-                    accessibilityRole="button"
-                    accessibilityLabel={logNowLabel(m.name, when, today)}
-                    accessibilityState={{ disabled: isLogging }}
-                    testID={`meal-log-${m.name}`}
-                    ph-label="log_meal_one_tap"
-                    style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
-                  >
-                    <Text style={font(800, 22)}>+</Text>
-                  </Pressable>
-                </View>
+                <Fragment key={m.key}>
+                  <View style={styles.row}>
+                    <Pressable
+                      onPress={() => router.push({ pathname: '/food/meal', params: { ...prefillParams(m), ...formParams() } })}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${m.name}, ${meta}`}
+                      accessibilityHint="Opens it to check or change before saving"
+                      testID={`meal-use-${m.name}`}
+                      style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
+                    >
+                      <MealThumb uri={uri} />
+                      <View style={styles.flex}>
+                        <Text style={font(700, 16)}>{m.name}</Text>
+                        <Text style={[font(500, 13), foodText.muted]}>{meta}</Text>
+                      </View>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => logOne(m)}
+                      disabled={isLogging}
+                      accessibilityRole="button"
+                      accessibilityLabel={logNowLabel(m.name, when, today)}
+                      accessibilityState={{ disabled: isLogging }}
+                      testID={`meal-log-${m.name}`}
+                      ph-label="log_meal_one_tap"
+                      style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
+                    >
+                      <Text style={font(800, 22)}>+</Text>
+                    </Pressable>
+                  </View>
+                  <View style={[styles.divider, styles.rowDivider]} />
+                </Fragment>
               );
             })
           )}
@@ -291,8 +297,11 @@ const styles = StyleSheet.create({
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
   photo: { flexDirection: 'row', gap: 6 },
   heading: { marginTop: 18, marginBottom: 6 },
-  list: { paddingHorizontal: 0, borderTopWidth: 1, borderTopColor: palette.border },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 60, paddingLeft: 16, paddingRight: 16, borderBottomWidth: 1, borderBottomColor: palette.border },
+  list: { paddingHorizontal: 0 },
+  divider: { height: 1, backgroundColor: palette.divider },
+  // Inset from the rows' left padding, like iOS grouped lists.
+  rowDivider: { marginLeft: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 60, paddingLeft: 16, paddingRight: 16 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   plus: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   empty: { padding: 16 },
