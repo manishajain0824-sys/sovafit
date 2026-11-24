@@ -26,6 +26,7 @@ Pipeline: `.github/workflows/deploy-staging.yml`. GitHub Environments are not av
 | `POSTHOG_PERSONAL_API_KEY` (new, owner creates) | PostHog -> Settings -> Personal API keys -> Create, scoped to this project only, permission **Person: write** (nothing else) | deploy (copied into the Edge Function secrets) so `delete-account` can erase the person from PostHog | Create a new key, update the secret, run Deploy staging, delete the old key |
 | `POSTHOG_PROJECT_ID` (new, owner adds) | PostHog -> Project settings -> Project ID (a number) | deploy, with the key above | Only changes if the project changes |
 | `ANALYTICS_INTERNAL_EMAILS` (optional) | Comma-separated owner/test addresses to hide from analytics reports | deploy (web Worker secret, server-only) | Edit the secret, run Deploy staging |
+| `CF_WORKERS_SCRIPTS_API_TOKEN` (optional) | Cloudflare -> My Profile -> API Tokens -> Create, custom token, **Account -> Workers Scripts -> Read** only, this account only | deploy, only while skew protection is on: lists the Worker's recent versions. Without it the deploy token above is used | Create a new token, update the secret, delete the old token |
 
 `STAGING_SMOKE_COACH_EMAIL` and `STAGING_SMOKE_COACH_PASSWORD` are required for automatic runs: if either is missing the smoke job fails with an `::error::`. Only a manual "Run workflow" run may continue without them, and it prints a `::warning::`. (The log always shows the job's script, including the text of that `::error::` line; it only fired if the run has an annotation saying so.) `STAGING_SMOKE_COACH_TOTP_SECRET` is optional: without it the job prints a `::warning::` and skips the signed-in checks (workouts, programs, activity, session refresh), while the signed-out checks still run (the sign-in page with its Turnstile widget, the invite page, and a password-only session that must be stopped at two-step). Use a dedicated test coach, not a real person's account.
 
@@ -113,6 +114,42 @@ The `deploy` job: build the web app (`cf:build`) first, so a failed build stops 
 ### Short invite gap during a deploy
 
 Between `supabase db push` and the end of `pnpm functions:deploy` (about 1 minute) the database is already new but the OLD send-invite function is still live. Invites sent in that window can fail with "Something went wrong" (the old function writes the old name column); the coach adds those clients again a minute later. (The other direction is covered: the new function still accepts the old dashboard's `fullName` invites for one release, so the few seconds before the new web app is live are fine.) For production deploys, either accept this one-minute gap or deploy during quiet hours.
+
+### Keep open tabs working across deploys (skew protection)
+
+Without it, a tab opened before a deploy can't save afterwards: the new version doesn't know the old page's server
+actions, so the coach sees "The site was updated. Reload" (`stale_deploy`) and the page reloads to try again (unsaved
+work is kept on the device and restored, see `apps/web/src/lib/page-draft.ts`). With skew protection, Cloudflare keeps
+the last versions (up to 20, at most 7 days old) reachable and the Worker sends each old tab's requests to the version it
+was loaded from, so the save just works. It is OpenNext's experimental Cloudflare skew protection
+(`apps/web/open-next.config.ts`, `next.config.ts` `deploymentId`, `apps/web/scripts/enable-skew-protection.mjs`).
+
+It is **off until the product owner turns it on**. One time, in this order:
+
+1. Cloudflare dashboard -> **Workers & Pages** (account overview, right-hand column): check the account has a
+   **workers.dev subdomain** ("Your subdomain: <name>.workers.dev"). If it has none, set one (any free name). The
+   Worker's own workers.dev address can stay off; only per-version preview addresses are used.
+2. Optional but tidier: create the `CF_WORKERS_SCRIPTS_API_TOKEN` secret (table above: Workers Scripts **Read** only).
+   Without it the deploy uses `CLOUDFLARE_API_TOKEN`, which can already read scripts.
+3. GitHub -> repo **Settings -> Secrets and variables -> Actions -> Variables** tab -> **New repository variable**:
+   name `WEB_SKEW_PROTECTION`, value `true`.
+4. Merge anything (or Actions -> Deploy staging -> Run workflow). In the "Deploy web app" step's log look for
+   `Skew protection: preview URLs on`. Cloudflare -> Workers -> `caltracker-web-staging` -> Settings -> Domains &
+   Routes should now show **Preview URLs: enabled**.
+5. Only tabs opened after that first protected deploy are covered (older ones have no deployment id yet).
+
+To turn it off: delete the variable (or set it to anything but `true`); the next deploy is unprotected again.
+
+Good to know before turning it on:
+- Every uploaded version gets its own public address (`<version>-caltracker-web-staging.<subdomain>.workers.dev`), and
+  Cloudflare can't delete versions. Sign-in, two-step and database row-level security still apply there, but a fix
+  that lives only in the website's code does not reach those old addresses. Cloudflare Access can't be put in front of
+  them without also blocking the Worker's own forwarding.
+- An old tab runs old code against the newest database. Additive migrations are fine; a migration that renames or
+  drops something an old version writes would still fail that old tab's save (it then shows the reload message).
+- A request to an old version counts twice towards Worker requests and is a few milliseconds slower.
+- If a deploy attempt fails after Cloudflare already took the version, the retry stops with `deploymentId ... has been
+  used previously`: re-run the workflow (a new attempt gets a new id).
 
 ## Releasing a phone build
 
