@@ -75,12 +75,6 @@ jobs:
             nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       # The only build: Playwright's CI web server just runs `next start` on it.
       - run: pnpm --filter web build
-      - name: TEMP repeat the lost-save calendar tests
-        if: ${{ matrix.shard == 1 || matrix.shard == 2 }}
-        run: pnpm --filter web exec playwright test e2e/calendar.spec.ts -g "Add workout" --repeat-each=20 --retries=0 --reporter=list
-        env:
-          CI: 'true'
-          E2E_WORKERS: '4'
       - name: End-to-end tests
         run: pnpm test:e2e --shard=${{ matrix.shard }}/4
         env:
