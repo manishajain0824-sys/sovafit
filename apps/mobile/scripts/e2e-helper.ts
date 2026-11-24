@@ -1162,6 +1162,15 @@ export async function cleanupForm(email: string): Promise<void> {
   await cleanup(FORM_COACH);
 }
 
+/**
+ * Delivers a coach-message push to the booted simulator (xcrun simctl push), as the server would send it: title, body and
+ * data { type: 'message', route: '/coach' }. `body` is the message text. Local only.
+ */
+function simPush(body: string): void {
+  const payload = JSON.stringify({ aps: { alert: { title: 'Demo', body }, sound: 'default' }, type: 'message', route: '/coach' });
+  execSync('xcrun simctl push booted app.caltracker.client -', { input: payload });
+}
+
 async function run(action: string, email: string, name: string): Promise<string | void> {
   if (action === 'confirmlink') return confirmLink(email);
   if (action === 'invitelink') return inviteLink(email, name);
@@ -1172,6 +1181,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'create-user') await createUser(email, name);
   else if (action === 'cleanup') await cleanup(email);
   else if (action === 'remove') await remove(email);
+  else if (action === 'sim-push') simPush(email);
   else if (action === 'assign') await assign(email);
   else if (action === 'cleanup-workouts') await cleanupWorkouts();
   else if (action === 'assign-today') await assignToday(email);

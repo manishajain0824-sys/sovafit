@@ -26,6 +26,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette, plannedText, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { Divider } from '@/components/ui/divider';
 
 const KEYBOARD: Record<StepField, KeyboardTypeOptions> = {
   weight: 'decimal-pad',
@@ -236,6 +237,7 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
     <View ref={layer} onLayout={measure} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {show && layerBottom !== null && keyboardTop !== null ? (
         <View testID="keyboard-bar" style={[styles.bar, { bottom: layerBottom - keyboardTop, paddingHorizontal: space[2.5] }]}>
+          <Divider edge="top" />
           <Pressable
             testID="keyboard-prev"
             onPress={() => prev?.()}
@@ -912,8 +914,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: palette.card,
-    borderTopWidth: 1,
-    borderTopColor: palette.divider,
   },
   barArrow: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   barOff: { opacity: 0.3 },

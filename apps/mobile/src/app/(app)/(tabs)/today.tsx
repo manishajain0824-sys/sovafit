@@ -12,11 +12,11 @@ import { FormTileCard } from '@/components/forms/form-tile';
 import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog } from '@/lib/coach-watch';
-import { CoachMessageCard, CommunityPeek, FoodCard, RestCard, WeekAndSticker, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { CommunityPeek, FoodCard, RestCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
-import { TodayHeader } from '@/components/today/today-header';
+import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
 import { finishedIsLoaded, within, workoutStatuses } from '@/lib/active-log-logic';
 import {
@@ -33,7 +33,7 @@ import { useSession } from '@/lib/session';
 import { signOutAndForget } from '@/lib/sign-out';
 import { cacheFirstTime, fetchFirstName, readCachedFirstName } from '@/lib/today-api';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
-import { greeting, headerDate, upNextDue, upNextLine } from '@/lib/today-logic';
+import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/today-logic';
 import { nextUpLabel } from '@/lib/log-flow-model';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
@@ -146,7 +146,7 @@ export default function Today() {
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
   const coach = useCoachProfile();
-  const { text, space } = useTheme();
+  const { text } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
   const { log: active, pending, banner, dismissBanner, start, startEmpty, finished, forgetFinished, syncStatus, heldByOther, refreshFromServer } = useActiveLog();
@@ -295,6 +295,14 @@ export default function Today() {
     };
   }, [allDone, today, data]);
   const upNext = allDone && upNextRead?.day === today ? upNextLine(upNextRead.next, today) : null;
+  // The top card(s): each of today's workouts in its state, or the rest day (b: one coming, c: nothing planned).
+  const cards = useMemo(
+    () =>
+      data?.kind === 'today'
+        ? todayCards({ workoutIds: data.workouts.map((w) => w.id), statuses, coachWorkoutId: coachLog?.workoutId ?? null, hasNext: data.next !== null })
+        : [],
+    [data, statuses, coachLog],
+  );
 
   const openLog = useCallback(
     (id: string) => {
@@ -378,11 +386,12 @@ export default function Today() {
   return (
     <Screen
       inTabs
+      backdrop={<TodayBackdrop />}
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       footer={toastTask ? <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} /> : undefined}
     >
-      <View style={{ gap: space[3.5] }}>
+      <View style={{ gap: TODAY_GAP }}>
         <TodayHeader
           date={headerDate(today)}
           greeting={greeting(firstName.data)}
@@ -432,42 +441,49 @@ export default function Today() {
           </>
         ) : null}
 
-        {/* More than one workout today: one card each, stacked. */}
+        {/* More than one workout today: one card each, stacked (TD4 states). */}
         {data?.kind === 'today'
-          ? data.workouts.map((w, i) =>
-              coachLog?.workoutId === w.id ? (
-                <CoachLoggingCard
+          ? cards.map((card, i) => {
+              if (card.kind === 'rest-next' || card.kind === 'rest-none') {
+                return <RestCard key={card.kind} next={card.kind === 'rest-next' ? data.next : null} today={today} onLogAnyway={logAnyway} />;
+              }
+              const w = data.workouts.find((x) => x.id === card.id);
+              if (!w) return null;
+              if (card.kind === 'coach' && coachLog) {
+                return (
+                  <CoachLoggingCard
+                    key={w.id}
+                    logId={coachLog.id}
+                    me={userId}
+                    name={w.name}
+                    coachFirst={coachFirstName}
+                    onWatch={() => openLog(coachLog.id)}
+                    onEnded={() => {
+                      void load();
+                      // The phone's own copy the coach had taken over: ask who holds it now (hand back, reclaim).
+                      if (inProgress?.id === coachLog.id) void refreshFromServer();
+                    }}
+                  />
+                );
+              }
+              return (
+                <WorkoutCard
                   key={w.id}
-                  logId={coachLog.id}
-                  me={userId}
-                  name={w.name}
-                  coachFirst={coachFirstName}
-                  onWatch={() => openLog(coachLog.id)}
-                  onEnded={() => {
-                    void load();
-                    // The phone's own copy the coach had taken over: ask who holds it now (hand back, reclaim).
-                    if (inProgress?.id === coachLog.id) void refreshFromServer();
-                  }}
+                  workout={w}
+                  doc={plans[w.id] ?? null}
+                  status={statuses[w.id] ?? null}
+                  progress={inProgress?.workoutId === w.id ? progress : null}
+                  starting={starting === w.id}
+                  onStart={() => void startWorkout(w)}
+                  onView={openSummary}
+                  upNext={i === cards.length - 1 ? upNext : null}
                 />
-              ) : (
-              <WorkoutCard
-                key={w.id}
-                workout={w}
-                doc={plans[w.id] ?? null}
-                status={statuses[w.id] ?? null}
-                progress={inProgress?.workoutId === w.id ? progress : null}
-                starting={starting === w.id}
-                onStart={() => void startWorkout(w)}
-                onView={openSummary}
-                upNext={i === data.workouts.length - 1 ? upNext : null}
-              />
-              ),
-            )
+              );
+            })
           : null}
 
-        {data?.kind === 'today' && data.workouts.length === 0 ? (
-          <RestCard next={data.next} today={today} coachName={coach?.name ?? null} onLogAnyway={logAnyway} />
-        ) : null}
+        {/* Streak and the newest sticker, side by side under the workout (TD1). */}
+        {data?.kind === 'today' ? <TodayTiles refreshKey={refreshKey} /> : null}
 
         {/* The coach's most urgent task, under the workout (TK3); gone when none is open. */}
         {data?.kind === 'today' && tile ? (
@@ -486,9 +502,7 @@ export default function Today() {
         {data?.kind === 'today' ? (
           <>
             <FoodCard refreshKey={refreshKey} />
-            <CoachMessageCard />
             {pushCard}
-            <WeekAndSticker refreshKey={refreshKey} />
             <CommunityPeek units={units} refreshKey={refreshKey} />
           </>
         ) : null}

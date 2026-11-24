@@ -27,13 +27,13 @@ env:
       id: today-coach-bubble
     direction: UP
 - waitForAnimationToEnd
-# Chat bubble -> the Coach screen first (TH5), then the chat.
-# Right after signing in the welcome cover can still be fading and swallow a tap: tap again until the Coach screen opens.
+# Chat bubble -> the chat (build 13); the coach's name in its header -> the Coach screen.
+# Right after signing in the welcome cover can still be fading and swallow a tap: tap again until the chat opens.
 - repeat:
     times: 3
     while:
       notVisible:
-        id: coach-name
+        id: coach-chat-name
     commands:
       - tapOn:
           id: today-coach-bubble
@@ -41,10 +41,17 @@ env:
       - waitForAnimationToEnd:
           timeout: 3000
 - assertVisible:
-    id: coach-name
+    id: coach-chat-name
+- tapOn:
+    id: coach-chat-profile
+- extendedWaitUntil:
+    visible:
+      id: coach-name
+    timeout: 10000
+- waitForAnimationToEnd
 - takeScreenshot: ${THEME}-03-coach
 - tapOn:
-    id: coach-open-chat
+    id: coach-back
 - extendedWaitUntil:
     visible:
       id: coach-chat-name
@@ -60,8 +67,6 @@ env:
 - hideKeyboard
 - tapOn:
     id: coach-chat-back
-- tapOn:
-    id: coach-back
 # The bell: the in-app notifications list.
 - tapOn:
     id: today-bell

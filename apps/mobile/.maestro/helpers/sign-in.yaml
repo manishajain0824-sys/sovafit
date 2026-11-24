@@ -84,3 +84,8 @@ appId: app.caltracker.client
 - tapOn:
     text: Not Now
     optional: true
+# A late "Not Now" can land on the tab bar as the password sheet slides away (it sits over Progress): back to Today.
+- tapOn:
+    id: tab-today
+    optional: true
+- waitForAnimationToEnd
