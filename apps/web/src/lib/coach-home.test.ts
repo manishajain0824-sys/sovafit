@@ -46,6 +46,34 @@ describe('readAll', () => {
     expect((await readAll(page, 'workouts', (r) => r.id)).map((r) => r.id)).toEqual(['a', 'b', 'c']);
   });
 
+  it('stops after the first page when its count says every row is there (no trip for an empty page)', async () => {
+    const asked: Array<[number, boolean]> = [];
+    const page = (from: number, _to: number, withCount: boolean) => {
+      asked.push([from, withCount]);
+      return Promise.resolve({ data: from === 0 ? [1, 2, 3] : [], error: null, count: withCount ? 3 : null });
+    };
+    expect(await readAll(page, 'rows')).toEqual([1, 2, 3]);
+    expect(asked).toEqual([[0, true]]);
+  });
+
+  it('with more rows than the first answer, reads on to an empty page, asking for a count on the first page only', async () => {
+    const { page: base } = pager(2500, 1000);
+    const asked: boolean[] = [];
+    const page = async (from: number, to: number, withCount: boolean) => {
+      asked.push(withCount);
+      return { ...(await base(from, to)), count: withCount ? 2500 : null };
+    };
+    expect(await readAll(page, 'rows')).toHaveLength(2500);
+    expect(asked).toEqual([true, false, false, false]);
+  });
+
+  it('a count below the cap still reads on when the server cut the first page short', async () => {
+    const { page: base, calls } = pager(450, 100);
+    const page = async (from: number, to: number, withCount: boolean) => ({ ...(await base(from, to)), count: withCount ? 450 : null });
+    expect(await readAll(page, 'rows')).toHaveLength(450);
+    expect(calls.length).toBe(6);
+  });
+
   it('throws with what it was loading', async () => {
     await expect(readAll(() => Promise.resolve({ data: null, error: { message: 'boom' } }), 'workouts')).rejects.toThrow('Could not load workouts: boom');
   });
@@ -67,24 +95,26 @@ function roundsDb() {
     awards: [],
     profiles: [{ id: 'c1', first_name: 'Cleo', last_name: 'C' }],
   };
-  const answer = (table: string, data: unknown[]) => {
+  const answer = (table: string, data: unknown[], count: number | null = null) => {
     const sent = round;
     sentIn[table] ??= sent;
     sentCount[table] = (sentCount[table] ?? 0) + 1;
     return new Promise((resolve) =>
       setTimeout(() => {
         round = Math.max(round, sent + 1);
-        resolve({ data, error: null });
+        resolve({ data, error: null, count });
       }, 0),
     );
   };
   const from = (table: string) => {
     let range: [number, number] | null = null;
+    let counted = false;
     const q: Record<string, unknown> = {};
-    for (const m of ['select', 'eq', 'in', 'gte', 'lte', 'order']) q[m] = () => q;
+    for (const m of ['eq', 'in', 'gte', 'lte', 'order']) q[m] = () => q;
+    q.select = (_columns: string, options?: { count?: string }) => ((counted = options?.count === 'exact'), q);
     q.range = (a: number, b: number) => ((range = [a, b]), q);
     q.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) =>
-      answer(table, range && range[0] > 0 ? [] : (rows[table] ?? [])).then(ok, fail);
+      answer(table, range && range[0] > 0 ? [] : (rows[table] ?? []), counted ? (rows[table] ?? []).length : null).then(ok, fail);
     return q;
   };
   const rpc = () => answer('rpc', []);
@@ -96,7 +126,7 @@ describe('loadHomeData', () => {
     const { db, sentIn } = roundsDb();
     const data = await loadHomeData(db, 'ws', '2026-11-11');
     expect(data.clients[0]).toMatchObject({ id: 'c1', firstName: 'Cleo', lastWorkoutName: 'Legs' });
-    // Round 0: the first queries. Round 1: names, alongside the paged reads' check for a second page.
+    // Round 0: the first queries. Round 1: names (the paged reads' first answers held every row, by their count).
     expect(sentIn.profiles).toBe(1);
   });
 
@@ -105,5 +135,8 @@ describe('loadHomeData', () => {
     await loadHomeData(db, 'ws', '2026-11-11');
     expect(sentCount.workspace_members).toBe(1);
     expect(sentCount.profiles).toBe(1);
+    // One request per paged read: each first answer's count says it already holds every row.
+    expect(sentCount.workouts).toBe(1);
+    expect(sentCount.workout_logs).toBe(1);
   });
 });
