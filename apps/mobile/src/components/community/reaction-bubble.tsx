@@ -1,0 +1,374 @@
+import * as Haptics from 'expo-haptics';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  findNodeHandle,
+  useWindowDimensions,
+  type AccessibilityActionEvent,
+  type GestureResponderEvent,
+  type HostInstance,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { REACTIONS, type ReactionKey } from '@caltracker/shared';
+import { useReduceMotion } from '@/components/ui/button';
+import { CloseIcon } from '@/components/ui/icons';
+import { useScrollLock } from '@/components/ui/screen';
+import {
+  BUBBLE,
+  HOLD_MS,
+  bubbleItemLabel,
+  bubbleLayout,
+  bubbleRelease,
+  emojiIndexAt,
+  movedTooFar,
+  type BubbleLayout,
+  type Point,
+} from '@/lib/reaction-bubble-logic';
+import { palette, pressedOpacity } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+
+// LinkedIn-style reactions (RB1–RB3, build 13). The bubble is drawn by one host over the whole app (not a Modal), so
+// the finger that opened it keeps its touch and can slide across the emojis.
+
+const BORDER = 1.5;
+const ignore = () => undefined;
+const haptic = {
+  open: () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(ignore),
+  tick: () => void Haptics.selectionAsync().catch(ignore),
+  pick: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(ignore),
+};
+
+type Shown = {
+  layout: BubbleLayout;
+  mine: ReadonlySet<ReactionKey>;
+  hovered: number | null;
+  /** Opened from VoiceOver ("React…"): focus moves in and a × closes it. */
+  a11y: boolean;
+  onPick: (key: ReactionKey) => void;
+  onClose: () => void;
+};
+
+type Host = {
+  show: (s: Shown) => void;
+  hover: (index: number | null) => void;
+  hide: () => void;
+};
+
+const HostContext = createContext<Host | null>(null);
+
+/** Draws the reaction bubble above every screen. Wraps the signed-in app. */
+export function ReactionBubbleProvider({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState<Shown | null>(null);
+  const host = useMemo<Host>(
+    () => ({
+      show: setShown,
+      hover: (index) => setShown((s) => (s && s.hovered !== index ? { ...s, hovered: index } : s)),
+      hide: () => setShown(null),
+    }),
+    [],
+  );
+  return (
+    <HostContext.Provider value={host}>
+      <View style={styles.fill}>
+        {children}
+        {shown ? <Bubble shown={shown} /> : null}
+      </View>
+    </HostContext.Provider>
+  );
+}
+
+function Bubble({ shown }: { shown: Shown }) {
+  const { text, radius } = useTheme();
+  const reduceMotion = useReduceMotion();
+  const pop = useRef(new Animated.Value(0)).current;
+  const first = useRef<HostInstance>(null);
+  const { layout, mine, hovered, a11y, onPick, onClose } = shown;
+
+  useEffect(() => {
+    // Pops to 106% and settles (keyframes, RB2); Reduce Motion: a 150 ms fade only.
+    const anim = reduceMotion
+      ? Animated.timing(pop, { toValue: 1, duration: 150, useNativeDriver: true })
+      : Animated.sequence([
+          Animated.timing(pop, { toValue: 1.06, duration: 90, useNativeDriver: true }),
+          Animated.timing(pop, { toValue: 1, duration: 90, useNativeDriver: true }),
+        ]);
+    anim.start();
+    return () => anim.stop();
+  }, [pop, reduceMotion]);
+
+  useEffect(() => {
+    if (!a11y) return;
+    const t = setTimeout(() => {
+      const tag = first.current ? findNodeHandle(first.current) : null;
+      if (tag) AccessibilityInfo.setAccessibilityFocus(tag);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [a11y]);
+
+  const opacity = pop.interpolate({ inputRange: [0, 1, 1.06], outputRange: [0, 1, 1], extrapolate: 'clamp' });
+  const scale = reduceMotion ? 1 : pop.interpolate({ inputRange: [0, 1, 1.06], outputRange: [0.9, 1, 1.06] });
+  const width = BUBBLE.width + (a11y ? BUBBLE.item + BUBBLE.itemGap : 0);
+
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {/* Tap outside closes, with no change. No dimming (like the Library menu). */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} testID="reaction-bubble-outside" />
+      <Animated.View
+        testID="reaction-bubble"
+        accessibilityViewIsModal
+        style={[
+          styles.bubble,
+          {
+            left: layout.left,
+            top: layout.top,
+            width,
+            height: BUBBLE.height,
+            borderRadius: radius.pill,
+            // The 1.5 pt outline sits inside the padding, so each emoji keeps a full 44 pt target.
+            padding: BUBBLE.padding - BORDER,
+            gap: BUBBLE.itemGap,
+            opacity,
+            transform: [{ scale }],
+          },
+        ]}
+      >
+        {REACTIONS.map((r, i) => {
+          const isMine = mine.has(r.key);
+          const isHovered = hovered === i;
+          return (
+            <Pressable
+              key={r.key}
+              ref={i === 0 ? first : undefined}
+              testID={`bubble-${r.key}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isMine }}
+              accessibilityLabel={`${bubbleItemLabel(r, isMine)}, ${i + 1} of ${REACTIONS.length}`}
+              onPress={() => {
+                haptic.pick();
+                onPick(r.key);
+              }}
+              style={({ pressed }) => [
+                styles.item,
+                { borderRadius: radius.pill },
+                isMine && styles.mine,
+                isHovered && !reduceMotion && styles.hovered,
+                pressed && { opacity: pressedOpacity },
+              ]}
+            >
+              {isHovered ? (
+                <View style={[styles.name, { borderRadius: radius.pill }]} pointerEvents="none">
+                  <Text style={[text('caption'), styles.nameText]}>{r.label[0].toUpperCase() + r.label.slice(1)}</Text>
+                </View>
+              ) : null}
+              <Text style={styles.emoji}>{r.emoji}</Text>
+            </Pressable>
+          );
+        })}
+        {a11y ? (
+          <Pressable testID="bubble-close" accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[styles.item, { borderRadius: radius.pill }]}>
+            <CloseIcon size={16} />
+          </Pressable>
+        ) : null}
+      </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * What opens the bubble: the feed's reaction chip and the "+ React" chips. A quick tap runs `onTap`; press and hold
+ * (0.35 s) opens the bubble anchored here, and sliding the finger across picks an emoji on letting go. VoiceOver gets a
+ * "React…" action that opens it too. Each emoji toggles the viewer's reaction (several per person, as before).
+ */
+export function ReactionTrigger({
+  mine,
+  onTap,
+  onPick,
+  children,
+  style,
+  testID,
+  accessibilityLabel,
+  accessibilityHint,
+}: {
+  mine: ReadonlySet<ReactionKey>;
+  onTap: (open: () => void) => void;
+  onPick: (key: ReactionKey) => void;
+  children: ReactNode;
+  style: StyleProp<ViewStyle>;
+  testID: string;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+}) {
+  const host = useContext(HostContext);
+  const lockScroll = useScrollLock();
+  const insets = useSafeAreaInsets();
+  const view = useWindowDimensions();
+  const ref = useRef<HostInstance>(null);
+  const [pressed, setPressed] = useState(false);
+  const g = useRef({ start: { x: 0, y: 0 }, timer: null as ReturnType<typeof setTimeout> | null, open: false, cancelled: false, slid: false, hovered: null as number | null, layout: null as BubbleLayout | null });
+
+  const close = useCallback(
+    (refocus: boolean) => {
+      g.current.open = false;
+      g.current.layout = null;
+      host?.hide();
+      if (refocus) {
+        const tag = ref.current ? findNodeHandle(ref.current) : null;
+        if (tag) AccessibilityInfo.setAccessibilityFocus(tag);
+      }
+    },
+    [host],
+  );
+
+  const open = useCallback(
+    (a11y: boolean) => {
+      const node = ref.current;
+      if (!host || !node) return;
+      node.measureInWindow((x, y, width, height) => {
+        const layout = bubbleLayout({ x, y, width, height }, { width: view.width, height: view.height, safeTop: insets.top, safeBottom: insets.bottom });
+        g.current.open = true;
+        g.current.layout = layout;
+        g.current.hovered = null;
+        haptic.open();
+        host.show({
+          layout,
+          mine,
+          hovered: null,
+          a11y,
+          onPick: (key) => {
+            close(a11y);
+            onPick(key);
+          },
+          onClose: () => close(a11y),
+        });
+      });
+    },
+    [host, view.width, view.height, insets.top, insets.bottom, mine, onPick, close],
+  );
+
+  // Closes on leaving the screen.
+  useEffect(() => () => {
+    if (g.current.timer) clearTimeout(g.current.timer);
+    if (g.current.open) host?.hide();
+  }, [host]);
+
+  const point = (e: GestureResponderEvent): Point => ({ x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
+  const end = () => {
+    if (g.current.timer) clearTimeout(g.current.timer);
+    g.current.timer = null;
+    setPressed(false);
+    lockScroll(false);
+  };
+
+  return (
+    <View
+      ref={ref}
+      testID={testID}
+      style={[style, pressed && { opacity: pressedOpacity }]}
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      accessibilityActions={[{ name: 'activate' }, { name: 'react', label: 'React…' }]}
+      onAccessibilityAction={(e: AccessibilityActionEvent) => {
+        if (e.nativeEvent.actionName === 'activate') onTap(() => open(true));
+        else if (e.nativeEvent.actionName === 'react') open(true);
+      }}
+      onStartShouldSetResponder={() => true}
+      onResponderGrant={(e) => {
+        const s = g.current;
+        s.start = point(e);
+        s.cancelled = false;
+        s.slid = false;
+        setPressed(true);
+        // Once the bubble is open, the feed is held still so a slide doesn't scroll it.
+        s.timer = setTimeout(() => {
+          s.timer = null;
+          if (s.cancelled) return;
+          lockScroll(true);
+          setPressed(false);
+          open(false);
+        }, HOLD_MS);
+      }}
+      onResponderMove={(e) => {
+        const s = g.current;
+        const p = point(e);
+        if (movedTooFar(s.start, p)) s.slid = true;
+        if (!s.open || !s.layout) {
+          if (s.slid && s.timer) {
+            s.cancelled = true;
+            end();
+          }
+          return;
+        }
+        const hovered = emojiIndexAt(p, s.layout);
+        if (hovered !== s.hovered) {
+          s.hovered = hovered;
+          if (hovered !== null) haptic.tick();
+          host?.hover(hovered);
+        }
+      }}
+      onResponderRelease={() => {
+        const s = g.current;
+        const wasTimer = s.timer !== null;
+        end();
+        if (s.cancelled) return;
+        if (!s.open) {
+          if (wasTimer) onTap(() => open(false));
+          return;
+        }
+        const action = bubbleRelease({ hovered: s.hovered, slid: s.slid });
+        if (action.kind === 'pick') {
+          const key = REACTIONS[action.index].key;
+          haptic.pick();
+          close(false);
+          onPick(key);
+        } else if (action.kind === 'close') {
+          close(false);
+        } else {
+          host?.hover(null);
+        }
+      }}
+      // Before the bubble opens the feed may take the touch to scroll; after, the finger stays with the bubble.
+      onResponderTerminationRequest={() => !g.current.open}
+      onResponderTerminate={() => {
+        g.current.cancelled = true;
+        end();
+        if (g.current.open) close(false);
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  // Card colour, a 1.5 pt line and a soft shadow: it floats over the feed (RB2 note 6).
+  bubble: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: palette.card,
+    borderWidth: BORDER,
+    borderColor: palette.line,
+    shadowColor: palette.onBrand,
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  item: { width: BUBBLE.item, height: BUBBLE.item, alignItems: 'center', justifyContent: 'center' },
+  // Your current reaction(s): the mine fill and a copper ring.
+  mine: { backgroundColor: palette.mine, borderWidth: 1.5, borderColor: palette.brand },
+  // The emoji under the finger grows and lifts (140%, 12 pt).
+  hovered: { transform: [{ translateY: -12 }, { scale: 1.4 }] },
+  emoji: { fontSize: 26 },
+  name: { position: 'absolute', top: -26, paddingHorizontal: 8, paddingVertical: 1, backgroundColor: palette.selected },
+  nameText: { color: palette.onSelected },
+});
