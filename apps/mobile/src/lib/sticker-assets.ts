@@ -307,9 +307,11 @@ const IMAGES: Record<string, Record<StickerImageSize, ImageSourcePropType>> = {
   },
 };
 
-/** The bundled art for a sticker: `lg` 512 px, `sm` 256 px, `locked` 256 px silhouette. */
-export function stickerImage(key: string, size: StickerImageSize): ImageSourcePropType {
-  const set = IMAGES[key];
-  if (!set) throw new Error(`No sticker art for "${key}"`);
-  return set[size];
+/**
+ * The bundled art for a sticker: `lg` 512 px, `sm` 256 px, `locked` 256 px silhouette. Null for a sticker whose
+ * art isn't made yet: the Sticker component draws its emoji placeholder instead (never throw: a sticker the server
+ * grants before its art ships must not crash the app).
+ */
+export function stickerImage(key: string, size: StickerImageSize): ImageSourcePropType | null {
+  return IMAGES[key]?.[size] ?? null;
 }

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { STICKERS } from '@caltracker/shared';
+import { STICKERS, isNewSticker } from '@caltracker/shared';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -13,6 +13,7 @@ import {
   LARGE_SIZE,
   processSticker,
   SMALL_SIZE,
+  webArtSource,
 } from './process-stickers';
 
 let dir: string;
@@ -126,6 +127,13 @@ describe('processSticker', () => {
 });
 
 describe('assetMapSource', () => {
+  it('returns null (never throws) for a key with no art, so the app draws its placeholder', () => {
+    expect(assetMapSource(['cat'])).toContain('return IMAGES[key]?.[size] ?? null;');
+    expect(assetMapSource(['cat'])).not.toContain('throw new Error');
+  });
+  it('writes the web list of stickers with art', () => {
+    expect(webArtSource(['cat', 'red-panda'])).toContain("  'red-panda',");
+  });
   it('writes a generated header and a literal require for every size of every key', () => {
     const src = assetMapSource(['cat', 'red-panda']);
     expect(src).toMatch(/generated.*do not edit/i);
@@ -139,11 +147,14 @@ describe('committed sticker assets', () => {
   const root = path.resolve(import.meta.dirname, '..');
   const dirs = ['apps/mobile/assets/stickers', 'apps/web/public/stickers'];
 
-  it('cover every STICKERS key at every size, in the app and on the web', () => {
-    expect(STICKERS).toHaveLength(60);
+  // The 44 stickers added on 2026-11-24 (dinosaurs, Legends) show an emoji until their art is processed.
+  const withArt = STICKERS.filter((s) => !isNewSticker(s) || existsSync(path.join(root, dirs[0]!, `${s.key}.webp`)));
+
+  it('cover every STICKERS key at every size, in the app and on the web (the new ones once their art is in)', () => {
+    expect(withArt.length).toBeGreaterThanOrEqual(60);
     const missing: string[] = [];
     for (const d of dirs) {
-      for (const { key } of STICKERS) {
+      for (const { key } of withArt) {
         for (const suffix of ['', '-sm', '-locked']) {
           const f = path.join(root, d, `${key}${suffix}.webp`);
           if (!existsSync(f)) missing.push(path.relative(root, f));
@@ -160,8 +171,18 @@ describe('committed sticker assets', () => {
     }
   });
 
-  it('has a generated asset map that mentions every STICKERS key', async () => {
+  it('has a generated asset map and web list that mention every sticker with art, and only real keys', async () => {
     const src = await readFile(path.join(root, 'apps/mobile/src/lib/sticker-assets.ts'), 'utf8');
-    for (const { key } of STICKERS) expect(src).toContain(`'${key}': {`);
+    const web = await readFile(path.join(root, 'apps/web/src/lib/sticker-art.ts'), 'utf8');
+    for (const { key } of withArt) {
+      expect(src).toContain(`'${key}': {`);
+      expect(web).toContain(`  '${key}',`);
+    }
+    const mapped = [...src.matchAll(/^ {2}'([a-z0-9-]+)': \{$/gm)].map((m) => m[1]);
+    expect(mapped.sort()).toEqual(withArt.map((s) => s.key).sort());
+  });
+
+  it('gives every sticker without art an emoji placeholder', () => {
+    for (const s of STICKERS.filter((x) => !withArt.includes(x))) expect(s.emoji, s.key).toBeTruthy();
   });
 });
