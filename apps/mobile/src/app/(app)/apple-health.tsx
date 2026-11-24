@@ -83,7 +83,7 @@ export default function AppleHealthScreen() {
 
         {!health.available ? (
           <Text style={text('body')} testID="apple-health-unavailable">
-            Apple Health isn’t available on this device. You can still log your numbers in Progress › Metrics.
+            Apple Health isn’t available on this device. You can still log your numbers in You › Metrics.
           </Text>
         ) : !state ? null : !state.enabled ? (
           <>

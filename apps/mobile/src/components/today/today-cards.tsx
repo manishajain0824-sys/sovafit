@@ -469,7 +469,7 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
         icon={<FlameIcon color={colors.copperText} />}
         title="Streak"
         label={updating ? 'Streak: updating' : (streak?.label ?? 'Streak')}
-        hint="Opens Progress"
+        hint="Opens You"
         onPress={() => router.navigate('/progress')}
       >
         {updating ? (

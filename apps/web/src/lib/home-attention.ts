@@ -1,5 +1,5 @@
-import { diffDays, formatWeekdayWord } from '@caltracker/shared';
-import type { AttentionGroup, AttentionReason, IsoDate } from '@caltracker/shared';
+import { diffDays, flagChangeNotice, formatWeekdayWord } from '@caltracker/shared';
+import type { AttentionGroup, AttentionReason, ClientFlag, FlagChange, IsoDate } from '@caltracker/shared';
 
 /**
  * Home's "Needs attention" as one list: every client once, with their most urgent reason first. The reasons come from
@@ -11,11 +11,22 @@ export type HomeReason =
   | Exclude<AttentionReason, { kind: 'new_bests' }>
   | { kind: 'scan_due'; lastScanOn: IsoDate | null }
   /** The client sent a form the coach hasn't opened yet (board QN8). */
-  | { kind: 'form_submitted'; formId: string; name: string; flagCount: number };
+  | { kind: 'form_submitted'; formId: string; name: string; flagCount: number }
+  /** The client added, changed or healed an injury in the iPhone app, and the coach hasn't looked yet. */
+  | { kind: 'flag_changed'; notice: string; clientNote: string };
 export type HomeReasonKind = HomeReason['kind'];
 
 /** Most urgent first: a form to review (it may hold a health flag), misses, then plans running out, quiet, scans. */
-export const REASON_RANK: readonly HomeReasonKind[] = ['form_submitted', 'missed_in_a_row', 'missed', 'program_ending', 'nothing_planned', 'quiet', 'scan_due'];
+export const REASON_RANK: readonly HomeReasonKind[] = ['form_submitted', 'flag_changed', 'missed_in_a_row', 'missed', 'program_ending', 'nothing_planned', 'quiet', 'scan_due'];
+
+/** A client's change to a flag the coach hasn't seen (lib/flag-changes.ts), newest first. */
+export type FlagChangeToSee = {
+  clientId: string;
+  firstName: string;
+  flag: Pick<ClientFlag, 'region' | 'side' | 'type'>;
+  change: FlagChange;
+  clientNote: string;
+};
 
 export type AttentionEntry = { clientId: string; reasons: HomeReason[] };
 
@@ -35,6 +46,7 @@ export function filterOf(kind: HomeReasonKind): Exclude<AttentionFilter, 'all'> 
     case 'nothing_planned':
     case 'quiet':
     case 'form_submitted':
+    case 'flag_changed':
       return null;
   }
 }
@@ -50,6 +62,7 @@ export function attentionEntries(
   scansDue: ReadonlyArray<{ clientId: string; lastScanOn: IsoDate | null }>,
   trainingIds: ReadonlySet<string> = new Set(),
   formsToReview: ReadonlyArray<{ id: string; clientId: string; name: string; flagCount: number }> = [],
+  flagChanges: readonly FlagChangeToSee[] = [],
 ): AttentionEntry[] {
   const byClient = new Map<string, HomeReason[]>();
   const add = (clientId: string, reason: HomeReason) => {
@@ -72,8 +85,13 @@ export function attentionEntries(
     if (byClient.get(f.clientId)?.some((r) => r.kind === 'form_submitted')) continue;
     add(f.clientId, { kind: 'form_submitted', formId: f.id, name: f.name, flagCount: f.flagCount });
   }
-  // Clients listed for a form come first, like their reason.
-  const formFirst = (e: [string, HomeReason[]]) => (e[1].some((r) => r.kind === 'form_submitted') ? 0 : 1);
+  // Newest first; one row per client (their newest change), like forms.
+  for (const f of flagChanges) {
+    if (byClient.get(f.clientId)?.some((r) => r.kind === 'flag_changed')) continue;
+    add(f.clientId, { kind: 'flag_changed', notice: flagChangeNotice(f.firstName, f.flag, f.change), clientNote: f.clientNote.trim() });
+  }
+  // Clients listed for a form or an injury come first, like their reason.
+  const formFirst = (e: [string, HomeReason[]]) => (e[1].some((r) => r.kind === 'form_submitted') ? 0 : e[1].some((r) => r.kind === 'flag_changed') ? 1 : 2);
   return [...byClient]
     .sort((a, b) => formFirst(a) - formFirst(b))
     .map(([clientId, reasons]) => ({ clientId, reasons: reasons.sort((a, b) => rank(a.kind) - rank(b.kind)) }));
@@ -121,11 +139,14 @@ export function reasonLine(r: HomeReason, today: IsoDate): string {
       return r.lastScanOn === null ? 'No body scan yet' : `Last body scan ${plural(diffDays(r.lastScanOn, today), 'day', 'days')} ago`;
     case 'form_submitted':
       return `Sent “${r.name}”`;
+    case 'flag_changed':
+      return r.notice;
   }
 }
 
 /** The second line of a submitted form: "2 to follow up" (flagged Yes answers), or null. */
 export function reasonFlagLine(r: HomeReason): string | null {
+  if (r.kind === 'flag_changed') return r.clientNote ? `“${r.clientNote}”` : null;
   return r.kind === 'form_submitted' && r.flagCount > 0 ? `${r.flagCount} to follow up` : null;
 }
 
@@ -148,5 +169,7 @@ export function fixFor(r: HomeReason, clientId: string, name: string): FixAction
       return { label: 'Add scan', href: `/clients/${clientId}/metrics?scan=1`, ariaLabel: `Add scan for ${name}` };
     case 'form_submitted':
       return { label: 'Review', href: `/clients/${clientId}/forms/${r.formId}`, ariaLabel: `Review ${name}'s ${r.name}` };
+    case 'flag_changed':
+      return { label: 'View', href: `/clients/${clientId}/limitations`, ariaLabel: `View ${name}'s injuries and limitations` };
   }
 }
