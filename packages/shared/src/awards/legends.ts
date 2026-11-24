@@ -17,11 +17,11 @@ export const LEGENDS: readonly StickerDef[] = STICKERS.filter((s) => s.kind === 
 export type LegendStats = {
   /** Qualifying workouts that came after at least 14 whole days with no completed workout (never the first). */
   comebacks: number;
-  /** The most workouts in any one winter (December to February, local time). */
+  /** The most qualifying workouts in any one winter (December to February, local time). */
   bestWinter: number;
-  /** Workouts started before 7 am local time. */
+  /** Qualifying workouts started before 7 am local time. */
   early: number;
-  /** Workouts started from 9 pm local time. */
+  /** Qualifying workouts started from 9 pm local time. */
   late: number;
   /** The most different exercises that set a personal best in one workout. */
   bestPrExercises: number;
@@ -61,21 +61,26 @@ export function legendStatsAt(
   for (const l of done) {
     const day = localDay(new Date(instantMs(l.finishedAt as string)).toISOString(), timeZone);
     // "At least 14 whole days with none": last one on the 1st, back on the 16th or later.
-    if (lastDay !== null && diffDays(lastDay, day) > COMEBACK_DAYS && isQualifying(l)) out.comebacks += 1;
+    const qualifying = isQualifying(l);
+    if (lastDay !== null && diffDays(lastDay, day) > COMEBACK_DAYS && qualifying) out.comebacks += 1;
     lastDay = day;
 
-    const winter = winterOf(day);
-    if (winter) {
-      const n = (winters.get(winter) ?? 0) + 1;
-      winters.set(winter, n);
-      out.bestWinter = Math.max(out.bestWinter, n);
-    }
+    // The Yeti, Baku and Jackalope count qualifying workouts only (5+ completed sets, like the Phoenix), so a
+    // one-set workout at 6:59 am can't earn the Baku (review, 2026-11-24).
+    if (qualifying) {
+      const winter = winterOf(day);
+      if (winter) {
+        const n = (winters.get(winter) ?? 0) + 1;
+        winters.set(winter, n);
+        out.bestWinter = Math.max(out.bestWinter, n);
+      }
 
-    const startMs = instantMs(l.startedAt);
-    if (!Number.isNaN(startMs)) {
-      const hour = zonedParts(startMs, timeZone).hour;
-      if (hour < EARLY_HOUR) out.early += 1;
-      if (hour >= LATE_HOUR) out.late += 1;
+      const startMs = instantMs(l.startedAt);
+      if (!Number.isNaN(startMs)) {
+        const hour = zonedParts(startMs, timeZone).hour;
+        if (hour < EARLY_HOUR) out.early += 1;
+        if (hour >= LATE_HOUR) out.late += 1;
+      }
     }
 
     const exercises = new Set((prs.get(l.id) ?? []).map((p) => p.exerciseId)).size;

@@ -116,6 +116,11 @@ describe('legendStatsAt', () => {
     // 06:30 UTC is 1:30 am in New York (early), 21:30 UTC is 4:30 pm there (not late).
     expect(legendStatsAt([logOn('2026-11-05', {}, '21:30:00')], 'America/New_York', new Map()).late).toBe(0);
   });
+  it('counts only qualifying workouts (5+ completed sets) for the winter, early and late counts', () => {
+    const short = (day: string, start: string) => mkLog([{ sets: sets(4) }], { startedAt: at(day, start), finishedAt: at(day, start) });
+    const logs = [short('2026-12-01', '06:59:00'), short('2026-12-02', '21:30:00'), logOn('2026-12-03', {}, '06:00:00')];
+    expect(legendStatsAt(logs, tz, new Map())).toMatchObject({ early: 1, late: 0, bestWinter: 1 });
+  });
   it('keeps the most different exercises that set a best in one workout', () => {
     const a = logOn('2026-11-01');
     const pr = (exerciseId: string) => ({ exerciseId, kind: 'heaviest' as const, valueKg: 1, reps: 1, logId: a.id, achievedAt: a.finishedAt! });

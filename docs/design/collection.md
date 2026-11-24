@@ -142,9 +142,9 @@ Approved by the product owner on 2026-11-24. Legends are milestones: they come *
 | Group | Legend | How it's earned |
 |---|---|---|
 | Special | Phoenix | A qualifying workout after at least 14 whole days with no completed workout (last workout on the 1st, back on the 16th or later). Never the very first workout. |
-| | Yeti | 12 workouts in one winter (December to February, client's local time). Any past winter counts. |
-| | Baku | 10 workouts started before 7 am (local time) |
-| | Jackalope | 10 workouts started at or after 9 pm (local time) |
+| | Yeti | 12 qualifying workouts in one winter (December to February, client's local time). Any past winter counts. |
+| | Baku | 10 qualifying workouts started before 7 am (local time) |
+| | Jackalope | 10 qualifying workouts started at or after 9 pm (local time) |
 | | Chimera | Personal bests on 3 different exercises in one workout |
 | Personal bests | Minotaur · Griffin · Manticore | 10 · 50 · 100 personal bests |
 | Weekly streak | Selkie · Kelpie · Sphinx · Pegasus | 6 · 16 · 39 · 52-week streak (best streak counts) |
@@ -152,7 +152,7 @@ Approved by the product owner on 2026-11-24. Legends are milestones: they come *
 | Lifetime volume | Roc · Loch Ness monster · Kraken | 2,500,000 · 5,000,000 · 10,000,000 kg |
 | Luck | Mermaid · Unicorn | 1-in-150 · 1-in-200 chance on each qualifying workout |
 
-- Workouts and the times above are completed workouts with this coach (coach-logged ones count), in the client's time zone; "started" is the workout's start time.
+- Workouts and the times above are completed workouts with this coach (coach-logged ones count), in the client's time zone; "started" is the workout's start time. The Phoenix, Yeti, Baku and Jackalope count only **qualifying** workouts (5+ completed sets), so a one-set workout at 6:59 am can't earn the Baku.
 - **Luck** is seeded by the log id (`legend:<key>:<log id>`), never `Math.random`: the same workout always gives the same answer, so a retry or a correction can't roll again. Only qualifying workouts get the chance, and only for a Legend not owned yet.
 - **Locked Legends** show in the Zoo book's **Legends** section as a silhouette with their requirement, plus progress where the phone has the count ("Dragon — 100 workouts · you're at 42"; workouts, streak, personal bests and volume). The special ones show the requirement only.
 - **The reveal card** says "A Legend appears!", the gold **NEW LEGEND** pill, why it came ("100 workouts") and its fact. Community share cards say "Legend!".
@@ -163,7 +163,7 @@ Approved by the product owner on 2026-11-24. Legends are milestones: they come *
 Build 13 and older phones crash when they draw a sticker they have no art for. So the server grants **no dinosaur and no Legend** until every phone in use knows them: `app_config.new_stickers_min_build` (14, the build that ships them) must be ≤ `app_config.ios_min_build`. Raising the minimum build to 14 after that build is approved switches them on by itself; setting `new_stickers_min_build` to null switches them off again (a waiting Legend then stays in the queue, it is not lost). The phone and the coach site read the same two values (the shared `newStickersOn`): the phone previews the right ladder sticker and shows the Dinosaurs and Legends sections only once they can be earned, and both count the Zoo book as 60 stickers until then, 104 after (`collectionSize`). If the new stickers ship in a later build than 14, change `new_stickers_min_build` to that build first.
 
 ## Qualifying workout
-A completed workout with at least 5 completed sets. This applies to random drops, shiny rolls, the luck Legends and the Phoenix. Coach-logged workouts count.
+A completed workout with at least 5 completed sets. This applies to random drops, shiny rolls, the luck Legends, the Phoenix, the Yeti, the Baku and the Jackalope. Coach-logged workouts count.
 
 ## Placeholders during development
 Until a sticker's AI-generated art is ready (the dinosaurs and Legends, from 2026-11-24), the app and the coach site draw its emoji from the catalogue (`emoji` in `catalogue.ts`) on a round disc, or a paw 🐾 when it has none. To add the art: save `<key>.png` (the catalogue key, e.g. `t-rex.png`) into the main checkout's `art/stickers/` and rerun `scripts/process-stickers.ts`. It writes the WebP files and regenerates the phone's asset map and the web's `STICKER_ART` list, so the placeholder gives way to the art with no other change.

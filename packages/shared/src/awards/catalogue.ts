@@ -10,8 +10,8 @@ export type RareRequirement =
 /**
  * What unlocks a Legend (docs/design/collection.md §6). The counts work like rare finds; the rest:
  *   comeback: a qualifying workout after at least `days` whole days with no completed workout (not the first ever);
- *   winter: `value` workouts in one winter (December to February, the client's local time);
- *   early / late: `value` workouts started before / from `hour` o'clock local time;
+ *   winter: `value` qualifying workouts in one winter (December to February, the client's local time);
+ *   early / late: `value` qualifying workouts started before / from `hour` o'clock local time;
  *   prsInOneWorkout: personal bests on `value` different exercises in one workout;
  *   luck: a 1-in-`oneIn` chance on each qualifying workout, seeded by the log id.
  */
