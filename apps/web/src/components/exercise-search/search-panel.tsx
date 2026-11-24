@@ -69,7 +69,7 @@ type Props = {
 const PAGE_SIZE = 50;
 const NO_FILTERS: SearchFilters = { muscles: [], equipment: [], customOnly: false };
 
-const toPick = (r: ExerciseIndexRow): ExercisePick => ({ id: r.id, name: r.name, trackingType: r.trackingType });
+const toPick = (r: ExerciseIndexRow): ExercisePick => ({ id: r.id, name: r.name, trackingType: r.trackingType, equipment: r.equipment });
 
 /** Layout A: search box and filter chips on top, a results list on the left, a preview pane on the right. */
 export function SearchPanel({
@@ -277,7 +277,7 @@ export function SearchPanel({
     setFilters(NO_FILTERS);
     onFiltersChange?.(NO_FILTERS);
     setHighlightId(created.id);
-    if (many) setSelected((cur) => (cur.some((x) => x.id === created.id) || cur.length >= max ? cur : [...cur, created]));
+    if (many) setSelected((cur) => (cur.some((x) => x.id === created.id) || cur.length >= max ? cur : [...cur, { ...created, equipment: null }]));
     searchRef.current?.focus();
   }
 

@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DEFAULT_CALENDAR_VIEW, calendarRange, localDateOf, stepCalendar, switchAnchor } from '@caltracker/shared';
+import { DEFAULT_CALENDAR_VIEW, calendarRange, filledToast, localDateOf, stepCalendar, switchAnchor } from '@caltracker/shared';
 import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate, type Units } from '@caltracker/shared';
 import { CalendarToolbar } from '@/components/calendar/calendar-toolbar';
 import { MonthCalendar, type CalendarItem } from '@/components/calendar/month-calendar';
@@ -10,6 +10,8 @@ import { formatMonth, formatRange, formatShortDay } from '@/components/calendar/
 import { storeCalendarView, useStoredCalendarView } from '@/components/calendar/stored-view';
 import { ReloadButton } from '@/components/reload-button';
 import { Button } from '@/components/ui';
+import { BlankExercisesDialog } from '@/components/workout-builder/blank-exercises-prompt';
+import { prepareAssignSource, type AssignBlank } from '../../assign/prepare-actions';
 import { ActionRefusedError, STALE_DEPLOY_MESSAGE, isStaleDeployError } from '@/lib/action-errors';
 import { useRememberUrl } from '@/lib/history-back';
 import { useLocalToday } from '@/lib/local-today';
@@ -329,7 +331,7 @@ export function ClientCalendar({
    * is there. If even that can't be told, the id is kept for that workout and day, so picking it again resends the
    * same id and the database adds it only once.
    */
-  function schedule(workout: LibraryWorkout, date: IsoDate) {
+  function scheduleNow(workout: LibraryWorkout, date: IsoDate, filled: number) {
     const key = `${workout.id}|${date}`;
     const newId = unclear.current.get(key) ?? crypto.randomUUID();
     const entry: CalendarEntry = { id: newId, name: workout.name, programName: null, logId: null, date };
@@ -358,7 +360,30 @@ export function ClientCalendar({
       },
       (s) => s.filter((x) => x.id !== newId),
     );
-    say(`Added ${workout.name} to ${formatShortDay(date)}.`, { kind: 'add', entry });
+    say(`Added ${workout.name} to ${formatShortDay(date)}.${filled > 0 ? ` ${filledToast(filled)}.` : ''}`, { kind: 'add', entry });
+  }
+
+  // Board WB2: a library workout with exercises that have no values asks once first ("Add values" opens it in the
+  // builder, "Client picks" marks them); blank sets under a filled one fill themselves.
+  const [blankAsk, setBlankAsk] = useState<{ workout: LibraryWorkout; date: IsoDate; blanks: AssignBlank[] } | null>(null);
+  async function schedule(workout: LibraryWorkout, date: IsoDate, clientPicks: readonly string[] | null = null) {
+    let prep: Awaited<ReturnType<typeof prepareAssignSource>>;
+    try {
+      prep = await prepareAssignSource({ kind: 'workout', id: workout.id }, clientPicks);
+    } catch (e) {
+      if (isStaleDeployError(e)) say(STALE_DEPLOY_MESSAGE);
+      else say(errorMessage('assign_offline'));
+      return;
+    }
+    if (!prep.ok) {
+      say(errorMessage(prep.code));
+      return;
+    }
+    if (prep.ask) {
+      setBlankAsk({ workout, date, blanks: prep.ask });
+      return;
+    }
+    scheduleNow(workout, date, prep.filled);
   }
 
   const logHref = (logId: string) => `/clients/${client.id}/logs/${logId}`;
@@ -494,9 +519,9 @@ export function ClientCalendar({
           defaultProgramId={hints.lastProgramId}
           existing={upcomingWorkouts}
           today={today}
-          onAssigned={(programName, count) => {
+          onAssigned={(programName, count, filled) => {
             setAssigning(false);
-            say(`Assigned ${programName}: ${workoutsText(count)} added.`);
+            say(`Assigned ${programName}: ${workoutsText(count)} added.${filled > 0 ? ` ${filledToast(filled)}.` : ''}`);
           }}
           onAddWorkout={() => {
             setAssigning(false);
@@ -514,7 +539,7 @@ export function ClientCalendar({
           dayWorkouts={dayWorkouts}
           onPick={(workout, date) => {
             setAdding(false);
-            schedule(workout, date);
+            void schedule(workout, date);
           }}
           onNew={(date) => {
             setAdding(false);
@@ -542,13 +567,30 @@ export function ClientCalendar({
         />
       ) : null}
 
+      {blankAsk ? (
+        <BlankExercisesDialog
+          blanks={blankAsk.blanks}
+          onCancel={() => setBlankAsk(null)}
+          onAddValues={() => {
+            const id = blankAsk.workout.id;
+            setBlankAsk(null);
+            router.push(`/workouts/${id}`);
+          }}
+          onClientPicks={() => {
+            const ask = blankAsk;
+            setBlankAsk(null);
+            void schedule(ask.workout, ask.date, ask.blanks.map((b) => b.id));
+          }}
+        />
+      ) : null}
+
       {picker ? (
         <WorkoutPicker
           cellLabel={formatShortDay(picker.date)}
           library={library}
           hints={hints}
           onPick={(w) => {
-            schedule(w, picker.date);
+            void schedule(w, picker.date);
             setPicker(null);
           }}
           onClose={() => setPicker(null)}

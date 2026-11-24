@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { WeightEachProvider } from '@/components/weight-each';
+import { loadEachExerciseIds } from '@/lib/weight-each';
 import Link from 'next/link';
 import { ParentBackLink } from '@/components/back-link';
 import { notFound, redirect } from 'next/navigation';
@@ -93,9 +95,10 @@ export default async function SessionPage({
   const existing = state.kind === 'start' ? null : await getLog(state.logId);
   const log = existing?.log ?? null;
   const exerciseIds = (log ? log.blocks : workout.doc.blocks).flatMap((b) => b.exercises.map((e) => e.exerciseId));
-  const [lastTimes, progression] = await Promise.all([
+  const [lastTimes, progression, eachIds] = await Promise.all([
     loadLastTimes(supabase, client.id, exerciseIds),
     loadProgression(supabase, workoutId, exerciseIds),
+    loadEachExerciseIds(supabase, exerciseIds),
   ]);
 
   if ((state.kind === 'client_logging' || state.kind === 'other_coach_logging') && log) {
@@ -110,7 +113,9 @@ export default async function SessionPage({
         {injury}
         {/* Live progress: the page re-renders when the log row changes (each save of the phone updates it). */}
         <LiveRefresh on={[{ table: 'workout_logs', filter: `id=eq.${log.id}` }]} renderedAt={renderTime()} />
-        <ClientLogging holder={holder} log={log} units={units} done={completedSetCount(log)} />
+        <WeightEachProvider ids={eachIds}>
+          <ClientLogging holder={holder} log={log} units={units} done={completedSetCount(log)} />
+        </WeightEachProvider>
       </div>
     );
   }
@@ -121,8 +126,11 @@ export default async function SessionPage({
     const active = pickActivePane(now.panes, [typeof query.with === 'string' ? query.with : null, log.id]);
     // Each person's screen in the host carries their own injury note, so it is right whoever the coach switches to.
     if (active) {
+      const paneIds = now.panes.flatMap((p) => p.log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)));
       return (
-        <TrainingNowHost panes={now.panes} inProgressIds={now.inProgressIds} activeLogId={active} workspaceId={workspaceId} units={units} renderedAt={renderTime()} coachId={userId} />
+        <WeightEachProvider ids={await loadEachExerciseIds(supabase, paneIds)}>
+          <TrainingNowHost panes={now.panes} inProgressIds={now.inProgressIds} activeLogId={active} workspaceId={workspaceId} units={units} renderedAt={renderTime()} coachId={userId} />
+        </WeightEachProvider>
       );
     }
   }
@@ -131,6 +139,7 @@ export default async function SessionPage({
     <div className={styles.wide}>
       {back}
       {injury}
+      <WeightEachProvider ids={eachIds}>
       <SessionLogger
         // A take-over or a new session is a different log: start the screen afresh.
         key={log?.id ?? 'new'}
@@ -143,6 +152,7 @@ export default async function SessionPage({
         lastTimes={lastTimes}
         progression={progression}
       />
+      </WeightEachProvider>
     </div>
   );
 }

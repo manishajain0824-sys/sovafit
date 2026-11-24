@@ -17,7 +17,8 @@ import {
   scheduleDateError,
   workoutClashes,
 } from '@caltracker/shared';
-import { errorMessage, type IsoDate, type ProgramClash } from '@caltracker/shared';
+import { errorMessage, filledToast, type IsoDate, type ProgramClash } from '@caltracker/shared';
+import { useRouter } from 'next/navigation';
 import {
   assignToClients,
   loadAssignTargets,
@@ -33,6 +34,8 @@ import { AdaptiveDialog, Button, Chip, ErrorText, SearchBox, SearchEmpty, useSea
 import { failureCode, isStaleDeployError } from '@/lib/action-errors';
 import { useLocalToday } from '@/lib/local-today';
 import calendar from '@/components/calendar/calendar.module.css';
+import { prepareAssignSource, type AssignBlank } from '@/app/(coach)/assign/prepare-actions';
+import { BlankExercisesPanel } from '@/components/workout-builder/blank-exercises-prompt';
 import { QuickDayPicker, type QuickDayPickerHandle } from './quick-day-picker';
 import styles from './assign.module.css';
 
@@ -157,6 +160,9 @@ export function AssignToClientsDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<FieldError | null>(null);
   const busy = useRef(false);
+  // Board WB2: the source's exercises with no values, asked about once before assigning.
+  const [blanks, setBlanks] = useState<AssignBlank[] | null>(null);
+  const router = useRouter();
   // One id per client and day: retrying the same choice repeats it (the database copies once); another day gets a new one.
   const ids = useRef(new Map<string, string>());
   const idFor = (clientId: string, day: IsoDate) => {
@@ -230,11 +236,36 @@ export function AssignToClientsDialog({
     setError(null);
   }
 
-  async function assign() {
+  async function assign(clientPicks: readonly string[] | null = null) {
     if (busy.current || chosen.length === 0 || dateError || missingProgram) return;
     busy.current = true;
     setPending(true);
     setError(null);
+    // Board WB2 (not for Copy to…, a client's own workout): blank exercises ask once, blank sets fill themselves.
+    let filled = 0;
+    if (!isCopy) {
+      try {
+        const prep = await prepareAssignSource({ kind: source.kind === 'program' ? 'program' : 'workout', id: source.id }, clientPicks);
+        if (!prep.ok) {
+          setError({ code: prep.code });
+          return;
+        }
+        if (prep.ask) {
+          setBlanks(prep.ask);
+          return;
+        }
+        filled = prep.filled;
+      } catch (e) {
+        setError({ code: failureCode(e, 'assign_offline') });
+        return;
+      } finally {
+        busy.current = false;
+        setPending(false);
+      }
+      setBlanks(null);
+      busy.current = true;
+      setPending(true);
+    }
     const sent = chosen.map((c) => {
       const day = dayFor(c.id);
       return { clientId: c.id, date: day, id: idFor(c.id, day) };
@@ -252,7 +283,7 @@ export function AssignToClientsDialog({
       const all = [...next.values()];
       if (outcome.results.every((r) => r.ok)) {
         await dialogRef.current?.close();
-        onDone(assignSummary(source.name, all, verb));
+        onDone(`${assignSummary(source.name, all, verb)}${filled > 0 ? ` ${filledToast(filled)}.` : ''}`);
         return;
       }
       setResults(next);
@@ -295,7 +326,7 @@ export function AssignToClientsDialog({
           Pick another date
         </Button>
       ) : null}
-      {clients.length > 0 ? (
+      {clients.length > 0 && !blanks ? (
         <Button
           onClick={() => void assign()}
           pending={pending}
@@ -328,7 +359,17 @@ export function AssignToClientsDialog({
           change the copy.
         </p>
       ) : null}
-      {loadError ? (
+      {blanks ? (
+        <BlankExercisesPanel
+          blanks={blanks}
+          addValuesLabel={source.kind === 'program' ? 'Add values in the program' : 'Add values in the workout'}
+          onAddValues={() => {
+            const href = source.kind === 'program' ? `/programs/${source.id}` : `/workouts/${source.id}`;
+            void dialogRef.current?.close().then(() => router.push(href));
+          }}
+          onClientPicks={() => void assign(blanks.map((b) => b.id))}
+        />
+      ) : loadError ? (
         <ErrorText code={loadError} />
       ) : targets === null ? (
         <p className={calendar.caption} role="status">Loading clients…</p>

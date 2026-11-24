@@ -11,6 +11,8 @@ import {
   exerciseCollapsedLine,
   parseTempo,
   setShowsRest,
+  showsClientPicks,
+  weightIsEach,
 } from '@caltracker/shared';
 import type { ExerciseOptionsPatch, Measurement, Units, WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
@@ -271,6 +273,7 @@ export function BlockEditor({
           // The section is named by the exercise name alone (headingId sits on the name inside the button).
           <TitleTag className={styles.blockTitle}>
             <SwapName name={first.exerciseName} nameId={headingId} onSwap={() => actions.onSwap(first.id)} />
+            {showsClientPicks(first) ? <ClientPicksTag /> : null}
           </TitleTag>
         )}
         {pane ? (
@@ -328,6 +331,7 @@ export function BlockEditor({
             <div className={styles.exerciseHeader}>
               <ExerciseTag className={styles.exerciseName}>
                 <SwapName name={ex.exerciseName} onSwap={() => actions.onSwap(ex.id)} />
+                {showsClientPicks(ex) ? <ClientPicksTag /> : null}
               </ExerciseTag>
               <MeasurementChips
                 trackingType={ex.trackingType}
@@ -421,7 +425,8 @@ export function ExerciseSets({ block, ei, units, errors, actions, restOff, stack
         onUpdate={(setId, patch) => actions.onUpdateSet(ex.id, setId, patch)}
         onRemove={(setId) => actions.onRemoveSet(ex.id, setId)}
         compact={stacked}
-        weightPerSide={ex.weightPerSide === true}
+        weightEach={weightIsEach(ex.equipment)}
+        autoFill
       />
     </>
   );
@@ -462,6 +467,15 @@ export function ExerciseNote({ exercise: ex, id, onChange }: { exercise: Workout
   );
 }
 
+/** "Client picks": the coach left this exercise's numbers to the client on purpose (board WB2). */
+export function ClientPicksTag() {
+  return (
+    <span className={styles.clientPicksTag} data-testid="client-picks-tag">
+      Client picks
+    </span>
+  );
+}
+
 /** "+ Substitute" as an icon: off once the exercise has the most substitutes allowed. */
 function SubstituteButton({ exercise, onAdd }: { exercise: WorkoutExerciseDoc; onAdd: () => void }) {
   const full = exercise.substitutes.length >= MAX_SUBSTITUTES;
@@ -486,7 +500,8 @@ export function AddSetButton({ label, onClick }: { label: string; onClick: () =>
 }
 
 /**
- * Each side and Weight per side (checkboxes, each with what it means underneath: approved mockup LG3) and Tempo
+ * Each side (a checkbox with what it means underneath: approved mockup LG3; Weight per side went with board WB4, the
+ * equipment decides it now) and Tempo
  * (optional, "0-0-0-0"), above "+ Set". The tempo is kept as typed; a bad one is
  * marked when the box is left (and refused on save), with the rule as the message.
  */
@@ -517,19 +532,6 @@ export function ExerciseOptions({
         <span className={styles.optionText} aria-hidden="true">
           Each side
           <span className={styles.optionHint}>reps per leg / arm</span>
-        </span>
-      </label>
-      <label className={styles.eachSide}>
-        <input
-          type="checkbox"
-          className={styles.checkbox}
-          checked={ex.weightPerSide === true}
-          aria-label={`Weight per side for ${ex.exerciseName}`}
-          onChange={(e) => onChange({ weightPerSide: e.target.checked })}
-        />
-        <span className={styles.optionText} aria-hidden="true">
-          Weight per side
-          <span className={styles.optionHint}>plates on each side</span>
         </span>
       </label>
       <label className={styles.tempo}>
