@@ -229,6 +229,11 @@ describe('LG3: weight per side on the phone', () => {
     expect(planLineParts(squat, 'lb').map((p) => p.text)).toEqual(['2 × 12 at 60 lb']);
     expect(lastTimeLine(lp, { [lp.exerciseId]: { finishedAt: NOW, sets: lastTime } }, 'lb')).toBe('Last time: 55 lb × 10');
   });
+  it('pre-fills an lb plan viewed in kg rounded to 0.5 kg (45 lb -> 20.5), and lb view keeps 45', () => {
+    expect(setRows(legPress, 'kg', [])[0].cells[0].placeholder).toBe('20.5');
+    expect(setRows(legPress, 'kg', [])[0].values.weightKg).toBe(20.5);
+    expect(setRows(legPress, 'lb', [])[0].cells[0].placeholder).toBe('45');
+  });
   it('ignores Weight per side on an exercise that measures no weight (shared rule)', () => {
     const raise = { ...log.blocks[0].exercises[0], weightPerSide: true };
     expect(setRows(raise, 'lb', [])[0].cells.map((c) => c.heading)).toEqual(['REPS']);
