@@ -1,0 +1,17 @@
+appId: app.caltracker.client
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: client@demo.local, PASSWORD: demo-password-123 }
+- scrollUntilVisible:
+    element:
+      id: push-card-allow
+    direction: DOWN
+- tapOn:
+    id: push-card-allow
+- waitForAnimationToEnd
+- tapOn:
+    text: Allow
+- waitForAnimationToEnd

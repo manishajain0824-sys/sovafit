@@ -1,0 +1,6 @@
+appId: app.caltracker.client
+---
+- swipe:
+    start: 50%, 80%
+    end: 50%, 20%
+- waitForAnimationToEnd

@@ -12,6 +12,7 @@ import { useTasks } from '@/lib/use-tasks';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
+import { Divider } from '@/components/ui/divider';
 
 /**
  * "Tasks from Luca" (board TK4), opened from the Today tile or a due-day push: the open tasks, most urgent first, with
@@ -37,7 +38,8 @@ export default function Tasks() {
   }
 
   const row = (s: TaskState, done: boolean) => (
-    <View key={s.task.id} testID={done ? 'task-done-row' : 'task-row'} style={[styles.row, styles.divider, { paddingVertical: space[3], gap: space[3] }]}>
+    <View key={s.task.id} testID={done ? 'task-done-row' : 'task-row'} style={[styles.row, { paddingVertical: space[3], gap: space[3] }]}>
+      <Divider edge="top" />
       <View style={[styles.flex, { gap: 2 }]}>
         <Text style={[text('sectionHeading'), done && styles.struck]}>{s.task.title}</Text>
         {done ? (
@@ -83,8 +85,9 @@ export default function Tasks() {
                 onPress={() => setShowDone((v) => !v)}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: showDone }}
-                style={({ pressed }) => [styles.row, styles.divider, styles.toggle, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.row, styles.toggle, pressed && styles.pressed]}
               >
+                <Divider edge="top" />
                 <Text style={[text('sectionHeading'), styles.flex]}>{`Done (${list.done.length})`}</Text>
                 <ChevronIcon size={18} direction={showDone ? 'down' : 'right'} />
               </Pressable>
@@ -101,7 +104,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1, minWidth: 0 },
   pressed: { opacity: pressedOpacity },
-  divider: { borderTopWidth: 1, borderTopColor: palette.divider },
   toggle: { minHeight: 56 },
   overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), letterSpacing: 0.4, paddingBottom: 8 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },

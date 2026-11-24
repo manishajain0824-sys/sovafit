@@ -68,14 +68,30 @@ export function formatWeight(kg: number, unit: Units): string {
 /** What follows a per-side weight: "60 lb / side". The number is the plates on one side, never a total. */
 export const PER_SIDE_SUFFIX = ' / side';
 
-/** The weight unit as a header or box label shows it: "lb", or "lb / side" for a Weight per side exercise. */
-export function weightUnitLabel(units: Units, weightPerSide?: boolean | null): string {
-  return weightPerSide === true ? `${units}${PER_SIDE_SUFFIX}` : units;
+/**
+ * How an app words a weight_per_side weight. Build 13: weight_per_side now means PER DUMBBELL, and the client app says
+ * "35 lb each" ('each'); the coach site keeps "/ side" until its own change lands. Each app sets it once at start.
+ */
+export type PerSideWording = 'side' | 'each';
+let perSideWording: PerSideWording = 'side';
+
+export function setPerSideWording(wording: PerSideWording): void {
+  perSideWording = wording;
 }
 
-/** "60 lb", or "60 lb / side" for a Weight per side exercise. No conversion: the per-side number as entered. */
+/** What follows a weight_per_side weight in this app: " / side" or " each". */
+export function perSideSuffix(): string {
+  return perSideWording === 'each' ? ' each' : PER_SIDE_SUFFIX;
+}
+
+/** The weight unit as a header or box label shows it: "lb", or "lb / side" ("lb each") for weight_per_side. */
+export function weightUnitLabel(units: Units, weightPerSide?: boolean | null): string {
+  return weightPerSide === true ? `${units}${perSideSuffix()}` : units;
+}
+
+/** "60 lb", or "60 lb / side" ("35 lb each") for weight_per_side. No conversion: the number as entered. */
 export function formatSideWeight(kg: number, units: Units, weightPerSide?: boolean | null): string {
-  return weightPerSide === true ? `${formatWeight(kg, units)}${PER_SIDE_SUFFIX}` : formatWeight(kg, units);
+  return weightPerSide === true ? `${formatWeight(kg, units)}${perSideSuffix()}` : formatWeight(kg, units);
 }
 
 export function formatTotalWeight(kg: number, unit: Units): string {

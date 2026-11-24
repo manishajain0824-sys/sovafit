@@ -12,7 +12,7 @@ describe('loadClientWithDetails', () => {
     });
     const out = await loadClientWithDetails(db, 'ws', ID);
     expect(out).toEqual({
-      client: { id: ID, name: 'Cleo Client', firstName: 'Cleo', removedAt: null },
+      client: { id: ID, name: 'Cleo Client', firstName: 'Cleo', removedAt: null, avatarPath: null, avatarUpdatedAt: null },
       details: { timeZone: 'Europe/Madrid', joinedAt: '2026-11-01T00:00:00Z', pastEmail: null },
     });
     expect(asked).toEqual({ workspace_members: [0], past_clients: [0], profiles: [0] });

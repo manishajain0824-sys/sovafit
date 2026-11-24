@@ -1,13 +1,13 @@
 // Weight per side (approved mockup LG3): the weight is the plates on each side, shown as "60 lb / side" everywhere,
 // never converted to a total, and carried from the plan into the log like Each side.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { coachLine, formatLastResult, formatResult, planSummary } from '../../src/logs/format';
 import { liveSetLine } from '../../src/logs/live';
 import { swapLogExercise } from '../../src/logs/ops';
 import { WorkoutLogDoc } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
 import { chooseSubstitute } from '../../src/logs/substitutes';
-import { formatSideWeight, weightUnitLabel } from '../../src/units/units';
+import { formatSideWeight, setPerSideWording, weightUnitLabel } from '../../src/units/units';
 import { exerciseCollapsedLine } from '../../src/workouts/collapsed';
 import {
   addStraightBlock,
@@ -61,18 +61,26 @@ describe('the "/ side" wording', () => {
     expect(setColumns('weight_reps', 'lb').map((c) => c.heading)).toEqual(['LB', 'REPS']);
   });
 
-  it('adds a Weight per side badge, only for an exercise that measures weight', () => {
-    expect(exerciseBadges({ trackingType: 'weight_reps', weightPerSide: true })).toEqual({
-      badges: ['Weight per side'],
-      help: 'Weight per side: the weight is the plates on each side.',
-    });
-    // With Each side too, Each side no longer says the weight is per hand.
-    expect(exerciseBadges({ trackingType: 'weight_reps', eachSide: true, weightPerSide: true }).help).toBe(
-      'Each side: the reps are per side. Weight per side: the weight is the plates on each side.',
-    );
+  it('has no Weight per side badge (build 13: the weights say "each" themselves)', () => {
+    expect(exerciseBadges({ trackingType: 'weight_reps', weightPerSide: true })).toEqual({ badges: [], help: null });
+    // With Each side too, Each side doesn't say the weight is per hand (it reads "lb each").
+    expect(exerciseBadges({ trackingType: 'weight_reps', eachSide: true, weightPerSide: true }).help).toBe('Each side: the reps are per side.');
     expect(exerciseBadges({ trackingType: 'time', weightPerSide: true })).toEqual({ badges: [], help: null });
     expect(showsWeightPerSide({ trackingType: 'reps', weightPerSide: true })).toBe(false);
     expect(showsWeightPerSide({ trackingType: 'weight_time', weightPerSide: true })).toBe(true);
+  });
+});
+
+describe('per-dumbbell wording (build 13, client app)', () => {
+  afterEach(() => setPerSideWording('side'));
+
+  it('says "lb each" / "LB EACH" once an app picks it; the default stays "/ side" for the coach site', () => {
+    expect(formatSideWeight(35 * LB, 'lb', true)).toBe('35 lb / side');
+    setPerSideWording('each');
+    expect(formatSideWeight(35 * LB, 'lb', true)).toBe('35 lb each');
+    expect(weightUnitLabel('lb', true)).toBe('lb each');
+    expect(setColumns('weight_reps', 'lb', { weightPerSide: true }).map((c) => c.heading)).toEqual(['LB EACH', 'REPS']);
+    expect(formatSideWeight(35 * LB, 'lb', false)).toBe('35 lb');
   });
 });
 

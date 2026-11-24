@@ -7,7 +7,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * A client of the workspace. `firstName` falls back to the full name when they have none. `removedAt` is set for a
  * past client (removed; their history stays readable).
  */
-export type ClientRef = { id: string; name: string; firstName: string; removedAt: string | null };
+export type ClientRef = {
+  id: string;
+  name: string;
+  firstName: string;
+  removedAt: string | null;
+  /** A current client's own photo (set in the app) and when their profile last changed; a past client has none. */
+  avatarPath?: string | null;
+  avatarUpdatedAt?: string | null;
+};
 
 /** A client uuid (anything else is never a client, and is not sent to the database). */
 export const isClientId = (id: string): boolean => UUID.test(id);
@@ -54,7 +62,7 @@ export async function loadClientWithDetails(
       .eq('workspace_id', workspaceId)
       .eq('user_id', clientId)
       .maybeSingle(),
-    supabase.from('profiles').select('full_name, first_name, time_zone').eq('id', clientId).maybeSingle(),
+    supabase.from('profiles').select('full_name, first_name, time_zone, avatar_path, updated_at').eq('id', clientId).maybeSingle(),
   ]);
   if (member.error) throw new Error(`Could not load the client: ${member.error.message}`);
   if (past.error) throw new Error(`Could not load the client: ${past.error.message}`);
@@ -63,7 +71,14 @@ export async function loadClientWithDetails(
     if (profile.error) throw new Error(`Could not load the client's name: ${profile.error.message}`);
     const name = profile.data?.full_name || 'Client';
     return {
-      client: { id: clientId, name, firstName: profile.data?.first_name || name, removedAt: null },
+      client: {
+        id: clientId,
+        name,
+        firstName: profile.data?.first_name || name,
+        removedAt: null,
+        avatarPath: profile.data?.avatar_path ?? null,
+        avatarUpdatedAt: profile.data?.updated_at ?? null,
+      },
       details: { timeZone: profile.data?.time_zone || null, joinedAt: member.data.created_at ?? past.data?.joined_at ?? null, pastEmail: past.data?.email ?? null },
     };
   }

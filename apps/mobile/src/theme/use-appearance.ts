@@ -3,6 +3,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { Appearance as NativeAppearance } from 'react-native';
 import { DEFAULT_APPEARANCE, type Appearance } from '@caltracker/design-tokens';
 import { overrideFor, readAppearance, writeAppearance } from './appearance';
+import { pinDynamicColors } from './dynamic-color';
+import { pinFor } from './pin-colors';
+
+/** Applies the override natively and pins every theme colour to it (see pinDynamicColors). */
+function apply(a: Appearance): void {
+  pinDynamicColors(pinFor(overrideFor(a)));
+  NativeAppearance.setColorScheme(overrideFor(a));
+}
 
 let current: Appearance = DEFAULT_APPEARANCE.app;
 const listeners = new Set<(a: Appearance) => void>();
@@ -10,7 +18,7 @@ const listeners = new Set<(a: Appearance) => void>();
 /** Applies a choice at once (the whole app redraws in the new theme), remembers it on this phone and tells every screen. */
 export async function setAppearance(next: Appearance): Promise<void> {
   current = next;
-  NativeAppearance.setColorScheme(overrideFor(next));
+  apply(next);
   listeners.forEach((l) => l(next));
   await writeAppearance(AsyncStorage, next);
 }
@@ -18,7 +26,7 @@ export async function setAppearance(next: Appearance): Promise<void> {
 /** Called once at start (root layout), before the first screen is drawn. */
 export async function loadAppearance(): Promise<Appearance> {
   current = await readAppearance(AsyncStorage);
-  NativeAppearance.setColorScheme(overrideFor(current));
+  apply(current);
   return current;
 }
 
