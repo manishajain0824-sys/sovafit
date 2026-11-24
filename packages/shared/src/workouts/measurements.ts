@@ -112,7 +112,7 @@ export function showsWeightPerSide(ex: { trackingType: TrackingType; weightPerSi
 function eachSideHelp(trackingType: TrackingType, weightPerSide: boolean): string {
   const fields = targetFieldsFor(isTrackingType(trackingType) ? trackingType : FALLBACK_TRACKING_TYPE);
   const parts: string[] = [];
-  // With Weight per side the weight is the plates on each side, explained by its own badge.
+  // With weight_per_side the weight already reads "lb each".
   if (fields.includes('weight') && !weightPerSide) parts.push('the weight is per hand');
   if (fields.includes('reps')) parts.push('the reps are per side');
   if (parts.length === 0) parts.push('the time is per side');
@@ -120,9 +120,8 @@ function eachSideHelp(trackingType: TrackingType, weightPerSide: boolean): strin
 }
 
 /**
- * The client's badges for an exercise ("Each side", "Weight per side", "Tempo 3-1-1-0") and the one line explaining
- * them, or no badges and null. A tempo that isn't valid is left out, and Weight per side only shows for an exercise
- * that measures weight.
+ * The client's badges for an exercise ("Each side", "Tempo 3-1-1-0") and the one line explaining them, or no badges and
+ * null. A tempo that isn't valid is left out. No "Weight per side" badge (build 13): its weights already read "lb each".
  */
 export function exerciseBadges(ex: BadgeSource): { badges: string[]; help: string | null } {
   const tempo = validTempo(ex.tempo);
@@ -132,10 +131,6 @@ export function exerciseBadges(ex: BadgeSource): { badges: string[]; help: strin
   if (ex.eachSide === true) {
     badges.push('Each side');
     help.push(eachSideHelp(ex.trackingType, perSide));
-  }
-  if (perSide) {
-    badges.push('Weight per side');
-    help.push('Weight per side: the weight is the plates on each side.');
   }
   if (tempo !== null) {
     badges.push(`Tempo ${tempo}`);

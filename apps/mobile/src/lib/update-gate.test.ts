@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   UPDATE_GATE_COPY,
-  UPDATE_STEPS,
   checkForUpdate,
   fetchUpdateConfig,
   parseBuild,
-  updateFooter,
   type UpdateConfigSource,
 } from './update-gate';
 
@@ -67,27 +65,12 @@ describe('checkForUpdate', () => {
   });
 });
 
-describe('updateFooter', () => {
-  it('shows this version, the newest build and the tip', () => {
-    expect(updateFooter('1.0.0', '3', 4)).toBe('Version 1.0.0 (3) · Newest (4) · Tip: turn on Automatic Updates in TestFlight');
-  });
-  it('leaves out Newest when it is unknown', () => {
-    expect(updateFooter('1.0.0', '3', 0)).toBe('Version 1.0.0 (3) · Tip: turn on Automatic Updates in TestFlight');
-  });
-});
-
 describe('screen copy', () => {
-  it('matches the approved board', () => {
+  it('is the minimal screen: a headline, one line and one button (no steps, no tip)', () => {
     expect(UPDATE_GATE_COPY).toEqual({
-      eyebrow: 'NEW VERSION READY',
-      headline: 'Let’s get you\nup to date',
-      body: 'This version is out of date. Update to keep logging your workouts with your coach.',
-      button: 'Open TestFlight',
+      headline: 'Update CalTracker',
+      body: 'A new version is ready.',
+      button: 'Update in TestFlight',
     });
-    expect(UPDATE_STEPS).toEqual([
-      { title: 'Open TestFlight', detail: 'Tap the button below' },
-      { title: 'Tap Update', detail: 'Next to CalTracker Coaching' },
-      { title: 'Come back here', detail: 'You’ll pick up right where you left off' },
-    ]);
   });
 });

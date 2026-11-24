@@ -63,6 +63,7 @@ export function SettingsRow({
     return (
       <View style={frame} testID={testID} accessible={!accessory} accessibilityLabel={value ? `${label}, ${value}` : label}>
         {body}
+        <Divider inset={space[3]} />
       </View>
     );
   }
@@ -75,6 +76,7 @@ export function SettingsRow({
       style={({ pressed }) => [...frame, pressed && styles.pressed]}
     >
       {body}
+      <Divider inset={space[3]} />
     </Pressable>
   );
 }
@@ -86,13 +88,14 @@ export function BackCircle({ label, fallback, testID }: { label: string; fallbac
 }
 
 import { BackButton } from '@/components/ui/nav-buttons';
+import { Divider } from '@/components/ui/divider';
 
 const styles = StyleSheet.create({
   groupTitle: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2 },
   // A card of rows; each row draws the divider under it and the last one is tucked under the card's edge.
   group: { backgroundColor: palette.card, borderRadius: 16, overflow: 'hidden' },
   inner: { marginBottom: -1 },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 54, borderBottomWidth: 1, borderBottomColor: palette.divider },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 54 },
   label: { flex: 1, fontSize: 16 },
   value: { color: palette.text2 },
   danger: { color: palette.error },

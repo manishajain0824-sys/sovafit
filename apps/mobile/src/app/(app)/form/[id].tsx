@@ -53,6 +53,7 @@ import { fetchFirstName, readCachedFirstName } from '@/lib/today-api';
 import { contentMaxWidth, palette, pressedOpacity, space } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
+import { Divider } from '@/components/ui/divider';
 
 /**
  * A form from the coach (boards QN6, QN7), opened from the Today tile or its push (/form/<id>). Before any answer: the
@@ -287,6 +288,7 @@ function Shell({
       </View>
       {bar ? (
         <View style={styles.bar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Divider edge="bottom" />
           {bar.map((fill, i) => (
             <View key={i} style={styles.barSeg}>
               <View style={[styles.barFill, { width: `${Math.round(fill * 100)}%` }]} />
@@ -315,6 +317,7 @@ function Shell({
         )}
         {footer ? (
           <View style={[styles.footer, { paddingBottom: space[3] + bottom }]}>
+            <Divider edge="top" />
             <View style={styles.column}>{footer}</View>
           </View>
         ) : null}
@@ -390,6 +393,7 @@ function Intro({
       <View style={styles.sectionList}>
         {doc.sections.map((s, i) => (
           <View key={s.id} style={styles.sectionRow}>
+            <Divider edge="top" />
             <View style={styles.num}>
               <Text style={styles.numText}>{i + 1}</Text>
             </View>
@@ -429,6 +433,7 @@ function Review({
           const done = firstMissing(doc, s, answers) === null;
           return (
             <View key={s.id} testID={`review-section-${i}`} style={styles.sectionRow}>
+              <Divider edge="top" />
               <View style={[styles.num, done && styles.numDone]}>
                 {done ? <TickIcon size={16} color={palette.onSuccess} /> : <Text style={styles.numText}>{i + 1}</Text>}
               </View>
@@ -520,13 +525,13 @@ const styles = StyleSheet.create({
   saved: { width: 76, alignItems: 'flex-end', paddingRight: space[1] },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   savedText: { fontFamily: fontFamilyFor('sans', 800), color: palette.text, textAlign: 'right' },
-  bar: { flexDirection: 'row', gap: 4, paddingHorizontal: space[4], paddingBottom: space[2.5], borderBottomWidth: 1, borderBottomColor: palette.divider },
+  bar: { flexDirection: 'row', gap: 4, paddingHorizontal: space[4], paddingBottom: space[2.5] },
   barSeg: { flex: 1, height: 6, borderRadius: 3, backgroundColor: palette.divider, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: palette.meter },
   content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3.5], paddingBottom: space[8] },
   column: { width: '100%', maxWidth: contentMaxWidth },
   notice: { backgroundColor: palette.dangerBg, borderRadius: 14, padding: space[3], marginBottom: space[3] },
-  footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg, borderTopWidth: 1, borderTopColor: palette.divider },
+  footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg },
   footRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   roundBack: {
     width: 52,
@@ -553,7 +558,7 @@ const styles = StyleSheet.create({
   noteWho: { fontFamily: fontFamilyFor('sans', 800), color: palette.copperText },
   noteText: { lineHeight: 21 },
   sectionList: { marginTop: space[3] },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3.5], borderTopWidth: 1, borderTopColor: palette.divider },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3.5] },
   num: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
   // A finished section: sage ✓ (UI rules §2.5).
   numDone: { backgroundColor: palette.success, borderColor: palette.success },

@@ -41,6 +41,7 @@ import {
   exerciseRest,
   lastTimeLine,
   planLineParts,
+  weightUnitNote,
   planLineSpoken,
   planMeta,
   planRowLabel,
@@ -53,6 +54,7 @@ import { PlanLine } from '@/components/plan/plan-line';
 import { palette, pressedOpacity, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
+import { Divider } from '@/components/ui/divider';
 
 const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try again.';
 
@@ -322,6 +324,7 @@ function ExerciseRow({
 }) {
   const { text, space, radius } = useTheme();
   const parts = planLineParts(exercise, units);
+  const unitNote = weightUnitNote(exercise, units);
   const lastLine = lastTimeLine(exercise, last, units);
   const rest = grouped ? null : exerciseRest(exercise);
   const sub = [lastLine, rest].filter(Boolean).join(' · ');
@@ -333,7 +336,7 @@ function ExerciseRow({
       accessibilityRole="button"
       accessibilityLabel={planRowLabel({
         tag: badge,
-        name: exercise.exerciseName,
+        name: unitNote ? `${exercise.exerciseName}, weights in ${unitNote}` : exercise.exerciseName,
         badges: badges.badges,
         spokenLine: planLineSpoken(parts),
         help: badges.help,
@@ -344,10 +347,10 @@ function ExerciseRow({
         styles.rowTop,
         grouped ? undefined : [styles.exercise, { borderRadius: radius.button, paddingHorizontal: space[3] }],
         { paddingVertical: space[2.5], gap: space[3] },
-        divider && styles.divider,
         pressed && styles.pressed,
       ]}
     >
+      {divider ? <Divider edge="top" /> : null}
       {/* Every row has the photo; a superset's "A1" sits on its corner. The tag is outside the thumb because the
           thumb clips what overflows it. */}
       <View style={styles.thumbWrap}>
@@ -366,7 +369,11 @@ function ExerciseRow({
         ) : null}
       </View>
       <View style={[styles.flex, { gap: 2 }]}>
-        <Text style={text('sectionHeading')}>{exercise.exerciseName}</Text>
+        <Text style={text('sectionHeading')}>
+          {exercise.exerciseName}
+          {/* The weight's unit, said once (build 13): the set line below has bare numbers. */}
+          {unitNote ? <Text style={[text('body'), styles.muted]} testID={`plan-unit-${exercise.id}`}>{` · ${unitNote}`}</Text> : null}
+        </Text>
         <PlanLine parts={parts} />
         <ExerciseBadges badges={badges.badges} help={badges.help} showHelp={false} testID={`plan-badges-${exercise.id}`} />
         {sub ? <Text style={[text('caption'), styles.muted]}>{sub}</Text> : null}
@@ -402,7 +409,6 @@ const styles = StyleSheet.create({
   exercise: { borderWidth: borderWidth.card, borderColor: palette.border },
   superset: { backgroundColor: palette.surface },
   pickOne: { borderWidth: borderWidth.secondaryButton, borderStyle: 'dashed', borderColor: palette.borderStrong },
-  divider: { borderTopWidth: 1, borderTopColor: palette.border },
   orRow: { alignItems: 'center' },
   orLine: { flex: 1, height: 1, backgroundColor: palette.border },
   thumbWrap: { position: 'relative' },

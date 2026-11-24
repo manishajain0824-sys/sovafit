@@ -26,6 +26,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette, plannedText, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { Divider } from '@/components/ui/divider';
 
 const KEYBOARD: Record<StepField, KeyboardTypeOptions> = {
   weight: 'decimal-pad',
@@ -236,6 +237,7 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
     <View ref={layer} onLayout={measure} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {show && layerBottom !== null && keyboardTop !== null ? (
         <View testID="keyboard-bar" style={[styles.bar, { bottom: layerBottom - keyboardTop, paddingHorizontal: space[2.5] }]}>
+          <Divider edge="top" />
           <Pressable
             testID="keyboard-prev"
             onPress={() => prev?.()}
@@ -377,8 +379,11 @@ function Cell({
   const label = `${who}${SPOKEN[cell.field]}${cell.field === 'reps' ? '' : ` in ${cell.unit}`}`;
   // Read only, a set still to come shows the plan in grey (approved LG5 board), never "–" when there is one.
   const shown = draft || (row.done ? '' : cell.placeholder) || '–';
-  const inside = unitAt === 'inside';
-  const below = unitAt === 'below';
+  // The weight's unit is in the column header ("LB EACH" / "LB", build 13), so its boxes show bare numbers; VoiceOver
+  // still hears the unit (label above).
+  const showUnit = cell.field !== 'weight';
+  const inside = unitAt === 'inside' && showUnit;
+  const below = unitAt === 'below' && showUnit;
   const boxStyle = [
     styles.input,
     { borderRadius: radius.input, paddingHorizontal: space[1] },
@@ -793,7 +798,7 @@ export function SetTable({
           </Text>
         ) : null}
         {headings.map((h) => (
-          // One line ("LB / SIDE" shrinks a little rather than wrap, as on the LG3 board).
+          // One line ("LB EACH" shrinks a little rather than wrap, as on the LG3 board).
           <Text key={h} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.cell, styles.centre, styles.headingText]}>
             {h}
           </Text>
@@ -912,8 +917,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: palette.card,
-    borderTopWidth: 1,
-    borderTopColor: palette.divider,
   },
   barArrow: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   barOff: { opacity: 0.3 },

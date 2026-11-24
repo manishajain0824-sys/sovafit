@@ -8,6 +8,8 @@ import {
   planRowLabel,
   muscleTags,
   planLineParts,
+  weightUnitNote,
+  withoutWeightUnit,
   planLineSpoken,
   planMeta,
   supersetPlanInfo,
@@ -85,26 +87,16 @@ describe('planTotals', () => {
     expect(planTotals(d)).toMatchObject({ exercises: 1, sets: { min: 2, max: 4 } });
   });
 
-  it('estimates minutes: 40 s per set (or its target time), its rest, and a minute per exercise, to the nearest 5', () => {
-    // 4 sets × (40 + 120) s + 60 s = 700 s ≈ 11.7 min → 10.
-    expect(planTotals(doc([block('straight', [ex([set({ restSeconds: 120 }), set({ restSeconds: 120 }), set({ restSeconds: 120 }), set({ restSeconds: 120 })])])])).minutes).toBe(10);
-    // A timed set uses its target: 3 × (300 + 60) + 60 = 1140 s = 19 min → 20.
-    const timed = ex([1, 2, 3].map(() => set({ targetRepsMin: null, targetRepsMax: null, targetWeightKg: null, targetDurationS: 300, restSeconds: 60 })), {
-      trackingType: 'time',
-    });
-    expect(planTotals(doc([block('straight', [timed])])).minutes).toBe(20);
-  });
-
-  it('never says less than 5 minutes', () => {
-    expect(planTotals(doc([block('straight', [ex([set({ restSeconds: 0 })])])])).minutes).toBe(5);
+  it('has no time estimate (build 13: the PO dropped it)', () => {
+    expect(planTotals(doc([block('straight', [ex([set()])])]))).not.toHaveProperty('minutes');
   });
 });
 
 describe('planMeta', () => {
   it('words the card line and the coming-up line', () => {
-    expect(planMeta({ exercises: 6, sets: { min: 18, max: 18 }, minutes: 50 }, true)).toBe('6 exercises · 18 sets · about 50 min');
-    expect(planMeta({ exercises: 5, sets: { min: 18, max: 19 }, minutes: 45 }, true)).toBe('5 exercises · 18–19 sets · about 45 min');
-    expect(planMeta({ exercises: 1, sets: { min: 1, max: 1 }, minutes: 5 }, false)).toBe('1 exercise · about 5 min');
+    expect(planMeta({ exercises: 6, sets: { min: 18, max: 18 } }, true)).toBe('6 exercises · 18 sets');
+    expect(planMeta({ exercises: 5, sets: { min: 18, max: 19 } }, true)).toBe('5 exercises · 18–19 sets');
+    expect(planMeta({ exercises: 1, sets: { min: 1, max: 1 } }, false)).toBe('1 exercise');
   });
 });
 
@@ -191,31 +183,46 @@ describe('planLineParts', () => {
     ]);
     const parts = planLineParts(e, 'kg');
     expect(parts).toEqual([
-      { kind: 'warmup', text: '20 kg × 10' },
-      { kind: 'work', text: 'then 3 × 8 at 60 kg' },
-      { kind: 'drop', text: '25 kg to failure' },
+      { kind: 'warmup', text: '20 × 10' },
+      { kind: 'work', text: 'then 3 × 8 at 60' },
+      { kind: 'drop', text: '25 to failure' },
     ]);
-    expect(planLineSpoken(parts)).toBe('warm-up 20 kg × 10, then 3 × 8 at 60 kg, drop 25 kg to failure');
+    expect(planLineSpoken(parts)).toBe('warm-up 20 × 10, then 3 × 8 at 60, drop 25 to failure');
   });
 
   it('lists each working set when they differ', () => {
     const e = ex([set({ targetWeightKg: 80 }), set({ targetWeightKg: 84 })]);
-    expect(planLineParts(e, 'kg')).toEqual([{ kind: 'work', text: '80 kg × 6–8, 84 kg × 6–8' }]);
+    expect(planLineParts(e, 'kg')).toEqual([{ kind: 'work', text: '80 × 6–8, 84 × 6–8' }]);
   });
 });
 
 describe('planLineParts weight and time', () => {
-  it('reads "3 × 30 s at 12 lb" when the sets share a weight and a time', () => {
+  it('reads "3 × 30 s at 12" (the time keeps its unit) when the sets share a weight and a time', () => {
     const s = () => set({ targetWeightKg: 5.443, targetDurationS: 30, targetRepsMin: null, targetRepsMax: null });
-    expect(planLineParts({ ...ex([s(), s(), s()]), trackingType: 'weight_time' }, 'lb')).toEqual([{ kind: 'work', text: '3 × 30 s at 12 lb' }]);
+    expect(planLineParts({ ...ex([s(), s(), s()]), trackingType: 'weight_time' }, 'lb')).toEqual([{ kind: 'work', text: '3 × 30 s at 12' }]);
   });
 
-  it('keeps "90 lb to failure" with no × for a weighted set to failure', () => {
+  it('keeps "90 to failure" with no × for a weighted set to failure', () => {
     const e = ex([
       set({ targetWeightKg: 31.751, targetRepsMin: 12, targetRepsMax: 12 }),
       set({ targetWeightKg: 40.823, toFailure: true, targetRepsMin: null, targetRepsMax: null }),
     ]);
-    expect(planLineParts(e, 'lb')).toEqual([{ kind: 'work', text: '70 lb × 12, 90 lb to failure' }]);
+    expect(planLineParts(e, 'lb')).toEqual([{ kind: 'work', text: '70 × 12, 90 to failure' }]);
+  });
+});
+
+describe('the weight unit, said once beside the name (build 13)', () => {
+  it('is "lb each" for weight_per_side, "lb"/"kg" otherwise, and none without a weight', () => {
+    expect(weightUnitNote({ trackingType: 'weight_reps', weightPerSide: true }, 'lb')).toBe('lb each');
+    expect(weightUnitNote({ trackingType: 'weight_reps', weightPerSide: false }, 'kg')).toBe('kg');
+    expect(weightUnitNote({ trackingType: 'reps', weightPerSide: true }, 'lb')).toBeNull();
+    expect(weightUnitNote({ trackingType: 'time', weightPerSide: false }, 'lb')).toBeNull();
+  });
+  it('drops only the weight unit from a line', () => {
+    expect(withoutWeightUnit('35 lb each × 12, 60 lb each to failure', 'lb each')).toBe('35 × 12, 60 to failure');
+    expect(withoutWeightUnit('3 × 30 s at 12 lb', 'lb')).toBe('3 × 30 s at 12');
+    expect(withoutWeightUnit('1,000 lb × 1', 'lb')).toBe('1,000 × 1');
+    expect(withoutWeightUnit('3 × 12 reps', null)).toBe('3 × 12 reps');
   });
 });
 
@@ -228,7 +235,7 @@ describe('lastTimeLine', () => {
         sets: [{ setType: 'normal' as const, actualReps: 8, actualWeightKg: 80, actualDurationS: null, actualDistanceM: null }],
       },
     };
-    expect(lastTimeLine(e, last, 'kg')).toBe('Last time: 80 kg × 8');
+    expect(lastTimeLine(e, last, 'kg')).toBe('Last time: 80 × 8');
     expect(lastTimeLine(e, {}, 'kg')).toBeNull();
     expect(lastTimeLine(e, null, 'kg')).toBeNull();
   });

@@ -21,10 +21,10 @@ env:
 - extendedWaitUntil:
     visible: 'E2E Log'
     timeout: 20000
-# Today's card: exercises, sets (every tickable row) and time.
+# Today's photo card (TD1): time, once the plan is read, and the exercises.
 - assertVisible:
     id: 'today-meta-.*'
-    text: '1 exercise · 3 sets · .*'
+    text: '.*1 exercise'
 - tapOn: 'Start workout'
 # Start goes straight to the first set: no overview, no Start section.
 # ---- The exercise page ----
