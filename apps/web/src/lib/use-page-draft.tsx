@@ -7,9 +7,19 @@ import { noteKeptDraft, pageDraftKey, prunePageDrafts, readPageDraft, removePage
 
 // The page this document was loaded on. Drafts come back only there and only until the first in-app page change:
 // navigation type and load time describe the document, not later routes, so a draft left behind elsewhere (a full
-// navigation away, a sheet that doesn't reopen) must not turn up on a later visit. This module loads with the coach
-// layout, i.e. with the document.
-const loadPath: string | null = typeof window === 'undefined' ? null : window.location.pathname;
+// navigation away, a sheet that doesn't reopen) must not turn up on a later visit. Read from the navigation entry (the
+// address the document loaded), not the current address: this module may load later, after in-app page changes.
+function documentPath(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const nav = performance.getEntriesByType('navigation')[0];
+    if (nav?.name) return new URL(nav.name).pathname;
+  } catch {
+    // No navigation entry: fall back to the address now.
+  }
+  return window.location.pathname;
+}
+const loadPath = documentPath();
 let movedOn = false;
 
 /** The signed-in coach, whose drafts these are (the coach layout provides it; without it nothing is kept). */

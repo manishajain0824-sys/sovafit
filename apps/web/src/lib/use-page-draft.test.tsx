@@ -20,7 +20,7 @@ beforeEach(() => {
   sessionStorage.clear();
   navType = 'navigate';
   timeOrigin = 0;
-  vi.spyOn(performance, 'getEntriesByType').mockImplementation(() => [{ type: navType } as unknown as PerformanceEntry]);
+  vi.spyOn(performance, 'getEntriesByType').mockImplementation(() => [{ type: navType, name: 'http://localhost/workouts/new' } as unknown as PerformanceEntry]);
   vi.spyOn(performance, 'timeOrigin', 'get').mockImplementation(() => timeOrigin);
 });
 afterEach(() => {

@@ -915,7 +915,7 @@ export function WorkoutBuilder({
         </ErrorText>
         ))}
         {formError ? <ErrorText code={formError} /> : null}
-        {formError === 'stale_deploy' ? <ReloadButton className={styles.smallButton} /> : null}
+        {formError === 'stale_deploy' ? <ReloadButton className={styles.smallButton} askFirst={embedded} /> : null}
         <RestoredNote
           draft={draft}
           onDiscard={() => {
