@@ -1,7 +1,7 @@
 -- A coach's own pictures for a built-in exercise (20261124000100_exercise_override_photos.sql): coach-only writes,
 -- workspace-only reads (its clients included), other workspaces blocked, two-step enforced, storage policies.
 begin;
-select plan(41);
+select plan(43);
 
 select tests.create_user('coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('a1@t.local', 'Client A1') as a1 \gset
@@ -71,6 +71,11 @@ select throws_ok(format($$update public.exercise_overrides set start_photo_path 
 select throws_ok(format($$insert into public.exercise_overrides (workspace_id, exercise_id, start_photo_path, start_thumb_path)
   values (%L, %L, %L, %L)$$, :'ws_a', :'cx', :'ws_a' || '/' || :'cx' || '/' || :'p1' || '.webp', :'ws_a' || '/' || :'cx' || '/' || :'p1' || '-thumb.webp'),
   '23514', null, 'pictures go on built-in exercises only');
+select lives_ok(format($$insert into public.exercise_overrides (workspace_id, exercise_id, coach_notes) values (%L, %L, 'note')$$, :'ws_a', :'cx'),
+  'coach A keeps notes on a custom exercise''s override');
+select throws_ok(format($$update public.exercise_overrides set start_photo_path = %L, start_thumb_path = %L where exercise_id = %L$$,
+  :'ws_a' || '/' || :'cx' || '/' || :'p1' || '.webp', :'ws_a' || '/' || :'cx' || '/' || :'p1' || '-thumb.webp', :'cx'),
+  '23514', null, 'pictures cannot be added to a custom exercise''s override by update either');
 select throws_ok(format($$insert into public.exercise_overrides (workspace_id, exercise_id, start_photo_path, start_thumb_path)
   values (%L, %L, %L, %L)$$, :'ws_b', :'bi', :'ws_b' || '/' || :'bi' || '/' || :'p1' || '.webp', :'ws_b' || '/' || :'bi' || '/' || :'p1' || '-thumb.webp'),
   '42501', null, 'coach A cannot write workspace B''s override');

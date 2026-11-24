@@ -151,12 +151,15 @@ function ReplaceDialog({
   const uploaded = useRef<OverridePicture[]>([]);
   const kept = useRef<Set<string>>(new Set());
   const previews = useRef<string[]>([]);
+  const closed = useRef(false);
 
   useEffect(() => {
     const urls = previews.current;
     const files = uploaded.current;
     const keep = kept.current;
+    closed.current = false;
     return () => {
+      closed.current = true;
       for (const u of urls) URL.revokeObjectURL(u);
       void discardOverridePictures(files.filter((p) => !keep.has(p.path)));
     };
@@ -173,6 +176,11 @@ function ReplaceDialog({
     setSlots((prev) => prev.map((s, i) => (i === index ? { kind: 'uploading', preview } : s)));
     try {
       const picture = await uploadOverridePicture(workspaceId, exerciseId, file);
+      // Closed while it uploaded: the clean-up already ran, so this one goes now.
+      if (closed.current) {
+        void discardOverridePictures([picture]);
+        return;
+      }
       uploaded.current.push(picture);
       setSlots((prev) => prev.map((s, i) => (i === index && s?.kind === 'uploading' && s.preview === preview ? { kind: 'new', picture, preview } : s)));
     } catch (e) {
@@ -186,7 +194,16 @@ function ReplaceDialog({
     setError(null);
     // One picture in the End slot only becomes the start picture.
     const pictures = filled.map((s) => s.picture);
-    const out = await saveOverridePictures(exerciseId, pictures);
+    let out: Awaited<ReturnType<typeof saveOverridePictures>>;
+    try {
+      out = await saveOverridePictures(exerciseId, pictures);
+    } catch {
+      // Unknown outcome (the row may be saved): never delete these files on close; a stray file is the safer leak.
+      for (const p of pictures) kept.current.add(p.path);
+      setSaving(false);
+      setError({ code: 'exercise_photo_failed' });
+      return;
+    }
     if (!out.ok) {
       setSaving(false);
       setError({ code: out.code });
@@ -317,15 +334,21 @@ function UseDefaultDialog({ exerciseId, onClose, onDone }: { exerciseId: string;
             onClick={() => {
               setPending(true);
               setError(null);
-              void restoreDefaultPictures(exerciseId).then(async (out) => {
-                setPending(false);
-                if (!out.ok) {
-                  setError(out.code);
-                  return;
-                }
-                onDone();
-                await ref.current?.close();
-              });
+              void restoreDefaultPictures(exerciseId).then(
+                async (out) => {
+                  setPending(false);
+                  if (!out.ok) {
+                    setError(out.code);
+                    return;
+                  }
+                  onDone();
+                  await ref.current?.close();
+                },
+                () => {
+                  setPending(false);
+                  setError('exercise_photo_failed');
+                },
+              );
             }}
           >
             {pending ? 'Switching…' : 'Use default pictures'}

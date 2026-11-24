@@ -314,7 +314,10 @@ export async function saveOverridePictures(exerciseId: string, pictures: Overrid
 
   // Best effort: the old pictures are already off every screen.
   const removed = overrideFilesToRemove(before, next);
-  if (removed.length > 0) await bucket.remove(removed);
+  if (removed.length > 0) {
+    const gone = await bucket.remove(removed);
+    if (gone.error) console.warn(`[exercises] saveOverridePictures: old files not deleted: ${gone.error.message}`);
+  }
 
   revalidatePictures(id);
   return { ok: true };
@@ -337,13 +340,23 @@ export async function restoreDefaultPictures(exerciseId: string): Promise<{ ok: 
   const before = overridePictures(current.data);
   if (!current.data || before.length === 0) return { ok: true };
 
-  const result =
-    current.data.youtube_url === null && current.data.coach_notes === null
-      ? await supabase.from('exercise_overrides').delete().eq('workspace_id', workspaceId).eq('exercise_id', id).select('exercise_id')
-      : await supabase.from('exercise_overrides').update(overridePictureColumns([])).eq('workspace_id', workspaceId).eq('exercise_id', id).select('exercise_id');
+  // The row goes only while it still has no video and no notes (checked in the delete itself, so a video saved at the
+  // same moment is kept); otherwise just the pictures are cleared.
+  let result = await supabase
+    .from('exercise_overrides')
+    .delete()
+    .eq('workspace_id', workspaceId)
+    .eq('exercise_id', id)
+    .is('youtube_url', null)
+    .is('coach_notes', null)
+    .select('exercise_id');
+  if (!result.error && result.data.length === 0) {
+    result = await supabase.from('exercise_overrides').update(overridePictureColumns([])).eq('workspace_id', workspaceId).eq('exercise_id', id).select('exercise_id');
+  }
   if (result.error || result.data.length === 0) return fail('exercise_photo_failed', where);
 
-  await supabase.storage.from(EXERCISE_OVERRIDE_PHOTO_BUCKET).remove(overrideFilesToRemove(before, []));
+  const gone = await supabase.storage.from(EXERCISE_OVERRIDE_PHOTO_BUCKET).remove(overrideFilesToRemove(before, []));
+  if (gone.error) console.warn(`[exercises] restoreDefaultPictures: files not deleted: ${gone.error.message}`);
   revalidatePictures(id);
   return { ok: true };
 }
