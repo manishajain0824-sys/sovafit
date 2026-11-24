@@ -8,19 +8,28 @@ env:
 ---
 - launchApp:
     clearState: true
+# Typed the way helpers/sign-in.yaml does it (Return moves to the password box and signs in), without its wait for
+# Today: a coach account never reaches Today.
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 20000
 - tapOn:
     id: email-input
+- waitForAnimationToEnd
 - inputText: ${EMAIL}
-- tapOn:
-    id: password-input
+- pressKey: Enter
+- waitForAnimationToEnd
 - inputText: ${PASSWORD}
-- runFlow: helpers/submit.yaml
+- pressKey: Enter
 # iOS may offer to save the password; dismiss it if shown.
 - tapOn:
     text: Not Now
     optional: true
-- assertVisible:
-    id: coach-account
+- extendedWaitUntil:
+    visible:
+      id: coach-account
+    timeout: 20000
 - assertVisible:
     id: coach-account-title
     text: 'This is a coach account'
