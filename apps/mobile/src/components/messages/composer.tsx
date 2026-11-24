@@ -90,6 +90,9 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
           ))}
         </View>
       ) : null}
+    {/* A 1 pt line, not borderTopColor: iOS draws per-side border colours in the wrong theme after a re-render when
+        the in-app Appearance differs from the phone's. */}
+    <View style={styles.divider} />
     <View style={styles.wrap}>
       {photos.length > 0 ? (
         <View style={styles.thumbs}>
@@ -163,7 +166,8 @@ const styles = StyleSheet.create({
     borderColor: palette.line,
   },
   chipText: { fontSize: 14 },
-  wrap: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: palette.bg, borderTopWidth: 1, borderTopColor: palette.divider },
+  wrap: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: palette.bg },
+  divider: { height: 1, backgroundColor: palette.divider },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2] },
   photoButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
   input: {
