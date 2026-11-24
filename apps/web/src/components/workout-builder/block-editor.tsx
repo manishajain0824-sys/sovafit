@@ -11,6 +11,7 @@ import {
   exerciseCollapsedLine,
   parseTempo,
   setShowsRest,
+  tidyTempo,
   showsClientPicks,
   weightIsEach,
 } from '@caltracker/shared';
@@ -509,8 +510,8 @@ export function AddSetButton({ label, onClick }: { label: string; onClick: () =>
 /**
  * Each side (a checkbox with what it means underneath: approved mockup LG3; Weight per side went with board WB4, the
  * equipment decides it now) and Tempo
- * (optional, "0-0-0-0"), above "+ Set". The tempo is kept as typed; a bad one is
- * marked when the box is left (and refused on save), with the rule as the message.
+ * (optional, "0-0-0-0" or compact "31X0"), above "+ Set". When the box is left a valid tempo is rewritten dashed
+ * ("3-1-X-0", as stored); a bad one is kept as typed, marked (and refused on save), with the rule as the message.
  */
 export function ExerciseOptions({
   exercise: ex,
@@ -560,7 +561,12 @@ export function ExerciseOptions({
             setLeft(false);
             onChange({ tempo: e.target.value === '' ? null : e.target.value });
           }}
-          onBlur={() => setLeft(true)}
+          onBlur={() => {
+            setLeft(true);
+            // A valid tempo is rewritten in its stored form ("31x0" reads "3-1-X-0"); a bad one stays as typed.
+            const tidy = tidyTempo(ex.tempo);
+            if (tidy !== (ex.tempo ?? null)) onChange({ tempo: tidy });
+          }}
         />
       </label>
       {shown.length > 0 ? (
