@@ -1,0 +1,58 @@
+# A message push tapped while Recipes from <coach> is open from the FOOD tab (no chat underneath) pushes the chat, and
+# Back returns to Recipes (build 13 review). The push is delivered with `xcrun simctl push` through the helper bridge
+# (sim-push), so the simulator must already allow CalTracker's notifications (Settings › Notifications › CalTracker);
+# without that iOS refuses the push ("Source is not authorized"). Run via `pnpm --filter mobile e2e`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-coach-meals, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: tab-food
+- scrollUntilVisible:
+    element:
+      id: food-recipes-see-all
+    direction: DOWN
+- tapOn:
+    id: food-recipes-see-all
+- extendedWaitUntil:
+    visible:
+      id: coach-meals-title
+    timeout: 10000
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: sim-push, EMAIL: 'E2E routing push' }
+- extendedWaitUntil:
+    visible: '.*E2E routing push.*'
+    timeout: 15000
+- tapOn: '.*E2E routing push.*'
+- extendedWaitUntil:
+    visible:
+      id: coach-composer-input
+    timeout: 15000
+- takeScreenshot: b13-push-chat-from-recipes
+# Back returns to Recipes (the chat was pushed on top), not a loop.
+- tapOn:
+    id: coach-chat-back
+- extendedWaitUntil:
+    visible:
+      id: coach-meals-title
+    timeout: 10000
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-coach-meals, EMAIL: '-' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

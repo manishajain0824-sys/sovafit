@@ -1,5 +1,6 @@
-# Recipes from <coach> (renamed from "Meals from" in build 13): the seed coach shares "Protein oats" (450 kcal, 35 g protein, 52 g carbs, 11 g fat). Open the
-# grid from the Coach tab's MEALS cell ("1 from <coach>"), search with a partial word, combine chips, open the
+# Recipes from <coach> (renamed from "Meals from" in build 13): the seed coach shares "Protein oats" (450 kcal, 35 g
+# protein, 52 g carbs, 11 g fat). Open the grid from the Coach screen (chat bubble -> chat -> the coach's name in the
+# header), search with a partial word, combine chips, open the
 # recipe, log it (prefilled with its name and numbers), and see it on Food.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
 appId: app.caltracker.client
@@ -20,6 +21,12 @@ env:
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
 - tapOn:
     id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: coach-chat-profile
+    timeout: 20000
+- tapOn:
+    id: coach-chat-profile
 - extendedWaitUntil:
     visible:
       id: open-coach-meals

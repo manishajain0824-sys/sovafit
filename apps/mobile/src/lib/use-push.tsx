@@ -1,7 +1,7 @@
 // Push notifications for the signed-in client: keeps this iPhone registered, opens tapped pushes and keeps the
 // app-icon badge in step with unread coach messages and comment notifications. Mounted in the signed-in (app)
 // layout, inside the messages and community providers it reads the unread counts from.
-import { usePathname, useRouter } from 'expo-router';
+import { usePathname, useRootNavigationState, useRouter } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { isEnabled, type PushPrefs } from '@caltracker/shared';
@@ -10,6 +10,7 @@ import { setStillTrainingEnabled } from './log-notifications';
 import { loadPrefs, savePrefs } from './notification-prefs';
 import type { PrefsSource } from './notification-settings-logic';
 import { onPushTapped, onTokenChanged, osPermission, registerDevice, requestPushPermission, setBadge, type PushPermission } from './push';
+import { chatInStack } from './coach-nav';
 import { badgeTotal, openPushTarget, tapTarget, unreadCommentCount } from './push-logic';
 import { useSession } from './session';
 import { useCommunity } from './use-community';
@@ -96,6 +97,9 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
+  const navState = useRootNavigationState();
+  const navRef = useRef(navState);
+  navRef.current = navState;
 
   useEffect(() => {
     if (!userId) return;
@@ -104,8 +108,9 @@ export function PushProvider({ children }: { children: ReactNode }) {
         const target = tapTarget(data, new Set(ids));
         // Only routes isPushRoute allows (or the reveal of one) reach here: tapTarget checks.
         if (!target) return;
-        const how = openPushTarget(target, pathRef.current);
+        const how = openPushTarget(target, pathRef.current, chatInStack(navRef.current));
         if (how === 'navigate') router.navigate(target);
+        else if (how === 'dismissTo') router.dismissTo(target);
         else if (how === 'push') router.push(target);
       });
     });

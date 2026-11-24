@@ -11,18 +11,20 @@ import { Composer } from '@/components/messages/composer';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { Button } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { COACH_PROFILE_HREF, coachProfileHint } from '@/lib/coach-nav';
 import { QUICK_REPLIES, buildChatRows, coachFirstName, showQuickReplies, type WorkoutComment } from '@/lib/coach-tab';
 import { fetchMyWorkoutComments } from '@/lib/log-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useMessages } from '@/lib/use-messages';
-import { palette, space } from '@/theme/theme';
+import { palette, pressedOpacity, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 /**
- * The chat with the coach, opened from the Coach screen's Message button (or a tapped message push, with the Coach
- * screen underneath, so Back lands there). Realtime messages, the offline outbox, photos, earlier messages and "Seen" come from use-messages; the
+ * The chat with the coach (build 13, chat first): opened straight from the chat bubble on Today or a tapped message push,
+ * as the root of the coach stack, so Back returns to Today. The coach's photo and name in the header open the Coach
+ * screen on top (its Back comes back here). Realtime messages, the offline outbox, photos, earlier messages and "Seen" come from use-messages; the
  * coach's comments on the client's workouts show inline as small cards.
  */
 export default function CoachChat() {
@@ -69,17 +71,28 @@ export default function CoachChat() {
   );
 
   const header = (
-    <View style={styles.header}>
-      <BackButton
-        testID="coach-chat-back"
-        accessibilityLabel={first ? `Back to ${first}’s profile` : 'Back to your coach’s profile'}
-        fallback="/coach"
-      />
-      <CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={40} />
-      <View style={styles.headerText} accessibilityRole="header">
-        <Text style={[text('sectionHeading'), styles.headerName]} testID="coach-chat-name" numberOfLines={1}>{coachName ?? 'Your coach'}</Text>
-        {coachName ? <Text style={[text('body'), styles.headerSub]}>Your coach</Text> : null}
+    <View>
+      <View style={styles.header}>
+        <BackButton testID="coach-chat-back" accessibilityLabel="Back" fallback="/today" />
+        {/* The coach's photo and name: one button (at least 44 pt tall) that opens the Coach screen. */}
+        <Pressable
+          testID="coach-chat-profile"
+          onPress={() => router.push(COACH_PROFILE_HREF)}
+          accessibilityRole="button"
+          accessibilityLabel={coachName ? `${coachName}, your coach` : 'Your coach'}
+          accessibilityHint={coachProfileHint(first)}
+          style={({ pressed }) => [styles.who, pressed && styles.pressed]}
+        >
+          <CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={40} />
+          <View style={styles.headerText}>
+            <Text style={[text('sectionHeading'), styles.headerName]} testID="coach-chat-name" numberOfLines={1}>{coachName ?? 'Your coach'}</Text>
+            {coachName ? <Text style={[text('body'), styles.headerSub]}>Your coach</Text> : null}
+          </View>
+        </Pressable>
       </View>
+      {/* A 1 pt line, not borderBottomColor: iOS draws per-side border colours in the wrong theme after a re-render
+          when the in-app Appearance differs from the phone's. */}
+      <View style={styles.divider} />
     </View>
   );
 
@@ -182,9 +195,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[4],
     paddingTop: space[2],
     paddingBottom: space[3],
-    borderBottomWidth: 1,
-    borderBottomColor: palette.divider,
   },
+  divider: { height: 1, backgroundColor: palette.divider },
+  who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2.5], minHeight: 44 },
+  pressed: { opacity: pressedOpacity },
   headerText: { flex: 1 },
   headerName: { fontSize: 18 },
   headerSub: { fontSize: 14, color: palette.text2 },
