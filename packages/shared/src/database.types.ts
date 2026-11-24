@@ -840,7 +840,11 @@ export type Database = {
       }
       client_flags: {
         Row: {
+          client_change: string | null
+          client_changed_at: string | null
           client_id: string
+          client_note: string
+          coach_seen_at: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -855,7 +859,11 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          client_change?: string | null
+          client_changed_at?: string | null
           client_id: string
+          client_note?: string
+          coach_seen_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -870,7 +878,11 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          client_change?: string | null
+          client_changed_at?: string | null
           client_id?: string
+          client_note?: string
+          coach_seen_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -4457,6 +4469,7 @@ export type Database = {
         }
         Returns: string
       }
+      delete_my_client_flag: { Args: { p_flag_id: string }; Returns: boolean }
       detach_client_form: { Args: { p_form: string }; Returns: boolean }
       document_path_client: { Args: { name: string }; Returns: string }
       document_path_workspace: { Args: { name: string }; Returns: string }
@@ -4582,6 +4595,22 @@ export type Database = {
         Returns: undefined
       }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
+      my_client_flags: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          added_by_me: boolean
+          added_by_name: string
+          client_note: string
+          created_at: string
+          id: string
+          region: string
+          resolved_on: string
+          side: string
+          since: string
+          status: string
+          type: string
+        }[]
+      }
       my_removal: {
         Args: never
         Returns: {
@@ -4725,6 +4754,18 @@ export type Database = {
         }
         Returns: string
       }
+      save_my_client_flag: {
+        Args: {
+          p_flag_id?: string
+          p_note: string
+          p_region: string
+          p_side: string
+          p_since: string
+          p_type: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       save_workout: {
         Args: { p_doc: Json; p_workspace_id: string }
         Returns: string
@@ -4754,6 +4795,10 @@ export type Database = {
           p_workout_ids?: string[]
         }
         Returns: number
+      }
+      set_my_client_flag_healed: {
+        Args: { p_flag_id: string; p_healed: boolean; p_on: string }
+        Returns: undefined
       }
       set_nutrition_targets: {
         Args: {
