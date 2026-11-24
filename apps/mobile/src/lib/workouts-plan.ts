@@ -15,7 +15,6 @@ import {
   formatDuration,
   formatSideWeight,
   showsWeightPerSide,
-  targetFieldsFor,
   groupDropSets,
   planSetRange,
   setRangeText,
