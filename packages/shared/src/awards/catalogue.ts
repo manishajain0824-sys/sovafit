@@ -226,3 +226,21 @@ export const LANDMARK_JOURNEY: ReadonlyArray<{ week: number; key: string }> = [
 export function isNewSticker(def: Pick<StickerDef, 'kind' | 'tier'>): boolean {
   return def.kind === 'legend' || def.tier === 'dino';
 }
+
+/**
+ * Whether the server grants the new stickers yet, from the app_config row (ios_min_build, new_stickers_min_build):
+ * on once the minimum build reaches the first build that knows them. Off for anything unreadable (a missing column,
+ * no row, a bad shape). The same rule as the database's new_stickers_on().
+ */
+export function newStickersOn(row: unknown): boolean {
+  if (typeof row !== 'object' || row === null) return false;
+  const r = row as Record<string, unknown>;
+  const min = r.ios_min_build;
+  const need = r.new_stickers_min_build;
+  return typeof min === 'number' && typeof need === 'number' && need > 0 && min >= need;
+}
+
+/** How many stickers the Zoo book holds: 60 until the new stickers are on (newStickersOn), then all of them. */
+export function collectionSize(newStickers: boolean): number {
+  return newStickers ? STICKERS.length : STICKERS.filter((s) => !isNewSticker(s)).length;
+}

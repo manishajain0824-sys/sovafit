@@ -3,7 +3,7 @@ import { planAward, revealCards } from '../../src/awards/award';
 import type { AwardInput } from '../../src/awards/award';
 import type { QueuedBonus } from '../../src/awards/bonus';
 import { BONUS_PRIORITY } from '../../src/awards/bonus';
-import { STICKERS } from '../../src/awards/catalogue';
+import { STICKERS, collectionSize, newStickersOn } from '../../src/awards/catalogue';
 import { awardContext, awardedStickers } from '../../src/awards/history';
 import { formatMultiple, pickLadderAnimal } from '../../src/awards/ladder';
 import { LEGENDS, NO_LEGEND_STATS, legendProgress, legendStatsAt, luckHit, newLegends } from '../../src/awards/legends';
@@ -225,5 +225,23 @@ describe('awardContext', () => {
     const later = logOn('2026-12-24', {}, '22:00:00');
     const ctx = awardContext([a, b, later], b.id, 'UTC', '2026-12-25T00:00:00.000Z');
     expect(ctx.legendStats).toMatchObject({ comebacks: 1, early: 1, late: 0, bestWinter: 0 });
+  });
+});
+
+describe('the new-stickers switch', () => {
+  it('is on once the minimum build reaches the first build with the new stickers', () => {
+    expect(newStickersOn({ ios_min_build: 14, new_stickers_min_build: 14 })).toBe(true);
+    expect(newStickersOn({ ios_min_build: 15, new_stickers_min_build: 14 })).toBe(true);
+    expect(newStickersOn({ ios_min_build: 13, new_stickers_min_build: 14 })).toBe(false);
+  });
+  it('is off when switched off or unreadable', () => {
+    expect(newStickersOn({ ios_min_build: 14, new_stickers_min_build: null })).toBe(false);
+    expect(newStickersOn({ ios_min_build: 14 })).toBe(false);
+    expect(newStickersOn(null)).toBe(false);
+    expect(newStickersOn('x')).toBe(false);
+  });
+  it('sizes the collection: 60 while off, 104 once on', () => {
+    expect(collectionSize(false)).toBe(60);
+    expect(collectionSize(true)).toBe(104);
   });
 });
