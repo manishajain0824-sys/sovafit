@@ -37,7 +37,7 @@ import {
   removeSet,
   replaceExercise,
   sectionRuns,
-  updateSet,
+  editSet,
   addSubstitute,
   addSubstituteSet,
   removeSubstitute,
@@ -48,8 +48,14 @@ import {
   toggleExerciseMeasurement,
   updateExerciseOptions,
   applyExercisePrefs,
+  exercisesWithoutValues,
+  fillEmptySets,
+  filledToast,
+  markClientPicks,
+  showsClientPicks,
+  withWeightBasis,
 } from '@caltracker/shared';
-import type { ExercisePick, ExercisePrefs, IsoDate, RestMemory, Units } from '@caltracker/shared';
+import type { BlankExercise, ExercisePick, ExercisePrefs, IsoDate, RestMemory, Units } from '@caltracker/shared';
 import { invalidateExerciseIndex } from '@/lib/exercise-index';
 import { exercisePrefs, saveWorkout, type SaveIssue, type SaveWorkoutOutcome } from '@/app/(coach)/workouts/actions';
 import { ReloadButton } from '@/components/reload-button';
@@ -57,7 +63,11 @@ import { SAVED_CHIP_MS } from '@/components/save-status';
 import { Button, Chip, ErrorText, notAContact, PhoneActionBar, TextAreaField } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
+import { UndoToast } from '@/components/forms/undo-toast';
+import { fingerprint, reloadAfterDeploy, reloadingForDeploy } from '@/lib/page-draft';
+import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { AddSectionMenu } from './add-section-menu';
+import { BlankExercisesDialog, BlankExercisesPanel } from './blank-exercises-prompt';
 import { SectionHeader } from './section-header';
 import { BlockEditor, restState, type BlockActions } from './block-editor';
 import { ExercisePicker } from './exercise-picker';
@@ -113,6 +123,8 @@ type Picker =
   | { kind: 'substitute'; blockId: string; exId: string; name: string; exclude: string[] };
 
 const makeId = () => crypto.randomUUID();
+/** A card's line for an exercise left open on purpose: "Client picks · 3 sets" (board WB2). */
+const withPicks = (e: WorkoutDoc['blocks'][number]['exercises'][number], line: string) => (showsClientPicks(e) ? `Client picks · ${line}` : line);
 const NO_PREFS: Record<string, ExercisePrefs> = {};
 /** The most exercises "+ Exercise" adds in one go (a workout holds up to 30 blocks). */
 const STRAIGHT_PICK_MAX = 10;
@@ -257,6 +269,21 @@ export function WorkoutBuilder({
     return () => ro.disconnect();
   }, []);
   const dirty = useMemo(() => JSON.stringify(doc) !== savedJson, [doc, savedJson]);
+  // Unsaved changes survive a reload, a deploy's automatic one included (lib/page-draft.ts). Not inside a sheet (a
+  // program day, a calendar day): it doesn't reopen after a reload, so there it keeps the reload message instead.
+  const savedPrint = useMemo(() => (isNew && !everSaved ? 'new' : fingerprint(savedJson)), [isNew, everSaved, savedJson]);
+  const draft = usePageDraft<WorkoutDoc>({
+    scope: `workout:${isNew ? 'new' : initial.id}`,
+    base: savedPrint,
+    value: doc,
+    dirty,
+    parse: (raw) => (raw && typeof raw === 'object' && Array.isArray((raw as { blocks?: unknown }).blocks) ? (raw as WorkoutDoc) : null),
+    onRestore: (d) => {
+      setDoc(d);
+      setRestOff(restOffIn(d));
+    },
+    enabled: !embedded,
+  });
   // The workspace's remembered choices per exercise: read with the page, then again after each save. A ref, not
   // state: the picker may hold an onPick from an earlier render.
   const prefs = useRef<Record<string, ExercisePrefs>>(initialPrefs);
@@ -310,6 +337,7 @@ export function WorkoutBuilder({
   useEffect(() => {
     if (!dirty || !embedded) return;
     const warn = (e: BeforeUnloadEvent) => {
+      if (reloadingForDeploy()) return;
       e.preventDefault();
       // Older browsers need returnValue set to show the prompt.
       e.returnValue = '';
@@ -318,25 +346,93 @@ export function WorkoutBuilder({
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, embedded]);
 
+  // Board WB2: exercises with no values ask once before saving; blank sets under a filled one fill themselves.
+  const [blankAsk, setBlankAsk] = useState<BlankExercise[] | null>(null);
+  type FillUndo = { text: string; before: WorkoutDoc; after: WorkoutDoc; afterJson: string };
+  const [fillToast, setFillToast] = useState<FillUndo | null>(null);
+  // An Undo pressed while that save is still running waits for it to finish (the save would put the fill back).
+  const saving = useRef(false);
+  const queuedUndo = useRef<FillUndo | null>(null);
+  /** Puts the blanks back (unsaved again), unless the coach has changed the workout since. */
+  const undoFill = (t: FillUndo) => setDoc((cur) => (cur === t.after || JSON.stringify(cur) === t.afterJson ? t.before : cur));
+
   function save() {
     setFormError(null);
-    const parsed = WorkoutDoc.safeParse(doc);
-    if (!parsed.success) {
-      const issues = parsed.error.issues.map((i) => ({
-        path: i.path.filter((p): p is string | number => typeof p !== 'symbol'),
-        message: i.message,
-      }));
-      setErrors(issuesByKey(doc, issues));
-      setFormError('workout_fields_invalid');
+    // Weight per side follows the equipment (board WB4): dumbbells and kettlebells per dumbbell, the rest total.
+    const based = withWeightBasis(doc);
+    // Fields to fix (a name, a bad tempo, an empty section) come first; the question only once they are fine.
+    if (!showIssues(based)) return;
+    const blanks = exercisesWithoutValues(based);
+    if (blanks.length > 0) {
+      setBlankAsk(blanks);
       return;
     }
-    const snapshot = doc;
+    saveDoc(based);
+  }
+
+  /** "Add values": the first blank exercise opens with set 1's first box focused. Nothing is saved. */
+  function focusBlank(b: BlankExercise) {
+    const block = doc.blocks.find((x) => x.id === b.blockId);
+    const key = block?.kind === 'superset' ? b.id : b.blockId;
+    setOpenId(key);
+    if (window.matchMedia('(max-width: 599.98px)').matches) setEditing(key);
+    const label = `${b.name} set 1`;
+    // After the card (or the phone's exercise editor) has opened.
+    setTimeout(() => {
+      const row = [...document.querySelectorAll<HTMLElement>('[role="group"]')].find(
+        (el) => el.getAttribute('aria-label') === label && el.getClientRects().length > 0,
+      );
+      row?.querySelector<HTMLInputElement>('input')?.focus();
+    }, 150);
+  }
+
+  /** Shows the doc's field problems, as a save does; true when there are none. */
+  function showIssues(d: WorkoutDoc): boolean {
+    const parsed = WorkoutDoc.safeParse(d);
+    if (parsed.success) return true;
+    const issues = parsed.error.issues.map((i) => ({
+      path: i.path.filter((p): p is string | number => typeof p !== 'symbol'),
+      message: i.message,
+    }));
+    setErrors(issuesByKey(d, issues));
+    setFormError('workout_fields_invalid');
+    return false;
+  }
+
+  function saveDoc(start: WorkoutDoc) {
+    // Undo takes back the fill only (a Client picks answer stays).
+    const before = start;
+    const { doc: next, filled, fromSet1 } = fillEmptySets(start);
+    const parsed = WorkoutDoc.safeParse(next);
+    if (!parsed.success) {
+      showIssues(next);
+      return;
+    }
+    // The editor shows what is saved: the filled sets (dashed, following set 1) and the marks.
+    if (next !== doc) setDoc(next);
+    setFillToast(filled > 0 ? { text: filledToast(filled, fromSet1), before, after: next, afterJson: JSON.stringify(parsed.data) } : null);
+    const snapshot = next;
+    const data = parsed.data;
     startTransition(async () => {
+      saving.current = true;
+      try {
+        await runSave();
+      } finally {
+        saving.current = false;
+        const q = queuedUndo.current;
+        queuedUndo.current = null;
+        if (q) undoFill(q);
+      }
+    });
+    async function runSave() {
       let outcome: SaveWorkoutOutcome | null;
       try {
-        outcome = await (saveWith ?? saveWorkout)(parsed.data);
+        outcome = await (saveWith ?? saveWorkout)(data);
       } catch (e) {
-        setFormError(failureCode(e, 'save_offline'));
+        const code = failureCode(e, 'save_offline');
+        // After a deploy: reload once to pick up the new version; the draft brings these changes back.
+        if (code === 'stale_deploy' && !embedded && reloadAfterDeploy()) return;
+        setFormError(code);
         return;
       }
       if (outcome === null) return;
@@ -352,8 +448,8 @@ export function WorkoutBuilder({
       }
       setErrors(new Map());
       // Keep any edits made while saving; they still count as unsaved.
-      setSavedJson(JSON.stringify(parsed.data));
-      setDoc((cur) => (cur === snapshot ? parsed.data : cur));
+      setSavedJson(JSON.stringify(data));
+      setDoc((cur) => (cur === snapshot ? data : cur));
       setEverSaved(true);
       const at = Date.now();
       setSavedAt(at);
@@ -363,7 +459,7 @@ export function WorkoutBuilder({
         // Saved, so nothing to guard: take the guard's history entry off first, then swap the address.
         void guard.release().then(() => router.replace(`/workouts/${outcome.id}`));
       }
-    });
+    }
   }
 
 
@@ -432,7 +528,8 @@ export function WorkoutBuilder({
     onAddSet: (exId) => change((d) => addSet(d, blockId, exId, makeId)),
     onAddRound: () => change((d) => addRound(d, blockId, makeId)),
     onRemoveSet: (exId, setId) => change((d) => removeSet(d, blockId, exId, setId)),
-    onUpdateSet: (exId, setId, patch) => change((d) => updateSet(d, blockId, exId, setId, patch)),
+    // Auto-fill (board WB1): set 1's values flow on to the later sets that still follow it.
+    onUpdateSet: (exId, setId, patch) => change((d) => editSet(d, blockId, exId, setId, patch)),
     onToggleMeasurement: (exId, m) => change((d) => toggleExerciseMeasurement(d, blockId, exId, m)),
     onToggleRest: (exId, on) => {
       const next = new Set(restOff);
@@ -488,7 +585,7 @@ export function WorkoutBuilder({
           member: ei,
           badge: badges.get(b.id)![ei]!,
           title: e.exerciseName,
-          line: exerciseCollapsedLine(e, units, { rest: restState(b, ei, restOff) === true }),
+          line: withPicks(e, exerciseCollapsedLine(e, units, { rest: restState(b, ei, restOff) === true })),
           link: null,
         }));
       }
@@ -497,7 +594,7 @@ export function WorkoutBuilder({
         return [{ key: b.id, block: b, badge: badges.get(b.id)![0]!, title: b.exercises.map((e) => e.exerciseName).join(' or '), line: `${sum.title} · ${sum.line}`, link: null }];
       }
       const e = b.exercises[0]!;
-      return [{ key: b.id, block: b, badge: badges.get(b.id)![0]!, title: e.exerciseName, line: exerciseCollapsedLine(e, units, { rest: restState(b, 0, restOff) === true }), link: null }];
+      return [{ key: b.id, block: b, badge: badges.get(b.id)![0]!, title: e.exerciseName, line: withPicks(e, exerciseCollapsedLine(e, units, { rest: restState(b, 0, restOff) === true })), link: null }];
     };
     for (const run of sectionRuns(doc.blocks, doc.sections)) {
       if (run.section) {
@@ -690,6 +787,22 @@ export function WorkoutBuilder({
     // data-no-menu-button: on an iPhone the tab bar would sit on the builder's own bottom bar (More, + Exercise).
     <div ref={builderRef} className={styles.builder} data-no-menu-button="" data-workout-builder="">
       {reminder}
+      {/* Inside a sheet (a program day, a client's new workout) the question shows here, never as a second pop-up. */}
+      {blankAsk && embedded ? (
+        <div className={styles.blankInline} ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+          <BlankExercisesPanel
+            blanks={blankAsk}
+            onAddValues={() => {
+              setBlankAsk(null);
+              focusBlank(blankAsk[0]!);
+            }}
+            onClientPicks={() => {
+              setBlankAsk(null);
+              saveDoc(markClientPicks(withWeightBasis(doc), blankAsk.map((x) => x.id)));
+            }}
+          />
+        </div>
+      ) : null}
       {mode !== 'library' ? (
         <p className={styles.modeBanner}>
           {mode.clientName}&apos;s workout for {formatDay(mode.date)}. Changes here don&apos;t touch your library.
@@ -894,7 +1007,14 @@ export function WorkoutBuilder({
         </ErrorText>
         ))}
         {formError ? <ErrorText code={formError} /> : null}
-        {formError === 'stale_deploy' ? <ReloadButton className={styles.smallButton} /> : null}
+        {formError === 'stale_deploy' ? <ReloadButton className={styles.smallButton} askFirst={embedded} /> : null}
+        <RestoredNote
+          draft={draft}
+          onDiscard={() => {
+            setDoc(withSingleReps(initial));
+            setRestOff(restOffIn(initial));
+          }}
+        />
         {full ? <p className={styles.caption}>{fullNote}</p> : null}
       </div>
 
@@ -980,6 +1100,35 @@ export function WorkoutBuilder({
             label: t.name,
             onSelect: () => change((d) => moveBlockToSection(d, editingItem.card.block.id, t.id === 'none' ? null : t.id)),
           }))}
+        />
+      ) : null}
+
+      {blankAsk && !embedded ? (
+        <BlankExercisesDialog
+          blanks={blankAsk}
+          onCancel={() => setBlankAsk(null)}
+          onAddValues={() => {
+            setBlankAsk(null);
+            focusBlank(blankAsk[0]!);
+          }}
+          onClientPicks={() => {
+            setBlankAsk(null);
+            saveDoc(markClientPicks(withWeightBasis(doc), blankAsk.map((x) => x.id)));
+          }}
+        />
+      ) : null}
+
+      {fillToast ? (
+        <UndoToast
+          text={fillToast.text}
+          onDone={() => setFillToast(null)}
+          // Puts the blanks back (unsaved again), unless the coach has changed the workout since.
+          onUndo={() => {
+            const t = fillToast;
+            setFillToast(null);
+            if (saving.current) queuedUndo.current = t;
+            else undoFill(t);
+          }}
         />
       ) : null}
 

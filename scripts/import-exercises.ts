@@ -135,7 +135,9 @@ export async function importExercises(admin: Admin, opts: ImportOptions = {}): P
   }
   for (const e of extras) pictures.set(e.id, picturesFor(manifest, e.id, available));
 
-  // CalTracker's own pictures (committed under exercise-images/caltracker/) for exercises with no source photo.
+  // CalTracker's own pictures (committed under exercise-images/caltracker/). They replace an exercise's
+  // free-exercise-db pictures in image_paths (the apps show only our own, UI rules 2.10); the scraped photos are still
+  // uploaded and kept in the bucket.
   const own = await loadOwnImages(opts.ownImagesFile);
   const ownPaths = new Map<string, string[]>();
   for (const [id, entry] of Object.entries(own.exercises)) {
@@ -143,7 +145,6 @@ export async function importExercises(admin: Admin, opts: ImportOptions = {}): P
       if (id.includes(':')) throw new Error(`Own pictures for unknown exercise ${id}`);
       continue; // a free-exercise-db exercise that is not part of this import (fixture subsets)
     }
-    if (pictures.get(id)!.length > 0) throw new Error(`${id} has both its own pictures and free-exercise-db pictures`);
     ownPaths.set(id, ownImageObjectPaths(entry));
   }
 

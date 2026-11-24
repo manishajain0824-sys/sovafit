@@ -6,7 +6,7 @@ import { useTheme } from '@/theme/use-theme';
 
 /**
  * One of the Coach screen's two big pill buttons (TH5): `primary` is the screen's one copper button (Message <coach>),
- * `secondary` an outline (Meals from <coach>). An icon, a label and an optional count pill ("1 new"). Fades a little
+ * `secondary` an outline (Recipes from <coach>). An icon, a label and an optional count pill ("1 new"). Fades a little
  * when pressed.
  */
 export function BigButton({ label, icon, tone, badge, onPress, testID, accessibilityLabel }: {

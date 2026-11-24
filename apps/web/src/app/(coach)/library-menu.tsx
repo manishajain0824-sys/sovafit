@@ -12,6 +12,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cx } from '@/components/ui/cx';
@@ -258,11 +259,19 @@ export function LibraryNavItem({ className }: { className?: string | undefined }
           })}
         </ul>
       ) : null}
-      {open && !wide ? (
-        <div ref={panelRef} className={styles.popover} style={place} data-library-menu="" onKeyDown={onMenuKey}>
-          <Choices menu onPick={() => close(false)} />
-        </div>
-      ) : null}
+      {/* Rendered on <body>, not inside the rail. The rail is a sticky, scrolling <aside> (overflow-y: auto) with a
+          z-index, and iOS Safari clips a position: fixed element inside such a scroller to the scroller's box: on an
+          iPad the menu opened (Library lit) but was cut down to the 76 px rail and nothing showed. Desktop browsers
+          and Playwright's WebKit draw it, so only a real iPad showed the bug. Focus, Escape, a press outside, Back
+          and React events still work as before (a portal keeps its place in the React tree). */}
+      {open && !wide
+        ? createPortal(
+            <div ref={panelRef} className={styles.popover} style={place} data-library-menu="" onKeyDown={onMenuKey}>
+              <Choices menu onPick={() => close(false)} />
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

@@ -15,7 +15,7 @@ function BowlIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-/** "Meals from <coach> · N" (an outline pill), opening the coach's shared meals. Hidden when the coach shares none. */
+/** "Recipes from <coach> · N" (an outline pill), opening the coach's shared meals. Hidden when the coach shares none. */
 export function CoachMealsButton({ firstName }: { firstName: string | null }) {
   const router = useRouter();
   const food = useFood();

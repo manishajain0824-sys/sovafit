@@ -1,7 +1,7 @@
 begin;
 select plan(56);
 
--- In-person assessments (migration 20261121012000_assessments_in_person.sql): an Initial run for someone not in the app
+-- In-person assessments (migration 20261124200000_assessments_in_person.sql): an Initial run for someone not in the app
 -- yet is the coach's only while unlinked; Add to client links it to a current client of the same workspace only; a
 -- client who already has an Initial keeps theirs and the in-person one goes under Past cycles; the Undo; the invite.
 

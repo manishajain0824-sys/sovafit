@@ -5,6 +5,7 @@ import { BackLink } from '@/components/back-link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { MoreMenu } from '@/components/more-menu';
+import { StableImg } from '@/components/stable-img';
 import { Chip } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { cx } from '@/components/ui/cx';
@@ -24,11 +25,15 @@ function MessageIcon() {
 }
 
 /**
- * The client page's bar: back to Clients, the client's initials and name, Message (or a past client's message
+ * The client page's bar: back to Clients, the client's photo (or initials) and name, Message (or a past client's message
  * history) and "⋯" with Client settings and, for a current client, Remove client (red; it asks first, with the same
  * explanation as everywhere else). On a phone it is one small row that stays at the top with the tabs.
  */
-export function ClientHeader({ client }: { client: { id: string; name: string; firstName: string; removedAt: string | null } }) {
+export function ClientHeader({
+  client,
+}: {
+  client: { id: string; name: string; firstName: string; removedAt: string | null; avatarUrl?: string | null };
+}) {
   const past = client.removedAt !== null;
   const router = useRouter();
   const [removing, setRemoving] = useState(false);
@@ -45,9 +50,13 @@ export function ClientHeader({ client }: { client: { id: string; name: string; f
         <ChevronIcon direction="left" size={22} />
         <span className={styles.barBackText} aria-hidden="true">Clients</span>
       </BackLink>
-      <span aria-hidden="true" className={styles.avatar}>
-        {initials(client.name)}
-      </span>
+      {client.avatarUrl ? (
+        <StableImg src={client.avatarUrl} className={cx(styles.avatar, styles.avatarPhoto)} />
+      ) : (
+        <span aria-hidden="true" className={styles.avatar}>
+          {initials(client.name)}
+        </span>
+      )}
       <h1 id={CLIENT_NAME_ID} tabIndex={-1} className={styles.name} title={client.name}>
         {client.name}
       </h1>

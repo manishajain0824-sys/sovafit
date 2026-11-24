@@ -22,6 +22,8 @@ import { withErrorReporting } from '../_shared/report-error.ts';
 //   - a coach correction (web, Task 7): { logId, recompute: true }. That rewrites the log's PRs, the client's
 //     bests and stats from the logs, and never rolls again. A workout keeps its ladder animal forever (only its
 //     multiple follows the corrected volume); one with no animal yet may get one. Never a second one per log.
+// The dinosaurs and Legends (2026-11-24) are only granted while award_inputs says new_stickers (every phone in use
+// has their art); until then the ladder is the 30 animals and no Legend is earned.
 // At most one bonus sticker per workout (the shared planAward): the others the workout earned wait in
 // award_bonus_queue and are handed out one per later finished workout. Only a first award changes the queue
 // (apply_award ignores it on a retry, a recompute or a re-finish), so a workout never hands out or queues twice.
@@ -67,6 +69,11 @@ type Inputs = {
   /** The client's bonuses waiting to be given in this workspace, and their fingerprint for apply_award. */
   bonus_queue?: Array<{ id: string; earned_log_id: string; kind: QueuedBonus['kind']; key: string | null; value: number | null; earned_at: string; seq: number }>;
   bonus_queue_version?: string;
+  /**
+   * Whether the dinosaurs and Legends may be granted (app_config: every phone in use knows them). Missing (a database
+   * before 20261124100000) is off: build 13 and older crash on a sticker they have no art for.
+   */
+  new_stickers?: boolean;
 };
 type Applied = { status: 'existing' | 'awarded' | 'recomputed'; result: AwardResult } | { status: 'conflict' };
 
@@ -174,7 +181,7 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRn
         earnedAt: q.earned_at,
         seq: q.seq,
       }));
-      const plan = planAward({ ...ctx, owned, rng, keepLadder, bonusQueue });
+      const plan = planAward({ ...ctx, owned, rng, keepLadder, bonusQueue, newStickers: inputs.new_stickers === true });
       const award = plan.award;
 
       const { data: applied, error: applyError } = await admin.rpc('apply_award', {

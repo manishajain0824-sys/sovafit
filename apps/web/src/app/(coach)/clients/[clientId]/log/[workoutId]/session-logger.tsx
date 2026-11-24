@@ -69,7 +69,8 @@ import {
 } from '@caltracker/shared';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
-import { failureMessage } from '@/lib/action-errors';
+import { failureMessage, isStaleDeployError } from '@/lib/action-errors';
+import { reloadAfterDeploy } from '@/lib/page-draft';
 import { laterDayNotice, type LastTimes } from '@/lib/coach-session';
 import { backOrReplace } from '@/lib/history-back';
 import { useBrowserToday } from '@/lib/local-today';
@@ -86,6 +87,7 @@ import {
 } from '@/lib/session-draft';
 import { handBackSession, loadSession, saveSession } from './actions';
 import { DiscardSheet, UntickedSheet } from './finish-sheets';
+import { useWeightEach } from '@/components/weight-each';
 import styles from './session.module.css';
 
 type Field = 'weight' | 'reps' | 'time' | 'distance';
@@ -235,14 +237,16 @@ function ExerciseTable({
   const fields = FIELDS[toTrackingType(exercise.trackingType)];
   // Weight per side: "LB / SIDE", and every weight below reads "/ side" (the per-side number, never a total).
   const perSide = showsWeightPerSide(exercise);
+  // A dumbbell or kettlebell exercise reads "LB EACH" / "8 lb each" instead (board WB4).
+  const each = useWeightEach(exercise.exerciseId);
   const header: Record<Field, string> = {
-    weight: weightUnitLabel(units, perSide).toUpperCase(),
+    weight: weightUnitLabel(units, perSide, each).toUpperCase(),
     reps: 'REPS',
     time: 'TIME',
     distance: distanceUnitFor(units).toUpperCase(),
   };
-  const plan = planSummary(exercise, units);
-  const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide });
+  const plan = planSummary({ ...exercise, weightEach: each }, units);
+  const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each });
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
   const suggestion = suggestionForLogExercise(exercise, progression, units);
   const prefillLast = withSuggestion(lastTime ?? [], suggestion);
@@ -257,7 +261,7 @@ function ExerciseTable({
         <p className={styles.caption}>{last ?? 'Last time: first time'}</p>
         {suggestion ? (
           <p className={styles.caption} data-testid="progression-suggestion">
-            Suggested: {formatSideWeight(suggestion.weightKg, units, perSide)} · {progressionHint(suggestion, units)} (Auto progression)
+            Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, units)} (Auto progression)
           </p>
         ) : null}
       </header>
@@ -651,6 +655,8 @@ export function SessionLogger({
         setSave({ kind: 'saved' });
         return server.status === doc.status;
       } catch (e) {
+        // After a deploy no retry can work: reload once. The edits are kept on this device and merged back on load.
+        if (isStaleDeployError(e) && reloadAfterDeploy()) return false;
         setSave({ kind: 'error', message: failureMessage(e, "Couldn't save. Check your connection; it will try again.") });
         timer.current = setTimeout(() => void flushRef.current(), RETRY_MS);
         return false;

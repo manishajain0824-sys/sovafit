@@ -15,6 +15,7 @@ import {
   formatMetricChange,
   formatPlainDay,
   formatShortDate,
+  flagChangeNotice,
   fromKg,
   latestUpdates,
   localDateOf,
@@ -234,6 +235,14 @@ function updateOf(e: OverviewEvent, firstName: string, clientId: string, units: 
         text: `${firstName} sent “${e.name}”${e.flagCount > 0 ? ` · ${e.flagCount} to follow up` : ''}`,
         href: `/clients/${clientId}/forms/${e.formId}`,
       };
+    case 'flag':
+      return {
+        id: e.id,
+        kind: 'flag',
+        at: e.at,
+        text: `${flagChangeNotice(firstName, e.flag, e.change)}${e.clientNote.trim() ? ` · “${e.clientNote.trim()}”` : ''}`,
+        href: `/clients/${clientId}/limitations`,
+      };
   }
 }
 
@@ -247,7 +256,7 @@ export function UpdatesCard({ data, units }: { data: ClientOverview; units: Unit
     <Card className={styles.card} aria-labelledby="updates-heading">
       <h2 id="updates-heading" className={styles.heading}>Updates</h2>
       {updates.length === 0 ? (
-        <p className={styles.caption}>Nothing yet. Workouts, scans, stickers, done tasks and forms appear here.</p>
+        <p className={styles.caption}>Nothing yet. Workouts, scans, stickers, done tasks, forms and injuries the client adds appear here.</p>
       ) : (
         <ul className={styles.feed}>
           {updates.map((u) => (

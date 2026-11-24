@@ -10,6 +10,7 @@ import { useAppleHealth } from '@/lib/apple-health-sync';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { Divider } from '@/components/ui/divider';
 
 const REMOVE_FAILED = 'Could not remove the imported readings. Check your connection and try again.';
 
@@ -82,7 +83,7 @@ export default function AppleHealthScreen() {
 
         {!health.available ? (
           <Text style={text('body')} testID="apple-health-unavailable">
-            Apple Health isn’t available on this device. You can still log your numbers in Progress › Metrics.
+            Apple Health isn’t available on this device. You can still log your numbers in You › Metrics.
           </Text>
         ) : !state ? null : !state.enabled ? (
           <>
@@ -109,7 +110,8 @@ export default function AppleHealthScreen() {
                 <TextButton testID="apple-health-settings" title="Open iPhone Settings" onPress={() => void Linking.openSettings()} />
               </View>
             ) : null}
-            <View style={styles.list}>
+            <View>
+              <Divider edge="top" />
               {APPLE_HEALTH_METRICS.map((m) => (
                 <SwitchRow
                   key={m}
@@ -140,6 +142,5 @@ export default function AppleHealthScreen() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
-  list: { borderTopWidth: 1, borderTopColor: palette.border },
   note: { backgroundColor: palette.celebrateBg },
 });

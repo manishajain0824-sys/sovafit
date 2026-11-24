@@ -253,7 +253,7 @@ function ExerciseSection({
   const { text, space, radius } = useTheme();
   const [expanded, setExpanded] = useState(false);
   const labels = setLabels(exercise.sets);
-  // Weight per side (LG3): every weight reads "60 lb / side" (shared rule: only when it measures weight).
+  // Weight per side (LG3): every weight reads "35 lb each" (shared rule: only when it measures weight).
   const side = { weightPerSide: showsWeightPerSide(exercise) };
   const summary = formatSetsSummary(exercise.sets, exercise.trackingType, units, side);
   const setsWord = `${summary.count} ${summary.count === 1 ? 'set' : 'sets'}`;

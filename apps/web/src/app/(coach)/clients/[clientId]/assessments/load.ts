@@ -104,8 +104,16 @@ export type AssessmentDetail = {
 /**
  * One assessment with its tests, ratings and numbers, or null when it isn't this client's (or isn't visible). A null
  * `clientId` loads an in-person one not linked yet.
+ * `coachName: false` leaves out who did it (coachName is then null) for a page that doesn't show it, which saves a
+ * second trip to the database after the first.
  */
-export async function loadAssessment(supabase: Supabase, workspaceId: string, clientId: string | null, assessmentId: string): Promise<AssessmentDetail | null> {
+export async function loadAssessment(
+  supabase: Supabase,
+  workspaceId: string,
+  clientId: string | null,
+  assessmentId: string,
+  { coachName: withCoachName = true }: { coachName?: boolean } = {},
+): Promise<AssessmentDetail | null> {
   const query = supabase
     .from('assessments')
     .select(
@@ -164,7 +172,7 @@ export async function loadAssessment(supabase: Supabase, workspaceId: string, cl
     footArchRight: data.foot_arch_right as FootArch | null,
     note: data.note,
     score: data.score,
-    coachName: data.coach_id ? await coachName(supabase, data.coach_id) : null,
+    coachName: withCoachName && data.coach_id ? await coachName(supabase, data.coach_id) : null,
     tests,
   };
 }

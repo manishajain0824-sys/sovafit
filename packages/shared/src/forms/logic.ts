@@ -78,6 +78,18 @@ export function answeredCount(doc: FormDoc, section: FormSection, answers: FormA
   return shownQuestions(doc, section, answers).filter((q) => isAnswered(q, answers[q.id])).length;
 }
 
+/** Shown questions answered in the whole form, and how many are shown ("You've answered 3 of 12 questions"). */
+export function formAnswered(doc: FormDoc, answers: FormAnswers): { answered: number; total: number } {
+  let answered = 0;
+  let total = 0;
+  for (const s of doc.sections) {
+    const shown = shownQuestions(doc, s, answers);
+    total += shown.length;
+    answered += shown.filter((q) => isAnswered(q, answers[q.id])).length;
+  }
+  return { answered, total };
+}
+
 /** Ready to send: no shown required question is empty, in any section. */
 export function firstMissingInForm(doc: FormDoc, answers: FormAnswers): { section: number; question: FormQuestion } | null {
   for (let i = 0; i < doc.sections.length; i++) {

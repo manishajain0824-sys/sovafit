@@ -1,0 +1,11 @@
+appId: app.caltracker.client
+---
+- tapOn:
+    id: tab-progress
+- tapOn:
+    id: progress-zoo
+- extendedWaitUntil:
+    visible:
+      id: zoo-animals-title
+    timeout: 15000
+- waitForAnimationToEnd

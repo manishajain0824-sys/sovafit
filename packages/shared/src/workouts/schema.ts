@@ -6,6 +6,7 @@ import type { TrackingType } from '../exercises/tracking';
 import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS, sectionRuns } from './sections';
 import { fitSetTargets, targetFieldsFor, trackingTypeLabel } from './targets';
 import { parseTempo } from './tempo';
+import { setHasAnyValue } from './set-values';
 
 export const SET_TYPES = ['normal', 'warmup', 'drop'] as const;
 export type SetType = (typeof SET_TYPES)[number];
@@ -28,6 +29,11 @@ export const WorkoutSetDoc = z.object({
   toFailure: z.boolean(),
   restSeconds: z.number().int().min(0).max(3600),
   note: z.string().max(500).nullable(),
+  /**
+   * The coach's builder: this set still copies the exercise's first working set (shown dashed) until the coach edits
+   * it (see autofill.ts). Optional: docs from before it, and every substitute set, have none (false).
+   */
+  autoFilled: z.boolean().optional(),
 });
 export type WorkoutSetDoc = z.infer<typeof WorkoutSetDoc>;
 
@@ -64,6 +70,16 @@ export const WorkoutExerciseDoc = z.object({
   /** The weight is the plates on each side (leg press, barbell): shown as "lb / side", never converted to a total. */
   weightPerSide: z.boolean().optional(),
   tempo: z.string().max(40).nullable().optional(),
+  /**
+   * The coach left every set blank on purpose: the client picks the numbers (shows their last time). Only kept while
+   * no set has a value. Optional: docs from before it have none (false).
+   */
+  clientPicks: z.boolean().optional(),
+  /**
+   * The library exercise's equipment, a display field like `exerciseName` (never saved): a dumbbell or kettlebell
+   * exercise's weight is per dumbbell ("8 lb each"), see weight-basis.ts. Undefined when the reader didn't select it.
+   */
+  equipment: z.string().nullable().optional(),
   sets: z.array(WorkoutSetDoc).min(1).max(20),
   /** Docs saved before substitutes have none. */
   substitutes: z.array(WorkoutSubstituteDoc).max(MAX_SUBSTITUTES, 'Use at most 3 substitutes.').default([]),
@@ -271,11 +287,14 @@ export const WorkoutDoc = z
     blocks: doc.blocks.map((b) => ({
       ...b,
       exercises: b.exercises.map(
-        (e): WorkoutExerciseDoc => ({
+        ({ clientPicks, ...e }): WorkoutExerciseDoc => ({
           ...e,
           eachSide: e.eachSide === true,
           weightPerSide: e.weightPerSide === true,
           tempo: normalisedTempo(e.tempo),
+          // Only kept while the exercise is still blank (a value typed since makes it a normal exercise again); the
+          // key is left out when off, so docs without it read as before.
+          ...(clientPicks === true && !e.sets.some((s) => setHasAnyValue(s, e.trackingType)) ? { clientPicks: true } : {}),
           sets: e.sets.map(dropRest),
           substitutes: e.substitutes.map((sub) => ({ ...sub, sets: sub.sets.map(dropRest) })),
         }),

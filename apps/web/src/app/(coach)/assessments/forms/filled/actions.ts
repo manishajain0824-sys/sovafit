@@ -29,7 +29,8 @@ export async function startFilledForm(
   const { workspaceId } = await requireCoach();
   if (!isUuid(templateId)) return fail('request_invalid', 'action:forms.fill.start');
   const person = 'personName' in who ? who.personName.trim().replace(/\s+/g, ' ') : null;
-  if ('clientId' in who ? !isUuid(who.clientId) : !person || person.length > 80) return fail('field_required', 'action:forms.fill.start');
+  if ('clientId' in who ? !isUuid(who.clientId) : !person || person.length > 80)
+    return fail('clientId' in who ? 'form_pick_person' : 'form_person_name', 'action:forms.fill.start');
   const supabase = await createServerSupabase();
   const row = { workspace_id: workspaceId, filled_by: 'coach', template_id: templateId, ...('clientId' in who ? { client_id: who.clientId } : { person_name: person }) };
   const { data, error } = await supabase
@@ -121,6 +122,28 @@ export async function deleteFilledForm(formId: string): Promise<{ ok: true } | A
   const { data, error } = await supabase.from('client_forms').delete().eq('workspace_id', workspaceId).eq('filled_by', 'coach').eq('id', formId).select('id');
   if (error) return fail('form_delete_failed', 'action:forms.fill.delete');
   if (data.length === 0) return fail('form_locked', 'action:forms.fill.delete');
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * Discard (✕ › Leave this form? › Discard form): a form the coach is filling in goes, with its answers, as if never
+ * started. Only while not submitted (a complete form is locked); the page calls this once its Undo toast is done.
+ */
+export async function discardFilledForm(formId: string): Promise<{ ok: true } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  if (!isUuid(formId)) return fail('request_invalid', 'action:forms.fill.discard');
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from('client_forms')
+    .delete()
+    .eq('workspace_id', workspaceId)
+    .eq('filled_by', 'coach')
+    .neq('status', 'submitted')
+    .eq('id', formId)
+    .select('id');
+  if (error) return fail('form_discard_failed', 'action:forms.fill.discard');
+  if (data.length === 0) return fail('form_locked', 'action:forms.fill.discard');
   refresh();
   return { ok: true };
 }

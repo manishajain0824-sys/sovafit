@@ -3,7 +3,8 @@ import { bodyRegion, isBodyRegionId, regionBothName, regionSideName, type BodyRe
 
 /**
  * Flags: the coach's open pains, injuries and limitations for a client (public.client_flags), shown on the client's
- * Overview, the session logger, Training now and the workout builder. Coach-only: the client never reads them.
+ * Overview, the session logger, Training now and the workout builder. Since build 14 the client reads them too (area, type,
+ * since; never the coach's `note`) and adds their own (client-flags.ts).
  */
 
 export const FLAG_TYPES = ['pain', 'injury', 'limitation'] as const;
@@ -28,6 +29,17 @@ export type ClientFlag = {
   status: 'open' | 'resolved';
   resolvedOn: IsoDate | null;
   createdAt: string;
+  /**
+   * Since clients add their own (the iPhone app's You tab): the client's words, kept apart from the coach's `note`
+   * (which the client never reads). Empty when there are none. Optional so older callers and fixtures still fit.
+   */
+  clientNote?: string;
+  /** The client added it themselves (else the coach, or the old free-text note). */
+  addedByClient?: boolean;
+  /** What the client last did to it, when, and whether the coach has looked since (his notification). */
+  clientChange?: 'added' | 'updated' | 'healed' | null;
+  clientChangedAt?: string | null;
+  coachSeen?: boolean;
 };
 
 /** The sides a coach can pick for a region: L, R, Both, plus Centre on a midline one; only Centre for abs. */

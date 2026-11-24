@@ -127,6 +127,11 @@ jobs:
           NEXT_PUBLIC_POSTHOG_HOST: https://us.i.posthog.com
           # NEXT_PUBLIC_SESSION_REPLAY is deliberately not set: coach-site recordings are off (they show client data)
           # until there is a consent banner. Security batch, 2026-11-21.
+          # Skew protection (open tabs keep working across a deploy; docs/runbooks/staging.md): only when the
+          # repository variable WEB_SKEW_PROTECTION is 'true'. The deployment id must be new for every deploy (a rerun
+          # gets a new attempt number).
+          CF_SKEW_PROTECTION: ${{ vars.WEB_SKEW_PROTECTION == 'true' && 'true' || '' }}
+          NEXT_DEPLOYMENT_ID: ${{ vars.WEB_SKEW_PROTECTION == 'true' && format('dpl-{0}-{1}', github.run_id, github.run_attempt) || '' }}
         run: pnpm --filter web cf:build
 
       # The admin site, built against the same staging project with the anon key only (no service role). The STAGING tag
@@ -199,10 +204,27 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Skew protection (see the build step). The deploy lists the Worker's recent versions with this token
+          # (Workers Scripts: Read is enough); without a token of its own it uses the deploy token.
+          CF_SKEW_PROTECTION: ${{ vars.WEB_SKEW_PROTECTION == 'true' && 'true' || '' }}
+          CF_WORKERS_SCRIPTS_API_TOKEN: ${{ secrets.CF_WORKERS_SCRIPTS_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_WORKER_NAME: caltracker-web-staging
         # The Mac runner's network occasionally corrupts a large upload (Cloudflare closes the connection with a TLS
         # bad_record_mac, which Node reports as EPIPE). Each attempt re-sends the whole version, so a fresh try
         # usually goes through; only real failures fail all five.
         run: |
+          if [ "$CF_SKEW_PROTECTION" = "true" ]; then
+            # The account's workers.dev subdomain: older versions answer on <version>-<worker>.<subdomain>.workers.dev.
+            subdomain="$(curl -fsS -H "Authorization: Bearer $CF_WORKERS_SCRIPTS_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')" || subdomain=""
+            if [ -z "$subdomain" ]; then
+              echo "::error::Skew protection is on (WEB_SKEW_PROTECTION) but the account has no workers.dev subdomain, or the token can't read it. See docs/runbooks/staging.md, \"Keep open tabs working across deploys\"."
+              exit 1
+            fi
+            export CF_PREVIEW_DOMAIN="$subdomain"
+            node apps/web/scripts/enable-skew-protection.mjs apps/web/wrangler.jsonc "$CF_WORKER_NAME" "$subdomain"
+          fi
           for attempt in 1 2 3 4 5; do
             if pnpm --filter web cf:deploy; then exit 0; fi
             echo "::warning::Cloudflare upload attempt $attempt failed; retrying in $((attempt * 10)) s"

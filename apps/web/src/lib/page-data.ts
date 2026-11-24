@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import { loadClient } from '@/app/(coach)/clients/[clientId]/client';
+import { loadClientWithDetails } from '@/app/(coach)/clients/[clientId]/client';
 import { requireCoach } from '@/lib/auth';
 import { loadLog } from '@/lib/logs';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -11,10 +11,16 @@ import { loadWorkoutDoc } from '@/lib/workouts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** A current or past client of the coach's workspace with the Overview's extra details, or null. */
+export const getClientWithDetails = cache(async (clientId: string) => {
+  const { workspaceId } = await requireCoach();
+  return loadClientWithDetails(await createServerSupabase(), workspaceId, clientId);
+});
+
 /** A current or past client of the coach's workspace, or null. */
 export const getClient = cache(async (clientId: string) => {
-  const { workspaceId } = await requireCoach();
-  return loadClient(await createServerSupabase(), workspaceId, clientId);
+  await requireCoach(); // request-cached; getClientWithDetails checks it too
+  return (await getClientWithDetails(clientId))?.client ?? null;
 });
 
 /** One workout log as a doc (with its client id), or null. */

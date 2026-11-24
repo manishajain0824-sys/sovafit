@@ -593,3 +593,38 @@ t('one bonus per workout: the rest wait and come one per later workout, highest 
   const w3 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 10 });
   assertEquals(bonuses(await award(w3.logId)), []);
 });
+
+async function setAppConfig(values: { ios_min_build?: number; new_stickers_min_build?: number | null }) {
+  const { error } = await admin.from('app_config').update(values).eq('id', true);
+  if (error) throw error;
+}
+
+t('grants no dinosaur or Legend until every phone in use knows them (app_config), then does', async () => {
+  const { data: before, error } = await admin.from('app_config').select('ios_min_build, new_stickers_min_build').single();
+  if (error) throw error;
+  try {
+    const { ws, exerciseId } = await makeWorkspace();
+    const client = await addClient(ws);
+    // 5 sets of 0.2 kg × 1 = 1 kg: only the microraptor (1 kg) reaches.
+    const tiny = Array.from({ length: 5 }, () => ({ w: 0.2, r: 1 }));
+
+    await setAppConfig({ ios_min_build: 13, new_stickers_min_build: 14 });
+    const off = await makeLog(ws, client.id, exerciseId, tiny, { minutesAgo: 30 });
+    const offAward = (await (await call(handlerWith(), { logId: off.logId }, asUser(client.token))).json()) as AwardResult;
+    assertEquals(offAward.ladder, null, 'build 13 phones are still allowed: no dinosaur');
+
+    await setAppConfig({ ios_min_build: 14, new_stickers_min_build: 14 });
+    const on = await makeLog(ws, client.id, exerciseId, tiny, { minutesAgo: 20 });
+    const onAward = (await (await call(handlerWith(), { logId: on.logId }, asUser(client.token))).json()) as AwardResult;
+    assertEquals(onAward.ladder?.key, 'microraptor');
+
+    await setAppConfig({ ios_min_build: 14, new_stickers_min_build: null });
+    const killed = await makeLog(ws, client.id, exerciseId, tiny, { minutesAgo: 10 });
+    const killedAward = (await (await call(handlerWith(), { logId: killed.logId }, asUser(client.token))).json()) as AwardResult;
+    assertEquals(killedAward.ladder, null, 'null turns them off');
+    const ladderKeys = new Set(STICKERS.filter((s) => s.kind === 'ladder').map((s) => s.key));
+    assertEquals((await stickers(client.id)).map((s) => s.sticker_key).filter((k) => ladderKeys.has(k)), ['microraptor']);
+  } finally {
+    await setAppConfig(before);
+  }
+});

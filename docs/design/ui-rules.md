@@ -39,7 +39,7 @@ Token roles (TH1; light / dark): `bg`, `card`, `fill`, `text`, `text2`, `copper-
 7. Never colour alone: every status has a text label.
 8. `line` (#857A71 / #85796F, ≥ 3:1) for inputs, chips, ticks. `divider` for rows only. Cards have **no borders and no shadows** (they sit on `card`).
 9. **Brand copper `#B8734F`** (`brand`) is for marks only: active tab bar, rings, progress. Copper *text* uses `copper-text`. Colour never stands alone.
-10. **Pictures:** only our own CalTracker exercise illustrations, the user's own uploads and our stickers. Never the scraped exercise-db photos. At most one abstract copper gradient per screen (the hero card). No stock photos.
+10. **Pictures:** only our own CalTracker exercise illustrations, the user's own uploads and our stickers. Never the scraped exercise-db photos. **One hero image per screen, from our own images** (PO-cleared; e.g. Today's mountain photo, Dark and Light versions; TD boards, 2026-11-23). Text over it stays ≥ 4.5 : 1 (add a fade behind the text). A screen without one may keep one abstract copper gradient hero card instead. No stock photos.
 
 ## 3. Focus
 

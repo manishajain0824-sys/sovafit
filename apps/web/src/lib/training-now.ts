@@ -6,6 +6,7 @@ import { initials } from '@/app/(coach)/clients/avatar';
 import { loadClientFlags } from '@/lib/client-flag-rows';
 import { loadLastTimes, type LastTimes } from '@/lib/coach-session';
 import { exerciseImageUrl } from '@/lib/exercise-index';
+import { loadOverridePictures } from '@/lib/exercise-override-photos';
 import { loadProgression } from '@/lib/progression';
 import { loadWorkoutDoc } from '@/lib/workouts';
 
@@ -93,7 +94,14 @@ export async function loadTrainingNow(
   ]);
   if (exercises.error) throw new Error(`Could not load exercise photos: ${exercises.error.message}`);
   if (awards.error) throw new Error(`Could not load awards: ${awards.error.message}`);
-  const photoOf = new Map(exercises.data.map((e) => [e.id, ownExerciseImages(e.image_paths)[0] ? exerciseImageUrl(supabase, ownExerciseImages(e.image_paths)[0]!) : null]));
+  // The coach's own pictures of built-ins (board EX1) win over our illustrations.
+  const ownPictures = await loadOverridePictures(supabase, workspaceId, exerciseIds);
+  const photoOf = new Map(
+    exercises.data.map((e) => [
+      e.id,
+      ownPictures.get(e.id)?.[0]?.thumbUrl ?? (ownExerciseImages(e.image_paths)[0] ? exerciseImageUrl(supabase, ownExerciseImages(e.image_paths)[0]!) : null),
+    ]),
+  );
   const awardOf = new Map(awards.data.map((a) => [a.log_id, a.result as unknown]));
 
   const panes = await Promise.all(

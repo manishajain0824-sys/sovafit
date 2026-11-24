@@ -1,11 +1,16 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Image, StyleSheet, View } from 'react-native';
+import { Animated, Image, StyleSheet, Text, View } from 'react-native';
+import { STICKERS } from '@caltracker/shared';
 import { useReduceMotion } from '@/components/ui';
 import { stickerImage } from '@/lib/sticker-assets';
-import { palette, stickerTheme } from '@/theme/theme';
+import { lockedSilhouette, palette, stickerTheme } from '@/theme/theme';
 import { Foil } from './foil';
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
+const EMOJI = new Map(STICKERS.map((s) => [s.key, s.emoji]));
+/** Stands in for art that isn't made yet (the dinosaurs and Legends, 2026-11-24): the sticker's emoji, or a paw. */
+export const placeholderEmoji = (key: string): string => EMOJI.get(key) ?? '🐾';
 
 /**
  * A sticker's art. With `pop` it springs in over a pink burst; `shiny` lays the foil shimmer over it.
@@ -42,6 +47,7 @@ export function Sticker({
   }, [pop, reduce, scale, burst]);
 
   const burstSize = size * stickerTheme.burstScale;
+  const art = stickerImage(stickerKey, variant === 'locked' ? 'sm' : variant);
   return (
     <View style={{ width: burstSize, height: burstSize }} testID="sticker-art" accessible={false}>
       {pop ? (
@@ -60,7 +66,26 @@ export function Sticker({
       ) : null}
       <Animated.View style={[styles.art, { transform: [{ scale }] }]}>
         <View style={{ width: size, height: size }}>
-          <Image source={stickerImage(stickerKey, variant)} style={{ width: size, height: size }} resizeMode="contain" />
+          {art === null ? (
+            // No art yet: the emoji on a round sticker-coloured disc; a locked one is faded out.
+            <View
+              testID="sticker-placeholder"
+              style={[
+                styles.placeholder,
+                { width: size, height: size, borderRadius: size / 2, borderWidth: Math.max(2, size / 28), opacity: variant === 'locked' ? 0.35 : 1 },
+              ]}
+            >
+              <Text style={{ fontSize: size * 0.5, lineHeight: size * 0.62 }} allowFontScaling={false}>
+                {placeholderEmoji(stickerKey)}
+              </Text>
+            </View>
+          ) : variant === 'locked' ? (
+            // A locked sticker: the art's own shape, filled with one theme colour (≥ 3 : 1 on the page and cards in
+            // both themes; the baked 12 % ink silhouettes vanished on Dark).
+            <Image key={`${stickerKey}-locked`} source={art} style={{ width: size, height: size, tintColor: lockedSilhouette }} resizeMode="contain" />
+          ) : (
+            <Image key={`${stickerKey}-art`} source={art} style={{ width: size, height: size }} resizeMode="contain" />
+          )}
           {shiny ? <Foil size={size} /> : null}
         </View>
       </Animated.View>
@@ -71,4 +96,5 @@ export function Sticker({
 const styles = StyleSheet.create({
   burst: { position: 'absolute', backgroundColor: palette.pink },
   art: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  placeholder: { backgroundColor: palette.fill, borderColor: palette.card, alignItems: 'center', justifyContent: 'center' },
 });

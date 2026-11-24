@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import type { ExerciseIndexRow } from '@caltracker/shared';
 import { Button, ButtonLink, Chip } from '@/components/ui';
+import type { ExerciseDetail } from '@/lib/exercise-index';
 import { Photo } from './photo';
 import styles from './exercise-search.module.css';
 
 type Props = {
   row: ExerciseIndexRow;
   /** Null until the photos and instructions load. */
-  detail: { imagePaths: string[]; instructions: string[] } | null;
+  detail: ExerciseDetail | null;
   imageUrl: (path: string) => string;
   /** The primary button. Omitted when the mode has none for this row. */
   action: { label: string; onClick: () => void } | { label: string; href: string } | null;
@@ -21,7 +22,9 @@ type Props = {
 /** The right-hand pane: two photos, every muscle, equipment and the instructions collapsed after 2 lines. */
 export function Preview({ row, detail, imageUrl, action, detailFailed, onBack }: Props) {
   const [expanded, setExpanded] = useState(false);
-  const paths = detail?.imagePaths ?? (row.imagePath ? [row.imagePath] : []);
+  // The coach's own pictures (signed links) win over our illustrations, in the list thumbnail too while loading.
+  const first = row.thumbUrl ?? (row.imagePath ? imageUrl(row.imagePath) : null);
+  const urls = detail ? (detail.pictureUrls.length > 0 ? detail.pictureUrls : detail.imagePaths.map(imageUrl)) : first ? [first] : [];
   const muscles = [...row.primaryMuscles, ...row.secondaryMuscles];
   const steps = detail?.instructions ?? [];
 
@@ -32,9 +35,9 @@ export function Preview({ row, detail, imageUrl, action, detailFailed, onBack }:
       </button>
       <h3 className={styles.previewName}>{row.name}</h3>
       <div className={styles.photos}>
-        {paths.length > 0 ? (
-          paths.slice(0, 2).map((p, i) => (
-            <Photo key={p} src={imageUrl(p)} alt={`${row.name}, ${i === 0 ? 'start' : 'end'} position`} width={240} height={160} className={styles.photo ?? ''} />
+        {urls.length > 0 ? (
+          urls.slice(0, 2).map((u, i) => (
+            <Photo key={u} src={u} alt={`${row.name}, ${i === 0 ? 'start' : 'end'} position`} width={240} height={160} className={styles.photo ?? ''} />
           ))
         ) : (
           <Photo src={null} alt={`${row.name}`} width={240} height={160} className={styles.photo ?? ''} />

@@ -11,6 +11,9 @@ import {
   exerciseCollapsedLine,
   parseTempo,
   setShowsRest,
+  tidyTempo,
+  showsClientPicks,
+  weightIsEach,
 } from '@caltracker/shared';
 import type { ExerciseOptionsPatch, Measurement, Units, WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
@@ -173,9 +176,11 @@ export function BlockEditor({
     ...(block.sectionId !== null ? [{ id: 'none', name: 'No section' }] : []),
     ...sections.filter((sec) => sec.id !== block.sectionId),
   ];
-  const summary = inSuperset
+  const collapsed = inSuperset
     ? { title: first.exerciseName, line: exerciseCollapsedLine(first, units, { rest: restState(block, member, restOff) === true }), parts: [] }
     : blockCollapsedSummary(block, units);
+  // An exercise left open on purpose says so on its folded line too (board WB2).
+  const summary = !choice && showsClientPicks(first) ? { ...collapsed, line: `Client picks · ${collapsed.line}` } : collapsed;
   const hasErrors = cardHasErrors(block, shown.map((x) => x.ex), errors, !inSuperset || member === 0);
   // A card with a message from the last save stays open, so the coach can see what to fix.
   const unfolded = pane || open || hasErrors;
@@ -271,8 +276,11 @@ export function BlockEditor({
           // The section is named by the exercise name alone (headingId sits on the name inside the button).
           <TitleTag className={styles.blockTitle}>
             <SwapName name={first.exerciseName} nameId={headingId} onSwap={() => actions.onSwap(first.id)} />
+            {showsClientPicks(first) ? <ClientPicksTag /> : null}
           </TitleTag>
         )}
+        {/* The equipment, as on board WB4: it decides whether the weight reads "lb each" (dumbbells) or "lb". */}
+        {!choice && first.equipment ? <span className={styles.equipmentLabel}>{equipmentName(first.equipment)}</span> : null}
         {pane ? (
           <div className={styles.paneMenu}>
             <BlockMenu name={summary.title} items={menuItems} />
@@ -328,6 +336,7 @@ export function BlockEditor({
             <div className={styles.exerciseHeader}>
               <ExerciseTag className={styles.exerciseName}>
                 <SwapName name={ex.exerciseName} onSwap={() => actions.onSwap(ex.id)} />
+                {showsClientPicks(ex) ? <ClientPicksTag /> : null}
               </ExerciseTag>
               <MeasurementChips
                 trackingType={ex.trackingType}
@@ -421,7 +430,8 @@ export function ExerciseSets({ block, ei, units, errors, actions, restOff, stack
         onUpdate={(setId, patch) => actions.onUpdateSet(ex.id, setId, patch)}
         onRemove={(setId) => actions.onRemoveSet(ex.id, setId)}
         compact={stacked}
-        weightPerSide={ex.weightPerSide === true}
+        weightEach={weightIsEach(ex.equipment)}
+        autoFill
       />
     </>
   );
@@ -462,6 +472,18 @@ export function ExerciseNote({ exercise: ex, id, onChange }: { exercise: Workout
   );
 }
 
+/** "dumbbell" → "Dumbbell", "body only" → "Body only". */
+const equipmentName = (e: string) => e.charAt(0).toUpperCase() + e.slice(1);
+
+/** "Client picks": the coach left this exercise's numbers to the client on purpose (board WB2). */
+export function ClientPicksTag() {
+  return (
+    <span className={styles.clientPicksTag} data-testid="client-picks-tag">
+      Client picks
+    </span>
+  );
+}
+
 /** "+ Substitute" as an icon: off once the exercise has the most substitutes allowed. */
 function SubstituteButton({ exercise, onAdd }: { exercise: WorkoutExerciseDoc; onAdd: () => void }) {
   const full = exercise.substitutes.length >= MAX_SUBSTITUTES;
@@ -486,9 +508,10 @@ export function AddSetButton({ label, onClick }: { label: string; onClick: () =>
 }
 
 /**
- * Each side and Weight per side (checkboxes, each with what it means underneath: approved mockup LG3) and Tempo
- * (optional, "0-0-0-0"), above "+ Set". The tempo is kept as typed; a bad one is
- * marked when the box is left (and refused on save), with the rule as the message.
+ * Each side (a checkbox with what it means underneath: approved mockup LG3; Weight per side went with board WB4, the
+ * equipment decides it now) and Tempo
+ * (optional, "0-0-0-0" or compact "31X0"), above "+ Set". When the box is left a valid tempo is rewritten dashed
+ * ("3-1-X-0", as stored); a bad one is kept as typed, marked (and refused on save), with the rule as the message.
  */
 export function ExerciseOptions({
   exercise: ex,
@@ -519,19 +542,6 @@ export function ExerciseOptions({
           <span className={styles.optionHint}>reps per leg / arm</span>
         </span>
       </label>
-      <label className={styles.eachSide}>
-        <input
-          type="checkbox"
-          className={styles.checkbox}
-          checked={ex.weightPerSide === true}
-          aria-label={`Weight per side for ${ex.exerciseName}`}
-          onChange={(e) => onChange({ weightPerSide: e.target.checked })}
-        />
-        <span className={styles.optionText} aria-hidden="true">
-          Weight per side
-          <span className={styles.optionHint}>plates on each side</span>
-        </span>
-      </label>
       <label className={styles.tempo}>
         <span aria-hidden="true">Tempo</span>
         <input
@@ -551,7 +561,12 @@ export function ExerciseOptions({
             setLeft(false);
             onChange({ tempo: e.target.value === '' ? null : e.target.value });
           }}
-          onBlur={() => setLeft(true)}
+          onBlur={() => {
+            setLeft(true);
+            // A valid tempo is rewritten in its stored form ("31x0" reads "3-1-X-0"); a bad one stays as typed.
+            const tidy = tidyTempo(ex.tempo);
+            if (tidy !== (ex.tempo ?? null)) onChange({ tempo: tidy });
+          }}
         />
       </label>
       {shown.length > 0 ? (

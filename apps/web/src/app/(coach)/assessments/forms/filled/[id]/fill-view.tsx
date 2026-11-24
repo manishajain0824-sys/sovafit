@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   firstMissing,
+  formAnswered,
   isAnswered,
   sectionShort,
   shownQuestions,
@@ -19,7 +20,8 @@ import { AdaptiveDialog, Button, ErrorText, type AdaptiveDialogHandle } from '@/
 import { SectionInputs } from '@/components/forms/answer-inputs';
 import { CheckIcon } from '@/components/forms/form-icons';
 import { failureCode } from '@/lib/action-errors';
-import { completeFilledForm, saveFilledAnswer, setFilledProgress } from '../actions';
+import { discardLater, undoDiscard } from '@/lib/pending-discard';
+import { completeFilledForm, discardFilledForm, saveFilledAnswer, setFilledProgress } from '../actions';
 import styles from './fill.module.css';
 
 type Person = { name: string; initials: string; linked: boolean };
@@ -27,7 +29,8 @@ type Person = { name: string; initials: string; linked: boolean };
 /**
  * Filling a form in himself (board QN9): the same questions and chips as the client's phone, sized for the screen.
  * Tap a section to jump; every tap saves ("Saved"). Mark complete is there all along and becomes the main button on
- * the last section; empty required questions get "3 left blank — complete anyway?". Leaving keeps it In progress.
+ * the last section; empty required questions get "3 left blank — complete anyway?". ✕ (or ‹ Back) asks "Leave this
+ * form?": Keep draft (it stays In progress), Discard form (gone, with 5 s of Undo), or Keep filling in.
  */
 export function FillView({
   formId,
@@ -57,6 +60,7 @@ export function FillView({
   const [asking, setAsking] = useState<number | null>(null);
   const [completing, setCompleting] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const section = doc.sections[index]!;
   const last = index === doc.sections.length - 1;
@@ -79,6 +83,21 @@ export function FillView({
     }
     setIndex(to);
     window.scrollTo({ top: 0 });
+  };
+
+  // Back on a form whose discard is still waiting (Back button, a link): it is kept after all.
+  useEffect(() => {
+    undoDiscard(formId);
+  }, [formId]);
+
+  const keepDraft = async () => {
+    await chain.current.catch(() => undefined);
+    router.push(backHref);
+  };
+  const discard = async () => {
+    await chain.current.catch(() => undefined);
+    discardLater({ id: formId, href: `/assessments/forms/filled/${formId}`, commit: () => discardFilledForm(formId) });
+    router.push(backHref);
   };
 
   const blanks = () => doc.sections.reduce((n, s) => n + shownQuestions(doc, s, answers).filter((q) => q.required && !isAnswered(q, answers[q.id])).length, 0);
@@ -122,9 +141,22 @@ export function FillView({
 
   return (
     <div className={styles.page}>
-      <Link href={backHref} className={styles.back}>
-        ‹ {backLabel}
-      </Link>
+      <div className={styles.topRow}>
+        <Link
+          href={backHref}
+          className={styles.back}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            e.preventDefault();
+            setLeaving(true);
+          }}
+        >
+          ‹ {backLabel}
+        </Link>
+        <button type="button" className={styles.close} aria-label="Close form" onClick={() => setLeaving(true)} data-ph-capture-attribute-label="form_leave">
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
       <div className={styles.head}>
         <h1 className={styles.title}>{name}</h1>
         <span className={styles.headActions}>
@@ -183,6 +215,14 @@ export function FillView({
         )}
       </div>
 
+      {leaving ? (
+        <LeaveDialog
+          {...formAnswered(doc, shown)}
+          onClose={() => setLeaving(false)}
+          onKeep={() => void keepDraft()}
+          onDiscard={() => void discard()}
+        />
+      ) : null}
       {asking !== null ? (
         <BlankDialog
           count={asking}
@@ -227,6 +267,40 @@ function BlankDialog({ count, onConfirm, onClose }: { count: number; onConfirm: 
     >
       <p id="form-blanks-text" style={{ margin: 0 }}>
         {count === 1 ? 'A required question has no answer.' : `${count} required questions have no answer.`} Once complete, the form is locked.
+      </p>
+    </AdaptiveDialog>
+  );
+}
+
+/** ✕ while filling in (Luca's feedback): keep the draft for later, discard it, or carry on. */
+function LeaveDialog({ answered, total, onKeep, onDiscard, onClose }: { answered: number; total: number; onKeep: () => void; onDiscard: () => void; onClose: () => void }) {
+  const ref = useRef<AdaptiveDialogHandle>(null);
+  return (
+    <AdaptiveDialog
+      ref={ref}
+      historyId="form-leave"
+      title="Leave this form?"
+      role="alertdialog"
+      describedBy="form-leave-text"
+      onClose={onClose}
+      stackFooterOnPhone
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => ref.current?.requestClose()} phSafe>
+            Keep filling in
+          </Button>
+          <Button variant="danger" onClick={() => void ref.current?.close().then(onDiscard)} phSafe>
+            Discard form
+          </Button>
+          <Button variant="primary" onClick={() => void ref.current?.close().then(onKeep)} phSafe>
+            Keep draft
+          </Button>
+        </>
+      }
+    >
+      <p id="form-leave-text" style={{ margin: 0 }}>
+        {`You've answered ${answered} of ${total} ${total === 1 ? 'question' : 'questions'}.`} Keep the draft to finish it later, or discard it
+        and nothing is saved.
       </p>
     </AdaptiveDialog>
   );

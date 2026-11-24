@@ -64,6 +64,7 @@ import type { Feeling } from '@caltracker/shared';
 import { parseActualInput } from './active-log-logic';
 import type { LastResultSet, LastResults } from './log-api';
 import { orList, supersetLetters } from './workouts';
+import './weight-wording';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Sections and pages
@@ -480,7 +481,7 @@ export type RowModel = {
 const FIELD_ORDER: readonly StepField[] = ['weight', 'reps', 'duration', 'distance'];
 
 /**
- * Weight per side (approved LG3 board): every weight of the exercise reads "60 lb / side", the column "LB / SIDE". The
+ * Weight per side (approved LG3 board): every weight of the exercise reads "35 lb each", the column "LB EACH". The
  * number is the plates on one side, never a total. Only for an exercise that measures weight (shared rule).
  */
 export function sideOpts(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSide'>): { weightPerSide: boolean } {
@@ -492,7 +493,7 @@ function cellFor(field: StepField, set: LogSetDoc, values: SetValues, units: Uni
   switch (field) {
     case 'weight': {
       const show = (v: number | null) => (v === null ? '' : String(kgToInput(v, units)));
-      // "lb / side" says it all for Weight per side ("each" is about the reps then).
+      // "lb each" says it all for Weight per side ("each" is about the reps then).
       return { field, heading: units.toUpperCase(), unit: perSide ? weightUnitLabel(units, true) : `${units}${each}`, value: show(set.actualWeightKg), placeholder: show(values.weightKg) };
     }
     case 'reps': {
@@ -575,7 +576,7 @@ export function setRows(
   const fields = fieldsFor(ex);
   const eachSide = ex.eachSide === true;
   const { weightPerSide } = sideOpts(ex);
-  // The headings are the shared set columns' ("LB EACH | REPS EACH | TIME"; "LB / SIDE"), one per field logged.
+  // The headings are the shared set columns' ("LB EACH | REPS EACH | TIME"; "LB EACH"), one per field logged.
   const headings = new Map(setColumns(ex.trackingType, units, { eachSide, weightPerSide }).map((c) => [c.field, c.heading]));
   const indexes = setIndexes ?? ex.sets.map((_, i) => i);
   const lastBySet = lastFor(ex.sets, lastTime);

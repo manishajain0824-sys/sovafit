@@ -1,6 +1,6 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import { demoWorkspace } from './assign-helpers';
-import { serviceClient, signInAsCoach } from './helpers';
+import { serviceClient, signInAsCoach, answerBlankExercises } from './helpers';
 
 // The workout builder on an iPhone (Luca's builder changes, approved iPhone mockups): one row per exercise with a link
 // icon between two (the superset switch); a tap opens the exercise on its own screen (sets as cards with − / +,
@@ -82,6 +82,8 @@ async function openSeeded(page: Page): Promise<string> {
 
 async function saveAndWait(page: Page) {
   await page.getByRole('button', { name: 'Save workout' }).click();
+  // Blank exercises on purpose (board WB2's question).
+  await answerBlankExercises(page);
   await expect(page.getByText('Saved')).toBeVisible();
 }
 
@@ -132,7 +134,7 @@ test('an 8-exercise workout is one row each, with link icons, the first on scree
   // The name shows once, as the editable title; nothing to save yet, so no Save button.
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save workout' })).toHaveCount(0);
-  for (const ex of EXERCISES) await expect(row(page, ex)).toContainText('3 × 8 @ 20 kg · rest 1:30');
+  for (const ex of EXERCISES) await expect(row(page, ex)).toContainText(/3 × 8 @ 20 kg( each)? · rest 1:30/);
   await expect(page.getByRole('button', { name: `Superset ${EXERCISES[0]} with ${EXERCISES[1]}` })).toHaveAttribute('aria-pressed', 'false');
   // No set boxes in the list, and no sideways scrolling.
   await expect(page.getByRole('group', { name: `${EXERCISES[0]} set 1` })).toHaveCount(0);
@@ -160,15 +162,15 @@ test('a row opens its exercise: − / + edit a set, + Set copies it, ↑ goes to
   await expect(ed.getByText('Exercise 8 of 8')).toBeVisible();
   const set2 = ed.getByRole('group', { name: `${last} set 2`, exact: true });
   // − / + show for the box being typed in (in the × spot), and never take focus from it.
-  await set2.getByLabel('Weight (kg)').click();
+  await set2.getByLabel(/^Weight \(kg( each)?\)$/).click();
   await set2.getByRole('button', { name: 'More weight' }).click();
-  await expect(set2.getByLabel('Weight (kg)')).toBeFocused();
+  await expect(set2.getByLabel(/^Weight \(kg( each)?\)$/)).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(set2.getByLabel('Weight (kg)')).toHaveValue('22.5');
+  await expect(set2.getByLabel(/^Weight \(kg( each)?\)$/)).toHaveValue('22.5');
   // 16 px or more, so Safari doesn't zoom in.
-  expect(parseFloat(await set2.getByLabel('Weight (kg)').evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+  expect(parseFloat(await set2.getByLabel(/^Weight \(kg( each)?\)$/).evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   await ed.getByRole('button', { name: `Add a set to ${last}` }).click();
-  await expect(ed.getByRole('group', { name: `${last} set 4`, exact: true }).getByLabel('Weight (kg)')).toHaveValue('20');
+  await expect(ed.getByRole('group', { name: `${last} set 4`, exact: true }).getByLabel(/^Weight \(kg( each)?\)$/)).toHaveValue('20');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   await ed.getByRole('button', { name: 'Previous exercise' }).click();
@@ -250,7 +252,7 @@ test.describe('iPhone SE (375 pt)', () => {
     const ex = EXERCISES[0]!;
     await row(page, ex).click();
     const set1 = editor(page, ex).getByRole('group', { name: `${ex} set 1`, exact: true });
-    const weight = set1.getByLabel('Weight (kg)');
+    const weight = set1.getByLabel(/^Weight \(kg( each)?\)$/);
     const reps = set1.getByLabel('Reps', { exact: true });
     await weight.fill('102.5');
     expect(await weight.evaluate((el: HTMLInputElement) => el.scrollWidth > el.clientWidth)).toBe(false);

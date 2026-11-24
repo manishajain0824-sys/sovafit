@@ -1,0 +1,9 @@
+appId: app.caltracker.client
+---
+- tapOn:
+    id: tab-today
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 20000
+- waitForAnimationToEnd

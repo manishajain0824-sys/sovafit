@@ -75,3 +75,22 @@ export async function openFlagsFor(clientId: string): Promise<{ firstName: strin
   if (!client) return null;
   return { firstName: client.firstName, flags: openFlagsNewestFirst(flags.get(clientId) ?? []) };
 }
+
+/**
+ * The coach looked at the client's flags: every client change (added / updated / healed in the iPhone app) he hasn't
+ * seen leaves Home › Needs attention. Quietly does nothing for a bad id or nothing new.
+ */
+export async function markFlagsSeen(clientId: string): Promise<void> {
+  const { workspaceId } = await requireCoach();
+  if (!UUID.test(clientId)) return;
+  const supabase = await createServerSupabase();
+  const { data } = await supabase
+    .from('client_flags')
+    .update({ coach_seen_at: new Date().toISOString() })
+    .eq('workspace_id', workspaceId)
+    .eq('client_id', clientId)
+    .not('client_changed_at', 'is', null)
+    .is('coach_seen_at', null)
+    .select('id');
+  if (data && data.length > 0) revalidatePath('/home');
+}

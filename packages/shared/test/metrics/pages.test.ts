@@ -33,6 +33,30 @@ describe('readAllPages', () => {
     await expect(readAllPages(server(5000, 1000).page, 1000, 3000)).rejects.toThrow('More than 3000 rows.');
   });
 
+  it('stops after the first page when its total says that is every row', async () => {
+    const calls: [number, boolean][] = [];
+    const rows = await readAllPages((from, _to, first) => {
+      calls.push([from, first]);
+      return Promise.resolve({ rows: from === 0 ? ['a', 'b'] : [], total: first ? 2 : null });
+    });
+    expect(rows).toEqual(['a', 'b']);
+    expect(calls).toEqual([[0, true]]);
+  });
+
+  it('reads on to an empty page when the total is larger, or missing', async () => {
+    const s = server(2500, 1000);
+    const firsts: boolean[] = [];
+    const rows = await readAllPages(async (from, to, first) => {
+      firsts.push(first);
+      return { rows: await s.page(from, to), total: first ? 2500 : null };
+    });
+    expect(rows).toHaveLength(2500);
+    expect(firsts).toEqual([true, false, false, false]);
+    const t = server(3, 1000);
+    expect(await readAllPages(async (from, to) => ({ rows: await t.page(from, to), total: null }))).toEqual([0, 1, 2]);
+    expect(t.calls).toHaveLength(2);
+  });
+
   it('passes on a failing page', async () => {
     await expect(readAllPages(() => Promise.reject(new Error('offline')))).rejects.toThrow('offline');
   });

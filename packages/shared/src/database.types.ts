@@ -89,6 +89,7 @@ export type Database = {
           ios_latest_build: number
           ios_min_build: number
           ios_update_url: string
+          new_stickers_min_build: number | null
           updated_at: string
         }
         Insert: {
@@ -97,6 +98,7 @@ export type Database = {
           ios_latest_build?: number
           ios_min_build?: number
           ios_update_url?: string
+          new_stickers_min_build?: number | null
           updated_at?: string
         }
         Update: {
@@ -105,6 +107,7 @@ export type Database = {
           ios_latest_build?: number
           ios_min_build?: number
           ios_update_url?: string
+          new_stickers_min_build?: number | null
           updated_at?: string
         }
         Relationships: []
@@ -860,7 +863,11 @@ export type Database = {
       client_flags: {
         Row: {
           assessment_id: string | null
+          client_change: string | null
+          client_changed_at: string | null
           client_id: string | null
+          client_note: string
+          coach_seen_at: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -876,7 +883,11 @@ export type Database = {
         }
         Insert: {
           assessment_id?: string | null
+          client_change?: string | null
+          client_changed_at?: string | null
           client_id?: string | null
+          client_note?: string
+          coach_seen_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -892,7 +903,11 @@ export type Database = {
         }
         Update: {
           assessment_id?: string | null
+          client_change?: string | null
+          client_changed_at?: string | null
           client_id?: string | null
+          client_note?: string
+          coach_seen_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -2425,21 +2440,33 @@ export type Database = {
       exercise_overrides: {
         Row: {
           coach_notes: string | null
+          end_photo_path: string | null
+          end_thumb_path: string | null
           exercise_id: string
+          start_photo_path: string | null
+          start_thumb_path: string | null
           updated_at: string | null
           workspace_id: string
           youtube_url: string | null
         }
         Insert: {
           coach_notes?: string | null
+          end_photo_path?: string | null
+          end_thumb_path?: string | null
           exercise_id: string
+          start_photo_path?: string | null
+          start_thumb_path?: string | null
           updated_at?: string | null
           workspace_id: string
           youtube_url?: string | null
         }
         Update: {
           coach_notes?: string | null
+          end_photo_path?: string | null
+          end_thumb_path?: string | null
           exercise_id?: string
+          start_photo_path?: string | null
+          start_thumb_path?: string | null
           updated_at?: string | null
           workspace_id?: string
           youtube_url?: string | null
@@ -3592,6 +3619,7 @@ export type Database = {
         Row: {
           block_id: string
           client_id: string | null
+          client_picks: boolean
           created_at: string
           each_side: boolean
           exercise_id: string
@@ -3608,6 +3636,7 @@ export type Database = {
         Insert: {
           block_id: string
           client_id?: string | null
+          client_picks?: boolean
           created_at?: string
           each_side?: boolean
           exercise_id: string
@@ -3624,6 +3653,7 @@ export type Database = {
         Update: {
           block_id?: string
           client_id?: string | null
+          client_picks?: boolean
           created_at?: string
           each_side?: boolean
           exercise_id?: string
@@ -3772,6 +3802,7 @@ export type Database = {
       }
       workout_sets: {
         Row: {
+          auto_filled: boolean
           client_id: string | null
           created_at: string
           id: string
@@ -3791,6 +3822,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          auto_filled?: boolean
           client_id?: string | null
           created_at?: string
           id?: string
@@ -3810,6 +3842,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          auto_filled?: boolean
           client_id?: string | null
           created_at?: string
           id?: string
@@ -4292,6 +4325,10 @@ export type Database = {
         Args: { p_name: string; p_write: boolean }
         Returns: boolean
       }
+      can_access_exercise_override_photo: {
+        Args: { p_action: string; p_name: string }
+        Returns: boolean
+      }
       can_access_meal_photo: {
         Args: { p_name: string; p_write: boolean }
         Returns: boolean
@@ -4485,6 +4522,7 @@ export type Database = {
         }
         Returns: string
       }
+      delete_my_client_flag: { Args: { p_flag_id: string }; Returns: boolean }
       detach_client_form: { Args: { p_form: string }; Returns: boolean }
       detach_in_person_assessment: {
         Args: { p_assessment: string }
@@ -4614,6 +4652,22 @@ export type Database = {
         Returns: undefined
       }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
+      my_client_flags: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          added_by_me: boolean
+          added_by_name: string
+          client_note: string
+          created_at: string
+          id: string
+          region: string
+          resolved_on: string
+          side: string
+          since: string
+          status: string
+          type: string
+        }[]
+      }
       my_removal: {
         Args: never
         Returns: {
@@ -4621,6 +4675,7 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      new_stickers_on: { Args: never; Returns: boolean }
       preview_community_card: {
         Args: { p_card: Json; p_community_id: string }
         Returns: Json
@@ -4757,6 +4812,18 @@ export type Database = {
         }
         Returns: string
       }
+      save_my_client_flag: {
+        Args: {
+          p_flag_id?: string
+          p_note: string
+          p_region: string
+          p_side: string
+          p_since: string
+          p_type: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       save_workout: {
         Args: { p_doc: Json; p_workspace_id: string }
         Returns: string
@@ -4786,6 +4853,10 @@ export type Database = {
           p_workout_ids?: string[]
         }
         Returns: number
+      }
+      set_my_client_flag_healed: {
+        Args: { p_flag_id: string; p_healed: boolean; p_on: string }
+        Returns: undefined
       }
       set_nutrition_targets: {
         Args: {

@@ -1,0 +1,64 @@
+# Build 13 chat-first routing: Today's bubble opens the chat; the chat header opens the Coach screen; Message <coach>
+# goes back down to that same chat; Back from the chat lands on Today; Recipes opens from the Food tab. The push case
+# (a message push on that Recipes screen) is coach-push-routing.yaml. Run via `pnpm --filter mobile e2e`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-coach-meals, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+# Bubble -> chat -> header -> Coach screen -> Message -> the same chat -> Back -> Today.
+- tapOn:
+    id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: coach-composer-input
+    timeout: 20000
+- tapOn:
+    id: coach-chat-profile
+- extendedWaitUntil:
+    visible:
+      id: coach-open-chat
+    timeout: 10000
+- tapOn:
+    id: coach-open-chat
+- extendedWaitUntil:
+    visible:
+      id: coach-composer-input
+    timeout: 10000
+- tapOn:
+    id: coach-chat-back
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 10000
+# Recipes from the Food tab (no chat under it).
+- tapOn:
+    id: tab-food
+- scrollUntilVisible:
+    element:
+      id: food-recipes-see-all
+    direction: DOWN
+- tapOn:
+    id: food-recipes-see-all
+- extendedWaitUntil:
+    visible:
+      id: coach-meals-title
+    timeout: 10000
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-coach-meals, EMAIL: '-' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

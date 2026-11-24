@@ -34,6 +34,19 @@ export {
 export type { LibraryTrackingType, TrackingType } from './exercises/tracking';
 export { FREE_EXERCISE_DB_IMAGE_PREFIX, exerciseImageObjectPath, mapFreeExercise } from './exercises/free-exercise-db';
 export { CUSTOM_EXERCISE_IMAGE_PREFIX, OWN_EXERCISE_IMAGE_PREFIX, isOwnExerciseImage, ownExerciseImages } from './exercises/own-images';
+export {
+  EXERCISE_OVERRIDE_PHOTO_BUCKET,
+  MAX_OVERRIDE_PICTURES,
+  OVERRIDE_PICTURE_COLUMNS,
+  isOverridePhotoPath,
+  overrideFilesToRemove,
+  overridePhotoPath,
+  overridePictureColumns,
+  overridePictures,
+  overrideThumbPath,
+  parseOverridePictures,
+} from './exercises/override-pictures';
+export type { OverridePhotoExt, OverridePicture, OverridePictureColumns } from './exercises/override-pictures';
 export { equipmentLabel, workoutEquipment } from './exercises/equipment';
 export type { ExerciseInsert, FreeExercise } from './exercises/free-exercise-db';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
@@ -59,6 +72,10 @@ export {
   formatWeight,
   formatSideWeight,
   PER_SIDE_SUFFIX,
+  EACH_SUFFIX,
+  perSideSuffix,
+  setPerSideWording,
+  type PerSideWording,
   weightUnitLabel,
   fromKg,
   groupThousands,
@@ -146,7 +163,23 @@ export type { BlockKind, SetType } from './workouts/schema';
 export { groupDropSets, setLabels } from './workouts/drop-sets';
 export { SET_KINDS, SET_KIND_NAMES, setKindOf, setKindPatch, singleReps, withSingleReps } from './workouts/set-kinds';
 export type { SetKind } from './workouts/set-kinds';
-export { WORKOUT_TREE_SELECT, workoutRowToDoc } from './workouts/tree';
+export { WORKOUT_BUILDER_SELECT, WORKOUT_TREE_SELECT, workoutRowToDoc } from './workouts/tree';
+export {
+  autoFillSource,
+  exercisesWithoutValues,
+  fillEmptySets,
+  filledToast,
+  followSource,
+  followerHint,
+  followsSource,
+  markClientPicks,
+  missingValuesText,
+  showsAutoFilled,
+  showsClientPicks,
+} from './workouts/autofill';
+export type { BlankExercise } from './workouts/autofill';
+export { setHasAnyValue } from './workouts/set-values';
+export { weightIsEach, withWeightBasis } from './workouts/weight-basis';
 export type { WorkoutTreeRow, WorkoutTreeSetRow, WorkoutTreeSubstituteRow } from './workouts/tree';
 export {
   TARGET_FIELDS,
@@ -214,6 +247,7 @@ export {
   replaceExercise,
   setShowsRest,
   updateSet,
+  editSet,
   addSubstitute,
   addSubstituteDrop,
   addSubstituteSet,
@@ -241,7 +275,7 @@ export {
   trackingTypeOf,
 } from './workouts/measurements';
 export type { ExercisePrefs, Measurement, SetColumn, SetColumnField } from './workouts/measurements';
-export { TEMPO_MESSAGE, TEMPO_PATTERN, TEMPO_PLACEHOLDER, parseTempo, validTempo } from './workouts/tempo';
+export { TEMPO_MESSAGE, TEMPO_PATTERN, TEMPO_PLACEHOLDER, parseTempo, tidyTempo, validTempo } from './workouts/tempo';
 export type { TempoResult } from './workouts/tempo';
 export type { ExerciseOptionsPatch, ExercisePick, SubstitutePatch } from './workouts/doc-ops';
 export { COPY_SUFFIX, copyName, duplicateWorkoutDoc } from './workouts/duplicate';
@@ -424,8 +458,10 @@ export {
   invitePlanError,
   joinedPlanDay,
 } from './invites/plan';
-export { LANDMARK_JOURNEY, STICKERS } from './awards/catalogue';
-export type { RareRequirement, StickerDef, StickerKind } from './awards/catalogue';
+export { LANDMARK_JOURNEY, STICKERS, collectionSize, isNewSticker, newStickersOn } from './awards/catalogue';
+export type { LadderTier, LegendRequirement, RareRequirement, StickerDef, StickerKind } from './awards/catalogue';
+export { LEGENDS, NO_LEGEND_STATS, legendMet, legendProgress, legendStatsAt, luckHit, newLegends } from './awards/legends';
+export type { LegendStats } from './awards/legends';
 export {
   formatMultiple,
   instantMs,

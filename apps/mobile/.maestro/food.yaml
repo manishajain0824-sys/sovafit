@@ -48,7 +48,23 @@ env:
 - assertVisible: 'Add a meal'
 - assertVisible:
     id: add-meal-when-label
-    text: '(Breakfast|Lunch|Dinner|Snack) · Today, .*'
+    text: '(Breakfast|Lunch|Dinner|Snack) · Today'
+# "When did you eat?" has only Meal and Day chips (b13: no time stepper); the line drops the time.
+- tapOn:
+    id: add-meal-when
+- assertVisible:
+    id: when-sheet
+- assertNotVisible:
+    id: when-earlier
+- assertNotVisible:
+    id: when-time
+- assertVisible:
+    id: when-type-Lunch
+- tapOn:
+    id: when-done
+- assertVisible:
+    id: add-meal-when-label
+    text: '(Breakfast|Lunch|Dinner|Snack) · Today'
 - tapOn:
     id: add-meal-new
 - assertVisible: 'New meal'

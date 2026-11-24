@@ -16,7 +16,9 @@
 --                   to the client with it.
 --
 -- Access: unchanged for clients' rows. An unlinked assessment, its tests, results, findings and flags are the coach's
--- only (the workspace's coaches; no client can read assessments or flags at all). Linking checks is_client_in, so only
+-- only (the workspace's coaches; no client can read assessments, and a client reads flags only through
+-- 20261124002000_client_flags_client_access.sql's my_client_flags, which needs client_id = them, so never an unlinked
+-- one; a linked one shows in their You tab like any flag the coach added). Linking checks is_client_in, so only
 -- a current client of the same workspace. Everything runs as the caller (security invoker) except the invite trigger,
 -- which is a private security definer function like the Forms one.
 

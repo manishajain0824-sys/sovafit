@@ -1055,3 +1055,58 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .sets[data-compact][data-crowded] .setRow { padding-inline: 2px; }
 .sets[data-compact][data-crowded] .setColumns { padding-inline: calc(2px + var(--ct-border-width-card)); }
 .sets[data-compact][data-crowded] .setCell .narrow { padding-inline: 0; font-weight: var(--ct-weight-body); letter-spacing: -0.01em; }
+
+/* Auto-fill (board WB1): a set that still copies set 1 has dashed boxes and lighter text until the coach changes it.
+   Only the outline style and the text shade change, so it never relies on colour alone. */
+.setRow[data-auto] .input:not(:focus) { border-style: dashed; color: var(--ct-ink-muted); }
+.autoFillHint {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  margin: 0;
+  padding-inline: var(--ct-space-2);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-caption);
+  color: var(--ct-ink-muted);
+}
+.autoFillSwatch {
+  flex: none;
+  width: 18px;
+  height: 14px;
+  border: var(--ct-border-width-secondary-button) dashed var(--ct-border-strong);
+  border-radius: 4px;
+}
+/* "Client picks": an exercise left open on purpose (board WB2). */
+.clientPicksTag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px var(--ct-space-2);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-surface);
+  color: var(--ct-text);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  white-space: nowrap;
+}
+.clientPicksTag { margin-left: var(--ct-space-2); vertical-align: middle; }
+/* The Save / Assign question about exercises with no numbers (board WB2). */
+.blankBody { margin: 0; color: var(--ct-ink-muted); }
+.blankList { margin: var(--ct-space-2) 0 0; padding-left: var(--ct-space-4); display: grid; gap: var(--ct-space-1); }
+.blankName { font-weight: var(--ct-weight-button); }
+.blankPanel { display: grid; gap: var(--ct-space-2); }
+.blankTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.blankActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ct-space-2); margin-top: var(--ct-space-2); }
+@media (max-width: 599.98px) {
+  .blankActions { flex-direction: column-reverse; }
+  .blankActions > * { width: 100%; }
+}
+.blankInline {
+  padding: var(--ct-space-3) var(--ct-space-4);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-text);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  scroll-margin-top: var(--bar-h, 0px);
+}
+.equipmentLabel { flex: none; margin-left: auto; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); white-space: nowrap; }
+.equipmentLabel + .blockTools, .equipmentLabel + .paneMenu { margin-left: var(--ct-space-2); }

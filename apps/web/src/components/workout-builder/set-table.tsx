@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { distanceUnitFor, targetFieldsFor, weightUnitLabel } from '@caltracker/shared';
+import { distanceUnitFor, followerHint, showsAutoFilled, targetFieldsFor } from '@caltracker/shared';
 import type { TrackingType, Units, WorkoutSetDoc } from '@caltracker/shared';
 import { SetRow, type SetPatch } from './set-row';
 import styles from './builder.module.css';
@@ -19,27 +19,30 @@ type Props = {
   onRemove: (setId: string) => void;
   /** The phone exercise editor: smaller boxes, "Wt" at three or more boxes. */
   compact?: boolean;
-  /** Weight per side: the weight column reads "Wt (lb / side)" on every size (approved mockup LG3). */
-  weightPerSide?: boolean;
+  /** A dumbbell or kettlebell exercise: the weight is per dumbbell, "Weight (lb each)" (board WB4). */
+  weightEach?: boolean;
+  /**
+   * The planned exercise's sets (not a substitute's): later sets that still copy set 1 show dashed, with the hint
+   * "Sets 2–3 copy set 1 until you change them" under the table (board WB1).
+   */
+  autoFill?: boolean;
 };
 
 /**
  * An exercise's sets as one slim table (approved mockups CW7), the same on every size: the column names once on top
  * (Set · Type · the boxes the exercise tracks · Rest), then one row per set on the same columns, ending in a fixed
  * slot for × (or, on touch screens, the focused box's − / +). `--set-cols` sizes the columns to this exercise's boxes.
- * `compact` (a phone): at three or more boxes the weight column is called "Wt". Weight per side: always
- * "Wt (lb / side)", short enough for every size.
+ * `compact` (a phone): at three or more boxes the weight column is called "Wt". A dumbbell exercise's column says
+ * "lb each" (may wrap in a narrow column).
  */
-export function SetTable({ sets, names, trackingType, units, restShown, errors, onUpdate, onRemove, compact = false, weightPerSide = false }: Props) {
+export function SetTable({ sets, names, trackingType, units, restShown, errors, onUpdate, onRemove, compact = false, weightEach = false, autoFill = false }: Props) {
   const fields = targetFieldsFor(trackingType);
   const hasRest = sets.some((s, i) => restShown[i] && s.setType !== 'drop');
   const boxes = fields.length + (hasRest ? 1 : 0);
-  // Non-breaking inside the brackets: a narrow phone column wraps it as "Wt" over "(lb / side)".
-  const weightName = weightPerSide
-    ? `Wt (${weightUnitLabel(units, true).replace(/ /g, '\u00a0')})`
-    : compact && boxes >= 3
-      ? `Wt (${units})`
-      : `Weight (${units})`;
+  // Non-breaking inside the brackets: a narrow phone column wraps it as "Wt" over "(lb each)".
+  const unit = weightEach ? `${units}\u00a0each` : units;
+  const weightName = compact && boxes >= 3 ? `Wt (${unit})` : `Weight (${unit})`;
+  const hint = autoFill ? followerHint(sets) : null;
   const columns: string[] = [
     ...(fields.includes('reps') ? ['Reps'] : []),
     ...(fields.includes('weight') ? [weightName] : []),
@@ -64,7 +67,7 @@ export function SetTable({ sets, names, trackingType, units, restShown, errors, 
         <span>Set</span>
         <span>Type</span>
         {columns.map((caption) => (
-          <span key={caption} data-wrap={(weightPerSide && caption === weightName) || undefined}>
+          <span key={caption} data-wrap={(weightEach && caption === weightName) || undefined}>
             {caption}
           </span>
         ))}
@@ -85,9 +88,16 @@ export function SetTable({ sets, names, trackingType, units, restShown, errors, 
           onChange={(patch) => onUpdate(s.id, patch)}
           onRemove={() => onRemove(s.id)}
           compact={compact}
-          weightPerSide={weightPerSide}
+          weightEach={weightEach}
+          autoFilled={autoFill && showsAutoFilled(sets, si, trackingType)}
         />
       ))}
+      {hint ? (
+        <p className={styles.autoFillHint} data-testid="autofill-hint">
+          <span className={styles.autoFillSwatch} aria-hidden="true" />
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }

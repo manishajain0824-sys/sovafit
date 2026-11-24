@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import {
   setKindOf,
   setKindPatch,
@@ -230,8 +230,10 @@ type Props = {
   compact?: boolean;
   /** The exercise has a Rest column (some set has a rest box): a row without one keeps the empty cell. */
   restColumn?: boolean;
-  /** Weight per side: the weight box is the plates on each side ("Weight (lb / side)"). */
-  weightPerSide?: boolean;
+  /** A dumbbell or kettlebell exercise: the weight box is one dumbbell's ("Weight (lb each)"). */
+  weightEach?: boolean;
+  /** The set still copies set 1 (board WB1): dashed boxes with lighter text until the coach changes it. */
+  autoFilled?: boolean;
 };
 
 /** Which box of a row has focus: the tray at the row's end shows its − / + (reps, weight) on touch screens. */
@@ -254,7 +256,11 @@ function Cell({ col, children }: { col: string; children: ReactNode }) {
  * (pointerdown's default is prevented), so the keyboard stays up. A desktop with a mouse has no − / +. A drop is
  * indented and has no rest of its own.
  */
-export function SetRow({ set, number, name, trackingType, units, showRest, canRemove, canDrop, errors, onChange, onRemove, compact = false, restColumn = showRest, weightPerSide = false }: Props) {
+export function SetRow({ set, number, name, trackingType, units, showRest, canRemove, canDrop, errors, onChange, onRemove, compact = false, restColumn = showRest, weightEach = false, autoFilled = false }: Props) {
+  // Read out with each box (as its description, so its name stays the same), so a screen reader hears what the
+  // dashed outline shows.
+  const copiedId = useId();
+  const copied = autoFilled ? { 'aria-describedby': copiedId } : {};
   const fields = targetFieldsFor(trackingType);
   const kind = setKindOf(set);
   const isDrop = set.setType === 'drop';
@@ -311,16 +317,23 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
       className={cx(styles.setRow, isDrop && styles.dropRow)}
       data-focus={focused ?? undefined}
       data-compact={compact || undefined}
+      data-auto={autoFilled || undefined}
     >
       <span className={styles.setLabel} aria-hidden="true">
         {number}
       </span>
+      {autoFilled ? (
+        <span id={copiedId} className={styles.visuallyHidden}>
+          Copied from set 1 until you change it
+        </span>
+      ) : null}
       <Cell col="type">{typeMenu}</Cell>
 
       {fields.includes('reps') ? (
         <Cell col="reps">
           <NumberInput
             label="Reps"
+            {...copied}
             inputMode="numeric"
             placeholder={set.toFailure ? 'max' : 'reps'}
             className={styles.narrow}
@@ -339,7 +352,8 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
       {fields.includes('weight') ? (
         <Cell col="weight">
           <NumberInput
-            label={`Weight (${weightUnitLabel(units, weightPerSide)})`}
+            label={`Weight (${weightUnitLabel(units, weightEach, true)})`}
+            {...copied}
             inputMode="decimal"
             placeholder={units}
             className={styles.narrow}
@@ -359,6 +373,7 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
         <Cell col="duration">
           <NumberInput
             label="Duration (m:ss)"
+            {...copied}
             inputMode="numeric"
             placeholder="m:ss"
             className={styles.narrow}
@@ -376,6 +391,7 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
         <Cell col="distance">
           <NumberInput
             label={`Distance (${distanceUnit})`}
+            {...copied}
             inputMode="decimal"
             placeholder={distanceUnit}
             className={styles.narrow}

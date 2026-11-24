@@ -1,0 +1,16 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { weightIsEach } from '@caltracker/shared';
+import type { Database } from '@caltracker/shared';
+
+/**
+ * Of these exercises, the dumbbell and kettlebell ones (their equipment, see weightIsEach): their Weight per side reads
+ * "8 lb each" on the coach's log screens, every other one "/ side" (board WB4). One query; empty on an error, so the
+ * screens fall back to "/ side".
+ */
+export async function loadEachExerciseIds(supabase: SupabaseClient<Database>, ids: readonly string[]): Promise<string[]> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return [];
+  const { data, error } = await supabase.from('exercises').select('id, equipment').in('id', unique);
+  if (error) return [];
+  return data.filter((e) => weightIsEach(e.equipment)).map((e) => e.id);
+}

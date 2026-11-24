@@ -4,7 +4,7 @@ import { addStraightBlock, addSubstitute, chooseSubstitute, completeSetWith, emp
 import { demoWorkspace } from './assign-helpers';
 import { pickExercise, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
 
-// Weight per side (approved mockup LG3) and substitutes the coach can see (LG4, LG4b), at iPhone, iPad and desktop
+// Weight per side from the equipment (board WB4; it replaced mockup LG3's checkbox) and substitutes the coach can see (LG4, LG4b), at iPhone, iPad and desktop
 // widths. Fictional people and custom exercises only. WPS_SHOTS=<dir> saves a screenshot of each screen per size.
 const admin = serviceClient();
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -39,9 +39,9 @@ async function shoot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 }
 
-async function customExercise(label: string): Promise<{ id: string; name: string }> {
+async function customExercise(label: string, equipment: string | null = null): Promise<{ id: string; name: string }> {
   const name = `${label} ${unique()}`;
-  const { data, error } = await admin.from('exercises').insert({ workspace_id: workspaceId, source: 'custom', name, tracking_type: 'weight_reps' }).select('id').single();
+  const { data, error } = await admin.from('exercises').insert({ workspace_id: workspaceId, source: 'custom', name, tracking_type: 'weight_reps', equipment }).select('id').single();
   if (error) throw error;
   created.exercises.push(data.id);
   return { id: data.id, name };
@@ -63,10 +63,11 @@ for (const s of SIZES) {
   test.describe(s.size, () => {
     test.use({ viewport: s.viewport, hasTouch: s.hasTouch });
 
-    test(`Weight per side: tick it, save, and the summary reads "/ side" (${s.size})`, async ({ page }) => {
+    test(`dumbbells weigh "each", from the equipment, with no per-side box (${s.size})`, async ({ page }) => {
       test.slow();
-      const ex = await customExercise('Leg Press');
-      const name = `WPS Lower ${unique()}`;
+      // Board WB4 (PO, 2026-11-23): dumbbell and kettlebell exercises are per dumbbell, everything else total; no choice.
+      const ex = await customExercise('Single-Arm Row', 'Dumbbell');
+      const name = `WPS Upper ${unique()}`;
       created.workoutNames.push(name);
       await signInAsCoach(page);
       await page.goto('/workouts/new');
@@ -85,17 +86,14 @@ for (const s of SIZES) {
       }
       const set1 = scope.getByRole('group', { name: `${ex.name} set 1`, exact: true });
       await set1.getByLabel('Reps').fill('12');
-      await set1.getByLabel('Weight (kg)').fill('60');
+      await set1.getByLabel('Weight (kg each)').fill('14');
       for (let i = 0; i < 2; i++) await scope.getByRole('button', { name: `Add a set to ${ex.name}` }).click();
       if (s.size === 'iphone') await scope.getByText('Tempo, each side, note').click();
-      const perSide = scope.getByRole('checkbox', { name: `Weight per side for ${ex.name}` });
-      await expect(scope.getByText('plates on each side')).toBeVisible();
+      // Only Each side is left; the weight column says "each".
+      await expect(scope.getByRole('checkbox', { name: `Weight per side for ${ex.name}` })).toHaveCount(0);
       await expect(scope.getByText('reps per leg / arm')).toBeVisible();
-      await perSide.check();
-      // The weight column and boxes now say per side.
-      await expect(scope.getByText('Wt (kg / side)')).toBeVisible();
-      await expect(set1.getByLabel('Weight (kg / side)')).toHaveValue('60');
-      await shoot(page, `builder-${s.size}`);
+      await expect(scope.getByText(/W(eigh)?t \(kg.each\)/)).toBeVisible();
+      await shoot(page, `wb4-dumbbell-${s.size}`);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(s.viewport.width);
       if (s.size === 'iphone') await scope.getByRole('button', { name: 'Done' }).click();
 
@@ -105,17 +103,51 @@ for (const s of SIZES) {
       await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
       await expect(page.getByText('Saved')).toBeVisible();
       const id = page.url().split('/').pop()!;
+      // Saved as weight_per_side, so today's client app (which reads it as "/ side") stays meaningful.
       const row = await admin.from('workout_exercises').select('weight_per_side, each_side').eq('workout_id', id).single();
       expect(row.data).toEqual({ weight_per_side: true, each_side: false });
 
       await page.reload();
       if (s.size === 'iphone' || s.size === 'ipad') {
-        await expect(page.getByRole('button', { name: new RegExp(`^${ex.name}: 3 × 12 @ 60 kg / side`) })).toBeVisible();
+        await expect(page.getByRole('button', { name: new RegExp(`^${ex.name}: 3 × 12 @ 14 kg each`) })).toBeVisible();
       } else {
-        await expect(page.getByRole('region', { name: ex.name }).getByRole('checkbox', { name: `Weight per side for ${ex.name}` })).toBeChecked();
-        await expect(page.getByText('Wt (kg / side)')).toBeVisible();
+        await expect(page.getByText(/Weight \(kg.each\)/)).toBeVisible();
       }
-      await shoot(page, `builder-saved-${s.size}`);
+      await shoot(page, `wb4-dumbbell-saved-${s.size}`);
+    });
+
+    test(`a barbell exercise is total weight and saves weight_per_side false (${s.size})`, async ({ page }) => {
+      test.slow();
+      const ex = await customExercise('Back Squat', 'Barbell');
+      const name = `WPS Lower ${unique()}`;
+      created.workoutNames.push(name);
+      await signInAsCoach(page);
+      await page.goto('/workouts/new');
+      await page.getByLabel('Workout name').fill(name);
+      await pickExercise(page, '+ Exercise', ex.name);
+      let scope: Locator;
+      if (s.size === 'iphone') {
+        await page.getByRole('button', { name: new RegExp(`^${ex.name}: `) }).click();
+        scope = page.getByRole('dialog', { name: ex.name, exact: true });
+      } else {
+        scope = page.getByRole('region', { name: ex.name });
+        const folded = page.getByRole('button', { name: new RegExp(`^${ex.name}: `) });
+        if ((await folded.isVisible()) && (await folded.getAttribute('aria-expanded')) === 'false') await folded.click();
+      }
+      const set1 = scope.getByRole('group', { name: `${ex.name} set 1`, exact: true });
+      await set1.getByLabel('Reps').fill('5');
+      await set1.getByLabel('Weight (kg)').fill('60');
+      await expect(scope.getByText(/each\)/)).toHaveCount(0);
+      // The card header names the equipment (board WB4); the iPhone and iPad portrait editors have no such header.
+      if (s.size === 'desktop') await expect(scope.getByText('Barbell', { exact: true })).toBeVisible();
+      await shoot(page, `wb4-barbell-${s.size}`);
+      if (s.size === 'iphone') await scope.getByRole('button', { name: 'Done' }).click();
+      await page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach((e) => e.remove()));
+      await page.getByRole('button', { name: 'Save workout' }).click();
+      await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
+      const id = page.url().split('/').pop()!;
+      const row = await admin.from('workout_exercises').select('weight_per_side').eq('workout_id', id).single();
+      expect(row.data).toEqual({ weight_per_side: false });
     });
 
     test(`the coach session logger shows the substitutes and Switch works (${s.size})`, async ({ page }) => {

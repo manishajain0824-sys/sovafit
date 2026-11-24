@@ -18,16 +18,19 @@ import { buildProgress } from '@/lib/progress';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { metricsTile } from '@/lib/metrics-view';
 import { useProgressFacts } from '@/lib/use-progress-facts';
-import { useBody, useFoodRange, useMetrics, usePullRefresh } from '@/lib/use-progress-data';
+import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
+import { YouFlagsCard } from '@/components/flags/you-flags-card';
 import { useUnits } from '@/lib/use-units';
 import { zooHref } from '@/lib/zoo-href';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
+import { Divider } from '@/components/ui/divider';
 import { useTheme } from '@/theme/use-theme';
 
 type RowModel = { key: string; title: string; value: string; sub: string; href: Href; testID: string; achievement?: boolean };
 
 /**
+ * You (was Progress until build 14; the route stays /progress so links and pushes keep working).
  * Progress (TH4; approved Progress board, 2026-11-19): THIS WEEK as the copper hero (workouts, new PRs and the streak
  * as big serif numbers, then the week's sentence), the coach's goal, then the six sections in one card of tiles (Strength, Metrics, Personal bests, Consistency, Zoo book, Food), each with its key number.
  * The streak, bests, stickers and week come from the shared progressFacts (the same numbers as Today, Consistency and
@@ -44,6 +47,7 @@ export default function ProgressScreen() {
   const body = useBody(refreshKey);
   const food = useFoodRange(refreshKey);
   const metrics = useMetrics(refreshKey);
+  const flags = useMyFlags(refreshKey);
   const today = localToday();
   const offline = [hub, album, body, food, metrics].some((l) => l.status === 'offline');
 
@@ -87,7 +91,7 @@ export default function ProgressScreen() {
     <Screen inTabs refreshing={refreshing} onRefresh={onRefresh}>
       <OfflineTitle offline={offline}>
         <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
-          Progress
+          You
         </Text>
       </OfflineTitle>
 
@@ -115,6 +119,9 @@ export default function ProgressScreen() {
               : ' '}
         </Text>
       </Hero>
+
+      {/* Injuries & limitations (coach Luca's request, mockup approved 2026-11-24): below This week. */}
+      <YouFlagsCard flags={flags.data} loading={flags.status === 'loading'} />
 
       {model.goal ? (
         <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card, padding: space[4], gap: space[3] }]}>
@@ -152,11 +159,11 @@ export default function ProgressScreen() {
             style={({ pressed }) => [
               styles.tile,
               { padding: space[4], gap: 2 },
-              i % 2 === 0 && styles.tileLeft,
-              i >= 2 && styles.tileTop,
               pressed && { opacity: pressedOpacity },
             ]}
           >
+            {i % 2 === 0 ? <Divider edge="right" /> : null}
+            {i >= 2 ? <Divider edge="top" /> : null}
             <View style={styles.tileHead}>
               <Text style={[text('sectionHeading'), styles.rowTitle, r.achievement && styles.copper]} numberOfLines={1}>
                 {r.title}
@@ -195,8 +202,6 @@ const styles = StyleSheet.create({
   // The six sections in one card, two tiles per row with hairline dividers (TH4).
   grid: { backgroundColor: palette.card, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' },
   tile: { width: '50%', minHeight: 112 },
-  tileLeft: { borderRightWidth: 1, borderRightColor: palette.divider },
-  tileTop: { borderTopWidth: 1, borderTopColor: palette.divider },
   tileHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
   rowTitle: { fontSize: 14, color: palette.text2, flexShrink: 1 },
   rowValue: { fontSize: 18 },

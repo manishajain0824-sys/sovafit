@@ -55,7 +55,8 @@ const ANIMAL_EMOJI: Record<string, string> = {
 };
 
 const withEmoji = (text: string, key: string | null): string => {
-  const emoji = key ? ANIMAL_EMOJI[key] : undefined;
+  // A dinosaur ends with its placeholder emoji (🦖, 🦕…).
+  const emoji = key ? (ANIMAL_EMOJI[key] ?? STICKERS.find((s) => s.key === key && s.tier === 'dino')?.emoji) : undefined;
   return emoji ? `${text} ${emoji}` : text;
 };
 
@@ -66,6 +67,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 function stickerBadge(key: string, shiny: boolean): string {
   if (shiny) return 'Shiny!';
   const kind = STICKERS.find((s) => s.key === key)?.kind;
+  if (kind === 'legend') return 'Legend!';
   if (kind === 'rare') return 'Rare find!';
   if (kind === 'drop') return 'Ultra-rare!';
   if (kind === 'landmark') return 'Landmark reached';

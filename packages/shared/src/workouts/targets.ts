@@ -73,10 +73,10 @@ export function formatSetTarget(
   set: SetTargetFields & Partial<WorkoutSetDoc>,
   trackingType: TrackingType,
   units: Units,
-  opts: { weightPerSide?: boolean | undefined } = {},
+  opts: { weightPerSide?: boolean | undefined; weightEach?: boolean | undefined } = {},
 ): string {
   // Weight per side: "60 lb / side", the per-side number as entered.
-  const weight = (kg: number) => formatSideWeight(kg, units, opts.weightPerSide);
+  const weight = (kg: number) => formatSideWeight(kg, units, opts.weightPerSide, opts.weightEach);
   if (set.toFailure) {
     // "10 lb to failure" when the set has a weight to show; otherwise just "To failure".
     const weighted = targetFieldsFor(trackingType).includes('weight') && set.targetWeightKg !== null;
@@ -113,7 +113,7 @@ export function formatSetsSummary(
   sets: readonly WorkoutSetDoc[],
   trackingType: TrackingType,
   units: Units,
-  opts: { weightPerSide?: boolean | undefined } = {},
+  opts: { weightPerSide?: boolean | undefined; weightEach?: boolean | undefined } = {},
 ): { text: string; spoken: string; count: number } {
   const text: string[] = [];
   const spoken: string[] = [];
@@ -132,12 +132,12 @@ function summaryPart(
   set: WorkoutSetDoc,
   trackingType: TrackingType,
   units: Units,
-  opts: { weightPerSide?: boolean | undefined },
+  opts: { weightPerSide?: boolean | undefined; weightEach?: boolean | undefined },
 ): string {
   const min = set.targetRepsMin ?? set.targetRepsMax;
   const max = set.targetRepsMax ?? set.targetRepsMin;
   if (trackingType === 'weight_reps' && !set.toFailure && set.targetWeightKg !== null && min !== null && max !== null) {
-    return `${formatSideWeight(set.targetWeightKg, units, opts.weightPerSide)} × ${min === max ? min : `${min}–${max}`}`;
+    return `${formatSideWeight(set.targetWeightKg, units, opts.weightPerSide, opts.weightEach)} × ${min === max ? min : `${min}–${max}`}`;
   }
   return formatSetTarget(set, trackingType, units, opts);
 }

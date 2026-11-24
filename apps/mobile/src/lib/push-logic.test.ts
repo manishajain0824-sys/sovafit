@@ -32,6 +32,23 @@ describe('tapTarget', () => {
     expect(tapTarget({ route: `/log/${L}/summary`, type: 'coach_logged' }, new Set())).toBe(`/log/${L}/reveal?coach=1`);
     expect(tapTarget({ route: `/log/${L}/summary`, type: 'coach_logged' }, new Set([L]))).toBe(`/log/${L}/summary`);
   });
+  it('a workout push opens its preview (the Workouts tab screen), old and new payloads alike', () => {
+    expect(tapTarget({ route: `/workout/${L}`, type: 'workout_changed' }, new Set())).toBe(`/plan/${L}`);
+    expect(tapTarget({ route: `/workout/${L}`, type: 'workout_assigned' }, new Set())).toBe(`/plan/${L}`);
+    expect(tapTarget({ route: `/workout/${L}`, type: 'daily_reminder' }, new Set())).toBe(`/plan/${L}`);
+  });
+  it('older payloads without an id still open their tab', () => {
+    expect(tapTarget({ route: '/workouts', type: 'workout_assigned' }, new Set())).toBe('/workouts');
+    expect(tapTarget({ route: '/today', type: 'daily_reminder' }, new Set())).toBe('/today');
+  });
+  it('every server target opens its exact screen', () => {
+    expect(tapTarget({ route: `/community/${L}`, type: 'community_activity' }, new Set())).toBe(`/community/${L}`);
+    expect(tapTarget({ route: `/community/${L}`, type: 'community_coach_post' }, new Set())).toBe(`/community/${L}`);
+    expect(tapTarget({ route: `/form/${L}`, type: 'form_request' }, new Set())).toBe(`/form/${L}`);
+    expect(tapTarget({ route: '/tasks', type: 'task_due' }, new Set())).toBe('/tasks');
+  });
+  it('a route this build does not know is ignored, never opened', () =>
+    expect(tapTarget({ route: `/plan/${L}/edit`, type: 'workout_assigned' }, new Set())).toBeNull());
   it('a workout comment opens the summary, never the reveal', () =>
     expect(tapTarget({ route: `/log/${L}/summary`, type: 'workout_comment' }, new Set())).toBe(`/log/${L}/summary`));
 });
@@ -80,7 +97,14 @@ describe('pushCardText', () => {
 });
 
 describe('openPushTarget', () => {
-  it('moves to the one chat instead of stacking another', () => expect(openPushTarget('/coach/chat', '/coach')).toBe('navigate'));
+  it('opens the chat from Today as the root of the coach stack (Back returns to Today)', () =>
+    expect(openPushTarget('/coach/chat', '/today')).toBe('navigate'));
+  it('goes back down to the existing chat from the Coach screen instead of stacking another', () => {
+    expect(openPushTarget('/coach/chat', '/coach')).toBe('dismissTo');
+    expect(openPushTarget('/coach/chat', '/coach-meals')).toBe('dismissTo');
+  });
+  it('pushes the chat from Recipes opened on the Food tab (no chat under it)', () =>
+    expect(openPushTarget('/coach/chat', '/coach-meals', false)).toBe('push'));
   it('does nothing when the chat is already open', () => expect(openPushTarget('/coach/chat', '/coach/chat')).toBeNull());
   it('pushes every other screen as before', () => {
     expect(openPushTarget(`/log/${L}/summary`, '/coach/chat')).toBe('push');

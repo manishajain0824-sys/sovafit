@@ -1,11 +1,11 @@
 import { instantMs } from './ladder';
 
 // At most one bonus sticker per finished workout (product owner, 2026-11-10). Every workout still gets its ladder
-// animal. Of the bonuses (a workout-count milestone, a streak landmark, a rare find, a random drop) one is given;
+// animal. Of the bonuses (a workout-count milestone, a Legend, a streak landmark, a rare find, a random drop) one is given;
 // the others are not lost but wait in the client's queue (award_bonus_queue) and are handed out one per later
 // finished workout. A random drop is only rolled when there is nothing else to give, so drops never queue.
 
-export type BonusKind = 'milestone' | 'landmark' | 'rare' | 'drop';
+export type BonusKind = 'milestone' | 'legend' | 'landmark' | 'rare' | 'drop';
 
 /** One bonus: a milestone carries its workout count (`value`), the others a sticker key. */
 export type Bonus = { kind: BonusKind; key: string | null; value: number | null };
@@ -13,12 +13,12 @@ export type Bonus = { kind: BonusKind; key: string | null; value: number | null 
 /** A bonus waiting to be given: earned by `earnedLogId`, which finished at `earnedAt`. `seq` orders equal times. */
 export type QueuedBonus = Bonus & { id: string; earnedLogId: string; earnedAt: string; seq: number };
 
-/** Which bonus goes first when several are due. */
-export const BONUS_PRIORITY: readonly BonusKind[] = ['milestone', 'landmark', 'rare', 'drop'];
+/** Which bonus goes first when several are due. Legends (2026-11-24) come right after the milestone. */
+export const BONUS_PRIORITY: readonly BonusKind[] = ['milestone', 'legend', 'landmark', 'rare', 'drop'];
 
 const rank = (b: Bonus) => BONUS_PRIORITY.indexOf(b.kind);
-/** Rare finds and drops are one-of-a-kind stickers: a client owns one at most, so one is never queued twice. */
-const oneOff = (b: Bonus) => b.kind === 'rare' || b.kind === 'drop';
+/** Legends, rare finds and drops are one-of-a-kind stickers: a client owns one at most, so one is never queued twice. */
+const oneOff = (b: Bonus) => b.kind === 'legend' || b.kind === 'rare' || b.kind === 'drop';
 const strip = (b: Bonus): Bonus => ({ kind: b.kind, key: b.key, value: b.value });
 
 export type BonusPick = {

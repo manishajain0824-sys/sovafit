@@ -15,6 +15,9 @@ export type HomeClientRow = {
   lastWorkoutName: string | null;
   /** Date of the latest coach-entered body scan (a client's own weight entries don't count); null if none. */
   lastScanOn: IsoDate | null;
+  /** The client's own photo (profiles.avatar_path, set in the app) and when the profile last changed (for `?v=`). */
+  avatarPath?: string | null;
+  avatarUpdatedAt?: string | null;
 };
 /** Planned workouts carry plain calendar dates (scheduled_on), so they need no time zone conversion. */
 export type HomeWorkoutRow = HomeWorkout & { assignmentId: string | null };
@@ -32,22 +35,27 @@ const PAGE = 1000; // PostgREST's default max rows per response
 
 /**
  * Reads every row of a query, a page at a time, so a busy coach never silently loses rows past the server cap. It
- * stops only at an empty page: a short page is not proof of the end, because the server's row cap may be lower than
- * PAGE.
+ * stops at an empty page: a short page is not proof of the end, because the server's row cap may be lower than PAGE.
+ *
+ * `withCount` is true for the first page only: a query that then asks for an exact count (`{ count: 'exact' }`, which
+ * the database works out in the same request) lets the common case — every row fits in the first answer — stop
+ * there, instead of a second trip just to see an empty page. Later pages never ask for a count (PostgREST refuses an
+ * offset past the total with a count, which rows deleted in between could cause), and keep reading to an empty page.
  *
  * Pages are offsets, so a row added between two page reads (a client scheduling or logging at that moment) shifts
  * the rows after it, and the next page starts again with rows already read. With `keyOf`, a row whose key was already
  * read is dropped, so the same workout never shows twice (it did: two identical Today rows on Home).
  */
 export async function readAll<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  page: (from: number, to: number, withCount: boolean) => PromiseLike<{ data: T[] | null; error: { message: string } | null; count?: number | null }>,
   what: string,
   keyOf?: (row: T) => string,
 ): Promise<T[]> {
   const rows: T[] = [];
   const seen = new Set<string>();
   for (let from = 0; ; ) {
-    const { data, error } = await page(from, from + PAGE - 1);
+    const first = from === 0;
+    const { data, error, count } = await page(from, from + PAGE - 1, first);
     if (error) throw new Error(`Could not load ${what}: ${error.message}`);
     if (!data || data.length === 0) return rows;
     for (const row of data) {
@@ -59,8 +67,13 @@ export async function readAll<T>(
       rows.push(row);
     }
     from += data.length;
+    // The first answer held every row there is (its count says so): no need to ask for an empty page.
+    if (first && typeof count === 'number' && from >= count) return rows;
   }
 }
+
+/** The select options for a readAll page: an exact count on the first page only (see readAll). */
+export const firstPageCount = (withCount: boolean) => (withCount ? { count: 'exact' as const } : undefined);
 
 /**
  * Everything the coach home needs, in a fixed number of queries (never one per client). Reads go through RLS with
@@ -91,17 +104,17 @@ export async function loadHomeData(
   // as soon as the client list is back rather than after every paged read below.
   const namesP = membersP.then(async (members) => {
     const ids = members.data?.map((m) => m.user_id) ?? [];
-    return ids.length ? await supabase.from('profiles').select('id, first_name, last_name').in('id', ids) : { data: [], error: null };
+    return ids.length ? await supabase.from('profiles').select('id, first_name, last_name, avatar_path, updated_at').in('id', ids) : { data: [], error: null };
   });
 
   const [members, profiles, workouts, finished, assignments, awards, scans] = await Promise.all([
     membersP,
     namesP,
     readAll(
-      (from, to) =>
+      (from, to, withCount) =>
         supabase
           .from('workouts')
-          .select('id, client_id, name, scheduled_on, assignment_id, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by)')
+          .select('id, client_id, name, scheduled_on, assignment_id, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by)', firstPageCount(withCount))
           .eq('workspace_id', workspaceId)
           .gte('scheduled_on', addDays(utcToday, -(window.backDays + 1)))
           .lte('scheduled_on', addDays(utcToday, window.aheadDays + 1))
@@ -112,10 +125,10 @@ export async function loadHomeData(
       (w) => w.id,
     ),
     readAll(
-      (from, to) =>
+      (from, to, withCount) =>
         supabase
           .from('workout_logs')
-          .select('id, client_id, finished_at, name')
+          .select('id, client_id, finished_at, name', firstPageCount(withCount))
           .eq('workspace_id', workspaceId)
           .eq('status', 'completed')
           .gte('finished_at', since)
@@ -132,10 +145,10 @@ export async function loadHomeData(
       .eq('workspace_id', workspaceId)
       .gte('end_date', addDays(utcToday, -1)),
     readAll(
-      (from, to) =>
+      (from, to, withCount) =>
         supabase
           .from('awards')
-          .select('log_id, client_id, result')
+          .select('log_id, client_id, result', firstPageCount(withCount))
           .eq('workspace_id', workspaceId)
           .gte('created_at', prSince)
           .order('created_at', { ascending: false })
@@ -169,6 +182,8 @@ export async function loadHomeData(
       lastFinishedAt: latest.get(m.user_id)?.at ?? null,
       lastWorkoutName: latest.get(m.user_id)?.name ?? null,
       lastScanOn: lastScan.get(m.user_id) ?? null,
+      avatarPath: nameOf.get(m.user_id)?.avatar_path ?? null,
+      avatarUpdatedAt: nameOf.get(m.user_id)?.updated_at ?? null,
     })),
     // A library workout has no client or date; the filters above only let client calendar entries through.
     workouts: workouts.flatMap((w) =>

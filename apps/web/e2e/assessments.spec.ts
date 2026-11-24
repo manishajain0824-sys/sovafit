@@ -112,7 +112,15 @@ for (const { size, use } of SIZES) {
       // Test 1: overhead squat.
       await expect(page.getByRole('heading', { level: 1, name: 'Overhead squat' })).toBeVisible();
       await expect(page.getByText('test 1 of 2')).toBeVisible();
-      await expect(page.getByText('Squat slowly a few times')).toBeVisible();
+      // The how-to sits behind the ? next to the name: a popover on iPad and desktop, a sheet on a phone.
+      await expect(page.getByText('Squat slowly a few times')).toHaveCount(0);
+      await page.getByRole('button', { name: 'How to run Overhead squat' }).click();
+      const howTo = page.getByRole('dialog', { name: 'How to run it' });
+      await expect(howTo.getByText('Squat slowly a few times')).toBeVisible();
+      await expect(howTo.getByText('Front: feet, knees, hips · Side: trunk, arms, head')).toBeVisible();
+      if (size === 'phone') await howTo.getByRole('button', { name: 'Close' }).click();
+      else await page.getByRole('heading', { level: 1, name: 'Overhead squat' }).click();
+      await expect(howTo).toHaveCount(0);
       // Normal is pre-selected on every line.
       await expect(rating(page, 'Cave in (valgus)', 'left').getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true');
       await rating(page, 'Cave in (valgus)', 'left').getByRole('button', { name: 'Severe' }).click();

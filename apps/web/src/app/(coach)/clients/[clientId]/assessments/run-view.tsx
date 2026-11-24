@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SLOT_LABELS,
   followUpShown,
@@ -16,13 +16,17 @@ import {
   type TestStatus,
 } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
-import { Button, ErrorText, PhoneActionBar, TextAreaField, TextField } from '@/components/ui';
-import { failureCode } from '@/lib/action-errors';
+import { AdaptiveDialog, Button, ErrorText, PhoneActionBar, TextAreaField, TextField, type AdaptiveDialogHandle } from '@/components/ui';
+import { failureCode, isStaleDeployError } from '@/lib/action-errors';
+import { useBackLayer } from '@/lib/open-layer';
+import { reloadAfterDeploy } from '@/lib/page-draft';
+import { useMediaQuery } from '@/lib/use-media-query';
+import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import calendar from '@/components/calendar/calendar.module.css';
 import { saveAssessmentTest } from './actions';
 import type { RunPaths } from './links';
 import type { AssessmentDetail } from './load';
-import { EyeIcon, NewPersonChip, TestIcon } from './parts';
+import { EyeIcon, NewPersonChip } from './parts';
 import styles from './assessments.module.css';
 
 const SIDE_WORD: Record<Side, string> = { L: 'left', R: 'right', none: '' };
@@ -45,8 +49,9 @@ const severityOf = (results: readonly CheckpointResult[], id: string, side: Side
   results.find((r) => r.checkpointId === id && r.side === side)?.severity ?? 'normal';
 
 /**
- * Running an assessment (AS3): one test per screen. How-to, one "what to watch" line per view, the checkpoints by
- * body region (Front / Side switch on a phone; every view at once on iPad and desktop), Normal / Slight / Severe per
+ * Running an assessment (AS3): one test per screen. The how-to steps and the "what to watch" line sit behind a ? next
+ * to the test name (Luca's feedback: a popover on iPad and desktop, a sheet on iPhone), so the checkpoints by body
+ * region get the whole width: two columns on iPad and desktop (Front / Side switch and one column on a phone), Normal / Slight / Severe per
  * side with Normal pre-selected (tap Slight or Severe again to go back to Normal), measurements, the heel-lift
  * follow-up, "Type done", discomfort L / R, Stop test, a note. Every change is saved as a draft a moment later, so
  * the coach can close it and pick it up again where they left off.
@@ -88,6 +93,10 @@ export function RunView({
   }, []);
   // The revision each test was loaded or last saved at.
   const revisions = useRef<Record<string, number>>(Object.fromEntries(tests.map((t) => [t.id, t.revision])));
+  // The same, for the draft (read while rendering).
+  const [savedRevisions, setSavedRevisions] = useState<Record<string, number>>(() => Object.fromEntries(tests.map((t) => [t.id, t.revision])));
+  // Each test's entry as last loaded or saved, as JSON: a test whose entry differs has marks not saved yet.
+  const [savedJson, setSavedJson] = useState<Record<string, string>>(() => Object.fromEntries(tests.map((t) => [t.id, JSON.stringify(t.entry)])));
   const [index, setIndex] = useState(() => startIndex(tests, testFromUrl));
   const [entries, setEntriesState] = useState<Record<string, TestEntry>>(() => Object.fromEntries(tests.map((t) => [t.id, t.entry])));
   // The newest entries for saves that run after a render (autosave timer, the save queue).
@@ -118,10 +127,14 @@ export function RunView({
           return false;
         }
         revisions.current[testId] = outcome.revision;
+        setSavedRevisions((all) => ({ ...all, [testId]: outcome.revision }));
+        setSavedJson((all) => ({ ...all, [testId]: JSON.stringify(toSave) }));
         if (status) setEntries((all) => ({ ...all, [testId]: { ...(all[testId] ?? toSave), status } }));
         setSave({ kind: 'saved' });
         return true;
       } catch (e) {
+        // After a deploy: reload once to pick up the new version; the draft brings the marks back.
+        if (isStaleDeployError(e) && reloadAfterDeploy()) return false;
         setSave({ kind: 'error', code: failureCode(e, 'assessment_save_failed') });
         return false;
       }
@@ -185,6 +198,43 @@ export function RunView({
     }
   }
 
+  // Marks not saved yet survive a reload, a deploy's automatic one included (lib/page-draft.ts). Only the tests with
+  // unsaved marks are kept, each with the revision it was last saved at; after the reload one is put back (and saved)
+  // only where the server is still at that revision, so a mark saved since, here or in another tab, is never undone.
+  const [restoredGen, setRestoredGen] = useState(0);
+  type Kept = Record<string, { entry: TestEntry; revision: number }>;
+  const unsaved = useMemo(() => {
+    const out: Kept = {};
+    for (const [id, entry] of Object.entries(entries)) {
+      if (JSON.stringify(entry) !== savedJson[id]) out[id] = { entry, revision: savedRevisions[id] ?? 0 };
+    }
+    return out;
+  }, [entries, savedJson, savedRevisions]);
+  const draft = usePageDraft<Kept>({
+    scope: `assessment-run:${assessment.id}`,
+    base: assessment.id,
+    value: unsaved,
+    dirty: Object.keys(unsaved).length > 0,
+    parse: (raw) => {
+      if (!raw || typeof raw !== 'object') return null;
+      const out: Kept = {};
+      for (const t of tests) {
+        const k = (raw as Record<string, { entry?: unknown; revision?: unknown } | undefined>)[t.id];
+        if (!k || k.revision !== t.revision || !k.entry || typeof k.entry !== 'object') continue;
+        out[t.id] = { entry: k.entry as TestEntry, revision: t.revision };
+      }
+      return Object.keys(out).length > 0 ? out : null;
+    },
+  });
+  const keptMarks = draft.kept;
+  useEffect(() => {
+    if (!keptMarks) return;
+    setEntries((all) => ({ ...all, ...Object.fromEntries(Object.entries(keptMarks).map(([id, k]) => [id, k.entry])) }));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, when the draft comes back from storage
+    setRestoredGen((n) => n + 1);
+    for (const id of Object.keys(keptMarks)) void persist(id);
+  }, [keptMarks, setEntries, persist]);
+
   async function close() {
     await flush();
     router.push(paths.home);
@@ -204,7 +254,10 @@ export function RunView({
             <span>{client.name}</span> · {SLOT_LABELS[assessment.slot]} · test {index + 1} of {tests.length}
             {paths.person ? <NewPersonChip /> : null}
           </p>
-          <h1 className={styles.runTitle} data-ph-safe="">{def.name}</h1>
+          <div className={styles.runTitleRow}>
+            <h1 className={styles.runTitle} data-ph-safe="">{def.name}</h1>
+            <HowTo key={test.id} definition={def} />
+          </div>
         </div>
         <button type="button" className={styles.close} aria-label="Close (your draft is kept)" onClick={() => void close()}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
@@ -218,7 +271,7 @@ export function RunView({
         ))}
       </ol>
 
-      <TestScreen key={test.id} definition={def} entry={entry} onChange={(u) => change(test.id, u)} onStop={() => void leave('stopped')} busy={moving} />
+      <TestScreen key={`${test.id}:${restoredGen}`} definition={def} entry={entry} onChange={(u) => change(test.id, u)} onStop={() => void leave('stopped')} busy={moving} />
 
       {save.kind === 'error' ? (
         <div className={styles.saveError}>
@@ -226,6 +279,7 @@ export function RunView({
           {save.code === 'stale_deploy' || save.code === 'assessment_changed' ? <ReloadButton className={calendar.smallButton} /> : null}
         </div>
       ) : null}
+      <RestoredNote draft={draft} />
       <PhoneActionBar status={status ? <span className={styles.statusOk}>{status}</span> : undefined} label="Test actions">
         <Button variant="secondary" onClick={() => void leave('skipped')} disabled={moving} phSafe>Skip test</Button>
         <Button onClick={() => void leave('done')} pending={moving} phSafe>{last ? 'Next: Limitations & injuries' : 'Next test'}</Button>
@@ -249,7 +303,6 @@ function TestScreen({
   busy: boolean;
 }) {
   const [viewId, setViewId] = useState(def.views[0]?.id ?? 'front');
-  const watchAll = def.views.map((v) => v.watch).join(' · ');
 
   const rate = (checkpointId: string, side: Side, severity: Severity) =>
     onChange((e) => {
@@ -262,23 +315,6 @@ function TestScreen({
 
   return (
     <div className={styles.runBody}>
-      <div className={styles.runSide}>
-        <div className={styles.howToCard}>
-          <span className={styles.photo}>
-            <TestIcon size={26} />
-          </span>
-          <ol data-ph-safe="">
-            {def.steps.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ol>
-        </div>
-        <p className={`${styles.watch} ${def.views.length > 1 ? styles.watchWide : ''}`} data-ph-safe="">
-          <EyeIcon />
-          {watchAll}
-        </p>
-      </div>
-
       <div className={styles.runMain}>
         {def.views.length > 1 ? (
           <div className={`${styles.segments} ${styles.viewSwitch}`} data-fit="" role="radiogroup" aria-label="View">
@@ -304,12 +340,6 @@ function TestScreen({
         <div className={styles.views} data-count={def.views.length}>
           {def.views.map((v) => (
             <section key={v.id} className={styles.view} data-hidden={def.views.length > 1 && v.id !== viewId ? '' : undefined} aria-label={`${v.label} view`}>
-              {def.views.length > 1 ? (
-                <p className={`${styles.watch} ${styles.viewWatch}`} data-ph-safe="">
-                  <EyeIcon />
-                  {v.watch}
-                </p>
-              ) : null}
               {v.groups.map((g) => (
                 <div key={g.label} className={styles.group}>
                   <p className={`${styles.kicker} ${styles.groupLabel}`} data-ph-safe="">{g.label}</p>
@@ -396,6 +426,77 @@ function TestScreen({
         />
       </div>
     </div>
+  );
+}
+
+/**
+ * The ? next to the test name: how to run it, and what to watch from each side. iPad and desktop: a popover under
+ * the button (tap anywhere else, Esc or Back closes it). iPhone: a bottom sheet.
+ */
+function HowTo({ definition: def }: { definition: TestDefinition }) {
+  const [open, setOpen] = useState(false);
+  const phone = useMediaQuery('(max-width: 599.98px), (max-height: 499.98px)');
+  const wrap = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<AdaptiveDialogHandle>(null);
+  const popover = open && !phone;
+  useBackLayer(popover, () => setOpen(false));
+  useEffect(() => {
+    if (!popover) return;
+    const outside = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [popover]);
+  const body = (
+    <>
+      <ol className={styles.howToSteps} data-ph-safe="">
+        {def.steps.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      <p className={styles.watch} data-ph-safe="">
+        <EyeIcon />
+        {def.views.map((v) => v.watch).join(' · ')}
+      </p>
+    </>
+  );
+  return (
+    <span ref={wrap} className={styles.howToWrap}>
+      <button
+        ref={button}
+        type="button"
+        className={styles.howToButton}
+        aria-label={`How to run ${def.name}`}
+        aria-expanded={open}
+        aria-controls={popover ? 'test-how-to' : undefined}
+        onClick={() => setOpen((o) => !o)}
+        data-ph-capture-attribute-label="assessment_howto"
+      >
+        <span aria-hidden="true">?</span>
+      </button>
+      {popover ? (
+        <div id="test-how-to" className={styles.howToPopover} role="dialog" aria-label="How to run it">
+          <p className={styles.followTitle}>How to run it</p>
+          {body}
+        </div>
+      ) : null}
+      {open && phone ? (
+        <AdaptiveDialog ref={sheet} historyId="test-how-to" title="How to run it" titleSafe subtitle={def.name} onClose={() => setOpen(false)}>
+          <div className={styles.howToSheet}>{body}</div>
+        </AdaptiveDialog>
+      ) : null}
+    </span>
   );
 }
 

@@ -19,6 +19,15 @@ export const WORKOUT_TREE_SELECT =
   'workout_sets(id, position, set_type, target_reps_min, target_reps_max, target_weight_kg, target_duration_s, ' +
   'target_distance_m, to_failure, rest_seconds, note)))';
 
+/**
+ * The coach builder's select: the tree plus each set's auto-fill mark, each exercise's Client picks and its library
+ * equipment (dumbbells read "lb each"). Only the coach site reads these, so the client app's select stays as it is.
+ */
+export const WORKOUT_BUILDER_SELECT = WORKOUT_TREE_SELECT.replace(
+  'weight_per_side, tempo, exercises(name, tracking_type), ',
+  'weight_per_side, tempo, client_picks, exercises(name, tracking_type, equipment), ',
+).replace('to_failure, rest_seconds, note)))', 'to_failure, rest_seconds, note, auto_filled)))');
+
 /** Postgres `numeric` can arrive as a string (for example '61.235'), depending on the client. */
 type Numeric = number | string | null;
 
@@ -34,6 +43,8 @@ export type WorkoutTreeSetRow = {
   to_failure: boolean;
   rest_seconds: number;
   note: string | null;
+  /** Only in WORKOUT_BUILDER_SELECT. */
+  auto_filled?: boolean;
 };
 
 /** `sets` is the jsonb column: an array of WorkoutSetDoc (camelCase), as save_workout stored it. */
@@ -68,7 +79,9 @@ export type WorkoutTreeRow = {
       each_side?: boolean;
       weight_per_side?: boolean;
       tempo?: string | null;
-      exercises: { name: string; tracking_type: TrackingType } | null;
+      /** Only in WORKOUT_BUILDER_SELECT, as is the exercise's equipment. */
+      client_picks?: boolean;
+      exercises: { name: string; tracking_type: TrackingType; equipment?: string | null } | null;
       workout_sets: WorkoutTreeSetRow[];
       /** Missing on rows selected before substitutes existed. */
       workout_substitutes?: WorkoutTreeSubstituteRow[];
@@ -157,6 +170,8 @@ export function workoutRowToDoc(row: WorkoutTreeRow): WorkoutDoc {
           eachSide: e.each_side === true,
           weightPerSide: e.weight_per_side === true,
           tempo: validTempo(e.tempo),
+          ...(e.client_picks === true ? { clientPicks: true } : {}),
+          ...(e.exercises && e.exercises.equipment !== undefined ? { equipment: e.exercises.equipment } : {}),
           sets: byPosition(e.workout_sets).map((s) =>
             fitSet(trackingType, {
               id: s.id,
@@ -169,6 +184,7 @@ export function workoutRowToDoc(row: WorkoutTreeRow): WorkoutDoc {
               toFailure: s.to_failure,
               restSeconds: s.rest_seconds,
               note: s.note,
+              ...(s.auto_filled === true ? { autoFilled: true } : {}),
             }),
           ),
           substitutes: b.kind === 'choice' ? [] : readSubstitutes(e.exercise_id, e.workout_substitutes ?? []),

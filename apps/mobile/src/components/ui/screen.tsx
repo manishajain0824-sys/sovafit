@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { contentMaxWidth, palette, space } from '@/theme/theme';
+import { Divider } from '@/components/ui/divider';
 
 const PAD = space[6];
 /** Room left above a focused field, so its label stays visible. */
@@ -19,6 +20,17 @@ const ABOVE_FOCUSED = space[4];
 
 type RevealField = (field: RefObject<HostInstance | null>) => void;
 const RevealContext = createContext<RevealField>(() => undefined);
+
+type LockScroll = (locked: boolean) => void;
+const ScrollLockContext = createContext<LockScroll>(() => undefined);
+
+/**
+ * Lets a control hold the surrounding Screen still while a finger drags over it (the reaction bubble's
+ * press-and-slide): iOS would otherwise start scrolling and cancel the touch.
+ */
+export function useScrollLock(): LockScroll {
+  return useContext(ScrollLockContext);
+}
 
 /** Lets a field ask the surrounding Screen to scroll it into view when it gains focus. */
 export function useRevealOnFocus(): RevealField {
@@ -39,6 +51,8 @@ export function Screen({
   onScrollBegin,
   footer,
   inSheet = false,
+  backdrop,
+  bleedTop = false,
 }: {
   children: ReactNode;
   centred?: boolean;
@@ -60,11 +74,22 @@ export function Screen({
    * screen's, and leaves a footer under the keyboard; here the content is lifted by the keyboard's own height instead.
    */
   inSheet?: boolean;
+  /**
+   * Drawn full width behind the top of the content and up under the status bar (Today's hero photo). It scrolls with
+   * the content; the content then starts just under the status bar.
+   */
+  backdrop?: ReactNode;
+  /**
+   * Content starts at the very top, under the status bar and with no top padding (a full-width hero photo). The
+   * content then keeps its own items clear of the status bar.
+   */
+  bleedTop?: boolean;
 }) {
   const scrollRef = useRef<ScrollViewInstance>(null);
   // The bottom inset is room inside the scrolling content, not a fixed strip under it, so content scrolls under
   // the home indicator instead of being cut off by a white band, and still clears it at the end.
-  const bottomInset = useSafeAreaInsets().bottom;
+  const insets = useSafeAreaInsets();
+  const bottomInset = insets.bottom;
   const columnRef = useRef<HostInstance>(null);
   const focused = useRef<RefObject<HostInstance | null> | null>(null);
 
@@ -115,10 +140,12 @@ export function Screen({
   }, [hasFooter, inSheet]);
 
   const value = useMemo(() => reveal, [reveal]);
+  const [scrollLocked, setScrollLocked] = useState(false);
 
   return (
     <RevealContext.Provider value={value}>
-      <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
+    <ScrollLockContext.Provider value={setScrollLocked}>
+      <SafeAreaView style={styles.fill} edges={backdrop || bleedTop ? ['left', 'right'] : ['top', 'left', 'right']}>
         <KeyboardAvoidingView
           style={[styles.fill, inSheet && { paddingBottom: keyboardHeight }]}
           behavior={Platform.OS === 'ios' && !inSheet ? 'padding' : undefined}
@@ -130,7 +157,10 @@ export function Screen({
               styles.content,
               !inTabs && { paddingBottom: PAD + (footer ? 0 : bottomInset) },
               centred && styles.centred,
+              backdrop ? { paddingTop: insets.top + space[1] } : null,
+              bleedTop && styles.bleedTop,
             ]}
+            scrollEnabled={!scrollLocked}
             keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={onScrollBegin}
             refreshControl={
@@ -139,17 +169,24 @@ export function Screen({
               ) : undefined
             }
           >
+            {backdrop ? (
+              <View pointerEvents="none" style={styles.backdrop}>
+                {backdrop}
+              </View>
+            ) : null}
             <View ref={columnRef} style={styles.column}>
               {children}
             </View>
           </ScrollView>
           {footer ? (
             <View style={[styles.footer, { paddingBottom: space[3] + (inTabs || keyboardUp ? 0 : bottomInset) }]}>
+              <Divider edge="top" />
               <View style={styles.column}>{footer}</View>
             </View>
           ) : null}
         </KeyboardAvoidingView>
       </SafeAreaView>
+    </ScrollLockContext.Provider>
     </RevealContext.Provider>
   );
 }
@@ -158,6 +195,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: space[4], paddingVertical: PAD },
   centred: { justifyContent: 'center' },
-  footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg, borderTopWidth: 2, borderTopColor: palette.border },
+  backdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
+  bleedTop: { paddingTop: 0 },
+  footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, gap: space[6] },
 });

@@ -9,7 +9,7 @@ import { loadInitialKeys } from '../clients/[clientId]/assessments/load';
 
 // The Assessments section (AS1–AS5): run an Initial for someone not in the app yet, add what was saved under their
 // name to a client (and Undo), delete it. Every action starts with requireCoach(); the workspace id never comes from
-// the browser. The database checks again (20261121012000_assessments_in_person.sql, all running as the coach): an
+// the browser. The database checks again (20261124200000_assessments_in_person.sql, all running as the coach): an
 // unlinked one is the workspace's coaches' only, and linking needs a current client of the same workspace.
 // Nothing here is sent to analytics or logs: names and results are health data.
 

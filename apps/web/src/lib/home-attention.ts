@@ -1,5 +1,5 @@
-import { INITIAL_GRACE_DAYS, SLOT_LABELS, diffDays, formatPlainDayMonthInYear, formatWeekdayWord, personNameKey } from '@caltracker/shared';
-import type { AssessmentSlot, AssessmentStatus, AttentionGroup, AttentionReason, IsoDate } from '@caltracker/shared';
+import { INITIAL_GRACE_DAYS, SLOT_LABELS, diffDays, flagChangeNotice, formatPlainDayMonthInYear, formatWeekdayWord, personNameKey } from '@caltracker/shared';
+import type { AssessmentSlot, AssessmentStatus, AttentionGroup, AttentionReason, ClientFlag, FlagChange, IsoDate } from '@caltracker/shared';
 
 /**
  * Home's "Needs attention" as one list: every client once, with their most urgent reason first. The reasons come from
@@ -17,12 +17,15 @@ export type HomeReason =
   /** Retest 1 is due (28 days after the Initial, AS6). */
   | { kind: 'retest_due'; slot: AssessmentSlot; initialOn: IsoDate }
   /** A client whose name matches an in-person assessment not linked yet (AS6). */
-  | { kind: 'in_person_unlinked'; assessmentId: string; count: number };
+  | { kind: 'in_person_unlinked'; assessmentId: string; count: number }
+  /** The client added, changed or healed an injury in the iPhone app, and the coach hasn't looked yet. */
+  | { kind: 'flag_changed'; notice: string; clientNote: string };
 export type HomeReasonKind = HomeReason['kind'];
 
 /** Most urgent first: a form to review (it may hold a health flag), misses, then plans running out, quiet, scans. */
 export const REASON_RANK: readonly HomeReasonKind[] = [
   'form_submitted',
+  'flag_changed',
   // Assessments (AS6): what to run next, then an in-person one to link.
   'initial_not_done',
   'retest_due',
@@ -34,6 +37,15 @@ export const REASON_RANK: readonly HomeReasonKind[] = [
   'quiet',
   'scan_due',
 ];
+
+/** A client's change to a flag the coach hasn't seen (lib/flag-changes.ts), newest first. */
+export type FlagChangeToSee = {
+  clientId: string;
+  firstName: string;
+  flag: Pick<ClientFlag, 'region' | 'side' | 'type'>;
+  change: FlagChange;
+  clientNote: string;
+};
 
 export type AttentionEntry = { clientId: string; reasons: HomeReason[] };
 
@@ -57,6 +69,7 @@ export function filterOf(kind: HomeReasonKind): Exclude<AttentionFilter, 'all'> 
     case 'nothing_planned':
     case 'quiet':
     case 'form_submitted':
+    case 'flag_changed':
       return null;
   }
 }
@@ -73,6 +86,7 @@ export function attentionEntries(
   trainingIds: ReadonlySet<string> = new Set(),
   formsToReview: ReadonlyArray<{ id: string; clientId: string; name: string; flagCount: number }> = [],
   assessments: ReadonlyArray<{ clientId: string; reason: HomeReason }> = [],
+  flagChanges: readonly FlagChangeToSee[] = [],
 ): AttentionEntry[] {
   const byClient = new Map<string, HomeReason[]>();
   const add = (clientId: string, reason: HomeReason) => {
@@ -96,6 +110,11 @@ export function attentionEntries(
     add(f.clientId, { kind: 'form_submitted', formId: f.id, name: f.name, flagCount: f.flagCount });
   }
   for (const a of assessments) add(a.clientId, a.reason);
+  // Newest first; one row per client (their newest change), like forms.
+  for (const f of flagChanges) {
+    if (byClient.get(f.clientId)?.some((r) => r.kind === 'flag_changed')) continue;
+    add(f.clientId, { kind: 'flag_changed', notice: flagChangeNotice(f.firstName, f.flag, f.change), clientNote: f.clientNote.trim() });
+  }
   // A client's place is where their most urgent reason puts them (stable: within a reason, the order above).
   const top = (e: [string, HomeReason[]]) => Math.min(...e[1].map((r) => rank(r.kind)));
   return [...byClient]
@@ -153,6 +172,8 @@ export function reasonLine(r: HomeReason, today: IsoDate): string {
       return `${SLOT_LABELS[r.slot]} due · Initial ${formatPlainDayMonthInYear(r.initialOn, today)}`;
     case 'in_person_unlinked':
       return `Joined · ${plural(r.count, 'in-person assessment', 'in-person assessments')} not linked`;
+    case 'flag_changed':
+      return r.notice;
   }
 }
 
@@ -195,6 +216,7 @@ export function assessmentReasons(
 
 /** The second line of a submitted form: "2 to follow up" (flagged Yes answers), or null. */
 export function reasonFlagLine(r: HomeReason): string | null {
+  if (r.kind === 'flag_changed') return r.clientNote ? `“${r.clientNote}”` : null;
   return r.kind === 'form_submitted' && r.flagCount > 0 ? `${r.flagCount} to follow up` : null;
 }
 
@@ -224,5 +246,7 @@ export function fixFor(r: HomeReason, clientId: string, name: string): FixAction
       return { label: `Start ${SLOT_LABELS[r.slot]}`, href: `/clients/${clientId}/limitations?start=1`, ariaLabel: `Start ${SLOT_LABELS[r.slot]} for ${name}` };
     case 'in_person_unlinked':
       return { label: 'Add', href: `/assessments/in-person?add=${r.assessmentId}`, ariaLabel: `Add the in-person assessment to ${name}` };
+    case 'flag_changed':
+      return { label: 'View', href: `/clients/${clientId}/limitations`, ariaLabel: `View ${name}'s injuries and limitations` };
   }
 }

@@ -1,13 +1,13 @@
 'use client';
 
-import { useId, useState, useTransition } from 'react';
+import { useEffect, useId, useState, useTransition } from 'react';
 import { flagPlace, openFlagsNewestFirst, type ClientFlag, type ErrorCode, type IsoDate } from '@caltracker/shared';
 import { Button, Card, ErrorText } from '@/components/ui';
 import { BodyMap } from '@/components/body-map/body-map';
 import { flagPins } from '@/components/body-map/state';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
-import { setFlagResolved } from '@/app/(coach)/clients/[clientId]/flags-actions';
+import { markFlagsSeen, setFlagResolved } from '@/app/(coach)/clients/[clientId]/flags-actions';
 import { FlagList } from './flag-list';
 import { FlagSheet, type FlagStart } from './flag-sheet';
 import styles from './flags.module.css';
@@ -43,6 +43,14 @@ export function FlagsCard({
   const [, startSave] = useTransition();
   const mapNoteId = useId();
   const open = openFlagsNewestFirst(flags);
+  const firstName = clientName.trim().split(/\s+/)[0] || 'Client';
+  // The client added or changed a flag (the iPhone app): showing the card is the coach seeing it, so it leaves Home ›
+  // Needs attention (like opening a submitted form).
+  // (A person not linked yet, clientId null, has no app to change flags from.)
+  const unseen = !readOnly && clientId !== null && flags.some((f) => f.clientChange && !f.coachSeen);
+  useEffect(() => {
+    if (unseen && clientId !== null) void markFlagsSeen(clientId).catch(() => {});
+  }, [unseen, clientId]);
 
   function setResolved(flag: ClientFlag, resolved: boolean) {
     setError(null);
@@ -95,7 +103,7 @@ export function FlagsCard({
           Opens New flag. Numbers on the map match the list.
         </p>
       )}
-      <FlagList flags={flags} readOnly={readOnly} busyId={busyId} onResolve={(f) => setResolved(f, true)} onReopen={(f) => setResolved(f, false)} />
+      <FlagList flags={flags} clientFirstName={firstName} readOnly={readOnly} busyId={busyId} onResolve={(f) => setResolved(f, true)} onReopen={(f) => setResolved(f, false)} />
       {error ? <ErrorText code={error} /> : null}
       <div role="status" className={styles.status}>
         {status ? (
@@ -110,7 +118,7 @@ export function FlagsCard({
         ) : null}
       </div>
       <p className={styles.caption} data-ph-safe="">
-        Only you can see this.
+        {firstName} sees these flags in the app, but never your notes.
       </p>
       {sheet ? (
         <FlagSheet

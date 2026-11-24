@@ -18,6 +18,7 @@ import {
   workoutClashes,
 } from '@caltracker/shared';
 import { errorMessage, type IsoDate, type ProgramClash } from '@caltracker/shared';
+import { useRouter } from 'next/navigation';
 import {
   assignToClients,
   loadAssignTargets,
@@ -31,8 +32,12 @@ import { ReloadButton } from '@/components/reload-button';
 import { initials } from '@/app/(coach)/clients/avatar';
 import { AdaptiveDialog, Button, Chip, ErrorText, SearchBox, SearchEmpty, useSearchQuery, type AdaptiveDialogHandle, type ChipTone, type FieldError } from '@/components/ui';
 import { failureCode, isStaleDeployError } from '@/lib/action-errors';
+import { reloadAfterDeploy } from '@/lib/page-draft';
+import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { useLocalToday } from '@/lib/local-today';
 import calendar from '@/components/calendar/calendar.module.css';
+import { prepareAssignSource, type AssignBlank } from '@/app/(coach)/assign/prepare-actions';
+import { BlankExercisesPanel } from '@/components/workout-builder/blank-exercises-prompt';
 import { QuickDayPicker, type QuickDayPickerHandle } from './quick-day-picker';
 import styles from './assign.module.css';
 
@@ -157,6 +162,9 @@ export function AssignToClientsDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<FieldError | null>(null);
   const busy = useRef(false);
+  // Board WB2: the source's exercises with no values, asked about once before assigning.
+  const [blanks, setBlanks] = useState<AssignBlank[] | null>(null);
+  const router = useRouter();
   // One id per client and day: retrying the same choice repeats it (the database copies once); another day gets a new one.
   const ids = useRef(new Map<string, string>());
   const idFor = (clientId: string, day: IsoDate) => {
@@ -230,11 +238,36 @@ export function AssignToClientsDialog({
     setError(null);
   }
 
-  async function assign() {
+  async function assign(clientPicks: readonly string[] | null = null) {
     if (busy.current || chosen.length === 0 || dateError || missingProgram) return;
     busy.current = true;
     setPending(true);
     setError(null);
+    // Board WB2 (not for Copy to…, a client's own workout): blank exercises ask once, blank sets fill themselves.
+    let fillNote: string | null = null;
+    if (!isCopy) {
+      try {
+        const prep = await prepareAssignSource({ kind: source.kind === 'program' ? 'program' : 'workout', id: source.id }, clientPicks);
+        if (!prep.ok) {
+          setError({ code: prep.code });
+          return;
+        }
+        if (prep.ask) {
+          setBlanks(prep.ask);
+          return;
+        }
+        fillNote = prep.note;
+      } catch (e) {
+        setError({ code: failureCode(e, 'assign_offline') });
+        return;
+      } finally {
+        busy.current = false;
+        setPending(false);
+      }
+      setBlanks(null);
+      busy.current = true;
+      setPending(true);
+    }
     const sent = chosen.map((c) => {
       const day = dayFor(c.id);
       return { clientId: c.id, date: day, id: idFor(c.id, day) };
@@ -252,13 +285,15 @@ export function AssignToClientsDialog({
       const all = [...next.values()];
       if (outcome.results.every((r) => r.ok)) {
         await dialogRef.current?.close();
-        onDone(assignSummary(source.name, all, verb));
+        onDone(`${assignSummary(source.name, all, verb)}${fillNote ? ` ${fillNote}.` : ''}`);
         return;
       }
       setResults(next);
       // The summary names the program or workout, so it stays hidden in recordings.
       setError({ code: 'assign_partial_failed', text: assignSummary(source.name, all, verb), safe: false });
     } catch (e) {
+      // After a deploy nothing reached the server: reload once (the dialog and its picks come back).
+      if (isStaleDeployError(e) && reloadAfterDeploy()) return;
       // The same clients and days keep their ids, so trying again can't copy twice.
       setError({ code: failureCode(e, isCopy ? 'copy_offline' : 'assign_offline') });
       if (!isStaleDeployError(e)) setUncertain(true);
@@ -274,6 +309,28 @@ export function AssignToClientsDialog({
   const dirty =
     results.size === 0 &&
     (selected.size !== startSelected.size || [...selected].some((id) => !startSelected.has(id)) || date !== initialDate || freeDay);
+  // The picks survive a reload, a deploy's automatic one included (lib/page-draft.ts): the dialog doesn't reopen by
+  // itself (a leftover ?sheet= must not open it, adaptive-dialog.spec.ts), but opening it again brings them back. Not once a try may have gone
+  // through (uncertain, or some clients done): the ids are new after a reload, so assigning again could copy twice.
+  type Picks = { selected: string[]; date: string; freeDay: boolean };
+  const picks = useMemo(() => ({ selected: [...selected], date, freeDay }), [selected, date, freeDay]);
+  const draft = usePageDraft<Picks>({
+    scope: `assign:${source.kind}:${source.id}`,
+    base: 'assign',
+    value: picks,
+    dirty: dirty && !uncertain,
+    parse: (raw) => {
+      const v = raw as Partial<Picks> | null;
+      return v && Array.isArray(v.selected) && v.selected.every((x) => typeof x === 'string') && typeof v.date === 'string' && typeof v.freeDay === 'boolean'
+        ? { selected: v.selected, date: v.date, freeDay: v.freeDay }
+        : null;
+    },
+    onRestore: (v) => {
+      setSelected(new Set(v.selected));
+      setDate(v.date);
+      setFreeDay(v.freeDay);
+    },
+  });
   const assignBlocked = n === 0 ? 'Pick at least 1 client' : dateError ?? (missingProgram ? 'This program no longer exists' : null);
   const action = isCopy ? 'Copy' : 'Assign';
   const label = pending
@@ -295,7 +352,7 @@ export function AssignToClientsDialog({
           Pick another date
         </Button>
       ) : null}
-      {clients.length > 0 ? (
+      {clients.length > 0 && !blanks ? (
         <Button
           onClick={() => void assign()}
           pending={pending}
@@ -328,7 +385,17 @@ export function AssignToClientsDialog({
           change the copy.
         </p>
       ) : null}
-      {loadError ? (
+      {blanks ? (
+        <BlankExercisesPanel
+          blanks={blanks}
+          addValuesLabel={source.kind === 'program' ? 'Add values in the program' : 'Add values in the workout'}
+          onAddValues={() => {
+            const href = source.kind === 'program' ? `/programs/${source.id}` : `/workouts/${source.id}`;
+            void dialogRef.current?.close().then(() => router.push(href));
+          }}
+          onClientPicks={() => void assign(blanks.map((b) => b.id))}
+        />
+      ) : loadError ? (
         <ErrorText code={loadError} />
       ) : targets === null ? (
         <p className={calendar.caption} role="status">Loading clients…</p>
@@ -455,6 +522,7 @@ export function AssignToClientsDialog({
           ) : null}
         </>
       )}
+      <RestoredNote draft={draft} inline />
       {error ? <ErrorText code={error.code} safe={error.safe}>
           {error.text}
         </ErrorText> : null}
