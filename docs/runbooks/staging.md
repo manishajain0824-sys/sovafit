@@ -121,14 +121,15 @@ Without it, a tab opened before a deploy can't save afterwards: the new version 
 actions, so the coach sees "The site was updated. Reload" (`stale_deploy`) and the page reloads to try again (unsaved
 work is kept on the device and restored, see `apps/web/src/lib/page-draft.ts`). With skew protection, Cloudflare keeps
 the last versions (up to 20, at most 7 days old) reachable and the Worker sends each old tab's requests to the version it
-was loaded from, so the save just works. It is OpenNext's experimental Cloudflare skew protection
+was loaded from, so its saves and page changes just work. (Script files the old tab hasn't loaded yet still come
+from the current version; if one is missing, Next reloads that tab, and the draft brings unsaved work back.) It is OpenNext's experimental Cloudflare skew protection
 (`apps/web/open-next.config.ts`, `next.config.ts` `deploymentId`, `apps/web/scripts/enable-skew-protection.mjs`).
 
 It is **off until the product owner turns it on**. One time, in this order:
 
 1. Cloudflare dashboard -> **Workers & Pages** (account overview, right-hand column): check the account has a
    **workers.dev subdomain** ("Your subdomain: <name>.workers.dev"). If it has none, set one (any free name). The
-   Worker's own workers.dev address can stay off; only per-version preview addresses are used.
+   Worker's own workers.dev address is switched off by the deploy; only per-version preview addresses are used.
 2. Optional but tidier: create the `CF_WORKERS_SCRIPTS_API_TOKEN` secret (table above: Workers Scripts **Read** only).
    Without it the deploy uses `CLOUDFLARE_API_TOKEN`, which can already read scripts.
 3. GitHub -> repo **Settings -> Secrets and variables -> Actions -> Variables** tab -> **New repository variable**:
