@@ -7,6 +7,7 @@ import {
   addQuestion,
   answerSections,
   answeredCount,
+  formAnswered,
   formCopyName,
   deleteQuestion,
   duplicateQuestion,
@@ -142,6 +143,16 @@ describe('answers', () => {
     expect(firstMissing(doc, health, a)).toBeNull();
     expect(answeredCount(doc, health, a)).toBe(5);
     expect(firstMissingInForm(doc, a)).toEqual({ section: 0, question: q('main_goal') });
+  });
+
+  it('counts answered questions in the whole form ("You\'ve answered 3 of 12")', () => {
+    const shown = doc.sections.reduce((n, s) => n + s.questions.filter((x) => !x.showIf).length, 0);
+    expect(formAnswered(doc, {})).toEqual({ answered: 0, total: shown });
+    // A Yes shows "Where?" (one more question); a blank text answer doesn't count.
+    const a: FormAnswers = { pain: { yes: true }, why: { text: '  ' }, main_goal: { choices: ['sport'] } };
+    expect(formAnswered(doc, a)).toEqual({ answered: 2, total: shown + 1 });
+    // An answer to a hidden follow-up doesn't count.
+    expect(formAnswered(doc, { pain: { yes: false }, pain_where: { text: 'Knee' } })).toEqual({ answered: 1, total: shown });
   });
 
   it('formats answers for the coach', () => {
