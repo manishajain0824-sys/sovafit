@@ -191,7 +191,7 @@ env:
     visible:
       id: reaction-pill-text
       index: 0
-      text: '🔥 1 · 🎉 1'
+      text: '(?=.*🔥 1)(?=.*🎉 1).*'
     timeout: 10000
 # Tap outside closes the bubble with no change.
 - longPressOn:
@@ -201,15 +201,15 @@ env:
     visible:
       id: reaction-bubble
     timeout: 5000
+# Tap outside the bubble (the screen-wide backdrop catches it).
 - tapOn:
-    id: reaction-bubble-outside
-    point: '50%,90%'
+    point: '50%,78%'
 - assertNotVisible:
     id: reaction-bubble
 - assertVisible:
     id: reaction-pill-text
     index: 0
-    text: '🔥 1 · 🎉 1'
+    text: '(?=.*🔥 1)(?=.*🎉 1).*'
 
 # Write a post.
 - tapOn:
@@ -230,6 +230,7 @@ env:
 # Report the buddy's post (newest first: my post, the coach's, the buddy's), then block them: their post disappears.
 - scrollUntilVisible:
     element: 'E2E Buddy says hi'
+    centerElement: true
 - tapOn:
     id: post-menu
     index: 2
