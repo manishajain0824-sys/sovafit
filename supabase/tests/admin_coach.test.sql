@@ -59,8 +59,8 @@ select is(
 
 -- Every bucket is either listed by admin_coach_delete_files by workspace folder, or holds no workspace files.
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
-  array['avatars', 'client-documents', 'coach-meal-photos', 'community-images', 'exercise-images', 'meal-photos',
-        'message-images', 'scan-attachments']::text[],
+  array['avatars', 'client-documents', 'coach-meal-photos', 'community-images', 'exercise-images',
+        'exercise-override-photos', 'meal-photos', 'message-images', 'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket with workspace folders must be added to admin_coach_delete_files)');
 
 -- A foreign key that refuses (restrict / no action) to lose a workspace row would make the workspace delete fail
@@ -324,7 +324,9 @@ insert into storage.objects (bucket_id, name, owner_id) values
   ('meal-photos', :'ws2' || '/' || :'zed' || '/m-2.webp', :'zed'),
   ('message-images', :'ws2' || '/' || :'conv2' || '/coach.webp', :'coach2'),
   -- A photo of the workspace's own exercise, uploaded by Olga (who stays): it goes with the workspace.
-  ('exercise-images', 'custom/' || :'ws' || '/' || :'coach_ex' || '/' || :'ex_photo' || '.webp', :'olga');
+  ('exercise-images', 'custom/' || :'ws' || '/' || :'coach_ex' || '/' || :'ex_photo' || '.webp', :'olga'),
+  -- Olga's own picture of a built-in exercise for this workspace: it goes with the workspace too.
+  ('exercise-override-photos', :'ws' || '/' || :'coach_ex' || '/' || :'ex_photo' || '-thumb.webp', :'olga');
 
 -- Rows per workspace table, by workspace (works for every table on the reviewed list).
 create function pg_temp.ws_rows(p_ws uuid) returns table (tbl text, n bigint)
@@ -368,11 +370,13 @@ set local role service_role;
 select set_eq(
   format('select bucket_id, name from public.admin_coach_delete_files(%L, array[%L, %L]::uuid[])', :'ws', :'coach', :'stan'),
   format($$values ('avatars'::text, %L::text), ('avatars', %L), ('client-documents', %L), ('coach-meal-photos', %L),
-    ('community-images', %L), ('meal-photos', %L), ('message-images', %L), ('scan-attachments', %L), ('exercise-images', %L)$$,
+    ('community-images', %L), ('meal-photos', %L), ('message-images', %L), ('scan-attachments', %L), ('exercise-images', %L),
+    ('exercise-override-photos', %L)$$,
     :'coach' || '/avatar.webp', :'stan' || '/avatar.webp', :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf',
     :'ws' || '/' || :'coach_meal' || '-p.webp', :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp',
     :'ws' || '/' || :'vic' || '/m-1.webp', :'ws' || '/' || :'conv' || '/coach.webp', :'ws' || '/' || :'vic' || '/scan.pdf',
-    'custom/' || :'ws' || '/' || :'coach_ex' || '/' || :'ex_photo' || '.webp'),
+    'custom/' || :'ws' || '/' || :'coach_ex' || '/' || :'ex_photo' || '.webp',
+    :'ws' || '/' || :'coach_ex' || '/' || :'ex_photo' || '-thumb.webp'),
   'the files: every workspace folder (own exercise photos too) and the deleted coaches'' files; not Olga''s avatar, the clients'' avatars or Maya''s');
 
 -- ---------- Refusals ----------

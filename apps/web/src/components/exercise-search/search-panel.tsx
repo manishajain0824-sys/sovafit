@@ -18,6 +18,7 @@ import {
   loadExerciseDetail,
   loadExerciseIndex,
   rememberFavourite,
+  type ExerciseDetail,
   type LoadedExerciseIndex,
 } from '@/lib/exercise-index';
 import { createBrowserSupabase } from '@/lib/supabase/client';
@@ -110,12 +111,12 @@ export function SearchPanel({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [favourites, setFavourites] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<ExercisePick[]>([]);
-  const [detail, setDetail] = useState<{ id: string; imagePaths: string[]; instructions: string[] } | null>(null);
+  const [detail, setDetail] = useState<({ id: string } & ExerciseDetail) | null>(null);
   const [failedId, setFailedId] = useState<string | null>(null);
   const [starError, setStarError] = useState<ErrorCode | null>(null);
   const starSeq = useRef(new Map<string, number>());
   const searchRef = useRef<HTMLInputElement>(null);
-  const details = useRef(new Map<string, { imagePaths: string[]; instructions: string[] }>());
+  const details = useRef(new Map<string, ExerciseDetail>());
 
   useEffect(() => {
     let stale = false;
@@ -170,7 +171,7 @@ export function SearchPanel({
       return;
     }
     let stale = false;
-    loadExerciseDetail(supabase, activeId)
+    loadExerciseDetail(supabase, activeId, workspaceId)
       .then((d) => {
         details.current.set(activeId, d);
         if (!stale) setDetail({ id: activeId, ...d });
@@ -182,7 +183,7 @@ export function SearchPanel({
     return () => {
       stale = true;
     };
-  }, [activeId, supabase]);
+  }, [activeId, supabase, workspaceId]);
 
   const many = mode === 'pick-many';
   // Phones and iPad portrait: the preview would cover the list, so picking only ticks a row (or, picking one, marks it)
