@@ -1,4 +1,5 @@
 import { CoachAvatar } from '@/components/coach-avatar';
+import { DiscardToast } from '@/components/forms/discard-toast';
 import { Suspense } from 'react';
 import { LegalLinks } from '@/components/legal-links';
 import { NavProgress } from '@/components/nav-progress';
@@ -86,6 +87,8 @@ export default async function CoachLayout({ children }: { children: React.ReactN
         </div>
       </CoachSidebar>
       <main id="main-content" tabIndex={-1} className={styles.content}>{children}</main>
+      {/* "Form discarded · Undo" outlives the form page it was started on. */}
+      <DiscardToast />
     </div>
     </DraftOwner>
     </AnalyticsProvider>
