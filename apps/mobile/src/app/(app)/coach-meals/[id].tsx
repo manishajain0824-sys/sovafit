@@ -1,21 +1,30 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Fragment, useEffect, useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MACRO_KEYS, formatMacro, type MacroKey } from '@caltracker/shared';
-import { font, foodText } from '@/components/food/food-type';
+import { foodText } from '@/components/food/food-type';
+import { PlateIcon } from '@/components/food/icons';
 import { Button, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
+import { recipeLines, recipeMacroTiles, recipeSteps } from '@/lib/coach-recipes-logic';
 import { useFood } from '@/lib/use-food';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, space } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 
-const LABEL: Record<MacroKey, string> = { calories: 'kcal', protein: 'protein', carbs: 'carbs', fat: 'fat' };
+/** Hero photo height, and the quiet block shown instead when there is no photo (FD2). */
+const HERO = 280;
+const NO_PHOTO = 150;
 
-/** A coach meal: photo (no top block at all without one), name, the four numbers ("—" when blank), ingredients and how to make it, and Log this meal. */
+/**
+ * A recipe from the coach (FD2, build 13): a full-width hero photo (or a quiet plate-and-fork block), "From <coach>",
+ * the name as the screen title, four macro tiles ("—" when blank), one row per ingredient, numbered steps, and a pinned
+ * copper "Log this meal" that opens the meal form filled in.
+ */
 export default function CoachMealScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { text, radius } = useTheme();
   const food = useFood();
   const { id } = useLocalSearchParams<{ id: string }>();
   const meal = food?.coachMeals.find((m) => m.id === id) ?? null;
@@ -35,113 +44,108 @@ export default function CoachMealScreen() {
   if (!meal) {
     return (
       <Screen>
-        <Text style={font(500, 15)}>This meal isn’t shared any more.</Text>
-        <Button title="Back to meals" onPress={() => router.back()} />
+        <Text style={text('body')} testID="coach-meal-gone">
+          This recipe isn’t shared any more.
+        </Text>
+        <Button title="Back to recipes" onPress={() => (router.canGoBack() ? router.back() : router.replace('/coach-meals'))} />
       </Screen>
     );
   }
 
-  const value = (k: MacroKey) => {
-    const v = meal.macros[k];
-    if (v === null) return '—';
-    return k === 'calories' ? formatMacro(k, v).replace(/ kcal$/, '') : formatMacro(k, v);
-  };
-
-  const back = (
-    <BackButton testID="coach-meal-back" accessibilityLabel="Back to meals" fallback="/coach-meals" style={meal.photo ? [styles.backOver, { top: insets.top + 4 }] : undefined} />
-  );
+  const ingredients = recipeLines(meal.ingredients);
+  const steps = recipeSteps(meal.howTo);
+  const back = <BackButton testID="coach-meal-back" accessibilityLabel="Back to recipes" fallback="/coach-meals" style={[styles.back, { top: insets.top + space[2] }]} />;
 
   return (
-    <View style={styles.page}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 56 + 32 + insets.bottom + 16 }}>
-        {meal.photo ? (
-          <View style={styles.photo} accessibilityRole="image" accessibilityLabel={`${meal.name} photo`}>
-            {photoUrl ? <Image source={{ uri: photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
-            {back}
-          </View>
-        ) : (
-          <View style={[styles.noPhoto, { paddingTop: insets.top + 4 }]}>{back}</View>
-        )}
-        <View style={styles.body}>
-          <View style={styles.titleBlock}>
-            <Text style={[font(700, 13), foodText.muted]}>{food.coachName ? `From ${food.coachName}` : 'From your coach'}</Text>
-            <Text style={font(800, 28)} accessibilityRole="header">
-              {meal.name}
-            </Text>
-          </View>
-          <View style={styles.boxes}>
-            {MACRO_KEYS.map((k) => (
-              // One element per box ("450 kcal"), so VoiceOver reads the number with its unit.
-              <View
-                key={k}
-                accessible
-                accessibilityLabel={`${value(k)} ${LABEL[k]}`}
-                style={[styles.box, k === 'calories' ? styles.kcalBox : styles.otherBox]}
-                testID={`coach-meal-${k}`}
-              >
-                <Text style={font(800, 18)}>{value(k)}</Text>
-                <Text style={font(700, 11)}>{LABEL[k]}</Text>
-              </View>
-            ))}
-          </View>
-          {meal.ingredients.trim() ? (
-            <View style={styles.section}>
-              <Text style={foodText.overline} accessibilityRole="header">
-                Ingredients
-              </Text>
-              <Text style={[font(500, 15), styles.ingredients]}>{meal.ingredients}</Text>
-            </View>
-          ) : null}
-          {meal.howTo.trim() ? (
-            <View style={styles.section}>
-              <Text style={foodText.overline} accessibilityRole="header">
-                How to make it
-              </Text>
-              <Text style={[font(500, 15), styles.howTo]}>{meal.howTo}</Text>
-            </View>
-          ) : null}
+    <Screen
+      bleedTop
+      footer={
+        <Button title="Log this meal" testID="coach-meal-log" onPress={() => router.push({ pathname: '/food/meal', params: { coachMealId: meal.id } })} />
+      }
+    >
+      {meal.photo ? (
+        <View style={[styles.hero, { height: HERO + insets.top }]} accessibilityRole="image" accessibilityLabel={`${meal.name} photo`} testID="coach-meal-photo">
+          {photoUrl ? <Image source={{ uri: photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+          {back}
         </View>
-      </ScrollView>
-      <View style={[styles.sticky, { bottom: 32 + insets.bottom / 2 }]}>
-        <Pressable
-          onPress={() => router.push({ pathname: '/food/meal', params: { coachMealId: meal.id } })}
-          accessibilityRole="button"
-          accessibilityLabel="Log this meal"
-          testID="coach-meal-log"
-          style={({ pressed }) => [styles.log, pressed && { opacity: pressedOpacity }]}
-        >
-          <Text style={[font(800, 17), styles.onPrimary]}>Log this meal</Text>
-        </Pressable>
+      ) : (
+        <View style={[styles.hero, styles.placeholder, { height: NO_PHOTO + insets.top, paddingTop: insets.top }]} testID="coach-meal-no-photo">
+          <PlateIcon size={44} />
+          {back}
+        </View>
+      )}
+
+      <View style={{ gap: space[3] }}>
+        <View style={{ gap: space[1] }}>
+          <Text style={text('caption')}>{food.coachName ? `From ${food.coachName}` : 'From your coach'}</Text>
+          <Text style={foodText.title} accessibilityRole="header" testID="coach-meal-name">
+            {meal.name}
+          </Text>
+        </View>
+        <View style={[styles.tiles, { gap: space[2] }]}>
+          {recipeMacroTiles(meal.macros).map((t) => (
+            // One element per tile ("450 kcal"), so VoiceOver reads the number with its unit.
+            <View
+              key={t.key}
+              accessible
+              accessibilityLabel={`${t.value} ${t.unit}`}
+              style={[styles.tile, { borderRadius: radius.input, paddingVertical: space[2] }]}
+              testID={`coach-meal-${t.key}`}
+            >
+              <Text style={styles.tileNumber}>{t.value}</Text>
+              <Text style={text('caption')}>{t.unit}</Text>
+            </View>
+          ))}
+        </View>
       </View>
-    </View>
+
+      {ingredients.length > 0 ? (
+        <View testID="coach-meal-ingredients">
+          <Text style={[text('sectionHeading'), styles.heading]} accessibilityRole="header">
+            Ingredients
+          </Text>
+          {ingredients.map((line, i) => (
+            <Fragment key={`${i}-${line}`}>
+              {i > 0 ? <View style={styles.divider} /> : null}
+              <Text style={[text('body'), styles.row]}>{line}</Text>
+            </Fragment>
+          ))}
+        </View>
+      ) : null}
+
+      {steps.length > 0 ? (
+        <View style={{ gap: space[3] }} testID="coach-meal-steps">
+          <Text style={text('sectionHeading')} accessibilityRole="header">
+            How to make it
+          </Text>
+          {steps.map((step, i) => (
+            <View key={`${i}-${step}`} style={[styles.step, { gap: space[3] }]} accessible accessibilityLabel={`Step ${i + 1}. ${step}`}>
+              <View style={[styles.stepNumber, { borderRadius: radius.pill }]}>
+                <Text style={[text('caption'), styles.stepNumberText]}>{i + 1}</Text>
+              </View>
+              <Text style={[text('body'), styles.flex]}>{step}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: palette.bg },
-  photo: { height: 240, borderBottomWidth: 2, borderBottomColor: palette.ink, overflow: 'hidden', backgroundColor: palette.surface },
-  noPhoto: { paddingHorizontal: 16 },
-  backOver: { position: 'absolute', left: 16 },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: palette.fill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  body: { padding: 16, gap: 14 },
-  titleBlock: { gap: 2 },
-  boxes: { flexDirection: 'row', gap: 6 },
-  box: { flex: 1, borderRadius: 14, padding: 8, alignItems: 'center' },
-  kcalBox: { backgroundColor: palette.warningBg },
-  otherBox: { backgroundColor: palette.surface },
-  section: { gap: 6 },
-  ingredients: { lineHeight: 24 },
-  howTo: { lineHeight: 22 },
-  sticky: { position: 'absolute', left: 16, right: 16 },
-  // Main action: ink (lime is only for creating something).
-  onPrimary: { color: palette.onPrimary },
-  log: { minHeight: 56, borderRadius: 28, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
-  onInk: { color: palette.bg },
+  // Full width: out past the Screen's 16 pt gutters, under the status bar. No border.
+  hero: { marginHorizontal: -space[4], overflow: 'hidden', backgroundColor: palette.fill },
+  placeholder: { alignItems: 'center', justifyContent: 'center' },
+  back: { position: 'absolute', left: space[4] },
+  tiles: { flexDirection: 'row' },
+  tile: { flex: 1, alignItems: 'center', backgroundColor: palette.fill },
+  // Numbers in Bricolage 18/800 (FD2); the serif is only for the name.
+  tileNumber: { ...foodText.heading },
+  heading: { paddingBottom: space[1] },
+  row: { paddingVertical: space[2.5] },
+  divider: { height: 1, backgroundColor: palette.divider },
+  step: { flexDirection: 'row', alignItems: 'flex-start' },
+  stepNumber: { width: 24, height: 24, marginTop: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
+  stepNumberText: { color: palette.text, fontVariant: ['tabular-nums'] },
+  flex: { flex: 1 },
 });

@@ -84,3 +84,15 @@ export function CaretIcon({ size = 14 }: { size?: number }) {
     </Svg>
   );
 }
+
+/** Plate with a fork and knife: the quiet placeholder for a recipe with no photo (FD2). */
+export function PlateIcon({ size = 40, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={1.6} {...hidden}>
+      <Circle cx={12} cy={12} r={6} />
+      <Circle cx={12} cy={12} r={3.5} />
+      <Path d="M3 4v5a1.5 1.5 0 0 0 3 0V4M4.5 9v11" />
+      <Path d="M20.5 20V4c-1.5 1-2.5 3-2.5 6h2.5" />
+    </Svg>
+  );
+}
