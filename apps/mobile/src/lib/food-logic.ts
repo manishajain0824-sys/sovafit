@@ -155,9 +155,9 @@ export function minutesOf(instant: string): number {
   return d.getHours() * 60 + d.getMinutes();
 }
 
-/** A new meal's time: now on today, noon on an earlier day. */
+/** A new meal's time: now on today, lunch's usual time (12:30) on an earlier day. */
 export function defaultMinutes(day: IsoDate, today: IsoDate, now: Date = new Date()): number {
-  return day === today ? now.getHours() * 60 + now.getMinutes() : 12 * 60;
+  return day === today ? now.getHours() * 60 + now.getMinutes() : USUAL_MEAL_MINUTES.Lunch;
 }
 
 const STEP = 15;
@@ -294,7 +294,7 @@ export function savedTime(
   return { day: editor.day, minutes: editor.minutes };
 }
 
-// ---- When a meal was eaten (Add a meal's "Lunch · Today, 1:15 PM ▾" line and its picker) ----
+// ---- When a meal was eaten (Add a meal's "Lunch · Today ▾" line and its picker) ----
 
 /** A day and a clock time (minutes after midnight) on the phone's clock. */
 export type When = { day: IsoDate; minutes: number };
@@ -310,31 +310,30 @@ export function whenInstant(when: When): Date {
 }
 
 /**
- * One tap on a meal chip: that meal's usual time on the picked day, never a time still to come. On today, a meal whose
- * usual time hasn't come yet means the last one eaten: Lunch tapped at 9 am is yesterday's lunch, Dinner at 00:30 is
- * last night's (00:30 itself stays a snack on the new day).
+ * The time a meal and day picked in "When did you eat?" are saved with (there is no time to pick). On today it is now,
+ * when now is that meal's time; otherwise the meal's usual time (Breakfast 8:00, Lunch 12:30, Dinner 19:00, Snack 15:30),
+ * on the phone's clock. The type is not stored but read back from the time, so the time always sits in the meal's hours.
  */
-export function whenForMealType(type: MealType, current: When, now: Date = new Date()): When {
+export function whenFor(type: MealType, day: IsoDate, now: Date = new Date()): When {
   const at = whenNow(now);
-  const minutes = USUAL_MEAL_MINUTES[type];
-  if (current.day >= at.day && minutes > at.minutes) return { day: addDays(at.day, -1), minutes };
-  return { day: current.day, minutes };
+  if (day === at.day && mealTypeForMinutes(at.minutes) === type) return at;
+  return { day, minutes: USUAL_MEAL_MINUTES[type] };
 }
 
 /**
- * The time picker's − and + (15 minutes). Going past midnight moves to the day before or after, but never past the
- * end of `today` nor before the start of `oldest`.
+ * One tap on a meal or day chip. Tapping what is already picked changes nothing, so an edited meal keeps its stored
+ * time until its meal or day is changed.
  */
-export function stepWhen(when: When, direction: 1 | -1, today: IsoDate, oldest: IsoDate): When {
-  const next = direction === 1 ? Math.floor(when.minutes / STEP) * STEP + STEP : Math.ceil(when.minutes / STEP) * STEP - STEP;
-  if (next < 0) return when.day <= oldest ? { day: oldest, minutes: 0 } : { day: addDays(when.day, -1), minutes: DAY_MINUTES + next };
-  if (next >= DAY_MINUTES) return when.day >= today ? { day: today, minutes: LAST } : { day: addDays(when.day, 1), minutes: next - DAY_MINUTES };
-  return { day: when.day, minutes: next };
+export function pickWhen(current: When, pick: { type?: MealType; day?: IsoDate }, now: Date = new Date()): When {
+  const type = pick.type ?? mealTypeForMinutes(current.minutes);
+  const day = pick.day ?? current.day;
+  if (type === mealTypeForMinutes(current.minutes) && day === current.day) return current;
+  return whenFor(type, day, now);
 }
 
-/** "Lunch · Today, 1:15 PM" (the type comes from the time). */
+/** "Lunch · Today" (the type comes from the time; the time itself isn't shown). */
 export function whenLabel(when: When, today: IsoDate): string {
-  return `${mealTypeForMinutes(when.minutes)} · ${foodDayLabel(when.day, today)}, ${timeLabel(when.minutes).toUpperCase()}`;
+  return `${mealTypeForMinutes(when.minutes)} · ${foodDayLabel(when.day, today)}`;
 }
 
 /** The days the picker offers, newest first: today and the six before it. */
@@ -382,12 +381,6 @@ export function whenFromParams(params: Record<string, string | string[] | undefi
   const minutes = typeof params.minutes === 'string' ? Number(params.minutes) : NaN;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today || !Number.isInteger(minutes) || minutes < 0 || minutes >= DAY_MINUTES) return null;
   return { day, minutes };
-}
-
-/** A When moved back to now if it would be later than now (a meal can't be eaten in the future). */
-export function capWhen(when: When, now: Date = new Date()): When {
-  const at = whenNow(now);
-  return when.day > at.day || (when.day === at.day && when.minutes > at.minutes) ? at : when;
 }
 
 /** What VoiceOver says for Add a meal's +: "Log Tuna wrap for lunch today" / "… for dinner on Mon 16 Nov". */

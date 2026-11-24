@@ -35,7 +35,7 @@ import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 type Undo = { id: number; message: string; meals: MealRecord[] };
 
 /**
- * Add a meal (a sheet over Food): when it was eaten ("Lunch · Today, 1:15 PM ▾", the type comes from the time),
+ * Add a meal (a sheet over Food): when it was eaten ("Lunch · Today ▾", a meal and a day),
  * smart search of the client's and the coach's meals, "Copy yesterday's lunch", New meal, a photo, and Recent &
  * frequent. Tapping a row opens the meal form filled in to check first; its + logs it at once with an Undo bar.
  */
