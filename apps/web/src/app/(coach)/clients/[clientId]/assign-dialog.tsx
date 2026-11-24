@@ -103,8 +103,8 @@ export function AssignDialog({
   existing: readonly ExistingWorkout[];
   /** The coach's own today, from the browser. */
   today: IsoDate;
-  /** `filled`: blank sets the assign filled in the program's workouts (board WB2), for the toast. */
-  onAssigned: (programName: string, count: number, filled: number) => void;
+  /** `fillNote`: what the assign filled in the program's workouts (board WB2), for the toast; null when nothing. */
+  onAssigned: (programName: string, count: number, fillNote: string | null) => void;
   /** With no programs yet: add a single workout instead (closes this and opens "+ Add workout"). */
   onAddWorkout?: () => void;
   onClose: () => void;
@@ -155,7 +155,7 @@ export function AssignDialog({
         completeAssign();
         // Close first (its step of history goes with it), then report.
         await dialogRef.current?.close();
-        onAssigned(program.name, outcome.count, prep.filled);
+        onAssigned(program.name, outcome.count, prep.note);
         return;
       }
       setError(outcome.code);

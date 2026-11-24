@@ -5,7 +5,7 @@ import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from './sections';
 import { toggleMeasurement } from './measurements';
 import type { Measurement } from './measurements';
 import { fitSetTargets, targetFieldsFor } from './targets';
-import { autoFillSource, followSource } from './autofill';
+import { autoFillSource, followSource, followsSource } from './autofill';
 import { weightIsEach } from './weight-basis';
 
 /**
@@ -82,8 +82,15 @@ function withoutLink(s: WorkoutSetDoc): WorkoutSetDoc {
   return out;
 }
 
-/** A working set added after the first keeps following it (auto-fill, WB1); warm-ups and drops never do. */
-const following = (s: WorkoutSetDoc): WorkoutSetDoc => (s.setType === 'normal' ? { ...s, autoFilled: true } : { ...s, autoFilled: false });
+/**
+ * "+ Set"'s copy of `from` (the last set): it keeps following set 1 (auto-fill, WB1) when `from` is set 1 itself or
+ * still follows it; a copy of a set the coach changed keeps those values as its own. Warm-ups and drops never follow.
+ */
+const following = (sets: readonly WorkoutSetDoc[], from: WorkoutSetDoc | undefined, s: WorkoutSetDoc): WorkoutSetDoc => {
+  const i = from ? sets.indexOf(from) : -1;
+  const linked = s.setType === 'normal' && i >= 0 && (i === autoFillSource(sets) || followsSource(sets, i));
+  return { ...s, autoFilled: linked };
+};
 
 /**
  * "+ Set": a copy of the exercise's last set (its type, failure flag, targets and rest) with a new id and no note.
@@ -368,7 +375,7 @@ export function addSet(doc: WorkoutDoc, blockId: string, workoutExerciseId: stri
         ? 0
         : (lastNonDrop(b.exercises[b.exercises.length - 1]!.sets)?.restSeconds ?? DEFAULT_REST);
     }
-    const added = { ...e, sets: [...e.sets, following(copyOfLast(makeId, e.sets, rest))] };
+    const added = { ...e, sets: [...e.sets, following(e.sets, e.sets[e.sets.length - 1], copyOfLast(makeId, e.sets, rest))] };
     const next = { ...b, exercises: b.exercises.map((x, xi) => (xi === i ? added : x)) };
     // An earlier exercise whose set in this round was the round's last now goes straight on to this one: its rest,
     // no longer shown, is zeroed so the client doesn't rest on it (uneven supersets).
@@ -393,7 +400,7 @@ export function addRound(doc: WorkoutDoc, blockId: string, makeId: () => string)
       const from = lastNonDrop(sets);
       const rest = i === last ? (from?.restSeconds ?? DEFAULT_REST) : 0;
       const added = from ? fitKind({ ...from, id: makeId(), note: null, restSeconds: rest }) : newSet(makeId, rest);
-      return [...sets, link ? following(added) : added];
+      return [...sets, link ? following(sets, from, added) : added];
     };
     const grown = {
       ...b,

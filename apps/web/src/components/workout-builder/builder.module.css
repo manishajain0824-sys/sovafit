@@ -1108,3 +1108,5 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   background: var(--ct-card);
   scroll-margin-top: var(--bar-h, 0px);
 }
+.equipmentLabel { flex: none; margin-left: auto; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); white-space: nowrap; }
+.equipmentLabel + .blockTools, .equipmentLabel + .paneMenu { margin-left: var(--ct-space-2); }

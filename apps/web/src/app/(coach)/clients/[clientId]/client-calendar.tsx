@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DEFAULT_CALENDAR_VIEW, calendarRange, filledToast, localDateOf, stepCalendar, switchAnchor } from '@caltracker/shared';
+import { DEFAULT_CALENDAR_VIEW, calendarRange, localDateOf, stepCalendar, switchAnchor } from '@caltracker/shared';
 import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate, type Units } from '@caltracker/shared';
 import { CalendarToolbar } from '@/components/calendar/calendar-toolbar';
 import { MonthCalendar, type CalendarItem } from '@/components/calendar/month-calendar';
@@ -331,7 +331,7 @@ export function ClientCalendar({
    * is there. If even that can't be told, the id is kept for that workout and day, so picking it again resends the
    * same id and the database adds it only once.
    */
-  function scheduleNow(workout: LibraryWorkout, date: IsoDate, filled: number) {
+  function scheduleNow(workout: LibraryWorkout, date: IsoDate, fillNote: string | null) {
     const key = `${workout.id}|${date}`;
     const newId = unclear.current.get(key) ?? crypto.randomUUID();
     const entry: CalendarEntry = { id: newId, name: workout.name, programName: null, logId: null, date };
@@ -360,7 +360,7 @@ export function ClientCalendar({
       },
       (s) => s.filter((x) => x.id !== newId),
     );
-    say(`Added ${workout.name} to ${formatShortDay(date)}.${filled > 0 ? ` ${filledToast(filled)}.` : ''}`, { kind: 'add', entry });
+    say(`Added ${workout.name} to ${formatShortDay(date)}.${fillNote ? ` ${fillNote}.` : ''}`, { kind: 'add', entry });
   }
 
   // Board WB2: a library workout with exercises that have no values asks once first ("Add values" opens it in the
@@ -383,7 +383,7 @@ export function ClientCalendar({
       setBlankAsk({ workout, date, blanks: prep.ask });
       return;
     }
-    scheduleNow(workout, date, prep.filled);
+    scheduleNow(workout, date, prep.note);
   }
 
   const logHref = (logId: string) => `/clients/${client.id}/logs/${logId}`;
@@ -519,9 +519,9 @@ export function ClientCalendar({
           defaultProgramId={hints.lastProgramId}
           existing={upcomingWorkouts}
           today={today}
-          onAssigned={(programName, count, filled) => {
+          onAssigned={(programName, count, fillNote) => {
             setAssigning(false);
-            say(`Assigned ${programName}: ${workoutsText(count)} added.${filled > 0 ? ` ${filledToast(filled)}.` : ''}`);
+            say(`Assigned ${programName}: ${workoutsText(count)} added.${fillNote ? ` ${fillNote}.` : ''}`);
           }}
           onAddWorkout={() => {
             setAssigning(false);

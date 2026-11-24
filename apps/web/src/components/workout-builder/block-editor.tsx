@@ -278,6 +278,8 @@ export function BlockEditor({
             {showsClientPicks(first) ? <ClientPicksTag /> : null}
           </TitleTag>
         )}
+        {/* The equipment, as on board WB4: it decides whether the weight reads "lb each" (dumbbells) or "lb". */}
+        {!choice && first.equipment ? <span className={styles.equipmentLabel}>{equipmentName(first.equipment)}</span> : null}
         {pane ? (
           <div className={styles.paneMenu}>
             <BlockMenu name={summary.title} items={menuItems} />
@@ -468,6 +470,9 @@ export function ExerciseNote({ exercise: ex, id, onChange }: { exercise: Workout
     </label>
   );
 }
+
+/** "dumbbell" → "Dumbbell", "body only" → "Body only". */
+const equipmentName = (e: string) => e.charAt(0).toUpperCase() + e.slice(1);
 
 /** "Client picks": the coach left this exercise's numbers to the client on purpose (board WB2). */
 export function ClientPicksTag() {

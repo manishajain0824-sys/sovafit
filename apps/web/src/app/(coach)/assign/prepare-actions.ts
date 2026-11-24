@@ -18,7 +18,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type AssignSource = { kind: 'workout' | 'program'; id: string };
 /** A blank exercise, named with its workout in a program ("Pull Day · Lat Pulldown"). */
 export type AssignBlank = BlankExercise & { workoutId: string };
-export type PrepareOutcome = { ok: true; ask: AssignBlank[] } | { ok: true; ask: null; filled: number } | ActionFailure;
+/**
+ * `filled`: blank sets filled; `note`: what the Assign confirmation says about it, since the fill changes the library
+ * (or program) workout itself, "Filled empty sets in Pull Day (library) · updates live-synced copies"; null when none.
+ */
+export type PrepareOutcome = { ok: true; ask: AssignBlank[] } | { ok: true; ask: null; filled: number; note: string | null } | ActionFailure;
 
 /**
  * `clientPicks`: null to ask first (blank exercises come back in `ask`, nothing is changed), or the ids of the
@@ -62,6 +66,7 @@ export async function prepareAssignSource(source: AssignSource, clientPicks: rea
   }
 
   let filled = 0;
+  const changed: string[] = [];
   for (const doc of docs) {
     const marked = clientPicks ? markClientPicks(doc, clientPicks) : doc;
     const result = fillEmptySets(marked);
@@ -72,6 +77,9 @@ export async function prepareAssignSource(source: AssignSource, clientPicks: rea
     const { error } = await supabase.rpc('save_workout', { p_workspace_id: workspaceId, p_doc: { ...parsed.data, rememberChoices: false } });
     if (error) return fail('assign_save_failed', 'action:assign.prepareAssignSource');
     filled += result.filled;
+    if (result.filled > 0) changed.push(doc.name);
   }
-  return { ok: true, ask: null, filled };
+  const where = source.kind === 'program' ? 'program' : 'library';
+  const note = changed.length > 0 ? `Filled empty sets in ${changed.join(', ')} (${where}) · updates live-synced copies` : null;
+  return { ok: true, ask: null, filled, note };
 }

@@ -17,7 +17,7 @@ import {
   scheduleDateError,
   workoutClashes,
 } from '@caltracker/shared';
-import { errorMessage, filledToast, type IsoDate, type ProgramClash } from '@caltracker/shared';
+import { errorMessage, type IsoDate, type ProgramClash } from '@caltracker/shared';
 import { useRouter } from 'next/navigation';
 import {
   assignToClients,
@@ -242,7 +242,7 @@ export function AssignToClientsDialog({
     setPending(true);
     setError(null);
     // Board WB2 (not for Copy to…, a client's own workout): blank exercises ask once, blank sets fill themselves.
-    let filled = 0;
+    let fillNote: string | null = null;
     if (!isCopy) {
       try {
         const prep = await prepareAssignSource({ kind: source.kind === 'program' ? 'program' : 'workout', id: source.id }, clientPicks);
@@ -254,7 +254,7 @@ export function AssignToClientsDialog({
           setBlanks(prep.ask);
           return;
         }
-        filled = prep.filled;
+        fillNote = prep.note;
       } catch (e) {
         setError({ code: failureCode(e, 'assign_offline') });
         return;
@@ -283,7 +283,7 @@ export function AssignToClientsDialog({
       const all = [...next.values()];
       if (outcome.results.every((r) => r.ok)) {
         await dialogRef.current?.close();
-        onDone(`${assignSummary(source.name, all, verb)}${filled > 0 ? ` ${filledToast(filled)}.` : ''}`);
+        onDone(`${assignSummary(source.name, all, verb)}${fillNote ? ` ${fillNote}.` : ''}`);
         return;
       }
       setResults(next);

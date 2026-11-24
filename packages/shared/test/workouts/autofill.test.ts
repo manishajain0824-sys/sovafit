@@ -84,6 +84,17 @@ describe('auto-fill from set 1 (WB1)', () => {
     expect(setsOf(d).map((s) => s.restSeconds)).toEqual([120, 120, 120]);
   });
 
+  it('"+ Set" after a set the coach changed copies its values as the new set\'s own', () => {
+    const { doc, blockId, exId } = oneExercise(2);
+    const [s1, s2] = setsOf(doc).map((s) => s.id);
+    let d = editSet(doc, blockId, exId, s1!, { targetRepsMin: 10, targetRepsMax: 10, targetWeightKg: 50 });
+    d = editSet(d, blockId, exId, s2!, { targetWeightKg: 45 });
+    d = addSet(d, blockId, exId, makeId);
+    expect(setsOf(d)[2]).toMatchObject({ targetWeightKg: 45, autoFilled: false });
+    d = editSet(d, blockId, exId, s1!, { targetWeightKg: 60 });
+    expect(setsOf(d).map((x) => x.targetWeightKg)).toEqual([60, 45, 45]);
+  });
+
   it('"+ Set" copies the last set and the new set keeps following set 1', () => {
     const { doc, blockId, exId } = oneExercise(1);
     let d = editSet(doc, blockId, exId, setsOf(doc)[0]!.id, { targetRepsMin: 10, targetRepsMax: 10, targetWeightKg: 50 });
@@ -121,14 +132,31 @@ describe('on Save or Assign (WB2)', () => {
     d = editSet(d, blockId, exId, s3!, { note: null });
     d = editSet(d, blockId, exId, s4!, { note: null });
     expect(setsOf(d).map(values)).toEqual([[null, null], [8, 40], [null, null], [null, null]]);
-    const { doc: filled, filled: n } = fillEmptySets(d);
+    const { doc: filled, filled: n, fromSet1 } = fillEmptySets(d);
     // Set 1 has nothing above it: it stays blank.
     expect(setsOf(filled).map(values)).toEqual([[null, null], [8, 40], [8, 40], [8, 40]]);
     expect(n).toBe(2);
-    expect(setsOf(filled)[2]!.autoFilled).toBe(true);
+    // Filled from set 2, not set 1: plain values of their own, never overwritten by set 1 later.
+    expect(setsOf(filled).slice(2).map((x) => x.autoFilled)).toEqual([false, false]);
+    expect(fromSet1).toBe(false);
     expect(setsOf(filled)[0]!.id).toBe(s1);
-    expect(filledToast(n)).toBe('Filled 2 empty sets from set 1');
+    expect(filledToast(n, fromSet1)).toBe('Filled 2 empty sets from the sets above');
+    expect(filledToast(2)).toBe('Filled 2 empty sets from set 1');
     expect(filledToast(1)).toBe('Filled 1 empty set from set 1');
+  });
+
+  it('blank sets filled from set 1 itself follow it afterwards', () => {
+    const { doc, blockId, exId } = oneExercise(3);
+    const [s1, s2, s3] = setsOf(doc).map((s) => s.id);
+    // Sets 2 and 3 cut loose (edited and emptied again), then set 1 typed.
+    let d = editSet(doc, blockId, exId, s2!, { note: null });
+    d = editSet(d, blockId, exId, s3!, { note: null });
+    d = editSet(d, blockId, exId, s1!, { targetRepsMin: 10, targetRepsMax: 10, targetWeightKg: 50 });
+    const r = fillEmptySets(d);
+    expect(r.fromSet1).toBe(true);
+    expect(setsOf(r.doc).map((x) => x.autoFilled === true)).toEqual([false, true, true]);
+    const after = editSet(r.doc, blockId, exId, s1!, { targetWeightKg: 55 });
+    expect(setsOf(after).map((x) => x.targetWeightKg)).toEqual([55, 55, 55]);
   });
 
   it('leaves warm-ups and drops alone, and the doc as is when nothing is blank', () => {
