@@ -78,7 +78,11 @@ test('a reload after Discard does not bring old changes back', async ({ page }) 
   await page.getByRole('link', { name: 'Clients' }).first().click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click();
   await expect(page).toHaveURL(/\/clients$/);
-  await page.goto('/workouts/new');
+  // Nothing kept once discarded.
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('caltracker:page-draft:')))).toEqual([]);
+  // Back to the builder and reload straight away: still nothing comes back.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/workouts\/new$/);
   await page.reload();
   await expect(page.getByLabel('Workout name')).toHaveValue('');
   await expect(page.getByTestId('draft-restored')).toHaveCount(0);

@@ -114,11 +114,14 @@ export function AssignDialog({
   const [initialStart] = useState(() => nextMonday(today));
   const [startDate, setStartDate] = useState(initialStart);
   // The picks survive a reload (the dialog reopens from ?sheet=), a deploy's automatic one included (lib/page-draft.ts).
+  // Not after a failure that may have reached the server: a reload makes a new assignment id, so assigning again
+  // could copy the program twice.
+  const [maybeSent, setMaybeSent] = useState(false);
   const draft = usePageDraft<{ programId: string; startDate: string }>({
     scope: 'assign-program',
     base: 'assign',
     value: { programId, startDate },
-    dirty: programId !== initialProgramId || startDate !== initialStart,
+    dirty: !maybeSent && (programId !== initialProgramId || startDate !== initialStart),
     parse: (raw) => {
       const v = raw as { programId?: unknown; startDate?: unknown } | null;
       return v && typeof v.programId === 'string' && typeof v.startDate === 'string' && programs.some((p) => p.id === v.programId)
@@ -166,6 +169,7 @@ export function AssignDialog({
       const code = failureCode(e, 'assign_offline');
       // After a deploy nothing reached the server: reload once (the dialog and its picks come back).
       if (code === 'stale_deploy' && reloadAfterDeploy()) return;
+      if (code !== 'stale_deploy') setMaybeSent(true);
       setError(code);
     } finally {
       busy.current = false;

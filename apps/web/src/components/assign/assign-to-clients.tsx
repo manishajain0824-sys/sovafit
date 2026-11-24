@@ -286,13 +286,15 @@ export function AssignToClientsDialog({
   const dirty =
     results.size === 0 &&
     (selected.size !== startSelected.size || [...selected].some((id) => !startSelected.has(id)) || date !== initialDate || freeDay);
-  // The picks survive a reload, a deploy's automatic one included (lib/page-draft.ts).
+  // The picks survive a reload, a deploy's automatic one included (lib/page-draft.ts). Not once a try may have gone
+  // through (uncertain, or some clients done): the ids are new after a reload, so assigning again could copy twice.
   type Picks = { selected: string[]; date: string; freeDay: boolean };
+  const picks = useMemo(() => ({ selected: [...selected], date, freeDay }), [selected, date, freeDay]);
   const draft = usePageDraft<Picks>({
     scope: `assign:${source.kind}:${source.id}`,
     base: 'assign',
-    value: { selected: [...selected], date, freeDay },
-    dirty,
+    value: picks,
+    dirty: dirty && !uncertain,
     parse: (raw) => {
       const v = raw as Partial<Picks> | null;
       return v && Array.isArray(v.selected) && v.selected.every((x) => typeof x === 'string') && typeof v.date === 'string' && typeof v.freeDay === 'boolean'

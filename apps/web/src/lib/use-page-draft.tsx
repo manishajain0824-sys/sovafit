@@ -3,7 +3,14 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import calendar from '@/components/calendar/calendar.module.css';
-import { pageDraftKey, prunePageDrafts, readPageDraft, removePageDraft, restorableValue, writePageDraft } from './page-draft';
+import { noteKeptDraft, pageDraftKey, prunePageDrafts, readPageDraft, removePageDraft, restorableValue, writePageDraft } from './page-draft';
+
+// The page this document was loaded on. Drafts come back only there and only until the first in-app page change:
+// navigation type and load time describe the document, not later routes, so a draft left behind elsewhere (a full
+// navigation away, a sheet that doesn't reopen) must not turn up on a later visit. This module loads with the coach
+// layout, i.e. with the document.
+const loadPath: string | null = typeof window === 'undefined' ? null : window.location.pathname;
+let movedOn = false;
 
 /** The signed-in coach, whose drafts these are (the coach layout provides it; without it nothing is kept). */
 const DraftOwnerContext = createContext<string | null>(null);
@@ -11,6 +18,10 @@ const DraftOwnerContext = createContext<string | null>(null);
 export function DraftOwner({ userId, children }: { userId: string; children: ReactNode }) {
   // Another coach's, broken or old drafts in this tab go once per load.
   useEffect(() => prunePageDrafts(userId), [userId]);
+  const pathname = usePathname();
+  useEffect(() => {
+    if (pathname !== loadPath) movedOn = true;
+  }, [pathname]);
   return <DraftOwnerContext.Provider value={userId}>{children}</DraftOwnerContext.Provider>;
 }
 
@@ -72,7 +83,8 @@ export function usePageDraft<T>({ scope, base, value, dirty, parse, onRestore, e
     if (!key || !userId) return;
     const { parse: check, onRestore: put, base: b } = restoreRef.current;
     const raw = readPageDraft(key);
-    if (raw !== null) {
+    if (raw !== null && (movedOn || pathname !== loadPath)) removePageDraft(key);
+    else if (raw !== null) {
       const kept = restorableValue(raw, { userId, base: b, now: Date.now(), loadedAt: performance.timeOrigin, navType: navigationType() });
       const parsed = kept === null ? null : check(kept);
       if (parsed === null) removePageDraft(key);
@@ -86,6 +98,8 @@ export function usePageDraft<T>({ scope, base, value, dirty, parse, onRestore, e
     return () => {
       ready.current = false;
     };
+    // Only the first mount of a key decides (pathname is part of the key).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, userId]);
 
   // While unsaved: keep the latest copy. Saved (or back to the saved copy): remove it.
@@ -94,6 +108,14 @@ export function usePageDraft<T>({ scope, base, value, dirty, parse, onRestore, e
     if (dirty) writePageDraft(key, { userId, savedAt: Date.now(), base, value });
     else removePageDraft(key);
   }, [key, userId, base, value, dirty]);
+
+  // Counted while kept, so the Reload button can skip "Leave page?" (the changes come back after it).
+  const keeping = Boolean(key && userId && dirty);
+  useEffect(() => {
+    if (!keeping) return;
+    noteKeptDraft(1);
+    return () => noteKeptDraft(-1);
+  }, [keeping]);
 
   // Leaving within the app (Discard, a closed sheet): nothing to bring back. A reload or closed tab doesn't run this.
   useEffect(() => {

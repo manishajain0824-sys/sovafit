@@ -145,6 +145,17 @@ export function prunePageDrafts(userId: string, now = Date.now()): void {
 // ---- Reloading after a deploy ----
 
 let reloading = false;
+/** How many mounted pages hold a kept, unsaved draft right now (usePageDraft). */
+let keptDrafts = 0;
+
+export function noteKeptDraft(delta: 1 | -1): void {
+  keptDrafts = Math.max(0, keptDrafts + delta);
+}
+
+/** True while some page on screen keeps its unsaved changes as a draft (a reload brings them back). */
+export function draftsKept(): boolean {
+  return keptDrafts > 0;
+}
 
 /** True while the page is reloading itself after a deploy: the "Leave page?" prompts stay quiet (the draft is kept). */
 export function reloadingForDeploy(): boolean {

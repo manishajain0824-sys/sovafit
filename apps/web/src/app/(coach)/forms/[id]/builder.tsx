@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FORM_MAX_QUESTIONS,
   FORM_MAX_SECTIONS,
@@ -160,10 +160,11 @@ export function FormBuilder({ id, initialName, initialDoc, initialSavedAt }: { i
   };
   // Changes not autosaved yet survive a reload, a deploy's automatic one included (lib/page-draft.ts). The base is
   // the version the last save reached, so a draft of an older version is never put back over a newer one.
+  const draftValue = useMemo(() => ({ name, doc }), [name, doc]);
   const draft = usePageDraft<{ name: string; doc: FormDoc }>({
     scope: `form:${id}`,
     base: savedVersion,
-    value: { name, doc },
+    value: draftValue,
     dirty: save.kind !== 'saved',
     parse: (raw) => {
       const v = raw as { name?: unknown; doc?: unknown } | null;

@@ -6,6 +6,8 @@ import { pageDraftKey, readPageDraft } from './page-draft';
 import { DraftOwner, RestoredNote, usePageDraft } from './use-page-draft';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/workouts/new' }));
+// The page this document "loaded" on (use-page-draft reads it when it loads).
+vi.hoisted(() => window.history.replaceState(null, '', '/workouts/new'));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

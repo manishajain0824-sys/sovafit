@@ -259,10 +259,11 @@ export function WorkoutBuilder({
     return () => ro.disconnect();
   }, []);
   const dirty = useMemo(() => JSON.stringify(doc) !== savedJson, [doc, savedJson]);
-  // Unsaved changes survive a reload, a deploy's automatic one included (lib/page-draft.ts).
+  // Unsaved changes survive a reload, a deploy's automatic one included (lib/page-draft.ts). Not inside a sheet (a
+  // program day, a calendar day): it doesn't reopen after a reload, so there it keeps the reload message instead.
   const savedPrint = useMemo(() => (isNew && !everSaved ? 'new' : fingerprint(savedJson)), [isNew, everSaved, savedJson]);
   const draft = usePageDraft<WorkoutDoc>({
-    scope: `workout:${isNew ? `new:${mode === 'library' ? 'library' : mode.date}` : initial.id}`,
+    scope: `workout:${isNew ? 'new' : initial.id}`,
     base: savedPrint,
     value: doc,
     dirty,
@@ -271,6 +272,7 @@ export function WorkoutBuilder({
       setDoc(d);
       setRestOff(restOffIn(d));
     },
+    enabled: !embedded,
   });
   // The workspace's remembered choices per exercise: read with the page, then again after each save. A ref, not
   // state: the picker may hold an onPick from an earlier render.
@@ -354,7 +356,7 @@ export function WorkoutBuilder({
       } catch (e) {
         const code = failureCode(e, 'save_offline');
         // After a deploy: reload once to pick up the new version; the draft brings these changes back.
-        if (code === 'stale_deploy' && reloadAfterDeploy()) return;
+        if (code === 'stale_deploy' && !embedded && reloadAfterDeploy()) return;
         setFormError(code);
         return;
       }

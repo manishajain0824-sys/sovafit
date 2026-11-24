@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SLOT_LABELS,
   followUpShown,
@@ -89,6 +89,8 @@ export function RunView({
   const revisions = useRef<Record<string, number>>(Object.fromEntries(tests.map((t) => [t.id, t.revision])));
   // The same, for the draft (read while rendering).
   const [savedRevisions, setSavedRevisions] = useState<Record<string, number>>(() => Object.fromEntries(tests.map((t) => [t.id, t.revision])));
+  // Each test's entry as last loaded or saved, as JSON: a test whose entry differs has marks not saved yet.
+  const [savedJson, setSavedJson] = useState<Record<string, string>>(() => Object.fromEntries(tests.map((t) => [t.id, JSON.stringify(t.entry)])));
   const [index, setIndex] = useState(() => startIndex(tests, testFromUrl));
   const [entries, setEntriesState] = useState<Record<string, TestEntry>>(() => Object.fromEntries(tests.map((t) => [t.id, t.entry])));
   // The newest entries for saves that run after a render (autosave timer, the save queue).
@@ -120,6 +122,7 @@ export function RunView({
         }
         revisions.current[testId] = outcome.revision;
         setSavedRevisions((all) => ({ ...all, [testId]: outcome.revision }));
+        setSavedJson((all) => ({ ...all, [testId]: JSON.stringify(toSave) }));
         if (status) setEntries((all) => ({ ...all, [testId]: { ...(all[testId] ?? toSave), status } }));
         setSave({ kind: 'saved' });
         return true;
@@ -189,24 +192,29 @@ export function RunView({
     }
   }
 
-  // Marks not saved yet survive a reload, a deploy's automatic one included (lib/page-draft.ts). Each test's entry is
-  // kept with the revision it was last saved at; after the reload it is put back (and saved) only where the server is
-  // still at that revision, so a mark saved since, here or in another tab, is never undone.
-  const [initialEntries] = useState(entries);
+  // Marks not saved yet survive a reload, a deploy's automatic one included (lib/page-draft.ts). Only the tests with
+  // unsaved marks are kept, each with the revision it was last saved at; after the reload one is put back (and saved)
+  // only where the server is still at that revision, so a mark saved since, here or in another tab, is never undone.
   const [restoredGen, setRestoredGen] = useState(0);
   type Kept = Record<string, { entry: TestEntry; revision: number }>;
+  const unsaved = useMemo(() => {
+    const out: Kept = {};
+    for (const [id, entry] of Object.entries(entries)) {
+      if (JSON.stringify(entry) !== savedJson[id]) out[id] = { entry, revision: savedRevisions[id] ?? 0 };
+    }
+    return out;
+  }, [entries, savedJson, savedRevisions]);
   const draft = usePageDraft<Kept>({
     scope: `assessment-run:${assessment.id}`,
     base: assessment.id,
-    value: Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, { entry, revision: savedRevisions[id] ?? 0 }])),
-    dirty: entries !== initialEntries,
+    value: unsaved,
+    dirty: Object.keys(unsaved).length > 0,
     parse: (raw) => {
       if (!raw || typeof raw !== 'object') return null;
       const out: Kept = {};
       for (const t of tests) {
         const k = (raw as Record<string, { entry?: unknown; revision?: unknown } | undefined>)[t.id];
         if (!k || k.revision !== t.revision || !k.entry || typeof k.entry !== 'object') continue;
-        if (JSON.stringify(k.entry) === JSON.stringify(t.entry)) continue;
         out[t.id] = { entry: k.entry as TestEntry, revision: t.revision };
       }
       return Object.keys(out).length > 0 ? out : null;
