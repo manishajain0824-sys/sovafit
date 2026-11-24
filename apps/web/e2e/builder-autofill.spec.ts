@@ -121,8 +121,9 @@ for (const s of SIZES) {
         // Sets 2 and 3 copy set 1, shown dashed and read out as copied.
         for (const n of [2, 3]) {
           await expect(setRow(scope, ex.name, n)).toHaveAttribute('data-auto', 'true');
-          await expect(setRow(scope, ex.name, n).getByLabel('Reps, copied from set 1')).toHaveValue('12');
-          await expect(setRow(scope, ex.name, n).getByLabel('Weight (kg), copied from set 1')).toHaveValue('30');
+          await expect(setRow(scope, ex.name, n).getByLabel('Reps', { exact: true })).toHaveAccessibleDescription('Copied from set 1 until you change it');
+          await expect(setRow(scope, ex.name, n).getByLabel('Reps', { exact: true })).toHaveValue('12');
+          await expect(setRow(scope, ex.name, n).getByLabel('Weight (kg)')).toHaveValue('30');
         }
         await expect(scope.getByTestId('autofill-hint')).toHaveText('Sets 2–3 copy set 1 until you change them');
         // Move focus off the boxes, so the dashed (unfocused) look is what is checked and shown.
@@ -131,9 +132,9 @@ for (const s of SIZES) {
         await shoot(page, `wb1-typed-set1-${s.size}-${scheme}`);
 
         // Set 3 changed: it keeps its own number when set 1 changes again.
-        await setRow(scope, ex.name, 3).getByLabel('Weight (kg), copied from set 1').fill('27.5');
+        await setRow(scope, ex.name, 3).getByLabel('Weight (kg)').fill('27.5');
         await setRow(scope, ex.name, 1).getByLabel('Weight (kg)').fill('32.5');
-        await expect(setRow(scope, ex.name, 2).getByLabel('Weight (kg), copied from set 1')).toHaveValue('32.5');
+        await expect(setRow(scope, ex.name, 2).getByLabel('Weight (kg)')).toHaveValue('32.5');
         await expect(setRow(scope, ex.name, 3).getByLabel('Weight (kg)')).toHaveValue('27.5');
         await expect(setRow(scope, ex.name, 3)).not.toHaveAttribute('data-auto', 'true');
         await expect(scope.getByTestId('autofill-hint')).toHaveText('Set 2 copies set 1 until you change it');
@@ -153,7 +154,7 @@ for (const s of SIZES) {
         await page.reload();
         scope = await openExercise(page, s.size, ex.name);
         await setRow(scope, ex.name, 1).getByLabel('Reps').fill('10');
-        await expect(setRow(scope, ex.name, 2).getByLabel('Reps, copied from set 1')).toHaveValue('10');
+        await expect(setRow(scope, ex.name, 2).getByLabel('Reps', { exact: true })).toHaveValue('10');
         await expect(setRow(scope, ex.name, 3).getByLabel('Reps')).toHaveValue('12');
       });
 

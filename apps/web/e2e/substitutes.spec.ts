@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { pickExercise, seedLog, serviceClient, setRow, signInAsCoach } from './helpers';
+import { pickExercise, seedLog, serviceClient, setRow, signInAsCoach, answerBlankExercises } from './helpers';
 
 // Coach-added substitutes (spec: docs/superpowers/specs/2026-11-06-substitutes-design.md): the builder adds,
 // edits and removes them; the logged workout page says when the client did one.
@@ -82,6 +82,7 @@ test('add a substitute to an exercise and to a superset exercise, edit its sets,
   await expect(page.getByRole('button', { name: 'Add a substitute for Butterfly' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Save workout' }).click();
+  await answerBlankExercises(page);
   await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('status').filter({ hasText: '✓ Saved' })).toBeVisible();
 

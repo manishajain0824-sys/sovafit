@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { demoWorkspace } from './assign-helpers';
-import { pickExercise, pickSetType, serviceClient, setRow, signInAsCoach, workoutPageMenu } from './helpers';
+import { pickExercise, pickSetType, serviceClient, setRow, signInAsCoach, workoutPageMenu, answerBlankExercises } from './helpers';
 
 // Measurement chips (Weight / Reps / Time / Rest per exercise, the same on every size), Each side and Tempo, remembering the coach's last choice,
 // and the compact iPhone-width editor. Each test uses its own custom exercise, so the remembered choices it makes
@@ -47,6 +47,8 @@ async function newWorkout(page: Page, exercise: string): Promise<string> {
 
 async function save(page: Page) {
   await page.getByRole('button', { name: 'Save workout' }).click();
+  // These workouts leave values blank on purpose (board WB2's question).
+  await answerBlankExercises(page);
   await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
   await expect(page.getByText('Saved')).toBeVisible();
 }

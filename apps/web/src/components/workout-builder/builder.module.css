@@ -1101,3 +1101,10 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   .blankActions { flex-direction: column-reverse; }
   .blankActions > * { width: 100%; }
 }
+.blankInline {
+  padding: var(--ct-space-3) var(--ct-space-4);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-text);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  scroll-margin-top: var(--bar-h, 0px);
+}

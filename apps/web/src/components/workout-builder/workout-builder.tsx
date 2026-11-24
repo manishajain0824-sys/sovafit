@@ -65,7 +65,7 @@ import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import { UndoToast } from '@/components/forms/undo-toast';
 import { AddSectionMenu } from './add-section-menu';
-import { BlankExercisesDialog } from './blank-exercises-prompt';
+import { BlankExercisesDialog, BlankExercisesPanel } from './blank-exercises-prompt';
 import { SectionHeader } from './section-header';
 import { BlockEditor, restState, type BlockActions } from './block-editor';
 import { ExercisePicker } from './exercise-picker';
@@ -336,6 +336,8 @@ export function WorkoutBuilder({
     setFormError(null);
     // Weight per side follows the equipment (board WB4): dumbbells and kettlebells per dumbbell, the rest total.
     const based = withWeightBasis(doc);
+    // Fields to fix (a name, a bad tempo, an empty section) come first; the question only once they are fine.
+    if (!showIssues(based)) return;
     const blanks = exercisesWithoutValues(based);
     if (blanks.length > 0) {
       setBlankAsk(blanks);
@@ -360,18 +362,26 @@ export function WorkoutBuilder({
     }, 150);
   }
 
+  /** Shows the doc's field problems, as a save does; true when there are none. */
+  function showIssues(d: WorkoutDoc): boolean {
+    const parsed = WorkoutDoc.safeParse(d);
+    if (parsed.success) return true;
+    const issues = parsed.error.issues.map((i) => ({
+      path: i.path.filter((p): p is string | number => typeof p !== 'symbol'),
+      message: i.message,
+    }));
+    setErrors(issuesByKey(d, issues));
+    setFormError('workout_fields_invalid');
+    return false;
+  }
+
   function saveDoc(start: WorkoutDoc) {
     // Undo takes back the fill only (a Client picks answer stays).
     const before = start;
     const { doc: next, filled } = fillEmptySets(start);
     const parsed = WorkoutDoc.safeParse(next);
     if (!parsed.success) {
-      const issues = parsed.error.issues.map((i) => ({
-        path: i.path.filter((p): p is string | number => typeof p !== 'symbol'),
-        message: i.message,
-      }));
-      setErrors(issuesByKey(next, issues));
-      setFormError('workout_fields_invalid');
+      showIssues(next);
       return;
     }
     // The editor shows what is saved: the filled sets (dashed, following set 1) and the marks.
@@ -738,6 +748,22 @@ export function WorkoutBuilder({
     // data-no-menu-button: on an iPhone the tab bar would sit on the builder's own bottom bar (More, + Exercise).
     <div ref={builderRef} className={styles.builder} data-no-menu-button="" data-workout-builder="">
       {reminder}
+      {/* Inside a sheet (a program day, a client's new workout) the question shows here, never as a second pop-up. */}
+      {blankAsk && embedded ? (
+        <div className={styles.blankInline} ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+          <BlankExercisesPanel
+            blanks={blankAsk}
+            onAddValues={() => {
+              setBlankAsk(null);
+              focusBlank(blankAsk[0]!);
+            }}
+            onClientPicks={() => {
+              setBlankAsk(null);
+              saveDoc(markClientPicks(withWeightBasis(doc), blankAsk.map((x) => x.id)));
+            }}
+          />
+        </div>
+      ) : null}
       {mode !== 'library' ? (
         <p className={styles.modeBanner}>
           {mode.clientName}&apos;s workout for {formatDay(mode.date)}. Changes here don&apos;t touch your library.
@@ -1031,7 +1057,7 @@ export function WorkoutBuilder({
         />
       ) : null}
 
-      {blankAsk ? (
+      {blankAsk && !embedded ? (
         <BlankExercisesDialog
           blanks={blankAsk}
           onCancel={() => setBlankAsk(null)}
