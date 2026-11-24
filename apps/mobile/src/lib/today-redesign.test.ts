@@ -14,7 +14,6 @@ import {
   programChip,
   welcome,
   workoutFacts,
-  workoutMeta,
 } from './today-logic';
 
 const macros = (calories: number | null, protein: number | null): MealMacros => ({ calories, protein, carbs: null, fat: null });
@@ -28,15 +27,6 @@ describe('welcome', () => {
 });
 
 describe('workout card', () => {
-  it('reads exercises, sets (a range while a pick-one is open) and time', () => {
-    expect(workoutMeta(5, { sets: { min: 18, max: 19 }, minutes: 45 })).toBe('5 exercises · 18–19 sets · about 45 min');
-    expect(workoutMeta(1, { sets: { min: 1, max: 1 }, minutes: 10 })).toBe('1 exercise · 1 set · about 10 min');
-  });
-
-  it('shows only the count until the plan is loaded', () => {
-    expect(workoutMeta(4, null)).toBe('4 exercises');
-  });
-
   it('words the rest day and done row', () => {
     expect(restNextText('Upper Body', '2026-11-25', '2026-11-23')).toBe('Upper Body · Wednesday');
     expect(restNextText('Lower', '2026-12-08', '2026-11-23')).toBe('Lower · Tue 8 Dec');
@@ -148,10 +138,10 @@ describe('today cards', () => {
     expect(todayCards({ ...base, hasNext: true })).toEqual([{ kind: 'start', id: 'w1' }]);
   });
 
-  it('reads the duration once the plan is in, and the exercises', () => {
-    expect(workoutFacts(5, 50)).toEqual(['50 min', '5 exercises']);
+  it('reads the exercises, and the sets once the plan is in (no time estimate)', () => {
+    expect(workoutFacts(5, { min: 18, max: 18 })).toEqual(['5 exercises', '18 sets']);
+    expect(workoutFacts(5, { min: 18, max: 19 })).toEqual(['5 exercises', '18–19 sets']);
     expect(workoutFacts(1, null)).toEqual(['1 exercise']);
-    expect(workoutFacts(3, 0)).toEqual(['3 exercises']);
   });
 });
 

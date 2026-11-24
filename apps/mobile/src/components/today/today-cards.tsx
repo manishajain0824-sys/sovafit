@@ -51,7 +51,7 @@ import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import plate from '../../../assets/images/today/plate.webp';
 import { Overline, useStacked } from './parts';
-import { ChevronRight, ClockIcon, DumbbellIcon, FlameIcon, PeopleIcon, PlusIcon, TrophyIcon } from './icons';
+import { ChevronRight, DumbbellIcon, FlameIcon, PeopleIcon, PlusIcon, TrophyIcon } from './icons';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
 export { HERO_RADIUS } from '@/components/ui/hero';
@@ -131,7 +131,7 @@ export function WorkoutCard({
   const { text, space } = useTheme();
   const router = useRouter();
   const totals = doc ? planTotals(doc) : null;
-  const facts = workoutFacts(totals?.exercises ?? workout.exerciseCount, totals?.minutes ?? null);
+  const facts = workoutFacts(totals?.exercises ?? workout.exerciseCount, totals?.sets ?? null);
   const chip = programChip(workout.programDay ?? null);
 
   // Done: the card shrinks (TD4) and the next planned workout sits inside it.
@@ -181,7 +181,7 @@ export function WorkoutCard({
               {facts.map((f, i) => (
                 <View key={f} style={[styles.row, { gap: space[2] }]}>
                   {i > 0 ? <View style={styles.metaSep} /> : null}
-                  {f.endsWith('min') ? <ClockIcon color={photoCard.text2} /> : <DumbbellIcon color={photoCard.text2} />}
+                  {i === 0 ? <DumbbellIcon color={photoCard.text2} /> : null}
                   <Text style={[text('body'), styles.onPhoto2, styles.bold]}>{f}</Text>
                 </View>
               ))}

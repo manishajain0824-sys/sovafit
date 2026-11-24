@@ -100,16 +100,6 @@ export function welcome(firstName: string | null): string {
   return name ? `Welcome, ${name}` : 'Welcome';
 }
 
-/**
- * "5 exercises · 18–19 sets · about 45 min" (approved Main board; sets by the shared rule, so Today, the preview and
- * the logger agree); only the count until the plan is loaded (`plan` null).
- */
-export function workoutMeta(exercises: number, plan: { sets: SetRange; minutes: number } | null): string {
-  return [plural(exercises, 'exercise'), plan ? setRangeText(plan.sets) : null, plan ? `about ${plan.minutes} min` : null]
-    .filter(Boolean)
-    .join(' · ');
-}
-
 /** "17 of 19 sets · 2 new bests" on the done row (the bests only once known, and only when there are some). */
 export function doneLine(sets: string | null, newBests: number | null, duration: string): string {
   const bests = newBests && newBests > 0 ? `${newBests} new ${newBests === 1 ? 'best' : 'bests'}` : null;
@@ -301,9 +291,9 @@ export function restNextText(name: string, date: IsoDate, today: IsoDate): strin
   return `${name} · ${nextUpDay(date, today)}`;
 }
 
-/** The workout card's facts: "50 min" (once the plan is read) and "5 exercises". */
-export function workoutFacts(exercises: number, minutes: number | null): string[] {
-  return [minutes !== null && minutes > 0 ? `${minutes} min` : null, plural(exercises, 'exercise')].filter((x): x is string => x !== null);
+/** The workout card's facts: "5 exercises" and, once the plan is read, "18 sets" (no time estimate, build 13). */
+export function workoutFacts(exercises: number, sets: SetRange | null): string[] {
+  return [plural(exercises, 'exercise'), sets ? setRangeText(sets) : null].filter((x): x is string => x !== null);
 }
 
 export type StreakTile = {
