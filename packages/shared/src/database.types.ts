@@ -2396,21 +2396,33 @@ export type Database = {
       exercise_overrides: {
         Row: {
           coach_notes: string | null
+          end_photo_path: string | null
+          end_thumb_path: string | null
           exercise_id: string
+          start_photo_path: string | null
+          start_thumb_path: string | null
           updated_at: string | null
           workspace_id: string
           youtube_url: string | null
         }
         Insert: {
           coach_notes?: string | null
+          end_photo_path?: string | null
+          end_thumb_path?: string | null
           exercise_id: string
+          start_photo_path?: string | null
+          start_thumb_path?: string | null
           updated_at?: string | null
           workspace_id: string
           youtube_url?: string | null
         }
         Update: {
           coach_notes?: string | null
+          end_photo_path?: string | null
+          end_thumb_path?: string | null
           exercise_id?: string
+          start_photo_path?: string | null
+          start_thumb_path?: string | null
           updated_at?: string | null
           workspace_id?: string
           youtube_url?: string | null
@@ -4262,6 +4274,10 @@ export type Database = {
       }
       can_access_coach_meal_photo: {
         Args: { p_name: string; p_write: boolean }
+        Returns: boolean
+      }
+      can_access_exercise_override_photo: {
+        Args: { p_action: string; p_name: string }
         Returns: boolean
       }
       can_access_meal_photo: {

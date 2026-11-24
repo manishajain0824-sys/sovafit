@@ -1,6 +1,7 @@
 import 'server-only';
 import { BUILTIN_CORRECTIVE_NAMES } from '@caltracker/shared';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { loadOverridePictures } from '@/lib/exercise-override-photos';
 import { builtinItems, coachItems, mergeLibrary, type CoachCorrectiveRow, type LibraryItem } from '@/lib/corrective-library';
 
 /**
@@ -47,9 +48,13 @@ export async function loadCorrectiveLibrary(workspaceId: string): Promise<{ item
     muscles: byId.get(r.id) ?? [],
     exercise: r.exercises,
   }));
+  // The coach's own pictures of built-ins (board EX1) win over our illustrations.
+  const ownPictures = await loadOverridePictures(supabase, workspaceId);
   const withUrl = (i: LibraryItem): LibraryItem => ({
     ...i,
-    imageUrl: i.imagePath ? supabase.storage.from('exercise-images').getPublicUrl(i.imagePath).data.publicUrl : null,
+    imageUrl:
+      ownPictures.get(i.exerciseId)?.[0]?.thumbUrl ??
+      (i.imagePath ? supabase.storage.from('exercise-images').getPublicUrl(i.imagePath).data.publicUrl : null),
   });
   const builtins = builtinItems(builtinExercises.data).map(withUrl);
   return { items: mergeLibrary(coachItems(rows).map(withUrl), builtins), builtins };

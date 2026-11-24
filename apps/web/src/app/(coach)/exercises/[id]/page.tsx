@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ownExerciseImages } from '@caltracker/shared';
+import { OVERRIDE_PICTURE_COLUMNS, ownExerciseImages } from '@caltracker/shared';
 import { exercisePageTitle } from '@/lib/page-titles';
 import { getExercise } from '@/lib/page-data';
 import { notFound } from 'next/navigation';
@@ -14,6 +14,8 @@ import { BackToExercises } from './back-link';
 import { DetailStar } from './detail-star';
 import { OverrideForm } from './override-form';
 import { ExercisePhotos } from './exercise-photos';
+import { OverridePictures } from './override-pictures';
+import { signOverridePictures } from '@/lib/exercise-override-photos';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   return exercisePageTitle((await params).id);
@@ -22,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function ExercisePage({ params }: { params: Promise<{ id: string }> }) {
-  const { workspaceId, userId } = await requireCoach();
+  const { workspaceId, workspaceName, userId } = await requireCoach();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
 
@@ -31,7 +33,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
     getExercise(id),
     supabase
       .from('exercise_overrides')
-      .select('youtube_url, coach_notes')
+      .select(`exercise_id, youtube_url, coach_notes, ${OVERRIDE_PICTURE_COLUMNS}` as const)
       .eq('exercise_id', id)
       .eq('workspace_id', workspaceId)
       .maybeSingle(),
@@ -45,6 +47,8 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
   const pinned = override.data?.youtube_url ?? ex.youtube_url;
   const videoId = pinned ? parseYoutubeUrl(pinned)?.videoId : undefined;
   const imageUrl = (path: string) => supabase.storage.from('exercise-images').getPublicUrl(path).data.publicUrl;
+  // The coach's own pictures of a built-in (board EX1), signed: the bucket is private to the workspace.
+  const ownPictures = !isCustom && override.data ? ((await signOverridePictures(supabase, [override.data])).get(ex.id) ?? []) : [];
 
   const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const trackingLabel = TRACKING_LABELS[toTrackingType(ex.tracking_type)];
@@ -127,14 +131,18 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
             <ExercisePhotos workspaceId={workspaceId} exerciseId={ex.id} name={ex.name} paths={ex.image_paths} />
           </section>
         </Card>
-      ) : ownExerciseImages(ex.image_paths).length > 0 ? (
-        <div className={styles.images}>
-          {ownExerciseImages(ex.image_paths).map((p) => (
-            // eslint-disable-next-line @next/next/no-img-element -- plain img keeps the app host-agnostic (no image optimizer)
-            <img key={p} src={imageUrl(p)} alt={`${ex.name} demonstration`} width={240} height={160} loading="lazy" />
-          ))}
-        </div>
-      ) : null}
+      ) : (
+        <Card>
+          <OverridePictures
+            workspaceId={workspaceId}
+            workspaceName={workspaceName}
+            exerciseId={ex.id}
+            name={ex.name}
+            defaultUrls={ownExerciseImages(ex.image_paths).slice(0, 2).map(imageUrl)}
+            pictures={ownPictures}
+          />
+        </Card>
+      )}
 
       <section className={styles.detailSection} aria-labelledby="muscles-heading">
         <h2 id="muscles-heading" className={styles.detailHeading}>

@@ -14,7 +14,7 @@ import { FavouriteButton } from '@/components/exercise-search/favourite-button';
 import { Photo } from '@/components/exercise-search/photo';
 import { Button, Chip, ErrorText, ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
-import { exerciseImageUrl, loadExerciseIndex, type LoadedExerciseIndex } from '@/lib/exercise-index';
+import { exerciseImageUrl, loadExerciseIndex, rowImageSrc, type LoadedExerciseIndex } from '@/lib/exercise-index';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { TRACKING_LABELS } from './filters';
 import { writeExerciseFilters, type ExerciseUrlFilters } from './filter-url';
@@ -208,7 +208,7 @@ export function PhoneExerciseList({ workspaceId, initialQuery, initialSource, in
               key={row.id}
               href={`/exercises/${row.id}`}
               linkProps={{ onClick: () => saveListReturn({ url: returnUrl(query), y: window.scrollY, shown }) }}
-              leading={<Photo src={row.imagePath ? imageUrl(row.imagePath) : null} alt="" width={54} height={54} className={styles.phoneThumb ?? ''} />}
+              leading={<Photo src={rowImageSrc(row, imageUrl)} alt="" width={54} height={54} className={styles.phoneThumb ?? ''} />}
               title={row.name}
               meta={
                 row.primaryMuscles[0] || row.equipment || row.source === 'custom' ? (
