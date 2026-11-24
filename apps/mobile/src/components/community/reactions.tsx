@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import {
   applyReactionChange,
@@ -35,16 +35,28 @@ export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]
     setShown(rows);
   }
 
+  // Saves run one after another per emoji (a fast tap-tap sends add, then remove, in that order), and the screen
+  // reloads only once every save has finished, so the server and what is shown never end up apart.
+  const queues = useRef(new Map<ReactionKey, Promise<void>>());
+  const pending = useRef(0);
   const toggle = (key: ReactionKey) => {
     const change = reactionTap(shown, { userId: me, name: 'You' }, key, new Date().toISOString());
     setShown((rows) => applyReactionChange(rows, change));
-    void setReaction(target, key, change.op === 'add')
-      .then(onChanged)
-      .catch((e: unknown) => {
+    pending.current += 1;
+    const previous = queues.current.get(key) ?? Promise.resolve();
+    const next = previous.then(() =>
+      setReaction(target, key, change.op === 'add').catch((e: unknown) => {
         // Undo only this tap: other taps made since then stay.
         setShown((rows) => applyReactionChange(rows, invertReactionChange(change)));
         Alert.alert(errorText(e));
-      });
+      }),
+    );
+    queues.current.set(key, next);
+    void next.finally(() => {
+      pending.current -= 1;
+      if (queues.current.get(key) === next) queues.current.delete(key);
+      if (pending.current === 0) onChanged();
+    });
   };
 
   const mine = new Set(shown.filter((r) => r.userId === me).map((r) => r.reaction));

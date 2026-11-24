@@ -123,6 +123,8 @@ function Bubble({ shown }: { shown: Shown }) {
       <Animated.View
         testID="reaction-bubble"
         accessibilityViewIsModal
+        // VoiceOver's two-finger scrub closes it, with no change.
+        onAccessibilityEscape={onClose}
         style={[
           styles.bubble,
           {
