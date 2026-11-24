@@ -106,6 +106,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
         if (!target) return;
         const how = openPushTarget(target, pathRef.current);
         if (how === 'navigate') router.navigate(target);
+        else if (how === 'dismissTo') router.dismissTo(target);
         else if (how === 'push') router.push(target);
       });
     });

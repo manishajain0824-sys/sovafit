@@ -80,7 +80,12 @@ describe('pushCardText', () => {
 });
 
 describe('openPushTarget', () => {
-  it('moves to the one chat instead of stacking another', () => expect(openPushTarget('/coach/chat', '/coach')).toBe('navigate'));
+  it('opens the chat from Today as the root of the coach stack (Back returns to Today)', () =>
+    expect(openPushTarget('/coach/chat', '/today')).toBe('navigate'));
+  it('goes back down to the existing chat from the Coach screen instead of stacking another', () => {
+    expect(openPushTarget('/coach/chat', '/coach')).toBe('dismissTo');
+    expect(openPushTarget('/coach/chat', '/coach-meals')).toBe('dismissTo');
+  });
   it('does nothing when the chat is already open', () => expect(openPushTarget('/coach/chat', '/coach/chat')).toBeNull());
   it('pushes every other screen as before', () => {
     expect(openPushTarget(`/log/${L}/summary`, '/coach/chat')).toBe('push');
