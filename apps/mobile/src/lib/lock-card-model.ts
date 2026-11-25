@@ -283,7 +283,8 @@ function buildStep(
         header,
         tag: null,
         exercise: names,
-        setLine: 'Pick one',
+        // The header already says "Pick one · 7 of 7".
+        setLine: null,
         amount: [],
         segments: [],
         next: null,
