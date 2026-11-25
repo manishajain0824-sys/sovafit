@@ -41,8 +41,8 @@ public class LockCardModule: Module {
       LockCardCenter.clearTicks(ids: ids)
     }
 
-    OnStartObserving {
-      self.observer = NotificationCenter.default.addObserver(forName: lockCardTickNotification, object: nil, queue: .main) { [weak self] _ in
+    OnStartObserving { [weak self] in
+      self?.observer = NotificationCenter.default.addObserver(forName: lockCardTickNotification, object: nil, queue: .main) { [weak self] _ in
         self?.sendEvent("onTick", [:])
       }
     }
