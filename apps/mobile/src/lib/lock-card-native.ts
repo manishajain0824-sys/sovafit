@@ -4,6 +4,7 @@ import { requireOptionalNativeModule, type EventSubscription } from 'expo';
 import { Platform } from 'react-native';
 
 type LockCardNative = {
+  isSupported(): boolean;
   isEnabled(): boolean;
   hasButtons(): boolean;
   show(planJSON: string): Promise<void>;
@@ -17,6 +18,14 @@ const native: LockCardNative | null = Platform.OS === 'ios' ? requireOptionalNat
 
 export const lockCardNative = {
   available: native !== null,
+  /** This device can show the card at all: an iPhone on iOS 16.2 or later (not iPad). */
+  isSupported: (): boolean => {
+    try {
+      return native?.isSupported() ?? false;
+    } catch {
+      return false;
+    }
+  },
   /** Live Activities are on for CalTracker (iPhone Settings > CalTracker > Live Activities). */
   isEnabled: (): boolean => {
     try {
@@ -25,8 +34,15 @@ export const lockCardNative = {
       return false;
     }
   },
-  show: async (planJSON: string): Promise<void> => {
-    await native?.show(planJSON).catch(() => undefined);
+  /** True once Swift has saved the plan and drawn it (false: no module, or it failed). */
+  show: async (planJSON: string): Promise<boolean> => {
+    if (!native) return false;
+    try {
+      await native.show(planJSON);
+      return true;
+    } catch {
+      return false;
+    }
   },
   end: async (): Promise<void> => {
     await native?.end().catch(() => undefined);

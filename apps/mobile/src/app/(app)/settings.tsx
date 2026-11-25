@@ -105,7 +105,7 @@ export default function SettingsScreen() {
         <SettingsRow testID="settings-privacy-delete" label="Privacy & delete account" onPress={() => router.push('/privacy')} />
       </SettingsGroup>
 
-      {lockCardNative.available ? (
+      {lockCardNative.isSupported() ? (
         <SettingsGroup title="Workouts">
           <LockCardSwitch />
         </SettingsGroup>
@@ -168,12 +168,15 @@ function LockCardSwitch() {
   const { space } = useTheme();
   const { on, set } = useLockCardPref();
   if (on === null) return null;
+  // iOS can switch Live Activities off for the app (iPhone Settings > CalTracker): say so instead of a switch that
+  // seems to do nothing.
+  const allowed = lockCardNative.isEnabled();
   return (
     <View style={{ paddingHorizontal: space[3] }}>
       <SwitchRow
         testID="settings-lock-card"
         label="Lock-screen card"
-        note="Log sets from the lock screen during a workout"
+        note={allowed ? 'Log sets from the lock screen during a workout' : 'Live Activities are off for CalTracker in iPhone Settings'}
         on={on}
         onToggle={() => void set(!on)}
         last

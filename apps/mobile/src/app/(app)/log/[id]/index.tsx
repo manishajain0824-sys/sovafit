@@ -63,7 +63,8 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
 import { ignoreTick, type LastDone } from '@/lib/done-guard';
-import { fetchLastResults, fetchProgression, readCachedDetail, type LastResults } from '@/lib/log-api';
+import { readCachedDetail, type LastResults } from '@/lib/log-api';
+import { lastResultsFor, progressionFor } from '@/lib/prefill-cache';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirstName } from '@/lib/workouts-plan';
@@ -406,25 +407,26 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   useEffect(() => {
     if (!exerciseKey) return;
     let alive = true;
-    fetchLastResults(exerciseKey.split(','))
+    // Shared with the lock-screen card, so its ✓ saves the same pre-fill (prefill-cache.ts).
+    lastResultsFor(log.id, exerciseKey)
       .then((r) => alive && setLast(r))
       .catch(() => undefined); // only a hint: no history beats an error
     return () => {
       alive = false;
     };
-  }, [exerciseKey]);
+  }, [exerciseKey, log.id]);
   // Auto progression (only for a planned workout whose program has it on): the suggested weight becomes the pre-fill.
   const workoutId = log.workoutId;
   useEffect(() => {
     if (!exerciseKey || !workoutId) return;
     let alive = true;
-    fetchProgression(workoutId, exerciseKey.split(','))
+    progressionFor(log.id, workoutId, exerciseKey)
       .then((h) => alive && setHistory(h))
       .catch(() => undefined); // only a hint, like last time
     return () => {
       alive = false;
     };
-  }, [exerciseKey, workoutId]);
+  }, [exerciseKey, workoutId, log.id]);
   const equipment = useMemo(() => workoutEquipment(exerciseIds.map((x) => details[x]?.equipment)), [exerciseIds, details]);
 
   const blockOf = useCallback((logExerciseId: string) => log.blocks.find((b) => b.exercises.some((e) => e.id === logExerciseId)) ?? null, [log.blocks]);
