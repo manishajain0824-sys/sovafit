@@ -227,8 +227,9 @@ describe('lockCardPlan: other tracking types and units', () => {
 
   it('follows the kg setting', () => {
     const plan = lockCardPlan(upperA(), 'kg', {}, undefined, NOW_MS)!;
-    expect(plan.steps[0].amount).toEqual(['20.4 kg', '×', '10']);
-    expect(plan.steps[0].compactTrailing).toBe('20.4 × 10');
+    // 45 lb is 20.41 kg, shown (and saved) on the kg plate step, as the logger does (#245).
+    expect(plan.steps[0].amount).toEqual(['20.5 kg', '×', '10']);
+    expect(plan.steps[0].compactTrailing).toBe('20.5 × 10');
   });
 
   it('weight and time together: "45 lb · 0:45"', () => {
@@ -247,7 +248,7 @@ describe('the ✓ saves what the app pre-fills', () => {
       [ex.exerciseId]: { finishedAt: NOW, sets: [{ setType: 'normal', actualReps: 9, actualWeightKg: 50 * LB, actualDurationS: null, actualDistanceM: null }] },
     };
     const plan = lockCardPlan(log, 'lb', last, undefined, NOW_MS)!;
-    const inApp = resolveSetValues(ex, ex.sets[0].id, prefillSets(ex, last, undefined));
+    const inApp = resolveSetValues(ex, ex.sets[0].id, prefillSets(ex, last, undefined), 'lb');
     expect(plan.steps[0].values).toEqual(inApp);
     expect(plan.steps[0].amount).toEqual(['50 lb', '×', '10']);
   });
@@ -359,5 +360,17 @@ describe('lock-screen ticks and auto-finish (review of #248)', () => {
     const withTicks = applyLockTicks(log, ticks).log;
     expect(foregroundCheck(withTicks, openedAt)).toBeNull();
     expect(withTicks.blocks[0].exercises[0].sets.every((x) => x.completedAt !== null)).toBe(true);
+  });
+});
+
+describe('kg client on an lb plan (after #245)', () => {
+  it('✓ saves the rounded weight the card (and the logger) shows, not the raw conversion', () => {
+    const log = logOf([block('straight', [exercise('Bench', [set('normal', { targetWeightKg: 35 * LB })])])]); // 15.876 kg
+    const ex = log.blocks[0].exercises[0];
+    const plan = lockCardPlan(log, 'kg', {}, undefined, NOW_MS)!;
+    const inApp = resolveSetValues(ex, ex.sets[0].id, prefillSets(ex, {}, undefined), 'kg');
+    expect(plan.steps[0].values).toEqual(inApp);
+    expect(plan.steps[0].values!.weightKg).not.toBeCloseTo(35 * LB, 3);
+    expect(plan.steps[0].amount[0]).toBe(`${inApp.weightKg} kg`);
   });
 });

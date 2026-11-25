@@ -301,7 +301,7 @@ function buildStep(
   if (!ex || !set) return null;
   const progression = history ? { history, units } : undefined;
   // The same pre-fill the logging screen's boxes show (and its ✓ saves): last time, with Auto progression's weight.
-  const values = resolveSetValues(ex, set.id, prefillSets(ex, last, progression));
+  const values = resolveSetValues(ex, set.id, prefillSets(ex, last, progression), units);
   const superset = page.kind === 'superset';
   const letter = superset ? (supersetLetters(log.blocks)[page.blockIndex] ?? 'A') : null;
   const tag = letter ? `${letter}${cursor.exerciseIndex + 1}` : null;
