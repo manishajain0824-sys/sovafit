@@ -600,6 +600,33 @@ export async function assignTodaySupersets(email: string): Promise<void> {
 }
 
 /**
+ * "Upper body A" today, for the lock-screen card (Live Activity boards): Dumbbell Romanian Deadlift 4 × 45 lb × 10;
+ * superset A (Dumbbell Bench Press 3 × 40 lb × 12, Seated Cable Rows 3 × 70 lb × 12); Triceps Pushdown 40 lb × 10
+ * with a drop at 30 lb; Pushups × 12 (bodyweight); Plank 45 s; Running 1 mi; pick one of Sled Push / Air Bike.
+ */
+export async function assignTodayLockCard(email: string): Promise<void> {
+  await cleanupLogs(email);
+  const w = (reps: number, pounds: number) => plan('normal', reps, lb(pounds), 60);
+  const timed = (s: number): PlanSet => ({ ...plan('normal', null, null, 0), targetDurationS: s });
+  const far = (m: number): PlanSet => ({ ...plan('normal', null, null, 0), targetDistanceM: m });
+  await assignWorkout(email, 'Upper body A', [
+    { kind: 'straight', exercises: [{ name: 'Dumbbell Romanian Deadlift', sets: [w(10, 45), w(10, 45), w(10, 45), w(10, 45)] }] },
+    {
+      kind: 'superset',
+      exercises: [
+        { name: 'Dumbbell Bench Press', sets: [w(12, 40), w(12, 40), w(12, 40)] },
+        { name: 'Seated Cable Rows', sets: [w(12, 70), w(12, 70), w(12, 70)] },
+      ],
+    },
+    { kind: 'straight', exercises: [{ name: 'Triceps Pushdown', sets: [w(10, 40), plan('drop', 10, lb(30), 0)] }] },
+    { kind: 'straight', exercises: [{ name: 'Pushups', sets: [plan('normal', 12, null, 60)] }] },
+    { kind: 'straight', exercises: [{ name: 'Plank', sets: [timed(45)] }] },
+    { kind: 'straight', exercises: [{ name: 'Running, Treadmill', sets: [far(1609.344)] }] },
+    { kind: 'choice', exercises: [{ name: 'Sled Push', sets: [far(40)] }, { name: 'Air Bike', sets: [plan('normal', 20, null, 0)] }] },
+  ]);
+}
+
+/**
  * "E2E Lower" today (build 10: LG5 coach watch, LG3 weight per side): Hanging Leg Raise 2 × 12; Leg Press (Weight per
  * side: 45, 60, 60 lb / side × 12); a superset of Barbell Squat 3 × 12 @ 95 lb and Seated Dumbbell Press 3 × 10 @ 30 lb.
  * After a finished Leg Press yesterday (55 lb / side × 10), so Last time shows per side too.
@@ -1190,6 +1217,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'assign-today-mockup') await assignTodayMockup(email);
   else if (action === 'assign-today-supersets') await assignTodaySupersets(email);
   else if (action === 'assign-today-progression') await assignTodayProgression(email);
+  else if (action === 'assign-today-lock-card') await assignTodayLockCard(email);
   else if (action === 'cleanup-logs') await cleanupLogs(email);
   // For these two the "email" is the business name and the "name" is the bio.
   else if (action === 'coach-profile') await setCoachProfile(email, name);
