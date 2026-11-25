@@ -7,7 +7,7 @@ import { serviceClient, signInAsCoach } from './helpers';
 import { auditInPage } from './ui-audit-rules';
 import type { Size } from './ui-audit-allowlist';
 
-// Questionnaires (boards QN1–QN5, QN8) at iPhone (390), iPad (820) and desktop (1280): Library › Forms with the
+// Questionnaires (boards QN1–QN5, QN8) at iPhone (390), iPad (820) and desktop (1280): Assessments › Forms with the
 // ready-made interview and smart search; the builder (new form, a flagged Yes / No question, autosave survives a
 // reload, delete); Send form from the client's Forms tab with Undo, Remind; and a submitted form's answers with its
 // flags, plus the coach's Needs attention row. Screenshots go to FORMS_SHOTS_DIR when it is set.
@@ -86,10 +86,10 @@ for (const { size, width, use } of SIZES) {
   test.describe(`${size} (${width})`, () => {
     test.use(use);
 
-    test('Library › Forms lists the ready-made interview and finds it with a typo', async ({ page }) => {
+    test('Assessments › Forms lists the ready-made interview and finds it with a typo', async ({ page }) => {
       await signInAsCoach(page);
-      await page.goto('/forms');
-      const tabs = page.getByRole('navigation', { name: 'Library sections' });
+      await page.goto('/assessments/forms');
+      const tabs = page.getByRole('navigation', { name: 'Assessments sections' });
       await expect(tabs.getByRole('link', { name: 'Forms' })).toHaveAttribute('aria-current', 'page');
       const rows = page.getByTestId('form-row');
       await expect(rows.filter({ hasText: 'Initial client interview' }).first()).toContainText('Ready-made');
@@ -110,7 +110,7 @@ for (const { size, width, use } of SIZES) {
       test.slow();
       await signInAsCoach(page);
       const workspaceId = await demoWorkspace(admin);
-      await page.goto(`/forms/${await readyMadeId(workspaceId)}`);
+      await page.goto(`/assessments/forms/${await readyMadeId(workspaceId)}`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Initial client interview');
       await expect(page.getByTestId('builder-question')).toHaveCount(6);
       await expect(page.getByText('All changes saved')).toBeVisible();
@@ -124,7 +124,7 @@ for (const { size, width, use } of SIZES) {
       await shot(page, `qn4-health-${size}`);
 
       // A new form.
-      await page.goto('/forms');
+      await page.goto('/assessments/forms');
       await page.getByRole('button', { name: 'New form' }).click();
       await expect(page).toHaveURL(/\/forms\/[0-9a-f-]{36}$/);
       const id = page.url().split('/').pop()!;
@@ -217,3 +217,60 @@ for (const { size, width, use } of SIZES) {
     });
   });
 }
+
+// Bug: a template that was already sent could not be deleted ("Couldn't delete the form."). The forms keep their copy.
+test.describe('desktop (1280): delete a used template', () => {
+  test.use(SIZES[2]!.use);
+
+  test('deleting a template that was sent keeps the client\'s filled form', async ({ page }) => {
+    test.slow();
+    const workspaceId = await demoWorkspace(admin);
+    const ivy = await freshClient(admin, workspaceId, 'Ivy', 'Marsh');
+    cleanup.push(() => admin.auth.admin.deleteUser(ivy));
+    const name = `Weekly check-in ${unique()}`;
+    const tpl = await admin
+      .from('form_templates')
+      .insert({
+        workspace_id: workspaceId,
+        name,
+        doc: { v: 1, sections: [{ id: 's1', title: 'Week', questions: [{ id: 'q1', title: 'How was your week?', type: 'text', required: false }] }] },
+      } as never)
+      .select('id')
+      .single();
+    if (tpl.error) throw tpl.error;
+    cleanup.push(() => admin.from('form_templates').delete().eq('id', tpl.data.id));
+    const insert = (row: Record<string, unknown>) => admin.from('client_forms').insert(row as unknown as FormInsert).select('id').single();
+    const filled = await insert({ workspace_id: workspaceId, client_id: ivy, template_id: tpl.data.id });
+    const draft = await insert({ workspace_id: workspaceId, client_id: ivy, template_id: tpl.data.id });
+    if (filled.error) throw filled.error;
+    if (draft.error) throw draft.error;
+    const a = await admin
+      .from('client_form_answers')
+      .insert({ form_id: filled.data.id, question_id: 'q1', value: { text: 'Slept well, trained three times.' } } as never);
+    if (a.error) throw a.error;
+    const s = await admin.from('client_forms').update({ status: 'submitted' }).eq('id', filled.data.id);
+    if (s.error) throw s.error;
+
+    await signInAsCoach(page);
+    await page.goto(`/assessments/forms/${tpl.data.id}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+    await page.getByRole('button', { name: 'More for this form' }).click();
+    await page.getByRole('menuitem', { name: 'Delete…' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete form' }).click();
+    await expect(page).toHaveURL(/\/forms$/, { timeout: 15_000 });
+    await expect(page.getByTestId('form-row').filter({ hasText: name })).toHaveCount(0);
+
+    const left = await admin.from('client_forms').select('id, template_id, status').in('id', [filled.data.id, draft.data.id]);
+    expect((left.data ?? []).map((f) => [f.template_id, f.status]).sort()).toEqual([
+      [null, 'sent'],
+      [null, 'submitted'],
+    ]);
+    // The filled form still reads on Ivy's page, from its own copy.
+    await page.goto(`/clients/${ivy}/forms/${filled.data.id}`);
+    await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible();
+    await expect(page.getByText('Slept well, trained three times.')).toBeVisible();
+    await expect(page.getByText('Locked')).toBeVisible();
+    await page.goto(`/clients/${ivy}/forms`);
+    await expect(page.getByText(name).first()).toBeVisible();
+  });
+});

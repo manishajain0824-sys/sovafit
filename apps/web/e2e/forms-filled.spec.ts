@@ -8,7 +8,7 @@ import type { Size } from './ui-audit-allowlist';
 
 // The coach fills a form in himself (boards QN9–QN11) at iPhone (390), iPad (820) and desktop (1280): Fill in myself
 // from a form's ⋯ for someone who isn't a client yet (Not linked), a chip and a Yes that opens its follow-up, Mark
-// complete with blanks ("… left blank — complete anyway?"), Library › Forms › Filled with search, Add to client with
+// complete with blanks ("… left blank — complete anyway?"), Assessments › Forms › Filled with search, Add to client with
 // Undo, "Filled by … · in person" on the client's Forms tab, Fill in myself from that tab, and the Invite hint.
 // Screenshots go to FORMS_SHOTS_DIR when it is set.
 
@@ -51,12 +51,18 @@ for (const { size, width, use } of SIZES) {
       await signInAsCoach(page);
 
       // ⋯ › Fill in myself › Who is it for?
-      await page.goto('/forms');
+      await page.goto('/assessments/forms');
       await page.getByTestId('form-row').filter({ hasText: 'Initial client interview' }).first().getByRole('button', { name: /^More for/ }).click();
       await page.getByRole('menuitem', { name: 'Fill in myself' }).click();
       const who = page.getByRole('dialog', { name: 'Who is it for?' });
-      await who.getByRole('searchbox', { name: 'Name or client' }).fill(person);
-      await expect(who.getByText('Not a client yet')).toBeVisible();
+      await expect(who.getByRole('searchbox', { name: 'Find a client' })).toHaveAttribute('placeholder', 'Find a client');
+      // Start with nobody picked says what to do.
+      await who.getByRole('button', { name: 'Start' }).click();
+      await expect(who.getByRole('alert')).toContainText('Someone else');
+      await who.getByRole('radio', { name: /Someone else/ }).check();
+      await who.getByRole('button', { name: 'Start' }).click();
+      await expect(who.getByText('Type their name.')).toBeVisible();
+      await who.getByRole('textbox', { name: 'Name' }).fill(person);
       await shot(page, `qn9-who-${size}`);
       await who.getByRole('button', { name: 'Start' }).click();
       await expect(page).toHaveURL(/\/forms\/filled\/[0-9a-f-]{36}$/);
@@ -89,7 +95,7 @@ for (const { size, width, use } of SIZES) {
       await blanks.getByRole('button', { name: 'Complete anyway' }).click();
       await expect(page).toHaveURL(/\/forms\?view=filled$/);
 
-      // Library › Forms › Filled, with smart search.
+      // Assessments › Forms › Filled, with smart search.
       const row = page.getByTestId('filled-row').filter({ hasText: person });
       await expect(row).toContainText('Complete');
       await audit(page, size);

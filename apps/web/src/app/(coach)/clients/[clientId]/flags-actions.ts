@@ -29,19 +29,25 @@ function checkToday(today: unknown): IsoDate | null {
   return today >= addDays(utc, -1) && today <= addDays(utc, 1) ? today : null;
 }
 
-export async function addFlag(clientId: string, input: FlagInput, today: string): Promise<FlagOutcome> {
+/**
+ * A new flag for a client, or (clientId null, assessmentId set) for someone not in the app yet, noted in their
+ * in-person assessment's Limitations & injuries step: it moves to their client page with the assessment (AS4, AS5).
+ */
+export async function addFlag(clientId: string | null, input: FlagInput, today: string, assessmentId?: string): Promise<FlagOutcome> {
   const { workspaceId } = await requireCoach();
   const day = checkToday(today);
-  if (!UUID.test(clientId) || !day || typeof input !== 'object' || input === null) return fail('request_invalid', 'action:flags.add');
+  const owner = clientId === null ? (typeof assessmentId === 'string' && UUID.test(assessmentId) ? { client_id: null, assessment_id: assessmentId } : null) : UUID.test(clientId) ? { client_id: clientId } : null;
+  if (!owner || !day || typeof input !== 'object' || input === null) return fail('request_invalid', 'action:flags.add');
   const checked = validateFlag(
     { region: input.region ?? null, side: String(input.side), type: String(input.type), since: String(input.since), note: String(input.note ?? '') },
     day,
   );
   if (!checked.ok) return fail('field_format', 'action:flags.add');
   const supabase = await createServerSupabase();
-  const { error } = await supabase.from('client_flags').insert({ workspace_id: workspaceId, client_id: clientId, ...checked.value });
+  const { error } = await supabase.from('client_flags').insert({ workspace_id: workspaceId, ...owner, ...checked.value });
   if (error) return fail(refusal(error.code), 'action:flags.add');
   refresh();
+  if (clientId === null) revalidatePath('/assessments', 'layout');
   return { ok: true };
 }
 
@@ -56,6 +62,7 @@ export async function setFlagResolved(flagId: string, resolved: boolean, today: 
   if (error) return fail(refusal(error.code), 'action:flags.resolve');
   if (data.length === 0) return fail('note_gone', 'action:flags.resolve');
   refresh();
+  revalidatePath('/assessments', 'layout');
   return { ok: true };
 }
 
@@ -67,4 +74,23 @@ export async function openFlagsFor(clientId: string): Promise<{ firstName: strin
   const [client, flags] = await Promise.all([loadClient(supabase, workspaceId, clientId), loadClientFlags(supabase, workspaceId, [clientId], { openOnly: true })]);
   if (!client) return null;
   return { firstName: client.firstName, flags: openFlagsNewestFirst(flags.get(clientId) ?? []) };
+}
+
+/**
+ * The coach looked at the client's flags: every client change (added / updated / healed in the iPhone app) he hasn't
+ * seen leaves Home › Needs attention. Quietly does nothing for a bad id or nothing new.
+ */
+export async function markFlagsSeen(clientId: string): Promise<void> {
+  const { workspaceId } = await requireCoach();
+  if (!UUID.test(clientId)) return;
+  const supabase = await createServerSupabase();
+  const { data } = await supabase
+    .from('client_flags')
+    .update({ coach_seen_at: new Date().toISOString() })
+    .eq('workspace_id', workspaceId)
+    .eq('client_id', clientId)
+    .not('client_changed_at', 'is', null)
+    .is('coach_seen_at', null)
+    .select('id');
+  if (data && data.length > 0) revalidatePath('/home');
 }

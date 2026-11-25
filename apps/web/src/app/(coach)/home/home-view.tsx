@@ -27,7 +27,9 @@ import {
   isUrgent,
   reasonFlagLine,
   reasonLine,
+  isAssessmentReason,
   type AttentionFilter,
+  type HomeReason,
 } from '@/lib/home-attention';
 import { todayAction, todayMenu, todayPill } from '@/lib/home-actions';
 import { liveLogByClient, minutesSince, trainingNow, type LiveLog } from '@/lib/home-live';
@@ -35,14 +37,16 @@ import { useBrowserToday } from '@/lib/local-today';
 import { ClientSearch } from './client-search';
 import { RowMenu } from './row-menu';
 import { initials } from '../clients/avatar';
+import { NAV_ICONS } from '../nav-icons';
 import { FlagIcon } from '@/components/forms/form-icons';
 import type { SubmittedForm } from '@/lib/forms';
+import type { FlagChangeRow } from '@/lib/flag-changes';
 import styles from './home.module.css';
 import { useUrlChoice } from '@/lib/url-state';
 
 /** Needs attention shows this many rows first, then "Show all". */
 const SHOWN = 6;
-const FILTERS: readonly AttentionFilter[] = ['all', 'missed', 'plan', 'scan'];
+const FILTERS: readonly AttentionFilter[] = ['all', 'assessments', 'missed', 'plan', 'scan'];
 const dayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 const subscribeMinute = (onChange: () => void) => {
@@ -120,6 +124,8 @@ export function HomeView({
   data,
   live,
   formsToReview = [],
+  assessments = [],
+  flagChanges = [],
 }: {
   coachFirstName: string;
   coachId: string;
@@ -127,6 +133,10 @@ export function HomeView({
   live: LiveLog[];
   /** Forms clients sent that the coach hasn't opened (board QN8), newest first. */
   formsToReview?: SubmittedForm[];
+  /** Assessment reasons (AS6), worked out on the server from the cycles. */
+  assessments?: { clientId: string; reason: HomeReason }[];
+  /** Injuries clients added or changed in the app that the coach hasn't looked at, newest first. */
+  flagChanges?: FlagChangeRow[];
 }) {
   const today = useBrowserToday();
   const greeting = useGreeting();
@@ -169,7 +179,13 @@ export function HomeView({
   const { byId, rows, progress, newPrs, groups, scansDue } = view;
   const cards = trainingNow(live, new Set(byId.keys()), nowMs);
   const liveByClient = liveLogByClient(live);
-  const entries = attentionEntries(groups, scansDue, new Set(cards.map((c) => c.clientId)), formsToReview.filter((f) => byId.has(f.clientId)));
+  const entries = attentionEntries(groups, scansDue, new Set(cards.map((c) => c.clientId)), formsToReview.filter((f) => byId.has(f.clientId)),
+    assessments.filter((a) => byId.has(a.clientId)),
+    flagChanges.flatMap((f) => {
+      const c = byId.get(f.clientId);
+      return c ? [{ ...f, firstName: c.firstName.trim() || 'Client' }] : [];
+    }),
+  );
   const counts = attentionCounts(entries);
   // A chip whose count drops to 0 (after a live refresh) disappears: fall back to All.
   const active: AttentionFilter = counts[filter] > 0 ? filter : 'all';
@@ -286,6 +302,7 @@ export function HomeView({
                       leading={<Avatar name={name} />}
                       meta={
                         <span className={cx(styles.reason, isUrgent(reason) && styles.reasonUrgent)}>
+                          {isAssessmentReason(reason) ? <span className={styles.reasonIcon}>{NAV_ICONS.assessments}</span> : null}
                           {reasonLine(reason, today)}
                           {more > 0 ? <span className={styles.more}> +{more} more</span> : null}
                           {reasonFlagLine(reason) ? (

@@ -5,5 +5,28 @@ export const assessmentHref = (clientId: string, assessmentId: string) => `/clie
 /** Compare (AS7) for one cycle. */
 export const compareHref = (clientId: string, cycleId: string) => `/clients/${clientId}/assessments/compare/${cycleId}`;
 
-/** Library › Corrective › Templates (AS11). */
-export const TEMPLATES_HREF = '/corrective/templates';
+/** Assessments › Corrective › Templates (AS11, moved from Library in AS3). */
+export const TEMPLATES_HREF = '/assessments/corrective/templates';
+
+/**
+ * Where an assessment's run screens live and where closing them goes back to: a client's (their page's Limitations &
+ * injuries tab) or an in-person one for someone not in the app yet (Assessments › In person, AS4). The run, the
+ * Limitations & injuries step, Findings and the report are the same screens for both.
+ */
+export type RunPaths = {
+  /** `${base}/${assessmentId}` is the run (or the report once done). */
+  base: string;
+  home: string;
+  homeLabel: string;
+  /** Someone not in the app yet: the "New person" chip, no exercise picks (they need a client). */
+  person: boolean;
+};
+
+export const clientRunPaths = (clientId: string, clientName: string): RunPaths => ({
+  base: `/clients/${clientId}/assessments`,
+  home: `/clients/${clientId}/limitations`,
+  homeLabel: `${clientName} · Limitations & injuries`,
+  person: false,
+});
+
+export const PERSON_RUN_PATHS: RunPaths = { base: '/assessments/run', home: '/assessments/in-person', homeLabel: 'Assessments · In person', person: true };

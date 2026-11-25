@@ -728,6 +728,8 @@ test('+ Add workout: a save whose answer is lost but that landed is kept, not un
   // The add reaches the server (which adds it), but the browser gets an error back.
   const pageUrl = new RegExp(`/clients/${clientId}/training(\\?.*)?$`);
   let lost = false;
+  let answerLost!: () => void;
+  const addLanded = new Promise<void>((resolve) => (answerLost = resolve));
   await page.route(pageUrl, async (route) => {
     // The blank-exercise check before an assign (board WB2) always goes through: only the add itself is lost.
     if (isAssignCheck(route.request().postData())) return route.continue();
@@ -735,10 +737,14 @@ test('+ Add workout: a save whose answer is lost but that landed is kept, not un
     lost = true;
     await route.fetch();
     await route.fulfill({ status: 500, body: 'lost' });
+    answerLost();
   });
   const dialog = await openAddWorkout(page);
   await dialog.getByLabel('Search workouts').fill(workout);
   await dialog.getByRole('button', { name: workout, exact: true }).click();
+  // The blank-exercise check, the add and the follow-up check are three server calls one after another: wait for the
+  // add to land (and its answer to be lost) first, so the 5 s below is for the follow-up check alone.
+  await addLanded;
   // The calendar asks the server, finds it, and keeps it.
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
   await expect(page.getByText(SAVE_UNDONE)).toHaveCount(0);

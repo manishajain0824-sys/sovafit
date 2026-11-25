@@ -83,18 +83,21 @@ export function ladderHistoryBefore(
  * already stored for this log: a workout keeps its animal forever (product owner, 2026-11-07), even when a
  * correction takes the volume below it, so it always comes back, with the multiple of the volume now (maybe under
  * 1). With nothing stored: null below the lightest animal.
+ * `withDinos` adds the dinosaurs to the eligible animals (still one sticker per workout, animal or dinosaur). It is
+ * off until every phone in use knows them (app_config.new_stickers_min_build); a stored dinosaur is always kept.
  */
 export function pickLadderAnimal(
   volumeKg: number,
   history: readonly string[],
   seed: string,
   keep?: string | null,
+  withDinos = false,
 ): LadderPick | null {
   const pick = (sticker: StickerDef): LadderPick => ({ sticker, multiple: volumeKg / (sticker.weightKg ?? 1) });
   const kept = keep ? LADDER_BY_KEY.get(keep) : undefined;
   if (kept) return pick(kept);
 
-  const eligible = LADDER.filter((s) => (s.weightKg ?? Infinity) <= volumeKg);
+  const eligible = LADDER.filter((s) => (s.weightKg ?? Infinity) <= volumeKg && (withDinos || s.tier !== 'dino'));
   if (eligible.length === 0) return null;
 
   const lastAwarded = new Map<string, number>();
@@ -115,7 +118,8 @@ const SAME_PLURAL = new Set(['bison', 'moose', 'sheep']);
 function plural(name: string): string {
   const last = name.split(' ').pop()?.toLowerCase() ?? '';
   if (SAME_PLURAL.has(last)) return name;
-  if (last === 'walrus') return `${name}es`;
+  // Walrus, T. rex, Pachycephalosaurus: "es".
+  if (/(?:s|x)$/.test(last)) return `${name}es`;
   return `${name}s`;
 }
 

@@ -16,17 +16,19 @@ export const recipesEmptyText = (coachName: string | null) =>
 /** How many photo tiles the Food tab card shows. */
 export const RECIPE_CARD_TILES = 3;
 
-export type RecipesCard = { title: string; tiles: CoachMeal[]; seeAll: string; seeAllLabel: string };
+/** `seeAll` / `seeAllLabel` are null when every recipe already shows as a tile (no list to open; build 13 review). */
+export type RecipesCard = { title: string; tiles: CoachMeal[]; seeAll: string | null; seeAllLabel: string | null };
 
-/** The Food tab's card: the newest few recipes and "See all (N)"; null (hidden) when the coach shares none. */
+/** The Food tab's card: the newest few recipes and "See all (N)" when there are more than show; null (hidden) when the coach shares none. */
 export function recipesCard(meals: readonly CoachMeal[], coachName: string | null): RecipesCard | null {
   if (meals.length === 0) return null;
   const tiles = [...meals].sort((a, b) => (a.updatedAt === b.updatedAt ? 0 : a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, RECIPE_CARD_TILES);
+  const more = meals.length > tiles.length;
   return {
     title: recipesTitle(coachName),
     tiles,
-    seeAll: `See all (${meals.length})`,
-    seeAllLabel: `See all ${recipes(meals.length)} from ${who(coachName)}`,
+    seeAll: more ? `See all (${meals.length})` : null,
+    seeAllLabel: more ? `See all ${recipes(meals.length)} from ${who(coachName)}` : null,
   };
 }
 

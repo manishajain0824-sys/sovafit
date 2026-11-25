@@ -8,19 +8,21 @@ import { Screen } from '@/components/ui';
 import { weekKey } from '@caltracker/shared';
 import { albumModel, type AlbumData, type AlbumItem } from '@/lib/album-logic';
 import { deviceTimeZone } from '@/lib/awards';
+import { useNewStickers } from '@/lib/use-new-stickers';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import { usePullRefresh } from '@/lib/use-progress-data';
 import { useUnits } from '@/lib/use-units';
 import { useTheme } from '@/theme/use-theme';
 
 /**
- * The zoo book: one scrolling album (streak journey, animals, rare finds, surprise drops). Its own screen (not a tab
+ * The zoo book: one scrolling album (streak journey, animals, dinosaurs, rare finds, Legends, surprise drops). Its own screen (not a tab
  * since the Food tab), opened from Progress and Today through zooHref(). The book and streak are the same saved copy
  * and shared progressFacts as Today and Progress, so the numbers always agree.
  */
 export default function ZooScreen() {
   const { text, space } = useTheme();
   const units = useUnits();
+  const newStickers = useNewStickers();
   const pull = usePullRefresh();
   // The same saved book and streak as Today and Progress (shared progressFacts).
   const { facts, album } = useProgressFacts(pull.refreshKey);
@@ -29,11 +31,22 @@ export default function ZooScreen() {
 
   // The streak as it stands this week on the phone's calendar.
   const model = useMemo(
-    () => albumModel(data?.awards ?? [], data?.stats ?? null, units ?? 'lb', weekKey(new Date().toISOString(), deviceTimeZone()), facts.streak?.current),
-    [data, units, facts.streak],
+    () =>
+      albumModel(data?.awards ?? [], data?.stats ?? null, units ?? 'lb', weekKey(new Date().toISOString(), deviceTimeZone()), facts.streak?.current, newStickers),
+    [data, units, facts.streak, newStickers],
   );
   const all = useMemo(
-    () => new Map<string, AlbumItem>([...model.animals.items, ...model.rare.items, ...model.drops, ...model.journey.collected].map((i) => [i.key, i])),
+    () =>
+      new Map<string, AlbumItem>(
+        [
+          ...model.animals.items,
+          ...(model.dinos?.items ?? []),
+          ...model.rare.items,
+          ...(model.legends?.items ?? []),
+          ...model.drops,
+          ...model.journey.collected,
+        ].map((i) => [i.key, i]),
+      ),
     [model],
   );
   const opened = open ? (all.get(open) ?? null) : null;
@@ -59,6 +72,18 @@ export default function ZooScreen() {
         <AlbumGrid items={model.animals.items} onOpen={setOpen} />
       </View>
 
+      {model.dinos ? (
+        <View style={{ gap: space[3] }}>
+          <Text style={text('sectionHeading')} accessibilityRole="header" testID="zoo-dinos-title">
+            Dinosaurs
+          </Text>
+          <Text style={text('caption')} testID="zoo-dinos-count">
+            {model.dinos.title}
+          </Text>
+          <AlbumGrid items={model.dinos.items} onOpen={setOpen} />
+        </View>
+      ) : null}
+
       <View style={{ gap: space[3] }}>
         <Text style={text('sectionHeading')} accessibilityRole="header">
           Rare finds
@@ -68,6 +93,18 @@ export default function ZooScreen() {
         </Text>
         <AlbumGrid items={model.rare.items} onOpen={setOpen} />
       </View>
+
+      {model.legends ? (
+        <View style={{ gap: space[3] }}>
+          <Text style={text('sectionHeading')} accessibilityRole="header" testID="zoo-legends-title">
+            Legends
+          </Text>
+          <Text style={text('caption')} testID="zoo-legends-count">
+            {model.legends.title}
+          </Text>
+          <AlbumGrid items={model.legends.items} onOpen={setOpen} />
+        </View>
+      ) : null}
 
       <View style={{ gap: space[3] }}>
         <Text style={text('sectionHeading')} accessibilityRole="header">

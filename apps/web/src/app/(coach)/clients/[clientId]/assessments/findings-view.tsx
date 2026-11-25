@@ -35,8 +35,10 @@ import { AdaptiveDialog, Button, ErrorText, PhoneActionBar, SelectField, type Ad
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import calendar from '@/components/calendar/calendar.module.css';
-import { saveAssessmentReview } from './actions';
+import { finishAssessment, saveAssessmentReview } from './actions';
+import type { RunPaths } from './links';
 import type { AssessmentDetail } from './load';
+import { NewPersonChip } from './parts';
 import base from './assessments.module.css';
 import styles from './findings.module.css';
 
@@ -59,6 +61,7 @@ const SECTION: Record<MarkStatus, string> = {
  */
 export function FindingsView({
   client,
+  paths,
   assessment,
   initialMarks,
   initialChecks,
@@ -66,6 +69,7 @@ export function FindingsView({
   editable,
 }: {
   client: { id: string; name: string };
+  paths: RunPaths;
   assessment: AssessmentDetail;
   initialMarks: StoredMark[];
   initialChecks: AlsoCheckId[];
@@ -190,24 +194,34 @@ export function FindingsView({
     commit(latest.current.marks, next);
   }
 
-  const lastTest = Math.max(1, assessment.tests.length);
   async function back() {
     await flush();
-    router.push(editable ? `/clients/${client.id}/assessments/${assessment.id}?test=${lastTest}` : `/clients/${client.id}/assessments/${assessment.id}`);
+    // Back to the step before: Limitations & injuries (the last test when there are no steps in between).
+    router.push(editable ? `${paths.base}/${assessment.id}/limitations` : `${paths.base}/${assessment.id}`);
   }
   async function next() {
     if (moving) return;
     setMoving(true);
     try {
       if (!(await flush())) return;
-      router.push(`/clients/${client.id}/assessments/${assessment.id}/exercises`);
+      if (paths.person) {
+        // Someone not in the app yet: no exercises to pick (they make a client's workout). Finish here.
+        const outcome = await finishAssessment(assessment.id);
+        if (!outcome.ok) {
+          setSave({ kind: 'error', code: outcome.code });
+          return;
+        }
+        window.location.replace(`${paths.base}/${assessment.id}`);
+        return;
+      }
+      router.push(`${paths.base}/${assessment.id}/exercises`);
     } finally {
       setMoving(false);
     }
   }
   async function close() {
     await flush();
-    router.push(`/clients/${client.id}/limitations`);
+    router.push(paths.home);
   }
 
   const status = save.kind === 'saving' ? 'Saving…' : save.kind === 'saved' ? 'Draft saved' : null;
@@ -328,7 +342,8 @@ export function FindingsView({
       <header className={base.runHead}>
         <div>
           <p className={base.caption}>
-            <span data-ph-safe="">{client.name}</span> · {SLOT_LABELS[assessment.slot]} · after {testsDone} {testsDone === 1 ? 'test' : 'tests'}
+            <span>{client.name}</span> · {SLOT_LABELS[assessment.slot]} · after {testsDone} {testsDone === 1 ? 'test' : 'tests'}
+            {paths.person ? <NewPersonChip /> : null}
           </p>
           <h1 className={base.runTitle}>Findings</h1>
         </div>
@@ -360,9 +375,17 @@ export function FindingsView({
       ) : null}
       <PhoneActionBar status={status ? <span className={base.statusOk}>{status}</span> : undefined} label="Findings actions">
         <Button variant="secondary" className={styles.backButton} onClick={() => void back()} phSafe>Back</Button>
-        <Button onClick={() => void next()} pending={moving} phSafe data-testid="pick-exercises">
-          {editable ? 'Pick exercises' : 'Exercises'}
-        </Button>
+        {paths.person ? (
+          editable ? (
+            <Button onClick={() => void next()} pending={moving} phSafe data-testid="finish-in-person">
+              Finish assessment
+            </Button>
+          ) : null
+        ) : (
+          <Button onClick={() => void next()} pending={moving} phSafe data-testid="pick-exercises">
+            {editable ? 'Pick exercises' : 'Exercises'}
+          </Button>
+        )}
       </PhoneActionBar>
 
       {adding ? (

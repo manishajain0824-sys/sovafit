@@ -1,4 +1,4 @@
-import { breakpoints, colors, radius, space, tapTarget, type ColorToken } from '@caltracker/design-tokens';
+import { breakpoints, colors, radius, space, type ColorToken } from '@caltracker/design-tokens';
 import type { ColorValue } from 'react-native';
 import { dynamicColor } from './dynamic-color';
 
@@ -59,9 +59,6 @@ export const stickerTheme = {
 /** The square exercise photo beside an exercise name. */
 export const exerciseThumbSize = 40;
 
-/** Height of each photo in the exercise info sheet (full width, cropped to fill). */
-export const exercisePhotoHeight = tapTarget.logging * 4;
-
 
 /**
  * Screen titles stop growing at this text size, so a one-word title ("Workouts") never breaks letter by letter on a
@@ -113,3 +110,17 @@ export function moonColors(scheme: 'light' | 'dark') {
 /** Which colour token fills a locked sticker's silhouette (zoo book): `line`, ≥ 3 : 1 on `bg` and `card` in both themes. */
 export const LOCKED_SILHOUETTE_TOKEN = 'line' satisfies ColorToken;
 export const lockedSilhouette = palette[LOCKED_SILHOUETTE_TOKEN];
+
+// ---- Legends and dinosaurs (approved mockup, 2026-11-24) ----------------------------------------------------
+
+/**
+ * The Legend tier's gold: the ring round an earned Legend and its LEGEND tag (≥ 3 : 1 on the page and cards in both
+ * themes; the tag's #171717 text is 4.6 : 1 on the light gold and 9.1 : 1 on the dark one).
+ */
+export const legendGold = dynamicColor('#A67A26', '#E0B25A');
+export const onLegendGold = '#171717';
+/** The DINO tag: the theme's copper button colours. */
+export const dinoTag = palette.primary;
+export const onDinoTag = palette.onPrimary;
+/** The LEGEND and DINO tags' lettering: heavy, slightly spaced capitals. */
+export const tierTagText = { fontWeight: '800', letterSpacing: 0.5 } as const;

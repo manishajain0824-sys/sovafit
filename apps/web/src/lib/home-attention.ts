@@ -1,5 +1,5 @@
-import { diffDays, formatWeekdayWord } from '@caltracker/shared';
-import type { AttentionGroup, AttentionReason, IsoDate } from '@caltracker/shared';
+import { INITIAL_GRACE_DAYS, SLOT_LABELS, diffDays, flagChangeNotice, formatPlainDayMonthInYear, formatWeekdayWord, personNameKey } from '@caltracker/shared';
+import type { AssessmentSlot, AssessmentStatus, AttentionGroup, AttentionReason, ClientFlag, FlagChange, IsoDate } from '@caltracker/shared';
 
 /**
  * Home's "Needs attention" as one list: every client once, with their most urgent reason first. The reasons come from
@@ -11,17 +11,47 @@ export type HomeReason =
   | Exclude<AttentionReason, { kind: 'new_bests' }>
   | { kind: 'scan_due'; lastScanOn: IsoDate | null }
   /** The client sent a form the coach hasn't opened yet (board QN8). */
-  | { kind: 'form_submitted'; formId: string; name: string; flagCount: number };
+  | { kind: 'form_submitted'; formId: string; name: string; flagCount: number }
+  /** A client joined INITIAL_GRACE_DAYS+ days ago and has no Initial yet (AS6). */
+  | { kind: 'initial_not_done'; joinedOn: IsoDate }
+  /** Retest 1 is due (28 days after the Initial, AS6). */
+  | { kind: 'retest_due'; slot: AssessmentSlot; initialOn: IsoDate }
+  /** A client whose name matches an in-person assessment not linked yet (AS6). */
+  | { kind: 'in_person_unlinked'; assessmentId: string; count: number }
+  /** The client added, changed or healed an injury in the iPhone app, and the coach hasn't looked yet. */
+  | { kind: 'flag_changed'; notice: string; clientNote: string };
 export type HomeReasonKind = HomeReason['kind'];
 
 /** Most urgent first: a form to review (it may hold a health flag), misses, then plans running out, quiet, scans. */
-export const REASON_RANK: readonly HomeReasonKind[] = ['form_submitted', 'missed_in_a_row', 'missed', 'program_ending', 'nothing_planned', 'quiet', 'scan_due'];
+export const REASON_RANK: readonly HomeReasonKind[] = [
+  'form_submitted',
+  'flag_changed',
+  // Assessments (AS6): what to run next, then an in-person one to link.
+  'initial_not_done',
+  'retest_due',
+  'missed_in_a_row',
+  'missed',
+  'program_ending',
+  'in_person_unlinked',
+  'nothing_planned',
+  'quiet',
+  'scan_due',
+];
+
+/** A client's change to a flag the coach hasn't seen (lib/flag-changes.ts), newest first. */
+export type FlagChangeToSee = {
+  clientId: string;
+  firstName: string;
+  flag: Pick<ClientFlag, 'region' | 'side' | 'type'>;
+  change: FlagChange;
+  clientNote: string;
+};
 
 export type AttentionEntry = { clientId: string; reasons: HomeReason[] };
 
 /** The filter chips. "Nothing planned" and "quiet" only show under All. */
-export type AttentionFilter = 'all' | 'missed' | 'plan' | 'scan';
-export const FILTER_LABEL: Record<AttentionFilter, string> = { all: 'All', missed: 'Missed', plan: 'Plan ending', scan: 'Scan due' };
+export type AttentionFilter = 'all' | 'assessments' | 'missed' | 'plan' | 'scan';
+export const FILTER_LABEL: Record<AttentionFilter, string> = { all: 'All', assessments: 'Assessments', missed: 'Missed', plan: 'Plan ending', scan: 'Scan due' };
 
 export function filterOf(kind: HomeReasonKind): Exclude<AttentionFilter, 'all'> | null {
   switch (kind) {
@@ -32,9 +62,14 @@ export function filterOf(kind: HomeReasonKind): Exclude<AttentionFilter, 'all'> 
       return 'plan';
     case 'scan_due':
       return 'scan';
+    case 'initial_not_done':
+    case 'retest_due':
+    case 'in_person_unlinked':
+      return 'assessments';
     case 'nothing_planned':
     case 'quiet':
     case 'form_submitted':
+    case 'flag_changed':
       return null;
   }
 }
@@ -50,6 +85,8 @@ export function attentionEntries(
   scansDue: ReadonlyArray<{ clientId: string; lastScanOn: IsoDate | null }>,
   trainingIds: ReadonlySet<string> = new Set(),
   formsToReview: ReadonlyArray<{ id: string; clientId: string; name: string; flagCount: number }> = [],
+  assessments: ReadonlyArray<{ clientId: string; reason: HomeReason }> = [],
+  flagChanges: readonly FlagChangeToSee[] = [],
 ): AttentionEntry[] {
   const byClient = new Map<string, HomeReason[]>();
   const add = (clientId: string, reason: HomeReason) => {
@@ -72,16 +109,22 @@ export function attentionEntries(
     if (byClient.get(f.clientId)?.some((r) => r.kind === 'form_submitted')) continue;
     add(f.clientId, { kind: 'form_submitted', formId: f.id, name: f.name, flagCount: f.flagCount });
   }
-  // Clients listed for a form come first, like their reason.
-  const formFirst = (e: [string, HomeReason[]]) => (e[1].some((r) => r.kind === 'form_submitted') ? 0 : 1);
+  for (const a of assessments) add(a.clientId, a.reason);
+  // Newest first; one row per client (their newest change), like forms.
+  for (const f of flagChanges) {
+    if (byClient.get(f.clientId)?.some((r) => r.kind === 'flag_changed')) continue;
+    add(f.clientId, { kind: 'flag_changed', notice: flagChangeNotice(f.firstName, f.flag, f.change), clientNote: f.clientNote.trim() });
+  }
+  // A client's place is where their most urgent reason puts them (stable: within a reason, the order above).
+  const top = (e: [string, HomeReason[]]) => Math.min(...e[1].map((r) => rank(r.kind)));
   return [...byClient]
-    .sort((a, b) => formFirst(a) - formFirst(b))
+    .sort((a, b) => top(a) - top(b))
     .map(([clientId, reasons]) => ({ clientId, reasons: reasons.sort((a, b) => rank(a.kind) - rank(b.kind)) }));
 }
 
 /** How many clients each chip lists. A client counts under every chip one of their reasons belongs to. */
 export function attentionCounts(entries: readonly AttentionEntry[]): Record<AttentionFilter, number> {
-  const counts: Record<AttentionFilter, number> = { all: entries.length, missed: 0, plan: 0, scan: 0 };
+  const counts: Record<AttentionFilter, number> = { all: entries.length, assessments: 0, missed: 0, plan: 0, scan: 0 };
   for (const e of entries) {
     const filters = new Set(e.reasons.map((r) => filterOf(r.kind)));
     for (const f of filters) if (f) counts[f] += 1;
@@ -121,11 +164,59 @@ export function reasonLine(r: HomeReason, today: IsoDate): string {
       return r.lastScanOn === null ? 'No body scan yet' : `Last body scan ${plural(diffDays(r.lastScanOn, today), 'day', 'days')} ago`;
     case 'form_submitted':
       return `Sent “${r.name}”`;
+    case 'initial_not_done': {
+      const ago = diffDays(r.joinedOn, today);
+      return `Initial not done · joined ${ago <= 0 ? 'today' : `${plural(ago, 'day', 'days')} ago`}`;
+    }
+    case 'retest_due':
+      return `${SLOT_LABELS[r.slot]} due · Initial ${formatPlainDayMonthInYear(r.initialOn, today)}`;
+    case 'in_person_unlinked':
+      return `Joined · ${plural(r.count, 'in-person assessment', 'in-person assessments')} not linked`;
+    case 'flag_changed':
+      return r.notice;
   }
+}
+
+/** The assessment reasons carry the clipboard icon (AS6 note 2: icon plus words, never colour alone). */
+export const isAssessmentReason = (r: HomeReason): boolean => filterOf(r.kind) === 'assessments';
+
+/**
+ * "Initial not done" is a new client's reminder: listed from INITIAL_GRACE_DAYS to this many days after joining, so a
+ * roster of long-standing clients without assessments doesn't fill Needs attention (they show on Assessments › Clients).
+ */
+export const INITIAL_LISTED_DAYS = 14;
+
+/**
+ * Home's assessment reasons (AS6) for current clients: "Initial not done" once they have had INITIAL_GRACE_DAYS to get
+ * one, "Retest 1 due", and "in-person assessment not linked" when a finished one is saved under their name (then the
+ * fix is to link it, so "Initial not done" isn't listed too).
+ */
+export function assessmentReasons(
+  clients: ReadonlyArray<{ id: string; name: string; joinedOn: IsoDate | null; status: AssessmentStatus }>,
+  unlinked: ReadonlyArray<{ id: string; personName: string; status: 'draft' | 'done' }>,
+  today: IsoDate,
+): { clientId: string; reason: HomeReason }[] {
+  const saved = new Map<string, string[]>();
+  for (const a of unlinked) {
+    if (a.status !== 'done') continue;
+    const k = personNameKey(a.personName);
+    saved.set(k, [...(saved.get(k) ?? []), a.id]);
+  }
+  const out: { clientId: string; reason: HomeReason }[] = [];
+  for (const c of clients) {
+    const mine = saved.get(personNameKey(c.name)) ?? [];
+    if (mine.length > 0) out.push({ clientId: c.id, reason: { kind: 'in_person_unlinked', assessmentId: mine[0]!, count: mine.length } });
+    else if (c.status.kind === 'initial_not_done' && c.joinedOn && diffDays(c.joinedOn, today) >= INITIAL_GRACE_DAYS && diffDays(c.joinedOn, today) <= INITIAL_LISTED_DAYS) {
+      out.push({ clientId: c.id, reason: { kind: 'initial_not_done', joinedOn: c.joinedOn } });
+    }
+    if (c.status.kind === 'due') out.push({ clientId: c.id, reason: { kind: 'retest_due', slot: c.status.slot, initialOn: c.status.initialOn } });
+  }
+  return out;
 }
 
 /** The second line of a submitted form: "2 to follow up" (flagged Yes answers), or null. */
 export function reasonFlagLine(r: HomeReason): string | null {
+  if (r.kind === 'flag_changed') return r.clientNote ? `“${r.clientNote}”` : null;
   return r.kind === 'form_submitted' && r.flagCount > 0 ? `${r.flagCount} to follow up` : null;
 }
 
@@ -148,5 +239,14 @@ export function fixFor(r: HomeReason, clientId: string, name: string): FixAction
       return { label: 'Add scan', href: `/clients/${clientId}/metrics?scan=1`, ariaLabel: `Add scan for ${name}` };
     case 'form_submitted':
       return { label: 'Review', href: `/clients/${clientId}/forms/${r.formId}`, ariaLabel: `Review ${name}'s ${r.name}` };
+    // The client's Limitations & injuries tab, with the start pop-up open (?start=1): the same flow as AS4.
+    case 'initial_not_done':
+      return { label: 'Start Initial', href: `/clients/${clientId}/limitations?start=1`, ariaLabel: `Start Initial for ${name}` };
+    case 'retest_due':
+      return { label: `Start ${SLOT_LABELS[r.slot]}`, href: `/clients/${clientId}/limitations?start=1`, ariaLabel: `Start ${SLOT_LABELS[r.slot]} for ${name}` };
+    case 'in_person_unlinked':
+      return { label: 'Add', href: `/assessments/in-person?add=${r.assessmentId}`, ariaLabel: `Add the in-person assessment to ${name}` };
+    case 'flag_changed':
+      return { label: 'View', href: `/clients/${clientId}/limitations`, ariaLabel: `View ${name}'s injuries and limitations` };
   }
 }

@@ -4,8 +4,15 @@ import { revalidatePath } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   CustomExerciseInput,
+  EXERCISE_OVERRIDE_PHOTO_BUCKET,
   ExerciseOverrideInput,
+  OVERRIDE_PICTURE_COLUMNS,
   codeForMessage,
+  overrideFilesToRemove,
+  overridePictureColumns,
+  overridePictures,
+  parseOverridePictures,
+  type OverridePicture,
   exerciseNameKey,
   sameExerciseName,
   type Database,
@@ -39,6 +46,25 @@ async function writeOverride(
     .insert({ workspace_id: workspaceId, exercise_id: exerciseId, youtube_url: youtubeUrl, coach_notes: coachNotes });
 }
 
+// Clearing the video and notes removes the row, unless it still holds the coach's own pictures (then only those two
+// fields are cleared).
+async function clearOverride(supabase: SupabaseClient<Database>, workspaceId: string, exerciseId: string) {
+  const kept = await supabase
+    .from('exercise_overrides')
+    .update({ youtube_url: null, coach_notes: null })
+    .eq('workspace_id', workspaceId)
+    .eq('exercise_id', exerciseId)
+    .not('start_photo_path', 'is', null)
+    .select('exercise_id');
+  if (kept.error || kept.data.length > 0) return kept;
+  return supabase
+    .from('exercise_overrides')
+    .delete()
+    .eq('workspace_id', workspaceId)
+    .eq('exercise_id', exerciseId)
+    .is('start_photo_path', null);
+}
+
 export async function saveOverride(
   exerciseId: string,
   input: { youtubeUrl: string | null; coachNotes: string | null },
@@ -59,11 +85,7 @@ export async function saveOverride(
 
   const result =
     youtubeUrl === null && coachNotes === null
-      ? await supabase
-          .from('exercise_overrides')
-          .delete()
-          .eq('workspace_id', workspaceId)
-          .eq('exercise_id', parsed.data.exerciseId)
+      ? await clearOverride(supabase, workspaceId, parsed.data.exerciseId)
       : await writeOverride(supabase, workspaceId, parsed.data.exerciseId, youtubeUrl, coachNotes);
   if (result.error) return fail('exercise_save_failed', 'action:exercises.saveOverride');
 
@@ -229,6 +251,112 @@ export async function setExercisePhotos(exerciseId: string, paths: string[]): Pr
 
   revalidatePath('/exercises');
   revalidatePath(`/exercises/${idCheck.data}`);
-  revalidatePath('/corrective/exercises');
+  revalidatePath('/assessments/corrective/exercises');
+  return { ok: true };
+}
+
+async function currentOverride(supabase: SupabaseClient<Database>, workspaceId: string, exerciseId: string) {
+  return supabase
+    .from('exercise_overrides')
+    .select(`youtube_url, coach_notes, ${OVERRIDE_PICTURE_COLUMNS}` as const)
+    .eq('workspace_id', workspaceId)
+    .eq('exercise_id', exerciseId)
+    .maybeSingle();
+}
+
+function revalidatePictures(exerciseId: string) {
+  revalidatePath('/exercises');
+  revalidatePath(`/exercises/${exerciseId}`);
+}
+
+/**
+ * Replaces a built-in exercise's pictures with the coach's own for this workspace (boards EX1), after the browser
+ * uploaded them (uploadOverridePicture), then deletes the files of pictures no longer used. Every path is checked here:
+ * this workspace's folder for this exercise, its own thumbnail, and both files really there. No pictures = the default
+ * pictures (restoreDefaultPictures).
+ */
+export async function saveOverridePictures(exerciseId: string, pictures: OverridePicture[]): Promise<{ ok: true } | ActionFailure> {
+  const where = 'action:exercises.saveOverridePictures';
+  const { workspaceId } = await requireCoach(); // never trust a client-supplied workspace id
+  const idCheck = ExerciseOverrideInput.shape.exerciseId.safeParse(exerciseId);
+  if (!idCheck.success) return fail('request_invalid', where);
+  const id = idCheck.data;
+  const next = parseOverridePictures(pictures, workspaceId, id);
+  if (!next) return fail('request_invalid', where);
+  if (next.length === 0) return restoreDefaultPictures(id);
+
+  const supabase = await createServerSupabase();
+  const builtin = await supabase.from('exercises').select('id').eq('id', id).eq('source', 'builtin').maybeSingle();
+  if (builtin.error) return fail('exercise_photo_failed', where);
+  if (!builtin.data) return fail('exercise_not_found', where);
+
+  const current = await currentOverride(supabase, workspaceId, id);
+  if (current.error) return fail('exercise_photo_failed', where);
+  const before = overridePictures(current.data);
+
+  // Each new picture's two files must be there: looked up by the picture id in the folder (a full listing could be cut off).
+  const folder = `${workspaceId}/${id}`;
+  const bucket = supabase.storage.from(EXERCISE_OVERRIDE_PHOTO_BUCKET);
+  for (const p of next.filter((n) => !before.some((b) => b.path === n.path))) {
+    const file = p.path.slice(folder.length + 1);
+    const thumb = p.thumbPath.slice(folder.length + 1);
+    const found = await bucket.list(folder, { limit: 10, search: file.replace(/\.(webp|jpg)$/, '') });
+    if (found.error || !found.data.some((f) => f.name === file) || !found.data.some((f) => f.name === thumb)) {
+      return fail('exercise_photo_failed', where);
+    }
+  }
+
+  const columns = overridePictureColumns(next);
+  const written = current.data
+    ? await supabase.from('exercise_overrides').update(columns).eq('workspace_id', workspaceId).eq('exercise_id', id).select('exercise_id')
+    : await supabase.from('exercise_overrides').insert({ workspace_id: workspaceId, exercise_id: id, ...columns }).select('exercise_id');
+  if (written.error || written.data.length === 0) return fail('exercise_photo_failed', where);
+
+  // Best effort: the old pictures are already off every screen.
+  const removed = overrideFilesToRemove(before, next);
+  if (removed.length > 0) {
+    const gone = await bucket.remove(removed);
+    if (gone.error) console.warn(`[exercises] saveOverridePictures: old files not deleted: ${gone.error.message}`);
+  }
+
+  revalidatePictures(id);
+  return { ok: true };
+}
+
+/**
+ * "Use default pictures" (after the coach confirmed): CalTracker's illustrations again, and the coach's files are
+ * deleted. The override row goes too when it holds nothing else (no video, no notes).
+ */
+export async function restoreDefaultPictures(exerciseId: string): Promise<{ ok: true } | ActionFailure> {
+  const where = 'action:exercises.restoreDefaultPictures';
+  const { workspaceId } = await requireCoach();
+  const idCheck = ExerciseOverrideInput.shape.exerciseId.safeParse(exerciseId);
+  if (!idCheck.success) return fail('request_invalid', where);
+  const id = idCheck.data;
+
+  const supabase = await createServerSupabase();
+  const current = await currentOverride(supabase, workspaceId, id);
+  if (current.error) return fail('exercise_photo_failed', where);
+  const before = overridePictures(current.data);
+  if (!current.data || before.length === 0) return { ok: true };
+
+  // The row goes only while it still has no video and no notes (checked in the delete itself, so a video saved at the
+  // same moment is kept); otherwise just the pictures are cleared.
+  let result = await supabase
+    .from('exercise_overrides')
+    .delete()
+    .eq('workspace_id', workspaceId)
+    .eq('exercise_id', id)
+    .is('youtube_url', null)
+    .is('coach_notes', null)
+    .select('exercise_id');
+  if (!result.error && result.data.length === 0) {
+    result = await supabase.from('exercise_overrides').update(overridePictureColumns([])).eq('workspace_id', workspaceId).eq('exercise_id', id).select('exercise_id');
+  }
+  if (result.error || result.data.length === 0) return fail('exercise_photo_failed', where);
+
+  const gone = await supabase.storage.from(EXERCISE_OVERRIDE_PHOTO_BUCKET).remove(overrideFilesToRemove(before, []));
+  if (gone.error) console.warn(`[exercises] restoreDefaultPictures: files not deleted: ${gone.error.message}`);
+  revalidatePictures(id);
   return { ok: true };
 }

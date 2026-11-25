@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ladderHistoryBefore, pickLadderAnimal, type AwardResult, type LadderAward } from '@caltracker/shared';
 import {
+  LEGEND_PILL,
   NEW_PILL,
   buildRevealCards,
   emptyLadderCache,
@@ -230,5 +231,28 @@ describe('the summary row', () => {
       prs: [{ exerciseId: ex.exerciseId, kind: 'heaviest', valueKg: 100, reps: 1, logId: log.id, achievedAt: log.startedAt }],
     };
     expect(prPills(award, log)).toEqual(['Bench press: heaviest']);
+  });
+});
+
+describe('Legends and dinosaurs on the reveal', () => {
+  it('shows a Legend after the ladder card with the gold NEW LEGEND pill, why it came and its fact', () => {
+    const award: AwardResult = { ...empty, ladder: { key: 'cat', multiple: 2, isNew: false, count: 2, shiny: false }, legends: ['phoenix'] };
+    const cards = buildRevealCards(weightedLog(8), award, 'kg', []);
+    expect(cards.map((c) => c.type)).toEqual(['ladder', 'legend']);
+    expect(cards[1]).toMatchObject({ stickerKey: 'phoenix', headline: 'Phoenix!', pill: LEGEND_PILL, reason: 'Back after 14+ days off' });
+    expect(cards[1].fact).toMatch(/^In Greek and Egyptian legend/);
+    expect(summaryStickers(award).map((s) => s.label)).toEqual(['Cat ×2', 'Phoenix']);
+  });
+  it('words a volume Legend in the client’s units, and comes back as a surprise', () => {
+    const award: AwardResult = { ...empty, legends: ['roc'] };
+    const card = surpriseCards(award, 'kg', 0)[0];
+    expect(card).toMatchObject({ type: 'legend', lead: 'Surprise!' });
+    expect(card?.reason).toMatch(/^2,500,000 kg/);
+    expect(surpriseCards(award, 'lb', 0)[0].reason).toMatch(/lb/);
+  });
+  it('previews a dinosaur only once the server grants them', () => {
+    const log = weightedLog(1); // 1 kg: only the microraptor reaches
+    expect(buildRevealCards(log, null, 'kg', [])).toEqual([]);
+    expect(buildRevealCards(log, null, 'kg', [], true)[0]?.stickerKey).toBe('microraptor');
   });
 });

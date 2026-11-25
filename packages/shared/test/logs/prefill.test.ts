@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ResultSet } from '../../src/logs/format';
-import { EMPTY_VALUES, lastTimeFor, resolveSetValues, valuesToPatch } from '../../src/logs/prefill';
+import { EMPTY_VALUES, lastTimeFor, prefillWeightKg, resolveSetValues, valuesToPatch } from '../../src/logs/prefill';
+import { displayWeight, toKg } from '../../src/units/units';
 import type { LogExerciseDoc, LogSetDoc, LogSetTarget } from '../../src/logs/schema';
 
 let n = 0;
@@ -193,5 +194,51 @@ describe('valuesToPatch', () => {
       actualDurationS: 3,
       actualDistanceM: 4,
     });
+  });
+});
+
+describe('resolveSetValues with the client\'s units: the pre-fill is the rounded weight they load', () => {
+  const lb35 = toKg(35, 'lb');
+
+  it('an lb plan viewed in kg pre-fills 16 kg (from 35 lb); the plan itself is unchanged', () => {
+    const e = ex([logSet('normal', { ...plan, weightKg: lb35 })]);
+    expect(resolveSetValues(e, e.sets[0]!.id, [], 'kg').weightKg).toBe(16);
+    expect(e.sets[0]!.target.weightKg).toBe(15.876);
+  });
+
+  it('an lb plan viewed in lb keeps the exact stored pounds (35 lb)', () => {
+    const e = ex([logSet('normal', { ...plan, weightKg: lb35 })]);
+    expect(resolveSetValues(e, e.sets[0]!.id, [], 'lb').weightKg).toBe(lb35);
+  });
+
+  it('a kg plan viewed in lb pre-fills whole pounds (20 kg -> 44 lb)', () => {
+    const e = ex([logSet('normal', { ...plan, weightKg: 20 })]);
+    expect(resolveSetValues(e, e.sets[0]!.id, [], 'lb').weightKg).toBe(toKg(44, 'lb'));
+  });
+
+  it('a kg plan viewed in kg is untouched (61.25 stays 61.25)', () => {
+    const e = ex([logSet('normal', { ...plan, weightKg: 61.25 })]);
+    expect(resolveSetValues(e, e.sets[0]!.id, [], 'kg').weightKg).toBe(61.25);
+  });
+
+  it('rounds last time too, but never what the client typed on this set', () => {
+    const e = ex([logSet('normal', { repsMin: 8 }), logSet('normal', { repsMin: 8 }, { actualWeightKg: lb35 })]);
+    expect(resolveSetValues(e, e.sets[0]!.id, [prev('normal', lb35, 8)], 'kg').weightKg).toBe(16);
+    expect(resolveSetValues(e, e.sets[1]!.id, [], 'kg').weightKg).toBe(lb35);
+  });
+
+  it('without units (the coach site) nothing changes', () => {
+    const e = ex([logSet('normal', { ...plan, weightKg: lb35 })]);
+    expect(resolveSetValues(e, e.sets[0]!.id, []).weightKg).toBe(lb35);
+  });
+
+  it('does not drift: a logged 16 kg pre-fills 16 again and reads 16 kg, and 35 lb in lb view', () => {
+    const next = ex([logSet('normal', { repsMin: 8 })]);
+    expect(resolveSetValues(next, next.sets[0]!.id, [prev('normal', 16, 8)], 'kg').weightKg).toBe(16);
+    expect(prefillWeightKg(16, 'kg')).toBe(16);
+    expect(prefillWeightKg(prefillWeightKg(lb35, 'kg'), 'kg')).toBe(16);
+    expect(displayWeight(16, 'kg')).toBe(16);
+    expect(displayWeight(16, 'lb')).toBe(35);
+    expect(prefillWeightKg(16, 'lb')).toBe(lb35);
   });
 });

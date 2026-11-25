@@ -1,6 +1,6 @@
 # Sticker Prompt Pack (AI-generated art)
 
-How to generate CalTracker's animal and landmark stickers with an AI image tool so all 60 images look like one set. The animal list is in `collection.md`.
+How to generate CalTracker's animal and landmark stickers with an AI image tool so all 104 images look like one set (the first 60, plus 21 dinosaurs and 23 Legends added on 2026-11-24). The animal list is in `collection.md`.
 
 ## Which tool
 - **Adobe Firefly** (recommended): Adobe says it's trained on licensed and public-domain content and marks outputs as commercially safe. It has a "Style reference" upload, which keeps the set consistent.
@@ -92,6 +92,60 @@ How to generate CalTracker's animal and landmark stickers with an AI image tool 
 | pink-river-dolphin.png | pink Amazon river dolphin |
 | kakapo.png | green kākāpō parrot, round and fluffy |
 | white-peacock.png | white peacock with its tail fanned out |
+
+### Dinosaurs (added 2026-11-24)
+| File | [SUBJECT] |
+|---|---|
+| microraptor.png | tiny feathered Microraptor dinosaur with four iridescent dark-blue feathered wings |
+| compsognathus.png | tiny green Compsognathus dinosaur, chicken-sized, running pose |
+| velociraptor.png | small feathered Velociraptor dinosaur, turkey-sized, brown and cream feathers, friendly (not scary) |
+| pteranodon.png | Pteranodon flying reptile with a long head crest and wide leathery wings |
+| oviraptor.png | feathered Oviraptor dinosaur gently sitting on a nest of eggs |
+| dilophosaurus.png | Dilophosaurus dinosaur with two thin rounded crests on its head (no neck frill) |
+| pachycephalosaurus.png | Pachycephalosaurus dinosaur with a big round dome-shaped head |
+| allosaurus.png | Allosaurus dinosaur with small horn ridges above its eyes, friendly smile |
+| parasaurolophus.png | Parasaurolophus duck-billed dinosaur with a long curved tube crest |
+| iguanodon.png | Iguanodon dinosaur standing with thumb spikes |
+| stegosaurus.png | Stegosaurus dinosaur with back plates and a spiked tail |
+| ankylosaurus.png | Ankylosaurus armoured dinosaur with a club tail |
+| triceratops.png | Triceratops dinosaur with three horns and a big frill |
+| woolly-mammoth.png | woolly mammoth with shaggy brown fur and curved tusks |
+| spinosaurus.png | Spinosaurus dinosaur with a tall sail on its back and a long snout |
+| t-rex.png | Tyrannosaurus rex dinosaur with tiny arms and a big friendly grin (no sharp teeth showing) |
+| mosasaurus.png | Mosasaurus giant sea reptile with flippers, swimming pose |
+| diplodocus.png | Diplodocus long-necked dinosaur with a very long whip tail |
+| brachiosaurus.png | Brachiosaurus dinosaur with a very long neck raised high |
+| megalodon.png | Megalodon giant prehistoric shark, smiling with mouth closed |
+| argentinosaurus.png | Argentinosaurus huge long-necked titanosaur dinosaur |
+
+### Legends (added 2026-11-24)
+| File | [SUBJECT] |
+|---|---|
+| phoenix.png | phoenix bird made of warm orange and gold feathers with soft flame-like tail feathers |
+| yeti.png | fluffy white yeti with a light blue face, standing in a little bit of snow |
+| baku.png | Japanese baku dream-eater: a gentle tapir-like creature with a short trunk, with a tiny crescent moon |
+| jackalope.png | jackalope: a brown bunny with small deer antlers |
+| chimera.png | chimera: a lion with a goat head on its back and a snake-tipped tail, all cute and friendly |
+| minotaur.png | minotaur: a small strong bull-headed hero with little horns, friendly |
+| griffin.png | griffin with an eagle head and wings and a lion body |
+| manticore.png | manticore: a lion with small bat wings and a curled spiky tail, friendly |
+| selkie.png | selkie: a grey seal with a soft seal-skin cloak |
+| kelpie.png | kelpie: a water horse with a seaweed mane, blue-green |
+| sphinx.png | sphinx with a lion body and a pharaoh headdress, sitting |
+| pegasus.png | Pegasus: a white winged horse with feathered wings |
+| centaur.png | centaur: half horse, half friendly young archer with a bow |
+| dragon.png | European dragon, green with small wings and a rounded snout |
+| kitsune.png | kitsune: an orange fox with several fluffy tails |
+| qilin.png | qilin: a Chinese hooved creature with a golden scaly body, flowing mane and one small horn |
+| hydra.png | hydra: a friendly teal serpent with three heads |
+| cerberus.png | Cerberus: a cute three-headed black puppy |
+| roc.png | roc: a gigantic eagle carrying a small cloud |
+| loch-ness-monster.png | Loch Ness monster: a green long-necked lake creature peeking out of the water |
+| kraken.png | kraken: a purple giant squid-octopus with curly tentacles |
+| mermaid.png | mermaid with a teal fish tail and flowing hair, sitting on a rock |
+| unicorn.png | unicorn: a white horse with a spiral golden horn and pastel rainbow mane |
+
+For Legends, optionally add to the master prompt: "a soft golden glow around the character". For the new ones, attach capybara, corgi and okapi from `art/stickers/` as style anchors, keep the file names exactly as listed (they are the catalogue keys), and rerun `scripts/process-stickers.ts`: the emoji placeholders give way to the art.
 
 ### Landmarks (distance badges)
 For landmarks, swap the master prompt's first line to: "A single cute, simplified **[SUBJECT]** sticker illustration, rounded chunky shapes…". Keep the rest the same.

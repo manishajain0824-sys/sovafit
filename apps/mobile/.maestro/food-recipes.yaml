@@ -1,6 +1,7 @@
 # Food tab: "Recipes from <coach>" (build 13, FD1 option A). The seed coach shares "Protein oats". The card sits under
-# today's totals and + Add meal; a tile opens the recipe (FD2); See all (1) opens the searchable list; Log this meal
-# opens the meal form filled in. Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
+# today's totals and + Add meal; a tile opens the recipe (FD2); with one recipe (three or fewer) every recipe already
+# shows, so See all is hidden (build 13 review; the searchable list is covered from the Coach screen in coach-meals.yaml);
+# Log this meal opens the meal form filled in. Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
 appId: app.caltracker.client
 env:
   EMAIL: client@demo.local
@@ -28,28 +29,9 @@ env:
       id: food-recipes-card
     timeout: 10000
 - assertVisible: 'Recipes from .*'
-- assertVisible:
+- assertNotVisible:
     id: food-recipes-see-all
-    # VoiceOver label: "See all 1 recipe from <coach>".
-    text: 'See all 1 recipe.*'
 - takeScreenshot: b13-food-recipes-card
-
-# See all opens the list (same as the Coach screen's button), titled Recipes.
-- tapOn:
-    id: food-recipes-see-all
-- extendedWaitUntil:
-    visible:
-      id: coach-meals-title
-      text: 'Recipes from .*'
-    timeout: 10000
-- assertVisible:
-    id: coach-meals-search
-- tapOn:
-    id: coach-meals-back
-- extendedWaitUntil:
-    visible:
-      id: food-recipes-card
-    timeout: 10000
 
 # A tile opens the recipe page.
 - tapOn:

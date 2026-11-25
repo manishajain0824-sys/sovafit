@@ -9,12 +9,12 @@ import { useTheme } from '@/theme/use-theme';
 import { ChevronIcon } from '@/components/ui/icons';
 import { fontFamilyFor } from '@/theme/fonts';
 
-/** A Progress section's top row: a round back button (to Progress), the title, and an optional action on the right. */
+/** A You-tab section's top row: a round back button (to the You tab, route /progress), the title, and an optional action on the right. */
 export function SectionHeader({
   title,
   right,
   backTestID = 'section-back',
-  backLabel = 'Back to Progress',
+  backLabel = 'Back to You',
   offline = false,
 }: {
   title: string;

@@ -11,7 +11,8 @@ import type { ErrorCode } from '@caltracker/shared';
 import { useLocalToday } from '@/lib/local-today';
 import calendar from '@/components/calendar/calendar.module.css';
 import { startAssessment } from './actions';
-import { TEMPLATES_HREF } from './links';
+import { startInPersonAssessment } from '../../../assessments/actions';
+import { PERSON_RUN_PATHS, TEMPLATES_HREF } from './links';
 import type { AssessmentTemplate, LibraryTest } from './load';
 import { EyeIcon, TestIcon } from './parts';
 import styles from './assessments.module.css';
@@ -27,6 +28,7 @@ const ARCH_LABELS: Record<FootArch, string> = { flat: 'Flat', normal: 'Normal', 
  */
 export function StartDialog({
   client,
+  newPerson = false,
   slot,
   newCycle,
   library,
@@ -35,6 +37,8 @@ export function StartDialog({
   onClose,
 }: {
   client: { id: string; name: string };
+  /** Someone not in the app yet (AS4): an Initial saved under `client.name`, run at /assessments/run. */
+  newPerson?: boolean;
   slot: AssessmentSlot;
   newCycle: boolean;
   library: LibraryTest[];
@@ -87,22 +91,16 @@ export function StartDialog({
     setPending(true);
     setError(null);
     try {
-      const outcome = await startAssessment({
-        clientId: client.id,
-        slot,
-        newCycle,
-        assessedOn: today,
-        footArchLeft: archL,
-        footArchRight: archR,
-        note,
-        testKeys: ordered,
-      });
+      const common = { assessedOn: today, footArchLeft: archL, footArchRight: archR, note, testKeys: ordered };
+      const outcome = newPerson
+        ? await startInPersonAssessment({ personName: client.name, ...common })
+        : await startAssessment({ clientId: client.id, slot, newCycle, ...common });
       if (!outcome.ok) {
         setError(outcome.code);
         return;
       }
       await dialogRef.current?.close();
-      router.push(`/clients/${client.id}/assessments/${outcome.id}`);
+      router.push(newPerson ? `${PERSON_RUN_PATHS.base}/${outcome.id}` : `/clients/${client.id}/assessments/${outcome.id}`);
     } catch (e) {
       setError(failureCode(e, 'assessment_start_failed'));
     } finally {

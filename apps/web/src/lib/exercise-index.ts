@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ownExerciseImages } from '@caltracker/shared';
+import { loadOverridePictures } from '@/lib/exercise-override-photos';
 import { EXERCISE_INDEX_COLUMNS, exerciseIndexRowFromDb, type Database, type ExerciseIndexRow } from '@caltracker/shared';
 
 export type LoadedExerciseIndex = { index: ExerciseIndexRow[]; favourites: string[]; recent: string[] };
@@ -71,10 +72,16 @@ async function fetchExerciseIndex(supabase: SupabaseClient<Database>, workspaceI
     if (data.length < PAGE) break;
   }
 
-  const [fav, rec] = await Promise.all([
+  const [fav, rec, own] = await Promise.all([
     supabase.from('exercise_favorites').select('exercise_id'),
     supabase.rpc('recent_exercises_for_coach', { p_limit: 20 }),
+    // The coach's own pictures of built-ins (board EX1) replace the illustration in every list of their workspace.
+    loadOverridePictures(supabase, workspaceId),
   ]);
+  for (const row of index) {
+    const thumb = own.get(row.id)?.[0]?.thumbUrl;
+    if (thumb) row.thumbUrl = thumb;
+  }
   if (fav.error) throw new Error(`Could not load favourites: ${fav.error.message}`);
   if (rec.error) throw new Error(`Could not load recent exercises: ${rec.error.message}`);
   return {
@@ -89,12 +96,24 @@ export function exerciseImageUrl(supabase: SupabaseClient<Database>, path: strin
   return supabase.storage.from('exercise-images').getPublicUrl(path).data.publicUrl;
 }
 
+/** The picture a list row shows: the coach's own thumbnail, else our illustration, else none (placeholder). */
+export function rowImageSrc(row: Pick<ExerciseIndexRow, 'imagePath' | 'thumbUrl'>, imageUrl: (path: string) => string): string | null {
+  return row.thumbUrl ?? (row.imagePath ? imageUrl(row.imagePath) : null);
+}
+
+export type ExerciseDetail = {
+  imagePaths: string[];
+  instructions: string[];
+  /** The coach's own pictures in this workspace (signed links, start then end). They replace imagePaths when there are any. */
+  pictureUrls: string[];
+};
+
 /** The parts of an exercise that only the preview needs. */
-export async function loadExerciseDetail(
-  supabase: SupabaseClient<Database>,
-  id: string,
-): Promise<{ imagePaths: string[]; instructions: string[] }> {
-  const { data, error } = await supabase.from('exercises').select('image_paths, instructions').eq('id', id).single();
+export async function loadExerciseDetail(supabase: SupabaseClient<Database>, id: string, workspaceId: string): Promise<ExerciseDetail> {
+  const [{ data, error }, own] = await Promise.all([
+    supabase.from('exercises').select('image_paths, instructions').eq('id', id).single(),
+    loadOverridePictures(supabase, workspaceId, [id]),
+  ]);
   if (error) throw new Error(`Could not load exercise: ${error.message}`);
-  return { imagePaths: ownExerciseImages(data.image_paths), instructions: data.instructions };
+  return { imagePaths: ownExerciseImages(data.image_paths), instructions: data.instructions, pictureUrls: (own.get(id) ?? []).map((p) => p.url) };
 }

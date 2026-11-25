@@ -34,6 +34,8 @@ export type ExerciseIndexRow = {
   trackingType: TrackingType;
   source: 'builtin' | 'custom';
   imagePath: string | null;
+  /** Coach site: a ready (signed) link to the coach's own thumbnail for this built-in in their workspace. Wins over imagePath. */
+  thumbUrl?: string | null;
 };
 
 export type MuscleChip = 'Chest' | 'Back' | 'Shoulders' | 'Arms' | 'Legs' | 'Glutes' | 'Core' | 'Full body';

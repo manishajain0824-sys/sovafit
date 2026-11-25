@@ -11,6 +11,8 @@ export type ClientStats = {
 };
 
 const RARE = STICKERS.filter((s) => s.kind === 'rare');
+const RARE_KINDS = new Set(['workouts', 'streak', 'prs', 'volume']);
+const isRare = (req: StickerDef['requirement']): req is RareRequirement => req !== undefined && RARE_KINDS.has(req.kind);
 
 function met(req: RareRequirement, s: ClientStats): boolean {
   switch (req.kind) {
@@ -30,7 +32,7 @@ function met(req: RareRequirement, s: ClientStats): boolean {
  * but ownership is what prevents repeats, so a find missed earlier is still granted on the next award.
  */
 export function newRareFinds(_before: ClientStats, after: ClientStats, owned: ReadonlySet<string>): StickerDef[] {
-  return RARE.filter((s) => s.requirement && !owned.has(s.key) && met(s.requirement, after));
+  return RARE.filter((s) => isRare(s.requirement) && !owned.has(s.key) && met(s.requirement, after));
 }
 
 export function milestoneFor(workoutCount: number): 1 | 10 | 50 | 100 | null {

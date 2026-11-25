@@ -5,6 +5,7 @@ import { localToday } from '@caltracker/shared';
 import { fetchAlbum, readCachedAlbum } from './album-api';
 import { fetchMyProgress, readCachedProgress } from './body-api';
 import { fetchMyMetrics, readCachedMetrics } from './metrics-api';
+import { fetchMyFlags } from './my-flags-api';
 import { fetchFoodRange, fetchHub, readCachedFoodRange, readCachedHub } from './progress-hub-api';
 import { useSession } from './session';
 import { useCachedLoad } from './use-cached-load';
@@ -53,6 +54,12 @@ export function useMetrics(refreshKey: number) {
     () => fetchMyMetrics(userId!, workspaceId!),
     refreshKey,
   );
+}
+
+/** The client's injuries & limitations (You tab). Not saved on the phone (health notes): no copy offline. */
+export function useMyFlags(refreshKey: number) {
+  const { workspaceId, key } = useIds();
+  return useCachedLoad(key, () => Promise.resolve(null), () => fetchMyFlags(workspaceId!), refreshKey);
 }
 
 /** Meals over the last 4 weeks and this week, and the coach's targets. */

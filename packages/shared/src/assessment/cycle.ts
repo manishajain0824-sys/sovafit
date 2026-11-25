@@ -23,6 +23,8 @@ export type AssessmentSummary = {
   /** YYYY-MM-DD, the day it was done (or started, for a draft). */
   assessedOn: string;
   score: number | null;
+  /** Run in person before they were a client, then linked ("Done in person", AS5). */
+  inPerson?: boolean;
 };
 
 export type CycleSummary = { id: string; number: number; assessments: AssessmentSummary[] };
@@ -68,9 +70,16 @@ function slotsOf(cycle: CycleSummary | null): SlotState[] {
   return [first, second, third];
 }
 
+const lastDay = (c: CycleSummary) => c.assessments.reduce((d, a) => (a.assessedOn > d ? a.assessedOn : d), '');
+
+/** Cycles 1, 2, … run in order; 0 and below are in-person assessments filed under Past cycles. */
+export const isCurrentCycleNumber = (n: number): boolean => n > 0;
+
 export function cycleView(cycles: readonly CycleSummary[]): CycleView {
   const sorted = [...cycles].sort((a, b) => b.number - a.number);
-  const current = sorted[0] ?? null;
+  // A cycle numbered 0 or below is an in-person assessment filed under Past cycles (the client already had an
+  // Initial when it was linked): never the current one.
+  const current = sorted.find((c) => isCurrentCycleNumber(c.number)) ?? null;
   const slots = slotsOf(current);
   const done = slots.flatMap((s) => (s.state === 'done' ? [s.assessment] : []));
   const retest1Done = slots[1]?.state === 'done';
@@ -79,7 +88,8 @@ export function cycleView(cycles: readonly CycleSummary[]): CycleView {
     current,
     number: current?.number ?? 1,
     slots,
-    past: sorted.slice(1),
+    // Newest first by when they were done (an in-person one filed later can be older than the cycles before it).
+    past: sorted.filter((c) => c !== current).sort((a, b) => lastDay(b).localeCompare(lastDay(a)) || b.number - a.number),
     canStartNewCycle: retest1Done && !anyDraft,
     latestDone: done[done.length - 1] ?? null,
   };

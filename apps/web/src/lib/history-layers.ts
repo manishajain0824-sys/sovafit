@@ -18,6 +18,8 @@
  * `useHistoryLayer` (AdaptiveDialog) is built on the same stack: its entries also put `?sheet=<id>` in the address.
  */
 
+import { reloadingForDeploy } from './page-draft';
+
 type BackResult = boolean | void | Promise<boolean | void>;
 
 type Entry = {
@@ -556,6 +558,8 @@ function unwindAll(): Promise<void> {
 }
 
 function onBeforeUnload(e: BeforeUnloadEvent) {
+  // Reloading after a deploy (or the Reload button): the page's draft is kept and comes back, nothing to ask.
+  if (reloadingForDeploy()) return;
   if (![...guards].some((g) => g.active && !g.bypassed)) return;
   e.preventDefault();
   // Older browsers need returnValue set to show the prompt.

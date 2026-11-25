@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   SLOT_LABELS,
   cycleView,
@@ -19,7 +19,7 @@ import { useMediaQuery } from '@/lib/use-media-query';
 import { FlagsCard } from '@/components/flags/flags-card';
 import { assessmentHref, compareHref } from './links';
 import type { AssessmentTemplate, LibraryTest } from './load';
-import { CheckIcon, FindingsList } from './parts';
+import { CheckIcon, FindingsList, InPersonChip } from './parts';
 import { StartDialog } from './start-dialog';
 import styles from './assessments.module.css';
 
@@ -40,6 +40,7 @@ export function LimitationsView({
   findings,
   flags,
   readOnly,
+  autoStart = false,
 }: {
   client: Client;
   cycles: CycleSummary[];
@@ -51,10 +52,23 @@ export function LimitationsView({
   /** The client's flags, open and resolved (the same card as on the Overview). */
   flags: ClientFlag[];
   readOnly: boolean;
+  autoStart?: boolean;
 }) {
   const today = useLocalToday();
   const phone = useMediaQuery('(max-width: 599.98px)');
-  const [starting, setStarting] = useState<{ slot: AssessmentSlot; newCycle: boolean } | null>(null);
+  const [starting, setStarting] = useState<{ slot: AssessmentSlot; newCycle: boolean } | null>(() => {
+    if (!autoStart || readOnly) return null;
+    const view = cycleView(cycles);
+    const due = view.slots.find((s) => s.state === 'due');
+    return due ? { slot: due.slot, newCycle: view.current === null } : null;
+  });
+  // The pop-up keeps its own place in the address; ?start=1 has done its job.
+  useEffect(() => {
+    if (!autoStart) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('start');
+    window.history.replaceState(window.history.state, '', url);
+  }, [autoStart]);
   const day = (iso: string) => formatPlainDayMonthInYear(iso, today);
 
   return (
@@ -159,7 +173,8 @@ function CycleCard({
               <details key={c.id} className={styles.pastCycle}>
                 <summary className={styles.pastSummary}>
                   <span className={styles.slotText}>
-                    <span className={styles.slotName}>Cycle {c.number}</span>
+                    {/* An in-person assessment filed here when it was linked (the client already had an Initial). */}
+                    <span className={styles.slotName}>{c.number > 0 ? `Cycle ${c.number}` : 'Done in person'}</span>
                     <span className={styles.slotMeta}>
                       {from && to ? `${day(from.assessedOn)} – ${day(to.assessedOn)} · ` : ''}
                       {done.length} {done.length === 1 ? 'assessment' : 'assessments'}
@@ -237,6 +252,7 @@ function Slot({
             <span className={styles.srOnly}>, done</span>
           </span>
           <span className={styles.slotMeta}>{meta}</span>
+          {s.assessment.inPerson ? <InPersonChip /> : null}
         </span>
         <span className={styles.slotChevron}>
           <ChevronIcon direction="right" size={18} />

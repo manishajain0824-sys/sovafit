@@ -1,5 +1,6 @@
-# A new client sees their coach's card on first-time Today: the coach's name, business and bio (initials, because
-# the demo coach has no photo). The flow renames the demo business and sets a bio, and puts both back at the end.
+# A new client's first Today is the rest day with the tiles (TD3, state c, build 13); their coach's card (name,
+# business and bio) is on the Coach screen, from the chat header. The flow renames the demo business and sets a bio,
+# and puts both back at the end.
 appId: app.caltracker.client
 env:
   EMAIL: e2e-coach-card@x.com
@@ -50,11 +51,32 @@ env:
     visible:
       id: today-greeting
     timeout: 20000
+# A new client with nothing planned sees the rest day (TD3, state c) and the tiles, not the old coach card.
+- extendedWaitUntil:
+    visible:
+      id: today-rest
+    timeout: 20000
+- assertVisible:
+    id: today-log-anyway
+- assertVisible: 'Log your first workout to get a sticker'
+- assertNotVisible: 'Collect animal stickers'
+# The Food card, as on every other Today (build 13 follow-up).
+- scrollUntilVisible:
+    element:
+      id: today-food
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: today-greeting
+    direction: UP
+# The coach's card (business and bio) lives on the Coach screen: bubble -> chat -> the coach's name.
+- tapOn:
+    id: today-coach-bubble
+- tapOn:
+    id: coach-chat-profile
 - extendedWaitUntil:
     visible: ${BIO}
     timeout: 20000
-- assertVisible:
-    id: today-new-coach
 - assertVisible: 'Demo Coach'
 - takeScreenshot: profile-phone
 - runScript:

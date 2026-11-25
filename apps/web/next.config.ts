@@ -13,6 +13,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Set by the staging deploy only when skew protection is on (open-next.config.ts): unique per build, so a tab from an
+  // older build is recognised and served by that build. Left out everywhere else (local, CI, a future Vercel move).
+  ...(process.env.NEXT_DEPLOYMENT_ID ? { deploymentId: process.env.NEXT_DEPLOYMENT_ID } : {}),
   transpilePackages: ['@caltracker/shared'],
   // The profile photo (a WebP of at most 1600 px plus its thumbnail) is posted to a server action; the default
   // limit is 1 MB, which a detailed photo can pass.
@@ -21,6 +24,15 @@ const nextConfig: NextConfig = {
   devIndicators: { position: 'bottom-right' },
   // Don't announce the framework in an x-powered-by header.
   poweredByHeader: false,
+  // Corrective and Forms moved from Library to Assessments (AS1): old links, bookmarks and notifications keep working.
+  redirects() {
+    return Promise.resolve([
+      { source: '/corrective', destination: '/assessments/corrective', permanent: true },
+      { source: '/corrective/:path*', destination: '/assessments/corrective/:path*', permanent: true },
+      { source: '/forms', destination: '/assessments/forms', permanent: true },
+      { source: '/forms/:path*', destination: '/assessments/forms/:path*', permanent: true },
+    ]);
+  },
   headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

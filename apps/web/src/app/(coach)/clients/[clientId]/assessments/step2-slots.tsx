@@ -34,7 +34,8 @@ import styles from './assessments.module.css';
  *   compare: a body map per column, "Muscles · coach-confirmed" (what changed per muscle and side)
  */
 
-type ReportSlotProps = { clientId: string; assessment: AssessmentDetail };
+/** `base`: where the run screens are (an in-person one's are under /assessments/run). */
+type ReportSlotProps = { clientId: string; assessment: AssessmentDetail; base?: string };
 type CompareSlotProps = { clientId: string; columns: AssessmentDetail[] };
 
 async function marksOf(assessmentId: string): Promise<{ marks: StoredMark[]; checks: Awaited<ReturnType<typeof loadMarks>>['checks'] }> {
@@ -79,14 +80,14 @@ export async function ReportPriorities({ assessment }: ReportSlotProps) {
 }
 
 /** The coach-confirmed body map with its list, and a way back to the findings. */
-export async function ReportBodyMap({ clientId, assessment }: ReportSlotProps) {
+export async function ReportBodyMap({ clientId, assessment, base }: ReportSlotProps) {
   const { marks, checks } = await marksOf(assessment.id);
   const f = findingsFrom(marks, checks, checkpointLabels(assessment.tests.map((t) => t.definition)));
   return (
     <Card className={styles.card} aria-labelledby="map-heading" data-testid="summary-findings">
       <div className={styles.cardHead}>
         <h2 id="map-heading" className={styles.heading}>Muscles · coach-confirmed</h2>
-        <Link href={`${assessmentHref(clientId, assessment.id)}/findings`} className={styles.moreLink} data-print-hide="">
+        <Link href={`${base ? `${base}/${assessment.id}` : assessmentHref(clientId, assessment.id)}/findings`} className={styles.moreLink} data-print-hide="">
           Findings
         </Link>
       </div>

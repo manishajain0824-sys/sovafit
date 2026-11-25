@@ -22,11 +22,11 @@ select tests.add_client(:'ws_b', :'b1');
 select ok((select relrowsecurity from pg_class where oid = 'public.client_flags'::regclass), 'RLS is enabled on client_flags');
 select ok(not has_table_privilege('anon', 'public.client_flags', 'select'), 'anon has no access');
 select ok(not has_column_privilege('authenticated', 'public.client_flags', 'workspace_id', 'update')
-  and not has_column_privilege('authenticated', 'public.client_flags', 'client_id', 'update')
+  and not has_column_privilege('authenticated', 'public.client_flags', 'assessment_id', 'update')
   and not has_column_privilege('authenticated', 'public.client_flags', 'created_by', 'insert')
   and not has_column_privilege('authenticated', 'public.client_flags', 'created_by', 'update')
   and not has_column_privilege('authenticated', 'public.client_flags', 'status', 'insert'),
-  'owner columns cannot change, the author cannot be spoofed, and a flag starts open');
+  'owner columns cannot change (client_id only with its in-person assessment: assessments_in_person.test.sql), the author cannot be spoofed, and a flag starts open');
 select ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where p.proname = 'copy_limitations_to_flags' and p.prosecdef),
   'the note copy is not security definer');

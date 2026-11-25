@@ -196,7 +196,7 @@
 }
 .previewName { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .photos { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ct-space-2); }
-.photo { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--ct-radius-input); background: var(--ct-bg); }
+.photo { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; border-radius: var(--ct-radius-input); background: var(--ct-bg); }
 .steps, .stepsOpen { margin: 0; }
 .steps { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .more {

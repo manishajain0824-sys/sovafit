@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { smartFilter, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, SearchBox, SearchEmpty, type AdaptiveDialogHandle } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
-import { addFormToClient } from '@/app/(coach)/forms/filled/actions';
+import { addFormToClient } from '@/app/(coach)/assessments/forms/filled/actions';
 import { ClientPick, type PickClient } from './client-pick';
 import styles from './forms.module.css';
 

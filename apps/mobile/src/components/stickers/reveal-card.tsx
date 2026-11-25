@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { buttonMinHeight } from '@caltracker/design-tokens';
 import type { RevealCardView } from '@/lib/awards-logic';
 import { tapHaptic } from '@/lib/log-notifications';
-import { palette, pressedOpacity, stickerTheme } from '@/theme/theme';
+import { legendGold, onLegendGold, palette, pressedOpacity, stickerTheme, tierTagText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Sticker } from './sticker';
 
@@ -87,6 +87,7 @@ export function RevealCard({
             <View
               style={[
                 styles.pill,
+                card.type === 'legend' ? { backgroundColor: legendGold } : null,
                 {
                   borderRadius: radius.pill,
                   paddingHorizontal: space[4],
@@ -95,12 +96,17 @@ export function RevealCard({
               ]}
             >
               <Text
-                style={[text('caption'), styles.pillText]}
+                style={[text('caption'), styles.pillText, card.type === 'legend' ? styles.legendPillText : null]}
                 testID="reveal-pill"
               >
                 {card.pill}
               </Text>
             </View>
+          ) : null}
+          {card.reason ? (
+            <Text style={[text('sectionHeading'), styles.light]} testID="reveal-reason">
+              {card.reason}
+            </Text>
           ) : null}
           {card.fact ? (
             <Text style={[text('body'), styles.light, styles.fact]}>
@@ -152,4 +158,5 @@ const styles = StyleSheet.create({
   fact: { textAlign: 'center', opacity: stickerTheme.factOpacity },
   pill: { backgroundColor: palette.brand },
   pillText: { color: palette.onBrand },
+  legendPillText: { color: onLegendGold, ...tierTagText },
 });

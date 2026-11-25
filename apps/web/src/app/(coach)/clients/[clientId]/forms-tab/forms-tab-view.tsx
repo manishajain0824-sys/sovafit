@@ -15,9 +15,10 @@ import { MoreMenu } from '@/components/more-menu';
 import { FlagIcon, FormIcon, LinkIcon, LockIcon, SendIcon } from '@/components/forms/form-icons';
 import { SendFormDialog, type SendableForm } from '@/components/forms/send-form-dialog';
 import { UndoToast } from '@/components/forms/undo-toast';
+import { usePendingDiscardId } from '@/lib/pending-discard';
 import { AnswerList } from '@/components/forms/answer-list';
 import { FillInDialog } from '@/components/forms/fill-in-dialog';
-import { addFormToClient, detachFilledForm, undoAddFormToClient } from '../../../forms/filled/actions';
+import { addFormToClient, detachFilledForm, undoAddFormToClient } from '../../../assessments/forms/filled/actions';
 import shared from '@/components/forms/forms.module.css';
 import { failureCode } from '@/lib/action-errors';
 import type { ClientFormDetail, ClientFormSummary } from '@/lib/forms';
@@ -44,7 +45,7 @@ const statusText = (f: ClientFormSummary) => (f.status === 'sent' ? 'Not started
  */
 export function FormsTabView({
   client,
-  forms,
+  forms: allForms,
   templates,
   detail,
   readOnly,
@@ -56,20 +57,23 @@ export function FormsTabView({
   readOnly: boolean;
 }) {
   const router = useRouter();
+  // A form just discarded (✕ › Discard form) is gone from the tab while its Undo toast shows.
+  const discarding = usePendingDiscardId();
+  const forms = discarding ? allForms.filter((f) => f.id !== discarding) : allForms;
   const desktop = useMediaQuery('(min-width: 1200px)');
   const phone = useMediaQuery('(max-width: 599.98px)');
   const [sending, setSending] = useState(false);
   const [filling, setFilling] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
   const params = useSearchParams();
-  // Just added from Library › Forms › Filled (QN10): the page opens with "Added to Vera Kim · Undo".
+  // Just added from Assessments › Forms › Filled (QN10): the page opens with "Added to Vera Kim · Undo".
   const [toast, setToast] = useState<{ text: string; undo?: () => void; undoAdd?: string } | null>(() =>
     params.get('added') === '1' && detail?.filledBy === 'coach' ? { text: `Added to ${`${client.firstName} ${client.lastName}`.trim()}`, undoAdd: detail.id } : null,
   );
   const undoAdd = (id: string) => {
     setToast(null);
     void undoAddFormToClient(id).then((r) => {
-      if (r.ok) router.push('/forms?view=filled');
+      if (r.ok) router.push('/assessments/forms?view=filled');
       else setError(r.code);
     });
   };
@@ -200,7 +204,7 @@ export function FormsTabView({
             {filling_.map((f) => (
               <ListRow
                 key={f.id}
-                href={`/forms/filled/${f.id}`}
+                href={`/assessments/forms/filled/${f.id}`}
                 leading={
                   <span className={shared.rowIcon}>
                     <FormIcon />

@@ -15,7 +15,7 @@ export const unstable_settings = { initialRouteName: 'today' };
 // Today is the tab group's anchor: opening the group without naming a tab (a guard redirect, a deep link into a
 // tab) starts on Today, not on whichever tab the router would pick.
 // Food took the Zoo's place (2026-11-07); the Zoo book is now a screen opened from Progress (zooHref()).
-// 2026-11-23 theme (TH2): Today, Workouts, Community, Food, Progress. The Coach tab is gone: the chat bubble at the top
+// 2026-11-23 theme (TH2): Today, Workouts, Community, Food, Progress (renamed You in build 14). The Coach tab is gone: the chat bubble at the top
 // of Today opens the Coach screen (app/(app)/coach), and Community is a tab of its own.
 export default function TabsLayout() {
   const { colors } = useTheme();
@@ -35,7 +35,7 @@ export default function TabsLayout() {
         // Caption size: bold labels, the active one heavier. Colour comes from the tint.
         tabBarLabel: ({ focused, color, children }) => (
           // Labels stop growing at 1.4× so the five always fit (iOS's own tab bar does the same); the screen reader
-          // still reads them in full. A long label ("Progress") shrinks a little rather than being cut off.
+          // still reads them in full. A long label ("Community") shrinks a little rather than being cut off.
           <Text maxFontSizeMultiplier={TAB_LABEL_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.label, { color, fontFamily: fontFamilyFor('sans', focused ? 800 : 700) }]}>
             {children}
           </Text>
@@ -77,7 +77,8 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="progress"
         options={{
-          title: 'Progress',
+          // "You" since build 14 (was Progress). The route and test id stay "progress" so deep links and flows keep working.
+          title: 'You',
           tabBarButtonTestID: 'tab-progress',
           tabBarIcon: ({ focused, color }) => <TabIcon name="progress" focused={focused} color={color} />,
         }}

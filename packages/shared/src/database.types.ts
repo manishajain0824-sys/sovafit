@@ -89,6 +89,7 @@ export type Database = {
           ios_latest_build: number
           ios_min_build: number
           ios_update_url: string
+          new_stickers_min_build: number | null
           updated_at: string
         }
         Insert: {
@@ -97,6 +98,7 @@ export type Database = {
           ios_latest_build?: number
           ios_min_build?: number
           ios_update_url?: string
+          new_stickers_min_build?: number | null
           updated_at?: string
         }
         Update: {
@@ -105,6 +107,7 @@ export type Database = {
           ios_latest_build?: number
           ios_min_build?: number
           ios_update_url?: string
+          new_stickers_min_build?: number | null
           updated_at?: string
         }
         Relationships: []
@@ -477,15 +480,20 @@ export type Database = {
       assessments: {
         Row: {
           assessed_on: string
-          client_id: string
+          attach_made_cycle: boolean
+          attached_at: string | null
+          client_id: string | null
           coach_id: string | null
           created_at: string
-          cycle_id: string
+          cycle_id: string | null
           finished_at: string | null
           foot_arch_left: string | null
           foot_arch_right: string | null
           id: string
+          in_person: boolean
           note: string
+          pending_invite_id: string | null
+          person_name: string | null
           score: number | null
           slot: string
           status: string
@@ -494,15 +502,20 @@ export type Database = {
         }
         Insert: {
           assessed_on: string
-          client_id: string
+          attach_made_cycle?: boolean
+          attached_at?: string | null
+          client_id?: string | null
           coach_id?: string | null
           created_at?: string
-          cycle_id: string
+          cycle_id?: string | null
           finished_at?: string | null
           foot_arch_left?: string | null
           foot_arch_right?: string | null
           id?: string
+          in_person?: boolean
           note?: string
+          pending_invite_id?: string | null
+          person_name?: string | null
           score?: number | null
           slot: string
           status?: string
@@ -511,15 +524,20 @@ export type Database = {
         }
         Update: {
           assessed_on?: string
-          client_id?: string
+          attach_made_cycle?: boolean
+          attached_at?: string | null
+          client_id?: string | null
           coach_id?: string | null
           created_at?: string
-          cycle_id?: string
+          cycle_id?: string | null
           finished_at?: string | null
           foot_arch_left?: string | null
           foot_arch_right?: string | null
           id?: string
+          in_person?: boolean
           note?: string
+          pending_invite_id?: string | null
+          person_name?: string | null
           score?: number | null
           slot?: string
           status?: string
@@ -533,6 +551,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "assessment_cycles"
             referencedColumns: ["id", "workspace_id", "client_id"]
+          },
+          {
+            foreignKeyName: "assessments_pending_invite_id_fkey"
+            columns: ["pending_invite_id"]
+            isOneToOne: false
+            referencedRelation: "client_invites"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "assessments_workspace_id_fkey"
@@ -840,7 +865,12 @@ export type Database = {
       }
       client_flags: {
         Row: {
-          client_id: string
+          assessment_id: string | null
+          client_change: string | null
+          client_changed_at: string | null
+          client_id: string | null
+          client_note: string
+          coach_seen_at: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -855,7 +885,12 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
-          client_id: string
+          assessment_id?: string | null
+          client_change?: string | null
+          client_changed_at?: string | null
+          client_id?: string | null
+          client_note?: string
+          coach_seen_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -870,7 +905,12 @@ export type Database = {
           workspace_id: string
         }
         Update: {
-          client_id?: string
+          assessment_id?: string | null
+          client_change?: string | null
+          client_changed_at?: string | null
+          client_id?: string | null
+          client_note?: string
+          coach_seen_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -885,6 +925,13 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "client_flags_assessment_fkey"
+            columns: ["assessment_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "assessments"
+            referencedColumns: ["id", "workspace_id"]
+          },
           {
             foreignKeyName: "client_flags_workspace_id_fkey"
             columns: ["workspace_id"]
@@ -2396,21 +2443,33 @@ export type Database = {
       exercise_overrides: {
         Row: {
           coach_notes: string | null
+          end_photo_path: string | null
+          end_thumb_path: string | null
           exercise_id: string
+          start_photo_path: string | null
+          start_thumb_path: string | null
           updated_at: string | null
           workspace_id: string
           youtube_url: string | null
         }
         Insert: {
           coach_notes?: string | null
+          end_photo_path?: string | null
+          end_thumb_path?: string | null
           exercise_id: string
+          start_photo_path?: string | null
+          start_thumb_path?: string | null
           updated_at?: string | null
           workspace_id: string
           youtube_url?: string | null
         }
         Update: {
           coach_notes?: string | null
+          end_photo_path?: string | null
+          end_thumb_path?: string | null
           exercise_id?: string
+          start_photo_path?: string | null
+          start_thumb_path?: string | null
           updated_at?: string | null
           workspace_id?: string
           youtube_url?: string | null
@@ -4231,6 +4290,7 @@ export type Database = {
       }
       admin_view_as_snapshot: { Args: { p_user_id: string }; Returns: Json }
       apply_award: { Args: { p_log_id: string; p_result: Json }; Returns: Json }
+      assessment_attaching: { Args: never; Returns: boolean }
       assessment_write_allowed: { Args: never; Returns: boolean }
       assign_program: {
         Args: {
@@ -4244,6 +4304,10 @@ export type Database = {
       attach_client_form: {
         Args: { p_client: string; p_form: string }
         Returns: boolean
+      }
+      attach_in_person_assessment: {
+        Args: { p_assessment: string; p_client: string }
+        Returns: string
       }
       auto_finish_stale_logs: { Args: never; Returns: number }
       award_bonus_queue_version: {
@@ -4262,6 +4326,10 @@ export type Database = {
       }
       can_access_coach_meal_photo: {
         Args: { p_name: string; p_write: boolean }
+        Returns: boolean
+      }
+      can_access_exercise_override_photo: {
+        Args: { p_action: string; p_name: string }
         Returns: boolean
       }
       can_access_meal_photo: {
@@ -4457,7 +4525,12 @@ export type Database = {
         }
         Returns: string
       }
+      delete_my_client_flag: { Args: { p_flag_id: string }; Returns: boolean }
       detach_client_form: { Args: { p_form: string }; Returns: boolean }
+      detach_in_person_assessment: {
+        Args: { p_assessment: string }
+        Returns: boolean
+      }
       document_path_client: { Args: { name: string }; Returns: string }
       document_path_workspace: { Args: { name: string }; Returns: string }
       duplicate_program: {
@@ -4582,6 +4655,22 @@ export type Database = {
         Returns: undefined
       }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
+      my_client_flags: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          added_by_me: boolean
+          added_by_name: string
+          client_note: string
+          created_at: string
+          id: string
+          region: string
+          resolved_on: string
+          side: string
+          since: string
+          status: string
+          type: string
+        }[]
+      }
       my_removal: {
         Args: never
         Returns: {
@@ -4589,6 +4678,7 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      new_stickers_on: { Args: never; Returns: boolean }
       preview_community_card: {
         Args: { p_card: Json; p_community_id: string }
         Returns: Json
@@ -4725,6 +4815,18 @@ export type Database = {
         }
         Returns: string
       }
+      save_my_client_flag: {
+        Args: {
+          p_flag_id?: string
+          p_note: string
+          p_region: string
+          p_side: string
+          p_since: string
+          p_type: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       save_workout: {
         Args: { p_doc: Json; p_workspace_id: string }
         Returns: string
@@ -4754,6 +4856,10 @@ export type Database = {
           p_workout_ids?: string[]
         }
         Returns: number
+      }
+      set_my_client_flag_healed: {
+        Args: { p_flag_id: string; p_healed: boolean; p_on: string }
+        Returns: undefined
       }
       set_nutrition_targets: {
         Args: {
@@ -4785,6 +4891,18 @@ export type Database = {
           p_new_cycle: boolean
           p_note: string
           p_slot: string
+          p_test_keys: string[]
+          p_workspace_id: string
+        }
+        Returns: string
+      }
+      start_in_person_assessment: {
+        Args: {
+          p_assessed_on: string
+          p_foot_arch_left: string
+          p_foot_arch_right: string
+          p_note: string
+          p_person_name: string
           p_test_keys: string[]
           p_workspace_id: string
         }

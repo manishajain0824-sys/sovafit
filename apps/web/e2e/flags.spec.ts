@@ -1,6 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { createClient } from '@supabase/supabase-js';
 import { expect, test, type Page } from '@playwright/test';
+import type { Database } from '@caltracker/shared';
 import { browserToday, demoWorkspace, freshClient, unique } from './assign-helpers';
 import { serviceClient, signInAsCoach } from './helpers';
 import { SIZES, auditInPage } from './ui-audit-rules';
@@ -35,6 +37,69 @@ async function audit(page: Page, size: Size, scope?: string) {
 for (const { size, use } of SIZES) {
   test.describe(size, () => {
     test.use(use);
+
+    test('a flag the client adds in the app tells the coach on Home and shows "added by" on her tab', async ({ page }) => {
+      test.slow();
+      const tag = unique();
+      const workspaceId = await demoWorkspace(admin);
+      const email = `you-tab-${tag}@example.com`;
+      const user = await admin.auth.admin.createUser({ email, password: 'client-password-123', email_confirm: true, user_metadata: { first_name: 'Nora', last_name: `Vale ${tag}` } });
+      if (user.error) throw user.error;
+      const clientId = user.data.user.id;
+      cleanup.push(() => admin.auth.admin.deleteUser(clientId));
+      const member = await admin.from('workspace_members').insert({ workspace_id: workspaceId, user_id: clientId, role: 'client' });
+      if (member.error) throw member.error;
+      // The coach's own flag with a private note: the client never reads the note.
+      const own = await admin
+        .from('client_flags')
+        .insert({ workspace_id: workspaceId, client_id: clientId, region: 'lower_back', side: 'centre', type: 'limitation', since: '2026-10-05', note: 'Private: disc history' });
+      if (own.error) throw own.error;
+
+      // The client, as the iPhone app does: adds a right knee pain with a note, and reads hers without the coach note.
+      const phone = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+      const signedIn = await phone.auth.signInWithPassword({ email, password: 'client-password-123' });
+      if (signedIn.error) throw signedIn.error;
+      const added = await phone.rpc('save_my_client_flag', {
+        p_workspace_id: workspaceId, p_region: 'knee', p_side: 'R', p_type: 'pain', p_since: '2026-11-20', p_note: 'Sharp when I go deep in squats',
+      });
+      if (added.error) throw added.error;
+      const mine = await phone.rpc('my_client_flags', { p_workspace_id: workspaceId });
+      expect(JSON.stringify(mine.data)).not.toContain('Private');
+      expect(mine.data).toHaveLength(2);
+
+      // Home › Needs attention: "Nora added: Right knee · Pain" with her note, and View opens her tab.
+      await signInAsCoach(page);
+      await page.goto('/home');
+      // Other tests share the demo workspace: find her row by her unique name, past "Show all" if the list is long.
+      const showAll = page.getByRole('button', { name: /^Show all \d+$/ });
+      if (await showAll.isVisible()) await showAll.click();
+      const row = page.getByRole('listitem').filter({ hasText: `Vale ${tag}` });
+      await expect(row).toContainText('Nora added: Right knee · Pain');
+      await expect(row).toContainText('“Sharp when I go deep in squats”');
+      await shot(page, `${size}-7-home-notice`);
+      await audit(page, size);
+      await row.getByRole('link', { name: /^View .*injuries and limitations$/ }).click();
+      await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/limitations$`));
+
+      // Her tab: the client-added flag says so, with her words; the coach's own note is still there for him.
+      const card = page.getByTestId('flags-card');
+      const rows = card.getByRole('list', { name: 'Open flags, newest first' }).getByRole('listitem');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.first()).toContainText('Right knee');
+      await expect(rows.first()).toContainText('added by Nora');
+      await expect(rows.first().getByTestId('flag-client-note')).toHaveText('Nora: “Sharp when I go deep in squats”');
+      await expect(rows.nth(1)).toContainText('“Private: disc history”');
+      await expect(rows.nth(1)).not.toContainText('added by');
+      await expect(card.getByText('Nora sees these flags in the app, but never your notes.')).toBeVisible();
+      await shot(page, `${size}-8-limitations-added-by`, true);
+      await audit(page, size);
+
+      // Seen: it leaves Needs attention.
+      await expect.poll(async () => (await admin.from('client_flags').select('coach_seen_at').eq('client_id', clientId).eq('region', 'knee').single()).data?.coach_seen_at ?? null).not.toBeNull();
+      await page.goto('/home');
+      if (await showAll.isVisible()) await showAll.click();
+      await expect(page.getByRole('listitem').filter({ hasText: `Vale ${tag}` }).filter({ hasText: 'added: Right knee' })).toHaveCount(0);
+    });
 
     test('flag the neck from the Overview, see it on the chip and in the builder, then resolve it', async ({ page }) => {
       test.slow();

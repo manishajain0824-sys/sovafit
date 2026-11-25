@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { findingChips, scoreBand, type Finding, type NotScored, type TestScore } from '@caltracker/shared';
-import { Card } from '@/components/ui';
+import { Card, Chip } from '@/components/ui';
 import styles from './assessments.module.css';
 
 /** The eye before a "what to watch" line. */
@@ -104,5 +104,23 @@ export function ScoreCard({ score, tests, names }: { score: number | null; tests
         </p>
       ) : null}
     </Card>
+  );
+}
+
+/** "New person" (AS4): an assessment run for someone not in the app yet. */
+export function NewPersonChip() {
+  return (
+    <Chip tone="warning" phSafe className={styles.personChip}>
+      New person
+    </Chip>
+  );
+}
+
+/** "Done in person" (AS5): an in-person assessment linked to the client later. */
+export function InPersonChip() {
+  return (
+    <Chip tone="neutral" phSafe className={styles.chipStart}>
+      Done in person
+    </Chip>
   );
 }

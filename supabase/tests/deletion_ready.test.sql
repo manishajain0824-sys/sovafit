@@ -103,10 +103,11 @@ select is(
   ]::text[],
   'user id columns without a foreign key are on the reviewed list');
 
--- Every bucket is handled by storage_objects_for_user (client folders) or holds only coach library files.
+-- Every bucket is handled by storage_objects_for_user (client folders) or holds only coach library files
+-- (exercise-override-photos: a coach's pictures of built-ins, listed by owner and with the workspace).
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
-  array['avatars', 'client-documents', 'coach-meal-photos', 'community-images', 'exercise-images', 'meal-photos',
-        'message-images', 'scan-attachments']::text[],
+  array['avatars', 'client-documents', 'coach-meal-photos', 'community-images', 'exercise-images',
+        'exercise-override-photos', 'meal-photos', 'message-images', 'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket must be added to storage_objects_for_user)');
 
 -- ---------- Grants ----------

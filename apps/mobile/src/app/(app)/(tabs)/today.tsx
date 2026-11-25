@@ -5,7 +5,6 @@ import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { countExercises, localToday, logSetCount, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { NameSheet } from '@/components/log/name-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
-import { CoachIntroCard, StickerTeaser } from '@/components/today/new-client';
 import { PushCard } from '@/components/today/push-card';
 import { TaskUndoBar, TasksTile } from '@/components/today/tasks-tile';
 import { FormTileCard } from '@/components/forms/form-tile';
@@ -433,11 +432,14 @@ export default function Today() {
 
         {data === null && !error ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
 
+        {/* A new client with nothing planned yet: the rest day (TD3, state c) and the tiles, like any day with no plan. */}
         {data?.kind === 'first-time' ? (
           <>
-            <CoachIntroCard coachName={data.coachName} workspaceName={workspace?.workspaceName ?? ''} />
+            <RestCard next={null} today={today} onLogAnyway={logAnyway} />
+            <TodayTiles refreshKey={refreshKey} />
+            {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
+            <FoodCard refreshKey={refreshKey} />
             {pushCard}
-            <StickerTeaser />
           </>
         ) : null}
 

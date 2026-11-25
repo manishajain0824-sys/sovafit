@@ -39,13 +39,16 @@ export type FlagStart = { region: BodyRegionId; side: BodySide | 'none' } | null
  */
 export function FlagSheet({
   clientId,
+  assessmentId,
   clientName,
   start,
   today,
   onSaved,
   onClose,
 }: {
-  clientId: string;
+  /** Null for someone not in the app yet: the flag goes with their in-person assessment (`assessmentId`). */
+  clientId: string | null;
+  assessmentId?: string | undefined;
   clientName: string;
   start: FlagStart;
   today: IsoDate;
@@ -88,7 +91,7 @@ export function FlagSheet({
     setFieldError(null);
     startSave(async () => {
       try {
-        const outcome = await addFlag(clientId, input, today);
+        const outcome = await addFlag(clientId, input, today, assessmentId);
         if (!outcome.ok) return setSaveError(outcome.code);
         // "Left knee flagged.", "Both knees flagged.", "Neck flagged."
         const place = flagPlace({ region: regionId, side });

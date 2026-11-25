@@ -11,7 +11,6 @@ import {
   type Units,
   type WorkoutBlockDoc,
   type WorkoutExerciseDoc,
-  workoutEquipment,
 } from '@caltracker/shared';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
@@ -132,7 +131,6 @@ export default function PlanPreview() {
     [workout],
   );
   const details = useExerciseDetails(exerciseIds);
-  const equipment = useMemo(() => workoutEquipment(exerciseIds.map((x) => details[x]?.equipment)), [exerciseIds, details]);
   const badges = useMemo(() => (workout ? blockBadges(workout.doc.blocks) : []), [workout]);
   const status = workout ? (workoutStatuses(logs, active, finished, pending)[workout.doc.id] ?? null) : null;
 
@@ -183,9 +181,6 @@ export default function PlanPreview() {
             <Text testID="plan-meta" style={[text('body'), styles.bold]}>
               {planMeta(planTotals(workout.doc), true)}
             </Text>
-            {equipment.length > 0 ? (
-              <Text testID="plan-equipment" style={text('body')}>{`Bring: ${equipment.join(', ').toLowerCase()}`}</Text>
-            ) : null}
           </View>
 
           {workout.doc.notes ? (
@@ -324,7 +319,7 @@ function ExerciseRow({
 }) {
   const { text, space, radius } = useTheme();
   const parts = planLineParts(exercise, units);
-  const unitNote = weightUnitNote(exercise, units);
+  const unitNote = weightUnitNote(exercise);
   const lastLine = lastTimeLine(exercise, last, units);
   const rest = grouped ? null : exerciseRest(exercise);
   const sub = [lastLine, rest].filter(Boolean).join(' · ');
@@ -336,7 +331,7 @@ function ExerciseRow({
       accessibilityRole="button"
       accessibilityLabel={planRowLabel({
         tag: badge,
-        name: unitNote ? `${exercise.exerciseName}, weights in ${unitNote}` : exercise.exerciseName,
+        name: unitNote ? `${exercise.exerciseName}, weights are each` : exercise.exerciseName,
         badges: badges.badges,
         spokenLine: planLineSpoken(parts),
         help: badges.help,
@@ -371,7 +366,7 @@ function ExerciseRow({
       <View style={[styles.flex, { gap: 2 }]}>
         <Text style={text('sectionHeading')}>
           {exercise.exerciseName}
-          {/* The weight's unit, said once (build 13): the set line below has bare numbers. */}
+          {/* A dumbbell's "each", said once: every set below keeps its "lb". */}
           {unitNote ? <Text style={[text('body'), styles.muted]} testID={`plan-unit-${exercise.id}`}>{` · ${unitNote}`}</Text> : null}
         </Text>
         <PlanLine parts={parts} />

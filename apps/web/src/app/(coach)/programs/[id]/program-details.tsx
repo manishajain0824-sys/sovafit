@@ -7,6 +7,8 @@ import { SaveStatus } from '@/components/save-status';
 import { Button, Card, errorFromText, ErrorText, notAContact, TextAreaField, TextField } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
+import { fingerprint, reloadAfterDeploy } from '@/lib/page-draft';
+import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { countSlotsBeyondWeek, updateProgram } from '../actions';
 import type { Program } from './program-grid';
 import { shrinkWarning } from './shrink-warning';
@@ -52,6 +54,29 @@ export function ProgramDetails({
   const dirty = name !== saved.name || description !== saved.description || weeksText !== String(weeks);
   // Back, a link or closing the tab with unsaved details asks first.
   const guard = useUnsavedGuard(dirty, { message: 'The program’s name, length or description isn’t saved yet.', parentHref: '/programs' });
+  // Unsaved details survive a reload, a deploy's automatic one included (lib/page-draft.ts).
+  type Details = { name: string; description: string; weeks: string };
+  const draft = usePageDraft<Details>({
+    scope: 'program-details',
+    base: fingerprint(JSON.stringify([saved.name, saved.description, weeks])),
+    value: { name, description, weeks: weeksText },
+    dirty,
+    parse: (raw) => {
+      const v = raw as Partial<Details> | null;
+      return v && typeof v.name === 'string' && typeof v.description === 'string' && typeof v.weeks === 'string' ? { name: v.name, description: v.description, weeks: v.weeks } : null;
+    },
+    onRestore: (v) => {
+      setName(v.name);
+      setDescription(v.description);
+      setWeeksText(v.weeks);
+    },
+  });
+  /** A failed call's code; after a deploy the page reloads itself once instead (the draft comes back). */
+  const failed = (e: unknown, fallback: ErrorCode) => {
+    const code = failureCode(e, fallback);
+    if (code === 'stale_deploy' && reloadAfterDeploy()) return;
+    setFormError(code);
+  };
 
   async function save(input: ProgramInput, expected: number) {
     setPending(true);
@@ -66,7 +91,7 @@ export function ProgramDetails({
       setSavedAt(Date.now());
       onSaved({ name: input.name, description: input.description }, input.weeks, outcome.removedSlots, expected);
     } catch (e) {
-      setFormError(failureCode(e, 'save_failed'));
+      failed(e, 'save_failed');
     } finally {
       setPending(false);
       dialogRef.current?.close();
@@ -98,7 +123,7 @@ export function ProgramDetails({
         count = await countSlotsBeyondWeek(program.id, parsed.data.weeks);
       } catch (e) {
         setPending(false);
-        setFormError(failureCode(e, 'program_weeks_check_failed'));
+        failed(e, 'program_weeks_check_failed');
         return;
       }
       setPending(false);
@@ -160,6 +185,14 @@ export function ProgramDetails({
           <SaveStatus pending={pending && !confirm} dirty={dirty} everSaved={false} savedAt={savedAt} />
           {formError ? <ErrorText code={formError} /> : null}
           {formError === 'stale_deploy' ? <ReloadButton className={styles.smallButton} /> : null}
+          <RestoredNote
+            draft={draft}
+            onDiscard={() => {
+              setName(saved.name);
+              setDescription(saved.description);
+              setWeeksText(String(weeks));
+            }}
+          />
         </div>
       </form>
 

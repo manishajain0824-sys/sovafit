@@ -104,6 +104,10 @@ export async function clientWorkoutExists(workoutId: string): Promise<boolean> {
     .not('client_id', 'is', null)
     .maybeSingle();
   if (error) throw new Error(`Could not check the workout: ${error.message}`);
+  // It landed: send the calendar again, as a clear answer to the add would have. Otherwise a refresh that read the
+  // calendar before the add landed (closing the Add window reloads the page's data) is the last word, and the workout
+  // the coach just added disappears from screen although it is saved.
+  if (data !== null) refreshCalendar();
   return data !== null;
 }
 

@@ -220,14 +220,19 @@ describe('LG3: weight per side on the phone', () => {
     expect(superset.items[1].summary).toBe('60 lb × 12, 60 lb × 12, 60 lb × 12');
     expect(historyLines(legPress, lastTime, 'lb')).toEqual(['1 · 55 lb each × 10']);
   });
-  it('says "lb each" once beside the name on the preview; the set and last time lines have bare numbers', () => {
+  it('says "each" once beside the name on the preview; every set and last time keep "lb"', () => {
     const w = lowerWorkout();
     const lp = w.blocks[1].exercises[0];
-    expect(planLineParts(lp, 'lb').map((p) => p.text)).toEqual(['45 × 12, 60 × 12, 60 × 12']);
-    expect(weightUnitNote(lp, 'lb')).toBe('lb each');
+    expect(planLineParts(lp, 'lb').map((p) => p.text)).toEqual(['45 lb × 12, 60 lb × 12, 60 lb × 12']);
+    expect(weightUnitNote(lp)).toBe('each');
     const squat = { ...w.blocks[2].exercises[0], weightPerSide: true };
-    expect(planLineParts(squat, 'lb').map((p) => p.text)).toEqual(['2 × 12 at 60']);
-    expect(lastTimeLine(lp, { [lp.exerciseId]: { finishedAt: NOW, sets: lastTime } }, 'lb')).toBe('Last time: 55 × 10');
+    expect(planLineParts(squat, 'lb').map((p) => p.text)).toEqual(['2 × 12 at 60 lb']);
+    expect(lastTimeLine(lp, { [lp.exerciseId]: { finishedAt: NOW, sets: lastTime } }, 'lb')).toBe('Last time: 55 lb × 10');
+  });
+  it('pre-fills an lb plan viewed in kg rounded to 0.5 kg (45 lb -> 20.5), and lb view keeps 45', () => {
+    expect(setRows(legPress, 'kg', [])[0].cells[0].placeholder).toBe('20.5');
+    expect(setRows(legPress, 'kg', [])[0].values.weightKg).toBe(20.5);
+    expect(setRows(legPress, 'lb', [])[0].cells[0].placeholder).toBe('45');
   });
   it('ignores Weight per side on an exercise that measures no weight (shared rule)', () => {
     const raise = { ...log.blocks[0].exercises[0], weightPerSide: true };

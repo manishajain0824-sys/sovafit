@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ActionSheetIOS, Alert, Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { ActionSheetIOS, Alert, Image, Linking, Platform, Pressable, StyleSheet, Text, View, findNodeHandle, type HostInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSignedUrls } from '@/components/community/parts';
 import { withVersion } from '@/lib/coach-profile';
@@ -44,12 +44,22 @@ const BADGE_OUTSET = 5;
 
 const PLUS = 'M12 4v16M4 12h16';
 
-function ask(hasPhoto: boolean): Promise<ProfilePhotoAction> {
+/**
+ * The iOS action sheet (bottom of the screen on iPhone, Remove photo in red, Cancel apart), never a centred alert
+ * (build 13 review). On iPad it points at the avatar (`anchor`) instead of floating mid-screen.
+ */
+function ask(hasPhoto: boolean, anchor: number | null | undefined): Promise<ProfilePhotoAction> {
   const sheet = profilePhotoSheet(hasPhoto);
   return new Promise((resolve) => {
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
-        { title: sheet.title, options: sheet.options, cancelButtonIndex: sheet.cancelButtonIndex, destructiveButtonIndex: sheet.destructiveButtonIndex },
+        {
+          title: sheet.title,
+          options: sheet.options,
+          cancelButtonIndex: sheet.cancelButtonIndex,
+          destructiveButtonIndex: sheet.destructiveButtonIndex,
+          anchor: anchor ?? undefined,
+        },
         (i) => resolve(sheet.keys[i] ?? 'cancel'),
       );
       return;
@@ -88,10 +98,11 @@ export function ProfilePhotoButton({ userId, name, email }: { userId: string | n
   const { url, hasPhoto } = useMyPhotoUrl(userId);
   const [busy, setBusy] = useState(false);
   const a11y = profilePhotoA11y(hasPhoto);
+  const avatarRef = useRef<HostInstance>(null);
 
   const onPress = async () => {
     if (!userId || busy) return;
-    const action = await ask(hasPhoto);
+    const action = await ask(hasPhoto, findNodeHandle(avatarRef.current));
     if (action === 'cancel') return;
     setBusy(true);
     try {
@@ -106,6 +117,7 @@ export function ProfilePhotoButton({ userId, name, email }: { userId: string | n
 
   return (
     <Pressable
+      ref={avatarRef}
       testID="profile-avatar"
       onPress={() => void onPress()}
       accessibilityRole="button"

@@ -17,7 +17,7 @@ import {
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import { Sticker } from '@/components/stickers/sticker';
-import { Divider, Hero as HeroSurface } from '@/components/ui';
+import { Divider } from '@/components/ui';
 import type { WorkoutStatus } from '@/lib/active-log-logic';
 import { useSession } from '@/lib/session';
 import { fetchLatestPosts, readCachedPosts } from '@/lib/today-api';
@@ -51,7 +51,7 @@ import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import plate from '../../../assets/images/today/plate.webp';
 import { Overline, useStacked } from './parts';
-import { ChevronRight, DumbbellIcon, FlameIcon, PeopleIcon, PlusIcon, TrophyIcon } from './icons';
+import { ChevronRight, DumbbellIcon, FlameIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
 export { HERO_RADIUS } from '@/components/ui/hero';
@@ -65,17 +65,6 @@ const ADD_MEAL_HREF = '/food/add';
 
 /** Where the workout card goes: the Workouts tab's Preview screen (plan, totals and a sticky Start). */
 export const previewHref = (id: string): Href => ({ pathname: '/plan/[id]', params: { id } });
-
-/** The new-client coach card (a plain card); 'card' keeps the copper gradient for any older caller. */
-export function Hero({ tone, children, testID }: { tone: 'card' | 'blue' | 'drop'; children: ReactNode; testID?: string }) {
-  const { space } = useTheme();
-  if (tone === 'card') return <HeroSurface testID={testID}>{children}</HeroSurface>;
-  return (
-    <View testID={testID} style={[styles.plainHero, { padding: space[4.5], gap: space[2.5] }]}>
-      {children}
-    </View>
-  );
-}
 
 // ---- Today's workout: the photo card (TD1, TD4) -------------------------------------------------------------
 
@@ -469,7 +458,7 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
         icon={<FlameIcon color={colors.copperText} />}
         title="Streak"
         label={updating ? 'Streak: updating' : (streak?.label ?? 'Streak')}
-        hint="Opens Progress"
+        hint="Opens You"
         onPress={() => router.navigate('/progress')}
       >
         {updating ? (
@@ -498,7 +487,7 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
       </Tile>
       <Tile
         testID="today-sticker"
-        icon={newest && !updating ? <Sticker stickerKey={newest.key} size={STICKER - 12} shiny={newest.shiny} variant="sm" /> : <TrophyIcon color={colors.copperText} />}
+        icon={newest && !updating ? <Sticker stickerKey={newest.key} size={STICKER - 12} shiny={newest.shiny} variant="sm" /> : <PawIcon color={colors.copperText} />}
         title="Newest sticker"
         label={updating ? 'Newest sticker: updating' : (sticker?.label ?? 'Newest sticker')}
         hint="Opens your zoo book"
@@ -609,7 +598,6 @@ const styles = StyleSheet.create({
   small: { fontSize: 14 },
   // Cards sit on the card colour: no border, no shadow (UI rules §2.8).
   card: { backgroundColor: palette.card, borderRadius: radius.card },
-  plainHero: { backgroundColor: palette.card, borderRadius: HERO_RADIUS_LOCAL },
   // The photo card: dark in both themes, the plate on the right under a left-to-right fade.
   photoCard: { backgroundColor: photoCard.bg, borderRadius: HERO_RADIUS_LOCAL, overflow: 'hidden', minHeight: 204 },
   plate: { position: 'absolute', right: -34, top: '50%', marginTop: -150, width: 196, height: 300 },

@@ -76,8 +76,8 @@ const GROUPS: Group[] = [
       { name: 'Exercise', path: '/exercises/:exercise' },
       { name: 'Programs', path: '/programs' },
       { name: 'Program', path: '/programs/:program' },
-      { name: 'Corrective exercises', path: '/corrective/exercises' },
-      { name: 'Forms', path: '/forms' },
+      { name: 'Corrective exercises', path: '/assessments/corrective/exercises' },
+      { name: 'Forms', path: '/assessments/forms' },
       { name: 'Meals', path: '/meals' },
     ],
   },
@@ -92,7 +92,13 @@ const GROUPS: Group[] = [
       { name: 'Assessment findings (done)', path: '/clients/:client/assessments/:done/findings' },
       { name: 'Assessment exercises', path: '/clients/:client/assessments/:done/exercises' },
       { name: 'Assessment compare', path: '/clients/:client/assessments/compare/:cycle' },
-      { name: 'Assessment templates', path: '/corrective/templates' },
+      { name: 'Assessment templates', path: '/assessments/corrective/templates' },
+      { name: 'Assessment limitations step', path: '/clients/:client/assessments/:draft/limitations' },
+      // The Assessments section (AS1–AS5).
+      { name: 'Assessments', path: '/assessments' },
+      { name: 'Assessments in person', path: '/assessments/in-person' },
+      { name: 'In-person report', path: '/assessments/run/:inPerson' },
+      { name: 'In-person limitations step', path: '/assessments/run/:inPersonDraft/limitations' },
     ],
   },
   {
@@ -106,7 +112,9 @@ const GROUPS: Group[] = [
 ];
 
 /** A fresh client of the demo workspace with a finished Initial and Retest 1, a Retest 2 draft and a template. Delete the user to clean up. */
-async function seedAssessments(admin: ReturnType<typeof serviceClient>): Promise<{ client: string; done: string; draft: string; cycle: string; template: string }> {
+async function seedAssessments(
+  admin: ReturnType<typeof serviceClient>,
+): Promise<{ client: string; done: string; draft: string; cycle: string; template: string; inPerson: string; inPersonDraft: string }> {
   const ws = await demoWorkspace(admin);
   const client = await freshClient(admin, ws, 'Audit', `Assess${unique().slice(-5)}`);
   const must = <R extends { data: unknown; error: unknown }>(r: R): NonNullable<R['data']> => {
@@ -172,11 +180,29 @@ async function seedAssessments(admin: ReturnType<typeof serviceClient>): Promise
   must(await admin.from('assessment_tests').update({ status: 'done' }).eq('assessment_id', retest.id).select('id'));
   must(await admin.from('assessments').update({ status: 'done', score: 90 }).eq('id', retest.id).select('id'));
   const draft = await start('retest_2', ['overhead_squat', 'push_up']);
-  // A template, so Library › Corrective › Templates shows the list and the open template.
+  // A template, so Assessments › Corrective › Templates shows the list and the open template.
   const template = must(
     await admin.from('assessment_templates').insert({ workspace_id: ws, name: `Audit screen ${unique().slice(-5)}`, test_keys: ['overhead_squat', 'shoulder_mobility', 'push_up'] }).select('id').single(),
   );
-  return { client, done: initial.id, draft: draft.id, cycle: cycle.id, template: template.id };
+  // In person (AS3–AS5): a finished Initial for someone not in the app yet (with a body-map flag), and one running.
+  const person = `Audit Person ${unique().slice(-5)}`;
+  const inPerson = async (status: 'draft' | 'done') => {
+    const a = must(await admin.from('assessments').insert({ workspace_id: ws, client_id: null, cycle_id: null, slot: 'initial', person_name: person, assessed_on: today }).select('id').single());
+    const tests = must(
+      await admin
+        .from('assessment_tests')
+        .insert(['overhead_squat', 'push_up'].map((k, i) => ({ workspace_id: ws, assessment_id: a.id, position: i, definition_id: def(k), test_key: k, definition_version: 1, definition: {} })))
+        .select('id, test_key'),
+    );
+    if (status === 'done') {
+      must(await admin.from('assessment_checkpoint_results').insert({ test_id: tests[0]!.id, workspace_id: ws, checkpoint_id: 'ohs.knee_valgus', side: 'L', severity: 'severe' }).select('test_id'));
+      must(await admin.from('assessment_tests').update({ status: 'done' }).eq('assessment_id', a.id).select('id'));
+      must(await admin.from('client_flags').insert({ workspace_id: ws, client_id: null, assessment_id: a.id, region: 'knee', side: 'L', type: 'limitation', note: 'Old ACL repair' }).select('id'));
+      must(await admin.from('assessments').update({ status: 'done', score: 62 }).eq('id', a.id).select('id'));
+    }
+    return a.id;
+  };
+  return { client, done: initial.id, draft: draft.id, cycle: cycle.id, template: template.id, inPerson: await inPerson('done'), inPersonDraft: await inPerson('draft') };
 }
 
 /** axe runs on these sizes only (the tablet adds little and costs time). */
@@ -296,6 +322,7 @@ for (const { size, use } of SIZES) {
           Object.assign(ids, await seedAssessments(admin));
           cleanup.push(() => admin.auth.admin.deleteUser(ids.client!));
           cleanup.push(() => admin.from('assessment_templates').delete().eq('id', ids.template!));
+          cleanup.push(() => admin.from('assessments').delete().in('id', [ids.inPerson!, ids.inPersonDraft!]));
         }
         if (group.communityPost) {
           const ws = await demoWorkspace(admin);

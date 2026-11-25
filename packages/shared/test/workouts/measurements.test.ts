@@ -11,7 +11,7 @@ import {
   toggleMeasurement,
   trackingTypeOf,
 } from '../../src/workouts/measurements';
-import { TEMPO_PLACEHOLDER, parseTempo } from '../../src/workouts/tempo';
+import { TEMPO_PLACEHOLDER, parseTempo, tidyTempo } from '../../src/workouts/tempo';
 import { LIBRARY_TRACKING_TYPES, TRACKING_TYPES, isTrackingType } from '../../src/exercises/tracking';
 import { targetFieldsFor } from '../../src/workouts/targets';
 
@@ -155,12 +155,48 @@ describe('parseTempo', () => {
     expect(parseTempo('4–0–1—0')).toEqual({ ok: true, tempo: '4-0-1-0' });
   });
 
+  it('reads the compact coach form (four characters of 0-9 or X) and stores it dashed', () => {
+    expect(parseTempo('3010')).toEqual({ ok: true, tempo: '3-0-1-0' });
+    expect(parseTempo('31X0')).toEqual({ ok: true, tempo: '3-1-X-0' });
+    expect(parseTempo('20x1')).toEqual({ ok: true, tempo: '2-0-X-1' });
+    expect(parseTempo(' 4 0 x 0 ')).toEqual({ ok: true, tempo: '4-0-X-0' });
+    expect(parseTempo('XXXX')).toEqual({ ok: true, tempo: 'X-X-X-X' });
+  });
+
+  it('reads the dashed form with an X', () => {
+    expect(parseTempo('3-1-X-0')).toEqual({ ok: true, tempo: '3-1-X-0' });
+    expect(parseTempo('3-1-x-0')).toEqual({ ok: true, tempo: '3-1-X-0' });
+  });
+
+  it('gives the same stored value for the compact and dashed forms', () => {
+    expect(parseTempo('31x0')).toEqual(parseTempo('3-1-X-0'));
+  });
+
   it('refuses anything but four parts of 0-9 or X', () => {
-    for (const bad of ['3-1-1', '3-1-1-0-0', '31-1-1-0', '3-1-a-0', '3110', '3--1-0', '-3-1-1']) {
+    for (const bad of [
+      '3-1-1', '3-1-1-0-0', '31-1-1-0', '3-1-a-0', '3--1-0', '-3-1-1',
+      '301', '30100', '30a0', '3O10', '31-10', '3-110', 'slow', 'X', '3.0.1.0', '3/0/1/0',
+    ]) {
       const r = parseTempo(bad);
       expect(r.ok, bad).toBe(false);
       if (!r.ok) expect(r.message).toBe('Tempo is four parts like 3-1-1-0, each 0–9 or X (explosive).');
     }
+  });
+});
+
+describe('tidyTempo (the builder’s tempo box when it is left)', () => {
+  it('rewrites a valid tempo in the stored dashed form', () => {
+    expect(tidyTempo('3010')).toBe('3-0-1-0');
+    expect(tidyTempo('31x0')).toBe('3-1-X-0');
+    expect(tidyTempo(' 3 - 1 - x - 0 ')).toBe('3-1-X-0');
+  });
+
+  it('leaves blank as no tempo and a bad one as typed (so the coach can fix it)', () => {
+    expect(tidyTempo('')).toBeNull();
+    expect(tidyTempo('  ')).toBeNull();
+    expect(tidyTempo(null)).toBeNull();
+    expect(tidyTempo('301')).toBe('301');
+    expect(tidyTempo('slow')).toBe('slow');
   });
 });
 

@@ -35,6 +35,8 @@ describe('WorkoutDoc: Each side and Tempo', () => {
     const { doc, blockId, exId } = oneExercise();
     const ok = WorkoutDoc.parse(updateExerciseOptions(doc, blockId, exId, { tempo: ' 3-1-x-0 ', eachSide: true }));
     expect(ok.blocks[0]!.exercises[0]).toMatchObject({ eachSide: true, tempo: '3-1-X-0' });
+    const compact = WorkoutDoc.parse(updateExerciseOptions(doc, blockId, exId, { tempo: '31x0' }));
+    expect(compact.blocks[0]!.exercises[0]!.tempo).toBe('3-1-X-0');
     const blank = WorkoutDoc.parse(updateExerciseOptions(doc, blockId, exId, { tempo: '' }));
     expect(blank.blocks[0]!.exercises[0]!.tempo).toBeNull();
     const bad = WorkoutDoc.safeParse(updateExerciseOptions(doc, blockId, exId, { tempo: '3-1-1' }));

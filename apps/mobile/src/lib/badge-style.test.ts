@@ -1,5 +1,16 @@
+import { contrastRatio } from '@caltracker/design-tokens';
 import { describe, expect, it } from 'vitest';
-import { BADGE_HEIGHT, BADGE_MAX_FONT_SCALE, badgeHitSlop, badgeMetrics, exerciseTone, tagColumnWidth, toneForLabel } from './badge-style';
+import {
+  BADGE_HEIGHT,
+  BADGE_MAX_FONT_SCALE,
+  BADGE_TONES,
+  badgeColours,
+  badgeHitSlop,
+  badgeMetrics,
+  exerciseTone,
+  tagColumnWidth,
+  toneForLabel,
+} from './badge-style';
 
 describe('the one badge (LG6)', () => {
   it('is 26 pt tall with 13 pt text on a fixed 16 pt line at the default text size', () => {
@@ -40,5 +51,19 @@ describe('the one badge (LG6)', () => {
     expect(big).toBeGreaterThan(58);
     // Stops growing with the badge.
     expect(tagColumnWidth(3)).toBe(big);
+  });
+
+  // Build 13 review: the A1 / A2 tags kept their pastel fill in Dark but took the theme's near-white text.
+  it.each(['light', 'dark'] as const)('keeps every badge label at 4.5 : 1 or more on its fill in %s', (scheme) => {
+    const tones = [...BADGE_TONES, ...[0, 1, 2, 3].map(exerciseTone)];
+    for (const tone of tones) {
+      const { fill, ink } = badgeColours(tone, scheme);
+      expect(contrastRatio(ink, fill), `${JSON.stringify(tone)} in ${scheme}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('writes the exercise tags in dark text in Dark too, as in Light', () => {
+    const tone = exerciseTone(0);
+    expect(badgeColours(tone, 'dark')).toEqual(badgeColours(tone, 'light'));
   });
 });

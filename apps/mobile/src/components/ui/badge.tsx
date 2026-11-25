@@ -2,11 +2,12 @@
 // grows with the phone's text size up to 1.3×. Pressable ones keep a 44 pt tap area through hitSlop, not paint.
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle, type ColorValue } from 'react-native';
-import { BADGE_MAX_FONT_SCALE, badgeHitSlop, badgeMetrics, type ExerciseTone } from '@/lib/badge-style';
+import { BADGE_MAX_FONT_SCALE, badgeColours, badgeHitSlop, badgeMetrics, type ExerciseTone, type NamedBadgeTone } from '@/lib/badge-style';
+import { dynamicColor } from '@/theme/dynamic-color';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 
-export type BadgeTone = 'drop' | 'surface' | 'ink' | 'tape' | 'blue' | 'bg' | ExerciseTone;
+export type BadgeTone = NamedBadgeTone | ExerciseTone;
 
 export function Badge({
   label,
@@ -40,7 +41,8 @@ export function Badge({
     typeof tone === 'object'
       ? { backgroundColor: tone.fill, borderColor: tone.accent, borderWidth: 1.5 }
       : { backgroundColor: TONE_FILL[tone], borderColor: 'transparent', borderWidth: 0 };
-  const ink = tone === 'ink' ? palette.bg : palette.ink;
+  // Label colour per theme from badgeColours (contrast-tested): exercise tags keep dark text on their pastel in Dark.
+  const ink = dynamicColor(badgeColours(tone, 'light').ink, badgeColours(tone, 'dark').ink);
   const body = (
     <>
       {icon}
