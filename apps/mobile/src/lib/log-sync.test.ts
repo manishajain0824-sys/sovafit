@@ -774,6 +774,31 @@ describe('createLogSync: housekeeping after its own auto-finish (M4)', () => {
   });
 });
 
+describe('createLogSync: lock-screen ticks before its own auto-finish (review of #248)', () => {
+  it('a first lock-screen tick 3 h after the last activity, app started in the background: the sync keeps the set and the workout', async () => {
+    // In progress, one open set, last activity 09:10; the client ticks it on the lock screen at 12:20 (app not running).
+    const base = sampleLog({ revision: 2 });
+    const set = base.blocks[0].exercises[0].sets[0];
+    const log: WorkoutLogDoc = {
+      ...base,
+      blocks: [{ ...base.blocks[0], exercises: [{ ...base.blocks[0].exercises[0], sets: [{ ...set, completedAt: null, actualReps: null, actualWeightKg: null }] }] }],
+    };
+    const store = await storeWith(log, 2);
+    const save = vi.fn((doc: WorkoutLogDoc) => Promise.resolve(applied(doc)));
+    const onAutoFinish = vi.fn();
+    const tickAt = Date.parse(log.lastActivityAt) + AUTO_FINISH_IDLE_MS + 10 * 60_000;
+    const now = () => tickAt + 5_000;
+    const { applyLockTicks } = await import('./lock-card-model');
+    const queued = [{ id: 't1', logId: log.id, setId: set.id, values: { reps: 8, weightKg: 60, durationS: null, distanceM: null }, at: new Date(tickAt).toISOString() }];
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, now, onAutoFinish, beforeAutoFinish: (l) => applyLockTicks(l, queued).log });
+    await sync.flushNow();
+    expect(onAutoFinish).not.toHaveBeenCalled();
+    const sent = save.mock.calls.at(-1)![0];
+    expect(sent.status).toBe('in_progress');
+    expect(sent.blocks[0].exercises[0].sets[0]).toMatchObject({ completedAt: new Date(tickAt).toISOString(), actualReps: 8, actualWeightKg: 60 });
+  });
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Exercise-search final fixes: a log naming an exercise that was deleted (or is no longer the workspace's) is
 // refused by save_workout_log with 42501 "Exercise <id> is not available in this workspace." That never changes on

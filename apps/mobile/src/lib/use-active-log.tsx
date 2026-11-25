@@ -175,6 +175,15 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   // The id of the active log the coach holds, per the server's last answer (single active logger).
   const heldRef = useRef<string | null>(null);
   const [heldId, setHeldId] = useState<string | null>(null);
+  /** The log with the lock screen's queued ✓s in (lock-card-bridge.tsx clears them once applied); held logs untouched. */
+  const withLockTicks = useCallback((l: WorkoutLogDoc, applied?: string[]): WorkoutLogDoc => {
+    if (l.id === heldRef.current || l.status !== 'in_progress') return l;
+    const ticks = parseLockTicks(lockCardNative.pendingTicks());
+    if (ticks.length === 0) return l;
+    const r = applyLockTicks(l, ticks);
+    applied?.push(...r.handled);
+    return r.log;
+  }, []);
   const [log, setLogState] = useState<WorkoutLogDoc | null>(null);
   const [pending, setPending] = useState<WorkoutLogDoc[]>([]);
   const [ready, setReady] = useState(false);
@@ -215,15 +224,18 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const checkStale = useCallback(
     async (store: LogStore): Promise<StoredLog | null> => {
       const note: { banner: string | null; changed: boolean } = { banner: null, changed: false };
+      const applied: string[] = [];
       const s = await applyEdit(store, (stored) => {
-        const ticks = stored.id === heldRef.current ? [] : parseLockTicks(lockCardNative.pendingTicks());
-        const l = ticks.length > 0 ? applyLockTicks(stored, ticks).log : stored;
+        applied.length = 0;
+        const l = withLockTicks(stored, applied);
         const checked = foregroundCheck(l, Date.now());
         if (!checked) return l;
         note.banner = checked.banner;
         note.changed = true;
         return checked.log;
       });
+      // Saved with the log now: off the queue at once, so a set un-ticked in the app later is never ticked again.
+      if (s) lockCardNative.clearTicks(applied);
       if (note.banner) setBanner(note.banner);
       if (note.changed && s) ended(s.log);
       return s;
@@ -300,6 +312,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         changedTo(doc);
         setLog(doc);
       },
+      // Lock-screen ✓s go in before any auto-finish the sync itself does (a background launch flushes at once).
+      // (cleared from the queue by the card's bridge, which applies them again harmlessly first).
+      beforeAutoFinish: (l) => withLockTicks(l),
       onHeldByOther: (doc) => {
         if (!mine()) return;
         heldRef.current = doc.id;

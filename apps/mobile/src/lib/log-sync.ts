@@ -78,6 +78,11 @@ export type LogSyncDeps = {
    * stops editing and cancels the "Still training?" reminder.
    */
   onHeldByOther?: (doc: WorkoutLogDoc) => void;
+  /**
+   * Edits the phone's in-progress copy before the auto-finish check (the lock-screen card's queued ✓s, which are
+   * activity too): a workout logged only from the lock screen is never finished, nor its sets dropped, by a sync.
+   */
+  beforeAutoFinish?: (log: WorkoutLogDoc) => WorkoutLogDoc;
 };
 
 export type LogSync = {
@@ -198,8 +203,10 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
   /** Loads the phone's copy, finishing a forgotten workout and dropping a finished one that is already saved. */
   async function prepare(): Promise<StoredLog | null> {
     let finished: WorkoutLogDoc | null = null;
-    const stored = await store.update((s) => {
-      if (s === null) return null;
+    const stored = await store.update((stored) => {
+      if (stored === null) return null;
+      const ticked = stored.log.status === 'in_progress' && deps.beforeAutoFinish ? deps.beforeAutoFinish(stored.log) : stored.log;
+      const s = ticked === stored.log ? stored : { ...stored, log: ticked };
       if (shouldAutoFinish(s.log, now())) {
         finished = autoFinish(s.log);
         return { ...s, log: finished };
