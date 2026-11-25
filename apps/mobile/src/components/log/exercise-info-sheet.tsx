@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
@@ -6,7 +7,7 @@ import { exerciseImageUrl } from '@/lib/exercise-detail-api';
 import { openDemo } from '@/lib/open-demo';
 import { Button } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { contentMaxWidth, exercisePhotoHeight, palette } from '@/theme/theme';
+import { contentMaxWidth, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /** "quadriceps" -> "Quadriceps" (the data stores muscles in lower case). */
@@ -50,12 +51,11 @@ export function ExerciseInfoSheet({
           {detail && detail.imagePaths.length > 0 ? (
             <View style={{ gap: space[2] }}>
               {detail.imagePaths.slice(0, 2).map((p, i, shown) => (
-                <Image
+                <SheetPhoto
                   key={p}
-                  source={{ uri: exerciseImageUrl(p) }}
-                  resizeMode="cover"
-                  accessibilityLabel={`${name ?? 'Exercise'} ${shown.length === 1 ? 'photo' : i === 0 ? 'start position' : 'end position'}`}
-                  style={[styles.photo, { borderRadius: radius.card }]}
+                  uri={exerciseImageUrl(p)}
+                  label={`${name ?? 'Exercise'} ${shown.length === 1 ? 'photo' : i === 0 ? 'start position' : 'end position'}`}
+                  borderRadius={radius.card}
                 />
               ))}
             </View>
@@ -117,13 +117,37 @@ export function ExerciseInfoSheet({
   );
 }
 
+/** Most library photos are 3:2; used until the real size is known. */
+const DEFAULT_PHOTO_RATIO = 1.5;
+
+/**
+ * One photo at its own shape, never cropped: library photos are 3:2 or portrait, our illustrations square, so a
+ * fixed-height box cut heads and feet off (PO, 2026-11-24).
+ */
+function SheetPhoto({ uri, label, borderRadius }: { uri: string; label: string; borderRadius: number }) {
+  const [ratio, setRatio] = useState(DEFAULT_PHOTO_RATIO);
+  return (
+    <Image
+      source={{ uri }}
+      resizeMode="contain"
+      onLoad={(e) => {
+        const { width, height } = e.nativeEvent.source;
+        if (width > 0 && height > 0) setRatio(width / height);
+      }}
+      accessibilityLabel={label}
+      style={[styles.photo, { aspectRatio: ratio, borderRadius }]}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
   photo: {
     width: '100%',
-    height: exercisePhotoHeight,
+    // Tall portrait photos would fill the screen: cap the height and letterbox (contain) instead of cropping.
+    maxHeight: 360,
     backgroundColor: palette.surface,
   },
   tags: { flexDirection: 'row', flexWrap: 'wrap' },
