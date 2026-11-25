@@ -302,6 +302,23 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const [subFor, setSubFor] = useState<LogExerciseDoc | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  // Opened from the lock-screen card: caltracker://log/<id>?set=<setId> (that set's page, to change its numbers) or
+  // ?finish=1 (All sets done → Finish: the finish sheet). Handled once, then cleared, so the same tap works again.
+  const deepLink = useLocalSearchParams<{ set?: string; finish?: string }>();
+  useEffect(() => {
+    if (readOnly) return;
+    if (deepLink.finish === '1') {
+      setFinishOpen(true);
+      router.setParams({ finish: undefined });
+      return;
+    }
+    if (deepLink.set) {
+      const at = placeOfSet(log, sections, deepLink.set);
+      if (at) setScreen({ mode: 'pages', ...at });
+      router.setParams({ set: undefined });
+    }
+    // log and sections are read when a link arrives, not followed.
+  }, [deepLink.set, deepLink.finish, readOnly]);
   const [last, setLast] = useState<LastResults>({});
   const [history, setHistory] = useState<ProgressionHistory>({});
   const lastTick = useRef<LastDone>(null);
