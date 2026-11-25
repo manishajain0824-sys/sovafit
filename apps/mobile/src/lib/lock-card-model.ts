@@ -106,6 +106,8 @@ export type LockDone = { title: string; line: string; actionLabel: string; url: 
 export type LockCardPlan = {
   v: number;
   logId: string;
+  /** The log's revision the plan was worked out from: Swift never replaces a plan with an older one. */
+  revision: number;
   workout: string;
   steps: LockStep[];
   done: LockDone;
@@ -405,6 +407,7 @@ export function lockCardPlan(
   return {
     v: LOCK_CARD_VERSION,
     logId: log.id,
+    revision: log.revision,
     workout: log.name,
     steps,
     done: {
@@ -464,4 +467,9 @@ export function applyLockTicks(log: WorkoutLogDoc, ticks: readonly LockTick[]): 
     next = after;
   }
   return { log: next, handled: ticks.map((t) => t.id), applied };
+}
+
+/** Profile's "Lock-screen card" as saved on the phone: on unless switched off. */
+export function parseLockCardPref(raw: string | null): boolean {
+  return raw !== 'off';
 }

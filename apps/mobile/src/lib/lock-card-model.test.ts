@@ -11,6 +11,7 @@ import {
   lockFinishLink,
   lockLink,
   lockPlace,
+  parseLockCardPref,
   parseLockTicks,
   type LockTick,
 } from './lock-card-model';
@@ -98,6 +99,8 @@ describe('lockCardPlan: a straight exercise', () => {
     const log = upperA();
     const plan = lockCardPlan(log, 'lb', {}, undefined, NOW_MS)!;
     expect(plan.steps).toHaveLength(4 + 6);
+    // Swift keeps the newest plan: it carries the log's revision.
+    expect(plan.revision).toBe(log.revision);
     expect(plan.steps.at(-1)!.next).toEqual({ prefix: '', tag: null, text: 'Last set of the workout' });
     expect(plan.done).toEqual({
       title: 'All sets done',
@@ -325,5 +328,13 @@ describe('compactName', () => {
     expect(compactName('Seated Cable Row')).toBe('Row');
     expect(compactName('Squat')).toBe('Squat');
     expect(compactName('Cable')).toBe('Cable');
+  });
+});
+
+describe('parseLockCardPref', () => {
+  it('is on unless switched off', () => {
+    expect(parseLockCardPref(null)).toBe(true);
+    expect(parseLockCardPref('on')).toBe(true);
+    expect(parseLockCardPref('off')).toBe(false);
   });
 });
