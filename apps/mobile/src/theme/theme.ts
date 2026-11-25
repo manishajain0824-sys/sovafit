@@ -1,4 +1,4 @@
-import { breakpoints, colors, radius, space, tapTarget, type ColorToken } from '@caltracker/design-tokens';
+import { breakpoints, colors, radius, space, type ColorToken } from '@caltracker/design-tokens';
 import type { ColorValue } from 'react-native';
 import { dynamicColor } from './dynamic-color';
 
@@ -60,7 +60,6 @@ export const stickerTheme = {
 export const exerciseThumbSize = 40;
 
 /** Height of each photo in the exercise info sheet (full width, cropped to fill). */
-export const exercisePhotoHeight = tapTarget.logging * 4;
 
 
 /**
