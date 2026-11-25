@@ -1,0 +1,112 @@
+# Lock-screen workout card (iOS Live Activity, approved boards "A · Log a set" / "Dynamic Island + all sets done"):
+# starting a workout shows the card; ✓ on it logs the set with the shown numbers and the card moves straight to the
+# next set (no rest timer); the app shows the set logged; a set ticked in the app moves the card too; Profile's
+# "Lock-screen card" switch hides it. The card is read from Notification Center (the lock-screen view; Maestro can't
+# lock the simulator). Needs an iOS 17+ simulator with Live Activities allowed.
+# Run via `pnpm --filter mobile e2e .maestro/lock-card.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today-lock-card, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: 'start-.*'
+- extendedWaitUntil:
+    visible:
+      id: pages-sections
+    timeout: 10000
+
+# ---- The card appears (Notification Center shows the lock-screen view) ----
+- pressKey: home
+- waitForAnimationToEnd
+- swipe:
+    start: 15%, 0%
+    end: 15%, 70%
+    duration: 600
+- waitForAnimationToEnd
+# First run only: iOS asks once whether CalTracker may show Live Activities.
+- tapOn:
+    text: '(Always )?Allow'
+    optional: true
+- waitForAnimationToEnd
+- assertVisible: 'Dumbbell Romanian Deadlift'
+- assertVisible: 'Set 1 of 4'
+- assertVisible: 'Exercise 1 of 7'
+- assertNotVisible: '.*[Rr]est.*'
+- takeScreenshot: lock-card-1-start
+
+# ---- ✓ logs set 1 and the card goes straight to set 2 ----
+# The round ✓ sits at the card's right (a text tap lands on the card itself, which opens the app).
+- tapOn:
+    point: '84%,75%'
+- extendedWaitUntil:
+    visible: 'Set 2 of 4'
+    timeout: 5000
+- takeScreenshot: lock-card-2-after-tick
+
+# ---- The app shows set 1 logged, and a tick in the app moves the card on ----
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: pages-sections
+    timeout: 10000
+- assertVisible: 'Next: A1 Dumbbell Bench Press'
+- tapOn:
+    id: tick-0-0-1
+- waitForAnimationToEnd
+- pressKey: home
+- swipe:
+    start: 15%, 0%
+    end: 15%, 70%
+    duration: 600
+- extendedWaitUntil:
+    visible: 'Set 3 of 4'
+    timeout: 5000
+- takeScreenshot: lock-card-3-two-way
+
+# ---- Profile's switch hides the card ----
+- launchApp:
+    stopApp: false
+- tapOn:
+    id: close-section
+- tapOn: 'Keep going later'
+- tapOn:
+    id: today-settings
+- scrollUntilVisible:
+    element:
+      id: settings-lock-card
+- tapOn:
+    id: settings-lock-card
+- takeScreenshot: lock-card-4-profile-switch
+- pressKey: home
+- swipe:
+    start: 15%, 0%
+    end: 15%, 70%
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible: 'Set 3 of 4'
+- takeScreenshot: lock-card-4-switched-off
+# ---- Back on: the card comes back on the same set ----
+- launchApp:
+    stopApp: false
+- tapOn:
+    id: settings-lock-card
+- pressKey: home
+- swipe:
+    start: 15%, 0%
+    end: 15%, 70%
+    duration: 600
+- extendedWaitUntil:
+    visible: 'Set 3 of 4'
+    timeout: 5000
