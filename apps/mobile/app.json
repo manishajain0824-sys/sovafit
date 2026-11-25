@@ -16,7 +16,13 @@
       },
       "supportsTablet": true,
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSSupportsLiveActivities": true
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.app.caltracker.client"
+        ]
       }
     },
     "android": {
@@ -90,7 +96,9 @@
           "NSHealthUpdateUsageDescription": "CalTracker only reads from Apple Health and never writes to it. Apple requires this text because the Health library CalTracker uses includes code that can write.",
           "background": false
         }
-      ]
+      ],
+      "@bacons/apple-targets",
+      "./plugins/with-lock-card-app-flag"
     ]
   }
 }
