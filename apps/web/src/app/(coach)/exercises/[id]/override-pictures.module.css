@@ -5,7 +5,7 @@
 .slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); margin: 0; padding: 0; list-style: none; max-width: 520px; }
 .slot { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
 .photo, .illustration { width: 100%; aspect-ratio: 4 / 3; border-radius: var(--ct-radius-input); background: var(--ct-surface); display: block; }
-.photo { object-fit: cover; }
+.photo { object-fit: contain; }
 /* Our illustrations sit on white: keep the whole figure in view. */
 .illustration { object-fit: contain; }
 .slotName { font-size: 14px; font-weight: var(--ct-weight-section-heading); }
@@ -21,7 +21,7 @@
 .pickFrame { position: relative; }
 .pickButton { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--ct-radius-input); }
 .pickButton:focus-visible, .empty:focus-visible, .remove:focus-visible { outline: 2px solid var(--ct-brand); outline-offset: 2px; }
-.pickImg, .pickImgBusy { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--ct-radius-input); background: var(--ct-surface); }
+.pickImg, .pickImgBusy { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: var(--ct-radius-input); background: var(--ct-surface); }
 .pickImgBusy { opacity: 0.55; }
 .remove {
   position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border-radius: 999px; border: 0;
