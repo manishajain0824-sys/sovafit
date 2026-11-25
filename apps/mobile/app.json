@@ -18,11 +18,6 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSSupportsLiveActivities": true
-      },
-      "entitlements": {
-        "com.apple.security.application-groups": [
-          "group.app.caltracker.client"
-        ]
       }
     },
     "android": {
