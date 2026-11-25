@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { ReactionBubbleProvider } from '@/components/community/reaction-bubble';
 import { useAppleHealthAutoSync } from '@/lib/apple-health-sync';
 import { landingHref } from '@/lib/landing';
+import { LockCardBridge } from '@/lib/lock-card-bridge';
 import { useSession } from '@/lib/session';
 import { MessagesProvider } from '@/lib/use-messages';
 import { ActiveLogProvider } from '@/lib/use-active-log';
@@ -16,7 +17,7 @@ import { palette } from '@/theme/theme';
  * with a coach, the tabs and the workout detail. When a coach removes the client, the next foreground
  * check clears `workspace` and the guards move them back to the "Ask your coach" screen.
  * The active workout (ActiveLogProvider) belongs to the signed-in user, so it wraps every screen here. So does
- * PushProvider (device registration, tapped pushes, the app-icon badge), which waits for the session.
+ * the lock-screen card (LockCardBridge), and PushProvider (device registration, tapped pushes, the app-icon badge), which waits for the session.
  *
  * Each guard names where to go when it closes (Today after joining a coach, "Ask your coach" after removal).
  * Left to itself the router redirects to the bare tab group, which doesn't pick Today.
@@ -29,6 +30,8 @@ export default function AppLayout() {
   useAppleHealthAutoSync();
   return (
     <ActiveLogProvider>
+    {/* The workout on the lock screen (iOS Live Activity), kept in step with the active log. */}
+    <LockCardBridge />
     <MessagesProvider>
     <CommunityProvider>
     <FoodProvider>

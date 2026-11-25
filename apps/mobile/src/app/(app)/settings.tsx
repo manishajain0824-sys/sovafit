@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { Units } from '@caltracker/shared';
+import { SwitchRow } from '@/components/metrics/parts';
 import { AppearanceList } from '@/components/settings/appearance-list';
 import { ProfilePhotoButton } from '@/components/profile/profile-photo';
 import { BackCircle, SettingsGroup, SettingsRow } from '@/components/settings/settings-list';
@@ -12,6 +13,8 @@ import { useAppleHealth } from '@/lib/apple-health-sync';
 import { coachFirstName } from '@/lib/coach-tab';
 import { HELP_LEGAL_ROWS } from '@/lib/help-legal';
 import { NOTIFICATION_GROUPS, groupState, groupTitle, notificationsPaused } from '@/lib/notification-settings-logic';
+import { lockCardNative } from '@/lib/lock-card-native';
+import { useLockCardPref } from '@/lib/lock-card-pref';
 import { appRelease, openHelpLegal } from '@/lib/open-help-legal';
 import { useSession } from '@/lib/session';
 import { SIGN_OUT_QUESTION, accountLine } from '@/lib/settings-logic';
@@ -29,7 +32,7 @@ import { useTheme } from '@/theme/use-theme';
  * Profile (TH7; was "Settings", approved Settings board 2026-11-19), opened from the initials at the top of Today. The
  * account (with the profile photo: AV1, build 13), then APPEARANCE (Match my phone / Light / Dark, applied at once), then everything as before. A screen of its own so Back from Notifications, Apple Health or
  * Privacy comes back here (one step). The account (name, email, coach), then ACCOUNT (kg/lb, Privacy & delete
- * account), CONNECTIONS (Apple Health), NOTIFICATIONS (three groups, "Paused" with a way to iPhone Settings while iOS
+ * account), WORKOUTS (the lock-screen card, iPhone), CONNECTIONS (Apple Health), NOTIFICATIONS (three groups, "Paused" with a way to iPhone Settings while iOS
  * has them off), HELP (help, terms & privacy, version) and Sign out, which asks first. Delete account lives under
  * Privacy, away from Sign out.
  */
@@ -102,6 +105,12 @@ export default function SettingsScreen() {
         <SettingsRow testID="settings-privacy-delete" label="Privacy & delete account" onPress={() => router.push('/privacy')} />
       </SettingsGroup>
 
+      {lockCardNative.isSupported() ? (
+        <SettingsGroup title="Workouts">
+          <LockCardSwitch />
+        </SettingsGroup>
+      ) : null}
+
       {health.available && health.state ? (
         <SettingsGroup title="Connections">
           <SettingsRow
@@ -148,6 +157,37 @@ export default function SettingsScreen() {
         <Button variant="secondary" title="Sign out" testID="sign-out" onPress={confirmSignOut} />
       </View>
     </Screen>
+  );
+}
+
+/**
+ * "Lock-screen card" (approved Live Activity boards): a workout in progress shows on the lock screen and in the
+ * Dynamic Island, with ✓ to log the set. On by default; off ends the card at once.
+ */
+function LockCardSwitch() {
+  const { space } = useTheme();
+  const { on, set } = useLockCardPref();
+  // iOS can switch Live Activities off for the app (iPhone Settings > CalTracker): say so instead of a switch that
+  // seems to do nothing. Read again on return from iPhone Settings.
+  const [allowed, setAllowed] = useState(() => lockCardNative.isEnabled());
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') setAllowed(lockCardNative.isEnabled());
+    });
+    return () => sub.remove();
+  }, []);
+  if (on === null) return null;
+  return (
+    <View style={{ paddingHorizontal: space[3] }}>
+      <SwitchRow
+        testID="settings-lock-card"
+        label="Lock-screen card"
+        note={allowed ? 'Log sets from the lock screen during a workout' : 'Live Activities are off for CalTracker in iPhone Settings'}
+        on={on}
+        onToggle={() => void set(!on)}
+        last
+      />
+    </View>
   );
 }
 

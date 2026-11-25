@@ -54,6 +54,8 @@ import { registerDevice } from './push';
 import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
+import { applyLockTicks, parseLockTicks } from './lock-card-model';
+import { lockCardNative } from './lock-card-native';
 import { useSession } from './session';
 import { getTaskTracker } from './analytics/client';
 import { countDoneSets } from './analytics/route-tasks';
@@ -173,6 +175,15 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   // The id of the active log the coach holds, per the server's last answer (single active logger).
   const heldRef = useRef<string | null>(null);
   const [heldId, setHeldId] = useState<string | null>(null);
+  /** The log with the lock screen's queued ✓s in (lock-card-bridge.tsx clears them once applied); held logs untouched. */
+  const withLockTicks = useCallback((l: WorkoutLogDoc, applied?: string[]): WorkoutLogDoc => {
+    if (l.id === heldRef.current || l.status !== 'in_progress') return l;
+    const ticks = parseLockTicks(lockCardNative.pendingTicks());
+    if (ticks.length === 0) return l;
+    const r = applyLockTicks(l, ticks);
+    applied?.push(...r.handled);
+    return r.log;
+  }, []);
   const [log, setLogState] = useState<WorkoutLogDoc | null>(null);
   const [pending, setPending] = useState<WorkoutLogDoc[]>([]);
   const [ready, setReady] = useState(false);
@@ -205,17 +216,26 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     return onReminderTapped((id) => router.push({ pathname: '/log/[id]', params: { id } }));
   }, []);
 
-  /** Finishes a forgotten workout in the store (shared rules), showing the note. Returns the stored log. */
+  /**
+   * Finishes a forgotten workout in the store (shared rules), showing the note. Returns the stored log. Sets ticked on
+   * the lock screen since (lock-card-bridge.tsx) go in first: they are activity too, so a workout logged only from the
+   * lock screen is never finished (or its sets lost) on open.
+   */
   const checkStale = useCallback(
     async (store: LogStore): Promise<StoredLog | null> => {
       const note: { banner: string | null; changed: boolean } = { banner: null, changed: false };
-      const s = await applyEdit(store, (l) => {
+      const applied: string[] = [];
+      const s = await applyEdit(store, (stored) => {
+        applied.length = 0;
+        const l = withLockTicks(stored, applied);
         const checked = foregroundCheck(l, Date.now());
         if (!checked) return l;
         note.banner = checked.banner;
         note.changed = true;
         return checked.log;
       });
+      // Saved with the log now: off the queue at once, so a set un-ticked in the app later is never ticked again.
+      if (s) lockCardNative.clearTicks(applied);
       if (note.banner) setBanner(note.banner);
       if (note.changed && s) ended(s.log);
       return s;
@@ -292,6 +312,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         changedTo(doc);
         setLog(doc);
       },
+      // Lock-screen ✓s go in before any auto-finish the sync itself does (a background launch flushes at once).
+      // (cleared from the queue by the card's bridge, which applies them again harmlessly first).
+      beforeAutoFinish: (l) => withLockTicks(l),
       onHeldByOther: (doc) => {
         if (!mine()) return;
         heldRef.current = doc.id;
@@ -304,7 +327,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     current.current = me;
 
     const wake = async () => {
-      const s = await checkStale(store);
+      // Launched in the background (iOS runs the lock-screen ✓ in the app's process, starting it if needed): no
+      // auto-finish yet, or a workout logged only from the lock screen could be finished before the ✓ being handled
+      // right now is saved. The check runs when the client opens the app ('active' below), ticks included.
+      const s = AppState.currentState === 'background' ? await store.load() : await checkStale(store);
       if (!mine()) return;
       setLog(s?.log ?? null);
       setPending((await store.loadPending()).map((p) => p.log));
@@ -343,6 +369,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
 
       const run = async (): Promise<WorkoutLogDoc> => {
         let stored = await checkStale(me.store);
+        // Lock-screen ticks checkStale just put in go up like any edit (nothing is sent when nothing changed).
+        me.sync.push();
         // The coach held this workout last time we asked: ask again first, so a workout the coach has finished
         // (or handed back) is not resumed from the phone's old copy.
         if (stored?.log.status === 'in_progress' && stored.log.id === heldRef.current) {
