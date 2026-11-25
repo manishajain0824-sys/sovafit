@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { Units } from '@caltracker/shared';
 import { SwitchRow } from '@/components/metrics/parts';
@@ -167,10 +167,16 @@ export default function SettingsScreen() {
 function LockCardSwitch() {
   const { space } = useTheme();
   const { on, set } = useLockCardPref();
-  if (on === null) return null;
   // iOS can switch Live Activities off for the app (iPhone Settings > CalTracker): say so instead of a switch that
-  // seems to do nothing.
-  const allowed = lockCardNative.isEnabled();
+  // seems to do nothing. Read again on return from iPhone Settings.
+  const [allowed, setAllowed] = useState(() => lockCardNative.isEnabled());
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') setAllowed(lockCardNative.isEnabled());
+    });
+    return () => sub.remove();
+  }, []);
+  if (on === null) return null;
   return (
     <View style={{ paddingHorizontal: space[3] }}>
       <SwitchRow

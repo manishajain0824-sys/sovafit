@@ -19,6 +19,8 @@ public let lockCardTickNotification = Notification.Name("app.caltracker.lockcard
 
 private let planKey = "lockcard.plan"
 private let ticksKey = "lockcard.ticks"
+/** Sets whose ticks the app has applied (and cleared) since the plan was last replaced: still skipped by the card. */
+private let appliedKey = "lockcard.applied"
 /** The plan shape this build reads (LOCK_CARD_VERSION in lock-card-model.ts). */
 private let planVersion = 1
 
@@ -131,6 +133,7 @@ enum LockCardStore {
     defer { lock.unlock() }
     guard let json else {
       defaults.removeObject(forKey: planKey)
+      defaults.removeObject(forKey: appliedKey)
       return
     }
     if let data = json.data(using: .utf8), let next = try? JSONDecoder().decode(Plan.self, from: data),
@@ -138,6 +141,23 @@ enum LockCardStore {
       return
     }
     defaults.set(json, forKey: planKey)
+    // The new plan was worked out from the log with those ticks in it (or the client un-ticked one in the app).
+    defaults.removeObject(forKey: appliedKey)
+  }
+
+  private static func readApplied() -> Set<String> {
+    Set(defaults.stringArray(forKey: appliedKey) ?? [])
+  }
+
+  /** Every set the card must skip: queued ticks and ticks applied since the plan was last replaced. */
+  static func skipped(for logId: String) -> Set<String> {
+    lock.lock()
+    defer { lock.unlock() }
+    return skippedLocked(logId)
+  }
+
+  private static func skippedLocked(_ logId: String) -> Set<String> {
+    Set(readTicks().filter { $0.logId == logId }.map { $0.setId }).union(readApplied())
   }
 
   static func ticksJSON() -> String {
@@ -161,18 +181,21 @@ enum LockCardStore {
     defer { lock.unlock() }
     guard let plan = readPlan() else { return false }
     var all = readTicks()
-    guard let step = LockCardLogic.current(plan, all), step.action == "tick", step.setId == setId else { return false }
+    guard let step = LockCardLogic.current(plan, skippedLocked(plan.logId)), step.action == "tick", step.setId == setId else { return false }
     all.append(Tick(id: UUID().uuidString, logId: plan.logId, setId: setId, values: step.values ?? PlanValues(), at: isoFormatter.string(from: at)))
     writeTicks(all)
     return true
   }
 
-  /** Drops the ticks the app has applied (by id). */
+  /** Drops the ticks the app has applied (by id); their sets stay skipped until the app's next plan replaces this one. */
   static func clear(ids: [String]) {
     lock.lock()
     defer { lock.unlock() }
     let drop = Set(ids)
-    writeTicks(readTicks().filter { !drop.contains($0.id) })
+    let all = readTicks()
+    let applied = readApplied().union(all.filter { drop.contains($0.id) }.map { $0.setId })
+    defaults.set(Array(applied), forKey: appliedKey)
+    writeTicks(all.filter { !drop.contains($0.id) })
   }
 }
 
@@ -185,18 +208,17 @@ enum LockCardLogic {
     return false
   }
 
-  /** The first step without a queued tick (a "choose"/"open" step has no set to tick), else nil (all done). */
-  static func current(_ plan: Plan, _ ticks: [Tick]) -> PlanStep? {
-    let queued = Set(ticks.filter { $0.logId == plan.logId }.map { $0.setId })
-    return plan.steps.first { step in
+  /** The first step whose set isn't skipped (a "choose"/"open" step has no set to tick), else nil (all done). */
+  static func current(_ plan: Plan, _ skipped: Set<String>) -> PlanStep? {
+    plan.steps.first { step in
       guard let id = step.setId, step.action == "tick" else { return true }
-      return !queued.contains(id)
+      return !skipped.contains(id)
     }
   }
 
-  static func state(_ plan: Plan, _ ticks: [Tick]) -> LockCardState {
+  static func state(_ plan: Plan, _ skipped: Set<String>) -> LockCardState {
     let workout = plan.workout ?? ""
-    if let s = current(plan, ticks) {
+    if let s = current(plan, skipped) {
       let canTick = s.action == "tick" && buttons
       return LockCardState(
         mode: "step", setId: s.setId, action: s.action ?? "open",
@@ -227,16 +249,21 @@ private final class SerialJobs: @unchecked Sendable {
   private let lock = NSLock()
   private var tail: Task<Void, Never>?
 
-  func run(_ job: @escaping @Sendable () async -> Void) async {
+  /** Chains the job after the last one (synchronous, so the lock is never held across an await). */
+  private func enqueue(_ job: @escaping @Sendable () async -> Void) -> Task<Void, Never> {
     lock.lock()
+    defer { lock.unlock() }
     let previous = tail
     let task = Task {
       await previous?.value
       await job()
     }
     tail = task
-    lock.unlock()
-    await task.value
+    return task
+  }
+
+  func run(_ job: @escaping @Sendable () async -> Void) async {
+    await enqueue(job).value
   }
 }
 
@@ -304,7 +331,7 @@ public enum LockCardCenter {
     #if canImport(ActivityKit)
     if #available(iOS 16.2, *) {
       guard let plan = LockCardStore.plan() else { return }
-      let state = LockCardLogic.state(plan, LockCardStore.ticks())
+      let state = LockCardLogic.state(plan, LockCardStore.skipped(for: plan.logId))
       let content = ActivityContent(state: state, staleDate: nil)
       var found = false
       for activity in Activity<LockCardAttributes>.activities {

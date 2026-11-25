@@ -58,8 +58,9 @@ function Bridge(): null {
       ]);
       if (alive) setPrefill({ key: prefillKey, last: last ?? {}, history: history ?? {} });
       // A slow answer still lands when it comes.
-      const late = await Promise.all([lastResultsFor(logId, exerciseKey).catch(() => null), workoutId ? progressionFor(logId, workoutId, exerciseKey).catch(() => null) : {}]);
-      if (alive && (late[0] !== last || late[1] !== history)) setPrefill({ key: prefillKey, last: late[0] ?? {}, history: late[1] ?? {} });
+      const lateLast = await lastResultsFor(logId, exerciseKey).catch(() => null);
+      const lateHistory = workoutId ? await progressionFor(logId, workoutId, exerciseKey).catch(() => null) : history;
+      if (alive && (lateLast !== last || lateHistory !== history)) setPrefill({ key: prefillKey, last: lateLast ?? {}, history: lateHistory ?? {} });
     })();
     return () => {
       alive = false;
@@ -95,16 +96,12 @@ function Bridge(): null {
         });
         // Refused (the coach holds it, or it stopped being in progress): leave them for the next open.
         if (r.log === null) return;
-        // Show the card for the log with these ticks in it BEFORE they leave the queue: until then Swift skips them
-        // by their set, so the card never steps back to a set already logged.
-        const { units: u, on: shownOn, prefill: p } = planInputs.current;
-        if (!shownOn) {
-          lockCardNative.clearTicks(r.handled); // no card to step back
-          continue;
-        }
-        const plan = u ? lockCardPlan(r.log, u, p?.last ?? {}, p?.history ?? {}, Date.now()) : null;
-        if (!plan || !(await lockCardNative.show(JSON.stringify(plan)))) return;
+        // In the log now: off the queue at once, so a set un-ticked in the app later is never ticked again. Swift keeps
+        // skipping their sets until the next plan replaces the current one, so the card never steps back meanwhile.
         lockCardNative.clearTicks(r.handled);
+        const { units: u, on: shownOn, prefill: p } = planInputs.current;
+        const plan = u && shownOn ? lockCardPlan(r.log, u, p?.last ?? {}, p?.history ?? {}, Date.now()) : null;
+        if (plan) await lockCardNative.show(JSON.stringify(plan));
       }
     };
     const p = run().finally(() => {
