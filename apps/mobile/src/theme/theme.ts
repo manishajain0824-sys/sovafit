@@ -59,8 +59,6 @@ export const stickerTheme = {
 /** The square exercise photo beside an exercise name. */
 export const exerciseThumbSize = 40;
 
-/** Height of each photo in the exercise info sheet (full width, cropped to fill). */
-
 
 /**
  * Screen titles stop growing at this text size, so a one-word title ("Workouts") never breaks letter by letter on a

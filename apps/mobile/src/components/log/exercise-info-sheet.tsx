@@ -122,7 +122,7 @@ const DEFAULT_PHOTO_RATIO = 1.5;
 
 /**
  * One photo at its own shape, never cropped: library photos are 3:2 or portrait, our illustrations square, so a
- * fixed-height box cut heads and feet off (PO, 2026-11-25).
+ * fixed-height box cut heads and feet off (PO, 2026-11-24).
  */
 function SheetPhoto({ uri, label, borderRadius }: { uri: string; label: string; borderRadius: number }) {
   const [ratio, setRatio] = useState(DEFAULT_PHOTO_RATIO);
@@ -146,6 +146,8 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
   photo: {
     width: '100%',
+    // Tall portrait photos would fill the screen: cap the height and letterbox (contain) instead of cropping.
+    maxHeight: 360,
     backgroundColor: palette.surface,
   },
   tags: { flexDirection: 'row', flexWrap: 'wrap' },
