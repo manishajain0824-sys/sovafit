@@ -29,8 +29,8 @@ env:
     visible: 'Barbell Squat.*'
     timeout: 20000
 # The exercise row is one button whose label is the name and the plan line. New accounts start in pounds (US
-# launch): the coach's 60 kg target shows as 132 ("· lb" said once beside the name, build 13).
-- assertVisible: 'Barbell Squat, weights in lb, .*132.*'
+# launch): the coach's 60 kg target shows as 132 ("lb" on every set; next build).
+- assertVisible: 'Barbell Squat, .*132 lb.*'
 # Today's workout can be started from here.
 - assertVisible:
     id: plan-start
@@ -43,7 +43,7 @@ env:
 - tapOn:
     id: 'view-workout-.*'
 - extendedWaitUntil:
-    visible: 'Barbell Squat, weights in lb, .*132.*'
+    visible: 'Barbell Squat, .*132 lb.*'
     timeout: 20000
 - assertVisible:
     id: plan-start

@@ -1,4 +1,7 @@
+import { prefillWeightKg, type Units } from '../units/units';
 import { targetFieldsFor } from '../workouts/targets';
+
+export { prefillWeightKg };
 import type { ResultSet } from './format';
 import type { ActualPatch } from './ops';
 import type { LogExerciseDoc, LogSetDoc } from './schema';
@@ -111,11 +114,16 @@ function resolveField(sets: readonly LogSetDoc[], index: number, f: Field, lastT
   return lastOf(lastTimeFor(sets, index, lastTime), f);
 }
 
-/** Spec "Pre-fill" rules 1–7, per field tracked by ex.trackingType; untracked fields are null. Unknown setId → EMPTY_VALUES. */
+/**
+ * Spec "Pre-fill" rules 1–7, per field tracked by ex.trackingType; untracked fields are null. Unknown setId → EMPTY_VALUES.
+ * With `units` (the client app) a weight that isn't the client's own entry on this set is rounded the way it shows
+ * (prefillWeightKg), so ticking it logs that number; the coach site passes none and gets the exact value.
+ */
 export function resolveSetValues(
   ex: Pick<LogExerciseDoc, 'sets' | 'trackingType'>,
   setId: string,
   lastTime: readonly ResultSet[],
+  units?: Units,
 ): SetValues {
   const index = ex.sets.findIndex((s) => s.id === setId);
   if (index < 0) return { ...EMPTY_VALUES };
@@ -124,6 +132,8 @@ export function resolveSetValues(
   for (const f of FIELDS) {
     if (tracked.includes(TRACK_KEY[f])) out[f] = resolveField(ex.sets, index, f, lastTime);
   }
+  const own = ex.sets[index]!.actualWeightKg;
+  if (units && out.weightKg !== null && own === null) out.weightKg = prefillWeightKg(out.weightKg, units);
   return out;
 }
 

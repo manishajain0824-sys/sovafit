@@ -437,6 +437,8 @@ export default function Today() {
           <>
             <RestCard next={null} today={today} onLogAnyway={logAnyway} />
             <TodayTiles refreshKey={refreshKey} />
+            {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
+            <FoodCard refreshKey={refreshKey} />
             {pushCard}
           </>
         ) : null}

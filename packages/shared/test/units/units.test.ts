@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   clockTyping,
+  displayWeight,
+  setWeightDisplayRounding,
   formatClock,
   formatDistance,
   formatDuration,
@@ -199,5 +201,57 @@ describe('clockTyping (the time box on the number pad)', () => {
   });
   it('gives text parseClock reads back to the same seconds', () => {
     for (const typed of ['5', '45', '130', '1000', '0130']) expect(parseClock(clockTyping(typed))).toBe(parseClock(typed));
+  });
+});
+
+describe('displayWeight (display-only rounding of a converted weight)', () => {
+  it('rounds a weight entered in lb, viewed in kg, to the nearest 0.5 kg', () => {
+    expect(displayWeight(toKg(35, 'lb'), 'kg')).toBe(16);
+    expect(displayWeight(toKg(60, 'lb'), 'kg')).toBe(27);
+    expect(displayWeight(toKg(45, 'lb'), 'kg')).toBe(20.5);
+    expect(displayWeight(toKg(8, 'lb'), 'kg')).toBe(3.5);
+    expect(displayWeight(toKg(102.5, 'lb'), 'kg')).toBe(46.5);
+  });
+
+  it('keeps a weight entered in kg as typed (1 decimal) when viewed in kg', () => {
+    expect(displayWeight(20, 'kg')).toBe(20);
+    expect(displayWeight(61.25, 'kg')).toBe(61.3);
+    expect(displayWeight(3.4, 'kg')).toBe(3.4);
+    expect(displayWeight(22.7, 'kg')).toBe(22.7);
+  });
+
+  it('rounds a weight entered in kg, viewed in lb, to the nearest 1 lb', () => {
+    expect(displayWeight(20, 'lb')).toBe(44);
+    expect(displayWeight(60, 'lb')).toBe(132);
+    expect(displayWeight(16, 'lb')).toBe(35);
+  });
+
+  it('keeps a weight entered in lb as typed when viewed in lb', () => {
+    expect(displayWeight(toKg(35, 'lb'), 'lb')).toBe(35);
+    expect(displayWeight(toKg(102.5, 'lb'), 'lb')).toBe(102.5);
+  });
+
+  it('never changes the stored value or the logger box (kgToInput, fromKg)', () => {
+    const kg = toKg(35, 'lb');
+    displayWeight(kg, 'kg');
+    expect(kg).toBe(15.876);
+    expect(kgToInput(kg, 'kg')).toBe(15.876);
+    expect(fromKg(kg, 'kg')).toBe(15.9);
+  });
+});
+
+describe('formatWeight with rounded display (client app)', () => {
+  afterEach(() => setWeightDisplayRounding(false));
+
+  it('is off by default: the coach site keeps "15.9 kg"', () => {
+    expect(formatWeight(toKg(35, 'lb'), 'kg')).toBe('15.9 kg');
+  });
+
+  it('when on, reads a converted lb weight as "16 kg" and a kg weight in lb as whole pounds', () => {
+    setWeightDisplayRounding(true);
+    expect(formatWeight(toKg(35, 'lb'), 'kg')).toBe('16 kg');
+    expect(formatWeight(toKg(45, 'lb'), 'kg')).toBe('20.5 kg');
+    expect(formatWeight(20, 'lb')).toBe('44 lb');
+    expect(formatWeight(61.25, 'kg')).toBe('61.3 kg');
   });
 });
