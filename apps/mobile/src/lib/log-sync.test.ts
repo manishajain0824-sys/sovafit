@@ -797,6 +797,29 @@ describe('createLogSync: lock-screen ticks before its own auto-finish (review of
     expect(sent.status).toBe('in_progress');
     expect(sent.blocks[0].exercises[0].sets[0]).toMatchObject({ completedAt: new Date(tickAt).toISOString(), actualReps: 8, actualWeightKg: 60 });
   });
+
+  it('with the hook but no ticks, a forgotten workout still auto-finishes', async () => {
+    const log = sampleLog({ revision: 2 });
+    const store = await storeWith(log, 2);
+    const save = vi.fn((doc: WorkoutLogDoc) => Promise.resolve(applied(doc)));
+    const onAutoFinish = vi.fn();
+    const now = () => Date.parse(log.lastActivityAt) + AUTO_FINISH_IDLE_MS + 60_000;
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, now, onAutoFinish, beforeAutoFinish: (l) => l });
+    await sync.flushNow();
+    expect(onAutoFinish).toHaveBeenCalledWith(expect.objectContaining({ id: log.id, autoFinished: true }));
+  });
+
+  it('a hook that throws never stops the upload', async () => {
+    const log = sampleLog({ revision: 2 });
+    const store = await storeWith(log, 1);
+    const save = vi.fn((doc: WorkoutLogDoc) => Promise.resolve(applied(doc)));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, now: () => Date.parse(log.lastActivityAt) + 60_000, beforeAutoFinish: () => { throw new Error('boom'); } });
+    await sync.flushNow();
+    expect(save).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('beforeAutoFinish failed: boom'));
+    warn.mockRestore();
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------

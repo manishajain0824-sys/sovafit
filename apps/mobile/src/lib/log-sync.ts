@@ -205,7 +205,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
     let finished: WorkoutLogDoc | null = null;
     const stored = await store.update((stored) => {
       if (stored === null) return null;
-      const ticked = stored.log.status === 'in_progress' && deps.beforeAutoFinish ? deps.beforeAutoFinish(stored.log) : stored.log;
+      const ticked = stored.log.status === 'in_progress' ? withTicks(stored.log) : stored.log;
       const s = ticked === stored.log ? stored : { ...stored, log: ticked };
       if (shouldAutoFinish(s.log, now())) {
         finished = autoFinish(s.log);
@@ -235,6 +235,17 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
   function notifyFinal(kind: Final, local: WorkoutLogDoc) {
     if (kind === 'gone') notify('onGone', deps.onGone, local);
     else notify('onUnavailable', deps.onUnavailable, local);
+  }
+
+  /** Lock-screen ticks first (beforeAutoFinish). A failing hook must never stop the upload: keep the log as it is. */
+  function withTicks(log: WorkoutLogDoc): WorkoutLogDoc {
+    if (!deps.beforeAutoFinish) return log;
+    try {
+      return deps.beforeAutoFinish(log);
+    } catch (e) {
+      console.warn(`[log-sync] beforeAutoFinish failed: ${e instanceof Error ? e.message : String(e)}`);
+      return log;
+    }
   }
 
   function notify<A extends unknown[]>(what: string, fn: ((...args: A) => void) | undefined, ...args: A) {
