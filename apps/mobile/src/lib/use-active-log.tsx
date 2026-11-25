@@ -54,6 +54,8 @@ import { registerDevice } from './push';
 import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
+import { applyLockTicks, parseLockTicks } from './lock-card-model';
+import { lockCardNative } from './lock-card-native';
 import { useSession } from './session';
 import { getTaskTracker } from './analytics/client';
 import { countDoneSets } from './analytics/route-tasks';
@@ -205,11 +207,17 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     return onReminderTapped((id) => router.push({ pathname: '/log/[id]', params: { id } }));
   }, []);
 
-  /** Finishes a forgotten workout in the store (shared rules), showing the note. Returns the stored log. */
+  /**
+   * Finishes a forgotten workout in the store (shared rules), showing the note. Returns the stored log. Sets ticked on
+   * the lock screen since (lock-card-bridge.tsx) go in first: they are activity too, so a workout logged only from the
+   * lock screen is never finished (or its sets lost) on open.
+   */
   const checkStale = useCallback(
     async (store: LogStore): Promise<StoredLog | null> => {
       const note: { banner: string | null; changed: boolean } = { banner: null, changed: false };
-      const s = await applyEdit(store, (l) => {
+      const s = await applyEdit(store, (stored) => {
+        const ticks = stored.id === heldRef.current ? [] : parseLockTicks(lockCardNative.pendingTicks());
+        const l = ticks.length > 0 ? applyLockTicks(stored, ticks).log : stored;
         const checked = foregroundCheck(l, Date.now());
         if (!checked) return l;
         note.banner = checked.banner;
@@ -343,6 +351,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
 
       const run = async (): Promise<WorkoutLogDoc> => {
         let stored = await checkStale(me.store);
+        // Lock-screen ticks checkStale just put in go up like any edit (nothing is sent when nothing changed).
+        me.sync.push();
         // The coach held this workout last time we asked: ask again first, so a workout the coach has finished
         // (or handed back) is not resumed from the phone's old copy.
         if (stored?.log.status === 'in_progress' && stored.log.id === heldRef.current) {

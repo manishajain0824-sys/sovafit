@@ -338,3 +338,26 @@ describe('parseLockCardPref', () => {
     expect(parseLockCardPref('off')).toBe(false);
   });
 });
+
+describe('lock-screen ticks and auto-finish (review of #248)', () => {
+  it('never moves lastActivityAt back when a queued tick is older than an in-app edit', () => {
+    const log = upperA();
+    const late = { ...log, lastActivityAt: '2026-11-24T11:00:00.000Z' };
+    const s = lockCardPlan(late, 'lb', {}, undefined, NOW_MS)!.steps[0];
+    const r = applyLockTicks(late, [{ id: 't', logId: log.id, setId: s.setId!, values: s.values!, at: '2026-11-24T10:30:00.000Z' }]);
+    expect(r.log.lastActivityAt).toBe('2026-11-24T11:00:00.000Z');
+  });
+
+  it('a workout logged only from the lock screen for hours is not auto-finished once its ticks are applied first', async () => {
+    const { foregroundCheck } = await import('./active-log-logic');
+    const log = upperA(); // last in-app activity: 10:00
+    const plan = lockCardPlan(log, 'lb', {}, undefined, NOW_MS)!;
+    // Lock-screen ticks every few minutes from 12:00 to 13:30, app opened at 14:00 (4 h after the last in-app edit).
+    const ticks: LockTick[] = plan.steps.slice(0, 4).map((s, i) => ({ id: `t${i}`, logId: log.id, setId: s.setId!, values: s.values!, at: new Date(NOW_MS + 2 * 3600_000 + i * 30 * 60_000).toISOString() }));
+    const openedAt = NOW_MS + 4 * 3600_000;
+    expect(foregroundCheck(log, openedAt)).not.toBeNull(); // without the ticks it would finish
+    const withTicks = applyLockTicks(log, ticks).log;
+    expect(foregroundCheck(withTicks, openedAt)).toBeNull();
+    expect(withTicks.blocks[0].exercises[0].sets.every((x) => x.completedAt !== null)).toBe(true);
+  });
+});

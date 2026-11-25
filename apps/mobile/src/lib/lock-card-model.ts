@@ -467,6 +467,8 @@ export function applyLockTicks(log: WorkoutLogDoc, ticks: readonly LockTick[]): 
     if (after !== next) applied += 1;
     next = after;
   }
+  // A tick older than something done in the app since must not make the workout look idle sooner (auto-finish).
+  if (next !== log && Date.parse(next.lastActivityAt) < Date.parse(log.lastActivityAt)) next = { ...next, lastActivityAt: log.lastActivityAt };
   return { log: next, handled: ticks.map((t) => t.id), applied };
 }
 
