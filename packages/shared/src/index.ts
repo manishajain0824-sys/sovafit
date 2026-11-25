@@ -366,6 +366,7 @@ export {
   formatLogVolume,
   formatResult,
   planSummary,
+  openPick,
   stepName,
 } from './logs/format';
 export { stepSetValue } from './logs/steppers';

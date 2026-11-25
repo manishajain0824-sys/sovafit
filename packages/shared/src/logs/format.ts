@@ -175,13 +175,40 @@ function sharedTarget(ex: PlanOf, units: Units): string | null {
   return same ? text : null;
 }
 
-/** "3 × 10 reps · 50 lb" when the working sets share one target, else "3 sets" ("1 set"); null with no working sets. */
+/**
+ * "3 × 10 reps · 50 lb" when the working sets share one target, else "3 sets" ("1 set"); null with no working sets.
+ * An exercise the coach left open reads "3 sets · your pick", and reps with no weight "3 × 12 reps · weight your pick"
+ * (board WB3: the client picks, from their last time).
+ */
 export function planSummary(ex: PlanOf, units: Units): string | null {
   const count = ex.sets.filter((s) => s.setType === 'normal').length;
   if (count === 0) return null;
+  const sets = `${count} ${count === 1 ? 'set' : 'sets'}`;
+  const pick = openPick(ex.sets.map((s) => s.target), ex.trackingType);
+  if (pick === 'all') return `${sets} · your pick`;
   const shared = sharedTarget(ex, units);
-  if (shared !== null) return `${count} × ${shared}`;
-  return `${count} ${count === 1 ? 'set' : 'sets'}`;
+  const base = shared !== null ? `${count} × ${shared}` : sets;
+  return pick === 'weight' ? `${base} · weight your pick` : base;
+}
+
+/**
+ * What the coach left to the client (board WB3): 'all' when no set has any target, 'weight' when an exercise that
+ * measures weight and reps has reps but no weight in any set, else null.
+ */
+export function openPick(
+  targets: ReadonlyArray<Pick<LogSetTarget, 'repsMin' | 'repsMax' | 'weightKg' | 'durationS' | 'distanceM' | 'toFailure'>>,
+  trackingType: TrackingType,
+): 'all' | 'weight' | null {
+  if (targets.length === 0) return null;
+  const fields = targetFieldsFor(trackingType);
+  const has = (t: (typeof targets)[number]) =>
+    (fields.includes('reps') && (t.repsMin !== null || t.repsMax !== null || t.toFailure)) ||
+    (fields.includes('weight') && t.weightKg !== null) ||
+    (fields.includes('duration') && t.durationS !== null) ||
+    (fields.includes('distance') && t.distanceM !== null);
+  if (!targets.some(has)) return 'all';
+  if (fields.includes('weight') && fields.includes('reps') && targets.every((t) => t.weightKg === null)) return 'weight';
+  return null;
 }
 
 /** The coach's line under a set: the whole plan on a working set when it is uniform, else this set's own target. */

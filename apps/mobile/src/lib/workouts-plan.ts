@@ -14,6 +14,7 @@ import {
   formatClock,
   formatDuration,
   formatSideWeight,
+  openPick,
   showsWeightPerSide,
   groupDropSets,
   planSetRange,
@@ -156,6 +157,16 @@ export function previewSubtitle(date: IsoDate, programName: string | null, progr
     .join(' · ');
 }
 
+/** A planned set's targets in the shape openPick reads. */
+const targetOf = (s: WorkoutExerciseDoc['sets'][number]) => ({
+  repsMin: s.targetRepsMin,
+  repsMax: s.targetRepsMax,
+  weightKg: s.targetWeightKg,
+  durationS: s.targetDurationS,
+  distanceM: s.targetDistanceM,
+  toFailure: s.toFailure,
+});
+
 /** One piece of an exercise's plan line: a warm-up (shown with a W tag), the working sets, or a drop (↓ Drop tag). */
 export type PlanPart = { kind: 'warmup' | 'work' | 'drop'; text: string };
 
@@ -199,6 +210,10 @@ export function weightUnitNote(e: Pick<WorkoutExerciseDoc, 'trackingType' | 'wei
  */
 export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType'>, units: Units): PlanPart[] {
   const side = { weightPerSide: false };
+  // Board WB3: an exercise the coach left open reads "3 sets · your pick" (the last time follows on its own line).
+  const pick = openPick(e.sets.map(targetOf), e.trackingType);
+  const count = e.sets.filter((s) => s.setType === 'normal').length;
+  if (pick === 'all' && count > 0) return [{ kind: 'work', text: `${count} ${count === 1 ? 'set' : 'sets'} · your pick` }];
   const parts: PlanPart[] = [];
   for (const s of e.sets.filter((x) => x.setType === 'warmup')) {
     parts.push({ kind: 'warmup', text: formatSetsSummary([{ ...s, setType: 'normal' }], e.trackingType, units, side).text });
@@ -210,6 +225,9 @@ export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType
     parts.push({ kind: 'work', text: parts.length > 0 ? `then ${text}` : text });
   }
   for (const s of e.sets.filter((x) => x.setType === 'drop')) parts.push({ kind: 'drop', text: dropText(s, e.trackingType, units, side) });
+  // Reps but no weight: the client picks the weight.
+  const work = parts.find((p) => p.kind === 'work');
+  if (pick === 'weight' && work) work.text = `${work.text} · weight your pick`;
   return parts;
 }
 

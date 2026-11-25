@@ -267,3 +267,14 @@ describe('the app-wide per-side wording (build 13) still works with the coach si
     expect(u.weightUnitLabel('lb', true)).toBe('lb / side');
   });
 });
+
+describe('client wording (WB3)', () => {
+  it('an open exercise reads "your pick"; reps with no weight "weight your pick"', async () => {
+    const { openPick } = await import('../../src/logs/format');
+    const t = (repsMin: number | null, weightKg: number | null) => ({ repsMin, repsMax: repsMin, weightKg, durationS: null, distanceM: null, toFailure: false });
+    expect(openPick([t(null, null), t(null, null)], 'weight_reps')).toBe('all');
+    expect(openPick([t(12, null), t(12, null)], 'weight_reps')).toBe('weight');
+    expect(openPick([t(12, 20)], 'weight_reps')).toBeNull();
+    expect(openPick([t(12, null)], 'reps')).toBeNull();
+  });
+});
