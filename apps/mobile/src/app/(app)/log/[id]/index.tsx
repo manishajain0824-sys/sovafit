@@ -495,7 +495,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             const picked = pickFirst(l);
             const doc = picked.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
             if (!doc) return l;
-            return completeSetWith(picked, row.setId, resolveSetValues(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current)), nowIso());
+            return completeSetWith(picked, row.setId, resolveSetValues(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current), progressionRef.current.units), nowIso());
           }).then((ticked) => ticked && tapHaptic());
         },
         onDelete: (row) => void op((l) => removeLogSet(l, exId, row.setId, nowIso())),

@@ -60,6 +60,15 @@ env:
     id: today-log-anyway
 - assertVisible: 'Log your first workout to get a sticker'
 - assertNotVisible: 'Collect animal stickers'
+# The Food card, as on every other Today (build 13 follow-up).
+- scrollUntilVisible:
+    element:
+      id: today-food
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: today-greeting
+    direction: UP
 # The coach's card (business and bio) lives on the Coach screen: bubble -> chat -> the coach's name.
 - tapOn:
     id: today-coach-bubble

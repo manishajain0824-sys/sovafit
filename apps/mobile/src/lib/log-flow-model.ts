@@ -43,6 +43,7 @@ import {
   pickChoice,
   prefillLastTime,
   progressionHint,
+  prefillWeightKg,
   resolveSetValues,
   roundRestSeconds,
   sectionRuns,
@@ -583,7 +584,7 @@ export function setRows(
   const bodyweight = isBodyweight(ex);
   return indexes.map((si) => {
     const set = ex.sets[si];
-    const values = resolveSetValues(ex, set.id, lastSets);
+    const values = resolveSetValues(ex, set.id, lastSets, units);
     const working = ex.sets.slice(0, si + 1).filter((s) => s.setType === 'normal').length;
     const warmups = ex.sets.slice(0, si + 1).filter((s) => s.setType === 'warmup').length;
     // A drop (to failure or not) reads "↓ Drop" and sits indented; F is a normal set to failure (the builder's F).
@@ -695,7 +696,7 @@ export function progressionLine(ex: LogExerciseDoc, last: LastResults, progressi
   const s = suggestionForLogExercise(ex, progression.history, progression.units);
   const first = ex.sets.find((x) => x.setType === 'normal');
   if (!s || !first) return null;
-  if (resolveSetValues(ex, first.id, prefillSets(ex, last, progression)).weightKg !== s.weightKg) return null;
+  if (resolveSetValues(ex, first.id, prefillSets(ex, last, progression), progression.units).weightKg !== prefillWeightKg(s.weightKg, progression.units)) return null;
   return `Suggested ${formatSideWeight(s.weightKg, progression.units, sideOpts(ex).weightPerSide)} · ${progressionHint(s, progression.units)}`;
 }
 
@@ -1060,7 +1061,7 @@ export function dropPlan(
   let aboveAt = parentAt;
   while (ex.sets[aboveAt + 1]?.setType === 'drop') aboveAt += 1;
   const above = ex.sets[aboveAt];
-  const planned = resolveSetValues(ex, above.id, lastSets);
+  const planned = resolveSetValues(ex, above.id, lastSets, units);
   const reps = fieldsFor(ex).includes('reps') ? (above.actualReps ?? planned.reps) : null;
   const baseKg = above.actualWeightKg ?? planned.weightKg;
   if (baseKg === null || baseKg <= 0) return { parentId: parent.id, weightKg: null, reps };
@@ -1201,7 +1202,7 @@ export function markAll(
       const ex = next.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
       const set = ex?.sets.find((s) => s.id === setId);
       if (!ex || !set || set.completedAt !== null) continue;
-      const values = resolveSetValues(ex, setId, prefillSets(ex, last, progression));
+      const values = resolveSetValues(ex, setId, prefillSets(ex, last, progression), progression?.units);
       if (isEmpty(values)) continue;
       next = completeSetWith(next, setId, values, nowIso);
     }
