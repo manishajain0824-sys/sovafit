@@ -312,7 +312,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     current.current = me;
 
     const wake = async () => {
-      const s = await checkStale(store);
+      // Launched in the background (iOS runs the lock-screen ✓ in the app's process, starting it if needed): no
+      // auto-finish yet, or a workout logged only from the lock screen could be finished before the ✓ being handled
+      // right now is saved. The check runs when the client opens the app ('active' below), ticks included.
+      const s = AppState.currentState === 'background' ? await store.load() : await checkStale(store);
       if (!mine()) return;
       setLog(s?.log ?? null);
       setPending((await store.loadPending()).map((p) => p.log));
