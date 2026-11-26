@@ -3,8 +3,8 @@ import type { BlockKind, SetType } from '../workouts/schema';
 import { sectionsFromBlocks } from '../workouts/sections';
 import { effectiveTrackingType } from '../workouts/measurements';
 import { validTempo } from '../workouts/tempo';
-import { parseLogSubstituteOptionLenient } from './schema';
-import type { LogSubstituteOption } from './schema';
+import { parseLogSubstituteOptionLenient, parseLogSwapSnapshotLenient } from './schema';
+import type { LogSubstituteOption, LogSwapSnapshot } from './schema';
 import type { LogStatus, WorkoutLogDoc } from './schema';
 
 /**
@@ -17,7 +17,7 @@ export const LOG_TREE_SELECT =
   'log_blocks(id, position, kind, section_id, section_name, picked_exercise_id, ' +
   'log_exercises(id, position, exercise_id, planned_workout_exercise_id, swapped_from_exercise_id, note, ' +
   'tracking_type, each_side, weight_per_side, tempo, ' +
-  'substitute_id, substitute_options, ' +
+  'substitute_id, substitute_options, swapped_from, ' +
   'exercises!log_exercises_exercise_id_fkey(name, tracking_type), ' +
   'log_sets(id, position, set_type, target_reps_min, target_reps_max, target_weight_kg, target_duration_s, ' +
   'target_distance_m, to_failure, rest_seconds, actual_reps, actual_weight_kg, actual_duration_s, ' +
@@ -73,6 +73,8 @@ export type LogTreeRow = {
       substitute_id?: string | null;
       /** The jsonb column: LogSubstituteOption[] in the doc's camelCase, as save_workout_log stored it. */
       substitute_options?: unknown;
+      /** The jsonb column: LogSwapSnapshot in camelCase, for Undo of a swap. Missing on older selects. */
+      swapped_from?: unknown;
       /** What the plan measured when it differs from the library kind (null: the library kind). Missing on older selects. */
       tracking_type?: TrackingType | null;
       each_side?: boolean;
@@ -111,6 +113,15 @@ function readSubstituteOptions(
 }
 
 /**
+ * The swap snapshot when there is a readable one; otherwise no key at all, so a doc saved back leaves the server's
+ * copy as it is.
+ */
+function readSwappedFrom(raw: unknown): { swappedFrom?: LogSwapSnapshot } {
+  const snap = raw === null || raw === undefined ? null : parseLogSwapSnapshotLenient(raw);
+  return snap ? { swappedFrom: snap } : {};
+}
+
+/**
  * Unlike workoutRowToDoc, nothing is dropped when the exercise's tracking type has changed since: a log is
  * a record of what was done, and the log schema does not tie targets or actuals to the tracking type.
  */
@@ -145,6 +156,7 @@ export function logRowToDoc(row: LogTreeRow): WorkoutLogDoc {
         weightPerSide: e.weight_per_side === true,
         tempo: validTempo(e.tempo),
         ...readSubstituteOptions(e.substitute_id ?? null, e.substitute_options),
+        ...readSwappedFrom(e.swapped_from),
         sets: byPosition(e.log_sets).map((s) => ({
           id: s.id,
           setType: s.set_type,

@@ -1,6 +1,6 @@
 import type { ExercisePick } from '../workouts/doc-ops';
 import { targetFieldsFor } from '../workouts/targets';
-import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, LogSetTarget, WorkoutLogDoc } from './schema';
+import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, LogSetTarget, LogSwapSnapshot, WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
 import { stepSetValue, type StepField } from './steppers';
 import { isChoiceLocked, isUnpickedSet } from './flow';
@@ -235,9 +235,42 @@ export function removeLogSet(
   );
 }
 
+/** The exercise as it is now, for Undo of the swap about to happen. */
+function swapSnapshot(ex: LogExerciseDoc): LogSwapSnapshot {
+  return {
+    exerciseId: ex.exerciseId,
+    exerciseName: ex.exerciseName,
+    trackingType: ex.trackingType,
+    swappedFromExerciseId: ex.swappedFromExerciseId,
+    ...(ex.eachSide !== undefined ? { eachSide: ex.eachSide } : {}),
+    ...(ex.weightPerSide !== undefined ? { weightPerSide: ex.weightPerSide } : {}),
+    ...(ex.tempo !== undefined ? { tempo: ex.tempo } : {}),
+    substituteId: ex.substituteId,
+    substituteOptions: ex.substituteOptions,
+    sets: ex.sets.map((s) => ({
+      id: s.id,
+      setType: s.setType,
+      target: { ...s.target },
+      actualReps: s.actualReps,
+      actualWeightKg: s.actualWeightKg,
+      actualDurationS: s.actualDurationS,
+      actualDistanceM: s.actualDistanceM,
+    })),
+  };
+}
+
+/** Which numbers an exercise of this tracking type uses. */
+function usedFields(trackingType: LogExerciseDoc['trackingType']) {
+  const keep = targetFieldsFor(trackingType);
+  return { reps: keep.includes('reps'), weight: keep.includes('weight'), duration: keep.includes('duration'), distance: keep.includes('distance') };
+}
+
 /**
  * Swaps the exercise for any library exercise (the client's own choice, not a coach-added substitute). Keeps
- * swappedFromExerciseId pointing at the planned exercise and drops the coach's substitutes for this exercise.
+ * swappedFromExerciseId pointing at the planned exercise and drops the coach's substitutes for this exercise. Allowed
+ * before and after ticks: ticked sets stay ticked with their numbers, and numbers (and targets) the new exercise doesn't
+ * use are cleared. The exercise as it was before its first swap is kept in `swappedFrom`, for Undo; swapping back to
+ * that exercise is an Undo (undoSwapLogExercise), so its targets and numbers come back too.
  */
 export function swapLogExercise(
   log: WorkoutLogDoc,
@@ -245,17 +278,16 @@ export function swapLogExercise(
   ex: ExercisePick,
   nowIso: string,
 ): WorkoutLogDoc {
-  const keep = targetFieldsFor(ex.trackingType);
-  const reps = keep.includes('reps');
-  const weight = keep.includes('weight');
-  const duration = keep.includes('duration');
-  const distance = keep.includes('distance');
+  const current = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
+  if (current?.swappedFrom && current.swappedFrom.exerciseId === ex.id) return undoSwapLogExercise(log, logExerciseId, nowIso);
+  const { reps, weight, duration, distance } = usedFields(ex.trackingType);
   return mapExercise(
     log,
     logExerciseId,
     (old) => ({
       ...old,
       swappedFromExerciseId: old.swappedFromExerciseId ?? old.exerciseId,
+      swappedFrom: old.swappedFrom ?? swapSnapshot(old),
       exerciseId: ex.id,
       exerciseName: ex.name,
       trackingType: ex.trackingType,
@@ -281,6 +313,66 @@ export function swapLogExercise(
         actualDistanceM: distance ? s.actualDistanceM : null,
       })),
     }),
+    nowIso,
+  );
+}
+
+/**
+ * Undo of a free swap: the exercise goes back to what it was before its first swap (`swappedFrom`): its exercise,
+ * tracking type, Each side / Weight per side / Tempo, the coach's substitutes and each set's target. Allowed while sets
+ * are ticked, before or after the swap: ticks stay as they are now, numbers typed since the swap stay, and a number
+ * the swap cleared comes back. Numbers the original exercise doesn't use are cleared, as a swap does. Sets added since
+ * the swap keep their place and take the original's last working-set target; sets removed since stay removed.
+ * Refused (same object back) when the exercise has no snapshot (not swapped, or swapped on an older phone build).
+ */
+export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, nowIso: string): WorkoutLogDoc {
+  return mapExercise(
+    log,
+    logExerciseId,
+    (cur) => {
+      const snap = cur.swappedFrom;
+      if (!snap) return cur;
+      const { reps, weight, duration, distance } = usedFields(snap.trackingType);
+      const before = new Map(snap.sets.map((s) => [s.id, s]));
+      const lastTarget = [...snap.sets].reverse().find((s) => s.setType !== 'drop')?.target ?? null;
+      const sets = cur.sets.map((s) => {
+        const was = before.get(s.id);
+        const target = was ? { ...was.target } : s.setType !== 'drop' && lastTarget ? { ...lastTarget } : s.target;
+        return {
+          ...s,
+          target: {
+            ...target,
+            repsMin: reps ? target.repsMin : null,
+            repsMax: reps ? target.repsMax : null,
+            weightKg: weight ? target.weightKg : null,
+            durationS: duration ? target.durationS : null,
+            distanceM: distance ? target.distanceM : null,
+          },
+          actualReps: reps ? (s.actualReps ?? was?.actualReps ?? null) : null,
+          actualWeightKg: weight ? (s.actualWeightKg ?? was?.actualWeightKg ?? null) : null,
+          actualDurationS: duration ? (s.actualDurationS ?? was?.actualDurationS ?? null) : null,
+          actualDistanceM: distance ? (s.actualDistanceM ?? was?.actualDistanceM ?? null) : null,
+        };
+      });
+      const restored: LogExerciseDoc = {
+        id: cur.id,
+        exerciseId: snap.exerciseId,
+        exerciseName: snap.exerciseName,
+        trackingType: snap.trackingType,
+        plannedWorkoutExerciseId: cur.plannedWorkoutExerciseId,
+        swappedFromExerciseId: snap.swappedFromExerciseId,
+        note: cur.note,
+        ...(snap.eachSide !== undefined ? { eachSide: snap.eachSide } : {}),
+        ...(snap.weightPerSide !== undefined ? { weightPerSide: snap.weightPerSide } : {}),
+        ...(snap.tempo !== undefined ? { tempo: snap.tempo } : {}),
+        sets,
+        substituteId: snap.substituteId,
+        substituteOptions: snap.substituteOptions,
+        // Null, not absent: the server clears its copy only when the doc says so.
+        swappedFrom: null,
+      };
+      return restored;
+    },
     nowIso,
   );
 }

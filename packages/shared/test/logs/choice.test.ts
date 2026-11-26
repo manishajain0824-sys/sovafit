@@ -27,6 +27,7 @@ import {
   setLogNotes,
   stepActual,
   swapLogExercise,
+  undoSwapLogExercise,
   updateActual,
   toggleSet,
   uncompleteSet,
@@ -264,6 +265,7 @@ describe('every op keeps a choice-containing log valid (the phone drops a log th
           ok(addLogSet(log, e.id, uuid, T), 'addLogSet');
           ok(addLogDrop(log, e.id, e.sets[0]!.id, uuid, T), 'addLogDrop');
           ok(swapLogExercise(log, e.id, pick('Swapped'), T), 'swapLogExercise');
+          ok(undoSwapLogExercise(swapLogExercise(log, e.id, pick('Swapped'), T), e.id, T), 'undoSwapLogExercise');
           ok(removeLogSet(log, e.id, e.sets[0]!.id, T), 'removeLogSet');
           ok(setExerciseNote(log, e.id, 'n', T), 'setExerciseNote');
           ok(pickChoice(log, b.id, e.id, T), 'pickChoice');

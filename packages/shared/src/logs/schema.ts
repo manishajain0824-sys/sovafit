@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isRawObject, mapRawArray, withKnownTrackingType, withReadableExerciseOptions } from '../exercises/lenient';
+import { isRawObject, mapRawArray, withKnownTrackingType, withReadableExerciseOptions, type RawObject } from '../exercises/lenient';
 import { TRACKING_TYPES } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from '../workouts/sections';
@@ -60,6 +60,37 @@ export const LogSubstituteOption = z.object({
 export type LogSubstituteOption = z.infer<typeof LogSubstituteOption>;
 
 /**
+ * What a log exercise was just before its first free swap (swapLogExercise), so Undo (undoSwapLogExercise) can put it
+ * back exactly: the exercise, its plan options and each set's target and numbers by set id (the swap clears targets
+ * and numbers the new exercise doesn't use). Kept until Undo; a later swap keeps the first one's snapshot.
+ */
+export const LogSwapSnapshot = z.object({
+  exerciseId: z.uuid(),
+  exerciseName: z.string(),
+  trackingType: TrackingTypeSchema,
+  swappedFromExerciseId: z.uuid().nullable(),
+  eachSide: z.boolean().optional(),
+  weightPerSide: z.boolean().optional(),
+  tempo: z.string().max(40).nullable().optional(),
+  substituteId: z.uuid().nullable().default(null),
+  substituteOptions: z.array(LogSubstituteOption).max(4).default([]),
+  sets: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        setType: z.enum(SET_TYPES),
+        target: LogSetTarget,
+        actualReps: z.number().int().min(0).max(1000).nullable(),
+        actualWeightKg: z.number().min(0).max(1000).nullable(),
+        actualDurationS: z.number().int().min(0).max(86400).nullable(),
+        actualDistanceM: z.number().min(0).max(1_000_000).nullable(),
+      }),
+    )
+    .max(30),
+});
+export type LogSwapSnapshot = z.infer<typeof LogSwapSnapshot>;
+
+/**
  * The exercise's own fields (exerciseId, name, tracking type, sets) are always what the client is doing. When the
  * plan gave this exercise substitutes, `substituteOptions` lists every way to do it (the planned exercise first)
  * and `substituteId` says which one the fields are: null for the planned exercise. Choosing another option
@@ -89,6 +120,11 @@ export const LogExerciseDoc = z.object({
   /** Logs saved before substitutes have neither. */
   substituteId: z.uuid().nullable().default(null),
   substituteOptions: z.array(LogSubstituteOption).max(4).default([]),
+  /**
+   * Set by a free swap (the exercise before it), cleared by Undo. Optional and absent on logs from before Undo and on
+   * docs from older phone builds; the server keeps what it has when a doc leaves the key out.
+   */
+  swappedFrom: LogSwapSnapshot.nullable().optional(),
 });
 export type LogExerciseDoc = z.infer<typeof LogExerciseDoc>;
 
@@ -201,12 +237,35 @@ export function parseLogSubstituteOptionLenient(raw: unknown) {
   return LogSubstituteOption.safeParse(isRawObject(raw) ? withReadableExerciseOptions(withKnownTrackingType(raw)) : raw);
 }
 
+/**
+ * A stored swap snapshot, read leniently like the exercise itself; null when it can't be read (Undo is then not
+ * offered, and nothing else about the exercise is lost).
+ */
+export function parseLogSwapSnapshotLenient(raw: unknown): LogSwapSnapshot | null {
+  if (!isRawObject(raw)) return null;
+  const fixed = mapRawArray(withReadableExerciseOptions(withKnownTrackingType(raw)), 'substituteOptions', (o) =>
+    withReadableExerciseOptions(withKnownTrackingType(o)),
+  );
+  const parsed = LogSwapSnapshot.safeParse(fixed);
+  return parsed.success ? parsed.data : null;
+}
+
+/** An exercise's swappedFrom as this build can read it: an unreadable snapshot is dropped, never the whole log. */
+function withReadableSwap(e: RawObject): RawObject {
+  if (e.swappedFrom === undefined || e.swappedFrom === null) return e;
+  const snap = parseLogSwapSnapshotLenient(e.swappedFrom);
+  if (snap) return { ...e, swappedFrom: snap };
+  const rest = { ...e };
+  delete rest.swappedFrom;
+  return rest;
+}
+
 /** A log saved on the phone or sent by the server, with unknown tracking types read as the fallback. */
 export function parseWorkoutLogDocLenient(raw: unknown) {
   if (!isRawObject(raw)) return WorkoutLogDoc.safeParse(raw);
   const fixed = mapRawArray(raw, 'blocks', (b) =>
     mapRawArray(b, 'exercises', (e) =>
-      mapRawArray(withReadableExerciseOptions(withKnownTrackingType(e)), 'substituteOptions', (o) =>
+      mapRawArray(withReadableSwap(withReadableExerciseOptions(withKnownTrackingType(e))), 'substituteOptions', (o) =>
         withReadableExerciseOptions(withKnownTrackingType(o)),
       ),
     ),

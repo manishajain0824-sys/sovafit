@@ -318,8 +318,10 @@ export {
   LogSetDoc,
   LogSetTarget,
   LogSubstituteOption,
+  LogSwapSnapshot,
   WorkoutLogDoc,
   parseLogSubstituteOptionLenient,
+  parseLogSwapSnapshotLenient,
   parseWorkoutLogDocLenient,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
@@ -351,6 +353,7 @@ export {
   stepActual,
   swapLogExercise,
   toggleSet,
+  undoSwapLogExercise,
   uncompleteSet,
   updateActual,
 } from './logs/ops';

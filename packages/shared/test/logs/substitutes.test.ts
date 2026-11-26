@@ -300,6 +300,7 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
           check(ops.addLogDrop(log, e.id, e.sets[0]!.id, uuid, T1), 'addLogDrop');
           check(ops.removeLogSet(log, e.id, e.sets[0]!.id, T1), 'removeLogSet');
           check(ops.swapLogExercise(log, e.id, FACE, T1), 'swapLogExercise');
+          check(ops.undoSwapLogExercise(ops.swapLogExercise(log, e.id, FACE, T1), e.id, T1), 'undoSwapLogExercise');
           check(ops.removeLogExercise(log, e.id, T1), 'removeLogExercise');
           check(ops.setExerciseNote(log, e.id, 'n', T1), 'setExerciseNote');
           for (const o of e.substituteOptions) check(chooseSubstitute(log, e.id, o.substituteId, uuid, T1), 'chooseSubstitute');
