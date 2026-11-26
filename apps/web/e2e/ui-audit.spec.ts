@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { demoWorkspace, freshClient, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
 import type { Database } from '@caltracker/shared';
-import { seedLog, serviceClient, signInAsCoach } from './helpers';
+import { seedLog, seedLoggerWorkout, serviceClient, signInAsCoach } from './helpers';
 import { AXE_ALLOW, UI_ALLOW, type AxeAllow, type Size, type UiAllow } from './ui-audit-allowlist';
 import { SIZES, auditInPage, type Found } from './ui-audit-rules';
 import { THEME_COOKIE } from '../src/lib/theme';
@@ -22,14 +22,24 @@ import { THEME_COOKIE } from '../src/lib/theme';
 
 const CLIENT = '/clients/00000000-0000-4000-8000-0000000000c2';
 
-type AuditPage = { name: string; path: string };
+/** `act`: what to do after the page opens and before it is checked (start the session, open a pop-up). */
+type AuditPage = { name: string; path: string; act?: (page: Page) => Promise<void> };
 // `communityPost`: a coach post with a comment and a reaction, so Community's reaction chips and comment controls are
 // checked too (an empty feed would hide them).
 // `bodyMetrics`: two weight entries the coach logged, so the Body cards and a metric's page have a trend.
 // `strengthLog`: two finished squat workouts for the demo client, so Metrics' Strength rows and the exercise page show.
 // `assessment`: a fresh client with a finished Initial and Retest 1 (ratings, numbers, notes) and a Retest 2 draft, so the tab's
 // cycle card and findings, the report, the run screen, Compare and the templates page are all checked.
-type Group = { name: string; pages: AuditPage[]; seed?: true; communityPost?: true; strengthLog?: true; bodyMetrics?: true; assessment?: true; signedOut?: AuditPage[] };
+// `session`: a fresh client with today's workout (a superset and a coach substitute) for the coach's session logger, and a
+// finished workout the coach logged, so the logger (with its Exercises list and Swap picker open) and the finished log are checked.
+type Group = { name: string; pages: AuditPage[]; seed?: true; communityPost?: true; strengthLog?: true; bodyMetrics?: true; assessment?: true; session?: true; signedOut?: AuditPage[] };
+
+/** Opens a pop-up by its button and waits until it has finished opening. */
+const openPopUp = (button: RegExp | string, dialog: RegExp | string) => async (page: Page) => {
+  await page.getByRole('button', { name: button }).click();
+  await page.getByRole('dialog', { name: dialog }).waitFor({ state: 'visible' });
+  await page.waitForTimeout(300);
+};
 
 const GROUPS: Group[] = [
   {
@@ -99,6 +109,24 @@ const GROUPS: Group[] = [
       { name: 'Assessments in person', path: '/assessments/in-person' },
       { name: 'In-person report', path: '/assessments/run/:inPerson' },
       { name: 'In-person limitations step', path: '/assessments/run/:inPersonDraft/limitations' },
+    ],
+  },
+  {
+    name: 'session logger',
+    session: true,
+    pages: [
+      {
+        name: 'Session logger',
+        path: '/clients/:sessionClient/log/:sessionWorkout',
+        // The first visit starts the session; the pages after it open it in progress.
+        act: async (page) => {
+          await page.getByRole('button', { name: 'Start session' }).click();
+          await page.getByRole('heading', { level: 2, name: 'Barbell Squat' }).waitFor({ state: 'visible' });
+        },
+      },
+      { name: 'Session logger, exercises open', path: '/clients/:sessionClient/log/:sessionWorkout', act: openPopUp(/^Exercises ·/, /^Exercises/) },
+      { name: 'Session logger, swap open', path: '/clients/:sessionClient/log/:sessionWorkout', act: openPopUp('Swap Barbell Squat', 'Swap Barbell Squat') },
+      { name: 'Finished log', path: '/clients/:sessionClient/logs/:sessionLog' },
     ],
   },
   {
@@ -249,6 +277,7 @@ async function auditGroup(page: Page, size: Size, pages: AuditPage[], testInfo: 
   const minTarget = size === 'desktop' ? 24 : 44;
   for (const p of pages) {
     await open(page, p.path);
+    if (p.act) await p.act(page);
     const entries = UI_ALLOW.filter((e) => applies(e, p.name, size));
     const allow = entries.map((e, i) => ({ i, rule: e.rule, ...(e.selector ? { selector: e.selector } : {}) }));
     const { found, used } = await page.evaluate(auditInPage, { minTarget, allow });
@@ -323,6 +352,21 @@ for (const { size, use } of SIZES) {
           cleanup.push(() => admin.auth.admin.deleteUser(ids.client!));
           cleanup.push(() => admin.from('assessment_templates').delete().eq('id', ids.template!));
           cleanup.push(() => admin.from('assessments').delete().in('id', [ids.inPerson!, ids.inPersonDraft!]));
+        }
+        if (group.session) {
+          const ws = await demoWorkspace(admin);
+          ids.sessionClient = await freshClient(admin, ws, 'Audit', `Session${unique().slice(-5)}`);
+          const today = await page.evaluate(() => new Intl.DateTimeFormat('en-CA').format(new Date()));
+          ids.sessionWorkout = await seedLoggerWorkout(admin, { workspaceId: ws, clientId: ids.sessionClient, scheduledOn: today });
+          const coach = await admin.from('workspace_members').select('user_id').eq('workspace_id', ws).eq('role', 'owner').limit(1).single();
+          if (coach.error) throw coach.error;
+          const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+          ids.sessionLog = await seedLog(admin, { workspaceId: ws, clientId: ids.sessionClient, name: 'Lower Body A', startedAt: yesterday, sets: 3, weightKg: 100, loggedBy: coach.data.user_id });
+          cleanup.push(
+            () => admin.from('workout_logs').delete().eq('client_id', ids.sessionClient!),
+            () => admin.from('workouts').delete().eq('id', ids.sessionWorkout!),
+            () => admin.auth.admin.deleteUser(ids.sessionClient!),
+          );
         }
         if (group.communityPost) {
           const ws = await demoWorkspace(admin);

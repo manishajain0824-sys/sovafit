@@ -530,3 +530,48 @@ export async function saveAnswering(page: Page, name = 'Save workout'): Promise<
   await page.getByRole('button', { name }).click();
   await answerBlankExercises(page);
 }
+
+/**
+ * A workout for the coach's session logger (approved mockups of 2026-11-25), scheduled on `scheduledOn`: Barbell Squat
+ * (3 × 5 @ 100 kg), a superset Romanian Deadlift + Goblet Squat, Dumbbell Bench Press with a Pushups substitute, Leg
+ * Press. Returns the workout id; deleting the workout (or the client) removes it.
+ */
+export async function seedLoggerWorkout(
+  admin: SupabaseClient<Database>,
+  o: { workspaceId: string; clientId: string; scheduledOn: string; name?: string },
+): Promise<string> {
+  const w = await admin.from('workouts').insert({ workspace_id: o.workspaceId, client_id: o.clientId, scheduled_on: o.scheduledOn, name: o.name ?? 'Lower Body A' }).select('id').single();
+  if (w.error) throw w.error;
+  const owner = { workout_id: w.data.id, workspace_id: o.workspaceId, client_id: o.clientId };
+  const exerciseId = async (name: string) => {
+    const ex = await admin.from('exercises').select('id').eq('name', name).is('workspace_id', null).limit(1).single();
+    if (ex.error) throw ex.error;
+    return ex.data.id;
+  };
+  const blocks: Array<{ kind: 'straight' | 'superset'; exercises: Array<{ name: string; kg: number; reps: number }> }> = [
+    { kind: 'straight', exercises: [{ name: 'Barbell Squat', kg: 100, reps: 5 }] },
+    { kind: 'superset', exercises: [{ name: 'Romanian Deadlift', kg: 70, reps: 8 }, { name: 'Goblet Squat', kg: 24, reps: 8 }] },
+    { kind: 'straight', exercises: [{ name: 'Dumbbell Bench Press', kg: 26, reps: 10 }] },
+    { kind: 'straight', exercises: [{ name: 'Leg Press', kg: 140, reps: 12 }] },
+  ];
+  for (const [position, b] of blocks.entries()) {
+    const blk = await admin.from('workout_blocks').insert({ ...owner, position, kind: b.kind }).select('id').single();
+    if (blk.error) throw blk.error;
+    for (const [k, e] of b.exercises.entries()) {
+      const we = await admin.from('workout_exercises').insert({ ...owner, block_id: blk.data.id, position: k, exercise_id: await exerciseId(e.name) }).select('id').single();
+      if (we.error) throw we.error;
+      const sets = await admin.from('workout_sets').insert(
+        [0, 1, 2].map((p) => ({ ...owner, workout_exercise_id: we.data.id, position: p, target_reps_min: e.reps, target_reps_max: e.reps, target_weight_kg: e.kg })),
+      );
+      if (sets.error) throw sets.error;
+      if (e.name === 'Dumbbell Bench Press') {
+        const set = () => ({ id: crypto.randomUUID(), setType: 'normal', targetRepsMin: 15, targetRepsMax: 15, targetWeightKg: null, targetDurationS: null, targetDistanceM: null, toFailure: false, restSeconds: 90, note: null });
+        const sub = await admin.from('workout_substitutes').insert({
+          ...owner, workout_exercise_id: we.data.id, position: 0, exercise_id: await exerciseId('Pushups'), note: 'If the benches are all taken', sets: [set(), set(), set()] as never,
+        } as never);
+        if (sub.error) throw sub.error;
+      }
+    }
+  }
+  return w.data.id;
+}
