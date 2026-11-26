@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  activeSwap,
   addLogSet,
   blockRoundCount,
   canStartSessionOn,
@@ -28,7 +29,6 @@ import {
   logSetCount,
   otherSubstituteOptions,
   showsWeightPerSide,
-  substituteCountLabel,
   substituteOptionLine,
   substitutedFrom,
   weightUnitLabel,
@@ -38,10 +38,11 @@ import {
   pickChoice,
   rebaseEdits,
   planSummary,
+  swapLogExercise,
+  undoSwapLogExercise,
   prefillLastTime,
   progressionHint,
   resolveSetValues,
-  sectionRuns,
   setExerciseNote,
   setLogNotes,
   startLogFromWorkout,
@@ -88,6 +89,8 @@ import {
 import { handBackSession, loadSession, saveSession } from './actions';
 import { DiscardSheet, UntickedSheet } from './finish-sheets';
 import { useWeightEach } from '@/components/weight-each';
+import { ExercisesMenu, pageName } from './exercises-menu';
+import { SwapPicker } from './swap-picker';
 import styles from './session.module.css';
 
 type Field = 'weight' | 'reps' | 'time' | 'distance';
@@ -224,9 +227,12 @@ function ExerciseTable({
   lastTime,
   progression,
   edit,
+  onSwap,
   nameHidden = false,
 }: {
   nameHidden?: boolean;
+  /** Opens Swap for this exercise. */
+  onSwap: () => void;
   exercise: LogExerciseDoc;
   letter: string | null;
   units: Units;
@@ -256,9 +262,16 @@ function ExerciseTable({
   return (
     <section className={styles.exercise} aria-label={exercise.exerciseName}>
       <header className={styles.exerciseHead}>
-        <h3 className={nameHidden ? styles.srOnly : styles.exerciseName}>{name}</h3>
+        {nameHidden ? (
+          <h3 className={styles.srOnly}>{name}</h3>
+        ) : (
+          <ExerciseName exercise={exercise} edit={edit} onSwap={onSwap}>
+            <h3 className={styles.exerciseName}>{name}</h3>
+          </ExerciseName>
+        )}
         {plan ? <p className={styles.caption}>Coach: {plan}</p> : null}
-        <p className={styles.caption}>{last ?? 'Last time: first time'}</p>
+        {/* Swapped in during this session: its history isn't loaded yet, so no "first time" line until the page reloads. */}
+        {last || !activeSwap(exercise) ? <p className={styles.caption}>{last ?? 'Last time: first time'}</p> : null}
         {suggestion ? (
           <p className={styles.caption} data-testid="progression-suggestion">
             Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, units)} (Auto progression)
@@ -400,18 +413,50 @@ function SubstituteCard({
   );
 }
 
-/** "1 sub" for a page in the exercise list: the substitutes of its exercises; null for none. */
-function blockSubLabel(block: LogBlockDoc): string | null {
-  return substituteCountLabel({ substituteOptions: block.exercises.flatMap((e) => e.substituteOptions) });
-}
-
-/** A page's name in the list: the exercise, the superset's exercises, or the pick-one group's pick. */
-function pageName(block: LogBlockDoc): string {
-  if (block.kind === 'choice') {
-    const picked = block.exercises.find((e) => e.id === block.pickedExerciseId);
-    return picked ? picked.exerciseName : `Pick one: ${block.exercises.map((e) => e.exerciseName).join(' / ')}`;
-  }
-  return block.exercises.map((e) => e.exerciseName).join(' + ');
+/**
+ * The exercise's name with ⇄ Swap beside it (approved mockup A), and after a free swap "Swapped from <original> ·
+ * Undo" under it (mockup D). Undo goes back to the original exactly (undoSwapLogExercise), ticks kept.
+ */
+function ExerciseName({
+  exercise,
+  edit,
+  onSwap,
+  children,
+}: {
+  exercise: LogExerciseDoc;
+  edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
+  onSwap: () => void;
+  children: React.ReactNode;
+}) {
+  // A stale snapshot (an older phone swapped back to the original) is no swap: no "Swapped from" line.
+  const from = activeSwap(exercise);
+  return (
+    <div className={styles.nameBlock}>
+      <div className={styles.nameRow}>
+        {children}
+        <Button variant="secondary" size="compact" className={styles.swapButton} aria-label={`Swap ${exercise.exerciseName}`} onClick={onSwap}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 8h15l-4-4M20 16H5l4 4" />
+          </svg>
+          Swap
+        </Button>
+      </div>
+      {from ? (
+        <p className={styles.swappedLine} data-testid="swapped-from">
+          <span>Swapped from {from.exerciseName}</span>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            className={styles.undoButton}
+            aria-label={`Undo swap: back to ${from.exerciseName}`}
+            onClick={() => edit((l) => undoSwapLogExercise(l, exercise.id, nowIso()))}
+          >
+            Undo
+          </button>
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /** One page: a straight exercise, a superset (rounds) or a pick-one group. */
@@ -421,14 +466,20 @@ function BlockPage({
   lastTimes,
   progression,
   edit,
+  workspaceId,
 }: {
   block: LogBlockDoc;
   units: Units;
   lastTimes: LastTimes;
   progression: ProgressionHistory;
   edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
+  workspaceId: string;
 }) {
   const superset = block.kind === 'superset';
+  // One exercise on its own page: the page title names it, with Swap beside it.
+  const single = block.kind === 'straight' && block.exercises.length === 1 ? block.exercises[0]! : null;
+  const [swapFor, setSwapFor] = useState<string | null>(null);
+  const swapping = swapFor ? liveExercises(block).find(({ exercise }) => exercise.id === swapFor)?.exercise : undefined;
   const rounds = blockRoundCount(block);
   /** Last time with Auto progression's suggestion applied, for Mark all. */
   const prefillOfExercise = (l: WorkoutLogDoc, blockId: string, exerciseId: string) => {
@@ -439,9 +490,15 @@ function BlockPage({
   return (
     <div className={styles.pageBody}>
       <div className={styles.pageHead}>
-        <h2 className={styles.pageTitle}>
-          {superset ? `Superset · ${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : block.kind === 'choice' ? 'Pick one' : pageName(block)}
-        </h2>
+        {single ? (
+          <ExerciseName exercise={single} edit={edit} onSwap={() => setSwapFor(single.id)}>
+            <h2 className={styles.pageTitle}>{single.exerciseName}</h2>
+          </ExerciseName>
+        ) : (
+          <h2 className={styles.pageTitle}>
+            {superset ? `Superset · ${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : block.kind === 'choice' ? 'Pick one' : pageName(block)}
+          </h2>
+        )}
         {needsPick(block) ? null : (
           <Button variant="secondary" className={styles.big} onClick={() => edit((l) => completeAllSets(l, block.id, (id) => prefillOfExercise(l, block.id, id), nowIso()))}>
             Mark all
@@ -472,10 +529,21 @@ function BlockPage({
           lastTime={lastTimes[exercise.exerciseId] ?? []}
           progression={progression}
           edit={edit}
+          onSwap={() => setSwapFor(exercise.id)}
           // One exercise on its own page: the page title already names it.
-          nameHidden={block.kind === 'straight' && block.exercises.length === 1}
+          nameHidden={single !== null}
         />
       ))}
+      {swapping ? (
+        <SwapPicker
+          exercise={swapping}
+          workspaceId={workspaceId}
+          units={units}
+          onSubstitute={(substituteId) => edit((l) => chooseSubstitute(l, swapping.id, substituteId, uuid, nowIso()))}
+          onSwap={(pick) => edit((l) => swapLogExercise(l, swapping.id, pick, nowIso()))}
+          onClose={() => setSwapFor(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -495,9 +563,12 @@ export function SessionLogger({
   units,
   lastTimes,
   progression,
+  workspaceId,
   onProgress,
 }: {
   client: { id: string; firstName: string; name: string };
+  /** The coach's workspace: Swap searches its exercises. */
+  workspaceId: string;
   workout: WorkoutDoc;
   initialLog: WorkoutLogDoc | null;
   /** The signed-in coach: this device's kept copies of the session are theirs only. */
@@ -984,17 +1055,20 @@ export function SessionLogger({
     // data-no-menu-button: on an iPhone the floating Menu button would sit on Previous / Next; Back leaves the screen.
     <div className={styles.session} data-no-menu-button="">
       <header className={styles.sessionHead}>
-        <div>
+        <div className={styles.titleRow}>
           <h1 className={styles.title}>
             {log.name} with {client.firstName || client.name}
           </h1>
+          <ExercisesMenu log={log} page={page} onJump={turnPage} />
+        </div>
+        <div className={styles.metaRow}>
           <p className={styles.caption}>
             {setsDone} · Logged by you
           </p>
+          <p role="status" className={styles.saveStatus}>
+            {status}
+          </p>
         </div>
-        <p role="status" className={styles.saveStatus}>
-          {status}
-        </p>
       </header>
       {save.kind === 'final' ? (
         <ErrorText code={save.code} safe={save.safe}>
@@ -1007,60 +1081,26 @@ export function SessionLogger({
         </p>
       ) : null}
 
-      <div className={styles.layout}>
-        <nav aria-label="Exercises" className={styles.nav}>
-          {sectionRuns(log.blocks, log.sections).map((run) => (
-            <div key={run.blockIndexes[0]} className={styles.navRun}>
-              {run.section ? <p className={styles.navSection}>{run.section.name}</p> : null}
-              <ul className={styles.navList}>
-                {run.blockIndexes.map((bi) => {
-                  const b = log.blocks[bi]!;
-                  const blockDone = isBlockDone(b);
-                  const subs = blockSubLabel(b);
-                  return (
-                    <li key={b.id}>
-                      <button
-                        type="button"
-                        className={cx(styles.navItem, bi === page && styles.navItemActive)}
-                        aria-current={bi === page ? 'step' : undefined}
-                        onClick={() => setPage(bi)}
-                      >
-                        <span className={styles.navName}>{pageName(b)}</span>
-                        {subs ? <span className={styles.subChip}>{subs}</span> : null}
-                        {blockDone ? (
-                          <span>
-                            <span aria-hidden="true">✓</span>
-                            <span className={styles.srOnly}> done</span>
-                          </span>
-                        ) : null}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
-
-        <div ref={currentRef} className={styles.current} aria-label="Current exercise">
-          {/* While locked the boxes and buttons stay visible but cannot change anything. */}
-          <fieldset disabled={locked} className={styles.fieldset}>
-            {block ? <BlockPage key={`${block.id}:${reloads}`} block={block} units={units} lastTimes={lastTimes} progression={progression} edit={edit} /> : null}
-            <div className={styles.pager}>
-              <Button variant="secondary" className={styles.big} disabled={page === 0} onClick={() => turnPage(Math.max(0, page - 1))}>
-                ← Previous
-              </Button>
-              <Button
-                variant="secondary"
-                className={styles.big}
-                disabled={page >= log.blocks.length - 1}
-                onClick={() => turnPage(Math.min(log.blocks.length - 1, page + 1))}
-              >
-                Next →
-              </Button>
-            </div>
-          </fieldset>
-        </div>
+      <div ref={currentRef} className={styles.current} aria-label="Current exercise">
+        {/* While locked the boxes and buttons stay visible but cannot change anything. */}
+        <fieldset disabled={locked} className={styles.fieldset}>
+          {block ? (
+            <BlockPage key={`${block.id}:${reloads}`} block={block} units={units} lastTimes={lastTimes} progression={progression} edit={edit} workspaceId={workspaceId} />
+          ) : null}
+          <div className={styles.pager}>
+            <Button variant="secondary" className={styles.big} disabled={page === 0} onClick={() => turnPage(Math.max(0, page - 1))}>
+              ← Previous
+            </Button>
+            <Button
+              variant="secondary"
+              className={styles.big}
+              disabled={page >= log.blocks.length - 1}
+              onClick={() => turnPage(Math.min(log.blocks.length - 1, page + 1))}
+            >
+              Next →
+            </Button>
+          </div>
+        </fieldset>
       </div>
 
       <fieldset disabled={locked || finishing || handingBack} className={cx(styles.fieldset, styles.footer)}>

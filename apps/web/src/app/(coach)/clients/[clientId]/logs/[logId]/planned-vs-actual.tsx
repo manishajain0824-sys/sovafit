@@ -65,13 +65,16 @@ export function plannedText(t: LogSetDoc['target'], trackingType: TrackingType, 
   return formatLogSetTarget(t, trackingType, units, opts);
 }
 
-/** Something the client typed on the phone (a workout or an exercise note), labelled so the coach knows who wrote it. */
-export function ClientNote({ text, label = "Client's note" }: { text: string | null; label?: string }) {
+/**
+ * A workout or exercise note, labelled so the coach knows who wrote it: "Client's note" for one typed on the phone; for
+ * a session the coach logged, `caption` says so ("Session note", "Note on Barbell Squat").
+ */
+export function ClientNote({ text, label = "Client's note", caption = "Client's note" }: { text: string | null; label?: string; caption?: string }) {
   const body = text?.trim();
   if (!body) return null;
   return (
     <figure className={styles.clientNote} aria-label={label}>
-      <figcaption className={styles.clientNoteLabel}>Client&apos;s note</figcaption>
+      <figcaption className={styles.clientNoteLabel}>{caption}</figcaption>
       <blockquote className={styles.clientNoteBody}>{body}</blockquote>
     </figure>
   );
@@ -92,9 +95,12 @@ export function PlannedVsActual({
   units,
   swappedFrom,
   edit,
+  byCoach = false,
 }: {
   log: WorkoutLogDoc;
   units: Units;
+  /** The coach logged it: an exercise note reads "Note on X" (the coach's), not "Client's note". */
+  byCoach?: boolean;
   /** Names of the exercises that were swapped out, by exercise id. */
   swappedFrom: Readonly<Record<string, string>>;
   edit?: Edit | undefined;
@@ -143,7 +149,12 @@ export function PlannedVsActual({
                       {swapped ? <Chip>Swapped from {swapped}</Chip> : null}
                       {added ? <Chip tone="info">Added</Chip> : null}
                     </header>
-                    <ClientNote text={ex.note} label={`Client's note on ${ex.exerciseName}`} />
+                    <ClientNote
+                      text={ex.note}
+                      {...(byCoach
+                        ? { label: `Note on ${ex.exerciseName}`, caption: `Note on ${ex.exerciseName}` }
+                        : { label: `Client's note on ${ex.exerciseName}` })}
+                    />
                     <table className={styles.table} aria-label={ex.exerciseName}>
                       <thead>
                         <tr>

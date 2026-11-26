@@ -2739,6 +2739,7 @@ export type Database = {
           position: number
           substitute_id: string | null
           substitute_options: Json
+          swapped_from: Json | null
           swapped_from_exercise_id: string | null
           tempo: string | null
           tracking_type: Database["public"]["Enums"]["tracking_type"] | null
@@ -2759,6 +2760,7 @@ export type Database = {
           position: number
           substitute_id?: string | null
           substitute_options?: Json
+          swapped_from?: Json | null
           swapped_from_exercise_id?: string | null
           tempo?: string | null
           tracking_type?: Database["public"]["Enums"]["tracking_type"] | null
@@ -2779,6 +2781,7 @@ export type Database = {
           position?: number
           substitute_id?: string | null
           substitute_options?: Json
+          swapped_from?: Json | null
           swapped_from_exercise_id?: string | null
           tempo?: string | null
           tracking_type?: Database["public"]["Enums"]["tracking_type"] | null

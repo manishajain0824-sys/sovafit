@@ -23,7 +23,7 @@ type Props = {
 };
 
 /** The name with the matched words marked. */
-function Highlighted({ name, ranges }: { name: string; ranges: Array<[number, number]> }) {
+export function Highlighted({ name, ranges }: { name: string; ranges: Array<[number, number]> }) {
   const parts: React.ReactNode[] = [];
   let at = 0;
   for (const [s, e] of ranges) {

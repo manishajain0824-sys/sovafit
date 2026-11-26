@@ -318,8 +318,10 @@ export {
   LogSetDoc,
   LogSetTarget,
   LogSubstituteOption,
+  LogSwapSnapshot,
   WorkoutLogDoc,
   parseLogSubstituteOptionLenient,
+  parseLogSwapSnapshotLenient,
   parseWorkoutLogDocLenient,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
@@ -334,6 +336,7 @@ export type { CoachSessionState, LoggerKind, SessionLog } from './logs/coach-ses
 export { LOG_TREE_SELECT, logRowToDoc } from './logs/tree';
 export type { LogTreeRow, LogTreeSetRow } from './logs/tree';
 export {
+  activeSwap,
   addLogDrop,
   addLogExercise,
   addLogSet,
@@ -351,6 +354,7 @@ export {
   stepActual,
   swapLogExercise,
   toggleSet,
+  undoSwapLogExercise,
   uncompleteSet,
   updateActual,
 } from './logs/ops';

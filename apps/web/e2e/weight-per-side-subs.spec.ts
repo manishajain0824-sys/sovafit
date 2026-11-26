@@ -169,9 +169,13 @@ for (const s of SIZES) {
       await signInAsCoach(page);
       await page.goto(`/clients/${client.id}/log/${workoutId}`);
       await page.getByRole('button', { name: 'Start session' }).click();
-      const nav = page.getByRole('navigation', { name: 'Exercises' });
+      // The exercise list is behind "Exercises · 1 of 2" (a popover, or a sheet on a phone).
+      await page.getByRole('button', { name: /^Exercises/ }).click();
+      const nav = page.getByRole('dialog', { name: /^Exercises/ });
       await expect(nav.getByRole('button', { name: /Barbell Squat/ })).toContainText('1 sub');
       await expect(nav.getByRole('button', { name: /Pushups/ })).not.toContainText('sub');
+      await page.keyboard.press('Escape');
+      await expect(nav).toHaveCount(0);
       const card = page.getByTestId('substitute-card');
       await expect(card).toContainText('Machine taken? Substitute');
       await expect(card).toContainText(sub.name);

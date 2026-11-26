@@ -23,10 +23,13 @@ export function CorrectForm({
   swappedFrom,
   canCorrect,
   startEditing = false,
+  byCoach = false,
 }: {
   log: WorkoutLogDoc;
   units: Units;
   swappedFrom: Record<string, string>;
+  /** The coach logged it: exercise notes are theirs ("Note on X"), not the client's. */
+  byCoach?: boolean;
   canCorrect: boolean;
   /** Open with the boxes showing ("Edit results" on the calendar, ?edit=1). */
   startEditing?: boolean;
@@ -108,6 +111,7 @@ export function CorrectForm({
         log={log}
         units={units}
         swappedFrom={swappedFrom}
+        byCoach={byCoach}
         edit={editing ? { drafts, onChange: (id, patch) => setDrafts((d) => ({ ...d, [id]: { ...d[id], ...patch } })) } : undefined}
       />
       {editing ? (
