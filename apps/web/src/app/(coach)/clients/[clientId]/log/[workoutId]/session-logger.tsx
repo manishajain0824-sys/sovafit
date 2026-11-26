@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  activeSwap,
   addLogSet,
   blockRoundCount,
   canStartSessionOn,
@@ -270,7 +271,7 @@ function ExerciseTable({
         )}
         {plan ? <p className={styles.caption}>Coach: {plan}</p> : null}
         {/* Swapped in during this session: its history isn't loaded yet, so no "first time" line until the page reloads. */}
-        {last || !exercise.swappedFrom ? <p className={styles.caption}>{last ?? 'Last time: first time'}</p> : null}
+        {last || !activeSwap(exercise) ? <p className={styles.caption}>{last ?? 'Last time: first time'}</p> : null}
         {suggestion ? (
           <p className={styles.caption} data-testid="progression-suggestion">
             Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, units)} (Auto progression)
@@ -427,7 +428,8 @@ function ExerciseName({
   onSwap: () => void;
   children: React.ReactNode;
 }) {
-  const from = exercise.swappedFrom;
+  // A stale snapshot (an older phone swapped back to the original) is no swap: no "Swapped from" line.
+  const from = activeSwap(exercise);
   return (
     <div className={styles.nameBlock}>
       <div className={styles.nameRow}>

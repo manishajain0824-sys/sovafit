@@ -105,11 +105,18 @@ export function ExercisesMenu({ log, page, onJump }: { log: WorkoutLogDoc; page:
       setOpen(false);
       button.current?.focus();
     };
+    // Tabbing (or a screen reader moving) out of the button and the list closes it too.
+    const away = (e: FocusEvent) => {
+      if (e.relatedTarget instanceof Node && !wrap.current?.contains(e.relatedTarget)) setOpen(false);
+    };
+    const box = wrap.current;
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', esc);
+    box?.addEventListener('focusout', away);
     return () => {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', esc);
+      box?.removeEventListener('focusout', away);
     };
   }, [popover]);
 

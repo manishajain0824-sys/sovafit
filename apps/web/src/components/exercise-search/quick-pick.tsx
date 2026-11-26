@@ -62,9 +62,11 @@ export function ExerciseQuickPick({
 
   const index = useMemo(() => (data ? buildExerciseIndex(data.index) : null), [data]);
   const boosts = useMemo(() => ({ favourites: new Set(data?.favourites ?? []), recent: data?.recent ?? [] }), [data]);
+  // An exercise listed as an extra (a coach's substitute) is only there, so it is always picked the extra's way.
+  const extraIds = useMemo(() => new Set(extras.map((e) => e.exerciseId)), [extras]);
   const hits = useMemo(
-    () => (index ? searchExercises(index, debounced, NO_FILTERS, boosts).filter((h) => h.row.id !== excludeId) : []),
-    [index, debounced, boosts, excludeId],
+    () => (index ? searchExercises(index, debounced, NO_FILTERS, boosts).filter((h) => h.row.id !== excludeId && !extraIds.has(h.row.id)) : []),
+    [index, debounced, boosts, excludeId, extraIds],
   );
   const rowsById = useMemo(() => new Map((data?.index ?? []).map((r) => [r.id, r])), [data]);
   // The extras answer the same search (smart, by name); with nothing typed they all show.

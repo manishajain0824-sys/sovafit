@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import {
   isSubstituteLocked,
   otherSubstituteOptions,
@@ -38,7 +38,8 @@ export function SwapPicker({
     fn();
     void dialog.current?.close();
   };
-  const extras: QuickPickExtra[] = isSubstituteLocked(exercise)
+  // Memoised: the picker filters these exercises out of its library list (they show once, as substitutes).
+  const extras: QuickPickExtra[] = useMemo(() => isSubstituteLocked(exercise)
     ? []
     : otherSubstituteOptions(exercise).map((o) => ({
         key: o.substituteId ?? 'planned',
@@ -46,7 +47,9 @@ export function SwapPicker({
         name: o.substituteId === null ? `${o.exerciseName} (planned)` : o.exerciseName,
         line: substituteOptionLine(o, units),
         onPick: () => done(() => onSubstitute(o.substituteId)),
-      }));
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `done` and `onSubstitute` only close the dialog and edit the log.
+    [exercise, units]);
   return (
     <AdaptiveDialog
       ref={dialog}

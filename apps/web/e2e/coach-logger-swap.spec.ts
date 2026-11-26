@@ -77,7 +77,12 @@ async function startSession(page: Page): Promise<{ workoutId: string }> {
 }
 
 /** A picker row by the exercise's exact name (the button's full name also has its muscles and equipment). */
-const pickRow = (scope: Locator, name: string) => scope.getByRole('listitem').filter({ has: scope.page().getByText(name, { exact: true }) }).getByRole('button');
+// (A search match is a <mark> inside the name, so the whole name span is matched, never a <mark> on its own.)
+const pickRow = (scope: Locator, name: string) =>
+  scope
+    .getByRole('listitem')
+    .filter({ has: scope.page().locator('span', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) })
+    .getByRole('button');
 
 const noSidewaysScroll = async (page: Page, width: number) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -191,6 +196,11 @@ for (const s of SIZES) {
       const picker = page.getByRole('dialog', { name: 'Swap Cable Crossover' });
       const subs = picker.getByRole('region', { name: "Coach's substitutes" });
       await expect(pickRow(subs, 'Pushups')).toContainText('If the benches are all taken');
+      // Listed once: not again under All exercises, where a tap would be a free swap without the coach's plan.
+      await picker.getByRole('searchbox').fill('push');
+      await expect(pickRow(subs, 'Pushups')).toBeVisible();
+      await expect(pickRow(picker.getByRole('region', { name: 'All exercises' }), 'Pushups')).toHaveCount(0);
+      await picker.getByRole('searchbox').fill('');
       await shoot(page, `swap-substitutes-${s.size}`);
       await pickRow(subs, 'Pushups').click();
       await expect(picker).toHaveCount(0);
