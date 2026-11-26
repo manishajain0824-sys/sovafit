@@ -265,3 +265,33 @@
 .placeholder { display: inline-flex; align-items: center; justify-content: center; background: var(--ct-surface); color: var(--ct-ink-muted); }
 .previewPane .placeholder { background: var(--ct-fill); }
 .detailError { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+
+/* ExerciseQuickPick (quick-pick.tsx): search + plain rows, a tap picks (the logger's Swap). */
+.quick { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.quickSection { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.quickHeading {
+  margin: 0;
+  padding: 0 var(--ct-space-1);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-section-heading);
+  color: var(--ct-text2);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.quickRow {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  align-items: center;
+  gap: var(--ct-space-3);
+  padding: var(--ct-space-2) var(--ct-space-2-5);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.quickRow:focus-visible { outline: var(--ct-border-width-secondary-button) solid var(--ct-text); outline-offset: -2px; }
