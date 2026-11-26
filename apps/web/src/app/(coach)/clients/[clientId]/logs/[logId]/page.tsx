@@ -127,11 +127,11 @@ export default async function LogPage({
             {byCoach ? 'Continue the session' : 'Watch or take over'}
           </ButtonLink>
         ) : null}
-        <ClientNote text={log.notes} label={byCoach ? 'Session note' : "Client's note on this workout"} />
+        <ClientNote text={log.notes} {...(byCoach ? { label: 'Session note', caption: 'Session note' } : { label: "Client's note on this workout" })} />
       </header>
 
       <WeightEachProvider ids={eachIds}>
-        <CorrectForm log={log} units={units} swappedFrom={swappedFrom} canCorrect={log.status === 'completed'} startEditing={query.edit === '1'} />
+        <CorrectForm log={log} units={units} swappedFrom={swappedFrom} byCoach={byCoach} canCorrect={log.status === 'completed'} startEditing={query.edit === '1'} />
       </WeightEachProvider>
       <Comments logId={log.id} comments={commentViews} />
       <LiveRefresh on={[{ table: 'workout_logs', filter: `id=eq.${log.id}` }, { table: 'awards', filter: `log_id=eq.${log.id}` }]} renderedAt={renderTime()} />
