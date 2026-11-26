@@ -196,6 +196,18 @@ describe('activeSwap: a stale snapshot is no swap', () => {
     expect(undoSwapLogExercise(stale, id, T2)).toBe(stale);
     expect(activeSwap({ exerciseId: SQUAT.id })).toBeNull();
   });
+
+  it('a new swap from a stale state takes a fresh snapshot, so Undo restores the exercise as it is now', () => {
+    const log = start();
+    const id = squat(log).id;
+    const { swappedFrom } = squat(swapLogExercise(log, id, HACK, T1));
+    // Back on Squat (older phone) with the old snapshot kept, and the client has since logged set 1 at 120 kg.
+    const now = updateActual({ ...log, blocks: [{ ...log.blocks[0]!, exercises: [{ ...squat(log), swappedFrom }] }, log.blocks[1]!] }, squat(log).sets[0]!.id, { actualWeightKg: 120 });
+    const again = swapLogExercise(now, id, PLANK, T2);
+    expect(squat(again).swappedFrom!.exerciseName).toBe('Barbell Squat');
+    const undone = undoSwapLogExercise(again, id, T2);
+    expect(squat(undone).sets[0]!.actualWeightKg).toBe(120);
+  });
 });
 
 describe('backward compatibility', () => {

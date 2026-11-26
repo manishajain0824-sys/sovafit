@@ -296,7 +296,8 @@ export function swapLogExercise(
     (old) => ({
       ...old,
       swappedFromExerciseId: old.swappedFromExerciseId ?? old.exerciseId,
-      swappedFrom: old.swappedFrom ?? swapSnapshot(old),
+      // A stale snapshot (an older phone swapped back) is no swap: take a fresh one of the exercise as it is now.
+      swappedFrom: activeSwap(old) ?? swapSnapshot(old),
       exerciseId: ex.id,
       exerciseName: ex.name,
       trackingType: ex.trackingType,

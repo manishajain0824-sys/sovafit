@@ -22,11 +22,14 @@ export type QuickPickExtra = { key: string; exerciseId: string; name: string; li
  * muscles and equipment) without filter chips, favourite stars or the preview pane. A tap on a row picks it at once.
  * Used where one quick pick is all that's needed (Swap in the coach's session logger).
  */
+/** Shared so a caller without extras doesn't rebuild the search on every render. */
+const NO_EXTRAS: readonly never[] = [];
+
 export function ExerciseQuickPick({
   workspaceId,
   excludeId,
   extraTitle,
-  extras = [],
+  extras = NO_EXTRAS,
   allTitle = 'All exercises',
   onPick,
 }: {
