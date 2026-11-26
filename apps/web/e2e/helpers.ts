@@ -533,8 +533,8 @@ export async function saveAnswering(page: Page, name = 'Save workout'): Promise<
 
 /**
  * A workout for the coach's session logger (approved mockups of 2026-11-25), scheduled on `scheduledOn`: Barbell Squat
- * (3 × 5 @ 100 kg), a superset Romanian Deadlift + Goblet Squat, Dumbbell Bench Press with a Pushups substitute, Leg
- * Press. Returns the workout id; deleting the workout (or the client) removes it.
+ * (3 × 5 @ 100 kg), a superset Barbell Deadlift + Dumbbell Romanian Deadlift, Cable Crossover with a Pushups substitute,
+ * Dumbbell Bicep Curl. Only exercises the CI library has (the fixture plus CalTracker's extras). Returns the workout id; deleting the workout (or the client) removes it.
  */
 export async function seedLoggerWorkout(
   admin: SupabaseClient<Database>,
@@ -550,9 +550,9 @@ export async function seedLoggerWorkout(
   };
   const blocks: Array<{ kind: 'straight' | 'superset'; exercises: Array<{ name: string; kg: number; reps: number }> }> = [
     { kind: 'straight', exercises: [{ name: 'Barbell Squat', kg: 100, reps: 5 }] },
-    { kind: 'superset', exercises: [{ name: 'Romanian Deadlift', kg: 70, reps: 8 }, { name: 'Goblet Squat', kg: 24, reps: 8 }] },
-    { kind: 'straight', exercises: [{ name: 'Dumbbell Bench Press', kg: 26, reps: 10 }] },
-    { kind: 'straight', exercises: [{ name: 'Leg Press', kg: 140, reps: 12 }] },
+    { kind: 'superset', exercises: [{ name: 'Barbell Deadlift', kg: 70, reps: 8 }, { name: 'Dumbbell Romanian Deadlift', kg: 24, reps: 8 }] },
+    { kind: 'straight', exercises: [{ name: 'Cable Crossover', kg: 26, reps: 10 }] },
+    { kind: 'straight', exercises: [{ name: 'Dumbbell Bicep Curl', kg: 12, reps: 12 }] },
   ];
   for (const [position, b] of blocks.entries()) {
     const blk = await admin.from('workout_blocks').insert({ ...owner, position, kind: b.kind }).select('id').single();
@@ -564,7 +564,7 @@ export async function seedLoggerWorkout(
         [0, 1, 2].map((p) => ({ ...owner, workout_exercise_id: we.data.id, position: p, target_reps_min: e.reps, target_reps_max: e.reps, target_weight_kg: e.kg })),
       );
       if (sets.error) throw sets.error;
-      if (e.name === 'Dumbbell Bench Press') {
+      if (e.name === 'Cable Crossover') {
         const set = () => ({ id: crypto.randomUUID(), setType: 'normal', targetRepsMin: 15, targetRepsMax: 15, targetWeightKg: null, targetDurationS: null, targetDistanceM: null, toFailure: false, restSeconds: 90, note: null });
         const sub = await admin.from('workout_substitutes').insert({
           ...owner, workout_exercise_id: we.data.id, position: 0, exercise_id: await exerciseId('Pushups'), note: 'If the benches are all taken', sets: [set(), set(), set()] as never,

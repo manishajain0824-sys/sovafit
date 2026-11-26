@@ -101,26 +101,26 @@ for (const s of SIZES) {
       await expect(list.getByRole('button', { name: /Barbell Squat/ })).toHaveAttribute('aria-current', 'step');
       await expect(list.getByRole('button', { name: /Barbell Squat/ })).toContainText('1/3');
       // A superset is one row; the substitute chip stays.
-      await expect(list.getByRole('button', { name: /Romanian Deadlift \+ Goblet Squat/ })).toContainText('0/6');
-      await expect(list.getByRole('button', { name: /Dumbbell Bench Press/ })).toContainText('1 sub');
+      await expect(list.getByRole('button', { name: /Barbell Deadlift \+ Dumbbell Romanian Deadlift/ })).toContainText('0/6');
+      await expect(list.getByRole('button', { name: /Cable Crossover/ })).toContainText('1 sub');
       await shoot(page, `exercises-open-${s.size}`);
       await noSidewaysScroll(page, s.viewport.width);
 
-      await list.getByRole('button', { name: /Leg Press/ }).click();
+      await list.getByRole('button', { name: /Dumbbell Bicep Curl/ }).click();
       await expect(list).toHaveCount(0);
-      await expect(page.getByRole('heading', { level: 2, name: 'Leg Press' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2, name: 'Dumbbell Bicep Curl' })).toBeVisible();
       await expect(page.getByRole('button', { name: /^Exercises · 4 of 4/ })).toBeVisible();
 
       // Back to the superset: each exercise has its own Swap.
       await page.getByRole('button', { name: /^Exercises · 4 of 4/ }).click();
-      await page.getByRole('dialog', { name: /^Exercises/ }).getByRole('button', { name: /Romanian Deadlift/ }).click();
+      await page.getByRole('dialog', { name: /^Exercises/ }).getByRole('button', { name: /Barbell Deadlift/ }).click();
       await expect(page.getByRole('heading', { level: 2, name: 'Superset · 3 rounds' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Swap Romanian Deadlift' })).toBeVisible();
-      await page.getByRole('button', { name: 'Swap Goblet Squat' }).click();
-      await page.getByRole('dialog', { name: 'Swap Goblet Squat' }).getByRole('searchbox').fill('hack sqat');
-      await pickRow(page.getByRole('dialog', { name: 'Swap Goblet Squat' }), 'Barbell Hack Squat').click();
-      await expect(page.getByRole('heading', { level: 3, name: 'B. Barbell Hack Squat' })).toBeVisible();
-      await expect(page.getByRole('heading', { level: 3, name: 'A. Romanian Deadlift' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Swap Barbell Deadlift' })).toBeVisible();
+      await page.getByRole('button', { name: 'Swap Dumbbell Romanian Deadlift' }).click();
+      await page.getByRole('dialog', { name: 'Swap Dumbbell Romanian Deadlift' }).getByRole('searchbox').fill('sumo sqat');
+      await pickRow(page.getByRole('dialog', { name: 'Swap Dumbbell Romanian Deadlift' }), 'Kettlebell Sumo Squat').click();
+      await expect(page.getByRole('heading', { level: 3, name: 'B. Kettlebell Sumo Squat' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 3, name: 'A. Barbell Deadlift' })).toBeVisible();
       await shoot(page, `superset-${s.size}`, true);
       // Esc closes the list on iPad and desktop; Back closes it everywhere.
       await page.getByRole('button', { name: /^Exercises · 2 of 4/ }).click();
@@ -142,23 +142,23 @@ for (const s of SIZES) {
       // Barbell Squat has no substitutes: no "Coach's substitutes" section. The current exercise isn't listed.
       await expect(picker.getByRole('heading', { name: "Coach's substitutes" })).toHaveCount(0);
       await picker.getByRole('searchbox').fill('squat');
-      await expect(pickRow(picker, 'Barbell Hack Squat')).toBeVisible();
+      await expect(pickRow(picker, 'Kettlebell Sumo Squat')).toBeVisible();
       await expect(pickRow(picker, 'Barbell Squat')).toHaveCount(0);
       await shoot(page, `swap-picker-${s.size}`);
       await noSidewaysScroll(page, s.viewport.width);
-      await pickRow(picker, 'Barbell Hack Squat').click();
+      await pickRow(picker, 'Kettlebell Sumo Squat').click();
       await expect(picker).toHaveCount(0);
 
-      await expect(page.getByRole('heading', { level: 2, name: 'Barbell Hack Squat' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2, name: 'Kettlebell Sumo Squat' })).toBeVisible();
       await expect(page.getByTestId('swapped-from')).toContainText('Swapped from Barbell Squat');
-      await expect(page.getByRole('button', { name: 'Done: Barbell Hack Squat Set 1 of 3' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByRole('button', { name: 'Done: Barbell Hack Squat Set 2 of 3' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByLabel('KG, Barbell Hack Squat Set 1 of 3')).toHaveValue('100');
-      await expect.poll(() => serverExercises(workoutId), { timeout: 10_000 }).toContainEqual({ name: 'Barbell Hack Squat', swappedFrom: 'Barbell Squat', substitute: false });
+      await expect(page.getByRole('button', { name: 'Done: Kettlebell Sumo Squat Set 1 of 3' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: 'Done: Kettlebell Sumo Squat Set 2 of 3' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByLabel(/^KG.*, Kettlebell Sumo Squat Set 1 of 3$/)).toHaveValue('100');
+      await expect.poll(() => serverExercises(workoutId), { timeout: 10_000 }).toContainEqual({ name: 'Kettlebell Sumo Squat', swappedFrom: 'Barbell Squat', substitute: false });
       await shoot(page, `after-swap-${s.size}`);
 
       // A set ticked after the swap stays ticked after Undo.
-      await page.getByRole('button', { name: 'Done: Barbell Hack Squat Set 3 of 3' }).click();
+      await page.getByRole('button', { name: 'Done: Kettlebell Sumo Squat Set 3 of 3' }).click();
       await page.getByRole('button', { name: 'Undo swap: back to Barbell Squat' }).click();
       await expect(page.getByRole('heading', { level: 2, name: 'Barbell Squat' })).toBeVisible();
       await expect(page.getByTestId('swapped-from')).toHaveCount(0);
@@ -186,16 +186,16 @@ for (const s of SIZES) {
       test.slow();
       const { workoutId } = await startSession(page);
       await page.getByRole('button', { name: /^Exercises/ }).click();
-      await page.getByRole('dialog', { name: /^Exercises/ }).getByRole('button', { name: /Dumbbell Bench Press/ }).click();
-      await page.getByRole('button', { name: 'Swap Dumbbell Bench Press' }).click();
-      const picker = page.getByRole('dialog', { name: 'Swap Dumbbell Bench Press' });
+      await page.getByRole('dialog', { name: /^Exercises/ }).getByRole('button', { name: /Cable Crossover/ }).click();
+      await page.getByRole('button', { name: 'Swap Cable Crossover' }).click();
+      const picker = page.getByRole('dialog', { name: 'Swap Cable Crossover' });
       const subs = picker.getByRole('region', { name: "Coach's substitutes" });
       await expect(pickRow(subs, 'Pushups')).toContainText('If the benches are all taken');
       await shoot(page, `swap-substitutes-${s.size}`);
       await pickRow(subs, 'Pushups').click();
       await expect(picker).toHaveCount(0);
       await expect(page.getByRole('heading', { level: 2, name: 'Pushups' })).toBeVisible();
-      await expect(page.getByTestId('substitute-card')).toContainText('Doing the substitute (planned: Dumbbell Bench Press)');
+      await expect(page.getByTestId('substitute-card')).toContainText('Doing the substitute (planned: Cable Crossover)');
       // A substitute is not a free swap: no Undo line, Switch goes back.
       await expect(page.getByTestId('swapped-from')).toHaveCount(0);
       await expect.poll(() => serverExercises(workoutId), { timeout: 10_000 }).toContainEqual({ name: 'Pushups', swappedFrom: null, substitute: true });
