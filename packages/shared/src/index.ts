@@ -336,6 +336,7 @@ export type { CoachSessionState, LoggerKind, SessionLog } from './logs/coach-ses
 export { LOG_TREE_SELECT, logRowToDoc } from './logs/tree';
 export type { LogTreeRow, LogTreeSetRow } from './logs/tree';
 export {
+  activeSwap,
   addLogDrop,
   addLogExercise,
   addLogSet,

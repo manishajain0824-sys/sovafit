@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addLogSet, completeSet, completeSetWith, swapLogExercise, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
+import { activeSwap, addLogSet, completeSet, completeSetWith, swapLogExercise, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
 import { LogSwapSnapshot, WorkoutLogDoc, parseWorkoutLogDocLenient } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
 import { chooseSubstitute, isSubstituteLocked } from '../../src/logs/substitutes';
@@ -168,6 +168,36 @@ describe('undoSwapLogExercise', () => {
   });
 });
 
+describe('Undo leaves alone what the coach did since the swap', () => {
+  it('a number the coach cleared on purpose after the swap is not brought back', () => {
+    const log = start();
+    const ex = squat(log);
+    const s1 = ex.sets.find((s) => s.setType === 'normal')!;
+    let l = completeSetWith(log, s1.id, { reps: 8, weightKg: 60, durationS: null, distanceM: null }, T1);
+    // Hack Squat uses kg too: the swap keeps 60, then the coach clears it.
+    l = swapLogExercise(l, ex.id, HACK, T1);
+    l = updateActual(l, s1.id, { actualWeightKg: null });
+    const undone = squat(undoSwapLogExercise(l, ex.id, T2));
+    expect(undone.sets.find((s) => s.id === s1.id)).toMatchObject({ actualReps: 8, actualWeightKg: null, completedAt: T1 });
+  });
+});
+
+describe('activeSwap: a stale snapshot is no swap', () => {
+  it('an older phone build swapping back to the original leaves a snapshot naming the exercise being done', () => {
+    const log = start();
+    const id = squat(log).id;
+    const swapped = swapLogExercise(log, id, HACK, T1);
+    expect(activeSwap(squat(swapped))?.exerciseName).toBe('Barbell Squat');
+    // The old phone has no snapshot logic: it swaps the fields back and its save leaves swappedFrom as it was.
+    const { swappedFrom } = squat(swapped);
+    const phoneBack = swapLogExercise({ ...log, blocks: [{ ...log.blocks[0]!, exercises: [{ ...squat(log), swappedFrom: null }] }, log.blocks[1]!] }, id, SQUAT, T2);
+    const stale: WorkoutLogDoc = { ...phoneBack, blocks: [{ ...phoneBack.blocks[0]!, exercises: [{ ...squat(phoneBack), exerciseId: SQUAT.id, exerciseName: 'Barbell Squat', swappedFrom }] }, phoneBack.blocks[1]!] };
+    expect(activeSwap(squat(stale))).toBeNull();
+    expect(undoSwapLogExercise(stale, id, T2)).toBe(stale);
+    expect(activeSwap({ exerciseId: SQUAT.id })).toBeNull();
+  });
+});
+
 describe('backward compatibility', () => {
   it('logs without swappedFrom still parse (older builds and older logs)', () => {
     const raw = json(start());
@@ -207,6 +237,16 @@ describe('backward compatibility', () => {
     const r = parseWorkoutLogDocLenient(raw);
     expect(r.success).toBe(true);
     expect(r.data!.blocks[0]!.exercises[0]!.swappedFrom!.exerciseName).toBe('Barbell Squat');
+  });
+
+  it('the lenient read cuts a snapshot name past 200 characters instead of dropping it', () => {
+    const first = start();
+    const raw = json(swapLogExercise(first, squat(first).id, HACK, T1)) as unknown as { blocks: Array<{ exercises: Array<{ swappedFrom?: Record<string, unknown> }> }> };
+    raw.blocks[0]!.exercises[0]!.swappedFrom!.exerciseName = 'x'.repeat(250);
+    expect(WorkoutLogDoc.safeParse(raw).success).toBe(false);
+    const r = parseWorkoutLogDocLenient(raw);
+    expect(r.success).toBe(true);
+    expect(r.data!.blocks[0]!.exercises[0]!.swappedFrom!.exerciseName).toHaveLength(200);
   });
 
   it('LogSwapSnapshot fills the substitute defaults for a minimal snapshot', () => {

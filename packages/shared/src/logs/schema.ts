@@ -66,7 +66,7 @@ export type LogSubstituteOption = z.infer<typeof LogSubstituteOption>;
  */
 export const LogSwapSnapshot = z.object({
   exerciseId: z.uuid(),
-  exerciseName: z.string(),
+  exerciseName: z.string().max(200),
   trackingType: TrackingTypeSchema,
   swappedFromExerciseId: z.uuid().nullable(),
   eachSide: z.boolean().optional(),
@@ -243,7 +243,9 @@ export function parseLogSubstituteOptionLenient(raw: unknown) {
  */
 export function parseLogSwapSnapshotLenient(raw: unknown): LogSwapSnapshot | null {
   if (!isRawObject(raw)) return null;
-  const fixed = mapRawArray(withReadableExerciseOptions(withKnownTrackingType(raw)), 'substituteOptions', (o) =>
+  // A name past the limit is cut rather than losing the snapshot.
+  const named = typeof raw.exerciseName === 'string' && raw.exerciseName.length > 200 ? { ...raw, exerciseName: raw.exerciseName.slice(0, 200) } : raw;
+  const fixed = mapRawArray(withReadableExerciseOptions(withKnownTrackingType(named)), 'substituteOptions', (o) =>
     withReadableExerciseOptions(withKnownTrackingType(o)),
   );
   const parsed = LogSwapSnapshot.safeParse(fixed);

@@ -259,6 +259,15 @@ function swapSnapshot(ex: LogExerciseDoc): LogSwapSnapshot {
   };
 }
 
+/**
+ * The exercise's free swap that Undo can take back, or null. A snapshot naming the exercise being done is stale (an older
+ * phone build, which doesn't know the snapshot, swapped back to the original): that is no swap.
+ */
+export function activeSwap(ex: Pick<LogExerciseDoc, 'exerciseId' | 'swappedFrom'>): LogSwapSnapshot | null {
+  const snap = ex.swappedFrom ?? null;
+  return snap && snap.exerciseId !== ex.exerciseId ? snap : null;
+}
+
 /** Which numbers an exercise of this tracking type uses. */
 function usedFields(trackingType: LogExerciseDoc['trackingType']) {
   const keep = targetFieldsFor(trackingType);
@@ -279,7 +288,7 @@ export function swapLogExercise(
   nowIso: string,
 ): WorkoutLogDoc {
   const current = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
-  if (current?.swappedFrom && current.swappedFrom.exerciseId === ex.id) return undoSwapLogExercise(log, logExerciseId, nowIso);
+  if (current && activeSwap(current)?.exerciseId === ex.id) return undoSwapLogExercise(log, logExerciseId, nowIso);
   const { reps, weight, duration, distance } = usedFields(ex.trackingType);
   return mapExercise(
     log,
@@ -320,19 +329,23 @@ export function swapLogExercise(
 /**
  * Undo of a free swap: the exercise goes back to what it was before its first swap (`swappedFrom`): its exercise,
  * tracking type, Each side / Weight per side / Tempo, the coach's substitutes and each set's target. Allowed while sets
- * are ticked, before or after the swap: ticks stay as they are now, numbers typed since the swap stay, and a number
- * the swap cleared comes back. Numbers the original exercise doesn't use are cleared, as a swap does. Sets added since
+ * are ticked, before or after the swap: ticks stay as they are now, and so do the numbers of the fields the swapped-in
+ * exercise uses (typed since, or cleared on purpose); a number the swap itself cleared (a field the swapped-in exercise
+ * doesn't use) comes back. Numbers the original exercise doesn't use are cleared, as a swap does. Sets added since
  * the swap keep their place and take the original's last working-set target; sets removed since stay removed.
- * Refused (same object back) when the exercise has no snapshot (not swapped, or swapped on an older phone build).
+ * Refused (same object back) when the exercise has no active swap (activeSwap: not swapped, swapped on an older phone
+ * build, or swapped back to the original there).
  */
 export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, nowIso: string): WorkoutLogDoc {
   return mapExercise(
     log,
     logExerciseId,
     (cur) => {
-      const snap = cur.swappedFrom;
+      const snap = activeSwap(cur);
       if (!snap) return cur;
       const { reps, weight, duration, distance } = usedFields(snap.trackingType);
+      // What the swapped-in exercise uses: those numbers are the coach's now; the others the swap cleared.
+      const now = usedFields(cur.trackingType);
       const before = new Map(snap.sets.map((s) => [s.id, s]));
       const lastTarget = [...snap.sets].reverse().find((s) => s.setType !== 'drop')?.target ?? null;
       const sets = cur.sets.map((s) => {
@@ -348,10 +361,10 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
             durationS: duration ? target.durationS : null,
             distanceM: distance ? target.distanceM : null,
           },
-          actualReps: reps ? (s.actualReps ?? was?.actualReps ?? null) : null,
-          actualWeightKg: weight ? (s.actualWeightKg ?? was?.actualWeightKg ?? null) : null,
-          actualDurationS: duration ? (s.actualDurationS ?? was?.actualDurationS ?? null) : null,
-          actualDistanceM: distance ? (s.actualDistanceM ?? was?.actualDistanceM ?? null) : null,
+          actualReps: reps ? (now.reps ? s.actualReps : (was?.actualReps ?? null)) : null,
+          actualWeightKg: weight ? (now.weight ? s.actualWeightKg : (was?.actualWeightKg ?? null)) : null,
+          actualDurationS: duration ? (now.duration ? s.actualDurationS : (was?.actualDurationS ?? null)) : null,
+          actualDistanceM: distance ? (now.distance ? s.actualDistanceM : (was?.actualDistanceM ?? null)) : null,
         };
       });
       const restored: LogExerciseDoc = {

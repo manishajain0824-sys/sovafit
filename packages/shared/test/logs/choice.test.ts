@@ -286,8 +286,8 @@ describe('every op keeps a choice-containing log valid (the phone drops a log th
     expect(reopenLog(auto, T).status).toBe('in_progress');
   });
   it('the test above exercises every function ops.ts exports', () => {
-    // dropParentId reads a doc and returns an id; it never returns a log.
-    const notLogOps = new Set(['dropParentId']);
+    // dropParentId and activeSwap read a doc; they never return a log.
+    const notLogOps = new Set(['dropParentId', 'activeSwap']);
     const exported = Object.entries(ops)
       .filter(([, v]) => typeof v === 'function')
       .map(([name]) => name)
