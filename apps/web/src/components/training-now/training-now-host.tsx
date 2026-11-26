@@ -21,7 +21,7 @@ const SWIPE_MIN_PX = 60;
 
 const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && el.closest('input, textarea, select, [contenteditable="true"]') !== null;
 
-function SessionPaneView({ pane, units, coachId, onProgress }: { pane: SessionPane; units: Units; coachId: string; onProgress: (logId: string, done: number, total: SetRange) => void }) {
+function SessionPaneView({ pane, units, coachId, workspaceId, onProgress }: { pane: SessionPane; units: Units; coachId: string; workspaceId: string; onProgress: (logId: string, done: number, total: SetRange) => void }) {
   const report = useCallback((done: number, total: SetRange) => onProgress(pane.logId, done, total), [onProgress, pane.logId]);
   return (
     <div className={sessionStyles.wide}>
@@ -39,6 +39,7 @@ function SessionPaneView({ pane, units, coachId, onProgress }: { pane: SessionPa
         units={units}
         lastTimes={pane.lastTimes}
         progression={pane.progression}
+        workspaceId={workspaceId}
         onProgress={report}
       />
     </div>
@@ -227,7 +228,7 @@ export function TrainingNowHost({
           hidden={p.logId !== active}
           className={cx(p.kind === 'session' && (showTabs ? styles.paneGap : undefined))}
         >
-          {p.kind === 'watch' ? <LiveView pane={p} units={units} joined={showTabs} /> : <SessionPaneView pane={p} units={units} coachId={coachId} onProgress={onProgress} />}
+          {p.kind === 'watch' ? <LiveView pane={p} units={units} joined={showTabs} /> : <SessionPaneView workspaceId={workspaceId} pane={p} units={units} coachId={coachId} onProgress={onProgress} />}
         </div>
       ))}
       {live.length > 0 ? <LiveRefresh on={live} renderedAt={renderedAt} /> : null}

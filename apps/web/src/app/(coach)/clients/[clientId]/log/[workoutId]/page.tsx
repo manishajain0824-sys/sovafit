@@ -151,6 +151,7 @@ export default async function SessionPage({
         units={units}
         lastTimes={lastTimes}
         progression={progression}
+        workspaceId={workspaceId}
       />
       </WeightEachProvider>
     </div>

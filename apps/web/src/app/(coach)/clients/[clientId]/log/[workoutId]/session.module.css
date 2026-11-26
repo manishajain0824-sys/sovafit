@@ -1,5 +1,5 @@
 /* Coach session logging, built for the iPad: every control is at least 44 px (--ct-tap-min), the tick a little
-   more. Two columns (pages list, current page) from 760 px (iPad portrait), one column below.
+   more. One full-width column at every size; the pages list is the Exercises popover (iPad, desktop) or sheet (phone).
    Colours, radii and sizes only via var(--ct-*). */
 .page { display: flex; flex-direction: column; gap: var(--ct-space-4-5); max-width: 880px; }
 .wide { display: flex; flex-direction: column; gap: var(--ct-space-4-5); max-width: 1200px; }
@@ -24,17 +24,47 @@
 .preview { margin: 0; padding-left: var(--ct-space-4-5); display: flex; flex-direction: column; gap: var(--ct-space-1); }
 
 .session { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
-.sessionHead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--ct-space-2) var(--ct-space-4-5); }
+.sessionHead { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.titleRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-4); }
+.metaRow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ct-space-1) var(--ct-space-4-5); }
 .saveStatus { margin: 0; min-height: 1.5em; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 
-.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-4-5); align-items: start; }
-/* Two columns from iPad portrait (768–834 px) up; phones and split view stack. */
-@media (min-width: 760px) {
-  .layout { grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); }
-  .nav { position: sticky; top: var(--ct-space-4-5); }
+/* "Exercises · 1 of 4 ▾" by the title, and its popover (approved mockup B). */
+.menuWrap { position: relative; display: inline-flex; flex: none; }
+.menuButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  font: inherit;
+  cursor: pointer;
 }
-
-.nav { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.menuButton[aria-expanded='true'] { background: var(--ct-fill); }
+.menuLabel { font-weight: var(--ct-weight-button); }
+.menuWhere { color: var(--ct-text2); font-weight: var(--ct-weight-section-heading); }
+.menuPopover {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 2 * var(--ct-space-4)));
+  max-height: min(70dvh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ct-space-2);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+  color: var(--ct-text);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--ct-scrim) 50%, transparent), inset 0 0 0 1px var(--ct-divider);
+}
+.menuRuns { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .navRun { display: flex; flex-direction: column; gap: var(--ct-space-1); }
 .navSection { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); text-transform: uppercase; }
 .navList { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ct-space-1); }
@@ -43,20 +73,34 @@
   width: 100%;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ct-space-2);
-  min-height: var(--ct-tap-min);
+  gap: var(--ct-space-3);
+  min-height: 52px;
   padding: var(--ct-space-2) var(--ct-space-3);
   border: 0;
   border-radius: var(--ct-radius-input);
   background: transparent;
   color: var(--ct-ink);
-  box-shadow: inset 0 0 0 var(--ct-border-width-card) var(--ct-border);
   font: inherit;
+  font-weight: var(--ct-weight-section-heading);
   text-align: left;
   cursor: pointer;
 }
-.navItemActive { background: var(--ct-surface); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); font-weight: var(--ct-weight-section-heading); }
+.navItem:hover { background: var(--ct-fill); }
+.navItemActive { background: var(--ct-surface); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
 .navName { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+/* Done = a sage ✓ in front of the name (the count says it in words too). */
+.navCheck {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--ct-radius-pill);
+  font-size: var(--ct-size-caption);
+}
+.navCheckDone { background: var(--ct-success); color: var(--ct-on-success); }
+.navCount { flex: none; font-size: var(--ct-size-caption); color: var(--ct-text2); font-variant-numeric: tabular-nums; }
 /* "1 sub": a grey chip marking an exercise with coach-added substitutes (approved mockup LG4). */
 .subChip {
   flex: none;
@@ -115,8 +159,31 @@
 }
 .exerciseHead { display: flex; flex-direction: column; gap: var(--ct-space-1); }
 .exerciseName { margin: 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
+/* The exercise's name with ⇄ Swap beside it, and "Swapped from X · Undo" under it (approved mockups A, D, G). */
+.nameRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-3); }
+.nameBlock { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.swapButton { flex: none; gap: var(--ct-space-2); }
+.swappedLine { margin: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.undoButton {
+  min-height: var(--ct-tap-min);
+  margin-block: calc((var(--ct-tap-min) - 1.5em) / -2);
+  padding: 0 var(--ct-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--ct-copper-text);
+  font: inherit;
+  font-weight: var(--ct-weight-button);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+/* Swap's picker: one steady height while results change (90% of the screen on a phone, as mockup I3). */
+.swapDialog { height: min(680px, calc(var(--ad-vv-h, 100dvh) - 2 * var(--ct-space-6))); }
+@media (max-width: 599.98px), (max-height: 499.98px) {
+  .swapDialog { height: min(90dvh, calc(var(--ad-vv-h, 100dvh) - var(--ct-space-4))); }
+}
 
-.table { width: 100%; max-width: 560px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .table th, .table td { padding: var(--ct-space-1) var(--ct-space-2); text-align: left; }
 .table thead th { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .table tbody tr { border-top: 1px solid var(--ct-divider); }
@@ -126,7 +193,7 @@
 
 .cell {
   width: 100%;
-  max-width: 8rem;
+  max-width: 10.5rem;
   min-height: calc(var(--ct-tap-min) + var(--ct-space-1));
   padding: 0 var(--ct-space-2-5);
   border: 0;
