@@ -10,7 +10,8 @@ import { TaskUndoBar, TasksTile } from '@/components/today/tasks-tile';
 import { FormTileCard } from '@/components/forms/form-tile';
 import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
-import { coachHeldLog } from '@/lib/coach-watch';
+import { coachHeldLog, todayLogChange } from '@/lib/coach-watch';
+import { useTodayLogsLive } from '@/lib/today-live';
 import { CommunityPeek, FoodCard, RestCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
@@ -270,6 +271,33 @@ export default function Today() {
     const held = data?.kind === 'today' ? coachHeldLog(data.logs, userId) : null;
     return held ? { id: held.id, workoutId: held.workoutId } : null;
   }, [inProgress, heldByOther, data, userId]);
+  // Live: the coach taking the workout (over again), starting one on his iPad, saving, handing back or finishing
+  // reaches Today at once over one Realtime channel (today-live.ts), not only on the next focus or pull to refresh.
+  // A change of the coach card's own log goes to the card (cardVersion); one that changes who holds a log, or its
+  // status, reads Today again.
+  const [cardVersion, setCardVersion] = useState(0);
+  const liveRef = useRef({ data, coachLog, inProgress });
+  liveRef.current = { data, coachLog, inProgress };
+  useTodayLogsLive(
+    userId,
+    useCallback(
+      (row) => {
+        const { data: d, coachLog: card, inProgress: here } = liveRef.current;
+        const act = todayLogChange(row, d?.kind === 'today' ? d.logs : [], userIdRef.current, card?.id ?? null);
+        if (act === 'card') setCardVersion((v) => v + 1);
+        if (act !== 'reload') return;
+        void load();
+        // The copy open on this phone changed hands: ask the server who holds it now (as on the card's hand back).
+        if (here && here.id === row.id) void refreshFromServer();
+      },
+      [load, refreshFromServer],
+    ),
+    useCallback(() => {
+      // Back after a dropped connection: catch up on anything missed meanwhile.
+      setCardVersion((v) => v + 1);
+      void load();
+    }, [load]),
+  );
   const statuses = useMemo(
     () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, pending),
     [data, active, finished, pending],
@@ -459,6 +487,7 @@ export default function Today() {
                     me={userId}
                     name={w.name}
                     coachFirst={coachFirstName}
+                    version={cardVersion}
                     onWatch={() => openLog(coachLog.id)}
                     onEnded={() => {
                       void load();
