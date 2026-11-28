@@ -47,7 +47,7 @@ import {
   fetchWorkoutsBetween,
   LOAD_FAILED,
 } from '@/lib/workouts-api';
-import { palette } from '@/theme/theme';
+import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ShownError } from '@/lib/error-shown';
@@ -146,7 +146,7 @@ export default function Today() {
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
   const coach = useCoachProfile();
-  const { text } = useTheme();
+  const { text, device } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
   const { log: active, pending, banner, dismissBanner, start, startEmpty, finished, forgetFinished, syncStatus, heldByOther, refreshFromServer } = useActiveLog();
@@ -414,6 +414,7 @@ export default function Today() {
   return (
     <Screen
       inTabs
+      maxWidth={device === 'tablet' ? tabletColumnMaxWidth : undefined}
       backdrop={<TodayBackdrop />}
       refreshing={refreshing}
       onRefresh={() => void refresh()}

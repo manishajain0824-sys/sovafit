@@ -54,6 +54,7 @@ export function Screen({
   inSheet = false,
   backdrop,
   bleedTop = false,
+  maxWidth,
 }: {
   children: ReactNode;
   centred?: boolean;
@@ -90,6 +91,8 @@ export function Screen({
    * content then keeps its own items clear of the status bar.
    */
   bleedTop?: boolean;
+  /** A wider centred column than contentMaxWidth (Today and the workout summary on iPad: tabletColumnMaxWidth). */
+  maxWidth?: number;
 }) {
   const scrollRef = useRef<ScrollViewInstance>(null);
   // The bottom inset is room inside the scrolling content, not a fixed strip under it, so content scrolls under
@@ -97,6 +100,7 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const bottomInset = insets.bottom;
   const columnRef = useRef<HostInstance>(null);
+  const column = [styles.column, maxWidth !== undefined && { maxWidth }];
   const focused = useRef<RefObject<HostInstance | null> | null>(null);
 
   const scrollTo = useCallback((field: RefObject<HostInstance | null>) => {
@@ -158,7 +162,7 @@ export function Screen({
         >
           {header ? (
             <View style={styles.header}>
-              <View style={styles.column}>{header}</View>
+              <View style={column}>{header}</View>
             </View>
           ) : null}
           <ScrollView
@@ -186,14 +190,14 @@ export function Screen({
                 {backdrop}
               </View>
             ) : null}
-            <View ref={columnRef} style={styles.column}>
+            <View ref={columnRef} style={column}>
               {children}
             </View>
           </ScrollView>
           {footer ? (
             <View style={[styles.footer, { paddingBottom: space[3] + (inTabs || keyboardUp ? 0 : bottomInset) }]}>
               <Divider edge="top" />
-              <View style={styles.column}>{footer}</View>
+              <View style={column}>{footer}</View>
             </View>
           ) : null}
         </KeyboardAvoidingView>
