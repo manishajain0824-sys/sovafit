@@ -266,6 +266,32 @@ test('with two people training, tabs switch between watching one and logging the
   await expect(vTab).toHaveAttribute('aria-selected', 'true');
   await expect(vTab).toHaveAccessibleName('Vera, 3 of 18 sets');
   await expect(pTab).toHaveAccessibleName('Pat, 1 of 3 sets');
+  // The bubbles keep the same room under them as above (Luis, iPad): they don't sit on the live header's edge.
+  const tabsBox = (await tabs.boundingBox())!;
+  const headBox = (await page.locator('header').filter({ hasText: 'LIVE · VERA KIM' }).boundingBox())!;
+  expect(headBox.y - (tabsBox.y + tabsBox.height)).toBeGreaterThanOrEqual(16);
+  // On a landscape iPad (1180) the bubble band and the live header reach from the rail's edge to the window's edge, and
+  // the header's content lines up with the workout under it (Take over doesn't stick out past the cards).
+  await page.setViewportSize({ width: 1180, height: 820 });
+  const rail = (await page.locator('[data-coach-sidebar]').boundingBox())!;
+  const header = page.locator('header').filter({ hasText: 'LIVE · VERA KIM' });
+  for (const band of [page.locator('[data-training-now] > div').first(), header]) {
+    const box = (await band.boundingBox())!;
+    expect(Math.round(box.x)).toBe(Math.round(rail.x + rail.width));
+    expect(Math.round(box.x + box.width)).toBe(1180);
+  }
+  const columns = await header.evaluate((el) => {
+    const inner = el.firstElementChild as HTMLElement;
+    const style = getComputedStyle(inner);
+    const box = inner.getBoundingClientRect();
+    const body = (el.nextElementSibling as HTMLElement).getBoundingClientRect();
+    return {
+      head: [Math.round(box.left + parseFloat(style.paddingLeft)), Math.round(box.right - parseFloat(style.paddingRight))],
+      body: [Math.round(body.left), Math.round(body.right)],
+    };
+  });
+  expect(columns.head).toEqual(columns.body);
+  await page.setViewportSize({ width: 1194, height: 1400 });
   await shoot(page, 'live-view-two-people');
   await waitUntilLive(page);
 
