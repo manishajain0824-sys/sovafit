@@ -35,8 +35,9 @@ export type AwardInput = {
    */
   newStickers?: boolean;
   /**
-   * When the one-sticker rule starts (app_config.one_sticker_from, see oneStickerRule): a workout finished at or after
-   * it gives its ladder animal or one bonus sticker, never both. Null or missing: the old rule for every workout.
+   * When the one-sticker rule starts (see oneStickerRule; award_inputs sends app_config.one_sticker_from once every phone
+   * in use has the reveal fix): a workout finished at or after it gives its ladder animal or one bonus sticker, never
+   * both. Null or missing: the old rule. Only a first award reads it: a re-award follows `stored.oneSticker`.
    */
   oneStickerFrom?: string | null;
   /** The award already stored for this log (a coach correction or a re-finish). Null or missing: a first award. */
@@ -58,6 +59,12 @@ export type AwardResult = {
    * none.
    */
   volumeKg?: number;
+  /**
+   * True when the one-sticker rule applied at this workout's first award (2026-11-28): it gave its animal or one bonus
+   * sticker, never both. A correction or re-finish follows this, never the cutoff as it is now, so moving or clearing
+   * the cutoff can never add a skipped animal. Missing: the old rule.
+   */
+  oneSticker?: boolean;
 };
 
 /** The award, plus what it does to the client's bonus queue (see bonus.ts). */
@@ -97,14 +104,16 @@ export function awardBonusStickers(r: AwardResult): string[] {
  * (the animal with a milestone). A skipped animal is not awarded: it is not in the ladder history, so the next workout
  * picks from the animals as if this one had none. A correction or re-finish keeps what the workout was first given:
  * the animal if it had one, none if a bonus took its place (and an animal only if it had neither).
- * Workouts finished before the cutoff keep the old rule: the ladder animal always, plus at most one bonus.
+ * Workouts finished before the cutoff keep the old rule: the ladder animal always, plus at most one bonus. The award
+ * records `oneSticker: true` when the rule applied, and a re-award follows that record, not the cutoff.
  *
  * The stored result keeps its shape: `rare` and `landmarks` hold one key at most, and `ladder` may be null.
  */
 export function planAward(i: AwardInput): AwardPlan {
   const qualifying = isQualifying(i.log);
   const ownedKeys = new Set(i.owned.keys());
-  const oneSticker = oneStickerRule(i.log.finishedAt, i.oneStickerFrom);
+  // A re-award keeps the rule of the workout's first award, whatever the cutoff is now.
+  const oneSticker = i.stored ? i.stored.oneSticker === true : oneStickerRule(i.log.finishedAt, i.oneStickerFrom);
 
   const volumeKg = logVolumeKg(i.log);
   const newStickers = i.newStickers === true;
@@ -152,6 +161,18 @@ export function planAward(i: AwardInput): AwardPlan {
   }
   const keyOf = (kind: Bonus['kind']) => (give?.kind === kind && give.key !== null ? [give.key] : []);
 
+  const prs = detectPrs(i.log, i.prHistory, i.firstLogOfExercise);
+  const roundedKg = Math.round(volumeKg * 1000) / 1000;
+  if (oneSticker && i.stored) {
+    // A re-award of a rule workout: its bonus stays the one stored (apply_award keeps it too) and the queue is untouched.
+    const { drop, rare, landmarks, legends, milestone } = i.stored;
+    return {
+      award: { ladder, drop, rare, landmarks, ...(legends ? { legends } : {}), milestone, prs, volumeKg: roundedKg, oneSticker: true },
+      fromQueue: null,
+      enqueue: [],
+      discard: [],
+    };
+  }
   return {
     award: {
       ladder,
@@ -160,8 +181,9 @@ export function planAward(i: AwardInput): AwardPlan {
       landmarks: keyOf('landmark'),
       ...(give?.kind === 'legend' ? { legends: keyOf('legend') } : {}),
       milestone: give?.kind === 'milestone' ? give.value : null,
-      prs: detectPrs(i.log, i.prHistory, i.firstLogOfExercise),
-      volumeKg: Math.round(volumeKg * 1000) / 1000,
+      prs,
+      volumeKg: roundedKg,
+      ...(oneSticker ? { oneSticker: true } : {}),
     },
     fromQueue: pick.fromQueue,
     enqueue: pick.enqueue,

@@ -74,6 +74,23 @@ describe('planAward: one sticker per workout', () => {
     expect(awardedStickers(p.award)).toEqual([{ key: 'colosseum', shiny: false }]);
   });
 
+  it('marks the award when the rule applied, and only then', () => {
+    expect(planAward(base()).award.oneSticker).toBe(true);
+    expect(planAward(base({ oneStickerFrom: LATER_CUTOFF })).award).not.toHaveProperty('oneSticker');
+    expect(planAward(base({ oneStickerFrom: null })).award).not.toHaveProperty('oneSticker');
+  });
+
+  it('several stickers due at once (no milestone): one is given, the rest wait, no animal', () => {
+    const q = [queued(rare('quokka')), queued(landmark('petra'))];
+    const p = planAward(base({ bonusQueue: q, statsBefore: stats({ workouts: 3, streak: 3 }), statsAfter: stats({ workouts: 4, streak: 4 }) }));
+    expect(p.award.milestone).toBeNull();
+    expect(p.award.ladder).toBeNull();
+    expect(p.award.landmarks).toEqual(['petra']); // the waiting landmark before the new one, both before the rare find
+    expect(p.fromQueue).toBe(q[1]!.id);
+    expect(p.enqueue).toEqual([landmark('colosseum')]);
+    expect(awardedStickers(p.award)).toEqual([{ key: 'petra', shiny: false }]);
+  });
+
   it('a waiting bonus replaces the animal and comes off the queue', () => {
     const q = [queued(rare('quokka'))];
     const p = planAward(base({ bonusQueue: q }));
@@ -165,6 +182,15 @@ describe('planAward: the cutoff', () => {
     expect(stickerCount(a)).toBe(2);
   });
 
+  it('no cutoff given at all (how the rule ships: app_config.one_sticker_from null): the old rule', () => {
+    const withoutCutoff = base(busy);
+    delete withoutCutoff.oneStickerFrom;
+    const a = planAward(withoutCutoff).award;
+    expect(a.ladder).not.toBeNull();
+    expect(a.landmarks).toEqual(['colosseum']);
+    expect(stickerCount(a)).toBe(2);
+  });
+
   it('no cutoff (null): the old rule for every workout, with the old drop chance', () => {
     const a = planAward(base({ ...busy, oneStickerFrom: null })).award;
     expect(stickerCount(a)).toBe(2);
@@ -187,19 +213,42 @@ describe('planAward: re-awards (a correction, a re-finish)', () => {
   });
   const rhino = { key: 'rhino', multiple: 1.3, isNew: true, count: 1, shiny: false };
 
-  it('a new-rule workout whose bonus replaced the animal never gets an animal later', () => {
-    const p = planAward(base({ stored: stored({ rare: ['quokka'] }), keepLadder: null }));
+  it('a rule workout whose bonus replaced the animal never gets an animal later', () => {
+    const p = planAward(base({ stored: stored({ rare: ['quokka'], oneSticker: true }), keepLadder: null }));
     expect(p.award.ladder).toBeNull();
+    expect(p.award.oneSticker).toBe(true);
+    expect(p.award.rare).toEqual(['quokka']);
   });
 
-  it('a new-rule workout keeps its animal, even with a bonus due now', () => {
-    const p = planAward(base({ stored: stored({ ladder: rhino }), keepLadder: 'rhino', bonusQueue: [queued(rare('quokka'))] }));
+  it('a rule re-award keeps the stored bonus and leaves the queue alone', () => {
+    const q = [queued(landmark('petra'))];
+    const p = planAward(base({ stored: stored({ rare: ['quokka'], oneSticker: true }), bonusQueue: q, rng: () => 0.001 }));
+    expect(p.award).toMatchObject({ ladder: null, rare: ['quokka'], landmarks: [], drop: null });
+    expect([p.fromQueue, p.enqueue, p.discard]).toEqual([null, [], []]);
+  });
+
+  it('follows the stored rule, not the cutoff now: moving or clearing the cutoff never adds a skipped animal', () => {
+    const skipped = stored({ rare: ['quokka'], oneSticker: true });
+    for (const oneStickerFrom of [null, LATER_CUTOFF, CUTOFF]) {
+      expect(planAward(base({ stored: skipped, keepLadder: null, oneStickerFrom })).award.ladder).toBeNull();
+    }
+  });
+
+  it('a workout first awarded under the old rule keeps it, even if a cutoff now covers it', () => {
+    const p = planAward(base({ stored: stored({ rare: ['quokka'] }), keepLadder: null, oneStickerFrom: CUTOFF }));
+    expect(p.award.ladder).not.toBeNull();
+    expect(p.award).not.toHaveProperty('oneSticker');
+  });
+
+  it('a rule workout keeps its animal, even with a bonus due now', () => {
+    const p = planAward(base({ stored: stored({ ladder: rhino, oneSticker: true }), keepLadder: 'rhino', bonusQueue: [queued(rare('quokka'))] }));
     expect(p.award.ladder?.key).toBe('rhino');
   });
 
-  it('a new-rule workout that had nothing may get its animal once it reaches one, whatever is waiting', () => {
-    const p = planAward(base({ stored: stored({ volumeKg: 0 }), keepLadder: null, bonusQueue: [queued(rare('quokka'))] }));
+  it('a too-light rule workout with no bonus gets its animal when corrected up, whatever is waiting', () => {
+    const p = planAward(base({ stored: stored({ volumeKg: 0, oneSticker: true }), keepLadder: null, bonusQueue: [queued(rare('quokka'))] }));
     expect(p.award.ladder).not.toBeNull();
+    expect(stickerCount(p.award)).toBe(1);
   });
 
   it('an old workout (finished before the cutoff) is worked out exactly as before', () => {
