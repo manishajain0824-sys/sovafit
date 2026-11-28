@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   METRIC_CATALOGUE,
   customMetricDefinition,
+  isCustomMetricKind,
   isMetricKey,
   isMetricTileKey,
   readAllPages,
@@ -86,10 +87,12 @@ export async function loadMetricDefinition(
   if (!isMetricTileKey(key)) return null;
   const { data, error } = await supabase
     .from('custom_metrics')
-    .select('id, name, unit_label, min, max, decimals, archived_at')
+    .select('id, name, kind, unit_label, min, max, decimals, archived_at')
     .eq('workspace_id', workspaceId)
     .eq('id', key.slice('custom:'.length))
     .maybeSingle();
   if (error) throw new Error(`Could not load the metric: ${error.message}`);
-  return data ? customMetricDefinition({ ...data, min: Number(data.min), max: Number(data.max) }) : null;
+  return data
+    ? customMetricDefinition({ ...data, kind: isCustomMetricKind(data.kind) ? data.kind : 'number', min: Number(data.min), max: Number(data.max) })
+    : null;
 }

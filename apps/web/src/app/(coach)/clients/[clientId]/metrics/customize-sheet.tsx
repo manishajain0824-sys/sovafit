@@ -2,12 +2,16 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import {
+  CUSTOM_METRIC_KINDS,
+  CUSTOM_METRIC_KIND_LABELS,
+  lengthUnitFor,
   metricLayoutOf,
   metricUnit,
   moveMetricTile,
   resolveMetricLayout,
   setMetricTileShown,
   type CustomMetricInput,
+  type CustomMetricKind,
   type CustomMetricRecord,
   type ErrorCode,
   type MetricLayout,
@@ -20,19 +24,31 @@ import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import formStyles from '@/components/forms/forms.module.css';
 import pin from '../../../home/home.module.css';
-import { addCustomMetric, resetMetricLayout, saveMetricLayout, type MetricLayoutInput, type Outcome } from './actions';
+import {
+  addCustomMetric,
+  deleteCustomMetric,
+  renameCustomMetric,
+  resetMetricLayout,
+  saveMetricLayout,
+  type MetricLayoutInput,
+  type Outcome,
+} from './actions';
 import type { MetricLayouts } from './load';
 import styles from './metrics.module.css';
 
 type Notice = { text: string; undo?: (() => void) | undefined };
+/** What shows under the list: the new-metric form, or renaming / deleting one of the coach's own metrics. */
+type Panel = { kind: 'add' } | { kind: 'rename' | 'delete'; tile: MetricTile } | null;
 
 /**
  * "Customize metrics" (Body › Customize): which tiles the Metrics tab shows and in what order, and the coach's own
  * metrics. Like "Pinned forms on Home": a switch shows or hides a tile at once (no Save), a drag handle (or ↑/↓ on the
  * focused handle, or ⋯ Move up / Move down) reorders, and the footer confirms each change with Undo.
  * The layout is the coach's default for every client, unless "Use for <client> only" is on: then this client has a
- * layout of their own (switching it off goes back to the default). "+ New metric" adds a metric of the coach's own
- * (also on the InBody scan form) and shows it last.
+ * layout of their own (switching it off, or "Reset to my default", goes back to the default). "+ New metric" adds a
+ * metric of the coach's own (also on the InBody scan form), measured as a length, weight, percent or number, and shows
+ * it last. ⋯ on one of his own metrics renames it or deletes it (archived: its history stays, its tile goes). Those
+ * open in place under the list, never as a second pop-up; closing with something typed asks first.
  */
 export function CustomizeSheet({
   client,
@@ -54,7 +70,12 @@ export function CustomizeSheet({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, setPending] = useState(0);
-  const [adding, setAdding] = useState(false);
+  const [panel, setPanelState] = useState<Panel>(null);
+  const [panelDirty, setPanelDirty] = useState(false);
+  const setPanel = (p: Panel) => {
+    setPanelState(p);
+    setPanelDirty(false);
+  };
   const [moved, setMoved] = useState<string | null>(null);
   const [dragOrder, setDragOrder] = useState<MetricTile[] | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -219,6 +240,8 @@ export function CustomizeSheet({
       titleSafe
       subtitle="Choose which metrics show on the Metrics tab, and their order."
       onClose={onClose}
+      dirty={panelDirty}
+      discardText={panel?.kind === 'rename' ? 'The new name isn’t saved yet.' : 'The metric you typed isn’t added yet.'}
       noKeyboardOnTouch
       footer={
         <p className={pin.pinStatus} role="status" aria-live="polite">
@@ -265,6 +288,11 @@ export function CustomizeSheet({
             <span className={formStyles.srOnly}>{forClient ? 'On' : 'Off'}</span>
           </button>
         </div>
+        {forClient ? (
+          <Button variant="quiet" size="compact" className={styles.newMetric} onClick={() => setOwnLayout(false)}>
+            Reset to my default
+          </Button>
+        ) : null}
 
         <section aria-labelledby="metric-tiles-group" className={pin.pinGroup}>
           <h3 id="metric-tiles-group" className={pin.pinGroupTitle}>
@@ -296,11 +324,17 @@ export function CustomizeSheet({
                   {unitText(t) ? <span className={pin.sub}>{unitText(t)}</span> : null}
                 </span>
                 <MoreMenu
-                  label={`Move ${t.def.label}`}
+                  label={`More for ${t.def.label}`}
                   sheetOnPhone
                   items={[
                     { label: 'Move up', onSelect: () => moveBy(t.def.key, -1), unavailable: i === 0 },
                     { label: 'Move down', onSelect: () => moveBy(t.def.key, 1), unavailable: i === shownTiles.length - 1 },
+                    ...(t.def.custom
+                      ? [
+                          { label: 'Rename…', onSelect: () => setPanel({ kind: 'rename', tile: t }) },
+                          { label: 'Delete…', danger: true, onSelect: () => setPanel({ kind: 'delete', tile: t }) },
+                        ]
+                      : []),
                   ]}
                 />
                 <button
@@ -318,15 +352,17 @@ export function CustomizeSheet({
           </ul>
         </section>
 
-        {adding ? (
+        {panel?.kind === 'add' ? (
           <NewMetricForm
+            units={units}
+            onDirty={setPanelDirty}
             submit={(metric) => {
               // The layout as it stands when the form is sent (earlier changes are already in it), saved behind them.
               const layout = scopeInput(metricLayoutOf(tiles));
               return enqueue(() => addCustomMetric({ ...metric, layout }));
             }}
             onAdded={(label, key, layoutSaved) => {
-              setAdding(false);
+              setPanel(null);
               setMoved(null);
               if (layoutSaved) {
                 const layout = metricLayoutOf(tiles);
@@ -338,10 +374,33 @@ export function CustomizeSheet({
                 setNotice({ text: `${label} added. Switch it on in the list to show it.` });
               }
             }}
-            onCancel={() => setAdding(false)}
+            onCancel={() => setPanel(null)}
+          />
+        ) : panel?.kind === 'rename' ? (
+          <RenameMetricForm
+            key={panel.tile.def.key}
+            tile={panel.tile}
+            onDirty={setPanelDirty}
+            submit={(newName) => enqueue(() => renameCustomMetric(panel.tile.def.key.slice('custom:'.length), newName))}
+            onDone={(newName) => {
+              setPanel(null);
+              setNotice({ text: `Renamed to ${newName}.` });
+            }}
+            onCancel={() => setPanel(null)}
+          />
+        ) : panel?.kind === 'delete' ? (
+          <DeleteMetricConfirm
+            key={panel.tile.def.key}
+            tile={panel.tile}
+            submit={() => enqueue(() => deleteCustomMetric(panel.tile.def.key.slice('custom:'.length)))}
+            onDone={() => {
+              setPanel(null);
+              setNotice({ text: `${panel.tile.def.label} deleted. Its history is kept.` });
+            }}
+            onCancel={() => setPanel(null)}
           />
         ) : (
-          <Button variant="secondary" onClick={() => setAdding(true)} className={styles.newMetric}>
+          <Button variant="secondary" onClick={() => setPanel({ kind: 'add' })} className={styles.newMetric}>
             + New metric
           </Button>
         )}
@@ -351,23 +410,76 @@ export function CustomizeSheet({
   );
 }
 
-/** A metric of the coach's own: name, unit label, allowed range and decimals. It also joins the InBody scan form. */
+/** Brings a panel under the list into view and puts the cursor in its first box (or on its first button). */
+function usePanelFocus() {
+  const ref = useRef<HTMLFormElement & HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    el?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true });
+  }, []);
+  return ref;
+}
+
+/** Cancel, or "Discard changes?" first when something is typed. */
+function CancelOrDiscard({ dirty, busy, onCancel }: { dirty: boolean; busy: boolean; onCancel: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <div className={styles.switch} role="group" aria-label="Discard changes?">
+        <p>Discard changes?</p>
+        <div className={styles.switchActions}>
+          <Button variant="secondary" size="compact" onClick={() => setAsking(false)}>Keep editing</Button>
+          <Button variant="danger" size="compact" onClick={onCancel}>Discard</Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <Button variant="secondary" onClick={() => (dirty ? setAsking(true) : onCancel())} disabled={busy}>
+      Cancel
+    </Button>
+  );
+}
+
+/** The unit a range is typed in: the coach's weight or length unit, %, or the number's own label. */
+function rangeUnit(kind: CustomMetricKind, label: string, units: Units): string {
+  if (kind === 'weight') return units;
+  if (kind === 'length') return lengthUnitFor(units);
+  if (kind === 'percent') return '%';
+  return label.trim();
+}
+
+/**
+ * A metric of the coach's own: name, what it is measured as (length or weight convert to each viewer's units; percent;
+ * or a number with its own label), the allowed range in the coach's units, and decimals. It also joins the scan form.
+ */
 function NewMetricForm({
+  units,
   submit,
   onAdded,
   onCancel,
+  onDirty,
 }: {
+  units: Units;
   submit: (metric: CustomMetricInput) => ReturnType<typeof addCustomMetric>;
   onAdded: (label: string, key: string, layoutSaved: boolean) => void;
   onCancel: () => void;
+  onDirty: (dirty: boolean) => void;
 }) {
+  const ref = usePanelFocus();
   const [name, setName] = useState('');
+  const [kind, setKind] = useState<CustomMetricKind>('number');
   const [unit, setUnit] = useState('');
   const [min, setMin] = useState('');
   const [max, setMax] = useState('');
   const [decimals, setDecimals] = useState('1');
   const [error, setError] = useState<ErrorCode | null>(null);
   const [busy, setBusy] = useState(false);
+  const dirty = [name, unit, min, max].some((v) => v.trim() !== '');
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  const shownUnit = rangeUnit(kind, unit, units);
+  const withUnit = (label: string) => (shownUnit ? `${label} (${shownUnit})` : label);
 
   async function add() {
     const lo = Number(min.trim().replace(',', '.'));
@@ -379,7 +491,7 @@ function NewMetricForm({
     setBusy(true);
     setError(null);
     try {
-      const outcome = await submit({ name, unitLabel: unit, min: lo, max: hi, decimals: Number(decimals) });
+      const outcome = await submit({ name, kind, unitLabel: unit, min: lo, max: hi, decimals: Number(decimals) });
       if (outcome.ok) onAdded(name.trim(), outcome.key, outcome.layoutSaved);
       else setError(outcome.code);
     } catch (e) {
@@ -391,6 +503,7 @@ function NewMetricForm({
 
   return (
     <form
+      ref={ref}
       className={styles.newMetricForm}
       aria-label="New metric"
       noValidate
@@ -400,10 +513,24 @@ function NewMetricForm({
       }}
     >
       <TextField label="Metric name" {...notAContact('metric-title')} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-      <TextField label="Unit label" hint="For example cm, reps or kcal. Optional." value={unit} maxLength={10} onChange={(e) => setUnit(e.target.value)} />
+      <SelectField
+        label="Measured as"
+        {...(kind === 'length' || kind === 'weight' ? { hint: 'Shown in each person’s own units, like weight and waist.' } : {})}
+        value={kind}
+        onChange={(e) => setKind(e.target.value as CustomMetricKind)}
+      >
+        {CUSTOM_METRIC_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {k === 'number' ? 'Number + unit' : CUSTOM_METRIC_KIND_LABELS[k]}
+          </option>
+        ))}
+      </SelectField>
+      {kind === 'number' ? (
+        <TextField label="Unit label" hint="For example reps, kcal or mmol/L. Optional." value={unit} maxLength={10} onChange={(e) => setUnit(e.target.value)} />
+      ) : null}
       <div className={styles.pair}>
-        <TextField label="Smallest value" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} />
-        <TextField label="Largest value" inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} />
+        <TextField label={withUnit('Smallest value')} inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} />
+        <TextField label={withUnit('Largest value')} inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} />
       </div>
       <SelectField label="Decimals shown" value={decimals} onChange={(e) => setDecimals(e.target.value)}>
         <option value="0">None (12)</option>
@@ -412,14 +539,121 @@ function NewMetricForm({
       </SelectField>
       {error ? <ErrorText code={error} /> : null}
       <div className={styles.switchActions}>
-        <Button variant="secondary" onClick={onCancel} disabled={busy}>
-          Cancel
-        </Button>
+        <CancelOrDiscard dirty={dirty} busy={busy} onCancel={onCancel} />
         <Button type="submit" pending={busy}>
           {busy ? 'Adding…' : 'Add metric'}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Rename one of the coach's own metrics (its values, unit and range stay). */
+function RenameMetricForm({
+  tile,
+  submit,
+  onDone,
+  onCancel,
+  onDirty,
+}: {
+  tile: MetricTile;
+  submit: (name: string) => Promise<Outcome>;
+  onDone: (name: string) => void;
+  onCancel: () => void;
+  onDirty: (dirty: boolean) => void;
+}) {
+  const ref = usePanelFocus();
+  const [name, setName] = useState(tile.def.label);
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const [busy, setBusy] = useState(false);
+  const dirty = name.trim() !== tile.def.label;
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
+
+  async function rename() {
+    if (!dirty) return onCancel();
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await submit(name);
+      if (outcome.ok) onDone(name.trim());
+      else setError(outcome.code);
+    } catch (e) {
+      setError(failureCode(e, 'measure_rename_failed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      ref={ref}
+      className={styles.newMetricForm}
+      aria-label={`Rename ${tile.def.label}`}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void rename();
+      }}
+    >
+      <TextField label="Metric name" labelSafe {...notAContact('metric-title')} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+      {error ? <ErrorText code={error} /> : null}
+      <div className={styles.switchActions}>
+        <CancelOrDiscard dirty={dirty} busy={busy} onCancel={onCancel} />
+        <Button type="submit" pending={busy}>
+          {busy ? 'Saving…' : 'Save name'}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** "Delete Hip?": the metric is archived, so its history stays but its tile and scan form field go. */
+function DeleteMetricConfirm({
+  tile,
+  submit,
+  onDone,
+  onCancel,
+}: {
+  tile: MetricTile;
+  submit: () => Promise<Outcome>;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const ref = usePanelFocus();
+  const textId = useId();
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await submit();
+      if (outcome.ok) onDone();
+      else setError(outcome.code);
+    } catch (e) {
+      setError(failureCode(e, 'measure_archive_failed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div ref={ref} className={styles.newMetricForm} role="alertdialog" aria-label={`Delete ${tile.def.label}?`} aria-describedby={textId}>
+      <p className={styles.deleteTitle}>Delete {tile.def.label}?</p>
+      <p id={textId} className={styles.scopeSub}>
+        Its tile disappears from every client’s Metrics tab, and from the scan form. The values logged so far are kept.
+      </p>
+      {error ? <ErrorText code={error} /> : null}
+      <div className={styles.switchActions}>
+        <Button variant="secondary" onClick={onCancel} disabled={busy}>
+          Cancel
+        </Button>
+        <Button variant="danger" onClick={() => void confirm()} pending={busy}>
+          {busy ? 'Deleting…' : 'Delete metric'}
+        </Button>
+      </div>
+    </div>
   );
 }
 

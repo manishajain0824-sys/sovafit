@@ -166,3 +166,4 @@
   background: var(--ct-surface);
 }
 .strength { margin-top: var(--ct-space-4); min-width: 0; }
+.deleteTitle { margin: 0; font-weight: var(--ct-weight-button); }

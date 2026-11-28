@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { isMetricInRange, isMetricKey, isMetricTileKey, validateCustomMetric, type CustomMetricInput, type MetricTileKey } from '@caltracker/shared';
+import { isMetricInRange, isMetricKey, isMetricTileKey, validateCustomMetric, validateCustomMetricName, type CustomMetricInput, type MetricTileKey } from '@caltracker/shared';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -153,14 +153,15 @@ export type AddCustomMetricInput = CustomMetricInput & {
 export async function addCustomMetric(
   input: AddCustomMetricInput,
 ): Promise<{ ok: true; key: MetricTileKey; layoutSaved: boolean } | ActionFailure> {
-  const { workspaceId } = await requireCoach();
-  const checked = validateCustomMetric(input);
+  const { workspaceId, units } = await requireCoach();
+  // The range comes typed in the coach's units; a length or weight is stored in cm or kg.
+  const checked = validateCustomMetric(input, units);
   if (!checked.ok) return fail(checked.code, 'action:metrics.addCustomMetric');
-  const { name, unitLabel, min, max, decimals } = checked.value;
+  const { name, kind, unitLabel, min, max, decimals } = checked.value;
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
     .from('custom_metrics')
-    .insert({ workspace_id: workspaceId, name, unit_label: unitLabel, min, max, decimals })
+    .insert({ workspace_id: workspaceId, name, kind, unit_label: unitLabel, min, max, decimals })
     .select('id')
     .single();
   if (error || !data) {
@@ -176,4 +177,42 @@ export async function addCustomMetric(
   });
   refresh();
   return { ok: true, key, layoutSaved: shown.ok };
+}
+
+/** Renames a coach's own metric (its values, unit and range stay). */
+export async function renameCustomMetric(id: string, name: string): Promise<Outcome> {
+  const { workspaceId } = await requireCoach();
+  const checked = validateCustomMetricName(name);
+  if (!isUuid(id)) return fail('measure_invalid', 'action:metrics.renameCustomMetric');
+  if (!checked.ok) return fail(checked.code, 'action:metrics.renameCustomMetric');
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from('custom_metrics')
+    .update({ name: checked.value })
+    .eq('id', id)
+    .eq('workspace_id', workspaceId)
+    .select('id');
+  if (error?.code === '23505') return fail('measure_name_taken', 'action:metrics.renameCustomMetric');
+  if (error || data.length === 0) return fail('measure_rename_failed', 'action:metrics.renameCustomMetric');
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * "Delete" a coach's own metric: it is archived, so its history stays (on the scan printouts and its own page) but
+ * its tile, the Log metric chip and the scan form field disappear. Already archived counts as done.
+ */
+export async function deleteCustomMetric(id: string): Promise<Outcome> {
+  const { workspaceId } = await requireCoach();
+  if (!isUuid(id)) return fail('measure_invalid', 'action:metrics.deleteCustomMetric');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase
+    .from('custom_metrics')
+    .update({ archived_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('workspace_id', workspaceId)
+    .is('archived_at', null);
+  if (error) return fail('measure_archive_failed', 'action:metrics.deleteCustomMetric');
+  refresh();
+  return { ok: true };
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { inputsFor, parseScanForm, scanFields, type CustomMetric } from './scan-form';
 
-const waist: CustomMetric = { id: '11111111-1111-1111-1111-111111111111', name: 'Waist', unit_label: 'in', min: 15, max: 80, decimals: 1, archived_at: null };
-const old: CustomMetric = { id: '22222222-2222-2222-2222-222222222222', name: 'Neck', unit_label: '', min: 5, max: 30, decimals: 1, archived_at: '2026-01-01T00:00:00Z' };
+const waist: CustomMetric = { id: '11111111-1111-1111-1111-111111111111', name: 'Waist', kind: 'number', unit_label: 'in', min: 15, max: 80, decimals: 1, archived_at: null };
+const old: CustomMetric = { id: '22222222-2222-2222-2222-222222222222', name: 'Neck', kind: 'number', unit_label: '', min: 5, max: 30, decimals: 1, archived_at: '2026-01-01T00:00:00Z' };
 
 describe('scanFields', () => {
   it('lists the standard measures, then active custom ones, labelled with the coach units', () => {

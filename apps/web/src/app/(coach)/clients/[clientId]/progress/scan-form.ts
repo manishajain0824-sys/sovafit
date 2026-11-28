@@ -1,13 +1,20 @@
-import { BUILT_IN_METRIC_KEYS, METRICS, fromDisplay, isInRange, toInputValue } from '@caltracker/shared';
-import type { BuiltInMetricKey, Units } from '@caltracker/shared';
+import { BUILT_IN_METRIC_KEYS, METRICS, customMetricDefinition, fromDisplay, isInRange, metricFromDisplay, metricInputValue, metricUnit, toInputValue } from '@caltracker/shared';
+import type { BuiltInMetricKey, CustomMetricRecord, Units } from '@caltracker/shared';
 
-export type CustomMetric = { id: string; name: string; unit_label: string; min: number; max: number; decimals: number; archived_at: string | null };
+export type CustomMetric = CustomMetricRecord;
 
 export type ScanField = { key: string; label: string };
 
 export const customKey = (id: string) => `custom:${id}`;
 
-const customLabel = (c: Pick<CustomMetric, 'name' | 'unit_label'>) => (c.unit_label ? `${c.name} (${c.unit_label})` : c.name);
+/** "Arm (in)" for a length seen in pounds, "Water (%)", "Push-ups (reps)", or just the name. */
+function customLabel(c: CustomMetric, units: Units): string {
+  const unit = metricUnit(customMetricDefinition(c), units);
+  return unit ? `${c.name} (${unit})` : c.name;
+}
+
+/** A length or weight converts between the stored cm / kg and the coach's units; percent and number don't. */
+const converts = (c: CustomMetric | undefined): c is CustomMetric => c !== undefined && (c.kind === 'length' || c.kind === 'weight');
 
 function builtInLabel(key: BuiltInMetricKey, units: Units): string {
   const def = METRICS[key];
@@ -25,13 +32,13 @@ export function scanFields(customs: ReadonlyArray<CustomMetric>, units: Units, k
     ...BUILT_IN_METRIC_KEYS.map((key) => ({ key, label: builtInLabel(key, units) })),
     ...customs
       .filter((c) => c.archived_at === null || keepArchived.has(customKey(c.id)))
-      .map((c) => ({ key: customKey(c.id), label: customLabel(c) })),
+      .map((c) => ({ key: customKey(c.id), label: customLabel(c, units) })),
   ];
 }
 
 /** Text for the input boxes of a saved scan (stored values shown in the coach's units). */
-export function inputsFor(values: Readonly<Record<string, number>>, units: Units): Record<string, string> {
-  return Object.fromEntries(Object.entries(values).map(([key, v]) => [key, String(toInputValue(key, v, units))]));
+export function inputsFor(values: Readonly<Record<string, number>>, units: Units, customs: ReadonlyArray<CustomMetric> = []): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([key, v]) => [key, shown(key, v, units, customs)]));
 }
 
 export type ScanParse =
@@ -64,11 +71,11 @@ export function parseScanForm(
       errors[key] = `${label}: enter a number.`;
       continue;
     }
-    const stored = fromDisplay(key, typed, units);
     const custom = key.startsWith('custom:') ? customs.find((c) => customKey(c.id) === key) : undefined;
+    const stored = converts(custom) ? metricFromDisplay(customMetricDefinition(custom), typed, units) : fromDisplay(key, typed, units);
     if (!isInRange(key, stored, custom)) {
       const def = custom ?? (Object.hasOwn(METRICS, key) ? METRICS[key as BuiltInMetricKey] : undefined);
-      const range = def ? `${shown(key, def.min, units)} and ${shown(key, def.max, units)}` : 'the allowed range';
+      const range = def ? `${shown(key, def.min, units, customs)} and ${shown(key, def.max, units, customs)}` : 'the allowed range';
       errors[key] = `${label} must be between ${range}.`;
       continue;
     }
@@ -79,8 +86,11 @@ export function parseScanForm(
   return { ok: true, values };
 }
 
-/** A range end the way the form shows it, without a unit label (the field label already has it). */
-const shown = (key: string, value: number, units: Units): string => String(toInputValue(key, value, units));
+/** A value the way the form shows it, without a unit label (the field label already has it). */
+function shown(key: string, value: number, units: Units, customs: ReadonlyArray<CustomMetric>): string {
+  const custom = key.startsWith('custom:') ? customs.find((c) => customKey(c.id) === key) : undefined;
+  return String(converts(custom) ? metricInputValue(customMetricDefinition(custom), value, units) : toInputValue(key, value, units));
+}
 
 export const PRINTOUT_ERROR = 'Printouts must be an image or a PDF under 5 MB.';
 export const MAX_PRINTOUT_BYTES = 5 * 1024 * 1024;

@@ -149,3 +149,77 @@ test('a metric address that is malformed or not this workspace’s is not found 
     await deleteCoach(admin, c);
   }
 });
+
+test('a weight of the coach’s own converts to his units; rename, delete with a confirm, discard, reset', async ({ page }) => {
+  const c = await newCoach();
+  try {
+    const lb = await admin.from('profiles').update({ units: 'lb' }).eq('id', c.coachId);
+    if (lb.error) throw lb.error;
+    await signInAs(page, c.email);
+    await page.goto(`/clients/${c.clientId}/metrics?sheet=customize-metrics`);
+
+    // Closing the form with something typed asks first.
+    await sheet(page).getByRole('button', { name: '+ New metric' }).click();
+    const form = sheet(page).getByRole('form', { name: 'New metric' });
+    await form.getByLabel('Metric name').fill('Leg mass');
+    await form.getByRole('button', { name: 'Cancel' }).click();
+    await expect(form.getByRole('group', { name: 'Discard changes?' })).toBeVisible();
+    await form.getByRole('button', { name: 'Keep editing' }).click();
+
+    // Measured as Weight: the range is typed in lb and stored in kg.
+    await form.getByLabel('Measured as').selectOption('weight');
+    await expect(form.getByLabel('Unit label')).toHaveCount(0);
+    await form.getByLabel('Smallest value (lb)').fill('10');
+    await form.getByLabel('Largest value (lb)').fill('100');
+    await form.getByRole('button', { name: 'Add metric' }).click();
+    await expect(sheet(page).getByText('Leg mass added.')).toBeVisible();
+    await settled(page);
+    const saved = await admin.from('custom_metrics').select('id, kind, unit_label, min, max').eq('workspace_id', c.workspaceId).single();
+    expect(saved.data).toMatchObject({ kind: 'weight', unit_label: 'kg', min: 4.536, max: 45.359 });
+
+    // Rename through ⋯.
+    await sheet(page).getByRole('button', { name: 'More for Leg mass' }).click();
+    await page.getByRole('menuitem', { name: 'Rename…' }).click();
+    const rename = sheet(page).getByRole('form', { name: 'Rename Leg mass' });
+    await rename.getByLabel('Metric name').fill('Lean leg');
+    await rename.getByRole('button', { name: 'Save name' }).click();
+    await expect(sheet(page).getByText('Renamed to Lean leg.')).toBeVisible();
+    await expect(sheet(page).getByRole('switch', { name: 'Lean leg' })).toBeVisible();
+    await page.goBack();
+
+    // Logged in lb, shown in lb, stored in kg.
+    await page.getByRole('button', { name: '+ Log metric' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Log a metric' });
+    await dialog.getByRole('button', { name: 'Lean leg', exact: true }).click();
+    await dialog.getByLabel('Lean leg').fill('22');
+    await dialog.getByRole('button', { name: 'Save lean leg' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(cards(page).getByRole('link', { name: /^Lean leg\s+22\.0\s*lb/ })).toBeVisible();
+    const value = await admin.from('body_metrics').select('value').eq('client_id', c.clientId).single();
+    expect(Number(value.data?.value)).toBeCloseTo(9.979, 3);
+
+    // This client only, then "Reset to my default".
+    await page.getByRole('button', { name: 'Customize', exact: true }).click();
+    await sheet(page).getByRole('switch', { name: 'Use for Cleo only' }).click();
+    await settled(page);
+    await sheet(page).getByRole('button', { name: 'Reset to my default' }).click();
+    await expect(sheet(page).getByText('Cleo uses your default layout again.')).toBeVisible();
+    await settled(page);
+    await expect(sheet(page).getByRole('button', { name: 'Reset to my default' })).toHaveCount(0);
+
+    // Delete asks first, says the history is kept, and the tile goes.
+    await sheet(page).getByRole('button', { name: 'More for Lean leg' }).click();
+    await page.getByRole('menuitem', { name: 'Delete…' }).click();
+    const confirm = sheet(page).getByRole('alertdialog', { name: 'Delete Lean leg?' });
+    await expect(confirm).toContainText('The values logged so far are kept.');
+    await confirm.getByRole('button', { name: 'Delete metric' }).click();
+    await expect(sheet(page).getByText('Lean leg deleted. Its history is kept.')).toBeVisible();
+    await settled(page);
+    await page.goBack();
+    await expect.poll(async () => (await cardNames(page)).some((k) => k?.startsWith('custom:'))).toBe(false);
+    const after = await admin.from('body_metrics').select('id').eq('client_id', c.clientId);
+    expect(after.data).toHaveLength(1);
+  } finally {
+    await deleteCoach(admin, c);
+  }
+});
