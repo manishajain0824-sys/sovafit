@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home: pinned forms</title>
+<!--
+  Coach Home with "Run an assessment" and "Pinned forms" (option B of home-run-in-person.html, approved 2026-11-27,
+  and pinned-forms-edit.html). iPhone 390, iPad 820 and desktop 1280, Dark (the coach default) and Light, plus the
+  "Pinned forms on Home" sheet open, the row's ⋯ menu and the empty card. Colours are the real TH1 tokens
+  (packages/design-tokens); the rest of Home (Training now, Today, Needs attention) is today's layout, unchanged.
+  Rendered to home-pinned-forms.png with headless Chrome.
+-->
+<style>
+.dark{--ct-bg:#171717;--ct-card:#292725;--ct-fill:#33302D;--ct-text:#F3E9DE;--ct-text2:#A69D94;--ct-copper-text:#D49A73;--ct-primary:#B8734F;--ct-on-primary:#171717;--ct-brand:#B8734F;--ct-line:#85796F;--ct-divider:#49423C;--ct-selected:#F3E9DE;--ct-on-selected:#171717;--ct-success:#8FAE9B;--ct-success-bg:#2F3A33;--ct-warning-bg:#3B2F26;--ct-error:#D9837A;--ct-hero-start:#2E2A27;--ct-hero-end:#211F1D;--ct-hero-glow:#7A4E36;--ct-scrim:rgba(0,0,0,.6);--ct-meter:#B8734F}
+.light{--ct-bg:#F3E9DE;--ct-card:#FBF6F0;--ct-fill:#E8D8C8;--ct-text:#171717;--ct-text2:#5F5750;--ct-copper-text:#8E5030;--ct-primary:#8E5030;--ct-on-primary:#FFFFFF;--ct-brand:#B8734F;--ct-line:#857A71;--ct-divider:#E2D3C3;--ct-selected:#171717;--ct-on-selected:#F3E9DE;--ct-success:#3C674E;--ct-success-bg:#DCE7DF;--ct-warning-bg:#F3E0CF;--ct-error:#9C4138;--ct-hero-start:#FBF6F0;--ct-hero-end:#F1E2D3;--ct-hero-glow:#E9C9AE;--ct-scrim:rgba(23,23,23,.45);--ct-meter:#8E5030}
+*{box-sizing:border-box}
+body{margin:0;padding:40px;background:#0d0d0d;color:#F3E9DE;font:15px/1.4 "Bricolage Grotesque",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;width:2640px}
+h1.doc{font-size:28px;margin:0 0 6px}
+p.doc{color:#B9AEA4;max-width:1500px;margin:0 0 8px}
+h2.row{font-size:20px;margin:40px 0 14px;color:#F3E9DE}
+.row{display:flex;gap:40px;align-items:flex-start}
+.cap{font-weight:700;margin:0 0 8px;color:#B9AEA4;font-size:14px}
+.frame{position:relative;overflow:hidden;background:var(--ct-bg);color:var(--ct-text);border:10px solid #2b2b2b;display:flex}
+.phone{width:410px;height:864px;border-radius:46px}
+.ipad{width:840px;height:1100px;border-radius:30px}
+.desk{width:1300px;height:820px;border-radius:14px}
+/* shells */
+.sidebar{width:232px;flex:none;border-right:1px solid var(--ct-divider);padding:18px 14px;display:flex;flex-direction:column;gap:4px}
+.brandname{font:700 19px Georgia,serif;margin:0 0 14px 8px;display:flex;gap:8px;align-items:center}
+.mark{width:26px;height:26px;border-radius:8px;background:var(--ct-brand)}
+.nav{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:12px;color:var(--ct-text2);font-weight:600}
+.nav i,.rail i,.tab i{width:18px;height:18px;border:2px solid currentColor;border-radius:5px;display:block;flex:none}
+.nav.on{background:var(--ct-fill);color:var(--ct-text)}
+.rail{width:72px;flex:none;border-right:1px solid var(--ct-divider);padding:14px 0;display:flex;flex-direction:column;align-items:center;gap:14px;font-size:11px;color:var(--ct-text2)}
+.rail div{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px;border-radius:12px;width:60px;text-align:center;line-height:1.15}
+.rail .on{background:var(--ct-fill);color:var(--ct-text)}
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:78px;border-top:1px solid var(--ct-divider);background:var(--ct-bg);display:flex;justify-content:space-around;padding:8px 6px 20px;font-size:12px;color:var(--ct-text2);z-index:3}
+.tab{display:flex;flex-direction:column;align-items:center;gap:4px}
+.tab.on{color:var(--ct-text)}.tab.on i{color:var(--ct-brand)}
+.main{flex:1;min-width:0;overflow:hidden}
+.desk .main{padding:28px 40px}
+.ipad .main{padding:24px}
+.phone .main{padding:54px 16px 90px}
+.page{display:flex;flex-direction:column;gap:24px;max-width:1180px}
+/* header */
+.header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
+.date{margin:0;font-size:12px;font-weight:700;color:var(--ct-text2)}
+.title{margin:2px 0;font:700 30px/1.15 "Playfair Display",Georgia,serif;letter-spacing:-.01em}
+.phone .title{font-size:28px}
+.stats{margin:0;color:var(--ct-text2)}.stats b{color:var(--ct-text);font-weight:800}
+.search{display:flex;align-items:center;gap:8px;height:48px;border:1.5px solid var(--ct-line);border-radius:12px;padding:0 14px;color:var(--ct-text2);background:transparent;min-width:0}
+.search::before{content:"";width:14px;height:14px;border:2px solid currentColor;border-radius:50%;flex:none}
+.hsearch{flex:0 1 300px;min-width:220px}
+.phone .hsearch{flex:1 1 100%}
+/* top pair */
+.top{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+.desk .top{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
+.hero{display:flex;flex-direction:column;gap:12px;padding:16px 24px;border-radius:20px;background:radial-gradient(120% 90% at 100% 0%,var(--ct-hero-glow) 0%,transparent 62%),linear-gradient(160deg,var(--ct-hero-start),var(--ct-hero-end))}
+.phone .hero{padding:16px}
+.hero h3{margin:0;font-size:16px;font-weight:700}
+.heroRow{display:flex;gap:12px}.heroRow .search{flex:1}
+.phone .heroRow{flex-direction:column}.phone .heroRow .search{flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:16px;font-weight:800;font-size:16px;white-space:nowrap;letter-spacing:.03em}
+.primary{background:var(--ct-primary);color:var(--ct-on-primary)}
+.quiet{background:var(--ct-fill);color:var(--ct-text);min-height:44px;padding:0 14px;font-size:15px;border-radius:999px;letter-spacing:0}
+.secondary{box-shadow:inset 0 0 0 1.5px var(--ct-line);color:var(--ct-text);min-height:44px;padding:0 16px;font-size:15px;border-radius:999px;letter-spacing:0}
+.hint{margin:0;font-size:12px;color:var(--ct-text2)}
+.section{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sh{display:flex;align-items:center;gap:8px;margin:0;font-size:16px;font-weight:800}
+.sh .count{font-size:15px;font-weight:500;color:var(--ct-text2)}
+.sh .grow{flex:1}
+.list{list-style:none;margin:0;padding:4px 8px;border-radius:20px;background:var(--ct-card)}
+.li{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px}
+.li+.li{border-top:1px solid var(--ct-divider)}
+.who{flex:1;min-width:0;display:flex;flex-direction:column}
+.name{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:12px;color:var(--ct-text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phone .sub{font-size:13px}
+.ficon{width:36px;height:36px;border-radius:12px;background:var(--ct-fill);display:grid;place-items:center;flex:none}
+.ficon::before{content:"";width:13px;height:16px;border:2px solid var(--ct-text);border-radius:3px}
+.av{width:36px;height:36px;border-radius:50%;background:var(--ct-fill);display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+.more{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;flex:none}
+.more.open{background:var(--ct-fill)}
+.pill{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;background:var(--ct-fill);color:var(--ct-text2)}
+.live{border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;max-width:420px;background:radial-gradient(110% 90% at 100% 0%,var(--ct-hero-glow) 0%,transparent 62%),linear-gradient(160deg,var(--ct-hero-start),var(--ct-hero-end))}
+.track{height:4px;border-radius:999px;background:color-mix(in srgb,var(--ct-text) 12%,transparent)}.track span{display:block;height:100%;width:55%;border-radius:999px;background:var(--ct-meter)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ct-brand)}
+.columns{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px}
+.ipad .columns,.phone .columns{grid-template-columns:minmax(0,1fr)}
+.reason{font-size:12px;font-weight:700;color:var(--ct-text2)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--ct-line);font-weight:700}
+.chip.on{background:var(--ct-selected);color:var(--ct-on-selected);box-shadow:none}
+.emptyCard{padding:16px;border-radius:20px;background:var(--ct-card);display:flex;align-items:center;gap:12px;justify-content:space-between}
+.emptyCard p{margin:0;color:var(--ct-text2)}
+/* ⋯ menu */
+.menu{position:absolute;z-index:6;width:200px;padding:6px;border-radius:16px;background:var(--ct-card);box-shadow:0 12px 32px var(--ct-scrim),0 0 0 1px var(--ct-divider)}
+.menu div{min-height:44px;display:flex;align-items:center;padding:0 12px;border-radius:10px;font-weight:600}
+.menu div:first-child{background:var(--ct-fill)}
+.menu .off{opacity:.5}
+/* sheet */
+.scrim{position:absolute;inset:0;background:var(--ct-scrim);z-index:5}
+.sheet{position:absolute;z-index:6;background:var(--ct-card);display:flex;flex-direction:column}
+.desk .sheet,.ipad .sheet{width:560px;left:50%;transform:translateX(-50%);top:80px;border-radius:20px;max-height:calc(100% - 160px)}
+.phone .sheet{left:0;right:0;bottom:0;top:110px;border-radius:20px 20px 0 0}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--ct-line);margin:8px auto 0}
+.shead{display:flex;align-items:flex-start;gap:12px;padding:16px 24px 8px}
+.phone .shead{padding:12px 16px 8px}
+.shead b{font-size:19px;flex:1}
+.shead small{display:block;font-size:13px;font-weight:500;color:var(--ct-text2);margin-top:4px}
+.x{width:44px;height:44px;border-radius:50%;background:var(--ct-fill);display:grid;place-items:center;font-size:20px;color:var(--ct-text2);flex:none}
+.sbody{padding:8px 24px 16px;overflow:hidden;flex:1}
+.phone .sbody{padding:8px 16px 16px}
+.grp{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ct-text2);margin:16px 2px 6px}
+.slist .li{padding:8px 4px}
+.slist{padding:0}
+.drag{width:44px;height:44px;display:grid;place-items:center;color:var(--ct-text2);font-size:18px;flex:none}
+.nodrag{width:44px;flex:none}
+.sw{width:50px;height:30px;border-radius:999px;position:relative;flex:none;box-shadow:inset 0 0 0 1.5px var(--ct-line);background:transparent}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:var(--ct-line)}
+.sw.on{background:var(--ct-selected);box-shadow:none}.sw.on::after{left:24px;background:var(--ct-on-selected)}
+.sfoot{padding:12px 24px 16px;border-top:1px solid var(--ct-divider);display:flex;justify-content:center}
+.phone .sfoot{padding:12px 16px 28px}
+.toast{display:inline-flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:999px;background:var(--ct-selected);color:var(--ct-on-selected);font-weight:700;font-size:14px}
+.toast span.u{padding:6px 12px;border-radius:999px;text-decoration:underline}
+.note{position:absolute;z-index:9;font-size:12px;background:#3d3a1f;color:#efe2a0;border-radius:8px;padding:6px 8px;max-width:230px;line-height:1.35}
+ul.notes{color:#B9AEA4;max-width:1500px;margin:40px 0 0;padding-left:20px}ul.notes li{margin:6px 0}
+</style>
+</head>
+<body>
+<h1 class="doc">Coach Home — “Run an assessment” and “Pinned forms”</h1>
+<p class="doc">Option B (approved). The assessment box is the same one as at the top of Assessments. “Pinned forms” lists the forms this coach pinned, in his order; <b>Fill in</b> asks who it’s for (a client, or a new person’s name) and opens the in-person fill-in screen. <b>Edit</b> opens “Pinned forms on Home”. Pins are per coach (owner and staff each have their own) and follow him across devices. iPhone 390 · iPad 820 · desktop 1280, Dark (coach default) and Light.</p>
+<div id="out"></div>
+<ul class="notes">
+  <li><b>Where:</b> straight under the greeting, before Training now / Today / Needs attention (unchanged). Desktop puts the two side by side; iPad and iPhone stack them (assessment first).</li>
+  <li><b>Row:</b> form icon · name · “4 sections · 33 questions” · <b>Fill in</b> (quiet button) · ⋯ (Unpin, Move up, Move down). Only the assessment box has a copper button (one per view).</li>
+  <li><b>Sheet:</b> search (smart search), “Pinned · N” with drag handles (or arrow keys on the handle), “Other forms” below. A switch saves at once (no Save); the footer confirms “✓ Intake &amp; goals pinned · Undo”. Close with ×, Esc, tapping outside, swipe down or Back. iPhone: bottom sheet; iPad and desktop: centred.</li>
+  <li><b>Switch colour:</b> on = the ink/ivory “selected” track (UI rules §2.4), not copper as in the concept sketch.</li>
+  <li><b>Also:</b> Assessments → Forms → ⋯ gets “Pin to Home” / “Unpin from Home”. A deleted form drops off everyone’s pins.</li>
+</ul>
+<script>
+const FORMS=[['Initial client interview','4 sections · 33 questions'],['Intake & goals','2 sections · 12 questions']];
+const OTHERS=[['Monthly check-in','3 sections · 15 questions'],['PAR-Q health check','1 section · 9 questions'],['Initial client interview copy','4 sections · 33 questions']];
+const esc=s=>s.replace(/&/g,'&amp;');
+function shell(size,inner){
+  if(size==='desk')return `<div class="sidebar"><div class="brandname"><span class="mark"></span>CalTracker</div>${['Home','Clients','Library','Messages','Meals','Activity','Community','Assessments'].map((n,i)=>`<div class="nav${i?'':' on'}"><i></i>${n}</div>`).join('')}</div><div class="main">${inner}</div>`;
+  if(size==='ipad')return `<div class="rail"><span class="mark"></span>${['Home','Clients','Library','Messages','Meals','Activity','Commu-nity','Assess-ments'].map((n,i)=>`<div class="${i?'':'on'}"><i></i>${n}</div>`).join('')}</div><div class="main">${inner}</div>`;
+  return `<div class="main">${inner}</div><div class="tabbar">${['Home','Clients','Library','Messages','More'].map((n,i)=>`<div class="tab${i?'':' on'}"><i></i>${n}</div>`).join('')}</div>`;
+}
+function pinned(size,{empty=false,menu=false}={}){
+  const body=empty?`<div class="emptyCard"><p>Pin forms you fill in during sessions</p><span class="btn secondary">Edit</span></div>`
+  :`<ul class="list">${FORMS.map(([n,m],i)=>`<li class="li"><span class="ficon"></span><span class="who"><span class="name">${esc(n)}</span><span class="sub">${m}</span></span><span class="btn quiet">Fill in</span><span class="more${menu&&i===0?' open':''}">⋯</span></li>`).join('')}</ul>`;
+  return `<section class="section" style="position:relative"><h2 class="sh">Pinned forms ${empty?'':`<span class="count">${FORMS.length}</span>`}<span class="grow"></span>${empty?'':'<span class="btn quiet">Edit</span>'}</h2>${body}${menu?`<div class="menu" style="right:8px;top:104px"><div>Unpin</div><div class="off">Move up</div><div>Move down</div></div>`:''}</section>`;
+}
+function hero(size){
+  return `<section class="hero"><h3>Run an assessment</h3><div class="heroRow"><span class="search">Client or new person’s name</span><span class="btn primary">☑ Start assessment</span></div><p class="hint">Pick a client, or type a name for someone not in the app yet.</p></section>`;
+}
+function home(size,opts={}){
+  const header=`<header class="header"><div><p class="date">Friday 27 November</p><h1 class="title">Good evening, Luis</h1><p class="stats">This week: <b>9 of 14</b> workouts done · <b>3</b> new PRs · <b>12</b> clients</p></div><span class="search hsearch">Find a client</span></header>`;
+  const top=`<div class="top">${hero(size)}${pinned(size,opts)}</div>`;
+  const live=`<section class="section"><h2 class="sh"><span class="dot"></span>Training now</h2><div class="live"><div style="display:flex;gap:12px;align-items:center"><span class="av" style="width:44px;height:44px;background:var(--ct-card)">EG</span><span class="who"><span class="name">Ece Güler</span><span class="sub">Thursday – Upper · 6 of 18 sets · 34 min</span></span><span class="btn secondary">Watch live</span></div><div class="track"><span></span></div></div></section>`;
+  const today=`<section class="section"><h2 class="sh">Today <span class="count">2 clients</span></h2><ul class="list"><li class="li"><span class="av">MP</span><span class="who"><span class="name">Maya Patel</span><span class="sub">Lower body A</span></span>${size==='phone'?'':'<span class="pill">Not started</span>'}<span class="btn quiet">Log session</span><span class="more">⋯</span></li><li class="li"><span class="av">RK</span><span class="who"><span class="name">Ravi Kumar</span><span class="sub">Push day</span></span>${size==='phone'?'':'<span class="pill">Not started</span>'}<span class="btn quiet">Log session</span><span class="more">⋯</span></li></ul></section>`;
+  const need=`<section class="section"><h2 class="sh">Needs attention <span class="count">3</span></h2><div class="chips"><span class="chip on">All 3</span><span class="chip">Missed 2</span><span class="chip">Scan due 1</span></div><ul class="list"><li class="li"><span class="av">JB</span><span class="who"><span class="name">Jonas Berg</span><span class="reason">No workout in 6 days</span></span><span class="btn quiet">Message</span></li></ul></section>`;
+  return `<div class="page">${header}${top}${live}<div class="columns">${today}${need}</div></div>`;
+}
+function sheet(size){
+  const row=(n,m,on)=>`<li class="li">${on?'<span class="drag">☰</span>':'<span class="nodrag"></span>'}<span class="who"><span class="name">${esc(n)}</span><span class="sub">${size==='phone'?m.split(' · ')[1]:m}</span></span><span class="sw${on?' on':''}"></span></li>`;
+  return `<div class="scrim"></div><div class="sheet">${size==='phone'?'<div class="grab"></div>':''}<div class="shead"><b>Pinned forms on Home<small>${size==='phone'?'They appear on Home in this order.':'Pin the forms you fill in during sessions. They appear on Home in this order.'}</small></b><span class="x">×</span></div><div class="sbody"><span class="search">Search forms</span><p class="grp">Pinned · 2</p><ul class="list slist">${FORMS.map(([n,m])=>row(n,m,true)).join('')}</ul><p class="grp">Other forms</p><ul class="list slist">${OTHERS.map(([n,m])=>row(n,m,false)).join('')}</ul></div><div class="sfoot"><span class="toast">✓ Intake &amp; goals pinned <span class="u">Undo</span></span></div></div>`;
+}
+function frame(size,theme,inner,cap){
+  return `<div><p class="cap">${cap}</p><div class="frame ${size} ${theme}">${shell(size,inner)}</div></div>`;
+}
+const S={phone:'iPhone 390',ipad:'iPad 820',desk:'Desktop 1280'};
+let html='';
+for(const theme of ['dark','light']){
+  html+=`<h2 class="row">${theme==='dark'?'Dark (coach default)':'Light'} · Home</h2><div class="row">`;
+  for(const size of ['phone','ipad','desk'])html+=frame(size,theme,home(size,{menu:size==='ipad'}),`${S[size]} · ${theme}${size==='ipad'?' · row ⋯ open':''}`);
+  html+='</div>';
+}
+html+=`<h2 class="row">“Edit” → “Pinned forms on Home” · and the empty card</h2><div class="row">`;
+html+=frame('phone','dark',home('phone')+sheet('phone'),'iPhone · dark · bottom sheet (swipe down closes)');
+html+=frame('ipad','light',home('ipad')+sheet('ipad'),'iPad · light · centred');
+html+=frame('desk','dark',home('desk',{empty:true}),'Desktop · dark · no pinned forms yet');
+html+='</div>';
+html+=`<div class="row" style="margin-top:40px">${frame('desk','light',home('desk')+sheet('desk'),'Desktop · light · centred sheet')}${frame('phone','light',home('phone',{empty:true}),'iPhone · light · empty card')}</div>`;
+document.getElementById('out').innerHTML=html;
+</script>
+</body>
+</html>
