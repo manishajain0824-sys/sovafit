@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Pinned forms — Edit</title>
+<style>
+:root{--bg:#171717;--card:#292725;--fill:#33302D;--text:#F3E9DE;--muted:#B9AEA4;--copper:#D49A73;--primary:#B8734F;--onp:#171717;--line:#85796F;--div:#49423C}
+*{box-sizing:border-box}body{margin:0;background:#0f0f0f;color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;padding:28px}
+h1{font-size:22px;margin:0 0 4px}.intro{color:var(--muted);margin:0 0 22px;max-width:980px}
+.row{display:flex;gap:36px;align-items:flex-start;flex-wrap:wrap}
+.cap{font-weight:700;margin:0 0 8px}
+.ipad{width:760px;height:900px;background:var(--bg);border:10px solid #2b2b2b;border-radius:28px;position:relative;overflow:hidden}
+.phone{width:390px;height:820px;background:var(--bg);border:10px solid #2b2b2b;border-radius:44px;position:relative;overflow:hidden}
+.dim{position:absolute;inset:0;background:#000a}
+.under{padding:24px 26px;opacity:.5}.hello{font:600 26px Georgia,serif}
+.sheet{position:absolute;background:var(--card);border:1px solid var(--line);box-shadow:0 16px 40px #000c;padding:20px}
+.ipad .sheet{left:80px;right:80px;top:80px;border-radius:20px}
+.phone .sheet{left:0;right:0;bottom:0;top:120px;border-radius:22px 22px 0 0;padding:16px}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+.hd{display:flex;justify-content:space-between;align-items:center}.hd b{font-size:19px}.x{width:34px;height:34px;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--muted)}
+.hint{color:var(--muted);font-size:13px;margin:6px 0 14px}
+.search{display:flex;gap:8px;align-items:center;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;color:var(--muted);background:#1d1c1b;margin-bottom:12px}
+.grp{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin:14px 2px 6px}
+.list{background:#232120;border-radius:14px}
+.li{display:flex;align-items:center;gap:12px;padding:13px 14px;border-bottom:1px solid var(--div);min-height:60px}.li:last-child{border-bottom:0}
+.li .t{flex:1}.li small{display:block;color:var(--muted)}
+.drag{color:var(--muted);font-size:18px;width:18px;text-align:center}
+.sw{width:50px;height:30px;border-radius:999px;position:relative;flex:0 0 50px}.sw.on{background:var(--primary)}.sw.off{background:var(--fill);border:1px solid var(--line)}
+.sw span{position:absolute;top:3px;width:24px;height:24px;border-radius:50%}.sw.on span{right:3px;background:#F3E9DE}.sw.off span{left:3px;background:#85796F}
+.lbl{font-size:12px;color:var(--muted);width:46px;text-align:right}
+.toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;background:#F3E9DE;color:#171717;border-radius:999px;padding:9px 16px;font-weight:600;font-size:14px;white-space:nowrap}
+.notes{margin-top:24px;color:var(--muted);max-width:980px}.notes li{margin:4px 0}
+</style></head><body>
+<h1>“Pinned forms on Home” — what Edit opens</h1>
+<p class="intro">Tapping <b>Edit</b> on Home’s “Pinned forms” card opens this. Every form you have is listed; flip the switch to pin or unpin. Pinned ones are grouped at the top in the order they’ll show on Home — drag ☰ to reorder. Changes save instantly (a small “Pinned” / “Unpinned” note confirms); close with × or by tapping outside.</p>
+<div class="row">
+<div><p class="cap">iPad / desktop — centred sheet</p>
+<div class="ipad"><div class="under"><div class="hello">Good evening, Luis</div></div><div class="dim"></div>
+<div class="sheet"><div class="hd"><b>Pinned forms on Home</b><span class="x">×</span></div>
+<div class="hint">Pin the forms you fill in during sessions. They appear on Home in this order.</div>
+<div class="search">🔍 Search forms</div>
+<div class="grp">Pinned · 2</div><div class="list">
+<div class="li"><span class="drag">☰</span><span class="t">Assessment Questionnaire<small>4 sections · 28 questions</small></span><span class="lbl">Pinned</span><span class="sw on"><span></span></span></div>
+<div class="li"><span class="drag">☰</span><span class="t">Intake &amp; goals<small>2 sections · 12 questions</small></span><span class="lbl">Pinned</span><span class="sw on"><span></span></span></div></div>
+<div class="grp">Other forms</div><div class="list">
+<div class="li"><span class="drag" style="opacity:0">☰</span><span class="t">Assessment Questionnaire copy<small>4 sections · 28 questions</small></span><span class="sw off"><span></span></span></div>
+<div class="li"><span class="drag" style="opacity:0">☰</span><span class="t">PAR-Q health check<small>1 section · 9 questions</small></span><span class="sw off"><span></span></span></div>
+<div class="li"><span class="drag" style="opacity:0">☰</span><span class="t">Monthly check-in<small>3 sections · 15 questions</small></span><span class="sw off"><span></span></span></div></div>
+</div><div class="toast">✓ Intake &amp; goals pinned</div></div></div>
+
+<div><p class="cap">iPhone — slides up from the bottom</p>
+<div class="phone"><div class="under"><div class="hello" style="font-size:22px">Good evening, Luis</div></div><div class="dim"></div>
+<div class="sheet"><div class="grab"></div><div class="hd"><b>Pinned forms on Home</b><span class="x">×</span></div>
+<div class="hint">They appear on Home in this order.</div>
+<div class="search">🔍 Search forms</div>
+<div class="grp">Pinned · 2</div><div class="list">
+<div class="li"><span class="drag">☰</span><span class="t">Assessment Questionnaire<small>28 questions</small></span><span class="sw on"><span></span></span></div>
+<div class="li"><span class="drag">☰</span><span class="t">Intake &amp; goals<small>12 questions</small></span><span class="sw on"><span></span></span></div></div>
+<div class="grp">Other forms</div><div class="list">
+<div class="li"><span class="drag" style="opacity:0">☰</span><span class="t">Assessment Questionnaire copy<small>28 questions</small></span><span class="sw off"><span></span></span></div>
+<div class="li"><span class="drag" style="opacity:0">☰</span><span class="t">PAR-Q health check<small>9 questions</small></span><span class="sw off"><span></span></span></div></div>
+</div></div></div>
+</div>
+<ul class="notes"><li>Switching a form <b>on</b> moves it to the bottom of “Pinned”; switching <b>off</b> moves it back to “Other forms”.</li><li>No pinned forms → Home’s card says “Pin forms you fill in during sessions” with an <b>Edit</b> button, so it’s never a dead end.</li><li>Pins are shared across the coach’s devices (iPad, laptop, phone).</li></ul>
+</body></html>

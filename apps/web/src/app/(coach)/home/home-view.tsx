@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   attentionGroups,
   checkClients,
@@ -126,6 +126,7 @@ export function HomeView({
   formsToReview = [],
   assessments = [],
   flagChanges = [],
+  top,
 }: {
   coachFirstName: string;
   coachId: string;
@@ -137,6 +138,8 @@ export function HomeView({
   assessments?: { clientId: string; reason: HomeReason }[];
   /** Injuries clients added or changed in the app that the coach hasn't looked at, newest first. */
   flagChanges?: FlagChangeRow[];
+  /** Under the greeting: "Run an assessment" and "Pinned forms" (2026-11-28), rendered by the page. */
+  top?: ReactNode;
 }) {
   const today = useBrowserToday();
   const greeting = useGreeting();
@@ -207,8 +210,11 @@ export function HomeView({
         <ClientSearch clients={searchable} />
       </header>
 
+      {top}
+
       {cards.length > 0 ? (
-        <section aria-labelledby="training-now-heading" className={styles.section}>
+        // iPhone: someone training comes first, above Run an assessment and Pinned forms (CSS order, home.module.css).
+        <section aria-labelledby="training-now-heading" className={cx(styles.section, styles.liveSection)}>
           <h2 id="training-now-heading" className={styles.sectionHeading}>
             <span className={styles.liveDot} aria-hidden="true" />
             Training now

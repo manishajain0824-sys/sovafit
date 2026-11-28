@@ -61,3 +61,25 @@
 .item:disabled:hover { background: transparent; }
 .button[aria-busy='true'] { cursor: progress; }
 .danger { color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }
+/* Only the phone action sheet has a backdrop. */
+.backdrop { display: none; }
+/* Unavailable right now (aria-disabled): dimmed, still focusable, a tap does nothing. */
+.item[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+.item[aria-disabled='true']:hover { background: transparent; }
+/* Phone: an action sheet along the bottom (sheetOnPhone), over a dimmed page, above the tab bar and safe area. */
+@media (max-width: 599.98px) {
+  .sheetOnPhone .menu,
+  .sheetOnPhone .menu[data-placement='up'] {
+    position: fixed;
+    z-index: 70;
+    top: auto;
+    left: var(--ct-space-2);
+    right: var(--ct-space-2);
+    bottom: calc(var(--ct-space-2) + env(safe-area-inset-bottom));
+    margin: 0;
+    padding: var(--ct-space-2);
+    border-radius: var(--ct-radius-card);
+  }
+  .sheetOnPhone .backdrop { display: block; position: fixed; inset: 0; z-index: 69; background: var(--ct-scrim); }
+  .sheetOnPhone .item { justify-content: center; min-height: 52px; font-size: var(--ct-size-section-heading); }
+}

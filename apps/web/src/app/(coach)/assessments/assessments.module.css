@@ -15,6 +15,10 @@
     radial-gradient(120% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
     linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
 }
+/* Home (2026-11-28): a plain card, so Training now keeps the screen's one copper gradient (UI rules §2.10). */
+.heroPlain { background: var(--ct-card); }
+/* Run an assessment couldn't load (Home shows the rest anyway). */
+.heroError { margin: 0; color: var(--ct-text2); }
 .heroTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .heroRow { display: flex; gap: var(--ct-space-3); align-items: flex-start; }
 .combo { position: relative; flex: 1; min-width: 0; }

@@ -7,6 +7,7 @@ import { AdaptiveDialog, Button, ErrorText, SearchBox, TextField, type AdaptiveD
 import { failureCode } from '@/lib/action-errors';
 import { startFilledForm } from '@/app/(coach)/assessments/forms/filled/actions';
 import { ClientPick, type PickClient } from './client-pick';
+import { WHO_SOMEONE, WHO_TYPED, fillInTarget } from './fill-in-target';
 import type { SendableForm } from './send-form-dialog';
 import styles from './forms.module.css';
 
@@ -41,14 +42,17 @@ export function FillInDialog({
   const typed = query.trim().replace(/\s+/g, ' ');
   const shown = useMemo(() => (typed ? smartFilter(clients ?? [], typed, (c) => `${c.firstName} ${c.lastName}`) : (clients ?? [])), [clients, typed]);
   const formName = forms.find((f) => f.id === form)?.name;
-  const someoneElse = who === 'new';
-  const person = personName.trim().replace(/\s+/g, ' ');
+  const someoneElse = who === WHO_SOMEONE;
+  // What was typed in the search, offered as a new person when it isn't a client's exact name ("New person: “Ana”"),
+  // like the Run an assessment box.
+  const offerNew = typed.length > 0 && typed.length <= 80 && !(clients ?? []).some((c) => `${c.firstName} ${c.lastName}`.trim().toLowerCase() === typed.toLowerCase());
 
   const start = async () => {
     if (!form) return setError('form_pick_one');
-    if (someoneElse && !person) return setError('form_person_name');
-    const target = client ? { clientId: client.id } : someoneElse ? { personName: person } : who ? { clientId: who } : null;
-    if (!target) return setError('form_pick_person');
+    // "New person" only counts while it is offered (not once the search is empty or is a client's exact name).
+    const picked = fillInTarget({ fixedClientId: client?.id, who: who === WHO_TYPED && !offerNew ? null : who, personName, typed });
+    if (!picked.ok) return setError(picked.code);
+    const target = picked.target;
     setPending(true);
     setError(null);
     try {
@@ -66,7 +70,7 @@ export function FillInDialog({
     }
   };
   const pickSomeoneElse = () => {
-    setWho('new');
+    setWho(WHO_SOMEONE);
     setError(null);
   };
 
@@ -155,6 +159,30 @@ export function FillInDialog({
                   }}
                 />
               ))}
+              {offerNew ? (
+                <>
+                  <p className={styles.kicker}>Not in the app yet</p>
+                  <label className={`${styles.pick} ${styles.pickSomeone}`}>
+                    <span className={`${styles.pickAvatar} ${styles.pickAvatarNew}`} aria-hidden="true">
+                      +
+                    </span>
+                    <span className={styles.pickText}>
+                      <span className={styles.pickName}>{`New person: “${typed}”`}</span>
+                      <span className={styles.caption}>Saved under this name</span>
+                    </span>
+                    <input
+                      type="radio"
+                      name="fill-who"
+                      checked={who === WHO_TYPED}
+                      onChange={() => {
+                        setWho(WHO_TYPED);
+                        setError(null);
+                      }}
+                      style={{ marginLeft: 'auto' }}
+                    />
+                  </label>
+                </>
+              ) : null}
             </div>
           </div>
         )}

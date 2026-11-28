@@ -1,5 +1,5 @@
 begin;
-select plan(56);
+select plan(58);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user
@@ -57,6 +57,7 @@ select is(
     'corrective_exercises(created_by)>auth.users:n',
     'exercise_favorites(coach_id)>auth.users:c',
     'exercises(created_by)>auth.users:n',
+    'form_pins(coach_id)>auth.users:c',
     'form_templates(created_by)>auth.users:n',
     'meals(client_id)>auth.users:c',
     'messages(sender_id)>auth.users:c',
@@ -152,6 +153,11 @@ insert into public.programs (workspace_id, name, created_by) values (:'ws', 'DR 
 select tests.create_workout(:'ws', 'DR Library day') as lib_workout \gset
 select tests.create_exercise(:'ws', 'DR Coach press') as coach_ex \gset
 insert into public.exercise_favorites (coach_id, exercise_id) values (:'coach', :'coach_ex');
+insert into public.form_pins (coach_id, workspace_id, template_id)
+select :'coach', :'ws', t.id from public.form_templates t where t.workspace_id = :'ws' limit 1;
+-- A pin under Vic's id too (a user column the delete must clear; written as the owner, whatever Vic's role).
+insert into public.form_pins (coach_id, workspace_id, template_id)
+select :'vic', :'ws', t.id from public.form_templates t where t.workspace_id = :'ws' limit 1;
 insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'DR Oats', 400, :'coach') returning id as coach_meal \gset
 insert into public.client_invite_plan_items (invite_id, workspace_id, program_id, start_on)
@@ -312,6 +318,7 @@ select
   (select count(*) from public.workouts where workspace_id = :'ws' and client_id is null) as library_workouts,
   (select count(*) from public.exercises where workspace_id = :'ws') as exercises,
   (select count(*) from public.exercise_favorites where coach_id = :'coach') as favorites,
+  (select count(*) from public.form_pins where coach_id = :'coach') as form_pins,
   (select count(*) from public.coach_meals where workspace_id = :'ws') as coach_meals,
   (select count(*) from public.workout_logs where client_id = :'kay') as kay_logs,
   (select count(*) from public.log_sets where client_id = :'kay') as kay_sets,
@@ -404,6 +411,7 @@ select
   (select count(*) from public.workouts where workspace_id = :'ws' and client_id is null) as library_workouts,
   (select count(*) from public.exercises where workspace_id = :'ws') as exercises,
   (select count(*) from public.exercise_favorites where coach_id = :'coach') as favorites,
+  (select count(*) from public.form_pins where coach_id = :'coach') as form_pins,
   (select count(*) from public.coach_meals where workspace_id = :'ws') as coach_meals,
   (select count(*) from public.workout_logs where client_id = :'kay') as kay_logs,
   (select count(*) from public.log_sets where client_id = :'kay') as kay_sets,
@@ -423,6 +431,8 @@ select is((select library_workouts from after_counts), (select library_workouts 
   'the coach keeps their library workouts');
 select is((select exercises from after_counts), (select exercises from before_counts), 'the coach keeps their exercises');
 select is((select favorites from after_counts), (select favorites from before_counts), 'the coach keeps their favourites');
+select is((select form_pins from after_counts), (select form_pins from before_counts), 'the coach keeps their pinned forms');
+select is((select form_pins from before_counts), 1::bigint, 'the coach''s pinned form was seeded');
 select is((select coach_meals from after_counts), (select coach_meals from before_counts), 'the coach keeps their meal list');
 select is((select kay_logs from after_counts), (select kay_logs from before_counts), 'Kay keeps her logs');
 select is((select kay_sets from after_counts), (select kay_sets from before_counts), 'Kay keeps her sets');

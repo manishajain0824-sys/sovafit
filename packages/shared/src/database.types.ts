@@ -2595,6 +2595,45 @@ export type Database = {
           },
         ]
       }
+      form_pins: {
+        Row: {
+          coach_id: string
+          created_at: string
+          position: number
+          template_id: string
+          workspace_id: string
+        }
+        Insert: {
+          coach_id?: string
+          created_at?: string
+          position?: number
+          template_id: string
+          workspace_id: string
+        }
+        Update: {
+          coach_id?: string
+          created_at?: string
+          position?: number
+          template_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_pins_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "form_templates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "form_pins_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       form_templates: {
         Row: {
           created_at: string
@@ -4682,6 +4721,10 @@ export type Database = {
         }[]
       }
       new_stickers_on: { Args: never; Returns: boolean }
+      pin_form: {
+        Args: { p_at?: number; p_template: string; p_workspace: string }
+        Returns: undefined
+      }
       preview_community_card: {
         Args: { p_card: Json; p_community_id: string }
         Returns: Json
@@ -4848,6 +4891,10 @@ export type Database = {
       }
       set_community_post_pinned: {
         Args: { p_pinned: boolean; p_post_id: string }
+        Returns: undefined
+      }
+      set_form_pin_order: {
+        Args: { p_ids: string[]; p_workspace: string }
         Returns: undefined
       }
       set_invite_plan: {

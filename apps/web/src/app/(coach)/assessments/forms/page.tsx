@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { requireCoach } from '@/lib/auth';
+import { loadFormPins } from '@/lib/form-pins';
 import { loadFormTemplates, loadUnlinkedForms } from '@/lib/forms';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { AssessmentsTop } from '../top';
@@ -14,8 +15,17 @@ export const metadata: Metadata = { title: 'Forms · Assessments' };
  * for someone who isn't a client yet.
  */
 export default async function FormsPage() {
-  const { workspaceId } = await requireCoach();
+  const { workspaceId, userId } = await requireCoach();
   const supabase = await createServerSupabase();
-  const [templates, filled, clients] = await Promise.all([loadFormTemplates(supabase, workspaceId), loadUnlinkedForms(supabase, workspaceId), formClientChoices()]);
-  return <FormsView templates={templates} filled={filled} clients={clients} tabs={<AssessmentsTop current="forms" />} />;
+  const [templates, filled, clients, pins] = await Promise.all([
+    loadFormTemplates(supabase, workspaceId),
+    loadUnlinkedForms(supabase, workspaceId),
+    formClientChoices(),
+    // Pins only add the Pin to Home / Unpin from Home choice: a failed read must not take the Forms page down.
+    loadFormPins(supabase, workspaceId, userId).catch((e: unknown) => {
+      console.warn(`[forms] ${e instanceof Error ? e.message : 'could not load pinned forms'}`);
+      return [];
+    }),
+  ]);
+  return <FormsView templates={templates} filled={filled} clients={clients} pins={pins} tabs={<AssessmentsTop current="forms" />} />;
 }

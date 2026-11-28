@@ -14,6 +14,11 @@ export type MoreMenuItem = {
   /** A small line icon before the label (decorative). */
   icon?: ReactNode;
   disabled?: boolean;
+  /**
+   * Can't be used right now (Move up on the first row): dimmed and announced as unavailable (aria-disabled), but it
+   * stays focusable and in the arrow-key order (UI rules §4.2); choosing it does nothing.
+   */
+  unavailable?: boolean;
 };
 
 /**
@@ -26,6 +31,7 @@ export function MoreMenu({
   items,
   disabled = false,
   busy = false,
+  sheetOnPhone = false,
   className,
 }: {
   label: string;
@@ -33,6 +39,8 @@ export function MoreMenu({
   disabled?: boolean;
   /** An action from this menu is running (for example Resend invite). */
   busy?: boolean;
+  /** On a phone the menu is an action sheet along the bottom of the screen, over a dimmed page (UI rules §5.5). */
+  sheetOnPhone?: boolean;
   className?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -52,7 +60,7 @@ export function MoreMenu({
 
   useEffect(() => {
     if (!open) return;
-    itemsRef.current.find((el) => el && !el.disabled)?.focus({ preventScroll: true });
+    itemsRef.current.find((el) => el && !el.disabled && el.getAttribute('aria-disabled') !== 'true')?.focus({ preventScroll: true });
     const outside = (e: PointerEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -77,7 +85,7 @@ export function MoreMenu({
   }
 
   return (
-    <div ref={wrapRef} className={cx(styles.wrap, className)}>
+    <div ref={wrapRef} className={cx(styles.wrap, sheetOnPhone && styles.sheetOnPhone, className)}>
       <button
         type="button"
         ref={buttonRef}
@@ -96,6 +104,10 @@ export function MoreMenu({
           <circle cx="19" cy="12" r="2" />
         </svg>
       </button>
+      {open && sheetOnPhone ? (
+        // Phone action sheet: the dimmed backdrop takes the tap that closes it, so it never reaches the row beneath.
+        <div className={styles.backdrop} aria-hidden="true" onClick={() => setOpen(false)} />
+      ) : null}
       {open ? (
         <ul id={menuId} ref={menuRef} role="menu" aria-label={label} className={styles.menu} onKeyDown={onMenuKey}>
           {items.map((item, i) => (
@@ -108,7 +120,9 @@ export function MoreMenu({
                 }}
                 className={cx(styles.item, item.danger && styles.danger)}
                 disabled={item.disabled}
+                aria-disabled={item.unavailable || undefined}
                 onClick={() => {
+                  if (item.unavailable) return;
                   setOpen(false);
                   buttonRef.current?.focus();
                   item.onSelect();
