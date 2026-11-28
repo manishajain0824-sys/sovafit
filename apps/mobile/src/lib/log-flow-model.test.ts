@@ -71,6 +71,11 @@ import {
   setMenu,
   toggleRound,
   type SupersetPageModel,
+  dropButton,
+  supersetDrop,
+  allDropTitle,
+  deletedSetMessage,
+  LAST_SET_REASON,
 } from './log-flow-model';
 
 let n = 0;
@@ -395,7 +400,7 @@ describe('pages', () => {
     expect(m.kind === 'superset' && m.rounds.map((r) => r.heading)).toEqual(['Round 1 of 4', 'Round 2 of 4', 'Round 3 of 4', 'Round 4 of 4']);
     // The next set to do is marked: A1's first set.
     expect(m.kind === 'superset' && m.rounds[0].entries.map((e) => e.rows[0].current)).toEqual([true, false]);
-    expect(m.kind === 'superset' && m.exercises.map((e) => e.label)).toEqual(['A1', 'A2']);
+    expect(m.kind === 'superset' && m.exercises.map((e) => e.label)).toEqual(['1', '2']);
     // One rest for every round: said once, in the intro, not under each round.
     expect(m.kind === 'superset' && m.intro).toBe('Back to back, then rest 1:00');
     expect(m.kind === 'superset' && m.rounds.map((r) => r.restLine)).toEqual([null, null, null, null]);
@@ -854,7 +859,7 @@ describe('the redesigned logger (approved Logger board)', () => {
   it('the bottom button names the next exercise, and Finish on the last page', () => {
     const log = mockLog();
     const s = buildSections(log);
-    expect(nextAction(log, s, { section: 0, page: 0 })).toEqual({ kind: 'next', label: 'Next: A1 Dumbbell Bench Press', to: { section: 1, page: 0 } });
+    expect(nextAction(log, s, { section: 0, page: 0 })).toEqual({ kind: 'next', label: 'Next: Dumbbell Bench Press', to: { section: 1, page: 0 } });
     expect(nextAction(log, s, { section: 1, page: 0 })).toMatchObject({ label: 'Next: Cable Tricep Pushdown' });
     expect(nextAction(log, s, { section: 1, page: 1 })).toMatchObject({ label: 'Next: Medicine Ball Slam, Farmers Walk or Overhead Throw' });
     expect(nextAction(log, s, { section: 2, page: 0 })).toEqual({ kind: 'finish' });
@@ -863,7 +868,7 @@ describe('the redesigned logger (approved Logger board)', () => {
   it('Today says what is next: in a superset the exercise of its next set', () => {
     let log = tickAll(mockLog(), 0);
     log = completeSet(log, log.blocks[1].exercises[0].sets[0].id, NOW);
-    expect(nextUpLabel(log)).toBe('A2 Alternating DB Curl');
+    expect(nextUpLabel(log)).toBe('Alternating DB Curl');
   });
 
   it('counts the unticked sets a page leaves behind', () => {
@@ -986,16 +991,16 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     log = tickAt(log, b(log, 0), 15, 12, 2);
     const m = superset(log);
     expect(m.rounds[0].parts.map((p) => [p.label, p.text])).toEqual([
-      ['A1', '45 × 12'],
-      ['A2', '15 × 12'],
+      ['1', '45 × 12'],
+      ['2', '15 × 12'],
     ]);
     expect(m.rounds[0].progress).toBeNull();
     // A round to come shows the plan.
-    expect(m.rounds[2].parts.map((p) => p.label)).toEqual(['A1', 'A2']);
+    expect(m.rounds[2].parts.map((p) => p.label)).toEqual(['1', '2']);
     expect(m.rounds[2].parts[0].text).not.toBe('–');
     // Half done: "1 of 2 done · next A2".
     log = tickAt(log, a(log, 1), 50, 10, 3);
-    expect(superset(log).rounds[1].progress).toEqual({ done: 1, total: 2, next: { exerciseIndex: 1, label: 'A2', tag: null } });
+    expect(superset(log).rounds[1].progress).toEqual({ done: 1, total: 2, next: { exerciseIndex: 1, label: '2', tag: null } });
   });
 
   it('a folded round sums up each set, a drop as "+↓"', () => {
@@ -1187,7 +1192,10 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     ]);
     const rows = setRows(bench, 'lb', []);
     expect(setMenu(rows[0]).map((m) => m.title)).toEqual(['Add drop set', 'Delete set']);
-    expect(setMenu(setRows(arms, 'lb', [])[0])).toEqual([]);
+    // The only set: Delete set stays in the menu, off, saying why (logger-changes board).
+    expect(setMenu(setRows(arms, 'lb', [])[0])).toEqual([
+      { key: 'delete-set', title: 'Delete set', destructive: true, disabled: true, reason: LAST_SET_REASON },
+    ]);
   });
 
   it('each exercise says last time with its units, and nothing the first time', () => {
@@ -1198,5 +1206,167 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     };
     const m = buildPage(log, buildSections(log)[1].pages[0], 'lb', last);
     expect(m.kind === 'superset' && m.exercises.map((e) => e.lastLine)).toEqual(['Last: 55 lb × 10', null]);
+  });
+});
+
+describe('coach Luis’s logger changes (approved logger-changes board)', () => {
+  const T = (m: number) => `2026-11-06T11:${String(m).padStart(2, '0')}:00.000Z`;
+  const tickAt = (log: WorkoutLogDoc, setId: string, lb: number, reps: number, minute: number) =>
+    completeSetWith(log, setId, { weightKg: lb * LB, reps, durationS: null, distanceM: null }, T(minute));
+  const pushdown = (log: WorkoutLogDoc) => log.blocks[2].exercises[0];
+  const straightLog = (): WorkoutLogDoc => {
+    const doc = WorkoutDoc.parse({
+      id: uuid(),
+      name: 'Squats',
+      notes: null,
+      blocks: [{ id: uuid(), kind: 'straight', exercises: [exercise('Barbell Squat', [set('warmup', { targetWeightKg: 44 * LB, targetRepsMin: 10, targetRepsMax: 10 }), set('normal', { targetWeightKg: 140 * LB, targetRepsMin: 8, targetRepsMax: 8 }), set('normal', { targetWeightKg: 140 * LB, targetRepsMin: 6, targetRepsMax: 6 })])] }],
+    });
+    return startLogFromWorkout(doc, uuid, NOW);
+  };
+  const squat = (log: WorkoutLogDoc) => log.blocks[0].exercises[0];
+
+  describe('↓ Drop set button', () => {
+    it('is off until a set is ticked, saying why', () => {
+      const log = straightLog();
+      expect(dropButton(squat(log), 'lb', [])).toEqual({ kind: 'off', reason: 'Tick a set first: the drop goes after it.' });
+      // A ticked warm-up is not a working set.
+      const warm = tickAt(log, squat(log).sets[0].id, 44, 10, 1);
+      expect(dropButton(squat(warm), 'lb', []).kind).toBe('off');
+    });
+
+    it('follows the last set you ticked, and says where the drop goes', () => {
+      let log = straightLog();
+      log = tickAt(log, squat(log).sets[1].id, 140, 8, 1);
+      log = tickAt(log, squat(log).sets[2].id, 140, 6, 2);
+      expect(dropButton(squat(log), 'lb', [])).toEqual({
+        kind: 'ready',
+        afterSetId: squat(log).sets[2].id,
+        hint: 'Drop set goes after set 2, the last set you ticked.',
+      });
+      // Going back to set 1 and ticking it again later moves the drop there.
+      log = toggleSet(log, squat(log).sets[1].id, T(3)).log;
+      log = tickAt(log, squat(log).sets[1].id, 140, 8, 4);
+      expect(dropButton(squat(log), 'lb', [])).toMatchObject({ afterSetId: squat(log).sets[1].id, hint: 'Drop set goes after set 1, the last set you ticked.' });
+    });
+
+    it('cascades: a ticked drop names its set’s drop set, and the next drop starts from it', () => {
+      let log = straightLog();
+      log = tickAt(log, squat(log).sets[2].id, 140, 6, 1);
+      const ex = squat(log);
+      log = addDropSet(log, ex.id, ex.sets[2].id, 'd1', 'lb', [], T(2));
+      log = tickAt(log, 'd1', 105, 6, 3);
+      const b = dropButton(squat(log), 'lb', []);
+      expect(b).toEqual({ kind: 'ready', afterSetId: 'd1', hint: "Drop set goes after set 2's drop set, the last set you ticked." });
+      log = addDropSet(log, ex.id, 'd1', 'd2', 'lb', [], T(4));
+      const d2 = squat(log).sets.find((x) => x.id === 'd2');
+      expect(Math.round((d2!.actualWeightKg ?? 0) / LB)).toBe(75);
+      expect(d2!.actualReps).toBe(6);
+    });
+
+    it('is off for an exercise with no weight, and when 75% is under one plate step', () => {
+      let log = mockLog();
+      const circles = log.blocks[0].exercises[0];
+      log = completeSetWith(log, circles.sets[0].id, { weightKg: null, reps: 10, durationS: null, distanceM: null }, T(1));
+      expect(dropButton(log.blocks[0].exercises[0], 'lb', [])).toEqual({ kind: 'off', reason: 'Drop sets need a weight. This exercise has none.' });
+      let light = straightLog();
+      light = tickAt(light, squat(light).sets[1].id, 5, 8, 1);
+      expect(dropButton(squat(light), 'lb', [])).toEqual({ kind: 'off', reason: 'This set is too light to drop from.' });
+    });
+  });
+
+  it('every page carries its ↓ Drop set state', () => {
+    let log = mockLog();
+    const s = buildSections(log);
+    const straightPage = buildPage(log, s[1].pages[1], 'lb', {});
+    expect(straightPage.kind === 'straight' && straightPage.drop).toEqual({ kind: 'off', reason: 'Tick a set first: the drop goes after it.' });
+    log = tickAt(log, log.blocks[1].exercises[0].sets[0].id, 60, 12, 1);
+    const ss = buildPage(log, s[1].pages[0], 'lb', {});
+    expect(ss.kind === 'superset' && ss.drop.kind).toBe('ready');
+    const option = buildPage(log, s[2].pages[0], 'lb', {});
+    expect(option.kind === 'option' && option.drop.kind).toBe('off');
+  });
+
+  describe('superset drop picker', () => {
+    const block = (log: WorkoutLogDoc) => log.blocks[1];
+    const a = (log: WorkoutLogDoc, i: number) => log.blocks[1].exercises[0].sets[i].id;
+    const b = (log: WorkoutLogDoc, i: number) => log.blocks[1].exercises[1].sets[i].id;
+    const lastOf = () => [];
+
+    it('is off until something is ticked', () => {
+      expect(supersetDrop(block(mockLog()), 'lb', lastOf)).toEqual({ kind: 'off', reason: 'Tick a set first: the drop goes after it.' });
+    });
+
+    it('greys an exercise not ticked in that round, with its reason; Both only when all are ticked', () => {
+      let log = mockLog();
+      log = tickAt(log, a(log, 0), 45, 12, 1);
+      log = tickAt(log, b(log, 0), 15, 12, 2);
+      log = tickAt(log, a(log, 2), 60, 12, 3);
+      const pick = supersetDrop(block(log), 'lb', lastOf);
+      expect(pick).toEqual({
+        kind: 'ready',
+        title: 'Drop set for which exercise?',
+        subtitle: 'It goes after your round 3 set.',
+        hint: 'Drop set goes after round 3, the last round you ticked.',
+        choices: [
+          { exerciseIndex: 0, logExerciseId: block(log).exercises[0].id, afterSetId: a(log, 2), name: 'Dumbbell Bench Press', detail: '60 → 45 lb', enabled: true },
+          { exerciseIndex: 1, logExerciseId: block(log).exercises[1].id, afterSetId: null, name: 'Alternating DB Curl', detail: 'tick its round 3 set first', enabled: false },
+        ],
+        all: null,
+      });
+      log = tickAt(log, b(log, 2), 20, 12, 4);
+      const both = supersetDrop(block(log), 'lb', lastOf);
+      expect(both.kind === 'ready' && both.choices.map((c) => [c.enabled, c.detail])).toEqual([
+        [true, '60 → 45 lb'],
+        [true, '20 → 15 lb'],
+      ]);
+      expect(both.kind === 'ready' && both.all).toEqual({ title: 'Both exercises', detail: 'one drop each' });
+    });
+
+    it('says "All exercises" for three or four', () => {
+      expect(allDropTitle(3)).toBe('All exercises');
+      expect(allDropTitle(4)).toBe('All exercises');
+      expect(allDropTitle(2)).toBe('Both exercises');
+    });
+
+    it('is off for a reps-only superset, saying so', () => {
+      const doc = WorkoutDoc.parse({
+        id: uuid(),
+        name: 'Core',
+        notes: null,
+        blocks: [
+          { id: uuid(), kind: 'straight', exercises: [exercise('Plank', [set('normal', { targetWeightKg: null })], 'reps')] },
+          { id: uuid(), kind: 'superset', exercises: [exercise('Hanging Leg Raise', [set('normal', { targetWeightKg: null })], 'reps'), exercise('Toe Touchers', [set('normal', { targetWeightKg: null })], 'reps')] },
+        ],
+      });
+      let log = startLogFromWorkout(doc, uuid, NOW);
+      log = completeSetWith(log, log.blocks[1].exercises[0].sets[0].id, { weightKg: null, reps: 12, durationS: null, distanceM: null }, T(1));
+      expect(supersetDrop(log.blocks[1], 'lb', lastOf)).toEqual({ kind: 'off', reason: 'Drop sets need a weight. These exercises have none.' });
+    });
+  });
+
+  describe('delete with Undo', () => {
+    it('says what went, with its numbers: "Set 2 deleted · 140 lb × 6"', () => {
+      let log = straightLog();
+      log = tickAt(log, squat(log).sets[2].id, 140, 6, 1);
+      const row = setRows(squat(log), 'lb', [])[2];
+      expect(deletedSetMessage(row, 0, null)).toBe('Set 2 deleted · 140 lb × 6');
+      // Its drops go with it, and the message says so.
+      expect(deletedSetMessage(row, 1, null)).toBe('Set 2 and its drop set deleted · 140 lb × 6');
+      expect(deletedSetMessage(row, 2, null)).toBe('Set 2 and its 2 drop sets deleted · 140 lb × 6');
+      // In a superset it names the exercise.
+      expect(deletedSetMessage(row, 0, 'Barbell Squat')).toBe('Barbell Squat set 2 deleted · 140 lb × 6');
+      // An untouched set shows its plan.
+      expect(deletedSetMessage(setRows(squat(log), 'lb', [])[1], 0, null)).toBe('Set 1 deleted · 140 lb × 8');
+    });
+
+    it('a drop set reads "Drop set deleted"', () => {
+      const log = mockLog();
+      const drop = setRows(pushdown(log), 'lb', [])[2];
+      expect(deletedSetMessage(drop, 0, null)).toBe('Drop set deleted · 20 lb × 12');
+    });
+
+    it('the last set can’t go: its reason', () => {
+      expect(LAST_SET_REASON).toBe('An exercise keeps at least 1 set. To drop the exercise, use Remove exercise in its ··· menu.');
+    });
   });
 });

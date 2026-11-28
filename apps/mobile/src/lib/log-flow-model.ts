@@ -18,10 +18,14 @@ import {
   completeSetWith,
   completedSetCount,
   removeLogSet,
-  addLogDrop,
   addLogSet,
   cursorStep,
-  dropSetWeightKg,
+  dropButtonState,
+  dropHint,
+  supersetDropState,
+  supersetDropHint,
+  dropPlan,
+  addDropSet,
   updateActual,
   distanceUnitFor,
   formatClock,
@@ -186,16 +190,16 @@ export function startPlace(log: WorkoutLogDoc, sections: readonly FlowSection[])
 }
 
 /**
- * What a page is called in "Next: …" and on Today: the exercise; in a superset the exercise of its next set with its
- * A1 label; a pick-one group's pick, else its options ("Bike sprints or Sled push").
+ * What a page is called in "Next: …" and on Today: the exercise; in a superset the exercise of its next set (no A1 /
+ * B1 letter any more: exercises are told apart by colour and number on the page, logger-changes board); a pick-one
+ * group's pick, else its options ("Bike sprints or Sled push").
  */
 export function pageLabel(log: WorkoutLogDoc, page: FlowPage): string {
   const block = log.blocks[page.blockIndex];
   if (!block) return '';
   if (page.kind === 'superset') {
     const i = cursorStep(block)?.exerciseIndex ?? 0;
-    const letter = supersetLetters(log.blocks)[page.blockIndex] ?? 'A';
-    return `${letter}${i + 1} ${block.exercises[i]?.exerciseName ?? ''}`.trim();
+    return block.exercises[i]?.exerciseName ?? '';
   }
   if (page.kind === 'option') {
     const picked = block.exercises.find((e) => e.id === block.pickedExerciseId);
@@ -226,16 +230,13 @@ export function placeOfSet(log: WorkoutLogDoc, sections: readonly FlowSection[],
   return null;
 }
 
-/** A set's exercise as Today names it: "Leg Press", "B1 Leg Press" in a superset; null when the set is gone. */
+/** A set's exercise as Today names it ("Leg Press", in a superset too); null when the set is gone. */
 export function exerciseLabelOfSet(log: WorkoutLogDoc, setId: string): string | null {
   const bi = log.blocks.findIndex((b) => b.exercises.some((e) => e.sets.some((x) => x.id === setId)));
   const block = log.blocks[bi];
   if (!block) return null;
   const i = block.exercises.findIndex((e) => e.sets.some((x) => x.id === setId));
-  const name = block.exercises[i]?.exerciseName ?? '';
-  if (block.kind !== 'superset') return name || null;
-  const letter = supersetLetters(log.blocks)[bi] ?? 'A';
-  return `${letter}${i + 1} ${name}`.trim();
+  return block.exercises[i]?.exerciseName || null;
 }
 
 /** The bottom button: "Next: Leg Extension", or Finish workout on the last page. */
@@ -660,7 +661,7 @@ export type ExerciseModel = {
   logExerciseId: string;
   exerciseId: string;
   name: string;
-  /** "A1" in a superset, else null. */
+  /** Its number in a superset ("1", "2": shown in its colour), else null. */
   label: string | null;
   note: string | null;
   restLine: string | null;
@@ -700,7 +701,7 @@ export function progressionLine(ex: LogExerciseDoc, last: LastResults, progressi
   return `Suggested ${formatSideWeight(s.weightKg, progression.units, sideOpts(ex).weightPerSide)} · ${progressionHint(s, progression.units)}`;
 }
 
-export type StraightPageModel = { kind: 'straight'; exercise: ExerciseModel; rows: RowModel[]; allDone: boolean };
+export type StraightPageModel = { kind: 'straight'; exercise: ExerciseModel; rows: RowModel[]; allDone: boolean; /** "↓ Drop set" beside "+ Add set". */ drop: DropButton };
 
 /**
  * How a round shows (approved Superset boards SS1–SS5):
@@ -749,6 +750,8 @@ export type SupersetPageModel = {
   helpAfter: Record<number, string>;
   rounds: RoundModel[];
   allDone: boolean;
+  /** "↓ Drop set" beside "+ Add round": the picker, or why it is off. */
+  drop: SupersetDrop;
 };
 
 /** A done set in short: "45 × 12", "12", "0:45" (the units are on the exercise rows). */
@@ -837,6 +840,7 @@ export type OptionPageModel = {
   exercise: ExerciseModel;
   rows: RowModel[];
   allDone: boolean;
+  drop: DropButton;
 };
 
 export type PageModel = StraightPageModel | SupersetPageModel | OptionPageModel;
@@ -903,7 +907,7 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
 
   if (page.kind === 'superset') {
     const letter = supersetLetters(log.blocks)[page.blockIndex] ?? 'A';
-    const exercises = block.exercises.map((ex, i) => exerciseModel(ex, i, `${letter}${i + 1}`, last, progression, units));
+    const exercises = block.exercises.map((ex, i) => exerciseModel(ex, i, String(i + 1), last, progression, units));
     const plan = supersetRounds(block);
     const roundCount = plan.length;
     const cursor = cursorStep(block);
@@ -979,6 +983,7 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
       helpAfter,
       rounds,
       allDone: isBlockDone(block),
+      drop: supersetDrop(block, units, lastOf),
     };
   }
 
@@ -994,6 +999,7 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
       exercise: exerciseModel(ex, shownIndex, null, last, progression, units),
       rows: setRows(ex, units, lastOf(ex), undefined, lastTimeOf(ex)),
       allDone: block.pickedExerciseId !== null && isBlockDone(block),
+      drop: dropButton(ex, units, lastOf(ex)),
     };
   }
 
@@ -1003,6 +1009,7 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
     exercise: exerciseModel(ex, 0, null, last, progression, units),
     rows: setRows(ex, units, lastOf(ex), undefined, lastTimeOf(ex)),
     allDone: isBlockDone(block),
+    drop: dropButton(ex, units, lastOf(ex)),
   };
 }
 
@@ -1042,32 +1049,11 @@ export function addRound(log: WorkoutLogDoc, blockId: string, makeId: () => stri
 }
 
 /**
- * Where a drop for this set would go and what it starts with: after the set's own drops, at 75% of the set above it
- * (done, else as planned), rounded down to the plate step (shared dropSetWeightKg), and the same reps as the set above
- * (approved LG2 board: "the reps just done at a lower weight"). Null when it can have none: no weight logged, a
- * warm-up, or too light to drop (75% under one step). An unknown weight still allows one, its weight empty.
+ * Where a drop for this set would go and what it starts with, and adding it: the shared rule (@caltracker/shared
+ * logs/drops, the same on the coach's session logger): after the set's own drops, at 75% of the set above rounded down
+ * to the plate step, the same reps.
  */
-export function dropPlan(
-  ex: LogExerciseDoc,
-  setId: string,
-  units: Units,
-  lastSets: readonly LastResultSet[],
-): { parentId: string; weightKg: number | null; reps: number | null } | null {
-  if (!fieldsFor(ex).includes('weight')) return null;
-  let parentAt = ex.sets.findIndex((s) => s.id === setId);
-  while (parentAt > 0 && ex.sets[parentAt].setType === 'drop') parentAt -= 1;
-  const parent = ex.sets[parentAt];
-  if (!parent || parent.setType !== 'normal') return null;
-  let aboveAt = parentAt;
-  while (ex.sets[aboveAt + 1]?.setType === 'drop') aboveAt += 1;
-  const above = ex.sets[aboveAt];
-  const planned = resolveSetValues(ex, above.id, lastSets, units);
-  const reps = fieldsFor(ex).includes('reps') ? (above.actualReps ?? planned.reps) : null;
-  const baseKg = above.actualWeightKg ?? planned.weightKg;
-  if (baseKg === null || baseKg <= 0) return { parentId: parent.id, weightKg: null, reps };
-  const weightKg = dropSetWeightKg(baseKg, units);
-  return weightKg === null ? null : { parentId: parent.id, weightKg, reps };
-}
+export { addDropSet, dropPlan };
 
 /**
  * The set the exercise ··· menu's "Add drop set" follows: the last ticked working set, else the set the outline is
@@ -1082,31 +1068,6 @@ export function exerciseDropSetId(block: LogBlockDoc, ex: LogExerciseDoc): strin
   const cursor = cursorStep(block);
   if (cursor && cursor.kind !== 'warmup' && block.exercises[cursor.exerciseIndex]?.id === ex.id) return cursor.setId;
   return [...ex.sets].reverse().find((s) => s.setType === 'normal')?.id ?? null;
-}
-
-/**
- * "Add drop set": a ↓ Drop row after the set (after its drops, if any), its weight and reps started as dropPlan says. `dropId`
- * is the new set's id, so the screen can put the cursor in its reps. Nothing changes when the set can't have a drop.
- */
-export function addDropSet(
-  log: WorkoutLogDoc,
-  logExerciseId: string,
-  setId: string,
-  dropId: string,
-  units: Units,
-  lastSets: readonly LastResultSet[],
-  nowIso: string,
-): WorkoutLogDoc {
-  const ex = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
-  const plan = ex ? dropPlan(ex, setId, units, lastSets) : null;
-  if (!plan) return log;
-  const added = addLogDrop(log, logExerciseId, plan.parentId, () => dropId, nowIso);
-  if (added === log) return log;
-  const patch: ActualPatch = {
-    ...(plan.weightKg === null ? {} : { actualWeightKg: plan.weightKg }),
-    ...(plan.reps === null ? {} : { actualReps: plan.reps }),
-  };
-  return Object.keys(patch).length === 0 ? added : updateActual(added, dropId, patch);
 }
 
 export type MenuKey = 'note' | 'history' | 'info' | 'add-set' | 'add-drop' | 'delete-set' | 'remove';
@@ -1131,12 +1092,117 @@ export function exerciseMenu(
   ];
 }
 
-/** A set row's menu (its ··· or a long press): Add drop set above Delete set (approved SS3 board). */
-export function setMenu(row: Pick<RowModel, 'canDrop' | 'deletable'>): Array<{ key: 'add-drop' | 'delete-set'; title: string; destructive?: boolean }> {
+/**
+ * A set row's menu (its ··· or a long press): Add drop set above Delete set (approved SS3 board). Delete set is always
+ * there; on the exercise's last set it is off, with the reason (logger-changes board).
+ */
+export function setMenu(
+  row: Pick<RowModel, 'canDrop' | 'deletable'>,
+): Array<{ key: 'add-drop' | 'delete-set'; title: string; destructive?: boolean; disabled?: boolean; reason?: string }> {
   return [
     ...(row.canDrop ? [{ key: 'add-drop' as const, title: 'Add drop set' }] : []),
-    ...(row.deletable ? [{ key: 'delete-set' as const, title: 'Delete set', destructive: true }] : []),
+    row.deletable
+      ? { key: 'delete-set' as const, title: 'Delete set', destructive: true }
+      : { key: 'delete-set' as const, title: 'Delete set', destructive: true, disabled: true, reason: LAST_SET_REASON },
   ];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// ↓ Drop set button, superset drop picker, delete with Undo (approved logger-changes board, coach Luis)
+
+/** Why a set's "Delete set" is off: the shared rule keeps an exercise's last working set. */
+export const LAST_SET_REASON = 'An exercise keeps at least 1 set. To drop the exercise, use Remove exercise in its ··· menu.';
+
+export type DropButton = { kind: 'ready'; afterSetId: string; hint: string } | { kind: 'off'; reason: string };
+
+/**
+ * The visible "↓ Drop set" beside "+ Add set" (shared dropButtonState): the drop goes after the last set you ticked
+ * (and its drops). Off, with its reason, until a working set is ticked, for an exercise with no weight, and when 75%
+ * is under one plate step.
+ */
+export function dropButton(ex: LogExerciseDoc, units: Units, lastSets: readonly LastResultSet[]): DropButton {
+  const state = dropButtonState(ex, units, lastSets);
+  return state.kind === 'ready' ? { kind: 'ready', afterSetId: state.setId, hint: dropHint(state) } : { kind: 'off', reason: dropHint(state) };
+}
+
+/** "Both exercises" (two) or "All exercises" (three or four): the picker's every-exercise row. */
+export function allDropTitle(count: number): string {
+  return count === 2 ? 'Both exercises' : 'All exercises';
+}
+
+export type DropChoice = {
+  exerciseIndex: number;
+  logExerciseId: string;
+  /** The set in that round the drop follows (its working set), or null when it can't take one. */
+  afterSetId: string | null;
+  name: string;
+  /** "60 → 45 lb" when it can take one, else why not ("tick its round 3 set first"). */
+  detail: string;
+  enabled: boolean;
+};
+
+export type SupersetDrop =
+  | { kind: 'off'; reason: string }
+  | {
+      kind: 'ready';
+      title: string;
+      subtitle: string;
+      /** The line under the buttons. */
+      hint: string;
+      choices: DropChoice[];
+      /** "Both exercises · one drop each", only when every exercise of the round can take one. */
+      all: { title: string; detail: string } | null;
+    };
+
+/**
+ * "↓ Drop set" beside "+ Add round" (shared supersetDropState): which exercise of the last round you ticked takes the
+ * drop. One not ticked in that round is greyed with its reason; "Both / All exercises" only when all of them can.
+ */
+export function supersetDrop(block: LogBlockDoc, units: Units, lastOf: (ex: LogExerciseDoc) => readonly LastResultSet[]): SupersetDrop {
+  const byExerciseId = new Map(block.exercises.map((e) => [e.exerciseId, e]));
+  const state = supersetDropState(block, units, (exerciseId) => {
+    const ex = byExerciseId.get(exerciseId);
+    return ex ? lastOf(ex) : [];
+  });
+  if (state.kind === 'blocked') return { kind: 'off', reason: supersetDropHint(state) };
+  const choices: DropChoice[] = state.choices.map((c) => {
+    const exerciseIndex = c.number - 1;
+    const ex = block.exercises[exerciseIndex];
+    const base = { exerciseIndex, logExerciseId: c.logExerciseId, afterSetId: c.setId, name: c.exerciseName };
+    if (c.reason !== null || !c.plan || !ex) return { ...base, detail: c.reason ?? '', enabled: false };
+    // From the set just above (the working set, or its last drop) to where the drop starts.
+    const above = ex.sets.find((x) => x.id === c.plan!.afterId) ?? ex.sets[0];
+    const values = resolveSetValues(ex, above.id, lastOf(ex), units);
+    const fromKg = above.actualWeightKg ?? values.weightKg;
+    const unit = cellFor('weight', above, values, units, ex.eachSide === true, sideOpts(ex).weightPerSide).unit;
+    const detail = c.plan.weightKg === null || fromKg === null ? 'weight to type' : `${kgToInput(fromKg, units)} → ${kgToInput(c.plan.weightKg, units)} ${unit}`;
+    return { ...base, detail, enabled: true };
+  });
+  return {
+    kind: 'ready',
+    title: 'Drop set for which exercise?',
+    subtitle: `It goes after your ${state.roundLabel} set.`,
+    hint: supersetDropHint(state),
+    choices,
+    all: state.all ? { title: allDropTitle(choices.length), detail: 'one drop each' } : null,
+  };
+}
+
+/**
+ * The Undo toast after deleting a set: "Set 2 deleted · 140 lb × 6" (what it holds, else its plan), saying when its
+ * drops went too; in a superset with the exercise's name.
+ */
+export function deletedSetMessage(row: RowModel, dropsWithIt: number, exerciseName: string | null): string {
+  const parts = row.cells.flatMap((c) => {
+    const v = c.value || (/^[\d.,:]+$/.test(c.placeholder) ? c.placeholder : '');
+    if (!v) return [];
+    if (c.field === 'weight') return [`${v} ${c.unit.split(' ')[0]}`];
+    if (c.field === 'distance') return [`${v} ${c.unit}`];
+    return [v];
+  });
+  const what = exerciseName ? `${exerciseName} ${row.name.charAt(0).toLowerCase()}${row.name.slice(1)}` : row.name;
+  const drops = dropsWithIt === 0 ? '' : dropsWithIt === 1 ? ' and its drop set' : ` and its ${dropsWithIt} drop sets`;
+  return `${what}${drops} deleted${parts.length > 0 ? ` · ${parts.join(' × ')}` : ''}`;
 }
 
 const isEmpty = (v: SetValues) => v.reps === null && v.weightKg === null && v.durationS === null && v.distanceM === null;
