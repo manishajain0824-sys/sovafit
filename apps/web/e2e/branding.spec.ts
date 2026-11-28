@@ -135,6 +135,22 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   const sidebar = page.locator('[data-coach-sidebar]');
   // A 76 px rail (TH8) with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
   expect((await sidebar.boundingBox())!.width).toBe(76);
+  // Luis (iPad): every item is the same height, evenly spaced in both groups, inside the rail, and no label is cut off.
+  const items = await sidebar.evaluate((rail) => {
+    const r = rail.getBoundingClientRect();
+    return Array.from(rail.querySelectorAll<HTMLElement>('nav[aria-label="Main"] > *, a[href="/help"], a[href="/profile"]'))
+      .filter((el) => el.getClientRects().length > 0)
+      .map((el) => {
+        const b = el.getBoundingClientRect();
+        const labels = Array.from(el.querySelectorAll<HTMLElement>('span')).filter((s) => s.getClientRects().length > 0 && !s.hasAttribute('data-nav-badge') && s.textContent);
+        return { name: el.getAttribute('aria-label') ?? '', top: b.top, height: b.height, inside: b.left >= r.left && b.right <= r.right - 1, clipped: labels.some((s) => s.scrollWidth > s.clientWidth) };
+      });
+  });
+  expect(items.length).toBe(10);
+  for (const item of items) expect(item, item.name).toMatchObject({ height: 52, inside: true, clipped: false });
+  const gaps = items.slice(1).map((it, i) => Math.round(it.top - items[i]!.top - items[i]!.height));
+  // Within each group the gap is 4 px (Help starts the bottom group, pushed down).
+  expect(gaps.filter((_, i) => i !== 7)).toEqual(Array(8).fill(4));
   for (const name of ['Clients', 'Library', 'Meals']) {
     const link = nav.getByRole(name === 'Library' ? 'button' : 'link', { name });
     await expect(link).toHaveAttribute('aria-label', name);
@@ -146,6 +162,20 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   await expect(page.locator('[data-coach-sidebar]').getByRole('link', { name: 'Profile' })).toBeVisible();
   // Mouse users get the name as a tooltip.
   await expect(nav.getByRole('button', { name: 'Library' })).toHaveAttribute('title', 'Library');
+});
+
+test('on a landscape iPad in Safari (1180 x 746) the whole rail fits, with a clear gap before Help', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 746 });
+  await signInAsDemoCoach(page);
+  const sidebar = page.locator('[data-coach-sidebar]');
+  // No scrolling needed: every item, down to Terms, is on screen.
+  expect(await sidebar.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  for (const link of await sidebar.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 });
+  await expect(sidebar.getByRole('button', { name: 'Library' })).toBeInViewport({ ratio: 1 });
+  // The bottom group (Help, Profile, Privacy, Terms) stays visibly apart from the main group.
+  const assessments = (await sidebar.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Assessments' }).boundingBox())!;
+  const help = (await sidebar.getByRole('link', { name: 'Help' }).boundingBox())!;
+  expect(help.y - (assessments.y + assessments.height)).toBeGreaterThanOrEqual(16);
 });
 
 test('on a short screen the icon rail scrolls, so Help and Profile stay reachable', async ({ page }) => {
