@@ -136,47 +136,57 @@
 .navLabelRail { display: none; }
 
 .content {
+  /* The page gutters, as properties: full-bleed bands (the Training now row, the live header) undo exactly these. */
+  --coach-content-top: 28px;
+  --coach-content-x: var(--ct-space-10);
   min-width: 0;
-  padding: 28px var(--ct-space-10) var(--ct-space-12);
+  padding: var(--coach-content-top) var(--coach-content-x) var(--ct-space-12);
 }
 
-/* Below 1200 px (iPad portrait and landscape, small laptops) the sidebar becomes an 80 px rail so the calendar, program
+/* Below 1200 px (iPad portrait and landscape, small laptops) the sidebar becomes an 88 px rail so the calendar, program
    grid and builder get the width. Each item keeps a short label under its icon (touch has no hover tooltips). The rail
    still scrolls, so Profile stays reachable on short screens (zoom, split view). */
 @media (max-width: 1199.98px) {
-  .shell { grid-template-columns: 76px minmax(0, 1fr); }
+  .shell { grid-template-columns: 88px minmax(0, 1fr); }
   .sidebar { padding: var(--ct-space-3-5) var(--ct-space-1); align-items: center; gap: var(--ct-space-3); }
   .brand { padding: 0; align-items: center; }
   .logoFull, .workspace { display: none; }
   .logoMark { display: inline-flex; font-size: 22px; }
   .nav, .bottom { width: 100%; }
+  /* Every rail item is the same box (Luis, iPad): one fixed height that fits the two-line "Assess-ments", the full rail
+     width less a 4 px margin each side (so the lit box never touches the rail's edge), and the same 4 px gap between
+     items in both groups. */
   .navItem {
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    width: 72px;
-    min-height: 56px;
-    padding: var(--ct-space-1) 0;
-    margin: 0 auto;
+    width: 100%;
+    min-height: 0;
+    height: 60px;
+    padding: 0 var(--ct-space-1);
+    margin: 0;
     font-size: 12px;
     font-weight: var(--ct-weight-section-heading);
     text-align: center;
   }
-  .navBadge { position: absolute; top: 2px; right: 2px; margin: 0; box-shadow: 0 0 0 2px var(--ct-bg); }
+  /* On the icon's top-right corner (as on the phone tab bar), not the item's, so it never reaches the rail's edge. */
+  .navBadge { position: absolute; top: var(--ct-space-1); left: calc(50% + 6px); right: auto; margin: 0; box-shadow: 0 0 0 2px var(--ct-bg); }
   /* The rail has no room for the edge bar: the raised fill and copper icon mark the page. */
   .navItemCurrent::before { display: none; }
-  .legal { flex-direction: column; align-items: center; padding: 0; }
+  .bottom { gap: var(--ct-space-1); }
+  .legal { flex-direction: column; align-items: stretch; gap: var(--ct-space-1); padding: 0; }
   .legal a { justify-content: center; min-width: var(--ct-tap-min); }
-  .navLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+  /* A hair tighter, so the longest one-line labels ("Community", "Messages") keep a few px clear of the item's edge. */
+  .navLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15; letter-spacing: -0.01em; }
   /* "Assessments" is too wide for the rail: it breaks at its soft hyphen ("Assess-" / "ments"), as AS1 draws it. */
   .navLabelFull { display: none; }
   .navLabelRail { display: inline; white-space: normal; hyphens: manual; text-overflow: clip; }
 }
 @media (max-width: 899.98px) {
-  .content { padding: var(--ct-space-6) var(--ct-space-6) 40px; }
+  .content { --coach-content-top: var(--ct-space-6); --coach-content-x: var(--ct-space-6); padding-bottom: 40px; }
 }
 @media (max-width: 599.98px) {
-  .content { padding: var(--ct-space-2) var(--ct-space-4) 40px; }
+  .content { --coach-content-top: var(--ct-space-2); --coach-content-x: var(--ct-space-4); padding-bottom: 40px; }
 }
 
 /* iPhone (below the 600 px tablet breakpoint): no rail. A tab bar is fixed to the bottom (Home, Clients, Messages,
@@ -334,9 +344,11 @@
     overflow: visible;
     clip-path: none;
     white-space: normal;
+    letter-spacing: normal;
   }
   .navBadge {
     top: var(--ct-space-2);
+    left: auto;
     right: var(--ct-space-2-5);
     min-width: 22px;
     line-height: 22px;
@@ -344,6 +356,7 @@
   .legal {
     grid-column: 1 / -1;
     flex-direction: row;
+    align-items: center;
     justify-content: center;
     gap: var(--ct-space-4);
   }

@@ -266,6 +266,10 @@ test('with two people training, tabs switch between watching one and logging the
   await expect(vTab).toHaveAttribute('aria-selected', 'true');
   await expect(vTab).toHaveAccessibleName('Vera, 3 of 18 sets');
   await expect(pTab).toHaveAccessibleName('Pat, 1 of 3 sets');
+  // The bubbles keep the same room under them as above (Luis, iPad): they don't sit on the live header's edge.
+  const tabsBox = (await tabs.boundingBox())!;
+  const headBox = (await page.locator('header').filter({ hasText: 'LIVE · VERA KIM' }).boundingBox())!;
+  expect(headBox.y - (tabsBox.y + tabsBox.height)).toBeGreaterThanOrEqual(16);
   await shoot(page, 'live-view-two-people');
   await waitUntilLive(page);
 

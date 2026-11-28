@@ -228,7 +228,7 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
 
   return (
     <div className={styles.live}>
-      <header className={cx(styles.head, styles.bleedSides, !joined && styles.bleedTop, joined && styles.headJoined)}>
+      <header className={cx(styles.head, styles.bleedSides, !joined && styles.bleedTop)}>
         <div className={cx(styles.inner, styles.innerWide, styles.headInner)}>
           <div className={styles.headTop}>
             <p className={styles.liveLabel}>

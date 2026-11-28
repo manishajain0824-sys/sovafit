@@ -1,24 +1,17 @@
 /* The coach's "watching live" view and the Training now switcher (iPad first). Colours only via var(--ct-*): the
    band on top is the soft copper hero (the page's one gradient), done is sage, the set being done now is copper. */
 
-/* Full-bleed: undo the coach layout's content padding (coach.module.css .content) so the dark band spans the page. */
-.bleedSides { margin-left: calc(-1 * var(--ct-space-10)); margin-right: calc(-1 * var(--ct-space-10)); }
-.bleedTop { margin-top: -28px; }
-@media (max-width: 1199.98px) {
-  .bleedSides { margin-left: calc(-1 * var(--ct-space-6)); margin-right: calc(-1 * var(--ct-space-6)); }
-  .bleedTop { margin-top: calc(-1 * var(--ct-space-6)); }
-}
-@media (max-width: 599.98px) {
-  .bleedSides { margin-left: calc(-1 * var(--ct-space-4)); margin-right: calc(-1 * var(--ct-space-4)); }
-  .bleedTop { margin-top: calc(-1 * var(--ct-space-2)); }
-}
+/* Full-bleed: undo the coach layout's content padding (coach.module.css .content sets these gutters) so the band
+   spans the page. Read from the layout, so the two can't drift apart (they did at 900-1199 px: a 16 px strip each side). */
+.bleedSides { margin-left: calc(-1 * var(--coach-content-x, var(--ct-space-10))); margin-right: calc(-1 * var(--coach-content-x, var(--ct-space-10))); }
+.bleedTop { margin-top: calc(-1 * var(--coach-content-top, 28px)); }
 
 .inner { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 var(--ct-space-4); }
 
 /* ---------- Training now switcher ---------- */
 .host { display: flex; flex-direction: column; }
-.band { background: var(--ct-hero-end); color: var(--ct-text); padding: var(--ct-space-4-5) 0 0; }
-.bandSolo { padding-bottom: var(--ct-space-4-5); }
+/* The same room under the bubbles as above them, whatever comes next (the live header, or a session's back link). */
+.band { background: var(--ct-hero-end); color: var(--ct-text); padding: var(--ct-space-4-5) 0; }
 .tabRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2-5); }
 .tabLabel {
   margin: 0;
@@ -70,7 +63,6 @@
     linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
   color: var(--ct-text);
   padding: var(--ct-space-4-5) 0 22px; }
-.headJoined { padding-top: var(--ct-space-3-5); }
 .headInner { display: flex; flex-direction: column; gap: var(--ct-space-3-5); }
 .headTop { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--ct-space-2-5); }
 .liveLabel {
