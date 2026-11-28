@@ -78,7 +78,8 @@ type Inputs = {
   new_stickers?: boolean;
   /**
    * When the one-sticker rule starts (app_config.one_sticker_from): workouts finished at or after it give one sticker.
-   * Null or missing (a database before 20261128120000): the old rule.
+   * Null (how the migration ships it: the rule off until it is set by hand) or missing (a database before
+   * 20261128120000): the old rule.
    */
   one_sticker_from?: string | null;
 };
