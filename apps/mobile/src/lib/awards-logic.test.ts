@@ -98,7 +98,7 @@ describe('buildRevealCards: an award with no animal (one sticker per workout)', 
   it('drops the preview animal once the award says there is none, and shows its bonus sticker alone', () => {
     const log = weightedLog(1440);
     expect(buildRevealCards(log, null, 'lb', [])[0]?.type).toBe('ladder'); // before the server answers
-    const bonusOnly: AwardResult = { ...empty, rare: ['quokka'], oneSticker: true } as AwardResult;
+    const bonusOnly: AwardResult = { ...empty, rare: ['quokka'], oneSticker: true };
     const cards = buildRevealCards(log, bonusOnly, 'lb', []);
     expect(cards.map((c) => [c.type, c.stickerKey])).toEqual([['rare', 'quokka']]);
   });
