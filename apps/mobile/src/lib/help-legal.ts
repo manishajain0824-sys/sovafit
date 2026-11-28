@@ -33,7 +33,7 @@ export function releaseLabel(version: string | null | undefined, build: string |
 }
 
 /** The line at the foot of Settings. */
-export const versionLine = (release: string) => `CalTracker ${release}`;
+export const versionLine = (release: string) => `Sovafit ${release}`;
 
 /** "iPhone 15, iOS 26.1". */
 export function deviceLabel(model: string | null | undefined, osName: string | null | undefined, osVersion: string | null | undefined): string {

@@ -5,7 +5,7 @@ import styles from '../legal.module.css';
 
 export const metadata: Metadata = { title: 'Privacy policy' };
 
-// Copy from the approved Privacy board (account canvas). It names only CalTracker and the support address.
+// Copy from the approved Privacy board (account canvas). It names only Sovafit and the support address.
 export default function PrivacyPage() {
   return (
     <>
@@ -19,7 +19,7 @@ export default function PrivacyPage() {
       </div>
       <LegalSection title="Who we are">
         <p>
-          CalTracker is a coaching app. For anything about your data or this policy, email <SupportEmail />.
+          Sovafit is a coaching app. For anything about your data or this policy, email <SupportEmail />.
         </p>
       </LegalSection>
       <LegalSection title="What we collect">
@@ -35,13 +35,13 @@ export default function PrivacyPage() {
       <LegalSection title="Who can see it">
         <p>
           Your coach sees your training, food, body data and messages. Other clients see only what you post in your coach’s
-          community. CalTracker staff look at accounts only to fix problems, and we keep a log of key staff actions, such as opening an
+          community. Sovafit staff look at accounts only to fix problems, and we keep a log of key staff actions, such as opening an
           account in support view.
         </p>
       </LegalSection>
       <LegalSection title="Apple Health">
         <p>
-          If you turn it on in the app, CalTracker reads these from Apple Health: weight, body fat, VO2 max, waist size and
+          If you turn it on in the app, Sovafit reads these from Apple Health: weight, body fat, VO2 max, waist size and
           resting heart rate. Nothing else, and only after you say yes.
         </p>
         <p>
@@ -53,12 +53,12 @@ export default function PrivacyPage() {
       <LegalSection title="Services we use">
         <p>
           Supabase (database and file storage), Cloudflare (website), Resend (emails), Apple (notifications) and PostHog (usage
-          statistics). They only process data to run CalTracker.
+          statistics). They only process data to run Sovafit.
         </p>
       </LegalSection>
       <LegalSection title="Deleting your data">
         <p>
-          Settings → Delete account erases your account and everything in it from CalTracker right away. Copies in our
+          Settings → Delete account erases your account and everything in it from Sovafit right away. Copies in our
           backups and usage statistics take longer to clear: they’re gone within 30 days. Coaches can close their account by
           emailing <SupportEmail />.
         </p>

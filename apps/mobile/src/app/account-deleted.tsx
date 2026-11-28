@@ -36,7 +36,7 @@ export default function AccountDeletedScreen() {
         <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header" testID="account-deleted-title">
           Your account has been deleted
         </Text>
-        <Text style={[text('body'), styles.body]}>Everything you saved in CalTracker is gone. Thanks for training with us.</Text>
+        <Text style={[text('body'), styles.body]}>Everything you saved in Sovafit is gone. Thanks for training with us.</Text>
         <Pressable
           testID="account-deleted-sign-in"
           onPress={() => void backToSignIn()}

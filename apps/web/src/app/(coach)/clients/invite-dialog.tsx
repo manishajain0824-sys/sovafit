@@ -416,7 +416,7 @@ function OneClientForm({
       <InvitePlanStep plan={planState} today={today} library={library} programs={programs} hints={hints} onChange={() => setError(null)} />
 
       <p className={styles.getsLine}>
-        <b>{getsLead}</b> an email &ldquo;{coachName} invited you to CalTracker&rdquo; with a Join button. The link works for 14 days.
+        <b>{getsLead}</b> an email &ldquo;{coachName} invited you to Sovafit&rdquo; with a Join button. The link works for 14 days.
       </p>
 
       {error ? <ErrorText code={error} /> : null}
@@ -445,7 +445,7 @@ function SentView({ sent }: { sent: Sent }) {
         <h3 className={styles.startHeading}>Next steps for {sent.firstName}</h3>
         <ol className={styles.stepList}>
           <li>Open the email on their phone and tap <b>Join</b></li>
-          <li>Choose a password in the CalTracker app</li>
+          <li>Choose a password in the Sovafit app</li>
           {sent.planStep ? (
             <li>
               {sent.planStep.lead ? `${sent.planStep.lead} ` : null}

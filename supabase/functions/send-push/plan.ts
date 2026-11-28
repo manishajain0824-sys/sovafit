@@ -32,8 +32,8 @@ export function retryDelayMs(attempt: number): number {
 
 /** An admin's "Send test notification" (public.admin_send_test_push). Not a client-facing type, so not in shared. */
 export const TEST_PUSH = {
-  title: 'CalTracker',
-  body: 'Test notification from CalTracker support',
+  title: 'Sovafit',
+  body: 'Test notification from Sovafit support',
   route: '/today',
 } as const;
 

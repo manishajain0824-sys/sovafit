@@ -168,7 +168,7 @@ jobs:
             "PUBLIC_SITE_URL=$STAGING_SITE_URL" \
             "RESEND_API_KEY=$RESEND_API_KEY" \
             "POSTHOG_SERVER_KEY=$POSTHOG_SERVER_KEY" \
-            "INVITE_FROM_EMAIL=CalTracker <invites@sovafit.app>"
+            "INVITE_FROM_EMAIL=Sovafit <invites@sovafit.app>"
           # Only when both GitHub secrets exist, so a missing one never blanks a value that was set by hand.
           if [ -n "$POSTHOG_PERSONAL_API_KEY" ] && [ -n "$POSTHOG_PROJECT_ID" ]; then
             supabase secrets set --project-ref "$STAGING_SUPABASE_PROJECT_REF" \

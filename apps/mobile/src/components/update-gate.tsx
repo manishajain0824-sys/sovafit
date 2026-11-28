@@ -26,7 +26,7 @@ async function openUpdate(url: string) {
   try {
     await Linking.openURL(url);
   } catch {
-    Alert.alert('Open TestFlight', `Open ${url} on this phone to update CalTracker.`);
+    Alert.alert('Open TestFlight', `Open ${url} on this phone to update Sovafit.`);
   }
 }
 
@@ -37,7 +37,7 @@ export function UpdateGateScreen({ config }: { config: GateConfig }) {
     <View style={styles.screen} testID="update-gate">
       <ScrollView bounces={false} contentContainerStyle={[styles.scroll, { paddingTop: insets.top + space[6], paddingBottom: insets.bottom + space[6] }]}>
         <View style={styles.column}>
-          <View style={styles.mark} accessible accessibilityRole="image" accessibilityLabel="CalTracker">
+          <View style={styles.mark} accessible accessibilityRole="image" accessibilityLabel="Sovafit">
             <Image source={logoMark} style={styles.markImage} />
           </View>
           <Text style={[text('screenTitle'), styles.headline]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>

@@ -228,16 +228,16 @@ otp_expiry = 3600
 # Invite and recovery links go through the web app's /auth/confirm route, which verifies the token and
 # then sends the user to /set-password. The hosted project needs the same templates (docs/runbooks/staging.md).
 [auth.email.template.invite]
-subject = "You have been invited to CalTracker"
+subject = "You have been invited to Sovafit"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.recovery]
-subject = "Reset your CalTracker password"
+subject = "Reset your Sovafit password"
 content_path = "./supabase/templates/recovery.html"
 
 # The one-time code a coach enters before their first two-step set-up (signInWithOtp, docs/runbooks/coach-signin-security.md).
 [auth.email.template.magic_link]
-subject = "Your CalTracker code"
+subject = "Your Sovafit code"
 content_path = "./supabase/templates/magic-link.html"
 
 # Uncomment to customize notification email template

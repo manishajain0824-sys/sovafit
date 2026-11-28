@@ -5,7 +5,7 @@ const COPY: Record<InviteResultStatus, string> = {
   sent: 'Invite sent',
   resent: 'Invite re-sent',
   already_member: 'Already your client',
-  with_another_coach: "This person already trains with another coach on CalTracker. They'll need to leave that coach first.",
+  with_another_coach: "This person already trains with another coach on Sovafit. They'll need to leave that coach first.",
   is_coach: 'This email belongs to a coach account',
   error: "Couldn't send — try Resend",
 };

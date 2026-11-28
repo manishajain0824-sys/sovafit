@@ -14,7 +14,7 @@ export const CONFIG_TIMEOUT_MS = 8000;
 
 /** The minimal update screen (build 13): the app icon, a headline, one line and one button. */
 export const UPDATE_GATE_COPY = {
-  headline: 'Update CalTracker',
+  headline: 'Update Sovafit',
   body: 'A new version is ready.',
   button: 'Update in TestFlight',
 } as const;
