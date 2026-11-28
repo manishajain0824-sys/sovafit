@@ -154,6 +154,7 @@ export const ERROR_CODES = {
   metric_save_failed: "Couldn't save the metric. Please try again.",
   metric_already_gone: 'That entry is already gone.',
   metric_delete_failed: "Couldn't delete the entry. Please try again.",
+  metric_layout_save_failed: "Couldn't save the change. Please try again.",
   assessment_invalid: 'Check the assessment and try again.',
   assessment_denied: "You can't assess this client.",
   assessment_order: 'Finish the assessment before this one first.',

@@ -1,5 +1,6 @@
 import { KG_PER_LB } from '../units/units';
 import type { Units } from '../units/units';
+import type { ErrorCode } from '../analytics/error-codes';
 
 /**
  * The Metrics tab (coach web) and Metrics screen (client app): a fixed list of six body metrics. Values are stored in
@@ -25,8 +26,9 @@ export const METRIC_SOURCE_LABELS: Record<MetricSource, string> = {
 export const METRIC_ENTERED_BY = ['coach', 'client'] as const;
 export type MetricEnteredBy = (typeof METRIC_ENTERED_BY)[number];
 
-/** How a metric converts for display. */
+/** How a metric converts for display. 'plain' (a coach's own metric): shown as stored, in its own unit label. */
 export type MetricKind = 'mass' | 'length' | 'percent' | 'vo2' | 'heart_rate';
+export type AnyMetricKind = MetricKind | 'plain';
 
 export interface MetricDefinition {
   key: MetricKey;
@@ -75,9 +77,97 @@ export const METRIC_CATALOGUE: Record<MetricKey, MetricDefinition> = {
 export const CM_PER_INCH = 2.54;
 export type LengthUnit = 'cm' | 'in';
 
+/** A coach's own metric (custom_metrics row), keyed custom:<uuid> in body_metrics and the scan values. */
+export type CustomMetricKey = `custom:${string}`;
+/** Any Metrics tile: one of the six built-in metrics or a coach's own. */
+export type MetricTileKey = MetricKey | CustomMetricKey;
+
+/** A built-in metric's definition, or a coach's own (customMetricDefinition). */
+export interface AnyMetricDefinition {
+  key: MetricTileKey;
+  label: string;
+  longLabel: string;
+  kind: AnyMetricKind;
+  /** The stored unit; for a custom metric its unit label (may be empty). */
+  canonicalUnit: string;
+  decimals: number;
+  min: number;
+  max: number;
+  sources: readonly MetricSource[];
+  /** True for a coach's own metric. */
+  custom?: boolean;
+}
+
+/** A metric given by its built-in key or by its definition. */
+export type MetricRef = MetricKey | AnyMetricDefinition;
+
+/** A custom_metrics row as read from the database. */
+export interface CustomMetricRecord {
+  id: string;
+  name: string;
+  unit_label: string;
+  min: number;
+  max: number;
+  decimals: number;
+  archived_at: string | null;
+}
+
+const CUSTOM_KEY = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 export function isMetricKey(v: unknown): v is MetricKey {
   return typeof v === 'string' && (METRIC_KEYS as readonly string[]).includes(v);
 }
+
+export function isCustomMetricKey(v: unknown): v is CustomMetricKey {
+  return typeof v === 'string' && CUSTOM_KEY.test(v);
+}
+
+export function isMetricTileKey(v: unknown): v is MetricTileKey {
+  return isMetricKey(v) || isCustomMetricKey(v);
+}
+
+export const customMetricKey = (id: string): CustomMetricKey => `custom:${id}`;
+
+/** A coach's own metric as a definition: shown as stored (never converted), typed in by hand or on a scan. */
+export function customMetricDefinition(c: CustomMetricRecord): AnyMetricDefinition {
+  return {
+    key: customMetricKey(c.id),
+    label: c.name,
+    longLabel: c.name,
+    kind: 'plain',
+    canonicalUnit: c.unit_label,
+    decimals: c.decimals,
+    min: c.min,
+    max: c.max,
+    sources: ['manual', 'inbody_scan'],
+    custom: true,
+  };
+}
+
+export type CustomMetricInput = { name: string; unitLabel: string; min: number; max: number; decimals: number };
+
+/** A new custom metric as typed (the same rules as the custom_metrics table), trimmed; or the error to show. */
+export function validateCustomMetric(
+  input: CustomMetricInput,
+): { ok: true; value: CustomMetricInput } | { ok: false; code: ErrorCode } {
+  const name = String(input.name ?? '').trim();
+  const unitLabel = String(input.unitLabel ?? '').trim();
+  const { min, max, decimals } = input;
+  if (name.length < 1 || name.length > 40) return { ok: false, code: 'measure_name_invalid' };
+  if (unitLabel.length > 10) return { ok: false, code: 'measure_unit_too_long' };
+  if (typeof min !== 'number' || typeof max !== 'number' || !Number.isFinite(min) || !Number.isFinite(max)) {
+    return { ok: false, code: 'measure_range_not_numbers' };
+  }
+  if (min >= max) return { ok: false, code: 'measure_range_invalid' };
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 3) return { ok: false, code: 'measure_invalid' };
+  return { ok: true, value: { name, unitLabel, min, max, decimals } };
+}
+
+/** The definition of a metric given by key or definition. */
+export function metricDefinition(m: MetricRef): AnyMetricDefinition {
+  return typeof m === 'string' ? METRIC_CATALOGUE[m] : m;
+}
+const defOf = metricDefinition;
 
 export function isMetricSource(v: unknown): v is MetricSource {
   return typeof v === 'string' && (METRIC_SOURCES as readonly string[]).includes(v);
@@ -88,12 +178,19 @@ export function lengthUnitFor(units: Units): LengthUnit {
   return units === 'kg' ? 'cm' : 'in';
 }
 
-/** The unit label a metric is shown in for this viewer: "kg", "lb", "%", "mL/kg/min", "cm", "in", "bpm". */
-export function metricUnit(key: MetricKey, units: Units): string {
-  const def = METRIC_CATALOGUE[key];
+/** The unit label a metric is shown in for this viewer: "kg", "lb", "%", "mL/kg/min", "cm", "in", "bpm" (or a custom label). */
+export function metricUnit(metric: MetricRef, units: Units): string {
+  const def = defOf(metric);
   if (def.kind === 'mass') return units;
   if (def.kind === 'length') return lengthUnitFor(units);
   return def.canonicalUnit;
+}
+
+/** What follows the number: "%" with no space, " kg" with one, nothing for a custom metric without a unit label. */
+function unitSuffix(def: AnyMetricDefinition, units: Units): string {
+  if (def.kind === 'percent') return '%';
+  const unit = metricUnit(def, units);
+  return unit ? ` ${unit}` : '';
 }
 
 function round(value: number, decimals: number): number {
@@ -102,46 +199,45 @@ function round(value: number, decimals: number): number {
 }
 
 /** Stored value in the viewer's unit, unrounded. */
-function convert(key: MetricKey, stored: number, units: Units): number {
-  const kind = METRIC_CATALOGUE[key].kind;
-  if (kind === 'mass' && units === 'lb') return stored / KG_PER_LB;
-  if (kind === 'length' && units === 'lb') return stored / CM_PER_INCH;
+function convert(def: AnyMetricDefinition, stored: number, units: Units): number {
+  if (def.kind === 'mass' && units === 'lb') return stored / KG_PER_LB;
+  if (def.kind === 'length' && units === 'lb') return stored / CM_PER_INCH;
   return stored;
 }
 
 /** A stored value as the number shown to this viewer, rounded to the metric's decimals. */
-export function metricToDisplay(key: MetricKey, stored: number, units: Units): number {
-  return round(convert(key, stored, units), METRIC_CATALOGUE[key].decimals);
+export function metricToDisplay(metric: MetricRef, stored: number, units: Units): number {
+  const def = defOf(metric);
+  return round(convert(def, stored, units), def.decimals);
 }
 
 /** A number typed in the viewer's unit as the stored value (kg to 3 decimals, cm to 2, others to 2). */
-export function metricFromDisplay(key: MetricKey, shown: number, units: Units): number {
-  const kind = METRIC_CATALOGUE[key].kind;
+export function metricFromDisplay(metric: MetricRef, shown: number, units: Units): number {
+  const kind = defOf(metric).kind;
   if (kind === 'mass') return round(units === 'lb' ? shown * KG_PER_LB : shown, 3);
   if (kind === 'length') return round(units === 'lb' ? shown * CM_PER_INCH : shown, 2);
-  return round(shown, 2);
+  return round(shown, kind === 'plain' ? 3 : 2);
 }
 
-function text(key: MetricKey, n: number): string {
-  return n.toFixed(METRIC_CATALOGUE[key].decimals);
+function text(def: AnyMetricDefinition, n: number): string {
+  return n.toFixed(def.decimals);
 }
 
 /** Read-only text for a stored value: "72.3 kg", "159.4 lb", "18.2%", "42.5 mL/kg/min", "32.3 in", "58 bpm". */
-export function formatMetricValue(key: MetricKey, stored: number, units: Units): string {
-  const shown = text(key, metricToDisplay(key, stored, units));
-  return METRIC_CATALOGUE[key].kind === 'percent' ? `${shown}%` : `${shown} ${metricUnit(key, units)}`;
+export function formatMetricValue(metric: MetricRef, stored: number, units: Units): string {
+  const def = defOf(metric);
+  return `${text(def, metricToDisplay(def, stored, units))}${unitSuffix(def, units)}`;
 }
 
 /**
  * A change in stored units as text in the viewer's units: "−1.5 kg", "+0.4%", "−3 bpm", or "No change" when it rounds
  * to zero. Converted once from the unrounded difference.
  */
-export function formatMetricDelta(key: MetricKey, storedDelta: number, units: Units): string {
-  const shown = metricToDisplay(key, storedDelta, units);
+export function formatMetricDelta(metric: MetricRef, storedDelta: number, units: Units): string {
+  const def = defOf(metric);
+  const shown = metricToDisplay(def, storedDelta, units);
   if (shown === 0) return 'No change';
-  const body = text(key, Math.abs(shown));
-  const unit = METRIC_CATALOGUE[key].kind === 'percent' ? '%' : ` ${metricUnit(key, units)}`;
-  return `${shown < 0 ? '−' : '+'}${body}${unit}`;
+  return `${shown < 0 ? '−' : '+'}${text(def, Math.abs(shown))}${unitSuffix(def, units)}`;
 }
 
 /** The number an edit box shows for a stored value (same as the read-only number, without the unit). */
@@ -149,33 +245,38 @@ export const metricInputValue = metricToDisplay;
 
 export type ParsedMetricInput = { ok: true; value: number } | { ok: false; error: string };
 
+/** "the waist", but "the VO2 max" (an abbreviation keeps its capitals). */
+export function metricWordFor(metric: MetricRef): string {
+  const label = defOf(metric).label;
+  return /^[A-Z0-9]{2,}/.test(label) ? label : label.toLowerCase();
+}
+
 /** What a person typed ("80,5", " 176.4 ") in their units, as the stored value; or the plain message to show. */
-export function parseMetricInput(key: MetricKey, input: string, units: Units): ParsedMetricInput {
-  const def = METRIC_CATALOGUE[key];
+export function parseMetricInput(metric: MetricRef, input: string, units: Units): ParsedMetricInput {
+  const def = defOf(metric);
   const t = input.trim().replace(',', '.');
-  // "the waist", but "the VO2 max" (an abbreviation keeps its capitals).
-  const name = /^[A-Z0-9]{2,}/.test(def.label) ? def.label : def.label.toLowerCase();
+  const name = metricWordFor(def);
   if (t === '') return { ok: false, error: `Enter the ${name}.` };
-  if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return { ok: false, error: `Enter the ${name} as a number.` };
-  const value = metricFromDisplay(key, Number(t), units);
+  const number = def.min < 0 ? /^-?(\d+\.?\d*|\.\d+)$/ : /^(\d+\.?\d*|\.\d+)$/;
+  if (!number.test(t)) return { ok: false, error: `Enter the ${name} as a number.` };
+  const value = metricFromDisplay(def, Number(t), units);
   if (value < def.min || value > def.max) {
     // The shown limits are rounded inwards, so typing exactly what the message says is always accepted.
     const f = 10 ** def.decimals;
-    const lo = Math.ceil(round(convert(key, def.min, units) * f, 6)) / f;
-    const hi = Math.floor(round(convert(key, def.max, units) * f, 6)) / f;
-    const unit = def.kind === 'percent' ? '%' : ` ${metricUnit(key, units)}`;
-    return { ok: false, error: `Enter a ${name} between ${text(key, lo)} and ${text(key, hi)}${unit}.` };
+    const lo = Math.ceil(round(convert(def, def.min, units) * f, 6)) / f;
+    const hi = Math.floor(round(convert(def, def.max, units) * f, 6)) / f;
+    return { ok: false, error: `Enter a ${name} between ${text(def, lo)} and ${text(def, hi)}${unitSuffix(def, units)}.` };
   }
   return { ok: true, value };
 }
 
 /** Inclusive range check for a stored value. */
-export function isMetricInRange(key: MetricKey, stored: number): boolean {
-  const def = METRIC_CATALOGUE[key];
+export function isMetricInRange(metric: MetricRef, stored: number): boolean {
+  const def = defOf(metric);
   return Number.isFinite(stored) && stored >= def.min && stored <= def.max;
 }
 
 /** True when a value of this metric can come from this source (e.g. Apple Health has no skeletal muscle mass). */
-export function metricAllowsSource(key: MetricKey, source: MetricSource): boolean {
-  return METRIC_CATALOGUE[key].sources.includes(source);
+export function metricAllowsSource(metric: MetricRef, source: MetricSource): boolean {
+  return defOf(metric).sources.includes(source);
 }

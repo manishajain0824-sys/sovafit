@@ -831,8 +831,32 @@ export {
   metricToDisplay,
   metricUnit,
   parseMetricInput,
+  customMetricDefinition,
+  customMetricKey,
+  isCustomMetricKey,
+  isMetricTileKey,
+  metricDefinition,
+  metricWordFor,
+  validateCustomMetric,
 } from './metrics/catalogue';
-export type { LengthUnit, MetricDefinition, MetricEnteredBy, MetricKey, MetricKind, MetricSource, ParsedMetricInput } from './metrics/catalogue';
+export type {
+  AnyMetricDefinition,
+  AnyMetricKind,
+  CustomMetricInput,
+  CustomMetricKey,
+  CustomMetricRecord,
+  LengthUnit,
+  MetricDefinition,
+  MetricEnteredBy,
+  MetricKey,
+  MetricKind,
+  MetricRef,
+  MetricSource,
+  MetricTileKey,
+  ParsedMetricInput,
+} from './metrics/catalogue';
+export { metricLayoutOf, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
+export type { MetricLayout, MetricLayoutSource, MetricTile } from './metrics/layout';
 export {
   METRIC_RANGES,
   METRIC_RANGE_LABELS,
@@ -842,6 +866,7 @@ export {
   metricsSummary,
   toMetricEntries,
   toMetricEntry,
+  toMetricTileEntries,
 } from './metrics/summary';
 export type { MetricEntry, MetricEntryRow, MetricOrigin, MetricRange, MetricSummary } from './metrics/summary';
 export { readAllPages } from './metrics/pages';
