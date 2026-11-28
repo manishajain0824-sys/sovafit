@@ -3,7 +3,6 @@ import { Fragment, useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
-  blockBadges,
   exerciseBadges,
   canStartSessionOn,
   localToday,
@@ -13,6 +12,7 @@ import {
   type WorkoutExerciseDoc,
 } from '@caltracker/shared';
 import { ExerciseBadges } from '@/components/exercise-badges';
+import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import { Button, Card, ErrorText, Screen } from '@/components/ui';
@@ -50,7 +50,7 @@ import {
   type PlannedWorkout,
 } from '@/lib/workouts-plan';
 import { PlanLine } from '@/components/plan/plan-line';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Divider } from '@/components/ui/divider';
@@ -131,7 +131,6 @@ export default function PlanPreview() {
     [workout],
   );
   const details = useExerciseDetails(exerciseIds);
-  const badges = useMemo(() => (workout ? blockBadges(workout.doc.blocks) : []), [workout]);
   const status = workout ? (workoutStatuses(logs, active, finished, pending)[workout.doc.id] ?? null) : null;
 
   const footer = workout ? (
@@ -205,7 +204,6 @@ export default function PlanPreview() {
                   <BlockRows
                     key={block.id}
                     block={block}
-                    badges={badges[i] ?? []}
                     units={units}
                     last={last}
                     details={details}
@@ -233,15 +231,12 @@ export default function PlanPreview() {
  */
 function BlockRows({
   block,
-  badges,
   units,
   last,
   details,
   onInfo,
 }: {
   block: WorkoutBlockDoc;
-  /** The shared blockBadges for this block ("A1", "A2" for a superset). */
-  badges: string[];
   units: Units;
   last: LastResults | null;
   details: Record<string, ExerciseDetail>;
@@ -265,7 +260,7 @@ function BlockRows({
           <ExerciseRow
             key={e.id}
             exercise={e}
-            badge={badges[i] ?? null}
+            dotIndex={i}
             units={units}
             last={last}
             detail={details[e.exerciseId]}
@@ -298,7 +293,7 @@ function BlockRows({
 
 function ExerciseRow({
   exercise,
-  badge = null,
+  dotIndex = null,
   units,
   last,
   detail,
@@ -307,8 +302,8 @@ function ExerciseRow({
   divider = false,
 }: {
   exercise: WorkoutExerciseDoc;
-  /** "A1" in a superset: a small tag on the photo's top-left corner. */
-  badge?: string | null;
+  /** In a superset: its place, drawn as its number on its colour on the photo's corner (no A1 / B1 any more). */
+  dotIndex?: number | null;
   units: Units;
   last: LastResults | null;
   detail: ExerciseDetail | undefined;
@@ -330,7 +325,7 @@ function ExerciseRow({
       onPress={onInfo}
       accessibilityRole="button"
       accessibilityLabel={planRowLabel({
-        tag: badge,
+        tag: dotIndex === null ? null : `Exercise ${dotIndex + 1}`,
         name: unitNote ? `${exercise.exerciseName}, weights are each` : exercise.exerciseName,
         badges: badges.badges,
         spokenLine: planLineSpoken(parts),
@@ -346,20 +341,13 @@ function ExerciseRow({
       ]}
     >
       {divider ? <Divider edge="top" /> : null}
-      {/* Every row has the photo; a superset's "A1" sits on its corner. The tag is outside the thumb because the
+      {/* Every row has the photo; a superset's number dot sits on its corner. It is outside the thumb because the
           thumb clips what overflows it. */}
       <View style={styles.thumbWrap}>
         <ExerciseThumb name={exercise.exerciseName} detail={detail} testID={`plan-thumb-${exercise.id}`} />
-        {badge ? (
-          <View
-            testID={`plan-tag-${exercise.id}`}
-            style={[styles.tag, { borderRadius: radius.input / 2 }]}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Text style={[text('caption'), styles.tagText]} maxFontSizeMultiplier={1.2}>
-              {badge}
-            </Text>
+        {dotIndex !== null ? (
+          <View style={styles.tag} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <ExerciseDot testID={`plan-tag-${exercise.id}`} index={dotIndex} />
           </View>
         ) : null}
       </View>
@@ -407,15 +395,6 @@ const styles = StyleSheet.create({
   orRow: { alignItems: 'center' },
   orLine: { flex: 1, height: 1, backgroundColor: palette.border },
   thumbWrap: { position: 'relative' },
-  tag: {
-    position: 'absolute',
-    top: -6,
-    left: -6,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    backgroundColor: palette.ink,
-    borderWidth: 1.5,
-    borderColor: white,
-  },
-  tagText: { color: white, fontSize: 11, lineHeight: 14, fontFamily: fontFamilyFor('sans', 800) },
+  // The number dot on the photo's corner, ringed in the page colour so it stands off the photo.
+  tag: { position: 'absolute', top: -6, left: -6, borderRadius: 999, borderWidth: 2, borderColor: palette.bg },
 });

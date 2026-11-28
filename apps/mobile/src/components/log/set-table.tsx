@@ -1,7 +1,9 @@
-import { createContext, memo, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
+  Animated,
   Dimensions,
+  PanResponder,
   Keyboard,
   Platform,
   Pressable,
@@ -15,11 +17,12 @@ import {
 } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { clockTyping, type ActualPatch, type StepField, type Units } from '@caltracker/shared';
-import { ChevronIcon } from '@/components/ui/icons';
-import { invalidAnnouncement, readTyped, type CellModel, type RowModel } from '@/lib/log-flow-model';
+import { ChevronIcon, TrashIcon } from '@/components/ui/icons';
+import { invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
 import { revealDelta } from '@/lib/keyboard-reveal';
-import type { ExerciseTone } from '@/lib/badge-style';
 import { Badge } from '@/components/ui/badge';
+import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
+import { useReduceMotion } from '@/components/ui/button';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -180,6 +183,19 @@ export class FieldNav {
 }
 
 export const FieldNavContext = createContext<FieldNav | null>(null);
+
+/**
+ * Swipe left on a set row → "Delete set" (approved logger-changes board). A swipe that starts on a row moves the row;
+ * anywhere else it still changes the page: the screen holds the page swipe while a finger is down on a row
+ * (lockPager), and keeps one row open at a time (opened closes the one before).
+ */
+export type RowSwipeHost = { lockPager: (locked: boolean) => void; opened: (close: { current: () => void }) => void };
+export const RowSwipeContext = createContext<RowSwipeHost | null>(null);
+
+/** How far an open row slides: the width of its red "Delete set". */
+const SWIPE_WIDTH = 112;
+/** A sideways move past this (and clearly more sideways than up or down) is a row swipe, not a tap or a scroll. */
+const SWIPE_START = 8;
 
 /** A new box gets the cursor this long after it appears (the menu sheet closes first). */
 const FOCUS_AFTER_MS = 350;
@@ -512,13 +528,16 @@ type RowProps = {
   idKey: string;
   /** Superset rows have no column headings, so each box says its unit (inside it, or under it at large text). */
   unitBelow: boolean;
-  /** A superset row: "B1" (or the ↓ Drop chip) in place of the set number. */
-  rowLabel?: string;
-  /** A superset row: its exercise's colour, for the B1 tag and the stripe down the row's left edge (LG1 board). */
-  tone?: ExerciseTone;
+  /**
+   * A superset row: its exercise's place (0 = the first). Its number on its colour stands in place of the set number
+   * (a warm-up keeps W and a drop ↓ Drop), with a stripe of that colour down the row's left edge (logger-changes board).
+   */
+  exerciseIndex?: number;
+  /** What the row slides over: the page (straight) or the round card (superset), so the red stays hidden at rest. */
+  surface?: 'page' | 'card';
   /** A round still to come: fainter suggestions. */
   faded?: boolean;
-  /** The row's own ··· (superset rows): the set menu. */
+  /** The row's own ···: the set menu (Add drop set, Delete set). */
   showMore?: boolean;
   /** "A2 Curl, ": the exercise, for screen readers, on a superset where rows of several exercises sit together. */
   exerciseLabel: string | null;
@@ -537,8 +556,9 @@ type RowProps = {
 };
 
 /**
- * One set: tag, number boxes, ✓. Long-press the row (its tag or the space around the boxes) for "Delete set". There
- * is no swipe on a row: a sideways swipe always changes the page.
+ * One set: tag, number boxes, ✓, ···. Long-press the row (its tag or the space around the boxes) or its ··· for the
+ * set menu; swipe it left for a red "Delete set", clipped inside the row's rounded box (logger-changes board). The last
+ * set can't go: its swipe springs back.
  */
 function SetRowLineView({
   row,
@@ -550,8 +570,8 @@ function SetRowLineView({
   readOnly = false,
   recent = false,
   showLast = false,
-  rowLabel,
-  tone,
+  exerciseIndex,
+  surface = 'page',
   faded = false,
   showMore = false,
   page,
@@ -566,12 +586,15 @@ function SetRowLineView({
     const f = nav?.focusedSet() ?? null;
     return f === null ? 'none' : f === row.setId ? 'me' : 'other';
   });
-  // On a superset row a warm-up keeps its W and a drop its ↓ Drop; any other set shows the exercise's label (B1).
-  const tagged = rowLabel !== undefined ? row.tagKind === 'warmup' || row.tagKind === 'drop' : row.tagKind !== 'normal';
-  const tagText = rowLabel !== undefined && !tagged ? rowLabel : row.tag;
+  const superset = exerciseIndex !== undefined;
+  // On a superset row a warm-up keeps its W and a drop its ↓ Drop; any other set shows the exercise's number dot.
+  const tagged = superset ? row.tagKind === 'warmup' || row.tagKind === 'drop' : row.tagKind !== 'normal';
+  const tagText = row.tag;
   const id = `${idKey}-${row.setIndex}`;
   const deletable = !disabled && !readOnly && row.deletable;
-  const hasMenu = !disabled && !readOnly && (row.deletable || row.canDrop);
+  // Delete set is always in the menu (off on the last set, saying why).
+  const hasMenu = !disabled && !readOnly;
+  const swipe = useRowSwipe(hasMenu, deletable, () => handlers.onDelete(row));
   // Units inside the boxes at normal text sizes (approved SS boards), under them once the row no longer fits.
   const { fontScale } = useWindowDimensions();
   const [boxWidth, setBoxWidth] = useState(0);
@@ -594,8 +617,31 @@ function SetRowLineView({
     if (canDrop && e.nativeEvent.actionName === 'addDrop') handlers.onAddDrop(row);
   };
   return (
-    // Not one element for VoiceOver (accessible false): the boxes and ✓ stay separate.
-    <Pressable accessible={false} onLongPress={hasMenu ? () => handlers.onRowMenu(row) : undefined}>
+    <View
+      testID={`swipe-${id}`}
+      style={[styles.swipeBox, { borderRadius: radius.input }]}
+      {...swipe.handlers}
+    >
+      {swipe.revealed ? (
+        <View style={[styles.behind, { borderRadius: radius.input }]}>
+          <Pressable
+            testID={`swipe-delete-${id}`}
+            onPress={swipe.confirm}
+            disabled={!deletable}
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${setWords}`}
+            style={({ pressed }) => [styles.swipeDelete, { gap: space[1] }, pressed && styles.pressed]}
+          >
+            <TrashIcon size={18} color={palette.onError} />
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} adjustsFontSizeToFit style={[text('caption'), styles.swipeDeleteText]}>
+              Delete set
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <Animated.View style={[{ transform: [{ translateX: swipe.x }], borderRadius: radius.input }, swipe.revealed && (surface === 'card' ? styles.onCard : styles.onPage)]}>
+    {/* Not one element for VoiceOver (accessible false): the boxes and ✓ stay separate. */}
+    <Pressable accessible={false} onLongPress={hasMenu ? () => handlers.onRowMenu(row) : undefined} onPress={swipe.open ? swipe.close : undefined}>
       <View
         testID={`set-${id}`}
         accessibilityActions={actions.length > 0 ? actions : undefined}
@@ -604,27 +650,29 @@ function SetRowLineView({
           styles.row,
           styles.rowFrame,
           {
-            gap: rowLabel !== undefined ? ROW_GAP_TIGHT : space[2],
+            gap: superset ? ROW_GAP_TIGHT : space[2],
             paddingVertical: space[1],
-            paddingHorizontal: rowLabel !== undefined ? space[1] : space[2],
+            paddingHorizontal: superset ? space[1] : space[2],
             borderRadius: radius.input,
           },
           row.done && styles.rowDone,
           (focus === 'me' || (focus === 'none' && (recent || (row.current && !readOnly)))) && styles.rowRecent,
         ]}
       >
-        {tone ? <View pointerEvents="none" style={[styles.stripe, { backgroundColor: tone.accent }]} /> : null}
+        {superset ? <View pointerEvents="none" style={[styles.stripe, { backgroundColor: exerciseColour(exerciseIndex) }]} /> : null}
         <View style={[styles.tag, { width: tagColumnWidth(fontScale) }]}>
-          {tagged || rowLabel !== undefined ? (
+          {tagged ? (
             <Badge
               testID={`tag-${id}`}
               label={tagText}
-              tone={tagged ? 'drop' : (tone ?? 'surface')}
-              shape={tagged ? 'pill' : 'tag'}
-              onPress={tagged ? () => handlers.onTag(row) : undefined}
+              tone="drop"
+              shape="pill"
+              onPress={() => handlers.onTag(row)}
               onLongPress={hasMenu ? () => handlers.onRowMenu(row) : undefined}
-              accessibilityLabel={tagged ? `${row.name}. What does ${row.tag} mean?` : row.name}
+              accessibilityLabel={`${row.name}. What does ${row.tag} mean?`}
             />
+          ) : superset ? (
+            <ExerciseDot testID={`tag-${id}`} index={exerciseIndex} />
           ) : (
             <Text
               testID={`tag-${id}`}
@@ -712,7 +760,97 @@ function SetRowLineView({
         ) : null}
       </View>
     </Pressable>
+      </Animated.View>
+    </View>
   );
+}
+
+/**
+ * The row's swipe (built-in PanResponder + Animated, no new native module): left reveals "Delete set"; past half way
+ * (or a quick flick) it stays open, else it slides back. A row that can't be deleted gives a little, then springs back.
+ */
+function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void) {
+  const host = useContext(RowSwipeContext);
+  const reduceMotion = useReduceMotion();
+  const x = useRef(new Animated.Value(0)).current;
+  const [revealed, setRevealed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const state = useRef({ open: false, deletable, enabled, onDelete });
+  state.current.deletable = deletable;
+  state.current.enabled = enabled;
+  state.current.onDelete = onDelete;
+  const settle = (to: number, done?: () => void) => {
+    const anim = reduceMotion
+      ? Animated.timing(x, { toValue: to, duration: 0, useNativeDriver: true })
+      : Animated.spring(x, { toValue: to, useNativeDriver: true, bounciness: 0, speed: 20 });
+    anim.start(() => done?.());
+  };
+  const close = () => {
+    state.current.open = false;
+    setOpen(false);
+    settle(0, () => {
+      if (!state.current.open) setRevealed(false);
+    });
+  };
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_e, g) =>
+          state.current.enabled && Math.abs(g.dx) > SWIPE_START && Math.abs(g.dx) > Math.abs(g.dy) * 1.5 && (g.dx < 0 || state.current.open),
+        onPanResponderGrant: () => {
+          host?.lockPager(true);
+          setRevealed(true);
+          x.stopAnimation();
+        },
+        onPanResponderMove: (_e, g) => {
+          const base = state.current.open ? -SWIPE_WIDTH : 0;
+          // The last set: a little give (a third of the finger), never far enough to delete.
+          const v = state.current.deletable ? Math.max(-SWIPE_WIDTH * 1.4, Math.min(0, base + g.dx)) : Math.max(-SWIPE_WIDTH / 3, Math.min(0, g.dx / 3));
+          x.setValue(v);
+        },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderRelease: (_e, g) => {
+          host?.lockPager(false);
+          const base = state.current.open ? -SWIPE_WIDTH : 0;
+          const to = base + g.dx;
+          if (state.current.deletable && (to < -SWIPE_WIDTH / 2 || g.vx < -0.5)) {
+            state.current.open = true;
+            setOpen(true);
+            host?.opened(closeRef);
+            settle(-SWIPE_WIDTH);
+          } else {
+            closeRef.current();
+          }
+        },
+        onPanResponderTerminate: () => {
+          host?.lockPager(false);
+          closeRef.current();
+        },
+      }),
+    [host, x],
+  );
+  return {
+    x,
+    revealed,
+    open,
+    close,
+    confirm: () => {
+      state.current.open = false;
+      setOpen(false);
+      x.setValue(0);
+      setRevealed(false);
+      state.current.onDelete();
+    },
+    handlers: {
+      ...pan.panHandlers,
+      // A finger down on a row holds the page swipe, so a sideways swipe there moves the row, not the page.
+      onTouchStart: enabled ? () => host?.lockPager(true) : undefined,
+      onTouchEnd: enabled ? () => host?.lockPager(false) : undefined,
+      onTouchCancel: enabled ? () => host?.lockPager(false) : undefined,
+    },
+  };
 }
 
 const sameCells = (a: CellModel[], b: CellModel[]) =>
@@ -739,8 +877,8 @@ export const SetRowLine = memo(
     a.row.last === b.row.last &&
     a.row.current === b.row.current &&
     a.row.canDrop === b.row.canDrop &&
-    a.rowLabel === b.rowLabel &&
-    a.tone === b.tone &&
+    a.exerciseIndex === b.exerciseIndex &&
+    a.surface === b.surface &&
     a.faded === b.faded &&
     a.showMore === b.showMore &&
     a.showLast === b.showLast &&
@@ -769,6 +907,9 @@ export function SetTable({
   recentSetId = null,
   handlers,
   onAddSet,
+  drop,
+  onDrop,
+  showMore = true,
 }: {
   rows: RowModel[];
   idKey: string;
@@ -780,6 +921,11 @@ export function SetTable({
   recentSetId?: string | null;
   handlers: TableHandlers;
   onAddSet: (() => void) | null;
+  /** "↓ Drop set" beside "+ Add set": where the drop goes, or why it can't (logger-changes board). */
+  drop: DropButton;
+  onDrop: (afterSetId: string) => void;
+  /** Each row's ··· (off read only). */
+  showMore?: boolean;
 }) {
   const { logText: text, space, radius } = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -804,6 +950,7 @@ export function SetTable({
           </Text>
         ))}
         <View style={styles.tickSpace} />
+        {showMore ? <View style={[styles.moreSpace, { marginLeft: MORE_GAP }]} /> : null}
       </View>
       {rows.map((row, i) => (
         <SetRowLine
@@ -817,12 +964,61 @@ export function SetTable({
           readOnly={readOnly}
           recent={row.setId === recentSetId}
           showLast={showLast}
+          showMore={showMore}
           page={page}
           order={i}
           handlers={handlers}
         />
       ))}
-      {onAddSet ? <AddSetButton testID={`add-set-${idKey}`} onPress={onAddSet} /> : null}
+      {onAddSet ? (
+        <SetActions idKey={idKey} addTestID={`add-set-${idKey}`} addTitle="+ Add set" onAdd={onAddSet} drop={drop} onDrop={onDrop} />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * "↓ Drop set" beside "+ Add set" (or "+ Add round"), same text-button style, and the line under them: where the drop
+ * goes, or why it can't. Off = the same button at 50%, still focusable; tapping it says the reason (UI rules §4.2).
+ */
+export function SetActions({
+  idKey,
+  addTestID,
+  addTitle,
+  onAdd,
+  drop,
+  onDrop,
+}: {
+  idKey: string;
+  addTestID: string;
+  addTitle: string;
+  onAdd: () => void;
+  drop: DropButton;
+  onDrop: (afterSetId: string) => void;
+}) {
+  const { logText: text } = useTheme();
+  const off = drop.kind === 'off';
+  const line = drop.kind === 'ready' ? drop.hint : drop.reason;
+  return (
+    <View>
+      <View style={styles.actions}>
+        <Pressable
+          testID={`drop-set-${idKey}`}
+          ph-label="log_drop_set"
+          onPress={() => (drop.kind === 'ready' ? onDrop(drop.afterSetId) : AccessibilityInfo.announceForAccessibility(drop.reason))}
+          accessibilityRole="button"
+          accessibilityLabel="Drop set"
+          accessibilityState={{ disabled: off }}
+          accessibilityHint={line}
+          style={({ pressed }) => [styles.addSet, off && styles.actionOff, pressed && !off && styles.pressed]}
+        >
+          <Text style={text('sectionHeading')}>↓ Drop set</Text>
+        </Pressable>
+        <AddSetButton testID={addTestID} onPress={onAdd} title={addTitle} />
+      </View>
+      <Text testID={`drop-hint-${idKey}`} importantForAccessibility="no" accessibilityElementsHidden style={[text('caption'), styles.actionHint]}>
+        {line}
+      </Text>
     </View>
   );
 }
@@ -908,7 +1104,19 @@ const styles = StyleSheet.create({
   tickMarkDone: { color: palette.onSuccess },
   pressed: { opacity: pressedOpacity },
   disabled: { opacity: 0.4 },
-  addSet: { minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
+  addSet: { minHeight: tapTarget.min, minWidth: tapTarget.min, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  // "↓ Drop set" and "+ Add set" side by side, the line saying where the drop goes under them.
+  actions: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' },
+  // Disabled = the same button at 50% (UI rules §4.2): still focusable, says why.
+  actionOff: { opacity: 0.5 },
+  actionHint: { color: palette.text2, textAlign: 'center' },
+  // The row's swipe: the red "Delete set" sits behind it, clipped inside the row's own rounded box.
+  swipeBox: { overflow: 'hidden' },
+  behind: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: palette.error, alignItems: 'flex-end', justifyContent: 'center' },
+  swipeDelete: { width: SWIPE_WIDTH, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  swipeDeleteText: { color: palette.onError, fontFamily: fontFamilyFor('sans', 800) },
+  onPage: { backgroundColor: palette.bg },
+  onCard: { backgroundColor: palette.card },
   bar: {
     position: 'absolute',
     left: 0,

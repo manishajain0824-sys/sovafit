@@ -18,6 +18,7 @@ export function UndoToast({
   onHide,
   testID = 'food-undo-toast',
   undoTestID = 'food-undo',
+  durationMs = UNDO_MS,
 }: {
   id: number;
   message: string | null;
@@ -26,7 +27,10 @@ export function UndoToast({
   /** The logger's Mark all uses the same bar with its own ids. */
   testID?: string;
   undoTestID?: string;
+  /** How long it stays (the logger's set delete: 8 s). It waits while a finger is on it, then starts again. */
+  durationMs?: number;
 }) {
+  const [held, setHeld] = useState(false);
   const hide = useRef(onHide);
   hide.current = onHide;
   const [screenReader, setScreenReader] = useState(false);
@@ -44,13 +48,20 @@ export function UndoToast({
     AccessibilityInfo.announceForAccessibility(`${message}. Undo available.`);
   }, [message, id]);
   useEffect(() => {
-    if (!message || screenReader) return;
-    const t = setTimeout(() => hide.current(), UNDO_MS);
+    if (!message || screenReader || held) return;
+    const t = setTimeout(() => hide.current(), durationMs);
     return () => clearTimeout(t);
-  }, [message, id, screenReader]);
+  }, [message, id, screenReader, held, durationMs]);
   if (!message) return null;
   return (
-    <View style={styles.bar} testID={testID} accessibilityLiveRegion="polite">
+    <View
+      style={styles.bar}
+      testID={testID}
+      accessibilityLiveRegion="polite"
+      onTouchStart={() => setHeld(true)}
+      onTouchEnd={() => setHeld(false)}
+      onTouchCancel={() => setHeld(false)}
+    >
       <Text style={[font(500, 15), styles.text]} numberOfLines={2}>
         {message}
       </Text>

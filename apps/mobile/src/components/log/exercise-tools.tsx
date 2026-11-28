@@ -40,7 +40,7 @@ export function ExerciseDemo({
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label ? `${label} ${name}. How to do it` : `Play the ${name} demo`}
+      accessibilityLabel={label ? `Exercise ${label}, ${name}. How to do it` : `Play the ${name} demo`}
       style={({ pressed }) => [
         styles.demo,
         { width: size, height: size },

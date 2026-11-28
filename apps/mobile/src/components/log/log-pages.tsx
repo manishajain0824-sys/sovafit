@@ -22,17 +22,18 @@ import {
   type RowModel,
   type StraightPageModel,
   type SupersetPageModel,
+  type DropButton,
 } from '@/lib/log-flow-model';
 import { ChevronIcon } from '@/components/ui/icons';
 import { LockIcon } from '@/components/settings/icons';
 import { palette, pressedOpacity, white, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
-import { AddSetButton, SetRowLine, SetTable, type TableHandlers } from './set-table';
+import { SetActions, SetRowLine, SetTable, type TableHandlers } from './set-table';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
-import { exerciseTone } from '@/lib/badge-style';
+import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { Divider } from '@/components/ui/divider';
 
 export type PageHandlers = {
@@ -40,6 +41,10 @@ export type PageHandlers = {
   onAddSet: (ex: ExerciseModel) => void;
   /** "+ Add round" on a superset: tops every exercise up to the longest, then one more set each. */
   onAddRound: (model: SupersetPageModel) => void;
+  /** "↓ Drop set" on one exercise: a drop after this set (and its drops), the cursor in its reps. */
+  onDrop: (ex: ExerciseModel, afterSetId: string) => void;
+  /** "↓ Drop set" on a superset: "Drop set for which exercise?". */
+  onSupersetDrop: (model: SupersetPageModel) => void;
   onInfo: (ex: ExerciseModel) => void;
   onMessage: (ex: ExerciseModel) => void;
   onSwap: (ex: ExerciseModel) => void;
@@ -201,7 +206,8 @@ function SingleExercise({
   coachName,
   coachNote,
   between,
-}: Common & { ex: ExerciseModel; rows: RowModel[]; between?: ReactNode }) {
+  drop,
+}: Common & { ex: ExerciseModel; rows: RowModel[]; between?: ReactNode; drop: DropButton }) {
   const { space } = useTheme();
   const idKey = keyOf(page, ex);
   const can = logControls(readOnly);
@@ -231,6 +237,9 @@ function SingleExercise({
         recentSetId={recentSetId}
         handlers={handlers.table(ex)}
         onAddSet={!can.addSet ? null : () => handlers.onAddSet(ex)}
+        drop={drop}
+        onDrop={(afterSetId) => handlers.onDrop(ex, afterSetId)}
+        showMore={can.more}
       />
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
     </View>
@@ -238,7 +247,7 @@ function SingleExercise({
 }
 
 export function StraightPage({ model, ...common }: Common & { model: StraightPageModel }) {
-  return <SingleExercise {...common} ex={model.exercise} rows={model.rows} />;
+  return <SingleExercise {...common} ex={model.exercise} rows={model.rows} drop={model.drop} />;
 }
 
 /**
@@ -299,13 +308,13 @@ export function OptionPage({ model, ...common }: Common & { model: OptionPageMod
       )}
     </View>
   );
-  return <SingleExercise {...common} ex={model.exercise} rows={model.rows} between={switcher} />;
+  return <SingleExercise {...common} ex={model.exercise} rows={model.rows} between={switcher} drop={model.drop} />;
 }
 
 /**
- * A superset (approved Superset boards SS1–SS5, LG1): "Superset B" with Collapse all / Expand all, the exercises as
- * slim rows (photo, its coloured B1 tag, Last, Swap, ···), then the rounds. Each exercise keeps its colour on every
- * round (the tag and a stripe down its rows). Every round folds into one line with its numbers; on first open only
+ * A superset (approved Superset boards SS1–SS5, LG1; logger-changes board): "Superset B" with Collapse all / Expand all,
+ * the exercises as slim rows (photo, its number on its colour, Last, Swap, ···), then the round cards. Each exercise
+ * keeps its colour and number everywhere (the dot, and a stripe down its rows); no A1 / B1 letters. Every round folds into one line with its numbers; on first open only
  * the current round is open, and finishing a round folds it and opens the next. "+ Add round", then Mark all.
  */
 export function SupersetPage({
@@ -345,11 +354,11 @@ export function SupersetPage({
           row={row}
           idKey={idKey}
           unitBelow
-          rowLabel={ex.label ?? ''}
-          tone={exerciseTone(ex.exerciseIndex)}
+          exerciseIndex={ex.exerciseIndex}
+          surface="card"
           faded={faded}
           showMore={can.more}
-          exerciseLabel={`${ex.label ?? ''} ${ex.name}`.trim()}
+          exerciseLabel={ex.name}
           units={units}
           readOnly={readOnly}
           recent={row.setId === recentSetId}
@@ -365,15 +374,15 @@ export function SupersetPage({
         {round.restLine}
       </Text>
     ) : null;
-  /** The folded line's numbers: "[B1] 90 × 8  [B2] 90 × 12", or "1 of 3 done · next [B1] ↓ Drop". */
+  /** The folded line's numbers: "(1) 90 × 8  (2) 90 × 12", or "1 of 3 done · next (1) ↓ Drop". */
   const summaryOf = (round: RoundModel) => {
-    const tag = (i: number, label: string) => <Badge label={label} tone={exerciseTone(i)} shape="tag" />;
+    const tag = (i: number) => <ExerciseDot index={i} />;
     if (round.progress) {
       const p = round.progress;
       return (
         <View style={[styles.rowCentre, styles.flex, styles.wrap, { gap: 6 }]}>
           <Text style={[text('caption'), styles.soft]}>{`${p.done} of ${p.total} done · next`}</Text>
-          {tag(p.next.exerciseIndex, p.next.label)}
+          {tag(p.next.exerciseIndex)}
           {p.next.tag ? <Text style={[text('caption'), styles.soft]}>{p.next.tag}</Text> : null}
         </View>
       );
@@ -382,17 +391,18 @@ export function SupersetPage({
       <View style={[styles.rowCentre, styles.flex, styles.wrap, { columnGap: 6, rowGap: 2 }]}>
         {round.parts.map((part) => (
           <View key={part.exerciseIndex} style={[styles.rowCentre, { gap: 4 }]}>
-            {tag(part.exerciseIndex, part.label)}
+            {tag(part.exerciseIndex)}
             <Text style={[text('caption'), styles.soft]}>{part.text}</Text>
           </View>
         ))}
       </View>
     );
   };
+  const nameOf = (i: number) => model.exercises[i]?.name ?? '';
   const spoken = (round: RoundModel) =>
     round.progress
-      ? `${round.progress.done} of ${round.progress.total} done`
-      : round.parts.map((p) => `${p.label} ${p.text.replace(/\+↓/g, 'drop')}`).join(', ');
+      ? `${round.progress.done} of ${round.progress.total} done, next ${nameOf(round.progress.next.exerciseIndex)}`
+      : round.parts.map((p) => `${nameOf(p.exerciseIndex)} ${p.text.replace(/\+↓/g, 'drop')}`).join(', ');
   return (
     <View style={{ gap: space[3] }}>
       <CoachNote coachName={coachName} note={coachNote} />
@@ -433,7 +443,7 @@ export function SupersetPage({
                     size={SLIM_PHOTO}
                     onPress={() => handlers.onInfo(ex)}
                   />
-                  {ex.label ? <Badge testID={`exercise-tag-${idKey}`} label={ex.label} tone={exerciseTone(ex.exerciseIndex)} shape="tag" /> : null}
+                  <ExerciseDot testID={`exercise-tag-${idKey}`} index={ex.exerciseIndex} />
                   <View style={[styles.flex, { gap: 2 }]}>
                     <Text testID={`exercise-name-${idKey}`} style={[text('sectionHeading'), styles.slimName]}>
                       {ex.name}
@@ -514,7 +524,16 @@ export function SupersetPage({
           </View>
         );
       })}
-      {can.addSet ? <AddSetButton testID={`add-round-${page}`} title="+ Add round" onPress={() => handlers.onAddRound(model)} /> : null}
+      {can.addSet ? (
+        <SetActions
+          idKey={`${page}`}
+          addTestID={`add-round-${page}`}
+          addTitle="+ Add round"
+          onAdd={() => handlers.onAddRound(model)}
+          drop={model.drop.kind === 'ready' ? { kind: 'ready', afterSetId: '', hint: model.drop.hint } : model.drop}
+          onDrop={() => handlers.onSupersetDrop(model)}
+        />
+      ) : null}
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
     </View>
   );

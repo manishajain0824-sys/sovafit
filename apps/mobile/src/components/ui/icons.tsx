@@ -49,3 +49,15 @@ export function OpenInNewIcon({ size = 18, color = palette.ink }: { size?: numbe
     </Svg>
   );
 }
+
+/** A bin, for Delete set on a swiped row. */
+export function TrashIcon({ size = 18, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Path d="M4 7h16" />
+      <Path d="M10 11v6M14 11v6" />
+      <Path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+      <Path d="M9 7V4h6v3" />
+    </Svg>
+  );
+}
