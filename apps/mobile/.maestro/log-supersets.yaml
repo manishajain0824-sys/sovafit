@@ -63,6 +63,23 @@ env:
       id: superset-heading-1
       text: 'Superset B'
     timeout: 5000
+# A rightward swipe that starts on a set row still goes back a page (only leftward moves the row).
+- swipe:
+    from:
+      id: swipe-1-0-0
+    direction: RIGHT
+- extendedWaitUntil:
+    visible:
+      id: superset-heading-0
+    timeout: 5000
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
+- extendedWaitUntil:
+    visible:
+      id: superset-heading-1
+      text: 'Superset B'
+    timeout: 5000
 - assertVisible:
     id: superset-intro-1
     text: 'Back to back, then rest 1:30'

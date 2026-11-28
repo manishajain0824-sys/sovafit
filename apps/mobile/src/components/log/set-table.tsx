@@ -14,6 +14,7 @@ import {
   findNodeHandle,
   useWindowDimensions,
   type AccessibilityActionEvent,
+  type GestureResponderEvent,
   type KeyboardTypeOptions,
 } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
@@ -815,7 +816,7 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
   const x = useRef(new Animated.Value(0)).current;
   const [revealed, setRevealed] = useState(false);
   const [open, setOpen] = useState(false);
-  const state = useRef({ open: false, deletable, enabled, onDelete, back: false, holding: false });
+  const state = useRef({ open: false, deletable, enabled, onDelete, swiping: false, holding: false, startX: 0, startY: 0, wasOpen: false });
   state.current.deletable = deletable;
   state.current.enabled = enabled;
   state.current.onDelete = onDelete;
@@ -848,19 +849,17 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
   const pan = useMemo(
     () =>
       PanResponder.create({
-        // Leftward reveals Delete set; rightward on a closed row is a page swipe back (the pager is held while a finger
-        // is on a row, so the row hands it over).
+        // Leftward reveals Delete set (rightward only closes an open row; on a closed row it is a page swipe back, seen
+        // by the raw touch handlers below).
         onMoveShouldSetPanResponderCapture: (_e, g) =>
-          state.current.enabled && Math.abs(g.dx) > SWIPE_START && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-        onPanResponderGrant: (_e, g) => {
-          state.current.back = g.dx > 0 && !state.current.open;
-          if (state.current.back) return;
+          state.current.enabled && Math.abs(g.dx) > SWIPE_START && Math.abs(g.dx) > Math.abs(g.dy) * 1.5 && (g.dx < 0 || state.current.open),
+        onPanResponderGrant: () => {
+          state.current.swiping = true;
           hold(true);
           setRevealed(true);
           x.stopAnimation();
         },
         onPanResponderMove: (_e, g) => {
-          if (state.current.back) return;
           const base = state.current.open ? -SWIPE_WIDTH : 0;
           // The last set: a little give (a third of the finger), never far enough to delete.
           const v = state.current.deletable ? Math.max(-SWIPE_WIDTH * 1.4, Math.min(0, base + g.dx)) : Math.max(-SWIPE_WIDTH / 3, Math.min(0, g.dx / 3));
@@ -869,11 +868,6 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
         onPanResponderTerminationRequest: () => false,
         onPanResponderRelease: (_e, g) => {
           hold(false);
-          if (state.current.back) {
-            state.current.back = false;
-            if (g.dx > PAGE_BACK_DISTANCE || g.vx > 0.5) host?.pageBack();
-            return;
-          }
           const base = state.current.open ? -SWIPE_WIDTH : 0;
           const to = base + g.dx;
           if (state.current.deletable && (to < -SWIPE_WIDTH / 2 || g.vx < -0.5)) {
@@ -887,10 +881,6 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
         },
         onPanResponderTerminate: () => {
           hold(false);
-          if (state.current.back) {
-            state.current.back = false;
-            return;
-          }
           closeRef.current();
         },
       }),
@@ -911,8 +901,24 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
     handlers: {
       ...pan.panHandlers,
       // A finger down on a row holds the page swipe, so a sideways swipe there moves the row, not the page.
-      onTouchStart: enabled ? () => hold(true) : undefined,
-      onTouchEnd: enabled ? () => hold(false) : undefined,
+      onTouchStart: enabled
+        ? (e: GestureResponderEvent) => {
+            state.current.startX = e.nativeEvent.pageX;
+            state.current.startY = e.nativeEvent.pageY;
+            state.current.swiping = false;
+            state.current.wasOpen = state.current.open;
+            hold(true);
+          }
+        : undefined,
+      onTouchEnd: enabled
+        ? (e: GestureResponderEvent) => {
+            hold(false);
+            // A clear rightward swipe on a closed row, not taken as a row swipe: the page swipe back it would have been.
+            const dx = e.nativeEvent.pageX - state.current.startX;
+            const dy = e.nativeEvent.pageY - state.current.startY;
+            if (!state.current.swiping && !state.current.wasOpen && dx > PAGE_BACK_DISTANCE && dx > Math.abs(dy) * 1.5) host?.pageBack();
+          }
+        : undefined,
       onTouchCancel: enabled ? () => hold(false) : undefined,
     },
   };
