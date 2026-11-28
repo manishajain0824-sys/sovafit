@@ -179,3 +179,70 @@ describe('supersetDropState', () => {
     expect(supersetDropHint(s)).toMatch(/^Drop sets need a weight/);
   });
 });
+
+describe('review cases', () => {
+  it('0 kg (bodyweight on a weighted exercise) is blocked with the "needs a weight" reason, no empty drop', () => {
+    const l = tick(fresh(), [0, 0], 1, 1, { weightKg: 0, reps: 12 });
+    const s = dropButtonState(straight(l), 'kg', []);
+    expect(s).toEqual({ kind: 'blocked', reason: 'not_weighted', zeroWeight: true });
+    expect(dropHint(s)).toBe('Drop sets need a weight. This set has none (0).');
+    expect(addDropSet(l, straight(l).id, straight(l).sets[1]!.id, 'd', 'kg', [], T(2))).toBe(l);
+  });
+
+  it('a bodyweight (reps-only) exercise has no drop', () => {
+    const l = tick(fresh(), [0, 0], 1, 1);
+    const ex = { ...straight(l), trackingType: 'reps' as const };
+    expect(dropPlan(ex, ex.sets[1]!.id, 'kg', [])).toBeNull();
+    expect(dropButtonState(ex, 'kg', [])).toEqual({ kind: 'blocked', reason: 'not_weighted' });
+  });
+
+  it("a kg coach logging a client who lifted in lb: the drop is in the coach's kg steps (135 lb → 45 kg)", () => {
+    // Last time 135 lb (61.235 kg) and nothing planned: the pre-fill is last time's weight.
+    const l0 = fresh();
+    const ex0 = straight(l0);
+    const unplanned = { ...l0, blocks: l0.blocks.map((b, bi) => (bi !== 0 ? b : { ...b, exercises: [{ ...ex0, sets: ex0.sets.map((s) => ({ ...s, target: { ...s.target, weightKg: null } })) }] })) };
+    const last = [0, 1, 2].map(() => ({ setType: 'normal' as const, actualReps: 8, actualWeightKg: toKg(135, 'lb'), actualDurationS: null, actualDistanceM: null }));
+    const ex = straight(unplanned);
+    const l = completeSetWith(unplanned, ex.sets[1]!.id, resolveSetValues(ex, ex.sets[1]!.id, last, 'kg'), T(1));
+    const s = dropButtonState(straight(l), 'kg', last);
+    if (s.kind !== 'ready') throw new Error('expected ready');
+    expect(kgToInput(s.plan.weightKg!, 'kg')).toBe(45);
+  });
+
+  it('after deleting a set (and its drops), the drop follows the last ticked set that is left', () => {
+    let l = tick(fresh(), [0, 0], 1, 1);
+    l = tick(l, [0, 0], 3, 2);
+    // Delete set 3 with its drop: set 1 is the last ticked set left.
+    const ex = straight(l);
+    l = { ...l, blocks: l.blocks.map((b, bi) => (bi !== 0 ? b : { ...b, exercises: [{ ...ex, sets: ex.sets.slice(0, 3) }] })) };
+    const s = dropButtonState(straight(l), 'kg', []);
+    if (s.kind !== 'ready') throw new Error('expected ready');
+    expect(s.after).toBe('set 1');
+    expect(s.plan.afterId).toBe(straight(l).sets[1]!.id);
+  });
+
+  it('superset rounds line up by working set, so a warm-up on one exercise does not shift its rounds', () => {
+    const l0 = fresh();
+    const b = superset(l0);
+    const warm = { ...b.exercises[0]!.sets[0]!, id: 'warm', setType: 'warmup' as const };
+    const block = { ...b, exercises: [{ ...b.exercises[0]!, sets: [warm, ...b.exercises[0]!.sets] }, b.exercises[1]!] };
+    let l = { ...l0, blocks: [l0.blocks[0]!, block] };
+    l = tick(l, [1, 0], 1, 1); // exercise 1, working set 1 (after the warm-up)
+    l = tick(l, [1, 1], 0, 2); // exercise 2, working set 1
+    const s = supersetDropState(superset(l), 'kg', () => []);
+    if (s.kind !== 'ready') throw new Error('expected ready');
+    expect(s.round).toBe(1);
+    expect(s.all).toBe(true);
+    expect(s.choices.map((c) => c.setId)).toEqual([superset(l).exercises[0]!.sets[1]!.id, superset(l).exercises[1]!.sets[0]!.id]);
+  });
+
+  it('passes the log exercise id too, so the same exercise twice gets its own last time', () => {
+    const l = tick(fresh(), [1, 0], 0, 1);
+    const asked: string[] = [];
+    supersetDropState(superset(l), 'kg', (_exerciseId, logExerciseId) => {
+      asked.push(logExerciseId);
+      return [];
+    });
+    expect(asked).toContain(superset(l).exercises[0]!.id);
+  });
+});

@@ -343,6 +343,7 @@ export {
   addLogDrop,
   addLogExercise,
   addLogSet,
+  MAX_LOG_SETS,
   completeSet,
   completeSetWith,
   dropParentId,
@@ -515,9 +516,9 @@ export { elapsedClock, exerciseProgressLabel, liveSetLine, liveStats, orderTrain
 export type { LivePosition, LiveStats, UpNextItem } from './logs/live';
 export { afterDone, blockRoundCount, blockSteps, currentStep, cursorStep, doneLabel, isBlockDone, isChoiceLocked, liveExercises, needsPick, nextOpenBlock, roundRestSeconds } from './logs/flow';
 export type { AfterDone, Step, StepKind } from './logs/flow';
-export { addDropSet, dropButtonState, dropHint, dropPlan, lastTickedSetId, supersetDropHint, supersetDropState } from './logs/drops';
+export { addDropSet, dropButtonState, dropHint, dropPlan, lastTickedSetId, supersetDropHint, supersetDropState, workingGroups } from './logs/drops';
 export type { DropBlocked, DropButtonState, DropPlan, SupersetDropChoice, SupersetDropState } from './logs/drops';
-export { addLogRound, canRemoveLogSet, removalHasTicks, removeLogSets, restoreLogSets, roundRemoval, setRemoval } from './logs/set-removal';
+export { addLogRound, canRemoveLogSet, removalHasTicks, removeLogSets, restoreFits, restoreLogSets, roundRemoval, setRemoval } from './logs/set-removal';
 export type { RemovedSets } from './logs/set-removal';
 export {
   COMMON_EXERCISES,

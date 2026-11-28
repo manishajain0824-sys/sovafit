@@ -9,7 +9,9 @@ import type { Units } from '../units/units';
 import { LOG_NOTES_MAX } from './finish-note';
 
 const DEFAULT_SETS = 3;
-const MAX_SETS = 30;
+/** The most sets one exercise of a log holds (the server refuses more). */
+export const MAX_LOG_SETS = 30;
+const MAX_SETS = MAX_LOG_SETS;
 const MAX_BLOCKS = 30;
 
 export type ActualPatch = Partial<

@@ -31,7 +31,8 @@ const isWeighted = (ex: Pick<LogExerciseDoc, 'trackingType'>) => targetFieldsFor
 /**
  * The drop for this set: after the set's own drops, at 75% of the set above it (done, else as planned), the same reps
  * as the set above. A drop's set means its working set. Null when it can have none: the exercise has no weight, the set
- * is a warm-up, or 75% is under one plate step. An unknown weight still allows one, its weight empty.
+ * is a warm-up, the set above weighs 0 (bodyweight: nothing to drop), or 75% is under one plate step. An unknown weight
+ * (nothing typed or planned) still allows one, its weight empty.
  */
 export function dropPlan(ex: LogExerciseDoc, setId: string, units: Units, lastSets: readonly ResultSet[]): DropPlan | null {
   if (!isWeighted(ex)) return null;
@@ -46,7 +47,8 @@ export function dropPlan(ex: LogExerciseDoc, setId: string, units: Units, lastSe
   const planned = resolveSetValues(ex, above.id, lastSets, units);
   const reps = targetFieldsFor(ex.trackingType).includes('reps') ? (above.actualReps ?? planned.reps) : null;
   const baseKg = above.actualWeightKg ?? planned.weightKg;
-  if (baseKg === null || baseKg <= 0) return { parentId: parent.id, afterId: above.id, weightKg: null, reps };
+  if (baseKg === null) return { parentId: parent.id, afterId: above.id, weightKg: null, reps };
+  if (baseKg <= 0) return null;
   const weightKg = dropSetWeightKg(baseKg, units);
   return weightKg === null ? null : { parentId: parent.id, afterId: above.id, weightKg, reps };
 }
@@ -98,7 +100,18 @@ export type DropBlocked = 'not_weighted' | 'none_ticked' | 'too_light';
 /** "↓ Drop set" on a single exercise: ready (with where it goes) or disabled with a reason. */
 export type DropButtonState =
   | { kind: 'ready'; setId: string; plan: DropPlan; /** "set 2", or "set 2's drop set" when it goes after a drop. */ after: string }
-  | { kind: 'blocked'; reason: DropBlocked };
+  /** `zeroWeight`: 'not_weighted' because the set weighs 0, though the exercise tracks weight. */
+  | { kind: 'blocked'; reason: DropBlocked; zeroWeight?: true };
+
+/** The weight of the set a drop would start from (done, else planned), or null when nothing is known. */
+function dropBaseKg(ex: LogExerciseDoc, setId: string, units: Units, lastSets: readonly ResultSet[]): number | null {
+  let at = ex.sets.findIndex((s) => s.id === setId);
+  if (at < 0) return null;
+  while (at > 0 && ex.sets[at]!.setType === 'drop') at -= 1;
+  while (ex.sets[at + 1]?.setType === 'drop') at += 1;
+  const above = ex.sets[at]!;
+  return above.actualWeightKg ?? resolveSetValues(ex, above.id, lastSets, units).weightKg;
+}
 
 /** The working set's number among the exercise's working sets (warm-ups and drops not counted). */
 function workingNumber(ex: Pick<LogExerciseDoc, 'sets'>, setId: string): number {
@@ -111,7 +124,10 @@ export function dropButtonState(ex: LogExerciseDoc, units: Units, lastSets: read
   const setId = lastTickedSetId(ex);
   if (setId === null) return { kind: 'blocked', reason: 'none_ticked' };
   const plan = dropPlan(ex, setId, units, lastSets);
-  if (!plan) return { kind: 'blocked', reason: 'too_light' };
+  if (!plan) {
+    const base = dropBaseKg(ex, setId, units, lastSets);
+    return base !== null && base <= 0 ? { kind: 'blocked', reason: 'not_weighted', zeroWeight: true } : { kind: 'blocked', reason: 'too_light' };
+  }
   const n = workingNumber(ex, plan.parentId);
   return { kind: 'ready', setId, plan, after: plan.afterId === plan.parentId ? `set ${n}` : `set ${n}'s drop set` };
 }
@@ -121,7 +137,7 @@ export function dropHint(state: DropButtonState): string {
   if (state.kind === 'ready') return `Drop set goes after ${state.after}, the last set you ticked.`;
   switch (state.reason) {
     case 'not_weighted':
-      return 'Drop sets need a weight. This exercise has none.';
+      return state.zeroWeight ? 'Drop sets need a weight. This set has none (0).' : 'Drop sets need a weight. This exercise has none.';
     case 'none_ticked':
       return 'Tick a set first: the drop goes after it.';
     case 'too_light':
@@ -145,7 +161,7 @@ export type SupersetDropChoice = {
 export type SupersetDropState =
   | {
       kind: 'ready';
-      /** The round the drop goes after: the round of the set ticked last (1-based, in the block's rounds). */
+      /** The round the drop goes after (1-based working round: each exercise's n-th working set; warm-ups aren't rounds). */
       round: number;
       /** That round's name in the grid: its working-round number ("round 2"). */
       roundLabel: string;
@@ -163,46 +179,57 @@ export type SupersetDropState =
 export function supersetDropState(
   block: LogBlockDoc,
   units: Units,
-  lastSetsOf: (exerciseId: string) => readonly ResultSet[],
+  /** Last time's sets for an exercise; also given the log exercise's id (the same exercise can be in twice). */
+  lastSetsOf: (exerciseId: string, logExerciseId: string) => readonly ResultSet[],
   forRound?: number,
 ): SupersetDropState {
   const live = liveExercises(block);
   if (!live.some(({ exercise }) => isWeighted(exercise))) return { kind: 'blocked', reason: 'not_weighted' };
-  // The set ticked last in the whole block, and its round (group index) in its exercise.
-  let last: { at: number; round: number; exercise: LogExerciseDoc } | null = null;
-  for (const { exercise } of live) {
-    groupDropSets(exercise.sets).forEach((g, gi) => {
-      if (g.set.setType !== 'normal') return;
-      for (const s of [g.set, ...g.drops]) {
-        if (s.completedAt === null) continue;
-        if (last === null || tickedAt(s) >= last.at) last = { at: tickedAt(s), round: gi + 1, exercise };
-      }
-    });
+  // Rounds line up by working set: each exercise's n-th working set (with its drops) is round n; warm-ups aren't rounds.
+  const rounds = live.map(({ exercise }) => workingGroups(exercise.sets));
+  let round: number | null = forRound ?? null;
+  if (round === null) {
+    // The round of the set ticked last in the whole block (a tie goes to the later exercise).
+    let at = -Infinity;
+    rounds.forEach((groups) =>
+      groups.forEach((g, gi) => {
+        for (const s of [g.set, ...g.drops]) {
+          if (s.completedAt !== null && tickedAt(s) >= at) {
+            at = tickedAt(s);
+            round = gi + 1;
+          }
+        }
+      }),
+    );
   }
-  if (forRound !== undefined) {
-    const owner = live.find(({ exercise }) => groupDropSets(exercise.sets)[forRound - 1]);
-    if (!owner) return { kind: 'blocked', reason: 'none_ticked' };
-    last = { at: 0, round: forRound, exercise: owner.exercise };
-  }
-  if (last === null) return { kind: 'blocked', reason: 'none_ticked' };
-  const { round, exercise: lastEx } = last;
-  const lastGroups = groupDropSets(lastEx.sets);
-  const roundLabel = `round ${lastGroups.slice(0, round).filter((g) => g.set.setType === 'normal').length}`;
-  const choices = live.map(({ exercise, exerciseIndex }): SupersetDropChoice => {
+  if (round === null || !rounds.some((groups) => groups[round! - 1])) return { kind: 'blocked', reason: 'none_ticked' };
+  const r = round;
+  const roundLabel = `round ${r}`;
+  const choices = live.map(({ exercise, exerciseIndex }, li): SupersetDropChoice => {
     const base = { logExerciseId: exercise.id, exerciseName: exercise.exerciseName, number: exerciseIndex + 1 };
-    const g = groupDropSets(exercise.sets)[round - 1];
+    const g = rounds[li]![r - 1];
     if (!isWeighted(exercise)) return { ...base, setId: null, plan: null, reason: 'no weight to drop' };
-    if (!g || g.set.setType !== 'normal') return { ...base, setId: null, plan: null, reason: `no ${roundLabel} set` };
+    if (!g) return { ...base, setId: null, plan: null, reason: `no ${roundLabel} set` };
     if (g.set.completedAt === null) return { ...base, setId: null, plan: null, reason: `tick its ${roundLabel} set first` };
-    const plan = dropPlan(exercise, g.set.id, units, lastSetsOf(exercise.exerciseId));
-    if (!plan) return { ...base, setId: null, plan: null, reason: 'too light to drop' };
+    const lastSets = lastSetsOf(exercise.exerciseId, exercise.id);
+    const plan = dropPlan(exercise, g.set.id, units, lastSets);
+    if (!plan) {
+      const zero = (dropBaseKg(exercise, g.set.id, units, lastSets) ?? 1) <= 0;
+      return { ...base, setId: null, plan: null, reason: zero ? 'no weight to drop' : 'too light to drop' };
+    }
     return { ...base, setId: g.set.id, plan, reason: null };
   });
   if (!choices.some((c) => c.reason === null)) {
-    // Nothing can take a drop in that round: nothing ticked there yet, or every set too light.
-    return { kind: 'blocked', reason: choices.some((c) => c.reason?.startsWith('tick')) ? 'none_ticked' : 'too_light' };
+    // Nothing can take a drop in that round: nothing ticked there yet, no weight, or every set too light.
+    if (choices.some((c) => c.reason?.startsWith('tick'))) return { kind: 'blocked', reason: 'none_ticked' };
+    return { kind: 'blocked', reason: choices.every((c) => c.reason === 'no weight to drop') ? 'not_weighted' : 'too_light' };
   }
-  return { kind: 'ready', round, roundLabel, choices, all: choices.length > 1 && choices.every((c) => c.reason === null) };
+  return { kind: 'ready', round: r, roundLabel, choices, all: choices.length > 1 && choices.every((c) => c.reason === null) };
+}
+
+/** An exercise's working sets, each with its drops, in order: round n is the n-th. */
+export function workingGroups<T extends LogSetDoc>(sets: readonly T[]): Array<{ set: T; drops: T[] }> {
+  return groupDropSets(sets).filter((g) => g.set.setType === 'normal');
 }
 
 /** The line under "↓ Drop set" in a superset. */
