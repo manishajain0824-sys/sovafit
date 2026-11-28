@@ -1,6 +1,6 @@
 import type { ExercisePick } from '../workouts/doc-ops';
 import { targetFieldsFor } from '../workouts/targets';
-import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, LogSetTarget, LogSwapSnapshot, WorkoutLogDoc } from './schema';
+import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
 import { stepSetValue, type StepField } from './steppers';
 import { isChoiceLocked, isUnpickedSet } from './flow';
@@ -12,7 +12,6 @@ const DEFAULT_SETS = 3;
 /** The most sets one exercise of a log holds (the server refuses more). */
 export const MAX_LOG_SETS = 30;
 const MAX_SETS = MAX_LOG_SETS;
-const MAX_BLOCKS = 30;
 
 export type ActualPatch = Partial<
   Pick<LogSetDoc, 'actualReps' | 'actualWeightKg' | 'actualDurationS' | 'actualDistanceM'>
@@ -405,7 +404,7 @@ export function addLogExercise(
   nowIso: string,
   afterBlockId?: string | null,
 ): WorkoutLogDoc {
-  if (log.blocks.length >= MAX_BLOCKS) return log;
+  if (log.blocks.length >= MAX_LOG_BLOCKS) return log;
   const at = afterBlockId ? log.blocks.findIndex((b) => b.id === afterBlockId) : -1;
   const block: LogBlockDoc = {
     id: makeId(),

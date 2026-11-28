@@ -1,6 +1,6 @@
 import { countsWeightTimesReps } from '../workouts/targets';
 import { liveExercises, needsPick } from './flow';
-import type { LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
+import { MAX_LOG_BLOCKS, type LogExerciseDoc, type LogSetDoc, type WorkoutLogDoc } from './schema';
 
 export const AUTO_FINISH_IDLE_MS = 3 * 60 * 60 * 1000;
 export const REMINDER_DELAY_MS = 20 * 60 * 1000;
@@ -124,14 +124,25 @@ export function addedLabel(
 /**
  * The line under the "+ Exercise" picker's title, the same on the phone and the coach site: "For this session only,
  * after Bench Press. The plan doesn't change." A superset names its exercises ("Pull-up + Push-up"), a pick-one
- * group its pick (else its options).
+ * group its pick (else its options). An unplanned workout has no plan to keep: just "After Bench Press.", and
+ * nothing (null) when the exercise goes at the end.
  */
-export function addExerciseLine(log: Pick<WorkoutLogDoc, 'blocks'>, afterBlockId: string | null): string {
+export function addExerciseLine(log: Pick<WorkoutLogDoc, 'blocks'>, afterBlockId: string | null): string | null {
+  const planned = isPlannedLog(log);
   const block = afterBlockId ? log.blocks.find((b) => b.id === afterBlockId) : undefined;
-  if (!block) return "For this session only. The plan doesn't change.";
+  if (!block) return planned ? "For this session only. The plan doesn't change." : null;
   const live = liveExercises(block);
   const names = (live.length > 0 ? live.map(({ exercise }) => exercise) : block.exercises).map((e) => e.exerciseName);
-  return `For this session only, after ${names.join(block.kind === 'choice' && live.length === 0 ? ' / ' : ' + ')}. The plan doesn't change.`;
+  const where = names.join(block.kind === 'choice' && live.length === 0 ? ' / ' : ' + ');
+  return planned ? `For this session only, after ${where}. The plan doesn't change.` : `After ${where}.`;
+}
+
+/** Why + Exercise is unavailable once the session is full. */
+export const ADD_EXERCISE_LIMIT = `A session holds at most ${MAX_LOG_BLOCKS} exercises.`;
+
+/** False once the log has MAX_LOG_BLOCKS pages: addLogExercise would refuse, so + Exercise says why instead. */
+export function canAddLogExercise(log: Pick<WorkoutLogDoc, 'blocks'>): boolean {
+  return log.blocks.length < MAX_LOG_BLOCKS;
 }
 
 /** One line of the "N sets aren't ticked" warning: an exercise (or a pick-one group still to pick) with open sets. */

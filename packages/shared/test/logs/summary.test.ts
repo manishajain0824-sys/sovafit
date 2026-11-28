@@ -9,7 +9,9 @@ import {
   autoFinishTime,
   canReopen,
   completedSetCount,
+  ADD_EXERCISE_LIMIT,
   addExerciseLine,
+  canAddLogExercise,
   addedLabel,
   isAddedExercise,
   isPlannedLog,
@@ -17,6 +19,7 @@ import {
   logVolumeKg,
   shouldAutoFinish,
 } from '../../src/logs/summary';
+import { MAX_LOG_BLOCKS } from '../../src/logs/schema';
 import { fixtureWorkout, uuid } from './fixture';
 
 const T0 = '2026-11-05T10:00:00.000Z';
@@ -168,6 +171,25 @@ describe('planned or not', () => {
       `For this session only, after ${ss.exercises[0]!.exerciseName} + ${ss.exercises[1]!.exerciseName}. The plan doesn't change.`,
     );
     expect(addExerciseLine(log, null)).toBe("For this session only. The plan doesn't change.");
+  });
+
+  it('addExerciseLine in an unplanned workout says only where (there is no plan to keep)', () => {
+    const planned = base();
+    const log = {
+      ...planned,
+      workoutId: null,
+      blocks: planned.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, plannedWorkoutExerciseId: null })) })),
+    };
+    expect(addExerciseLine(log, log.blocks[0]!.id)).toBe(`After ${log.blocks[0]!.exercises[0]!.exerciseName}.`);
+    expect(addExerciseLine(log, null)).toBeNull();
+  });
+
+  it('canAddLogExercise: a session holds at most 30 exercises (pages)', () => {
+    const log = base();
+    expect(canAddLogExercise(log)).toBe(true);
+    const full = { ...log, blocks: Array.from({ length: MAX_LOG_BLOCKS }, (_, i) => ({ ...log.blocks[0]!, id: `${i}` })) };
+    expect(canAddLogExercise(full)).toBe(false);
+    expect(ADD_EXERCISE_LIMIT).toBe('A session holds at most 30 exercises.');
   });
 
 });

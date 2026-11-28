@@ -206,6 +206,14 @@ describe('log ops', () => {
     expect(afterSuperset.blocks[1]).toBe(log.blocks[1]);
   });
 
+  it('addLogExercise refuses a 31st page, after a block too', () => {
+    const log = fresh();
+    let full = log;
+    while (full.blocks.length < 30) full = addLogExercise(full, pick(), makeId, T1);
+    expect(addLogExercise(full, pick(), makeId, T2, full.blocks[0]!.id)).toBe(full);
+    expect(addLogExercise(full, pick(), makeId, T2)).toBe(full);
+  });
+
   it('addLogExercise after an unknown block appends, outside any section', () => {
     const log = fresh();
     const out = addLogExercise(log, pick(), makeId, T1, uuid());
