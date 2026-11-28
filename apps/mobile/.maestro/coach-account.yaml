@@ -40,7 +40,7 @@ env:
     id: open-coach-site
 - assertVisible:
     id: coach-site-host
-    text: 'staging.caltracker.app'
+    text: 'staging.sovafit.app'
 - assertNotVisible:
     id: check-again
 - assertNotVisible: 'Ask your coach for an invite'

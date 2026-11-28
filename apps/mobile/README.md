@@ -73,7 +73,7 @@ then repeat the last step.
    `apps/mobile/ios/CalTracker.xcworkspace`, select the CalTracker target -> Signing & Capabilities ->
    Team = your Apple ID ("Personal Team"), then run the command again.
 5. First launch only: iPhone Settings -> General -> VPN & Device Management -> your Apple ID -> **Trust**.
-6. Test: invite your own address (e.g. `you+client@example.com`) from https://staging.caltracker.app,
+6. Test: invite your own address (e.g. `you+client@example.com`) from https://staging.sovafit.app,
    open the invite email **on the iPhone** (the link opens the app) and join.
 
 Switch back to local with `pnpm --filter mobile env:local` and rebuild.
