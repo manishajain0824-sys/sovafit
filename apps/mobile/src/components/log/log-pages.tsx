@@ -28,7 +28,7 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { LockIcon } from '@/components/settings/icons';
 import { palette, pressedOpacity, white, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { noteCard, useLogLayout, type LogLayout } from '@/lib/log-layout';
+import { noteCard, useLogLayout, type LogLayout, type NoteItem } from '@/lib/log-layout';
 import { ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
 import { SetActions, SetRowLine, SetTable, useShowLastColumn, type TableHandlers } from './set-table';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -227,7 +227,7 @@ function SingleExercise({
   const lastColumn = useShowLastColumn(can.more);
   const layout = useLogLayout();
   // iPad: the coach's notes and last time in a card (luis-batch-1 item 5); the phone keeps the coach's line on top.
-  const card = layout.tablet ? noteCard({ workoutNote: coachNote, exerciseNote: exerciseNotes[ex.logExerciseId] ?? null, lastLine: ex.lastLine }) : null;
+  const card = layout.tablet ? noteCard({ notes: [{ text: coachNote }, { text: exerciseNotes[ex.logExerciseId] ?? null }], last: ex.lastLine }) : null;
   const cardView = card ? <NoteCard idKey={idKey} coachName={coachName} notes={card.notes} lastTime={card.lastTime} /> : null;
   const info = (
     <>
@@ -284,18 +284,29 @@ function SingleExercise({
  * Mark all when upright, under the tools in the left column when sideways. While the keypad is up it covers the card,
  * which is fine: the sets stay in view.
  */
-function NoteCard({ idKey, coachName, notes, lastTime }: { idKey: string; coachName: string | null; notes: string[]; lastTime: string | null }) {
+function NoteCard({ idKey, coachName, notes, lastTime }: { idKey: string; coachName: string | null; notes: Array<NoteItem & { text: string }>; lastTime: string | null }) {
   const { logText: text, space, radius } = useTheme();
   return (
     <View testID={`note-card-${idKey}`} style={[styles.noteCard, { borderRadius: radius.card, padding: space[4], gap: space[2], marginTop: space[3] }]}>
       {notes.length > 0 ? (
         <>
           <Text style={[text('caption'), styles.overline]}>{`Note from ${coachName ?? 'your coach'}`}</Text>
-          {notes.map((n, i) => (
-            <Text key={i} testID={`note-card-text-${idKey}-${i}`} style={text('body')}>
-              {n}
-            </Text>
-          ))}
+          {notes.map((n, i) =>
+            n.exerciseIndex !== undefined ? (
+              // A superset's exercise: its number on its colour and its name, then the note.
+              <View key={i} style={[styles.rowStart, { gap: space[2] }]}>
+                <ExerciseDot index={n.exerciseIndex} accessible={false} />
+                <Text testID={`note-card-text-${idKey}-${i}`} style={[text('body'), styles.flex]}>
+                  <Text style={styles.bold}>{`${n.name ?? ''}: `}</Text>
+                  {n.text}
+                </Text>
+              </View>
+            ) : (
+              <Text key={i} testID={`note-card-text-${idKey}-${i}`} style={text('body')}>
+                {n.text}
+              </Text>
+            ),
+          )}
         </>
       ) : null}
       {lastTime ? (
@@ -313,12 +324,16 @@ function NoteCard({ idKey, coachName, notes, lastTime }: { idKey: string; coachN
  * iPad never remounts the set table (a box being typed in keeps its keypad).
  */
 function PageColumns({ layout, gap, info, sets }: { layout: LogLayout; gap: number; info: ReactNode; sets: ReactNode }) {
+  // Explicit widths, not flex: a flex basis kept from before a rotation left the columns at about 31/69 (review),
+  // and the bottom button and Undo bar use the same right width (layout.columns).
+  const left = layout.split ? layout.columns.left : '100%';
+  const right = layout.split ? layout.columns.right : '100%';
   return (
     <View style={layout.split ? [styles.split, { columnGap: layout.columnGap }] : { gap }}>
-      <View testID="page-info-column" style={[layout.split && styles.infoColumn, { gap }]}>
+      <View testID="page-info-column" style={{ width: left, gap }}>
         {info}
       </View>
-      <View testID="page-sets-column" style={[layout.split && styles.setsColumn, { gap }]}>
+      <View testID="page-sets-column" style={{ width: right, gap }}>
         {sets}
       </View>
     </View>
@@ -408,6 +423,7 @@ export function SupersetPage({
   recentSetId,
   coachName,
   coachNote,
+  exerciseNotes,
 }: Common & { model: SupersetPageModel }) {
   const { logText: text, space, radius } = useTheme();
   const can = logControls(readOnly);
@@ -497,8 +513,14 @@ export function SupersetPage({
   );
   // Sideways on iPad: the heading and the exercises on the left; Collapse all, the rounds, Add round and Mark all on
   // the right.
-  // iPad: the coach's note on the workout in the note card (luis-batch-1 item 5), as on a straight page.
-  const card = layout.tablet ? noteCard({ workoutNote: coachNote, exerciseNote: null, lastLine: null }) : null;
+  // iPad: the coach's notes in the note card (luis-batch-1 item 5): the workout's, then each exercise's with its
+  // number and name. No last-time line here (each exercise row has its own "Last").
+  const card = layout.tablet
+    ? noteCard({
+        notes: [{ text: coachNote }, ...model.exercises.map((e) => ({ text: exerciseNotes[e.logExerciseId] ?? null, exerciseIndex: e.exerciseIndex, name: e.name }))],
+        last: null, showLast: false,
+      })
+    : null;
   const cardView = card ? <NoteCard idKey={`${page}`} coachName={coachName} notes={card.notes} lastTime={null} /> : null;
   const info = (
     <>
@@ -644,12 +666,11 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bold: { fontFamily: fontFamilyFor('sans', 800) },
   rowCentre: { flexDirection: 'row', alignItems: 'center' },
+  rowStart: { flexDirection: 'row', alignItems: 'flex-start' },
   // The logger stays in Bricolage (PO, 2026-11-23): no serif here, even for the exercise name.
   sans: { fontFamily: fontFamilyFor('sans', 800), letterSpacing: -0.3 },
   split: { flexDirection: 'row', alignItems: 'flex-start' },
   noteCard: { backgroundColor: palette.surface },
-  infoColumn: { flex: 42, minWidth: 0 },
-  setsColumn: { flex: 58, minWidth: 0 },
   soft: { color: palette.text2 },
   note: { backgroundColor: palette.infoBg, color: palette.text, overflow: 'hidden' },
   overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.4 },

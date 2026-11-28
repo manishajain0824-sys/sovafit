@@ -3,7 +3,7 @@ import { Dimensions, useWindowDimensions } from 'react-native';
 import { logLayoutFor, type LogLayout } from './log-layout-logic';
 
 export type { LogLayout } from './log-layout-logic';
-export { logColumns, noteCard } from './log-layout-logic';
+export { lastColumnWidth, logColumns, noteCard, type NoteItem } from './log-layout-logic';
 
 const LogLayoutContext = createContext<LogLayout | null>(null);
 

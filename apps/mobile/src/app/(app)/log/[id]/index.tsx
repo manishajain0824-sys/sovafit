@@ -68,7 +68,7 @@ import { SyncPill } from '@/components/log/sync-pill';
 import { Button, Card, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
-import { LogLayoutProvider, logColumns, useLogLayout } from '@/lib/log-layout';
+import { LogLayoutProvider, useLogLayout } from '@/lib/log-layout';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
 import { ignoreTick, type LastDone } from '@/lib/done-guard';
 import { readCachedDetail, type LastResults } from '@/lib/log-api';
@@ -1174,7 +1174,7 @@ function SectionPages({
   const { width } = useWindowDimensions();
   // iPad: a wider centred column (two columns sideways); the bottom button and the Undo bar line up with the sets.
   const layout = useLogLayout();
-  const columns = logColumns(layout, width);
+  const columns = layout.columns;
   const column = { maxWidth: layout.maxWidth };
   const footerSlot = layout.split ? { width: columns.right, alignSelf: 'flex-end' as const } : null;
   const insets = useSafeAreaInsets();

@@ -27,7 +27,7 @@ import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
 import { useReduceMotion } from '@/components/ui/button';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
-import { useLogLayout } from '@/lib/log-layout';
+import { lastColumnWidth, useLogLayout } from '@/lib/log-layout';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, plannedText, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -741,7 +741,7 @@ function SetRowLineView({
             numberOfLines={1}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
             accessibilityLabel={row.last ? `Last time ${row.last}` : 'No last time'}
-            style={[text('caption'), styles.lastCol]}
+            style={[text('caption'), styles.lastCol, { width: lastColumnWidth(layout, fontScale, MAX_FONT_SCALE) }]}
           >
             {row.last ?? '–'}
           </Text>
@@ -1018,7 +1018,8 @@ export function SetTable({
   showMore?: boolean;
 }) {
   const { logText: text, space, radius } = useTheme();
-  const box = useLogLayout().box;
+  const layout = useLogLayout();
+  const box = layout.box;
   const { fontScale } = useWindowDimensions();
   const headings = rows[0]?.cells.map((c) => c.heading) ?? [];
   // No LAST TIME column without a last time (approved LT1 board).
@@ -1030,7 +1031,7 @@ export function SetTable({
           SET
         </Text>
         {showLast ? (
-          <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.lastCol, styles.headingText]}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.lastCol, { width: lastColumnWidth(layout, fontScale, MAX_FONT_SCALE) }, styles.headingText]}>
             LAST TIME
           </Text>
         ) : null}
@@ -1137,7 +1138,8 @@ const styles = StyleSheet.create({
   rowFrame: { borderWidth: 2, borderColor: 'transparent' },
   // A ticked set (TH6): a sage row with a filled sage ✓. Colour is never the only sign: the ✓ says it too.
   rowDone: { backgroundColor: palette.successBg },
-  lastCol: { width: 66, color: palette.text2 },
+  // Its width is lastColumnWidth (66 pt on a phone; on iPad it grows with the text).
+  lastCol: { color: palette.text2 },
   flex: { flex: 1 },
   onInk: { color: palette.onSuccess },
   onPrimary: { color: palette.onPrimary },
