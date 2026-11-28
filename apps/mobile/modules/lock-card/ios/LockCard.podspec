@@ -1,10 +1,10 @@
 Pod::Spec.new do |s|
   s.name           = 'LockCard'
   s.version        = '1.0.0'
-  s.summary        = "CalTracker's lock-screen workout card (Live Activity)."
+  s.summary        = "Sovafit's lock-screen workout card (Live Activity)."
   s.description    = "Starts, updates and ends the workout Live Activity and keeps the queue of ticks tapped on it."
   s.license        = 'UNLICENSED'
-  s.author         = 'CalTracker'
+  s.author         = 'Sovafit'
   s.homepage       = 'https://sovafit.app'
   s.platforms      = { :ios => '15.1' }
   s.swift_version  = '5.9'

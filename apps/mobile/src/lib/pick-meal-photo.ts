@@ -11,7 +11,7 @@ export async function pickMealPhoto(source: 'camera' | 'library'): Promise<Picke
   let res: ImagePicker.ImagePickerResult;
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) throw new PhotoError('Allow camera access for CalTracker in Settings to take a photo.');
+    if (!perm.granted) throw new PhotoError('Allow camera access for Sovafit in Settings to take a photo.');
     res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
   } else {
     res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });

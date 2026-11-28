@@ -1,7 +1,7 @@
 # Apple Health import end to end on the iOS Simulator (iPhone 18 Pro: the iOS prompt and Health's confirm sheets are
 # tapped by screen point). Install the app fresh first (uninstall + install), so iOS asks again:
-#   xcrun simctl uninstall booted app.caltracker.client && xcrun simctl install booted <CalTracker.app>
-# In the Health app: clear weights, add 69.0 kg from 14 months ago and 71.2 kg now. In CalTracker: connect from
+#   xcrun simctl uninstall booted app.caltracker.client && xcrun simctl install booted <Sovafit.app>
+# In the Health app: clear weights, add 69.0 kg from 14 months ago and 71.2 kg now. In Sovafit: connect from
 # Metrics; the iOS prompt shows only after Continue, read access only, the five switched-on types; allow all recorded
 # data. Only 71.2 arrives (the first sync reads one year back). Delete it in Health and Sync now: it goes. Add 70.8,
 # Sync now: it arrives. Turn off and remove data.
@@ -27,7 +27,7 @@ env:
     file: helpers/health-add-weight.yaml
     env: { KG: '71.2', MONTHS_BACK: 0 }
 - stopApp: com.apple.Health
-# CalTracker: Progress › Metrics › Connect Apple Health.
+# Sovafit: Progress › Metrics › Connect Apple Health.
 - launchApp:
     clearState: true
 - runFlow:

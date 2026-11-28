@@ -6,7 +6,7 @@ export type SaveImageResult = 'saved' | 'denied' | 'failed';
 /** What the button says back: a toast when it worked, an alert (with a way to Settings when needed) when not. */
 export const SAVE_MESSAGES: Record<SaveImageResult, string> = {
   saved: 'Saved to Photos',
-  denied: 'CalTracker isn’t allowed to add photos. Turn on “Add Photos Only” for CalTracker in Settings to save cards.',
+  denied: 'Sovafit isn’t allowed to add photos. Turn on “Add Photos Only” for Sovafit in Settings to save cards.',
   failed: 'Couldn’t save the image. Try again.',
 };
 

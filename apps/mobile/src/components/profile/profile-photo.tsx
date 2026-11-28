@@ -79,7 +79,7 @@ function ask(hasPhoto: boolean, anchor: number | null | undefined): Promise<Prof
 
 function showFailure(e: unknown) {
   if (e instanceof ProfilePhotoError && e.message === 'camera_denied') {
-    Alert.alert('Camera is off for CalTracker', 'Turn on the camera in iPhone Settings to take your profile photo.', [
+    Alert.alert('Camera is off for Sovafit', 'Turn on the camera in iPhone Settings to take your profile photo.', [
       { text: 'Not now', style: 'cancel' },
       { text: 'Open Settings', onPress: () => void Linking.openSettings() },
     ]);

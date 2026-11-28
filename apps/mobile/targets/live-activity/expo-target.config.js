@@ -5,7 +5,7 @@
 module.exports = () => ({
   type: 'widget',
   name: 'LockCardWidget',
-  displayName: 'CalTracker',
+  displayName: 'Sovafit',
   bundleIdentifier: '.LockCard',
   // Live Activities with ActivityContent need iOS 16.2; the ✓ button needs iOS 17 (checked in code).
   deploymentTarget: '16.2',
