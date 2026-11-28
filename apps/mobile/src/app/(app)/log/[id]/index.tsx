@@ -521,7 +521,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const undoDeleteNow = () => {
     const d = deleted;
     setDeleted(null);
-    if (d && canRef.current.type) void op((l) => restoreLogSets(l, d.removed, nowIso()));
+    if (!d || !canRef.current.type) return;
+    // VoiceOver: back onto the set that came back.
+    const first = d.removed[0]?.sets[0]?.id;
+    if (first) fieldNav.a11yFocusWhenReady(first);
+    void op((l) => restoreLogSets(l, d.removed, nowIso()));
   };
 
   const tableFor = useMemo(() => {
@@ -1002,29 +1006,24 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onNext={(page) => goNext({ section: sectionIndex, page })}
           toastOpen={undo !== null || deleted !== null}
           toast={
-            deleted ? (
-              <UndoToast
-                id={deleted.id}
-                message={deleted.message}
-                onUndo={undoDeleteNow}
-                onHide={() => setDeleted((d) => (d?.id === deleted.id ? null : d))}
-                durationMs={DELETE_UNDO_MS}
-                testID="delete-toast"
-                undoTestID="delete-undo"
-              />
-            ) : (
-              <UndoToast
-                id={undo?.id ?? 0}
-                message={undo?.message ?? null}
-                onUndo={undoMarkAllNow}
-                onHide={() => {
-                  undoRef.current = null;
-                  setUndo(null);
-                }}
-                testID="mark-all-toast"
-                undoTestID="mark-all-undo"
-              />
-            )
+            // One bar (one live region) for both: a set delete's Undo, else Mark all's.
+            <UndoToast
+              id={deleted ? -deleted.id : (undo?.id ?? 0)}
+              message={deleted ? deleted.message : (undo?.message ?? null)}
+              onUndo={deleted ? undoDeleteNow : undoMarkAllNow}
+              onHide={() => {
+                if (deleted) {
+                  setDeleted((d) => (d?.id === deleted.id ? null : d));
+                  return;
+                }
+                undoRef.current = null;
+                setUndo(null);
+              }}
+              durationMs={deleted ? DELETE_UNDO_MS : undefined}
+              focusUndo={deleted !== null}
+              testID={deleted ? 'delete-toast' : 'mark-all-toast'}
+              undoTestID={deleted ? 'delete-undo' : 'mark-all-undo'}
+            />
           }
         />
         {pill}

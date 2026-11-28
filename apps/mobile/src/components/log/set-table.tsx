@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  findNodeHandle,
   useWindowDimensions,
   type AccessibilityActionEvent,
   type KeyboardTypeOptions,
@@ -62,6 +63,9 @@ export class FieldNav {
   private fields = new Map<string, Field>();
   /** A box asked for before it exists (a drop set just added): focused as soon as it registers. */
   private pending: string | null = null;
+  /** VoiceOver focus for each set row (its ✓), and a row asked for before it is back on screen (Undo of a delete). */
+  private rows = new Map<string, () => void>();
+  private pendingRow: string | null = null;
   private scrollers = new Map<number, Scroller>();
   private current: string | null = null;
   /** The set of the focused box (the outline follows it), kept for a moment after a blur (see blurred). */
@@ -82,6 +86,21 @@ export class FieldNav {
     return () => {
       if (this.fields.get(key)?.focus === focus) this.fields.delete(key);
     };
+  }
+  /** A set row's VoiceOver focus (its ✓). */
+  registerRow(setId: string, focus: () => void): () => void {
+    this.rows.set(setId, focus);
+    if (this.pendingRow === setId) {
+      this.pendingRow = null;
+      setTimeout(focus, FOCUS_AFTER_MS);
+    }
+    return () => {
+      if (this.rows.get(setId) === focus) this.rows.delete(setId);
+    };
+  }
+  /** Moves VoiceOver to a set's row once it is on screen (a set put back by Undo). */
+  a11yFocusWhenReady(setId: string): void {
+    this.pendingRow = setId;
   }
   /** Puts the cursor in a set's box once it is on screen ("<setId>:<field>"), e.g. a new drop set's reps. */
   focusWhenReady(alias: string): void {
@@ -595,6 +614,14 @@ function SetRowLineView({
   // Delete set is always in the menu (off on the last set, saying why).
   const hasMenu = !disabled && !readOnly;
   const swipe = useRowSwipe(hasMenu, deletable, () => handlers.onDelete(row));
+  const tickRef = useRef<ComponentRef<typeof Pressable>>(null);
+  useEffect(() => {
+    if (!nav) return;
+    return nav.registerRow(row.setId, () => {
+      const tag = tickRef.current ? findNodeHandle(tickRef.current) : null;
+      if (tag) AccessibilityInfo.setAccessibilityFocus(tag);
+    });
+  }, [nav, row.setId]);
   // Units inside the boxes at normal text sizes (approved SS boards), under them once the row no longer fits.
   const { fontScale } = useWindowDimensions();
   const [boxWidth, setBoxWidth] = useState(0);
@@ -713,6 +740,7 @@ function SetRowLineView({
           />
         ))}
         <Pressable
+          ref={tickRef}
           testID={`tick-${id}`}
           ph-label="log_set_done"
           disabled={locked}

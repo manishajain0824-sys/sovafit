@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View, findNodeHandle } from 'react-native';
 import { palette, pressedOpacity, white } from '@/theme/theme';
 import { font } from './food-type';
 
@@ -19,6 +19,7 @@ export function UndoToast({
   testID = 'food-undo-toast',
   undoTestID = 'food-undo',
   durationMs = UNDO_MS,
+  focusUndo = false,
 }: {
   id: number;
   message: string | null;
@@ -29,7 +30,13 @@ export function UndoToast({
   undoTestID?: string;
   /** How long it stays (the logger's set delete: 8 s). It waits while a finger is on it, then starts again. */
   durationMs?: number;
+  /**
+   * With VoiceOver on, each new message puts the focus on Undo (the logger's set delete: the row it was on is gone, so
+   * the next thing to reach is the way back).
+   */
+  focusUndo?: boolean;
 }) {
+  const undoRef = useRef<ComponentRef<typeof Pressable>>(null);
   const [held, setHeld] = useState(false);
   const hide = useRef(onHide);
   hide.current = onHide;
@@ -46,18 +53,26 @@ export function UndoToast({
   useEffect(() => {
     if (!message) return;
     AccessibilityInfo.announceForAccessibility(`${message}. Undo available.`);
-  }, [message, id]);
+    if (!focusUndo || !screenReader) return;
+    // After the announcement has started and the bar is laid out.
+    const t = setTimeout(() => {
+      const tag = undoRef.current ? findNodeHandle(undoRef.current) : null;
+      if (tag) AccessibilityInfo.setAccessibilityFocus(tag);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [message, id, focusUndo, screenReader]);
   useEffect(() => {
     if (!message || screenReader || held) return;
     const t = setTimeout(() => hide.current(), durationMs);
     return () => clearTimeout(t);
   }, [message, id, screenReader, held, durationMs]);
-  if (!message) return null;
+  // The live region stays mounted (empty between messages), so screen readers keep watching it.
+  if (!message) return <View accessibilityLiveRegion="polite" />;
   return (
+    <View accessibilityLiveRegion="polite">
     <View
       style={styles.bar}
       testID={testID}
-      accessibilityLiveRegion="polite"
       onTouchStart={() => setHeld(true)}
       onTouchEnd={() => setHeld(false)}
       onTouchCancel={() => setHeld(false)}
@@ -66,6 +81,7 @@ export function UndoToast({
         {message}
       </Text>
       <Pressable
+        ref={undoRef}
         onPress={onUndo}
         accessibilityRole="button"
         accessibilityLabel="Undo"
@@ -74,6 +90,7 @@ export function UndoToast({
       >
         <Text style={font(800, 15)}>Undo</Text>
       </Pressable>
+    </View>
     </View>
   );
 }

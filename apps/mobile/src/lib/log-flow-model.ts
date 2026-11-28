@@ -18,7 +18,7 @@ import {
   completeSetWith,
   completedSetCount,
   removeLogSet,
-  addLogSet,
+  addLogRound,
   cursorStep,
   dropButtonState,
   dropHint,
@@ -1033,20 +1033,9 @@ export function pickingFirst(log: WorkoutLogDoc, blockId: string, logExerciseId:
 
 /**
  * "+ Add round" on a superset (approved SS5 board): every exercise is topped up to the longest one, then each gets one
- * more set. New sets copy the exercise's last set (shared addLogSet), so they suggest its numbers in grey.
+ * more set (the shared addLogRound, the same on the coach's session logger).
  */
-export function addRound(log: WorkoutLogDoc, blockId: string, makeId: () => string, nowIso: string): WorkoutLogDoc {
-  const block = log.blocks.find((b) => b.id === blockId);
-  if (!block) return log;
-  const live = liveExercises(block);
-  const counts = live.map(({ exercise }) => groupDropSets(exercise.sets).length);
-  const longest = Math.max(0, ...counts);
-  let next = log;
-  live.forEach(({ exercise }, i) => {
-    for (let k = counts[i]; k < longest + 1; k += 1) next = addLogSet(next, exercise.id, makeId, nowIso);
-  });
-  return next;
-}
+export const addRound = addLogRound;
 
 /**
  * Where a drop for this set would go and what it starts with, and adding it: the shared rule (@caltracker/shared
