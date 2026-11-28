@@ -7,7 +7,7 @@ import { contentMaxWidth, tabletColumnMaxWidth } from '../theme/theme';
 /** The logger's column on an iPad held upright (ui-rules §1.5: forms and feeds ≤ 640–760). */
 export const LOG_COLUMN_TABLET = tabletColumnMaxWidth;
 /** Two columns from this window width, when it is wider than tall (iPad landscape; not Split View halves). */
-export const LOG_SPLIT_MIN_WIDTH = 1000;
+export const LOG_SPLIT_MIN_WIDTH = breakpoints.split;
 /** Both columns and the gap between them, at most. */
 export const LOG_SPLIT_MAX_WIDTH = 1120;
 /** The column widest a phone's logger gets. */
@@ -82,4 +82,19 @@ export function logColumns(layout: LogLayout, windowWidth: number): { inner: num
   if (!layout.split) return { inner, left: inner, right: inner };
   const left = Math.round((inner - layout.columnGap) * LEFT_SHARE);
   return { inner, left, right: inner - layout.columnGap - left };
+}
+
+/**
+ * The iPad note card's lines (luis-batch-1 item 5): the coach's notes (the workout's, on its first page, and this
+ * exercise's) and "Last time: 55 lb × 10". Null when there is nothing to show (no card).
+ */
+export function noteCard(input: {
+  workoutNote: string | null;
+  exerciseNote: string | null;
+  /** The model's "Last: 55 lb × 10", or null. */
+  lastLine: string | null;
+}): { notes: string[]; lastTime: string | null } | null {
+  const notes = [input.workoutNote, input.exerciseNote].map((n) => n?.trim() ?? '').filter((n) => n !== '');
+  const lastTime = input.lastLine ? input.lastLine.replace(/^Last:\s*/, 'Last time: ') : null;
+  return notes.length === 0 && lastTime === null ? null : { notes, lastTime };
 }

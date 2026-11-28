@@ -28,7 +28,7 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { LockIcon } from '@/components/settings/icons';
 import { palette, pressedOpacity, white, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { useLogLayout, type LogLayout } from '@/lib/log-layout';
+import { noteCard, useLogLayout, type LogLayout } from '@/lib/log-layout';
 import { ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
 import { SetActions, SetRowLine, SetTable, useShowLastColumn, type TableHandlers } from './set-table';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -73,6 +73,8 @@ type Common = {
   coachName: string | null;
   /** The coach's note on the workout: shown on the first page only. */
   coachNote: string | null;
+  /** The coach's note on each exercise of the plan, by log exercise id: shown in the iPad note card. */
+  exerciseNotes: Record<string, string>;
 };
 
 /** Mark all sits at the end of the page, away from the Next button. */
@@ -215,6 +217,7 @@ function SingleExercise({
   recentSetId,
   coachName,
   coachNote,
+  exerciseNotes,
   between,
   drop,
 }: Common & { ex: ExerciseModel; rows: RowModel[]; between?: ReactNode; drop: DropButton }) {
@@ -223,9 +226,12 @@ function SingleExercise({
   const can = logControls(readOnly);
   const lastColumn = useShowLastColumn(can.more);
   const layout = useLogLayout();
+  // iPad: the coach's notes and last time in a card (luis-batch-1 item 5); the phone keeps the coach's line on top.
+  const card = layout.tablet ? noteCard({ workoutNote: coachNote, exerciseNote: exerciseNotes[ex.logExerciseId] ?? null, lastLine: ex.lastLine }) : null;
+  const cardView = card ? <NoteCard idKey={idKey} coachName={coachName} notes={card.notes} lastTime={card.lastTime} /> : null;
   const info = (
     <>
-      <CoachNote coachName={coachName} note={coachNote} />
+      {layout.tablet ? null : <CoachNote coachName={coachName} note={coachNote} />}
       {between}
       <ExerciseHead
         ex={ex}
@@ -248,6 +254,7 @@ function SingleExercise({
         onMore={can.more ? () => handlers.onMore(ex) : null}
       />
       <SubstituteStrip ex={ex} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} />
+      {layout.split ? cardView : null}
     </>
   );
   const sets = (
@@ -266,30 +273,52 @@ function SingleExercise({
         showMore={can.more}
       />
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
+      {layout.split ? null : cardView}
     </>
   );
   return <PageColumns layout={layout} gap={space[3]} info={info} sets={sets} />;
 }
 
 /**
+ * The iPad note card (luis-batch-1 item 5): "NOTE FROM LUCA", the coach's notes, and "Last time: 55 lb × 10". Under
+ * Mark all when upright, under the tools in the left column when sideways. While the keypad is up it covers the card,
+ * which is fine: the sets stay in view.
+ */
+function NoteCard({ idKey, coachName, notes, lastTime }: { idKey: string; coachName: string | null; notes: string[]; lastTime: string | null }) {
+  const { logText: text, space, radius } = useTheme();
+  return (
+    <View testID={`note-card-${idKey}`} style={[styles.noteCard, { borderRadius: radius.card, padding: space[4], gap: space[2], marginTop: space[3] }]}>
+      {notes.length > 0 ? (
+        <>
+          <Text style={[text('caption'), styles.overline]}>{`Note from ${coachName ?? 'your coach'}`}</Text>
+          {notes.map((n, i) => (
+            <Text key={i} testID={`note-card-text-${idKey}-${i}`} style={text('body')}>
+              {n}
+            </Text>
+          ))}
+        </>
+      ) : null}
+      {lastTime ? (
+        <Text testID={`note-card-last-${idKey}`} style={[text('caption'), styles.soft, notes.length > 0 && { marginTop: space[1] }]}>
+          {lastTime}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/**
  * The page's parts: one column (phone, upright iPad), or on a sideways iPad the exercise on the left and its sets on
- * the right, each column starting at the top.
+ * the right, each column starting at the top. Both parts are always the same two views, only restyled, so turning the
+ * iPad never remounts the set table (a box being typed in keeps its keypad).
  */
 function PageColumns({ layout, gap, info, sets }: { layout: LogLayout; gap: number; info: ReactNode; sets: ReactNode }) {
-  if (!layout.split) {
-    return (
-      <View style={{ gap }}>
-        {info}
-        {sets}
-      </View>
-    );
-  }
   return (
-    <View style={[styles.split, { columnGap: layout.columnGap }]}>
-      <View testID="page-info-column" style={[styles.infoColumn, { gap }]}>
+    <View style={layout.split ? [styles.split, { columnGap: layout.columnGap }] : { gap }}>
+      <View testID="page-info-column" style={[layout.split && styles.infoColumn, { gap }]}>
         {info}
       </View>
-      <View testID="page-sets-column" style={[styles.setsColumn, { gap }]}>
+      <View testID="page-sets-column" style={[layout.split && styles.setsColumn, { gap }]}>
         {sets}
       </View>
     </View>
@@ -468,9 +497,12 @@ export function SupersetPage({
   );
   // Sideways on iPad: the heading and the exercises on the left; Collapse all, the rounds, Add round and Mark all on
   // the right.
+  // iPad: the coach's note on the workout in the note card (luis-batch-1 item 5), as on a straight page.
+  const card = layout.tablet ? noteCard({ workoutNote: coachNote, exerciseNote: null, lastLine: null }) : null;
+  const cardView = card ? <NoteCard idKey={`${page}`} coachName={coachName} notes={card.notes} lastTime={null} /> : null;
   const info = (
     <>
-      <CoachNote coachName={coachName} note={coachNote} />
+      {layout.tablet ? null : <CoachNote coachName={coachName} note={coachNote} />}
       <View style={[styles.titleRow, { columnGap: space[3] }]}>
         <View style={[styles.flex, { gap: 2 }]}>
           <Text ref={headingRef} testID={`superset-heading-${page}`} style={[text('screenTitle'), styles.sans, { fontSize: layout.name }]} accessibilityRole="header">
@@ -543,6 +575,7 @@ export function SupersetPage({
           );
         })}
       </View>
+      {layout.split ? cardView : null}
     </>
   );
   const rounds = (
@@ -596,6 +629,7 @@ export function SupersetPage({
         />
       ) : null}
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
+      {layout.split ? null : cardView}
     </>
   );
   return <PageColumns layout={layout} gap={space[3]} info={info} sets={rounds} />;
@@ -613,6 +647,7 @@ const styles = StyleSheet.create({
   // The logger stays in Bricolage (PO, 2026-11-23): no serif here, even for the exercise name.
   sans: { fontFamily: fontFamilyFor('sans', 800), letterSpacing: -0.3 },
   split: { flexDirection: 'row', alignItems: 'flex-start' },
+  noteCard: { backgroundColor: palette.surface },
   infoColumn: { flex: 42, minWidth: 0 },
   setsColumn: { flex: 58, minWidth: 0 },
   soft: { color: palette.text2 },

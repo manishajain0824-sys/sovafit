@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOG_COLUMN_TABLET, LOG_SPLIT_MAX_WIDTH, PHONE_LOG_LAYOUT, logColumns, logLayoutFor } from './log-layout-logic';
+import { LOG_COLUMN_TABLET, LOG_SPLIT_MAX_WIDTH, PHONE_LOG_LAYOUT, logColumns, logLayoutFor, noteCard } from './log-layout-logic';
 
 describe('logLayoutFor', () => {
   it('keeps the phone layout as it was on every iPhone (the app is upright-only on iPhone)', () => {
@@ -50,5 +50,23 @@ describe('logColumns', () => {
     expect(c.left + l.columnGap + c.right).toBe(c.inner);
     expect(c.right).toBeGreaterThan(c.left);
     expect(c.right).toBeGreaterThanOrEqual(600);
+  });
+});
+
+describe('noteCard', () => {
+  it('holds the coach notes and the last time', () => {
+    expect(noteCard({ workoutNote: 'Go a bit heavier today', exerciseNote: 'Slow on the way down', lastLine: 'Last: 55 lb × 10' })).toEqual({
+      notes: ['Go a bit heavier today', 'Slow on the way down'],
+      lastTime: 'Last time: 55 lb × 10',
+    });
+  });
+
+  it('shows only the last time without a coach note, and nothing without either', () => {
+    expect(noteCard({ workoutNote: null, exerciseNote: '  ', lastLine: 'Last: 10 reps' })).toEqual({ notes: [], lastTime: 'Last time: 10 reps' });
+    expect(noteCard({ workoutNote: null, exerciseNote: null, lastLine: null })).toBeNull();
+  });
+
+  it('works without a last time', () => {
+    expect(noteCard({ workoutNote: null, exerciseNote: 'Knee over the 2nd toe', lastLine: null })).toEqual({ notes: ['Knee over the 2nd toe'], lastTime: null });
   });
 });

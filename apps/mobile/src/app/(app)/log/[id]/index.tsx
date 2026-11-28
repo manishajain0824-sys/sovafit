@@ -46,6 +46,7 @@ import {
   type Feeling,
   type LogExerciseDoc,
   type Units,
+  type WorkoutDoc,
   type WorkoutLogDoc,
   type ProgressionHistory,
   type RemovedSets,
@@ -67,7 +68,7 @@ import { SyncPill } from '@/components/log/sync-pill';
 import { Button, Card, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
-import { logColumns, useLogLayout } from '@/lib/log-layout';
+import { LogLayoutProvider, logColumns, useLogLayout } from '@/lib/log-layout';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
 import { ignoreTick, type LastDone } from '@/lib/done-guard';
 import { readCachedDetail, type LastResults } from '@/lib/log-api';
@@ -229,9 +230,11 @@ export default function LogScreen() {
   const watching = view === 'watch';
   const stale = source === 'server' && server.kind === 'ok' && server.stale;
   return (
-    <CoachWatchFrame coach={watching ? { ...coach, live: coach.live && !stale } : null}>
-      <OpenLog log={log} units={units} back={back} readOnly={watching} />
-    </CoachWatchFrame>
+    <LogLayoutProvider>
+      <CoachWatchFrame coach={watching ? { ...coach, live: coach.live && !stale } : null}>
+        <OpenLog log={log} units={units} back={back} readOnly={watching} />
+      </CoachWatchFrame>
+    </LogLayoutProvider>
   );
 }
 
@@ -250,17 +253,27 @@ function firstScreen(log: WorkoutLogDoc, sections: FlowSection[], readOnly: bool
   return at ? { mode: 'pages', ...at } : { mode: 'start', section: 0 };
 }
 
-/** The coach's note on the planned workout (the log doesn't keep it): the copy saved on the phone, then the server's. */
-function usePlanNote(workoutId: string | null): string | null {
-  const [note, setNote] = useState<string | null>(null);
+/** The coach's notes on the planned workout: its own and each exercise's, by the plan's exercise id. */
+type PlanNotes = { workout: string | null; exercises: Record<string, string> };
+const NO_PLAN_NOTES: PlanNotes = { workout: null, exercises: {} };
+
+function planNotesOf(doc: WorkoutDoc): PlanNotes {
+  const exercises: Record<string, string> = {};
+  for (const b of doc.blocks) for (const e of b.exercises) if (e.note?.trim()) exercises[e.id] = e.note.trim();
+  return { workout: doc.notes ?? null, exercises };
+}
+
+/** The coach's notes on the planned workout (the log doesn't keep them): the copy saved on the phone, then the server's. */
+function usePlanNote(workoutId: string | null): PlanNotes {
+  const [note, setNote] = useState<PlanNotes>(NO_PLAN_NOTES);
   useEffect(() => {
     if (!workoutId) return;
     let alive = true;
     void (async () => {
       const saved = await readCachedDetail(localToday(), workoutId).catch(() => null);
-      if (alive && saved) setNote(saved.doc.notes ?? null);
+      if (alive && saved) setNote(planNotesOf(saved.doc));
       const fresh = await fetchWorkoutDetail(workoutId).catch(() => null);
-      if (alive && fresh) setNote(fresh.doc.notes ?? null);
+      if (alive && fresh) setNote(planNotesOf(fresh.doc));
     })();
     return () => {
       alive = false;
@@ -286,6 +299,16 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const recentSetId = useMemo(() => (readOnly ? latestTickedSetId(log) : null), [readOnly, log]);
   const coachName = coachFirstName(useCoachProfile()?.name);
   const planNote = usePlanNote(log.workoutId);
+  // The coach's note on each exercise of the plan, by the log's exercise (the iPad note card).
+  const exerciseNotes = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const b of log.blocks)
+      for (const e of b.exercises) {
+        const n = e.plannedWorkoutExerciseId ? planNote.exercises[e.plannedWorkoutExerciseId] : undefined;
+        if (n) out[e.id] = n;
+      }
+    return out;
+  }, [log.blocks, planNote.exercises]);
   // The number boxes in page order, for ‹ › on the keyboard bar (one per logging screen).
   const fieldNav = useMemo(() => new FieldNav(), []);
   // The keypad covers the Undo bar: its wait pauses meanwhile.
@@ -1031,7 +1054,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           coachName={coachName}
           // The coach's note sits on the workout's first page.
           coachNoteOn={sectionIndex === firstAt ? 0 : -1}
-          coachNote={planNote}
+          coachNote={planNote.workout}
+          exerciseNotes={exerciseNotes}
           edges={{
             prev: prevSection ? sections[prevSection.section].title : null,
             next: nextSection ? sections[nextSection.section].title : null,
@@ -1090,6 +1114,7 @@ function SectionPages({
   coachName,
   coachNoteOn,
   coachNote,
+  exerciseNotes,
   edges,
   nextLabel,
   showNext,
@@ -1120,6 +1145,8 @@ function SectionPages({
   /** The page showing the coach's note (-1: none in this section). */
   coachNoteOn: number;
   coachNote: string | null;
+  /** The coach's note on each exercise of the plan, by log exercise id (shown in the iPad note card). */
+  exerciseNotes: Record<string, string>;
   /** The section a swipe past the first or last page goes on to (its title), or null. */
   edges: { prev: string | null; next: string | null };
   /** "Next: Leg Extension" or "Finish workout". */
@@ -1184,7 +1211,7 @@ function SectionPages({
 
   const models = useMemo(() => section.pages.map((p) => buildPage(log, p, units, last, history)), [log, section, units, last, history]);
   // The pages redraw when their models or the room under them change.
-  const pageExtra = useMemo(() => ({ models, toastRoom }), [models, toastRoom]);
+  const pageExtra = useMemo(() => ({ models, toastRoom, coachNote, exerciseNotes }), [models, toastRoom, coachNote, exerciseNotes]);
 
   // A page chosen from outside (Next, a change to the log): scroll there.
   useEffect(() => {
@@ -1292,6 +1319,7 @@ function SectionPages({
             recentSetId,
             coachName,
             coachNote: i === coachNoteOn ? coachNote : null,
+            exerciseNotes,
           });
           const m = models[index];
           return (
