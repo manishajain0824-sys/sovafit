@@ -2,6 +2,8 @@
 
 2026-11-28. Decisions by the product owner (final). Revised the same day: the first S letterform was rejected; the
 owner chose the "Step Up" logo and removing CalTracker from everything people see, the client app's name included.
+After an independent design review the owner picked the refined cut **R1** of Step Up (options in
+`~/sovafit-ops/logo-concepts/refine/final-compare.png`).
 
 ## Intent
 
@@ -19,7 +21,8 @@ card). The product moved to the sovafit.app domain (PRs #5 and #6); this brings 
 - Client app (`apps/mobile`): every screen, the home-screen name (`app.json` `name`), app icons (light, dark, tinted,
   Android), launch screen, iOS permission prompts, the Live Activity's name, Settings hints, share cards.
 - One database message shown in the admin site ("A coach in this workspace is a … admin"), changed by a new migration
-  that recreates that function (applied migrations are never edited).
+  (`20261128000300_admin_blocker_sovafit.sql`, numbered after PR #8's `…0200`) that recreates that function (applied
+  migrations are never edited).
 - Tests that check visible text (unit, pgTAP, Playwright e2e, Maestro) change in step.
 
 ## Non-goals (stay as they are: invisible, or changing them would break things)
@@ -30,22 +33,31 @@ card). The product moved to the sovafit.app domain (PRs #5 and #6); this brings 
   env var names, Cloudflare Worker names, repo file names, code comments, staff-only script output.
 - The Supabase Auth SMTP sender name and the hosted project's auth templates are pushed by the owner via the API.
 
-## Logo: "Step Up"
+## Logo: "Step Up", refined cut R1
 
-One bold forward-leaning peak with a single stair cut into its rising edge (progress, one step at a time), and the
-drawn lowercase "sovafit" wordmark (no font needed). Source concept: `~/sovafit-ops/logo-concepts/round2/ascent/`
-(`mark-3.svg`, `lockup-3.svg`, `icon-3.svg`).
+A forward-leaning peak rising from a single stair (progress, one step at a time), and the drawn lowercase "sovafit"
+wordmark (no font needed). Source concept: `~/sovafit-ops/logo-concepts/round2/ascent/` (mark-3, lockup-3); refined
+after review in `~/sovafit-ops/logo-concepts/refine/` (row R1 of `final-compare.png`).
 
-- **Geometry lives in one place:** `packages/design-tokens/src/logo.ts` (mark path in a 100 box, wordmark strokes,
+- **R1 over the first concept:** the leg is an even 14 units wide (it tapered to about 6 at the step); the riser is
+  vertical, so it reads as a step rather than a ramp; the mark fills 66 % of the tile (was 60 %) and is optically
+  centred (box-centred, then 1 left and 1.5 up); in the lockup the mark's foot sits on the wordmark's baseline; the
+  wordmark has 1.5 units more air before "i" and "t". Path: `M14 88 L14 70 L38 70 L58 12 L97 60 L69 60 L60.05 48.99
+  L46.6 88Z` (100-unit box).
+- **Geometry lives in one place:** `packages/design-tokens/src/logo.ts` (mark path and corners, wordmark strokes,
   lockup placement, tile cuts). The web, admin and mobile `Logo` components and `scripts/generate-logo.ts` read it.
-- **Colours:** brown tile `#8E5030`, cream mark `#F3E9DE`, near-black wordmark (theme text). New colour token
+- **Colours:** brown tile `#8E5030`, cream mark `#F3E9DE` (5.25 : 1), near-black wordmark (theme text). Colour token
   `logoMark`: copper on light, ivory on dark (the dark lockup is all ivory). Single-colour capable: `tone="mono"` (web,
   admin) / `color` (mobile) draws the whole logo in one colour, used on copper bands (admin sign-in, share cards).
-- **Icon tile:** mark at 60 % of the tile (standard cut); at 32 px and below (favicons) the bigger small-size cut
-  (76 %), as in the concept's build script. iOS dark icon: copper-tan mark on the system's dark backdrop; tinted: white
-  mark for iOS to tint; Android: mark at 50 % inside the adaptive-icon safe zone.
-- Generated: app icons, splash, in-app tile images, apple-icon, both favicons and the master SVGs
-  (`packages/design-tokens/assets/logo-mark.svg`, `logo-lockup.svg`, `logo-lockup-dark.svg`).
+- **Cuts:** standard tile `translate(12.37 15.5) scale(0.66)`; small-size cut for 32 px and below
+  `translate(4.6 8.5) scale(0.8)` (favicons and the lock-screen card's tile, drawn at 16 pt). Android adaptive
+  foreground: box-centred at scale 0.526, the largest that keeps every corner within 32 dp of the centre (1 dp inside
+  the 66 dp safe circle). iOS dark icon: copper-tan mark on the system's dark backdrop; tinted: white mark for iOS to
+  tint.
+- **Generated:** app icons (light, dark, tinted, Android foreground/background/monochrome), splash, the lock-screen
+  tile (`logo-mark*.png`, small cut), the update screen's untiled mark (`update-mark*.png`, 112/224/336 px), apple-icon,
+  both favicons and the master SVGs (`packages/design-tokens/assets/logo-mark.svg`, `logo-lockup.svg`,
+  `logo-lockup-dark.svg`).
 - Mockup: `docs/design/rebrand/logo-mockup.png` (source `logo-mockup.svg`): lockups light/dark, icon sizes, iOS
   dark/tinted, home screen labelled "Sovafit", the logo in the apps.
 
