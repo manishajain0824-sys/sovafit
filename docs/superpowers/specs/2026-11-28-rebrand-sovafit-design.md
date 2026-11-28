@@ -1,33 +1,56 @@
-# Rebrand: CalTracker becomes Sovafit (logo + visible text)
+# Rebrand: CalTracker becomes Sovafit (Step Up logo, name and icons)
 
-2026-11-28. Decisions by the product owner (final).
+2026-11-28. Decisions by the product owner (final). Revised the same day: the first S letterform was rejected; the
+owner chose the "Step Up" logo and removing CalTracker from everything people see, the client app's name included.
 
 ## Intent
 
-Everything people see in the coach website, the admin site, the emails and the client app's screens says **Sovafit** instead of CalTracker, and the logo's "C" becomes an "S". The product moved to the sovafit.app domain (PRs #5 and #6); this brings the name and logo in line.
+Everything people see says **Sovafit** and shows the **Step Up** logo: the coach website, the admin site, the emails,
+and the client iPhone app (its screens, home-screen name, icons, launch screen, permission prompts and lock-screen
+card). The product moved to the sovafit.app domain (PRs #5 and #6); this brings the name and logo in line.
 
 ## Scope
 
-- Coach website (`apps/web`) and admin site (`apps/admin`): page titles, sign-in and invite pages, help, legal pages, logo and wordmark, favicon and home-screen icon.
-- Shared strings (`packages/shared`): notification text, labels, copy used by more than one app.
-- Server emails (`supabase/functions`) and auth email templates (`supabase/templates`, subjects in `supabase/config.toml`), including the sender display name ("Sovafit <…@sovafit.app>", also in the deploy workflow).
-- Client iPhone app screens (`apps/mobile`): in-app text, the sign-in logo and wordmark, help/about text, share cards, push and Live Activity text.
-- Tests that check visible text (unit tests, Playwright e2e, Maestro flows) change in step.
+- Coach website (`apps/web`) and admin site (`apps/admin`): page titles, sign-in and invite pages, help, legal pages,
+  logo, favicon and home-screen icon.
+- Shared strings (`packages/shared`): error messages and other copy used by more than one app.
+- Server emails (`supabase/functions`), auth email templates (`supabase/templates`) and their subjects
+  (`supabase/config.toml`), including the sender display name ("Sovafit <…@sovafit.app>", also in the workflows).
+- Client app (`apps/mobile`): every screen, the home-screen name (`app.json` `name`), app icons (light, dark, tinted,
+  Android), launch screen, iOS permission prompts, the Live Activity's name, Settings hints, share cards.
+- One database message shown in the admin site ("A coach in this workspace is a … admin"), changed by a new migration
+  that recreates that function (applied migrations are never edited).
+- Tests that check visible text (unit, pgTAP, Playwright e2e, Maestro) change in step.
 
-## Non-goals (deliberately stays CalTracker for now)
+## Non-goals (stay as they are: invisible, or changing them would break things)
 
-- The client app's own name: `apps/mobile/app.json` `expo.name` "CalTracker", the home-screen name, the TestFlight / App Store name.
-- The client app's home-screen icon and launch screen (`icon.png`, `icon-dark.png`, `icon-tinted.png`, Android icons, `splash-icon.png`): they keep the C, to match the name under the icon.
-- iOS permission prompts in `app.json` (iOS shows them as "“CalTracker” would like to…", so their text keeps naming CalTracker).
-- Bundle id `app.caltracker.client`, URL scheme `caltracker://`, APNs topic.
-- Internal names nobody sees: `@caltracker/*` packages, cookie names, storage keys (`caltracker.*`), database objects, env var names, Cloudflare Worker names, file names, code comments.
-- Applied migrations (`supabase/migrations`) are history and are not edited; any user-visible text they generate is reported instead.
-- The Supabase Auth SMTP sender name (dashboard setting; the PO changes it).
+- Bundle id `app.caltracker.client` (changing it makes a new App Store app), the `caltracker://` URL scheme (old links
+  and emails), the APNs topic, the Expo `slug` (only links the Expo project; no EAS project uses it).
+- Internal names: `@caltracker/*` packages, storage keys (`caltracker.*`), cookies, database objects and settings,
+  env var names, Cloudflare Worker names, repo file names, code comments, staff-only script output.
+- The Supabase Auth SMTP sender name and the hosted project's auth templates are pushed by the owner via the API.
 
-## Approach
+## Logo: "Step Up"
 
-1. **Logo.** Same 120 × 120 tile, radius 27, copper `#8E5030` with ivory `#F3E9DE` (in-app: brand tile, ink letter, ivory dot from the tokens), same 16-unit round-capped stroke and the same finishing dot. The C ring is replaced by a geometric S built from two stacked elliptical arcs (rx 24, ry 17), the stroke ending bottom-left with the dot finishing it, the way the C's dot finishes the ring. Path: `M81.8 35.8 A24 17 0 1 0 60 60 A24 17 0 1 1 53.8 93.4`, dot at (38, 76) r 9. Wordmark: lowercase `sovafit` in Bricolage Grotesque 800, as before.
-   - Mockup: `docs/design/rebrand/logo-mockup.png` (source `logo-mockup.svg`), old and new side by side.
-   - `scripts/generate-logo.ts` gets a letter option: web/admin icons and the in-app logo images use the S; the client app's own icon and splash outputs stay on the C.
-2. **Text.** Reviewed replacements, file by file: only user-visible strings change. Identifiers, keys and comments stay.
-3. **Tests.** Update assertions on visible text in the same change; run typecheck, lint and all workspace tests.
+One bold forward-leaning peak with a single stair cut into its rising edge (progress, one step at a time), and the
+drawn lowercase "sovafit" wordmark (no font needed). Source concept: `~/sovafit-ops/logo-concepts/round2/ascent/`
+(`mark-3.svg`, `lockup-3.svg`, `icon-3.svg`).
+
+- **Geometry lives in one place:** `packages/design-tokens/src/logo.ts` (mark path in a 100 box, wordmark strokes,
+  lockup placement, tile cuts). The web, admin and mobile `Logo` components and `scripts/generate-logo.ts` read it.
+- **Colours:** brown tile `#8E5030`, cream mark `#F3E9DE`, near-black wordmark (theme text). New colour token
+  `logoMark`: copper on light, ivory on dark (the dark lockup is all ivory). Single-colour capable: `tone="mono"` (web,
+  admin) / `color` (mobile) draws the whole logo in one colour, used on copper bands (admin sign-in, share cards).
+- **Icon tile:** mark at 60 % of the tile (standard cut); at 32 px and below (favicons) the bigger small-size cut
+  (76 %), as in the concept's build script. iOS dark icon: copper-tan mark on the system's dark backdrop; tinted: white
+  mark for iOS to tint; Android: mark at 50 % inside the adaptive-icon safe zone.
+- Generated: app icons, splash, in-app tile images, apple-icon, both favicons and the master SVGs
+  (`packages/design-tokens/assets/logo-mark.svg`, `logo-lockup.svg`, `logo-lockup-dark.svg`).
+- Mockup: `docs/design/rebrand/logo-mockup.png` (source `logo-mockup.svg`): lockups light/dark, icon sizes, iOS
+  dark/tinted, home screen labelled "Sovafit", the logo in the apps.
+
+## Notes
+
+- Renaming `app.json` `name` renames the generated Xcode project (`ios/Sovafit.xcworkspace`, product `Sovafit.app`) on
+  the next `expo prebuild --clean`; the bundle id is unchanged, so it stays the same App Store / TestFlight app.
+- Reviewed replacements, file by file: only user-visible strings change.
