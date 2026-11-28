@@ -468,7 +468,7 @@
 .gridEmpty { color: var(--ct-text2); text-align: center; }
 .grid tbody tr[data-kind='drop'] th { color: var(--ct-text2); }
 /* Some of the round ticked (say on the client's phone): a dash, outlined in sage. */
-.tickMixed { color: var(--ct-success); box-shadow: inset 0 0 0 2px var(--ct-success); }
+.tickMixed { color: var(--ct-success-text); box-shadow: inset 0 0 0 2px var(--ct-success-text); }
 
 /* "Drop set for which exercise?" */
 .pickList { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ct-space-2); }

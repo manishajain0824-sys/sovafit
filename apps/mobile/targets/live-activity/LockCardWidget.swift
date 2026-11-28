@@ -14,7 +14,7 @@ struct LockCardBundle: WidgetBundle {
 }
 
 // Theme (dark, the mockup's): card #1C1B1A at 94%, text #F3E9DE, muted #A69D94, copper #B8734F / #D49A73,
-// divider #49423C, done ✓ #8FAE9B on #2F3A33, button glyph #171717.
+// divider #49423C, done ✓ #74C98A (successText) on #2F3A33, button glyph #171717.
 private enum Palette {
   static let card = Color(red: 0x1C / 255, green: 0x1B / 255, blue: 0x1A / 255)
   static let text = Color(red: 0xF3 / 255, green: 0xE9 / 255, blue: 0xDE / 255)
@@ -23,7 +23,7 @@ private enum Palette {
   static let copperText = Color(red: 0xD4 / 255, green: 0x9A / 255, blue: 0x73 / 255)
   static let divider = Color(red: 0x49 / 255, green: 0x42 / 255, blue: 0x3C / 255)
   static let line = Color(red: 0x85 / 255, green: 0x79 / 255, blue: 0x6F / 255)
-  static let success = Color(red: 0x8F / 255, green: 0xAE / 255, blue: 0x9B / 255)
+  static let success = Color(red: 0x74 / 255, green: 0xC9 / 255, blue: 0x8A / 255)
   static let successBg = Color(red: 0x2F / 255, green: 0x3A / 255, blue: 0x33 / 255)
   static let ink = Color(red: 0x17 / 255, green: 0x17 / 255, blue: 0x17 / 255)
 }

@@ -172,7 +172,7 @@
   vertical-align: middle;
 }
 .setLine { font-size: 15px; font-weight: 600; }
-.doneSets { color: var(--ct-success); }
+.doneSets { color: var(--ct-success-text); }
 .plannedSets { color: var(--ct-text2); }
 .setLineTodo { font-weight: var(--ct-weight-body); color: var(--ct-ink-muted); }
 .prTag { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-brand); color: var(--ct-copper-text); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: var(--ct-weight-screen-title); margin-left: var(--ct-space-1); }
@@ -182,7 +182,7 @@
 .subStatusText { font-weight: var(--ct-weight-screen-title); }
 .subPlanned { font-size: 12px; }
 .count { font-size: 16px; font-weight: var(--ct-weight-screen-title); font-variant-numeric: tabular-nums; }
-.count-done { color: var(--ct-success); }
+.count-done { color: var(--ct-success-text); }
 .count-todo { color: var(--ct-text2); }
 
 @media (prefers-reduced-motion: reduce) {

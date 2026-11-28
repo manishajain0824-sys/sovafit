@@ -119,7 +119,7 @@
 .pill { flex: none; padding: 3px var(--ct-space-2-5); border-radius: var(--ct-radius-pill); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); white-space: nowrap; }
 .pill-idle { background: var(--ct-fill); color: var(--ct-text2); }
 .pill-live { background: var(--ct-warning-bg); color: var(--ct-copper-text); }
-.pill-done { background: var(--ct-success-bg); color: var(--ct-success); }
+.pill-done { background: var(--ct-success-bg); color: var(--ct-success-text); }
 
 .action {
   flex: none;
