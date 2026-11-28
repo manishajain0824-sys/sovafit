@@ -9,7 +9,10 @@ export type Step = {
   setIndex: number;
   setId: string;
   kind: StepKind;
-  /** 1-based group index within its exercise (a drop shares its main set's round). */
+  /**
+   * 1-based group index within its exercise (a drop shares its main set's round). In a superset rounds count working
+   * sets only: warm-ups ride in round 1, ahead of its working set (approved logger board, the same as workingGroups).
+   */
   round: number;
   /** 1-based position within its group; null for warm-up and normal sets. */
   dropNumber: number | null;
@@ -45,8 +48,38 @@ export function isUnpickedSet(log: WorkoutLogDoc, setId: string): boolean {
   );
 }
 
-/** Steps of one exercise as groups: [main set + its drops], with indexes into the exercise's sets. */
+/**
+ * Steps of one exercise as groups: [main set + its drops], with indexes into the exercise's sets. In a superset rounds
+ * count working sets only (the same rule as workingGroups): every warm-up, wherever it sits, rides in round 1 ahead
+ * of the first working set; an exercise with only warm-ups has them all in round 1.
+ */
 function exerciseGroups(block: LogBlockDoc, exerciseIndex: number): Step[][] {
+  const raw = rawGroups(block, exerciseIndex);
+  if (block.kind !== 'superset') return raw;
+  const warm = raw.filter((g) => g[0]!.kind !== 'normal').flat();
+  const working = raw.filter((g) => g[0]!.kind === 'normal');
+  if (warm.length === 0) return raw;
+  const merged = working.length === 0 ? [warm] : [[...warm, ...working[0]!], ...working.slice(1)];
+  return merged.map((g, gi) => g.map((s) => ({ ...s, round: gi + 1 })));
+}
+
+/**
+ * A superset's rounds as set indexes per exercise (round n: each exercise's n-th working set with its drops; every
+ * warm-up in round 1), for screens that lay a superset out round by round.
+ */
+export function supersetRoundSets(block: LogBlockDoc): Array<{ round: number; entries: Array<{ exerciseIndex: number; setIndexes: number[] }> }> {
+  const groups = liveExercises(block).map(({ exerciseIndex }) => ({ exerciseIndex, groups: exerciseGroups(block, exerciseIndex) }));
+  const total = Math.max(0, ...groups.map((g) => g.groups.length));
+  return Array.from({ length: total }, (_, r) => ({
+    round: r + 1,
+    entries: groups.flatMap((g) => (g.groups[r] ? [{ exerciseIndex: g.exerciseIndex, setIndexes: g.groups[r].map((st) => st.setIndex) }] : [])),
+  }));
+}
+
+/** The main set of a round group: its working set (a warm-up rides ahead of it in round 1), else its first step. */
+const mainOf = (g: readonly Step[] | undefined): Step | undefined => g?.find((s) => s.kind === 'normal') ?? g?.[0];
+
+function rawGroups(block: LogBlockDoc, exerciseIndex: number): Step[][] {
   const sets = block.exercises[exerciseIndex]!.sets;
   const indexOf = new Map<LogSetDoc, number>(sets.map((s, i) => [s, i]));
   return groupDropSets(sets).map((g, gi) => {
@@ -92,11 +125,14 @@ export function blockSteps(block: LogBlockDoc): Step[] {
  */
 export function roundRestSeconds(block: LogBlockDoc, round: number): number {
   const groups = liveExercises(block).map(({ exerciseIndex }) => exerciseGroups(block, exerciseIndex));
-  const mains = groups.flatMap((g) => g[round - 1]?.slice(0, 1) ?? []);
+  const mains = groups.flatMap((g) => {
+    const m = mainOf(g[round - 1]);
+    return m ? [m] : [];
+  });
   const own = Math.max(0, ...mains.map((m) => setOf(block, m).target.restSeconds ?? 0));
   const lastGroups = groups[groups.length - 1] ?? [];
   if (own > 0 || mains.length === 0 || lastGroups[round - 1]) return own;
-  const blockRest = lastGroups[lastGroups.length - 1]?.[0];
+  const blockRest = mainOf(lastGroups[lastGroups.length - 1]);
   return blockRest ? (setOf(block, blockRest).target.restSeconds ?? 0) : 0;
 }
 

@@ -31,8 +31,12 @@ import {
   composeFinishNotes,
   readFinishNotes,
   removeLogExercise,
-  removeLogSet,
+  removeLogSets,
   resolveSetValues,
+  MAX_LOG_SETS,
+  restoreFits,
+  restoreLogSets,
+  setRemoval,
   setExerciseNote,
   setLogNotes,
   swapLogExercise,
@@ -44,6 +48,7 @@ import {
   type Units,
   type WorkoutLogDoc,
   type ProgressionHistory,
+  type RemovedSets,
 } from '@caltracker/shared';
 import { ActionMenu, type MenuItem } from '@/components/log/action-menu';
 import { CoachLoggingBanner } from '@/components/log/coach-logging-banner';
@@ -54,9 +59,10 @@ import { OptionPage, StraightPage, SupersetPage, type PageHandlers } from '@/com
 import { FinishSheet, InfoSheet, SubstituteSheet } from '@/components/log/log-sheets';
 import { NoteSheet } from '@/components/log/note-sheet';
 import { UndoToast } from '@/components/food/undo-toast';
+import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { SectionStart, WorkoutOverview } from '@/components/log/section-start';
 import type { TableHandlers } from '@/components/log/set-table';
-import { FieldNav, FieldNavContext, KEYBOARD_BAR_HEIGHT, KeyboardBar } from '@/components/log/set-table';
+import { FieldNav, FieldNavContext, KEYBOARD_BAR_HEIGHT, KeyboardBar, RowSwipeContext, type RowSwipeHost } from '@/components/log/set-table';
 import { SyncPill } from '@/components/log/sync-pill';
 import { Button, Card, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -75,9 +81,11 @@ import {
   exerciseDropSetId,
   exerciseMenu,
   setMenu as setMenuOf,
+  setRows,
   buildPage,
   buildSections,
   deleteChoices,
+  deletedSetMessage,
   elapsedLabel,
   finishModel,
   hasTypedValues,
@@ -156,14 +164,11 @@ const TAG_INFO: Record<'warmup' | 'drop' | 'failure', Info> = {
   },
 };
 
-/** The workout being logged: overview, each section's start page, and the section's pages. */
-/** Delete is always red and confirmed (Patterns board). */
-function confirmDeleteSet(what: string, run: () => void) {
-  Alert.alert(`Delete ${what}?`, 'It is removed from this workout.', [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Delete', style: 'destructive', onPress: run },
-  ]);
-}
+/** How long "Set 2 deleted · Undo" stays up (logger-changes board: ~8 s, longer while touched or with VoiceOver). */
+const DELETE_UNDO_MS = 8000;
+
+/** The last set delete, for its Undo toast. A newer delete replaces it. */
+type DeletedUndo = { id: number; message: string; removed: RemovedSets[] };
 
 export default function LogScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -282,6 +287,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const planNote = usePlanNote(log.workoutId);
   // The number boxes in page order, for ‹ › on the keyboard bar (one per logging screen).
   const fieldNav = useMemo(() => new FieldNav(), []);
+  // The keypad covers the Undo bar: its wait pauses meanwhile.
+  const keyboardUp = useSyncExternalStore(fieldNav.subscribeKeyboard, fieldNav.keyboard) !== null;
   const sections = useMemo(() => buildSections(log), [log]);
   const [screen, setScreenState] = useState<Screen>(() => firstScreen(log, sections, readOnly));
   const setScreen = useCallback(
@@ -298,8 +305,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const [infoFor, setInfoFor] = useState<{ name: string; exerciseId: string } | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
   const [menuFor, setMenuFor] = useState<LogExerciseDoc | null>(null);
-  /** A set's menu (its ··· or a long press: Add drop set, Delete set), or "Delete set" → which set, from the ⋯ menu. */
-  const [setMenu, setSetMenu] = useState<{ title: string; items: MenuItem[] } | null>(null);
+  /**
+   * A set's menu (its ··· or a long press: Add drop set, Delete set), "Delete set" → which set, from the ⋯ menu, or a
+   * superset's "Drop set for which exercise?".
+   */
+  const [setMenu, setSetMenu] = useState<{ title: string; subtitle?: string; items: MenuItem[] } | null>(null);
   const [subFor, setSubFor] = useState<LogExerciseDoc | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
@@ -472,6 +482,78 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     [fieldNav, op, withPick],
   );
 
+  /** "Both / All exercises · one drop each" in a superset: a drop after each set, the cursor in the first one's reps. */
+  const addDropsNow = useCallback(
+    (targets: ReadonlyArray<{ exId: string; setId: string }>) => {
+      const ids = targets.map(() => randomUUID());
+      if (ids[0]) fieldNav.focusWhenReady(`${ids[0]}:reps`);
+      void op((l) =>
+        targets.reduce((acc, t, i) => {
+          const doc = acc.blocks.flatMap((b) => b.exercises).find((e) => e.id === t.exId);
+          return doc ? addDropSet(acc, t.exId, t.setId, ids[i], progressionRef.current.units, prefillSets(doc, lastRef.current, progressionRef.current), nowIso()) : acc;
+        }, l),
+      );
+    },
+    [fieldNav, op],
+  );
+
+  /**
+   * Delete set (swipe, ··· or long press, VoiceOver's action, the ⋯ menu): no "Are you sure?" any more; the set (with
+   * its drops) goes at once and "Set 2 deleted · 140 lb × 6 · Undo" puts it back in its place, numbers and tick
+   * included (logger-changes board). A newer delete replaces the toast.
+   */
+  const [deleted, setDeleted] = useState<DeletedUndo | null>(null);
+  const deletedSeq = useRef(0);
+  const deleteNow = useCallback(
+    (exId: string, setId: string) => {
+      if (!canRef.current.type) return;
+      // The Undo snapshot is taken from the stored doc as the edit runs (not the screen's copy).
+      let made: Omit<DeletedUndo, 'id'> | null = null;
+      void op((l) => {
+        const doc = l.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
+        const removal = doc ? setRemoval(doc, setId) : null;
+        if (!doc || !removal) return l;
+        const row = setRows(doc, progressionRef.current.units, prefillSets(doc, lastRef.current, progressionRef.current)).find((r) => r.setId === setId);
+        const superset = l.blocks.find((b) => b.exercises.some((e) => e.id === exId))?.kind === 'superset';
+        const drops = removal.sets.filter((x) => x.setType === 'drop').length - (row?.tagKind === 'drop' ? 1 : 0);
+        made = { message: row ? deletedSetMessage(row, drops, superset ? doc.exerciseName : null) : 'Set deleted', removed: [removal] };
+        return removeLogSets(l, [removal], nowIso());
+      }).then(() => {
+        if (!made) return;
+        deletedSeq.current += 1;
+        // One toast at a time: a delete replaces Mark all's Undo.
+        undoRef.current = null;
+        setUndo(null);
+        setDeleted({ id: deletedSeq.current, ...made });
+      });
+    },
+    [op],
+  );
+  const undoDeleteNow = () => {
+    const d = deleted;
+    setDeleted(null);
+    if (!d || !canRef.current.type) return;
+    // VoiceOver: back onto the set that came back.
+    const first = d.removed[0]?.sets[0]?.id;
+    if (first) fieldNav.a11yFocusWhenReady(first);
+    // restoreLogSets leaves the log unchanged when the set can't come back: the exercise is full (say so), or anything
+    // else (the set a drop belonged to is gone, the exercise was removed…).
+    let refused: string | null = null;
+    void op((l) => {
+      const fits = restoreFits(l, d.removed);
+      if (!fits.ok) {
+        const name = l.blocks.flatMap((b) => b.exercises).find((e) => e.id === fits.logExerciseId)?.exerciseName ?? 'This exercise';
+        refused = `Can’t undo: ${name} already has ${MAX_LOG_SETS} sets, the most an exercise can hold. Delete one first.`;
+        return l;
+      }
+      const next = restoreLogSets(l, d.removed, nowIso());
+      if (next === l) refused = 'This set can’t come back.';
+      return next;
+    }).then(() => {
+      if (refused) setInfo({ title: 'Can’t undo', lines: [refused], testID: 'undo-full-info' });
+    });
+  };
+
   const tableFor = useMemo(() => {
     const cache = new Map<string, TableHandlers>();
     return (ex: ExerciseModel): TableHandlers => {
@@ -498,22 +580,18 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             return completeSetWith(picked, row.setId, resolveSetValues(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current), progressionRef.current.units), nowIso());
           }).then((ticked) => ticked && tapHaptic());
         },
-        onDelete: (row) => void op((l) => removeLogSet(l, exId, row.setId, nowIso())),
+        onDelete: (row) => deleteNow(exId, row.setId),
         onAddDrop: (row) => addDropNow(exId, row.setId),
         onRowMenu: (row) => {
           Keyboard.dismiss();
           tapHaptic();
           const name = docOf(exId)?.exerciseName;
           // Add drop set above Delete set (approved SS3 board).
+          // Delete set stays in the menu on the last set, off, with its reason.
           const items: MenuItem[] = setMenuOf(row).map((m) =>
             m.key === 'add-drop'
               ? { title: m.title, testID: 'menu-row-add-drop', onPress: () => addDropNow(exId, row.setId) }
-              : {
-                  title: m.title,
-                  testID: 'menu-delete-set',
-                  destructive: true,
-                  onPress: () => confirmDeleteSet(row.name, () => void op((l) => removeLogSet(l, exId, row.setId, nowIso()))),
-                },
+              : { title: m.title, testID: 'menu-delete-set', destructive: true, disabled: m.disabled, detail: m.reason, onPress: () => deleteNow(exId, row.setId) },
           );
           if (items.length > 0) setSetMenu({ title: name ? `${row.name} · ${name}` : row.name, items });
         },
@@ -524,13 +602,32 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       cache.set(exId, made);
       return made;
     };
-  }, [withPick, op, tick, markDone, docOf, addDropNow]);
+  }, [withPick, op, tick, markDone, docOf, addDropNow, deleteNow]);
 
   const handlers: PageHandlers = useMemo(
     () => ({
       table: tableFor,
       onAddSet: (ex) => void op((l) => addLogSet(withPick(ex.logExerciseId)(l), ex.logExerciseId, randomUUID, nowIso())),
       onAddRound: (m) => void op((l) => addRound(l, m.blockId, randomUUID, nowIso())),
+      onDrop: (ex, afterSetId) => addDropNow(ex.logExerciseId, afterSetId),
+      onSupersetDrop: (m) => {
+        Keyboard.dismiss();
+        const d = m.drop;
+        if (d.kind !== 'ready') return;
+        const items: MenuItem[] = d.choices.map((c) => ({
+          title: c.name,
+          testID: `menu-drop-${c.exerciseIndex}`,
+          leading: <ExerciseDot index={c.exerciseIndex} dim={!c.enabled} accessible={false} />,
+          detail: c.detail,
+          disabled: !c.enabled,
+          onPress: () => c.afterSetId && addDropNow(c.logExerciseId, c.afterSetId),
+        }));
+        if (d.all) {
+          const targets = d.choices.flatMap((c) => (c.afterSetId ? [{ exId: c.logExerciseId, setId: c.afterSetId }] : []));
+          items.push({ title: d.all.title, testID: 'menu-drop-all', detail: d.all.detail, onPress: () => addDropsNow(targets) });
+        }
+        setSetMenu({ title: d.title, subtitle: d.subtitle, items });
+      },
       onInfo: (ex) => setInfoFor({ name: ex.name, exerciseId: ex.exerciseId }),
       onMessage: (ex) => {
         const doc = docOf(ex.logExerciseId);
@@ -558,7 +655,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         void op((l) => pickingFirst(l, blockId, logExerciseId, nowIso()));
       },
     }),
-    [tableFor, op, withPick, docOf],
+    [tableFor, op, withPick, docOf, addDropNow, addDropsNow],
   );
 
   /** Last time's sheet for an exercise (from ···): the date and each set. */
@@ -607,6 +704,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       const joined = stackMarkAllUndo(undoRef.current, { before: edit.before, after: edit.after, ticked: ids }, plan, undoSeq.current);
       undoRef.current = joined;
       setUndo(joined);
+      setDeleted(null);
     });
   };
   const undoMarkAllNow = () => {
@@ -621,7 +719,13 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     if (!readOnly) return;
     undoRef.current = null;
     setUndo(null);
+    setDeleted(null);
   }, [readOnly]);
+  // Leaving the page ends a delete's Undo (logger-changes board).
+  const screenKey = screen.mode === 'pages' ? `${screen.section}:${screen.page}` : screen.mode;
+  useEffect(() => {
+    setDeleted(null);
+  }, [screenKey]);
 
   const menuItems: MenuItem[] = (() => {
     const ex = menuFor;
@@ -656,7 +760,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
                   title: c.title,
                   testID: `menu-delete-set-${i}`,
                   destructive: true,
-                  onPress: () => confirmDeleteSet(c.title, () => void op((l) => removeLogSet(l, ex.id, c.setId, nowIso()))),
+                  onPress: () => deleteNow(ex.id, c.setId),
                 })),
               }),
           };
@@ -670,7 +774,15 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     const choice = blockOf(ex.id)?.kind === 'choice';
     Alert.alert(`Remove ${ex.exerciseName}?`, choice ? 'The whole pick-one group is removed from this workout.' : 'Its sets are removed from this workout.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => void op((l) => removeLogExercise(l, ex.id, nowIso())) },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          // A set delete's Undo can't bring sets back into an exercise that's gone.
+          setDeleted(null);
+          void op((l) => removeLogExercise(l, ex.id, nowIso()));
+        },
+      },
     ]);
   };
 
@@ -678,6 +790,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     const p = picker;
     setPicker(null);
     if (p?.mode === 'swap') {
+      // The swapped exercise's deleted set belongs to the old one: its Undo goes.
+      setDeleted(null);
       void op((l) => swapLogExercise(l, p.ex.id, choice, nowIso()));
       return;
     }
@@ -788,7 +902,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           setSubFor(null);
           if (!ex) return;
           // The other option gets its own planned sets: anything typed here (nothing is ticked yet) is cleared.
-          const run = () => void op((l) => chooseSubstitute(l, ex.id, substituteId, randomUUID, nowIso()));
+          const run = () => {
+            setDeleted(null);
+            void op((l) => chooseSubstitute(l, ex.id, substituteId, randomUUID, nowIso()));
+          };
           if (!hasTypedValues(ex)) return run();
           // After the sheet has gone: iOS can't show an alert while a sheet is still closing.
           setTimeout(
@@ -803,7 +920,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         onClose={() => setSubFor(null)}
       />
       <ActionMenu title={menuFor?.exerciseName ?? null} items={menuItems} onClose={() => setMenuFor(null)} />
-      <ActionMenu title={setMenu?.title ?? null} items={setMenu?.items ?? []} onClose={() => setSetMenu(null)} />
+      <ActionMenu title={setMenu?.title ?? null} subtitle={setMenu?.subtitle} items={setMenu?.items ?? []} onClose={() => setSetMenu(null)} />
       <KeyboardBar nav={fieldNav} />
       <FinishSheet
         visible={finishOpen}
@@ -926,18 +1043,26 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onClose={askLeave}
           onMarkAll={markAllNow}
           onNext={(page) => goNext({ section: sectionIndex, page })}
-          toastOpen={undo !== null}
+          toastOpen={undo !== null || deleted !== null}
           toast={
+            // One bar (one live region) for both: a set delete's Undo, else Mark all's.
             <UndoToast
-              id={undo?.id ?? 0}
-              message={undo?.message ?? null}
-              onUndo={undoMarkAllNow}
+              id={deleted ? -deleted.id : (undo?.id ?? 0)}
+              message={deleted ? deleted.message : (undo?.message ?? null)}
+              onUndo={deleted ? undoDeleteNow : undoMarkAllNow}
               onHide={() => {
+                if (deleted) {
+                  setDeleted((d) => (d?.id === deleted.id ? null : d));
+                  return;
+                }
                 undoRef.current = null;
                 setUndo(null);
               }}
-              testID="mark-all-toast"
-              undoTestID="mark-all-undo"
+              durationMs={deleted ? DELETE_UNDO_MS : undefined}
+              focusUndo={deleted !== null}
+              paused={keyboardUp}
+              testID={deleted ? 'delete-toast' : 'mark-all-toast'}
+              undoTestID={deleted ? 'delete-undo' : 'mark-all-undo'}
             />
           }
         />
@@ -1021,6 +1146,30 @@ function SectionPages({
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<FlowPage>>(null);
+  // A finger on a set row holds the page swipe (the row swipes instead); one swiped row open at a time.
+  const openRow = useRef<{ current: () => void } | null>(null);
+  const swipeHost = useMemo<RowSwipeHost>(
+    () => ({
+      lockPager: (locked) => listRef.current?.setNativeProps({ scrollEnabled: !locked }),
+      opened: (close) => {
+        if (openRow.current && openRow.current !== close) openRow.current.current();
+        openRow.current = close;
+      },
+      pageBack: () => pageBackRef.current(),
+    }),
+    [],
+  );
+  // A rightward swipe that started on a set row: back a page (into the previous section from the first page).
+  const pageBackRef = useRef(() => {});
+  pageBackRef.current = () => {
+    if (shown.current > 0) {
+      const to = shown.current - 1;
+      shown.current = to;
+      listRef.current?.scrollToOffset({ offset: (to + lead) * width, animated: true });
+      Keyboard.dismiss();
+      onPage(to);
+    } else if (edges.prev) onEdge(-1);
+  };
   const shown = useRef(page);
   const initial = useRef(page).current;
   /** A swipe-through page before the first page when there is a section before this one (and one after the last). */
@@ -1084,6 +1233,7 @@ function SectionPages({
   const what = (p: FlowPage) => (p.kind === 'superset' ? 'Superset' : p.kind === 'option' ? 'Pick one' : 'Exercise');
 
   return (
+    <RowSwipeContext.Provider value={swipeHost}>
     <View style={styles.fill}>
       <View style={[styles.header, { paddingTop: insets.top + space[1], paddingHorizontal: space[3], paddingBottom: space[2], gap: space[2] }]}>
         <Divider edge="bottom" />
@@ -1184,6 +1334,7 @@ function SectionPages({
         </View>
       ) : null}
     </View>
+    </RowSwipeContext.Provider>
   );
 }
 

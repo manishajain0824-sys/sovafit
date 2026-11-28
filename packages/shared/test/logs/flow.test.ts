@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterDone, blockRoundCount, blockSteps, currentStep, cursorStep, doneLabel, isBlockDone, nextOpenBlock, roundRestSeconds } from '../../src/logs/flow';
+import { afterDone, blockRoundCount, blockSteps, currentStep, cursorStep, doneLabel, isBlockDone, nextOpenBlock, roundRestSeconds, supersetRoundSets } from '../../src/logs/flow';
 import { removeLogSet } from '../../src/logs/ops';
 import { startLogFromWorkout } from '../../src/logs/start';
 import type { WorkoutLogDoc } from '../../src/logs/schema';
@@ -376,5 +376,74 @@ describe('cursorStep', () => {
     log = at(log, T(1), ...all.filter((x) => x !== ids(log, 1, 1)[2]));
     expect(cursorStep(log.blocks[1]!)).toMatchObject({ exerciseIndex: 1, round: 3 });
     expect(cursorStep(at(log, T(2), ...all).blocks[1]!)).toBeNull();
+  });
+});
+
+describe('superset rounds count working sets (warm-ups ride in round 1)', () => {
+  const warmSuperset = (): WorkoutLogDoc => {
+    const log = fresh();
+    const block = log.blocks[1]!;
+    // Give the superset's first exercise a warm-up in front.
+    const first = block.exercises[0]!;
+    const warm = { ...first.sets[0]!, id: 'warm-1', setType: 'warmup' as const, target: { ...first.sets[0]!.target, restSeconds: 0 } };
+    return {
+      ...log,
+      blocks: log.blocks.map((b, i) => (i === 1 ? { ...b, exercises: b.exercises.map((e, ei) => (ei === 0 ? { ...e, sets: [warm, ...e.sets] } : e)) } : b)),
+    };
+  };
+
+  it('blockRoundCount ignores warm-ups; the warm-up is done first, in round 1', () => {
+    const plain = fresh();
+    const log = warmSuperset();
+    expect(blockRoundCount(log.blocks[1]!)).toBe(blockRoundCount(plain.blocks[1]!));
+    const steps = blockSteps(log.blocks[1]!);
+    expect(steps[0]).toMatchObject({ setId: 'warm-1', kind: 'warmup', round: 1 });
+    expect(steps[1]).toMatchObject({ kind: 'normal', round: 1, exerciseIndex: 0 });
+  });
+
+  it('roundRestSeconds for round 1 uses the working sets, not the warm-up', () => {
+    const plain = fresh();
+    const log = warmSuperset();
+    expect(roundRestSeconds(log.blocks[1]!, 1)).toBe(roundRestSeconds(plain.blocks[1]!, 1));
+  });
+
+  it('a straight exercise keeps its warm-up as its own step group', () => {
+    const log = fresh();
+    expect(blockSteps(log.blocks[0]!)[0]).toMatchObject({ kind: 'warmup', round: 1 });
+    expect(blockSteps(log.blocks[0]!)[1]).toMatchObject({ kind: 'normal', round: 2 });
+  });
+});
+
+describe('superset rounds: every warm-up rides in round 1 (review S1)', () => {
+  /** The fixture's superset with its first exercise's sets replaced by these types. */
+  const shaped = (types: Array<'warmup' | 'normal'>): WorkoutLogDoc => {
+    const log = fresh();
+    const first = log.blocks[1]!.exercises[0]!;
+    const sets = types.map((t, i) => ({ ...first.sets[0]!, id: `s${i}`, setType: t, completedAt: null }));
+    return { ...log, blocks: log.blocks.map((b, i) => (i === 1 ? { ...b, exercises: b.exercises.map((e, ei) => (ei === 0 ? { ...e, sets } : e)) } : b)) };
+  };
+
+  it('a warm-up between working sets joins round 1, not a round of its own', () => {
+    const log = shaped(['normal', 'warmup', 'normal']);
+    const block = log.blocks[1]!;
+    const second = block.exercises[1]!;
+    expect(blockRoundCount(block)).toBe(Math.max(2, second.sets.length));
+    const mine = blockSteps(block).filter((s) => s.exerciseIndex === 0);
+    expect(mine.map((s) => [s.setId, s.round])).toEqual([
+      ['s1', 1],
+      ['s0', 1],
+      ['s2', 2],
+    ]);
+    expect(supersetRoundSets(block)[0]!.entries[0]).toEqual({ exerciseIndex: 0, setIndexes: [1, 0] });
+    expect(supersetRoundSets(block)[1]!.entries[0]).toEqual({ exerciseIndex: 0, setIndexes: [2] });
+  });
+
+  it('an exercise with only warm-ups is all in round 1', () => {
+    const log = shaped(['warmup', 'warmup']);
+    const block = log.blocks[1]!;
+    const mine = blockSteps(block).filter((s) => s.exerciseIndex === 0);
+    expect(mine.map((s) => s.round)).toEqual([1, 1]);
+    expect(supersetRoundSets(block)[0]!.entries[0]).toEqual({ exerciseIndex: 0, setIndexes: [0, 1] });
+    expect(blockRoundCount(block)).toBe(block.exercises[1]!.sets.length);
   });
 });

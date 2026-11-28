@@ -1,4 +1,4 @@
-import { Fragment, useRef } from 'react';
+import { Fragment, useRef, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -12,6 +12,14 @@ export type MenuSheetItem = {
   onPress: () => void;
   /** Block, Delete, Remove: red text. The action itself asks to confirm. */
   destructive?: boolean;
+  /**
+   * Can't be used now: greyed at 50%, still focusable, and `detail` says why (UI rules §4.2). Tapping it does nothing.
+   */
+  disabled?: boolean;
+  /** A short second line or a trailing note ("60 → 45 lb", or why it's off). */
+  detail?: string;
+  /** Drawn before the label (an exercise's number dot). */
+  leading?: ReactNode;
 };
 
 /** Rows are at least this tall (Patterns board: "full-width rows ≥ 52 pt"). */
@@ -27,9 +35,12 @@ export function MenuSheet({
   items,
   onClose,
   cancelTestID = 'menu-cancel',
+  subtitle,
 }: {
   /** Null hides the menu; an empty string shows it without a heading. */
   title: string | null;
+  /** A line under the heading ("It goes after your round 3 set."). */
+  subtitle?: string;
   items: MenuSheetItem[];
   onClose: () => void;
   cancelTestID?: string;
@@ -62,9 +73,12 @@ export function MenuSheet({
         <View style={styles.inner}>
           <View style={[styles.group, groupRadius]}>
             {title ? (
-              <Text style={[text('caption'), styles.title]} accessibilityRole="header">
-                {title}
-              </Text>
+              <View style={styles.title}>
+                <Text style={[text('caption'), subtitle ? styles.titleStrong : null]} accessibilityRole="header">
+                  {title}
+                </Text>
+                {subtitle ? <Text style={text('caption')}>{subtitle}</Text> : null}
+              </View>
             ) : null}
             {items.map((item, i) => (
               <Fragment key={item.testID}>
@@ -72,10 +86,21 @@ export function MenuSheet({
                 <Pressable
                   testID={item.testID}
                   accessibilityRole="button"
-                  onPress={() => choose(item.onPress)}
-                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                  accessibilityState={{ disabled: item.disabled === true }}
+                  accessibilityHint={item.disabled ? item.detail : undefined}
+                  onPress={item.disabled ? undefined : () => choose(item.onPress)}
+                  style={({ pressed }) => [styles.row, pressed && !item.disabled && styles.pressed]}
                 >
-                  <Text style={[text('sectionHeading'), item.destructive && styles.destructive]}>{item.label}</Text>
+                  <View style={[styles.rowLine, item.disabled && styles.off]}>
+                    {item.leading}
+                    <Text style={[text('sectionHeading'), styles.label, item.destructive && styles.destructive]}>{item.label}</Text>
+                    {item.detail && item.leading ? (
+                      <Text style={[text('caption'), styles.trailing]} numberOfLines={2}>
+                        {item.detail}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {item.detail && !item.leading ? <Text style={[text('caption'), item.disabled && styles.off]}>{item.detail}</Text> : null}
                 </Pressable>
               </Fragment>
             ))}
@@ -99,7 +124,13 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: palette.bg },
   inner: { padding: space[2], gap: space[2] },
   group: { backgroundColor: palette.card, overflow: 'hidden' },
-  title: { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[2] },
+  title: { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[2], gap: 2 },
+  titleStrong: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
+  rowLine: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
+  label: { flexShrink: 1 },
+  trailing: { flex: 1, textAlign: 'right' },
+  // Disabled = the same row at 50% (UI rules §4.2), still focusable.
+  off: { opacity: 0.5 },
   divider: { height: StyleSheet.hairlineWidth * 2, backgroundColor: palette.border },
   row: { minHeight: MENU_ROW_MIN, justifyContent: 'center', paddingHorizontal: space[4], paddingVertical: space[3] },
   cancel: { alignItems: 'center' },

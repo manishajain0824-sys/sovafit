@@ -258,7 +258,7 @@ export default function Today() {
       return () => welcomeGate.reportToday(false, going);
     }, [going]),
   );
-  // "6 of 19 sets · next: A1 Romanian Deadlift" on the card of the workout going (the shared set-count rule).
+  // "6 of 19 sets · next: Romanian Deadlift" on the card of the workout going (the shared set-count rule).
   const progress = useMemo<WorkoutProgress | null>(() => {
     if (!inProgress) return null;
     const c = logSetCount(inProgress);

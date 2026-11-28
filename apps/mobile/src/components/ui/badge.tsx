@@ -2,12 +2,12 @@
 // grows with the phone's text size up to 1.3×. Pressable ones keep a 44 pt tap area through hitSlop, not paint.
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle, type ColorValue } from 'react-native';
-import { BADGE_MAX_FONT_SCALE, badgeColours, badgeHitSlop, badgeMetrics, type ExerciseTone, type NamedBadgeTone } from '@/lib/badge-style';
+import { BADGE_MAX_FONT_SCALE, badgeColours, badgeHitSlop, badgeMetrics, type NamedBadgeTone } from '@/lib/badge-style';
 import { dynamicColor } from '@/theme/dynamic-color';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 
-export type BadgeTone = NamedBadgeTone | ExerciseTone;
+export type BadgeTone = NamedBadgeTone;
 
 export function Badge({
   label,
@@ -23,7 +23,7 @@ export function Badge({
 }: {
   label: string;
   tone?: BadgeTone;
-  /** 'pill' for W / F / ↓ Drop and chips; 'tag' (rounded square) for an exercise's A1 / B1. */
+  /** 'pill' for W / F / ↓ Drop and chips; 'tag' (rounded square). */
   shape?: 'pill' | 'tag';
   weight?: 700 | 800;
   testID?: string;
@@ -37,11 +37,8 @@ export function Badge({
   const { fontScale } = useWindowDimensions();
   const m = badgeMetrics(fontScale);
   const [width, setWidth] = useState(m.height);
-  const colours =
-    typeof tone === 'object'
-      ? { backgroundColor: tone.fill, borderColor: tone.accent, borderWidth: 1.5 }
-      : { backgroundColor: TONE_FILL[tone], borderColor: 'transparent', borderWidth: 0 };
-  // Label colour per theme from badgeColours (contrast-tested): exercise tags keep dark text on their pastel in Dark.
+  const colours = { backgroundColor: TONE_FILL[tone], borderColor: 'transparent', borderWidth: 0 };
+  // Label colour per theme from badgeColours (contrast-tested).
   const ink = dynamicColor(badgeColours(tone, 'light').ink, badgeColours(tone, 'dark').ink);
   const body = (
     <>
@@ -87,7 +84,7 @@ export function Badge({
   );
 }
 
-const TONE_FILL: Record<Exclude<BadgeTone, ExerciseTone>, ColorValue> = {
+const TONE_FILL: Record<BadgeTone, ColorValue> = {
   drop: palette.drop,
   surface: palette.surface,
   ink: palette.ink,

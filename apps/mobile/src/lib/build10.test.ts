@@ -172,13 +172,13 @@ describe('LG5: Today’s card while the coach logs', () => {
     expect(coachHeldLog([{ id: 'd', status: 'in_progress' as const }], me)).toBeNull();
     expect(coachHeldLog(logs, null)).toBeNull();
   });
-  it('says "2 of 10 sets · now: A1 Leg Press" from the coach’s copy', () => {
+  it('says "2 of 10 sets · now: Leg Press" from the coach’s copy', () => {
     let log = lowerLog();
     expect(coachCardModel(log).line).toBe('0 of 10 sets · next: Hanging Leg Raise');
     log = tick(log, setsOf(log, 0)[0].id, at(1));
     log = tick(log, setsOf(log, 1, 0)[0].id, at(2));
     const m = coachCardModel(log);
-    expect(m.line).toBe('2 of 10 sets · now: A1 Leg Press');
+    expect(m.line).toBe('2 of 10 sets · now: Leg Press');
     expect(m.done).toBe(2);
     expect(exerciseLabelOfSet(log, setsOf(log, 2)[0].id)).toBe('Barbell Squat');
   });

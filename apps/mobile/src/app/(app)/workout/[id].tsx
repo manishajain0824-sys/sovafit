@@ -18,7 +18,7 @@ import {
 } from '@caltracker/shared';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
-import { toneForLabel } from '@/lib/badge-style';
+import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import { Button, Card, ErrorText, Screen } from '@/components/ui';
@@ -223,7 +223,7 @@ function BlockCard({
           ) : null}
           <ExerciseSection
             exercise={ex}
-            label={superset && letter ? `${letter}${i + 1}` : null}
+            dotIndex={superset && letter ? i : null}
             units={units}
             videoUrl={videoUrls[ex.exerciseId]}
             detail={details[ex.exerciseId]}
@@ -237,14 +237,15 @@ function BlockCard({
 
 function ExerciseSection({
   exercise,
-  label,
+  dotIndex,
   units,
   videoUrl,
   detail,
   onInfo,
 }: {
   exercise: WorkoutExerciseDoc;
-  label: string | null;
+  /** In a superset: its place, shown as its number on its colour (no A1 / B1 any more); else null. */
+  dotIndex: number | null;
   units: Units;
   videoUrl: string | undefined;
   detail: ExerciseDetail | undefined;
@@ -261,8 +262,8 @@ function ExerciseSection({
   return (
     <View style={{ gap: space[2] }}>
       <View style={[styles.exerciseHeader, { gap: space[2] }]}>
-        {/* A1 / B1: the shared badge in the exercise's colour, as in the logger (LG6 board). */}
-        {label ? <Badge label={label} tone={toneForLabel(label) ?? 'surface'} shape="tag" style={styles.labelBadge} /> : null}
+        {/* Its number on its colour, as in the logger (logger-changes board). */}
+        {dotIndex !== null ? <ExerciseDot index={dotIndex} style={styles.labelBadge} /> : null}
         {/* The photo opens the exercise info (and its demo); the rest of the row shows or hides each set. */}
         <ExerciseThumb
           name={exercise.exerciseName}

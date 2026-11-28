@@ -9,6 +9,7 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-workouts -   delete every "E2E " workout, program, assignment
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today <email>   "E2E Log" (squat 3 × 8 @ 60 kg) today
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today-mixed <email>   "E2E Mixed" (warm-up, superset, drops) today
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today-trio <email>   "E2E Trio" (a superset of three exercises) today
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today-sections <email> "E2E Sections" (sections, uneven superset, pick-one) today
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-logs client@demo.local   delete the demo client's logs
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today-progression client@demo.local   "E2E Progress" (squat 3 × 8–10, no weight) today, after a finished 3 × 10 @ 60 kg yesterday
@@ -555,6 +556,22 @@ async function finishedLogYesterday(email: string, exercises: Array<{ name: stri
  * of the planned Barbell Bench Press (each side, a warm-up); pick one: Dumbbell Bicep Curl or Hammer Curls. Last time:
  * 55 lb × 10 bench, 15 lb × 12 raises.
  */
+/** "E2E Trio": one superset of three exercises (colours 1 blue, 2 orange, 3 teal), for the logger-changes screenshots. */
+export async function assignTodayTrio(email: string): Promise<void> {
+  await cleanupLogs(email);
+  const w = (reps: number, pounds: number, rest: number) => plan('normal', reps, lb(pounds), rest);
+  await assignWorkout(email, 'E2E Trio', [
+    {
+      kind: 'superset',
+      exercises: [
+        { name: 'Dumbbell Bench Press', sets: [w(12, 45, 0), w(12, 45, 0), w(12, 45, 0)] },
+        { name: 'Seated Cable Rows', sets: [w(12, 70, 0), w(12, 70, 0), w(12, 70, 0)] },
+        { name: 'Side Lateral Raise', sets: [w(12, 15, 90), w(12, 15, 90), w(12, 15, 90)] },
+      ],
+    },
+  ]);
+}
+
 export async function assignTodaySupersets(email: string): Promise<void> {
   await cleanupLogs(email);
   const w = (reps: number, pounds: number, rest: number) => plan('normal', reps, lb(pounds), rest);
@@ -1219,6 +1236,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'assign-today-sections') await assignTodaySections(email);
   else if (action === 'assign-today-mockup') await assignTodayMockup(email);
   else if (action === 'assign-today-supersets') await assignTodaySupersets(email);
+  else if (action === 'assign-today-trio') await assignTodayTrio(email);
   else if (action === 'assign-today-progression') await assignTodayProgression(email);
   else if (action === 'assign-today-lock-card') await assignTodayLockCard(email);
   else if (action === 'cleanup-logs') await cleanupLogs(email);

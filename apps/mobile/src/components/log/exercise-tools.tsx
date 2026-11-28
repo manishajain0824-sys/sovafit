@@ -14,7 +14,7 @@ export const DEMO_SMALL = 64;
 
 /**
  * The exercise's photo with a play button over it. Tap opens the exercise sheet: photos, steps and Watch demo. On a
- * superset row (approved SS boards) it is smaller and has no play button; its coloured A1 tag sits beside it (LG6 board).
+ * superset row (approved SS boards) it is smaller and has no play button; its number dot sits beside it (logger-changes board).
  */
 export function ExerciseDemo({
   name,
@@ -28,7 +28,7 @@ export function ExerciseDemo({
   detail: ExerciseDetail | undefined;
   testID: string;
   onPress: () => void;
-  /** "B1" on a superset row: no play button, and screen readers hear the tag (it is drawn beside the photo). */
+  /** Its number ("2") on a superset row: no play button, and screen readers hear the tag (it is drawn beside the photo). */
   label?: string | null;
   size?: number;
 }) {
@@ -40,7 +40,7 @@ export function ExerciseDemo({
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label ? `${label} ${name}. How to do it` : `Play the ${name} demo`}
+      accessibilityLabel={label ? `Exercise ${label}, ${name}. How to do it` : `Play the ${name} demo`}
       style={({ pressed }) => [
         styles.demo,
         { width: size, height: size },

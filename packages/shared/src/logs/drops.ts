@@ -99,7 +99,15 @@ export type DropBlocked = 'not_weighted' | 'none_ticked' | 'too_light';
 
 /** "↓ Drop set" on a single exercise: ready (with where it goes) or disabled with a reason. */
 export type DropButtonState =
-  | { kind: 'ready'; setId: string; plan: DropPlan; /** "set 2", or "set 2's drop set" when it goes after a drop. */ after: string }
+  | {
+      kind: 'ready';
+      setId: string;
+      plan: DropPlan;
+      /** "set 2"; "set 2's drop set" after a ticked drop; "set 2 and its drop" when its last drop isn't ticked. */
+      after: string;
+      /** The drop goes straight after the set ticked last (so the hint may call it that). */
+      afterTicked: boolean;
+    }
   /** `zeroWeight`: 'not_weighted' because the set weighs 0, though the exercise tracks weight. */
   | { kind: 'blocked'; reason: DropBlocked; zeroWeight?: true };
 
@@ -129,12 +137,14 @@ export function dropButtonState(ex: LogExerciseDoc, units: Units, lastSets: read
     return base !== null && base <= 0 ? { kind: 'blocked', reason: 'not_weighted', zeroWeight: true } : { kind: 'blocked', reason: 'too_light' };
   }
   const n = workingNumber(ex, plan.parentId);
-  return { kind: 'ready', setId, plan, after: plan.afterId === plan.parentId ? `set ${n}` : `set ${n}'s drop set` };
+  const afterTicked = plan.afterId === setId;
+  const after = plan.afterId === plan.parentId ? `set ${n}` : afterTicked ? `set ${n}'s drop set` : `set ${n} and its drop`;
+  return { kind: 'ready', setId, plan, after, afterTicked };
 }
 
 /** The line under "↓ Drop set" on a single exercise: where the drop goes, or why it can't. */
 export function dropHint(state: DropButtonState): string {
-  if (state.kind === 'ready') return `Drop set goes after ${state.after}, the last set you ticked.`;
+  if (state.kind === 'ready') return state.afterTicked ? `Drop set goes after ${state.after}, the last set you ticked.` : `Drop set goes after ${state.after}.`;
   switch (state.reason) {
     case 'not_weighted':
       return state.zeroWeight ? 'Drop sets need a weight. This set has none (0).' : 'Drop sets need a weight. This exercise has none.';
@@ -234,7 +244,11 @@ export function workingGroups<T extends LogSetDoc>(sets: readonly T[]): Array<{ 
 
 /** The line under "↓ Drop set" in a superset. */
 export function supersetDropHint(state: SupersetDropState): string {
-  if (state.kind === 'ready') return `Drop set goes after ${state.roundLabel}, the last round you ticked.`;
+  if (state.kind === 'ready') {
+    // Only a fully ticked round is "the last round you ticked"; half ticked, just say which round.
+    const half = state.choices.some((c) => c.reason?.startsWith('tick'));
+    return half ? `Drop set goes after ${state.roundLabel}.` : `Drop set goes after ${state.roundLabel}, the last round you ticked.`;
+  }
   switch (state.reason) {
     case 'not_weighted':
       return 'Drop sets need a weight. These exercises have none.';

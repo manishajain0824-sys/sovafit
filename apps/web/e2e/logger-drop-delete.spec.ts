@@ -96,7 +96,8 @@ test.describe('single exercise (desktop)', () => {
     await expect(drop.locator('input').first()).toHaveValue('75');
     await expect(drop.locator('input').nth(1)).toHaveValue('5');
     await expect(drop.locator('input').nth(1)).toBeFocused();
-    await expect(hint(page)).toHaveText("Drop set goes after set 2's drop set, the last set you ticked.");
+    // The new drop isn't ticked yet: the next one would go after it, without calling it the last set ticked.
+    await expect(hint(page)).toHaveText('Drop set goes after set 2 and its drop.');
 
     // Tick the drop and tap again: a second drop after it, 75 → 55 kg (56.25 rounded down to 2.5 kg).
     await drop.getByRole('button', { name: /^Done: / }).click();

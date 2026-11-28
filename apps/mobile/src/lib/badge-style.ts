@@ -1,9 +1,9 @@
-// One badge for every small label in the app (approved LG6 board): W / F / ↓ Drop on a set, the A1 / B1 exercise
-// tags, "Each side" and "Tempo 3-1-1-0", "Heaviest yet", "Locked". Pure numbers and colours here; the component is
+// One badge for every small label in the app (approved LG6 board): W / F / ↓ Drop on a set, the superset exercise
+// number dots, "Each side" and "Tempo 3-1-1-0", "Heaviest yet", "Locked". Pure numbers and colours here; the component is
 // components/ui/badge.tsx.
 import { colors, tapTarget } from '@caltracker/design-tokens';
+import { supersetExerciseMark, type ExerciseTone } from '@caltracker/shared';
 
-const palette = colors.light;
 
 /** Painted height: 26 pt, whatever the label. The 44 pt tap area is hitSlop around it, never paint. */
 export const BADGE_HEIGHT = 26;
@@ -41,44 +41,35 @@ export function badgeHitSlop(height: number, width: number): { top: number; bott
   return { top: v, bottom: v, left: h, right: h };
 }
 
-/** An exercise's colour: its pastel `fill`, the `accent` border and stripe, and the dark `ink` its label is written in. */
-export type ExerciseTone = { fill: string; accent: string; ink: string };
-
 /**
- * Each exercise of a superset its own colour, from the palette (approved LG1 board): B1 blue, B2 yellow, B3 green,
- * then round again. The tag and the left stripe on its rows use it; the letter always shows, so colour is never the
- * only cue. The fills stay pastel in Dark too, so their label stays dark text (build 13 review: near-white on pastel
- * was unreadable).
+ * Superset exercises are told apart by colour AND number, no more A1 / B1 (approved logger-changes board): the palette
+ * tokens exercise1 … exercise4 (blue, orange, teal, olive in Light / yellow in Dark; no pink), from the shared
+ * supersetExerciseMark. The number always shows on the colour, so colour is never the only cue.
  */
-const TONES: readonly ExerciseTone[] = [
-  { fill: palette.blue, accent: palette.magenta, ink: palette.ink },
-  { fill: palette.tape, accent: palette.amberDeep, ink: palette.ink },
-  { fill: palette.mapNormal, accent: palette.mapNormalLine, ink: palette.ink },
-  { fill: palette.dangerBg, accent: palette.danger, ink: palette.ink },
-];
+export type ExerciseMark = { number: number; token: ExerciseTone };
 
-/** The colour of the exercise at `index` (0 = A1 / B1). */
-export function exerciseTone(index: number): ExerciseTone {
+/** The exercise at `index` (0 = the first): its number and colour token. Any index is safe (junk = the first). */
+export function exerciseMark(index: number): ExerciseMark {
   const i = Number.isFinite(index) && index >= 0 ? Math.floor(index) : 0;
-  return TONES[i % TONES.length];
+  const m = supersetExerciseMark(i);
+  return { number: m.number, token: m.tone };
 }
 
-/** The colour for a tag like "B2" (its number), or null for anything else. */
-export function toneForLabel(label: string | null | undefined): ExerciseTone | null {
-  const m = label ? /^[A-Z](\d+)$/.exec(label.trim()) : null;
-  return m ? exerciseTone(Number(m[1]) - 1) : null;
+/** The dot's colour and its number's colour in one theme. */
+export function exerciseColours(index: number, scheme: 'light' | 'dark'): { fill: string; ink: string } {
+  const c = colors[scheme];
+  return { fill: c[exerciseMark(index).token], ink: c.onExercise };
 }
+
+/** The number dot's size: the badge height (26 pt); its tap area, when it has one, is hitSlop. */
+export const EXERCISE_DOT_SIZE = BADGE_HEIGHT;
 
 /** The badge's named tones (components/ui/badge.tsx); an object tone is an exercise's colour. */
 export const BADGE_TONES = ['drop', 'surface', 'ink', 'tape', 'blue', 'bg'] as const;
 export type NamedBadgeTone = (typeof BADGE_TONES)[number];
 
-/**
- * A badge's fill and label colour in one theme. Named tones follow the theme (the ink tone writes in the page colour);
- * an exercise's pastel tone is the same in both, dark text on a light fill.
- */
-export function badgeColours(tone: NamedBadgeTone | ExerciseTone, scheme: 'light' | 'dark'): { fill: string; ink: string } {
-  if (typeof tone === 'object') return { fill: tone.fill, ink: tone.ink };
+/** A badge's fill and label colour in one theme (the ink tone writes in the page colour). */
+export function badgeColours(tone: NamedBadgeTone, scheme: 'light' | 'dark'): { fill: string; ink: string } {
   const c = colors[scheme];
   return { fill: c[tone], ink: tone === 'ink' ? c.bg : c.ink };
 }
