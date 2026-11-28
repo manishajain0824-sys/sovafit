@@ -19,6 +19,8 @@ export type MoreMenuItem = {
    * stays focusable and in the arrow-key order (UI rules §4.2); choosing it does nothing.
    */
   unavailable?: boolean;
+  /** Why it is unavailable, shown under the label and read with it ("An exercise keeps at least 1 set."). */
+  hint?: string;
 };
 
 /**
@@ -129,7 +131,14 @@ export function MoreMenu({
                 }}
               >
                 {item.icon}
-                {item.label}
+                {item.hint ? (
+                  <span className={styles.itemText}>
+                    <span>{item.label}</span>
+                    <span className={styles.itemHint}>{item.hint}</span>
+                  </span>
+                ) : (
+                  item.label
+                )}
               </button>
             </li>
           ))}

@@ -15,9 +15,10 @@ import {
   addRound,
   addSet,
   addStraightBlocks,
-  blockBadges,
+  blockMarks,
   blockCollapsedSummary,
   canJoinWithNext,
+  MAX_SUPERSET_EXERCISES,
   exerciseCollapsedLine,
   exerciseRestOff,
   joinWithNext,
@@ -556,7 +557,7 @@ export function WorkoutBuilder({
 
   // Headings and cards in order. A section with no exercises yet still shows its heading, where it belongs. A
   // superset is one card per exercise; between two cards of one section sits the Superset switch (not next to a
-  // pick-one group). Badges come from blockBadges: 1, A1, A2, 3…
+  // pick-one group). Badges come from blockMarks: 1, then a superset's 1, 2 in colour, then 3…
   const { items, cards, runs } = useMemo(() => {
     type Siblings = Array<{ id: string; index: number; title: string }>;
     type Item =
@@ -574,8 +575,9 @@ export function WorkoutBuilder({
         }
       });
     };
-    // One badge per card (blockBadges): every block is one numbered step, a superset's exercises A1, A2…
-    const badgeList = blockBadges(doc.blocks);
+    // One badge per card (blockMarks): every block is one numbered step, a superset's exercises their number on their
+    // exercise colour (1, 2… : no letters).
+    const badgeList = blockMarks(doc.blocks).map((marks) => marks.map((m) => m.text));
     const badges = new Map(doc.blocks.map((b, i) => [b.id, badgeList[i]!]));
     const blockCards = (b: WorkoutDoc['blocks'][number]): Card[] => {
       if (b.kind === 'superset') {
@@ -631,7 +633,7 @@ export function WorkoutBuilder({
                 : null
               : canJoinWithNext(doc, blockId)
                 ? null
-                : 'A superset has at most 10 exercises.',
+                : `Supersets hold up to ${MAX_SUPERSET_EXERCISES} exercises`,
             onToggle: () => toggleLink(together ? (d) => splitSuperset(d, blockId, next.member!, makeId) : (d) => joinWithNext(d, blockId, makeId), together),
           };
         }

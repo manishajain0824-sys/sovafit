@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import styles from './builder.module.css';
 
 export type Link = {
@@ -16,7 +17,11 @@ export type Link = {
  * labelled "Superset" switch; the phone list a link icon.
  */
 export function SupersetSwitch({ link, variant }: { link: Link; variant: 'switch' | 'icon' }) {
-  return (
+  const reasonId = useId();
+  // Disabled with its reason (UI rules §4.2): still focusable, the reason under it and as its tooltip.
+  const blocked = link.blocked !== null;
+  const showReason = blocked;
+  const row = (
     <div className={variant === 'icon' ? styles.linkRow : styles.switchRow} data-on={link.on ? '' : undefined}>
       <span className={styles.switchLine} aria-hidden="true" />
       <button
@@ -25,8 +30,11 @@ export function SupersetSwitch({ link, variant }: { link: Link; variant: 'switch
         aria-pressed={link.on}
         aria-label={link.label}
         title={link.blocked ?? undefined}
-        disabled={link.blocked !== null}
-        onClick={link.onToggle}
+        aria-disabled={blocked || undefined}
+        aria-describedby={showReason ? reasonId : undefined}
+        onClick={() => {
+          if (!blocked) link.onToggle();
+        }}
         data-ph-capture-attribute-label="workout_superset_switch"
       >
         {variant === 'icon' ? (
@@ -44,6 +52,15 @@ export function SupersetSwitch({ link, variant }: { link: Link; variant: 'switch
         )}
       </button>
       <span className={styles.switchLine} aria-hidden="true" />
+    </div>
+  );
+  if (!showReason) return row;
+  return (
+    <div className={styles.switchWithReason}>
+      {row}
+      <p id={reasonId} className={styles.switchReason}>
+        {link.blocked}
+      </p>
     </div>
   );
 }

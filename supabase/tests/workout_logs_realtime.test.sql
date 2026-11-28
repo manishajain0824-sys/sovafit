@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(20);
 
 -- Live updates for the coach: workout_logs and awards are in the Realtime publication, and Realtime only forwards a change to
 -- subscribers whose SELECT policies allow the row. These checks run the same SELECT a subscriber's change goes
@@ -95,6 +95,34 @@ reset role;
 select tests.act_as(:'a2');
 select is((select count(*)::int from public.awards where log_id = :'log_id'), 0,
   'another client of the same coach does not receive the award');
+reset role;
+
+-- The coach takes the workout over (logged_by = coach), hands it back, then takes it over again. Each step updates the
+-- row, and the client's Today listens for their own rows (client_id filter): the change must still reach the client
+-- while the coach holds the log, and still reach nobody else.
+select tests.act_as(:'coach_a');
+select public.take_over_workout_log(:'log_id');
+reset role;
+select is((select logged_by from public.workout_logs where id = :'log_id'), :'coach_a'::uuid, 'the coach holds the log');
+select tests.act_as(:'a1');
+select is((select count(*)::int from public.workout_logs where client_id = :'a1' and id = :'log_id' and logged_by = :'coach_a'),
+  1, 'the client receives the take over of their own log (the coach holds it)');
+reset role;
+select tests.act_as(:'a2');
+select is((select count(*)::int from public.workout_logs where client_id = :'a1'), 0,
+  'another client does not receive it, even subscribed with the client''s id');
+reset role;
+select tests.act_as(:'coach_b');
+select is((select count(*)::int from public.workout_logs where client_id = :'a1'), 0,
+  'a coach of another workspace does not receive it');
+reset role;
+select tests.act_as(:'coach_a');
+select public.hand_back_workout_log(:'log_id');
+select public.take_over_workout_log(:'log_id');
+reset role;
+select tests.act_as(:'a1');
+select is((select count(*)::int from public.workout_logs where client_id = :'a1' and id = :'log_id' and logged_by = :'coach_a'),
+  1, 'after a hand back, the client receives the coach taking it over again');
 reset role;
 
 select * from finish();

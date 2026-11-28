@@ -9,6 +9,7 @@ import {
   revealAfterCoachFinish,
   rowChangeAction,
   shouldPullCoachCopy,
+  todayLogChange,
   watchLine,
 } from './coach-watch';
 import { sampleLog, upperCoreLog } from './log-fixtures';
@@ -177,5 +178,59 @@ describe('watchLine', () => {
   it('says live or reconnecting', () => {
     expect(watchLine(true)).toBe('Read only while your coach logs · Live');
     expect(watchLine(false)).toBe('Read only while your coach logs · Reconnecting…');
+  });
+});
+
+describe('todayLogChange', () => {
+  const me = 'client-1';
+  const coach = 'coach-1';
+  const mine = { id: 'log-1', status: 'in_progress' as const, loggedBy: me };
+  const coachs = { id: 'log-1', status: 'in_progress' as const, loggedBy: coach };
+
+  it('reloads Today when the coach takes back a log Today shows as the client\'s (hand back, then take over again)', () => {
+    expect(todayLogChange({ id: 'log-1', logged_by: coach, status: 'in_progress' }, [mine], me, null)).toBe('reload');
+  });
+
+  it('reloads when the coach starts a workout Today has not seen (his iPad)', () => {
+    expect(todayLogChange({ id: 'log-2', logged_by: coach, status: 'in_progress' }, [], me, null)).toBe('reload');
+  });
+
+  it('passes every change of the coach card\'s own log to the card (it reads it and ends itself)', () => {
+    expect(todayLogChange({ id: 'log-1', logged_by: coach, status: 'in_progress' }, [coachs], me, 'log-1')).toBe('card');
+    expect(todayLogChange({ id: 'log-1', logged_by: me, status: 'in_progress' }, [coachs], me, 'log-1')).toBe('card');
+  });
+
+  it('ignores the client\'s own saves (a set ticked here), so Today never reloads on each tick', () => {
+    expect(todayLogChange({ id: 'log-1', logged_by: me, status: 'in_progress' }, [mine], me, null)).toBe('none');
+    expect(todayLogChange({ id: 'log-3', logged_by: me, status: 'in_progress' }, [], me, null)).toBe('none');
+  });
+
+  it('ignores a coach save of a log Today already shows as his', () => {
+    expect(todayLogChange({ id: 'log-1', logged_by: coach, status: 'in_progress' }, [coachs], me, null)).toBe('none');
+  });
+
+  it('reloads when a shown log finishes or is discarded elsewhere', () => {
+    expect(todayLogChange({ id: 'log-1', logged_by: coach, status: 'completed' }, [coachs], me, null)).toBe('reload');
+    expect(todayLogChange({ id: 'log-1', logged_by: me, status: 'discarded' }, [mine], me, null)).toBe('reload');
+  });
+
+  it('reloads for a log the coach finished that Today has not seen, but not for a discarded one', () => {
+    expect(todayLogChange({ id: 'log-4', logged_by: coach, status: 'completed' }, [], me, null)).toBe('reload');
+    expect(todayLogChange({ id: 'log-4', logged_by: coach, status: 'discarded' }, [], me, null)).toBe('none');
+  });
+
+  it('treats a missing or null logged_by (an old cache, an unset column) as not the coach\'s', () => {
+    const old = { id: 'log-1', status: 'in_progress' as const };
+    expect(todayLogChange({ id: 'log-1', logged_by: me, status: 'in_progress' }, [old], me, null)).toBe('none');
+    expect(todayLogChange({ id: 'log-1', logged_by: me, status: 'in_progress' }, [{ ...old, loggedBy: null }], me, null)).toBe('none');
+    expect(todayLogChange({ id: 'log-1', logged_by: coach, status: 'in_progress' }, [old], me, null)).toBe('reload');
+    expect(todayLogChange({ id: 'log-1', logged_by: null, status: 'in_progress' }, [coachs], me, null)).toBe('reload');
+    expect(todayLogChange({ id: 'log-1', status: 'in_progress' }, [mine], me, null)).toBe('none');
+    expect(todayLogChange({ id: 'log-5', logged_by: null, status: 'in_progress' }, [], me, null)).toBe('none');
+  });
+
+  it('does nothing without a signed-in client or a row id', () => {
+    expect(todayLogChange({ id: 'log-1', logged_by: coach, status: 'in_progress' }, [mine], null, null)).toBe('none');
+    expect(todayLogChange({ logged_by: coach, status: 'in_progress' }, [mine], me, null)).toBe('none');
   });
 });

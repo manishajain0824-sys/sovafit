@@ -188,7 +188,8 @@
 .table thead th { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .table tbody tr { border-top: 1px solid var(--ct-divider); }
 .table tbody th { width: 3rem; font-weight: var(--ct-weight-section-heading); }
-.table td:last-child, .table th:last-child { width: 4rem; text-align: right; }
+.table .tickCol { width: 4rem; text-align: right; }
+.table .moreCol { position: relative; width: var(--ct-tap-min); padding-left: 0; text-align: right; }
 .doneRow { background: var(--ct-success-bg); }
 
 .cell {
@@ -338,3 +339,166 @@
 }
 /* While typing (the on-screen keyboard is up), the bar steps away so Finish is never under the thumb. */
 .sessionBar[data-keyboard] { display: none; }
+
+/* ---------- Set actions (approved logger board, 2026-11-28) ---------- */
+/* The table box clips a swiped row's red Delete until it slides in (sideways only, so a row's ··· menu can still open
+   below it). A superset grid wider than its box scrolls in its own box, never the page (UI rules §1.4). */
+.tableWrap { position: relative; overflow-x: clip; }
+.tableWrap[data-overflow] { overflow-x: auto; overscroll-behavior-x: contain; }
+.table tbody tr { touch-action: pan-y; }
+/* A grid that scrolls sideways: rows don't swipe, so a sideways finger scrolls the grid. */
+.tableWrap[data-overflow] tbody tr { touch-action: auto; }
+/* Swiped left: the row slides over by the Delete button's width, and the red Delete shows at its end. */
+.table tbody tr > * { transition: transform 200ms ease-out; }
+.table tbody tr[data-swiped] > * { transform: translateX(calc(-1 * var(--swipe-width))); }
+.tableWrap { --swipe-width: 112px; }
+.swipeDelete {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(-1 * var(--swipe-width));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: var(--swipe-width);
+  border: 0;
+  background: var(--ct-error);
+  color: var(--ct-on-error);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+.swipeDelete:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: calc(-1 * var(--ct-focus-ring-width)); box-shadow: var(--ct-focus-ring-gap); }
+/* A row that can't be deleted (the last set) springs back. */
+.springRow > * { animation: spring 300ms ease-out; }
+@keyframes spring {
+  40% { transform: translateX(-16px); }
+  100% { transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .table tbody tr > * { transition: none; }
+  .springRow > * { animation: none; }
+}
+
+/* "↓ Drop set" + "+ Add set" (or "+ Add round"), and the line saying where the drop goes. */
+.dropControls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-3); }
+
+/* The Undo toast: its own line inside the Finish bar (PhoneActionBar notice), so it never covers the page or a button. */
+.toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ct-space-3);
+  min-height: 56px;
+  padding: 0 var(--ct-space-2) 0 var(--ct-space-4);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-selected);
+  color: var(--ct-on-selected);
+  font-weight: var(--ct-weight-section-heading);
+}
+.toastAction {
+  flex: none;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--ct-weight-button);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.toastAction:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-on-selected); outline-offset: calc(-1 * var(--ct-focus-ring-width)); }
+
+/* ---------- Superset: colour + number, one grid (approved logger board) ---------- */
+/* An exercise's number on its colour (--ct-tone from data-tone, see globals.css). */
+.mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 var(--ct-space-1);
+  box-sizing: border-box;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-tone);
+  color: var(--ct-on-exercise);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  line-height: 1;
+}
+.superset { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.exCards { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.exCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ct-space-2) var(--ct-space-3);
+  padding: var(--ct-space-3) var(--ct-space-4);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+}
+.exCardMain { display: flex; flex: 1 1 18rem; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
+.exCardName { display: inline-flex; align-items: center; gap: var(--ct-space-2); }
+.exCardNote { flex: 0 1 14rem; max-width: none; font-size: var(--ct-size-body); }
+.grid {
+  /* SET, ✓ and ··· columns (fixed), and the narrowest a box column may get before the grid scrolls. */
+  --grid-fixed: calc(2.5rem + 4rem + var(--ct-tap-min) + var(--ct-space-1));
+  --grid-box: 4.75rem;
+  table-layout: fixed;
+}
+.gridSetCol { width: 2.5rem; }
+.gridTickCol { width: 4rem; }
+.gridMoreCol { width: calc(var(--ct-tap-min) + var(--ct-space-1)); }
+.grid .cell { width: 100%; max-width: none; }
+.grid th, .grid td { padding-inline: var(--ct-space-1); }
+.grid tbody th { position: sticky; left: 0; z-index: 1; background: var(--ct-card); }
+.grid tbody tr.doneRow th { background: var(--ct-success-bg); }
+.gridHeadRow th, .gridHeadRow td { padding-bottom: 0; }
+/* Each exercise's columns under its number and a bar in its colour. */
+/* Each exercise's columns under its number and a bar in its colour; a small gap between neighbouring bars. */
+.gridExercise { padding-top: var(--ct-space-2); }
+.gridExercise::after { content: ''; display: block; height: 3px; margin: var(--ct-space-1) var(--ct-space-1) 0; border-radius: var(--ct-radius-pill); background: var(--ct-tone); }
+.gridExerciseName { display: flex; align-items: center; gap: var(--ct-space-2); min-width: 0; padding-inline: var(--ct-space-1); color: var(--ct-text); font-weight: var(--ct-weight-section-heading); }
+.gridExerciseName > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gridEmpty { color: var(--ct-text2); text-align: center; }
+.grid tbody tr[data-kind='drop'] th { color: var(--ct-text2); }
+/* Some of the round ticked (say on the client's phone): a dash, outlined in sage. */
+.tickMixed { color: var(--ct-success); box-shadow: inset 0 0 0 2px var(--ct-success); }
+
+/* "Drop set for which exercise?" */
+.pickList { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.pickRow {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--ct-space-3);
+  min-height: 56px;
+  padding: var(--ct-space-2) var(--ct-space-4);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+  color: var(--ct-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pickRow:hover { background: color-mix(in srgb, var(--ct-text) 8%, var(--ct-fill)); }
+.pickRow[aria-disabled='true'] { cursor: not-allowed; }
+.pickRow[aria-disabled='true'] .pickName, .pickRow[aria-disabled='true'] .mark { opacity: 0.5; }
+.pickText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pickName { font-weight: var(--ct-weight-section-heading); }
+/* A grid wider than its box (a phone, 4 exercises on an iPad held upright): SET stays at the left and ✓ / ··· at the
+   right while the boxes scroll between them. */
+.tableWrap[data-overflow] .grid .moreCol,
+.tableWrap[data-overflow] .grid .tickCol { position: sticky; z-index: 1; background: var(--ct-card); }
+.tableWrap[data-overflow] .grid .moreCol { right: 0; }
+.tableWrap[data-overflow] .grid .tickCol { right: calc(var(--ct-tap-min) + var(--ct-space-1)); }
+.tableWrap[data-overflow] .grid tr.doneRow .moreCol,
+.tableWrap[data-overflow] .grid tr.doneRow .tickCol { background: var(--ct-success-bg); }
+/* An open ··· menu sits above the sticky cells of the rows under it, and (as the phone's action sheet) above the Finish bar. */
+.tableWrap[data-overflow] .grid .moreCol:has([aria-expanded='true']) { z-index: 80; }

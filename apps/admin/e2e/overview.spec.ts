@@ -8,6 +8,9 @@ test('overview: coaches, growth, product health and usage; test accounts only wi
   const real = await seedCoach('Rhea', `Real${t}`, `Real Gym ${t}`);
   const client = await seedClient(real.workspaceId, 'Cleo', `Client${t}`);
   sql(`insert into public.workouts (workspace_id, name, created_by) values (${lit(real.workspaceId)}, 'Push day', ${lit(real.id)})`);
+  // A workout put on the client's calendar is "assigned", not "built".
+  sql(`insert into public.workouts (workspace_id, client_id, scheduled_on, name, created_by)
+    values (${lit(real.workspaceId)}, ${lit(client.id)}, current_date, 'Push day', ${lit(real.id)})`);
   const fake = await seedCoach('Tess', `Test${t}`, `Test Gym ${t}`);
   sql(`update public.workspaces set is_test = true where id = ${lit(fake.workspaceId)}`);
   const owner = await createUser({ role: 'owner', enrolled: true });
@@ -16,7 +19,7 @@ test('overview: coaches, growth, product health and usage; test accounts only wi
   const coaches = page.getByRole('region', { name: /^Coaches · \d+$/ });
   const row = coaches.getByRole('row', { name: new RegExp(`Rhea Real${t}`) });
   await expect(row).toContainText(`Real Gym ${t}`);
-  await expect(row).toContainText('1 built · 0 assigned');
+  await expect(row).toContainText('1 built · 1 assigned (1 client)');
   await expect(row).toContainText('1 · no plan yet');
   await expect(row).toContainText('Active');
   await expect(coaches.getByRole('row', { name: new RegExp(`Tess Test${t}`) })).toHaveCount(0);
@@ -42,7 +45,7 @@ test('overview: coaches, growth, product health and usage; test accounts only wi
 
   // The Coaches page hides test workspaces the same way.
   await page.goto('/coaches');
-  await expect(page.getByRole('row', { name: new RegExp(`Rhea Real${t}`) })).toContainText('1 built · 0 assigned');
+  await expect(page.getByRole('row', { name: new RegExp(`Rhea Real${t}`) })).toContainText('1 built · 1 assigned (1 client)');
   await expect(page.getByRole('row', { name: new RegExp(`Tess Test${t}`) })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Add a coach' })).toContainText(
     'They get an email to set a password. They start with the standard exercise library.',

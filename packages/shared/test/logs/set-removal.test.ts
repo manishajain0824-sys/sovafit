@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { addLogDrop, completeSetWith, updateActual } from '../../src/logs/ops';
+import { addLogDrop, addLogSet, completeSetWith, updateActual } from '../../src/logs/ops';
 import type { WorkoutLogDoc } from '../../src/logs/schema';
 import {
   addLogRound,
   canRemoveLogSet,
   removalHasTicks,
   removeLogSets,
+  restoreFits,
   restoreLogSets,
   roundRemoval,
   setRemoval,
@@ -100,5 +101,90 @@ describe('superset rounds', () => {
     l = removeLogSets(l, [setRemoval(l.blocks[1]!.exercises[1]!, l.blocks[1]!.exercises[1]!.sets[2]!.id)!], T1);
     l = addLogRound(l, l.blocks[1]!.id, uuid, T1);
     expect(l.blocks[1]!.exercises.map((e) => e.sets.length)).toEqual([4, 4]);
+  });
+});
+
+describe('Undo anchors on the set before (review S1)', () => {
+  it('delete set 2, add a drop to set 1, Undo: set 2 comes back after set 1\'s new drop', () => {
+    // Straight fixture: W, 1, 2, 3, D(of 3).
+    let l = fresh();
+    const [w, s1, s2, s3, d3] = straight(l).sets.map((s) => s.id);
+    const r = setRemoval(straight(l), s2!)!;
+    expect(r.afterId).toBe(s1);
+    l = removeLogSets(l, [r], T1);
+    l = addLogDrop(l, straight(l).id, s1!, () => 'new-drop', T1);
+    const back = restoreLogSets(l, [r], T1);
+    expect(ids(back)).toEqual([w, s1, 'new-drop', s2, s3, d3]);
+  });
+
+  it('a deleted drop comes back straight after the set it followed', () => {
+    let l = fresh();
+    const [w, s1, s2, s3, d3] = straight(l).sets.map((s) => s.id);
+    const r = setRemoval(straight(l), d3!)!;
+    expect(r.afterId).toBe(s3);
+    l = removeLogSets(l, [r], T1);
+    l = addLogDrop(l, straight(l).id, s1!, () => 'other', T1);
+    expect(ids(restoreLogSets(l, [r], T1))).toEqual([w, s1, 'other', s2, s3, d3]);
+  });
+
+  it('falls back to the old place when the set before is gone too', () => {
+    let l = fresh();
+    const r = setRemoval(straight(l), straight(l).sets[2]!.id)!;
+    l = removeLogSets(l, [r], T1);
+    l = removeLogSets(l, [setRemoval(straight(l), straight(l).sets[1]!.id)!], T1);
+    // W, 3, D left: set 2 goes back at its old place (2) but never between set 3 and its drop.
+    const back = restoreLogSets(l, [r], T1);
+    expect(straight(back).sets.map((s) => s.setType)).toEqual(['warmup', 'normal', 'drop', 'normal']);
+    expect(straight(back).sets[3]!.id).toBe(r.sets[0]!.id);
+  });
+
+  it('works with a removal made before afterId existed (index only)', () => {
+    let l = fresh();
+    const full = setRemoval(straight(l), straight(l).sets[3]!.id)!;
+    const old = { logExerciseId: full.logExerciseId, index: full.index, sets: full.sets };
+    l = removeLogSets(l, [old], T1);
+    expect(straight(restoreLogSets(l, [old], T1)).sets[3]!.id).toBe(old.sets[0]!.id);
+  });
+});
+
+describe('Undo respects the set cap (review S2)', () => {
+  it('refuses a restore that would take an exercise past 30 sets, and restoreFits says why', () => {
+    let l = fresh();
+    const r = setRemoval(straight(l), straight(l).sets[1]!.id)!;
+    l = removeLogSets(l, [r], T1);
+    while (straight(l).sets.length < 30) l = addLogSet(l, straight(l).id, uuid, T1);
+    expect(restoreFits(l, [r])).toEqual({ ok: false, logExerciseId: straight(l).id });
+    expect(restoreLogSets(l, [r], T1)).toBe(l);
+  });
+
+  it('restoreFits is ok when there is room', () => {
+    const l = fresh();
+    const r = setRemoval(straight(l), straight(l).sets[1]!.id)!;
+    expect(restoreFits(removeLogSets(l, [r], T1), [r])).toEqual({ ok: true });
+  });
+});
+
+describe('an exercise keeps at least 1 working set', () => {
+  it("won't delete the last working set even with a warm-up left", () => {
+    let l = fresh();
+    // W, 1, 2, 3, D → delete 1 and 2: W, 3, D.
+    for (const i of [1, 1]) l = removeLogSets(l, [setRemoval(straight(l), straight(l).sets[i]!.id)!], T1);
+    expect(straight(l).sets.map((s) => s.setType)).toEqual(['warmup', 'normal', 'drop']);
+    expect(canRemoveLogSet(straight(l), straight(l).sets[1]!.id)).toBe(false);
+    expect(canRemoveLogSet(straight(l), straight(l).sets[0]!.id)).toBe(true);
+  });
+});
+
+describe('superset rounds skip warm-ups', () => {
+  it('roundRemoval and addLogRound count working sets only', () => {
+    const l0 = fresh();
+    const b = l0.blocks[1]!;
+    const warm = { ...b.exercises[0]!.sets[0]!, id: 'warm', setType: 'warmup' as const };
+    const block = { ...b, exercises: [{ ...b.exercises[0]!, sets: [warm, ...b.exercises[0]!.sets] }, b.exercises[1]!] };
+    let l = { ...l0, blocks: [l0.blocks[0]!, block] };
+    const r = roundRemoval(l.blocks[1]!, 1)!;
+    expect(r.map((x) => x.sets[0]!.id)).toEqual([block.exercises[0]!.sets[1]!.id, block.exercises[1]!.sets[0]!.id]);
+    l = addLogRound(l, block.id, uuid, T1);
+    expect(l.blocks[1]!.exercises.map((e) => e.sets.filter((s) => s.setType === 'normal').length)).toEqual([4, 4]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockBadges, supersetLetter } from '../../src/workouts/badges';
+import { blockBadges, blockMarks, supersetLetter } from '../../src/workouts/badges';
 
 const b = (kind: 'straight' | 'superset' | 'choice', exercises = kind === 'straight' ? 1 : 2) => ({ kind, exercises: Array.from({ length: exercises }, () => ({})) });
 
@@ -31,5 +31,19 @@ describe('blockBadges', () => {
 
   it('is empty for an empty workout', () => {
     expect(blockBadges([])).toEqual([]);
+  });
+});
+
+describe('blockMarks (colour + number, no letters)', () => {
+  it('numbers each block as a step; a superset\'s exercises get their number and colour', () => {
+    expect(blockMarks([b('straight'), b('superset', 3), b('choice')])).toEqual([
+      [{ text: '1', tone: null }],
+      [
+        { text: '1', tone: 'exercise1' },
+        { text: '2', tone: 'exercise2' },
+        { text: '3', tone: 'exercise3' },
+      ],
+      [{ text: '3', tone: null }],
+    ]);
   });
 });

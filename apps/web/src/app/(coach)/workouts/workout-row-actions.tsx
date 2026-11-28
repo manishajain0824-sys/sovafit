@@ -1,6 +1,6 @@
 'use client';
 
-import { blockBadges, countExercises, exerciseSummaryLine, sectionRuns, type ErrorCode, type Units, type WorkoutDoc } from '@caltracker/shared';
+import { blockMarks, countExercises, exerciseSummaryLine, sectionRuns, type ErrorCode, type Units, type WorkoutDoc } from '@caltracker/shared';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import { useDuplicate } from '@/components/duplicate-button';
@@ -135,11 +135,11 @@ function ActionSheet({ name, onDone }: { name: string; onDone: (next: Popup | 'd
 
 /**
  * The Preview's exercises, as the builder groups them: under their section headings, one row per exercise with the
- * builder's own badge (blockBadges: 1, A1, A2, 3…). A superset's exercises sit together under a "Superset" label; a
+ * builder's own badge (blockMarks: 1, a superset's 1, 2 on their colours, 3…). A superset's exercises sit together under a "Superset" label; a
  * pick-one group is one row naming its options.
  */
 function PreviewBlocks({ doc, units }: { doc: WorkoutDoc; units: Units }) {
-  const badges = blockBadges(doc.blocks);
+  const badges = blockMarks(doc.blocks);
   return (
     <div className={styles.previewBody} role="group" aria-label="Exercises">
       {sectionRuns(doc.blocks, doc.sections).map((run) => (
@@ -156,8 +156,8 @@ function PreviewBlocks({ doc, units }: { doc: WorkoutDoc; units: Units }) {
                     <ol className={styles.summaryList}>
                       {block.exercises.map((e, i) => (
                         <li key={e.id} className={styles.supersetPart}>
-                          <span className={styles.summaryNumber} data-superset="" aria-hidden="true">
-                            {badges[bi]![i]}
+                          <span className={styles.summaryNumber} data-superset="" data-tone={badges[bi]![i]!.tone ?? undefined} aria-hidden="true">
+                            {badges[bi]![i]!.text}
                           </span>
                           <span className={styles.summaryText}>
                             <span className={styles.summaryName}>{e.exerciseName}</span>
@@ -172,7 +172,7 @@ function PreviewBlocks({ doc, units }: { doc: WorkoutDoc; units: Units }) {
               return (
                 <li key={block.id} className={styles.summaryRow}>
                   <span className={styles.summaryNumber} aria-hidden="true">
-                    {badges[bi]![0]}
+                    {badges[bi]![0]!.text}
                   </span>
                   <span className={styles.summaryText}>
                     <span className={styles.summaryName}>

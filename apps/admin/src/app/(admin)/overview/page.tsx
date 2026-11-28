@@ -97,7 +97,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                           <span className={styles.cellNote}>{c.workspace_name}</span>
                         </td>
                         <td><LocalTime iso={c.last_active} kind="ago" /></td>
-                        <td>{coachWeekLabel(c.workouts_built_week, c.programs_assigned_week)}</td>
+                        <td>{coachWeekLabel(c)}</td>
                         <td>{c.clients} <span className={styles.muted}>· {NO_PLAN}</span></td>
                         <td><Pill tone={h.tone}>{h.label}</Pill></td>
                       </tr>
@@ -124,7 +124,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                     </div>
                     <div className={styles.coachLineStack}>
                       <span className={styles.coachKey}>This week</span>
-                      <span className={styles.coachValue}>{coachWeekLabel(c.workouts_built_week, c.programs_assigned_week)}</span>
+                      <span className={styles.coachValue}>{coachWeekLabel(c)}</span>
                     </div>
                     <div className={styles.coachLine}>
                       <span className={styles.coachKey}>Clients / limit</span>

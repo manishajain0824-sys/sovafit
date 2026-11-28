@@ -115,6 +115,8 @@
 }
 .actionBarStatus { flex: 1; min-width: 0; margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
 .actionBarButtons { display: flex; align-items: center; gap: var(--ct-space-2); }
+/* A notice (an Undo toast) on its own full-width line above the status and buttons. */
+.actionBarNotice { flex: 1 0 100%; min-width: 0; }
 
 /* Phone-sized header: the create button is compact and reads "+ New" (its aria-label keeps the full name). */
 @container (max-width: 559.98px) {
@@ -163,6 +165,7 @@
     padding: var(--ct-space-3) var(--ct-space-4) calc(var(--ct-space-3) + env(safe-area-inset-bottom));
   }
   .actionBar[data-keyboard] { padding-bottom: var(--ct-space-3); }
+  .actionBar:has(.actionBarNotice) { flex-wrap: wrap; }
   .actionBarButtons { flex: none; }
   /* A focused field or a #link scrolled into view lands above the bar, not under it. */
   :global(html):has([data-phone-action-bar]) { scroll-padding-bottom: calc(var(--action-bar-room, 80px) + var(--ct-space-3)); }

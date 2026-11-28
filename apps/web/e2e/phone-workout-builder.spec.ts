@@ -204,13 +204,13 @@ test('the Rest chip off hides the rest boxes and saves no rest; it reads back of
   await expect(editor(page, ex).getByRole('button', { name: `Rest for ${ex}` })).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('the link icon makes two exercises a superset (A1, A2) and unlinks them again', async ({ page }) => {
+test('the link icon makes two exercises a superset (1, 2 on their colours) and unlinks them again', async ({ page }) => {
   const id = await openSeeded(page);
   const link = page.getByRole('button', { name: `Superset ${EXERCISES[0]} with ${EXERCISES[1]}` });
   await link.click();
   await expect(link).toHaveAttribute('aria-pressed', 'true');
-  await expect(row(page, EXERCISES[0]!)).toContainText('A1');
-  await expect(row(page, EXERCISES[1]!)).toContainText('A2');
+  await expect(row(page, EXERCISES[0]!).locator('[data-tone="exercise1"]')).toHaveText('1');
+  await expect(row(page, EXERCISES[1]!).locator('[data-tone="exercise2"]')).toHaveText('2');
   await expect(row(page, EXERCISES[2]!)).toContainText('1');
   await saveAndWait(page);
   expect((await savedKinds(id)).slice(0, 2)).toEqual(['superset', 'straight']);

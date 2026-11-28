@@ -89,3 +89,10 @@ input[type='month'] {
   }
   ::-webkit-date-and-time-value { text-align: start; min-height: 1.45em; }
 }
+
+/* Superset exercise colours (approved logger board, 2026-11-28): an element marked data-tone="exercise1…4" gets
+   --ct-tone, its exercise's colour token. Always shown with the exercise's number, never colour alone. */
+[data-tone='exercise1'] { --ct-tone: var(--ct-exercise1); }
+[data-tone='exercise2'] { --ct-tone: var(--ct-exercise2); }
+[data-tone='exercise3'] { --ct-tone: var(--ct-exercise3); }
+[data-tone='exercise4'] { --ct-tone: var(--ct-exercise4); }

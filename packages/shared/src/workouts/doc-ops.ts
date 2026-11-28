@@ -1,4 +1,5 @@
 import type { TrackingType } from '../exercises/tracking';
+import { MAX_SUPERSET_EXERCISES } from './superset-marks';
 import { MAX_SUBSTITUTES } from './schema';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc, WorkoutSubstituteDoc } from './schema';
 import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from './sections';
@@ -28,7 +29,6 @@ export const DEFAULT_SETS = 3;
 export const BUILDER_SETS = 1;
 const DEFAULT_REST = 90;
 export const MAX_SETS = 20;
-const MAX_EXERCISES = 10;
 export const MAX_BLOCKS = 30;
 const MAX_SECTIONS = 10;
 const MAX_SECTION_NAME = 40;
@@ -179,7 +179,7 @@ export function addStraightBlocks(
 
 export function addSuperset(doc: WorkoutDoc, exs: ExercisePick[], makeId: () => string, rounds = DEFAULT_SETS): WorkoutDoc {
   if (exs.length < 2) throw new Error('A superset needs at least two exercises.');
-  if (exs.length > MAX_EXERCISES || doc.blocks.length >= MAX_BLOCKS) return doc;
+  if (exs.length > MAX_SUPERSET_EXERCISES || doc.blocks.length >= MAX_BLOCKS) return doc;
   const block: WorkoutBlockDoc = {
     id: makeId(),
     sectionId: lastSectionId(doc),
@@ -194,7 +194,7 @@ export function addSuperset(doc: WorkoutDoc, exs: ExercisePick[], makeId: () => 
 /** The new exercise goes last, so it takes over the per-round rest and the previous last exercise drops to 0. */
 export function addExerciseToSuperset(doc: WorkoutDoc, blockId: string, ex: ExercisePick, makeId: () => string): WorkoutDoc {
   return mapBlock(doc, blockId, (b) => {
-    if (b.kind !== 'superset' || b.exercises.length >= MAX_EXERCISES) return b;
+    if (b.kind !== 'superset' || b.exercises.length >= MAX_SUPERSET_EXERCISES) return b;
     const prev = b.exercises[b.exercises.length - 1]!;
     const rounds = prev.sets.filter((s) => s.setType !== 'drop');
     const fresh: WorkoutExerciseDoc = {
@@ -758,14 +758,14 @@ function reIded(e: WorkoutExerciseDoc, makeId: () => string): WorkoutExerciseDoc
 
 /**
  * Whether the switch between this block and the next one can join them: same section, neither a pick-one group,
- * and at most 10 exercises together.
+ * and at most 4 exercises together (MAX_SUPERSET_EXERCISES).
  */
 export function canJoinWithNext(doc: WorkoutDoc, blockId: string): boolean {
   const i = doc.blocks.findIndex((b) => b.id === blockId);
   const a = doc.blocks[i];
   const b = doc.blocks[i + 1];
   if (!a || !b || a.sectionId !== b.sectionId || a.kind === 'choice' || b.kind === 'choice') return false;
-  return a.exercises.length + b.exercises.length <= MAX_EXERCISES;
+  return a.exercises.length + b.exercises.length <= MAX_SUPERSET_EXERCISES;
 }
 
 /**
