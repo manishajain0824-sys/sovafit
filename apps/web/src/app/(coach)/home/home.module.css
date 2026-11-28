@@ -313,3 +313,13 @@
 /* A form switched off in the sheet stays where it was, dimmed, until the search changes or the sheet reopens. */
 .pinRowOff .who { opacity: 0.55; }
 .heroSkeleton { min-height: 140px; border-radius: var(--ct-radius-card); background: var(--ct-card); }
+/* iPhone (2026-11-28): Training now comes before Run an assessment and Pinned forms. One slot each, reordered here, so
+   nothing moves or remounts once the page is in the browser. */
+@media (max-width: 599.98px) {
+  .header { order: -2; }
+  .liveSection { order: -1; }
+}
+/* iPhone: the whole row already fills in, so the Fill in button gives its room to the title. */
+@media (max-width: 599.98px) {
+  .fillInButton { display: none; }
+}

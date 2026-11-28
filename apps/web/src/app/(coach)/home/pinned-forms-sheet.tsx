@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { movePinTo, pinnedFirst, smartFilter, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, ErrorText, SearchBox, SearchEmpty } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
@@ -25,6 +25,7 @@ export function PinnedFormsSheet({
   pins,
   notice,
   error,
+  pending = 0,
   onPin,
   onUnpin,
   onReorder,
@@ -34,6 +35,8 @@ export function PinnedFormsSheet({
   pins: string[];
   notice: PinNotice | null;
   error: ErrorCode | null;
+  /** Saves still on their way (data-pending, for tests and the leave warning). */
+  pending?: number;
   /** Pin; `at` puts it back in its old place (a dimmed row switched on again). */
   onPin: (id: string, at?: number) => void;
   onUnpin: (id: string) => void;
@@ -53,6 +56,9 @@ export function PinnedFormsSheet({
   const [dragging, setDragging] = useState<string | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  // Removes a drag's window listeners; on unmount (closed mid-drag) without saving the half-done order.
+  const stopDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDrag.current?.(), []);
   const order = dragOrder ?? pins;
   const { pinned, others: allOthers } = useMemo(() => pinnedFirst(forms, order), [forms, order]);
   const typed = query.trim();
@@ -91,11 +97,15 @@ export function PinnedFormsSheet({
         setDragOrder(next);
       }
     };
-    const up = (ev: globalThis.PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
+    const detach = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
+      stopDrag.current = null;
+    };
+    const up = (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      detach();
       setDragging(null);
       setDragOrder(null);
       if (current.join() !== start.join()) {
@@ -106,6 +116,8 @@ export function PinnedFormsSheet({
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
+    stopDrag.current?.();
+    stopDrag.current = detach;
     setDragging(id);
     setDragOrder(start);
   };
@@ -218,7 +230,7 @@ export function PinnedFormsSheet({
         </p>
       }
     >
-      <div className={styles.pinBody}>
+      <div className={styles.pinBody} data-pending={pending} data-testid="pinned-sheet-body">
         <p id={hintId} className={styles.srOnly}>
           Drag to reorder, or press the up and down arrow keys.
         </p>

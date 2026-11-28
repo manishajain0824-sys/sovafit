@@ -104,6 +104,10 @@ export function MoreMenu({
           <circle cx="19" cy="12" r="2" />
         </svg>
       </button>
+      {open && sheetOnPhone ? (
+        // Phone action sheet: the dimmed backdrop takes the tap that closes it, so it never reaches the row beneath.
+        <div className={styles.backdrop} aria-hidden="true" onClick={() => setOpen(false)} />
+      ) : null}
       {open ? (
         <ul id={menuId} ref={menuRef} role="menu" aria-label={label} className={styles.menu} onKeyDown={onMenuKey}>
           {items.map((item, i) => (

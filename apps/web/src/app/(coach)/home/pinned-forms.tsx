@@ -50,6 +50,15 @@ export function PinnedForms({ forms, pins, clients, loadFailed = false }: { form
   useEffect(() => {
     orderRef.current = order;
   }, [order]);
+  // While a change is still being saved, leaving or reloading the page asks first (it would be lost).
+  useEffect(() => {
+    if (pending === 0) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [pending]);
   const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [filling, setFilling] = useState<string | null>(null);
@@ -116,7 +125,7 @@ export function PinnedForms({ forms, pins, clients, loadFailed = false }: { form
   );
 
   return (
-    <section aria-labelledby="pinned-forms-heading" className={styles.section} data-testid="pinned-forms">
+    <section aria-labelledby="pinned-forms-heading" className={styles.section} data-testid="pinned-forms" data-pending={pending}>
       <div className={styles.sectionHead}>
         <h2 id="pinned-forms-heading" className={styles.sectionHeading}>
           Pinned forms {pinned.length > 0 ? <span className={styles.count}>{pinned.length}</span> : null}
@@ -165,6 +174,7 @@ export function PinnedForms({ forms, pins, clients, loadFailed = false }: { form
                     disabled={f.outline === null}
                     disabledReason="This form was saved by a newer version. Reload the page."
                     aria-label={`Fill in ${f.name}`}
+                    className={styles.fillInButton}
                   >
                     Fill in
                   </Button>
@@ -198,6 +208,7 @@ export function PinnedForms({ forms, pins, clients, loadFailed = false }: { form
           pins={order}
           notice={notice}
           error={error}
+          pending={pending}
           onPin={pin}
           onUnpin={(id) => unpin(id)}
           onReorder={reorder}

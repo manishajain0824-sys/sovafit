@@ -1,3 +1,4 @@
+import { unstable_rethrow } from 'next/navigation';
 import { assessmentStatus, assessmentStatusLabel, cycleView, localToday, nextAssessment } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -23,6 +24,8 @@ export async function RunAssessment({ onHome = false }: { onHome?: boolean }) {
     const supabase = await createServerSupabase();
     loaded = await Promise.all([loadClientAssessments(), loadLibrary(supabase), loadTemplates(supabase, workspaceId)]);
   } catch (e) {
+    // Next's own signals (redirect to sign-in, notFound, dynamic rendering) must go through untouched.
+    unstable_rethrow(e);
     if (!onHome) throw e;
     console.warn(`[home] ${e instanceof Error ? e.message : 'could not load Run an assessment'}`);
     return (
