@@ -212,6 +212,13 @@ Exact labels (`{clock}` is m:ss, e.g. 1:30):
 6. **Rest after the very last set:** none; the "All sets done ✓" card with Finish appears instead.
 7. **Superset rest:** the longest planned rest in the round.
 8. **Client-added drops** start at the weight of the step above.
+9. **+ Exercise on a page** (PO, 2026-11-28, option A): a 44 pt pill after Swap and before ··· on the phone (iPad: in
+   the left column) and on the coach site, once per page on a superset or pick-one page. The picker says "For this
+   session only, after <current exercise>. The plan doesn't change." (shared `addExerciseLine`). The exercise goes
+   right after the current page (after the whole superset), in the same section, this session only, and the screen
+   jumps to it. It reads "Added today" while the workout is going (logger, coach's Live view) and "Added" after
+   (summary "+ Added …", history); shared `addedLabel`. Remove it from ··· (Remove exercise; on the coach site the
+   ··· shows only on an added exercise).
 9. **Stepper sizes** 5 lb / 2.5 kg / 1 rep / 15 s / 0.1 distance; no hold-to-repeat.
 10. **Time and distance exercises** get one stepper each; reps-only show a "Body" tile.
 11. **Last-time matching** by set position within its type.
