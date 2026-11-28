@@ -55,20 +55,34 @@ describe('logColumns', () => {
 
 describe('noteCard', () => {
   it('holds the coach notes and the last time', () => {
-    expect(noteCard({ notes: [{ text: 'Go a bit heavier today' }, { text: 'Slow on the way down' }], last: 'Last: 55 lb × 10' })).toEqual({
+    expect(noteCard({ notes: [{ text: 'Go a bit heavier today' }, { text: 'Slow on the way down' }], last: 'Last: 55 lb × 10', lastLoaded: true })).toEqual({
       notes: [{ text: 'Go a bit heavier today' }, { text: 'Slow on the way down' }],
       lastTime: 'Last time: 55 lb × 10',
     });
   });
 
-  it('says "first time" without history, and drops blank notes', () => {
-    expect(noteCard({ notes: [{ text: null }, { text: '  ' }], last: null })).toEqual({ notes: [], lastTime: 'Last time: first time' });
+  it('says "first time" only once last results loaded with no history, and drops blank notes', () => {
+    expect(noteCard({ notes: [{ text: null }, { text: '  ' }], last: null, lastLoaded: true })).toEqual({ notes: [], lastTime: 'Last time: first time' });
+  });
+
+  it('never claims "first time" while last results load or after they failed (offline)', () => {
+    // Loading and failed look the same here: not loaded, so no last-time line at all.
+    expect(noteCard({ notes: [], last: null, lastLoaded: false })).toBeNull();
+    expect(noteCard({ notes: [{ text: 'Slow down' }], last: null, lastLoaded: false })).toEqual({ notes: [{ text: 'Slow down' }], lastTime: null });
+  });
+
+  it('covers every last-results state', () => {
+    const line = (last: string | null, lastLoaded: boolean) => noteCard({ notes: [{ text: 'n' }], last, lastLoaded })?.lastTime ?? null;
+    expect(line(null, false)).toBeNull(); // loading
+    expect(line(null, false)).toBeNull(); // failed: stays not loaded
+    expect(line(null, true)).toBe('Last time: first time'); // loaded, no history
+    expect(line('Last: 15 lb × 10', true)).toBe('Last time: 15 lb × 10'); // loaded, with a result
   });
 
   it('on a superset: each exercise’s note with its number and name, no last-time line', () => {
-    const card = noteCard({ notes: [{ text: null }, { text: 'Toes up', exerciseIndex: 1, name: 'Calf Raise' }], last: null, showLast: false });
+    const card = noteCard({ notes: [{ text: null }, { text: 'Toes up', exerciseIndex: 1, name: 'Calf Raise' }], last: null, lastLoaded: true, showLast: false });
     expect(card).toEqual({ notes: [{ text: 'Toes up', exerciseIndex: 1, name: 'Calf Raise' }], lastTime: null });
-    expect(noteCard({ notes: [{ text: null, exerciseIndex: 0, name: 'Leg Extensions' }], last: null, showLast: false })).toBeNull();
+    expect(noteCard({ notes: [{ text: null, exerciseIndex: 0, name: 'Leg Extensions' }], last: null, lastLoaded: true, showLast: false })).toBeNull();
   });
 });
 

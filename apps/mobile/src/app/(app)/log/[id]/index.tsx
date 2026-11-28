@@ -355,6 +355,9 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     // log and sections are read when a link arrives, not followed.
   }, [deepLink.set, deepLink.finish, readOnly]);
   const [last, setLast] = useState<LastResults>({});
+  // The exercise set whose last results loaded: until then (or after a failure, offline) the iPad note card shows no
+  // last-time line rather than a false "first time".
+  const [lastLoadedKey, setLastLoadedKey] = useState<string | null>(null);
   const [history, setHistory] = useState<ProgressionHistory>({});
   const lastTick = useRef<LastDone>(null);
   // The coach took over while something was open: close what edits (photos, info and history may stay open).
@@ -443,7 +446,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     let alive = true;
     // Shared with the lock-screen card, so its ✓ saves the same pre-fill (prefill-cache.ts).
     lastResultsFor(log.id, exerciseKey)
-      .then((r) => alive && setLast(r))
+      .then((r) => {
+        if (!alive) return;
+        setLast(r);
+        setLastLoadedKey(exerciseKey);
+      })
       .catch(() => undefined); // only a hint: no history beats an error
     return () => {
       alive = false;
@@ -1056,6 +1063,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           coachNoteOn={sectionIndex === firstAt ? 0 : -1}
           coachNote={planNote.workout}
           exerciseNotes={exerciseNotes}
+          lastLoaded={lastLoadedKey !== null && lastLoadedKey === exerciseKey}
           edges={{
             prev: prevSection ? sections[prevSection.section].title : null,
             next: nextSection ? sections[nextSection.section].title : null,
@@ -1115,6 +1123,7 @@ function SectionPages({
   coachNoteOn,
   coachNote,
   exerciseNotes,
+  lastLoaded,
   edges,
   nextLabel,
   showNext,
@@ -1147,6 +1156,8 @@ function SectionPages({
   coachNote: string | null;
   /** The coach's note on each exercise of the plan, by log exercise id (shown in the iPad note card). */
   exerciseNotes: Record<string, string>;
+  /** Last results loaded for these exercises (the note card's "first time" waits for it). */
+  lastLoaded: boolean;
   /** The section a swipe past the first or last page goes on to (its title), or null. */
   edges: { prev: string | null; next: string | null };
   /** "Next: Leg Extension" or "Finish workout". */
@@ -1211,7 +1222,7 @@ function SectionPages({
 
   const models = useMemo(() => section.pages.map((p) => buildPage(log, p, units, last, history)), [log, section, units, last, history]);
   // The pages redraw when their models or the room under them change.
-  const pageExtra = useMemo(() => ({ models, toastRoom, coachNote, exerciseNotes }), [models, toastRoom, coachNote, exerciseNotes]);
+  const pageExtra = useMemo(() => ({ models, toastRoom, coachNote, exerciseNotes, lastLoaded }), [models, toastRoom, coachNote, exerciseNotes, lastLoaded]);
 
   // A page chosen from outside (Next, a change to the log): scroll there.
   useEffect(() => {
@@ -1320,6 +1331,7 @@ function SectionPages({
             coachName,
             coachNote: i === coachNoteOn ? coachNote : null,
             exerciseNotes,
+            lastLoaded,
           });
           const m = models[index];
           return (

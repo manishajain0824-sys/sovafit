@@ -104,17 +104,26 @@ export type NoteItem = { text: string | null; exerciseIndex?: number; name?: str
 
 /**
  * The iPad note card's contents (luis-batch-1 item 5): the coach's notes, blank ones dropped, and the last-time line.
- * `last`: the model's "Last: 55 lb × 10" → "Last time: 55 lb × 10"; null (no history) → "Last time: first time";
+ * `last`: the model's "Last: 55 lb × 10" → "Last time: 55 lb × 10"; null → "Last time: first time", but only once last
+ * results have loaded (`lastLoaded`): while they load, or when loading failed (offline), there is no line, never a
+ * false "first time";
  * `showLast: false` (a superset page) → no line. Null when there is nothing to show (no card).
  */
-export function noteCard(input: { notes: NoteItem[]; last: string | null; showLast?: boolean }): {
+export function noteCard(input: { notes: NoteItem[]; last: string | null; lastLoaded: boolean; showLast?: boolean }): {
   notes: Array<NoteItem & { text: string }>;
   lastTime: string | null;
 } | null {
   const notes = input.notes
     .map((n) => ({ ...n, text: n.text?.trim() ?? '' }))
     .filter((n) => n.text !== '');
-  const lastTime = input.showLast === false ? null : input.last ? input.last.replace(/^Last:\s*/, 'Last time: ') : 'Last time: first time';
+  const lastTime =
+    input.showLast === false
+      ? null
+      : input.last
+        ? input.last.replace(/^Last:\s*/, 'Last time: ')
+        : input.lastLoaded
+          ? 'Last time: first time'
+          : null;
   return notes.length === 0 && lastTime === null ? null : { notes, lastTime };
 }
 

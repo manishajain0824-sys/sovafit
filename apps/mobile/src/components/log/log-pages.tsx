@@ -75,6 +75,8 @@ type Common = {
   coachNote: string | null;
   /** The coach's note on each exercise of the plan, by log exercise id: shown in the iPad note card. */
   exerciseNotes: Record<string, string>;
+  /** Last results loaded: only then may the note card say "Last time: first time". */
+  lastLoaded: boolean;
 };
 
 /** Mark all sits at the end of the page, away from the Next button. */
@@ -218,6 +220,7 @@ function SingleExercise({
   coachName,
   coachNote,
   exerciseNotes,
+  lastLoaded,
   between,
   drop,
 }: Common & { ex: ExerciseModel; rows: RowModel[]; between?: ReactNode; drop: DropButton }) {
@@ -227,7 +230,7 @@ function SingleExercise({
   const lastColumn = useShowLastColumn(can.more);
   const layout = useLogLayout();
   // iPad: the coach's notes and last time in a card (luis-batch-1 item 5); the phone keeps the coach's line on top.
-  const card = layout.tablet ? noteCard({ notes: [{ text: coachNote }, { text: exerciseNotes[ex.logExerciseId] ?? null }], last: ex.lastLine }) : null;
+  const card = layout.tablet ? noteCard({ notes: [{ text: coachNote }, { text: exerciseNotes[ex.logExerciseId] ?? null }], last: ex.lastLine, lastLoaded }) : null;
   const cardView = card ? <NoteCard idKey={idKey} coachName={coachName} notes={card.notes} lastTime={card.lastTime} /> : null;
   const info = (
     <>
@@ -518,7 +521,9 @@ export function SupersetPage({
   const card = layout.tablet
     ? noteCard({
         notes: [{ text: coachNote }, ...model.exercises.map((e) => ({ text: exerciseNotes[e.logExerciseId] ?? null, exerciseIndex: e.exerciseIndex, name: e.name }))],
-        last: null, showLast: false,
+        last: null,
+        lastLoaded: true,
+        showLast: false,
       })
     : null;
   const cardView = card ? <NoteCard idKey={`${page}`} coachName={coachName} notes={card.notes} lastTime={null} /> : null;
