@@ -82,7 +82,7 @@ struct LockCardLiveActivity: Widget {
   }
 }
 
-/** The brand mark: the copper square with the ivory C (logo-mark). */
+/** The brand mark: the copper square with the ivory S (logo-mark). */
 struct Mark: View {
   let size: CGFloat
   var body: some View {

@@ -6,7 +6,7 @@ import { UPDATE_GATE_COPY, type GateConfig } from '@/lib/update-gate';
 import { useUpdateGate } from '@/lib/use-update-gate';
 import { contentMaxWidth, palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-// The app's own mark (generated from packages/design-tokens/assets/logo-mark.svg).
+// The brand mark (generated from packages/design-tokens/assets/logo-mark.svg).
 import logoMark from '../../assets/images/logo-mark.png';
 
 // The required "update the app" screen, minimal (build 13): the copper app icon, "Update CalTracker", one line and one
