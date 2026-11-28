@@ -70,3 +70,42 @@ export function SwapPicker({
     </AdaptiveDialog>
   );
 }
+
+/**
+ * + Exercise: any library exercise, for this session only, right after the current page (after the whole superset).
+ * The line under the title says where, in the same words as the client's phone (shared addExerciseLine).
+ */
+export function AddExercisePicker({
+  subtitle,
+  historyId,
+  workspaceId,
+  onPick,
+  onClose,
+}: {
+  subtitle: string;
+  historyId: string;
+  workspaceId: string;
+  onPick: (pick: ExercisePick) => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<AdaptiveDialogHandle>(null);
+  return (
+    <AdaptiveDialog
+      ref={dialog}
+      historyId={historyId}
+      title="Add an exercise"
+      subtitle={subtitle}
+      noKeyboardOnTouch
+      className={styles.swapDialog ?? ''}
+      onClose={onClose}
+    >
+      <ExerciseQuickPick
+        workspaceId={workspaceId}
+        onPick={(pick) => {
+          onPick(pick);
+          void dialog.current?.close();
+        }}
+      />
+    </AdaptiveDialog>
+  );
+}

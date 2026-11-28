@@ -129,3 +129,22 @@ export function DiscardSheet({
     </LoggerSheet>
   );
 }
+
+/** ··· → Remove exercise on an added exercise: "Remove Cable Fly?", then Remove (red) or Keep it. */
+export function RemoveExerciseSheet({ name, ticked, onRemove, onKeep }: { name: string; ticked: number; onRemove: () => void; onKeep: () => void }) {
+  return (
+    <LoggerSheet title={`Remove ${name}?`} onClose={onKeep}>
+      <p className={styles.sheetBody}>
+        {ticked > 0 ? `Its ${sets(ticked)} ticked are removed from this session.` : 'It is removed from this session.'} The plan doesn&apos;t change.
+      </p>
+      <div className={styles.sheetActions}>
+        <Button className={cx(styles.sheetButton, styles.dangerButton)} onClick={onRemove} data-ph-safe="">
+          Remove exercise
+        </Button>
+        <Button variant="secondary" className={styles.sheetButton} onClick={onKeep} data-ph-safe="">
+          Keep it
+        </Button>
+      </div>
+    </LoggerSheet>
+  );
+}

@@ -24,7 +24,8 @@ import {
   type Units,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import { Button } from '@/components/ui';
+import { Button, Chip } from '@/components/ui';
+import { MoreMenu } from '@/components/more-menu';
 import styles from './session.module.css';
 
 /** The session logger's building blocks, used by the single-exercise table and the superset grid alike. */
@@ -202,19 +203,41 @@ export function SubstituteCard({
   );
 }
 
+/** "+ Exercise": one more exercise for this session only, right after this page (a 44 px pill, like Swap). */
+export function AddExerciseButton({ after, onClick }: { after: string; onClick: () => void }) {
+  return (
+    <Button variant="secondary" size="compact" className={styles.swapButton} aria-label={`Add an exercise after ${after}`} onClick={onClick}>
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+      Exercise
+    </Button>
+  );
+}
+
 /**
- * The exercise's name with ⇄ Swap beside it (approved mockup A), and after a free swap "Swapped from <original> ·
- * Undo" under it (mockup D). Undo goes back to the original exactly (undoSwapLogExercise), ticks kept.
+ * The exercise's name with ⇄ Swap beside it (approved mockup A), then + Exercise and, on an exercise added for this
+ * session, "Added today" and a ··· with Remove exercise. After a free swap "Swapped from <original> · Undo" goes under
+ * it (mockup D). Undo goes back to the original exactly (undoSwapLogExercise), ticks kept.
  */
 export function ExerciseName({
   exercise,
   edit,
   onSwap,
+  added = null,
+  onAddExercise,
+  onRemove,
   children,
 }: {
   exercise: LogExerciseDoc;
   edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
   onSwap: () => void;
+  /** "Added today" on an exercise added for this session only (shared addedLabel). */
+  added?: string | null;
+  /** + Exercise after Swap: only where this name is the page's title. */
+  onAddExercise?: (() => void) | undefined;
+  /** ··· → Remove exercise (an added exercise). */
+  onRemove?: (() => void) | undefined;
   children: ReactNode;
 }) {
   // A stale snapshot (an older phone swapped back to the original) is no swap: no "Swapped from" line.
@@ -223,12 +246,17 @@ export function ExerciseName({
     <div className={styles.nameBlock}>
       <div className={styles.nameRow}>
         {children}
+        {added ? <Chip tone="info">{added}</Chip> : null}
         <Button variant="secondary" size="compact" className={styles.swapButton} aria-label={`Swap ${exercise.exerciseName}`} onClick={onSwap}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 8h15l-4-4M20 16H5l4 4" />
           </svg>
           Swap
         </Button>
+        {onAddExercise ? <AddExerciseButton after={exercise.exerciseName} onClick={onAddExercise} /> : null}
+        {onRemove ? (
+          <MoreMenu label={`More for ${exercise.exerciseName}`} sheetOnPhone items={[{ label: 'Remove exercise', danger: true, onSelect: onRemove }]} />
+        ) : null}
       </div>
       {from ? (
         <p className={styles.swappedLine} data-testid="swapped-from">

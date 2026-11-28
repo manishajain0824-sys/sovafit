@@ -4,7 +4,7 @@ import {
   formatClock,
   formatLogSetTarget,
   fromMeters,
-  isAddedExercise,
+  addedLabel,
   kgToInput,
   liveExercises,
   needsPick,
@@ -135,7 +135,7 @@ export function PlannedVsActual({
                   !substitute && ex.swappedFromExerciseId ? (swappedFrom[ex.swappedFromExerciseId] ?? 'another exercise') : null;
                 // Only a log that followed a plan (even one deleted since) has added exercises; an unplanned one is
                 // all the client's own.
-                const added = isAddedExercise(log, ex);
+                const added = addedLabel(log, ex);
                 return (
                   <section key={ex.id} className={styles.exercise}>
                     <header className={styles.exerciseHead}>
@@ -147,7 +147,7 @@ export function PlannedVsActual({
                         </Chip>
                       ) : null}
                       {swapped ? <Chip>Swapped from {swapped}</Chip> : null}
-                      {added ? <Chip tone="info">Added</Chip> : null}
+                      {added ? <Chip tone="info">{added}</Chip> : null}
                     </header>
                     <ClientNote
                       text={ex.note}
