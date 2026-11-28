@@ -220,3 +220,93 @@
 /* The clipboard before an assessment reason (AS6: icon plus words). */
 .reasonIcon { display: inline-flex; vertical-align: -2px; margin-right: var(--ct-space-1); }
 .reasonIcon svg { width: 13px; height: 13px; }
+
+/* ---------- Run an assessment + Pinned forms (2026-11-28): side by side when the page is wide, else stacked ---------- */
+.topWrap { container-type: inline-size; min-width: 0; }
+.top { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-6); align-items: start; }
+@container (min-width: 860px) {
+  .top { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
+}
+.sectionHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); min-height: var(--ct-tap-min); }
+.pinEmpty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ct-space-3);
+  padding: var(--ct-space-4);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+}
+
+/* ---------- Pinned forms on Home (the Edit sheet) ---------- */
+.pinBody { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.pinGroup { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.pinGroupTitle {
+  margin: var(--ct-space-3) var(--ct-space-1) 0;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ct-text2);
+}
+.pinList { list-style: none; margin: 0; padding: 0; }
+.pinRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: 60px;
+  padding: var(--ct-space-1) 0;
+  background: var(--ct-card);
+  border-radius: var(--ct-radius-input);
+}
+.pinRow + .pinRow { border-top: 1px solid var(--ct-divider); }
+.pinRowLifted { z-index: 1; box-shadow: 0 8px 24px var(--ct-scrim); }
+.pinName { font-weight: var(--ct-weight-button); overflow-wrap: anywhere; }
+.dragHandle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text2);
+  cursor: grab;
+  /* The finger drags the row, not the page. */
+  touch-action: none;
+}
+.dragHandle:hover { background: var(--ct-fill); color: var(--ct-text); }
+.pinRowLifted .dragHandle { cursor: grabbing; }
+.dragSpace { flex: none; width: var(--ct-space-2); }
+.pinStatus { flex: 1; margin: 0; min-height: var(--ct-tap-min); display: flex; align-items: center; justify-content: center; font-size: var(--ct-size-caption); color: var(--ct-text2); text-align: center; }
+.pinNotice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-1) 0 var(--ct-space-4);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-selected);
+  color: var(--ct-on-selected);
+  font-size: var(--ct-size-body);
+  font-weight: var(--ct-weight-button);
+}
+.pinUndo {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pinRow { transition: box-shadow 120ms ease-out; }
+}

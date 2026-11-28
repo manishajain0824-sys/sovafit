@@ -20,6 +20,7 @@ import { useMediaQuery } from '@/lib/use-media-query';
 import { cancelForm } from '../../clients/[clientId]/forms-actions';
 import { createForm, deleteForm } from './actions';
 import { deleteFilledForm, undoAddFormToClient } from './filled/actions';
+import { pinForm, unpinForm } from './pin-actions';
 
 const PHONE = '(max-width: 599.98px)';
 const DESKTOP = '(min-width: 1200px)';
@@ -35,7 +36,20 @@ function rowMeta(t: FormTemplate): string {
  * on desktop the open form's outline beside the list (Edit, Duplicate, Send to a client), like Corrective › Templates.
  * A row opens the builder on iPhone and iPad.
  */
-export function FormsView({ templates, filled: allFilled, clients, tabs }: { templates: FormTemplate[]; filled: FilledForm[]; clients: PickClient[]; tabs: ReactNode }) {
+export function FormsView({
+  templates,
+  filled: allFilled,
+  clients,
+  pins = [],
+  tabs,
+}: {
+  templates: FormTemplate[];
+  filled: FilledForm[];
+  clients: PickClient[];
+  /** The forms this coach pinned to his Home (2026-11-28). */
+  pins?: string[];
+  tabs: ReactNode;
+}) {
   const router = useRouter();
   // A form just discarded (✕ › Discard form) is gone from the list while its Undo toast shows.
   const discarding = usePendingDiscardId();
@@ -76,6 +90,19 @@ export function FormsView({ templates, filled: allFilled, clients, tabs }: { tem
     }
   };
 
+  /** Pin to Home / Unpin from Home (2026-11-28), with Undo. */
+  const togglePin = async (t: FormTemplate, pin: boolean, undo = true) => {
+    setError(null);
+    try {
+      const r = pin ? await pinForm(t.id) : await unpinForm(t.id);
+      if (!r.ok) return setError(r.code);
+      router.refresh();
+      setToast(undo ? { text: pin ? 'Pinned to Home' : 'Unpinned from Home', undo: () => { setToast(null); void togglePin(t, !pin, false); } } : null);
+    } catch (e) {
+      setError(failureCode(e, 'form_pin_failed'));
+    }
+  };
+
   const menu = (t: FormTemplate) => (
     <MoreMenu
       label={`More for ${t.name}`}
@@ -83,6 +110,9 @@ export function FormsView({ templates, filled: allFilled, clients, tabs }: { tem
         { label: 'Edit', onSelect: () => router.push(`/assessments/forms/${t.id}`) },
         { label: 'Preview', onSelect: () => setPreviewing(t.id), disabled: !t.doc },
         { label: 'Fill in myself', onSelect: () => setFilling(t.id), disabled: !t.doc },
+        pins.includes(t.id)
+          ? { label: 'Unpin from Home', onSelect: () => void togglePin(t, false) }
+          : { label: 'Pin to Home', onSelect: () => void togglePin(t, true) },
         { label: 'Duplicate', onSelect: () => void create(t.id) },
         { label: 'Delete…', onSelect: () => setDeleting(t), danger: true },
       ]}
