@@ -51,12 +51,26 @@ describe('the pair list', () => {
     for (const bg of ['bg', 'card', 'fill', 'successBg', 'warningBg'] as const) expect(has('successText', bg, 4.5)).toBe(true);
   });
 
+  it('keeps the ✓ on a filled done circle readable (4.5 : 1) and the fills visible on every surface, in both themes', () => {
+    expect(has('onSuccess', 'success', 4.5)).toBe(true);
+    for (const bg of ['bg', 'card', 'fill', 'successBg'] as const) expect(has('success', bg, 4.5)).toBe(true);
+    for (const t of ['light', 'dark'] as const) {
+      expect(contrastRatio(colors[t].onSuccess, colors[t].success)).toBeGreaterThanOrEqual(4.5);
+      for (const bg of ['bg', 'card', 'fill', 'successBg', 'warningBg'] as const) {
+        expect(contrastRatio(colors[t].success, colors[t][bg])).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    // Dark text on the bright dark-theme green, white on the deep light-theme green.
+    expect(colors.dark.onSuccess).toBe('#171717');
+    expect(colors.light.onSuccess).toBe('#FFFFFF');
+  });
+
   it('uses the saturated done-text green the coach asked for, apart from the teal exercise colour and error red', () => {
     expect(colors.light.successText).toBe('#1C6B37');
     expect(colors.dark.successText).toBe('#74C98A');
-    // The ✓ circles and done fills keep the sage they had.
-    expect(colors.light.success).toBe('#3C674E');
-    expect(colors.dark.success).toBe('#8FAE9B');
+    // ✓ circles, rail dots and done fills use the same green as done text (PO, 2026-11-28).
+    expect(colors.light.success).toBe(colors.light.successText);
+    expect(colors.dark.success).toBe(colors.dark.successText);
     const hue = (hex: string) => {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
       const max = Math.max(r, g, b);
