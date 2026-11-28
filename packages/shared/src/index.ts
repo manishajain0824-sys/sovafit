@@ -198,7 +198,10 @@ export {
 export { workoutPreview } from './workouts/preview';
 export { exerciseSummaryLine, workoutSummaryRows } from './workouts/summary';
 export type { WorkoutSummaryRow } from './workouts/summary';
-export { blockBadges, supersetLetter } from './workouts/badges';
+export { blockBadges, blockMarks, supersetLetter } from './workouts/badges';
+export type { BlockMark } from './workouts/badges';
+export { MAX_SUPERSET_EXERCISES, supersetExerciseMark } from './workouts/superset-marks';
+export type { ExerciseTone } from './workouts/superset-marks';
 export { blockCollapsedSummary, exerciseCollapsedLine, stepReps, stepWeight, weightStep } from './workouts/collapsed';
 export type { CollapsedBlock } from './workouts/collapsed';
 export {
@@ -340,6 +343,7 @@ export {
   addLogDrop,
   addLogExercise,
   addLogSet,
+  MAX_LOG_SETS,
   completeSet,
   completeSetWith,
   dropParentId,
@@ -512,6 +516,10 @@ export { elapsedClock, exerciseProgressLabel, liveSetLine, liveStats, orderTrain
 export type { LivePosition, LiveStats, UpNextItem } from './logs/live';
 export { afterDone, blockRoundCount, blockSteps, currentStep, cursorStep, doneLabel, isBlockDone, isChoiceLocked, liveExercises, needsPick, nextOpenBlock, roundRestSeconds } from './logs/flow';
 export type { AfterDone, Step, StepKind } from './logs/flow';
+export { addDropSet, dropButtonState, dropHint, dropPlan, lastTickedSetId, supersetDropHint, supersetDropState, workingGroups } from './logs/drops';
+export type { DropBlocked, DropButtonState, DropPlan, SupersetDropChoice, SupersetDropState } from './logs/drops';
+export { addLogRound, canRemoveLogSet, removalHasTicks, removeLogSets, restoreFits, restoreLogSets, roundRemoval, setRemoval } from './logs/set-removal';
+export type { RemovedSets } from './logs/set-removal';
 export {
   COMMON_EXERCISES,
   EQUIPMENT_CHIPS,

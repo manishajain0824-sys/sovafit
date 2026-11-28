@@ -511,12 +511,12 @@ describe('caps', () => {
     for (const e of valid(d).blocks[1]!.exercises) expect(e.sets).toHaveLength(20);
   });
 
-  it('MAX_EXERCISES: superset stops at 10 exercises', () => {
+  it('MAX_SUPERSET_EXERCISES: superset stops at 4 exercises', () => {
     let d = base();
     const sb = d.blocks[1]!;
     for (let i = 0; i < 12; i++) d = addExerciseToSuperset(d, sb.id, pick(20 + i), makeId);
-    expect(valid(d).blocks[1]!.exercises).toHaveLength(10);
-    const many = Array.from({ length: 11 }, (_, i) => pick(40 + i));
+    expect(valid(d).blocks[1]!.exercises).toHaveLength(4);
+    const many = Array.from({ length: 5 }, (_, i) => pick(40 + i));
     const e = emptyWorkout(makeId, 'A');
     expect(addSuperset(e, many, makeId)).toEqual(e);
   });

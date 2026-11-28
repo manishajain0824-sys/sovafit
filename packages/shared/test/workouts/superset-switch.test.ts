@@ -71,7 +71,7 @@ describe('joinWithNext', () => {
     expect(d.blocks[0]!.exercises[0]!.substitutes[0]!.sets.map((s) => s.restSeconds)).toEqual([0, 0]);
   });
 
-  it('refuses across a section boundary, next to a pick-one group, past 10 exercises, or at the last block', () => {
+  it('refuses across a section boundary, next to a pick-one group, past 4 exercises, or at the last block', () => {
     let d = straights(1);
     d = addSection(d, 'Main', makeId);
     d = addStraightBlock(d, pick(2), makeId);
@@ -84,9 +84,17 @@ describe('joinWithNext', () => {
     expect(canJoinWithNext(c, c.blocks[0]!.id)).toBe(false);
 
     let big = emptyWorkout(makeId, 'W');
-    big = addSuperset(big, Array.from({ length: 9 }, (_, i) => pick(i + 1)), makeId);
+    big = addSuperset(big, Array.from({ length: 3 }, (_, i) => pick(i + 1)), makeId);
     big = addSuperset(big, [pick(20), pick(21)], makeId);
     expect(canJoinWithNext(big, big.blocks[0]!.id)).toBe(false);
+  });
+
+  it('holds at most 4 exercises: a 4th joins, a 5th does not (approved logger board)', () => {
+    let d = straights(3, 3, 3, 3, 3);
+    for (let i = 0; i < 3; i += 1) d = joinWithNext(d, d.blocks[0]!.id, makeId);
+    expect(d.blocks[0]!.exercises).toHaveLength(4);
+    expect(canJoinWithNext(d, d.blocks[0]!.id)).toBe(false);
+    expect(joinWithNext(d, d.blocks[0]!.id, makeId)).toBe(d);
   });
 });
 

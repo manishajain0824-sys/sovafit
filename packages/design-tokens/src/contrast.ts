@@ -80,6 +80,13 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   ...statusSurfaces.map((bg) => ({ fg: 'error' as const, bg, min: 4.5, use: 'Errors, Delete' })),
   { fg: 'error', bg: 'errorBg', min: 4.5, use: 'Error on its tint' },
   { fg: 'onError', bg: 'error', min: 4.5, use: 'Label on a Delete button' },
+  ...(['exercise1', 'exercise2', 'exercise3', 'exercise4'] as const).flatMap((fg) => [
+    ...surfaces.map((bg) => ({ fg, bg, min: 3, use: 'Superset exercise colour: dot, bar (graphic; the number always shows too)' })),
+    { fg, bg: 'successBg' as const, min: 3, use: 'Superset exercise colour bar on a done row' },
+    // The number on the dot is bold; light orange is 4.3 : 1, so it is held to the large-text minimum. The same
+    // number also shows as text beside it (the exercise card, the column header).
+    { fg: 'onExercise' as const, bg: fg, min: 4, use: 'Number on a superset exercise dot (bold)' },
+  ]),
   { fg: 'text', bg: 'heroStart', min: 4.5, use: 'Text on the hero card' },
   { fg: 'text', bg: 'heroEnd', min: 4.5, use: 'Text on the hero card' },
   { fg: 'text2', bg: 'heroEnd', min: 4.5, use: 'Secondary text on the hero card' },

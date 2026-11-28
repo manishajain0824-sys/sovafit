@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { blockBadges, type BlockKind } from '@caltracker/shared';
+import { blockMarks, type BlockKind } from '@caltracker/shared';
 import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import styles from './builder.module.css';
@@ -42,7 +42,7 @@ const tick = () => {
  * "Reorder exercises": just the names, in order. Drag a row by its handle (mouse, finger or pen) or use ↑ and ↓. The
  * lifted row grows a little and follows the finger, the others slide aside (FLIP), and it eases into place on drop;
  * a light vibration marks pick-up and drop where supported. Reduced motion: no movement, rows just swap. A
- * superset moves as one block, and each block stays in its section. Each row shows the builder's badge (1, A1, A2…).
+ * superset moves as one block, and each block stays in its section. Each row shows the builder's badge (1, then a superset's 1, 2 on their colours).
  * Cancel (or ×, Back) leaves the workout as it was, asking first once something moved; Done applies the new order.
  */
 export function ReorderDialog({ runs, onDone, onClose }: { runs: readonly ReorderRun[]; onDone: (ids: string[]) => void; onClose: () => void }) {
@@ -50,8 +50,8 @@ export function ReorderDialog({ runs, onDone, onClose }: { runs: readonly Reorde
   const [order, setOrder] = useState(() => runs.map((r) => r.items));
   const ids = order.flatMap((items) => items.map((x) => x.id));
   const dirty = ids.join() !== runs.flatMap((r) => r.items.map((x) => x.id)).join();
-  // The builder's own badges (1, A1, A2, 3…) for the order as it stands, so they follow each move.
-  const flatBadges = blockBadges(order.flat().map((x) => ({ kind: x.kind, exercises: x.names })));
+  // The builder's own badges (1, a superset's 1 and 2 in colour, 3…) for the order as it stands, so they follow each move.
+  const flatBadges = blockMarks(order.flat().map((x) => ({ kind: x.kind, exercises: x.names })));
   const badgeOf = new Map(order.flat().map((x, i) => [x.id, flatBadges[i]!]));
   const [dragging, setDragging] = useState<string | null>(null);
   const lists = useRef<(HTMLOListElement | null)[]>([]);
@@ -241,8 +241,13 @@ export function ReorderDialog({ runs, onDone, onClose }: { runs: readonly Reorde
                       {item.tag ? <span className={styles.reorderTag}>{item.tag}</span> : null}
                       {item.names.map((n, k) => (
                         <span key={k} className={styles.reorderName}>
-                          <span className={styles.blockNumber} data-superset={item.kind === 'superset' ? '' : undefined} aria-hidden="true">
-                            {badgeOf.get(item.id)?.[k] ?? ''}
+                          <span
+                            className={styles.blockNumber}
+                            data-superset={item.kind === 'superset' ? '' : undefined}
+                            data-tone={badgeOf.get(item.id)?.[k]?.tone ?? undefined}
+                            aria-hidden="true"
+                          >
+                            {badgeOf.get(item.id)?.[k]?.text ?? ''}
                           </span>
                           {n}
                         </span>
