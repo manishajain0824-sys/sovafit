@@ -57,9 +57,10 @@ env:
     env: { PAGE: '1' }
 - assertVisible: '3 sets ticked'
 # Quickly (the bar lasts 5 s): back to page 1 and Mark all there too. It is a short page, so Mark all is in view.
-- runFlow:
-    file: helpers/swipe-page.yaml
-    env: { DIR: 'RIGHT' }
+# Straight from the heading (no scroll first: the bar only lasts 5 s), never from a set row.
+- swipe:
+    start: 10%, 18%
+    end: 90%, 18%
 - tapOn:
     id: mark-all-0
 - extendedWaitUntil:
