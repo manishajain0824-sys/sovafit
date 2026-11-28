@@ -163,6 +163,7 @@ test.describe('touch screen (iPad)', () => {
 
 test.describe('superset: colour + number, one grid', () => {
   for (const s of [
+    { size: 'iphone', viewport: { width: 390, height: 844 } },
     { size: 'ipad', viewport: { width: 820, height: 1180 } },
     { size: 'desktop', viewport: { width: 1280, height: 800 } },
   ] as const) {

@@ -367,8 +367,9 @@ test('Rename keeps sections, the superset, the pick-one group, notes and sets ex
   await page.getByRole('menuitem', { name: 'Preview' }).click();
   const preview = page.getByRole('dialog', { name });
   await expect(preview.getByRole('group', { name: 'Upper' })).toContainText('Superset');
-  // The builder's own badges: the superset's exercises read A1, A2.
-  await expect(preview.getByRole('group', { name: 'Upper' })).toContainText('A1');
+  // The builder's own badges: the superset's exercises read 1, 2 on their exercise colours (no A1 / A2 letters).
+  await expect(preview.getByRole('group', { name: 'Upper' }).locator('[data-tone]')).toHaveText(['1', '2']);
+  await expect(preview.getByRole('group', { name: 'Upper' })).not.toContainText('A1');
   await expect(preview.getByRole('group', { name: 'Finisher' })).toContainText('Pick one: Plank or Bodyweight Squat');
   await page.keyboard.press('Escape');
 

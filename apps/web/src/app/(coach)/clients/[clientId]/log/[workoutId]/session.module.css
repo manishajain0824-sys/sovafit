@@ -451,7 +451,7 @@
 .exCardMain { display: flex; flex: 1 1 18rem; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
 .exCardName { display: inline-flex; align-items: center; gap: var(--ct-space-2); }
 .exCardNote { flex: 0 1 14rem; max-width: none; font-size: var(--ct-size-body); }
-.grid { min-width: max-content; }
+/* No min-width: max-content here: with the 1% columns below it would ask for 100× the boxes. The fixed-width boxes keep the table from shrinking, so it overflows (and scrolls) on its own. */
 .grid .cell { width: 4.25rem; }
 .grid th, .grid td { padding-inline: var(--ct-space-1); }
 /* The boxes keep their width; the ✓ column takes the room that is left, so ✓ and ··· sit at the right edge. */
@@ -491,3 +491,13 @@
 .pickRow[aria-disabled='true'] .pickName, .pickRow[aria-disabled='true'] .mark { opacity: 0.5; }
 .pickText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pickName { font-weight: var(--ct-weight-section-heading); }
+/* A grid wider than its box (a phone, 4 exercises on an iPad held upright): SET stays at the left and ✓ / ··· at the
+   right while the boxes scroll between them. */
+.tableWrap[data-overflow] .grid .moreCol,
+.tableWrap[data-overflow] .grid .tickCol { position: sticky; z-index: 1; background: var(--ct-card); }
+.tableWrap[data-overflow] .grid .moreCol { right: 0; }
+.tableWrap[data-overflow] .grid .tickCol { right: calc(var(--ct-tap-min) + var(--ct-space-1)); }
+.tableWrap[data-overflow] .grid tr.doneRow .moreCol,
+.tableWrap[data-overflow] .grid tr.doneRow .tickCol { background: var(--ct-success-bg); }
+/* An open ··· menu sits above the sticky cells of the rows under it, and (as the phone's action sheet) above the Finish bar. */
+.tableWrap[data-overflow] .grid .moreCol:has([aria-expanded='true']) { z-index: 80; }

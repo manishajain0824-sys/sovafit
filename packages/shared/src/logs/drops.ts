@@ -185,7 +185,7 @@ export function supersetDropState(
     last = { at: 0, round: forRound, exercise: owner.exercise };
   }
   if (last === null) return { kind: 'blocked', reason: 'none_ticked' };
-  const { round, exercise: lastEx } = last as { at: number; round: number; exercise: LogExerciseDoc };
+  const { round, exercise: lastEx } = last;
   const lastGroups = groupDropSets(lastEx.sets);
   const roundLabel = `round ${lastGroups.slice(0, round).filter((g) => g.set.setType === 'normal').length}`;
   const choices = live.map(({ exercise, exerciseIndex }): SupersetDropChoice => {
