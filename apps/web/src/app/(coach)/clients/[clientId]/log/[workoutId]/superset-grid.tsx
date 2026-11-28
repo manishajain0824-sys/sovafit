@@ -15,7 +15,6 @@ import {
   removalHasTicks,
   removeLogSets,
   resolveSetValues,
-  roundRemoval,
   setExerciseNote,
   setRemoval,
   showsWeightPerSide,
@@ -43,8 +42,9 @@ import { cx } from '@/components/ui/cx';
 import { useWeightEachIds } from '@/components/weight-each';
 import type { LastTimes } from '@/lib/coach-session';
 import { actualOf, ExerciseName, FIELDS, NumberCell, patchOf, prefillOf, SubstituteCard, toText, type Edit, type Field } from './log-parts';
+import type { OnDeleted } from './session-logger';
 import { DropControls, SwipeDelete, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
-import { rowTick, supersetGridRows, type GridRow } from './superset-grid-model';
+import { neighbourRowKey, rowTick, supersetGridRows, type GridRow } from './superset-grid-model';
 import styles from './session.module.css';
 
 const nowIso = () => new Date().toISOString();
@@ -92,7 +92,7 @@ export function SupersetGrid({
   progression: ProgressionHistory;
   edit: Edit;
   onSwap: (logExerciseId: string) => void;
-  onDeleted: (removed: RemovedSets[], text: string) => void;
+  onDeleted: OnDeleted;
 }) {
   const eachIds = useWeightEachIds();
   const coarse = useCoarsePointer();
@@ -116,20 +116,29 @@ export function SupersetGrid({
       prefillLast: withSuggestion(lastTimes[exercise.exerciseId] ?? [], suggestion),
     };
   });
-  const prefillOfExercise = (exerciseId: string) => columns.find((c) => c.exercise.exerciseId === exerciseId)?.prefillLast ?? [];
+  // Keyed by the log exercise (the same exercise can be in a superset twice).
+  const prefillFor = (logExerciseId: string) => columns.find((c) => c.exercise.id === logExerciseId)?.prefillLast ?? [];
+  const lastSetsOf = (_exerciseId: string, logExerciseId: string) => prefillFor(logExerciseId);
   const rows = supersetGridRows(block);
+  const fieldCount = columns.reduce((n, c) => n + c.fields.length, 0);
   const allSets = block.exercises.flatMap((e) => e.sets);
   const { root, focusNext } = useFocusNewDrop<HTMLDivElement>(allSets);
-  const drop = supersetDropState(block, units, prefillOfExercise);
+  const drop = supersetDropState(block, units, lastSetsOf);
   const [picker, setPicker] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<{ row: GridRow; removed: RemovedSets[] } | null>(null);
-  // Wider than its box (4 exercises on an iPad held upright, a phone): the grid scrolls sideways in its own box.
+  // Wider than its box (4 exercises on an iPad held upright, a phone): the grid scrolls sideways in its own box, and
+  // then rows don't swipe (a sideways swipe scrolls the grid; Delete is in each row's ···).
   const wrapRef = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
   useEffect(() => {
     const wrap = wrapRef.current;
     const table = wrap?.firstElementChild;
     if (!wrap || !table) return;
-    const check = () => wrap.toggleAttribute('data-overflow', table.scrollWidth > wrap.clientWidth + 1);
+    const check = () => {
+      const over = table.scrollWidth > wrap.clientWidth + 1;
+      wrap.toggleAttribute('data-overflow', over);
+      setOverflow(over);
+    };
     const ro = new ResizeObserver(check);
     ro.observe(wrap);
     ro.observe(table);
@@ -143,23 +152,28 @@ export function SupersetGrid({
     if (made.length === 0) return;
     focusNext(made[0]!.id);
     const at = nowIso();
-    edit((l) => made.reduce((acc, { c, id }) => addDropSet(acc, c.logExerciseId, c.setId!, id, units, prefillOfExercise(exerciseIdOf(c.logExerciseId)), at), l));
+    edit((l) => made.reduce((acc, { c, id }) => addDropSet(acc, c.logExerciseId, c.setId!, id, units, prefillFor(c.logExerciseId), at), l));
   };
-  const exerciseIdOf = (logExerciseId: string) => columns.find((c) => c.exercise.id === logExerciseId)?.exercise.exerciseId ?? '';
 
+  /** Each set in the row (with its drops); null when one of them can't go (an exercise's last working set). */
   const rowRemovals = (row: GridRow): RemovedSets[] | null => {
-    if (row.kind !== 'drop') return roundRemoval(block, row.round);
-    return row.cells.flatMap((cell) => {
-      const ex = cell ? block.exercises.find((e) => e.id === cell.exerciseId) : undefined;
-      const r = ex && cell ? setRemoval(ex, cell.set.id) : null;
-      return r ? [r] : [];
-    });
+    const out: RemovedSets[] = [];
+    for (const cell of row.cells) {
+      if (!cell) continue;
+      const ex = block.exercises.find((e) => e.id === cell.exerciseId);
+      const r = ex ? setRemoval(ex, cell.set.id) : null;
+      if (!r) return null;
+      out.push(r);
+    }
+    return out.length > 0 ? out : null;
   };
   const rowName = (row: GridRow) => (row.kind === 'drop' ? 'drop set' : row.kind === 'warmup' ? 'warm-up' : `round ${row.label}`);
   const doDelete = (row: GridRow, removed: RemovedSets[]) => {
+    const gone = removed.flatMap((r) => r.sets.map((s) => s.id));
+    const next = neighbourRowKey(rows, row.key, gone);
     edit((l) => removeLogSets(l, removed, nowIso()));
     const name = rowName(row);
-    onDeleted(removed, `${name.charAt(0).toUpperCase()}${name.slice(1)} deleted`);
+    onDeleted(removed, `${name.charAt(0).toUpperCase()}${name.slice(1)} deleted`, next);
   };
   /** A round with ticked sets still asks first (approved board); everything else goes at once, with Undo. */
   const requestDelete = (row: GridRow) => {
@@ -180,7 +194,7 @@ export function SupersetGrid({
         if (!ex || !s) return acc;
         // Decided from what the coach sees (see the single table): all done → untick all, else tick the rest.
         if (state === 'done') return s.completedAt !== null ? uncompleteSet(acc, s.id, at) : acc;
-        return s.completedAt === null ? completeSetWith(acc, s.id, resolveSetValues(ex, s.id, prefillOfExercise(ex.exerciseId)), at) : acc;
+        return s.completedAt === null ? completeSetWith(acc, s.id, resolveSetValues(ex, s.id, prefillFor(ex.id)), at) : acc;
       }, l),
     );
   };
@@ -195,7 +209,16 @@ export function SupersetGrid({
       <section className={styles.exercise} aria-label="Sets, round by round">
         <p className={styles.caption}>The numbers are pre-filled; ✓ saves them as they are.</p>
         <div ref={wrapRef} className={styles.tableWrap}>
-          <table className={cx(styles.table, styles.grid)}>
+          {/* Fixed layout: SET, ✓ and ··· keep their width and every box column shares the rest equally, so each
+              exercise's column pair is the same width and the grid fills the card. Narrower than the boxes need,
+              it scrolls (min-width). */}
+          <table className={cx(styles.table, styles.grid)} style={{ minWidth: `calc(var(--grid-fixed) + ${fieldCount} * var(--grid-box))` }}>
+            <colgroup>
+              <col className={styles.gridSetCol} />
+              {columns.flatMap((col) => col.fields.map((f) => <col key={`${col.exercise.id}:${f}`} />))}
+              <col className={styles.gridTickCol} />
+              <col className={styles.gridMoreCol} />
+            </colgroup>
             <thead>
               <tr className={styles.gridHeadRow}>
                 <td />
@@ -231,21 +254,21 @@ export function SupersetGrid({
             <tbody>
               {rows.map((row) => {
                 const removed = rowRemovals(row);
-                const dropHere = supersetDropState(block, units, prefillOfExercise, row.round);
+                const dropHere = row.round === null ? null : supersetDropState(block, units, lastSetsOf, row.round);
                 return (
                   <GridRowView
                     key={row.key}
                     row={row}
                     columns={columns}
                     units={units}
-                    coarse={coarse}
+                    coarse={coarse && !overflow}
                     edit={edit}
                     deletable={removed !== null && removed.length > 0}
-                    canDrop={row.kind !== 'warmup' && dropHere.kind === 'ready'}
-                    dropReason={dropHere.kind === 'ready' ? null : supersetDropHint(dropHere)}
+                    canDrop={dropHere?.kind === 'ready'}
+                    dropReason={dropHere && dropHere.kind !== 'ready' ? supersetDropHint(dropHere) : null}
                     deleteLabel={row.kind === 'drop' ? 'Delete drop set' : row.kind === 'warmup' ? 'Delete warm-up' : 'Delete round'}
                     onTick={() => tickRow(row)}
-                    onAddDrop={() => setPicker(row.round)}
+                    onAddDrop={() => row.round !== null && setPicker(row.round)}
                     onDelete={() => requestDelete(row)}
                   />
                 );
@@ -264,7 +287,7 @@ export function SupersetGrid({
       </section>
       {picker !== null ? (
         <DropPicker
-          state={supersetDropState(block, units, prefillOfExercise, picker)}
+          state={supersetDropState(block, units, lastSetsOf, picker)}
           columns={columns}
           units={units}
           onPick={addDrops}
@@ -375,6 +398,7 @@ function GridRowView({
   ];
   return (
     <tr
+      data-row-id={row.key}
       className={cx(tick === 'done' && styles.doneRow, swipe.spring && styles.springRow)}
       data-swiped={swipe.open ? '' : undefined}
       data-kind={row.kind}

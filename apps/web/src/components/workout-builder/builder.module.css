@@ -383,7 +383,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .switchButton:disabled, .switchButton[aria-disabled='true'] { cursor: not-allowed; opacity: 0.5; }
 .linkButton[aria-disabled='true'] { cursor: not-allowed; opacity: 0.5; }
 .switchWithReason { display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-1); }
-.switchReason { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); text-align: center; }
+.switchReason { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); text-align: center; }
 .switchTrack {
   display: flex;
   width: 30px;

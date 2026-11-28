@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import type { LogSetDoc } from '@caltracker/shared';
-import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import styles from './session.module.css';
@@ -151,15 +150,17 @@ export function DropControls({
   );
 }
 
-/** How long the Undo toast stays (approved board: ~8 s), and how long after a finger or focus leaves it. */
+/** How long the Undo toast stays (approved board: ~8 s), and how long after a pointer or focus leaves it. */
 const UNDO_MS = 8000;
 const UNDO_AFTER_LEAVE_MS = 3000;
 
 /**
- * "Set 2 deleted · 140 lb × 6 · Undo": bottom centre, above the Finish bar. Stays about 8 s, and while the pointer is
- * over it or it has focus (then 3 s more after). A newer delete replaces it (the caller gives it a new key).
+ * "Set 2 deleted · 140 lb × 6 · Undo", shown on its own line in the Finish bar (so it never covers the page or a
+ * button). Stays about 8 s, and while the pointer is over it or it has focus (then 3 s more). A newer delete replaces
+ * it (the caller gives it a new key). Not a live region itself: the page keeps one permanent role=status line that
+ * reads the same text (UndoAnnouncer), because a region that appears with its text is often not announced.
  */
-export function SetUndoToast({ text, onUndo, onDone }: { text: string; onUndo: () => void; onDone: () => void }) {
+export function SetUndoToast({ text, onUndo, onDone, undoRef }: { text: string; onUndo: (() => void) | null; onDone: () => void; undoRef?: Ref<HTMLButtonElement> }) {
   const done = useRef(onDone);
   useEffect(() => {
     done.current = onDone;
@@ -171,30 +172,37 @@ export function SetUndoToast({ text, onUndo, onDone }: { text: string; onUndo: (
     const t = setTimeout(() => done.current(), left ? UNDO_AFTER_LEAVE_MS : UNDO_MS);
     return () => clearTimeout(t);
   }, [held, left]);
-  if (typeof document === 'undefined') return null;
   const hold = () => setHeld(true);
   const release = () => {
     setHeld(false);
     setLeft(true);
   };
-  return createPortal(
-    <div className={styles.toastRegion} role="status" aria-live="polite" data-overlay-edge="bottom">
-      <div
-        className={styles.toast}
-        data-testid="undo-toast"
-        onPointerEnter={hold}
-        onPointerLeave={release}
-        onFocus={hold}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) release();
-        }}
-      >
-        <span>{text}</span>
-        <button type="button" className={styles.toastAction} onClick={onUndo} data-ph-capture-attribute-label="session_undo_delete">
+  return (
+    <div
+      className={styles.toast}
+      data-testid="undo-toast"
+      onPointerEnter={hold}
+      onPointerLeave={release}
+      onFocus={hold}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) release();
+      }}
+    >
+      <span>{text}</span>
+      {onUndo ? (
+        <button type="button" ref={undoRef} className={styles.toastAction} onClick={onUndo} data-ph-capture-attribute-label="session_undo_delete">
           Undo
         </button>
-      </div>
-    </div>,
-    document.body,
+      ) : null}
+    </div>
+  );
+}
+
+/** The one permanent polite live region for the Undo toast's words: only its text changes. */
+export function UndoAnnouncer({ text }: { text: string }) {
+  return (
+    <p role="status" aria-live="polite" className={styles.srOnly} data-testid="undo-announcer">
+      {text}
+    </p>
   );
 }

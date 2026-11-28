@@ -346,6 +346,8 @@
 .tableWrap { position: relative; overflow-x: clip; }
 .tableWrap[data-overflow] { overflow-x: auto; overscroll-behavior-x: contain; }
 .table tbody tr { touch-action: pan-y; }
+/* A grid that scrolls sideways: rows don't swipe, so a sideways finger scrolls the grid. */
+.tableWrap[data-overflow] tbody tr { touch-action: auto; }
 /* Swiped left: the row slides over by the Delete button's width, and the red Delete shows at its end. */
 .table tbody tr > * { transition: transform 200ms ease-out; }
 .table tbody tr[data-swiped] > * { transform: translateX(calc(-1 * var(--swipe-width))); }
@@ -384,15 +386,7 @@
 /* "↓ Drop set" + "+ Add set" (or "+ Add round"), and the line saying where the drop goes. */
 .dropControls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-3); }
 
-/* The Undo toast: bottom centre, above the Finish bar (UI rules §11). */
-.toastRegion {
-  position: fixed;
-  left: 50%;
-  bottom: calc(var(--action-bar-room, 0px) + var(--ct-space-4) + env(safe-area-inset-bottom));
-  z-index: 60;
-  transform: translateX(-50%);
-  width: min(440px, calc(100vw - 2 * var(--ct-space-4)));
-}
+/* The Undo toast: its own line inside the Finish bar (PhoneActionBar notice), so it never covers the page or a button. */
 .toast {
   display: flex;
   align-items: center;
@@ -451,19 +445,26 @@
 .exCardMain { display: flex; flex: 1 1 18rem; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
 .exCardName { display: inline-flex; align-items: center; gap: var(--ct-space-2); }
 .exCardNote { flex: 0 1 14rem; max-width: none; font-size: var(--ct-size-body); }
-/* No min-width: max-content here: with the 1% columns below it would ask for 100× the boxes. The fixed-width boxes keep the table from shrinking, so it overflows (and scrolls) on its own. */
-.grid .cell { width: 4.25rem; }
+.grid {
+  /* SET, ✓ and ··· columns (fixed), and the narrowest a box column may get before the grid scrolls. */
+  --grid-fixed: calc(2.5rem + 4rem + var(--ct-tap-min) + var(--ct-space-1));
+  --grid-box: 4.75rem;
+  table-layout: fixed;
+}
+.gridSetCol { width: 2.5rem; }
+.gridTickCol { width: 4rem; }
+.gridMoreCol { width: calc(var(--ct-tap-min) + var(--ct-space-1)); }
+.grid .cell { width: 100%; max-width: none; }
 .grid th, .grid td { padding-inline: var(--ct-space-1); }
-/* The boxes keep their width; the ✓ column takes the room that is left, so ✓ and ··· sit at the right edge. */
-.grid td:has(.cell), .grid .gridEmpty, .grid thead tr:last-child th:not(:first-child):not(.tickCol):not(.moreCol) { width: 1%; }
-.grid .tickCol { width: auto; }
 .grid tbody th { position: sticky; left: 0; z-index: 1; background: var(--ct-card); }
 .grid tbody tr.doneRow th { background: var(--ct-success-bg); }
 .gridHeadRow th, .gridHeadRow td { padding-bottom: 0; }
 /* Each exercise's columns under its number and a bar in its colour. */
-.gridExercise { padding-top: var(--ct-space-2); border-bottom: 3px solid var(--ct-tone); }
-.gridExerciseName { display: inline-flex; align-items: center; gap: var(--ct-space-2); max-width: 14rem; color: var(--ct-text); font-weight: var(--ct-weight-section-heading); }
-.gridExerciseName > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Each exercise's columns under its number and a bar in its colour; a small gap between neighbouring bars. */
+.gridExercise { padding-top: var(--ct-space-2); }
+.gridExercise::after { content: ''; display: block; height: 3px; margin: var(--ct-space-1) var(--ct-space-1) 0; border-radius: var(--ct-radius-pill); background: var(--ct-tone); }
+.gridExerciseName { display: flex; align-items: center; gap: var(--ct-space-2); min-width: 0; padding-inline: var(--ct-space-1); color: var(--ct-text); font-weight: var(--ct-weight-section-heading); }
+.gridExerciseName > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gridEmpty { color: var(--ct-text2); text-align: center; }
 .grid tbody tr[data-kind='drop'] th { color: var(--ct-text2); }
 /* Some of the round ticked (say on the client's phone): a dash, outlined in sage. */

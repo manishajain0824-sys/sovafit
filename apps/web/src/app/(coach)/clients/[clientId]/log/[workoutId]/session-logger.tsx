@@ -36,7 +36,9 @@ import {
   rebaseEdits,
   planSummary,
   removeLogSets,
+  restoreFits,
   restoreLogSets,
+  MAX_LOG_SETS,
   setRemoval,
   swapLogExercise,
   prefillLastTime,
@@ -90,7 +92,7 @@ import { useWeightEach } from '@/components/weight-each';
 import { ExercisesMenu, pageName } from './exercises-menu';
 import { SwapPicker } from './swap-picker';
 import { actualOf, ExerciseName, FIELDS, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
-import { DropControls, SetUndoToast, SwipeDelete, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
+import { DropControls, SetUndoToast, SwipeDelete, UndoAnnouncer, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { SupersetGrid } from './superset-grid';
 import styles from './session.module.css';
 
@@ -105,8 +107,13 @@ const SAVE_DELAY_MS = 400;
 const RETRY_MS = 3000;
 const PARTIAL_NOTICE =
   'Some changes kept on this device could not be added back, because the session changed somewhere else meanwhile (the newer values stay, and sets added or removed here are left out). Check the sets below.';
+/** focusAfter's mark for the Undo toast's button. */
+const UNDO_FOCUS = '\u0000undo';
 const nowIso = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
+
+/** Sets were deleted: the Undo toast's words, and the row whose ··· gets focus (null: the toast's Undo). */
+export type OnDeleted = (removed: RemovedSets[], text: string, focusRowId: string | null) => void;
 
 /** "140 lb × 6": a set's numbers as the boxes show them (typed, else pre-filled), for the Undo toast. */
 function setNumbers(s: LogSetDoc, prefill: ReturnType<typeof resolveSetValues>, fields: readonly Field[], header: Record<Field, string>, units: Units): string {
@@ -145,7 +152,7 @@ function ExerciseTable({
   progression: ProgressionHistory;
   edit: Edit;
   /** Sets were deleted: show the Undo toast. */
-  onDeleted: (removed: RemovedSets[], text: string) => void;
+  onDeleted: OnDeleted;
 }) {
   const fields = FIELDS[toTrackingType(exercise.trackingType)];
   // Weight per side: "LB / SIDE", and every weight below reads "/ side" (the per-side number, never a total).
@@ -183,8 +190,11 @@ function ExerciseTable({
     const numbers = setNumbers(s, prefill, fields, header, units);
     const drops = removal.sets.length - 1;
     const what = drops > 0 ? `${label} and its ${drops === 1 ? 'drop set' : `${drops} drop sets`} deleted` : `${label} deleted`;
+    // Focus goes to the next row's ··· (else the row before), never lost to the page.
+    const end = removal.index + removal.sets.length;
+    const next = exercise.sets[end]?.id ?? exercise.sets[removal.index - 1]?.id ?? null;
     edit((l) => removeLogSets(l, [removal], nowIso()));
-    onDeleted([removal], numbers ? `${what} · ${numbers}` : what);
+    onDeleted([removal], numbers ? `${what} · ${numbers}` : what, next);
   };
 
   return (
@@ -307,7 +317,7 @@ function SetRow({
   const swipe = useSwipeRow(coarse, deletable);
   const isDrop = s.setType === 'drop';
   return (
-    <tr className={cx(done && styles.doneRow, swipe.spring && styles.springRow)} data-swiped={swipe.open ? '' : undefined} {...swipe.bind}>
+    <tr data-row-id={s.id} className={cx(done && styles.doneRow, swipe.spring && styles.springRow)} data-swiped={swipe.open ? '' : undefined} {...swipe.bind}>
       <th scope="row">{setLabel(exercise.sets, i)}</th>
       {fields.map((f) => (
         <td key={f}>
@@ -381,7 +391,7 @@ function BlockPage({
   workspaceId,
   onDeleted,
 }: {
-  onDeleted: (removed: RemovedSets[], text: string) => void;
+  onDeleted: OnDeleted;
   block: LogBlockDoc;
   units: Units;
   lastTimes: LastTimes;
@@ -816,10 +826,42 @@ export function SessionLogger({
   );
 
   // Deleting a set asks nothing; this Undo toast puts it back (approved logger board). A newer delete replaces it.
-  const [undo, setUndo] = useState<{ key: number; text: string; removed: RemovedSets[] } | null>(null);
-  const onDeleted = useCallback((removed: RemovedSets[], text: string) => {
-    setUndo((u) => ({ key: (u?.key ?? 0) + 1, text, removed }));
+  const [undo, setUndo] = useState<{ key: number; text: string; removed: RemovedSets[]; blocked: boolean } | null>(null);
+  // The one permanent live region's words (UndoAnnouncer): only its text changes.
+  const [announce, setAnnounce] = useState('');
+  const undoButton = useRef<HTMLButtonElement>(null);
+  // After a delete or an Undo, the row (data-row-id) whose ··· takes focus once it is on screen; UNDO = the toast's Undo.
+  const focusAfter = useRef<string | null>(null);
+  const onDeleted = useCallback<OnDeleted>((removed, text, focusRowId) => {
+    setUndo((u) => ({ key: (u?.key ?? 0) + 1, text, removed, blocked: false }));
+    setAnnounce(`${text}. Undo is in the bar at the bottom.`);
+    focusAfter.current = focusRowId ?? UNDO_FOCUS;
   }, []);
+  useEffect(() => {
+    const id = focusAfter.current;
+    if (!id) return;
+    focusAfter.current = null;
+    const row = id === UNDO_FOCUS ? null : document.querySelector(`[data-row-id="${CSS.escape(id)}"] button[aria-haspopup="menu"]`);
+    (row instanceof HTMLElement ? row : undoButton.current)?.focus();
+  }, [log, undo]);
+  const undoDelete = () => {
+    const current = logRef.current;
+    if (!undo || !current) return;
+    const removed = undo.removed;
+    const fits = restoreFits(current, removed);
+    if (!fits.ok) {
+      // Putting them back would pass the most sets an exercise holds: say so instead of a save the server refuses.
+      const name = current.blocks.flatMap((b) => b.exercises).find((e) => e.id === fits.logExerciseId)?.exerciseName ?? 'This exercise';
+      const why = `Can't undo: ${name} already has ${MAX_LOG_SETS} sets, the most allowed. Delete one first.`;
+      setUndo({ ...undo, key: undo.key + 1, text: why, blocked: true });
+      setAnnounce(why);
+      return;
+    }
+    edit((l) => restoreLogSets(l, removed, nowIso()));
+    setUndo(null);
+    setAnnounce('Undone: the deleted sets are back.');
+    focusAfter.current = removed[0]?.sets[0]?.id ?? null;
+  };
 
   const progress = log ? logSetCount(log) : null;
   const progressDone = progress?.done ?? 0;
@@ -1066,7 +1108,25 @@ export function SessionLogger({
       </fieldset>
       {/* Finish is always in reach: a bar at the bottom of the screen on a phone, a footer that sticks to the bottom
           of the window on iPad and desktop (UI rules §8). */}
-      <PhoneActionBar label="Session actions" status={setsDone} className={styles.sessionBar}>
+      <PhoneActionBar
+        label="Session actions"
+        status={setsDone}
+        className={styles.sessionBar}
+        notice={
+          undo && !locked ? (
+            <SetUndoToast
+              key={undo.key}
+              text={undo.text}
+              undoRef={undoButton}
+              onUndo={undo.blocked ? null : undoDelete}
+              onDone={() => {
+                setUndo(null);
+                setAnnounce('');
+              }}
+            />
+          ) : null
+        }
+      >
         <Button
           variant="secondary"
           className={styles.barButton}
@@ -1097,18 +1157,7 @@ export function SessionLogger({
           )}
         </Button>
       </PhoneActionBar>
-      {undo && !locked ? (
-        <SetUndoToast
-          key={undo.key}
-          text={undo.text}
-          onUndo={() => {
-            const removed = undo.removed;
-            edit((l) => restoreLogSets(l, removed, nowIso()));
-            setUndo(null);
-          }}
-          onDone={() => setUndo(null)}
-        />
-      ) : null}
+      <UndoAnnouncer text={announce} />
       {sheet === 'unticked' ? (
         <UntickedSheet
           {...untickedSets(log)}

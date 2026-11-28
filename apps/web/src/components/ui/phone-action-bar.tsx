@@ -20,7 +20,10 @@ export function PhoneActionBar({
   status,
   className,
   label = 'Actions',
+  notice,
 }: {
+  /** A full-width line above the buttons, inside the bar (an Undo toast): it never covers the page or the buttons. */
+  notice?: ReactNode;
   children: ReactNode;
   /** A short status before the buttons ("All changes saved", "Unsaved changes"), read out politely. */
   status?: ReactNode;
@@ -69,6 +72,7 @@ export function PhoneActionBar({
       {/* Room under the page's last field, so the fixed bar never covers it (phone only). */}
       <div className={styles.actionBarSpacer} style={{ height }} aria-hidden="true" />
       <div ref={ref} className={cx(styles.actionBar, className)} role="group" aria-label={label} data-no-menu-button="" data-phone-action-bar="">
+        {notice ? <div className={styles.actionBarNotice}>{notice}</div> : null}
         {status !== undefined && status !== null ? (
           <p className={styles.actionBarStatus} role="status" aria-live="polite">
             {status}

@@ -32,7 +32,7 @@ async function shoot(page: Page, name: string, fullPage = false) {
 }
 
 /** Starts a session on the logger workout (Barbell Squat 3 × 5 @ 100 kg; a Deadlift + Romanian Deadlift superset; …). */
-async function startSession(page: Page): Promise<void> {
+async function startSession(page: Page): Promise<string> {
   const email = `lg-client-${unique()}@example.com`;
   const u = await admin.auth.admin.createUser({ email, password: 'lg-password-123', email_confirm: true, user_metadata: { first_name: 'Maya', last_name: `Sample${unique()}` } });
   if (u.error) throw u.error;
@@ -47,7 +47,20 @@ async function startSession(page: Page): Promise<void> {
   await page.goto(`/clients/${u.data.user.id}/log/${workoutId}`);
   await page.getByRole('button', { name: 'Start session' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Barbell Squat' })).toBeVisible();
+  return workoutId;
 }
+
+/** The Barbell Squat sets as saved on the server: id, position, set type and whether ticked, in order. */
+async function savedSquat(workoutId: string) {
+  const log = await admin.from('workout_logs').select('id').eq('workout_id', workoutId).maybeSingle();
+  if (!log.data) return [];
+  const ex = await admin.from('log_exercises').select('id, position').eq('log_id', log.data.id).order('position').limit(1).single();
+  if (ex.error) throw ex.error;
+  const sets = await admin.from('log_sets').select('id, position, set_type, completed_at, actual_reps').eq('log_exercise_id', ex.data.id).order('position');
+  return (sets.data ?? []).map((x) => ({ id: x.id, position: x.position, type: x.set_type, done: x.completed_at !== null, reps: x.actual_reps }));
+}
+
+const saved = (page: Page) => expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible({ timeout: 15_000 });
 
 const squat = (page: Page) => page.getByRole('region', { name: 'Barbell Squat' });
 const rows = (page: Page) => squat(page).locator('tbody tr');
@@ -93,10 +106,21 @@ test.describe('single exercise (desktop)', () => {
     await shoot(page, 'drop-cascade-desktop');
   });
 
-  test('··· Delete set goes at once with Undo (in place, numbers and tick back); a set takes its drops; the last set stays', async ({ page }) => {
-    await startSession(page);
+  test('··· Delete set goes at once with Undo (in place, numbers and tick back, also on the server); a set takes its drops; the last set stays', async ({ page }) => {
+    const workoutId = await startSession(page);
     await page.getByLabel('REPS, Barbell Squat Set 2 of 3').fill('6');
     await page.getByRole('button', { name: 'Done: Barbell Squat Set 2 of 3' }).click();
+    await saved(page);
+    const before = await savedSquat(workoutId);
+    expect(before.map((x) => [x.position, x.done, x.reps])).toEqual([
+      [0, false, null],
+      [1, true, 6],
+      [2, false, null],
+    ]);
+    // One permanent live region, empty until a delete.
+    const announcer = page.getByTestId('undo-announcer');
+    await expect(announcer).toHaveAttribute('role', 'status');
+    await expect(announcer).toHaveText('');
 
     const menu = await rowMenu(page, 'Barbell Squat Set 2 of 3');
     await expect(menu.getByRole('menuitem', { name: '↓ Add drop set after this' })).toBeVisible();
@@ -107,9 +131,25 @@ test.describe('single exercise (desktop)', () => {
     await expect(rows(page)).toHaveCount(2);
     const toast = page.getByTestId('undo-toast');
     await expect(toast).toContainText('Set 2 deleted · 100 kg × 6');
+    await expect(announcer).toContainText('Set 2 deleted · 100 kg × 6');
+    // Focus moves to the next row's ··· (what was set 3), not lost to the page.
+    await expect(page.getByRole('button', { name: 'More for Barbell Squat Set 2 of 2', exact: true })).toBeFocused();
+    await saved(page);
+    await expect.poll(async () => (await savedSquat(workoutId)).map((x) => x.id)).toEqual([before[0]!.id, before[2]!.id]);
     await shoot(page, 'undo-toast-desktop');
+
     await toast.getByRole('button', { name: 'Undo' }).click();
     await expect(toast).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(3);
+    await expect(page.getByLabel('REPS, Barbell Squat Set 2 of 3')).toHaveValue('6');
+    await expect(page.getByRole('button', { name: 'Done: Barbell Squat Set 2 of 3' })).toHaveAttribute('aria-pressed', 'true');
+    // Focus lands on the restored row.
+    await expect(page.getByRole('button', { name: 'More for Barbell Squat Set 2 of 3', exact: true })).toBeFocused();
+    // On the server: the same set ids back in the same places, with the tick.
+    await saved(page);
+    await expect.poll(() => savedSquat(workoutId)).toEqual(before);
+    // And after a reload.
+    await page.reload();
     await expect(rows(page)).toHaveCount(3);
     await expect(page.getByLabel('REPS, Barbell Squat Set 2 of 3')).toHaveValue('6');
     await expect(page.getByRole('button', { name: 'Done: Barbell Squat Set 2 of 3' })).toHaveAttribute('aria-pressed', 'true');
@@ -130,10 +170,9 @@ test.describe('single exercise (desktop)', () => {
     await expect(del).toContainText('An exercise keeps at least 1 set.');
     await del.click({ force: true });
     await expect(rows(page)).toHaveCount(1);
-
-    // The deletes reach the server.
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+    await saved(page);
+    await expect.poll(async () => (await savedSquat(workoutId)).length).toBe(1);
   });
 });
 
@@ -257,4 +296,24 @@ test('the builder: a superset holds up to 4 exercises, and Reorder shows numbers
   await expect(reorder.locator('[data-tone]')).toHaveText(['1', '2', '3', '4']);
   await expect(reorder).not.toContainText('A1');
   await shoot(page, 'reorder-desktop');
+});
+
+test('on a phone the superset grid scrolls sideways in its own box (rows do not swipe there)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startSession(page);
+  await page.getByRole('button', { name: /^Exercises · 1 of 4/ }).click();
+  await page.getByRole('dialog', { name: /^Exercises/ }).getByRole('button', { name: /Barbell Deadlift/ }).click();
+  const grid = page.getByRole('region', { name: 'Sets, round by round' });
+  const wrap = grid.locator('table').locator('..');
+  await expect(wrap).toHaveAttribute('data-overflow', '');
+  // A sideways finger belongs to the grid, not to a row swipe.
+  expect(await grid.locator('tbody tr').first().evaluate((tr) => getComputedStyle(tr).touchAction)).toBe('auto');
+  await grid.locator('tbody tr').first().scrollIntoViewIfNeeded();
+  const box = await grid.locator('tbody tr').first().boundingBox();
+  if (!box) throw new Error('no grid');
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await page.mouse.wheel(200, 0);
+  await expect.poll(() => wrap.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  // ✓ and ··· stay in view while the boxes scroll.
+  await expect(grid.getByRole('button', { name: 'Done: round 1' })).toBeInViewport();
 });
