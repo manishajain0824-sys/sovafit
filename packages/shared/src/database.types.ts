@@ -2379,6 +2379,7 @@ export type Database = {
           created_at: string
           decimals: number
           id: string
+          kind: string
           max: number
           min: number
           name: string
@@ -2390,6 +2391,7 @@ export type Database = {
           created_at?: string
           decimals?: number
           id?: string
+          kind?: string
           max: number
           min: number
           name: string
@@ -2401,6 +2403,7 @@ export type Database = {
           created_at?: string
           decimals?: number
           id?: string
+          kind?: string
           max?: number
           min?: number
           name?: string

@@ -1,5 +1,5 @@
 begin;
-select plan(61);
+select plan(69);
 
 -- Metrics tab layouts and custom metrics (migration 20261128110000_metric_layouts.sql): metric_layouts (the coach's
 -- default and per-client layouts), custom:<uuid> keys in body_metrics, and custom scan values in metric_entries.
@@ -38,6 +38,9 @@ select is((select prosecdef from pg_proc where oid = 'public.save_metric_layout(
 select ok(has_column_privilege('authenticated', 'public.custom_metrics', 'decimals', 'insert')
   and has_column_privilege('authenticated', 'public.custom_metrics', 'decimals', 'update'), 'coaches can set a metric''s decimals');
 select is((select decimals from public.custom_metrics where id = :'neck'), 1::smallint, 'decimals defaults to 1');
+select ok(has_column_privilege('authenticated', 'public.custom_metrics', 'kind', 'insert')
+  and has_column_privilege('authenticated', 'public.custom_metrics', 'kind', 'update'), 'coaches can set a metric''s kind');
+select is((select kind from public.custom_metrics where id = :'neck'), 'number', 'an existing measure is a number');
 
 -- ---------- The coach saves layouts ----------
 select tests.act_as(:'coach_a');
@@ -186,6 +189,19 @@ select lives_ok(format($$update public.custom_metrics set unit_label = 'in' wher
   'a metric without values can change its unit');
 select throws_ok(format($$update public.custom_metrics set decimals = 3 where id = %L$$, :'neck'),
   '23514', null, 'decimals go up to 2');
+select throws_ok(format($$update public.custom_metrics set kind = 'length', unit_label = 'cm' where id = %L$$, :'hip'),
+  '23514', null, 'the kind of a metric with values can''t change');
+select lives_ok(format($$update public.custom_metrics set kind = 'length', unit_label = 'cm' where id = %L$$, :'neck'),
+  'a metric without values can change its kind');
+select throws_ok(format($$insert into public.custom_metrics (workspace_id, name, unit_label, min, max, kind)
+  values (%L, 'Arm', 'in', 10, 60, 'length')$$, :'ws_a'), '23514', null, 'a length is stored in cm (its label is cm)');
+select throws_ok(format($$insert into public.custom_metrics (workspace_id, name, unit_label, min, max, kind)
+  values (%L, 'Water', '%%', 0, 120, 'percent')$$, :'ws_a'), '23514', null, 'a percent stays within 0-100');
+select lives_ok(format($$insert into public.custom_metrics (workspace_id, name, unit_label, min, max, kind)
+  values (%L, 'Lean leg', 'kg', 1, 50, 'weight'), (%L, 'Water', '%%', 20, 80, 'percent')$$, :'ws_a', :'ws_a'),
+  'weight in kg and a percent in range are fine');
+select throws_ok(format($$insert into public.custom_metrics (workspace_id, name, min, max, kind) values (%L, 'Odd', 1, 2, 'volume')$$, :'ws_a'),
+  '23514', null, 'an unknown kind is refused');
 reset role;
 select tests.act_as(:'coach_b');
 select is((select count(*)::int from public.metric_entries where client_id = :'a1'), 0, 'coach B sees none of them');

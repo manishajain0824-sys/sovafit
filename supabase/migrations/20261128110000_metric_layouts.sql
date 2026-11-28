@@ -1,14 +1,18 @@
 -- Metrics tab: the coach chooses which tiles show and in what order, and adds his own metrics (2026-11-28, coach
 -- feedback).
 --
--- 1. custom_metrics (from 20261106006000_body_scans.sql, already used by the InBody scan form) gets `decimals` (0-2),
---    so a coach's own metric shows the way he wants ("12", "12.5" or "12.25"). Existing ones keep 1 decimal.
+-- 1. custom_metrics (from 20261106006000_body_scans.sql, already used by the InBody scan form) gets:
+--    `decimals` (0-2), so a coach's own metric shows the way he wants ("12", "12.5" or "12.25"); existing ones keep 1.
+--    `kind`, what it is measured as: 'length' (stored in cm), 'weight' (stored in kg), 'percent' (0-100) or 'number'
+--    (shown with its own unit label). Length and weight are converted to each viewer's units like the built-in
+--    metrics. Their unit_label is fixed to the stored unit ('cm', 'kg', '%'), so the client app already installed,
+--    which shows unit_label as it is, still reads them right. Existing measures become 'number' with their label.
 -- 2. body_metrics also takes custom:<uuid> keys, so the coach can log a custom metric on its own from the Metrics tab.
 --    Only the coach logs them (clients only log their weight, as in save_body_measurement). A custom value is always
 --    typed in by hand (source 'manual': Apple Health has no such metric), must belong to a custom metric of the same
 --    workspace, stay inside that metric's range, and an archived metric takes no new values. The built-in keys and
---    ranges are unchanged. Once a custom metric has values, its unit can't change and its range can only widen, so no
---    value is ever stranded outside it.
+--    ranges are unchanged. Once a custom metric has values, its kind and unit can't change and its range can only
+--    widen, so no value is ever stranded outside it or read in the wrong unit.
 -- 3. metric_entries also passes through the custom values of InBody scans, so a custom measure the coach typed on the
 --    scan form shows on its Metrics tile too. Installed client apps drop rows with a key they don't know
 --    (toMetricEntry in packages/shared), so they keep working.
@@ -22,11 +26,18 @@
 --   everyone else             nothing: other workspaces, clients (also their own row), anon.
 --   Column grants keep workspace_id and client_id fixed after insert; save_metric_layout does the insert-or-update.
 
--- 1. custom_metrics.decimals -------------------------------------------------------------------------------------------
+-- 1. custom_metrics.decimals and kind ----------------------------------------------------------------------------------
 
 alter table public.custom_metrics
-  add column decimals smallint not null default 1 check (decimals between 0 and 2);
-grant insert (decimals), update (decimals) on public.custom_metrics to authenticated;
+  add column decimals smallint not null default 1 check (decimals between 0 and 2),
+  add column kind text not null default 'number' check (kind in ('length', 'weight', 'percent', 'number')),
+  add constraint custom_metrics_kind_unit check (case kind
+    when 'length' then unit_label = 'cm'
+    when 'weight' then unit_label = 'kg'
+    when 'percent' then unit_label = '%' and min >= 0 and max <= 100
+    else true
+  end);
+grant insert (decimals, kind), update (decimals, kind) on public.custom_metrics to authenticated;
 
 -- 2. body_metrics: custom keys -----------------------------------------------------------------------------------------
 
@@ -81,17 +92,17 @@ end;
 $$;
 revoke execute on function public.body_metrics_before_write() from public, anon, authenticated;
 
--- A custom metric with values: its unit stays, and its range may widen but never narrow past a value already logged
+-- A custom metric with values: its kind and unit stay, and its range may widen but never narrow past a value already logged
 -- (in body_metrics or on a scan). Security definer, so every value counts, whoever can see it.
 create function private.custom_metrics_keep_values() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   v_key text := 'custom:' || old.id;
 begin
-  if new.unit_label is distinct from old.unit_label and (
+  if (new.unit_label is distinct from old.unit_label or new.kind is distinct from old.kind) and (
     exists (select 1 from public.body_metrics b where b.metric_key = v_key)
     or exists (select 1 from public.body_measurement_values v where v.metric_key = v_key)) then
-    raise exception 'This metric already has values, so its unit can''t change.' using errcode = '23514';
+    raise exception 'This metric already has values, so what it is measured in can''t change.' using errcode = '23514';
   end if;
   if (new.min > old.min or new.max < old.max) and (
     exists (select 1 from public.body_metrics b where b.metric_key = v_key and (b.value < new.min or b.value > new.max))
@@ -103,7 +114,7 @@ begin
 end;
 $$;
 revoke execute on function private.custom_metrics_keep_values() from public, anon, authenticated, service_role;
-create trigger custom_metrics_keep_values before update of unit_label, min, max on public.custom_metrics
+create trigger custom_metrics_keep_values before update of unit_label, kind, min, max on public.custom_metrics
   for each row execute function private.custom_metrics_keep_values();
 
 -- 3. metric_entries: custom values of scans ----------------------------------------------------------------------------
