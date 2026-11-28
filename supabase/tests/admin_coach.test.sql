@@ -398,7 +398,7 @@ delete from public.workspace_members where workspace_id = :'sam_ws' and user_id 
 insert into public.admin_users (user_id, role) values (:'sam', 'support');
 select tests.act_as_aal(:'owner', 'aal2');
 select is(public.admin_coach_delete_preview(:'sam_ws') ->> 'blocker',
-  'A coach in this workspace is a CalTracker admin. Remove them on the Admins page first.', 'the preview says why');
+  'A coach in this workspace is a Sovafit admin. Remove them on the Admins page first.', 'the preview says why');
 reset role;
 select set_config('request.jwt.claims', '', true);
 set local role service_role;
