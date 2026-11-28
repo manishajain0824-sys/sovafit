@@ -5,7 +5,7 @@ import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 // Pinned forms on Home (2026-11-28): pin, unpin and reorder the coach's own pins. The workspace comes from
-// requireCoach(), never the browser; RLS (20261128000200_form_pins.sql) checks again that the pin is the caller's and
+// requireCoach(), never the browser; RLS (20261128000400_form_pins.sql) checks again that the pin is the caller's and
 // the form is in a workspace he coaches. pin_form and set_form_pin_order run as the caller, so RLS applies to them too.
 // No revalidatePath: the pages show the change themselves straight away (Home keeps its own order, Forms refreshes),
 // so a tap doesn't re-render the whole Home.

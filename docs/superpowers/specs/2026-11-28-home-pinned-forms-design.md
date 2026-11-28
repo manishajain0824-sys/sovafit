@@ -41,7 +41,7 @@ of this.
 
 ## Data model
 
-New table `public.form_pins` (migration `20261128000200_form_pins.sql`):
+New table `public.form_pins` (migration `20261128000400_form_pins.sql`):
 
 | column | |
 |---|---|

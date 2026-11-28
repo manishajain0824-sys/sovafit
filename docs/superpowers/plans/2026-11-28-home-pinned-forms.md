@@ -14,7 +14,7 @@
 
 - UI follows `docs/design/ui-rules.md`: `AdaptiveDialog` for the sheet, `SearchBox` + `smartFilter`, `ListRow`-style rows, `var(--ct-*)` tokens only, ≤ 1 primary button per view, switch on = `selected` track, 44px targets, Back closes one layer.
 - Every screen works at 390, 820 and 1280, light and dark.
-- Database change only via `supabase/migrations/20261128000200_form_pins.sql`; RLS on; pgTAP proves cross-workspace and cross-coach access fails.
+- Database change only via `supabase/migrations/20261128000400_form_pins.sql`; RLS on; pgTAP proves cross-workspace and cross-coach access fails.
 - `packages/shared/src/database.types.ts` must equal `supabase gen types typescript --local` output (CI diffs it).
 - Copy: card "Pinned forms", button "Fill in", menu "Unpin" / "Move up" / "Move down", header "Edit", sheet title "Pinned forms on Home", groups "Pinned · N" / "Other forms", empty "Pin forms you fill in during sessions", Forms ⋯ "Pin to Home" / "Unpin from Home".
 
@@ -41,7 +41,7 @@
 
 ### Task 2: `form_pins` table, RLS, pgTAP, types
 
-**Files:** Create `supabase/migrations/20261128000200_form_pins.sql`, `supabase/tests/form_pins.test.sql`; modify `packages/shared/src/database.types.ts`.
+**Files:** Create `supabase/migrations/20261128000400_form_pins.sql`, `supabase/tests/form_pins.test.sql`; modify `packages/shared/src/database.types.ts`.
 
 Columns, keys, grants and policies exactly as the spec's Data model. pgTAP cases (owner Nora + staff Sam in A, coach Rafe in B, client Ivy in A): RLS on; owner pins/sees own; staff sees none of owner's and vice versa; Rafe/Ivy/anon see 0 and insert/update/delete fail or affect 0 rows; pinning B's template into A fails (42501); inserting `coach_id` fails (42501); updating `workspace_id`/`template_id` fails (42501); deleting the template removes its pins; removing Sam from A hides his pins.
 

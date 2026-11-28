@@ -1,7 +1,7 @@
 begin;
 select plan(57);
 
--- Pinned forms on Home (migration 20261128000200_form_pins.sql): each coach user's own pins, inside a workspace he
+-- Pinned forms on Home (migration 20261128000400_form_pins.sql): each coach user's own pins, inside a workspace he
 -- coaches. Owner and staff never see each other's; other workspaces, clients and anon see and change nothing.
 
 -- Fixtures (as postgres): workspace A (owner Nora, staff Sam, client Ivy); workspace B (owner Rafe); Dana is staff in both.
