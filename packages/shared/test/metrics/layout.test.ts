@@ -7,7 +7,7 @@ const A = '0b7a3c4e-1f2d-4a5b-9c8d-7e6f5a4b3c2d';
 const B = '1c8b4d5f-2a3e-4b6c-8d9e-8f7a6b5c4d3e';
 const C = '2d9c5e6a-3b4f-4c7d-9eaf-9a8b7c6d5e4f';
 const custom = (id: string, name: string, archived = false): CustomMetricRecord => ({
-  id, name, unit_label: 'cm', min: 1, max: 100, decimals: 1, archived_at: archived ? '2026-11-01T00:00:00Z' : null,
+  id, name, kind: 'number', unit_label: 'cm', min: 1, max: 100, decimals: 1, archived_at: archived ? '2026-11-01T00:00:00Z' : null,
 });
 const customs = [custom(A, 'Hip'), custom(B, 'Neck'), custom(C, 'Calf', true)];
 const keys = (tiles: { def: { key: string } }[]) => tiles.map((t) => t.def.key);

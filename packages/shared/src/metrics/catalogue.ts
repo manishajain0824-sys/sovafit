@@ -102,9 +102,28 @@ export interface AnyMetricDefinition {
 export type MetricRef = MetricKey | AnyMetricDefinition;
 
 /** A custom_metrics row as read from the database. */
+/** What a coach's own metric is measured as (custom_metrics.kind). */
+export const CUSTOM_METRIC_KINDS = ['length', 'weight', 'percent', 'number'] as const;
+export type CustomMetricKind = (typeof CUSTOM_METRIC_KINDS)[number];
+export const CUSTOM_METRIC_KIND_LABELS: Record<CustomMetricKind, string> = {
+  length: 'Length',
+  weight: 'Weight',
+  percent: 'Percent',
+  number: 'Number',
+};
+/** The stored unit of each kind (also its unit_label in the database); a number keeps the coach's own label. */
+const KIND_STORED_UNIT: Record<Exclude<CustomMetricKind, 'number'>, string> = { length: 'cm', weight: 'kg', percent: '%' };
+const KIND_TO_METRIC_KIND: Record<CustomMetricKind, AnyMetricKind> = { length: 'length', weight: 'mass', percent: 'percent', number: 'plain' };
+
+export function isCustomMetricKind(v: unknown): v is CustomMetricKind {
+  return typeof v === 'string' && (CUSTOM_METRIC_KINDS as readonly string[]).includes(v);
+}
+
 export interface CustomMetricRecord {
   id: string;
   name: string;
+  /** Length, weight (stored in cm / kg and converted for each viewer), percent, or a number with its own label. */
+  kind: CustomMetricKind;
   unit_label: string;
   min: number;
   max: number;
@@ -128,14 +147,18 @@ export function isMetricTileKey(v: unknown): v is MetricTileKey {
 
 export const customMetricKey = (id: string): CustomMetricKey => `custom:${id}`;
 
-/** A coach's own metric as a definition: shown as stored (never converted), typed in by hand or on a scan. */
+/**
+ * A coach's own metric as a definition, typed in by hand or on a scan. A length or weight converts like the built-in
+ * ones (cm or in, kg or lb); a percent shows "%"; a number shows as stored with its own unit label.
+ */
 export function customMetricDefinition(c: CustomMetricRecord): AnyMetricDefinition {
+  const kind: CustomMetricKind = isCustomMetricKind(c.kind) ? c.kind : 'number';
   return {
     key: customMetricKey(c.id),
     label: c.name,
     longLabel: c.name,
-    kind: 'plain',
-    canonicalUnit: c.unit_label,
+    kind: KIND_TO_METRIC_KIND[kind],
+    canonicalUnit: kind === 'number' ? c.unit_label : KIND_STORED_UNIT[kind],
     decimals: c.decimals,
     min: c.min,
     max: c.max,
@@ -144,23 +167,56 @@ export function customMetricDefinition(c: CustomMetricRecord): AnyMetricDefiniti
   };
 }
 
-export type CustomMetricInput = { name: string; unitLabel: string; min: number; max: number; decimals: number };
+export type CustomMetricInput = {
+  name: string;
+  kind: CustomMetricKind;
+  /** A number's own unit label; ignored for the other kinds (their unit is fixed). */
+  unitLabel: string;
+  /** The range, typed in the viewer's units (lb or in for a weight or length when the viewer uses pounds). */
+  min: number;
+  max: number;
+  decimals: number;
+};
 
-/** A new custom metric as typed (the same rules as the custom_metrics table), trimmed; or the error to show. */
+/** A custom metric's name as typed, trimmed; or the error to show. */
+export function validateCustomMetricName(input: string): { ok: true; value: string } | { ok: false; code: ErrorCode } {
+  const name = String(input ?? '').trim();
+  return name.length < 1 || name.length > 40 ? { ok: false, code: 'measure_name_invalid' } : { ok: true, value: name };
+}
+
+/**
+ * A new custom metric as typed (the same rules as the custom_metrics table), trimmed, with the range converted to the
+ * stored units (kg, cm) and the unit label the database expects; or the error to show.
+ */
 export function validateCustomMetric(
   input: CustomMetricInput,
+  units: Units = 'kg',
 ): { ok: true; value: CustomMetricInput } | { ok: false; code: ErrorCode } {
-  const name = String(input.name ?? '').trim();
-  const unitLabel = String(input.unitLabel ?? '').trim();
+  const name = validateCustomMetricName(input.name);
+  if (!name.ok) return name;
+  if (!isCustomMetricKind(input.kind)) return { ok: false, code: 'measure_invalid' };
+  const kind = input.kind;
+  const unitLabel = kind === 'number' ? String(input.unitLabel ?? '').trim() : KIND_STORED_UNIT[kind];
   const { min, max, decimals } = input;
-  if (name.length < 1 || name.length > 40) return { ok: false, code: 'measure_name_invalid' };
   if (unitLabel.length > 10) return { ok: false, code: 'measure_unit_too_long' };
   if (typeof min !== 'number' || typeof max !== 'number' || !Number.isFinite(min) || !Number.isFinite(max)) {
     return { ok: false, code: 'measure_range_not_numbers' };
   }
   if (min >= max) return { ok: false, code: 'measure_range_invalid' };
+  if (kind === 'percent' && (min < 0 || max > 100)) return { ok: false, code: 'measure_percent_range' };
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 2) return { ok: false, code: 'measure_invalid' };
-  return { ok: true, value: { name, unitLabel, min, max, decimals } };
+  const probe: AnyMetricDefinition = { ...METRIC_CATALOGUE.weight_kg, kind: KIND_TO_METRIC_KIND[kind], canonicalUnit: unitLabel };
+  return {
+    ok: true,
+    value: {
+      name: name.value,
+      kind,
+      unitLabel,
+      min: metricFromDisplay(probe, min, units),
+      max: metricFromDisplay(probe, max, units),
+      decimals,
+    },
+  };
 }
 
 /** The definition of a metric given by key or definition. */

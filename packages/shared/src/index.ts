@@ -772,6 +772,7 @@ export {
   sessionsSince,
   setText,
   strengthExerciseRows,
+  strengthRowsByHeaviest,
   strengthStats,
 } from './progress/heaviest';
 export type {
@@ -838,12 +839,17 @@ export {
   metricDefinition,
   metricWordFor,
   validateCustomMetric,
+  validateCustomMetricName,
+  isCustomMetricKind,
+  CUSTOM_METRIC_KINDS,
+  CUSTOM_METRIC_KIND_LABELS,
 } from './metrics/catalogue';
 export type {
   AnyMetricDefinition,
   AnyMetricKind,
   CustomMetricInput,
   CustomMetricKey,
+  CustomMetricKind,
   CustomMetricRecord,
   LengthUnit,
   MetricDefinition,

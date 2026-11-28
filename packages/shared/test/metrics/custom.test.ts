@@ -17,8 +17,8 @@ import { metricSummary, toMetricEntries, toMetricTileEntries } from '../../src/m
 import type { MetricEntryRow } from '../../src/metrics/summary';
 
 const ID = '0b7a3c4e-1f2d-4a5b-9c8d-7e6f5a4b3c2d';
-const hip = customMetricDefinition({ id: ID, name: 'Hip', unit_label: 'cm', min: 40, max: 200, decimals: 1, archived_at: null });
-const steps = customMetricDefinition({ id: ID, name: 'Push-ups', unit_label: '', min: 0, max: 500, decimals: 0, archived_at: null });
+const hip = customMetricDefinition({ id: ID, name: 'Hip', unit_label: 'cm', min: 40, max: 200, decimals: 1, kind: 'number', archived_at: null });
+const steps = customMetricDefinition({ id: ID, name: 'Push-ups', unit_label: '', min: 0, max: 500, decimals: 0, kind: 'number', archived_at: null });
 
 describe('custom metric keys', () => {
   it('accepts custom:<uuid> only', () => {
@@ -38,6 +38,38 @@ describe('customMetricDefinition', () => {
       key: `custom:${ID}`, label: 'Hip', longLabel: 'Hip', kind: 'plain', canonicalUnit: 'cm', decimals: 1, min: 40, max: 200,
       sources: ['manual', 'inbody_scan'], custom: true,
     });
+  });
+});
+
+describe('what a custom metric is measured as', () => {
+  const rec = (kind: 'length' | 'weight' | 'percent' | 'number', unit_label: string) =>
+    customMetricDefinition({ id: ID, name: 'Arm', kind, unit_label, min: 10, max: 100, decimals: 1, archived_at: null });
+  it('a length is stored in cm and shown in cm or in, like the waist', () => {
+    const arm = rec('length', 'cm');
+    expect(formatMetricValue(arm, 35.56, 'kg')).toBe('35.6 cm');
+    expect(formatMetricValue(arm, 35.56, 'lb')).toBe('14.0 in');
+    expect(parseMetricInput(arm, '14', 'lb')).toEqual({ ok: true, value: 35.56 });
+  });
+  it('a weight is stored in kg and shown in kg or lb', () => {
+    const leg = rec('weight', 'kg');
+    expect(formatMetricValue(leg, 10, 'lb')).toBe('22.0 lb');
+    expect(metricUnit(leg, 'kg')).toBe('kg');
+  });
+  it('a percent shows %, a number its own label', () => {
+    expect(formatMetricValue(rec('percent', '%'), 55.25, 'lb')).toBe('55.3%');
+    expect(formatMetricValue(rec('number', 'reps'), 12, 'lb')).toBe('12.0 reps');
+  });
+  it('validates the range in the viewer’s units and stores it in kg or cm', () => {
+    const w = validateCustomMetric({ name: 'Leg', kind: 'weight', unitLabel: 'ignored', min: 10, max: 100, decimals: 1 }, 'lb');
+    expect(w).toEqual({ ok: true, value: { name: 'Leg', kind: 'weight', unitLabel: 'kg', min: 4.536, max: 45.359, decimals: 1 } });
+    const l = validateCustomMetric({ name: 'Arm', kind: 'length', unitLabel: '', min: 4, max: 20, decimals: 1 }, 'lb');
+    expect(l).toMatchObject({ ok: true, value: { unitLabel: 'cm', min: 10.16, max: 50.8 } });
+    expect(validateCustomMetric({ name: 'Water', kind: 'percent', unitLabel: '', min: 0, max: 120, decimals: 1 }))
+      .toEqual({ ok: false, code: 'measure_percent_range' });
+    expect(validateCustomMetric({ name: 'Water', kind: 'percent', unitLabel: '', min: 20, max: 80, decimals: 1 }))
+      .toMatchObject({ ok: true, value: { unitLabel: '%', min: 20, max: 80 } });
+    expect(validateCustomMetric({ name: 'X', kind: 'volume' as never, unitLabel: '', min: 1, max: 2, decimals: 1 }))
+      .toEqual({ ok: false, code: 'measure_invalid' });
   });
 });
 
@@ -67,7 +99,7 @@ describe('parseMetricInput for a custom metric', () => {
     expect(parseMetricInput(steps, '600', 'kg')).toEqual({ ok: false, error: 'Enter a push-ups between 0 and 500.' });
   });
   it('takes negative numbers only when the range allows them', () => {
-    const delta = customMetricDefinition({ id: ID, name: 'Gap', unit_label: 'cm', min: -10, max: 10, decimals: 1, archived_at: null });
+    const delta = customMetricDefinition({ id: ID, name: 'Gap', unit_label: 'cm', min: -10, max: 10, decimals: 1, kind: 'number', archived_at: null });
     expect(parseMetricInput(delta, '-2.5', 'kg')).toEqual({ ok: true, value: -2.5 });
     expect(parseMetricInput(hip, '-2', 'kg')).toEqual({ ok: false, error: 'Enter the hip as a number.' });
   });
@@ -79,12 +111,12 @@ describe('parseMetricInput for a custom metric', () => {
 
 describe('validateCustomMetric', () => {
   it('trims and accepts a good one', () => {
-    expect(validateCustomMetric({ name: '  Hip ', unitLabel: ' cm ', min: 40, max: 200, decimals: 1 })).toEqual({
-      ok: true, value: { name: 'Hip', unitLabel: 'cm', min: 40, max: 200, decimals: 1 },
+    expect(validateCustomMetric({ name: '  Hip ', kind: 'number', unitLabel: ' cm ', min: 40, max: 200, decimals: 1 })).toEqual({
+      ok: true, value: { name: 'Hip', kind: 'number', unitLabel: 'cm', min: 40, max: 200, decimals: 1 },
     });
   });
   it('names what is wrong', () => {
-    const base = { name: 'Hip', unitLabel: 'cm', min: 40, max: 200, decimals: 1 };
+    const base = { name: 'Hip', kind: 'number' as const, unitLabel: 'cm', min: 40, max: 200, decimals: 1 };
     expect(validateCustomMetric({ ...base, name: ' ' })).toEqual({ ok: false, code: 'measure_name_invalid' });
     expect(validateCustomMetric({ ...base, name: 'x'.repeat(41) })).toEqual({ ok: false, code: 'measure_name_invalid' });
     expect(validateCustomMetric({ ...base, unitLabel: 'x'.repeat(11) })).toEqual({ ok: false, code: 'measure_unit_too_long' });
