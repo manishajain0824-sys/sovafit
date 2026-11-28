@@ -1328,6 +1328,24 @@ describe('coach Luis’s logger changes (approved logger-changes board)', () => 
       expect(allDropTitle(2)).toBe('Both exercises');
     });
 
+    it('tells the same exercise twice in one superset apart (keyed by the log exercise)', () => {
+      const shared = uuid();
+      const twin = (w: number) => ({ ...exercise('Cable Row', [set('normal', { targetWeightKg: w * LB })]), exerciseId: shared });
+      const doc = WorkoutDoc.parse({
+        id: uuid(),
+        name: 'Twins',
+        notes: null,
+        blocks: [{ id: uuid(), kind: 'superset', exercises: [twin(100), twin(40)] }],
+      });
+      let log = startLogFromWorkout(doc, uuid, NOW);
+      log = tickAt(log, log.blocks[0].exercises[1].sets[0].id, 40, 10, 1);
+      const pick = supersetDrop(log.blocks[0], 'lb', () => []);
+      expect(pick.kind === 'ready' && pick.choices.map((c) => [c.enabled, c.detail])).toEqual([
+        [false, 'tick its round 1 set first'],
+        [true, '40 → 30 lb'],
+      ]);
+    });
+
     it('is off for a reps-only superset, saying so', () => {
       const doc = WorkoutDoc.parse({
         id: uuid(),

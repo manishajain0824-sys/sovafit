@@ -33,6 +33,7 @@ import {
   removeLogExercise,
   removeLogSets,
   resolveSetValues,
+  restoreFits,
   restoreLogSets,
   setRemoval,
   setExerciseNote,
@@ -524,6 +525,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     if (!d || !canRef.current.type) return;
     // VoiceOver: back onto the set that came back.
     const first = d.removed[0]?.sets[0]?.id;
+    // An exercise holds at most 30 sets: past that the set can't come back (sets were added meanwhile).
+    if (!restoreFits(logRef.current, d.removed).ok) {
+      setInfo({ title: 'Can’t put the set back', lines: ['An exercise holds at most 30 sets. Delete one first, then add the set again.'], testID: 'undo-full-info' });
+      return;
+    }
     if (first) fieldNav.a11yFocusWhenReady(first);
     void op((l) => restoreLogSets(l, d.removed, nowIso()));
   };

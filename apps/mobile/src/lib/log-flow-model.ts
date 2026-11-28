@@ -1148,9 +1148,10 @@ export type SupersetDrop =
  * drop. One not ticked in that round is greyed with its reason; "Both / All exercises" only when all of them can.
  */
 export function supersetDrop(block: LogBlockDoc, units: Units, lastOf: (ex: LogExerciseDoc) => readonly LastResultSet[]): SupersetDrop {
-  const byExerciseId = new Map(block.exercises.map((e) => [e.exerciseId, e]));
-  const state = supersetDropState(block, units, (exerciseId) => {
-    const ex = byExerciseId.get(exerciseId);
+  // Keyed by the log exercise: the same exercise can sit in a superset twice.
+  const byLogId = new Map(block.exercises.map((e) => [e.id, e]));
+  const state = supersetDropState(block, units, (_exerciseId, logExerciseId) => {
+    const ex = byLogId.get(logExerciseId);
     return ex ? lastOf(ex) : [];
   });
   if (state.kind === 'blocked') return { kind: 'off', reason: supersetDropHint(state) };
