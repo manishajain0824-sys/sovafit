@@ -60,7 +60,7 @@ env:
     visible:
       id: pages-sections
     timeout: 10000
-- assertVisible: 'Next: A1 Dumbbell Bench Press'
+- assertVisible: 'Next: Dumbbell Bench Press'
 - tapOn:
     id: tick-0-0-1
 - waitForAnimationToEnd

@@ -150,7 +150,7 @@
 }
 
 .tone-neutral { background: var(--ct-fill); color: var(--ct-text); }
-.tone-success { background: var(--ct-success-bg); color: var(--ct-success); }
+.tone-success { background: var(--ct-success-bg); color: var(--ct-success-text); }
 .tone-warning { background: var(--ct-warning-bg); color: var(--ct-warning); }
 .tone-info { background: var(--ct-info-bg); color: var(--ct-info); }
 .tone-error { background: var(--ct-error-bg); color: var(--ct-error); }

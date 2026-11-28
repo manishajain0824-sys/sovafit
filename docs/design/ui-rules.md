@@ -28,13 +28,13 @@ Every screen change follows these rules. If a rule does not fit, raise it with t
 
 ## 2. Colour roles
 
-Token roles (TH1; light / dark): `bg`, `card`, `fill`, `text`, `text2`, `copper-text`, `primary` / `on-primary`, `brand`, `meter`, `line`, `divider`, `selected` / `on-selected`, `mine`, `success`, `warning`, `info`, `error` (each with a `-bg` tint). Older names are aliases of these (`ink` = `text`, `ink-muted` = `text2`, `surface` = `fill`, `border` = `divider`, `border-strong` = `line`, `danger*` = `error*`); new code uses the role names.
+Token roles (TH1; light / dark): `bg`, `card`, `fill`, `text`, `text2`, `copper-text`, `primary` / `on-primary`, `brand`, `meter`, `line`, `divider`, `selected` / `on-selected`, `mine`, `success` (+ `success-text`), `warning`, `info`, `error` (each with a `-bg` tint). Older names are aliases of these (`ink` = `text`, `ink-muted` = `text2`, `surface` = `fill`, `border` = `divider`, `border-strong` = `line`, `danger*` = `error*`); new code uses the role names.
 
 1. **Copper = primary.** The one main action per view (Start workout, Add meal, Invite client, Send, Watch live): `primary` fill + `on-primary` text. Other add buttons: outline with "+". **No lime anywhere.**
 2. Ink (dark: ivory) = `text`, selection, focus. Primary button = copper: light `#8E5030` + white, dark `#B8734F` + Obsidian.
 3. **Selected segmented tab** = `card` pill + 1.5px `text` outline (`--ct-border-width-secondary-button`), text 800. Unselected = `text2` on `fill`.
 4. Selected toggle/filter chip = `selected` fill (ink / ivory), `on-selected` text. Switch "on" = `selected` track.
-5. **Done/complete** = **sage** ✓ (`success`) + a text label, or the `success-bg` tint. Copper text (`copper-text`) only for achievements (PRs, stickers, goals).
+5. **Done/complete** = **sage** ✓ (`success`) + a text label, or the `success-bg` tint. Done *words* (ticked sets, "Done", "3/3", done chips) use `success-text` (light `#1C6B37`, dark `#74C98A`): a clearer green that stays ≥ 4.5 : 1 on cards, the sand fill, done rows and the live view's "on now" row. `success` stays for ✓ circles, rail dots and done fills. Copper text (`copper-text`) only for achievements (PRs, stickers, goals).
 6. Finish is the primary (copper) button. Info = `info`, warning = `warning`, error = `error`; each has a `-bg` tint for chips.
 7. Never colour alone: every status has a text label.
 8. `line` (#857A71 / #85796F, ≥ 3:1) for inputs, chips, ticks. `divider` for rows only. Cards have **no borders and no shadows** (they sit on `card`).

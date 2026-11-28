@@ -47,7 +47,7 @@ env:
     id: tick-0-0-0
 - assertVisible:
     id: round-0-1
-    text: 'Round 1, done: A1 .*'
+    text: 'Round 1, done: .*'
 - takeScreenshot: b9-lg1-2-round-1-folded
 # Collapse all, then Expand all.
 - tapOn:
@@ -78,8 +78,9 @@ env:
     id: round-0-2
 
 # ---- LG2: the drop set copies reps; a tap focuses exactly the tapped box ----
-- swipe:
-    direction: LEFT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: superset-heading-1

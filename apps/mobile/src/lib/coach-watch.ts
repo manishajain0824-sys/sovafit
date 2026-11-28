@@ -105,12 +105,12 @@ export function todayLogChange(
   return coachHolds(known.status, known.loggedBy) !== coachHolds(row.status, row.logged_by) ? 'reload' : 'none';
 }
 
-/** Today's card line: "12 of 23 sets · now: B1 Leg Press" (or "next: …" before the coach's first tick). */
+/** Today's card line: "12 of 23 sets · now: Leg Press" (or "next: …" before the coach's first tick). */
 export function coachProgressLine(progress: string, now: string | null, started: boolean): string {
   return now ? `${progress} · ${started ? 'now' : 'next'}: ${now}` : progress;
 }
 
-/** The card's numbers from the coach's copy: "12 of 23 sets · now: B1 Leg Press" and how far along. Pure. */
+/** The card's numbers from the coach's copy: "12 of 23 sets · now: Leg Press" and how far along. Pure. */
 export function coachCardModel(log: WorkoutLogDoc): { line: string; spoken: string; done: number; total: number } {
   const c = logSetCount(log);
   const progress = setProgressText(c.done, c.total);

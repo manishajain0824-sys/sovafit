@@ -1,5 +1,5 @@
 # Sections and pick-one groups ("E2E Sections", spec 2026-11-06-sections-and-choices-design.md):
-#   section Upper: an uneven superset, Pullups 3 × 8 (A1, no rest) + Pushups 2 × 8 (A2, 1:00 rest);
+#   section Upper: an uneven superset, Pullups 3 × 8 (1, no rest) + Pushups 2 × 8 (2, 1:00 rest);
 #   section Finisher: pick one of Barbell Squat 2 × 8 @ 60 kg or Dumbbell Bicep Curl 2 × 12 @ 10 kg.
 # The preview shows the section headings, each exercise as one compact "×N" line that expands to its sets, and the
 # Equipment row. Logging: Start goes straight to the first set; the superset's round 3 is Pullups alone (Pushups
@@ -104,15 +104,17 @@ env:
     text: 'Barbell Squat'
 
 # ---- Moving freely: a swipe back into Upper and forward again, nothing logged ----
-- swipe:
-    direction: RIGHT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'RIGHT' }
 - extendedWaitUntil:
     visible:
       id: pages-title
       text: '.*Upper.*'
     timeout: 5000
-- swipe:
-    direction: LEFT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: pages-title

@@ -1,5 +1,5 @@
 // Today's card while the coach logs the client's workout for them (approved LG5 board, card 2): "Luca is logging for
-// you", the workout, how far he is ("12 of 23 sets · now: B1 Leg Press") and Watch live, which opens the read-only
+// you", the workout, how far he is ("12 of 23 sets · now: Leg Press") and Watch live, which opens the read-only
 // pages following him. Fed from the server: the log's own row (workout_logs.logged_by, from Today's fetchLogsForDays)
 // and its copy, read again on every change of the row (Today's one Realtime channel, today-live.ts, bumps `version`),
 // on return to the app and when Realtime reconnects, so the count moves while Today is open and is never left stale

@@ -1,5 +1,5 @@
 # The approved superset and less-text boards (SS1–SS5, LT1, LT2, LT4) on "E2E Upper Body":
-#   Superset A (reps only, back to back): ticking moves the outline A1 → A2 → the next round, and the header with it;
+#   Superset A (reps only, back to back): ticking moves the outline exercise 1 → exercise 2 → the next round, and the header with it;
 #   Superset B (Dumbbell Bench Press each side + Side Lateral Raise, rest 1:30): Last, the each-side line once, the
 #   header following the set after the last tick (round 2's leftover stays open as "1 left"), Add drop set from a
 #   set's ··· (75% rounded down: 60 lb → 45 lb), the exercise ··· menu, a done round folding and opening, + Add round
@@ -51,12 +51,30 @@ env:
     timeout: 5000
 - assertVisible:
     id: round-0-1
-    text: 'Round 1, done: A1 12, A2 12.*'
+    text: 'Round 1, done: .* 12, .* 12.*'
 - takeScreenshot: ss4-3-tick-a2
 
 # ---- Superset B: the slim rows, Last, each side once (SS1) ----
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
+- extendedWaitUntil:
+    visible:
+      id: superset-heading-1
+      text: 'Superset B'
+    timeout: 5000
+# A rightward swipe that starts on a set row still goes back a page (only leftward moves the row).
 - swipe:
-    direction: LEFT
+    from:
+      id: swipe-1-0-0
+    direction: RIGHT
+- extendedWaitUntil:
+    visible:
+      id: superset-heading-0
+    timeout: 5000
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: superset-heading-1
@@ -71,7 +89,7 @@ env:
 - assertVisible:
     id: badges-help-1
     text: 'Each side.*'
-# Round 1, then B1 of round 2 (B2 skipped), then B1 of round 3: the header follows the last tick.
+# Round 1, then exercise 1 of round 2 (exercise 2 skipped), then exercise 1 of round 3: the header follows the last tick.
 - tapOn:
     id: tick-1-0-0
 - tapOn:
@@ -245,10 +263,12 @@ env:
 - takeScreenshot: ss2-2-all-done
 
 # ---- The straight page: the substitute, "Instead of …" (LT1) ----
-- swipe:
-    direction: LEFT
-- swipe:
-    direction: LEFT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: exercise-name-3
@@ -289,8 +309,9 @@ env:
 - pressKey: Enter
 
 # ---- Pick one: locks after the first set (LT2) ----
-- swipe:
-    direction: LEFT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: option-line-4

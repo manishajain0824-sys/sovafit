@@ -327,7 +327,7 @@
   height: 72px;
   border-radius: var(--ct-radius-pill);
   background: var(--ct-success-bg);
-  color: var(--ct-success);
+  color: var(--ct-success-text);
   font-size: 34px;
   font-weight: var(--ct-weight-button);
 }

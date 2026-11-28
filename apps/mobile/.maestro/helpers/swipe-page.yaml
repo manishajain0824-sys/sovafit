@@ -1,0 +1,26 @@
+# Swipes the logger to the next (DIR: LEFT) or previous (DIR: RIGHT) page. A swipe that starts on a set row moves the
+# row (swipe to delete, logger-changes board), so the page is first scrolled to its top and the swipe starts on the
+# page's heading, never on a row.
+appId: app.caltracker.client
+---
+- swipe:
+    start: 50%, 30%
+    end: 50%, 90%
+- swipe:
+    start: 50%, 30%
+    end: 50%, 90%
+- runFlow:
+    when:
+      true: ${DIR == 'LEFT'}
+    commands:
+      - swipe:
+          start: 90%, 18%
+          end: 10%, 18%
+- runFlow:
+    when:
+      true: ${DIR == 'RIGHT'}
+    commands:
+      - swipe:
+          start: 10%, 18%
+          end: 90%, 18%
+- waitForAnimationToEnd

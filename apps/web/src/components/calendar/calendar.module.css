@@ -81,7 +81,7 @@
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-2);
   border-radius: var(--ct-radius-input);
-  color: var(--ct-success);
+  color: var(--ct-success-text);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }

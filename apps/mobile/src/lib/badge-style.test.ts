@@ -1,4 +1,4 @@
-import { contrastRatio } from '@caltracker/design-tokens';
+import { EXERCISE_COLOR_TOKENS, colors, contrastRatio } from '@caltracker/design-tokens';
 import { describe, expect, it } from 'vitest';
 import {
   BADGE_HEIGHT,
@@ -7,9 +7,10 @@ import {
   badgeColours,
   badgeHitSlop,
   badgeMetrics,
-  exerciseTone,
+  EXERCISE_DOT_SIZE,
+  exerciseColours,
+  exerciseMark,
   tagColumnWidth,
-  toneForLabel,
 } from './badge-style';
 
 describe('the one badge (LG6)', () => {
@@ -33,13 +34,37 @@ describe('the one badge (LG6)', () => {
     expect(badgeHitSlop(26, 60)).toEqual({ top: 9, bottom: 9, left: 0, right: 0 });
   });
 
-  it('gives each exercise of a superset its own colour: B1 blue, B2 yellow, B3 green, then round again', () => {
-    const [b1, b2, b3] = [0, 1, 2].map(exerciseTone);
-    expect(new Set([b1.fill, b2.fill, b3.fill]).size).toBe(3);
-    expect(exerciseTone(4)).toEqual(exerciseTone(0));
-    expect(toneForLabel('B2')).toEqual(b2);
-    expect(toneForLabel('W')).toBeNull();
-    expect(toneForLabel(null)).toBeNull();
+  it('gives each exercise of a superset its own colour and number: blue, orange, teal, olive (logger-changes board)', () => {
+    // The palette tokens in order (their values are pinned in the design-tokens tests).
+    for (const scheme of ['light', 'dark'] as const) {
+      expect([0, 1, 2, 3].map((i) => exerciseColours(i, scheme).fill)).toEqual(EXERCISE_COLOR_TOKENS.map((t) => colors[scheme][t]));
+    }
+    expect(exerciseMark(2)).toEqual({ number: 3, token: 'exercise3' });
+    // An older superset with more than 4 exercises repeats the colours, never the number; junk indexes are safe.
+    expect(exerciseMark(4)).toEqual({ number: 5, token: 'exercise1' });
+    expect(exerciseMark(-1)).toEqual({ number: 1, token: 'exercise1' });
+    expect(exerciseMark(Number.NaN)).toEqual({ number: 1, token: 'exercise1' });
+  });
+
+  it('has no pink anywhere in the exercise colours', () => {
+    for (const scheme of ['light', 'dark'] as const) {
+      for (const i of [0, 1, 2, 3]) {
+        const hex = exerciseColours(i, scheme).fill;
+        const [r, g, b] = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+        expect(r > g + 40 && b > g + 40).toBe(false);
+      }
+    }
+  });
+
+  it.each(['light', 'dark'] as const)('keeps the number readable on its dot in %s (4.5 : 1 or more)', (scheme) => {
+    for (const i of [0, 1, 2, 3]) {
+      const { fill, ink } = exerciseColours(i, scheme);
+      expect(contrastRatio(ink, fill)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('draws the dot 26 pt, the badge height', () => {
+    expect(EXERCISE_DOT_SIZE).toBe(26);
   });
 
   it('widens the tag column with Dynamic Type so "↓ Drop" never overlaps the boxes (58 pt at the default size)', () => {
@@ -53,17 +78,10 @@ describe('the one badge (LG6)', () => {
     expect(tagColumnWidth(3)).toBe(big);
   });
 
-  // Build 13 review: the A1 / A2 tags kept their pastel fill in Dark but took the theme's near-white text.
   it.each(['light', 'dark'] as const)('keeps every badge label at 4.5 : 1 or more on its fill in %s', (scheme) => {
-    const tones = [...BADGE_TONES, ...[0, 1, 2, 3].map(exerciseTone)];
-    for (const tone of tones) {
+    for (const tone of BADGE_TONES) {
       const { fill, ink } = badgeColours(tone, scheme);
-      expect(contrastRatio(ink, fill), `${JSON.stringify(tone)} in ${scheme}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(ink, fill), `${tone} in ${scheme}`).toBeGreaterThanOrEqual(4.5);
     }
-  });
-
-  it('writes the exercise tags in dark text in Dark too, as in Light', () => {
-    const tone = exerciseTone(0);
-    expect(badgeColours(tone, 'dark')).toEqual(badgeColours(tone, 'light'));
   });
 });
