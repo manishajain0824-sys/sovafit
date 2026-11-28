@@ -135,3 +135,18 @@ test('a metric of the coach’s own: added in Customize, logged, charted; a layo
     await deleteCoach(admin, c);
   }
 });
+
+test('a metric address that is malformed or not this workspace’s is not found (never an error page)', async ({ page }) => {
+  const c = await newCoach();
+  try {
+    await signInAs(page, c.email);
+    // A broken %-escape is refused by the server itself (400) before the page runs.
+    expect((await page.goto(`/clients/${c.clientId}/metrics/body/%E0%A4%A`))?.status()).toBe(400);
+    for (const key of ['custom:nope', 'custom%3A00000000-0000-4000-8000-000000000999', 'steps']) {
+      const res = await page.goto(`/clients/${c.clientId}/metrics/body/${key}`);
+      expect(res?.status(), key).toBe(404);
+    }
+  } finally {
+    await deleteCoach(admin, c);
+  }
+});

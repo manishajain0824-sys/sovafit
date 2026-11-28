@@ -159,7 +159,7 @@ export function validateCustomMetric(
     return { ok: false, code: 'measure_range_not_numbers' };
   }
   if (min >= max) return { ok: false, code: 'measure_range_invalid' };
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 3) return { ok: false, code: 'measure_invalid' };
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 2) return { ok: false, code: 'measure_invalid' };
   return { ok: true, value: { name, unitLabel, min, max, decimals } };
 }
 

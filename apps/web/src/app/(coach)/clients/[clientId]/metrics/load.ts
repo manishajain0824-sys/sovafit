@@ -64,6 +64,15 @@ export async function loadMetricLayouts(supabase: SupabaseClient<Database>, work
   };
 }
 
+/** A metric key from the address: decoded (custom:<uuid> may arrive as custom%3A…), or null when it can't be. */
+export function metricKeyFromPath(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A metric's definition from its address: a built-in one, or one of this workspace's own metrics (archived ones too,
  * so their history stays reachable). Null for anything else.

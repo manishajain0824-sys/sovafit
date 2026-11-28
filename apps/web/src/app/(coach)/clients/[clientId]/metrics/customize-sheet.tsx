@@ -7,6 +7,7 @@ import {
   moveMetricTile,
   resolveMetricLayout,
   setMetricTileShown,
+  type CustomMetricInput,
   type CustomMetricRecord,
   type ErrorCode,
   type MetricLayout,
@@ -67,17 +68,24 @@ export function CustomizeSheet({
   const shownTiles = dragOrder ?? tiles;
   const name = client.firstName.trim() || 'this client';
 
-  /** Runs saves one after another, so a quick second change never lands before the first. */
-  function save(run: () => Promise<Outcome>) {
+  /**
+   * Runs a write after every earlier one (switches, moves, a new metric), so a quick second change never lands before
+   * the first. Resolves with the write's own result.
+   */
+  function enqueue<T>(run: () => Promise<T>): Promise<T> {
     setPending((n) => n + 1);
+    const done = queue.current.then(run);
+    queue.current = done.catch(() => undefined).finally(() => setPending((n) => n - 1));
+    return done;
+  }
+
+  function save(run: () => Promise<Outcome>) {
     setError(null);
-    queue.current = queue.current
-      .then(run)
+    enqueue(run)
       .then((outcome) => {
         if (!outcome.ok) setError(outcome.code);
       })
-      .catch((e: unknown) => setError(failureCode(e, 'metric_layout_save_failed')))
-      .finally(() => setPending((n) => n - 1));
+      .catch((e: unknown) => setError(failureCode(e, 'metric_layout_save_failed')));
   }
 
   const scopeInput = (layout: MetricLayout): MetricLayoutInput => ({
@@ -312,13 +320,23 @@ export function CustomizeSheet({
 
         {adding ? (
           <NewMetricForm
-            layout={scopeInput(metricLayoutOf(tiles))}
-            onAdded={(label, key) => {
+            submit={(metric) => {
+              // The layout as it stands when the form is sent (earlier changes are already in it), saved behind them.
+              const layout = scopeInput(metricLayoutOf(tiles));
+              return enqueue(() => addCustomMetric({ ...metric, layout }));
+            }}
+            onAdded={(label, key, layoutSaved) => {
               setAdding(false);
-              const layout = metricLayoutOf(tiles);
-              const next = { order: [...layout.order.filter((k) => k !== key), key], hidden: layout.hidden.filter((k) => k !== key) };
-              (forClient ? setClientLayout : setDefaultLayout)(next);
-              setNotice({ text: `${label} added.` });
+              setMoved(null);
+              if (layoutSaved) {
+                const layout = metricLayoutOf(tiles);
+                const next = { order: [...layout.order.filter((k) => k !== key), key], hidden: layout.hidden.filter((k) => k !== key) };
+                (forClient ? setClientLayout : setDefaultLayout)(next);
+                setNotice({ text: `${label} added.` });
+              } else {
+                // Made, but not switched on: it is in the list (hidden) once the page refreshes.
+                setNotice({ text: `${label} added. Switch it on in the list to show it.` });
+              }
             }}
             onCancel={() => setAdding(false)}
           />
@@ -335,12 +353,12 @@ export function CustomizeSheet({
 
 /** A metric of the coach's own: name, unit label, allowed range and decimals. It also joins the InBody scan form. */
 function NewMetricForm({
-  layout,
+  submit,
   onAdded,
   onCancel,
 }: {
-  layout: MetricLayoutInput;
-  onAdded: (label: string, key: string) => void;
+  submit: (metric: CustomMetricInput) => ReturnType<typeof addCustomMetric>;
+  onAdded: (label: string, key: string, layoutSaved: boolean) => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState('');
@@ -361,8 +379,8 @@ function NewMetricForm({
     setBusy(true);
     setError(null);
     try {
-      const outcome = await addCustomMetric({ name, unitLabel: unit, min: lo, max: hi, decimals: Number(decimals), layout });
-      if (outcome.ok) onAdded(name.trim(), outcome.key);
+      const outcome = await submit({ name, unitLabel: unit, min: lo, max: hi, decimals: Number(decimals) });
+      if (outcome.ok) onAdded(name.trim(), outcome.key, outcome.layoutSaved);
       else setError(outcome.code);
     } catch (e) {
       setError(failureCode(e, 'measure_add_offline'));

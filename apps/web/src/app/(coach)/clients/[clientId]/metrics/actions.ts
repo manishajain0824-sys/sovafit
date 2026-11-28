@@ -145,8 +145,14 @@ export type AddCustomMetricInput = CustomMetricInput & {
   layout: MetricLayoutInput;
 };
 
-/** Adds a coach's own metric (also on the scan form, as before) and shows it last in the layout being edited. */
-export async function addCustomMetric(input: AddCustomMetricInput): Promise<({ ok: true; key: MetricTileKey }) | ActionFailure> {
+/**
+ * Adds a coach's own metric (also on the scan form, as before) and shows it last in the layout being edited. When the
+ * metric is made but showing it fails, it still counts as added (`layoutSaved: false`), so trying again never fails
+ * with "name taken": the coach switches it on in the list instead.
+ */
+export async function addCustomMetric(
+  input: AddCustomMetricInput,
+): Promise<{ ok: true; key: MetricTileKey; layoutSaved: boolean } | ActionFailure> {
   const { workspaceId } = await requireCoach();
   const checked = validateCustomMetric(input);
   if (!checked.ok) return fail(checked.code, 'action:metrics.addCustomMetric');
@@ -169,6 +175,5 @@ export async function addCustomMetric(input: AddCustomMetricInput): Promise<({ o
     hidden: layout.hidden.filter((k) => k !== key),
   });
   refresh();
-  // The metric exists either way; if the layout didn't save, the coach can switch it on in the list.
-  return shown.ok ? { ok: true, key } : shown;
+  return { ok: true, key, layoutSaved: shown.ok };
 }

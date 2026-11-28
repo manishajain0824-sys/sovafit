@@ -148,12 +148,19 @@ describe('addCustomMetric', () => {
   const layout = { clientId: null, order: ['weight_kg'], hidden: ['vo2_max'] };
   it('adds the metric and shows it last in the layout being edited', async () => {
     const out = await addCustomMetric({ name: ' Hip ', unitLabel: 'cm', min: 40, max: 200, decimals: 1, layout });
-    expect(out).toEqual({ ok: true, key: `custom:${insertedId}` });
+    expect(out).toEqual({ ok: true, key: `custom:${insertedId}`, layoutSaved: true });
     expect(calls.find((c) => c.op === 'insert')?.payload).toEqual({ workspace_id: 'ws', name: 'Hip', unit_label: 'cm', min: 40, max: 200, decimals: 1 });
     expect(calls.find((c) => c.op === 'rpc:save_metric_layout')?.payload).toMatchObject({
       p_order: ['weight_kg', `custom:${insertedId}`], p_hidden: ['vo2_max'],
     });
   });
+  it('keeps the metric when showing it fails (a warning, not an error)', async () => {
+    rpcError = { code: '08006', message: 'gone' };
+    expect(await addCustomMetric({ name: 'Hip', unitLabel: 'cm', min: 1, max: 5, decimals: 1, layout })).toEqual({
+      ok: true, key: `custom:${insertedId}`, layoutSaved: false,
+    });
+  });
+
   it('checks the metric first, and names a taken name', async () => {
     expect(await addCustomMetric({ name: 'Hip', unitLabel: 'cm', min: 5, max: 1, decimals: 1, layout })).toEqual({ ok: false, code: 'measure_range_invalid' });
     expect(calls).toHaveLength(0);

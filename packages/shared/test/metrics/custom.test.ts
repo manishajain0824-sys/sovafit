@@ -90,7 +90,8 @@ describe('validateCustomMetric', () => {
     expect(validateCustomMetric({ ...base, unitLabel: 'x'.repeat(11) })).toEqual({ ok: false, code: 'measure_unit_too_long' });
     expect(validateCustomMetric({ ...base, min: 200 })).toEqual({ ok: false, code: 'measure_range_invalid' });
     expect(validateCustomMetric({ ...base, max: Number.NaN })).toEqual({ ok: false, code: 'measure_range_not_numbers' });
-    expect(validateCustomMetric({ ...base, decimals: 4 })).toEqual({ ok: false, code: 'measure_invalid' });
+    expect(validateCustomMetric({ ...base, decimals: 3 })).toEqual({ ok: false, code: 'measure_invalid' });
+    expect(validateCustomMetric({ ...base, decimals: 2 }).ok).toBe(true);
   });
 });
 
