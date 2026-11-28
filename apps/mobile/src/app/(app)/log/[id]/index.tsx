@@ -536,8 +536,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     // VoiceOver: back onto the set that came back.
     const first = d.removed[0]?.sets[0]?.id;
     if (first) fieldNav.a11yFocusWhenReady(first);
-    // restoreLogSets leaves the log unchanged when the set can't come back (the exercise is full, or the set a drop
-    // belonged to is gone): say why.
+    // restoreLogSets leaves the log unchanged when the set can't come back: the exercise is full (say so), or anything
+    // else (the set a drop belonged to is gone, the exercise was removed…).
     let refused: string | null = null;
     void op((l) => {
       const fits = restoreFits(l, d.removed);
@@ -547,7 +547,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         return l;
       }
       const next = restoreLogSets(l, d.removed, nowIso());
-      if (next === l) refused = 'Can’t undo: the set this drop belonged to is gone.';
+      if (next === l) refused = 'This set can’t come back.';
       return next;
     }).then(() => {
       if (refused) setInfo({ title: 'Can’t undo', lines: [refused], testID: 'undo-full-info' });
