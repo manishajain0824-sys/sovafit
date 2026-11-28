@@ -104,7 +104,7 @@ export default function AppleHealthScreen() {
             {noData ? (
               <View style={[styles.note, { borderRadius: radius.card - 2, padding: space[3.5], gap: space[2] }]} testID="apple-health-no-data">
                 <Text style={text('body')}>
-                  Nothing came in from Apple Health yet. If you didn’t allow access, open iPhone Settings › Health › Data Access & Devices › CalTracker and
+                  Nothing came in from Apple Health yet. If you didn’t allow access, open iPhone Settings › Health › Data Access & Devices › Sovafit and
                   turn on the numbers you want.
                 </Text>
                 <TextButton testID="apple-health-settings" title="Open iPhone Settings" onPress={() => void Linking.openSettings()} />

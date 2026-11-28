@@ -484,7 +484,7 @@ export async function emailCodeFor(email: string, after = 0): Promise<string> {
   await expect
     .poll(
       async () => {
-        const res = await fetch(`${api}/search?query=${encodeURIComponent(`to:"${email}" subject:"Your CalTracker code"`)}`);
+        const res = await fetch(`${api}/search?query=${encodeURIComponent(`to:"${email}" subject:"Your Sovafit code"`)}`);
         const body = (await res.json()) as { messages: { ID: string; Created: string; To: { Address: string }[] }[] };
         const msg = body.messages.find((m) => m.To.some((t) => t.Address.toLowerCase() === email.toLowerCase()) && Date.parse(m.Created) >= after);
         if (!msg) return undefined;

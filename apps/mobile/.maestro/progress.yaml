@@ -74,7 +74,7 @@ env:
 - takeScreenshot: progress-metrics
 # The old Body address still opens Metrics.
 - openLink: caltracker://progress-detail/body
-# A fresh simulator asks once: Open in "CalTracker"?
+# A fresh simulator asks once: Open in "Sovafit"?
 - tapOn:
     text: Open
     optional: true

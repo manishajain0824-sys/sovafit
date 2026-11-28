@@ -25,7 +25,7 @@ env:
     when:
       visible: '.*would like to access your photos.*'
     commands:
-      - assertVisible: 'CalTracker uses your photos so you can set your profile photo, send photos to your coach, share them in your community and log your meals.'
+      - assertVisible: 'Sovafit uses your photos so you can set your profile photo, send photos to your coach, share them in your community and log your meals.'
       - takeScreenshot: photo-permission
       - tapOn: "Don’t Allow"
 # iOS's own picker: it names the app and says it only sees the photos the client selects.

@@ -1,5 +1,5 @@
 # Join from the invite link: names are pre-filled, the client only chooses a password, and there is no
-# confirmation email. Opens caltracker://invite/{token}, which is what "Open in CalTracker" on the web page does.
+# confirmation email. Opens caltracker://invite/{token}, which is what "Open in Sovafit" on the web page does.
 appId: app.caltracker.client
 env:
   EMAIL: e2e-join@x.com
@@ -14,7 +14,7 @@ env:
 - launchApp:
     clearState: true
 - openLink: ${output.link}
-# Safari or iOS may ask "Open in CalTracker?"; the prompt can appear late.
+# Safari or iOS may ask "Open in Sovafit?"; the prompt can appear late.
 - repeat:
     times: 3
     while:

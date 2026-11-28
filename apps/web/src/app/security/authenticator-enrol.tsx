@@ -35,7 +35,7 @@ export function AuthenticatorEnrol({ onDone, onBack }: { onDone: () => void; onB
       for (const f of listed.data?.all ?? []) {
         if (f.factor_type === 'totp' && f.status === 'unverified') await supabase.auth.mfa.unenroll({ factorId: f.id });
       }
-      const enrolled = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `CalTracker ${Date.now()}` });
+      const enrolled = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Sovafit ${Date.now()}` });
       if (enrolled.error) {
         // The account already has an authenticator (a CalTracker admin's, from the admin site): Supabase won't add a
         // second one before a code from the first. That same app can be used here: its code proves it.

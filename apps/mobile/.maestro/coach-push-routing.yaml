@@ -1,7 +1,7 @@
 # A message push tapped while a recipe from <coach> is open from the FOOD tab (no chat underneath; reached by its tile,
 # as one seeded recipe means no See all) pushes the chat, and
 # Back returns to the recipe (build 13 review). The push is delivered with `xcrun simctl push` through the helper bridge
-# (sim-push), so the simulator must already allow CalTracker's notifications (Settings › Notifications › CalTracker);
+# (sim-push), so the simulator must already allow Sovafit's notifications (Settings › Notifications › Sovafit);
 # without that iOS refuses the push ("Source is not authorized"). Run via `pnpm --filter mobile e2e`.
 appId: app.caltracker.client
 env:

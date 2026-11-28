@@ -12,7 +12,7 @@ const serif = Playfair_Display({ subsets: ['latin'], weight: '700', variable: '-
 const hand = Caveat({ subsets: ['latin'], weight: '700', variable: '--ct-font-hand' });
 
 // Pages name themselves ("Home", "Maya Patel · Clients"); the template adds the product name to every tab.
-export const metadata: Metadata = { title: { template: '%s · CalTracker', default: 'CalTracker' }, description: 'Coach dashboard',
+export const metadata: Metadata = { title: { template: '%s · Sovafit', default: 'Sovafit' }, description: 'Coach dashboard',
   // iOS Safari turns long digit runs (names like "Week 1794…") into phone links, which breaks hydration.
   formatDetection: { telephone: false },
 };

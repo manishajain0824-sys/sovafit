@@ -73,7 +73,7 @@ export default function DeleteAccountScreen() {
         <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header">
           Delete your account?
         </Text>
-        <Text style={[text('body'), styles.body]}>This permanently erases everything in CalTracker that belongs to you:</Text>
+        <Text style={[text('body'), styles.body]}>This permanently erases everything in Sovafit that belongs to you:</Text>
         <View style={styles.list} testID="delete-account-list">
           {DELETE_LIST.map((item) => (
             <View key={item} style={[styles.bulletRow, { gap: space[2] }]}>

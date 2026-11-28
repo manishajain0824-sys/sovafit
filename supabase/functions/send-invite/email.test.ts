@@ -11,7 +11,7 @@ const params = {
 
 Deno.test('the invite button says "Join {business}" and links to the invite page', () => {
   const { subject, html, text } = renderInviteEmail(params);
-  assertEquals(subject, 'Alex Coach invited you to CalTracker');
+  assertEquals(subject, 'Alex Coach invited you to Sovafit');
   assert(/<a href="https:\/\/caltracker\.app\/invite\/abc"[^>]*>Join Fit &amp; Co<\/a>/.test(html), html);
   assertStringIncludes(text, 'Join Fit & Co: https://caltracker.app/invite/abc');
   assertStringIncludes(text, 'This link expires on 2026-11-19.');
@@ -36,9 +36,9 @@ Deno.test('the plain link is printed under the button for clients that strip sty
 
 Deno.test('both versions tell new clients where to get the app', () => {
   const { html, text } = renderInviteEmail(params);
-  const line = "New to CalTracker? You'll be able to get the app from the invite page.";
+  const line = "New to Sovafit? You'll be able to get the app from the invite page.";
   assertStringIncludes(text, line);
-  assertStringIncludes(html, 'New to CalTracker? You&#39;ll be able to get the app from the invite page.');
+  assertStringIncludes(html, 'New to Sovafit? You&#39;ll be able to get the app from the invite page.');
   // Order matches: link, then the new-to-app line.
   assert(text.indexOf('Join Fit & Co:') < text.indexOf(line), text);
 });

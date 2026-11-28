@@ -182,7 +182,7 @@ function LockCardSwitch() {
       <SwitchRow
         testID="settings-lock-card"
         label="Lock-screen card"
-        note={allowed ? 'Log sets from the lock screen during a workout' : 'Live Activities are off for CalTracker in iPhone Settings'}
+        note={allowed ? 'Log sets from the lock screen during a workout' : 'Live Activities are off for Sovafit in iPhone Settings'}
         on={on}
         onToggle={() => void set(!on)}
         last

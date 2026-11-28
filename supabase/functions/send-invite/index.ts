@@ -39,7 +39,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Shown for rows that were never written (no Pending row exists, so there is no Resend button). */
 const NOT_SENT_MESSAGE = 'Not sent — add this client again';
 const ANOTHER_COACH_MESSAGE =
-  "This person already trains with another coach on CalTracker. They'll need to leave that coach first.";
+  "This person already trains with another coach on Sovafit. They'll need to leave that coach first.";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -165,7 +165,7 @@ export function createHandler(deps: HandlerDeps) {
       admin.from('workspaces').select('name').eq('id', workspaceId).single(),
       admin.from('profiles').select('full_name').eq('id', senderId).single(),
     ]);
-    const workspaceName = workspace?.name ?? 'CalTracker';
+    const workspaceName = workspace?.name ?? 'Sovafit';
     // The subject names the coach in full ("Sam Lee invited you"); the greeting uses the client's first name.
     const coachName = profile?.full_name?.trim() || 'Your coach';
 

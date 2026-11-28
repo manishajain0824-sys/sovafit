@@ -3,7 +3,7 @@ import { renderClientDeletedEmail } from './email.ts';
 
 Deno.test('client deleted email: subject names the client, body says nothing is needed', () => {
   const m = renderClientDeletedEmail({ coachFirstName: 'Luca', clientName: 'Sam Lee' });
-  assertEquals(m.subject, 'Sam Lee deleted their CalTracker account');
+  assertEquals(m.subject, 'Sam Lee deleted their Sovafit account');
   assertStringIncludes(m.text, 'Hi Luca,');
   assertStringIncludes(m.text, 'at their request');
   assertStringIncludes(m.text, "There's nothing you need to do.");
@@ -18,6 +18,6 @@ Deno.test('client deleted email: names are escaped in HTML', () => {
 
 Deno.test('client deleted email: falls back when names are missing', () => {
   const m = renderClientDeletedEmail({ coachFirstName: '', clientName: '' });
-  assertEquals(m.subject, 'A client deleted their CalTracker account');
+  assertEquals(m.subject, 'A client deleted their Sovafit account');
   assertStringIncludes(m.text, 'Hi,');
 });

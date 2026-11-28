@@ -122,7 +122,7 @@ export default function FormScreen() {
         <Message
           testID="form-unreadable"
           title="This form can’t open on this phone"
-          body="Update CalTracker from the App Store, or ask your coach to send it again."
+          body="Update Sovafit from the App Store, or ask your coach to send it again."
         />
       </Shell>
     );

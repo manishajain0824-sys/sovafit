@@ -69,14 +69,14 @@ async function makeInvite(opts: Opts = {}) {
   return { token, email, id: data.id };
 }
 
-test('valid invite offers Open in CalTracker, then explains how to get the app, signed out', async ({ page }) => {
+test('valid invite offers Open in Sovafit, then explains how to get the app, signed out', async ({ page }) => {
   const { token, email } = await makeInvite();
   await page.goto(`/invite/${token}`);
   await expect(page).toHaveURL(new RegExp(`/invite/${token}$`)); // not redirected to /sign-in
-  await expect(page.getByRole('heading', { name: 'Demo Coaching invited you to CalTracker' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Demo Coaching invited you to Sovafit' })).toBeVisible();
   await expect(page.getByText('Already have the app? Open it and join. You only need to choose a password.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open in CalTracker' })).toHaveAttribute('href', `caltracker://invite/${token}`);
-  await expect(page.getByText("Don't have it yet? Install CalTracker, then tap the link in your email again.")).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open in Sovafit' })).toHaveAttribute('href', `caltracker://invite/${token}`);
+  await expect(page.getByText("Don't have it yet? Install Sovafit, then tap the link in your email again.")).toBeVisible();
   await expect(page.locator('strong', { hasText: email })).toBeVisible();
   // No store URLs are set in tests, so the coach-help note replaces the store buttons.
   await expect(page.getByText('Your coach will help you get the app')).toBeVisible();
@@ -95,7 +95,7 @@ test('accepted invite', async ({ page }) => {
   const { token } = await makeInvite({ accepted: true });
   await page.goto(`/invite/${token}`);
   await expect(
-    page.getByText('This invite has already been used. Open the CalTracker app and sign in.'),
+    page.getByText('This invite has already been used. Open the Sovafit app and sign in.'),
   ).toBeVisible();
 });
 
@@ -116,7 +116,7 @@ test('after a resend the old token shows not-found and the new token is valid', 
   await page.goto(`/invite/${oldToken}`);
   await expect(page.getByText("This invite link isn't valid.")).toBeVisible();
   await page.goto(`/invite/${newToken}`);
-  await expect(page.getByRole('heading', { name: /invited you to CalTracker/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /invited you to Sovafit/ })).toBeVisible();
 });
 
 test('on a computer the invite shows a QR code of the same link', async ({ page }) => {
@@ -126,7 +126,7 @@ test('on a computer the invite shows a QR code of the same link', async ({ page 
   await expect(qr).toBeVisible();
   await expect(qr.getByRole('img', { name: 'QR code for this invite' }).locator('svg')).toBeVisible();
   await expect(qr.getByText('Scan with your phone to join')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open in CalTracker' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open in Sovafit' })).toBeVisible();
 });
 
 test('a computer browser in a narrow window still shows the QR code', async ({ page }) => {
@@ -142,11 +142,11 @@ test.describe('on a phone', () => {
   const { defaultBrowserType, ...phone } = devices['Pixel 7'];
   test.use(phone);
 
-  test('the invite has no QR code and still offers Open in CalTracker', async ({ page }) => {
+  test('the invite has no QR code and still offers Open in Sovafit', async ({ page }) => {
     const { token } = await makeInvite();
     await page.goto(`/invite/${token}`);
-    await expect(page.getByRole('heading', { name: 'Demo Coaching invited you to CalTracker' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Open in CalTracker' })).toHaveAttribute('href', `caltracker://invite/${token}`);
+    await expect(page.getByRole('heading', { name: 'Demo Coaching invited you to Sovafit' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open in Sovafit' })).toHaveAttribute('href', `caltracker://invite/${token}`);
     await expect(page.locator('[data-invite-qr]')).toBeHidden();
     await expect(page.getByText('Scan with your phone to join')).toBeHidden();
   });

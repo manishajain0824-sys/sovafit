@@ -43,7 +43,7 @@ export function AddAdminForm({ lastOwnerEmail }: { lastOwnerEmail: string | null
           return result;
         }}
       >
-        <p>{email || 'This account'} becomes {role}. They sign in here with their CalTracker password and set up two-step.</p>
+        <p>{email || 'This account'} becomes {role}. They sign in here with their Sovafit password and set up two-step.</p>
       </ConfirmAction>
     </div>
     {/* Below the row, not under the Role box, so the three controls line up. */}

@@ -188,7 +188,7 @@ Deno.test('delete-account: a client erases everything, the coach is told, a seco
 
     assertEquals(sent.length, 1, 'one email to the coach');
     assertEquals(sent[0].to, s.coach.email);
-    assertEquals(sent[0].subject, 'Sam Lee deleted their CalTracker account');
+    assertEquals(sent[0].subject, 'Sam Lee deleted their Sovafit account');
     assert(sent[0].text.includes('Hi Luca,'));
     assertEquals(erased, [s.client.id], 'PostHog is asked to forget the person');
 

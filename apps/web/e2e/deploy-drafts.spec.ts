@@ -58,7 +58,7 @@ test('a save refused after a deploy reloads the builder and keeps the unsaved wo
 
   // Refused again straight away: it doesn't reload in a loop, it asks the coach (and still keeps the draft).
   await page.getByRole('button', { name: 'Save workout' }).click();
-  await expect(page.getByText('CalTracker was just updated.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Sovafit was just updated.', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reload', exact: true })).toBeVisible();
   expect(refused.count()).toBe(2);
   await expect(page.getByLabel('Workout name')).toHaveValue(name);

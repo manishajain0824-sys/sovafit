@@ -78,7 +78,7 @@ export function DeleteCoachButton({ workspaceId, workspaceName }: { workspaceId:
               ) : null}
               <p className={styles.dialogText}>
                 <b>{plural(preview.counts.clients, 'client keeps their account', 'clients keep their accounts')}.</b>{' '}
-                They get an email saying their coach closed CalTracker, and another coach can invite them later.
+                They get an email saying their coach closed Sovafit, and another coach can invite them later.
               </p>
               {preview.blocker ? (
                 <ErrorText>{preview.blocker}</ErrorText>

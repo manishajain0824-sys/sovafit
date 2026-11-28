@@ -21,7 +21,7 @@ export default async function NotAuthorisedPage({ searchParams }: { searchParams
   }
   return (
     <AuthShell title="Not authorised">
-      <p className={styles.lead}>This site is for CalTracker staff. You have been signed out.</p>
+      <p className={styles.lead}>This site is for Sovafit staff. You have been signed out.</p>
       <Link href="/sign-in">Sign in with another account</Link>
     </AuthShell>
   );

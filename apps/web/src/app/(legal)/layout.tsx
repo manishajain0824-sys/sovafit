@@ -8,7 +8,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
     <div className={styles.page}>
       <header className={styles.header}>
         <Link href="/sign-in" className={styles.brand}>
-          CalTracker
+          Sovafit
         </Link>
         <LegalNav />
       </header>

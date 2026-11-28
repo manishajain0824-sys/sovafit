@@ -112,7 +112,7 @@ export function joinMessage(reason: JoinFailure['reason'], workspaceName: string
     case 'coach_account':
       return 'This email is a coach account. Ask your coach to invite a different email.';
     case 'other_coach':
-      return 'This account already trains with another coach on CalTracker.';
+      return 'This account already trains with another coach on Sovafit.';
     case 'weak_password':
       return 'Choose a stronger password: make it longer, or mix in numbers and symbols.';
     case 'invalid_request':

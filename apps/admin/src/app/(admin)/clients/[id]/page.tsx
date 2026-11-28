@@ -108,7 +108,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
                 </ConfirmAction>
               ) : null}
               <ConfirmAction label="Send test notification" title="Send a test notification?" confirmLabel="Send" action={sendTestPush.bind(null, id)} disabled={!device}>
-                <p>{name}&apos;s phone shows &ldquo;Test notification from CalTracker support&rdquo;.</p>
+                <p>{name}&apos;s phone shows &ldquo;Test notification from Sovafit support&rdquo;.</p>
               </ConfirmAction>
               {device ? null : <p className={styles.panelNote}>Test notification: no phone registered yet.</p>}
               <p className={styles.panelNote}>Every action asks to confirm and goes in the audit log.</p>

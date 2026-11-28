@@ -1,42 +1,57 @@
-import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { typeScale } from '@caltracker/design-tokens';
-import { fontFamilyFor } from '@/theme/fonts';
-import { palette } from '@/theme/theme';
+import { View } from 'react-native';
+import Svg, { Circle, G, Path } from 'react-native-svg';
+import {
+  LOGO_LOCKUP,
+  LOGO_MARK_PATH,
+  LOGO_MARK_VIEWBOX,
+  LOGO_WORD_PARTS,
+  LOGO_WORD_STROKE,
+} from '@caltracker/design-tokens';
+import { useTheme } from '@/theme/use-theme';
 
-const SIZE = { md: 19, lg: 34 } as const;
+/** Height of the lockup (as the old mark beside a 19 / 34 pt wordmark). */
+const HEIGHT = { md: 28, lg: 49 } as const;
 
-/** The CalTracker mark (a "C" progress ring finishing with a dot, on a copper tile: the 2026-11-23 theme) drawn from
- *  the theme's tokens, next to the lowercase wordmark. Read as one image named CalTracker. */
-export function LogoMark({ size }: { size: number }) {
+type Tone = 'brand' | 'mono';
+
+/** The Sovafit mark ("Step Up": a forward-leaning peak with one stair cut into its rising edge), drawn from the theme's
+ *  tokens: logo copper in light, ivory in dark; `mono` uses the text colour (single-colour logo). */
+export function LogoMark({ size, tone = 'brand' }: { size: number; tone?: Tone }) {
+  const { colors } = useTheme();
   return (
-    <Svg width={size} height={size} viewBox="0 0 120 120" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Rect width={120} height={120} rx={27} fill={palette.brand} />
-      <Path d="M84 36 A34 34 0 1 0 84 84" fill="none" stroke={palette.onBrand} strokeWidth={16} strokeLinecap="round" />
-      <Circle cx={90} cy={60} r={9} fill={palette.brandDot} />
+    <Svg width={size} height={size} viewBox={LOGO_MARK_VIEWBOX} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Path d={LOGO_MARK_PATH} fill={tone === 'mono' ? colors.text : colors.logoMark} />
     </Svg>
   );
 }
 
-export function Logo({ size = 'md' }: { size?: keyof typeof SIZE }) {
-  const fontSize = SIZE[size];
-  const markSize = Math.round(fontSize * 1.45);
-  const font = {
-    fontFamily: fontFamilyFor('sans', 800),
-    fontSize,
-    letterSpacing: size === 'lg' ? Math.round((typeScale.screenTitle.trackingEm ?? 0) * fontSize * 100) / 100 : 0,
-  };
+/** The full logo: the mark and the drawn "sovafit" wordmark, read as one image named Sovafit. `color` draws the whole
+ *  logo in that one colour (e.g. ink on the copper share card, where a copper mark would vanish). */
+export function Logo({ size = 'md', tone = 'brand', color }: { size?: keyof typeof HEIGHT; tone?: Tone; color?: string }) {
+  const { colors } = useTheme();
+  const height = HEIGHT[size];
+  const width = Math.round((height * LOGO_LOCKUP.width) / LOGO_LOCKUP.height);
+  const ink = color ?? colors.text;
+  const markColor = color ?? (tone === 'mono' ? colors.text : colors.logoMark);
+  const { mark, word } = LOGO_LOCKUP;
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel="CalTracker" style={[styles.row, { gap: fontSize * 0.36 }]}>
-      <LogoMark size={markSize} />
-      <Text style={[styles.text, font]} maxFontSizeMultiplier={1.4}>
-        caltracker
-      </Text>
+    <View accessible accessibilityRole="image" accessibilityLabel="Sovafit" style={{ alignSelf: 'flex-start' }}>
+      <Svg width={width} height={height} viewBox={LOGO_LOCKUP.viewBox}>
+        <Path
+          d={LOGO_MARK_PATH}
+          transform={`translate(${mark.x} ${mark.y}) scale(${mark.scale})`}
+          fill={markColor}
+        />
+        <G transform={`translate(${word.x} ${word.y})`}>
+          {LOGO_WORD_PARTS.map((p, i) => {
+            const paint =
+              p.paint === 'stroke'
+                ? { fill: 'none', stroke: ink, strokeWidth: LOGO_WORD_STROKE, strokeLinecap: 'butt' as const, strokeLinejoin: 'miter' as const }
+                : { fill: ink };
+            return p.kind === 'path' ? <Path key={i} d={p.d} {...paint} /> : <Circle key={i} cx={p.cx} cy={p.cy} r={p.r} {...paint} />;
+          })}
+        </G>
+      </Svg>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' },
-  text: { color: palette.ink },
-});

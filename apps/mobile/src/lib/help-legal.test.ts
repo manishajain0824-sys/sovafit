@@ -23,7 +23,7 @@ describe('Settings: HELP & LEGAL rows', () => {
 
   it('emails support with the app version and device, and nothing personal', () => {
     const url = helpMailto('1.0.0 (3)', 'iPhone 15, iOS 26.1');
-    expect(url.startsWith('mailto:support@sovafit.app?subject=CalTracker%20help&body=')).toBe(true);
+    expect(url.startsWith('mailto:support@sovafit.app?subject=Sovafit%20help&body=')).toBe(true);
     expect(new URL(url).searchParams.get('body')).toBe('\n\n---\nApp: iOS app\nVersion: 1.0.0 (3)\nDevice: iPhone 15, iOS 26.1');
   });
 });
@@ -31,7 +31,7 @@ describe('Settings: HELP & LEGAL rows', () => {
 describe('version and device', () => {
   it('reads the version with its build number, as on the board', () => {
     expect(releaseLabel('1.0.0', '3')).toBe('1.0.0 (3)');
-    expect(versionLine(releaseLabel('1.0.0', '3'))).toBe('CalTracker 1.0.0 (3)');
+    expect(versionLine(releaseLabel('1.0.0', '3'))).toBe('Sovafit 1.0.0 (3)');
   });
 
   it('leaves out a missing build number, and never shows an empty version', () => {

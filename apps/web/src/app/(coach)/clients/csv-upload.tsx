@@ -99,7 +99,7 @@ export function CsvUpload() {
           disabled={pending}
           onChange={(e) => void onFile(e)}
         />
-        <a href={TEMPLATE_HREF} download="caltracker-clients-example.csv" className={styles.textLink}>
+        <a href={TEMPLATE_HREF} download="sovafit-clients-example.csv" className={styles.textLink}>
           Download example CSV
         </a>
       </div>

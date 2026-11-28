@@ -15,5 +15,5 @@ export type SupportSurface = 'iOS app' | 'Coach website';
 export function supportMailto(input: { surface: SupportSurface; release: string; device: string; page?: string }): string {
   const lines = ['', '', '---', `App: ${input.surface}`, `Version: ${input.release}`, `Device: ${input.device}`];
   if (input.page) lines.push(`Page: ${input.page}`);
-  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('CalTracker help')}&body=${encodeURIComponent(lines.join('\n'))}`;
+  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Sovafit help')}&body=${encodeURIComponent(lines.join('\n'))}`;
 }

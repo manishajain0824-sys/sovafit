@@ -3,9 +3,9 @@ import { renderWorkspaceClosedEmail } from './email.ts';
 
 Deno.test('workspace-closed email: subject, greeting and the three lines from the mockup', () => {
   const m = renderWorkspaceClosedEmail({ clientFirstName: 'Kay', coachName: 'Luca Banks' });
-  assertEquals(m.subject, 'Your coach has closed their CalTracker workspace');
+  assertEquals(m.subject, 'Your coach has closed their Sovafit workspace');
   assertStringIncludes(m.text, 'Hi Kay,');
-  assertStringIncludes(m.text, 'Luca Banks has closed their coaching workspace on CalTracker');
+  assertStringIncludes(m.text, 'Luca Banks has closed their coaching workspace on Sovafit');
   assertStringIncludes(m.text, 'they can invite you with this email address');
   assertStringIncludes(m.text, 'Settings → Delete account, or reply to support@sovafit.app');
   assertStringIncludes(m.html, '<p>Hi Kay,</p>');
