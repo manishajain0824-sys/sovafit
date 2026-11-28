@@ -1,9 +1,9 @@
 /** Where people write for help, to close a coach account or about their data. */
-export const SUPPORT_EMAIL = 'support@caltracker.app';
+export const SUPPORT_EMAIL = 'support@sovafit.app';
 
 /** The public legal pages (apps/web/src/app/(legal)). The phone opens these; the website links them by path. */
-export const PRIVACY_URL = 'https://caltracker.app/privacy';
-export const TERMS_URL = 'https://caltracker.app/terms';
+export const PRIVACY_URL = 'https://sovafit.app/privacy';
+export const TERMS_URL = 'https://sovafit.app/terms';
 
 export type SupportSurface = 'iOS app' | 'Coach website';
 

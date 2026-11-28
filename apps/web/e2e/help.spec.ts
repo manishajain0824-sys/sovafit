@@ -25,10 +25,10 @@ test('the support email is copyable and the mail link names the page the coach c
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await signInAsCoach(page);
   await page.locator('[data-coach-sidebar]').getByRole('link', { name: 'Help' }).click();
-  await expect(page.getByText('support@caltracker.app', { exact: true })).toBeVisible();
+  await expect(page.getByText('support@sovafit.app', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Copy' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Email address copied.' })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('support@caltracker.app');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('support@sovafit.app');
 
   const mail = page.getByRole('link', { name: 'Email support' });
   await expect(mail).toHaveAttribute('href', /^mailto:support@caltracker\.app\?subject=CalTracker%20help&body=/);

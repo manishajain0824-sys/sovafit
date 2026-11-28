@@ -210,7 +210,7 @@ Deno.test('delete-account: a coach is refused and nothing changes', async () => 
     const res = await handler(post(token));
     assertEquals(res.status, 409);
     assertEquals(await res.json(), { error: 'coach_account', message: COACH_ACCOUNT_MESSAGE });
-    assert(COACH_ACCOUNT_MESSAGE.includes('support@caltracker.app'));
+    assert(COACH_ACCOUNT_MESSAGE.includes('support@sovafit.app'));
     assertEquals(await userExists(s.coach.id), true);
     assertEquals(await fileExists('avatars', s.coachAvatar), true);
     assertEquals(sent.length, 0);

@@ -16,7 +16,7 @@ import { withErrorReporting } from '../_shared/report-error.ts';
 // the coach's email.
 
 export const COACH_ACCOUNT_MESSAGE =
-  "Coach accounts are closed by email. Write to support@caltracker.app and we'll do it for you.";
+  "Coach accounts are closed by email. Write to support@sovafit.app and we'll do it for you.";
 
 export interface HandlerDeps {
   /** Service-role client. Lives only in this Edge Function, never in app code. */

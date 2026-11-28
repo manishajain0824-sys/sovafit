@@ -362,7 +362,7 @@ if (import.meta.main) {
   // Client emails come from hello@ (mockup); invites keep invites@. The domain is verified once in Resend.
   const mailerEnv = {
     get: (key: string) =>
-      key === 'INVITE_FROM_EMAIL' ? (env.get('NOTICE_FROM_EMAIL') ?? 'CalTracker <hello@caltracker.app>') : env.get(key),
+      key === 'INVITE_FROM_EMAIL' ? (env.get('NOTICE_FROM_EMAIL') ?? 'CalTracker <hello@sovafit.app>') : env.get(key),
   };
   Deno.serve(
     withErrorReporting(

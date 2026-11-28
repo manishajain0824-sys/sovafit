@@ -143,7 +143,7 @@ export function createMailer(env: {
   get(key: string): string | undefined;
 }): Mailer {
   const from =
-    env.get('INVITE_FROM_EMAIL') ?? 'CalTracker <invites@caltracker.app>';
+    env.get('INVITE_FROM_EMAIL') ?? 'CalTracker <invites@sovafit.app>';
   const resendKey = env.get('RESEND_API_KEY');
 
   if (resendKey) return createResendMailer({ apiKey: resendKey, from });

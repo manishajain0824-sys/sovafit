@@ -50,7 +50,7 @@ describe('deleteMyAccount', () => {
   });
 
   it('passes on the coach message on 409', async () => {
-    const message = "Coach accounts are closed by email. Write to support@caltracker.app and we'll do it for you.";
+    const message = "Coach accounts are closed by email. Write to support@sovafit.app and we'll do it for you.";
     await expect(deleteMyAccount(client({ error: httpError(409, { error: 'coach_account', message }) }))).resolves.toEqual({
       status: 'coach_account',
       message,

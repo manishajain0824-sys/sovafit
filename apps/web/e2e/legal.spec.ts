@@ -14,7 +14,7 @@ for (const [path, heading, other] of [
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
     await expect(page.getByText(/Last updated .+ · Draft: under review/)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'support@caltracker.app' }).first()).toHaveAttribute('href', 'mailto:support@caltracker.app');
+    await expect(page.getByRole('link', { name: 'support@sovafit.app' }).first()).toHaveAttribute('href', 'mailto:support@sovafit.app');
     const nav = page.getByRole('navigation', { name: 'Legal' });
     await expect(nav.getByRole('link', { name: other, exact: true })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
