@@ -90,6 +90,7 @@ export type Database = {
           ios_min_build: number
           ios_update_url: string
           new_stickers_min_build: number | null
+          one_sticker_from: string | null
           updated_at: string
         }
         Insert: {
@@ -99,6 +100,7 @@ export type Database = {
           ios_min_build?: number
           ios_update_url?: string
           new_stickers_min_build?: number | null
+          one_sticker_from?: string | null
           updated_at?: string
         }
         Update: {
@@ -108,6 +110,7 @@ export type Database = {
           ios_min_build?: number
           ios_update_url?: string
           new_stickers_min_build?: number | null
+          one_sticker_from?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -4359,6 +4362,7 @@ export type Database = {
         Returns: string
       }
       award_catchup: { Args: never; Returns: number }
+      award_has_bonus_sticker: { Args: { p_result: Json }; Returns: boolean }
       award_history_version: {
         Args: { p_client_id: string; p_workspace_id: string }
         Returns: string
@@ -4723,6 +4727,7 @@ export type Database = {
         }[]
       }
       new_stickers_on: { Args: never; Returns: boolean }
+      one_sticker_applies: { Args: { p_finished_at: string }; Returns: boolean }
       pin_form: {
         Args: { p_at?: number; p_template: string; p_workspace: string }
         Returns: undefined
