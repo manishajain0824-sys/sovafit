@@ -4199,6 +4199,7 @@ export type Database = {
         Args: never
         Returns: {
           clients: number
+          clients_assigned_week: number
           created_at: string
           health: string
           is_test: boolean
@@ -4207,6 +4208,7 @@ export type Database = {
           programs_assigned_week: number
           role: Database["public"]["Enums"]["member_role"]
           user_id: string
+          workouts_assigned_week: number
           workouts_built_week: number
           workspace_id: string
           workspace_name: string

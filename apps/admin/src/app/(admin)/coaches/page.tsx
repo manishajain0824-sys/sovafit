@@ -70,7 +70,7 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
                       </td>
                       <td>{c.clients} <span className={styles.muted}>· {NO_PLAN}</span></td>
                       <td><LocalTime iso={c.last_active} kind="ago" /></td>
-                      <td>{coachWeekLabel(c.workouts_built_week, c.programs_assigned_week)}</td>
+                      <td>{coachWeekLabel(c)}</td>
                       <td><Pill tone={health.tone}>{health.label}</Pill></td>
                       {isOwner ? (
                         <td>
