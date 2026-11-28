@@ -28,6 +28,7 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { LockIcon } from '@/components/settings/icons';
 import { palette, pressedOpacity, white, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLogLayout, type LogLayout } from '@/lib/log-layout';
 import { ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
 import { SetActions, SetRowLine, SetTable, useShowLastColumn, type TableHandlers } from './set-table';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -177,11 +178,12 @@ function ExerciseHead({
   lastLine: string | null;
 }) {
   const { logText: text, space } = useTheme();
+  const layout = useLogLayout();
   return (
-    <View style={[styles.rowCentre, { gap: space[3] }]}>
-      <ExerciseDemo name={ex.name} detail={details[ex.exerciseId]} testID={`demo-${idKey}`} onPress={onInfo} />
+    <View style={[styles.rowCentre, { gap: layout.tablet ? space[4] : space[3] }]}>
+      <ExerciseDemo name={ex.name} detail={details[ex.exerciseId]} testID={`demo-${idKey}`} size={layout.demo} onPress={onInfo} />
       <View style={[styles.flex, { gap: 2 }]}>
-        <Text ref={headingRef} testID={`exercise-name-${page}`} style={[text('screenTitle'), styles.sans, styles.name]} accessibilityRole="header">
+        <Text ref={headingRef} testID={`exercise-name-${page}`} style={[text('screenTitle'), styles.sans, { fontSize: layout.name }]} accessibilityRole="header">
           {ex.name}
         </Text>
         {ex.restLine ? (
@@ -220,8 +222,9 @@ function SingleExercise({
   const idKey = keyOf(page, ex);
   const can = logControls(readOnly);
   const lastColumn = useShowLastColumn(can.more);
-  return (
-    <View style={{ gap: space[3] }}>
+  const layout = useLogLayout();
+  const info = (
+    <>
       <CoachNote coachName={coachName} note={coachNote} />
       {between}
       <ExerciseHead
@@ -245,6 +248,10 @@ function SingleExercise({
         onMore={can.more ? () => handlers.onMore(ex) : null}
       />
       <SubstituteStrip ex={ex} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} />
+    </>
+  );
+  const sets = (
+    <>
       <SetTable
         rows={rows}
         idKey={idKey}
@@ -259,6 +266,32 @@ function SingleExercise({
         showMore={can.more}
       />
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
+    </>
+  );
+  return <PageColumns layout={layout} gap={space[3]} info={info} sets={sets} />;
+}
+
+/**
+ * The page's parts: one column (phone, upright iPad), or on a sideways iPad the exercise on the left and its sets on
+ * the right, each column starting at the top.
+ */
+function PageColumns({ layout, gap, info, sets }: { layout: LogLayout; gap: number; info: ReactNode; sets: ReactNode }) {
+  if (!layout.split) {
+    return (
+      <View style={{ gap }}>
+        {info}
+        {sets}
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.split, { columnGap: layout.columnGap }]}>
+      <View testID="page-info-column" style={[styles.infoColumn, { gap }]}>
+        {info}
+      </View>
+      <View testID="page-sets-column" style={[styles.setsColumn, { gap }]}>
+        {sets}
+      </View>
     </View>
   );
 }
@@ -360,6 +393,7 @@ export function SupersetPage({
   const anyOpen = anyRoundOpen(fold, model.rounds);
   // At large text sizes Swap and ··· go under the name, so a name never breaks mid-word.
   const stacked = useWindowDimensions().fontScale > STACK_ABOVE_SCALE;
+  const layout = useLogLayout();
   let order = 0;
   const rowsOf = (round: RoundModel, faded: boolean) =>
     round.entries.map((entry) => {
@@ -420,28 +454,33 @@ export function SupersetPage({
     round.progress
       ? `${round.progress.done} of ${round.progress.total} done, next ${nameOf(round.progress.next.exerciseIndex)}`
       : round.parts.map((p) => `${nameOf(p.exerciseIndex)} ${p.text.replace(/\+↓/g, 'drop')}`).join(', ');
-  return (
-    <View style={{ gap: space[3] }}>
+  const foldAllButton = (
+    <Pressable
+      testID={`fold-all-${page}`}
+      onPress={() => setFold(foldAll(model.rounds, !anyOpen))}
+      accessibilityRole="button"
+      accessibilityLabel={anyOpen ? 'Collapse all rounds' : 'Expand all rounds'}
+      hitSlop={8}
+      style={({ pressed }) => [styles.foldAll, layout.split && styles.foldAllEnd, pressed && { opacity: pressedOpacity }]}
+    >
+      <Text style={[text('sectionHeading'), styles.link]}>{anyOpen ? 'Collapse all' : 'Expand all'}</Text>
+    </Pressable>
+  );
+  // Sideways on iPad: the heading and the exercises on the left; Collapse all, the rounds, Add round and Mark all on
+  // the right.
+  const info = (
+    <>
       <CoachNote coachName={coachName} note={coachNote} />
       <View style={[styles.titleRow, { columnGap: space[3] }]}>
         <View style={[styles.flex, { gap: 2 }]}>
-          <Text ref={headingRef} testID={`superset-heading-${page}`} style={[text('screenTitle'), styles.sans, styles.name]} accessibilityRole="header">
+          <Text ref={headingRef} testID={`superset-heading-${page}`} style={[text('screenTitle'), styles.sans, { fontSize: layout.name }]} accessibilityRole="header">
             {model.heading}
           </Text>
           <Text testID={`superset-intro-${page}`} style={[text('body'), styles.soft]}>
             {model.intro}
           </Text>
         </View>
-        <Pressable
-          testID={`fold-all-${page}`}
-          onPress={() => setFold(foldAll(model.rounds, !anyOpen))}
-          accessibilityRole="button"
-          accessibilityLabel={anyOpen ? 'Collapse all rounds' : 'Expand all rounds'}
-          hitSlop={8}
-          style={({ pressed }) => [styles.foldAll, pressed && { opacity: pressedOpacity }]}
-        >
-          <Text style={[text('sectionHeading'), styles.link]}>{anyOpen ? 'Collapse all' : 'Expand all'}</Text>
-        </Pressable>
+        {layout.split ? null : foldAllButton}
       </View>
       <View>
         {model.exercises.map((ex, i) => {
@@ -457,7 +496,7 @@ export function SupersetPage({
                     detail={details[ex.exerciseId]}
                     testID={`demo-${idKey}`}
                     label={ex.label}
-                    size={SLIM_PHOTO}
+                    size={layout.slimDemo}
                     onPress={() => handlers.onInfo(ex)}
                   />
                   <ExerciseDot testID={`exercise-tag-${idKey}`} index={ex.exerciseIndex} />
@@ -504,6 +543,11 @@ export function SupersetPage({
           );
         })}
       </View>
+    </>
+  );
+  const rounds = (
+    <>
+      {layout.split ? foldAllButton : null}
       {model.rounds.map((round) => {
         const open = isRoundOpen(fold, round);
         const done = round.kind === 'done';
@@ -552,15 +596,13 @@ export function SupersetPage({
         />
       ) : null}
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
-    </View>
+    </>
   );
+  return <PageColumns layout={layout} gap={space[3]} info={info} sets={rounds} />;
 }
 
 /** Above this text size a superset's exercise row puts Swap and ··· on a line of their own. */
 const STACK_ABOVE_SCALE = 1.3;
-
-/** The photo on a superset's exercise row. */
-const SLIM_PHOTO = 48;
 
 const DOT = 26;
 
@@ -570,7 +612,9 @@ const styles = StyleSheet.create({
   rowCentre: { flexDirection: 'row', alignItems: 'center' },
   // The logger stays in Bricolage (PO, 2026-11-23): no serif here, even for the exercise name.
   sans: { fontFamily: fontFamilyFor('sans', 800), letterSpacing: -0.3 },
-  name: { fontSize: 24 },
+  split: { flexDirection: 'row', alignItems: 'flex-start' },
+  infoColumn: { flex: 42, minWidth: 0 },
+  setsColumn: { flex: 58, minWidth: 0 },
   soft: { color: palette.text2 },
   note: { backgroundColor: palette.infoBg, color: palette.text, overflow: 'hidden' },
   overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.4 },
@@ -594,6 +638,7 @@ const styles = StyleSheet.create({
   slimMain: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
   card: { backgroundColor: palette.card },
   foldAll: { minHeight: tapTarget.min, justifyContent: 'center' },
+  foldAllEnd: { alignSelf: 'flex-end' },
   foldBox: { backgroundColor: palette.surface, overflow: 'hidden' },
   foldLine: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.logging },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center' },

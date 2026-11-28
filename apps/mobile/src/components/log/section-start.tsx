@@ -9,7 +9,8 @@ import { BackButton, CloseButton } from '@/components/ui/nav-buttons';
 import { logControls } from '@/lib/coach-watch';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import type { FlowSection, StartGroup, StartItem } from '@/lib/log-flow-model';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
+import { useLogLayout } from '@/lib/log-layout';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { ExerciseThumb } from './exercise-thumb';
@@ -109,12 +110,13 @@ export function SectionStart({
   readOnly?: boolean;
 }) {
   const { text, space } = useTheme();
+  const column = { maxWidth: useLogLayout().column };
   const insets = useSafeAreaInsets();
   const empty = section.pages.length === 0;
   const can = logControls(readOnly);
   return (
     <ScrollView testID="section-start" contentContainerStyle={[styles.content, { padding: space[4], paddingBottom: space[6] + insets.bottom }]}>
-      <View style={[styles.column, { gap: space[4] }]}>
+      <View style={[styles.column, column, { gap: space[4] }]}>
         <View style={styles.backRow}>
           <BackButton testID="section-back" accessibilityLabel="Back to workout" onPress={onBack} />
         </View>
@@ -187,12 +189,13 @@ export function WorkoutOverview({
   readOnly?: boolean;
 }) {
   const { text, space, radius } = useTheme();
+  const column = { maxWidth: useLogLayout().column };
   const insets = useSafeAreaInsets();
   const can = logControls(readOnly);
   return (
     <ScrollView testID="workout-overview" contentContainerStyle={{ paddingBottom: space[6] + insets.bottom }}>
       <View style={[styles.hero, { paddingTop: insets.top + space[2], padding: space[4], gap: space[2] }]}>
-        <View style={[styles.column, { gap: space[2] }]}>
+        <View style={[styles.column, column, { gap: space[2] }]}>
           <CloseButton testID="overview-close" accessibilityLabel="Back to your sets" onPress={onClose} />
           <Text style={[text('caption'), styles.onInk]}>{readOnly ? 'Logged by your coach' : started ? 'Workout in progress' : 'Today’s workout'}</Text>
           <Text testID="overview-name" style={[text('screenTitle'), styles.sans, styles.onInk, styles.title]} accessibilityRole="header">
@@ -210,7 +213,7 @@ export function WorkoutOverview({
           </View>
         </View>
       </View>
-      <View style={[styles.column, { padding: space[4], gap: space[4] }]}>
+      <View style={[styles.column, column, { padding: space[4], gap: space[4] }]}>
         {equipment.length > 0 ? (
           <View testID="overview-equipment" style={[styles.chips, { gap: space[2] }]} accessibilityLabel={`Equipment: ${equipment.join(', ')}`}>
             {equipment.map((e) => (
@@ -246,7 +249,8 @@ export function WorkoutOverview({
 
 const styles = StyleSheet.create({
   content: { alignItems: 'center' },
-  column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
+  // Its maxWidth comes from the layout (480 on a phone, 720 on iPad).
+  column: { width: '100%', alignSelf: 'center' },
   backRow: { alignItems: 'flex-start' },
   iconButton: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'flex-start', justifyContent: 'center' },
   // The logger stays in Bricolage (PO, 2026-11-23).
