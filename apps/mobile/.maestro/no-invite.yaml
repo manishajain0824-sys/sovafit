@@ -17,9 +17,12 @@ env:
 - assertNotVisible: 'Create an account'
 - tapOn:
     id: email-input
+- waitForAnimationToEnd
 - inputText: ${EMAIL}
+# Let the keyboard settle before typing in the secure box, or the text can be dropped (as in helpers/sign-in.yaml).
 - tapOn:
     id: password-input
+- waitForAnimationToEnd
 - inputText: ${PASSWORD}
 - runFlow: helpers/submit.yaml
 # iOS may offer to save the password; dismiss it if shown.

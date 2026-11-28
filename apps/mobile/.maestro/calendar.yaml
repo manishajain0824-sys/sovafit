@@ -11,21 +11,10 @@ env:
     env: { ACTION: assign, EMAIL: '${EMAIL}' }
 - launchApp:
     clearState: true
-- tapOn:
-    id: email-input
-- inputText: ${EMAIL}
-- tapOn:
-    id: password-input
-- inputText: ${PASSWORD}
-- runFlow: helpers/submit.yaml
-# iOS may offer to save the password; dismiss it if shown.
-- tapOn:
-    text: Not Now
-    optional: true
-- extendedWaitUntil:
-    visible:
-      id: today-greeting
-    timeout: 20000
+# The shared sign-in retries a password the secure box dropped and puts away the save-password prompt.
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
 - extendedWaitUntil:
     visible: 'E2E Upper'
     timeout: 20000

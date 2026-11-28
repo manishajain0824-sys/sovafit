@@ -23,9 +23,11 @@ env:
     visible: 'NEW for your zoo book'
     timeout: 15000
 - runFlow: helpers/reveal-through.yaml
+# The summary's sticker card (it used to read "<Animal> ×1").
 - extendedWaitUntil:
-    visible: '.+ ×1'
-    timeout: 10000
+    visible:
+      id: summary-sticker
+    timeout: 20000
 - tapOn:
     id: summary-done
 - extendedWaitUntil:
@@ -34,6 +36,11 @@ env:
     timeout: 20000
 - tapOn:
     id: tab-progress
+# The Strength row sits under the week card and the injuries card on You: scroll to it.
+- scrollUntilVisible:
+    element:
+      id: progress-strength
+    direction: DOWN
 - tapOn:
     id: progress-strength
 - extendedWaitUntil:

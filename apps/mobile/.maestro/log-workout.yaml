@@ -56,8 +56,18 @@ env:
 - assertVisible:
     id: exercise-sheet-name
     text: 'Barbell Squat'
+# The exercise photos are tall, so Instructions sits below them.
+- scrollUntilVisible:
+    element: 'Instructions'
+    direction: DOWN
 - assertVisible: 'Instructions'
 - takeScreenshot: exercise-sheet
+# Close is at the top of the sheet's scroll, so scroll back up to it.
+- scrollUntilVisible:
+    element:
+      id: exercise-sheet-close
+    direction: UP
+- waitForAnimationToEnd
 - tapOn:
     id: exercise-sheet-close
 - assertNotVisible:
@@ -123,11 +133,11 @@ env:
       text: 'Felt strong today'
     timeout: 10000
 - runFlow: helpers/finish-from-sheet.yaml
-# 3 × 8 × 60 kg = 1,440 kg, shown in this client's pounds.
+# 3 × 8 @ 60 kg in this client's pounds: each set logs the 132 lb the client loads (60 kg pre-fills as whole pounds), so 3 x 8 x 132 = 3,168 lb.
 - extendedWaitUntil:
     visible:
       id: summary-sets
-      text: '3 of 3 sets · .* · 3,175 lb lifted'
+      text: '3 of 3 sets · .* · 3,168 lb lifted'
     timeout: 10000
 - assertVisible: 'E2E Log'
 - assertVisible:

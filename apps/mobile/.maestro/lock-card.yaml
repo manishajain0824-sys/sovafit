@@ -110,3 +110,10 @@ env:
 - extendedWaitUntil:
     visible: 'Set 3 of 4'
     timeout: 5000
+# Tidy up: the open workout and "Upper body A" would otherwise sit on Today for every later flow.
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

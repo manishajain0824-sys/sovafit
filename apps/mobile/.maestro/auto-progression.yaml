@@ -1,4 +1,3 @@
-# NOT RUN YET (written without a simulator; run it before relying on it).
 # Auto progression (docs/superpowers/specs/2026-11-07-auto-progression-design.md), phone side: yesterday the client
 # finished Barbell Squat 3 × 10 @ 60 kg; today's "E2E Progress" plans 3 × 8–10 with no weight, from a new program
 # (Auto progression on). The squat page shows the suggestion (60 kg + 5 kg, lower body: "Suggested 65 kg · ↑ +5 kg",
@@ -21,8 +20,11 @@ env:
 - runFlow:
     file: helpers/start-first-section.yaml
     env: { NAME: 'E2E Progress' }
+# The line reads "Suggested … · ↑ +…"; its accessibility label starts "Auto progression: ".
 - extendedWaitUntil:
-    visible: 'Suggested .* · ↑ \+.*'
+    visible:
+      id: 'progression-.*'
+      text: 'Auto progression: Suggested .* · ↑ \+.*'
     timeout: 10000
 - runFlow:
     file: helpers/mark-all.yaml

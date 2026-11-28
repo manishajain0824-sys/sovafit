@@ -93,9 +93,20 @@ env:
     element:
       id: settings-close
     direction: UP
-- waitForAnimationToEnd
-- tapOn:
-    id: settings-close
+# The scroll's momentum can leave the ‹ tap aimed mid-scroll: retry it until Today is back.
+- waitForAnimationToEnd:
+    timeout: 3000
+- retry:
+    maxRetries: 2
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          id: settings-close
+      - extendedWaitUntil:
+          visible:
+            id: tab-workouts
+          timeout: 10000
 - tapOn:
     id: tab-workouts
 - waitForAnimationToEnd

@@ -50,10 +50,13 @@ env:
     visible:
       id: today-greeting
     timeout: 20000
-# A brand-new client has no workouts yet, so Today shows the first-time welcome.
+# A brand-new client has nothing planned yet, so Today shows the rest day with "Log anyway".
 - extendedWaitUntil:
-    visible: 'Your first workout is coming!'
+    visible:
+      id: today-rest
     timeout: 20000
+- assertVisible:
+    id: today-log-anyway
 # kg/lb lives in Settings (gear on Today) on the Units row; the grey ‹ goes back to Today.
 - tapOn:
     id: today-settings

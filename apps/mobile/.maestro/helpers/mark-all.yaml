@@ -8,6 +8,13 @@ appId: app.caltracker.client
     direction: DOWN
     # Centred, so it isn't half under the pinned Next button (a tap there would hit Next).
     centerElement: true
+# On a short page the centring scroll runs past the end and springs back; waitForAnimationToEnd can return before the
+# spring-back is over, and a tap aimed then lands on "+ Add set" or the last tick above Mark all. Hold two seconds
+# (an optional wait for text that never shows) so the tap is aimed at where Mark all comes to rest.
+- extendedWaitUntil:
+    visible: 'zz-never-shown-settle'
+    timeout: 2000
+    optional: true
 - tapOn:
     id: mark-all-${PAGE}
 - extendedWaitUntil:

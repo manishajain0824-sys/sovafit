@@ -19,9 +19,15 @@ env:
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+# The tile sits under today's workout card(s): with more than one workout today it is below the fold.
 - extendedWaitUntil:
     visible:
+      id: today-greeting
+    timeout: 20000
+- scrollUntilVisible:
+    element:
       id: today-tasks
+    direction: DOWN
     timeout: 20000
 - assertVisible: '.*Send me a photo of your fridge.*'
 - assertVisible: '2 more from Demo'

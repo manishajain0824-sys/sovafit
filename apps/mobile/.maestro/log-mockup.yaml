@@ -44,11 +44,14 @@ env:
       id: exercise-name-0
       text: 'Arm Circles'
     timeout: 10000
+# Arm Circles is tracked by reps (exercise tracking overrides, #49), so its set has a reps box, not a time.
 - tapOn:
     id: tick-0-0-0
 - assertVisible:
-    id: actual-duration-0-0-0
-    text: '0:30'
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+- assertVisible:
+    id: actual-reps-0-0-0
 - tapOn:
     id: page-done
 

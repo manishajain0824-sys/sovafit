@@ -100,10 +100,21 @@ env:
     element:
       id: settings-close
     direction: UP
-- tapOn:
-    id: settings-close
-- assertNotVisible:
-    id: sign-out
+# Let the scroll settle before tapping: the scroll's momentum can leave Maestro aiming at where ‹ was mid-scroll
+# (seen landing in the status bar), so the tap is retried if Today doesn't come back.
+- waitForAnimationToEnd:
+    timeout: 3000
+- retry:
+    maxRetries: 2
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          id: settings-close
+      - extendedWaitUntil:
+          visible:
+            id: today-settings
+          timeout: 10000
 - tapOn:
     id: today-settings
 - scrollUntilVisible:
