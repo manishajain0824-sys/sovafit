@@ -1,6 +1,6 @@
 # Admin site runbook
 
-The admin site is at **https://admin.caltracker.app** (Cloudflare Worker `caltracker-admin`, app `apps/admin`). Until
+The admin site is at **https://admin.sovafit.app** (Cloudflare Worker `caltracker-admin`, app `apps/admin`). Until
 go-live it uses the **staging** database, and the header shows a yellow **STAGING** tag. At go-live it switches to
 production (see the last section).
 
@@ -62,7 +62,7 @@ once.
 
 ## 4. The owner sets up the authenticator app
 
-1. Open https://admin.caltracker.app and sign in with the CalTracker email and password.
+1. Open https://admin.sovafit.app and sign in with the CalTracker email and password.
 2. The site shows "Set up two-step sign-in" with a QR code. Scan it with an authenticator app (Google Authenticator,
    1Password, Authy…), or type in the key shown under it.
 3. Enter the 6-digit code and press **Verify**. You land on Overview. From then on, every sign-in asks for a code from
