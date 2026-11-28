@@ -112,10 +112,12 @@ env:
     timeout: 5000
 
 # ---- Swap exercise (the chip) on the curls ----
-- swipe:
-    direction: LEFT
-- swipe:
-    direction: LEFT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: exercise-name-2
@@ -145,8 +147,9 @@ env:
     timeout: 10000
 
 # ---- ••• → Remove exercise on the superset’s second exercise: the superset becomes a straight Pullups page ----
-- swipe:
-    direction: RIGHT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'RIGHT' }
 - extendedWaitUntil:
     visible:
       id: superset-heading-1

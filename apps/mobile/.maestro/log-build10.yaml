@@ -38,8 +38,9 @@ env:
     env: { NAME: 'E2E Lower' }
 
 # ---- LG3 in the logger: Leg Press is page 2 ----
-- swipe:
-    direction: LEFT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: exercise-name-1
@@ -56,8 +57,9 @@ env:
     env: { PAGE: '1' }
 - assertVisible: '3 sets ticked'
 # Quickly (the bar lasts 5 s): back to page 1 and Mark all there too. It is a short page, so Mark all is in view.
-- swipe:
-    direction: RIGHT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'RIGHT' }
 - tapOn:
     id: mark-all-0
 - extendedWaitUntil:
@@ -77,8 +79,9 @@ env:
 - assertVisible:
     id: tick-0-0-0
     text: 'checkbox, unchecked'
-- swipe:
-    direction: LEFT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: exercise-name-1

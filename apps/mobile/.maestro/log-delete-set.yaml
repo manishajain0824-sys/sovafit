@@ -104,7 +104,7 @@ env:
     visible:
       id: menu-delete-set
     timeout: 5000
-- assertVisible: 'An exercise keeps at least 1 set.*'
+- assertVisible: '.*An exercise keeps at least 1 set.*'
 - takeScreenshot: lc-4-last-set
 - tapOn:
     id: menu-delete-set

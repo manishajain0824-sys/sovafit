@@ -55,8 +55,9 @@ env:
 - takeScreenshot: ss4-3-tick-a2
 
 # ---- Superset B: the slim rows, Last, each side once (SS1) ----
-- swipe:
-    direction: LEFT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: superset-heading-1
@@ -245,10 +246,12 @@ env:
 - takeScreenshot: ss2-2-all-done
 
 # ---- The straight page: the substitute, "Instead of …" (LT1) ----
-- swipe:
-    direction: LEFT
-- swipe:
-    direction: LEFT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: exercise-name-3
@@ -289,8 +292,9 @@ env:
 - pressKey: Enter
 
 # ---- Pick one: locks after the first set (LT2) ----
-- swipe:
-    direction: LEFT
+- runFlow:
+    file: helpers/swipe-page.yaml
+    env: { DIR: 'LEFT' }
 - extendedWaitUntil:
     visible:
       id: option-line-4
