@@ -378,3 +378,38 @@ describe('cursorStep', () => {
     expect(cursorStep(at(log, T(2), ...all).blocks[1]!)).toBeNull();
   });
 });
+
+describe('superset rounds count working sets (warm-ups ride in round 1)', () => {
+  const warmSuperset = (): WorkoutLogDoc => {
+    const log = fresh();
+    const block = log.blocks[1]!;
+    // Give the superset's first exercise a warm-up in front.
+    const first = block.exercises[0]!;
+    const warm = { ...first.sets[0]!, id: 'warm-1', setType: 'warmup' as const, target: { ...first.sets[0]!.target, restSeconds: 0 } };
+    return {
+      ...log,
+      blocks: log.blocks.map((b, i) => (i === 1 ? { ...b, exercises: b.exercises.map((e, ei) => (ei === 0 ? { ...e, sets: [warm, ...e.sets] } : e)) } : b)),
+    };
+  };
+
+  it('blockRoundCount ignores warm-ups; the warm-up is done first, in round 1', () => {
+    const plain = fresh();
+    const log = warmSuperset();
+    expect(blockRoundCount(log.blocks[1]!)).toBe(blockRoundCount(plain.blocks[1]!));
+    const steps = blockSteps(log.blocks[1]!);
+    expect(steps[0]).toMatchObject({ setId: 'warm-1', kind: 'warmup', round: 1 });
+    expect(steps[1]).toMatchObject({ kind: 'normal', round: 1, exerciseIndex: 0 });
+  });
+
+  it('roundRestSeconds for round 1 uses the working sets, not the warm-up', () => {
+    const plain = fresh();
+    const log = warmSuperset();
+    expect(roundRestSeconds(log.blocks[1]!, 1)).toBe(roundRestSeconds(plain.blocks[1]!, 1));
+  });
+
+  it('a straight exercise keeps its warm-up as its own step group', () => {
+    const log = fresh();
+    expect(blockSteps(log.blocks[0]!)[0]).toMatchObject({ kind: 'warmup', round: 1 });
+    expect(blockSteps(log.blocks[0]!)[1]).toMatchObject({ kind: 'normal', round: 2 });
+  });
+});

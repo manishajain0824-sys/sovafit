@@ -53,9 +53,11 @@ export function removeLogSets(log: WorkoutLogDoc, removed: readonly RemovedSets[
  * Where a removal goes back in `sets`: after the set it followed, else at its old index; a working set (or warm-up)
  * never lands inside another set's drops, so it goes past them.
  */
-function restoreAt(sets: readonly LogSetDoc[], r: RemovedSets): number {
-  if (r.afterId === null) return 0;
+function restoreAt(sets: readonly LogSetDoc[], r: RemovedSets): number | null {
+  if (r.afterId === null) return r.sets[0]?.setType === 'drop' ? null : 0;
   const anchor = r.afterId === undefined ? -1 : sets.findIndex((s) => s.id === r.afterId);
+  // A lone drop whose set (its anchor) is gone has nowhere right to go: it would land under another set.
+  if (anchor < 0 && r.sets[0]?.setType === 'drop') return null;
   let at = anchor < 0 ? Math.min(r.index, sets.length) : anchor + 1;
   if (r.sets[0]?.setType !== 'drop') while (sets[at]?.setType === 'drop') at += 1;
   return at;
@@ -91,6 +93,7 @@ export function restoreLogSets(log: WorkoutLogDoc, removed: readonly RemovedSets
         if (r.logExerciseId !== e.id || r.sets.length === 0) continue;
         if (r.sets.some((s) => sets.some((x) => x.id === s.id))) continue;
         const at = restoreAt(sets, r);
+        if (at === null) continue;
         sets = [...sets.slice(0, at), ...r.sets, ...sets.slice(at)];
       }
       if (sets === e.sets) return e;

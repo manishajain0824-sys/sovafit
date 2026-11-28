@@ -138,6 +138,19 @@ describe('Undo anchors on the set before (review S1)', () => {
     expect(straight(back).sets[3]!.id).toBe(r.sets[0]!.id);
   });
 
+  it('skips a lone drop whose set is gone: a drop never comes back under another set', () => {
+    let l = fresh();
+    const d3 = straight(l).sets[4]!.id;
+    const dropOnly = setRemoval(straight(l), d3)!;
+    l = removeLogSets(l, [dropOnly], T1);
+    // Then set 3 itself goes (no drops left with it).
+    l = removeLogSets(l, [setRemoval(straight(l), straight(l).sets[3]!.id)!], T1);
+    expect(restoreLogSets(l, [dropOnly], T1)).toBe(l);
+    // A legacy removal (no afterId) of a drop is skipped the same way when its old place isn't after a set of its own.
+    const legacy = { logExerciseId: dropOnly.logExerciseId, index: dropOnly.index, sets: dropOnly.sets };
+    expect(restoreLogSets(l, [legacy], T1)).toBe(l);
+  });
+
   it('works with a removal made before afterId existed (index only)', () => {
     let l = fresh();
     const full = setRemoval(straight(l), straight(l).sets[3]!.id)!;
