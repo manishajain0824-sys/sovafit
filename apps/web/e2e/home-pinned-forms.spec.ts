@@ -45,6 +45,15 @@ async function pinnedNames(): Promise<string[]> {
   return r.data.map((p) => (p.form_templates as { name: string } | null)?.name ?? '?');
 }
 
+/**
+ * Waits until every change the card shows is saved (no save in flight), and the saved order is `names`. Before every
+ * reload or page change: a reload while a save is on its way would lose it (the page asks first, which a test can't).
+ */
+async function settled(page: Page, names: string[]) {
+  await expect(page.getByTestId('pinned-forms')).toHaveAttribute('data-pending', '0');
+  await expect.poll(pinnedNames).toEqual(names);
+}
+
 const card = (page: Page) => page.getByTestId('pinned-forms');
 const cardNames = (page: Page) => card(page).getByTestId('pinned-form-name');
 const sheetPinned = (sheet: Locator) => sheet.getByTestId('pinned-sheet-row').locator('[id^="pin-"]');
@@ -142,7 +151,7 @@ for (const { size, width, use } of SIZES) {
       await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
       await page.getByRole('menuitem', { name: 'Move down' }).click();
       await expect(cardNames(page)).toHaveText([a, b]);
-      await expect.poll(async () => pinnedNames()).toEqual([a, b]);
+      await settled(page, [a, b]);
       await page.reload();
       await expect(cardNames(page)).toHaveText([a, b]);
       await audit(page, size);
@@ -155,11 +164,13 @@ for (const { size, width, use } of SIZES) {
       await expect(toast).toBeVisible();
       await toast.getByRole('button', { name: 'Undo' }).click();
       await expect(cardNames(page)).toHaveText([a, b]);
+      await settled(page, [a, b]);
       await page.reload();
       await expect(cardNames(page)).toHaveText([a, b]);
       await card(page).getByRole('button', { name: `More for ${a}` }).click();
       await page.getByRole('menuitem', { name: 'Unpin' }).click();
       await expect(cardNames(page)).toHaveText([b]);
+      await settled(page, [b]);
       await page.reload();
       await expect(cardNames(page)).toHaveText([b]);
     });
@@ -243,5 +254,51 @@ test.describe('Forms tab Undo and a save that fails', () => {
     await expect(sheet.getByRole('alert')).toBeVisible();
     await expect(sheet.getByRole('switch', { name: z })).toHaveAttribute('aria-checked', 'false');
     expect(await pinnedNames()).toEqual([]);
+  });
+});
+
+test.describe('Who is it for?: Someone else and New person keep their own state', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('typing a Name equal to the search keeps the field; typing more after New person keeps the search focused', async ({ page }) => {
+    test.slow();
+    const tag = unique().slice(-6);
+    const form = `Pin W ${tag}`;
+    const person = `Zed${tag}`;
+    const formId = await newForm(form);
+    cleanup.push(() => admin.from('client_forms').delete().eq('workspace_id', workspaceId).eq('person_name', person));
+    const ins = await admin.from('form_pins').insert({ coach_id: coachId, workspace_id: workspaceId, template_id: formId, position: 0 });
+    if (ins.error) throw ins.error;
+    await signInAsCoach(page);
+    await page.goto('/home');
+
+    // Someone else: the Name typed letter by letter, ending equal to the search text, stays a Name field with focus.
+    await card(page).getByRole('button', { name: `Fill in ${form}` }).click();
+    let who = page.getByRole('dialog', { name: 'Who is it for?' });
+    await who.getByRole('searchbox', { name: 'Find a client' }).fill('Bo');
+    await who.getByRole('radio', { name: /Someone else/ }).check();
+    const name = who.getByRole('textbox', { name: 'Name' });
+    await name.pressSequentially('Bo');
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('Bo');
+    await expect(who.getByRole('radio', { name: /Someone else/ })).toBeChecked();
+    await expect(who.getByRole('radio', { name: 'New person: “Bo”' })).not.toBeChecked();
+    await who.getByRole('button', { name: 'Cancel' }).click();
+    await expect(who).toBeHidden();
+
+    // New person: picked after three letters, then the search keeps focus while the rest is typed, and Start uses it all.
+    await card(page).getByRole('button', { name: `Fill in ${form}` }).click();
+    who = page.getByRole('dialog', { name: 'Who is it for?' });
+    const search = who.getByRole('searchbox', { name: 'Find a client' });
+    await search.fill(person.slice(0, 3));
+    await who.getByRole('radio', { name: `New person: “${person.slice(0, 3)}”` }).check();
+    await search.focus();
+    await search.pressSequentially(person.slice(3));
+    await expect(search).toBeFocused();
+    await expect(who.getByRole('textbox', { name: 'Name' })).toHaveCount(0);
+    await expect(who.getByRole('radio', { name: `New person: “${person}”` })).toBeChecked();
+    await who.getByRole('button', { name: 'Start' }).click();
+    await expect(page).toHaveURL(/\/assessments\/forms\/filled\/[0-9a-f-]{36}$/);
+    await expect.poll(async () => (await admin.from('client_forms').select('id').eq('workspace_id', workspaceId).eq('person_name', person)).data?.length).toBe(1);
   });
 });
