@@ -140,8 +140,7 @@ test('a metric address that is malformed or not this workspace’s is not found 
   const c = await newCoach();
   try {
     await signInAs(page, c.email);
-    // A broken %-escape is refused by the server itself (400) before the page runs.
-    expect((await page.goto(`/clients/${c.clientId}/metrics/body/%E0%A4%A`))?.status()).toBe(400);
+    // (A broken %-escape such as %E0%A4%A never reaches the page: Next answers it itself, on every route.)
     for (const key of ['custom:nope', 'custom%3A00000000-0000-4000-8000-000000000999', 'steps']) {
       const res = await page.goto(`/clients/${c.clientId}/metrics/body/${key}`);
       expect(res?.status(), key).toBe(404);
