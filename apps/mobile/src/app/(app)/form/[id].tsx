@@ -267,7 +267,6 @@ function Shell({
   children?: React.ReactNode;
 }) {
   const { text } = useTheme();
-  const bottom = useSafeAreaInsets().bottom;
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
@@ -298,7 +297,9 @@ function Shell({
       ) : (
         <View style={styles.headerGap} />
       )}
-      <KeyboardAvoid style={styles.fill}>
+      {/* With a footer, safeBottom keeps it clear of the home indicator while the keyboard is down and straight on the
+          keyboard when it is up (adding the inset in the footer as well left a 34 pt gap above the keyboard). */}
+      <KeyboardAvoid style={styles.fill} safeBottom={Boolean(footer)}>
         {busy ? (
           <View style={styles.centre}>
             <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
@@ -316,7 +317,7 @@ function Shell({
           </ScrollView>
         )}
         {footer ? (
-          <View style={[styles.footer, { paddingBottom: space[3] + bottom }]}>
+          <View style={[styles.footer, { paddingBottom: space[3] }]}>
             <Divider edge="top" />
             <View style={styles.column}>{footer}</View>
           </View>

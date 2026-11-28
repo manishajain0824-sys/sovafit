@@ -120,7 +120,9 @@ export default function CoachChat() {
           <Button title="Try again" variant="secondary" onPress={chat.reload} />
         </View>
       ) : null}
-      <KeyboardAvoid style={styles.fill}>
+      {/* Pushed without a tab bar, and the SafeAreaView leaves out 'bottom': safeBottom keeps the composer clear of the
+          home indicator with the keyboard down, and straight on the keyboard when it is up. */}
+      <KeyboardAvoid style={styles.fill} safeBottom>
         {unavailable ? (
           <View style={styles.center}><Text style={text('body')}>Your conversation isn’t available right now.</Text></View>
         ) : (
