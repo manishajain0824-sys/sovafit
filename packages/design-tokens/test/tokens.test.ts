@@ -55,7 +55,7 @@ describe('web breakpoints (UI rules §1)', () => {
 
 describe('superset exercise palette (logger board, 2026-11-28)', () => {
   it('is blue, orange, teal, olive/yellow in that order, in both themes', () => {
-    expect(EXERCISE_COLOR_TOKENS.map((t) => colors.light[t])).toEqual(['#173E73', '#B86400', '#007A80', '#4F4700']);
+    expect(EXERCISE_COLOR_TOKENS.map((t) => colors.light[t])).toEqual(['#173E73', '#A85B00', '#007A80', '#4F4700']);
     expect(EXERCISE_COLOR_TOKENS.map((t) => colors.dark[t])).toEqual(['#4E98E6', '#DB8A34', '#5EEAD4', '#F0E27C']);
   });
 

@@ -163,7 +163,7 @@ const light: Roles = {
   brandDot: '#F3E9DE',
   logoMark: '#8E5030', // the Step Up mark in the logo: deep copper on light
   exercise1: '#173E73', // blue
-  exercise2: '#B86400', // orange
+  exercise2: '#A85B00', // orange (white numeral 5.0 : 1)
   exercise3: '#007A80', // teal
   exercise4: '#4F4700', // olive
   onExercise: '#FFFFFF',

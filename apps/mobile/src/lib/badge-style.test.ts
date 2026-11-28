@@ -56,10 +56,10 @@ describe('the one badge (LG6)', () => {
     }
   });
 
-  it.each(['light', 'dark'] as const)('keeps the number readable on its dot in %s (bold, 4 : 1 or more)', (scheme) => {
+  it.each(['light', 'dark'] as const)('keeps the number readable on its dot in %s (4.5 : 1 or more)', (scheme) => {
     for (const i of [0, 1, 2, 3]) {
       const { fill, ink } = exerciseColours(i, scheme);
-      expect(contrastRatio(ink, fill)).toBeGreaterThanOrEqual(4);
+      expect(contrastRatio(ink, fill)).toBeGreaterThanOrEqual(4.5);
     }
   });
 
