@@ -143,28 +143,28 @@
   padding: var(--coach-content-top) var(--coach-content-x) var(--ct-space-12);
 }
 
-/* Below 1200 px (iPad portrait and landscape, small laptops) the sidebar becomes an 88 px rail so the calendar, program
+/* Below 1200 px (iPad portrait and landscape, small laptops) the sidebar becomes a 76 px rail so the calendar, program
    grid and builder get the width. Each item keeps a short label under its icon (touch has no hover tooltips). The rail
    still scrolls, so Profile stays reachable on short screens (zoom, split view). */
 @media (max-width: 1199.98px) {
-  .shell { grid-template-columns: 88px minmax(0, 1fr); }
-  .sidebar { padding: var(--ct-space-3-5) var(--ct-space-1); align-items: center; gap: var(--ct-space-3); }
+  .shell { grid-template-columns: 76px minmax(0, 1fr); }
+  .sidebar { padding: var(--ct-space-3-5) 0; align-items: center; gap: var(--ct-space-3); }
   .brand { padding: 0; align-items: center; }
   .logoFull, .workspace { display: none; }
   .logoMark { display: inline-flex; font-size: 22px; }
   .nav, .bottom { width: 100%; }
-  /* Every rail item is the same box (Luis, iPad): one fixed height that fits the two-line "Assess-ments", the full rail
-     width less a 4 px margin each side (so the lit box never touches the rail's edge), and the same 4 px gap between
-     items in both groups. */
+  /* Every rail item is the same box (Luis, iPad): one fixed height that fits the two-line "Assess-ments", the rail's
+     width less a 2 px margin each side (it used to be 72 px wide in a 67 px space, so it hung over the rail's edge), and
+     the same 4 px gap between items in both groups. The rail stays 76 px: a wider one squeezes the program grid. */
   .navItem {
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    width: 100%;
+    width: calc(100% - var(--ct-space-1));
     min-height: 0;
     height: 60px;
-    padding: 0 var(--ct-space-1);
-    margin: 0;
+    padding: 0;
+    margin: 0 auto;
     font-size: 12px;
     font-weight: var(--ct-weight-section-heading);
     text-align: center;
@@ -174,10 +174,10 @@
   /* The rail has no room for the edge bar: the raised fill and copper icon mark the page. */
   .navItemCurrent::before { display: none; }
   .bottom { gap: var(--ct-space-1); }
-  .legal { flex-direction: column; align-items: stretch; gap: var(--ct-space-1); padding: 0; }
+  .legal { flex-direction: column; align-items: center; gap: var(--ct-space-1); padding: 0; }
   .legal a { justify-content: center; min-width: var(--ct-tap-min); }
-  /* A hair tighter, so the longest one-line labels ("Community", "Messages") keep a few px clear of the item's edge. */
-  .navLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15; letter-spacing: -0.01em; }
+  /* A little tighter, so the longest one-line labels ("Community", "Messages") fit with a few px to spare. */
+  .navLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15; letter-spacing: -0.02em; }
   /* "Assessments" is too wide for the rail: it breaks at its soft hyphen ("Assess-" / "ments"), as AS1 draws it. */
   .navLabelFull { display: none; }
   .navLabelRail { display: inline; white-space: normal; hyphens: manual; text-overflow: clip; }

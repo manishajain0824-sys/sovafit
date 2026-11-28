@@ -133,9 +133,8 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   await signInAsDemoCoach(page);
   const nav = page.getByRole('navigation', { name: 'Main' });
   const sidebar = page.locator('[data-coach-sidebar]');
-  // An 88 px rail (TH8, widened so "Community" fits) with a short label under each icon (touch has no hover tooltips;
-  // UX review C, approved rail mockup).
-  expect((await sidebar.boundingBox())!.width).toBe(88);
+  // A 76 px rail (TH8) with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
+  expect((await sidebar.boundingBox())!.width).toBe(76);
   // Luis (iPad): every item is the same height, evenly spaced in both groups, inside the rail, and no label is cut off.
   const items = await sidebar.evaluate((rail) => {
     const r = rail.getBoundingClientRect();
@@ -144,11 +143,11 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
       .map((el) => {
         const b = el.getBoundingClientRect();
         const labels = Array.from(el.querySelectorAll<HTMLElement>('span')).filter((s) => s.getClientRects().length > 0 && !s.hasAttribute('data-nav-badge') && s.textContent);
-        return { top: b.top, height: b.height, inside: b.left >= r.left && b.right <= r.right - 1, clipped: labels.some((s) => s.scrollWidth > s.clientWidth) };
+        return { name: el.getAttribute('aria-label') ?? '', top: b.top, height: b.height, inside: b.left >= r.left && b.right <= r.right - 1, clipped: labels.some((s) => s.scrollWidth > s.clientWidth) };
       });
   });
   expect(items.length).toBe(10);
-  for (const item of items) expect(item).toMatchObject({ height: 60, inside: true, clipped: false });
+  for (const item of items) expect(item, item.name).toMatchObject({ height: 60, inside: true, clipped: false });
   const gaps = items.slice(1).map((it, i) => Math.round(it.top - items[i]!.top - items[i]!.height));
   // Within each group the gap is 4 px (Help starts the bottom group, pushed down).
   expect(gaps.filter((_, i) => i !== 7)).toEqual(Array(8).fill(4));
