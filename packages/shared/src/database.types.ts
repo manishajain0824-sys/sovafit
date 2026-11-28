@@ -4364,6 +4364,7 @@ export type Database = {
         Args: { p_client_id: string; p_workspace_id: string }
         Returns: string
       }
+      award_bonus_sticker_key: { Args: { p_result: Json }; Returns: string }
       award_catchup: { Args: never; Returns: number }
       award_has_bonus_sticker: { Args: { p_result: Json }; Returns: boolean }
       award_history_version: {

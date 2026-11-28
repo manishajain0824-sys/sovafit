@@ -34,6 +34,12 @@ describe('posterFirstName', () => {
 });
 
 describe('workoutCardSentence', () => {
+  it('a bonus sticker in place of the animal (one sticker per workout): what was lifted, and the sticker drawn', () => {
+    const card = workout({ stickerKey: 'quokka', multiple: null });
+    expect(workoutCardSentence(card, 'kg', 'Vera Kapoor')).toBe('Vera lifted 699 kg');
+    expect(cardText(card, 'kg', 'Vera Kapoor')).toMatchObject({ title: 'Vera lifted 699 kg', stickerKey: 'quokka', shiny: false });
+    expect(parseCard(card)).toEqual(card);
+  });
   it('says what the poster lifted, in the viewer’s units, and the animal in plain words', () => {
     expect(workoutCardSentence(workout(), 'lb', 'Vera Kapoor')).toBe('Vera lifted 1,540 lb — about as much as 1 cow 🐄');
     expect(workoutCardSentence(workout(), 'kg', 'Vera Kapoor')).toBe('Vera lifted 699 kg — about as much as 1 cow 🐄');

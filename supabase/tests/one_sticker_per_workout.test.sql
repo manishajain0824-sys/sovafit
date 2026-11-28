@@ -1,5 +1,5 @@
 begin;
-select plan(34);
+select plan(42);
 
 -- One sticker per workout (20261128120000): app_config.one_sticker_from and one_sticker_min_build, the cutoff in force
 -- (one_sticker_cutoff), award_inputs sends it, and a correction of a workout recorded under the rule (oneSticker) whose
@@ -119,6 +119,35 @@ select is(public.apply_award(:'l_old', pg_temp.payload('award', :'l_old', pg_tem
 select is(public.apply_award(:'l_old', pg_temp.payload('recompute', :'l_old',
   pg_temp.award('{"key": "goat", "multiple": 1.2}', '[]', false), '[]')) #>> '{result,ladder,key}', 'goat',
   'a workout awarded under the old rule keeps it on a correction');
+
+-- ---------- The shared workout card ----------
+select ok(public.award_bonus_sticker_key('{"drop": "kakapo", "rare": ["quokka"], "legends": ["phoenix"]}') = 'phoenix'
+  and public.award_bonus_sticker_key('{"drop": "kakapo", "rare": ["quokka"]}') = 'kakapo'
+  and public.award_bonus_sticker_key('{"drop": null, "rare": ["quokka"], "landmarks": ["petra"]}') = 'quokka'
+  and public.award_bonus_sticker_key('{"rare": [], "landmarks": ["petra"]}') = 'petra',
+  'award_bonus_sticker_key: a Legend, then a drop, then a rare find, then a landmark (the apps'' order)');
+select ok(public.award_bonus_sticker_key('{"ladder": {"key": "goat"}, "milestone": 10}') is null
+  and public.award_bonus_sticker_key('{"rare": "quokka", "landmarks": null}') is null,
+  'none for an animal, a milestone or malformed keys');
+select ok(not has_function_privilege('anon', 'public.award_bonus_sticker_key(jsonb)', 'execute')
+  and not has_function_privilege('authenticated', 'public.award_bonus_sticker_key(jsonb)', 'execute'),
+  'nobody outside the database runs it');
+
+select tests.create_log(:'ws', :'c1') as l_old2 \gset
+update public.workout_logs set finished_at = now() - interval '2 days' where id = :'l_old2';
+select is(public.apply_award(:'l_old2', pg_temp.payload('award', :'l_old2', pg_temp.award('null', '["okapi"]', false),
+  '[{"key": "okapi", "shiny": false}]')) ->> 'status', 'awarded', 'an old-rule workout too light for an animal, with a bonus');
+
+select is(public.build_community_card(:'ws', :'c1', jsonb_build_object('kind', 'workout', 'logId', :'l_new'))
+    -> 'stickerKey', '"quokka"'::jsonb,
+  'a rule workout whose bonus took the place of its animal shares its bonus sticker');
+select is((select jsonb_build_array(c -> 'multiple', c -> 'shiny')
+    from public.build_community_card(:'ws', :'c1', jsonb_build_object('kind', 'workout', 'logId', :'l_new')) c),
+  '[null, false]'::jsonb, '... with no multiple (no animal comparison) and never shiny');
+select is(public.build_community_card(:'ws', :'c1', jsonb_build_object('kind', 'workout', 'logId', :'l_old'))
+    ->> 'stickerKey', 'goat', 'a workout with an animal shares its animal, as before');
+select is(public.build_community_card(:'ws', :'c1', jsonb_build_object('kind', 'workout', 'logId', :'l_old2'))
+    -> 'stickerKey', 'null'::jsonb, 'an old-rule workout with no animal keeps the older card (no sticker)');
 
 select * from finish();
 rollback;
