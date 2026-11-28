@@ -25,7 +25,9 @@ import { withErrorReporting } from '../_shared/report-error.ts';
 // The dinosaurs and Legends (2026-11-24) are only granted while award_inputs says new_stickers (every phone in use
 // has their art); until then the ladder is the 30 animals and no Legend is earned.
 // At most one bonus sticker per workout (the shared planAward): the others the workout earned wait in
-// award_bonus_queue and are handed out one per later finished workout. Only a first award changes the queue
+// award_bonus_queue and are handed out one per later finished workout. One sticker per workout (2026-11-28): a workout
+// finished at or after app_config.one_sticker_from gets its ladder animal or a bonus sticker in its place, never both,
+// and keeps that on a correction; older workouts (a late catch-up, a coach correction) keep the old rule. Only a first award changes the queue
 // (apply_award ignores it on a retry, a recompute or a re-finish), so a workout never hands out or queues twice.
 // The award stored includes the workout's volume (volumeKg, from the shared logVolumeKg), so a shared workout card can
 // say how much was lifted without the database adding anything up; a recompute refreshes it.
@@ -74,6 +76,11 @@ type Inputs = {
    * before 20261124100000) is off: build 13 and older crash on a sticker they have no art for.
    */
   new_stickers?: boolean;
+  /**
+   * When the one-sticker rule starts (app_config.one_sticker_from): workouts finished at or after it give one sticker.
+   * Null or missing (a database before 20261128120000): the old rule.
+   */
+  one_sticker_from?: string | null;
 };
 type Applied = { status: 'existing' | 'awarded' | 'recomputed'; result: AwardResult } | { status: 'conflict' };
 
@@ -181,7 +188,16 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRn
         earnedAt: q.earned_at,
         seq: q.seq,
       }));
-      const plan = planAward({ ...ctx, owned, rng, keepLadder, bonusQueue, newStickers: inputs.new_stickers === true });
+      const plan = planAward({
+        ...ctx,
+        owned,
+        rng,
+        keepLadder,
+        bonusQueue,
+        newStickers: inputs.new_stickers === true,
+        oneStickerFrom: inputs.one_sticker_from ?? null,
+        stored: inputs.award,
+      });
       const award = plan.award;
 
       const { data: applied, error: applyError } = await admin.rpc('apply_award', {
