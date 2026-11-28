@@ -43,6 +43,7 @@ export type ColorToken =
   | 'scrim'
   | 'onBrand'
   | 'brandDot'
+  | 'logoMark'
   // Aliases (older names)
   | 'surface'
   | 'surfaceSidebar'
@@ -152,6 +153,7 @@ const light: Roles = {
   scrim: 'rgba(23, 23, 23, 0.45)',
   onBrand: '#171717',
   brandDot: '#F3E9DE',
+  logoMark: '#8E5030', // the Step Up mark in the logo: deep copper on light
   mapSkin: '#EADCCD',
   mapOutline: '#857A71',
   mapRegion: '#D6C3B0',
@@ -193,6 +195,7 @@ const dark: Roles = {
   scrim: 'rgba(0, 0, 0, 0.6)',
   onBrand: '#171717',
   brandDot: '#F3E9DE',
+  logoMark: '#F3E9DE', // ivory on dark (the dark lockup is all ivory)
   mapSkin: '#3A3632',
   mapOutline: '#85796F',
   mapRegion: '#4F4842',

@@ -13,7 +13,6 @@ for (const [device, size, full] of [
     const logos = page.getByRole('img', { name: 'Sovafit' }).filter({ visible: true });
     await expect(logos).toHaveCount(1);
     // The full logo (mark and wordmark) on a wide screen; the mark alone in the narrow side menu.
-    if (full) await expect(logos).toHaveText('sovafit');
-    else await expect(logos).toHaveText('');
+    await expect(logos.locator(full ? 'svg[data-logo="lockup"]' : 'svg[data-logo="mark"]')).toHaveCount(1);
   });
 }

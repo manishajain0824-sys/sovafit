@@ -14,9 +14,9 @@ test('sign-in page is branded', async ({ page }) => {
   await page.goto('/sign-in');
   const logo = page.getByRole('img', { name: 'Sovafit' }).first();
   await expect(logo).toBeVisible();
-  // The mark (a "C" progress ring) sits next to the lowercase wordmark.
+  // One drawing: the Step Up mark and the drawn lowercase "sovafit" wordmark (no font text).
   await expect(logo.locator('svg')).toHaveCount(1);
-  await expect(logo).toContainText('sovafit');
+  await expect(logo.locator('svg[data-logo="lockup"]')).toBeVisible();
   await expect(page.getByText('Welcome back, coach!')).toBeVisible();
 
   const primary = await page.evaluate(() =>
