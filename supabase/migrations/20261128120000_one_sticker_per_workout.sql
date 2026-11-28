@@ -1,31 +1,57 @@
--- One sticker per workout (product owner, 2026-11-28; packages/shared planAward). A workout finished at or after
--- app_config.one_sticker_from gives at most one sticker: its ladder animal, or a bonus sticker (a Legend, a streak
--- landmark, a rare find or a random drop, earned now or waiting in award_bonus_queue) in its place. Milestones are not
--- stickers and come with the animal. Random drops are half as likely (1 in 200). Workouts finished before the cutoff
--- keep everything they got, and a late award or a correction of one still follows the old rule (animal plus at most
--- one bonus), so nobody loses a sticker.
+-- One sticker per workout (product owner, 2026-11-28; packages/shared planAward). Once switched on, a workout finished
+-- at or after the cutoff gives at most one sticker: its ladder animal, or a bonus sticker (a Legend, a streak landmark,
+-- a rare find or a random drop, earned now or waiting in award_bonus_queue) in its place. Milestones are not stickers
+-- and come with the animal. Random drops are half as likely (1 in 200) for those workouts. Workouts finished before
+-- the cutoff keep everything they got, and a late award or a correction of one still follows the old rule (animal plus
+-- at most one bonus), so nobody loses a sticker.
 --
--- 1. app_config.one_sticker_from (new): when the rule starts. Set to now() here; null turns the rule off (the old rule
---    for every workout, a kill switch). Readable like the rest of app_config.
--- 2. award_inputs (from 20261124100000) also sends one_sticker_from; award-workout passes it to planAward. Otherwise
---    unchanged. An award-workout deployed before this change ignores it (the old rule); one deployed after it treats a
---    missing value as null.
--- 3. apply_award (from 20261110008000): a correction or re-finish of a workout under the rule whose bonus sticker took
---    the place of its animal never adds an animal later (two stickers). Otherwise unchanged.
+-- The rule SHIPS OFF: nothing changes for anyone until it is switched on by hand (see 1 and 2).
 --
--- Nothing stored changes shape: awards.result.ladder could already be null (a workout under the lightest animal).
+-- 1. app_config.one_sticker_from (new): when the rule starts. Null here (off). To switch it on, once the gate in 2 is
+--    met, always with now() (never a past time: workouts already finished keep the rule they were awarded under, and a
+--    past cutoff would only change workouts still waiting for the catch-up job):
+--      update public.app_config set one_sticker_from = now();
+--    Back to null turns it off for workouts finished from then on (a kill switch).
+-- 2. app_config.one_sticker_min_build (new): the first iOS build whose reveal handles an award with no animal (17:
+--    builds 15/16 show their offline animal preview instead). The rule only applies while ios_min_build is at least
+--    this, i.e. once every older phone sees the "update the app" screen; null keeps it off whatever the cutoff.
+-- 3. one_sticker_cutoff() (new): the cutoff in force, both of the above (null: off). award_inputs (from 20261124100000)
+--    sends it as one_sticker_from; award-workout passes it to planAward. Otherwise award_inputs is unchanged. An
+--    award-workout deployed before this change ignores it (the old rule); one deployed after it treats missing as null.
+-- 4. Each award under the rule records result.oneSticker = true (planAward). A correction or re-finish follows that
+--    record, never the cutoff as it is now, so moving or clearing the cutoff can never add a skipped animal.
+--    apply_award (from 20261110008000): a correction or re-finish of a workout recorded under the rule whose bonus
+--    sticker took the place of its animal never adds an animal later (two stickers). Otherwise unchanged.
+--
+-- Nothing stored changes shape: awards.result.ladder could already be null (a workout under the lightest animal), and
+-- oneSticker is a new optional key the phones ignore.
 
-alter table public.app_config add column one_sticker_from timestamptz;
+alter table public.app_config
+  add column one_sticker_from timestamptz,
+  add column one_sticker_min_build int check (one_sticker_min_build > 0);
 
 comment on column public.app_config.one_sticker_from is
-  'Workouts finished at or after this give one sticker (the animal or a bonus sticker instead); null = old rule.';
+  'Workouts finished at or after this give one sticker (the animal or a bonus sticker instead); null = old rule. '
+  'Set with now() only. Applies once ios_min_build >= one_sticker_min_build.';
+comment on column public.app_config.one_sticker_min_build is
+  'First iOS build whose reveal handles an award with no animal. The one-sticker rule applies once ios_min_build >= this; null = off.';
 
-update public.app_config set one_sticker_from = now();
+update public.app_config set one_sticker_min_build = 17;
 
+create function public.one_sticker_cutoff() returns timestamptz
+language sql stable security definer set search_path = '' as $$
+  select (select case when c.one_sticker_min_build is not null and c.ios_min_build >= c.one_sticker_min_build
+      then c.one_sticker_from end
+    from public.app_config c limit 1);
+$$;
+
+revoke execute on function public.one_sticker_cutoff() from public, anon, authenticated;
+grant execute on function public.one_sticker_cutoff() to service_role;
+
+-- Whether a workout finished at this time would be awarded under the rule now (for support queries and tests).
 create function public.one_sticker_applies(p_finished_at timestamptz) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce((select c.one_sticker_from is not null and p_finished_at >= c.one_sticker_from
-    from public.app_config c limit 1), false);
+  select coalesce(p_finished_at >= public.one_sticker_cutoff(), false);
 $$;
 
 revoke execute on function public.one_sticker_applies(timestamptz) from public, anon, authenticated;
@@ -62,8 +88,8 @@ language sql stable security definer set search_path = '' as $$
     'bonus_queue_version', public.award_bonus_queue_version(t.client_id, t.workspace_id),
     -- Whether the dinosaurs and Legends may be granted (see new_stickers_on above).
     'new_stickers', public.new_stickers_on(),
-    -- When the one-sticker rule starts (null: the old rule for every workout). See the header.
-    'one_sticker_from', (select c.one_sticker_from from public.app_config c limit 1),
+    -- When the one-sticker rule starts (null: off, the old rule). See the header.
+    'one_sticker_from', public.one_sticker_cutoff(),
     'owned', coalesce((select jsonb_agg(jsonb_build_object('key', s.sticker_key, 'count', s.count, 'shiny', s.shiny))
       from public.sticker_awards s where s.client_id = t.client_id and s.workspace_id = t.workspace_id), '[]'::jsonb),
     'owned_total', (select coalesce(sum(s.count), 0) from public.sticker_awards s
@@ -220,7 +246,7 @@ begin
     -- A correction or a re-finish never rolls again and never adds a second animal: a workout keeps its animal
     -- forever (only its multiple follows the corrected volume, and may fall under 1). The PRs this log set are
     -- replaced. Only a workout that had no animal and now reaches one gets one, once.
-    -- Under the one-sticker rule, only if it got no bonus sticker either (20261128120000).
+    -- Under the one-sticker rule (recorded on the award), only if it got no bonus sticker either (20261128120000).
     v_result := jsonb_set(v_existing, '{prs}', coalesce(p_result -> 'award' -> 'prs', '[]'::jsonb));
     v_old_key := v_existing #>> '{ladder,key}';
     v_new_key := p_result #>> '{award,ladder,key}';
@@ -233,7 +259,8 @@ begin
       end if;
     elsif v_new_key is not null
       -- One sticker per workout: a workout whose bonus sticker took the place of its animal never gets one later.
-      and not (public.one_sticker_applies(v_log.finished_at) and public.award_has_bonus_sticker(v_existing)) then
+      -- (the rule the award was first given under, never the cutoff now).
+      and not (coalesce(v_existing -> 'oneSticker' = 'true'::jsonb, false) and public.award_has_bonus_sticker(v_existing)) then
       -- Counts and shiny come from the rows, read under the client lock above, so no stale count can be written.
       select * into v_row from public.sticker_awards s
       where s.client_id = v_log.client_id and s.workspace_id = v_log.workspace_id and s.sticker_key = v_new_key
