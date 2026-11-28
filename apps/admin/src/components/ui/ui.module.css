@@ -150,7 +150,7 @@
 /* The mark is sized from the wordmark's font size, so md/lg scale together. */
 .logoMark { width: 1.45em; height: 1.45em; flex: none; display: block; }
 /* The drawn lockup (Step Up mark + "sovafit"), sized by height like the old mark; its width follows the drawing. */
-.logoLockup { height: 1.45em; width: auto; aspect-ratio: 340 / 64; flex: none; display: block; }
+.logoLockup { height: 1.45em; width: auto; aspect-ratio: 335 / 66; flex: none; display: block; }
 .logo-md { font-size: 19px; }
 .logo-lg { font-size: 34px; letter-spacing: var(--ct-tracking-screen-title); }
 
