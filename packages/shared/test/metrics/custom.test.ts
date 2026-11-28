@@ -7,6 +7,7 @@ import {
   isCustomMetricKey,
   isMetricInRange,
   isMetricTileKey,
+  metricLimitText,
   metricToDisplay,
   metricUnit,
   parseMetricInput,
@@ -61,7 +62,7 @@ describe('what a custom metric is measured as', () => {
   });
   it('validates the range in the viewer’s units and stores it in kg or cm', () => {
     const w = validateCustomMetric({ name: 'Leg', kind: 'weight', unitLabel: 'ignored', min: 10, max: 100, decimals: 1 }, 'lb');
-    expect(w).toEqual({ ok: true, value: { name: 'Leg', kind: 'weight', unitLabel: 'kg', min: 4.536, max: 45.359, decimals: 1 } });
+    expect(w).toEqual({ ok: true, value: { name: 'Leg', kind: 'weight', unitLabel: 'kg', min: 4.535, max: 45.36, decimals: 1 } });
     const l = validateCustomMetric({ name: 'Arm', kind: 'length', unitLabel: '', min: 4, max: 20, decimals: 1 }, 'lb');
     expect(l).toMatchObject({ ok: true, value: { unitLabel: 'cm', min: 10.16, max: 50.8 } });
     expect(validateCustomMetric({ name: 'Water', kind: 'percent', unitLabel: '', min: 0, max: 120, decimals: 1 }))
@@ -124,6 +125,34 @@ describe('validateCustomMetric', () => {
     expect(validateCustomMetric({ ...base, max: Number.NaN })).toEqual({ ok: false, code: 'measure_range_not_numbers' });
     expect(validateCustomMetric({ ...base, decimals: 3 })).toEqual({ ok: false, code: 'measure_invalid' });
     expect(validateCustomMetric({ ...base, decimals: 2 }).ok).toBe(true);
+  });
+});
+
+describe('a converted range reads back exactly as typed', () => {
+  const made = (kind: 'weight' | 'length', min: number, max: number, decimals: number) => {
+    const r = validateCustomMetric({ name: 'Leg', kind, unitLabel: '', min, max, decimals }, 'lb');
+    if (!r.ok) throw new Error(r.code);
+    return customMetricDefinition({ id: ID, name: 'Leg', kind, unit_label: r.value.unitLabel, min: r.value.min, max: r.value.max, decimals, archived_at: null });
+  };
+  it('10–100 lb gives the message 10 and 100, and both ends are accepted', () => {
+    const leg = made('weight', 10, 100, 0);
+    expect(parseMetricInput(leg, '200', 'lb')).toEqual({ ok: false, error: 'Enter a leg between 10 and 100 lb.' });
+    expect(parseMetricInput(leg, '10', 'lb').ok).toBe(true);
+    expect(parseMetricInput(leg, '100', 'lb').ok).toBe(true);
+  });
+  it('the same with 1 decimal, and for a length in inches', () => {
+    const leg = made('weight', 10, 100, 1);
+    expect(parseMetricInput(leg, '9', 'lb')).toEqual({ ok: false, error: 'Enter a leg between 10.0 and 100.0 lb.' });
+    expect(parseMetricInput(leg, '10.0', 'lb').ok).toBe(true);
+    expect(parseMetricInput(leg, '100.0', 'lb').ok).toBe(true);
+    const arm = made('length', 3.3, 47.7, 1);
+    expect(parseMetricInput(arm, '50', 'lb')).toEqual({ ok: false, error: 'Enter a leg between 3.3 and 47.7 in.' });
+    expect(parseMetricInput(arm, '3.3', 'lb').ok).toBe(true);
+    expect(parseMetricInput(arm, '47.7', 'lb').ok).toBe(true);
+  });
+  it('quotes limits rounded inwards', () => {
+    expect(metricLimitText('smm_kg', 5, 'lb', 'min')).toBe('11.1');
+    expect(metricLimitText('smm_kg', 120, 'lb', 'max')).toBe('264.5');
   });
 });
 

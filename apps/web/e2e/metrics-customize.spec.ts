@@ -175,7 +175,7 @@ test('a weight of the coach’s own converts to his units; rename, delete with a
     await expect(sheet(page).getByText('Leg mass added.')).toBeVisible();
     await settled(page);
     const saved = await admin.from('custom_metrics').select('id, kind, unit_label, min, max').eq('workspace_id', c.workspaceId).single();
-    expect(saved.data).toMatchObject({ kind: 'weight', unit_label: 'kg', min: 4.536, max: 45.359 });
+    expect(saved.data).toMatchObject({ kind: 'weight', unit_label: 'kg', min: 4.535, max: 45.36 });
 
     // Rename through ⋯.
     await sheet(page).getByRole('button', { name: 'More for Leg mass' }).click();

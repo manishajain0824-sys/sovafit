@@ -212,8 +212,10 @@ export function validateCustomMetric(
       name: name.value,
       kind,
       unitLabel,
-      min: metricFromDisplay(probe, min, units),
-      max: metricFromDisplay(probe, max, units),
+      // Rounded outwards when converted (lb → kg, in → cm), so the limits read back as exactly what was typed and a
+      // value typed at either end is always accepted.
+      min: boundFromDisplay(probe, min, units, 'down'),
+      max: boundFromDisplay(probe, max, units, 'up'),
       decimals,
     },
   };
@@ -275,6 +277,25 @@ export function metricFromDisplay(metric: MetricRef, shown: number, units: Units
   return round(shown, kind === 'plain' ? 3 : 2);
 }
 
+/** A range end typed in the viewer's unit as a stored value, rounded down (min) or up (max) at the stored precision. */
+function boundFromDisplay(def: AnyMetricDefinition, shown: number, units: Units, dir: 'down' | 'up'): number {
+  const factor = units === 'lb' ? (def.kind === 'mass' ? KG_PER_LB : def.kind === 'length' ? CM_PER_INCH : 1) : 1;
+  const f = 10 ** (def.kind === 'mass' || def.kind === 'plain' ? 3 : 2);
+  const scaled = round(shown * factor * f, 6);
+  return (dir === 'down' ? Math.floor(scaled) : Math.ceil(scaled)) / f;
+}
+
+/**
+ * A range end as the number to quote in a message, in the viewer's unit, rounded inwards (the smallest up, the largest
+ * down), so typing exactly what the message says is always accepted.
+ */
+export function metricLimitText(metric: MetricRef, stored: number, units: Units, end: 'min' | 'max'): string {
+  const def = defOf(metric);
+  const f = 10 ** def.decimals;
+  const scaled = round(convert(def, stored, units) * f, 6);
+  return text(def, (end === 'min' ? Math.ceil(scaled) : Math.floor(scaled)) / f);
+}
+
 function text(def: AnyMetricDefinition, n: number): string {
   return n.toFixed(def.decimals);
 }
@@ -317,11 +338,9 @@ export function parseMetricInput(metric: MetricRef, input: string, units: Units)
   if (!number.test(t)) return { ok: false, error: `Enter the ${name} as a number.` };
   const value = metricFromDisplay(def, Number(t), units);
   if (value < def.min || value > def.max) {
-    // The shown limits are rounded inwards, so typing exactly what the message says is always accepted.
-    const f = 10 ** def.decimals;
-    const lo = Math.ceil(round(convert(def, def.min, units) * f, 6)) / f;
-    const hi = Math.floor(round(convert(def, def.max, units) * f, 6)) / f;
-    return { ok: false, error: `Enter a ${name} between ${text(def, lo)} and ${text(def, hi)}${unitSuffix(def, units)}.` };
+    const lo = metricLimitText(def, def.min, units, 'min');
+    const hi = metricLimitText(def, def.max, units, 'max');
+    return { ok: false, error: `Enter a ${name} between ${lo} and ${hi}${unitSuffix(def, units)}.` };
   }
   return { ok: true, value };
 }

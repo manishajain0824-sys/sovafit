@@ -838,6 +838,7 @@ export {
   isMetricTileKey,
   metricDefinition,
   metricWordFor,
+  metricLimitText,
   validateCustomMetric,
   validateCustomMetricName,
   isCustomMetricKind,

@@ -1,4 +1,4 @@
-import { BUILT_IN_METRIC_KEYS, METRICS, customMetricDefinition, fromDisplay, isInRange, metricFromDisplay, metricInputValue, metricUnit, toInputValue } from '@caltracker/shared';
+import { BUILT_IN_METRIC_KEYS, KG_PER_LB, METRICS, customMetricDefinition, fromDisplay, isInRange, metricFromDisplay, metricInputValue, metricLimitText, metricUnit, toInputValue } from '@caltracker/shared';
 import type { BuiltInMetricKey, CustomMetricRecord, Units } from '@caltracker/shared';
 
 export type CustomMetric = CustomMetricRecord;
@@ -75,7 +75,7 @@ export function parseScanForm(
     const stored = converts(custom) ? metricFromDisplay(customMetricDefinition(custom), typed, units) : fromDisplay(key, typed, units);
     if (!isInRange(key, stored, custom)) {
       const def = custom ?? (Object.hasOwn(METRICS, key) ? METRICS[key as BuiltInMetricKey] : undefined);
-      const range = def ? `${shown(key, def.min, units, customs)} and ${shown(key, def.max, units, customs)}` : 'the allowed range';
+      const range = def ? `${limit(key, def.min, units, custom, 'min')} and ${limit(key, def.max, units, custom, 'max')}` : 'the allowed range';
       errors[key] = `${label} must be between ${range}.`;
       continue;
     }
@@ -84,6 +84,18 @@ export function parseScanForm(
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   if (Object.keys(values).length === 0) return { ok: false, errors: {}, form: 'Enter at least one value.' };
   return { ok: true, values };
+}
+
+/**
+ * A range end to quote in an error, rounded inwards (the smallest up, the largest down) like parseMetricInput, so
+ * typing exactly the quoted number is always accepted. Mass in lb shows 1 decimal; other built-ins are quoted as stored.
+ */
+function limit(key: string, value: number, units: Units, custom: CustomMetric | undefined, end: 'min' | 'max'): string {
+  if (custom) return converts(custom) ? metricLimitText(customMetricDefinition(custom), value, units, end) : String(value);
+  const mass = Object.hasOwn(METRICS, key) && METRICS[key as BuiltInMetricKey].mass;
+  if (!mass || units !== 'lb') return String(value);
+  const tenths = Math.round((value / KG_PER_LB) * 10 * 1e6) / 1e6;
+  return String((end === 'min' ? Math.ceil(tenths) : Math.floor(tenths)) / 10);
 }
 
 /** A value the way the form shows it, without a unit label (the field label already has it). */
