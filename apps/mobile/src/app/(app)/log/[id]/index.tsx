@@ -526,8 +526,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     // VoiceOver: back onto the set that came back.
     const first = d.removed[0]?.sets[0]?.id;
     // An exercise holds at most 30 sets: past that the set can't come back (sets were added meanwhile).
-    if (!restoreFits(logRef.current, d.removed).ok) {
-      setInfo({ title: 'Can’t put the set back', lines: ['An exercise holds at most 30 sets. Delete one first, then add the set again.'], testID: 'undo-full-info' });
+    // restoreLogSets leaves the log unchanged then, so say why.
+    const fits = restoreFits(logRef.current, d.removed);
+    if (!fits.ok) {
+      const name = docOf(fits.logExerciseId)?.exerciseName ?? 'This exercise';
+      setInfo({ title: 'Can’t undo', lines: [`Can’t undo: ${name} already has 30 sets, the most an exercise can hold. Delete one first.`], testID: 'undo-full-info' });
       return;
     }
     if (first) fieldNav.a11yFocusWhenReady(first);

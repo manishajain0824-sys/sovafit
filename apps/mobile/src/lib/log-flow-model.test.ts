@@ -76,6 +76,7 @@ import {
   allDropTitle,
   deletedSetMessage,
   LAST_SET_REASON,
+  roundOfSet,
 } from './log-flow-model';
 
 let n = 0;
@@ -589,7 +590,8 @@ describe('rows on ticked sets and deleting', () => {
     log = completeSet(log, circles().sets[0].id, NOW);
     expect(setRows(circles(), 'lb', [])[0].cells[0].placeholder).toBe('');
     const push = log.blocks[2].exercises[0];
-    expect(setRows(push, 'lb', []).map((r) => r.deletable)).toEqual([true, true, true, true]);
+    // Its only working set stays (warm-ups don't count, shared canRemoveLogSet); the warm-up and the drops can go.
+    expect(setRows(push, 'lb', []).map((r) => r.deletable)).toEqual([true, false, true, true]);
   });
 });
 
@@ -744,7 +746,6 @@ describe('deleting a set', () => {
     const push = log.blocks[2].exercises[0];
     expect(deleteChoices(push, 'lb', []).map((c) => c.title)).toEqual([
       'Warm-up 1 · 35 lb × 12 reps',
-      'Set 1 · 35 lb × 12 reps',
       'Drop set · 20 lb × 12 reps',
       'Drop set to failure · 15 lb',
     ]);
@@ -1284,6 +1285,33 @@ describe('coach Luis’s logger changes (approved logger-changes board)', () => 
     expect(ss.kind === 'superset' && ss.drop.kind).toBe('ready');
     const option = buildPage(log, s[2].pages[0], 'lb', {});
     expect(option.kind === 'option' && option.drop.kind).toBe('off');
+  });
+
+  it('superset rounds count working sets only: warm-ups ride in round 1 (shared workingGroups)', () => {
+    const doc = WorkoutDoc.parse({
+      id: uuid(),
+      name: 'Warm superset',
+      notes: null,
+      blocks: [
+        {
+          id: uuid(),
+          kind: 'superset',
+          exercises: [exercise('Bench', [set('warmup'), set(), set()]), exercise('Row', [set(), set()])],
+        },
+      ],
+    });
+    const log = startLogFromWorkout(doc, uuid, NOW);
+    const block = log.blocks[0];
+    expect(supersetRounds(block).map((r) => r.entries.map((e) => e.setIndexes))).toEqual([
+      [[0, 1], [0]],
+      [[2], [1]],
+    ]);
+    expect(roundOfSet(block, block.exercises[0].sets[0].id)).toBe(1);
+    expect(roundOfSet(block, block.exercises[1].sets[1].id)).toBe(2);
+    const sections = buildSections(log);
+    const m = buildPage(log, sections[0].pages[0], 'lb', {});
+    expect(m.kind === 'superset' && [m.totalRounds, m.currentRound]).toEqual([2, 1]);
+    expect(headerLines(log, sections, { section: 0, page: 0 }).subtitle).toBe('Superset A · Round 1 of 2 ▾');
   });
 
   describe('superset drop picker', () => {

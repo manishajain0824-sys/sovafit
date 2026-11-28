@@ -14,10 +14,9 @@ import {
   showsWeightPerSide,
   weightUnitLabel,
   formatSideWeight,
-  blockRoundCount,
   completeSetWith,
   completedSetCount,
-  removeLogSet,
+  canRemoveLogSet,
   addLogRound,
   cursorStep,
   dropButtonState,
@@ -26,6 +25,7 @@ import {
   supersetDropHint,
   dropPlan,
   addDropSet,
+  workingGroups,
   updateActual,
   distanceUnitFor,
   formatClock,
@@ -280,8 +280,9 @@ export function headerLines(log: WorkoutLogDoc, sections: readonly FlowSection[]
   const block = page ? log.blocks[page.blockIndex] : undefined;
   if (page?.kind === 'superset' && block) {
     const letter = supersetLetters(log.blocks)[page.blockIndex] ?? 'A';
-    const total = blockRoundCount(block);
-    const round = Math.min(total, cursorStep(block)?.round ?? total);
+    const total = supersetRounds(block).length;
+    const at = cursorStep(block);
+    const round = Math.min(total, (at ? roundOfSet(block, at.setId) : null) ?? total);
     return { title, subtitle: `Superset ${letter} · Round ${Math.max(1, round)} of ${Math.max(1, total)} ▾` };
   }
   if (page?.kind === 'option') return { title, subtitle: `Pick one · ${n} of ${all.length} ▾` };
@@ -522,26 +523,9 @@ export function fieldsFor(ex: Pick<LogExerciseDoc, 'trackingType'>): StepField[]
 
 const DELETABLE_AT = '1970-01-01T00:00:00.000Z';
 
-/**
- * The sets the shared removeLogSet would remove, asked once per exercise on a doc holding only that exercise
- * (cheap, and the rule stays in @caltracker/shared).
- */
+/** The sets the shared rule lets go (canRemoveLogSet: an exercise keeps at least one working set; warm-ups don't count). */
 function deletableSets(ex: LogExerciseDoc): Set<string> {
-  const mini: WorkoutLogDoc = {
-    id: ex.id,
-    workoutId: null,
-    name: 'x',
-    status: 'in_progress',
-    startedAt: DELETABLE_AT,
-    finishedAt: null,
-    lastActivityAt: DELETABLE_AT,
-    autoFinished: false,
-    revision: 0,
-    notes: null,
-    sections: [],
-    blocks: [{ id: ex.id, sectionId: null, pickedExerciseId: null, kind: 'straight', exercises: [ex] }],
-  };
-  return new Set(ex.sets.filter((s) => removeLogSet(mini, ex.id, s.id, DELETABLE_AT) !== mini).map((s) => s.id));
+  return new Set(ex.sets.filter((s) => canRemoveLogSet(ex, s.id)).map((s) => s.id));
 }
 
 /** Last time's set for each of these sets, matched by kind and order (2nd warm-up to 2nd warm-up, 1st drop to 1st drop). */
@@ -883,20 +867,42 @@ function exerciseModel(
   };
 }
 
-/** Rounds of a superset: per exercise, round r is its r-th warm-up/working set with the drops that follow it. */
+/**
+ * Rounds of a superset, counted by working sets only (shared workingGroups, as the coach's grid and the drop picker
+ * count them): round r is each exercise's r-th working set with its drops. Warm-ups don't make rounds of their own:
+ * they ride at the start of round 1.
+ */
 export function supersetRounds(block: LogBlockDoc): Array<{ round: number; entries: Array<{ exerciseIndex: number; setIndexes: number[] }> }> {
   const perExercise = liveExercises(block).map(({ exercise, exerciseIndex }) => {
     const indexOf = new Map<LogSetDoc, number>(exercise.sets.map((s, i) => [s, i]));
-    return {
-      exerciseIndex,
-      groups: groupDropSets(exercise.sets).map((g) => [g.set, ...g.drops].map((s) => indexOf.get(s)!)),
-    };
+    const warmups = groupDropSets(exercise.sets)
+      .filter((g) => g.set.setType !== 'normal')
+      .flatMap((g) => [g.set, ...g.drops].map((s) => indexOf.get(s)!));
+    const groups = workingGroups(exercise.sets).map((g) => [g.set, ...g.drops].map((s) => indexOf.get(s)!));
+    if (warmups.length > 0) groups[0] = [...warmups, ...(groups[0] ?? [])];
+    return { exerciseIndex, groups };
   });
-  const total = blockRoundCount(block);
+  const total = Math.max(0, ...perExercise.map((e) => e.groups.length));
   return Array.from({ length: total }, (_, r) => ({
     round: r + 1,
     entries: perExercise.flatMap((e) => (e.groups[r] ? [{ exerciseIndex: e.exerciseIndex, setIndexes: e.groups[r] }] : [])),
   }));
+}
+
+/** The (working-set) round a set of a superset is in: warm-ups are in round 1; null when it isn't in the block. */
+export function roundOfSet(block: LogBlockDoc, setId: string): number | null {
+  for (const r of supersetRounds(block)) {
+    for (const e of r.entries) if (e.setIndexes.some((i) => block.exercises[e.exerciseIndex]?.sets[i]?.id === setId)) return r.round;
+  }
+  return null;
+}
+
+/** The shared round rest for a working-set round: rounds there are counted with warm-ups, so step past them. */
+function workingRoundRest(block: LogBlockDoc, round: number): number {
+  const warmGroups = Math.min(
+    ...liveExercises(block).map(({ exercise }) => groupDropSets(exercise.sets).filter((g) => g.set.setType !== 'normal').length),
+  );
+  return roundRestSeconds(block, round + (Number.isFinite(warmGroups) ? warmGroups : 0));
 }
 
 export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last: LastResults, history?: ProgressionHistory): PageModel {
@@ -911,8 +917,8 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
     const plan = supersetRounds(block);
     const roundCount = plan.length;
     const cursor = cursorStep(block);
-    const currentRound = cursor?.round ?? Math.max(1, roundCount);
-    const rests = plan.map(({ round }) => roundRestSeconds(block, round));
+    const currentRound = (cursor ? roundOfSet(block, cursor.setId) : null) ?? Math.max(1, roundCount);
+    const rests = plan.map(({ round }) => workingRoundRest(block, round));
     const oneRest = rests.every((r) => r === rests[0]);
     const rounds: RoundModel[] = plan.map(({ round, entries }, k) => {
       const rows = entries.map((e) => {

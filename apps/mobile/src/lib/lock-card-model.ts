@@ -38,6 +38,7 @@ import {
   prefillSets,
   sideOpts,
   supersetRounds,
+  roundOfSet,
   type FlowPage,
   type FlowPlace,
   type FlowSection,
@@ -242,9 +243,11 @@ type Built = { step: LockStep; blockIndex: number; exerciseIndex: number; kind: 
 
 function segmentsOf(block: LogBlockDoc, ex: LogExerciseDoc, set: LogSetDoc, round: number, superset: boolean): LockSegment[] {
   if (superset) {
+    // Rounds by working set (warm-ups ride in round 1), the same as the logger's round cards.
+    const current = roundOfSet(block, set.id) ?? round;
     return supersetRounds(block).map((r) => {
       const sets = r.entries.flatMap((e) => e.setIndexes.map((i) => block.exercises[e.exerciseIndex].sets[i]));
-      if (r.round === round) return 'current';
+      if (r.round === current) return 'current';
       return sets.every((s) => s.completedAt !== null) ? 'done' : 'todo';
     });
   }
