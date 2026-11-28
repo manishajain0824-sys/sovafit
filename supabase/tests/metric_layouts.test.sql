@@ -1,16 +1,20 @@
 begin;
-select plan(45);
+select plan(61);
 
 -- Metrics tab layouts and custom metrics (migration 20261128110000_metric_layouts.sql): metric_layouts (the coach's
 -- default and per-client layouts), custom:<uuid> keys in body_metrics, and custom scan values in metric_entries.
 
 select tests.create_user('ml-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('ml-a1@t.local', 'Client A1') as a1 \gset
+select tests.create_user('ml-a2@t.local', 'Client A2') as a2 \gset
+select tests.create_user('ml-a3@t.local', 'Client A3') as a3 \gset
 select tests.create_user('ml-coach-b@t.local', 'Coach B') as coach_b \gset
 select tests.create_user('ml-b1@t.local', 'Client B1') as b1 \gset
 select tests.create_workspace('ML Workspace A', :'coach_a') as ws_a \gset
 select tests.create_workspace('ML Workspace B', :'coach_b') as ws_b \gset
 select tests.add_client(:'ws_a', :'a1');
+select tests.add_client(:'ws_a', :'a2');
+select tests.add_client(:'ws_a', :'a3');
 select tests.add_client(:'ws_b', :'b1');
 insert into public.custom_metrics (workspace_id, name, unit_label, min, max, decimals)
 values (:'ws_a', 'Hip', 'cm', 40, 200, 1) returning id as hip \gset
@@ -97,6 +101,18 @@ reset role;
 select tests.act_as(:'coach_a');
 select results_eq(format($$delete from public.metric_layouts where client_id = %L returning client_id$$, :'a1'),
   format($$values (%L::uuid)$$, :'a1'), 'the coach deletes the client''s own layout');
+
+-- A removed client: their old layout row can't be saved or changed any more, and no new one can be made.
+select lives_ok(format($$select public.save_metric_layout(%L, array['waist_cm'], '{}', %L)$$, :'ws_a', :'a2'),
+  'the coach saves a layout for A2');
+select lives_ok(format($$select public.remove_client(%L, %L)$$, :'ws_a', :'a2'), 'then removes A2');
+select throws_ok(format($$select public.save_metric_layout(%L, array['weight_kg'], '{}', %L)$$, :'ws_a', :'a2'),
+  '42501', null, 'saving the removed client''s layout is refused');
+select throws_ok(format($$update public.metric_layouts set hidden = array['weight_kg'] where client_id = %L$$, :'a2'),
+  '42501', null, 'changing it directly is refused');
+select lives_ok(format($$delete from public.metric_layouts where client_id = %L$$, :'a2'), 'the coach can still delete it');
+select throws_ok(format($$insert into public.metric_layouts (workspace_id, client_id) values (%L, %L)$$, :'ws_a', :'a2'),
+  '42501', null, 'and can''t make a new one for the removed client');
 reset role;
 
 -- ---------- Custom metrics in body_metrics ----------
@@ -116,6 +132,9 @@ select throws_ok(format($$insert into public.body_metrics (workspace_id, client_
 select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
   entered_by_role) values (%L, %L, %L, 40, current_date, 'manual', 'coach')$$, :'ws_a', :'a1', 'custom:' || gen_random_uuid()),
   '23514', null, 'a custom key with no metric is refused');
+select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
+  entered_by_role) values (%L, %L, 'custom:nope', 40, current_date, 'manual', 'coach')$$, :'ws_a', :'a1'),
+  '23514', null, 'a malformed custom key is a check failure (not a failed uuid cast)');
 select lives_ok(format($$update public.body_metrics set value = 99 where metric_key = %L$$, 'custom:' || :'hip'),
   'the coach corrects his custom entry');
 reset role;
@@ -123,16 +142,22 @@ reset role;
 select tests.act_as(:'a1');
 select throws_ok(format($$select public.sync_apple_health_metrics(%L, jsonb_build_array(jsonb_build_object('external_id', 'x1',
   'metric_key', %L, 'value', 90, 'measured_on', current_date)))$$, :'ws_a', 'custom:' || :'hip'),
-  '23514', null, 'Apple Health can''t import a custom metric');
-select lives_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
+  '42501', null, 'Apple Health can''t import a custom metric');
+select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
   entered_by_role) values (%L, %L, %L, 97, current_date, 'manual', 'client')$$, :'ws_a', :'a1', 'custom:' || :'hip'),
-  'the client logs one by hand');
+  '42501', null, 'a client can''t log a custom metric for himself (clients only log their weight)');
+select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
+  entered_by_role) values (%L, %L, %L, 97, current_date, 'manual', 'client')$$, :'ws_a', :'a3', 'custom:' || :'hip'),
+  '42501', null, 'or for another client of the same workspace');
+select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
+  entered_by_role) values (%L, %L, %L, 97, current_date, 'manual', 'coach')$$, :'ws_a', :'a1', 'custom:' || :'hip'),
+  '42501', null, 'or pass it off as the coach''s');
 reset role;
 
 select tests.act_as(:'b1');
 select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
   entered_by_role) values (%L, %L, %L, 40, current_date, 'manual', 'client')$$, :'ws_b', :'b1', 'custom:' || :'hip'),
-  '23514', null, 'a client can''t log another workspace''s custom metric in his own');
+  '42501', null, 'a client can''t log another workspace''s custom metric in his own');
 reset role;
 
 -- ---------- metric_entries passes custom scan values through ----------
@@ -144,8 +169,23 @@ select is((select value from public.metric_entries where id = :'scan' and metric
   'a custom value from a scan is in metric_entries');
 select is((select source from public.metric_entries where id = :'scan' and metric_key = 'custom:' || :'hip'), 'inbody_scan',
   'as an InBody scan value');
-select is((select count(*)::int from public.metric_entries where metric_key = 'custom:' || :'hip'), 3,
-  'the coach sees the scan value and both logged ones');
+select is((select count(*)::int from public.metric_entries where metric_key = 'custom:' || :'hip'), 2,
+  'the coach sees the scan value and the logged one');
+
+-- ---------- A metric with values keeps its unit, and its range only widens past them ----------
+select throws_ok(format($$update public.custom_metrics set unit_label = 'in' where id = %L$$, :'hip'),
+  '23514', null, 'the unit of a metric with values can''t change');
+select throws_ok(format($$update public.custom_metrics set max = 100 where id = %L$$, :'hip'),
+  '23514', null, 'narrowing the range past a scan value (101) is refused');
+select throws_ok(format($$update public.custom_metrics set min = 99.5 where id = %L$$, :'hip'),
+  '23514', null, 'narrowing it past a logged value (99) is refused');
+select lives_ok(format($$update public.custom_metrics set min = 50, max = 150, name = 'Hips', decimals = 2 where id = %L$$, :'hip'),
+  'narrowing that strands nothing, a new name and decimals are fine');
+select lives_ok(format($$update public.custom_metrics set min = 0, max = 300 where id = %L$$, :'hip'), 'widening is fine');
+select lives_ok(format($$update public.custom_metrics set unit_label = 'in' where id = %L$$, :'neck'),
+  'a metric without values can change its unit');
+select throws_ok(format($$update public.custom_metrics set decimals = 3 where id = %L$$, :'neck'),
+  '23514', null, 'decimals go up to 2');
 reset role;
 select tests.act_as(:'coach_b');
 select is((select count(*)::int from public.metric_entries where client_id = :'a1'), 0, 'coach B sees none of them');

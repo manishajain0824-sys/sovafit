@@ -1,12 +1,14 @@
 -- Metrics tab: the coach chooses which tiles show and in what order, and adds his own metrics (2026-11-28, coach
 -- feedback).
 --
--- 1. custom_metrics (from 20261106006000_body_scans.sql, already used by the InBody scan form) gets `decimals`, so a
---    coach's own metric shows the way he wants ("12" or "12.5"). Existing ones keep 1 decimal.
--- 2. body_metrics also takes custom:<uuid> keys, so a custom metric can be logged on its own from the Metrics tab.
---    A custom value is always typed in by hand (source 'manual': Apple Health has no such metric), must belong to a
---    custom metric of the same workspace, stay inside that metric's range, and an archived metric takes no new
---    values. The built-in keys and ranges are unchanged.
+-- 1. custom_metrics (from 20261106006000_body_scans.sql, already used by the InBody scan form) gets `decimals` (0-2),
+--    so a coach's own metric shows the way he wants ("12", "12.5" or "12.25"). Existing ones keep 1 decimal.
+-- 2. body_metrics also takes custom:<uuid> keys, so the coach can log a custom metric on its own from the Metrics tab.
+--    Only the coach logs them (clients only log their weight, as in save_body_measurement). A custom value is always
+--    typed in by hand (source 'manual': Apple Health has no such metric), must belong to a custom metric of the same
+--    workspace, stay inside that metric's range, and an archived metric takes no new values. The built-in keys and
+--    ranges are unchanged. Once a custom metric has values, its unit can't change and its range can only widen, so no
+--    value is ever stranded outside it.
 -- 3. metric_entries also passes through the custom values of InBody scans, so a custom measure the coach typed on the
 --    scan form shows on its Metrics tile too. Installed client apps drop rows with a key they don't know
 --    (toMetricEntry in packages/shared), so they keep working.
@@ -23,7 +25,7 @@
 -- 1. custom_metrics.decimals -------------------------------------------------------------------------------------------
 
 alter table public.custom_metrics
-  add column decimals smallint not null default 1 check (decimals between 0 and 3);
+  add column decimals smallint not null default 1 check (decimals between 0 and 2);
 grant insert (decimals), update (decimals) on public.custom_metrics to authenticated;
 
 -- 2. body_metrics: custom keys -----------------------------------------------------------------------------------------
@@ -50,6 +52,14 @@ begin
     raise exception 'The time is not valid.' using errcode = '23514';
   end if;
   if new.metric_key like 'custom:%' then
+    -- Clients only log their weight (save_body_measurement); custom metrics are the coach's.
+    if new.entered_by_role <> 'coach' then
+      raise exception 'Only the coach logs this metric.' using errcode = '42501';
+    end if;
+    -- The format first, so a malformed key is a check failure (23514) and not a failed uuid cast.
+    if new.metric_key !~ '^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+      raise exception 'The metric is not valid.' using errcode = '23514';
+    end if;
     -- Read as the caller: RLS lets members of the workspace see its custom metrics, and the workspace must match the
     -- row's own, so a metric of another workspace is never accepted.
     select * into v_cm from public.custom_metrics c
@@ -70,6 +80,31 @@ begin
 end;
 $$;
 revoke execute on function public.body_metrics_before_write() from public, anon, authenticated;
+
+-- A custom metric with values: its unit stays, and its range may widen but never narrow past a value already logged
+-- (in body_metrics or on a scan). Security definer, so every value counts, whoever can see it.
+create function private.custom_metrics_keep_values() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_key text := 'custom:' || old.id;
+begin
+  if new.unit_label is distinct from old.unit_label and (
+    exists (select 1 from public.body_metrics b where b.metric_key = v_key)
+    or exists (select 1 from public.body_measurement_values v where v.metric_key = v_key)) then
+    raise exception 'This metric already has values, so its unit can''t change.' using errcode = '23514';
+  end if;
+  if (new.min > old.min or new.max < old.max) and (
+    exists (select 1 from public.body_metrics b where b.metric_key = v_key and (b.value < new.min or b.value > new.max))
+    or exists (select 1 from public.body_measurement_values v
+      where v.metric_key = v_key and (v.value < new.min or v.value > new.max))) then
+    raise exception 'Some values are outside the new range.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function private.custom_metrics_keep_values() from public, anon, authenticated, service_role;
+create trigger custom_metrics_keep_values before update of unit_label, min, max on public.custom_metrics
+  for each row execute function private.custom_metrics_keep_values();
 
 -- 3. metric_entries: custom values of scans ----------------------------------------------------------------------------
 
