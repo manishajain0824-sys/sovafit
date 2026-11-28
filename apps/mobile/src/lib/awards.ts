@@ -15,6 +15,7 @@ import {
   parseLadderCache,
   withLocalPick,
   withServerAwards,
+  withoutLocalPick,
   type LadderCache,
   type PendingReveal,
 } from './awards-logic';
@@ -170,18 +171,25 @@ async function writeLadderCache(key: string, cache: LadderCache): Promise<void> 
   }
 }
 
-/** The ladder animal of each of the client's awards with this coach, with its log's finish time. Throws offline. */
-async function fetchLadderAwards(userId: string, workspaceId: string): Promise<LadderAward[]> {
+/**
+ * The ladder animal of each of the client's awards with this coach, with its log's finish time, and every awarded log
+ * (with or without an animal). Throws offline.
+ */
+async function fetchLadderAwards(
+  userId: string,
+  workspaceId: string,
+): Promise<{ awards: LadderAward[]; awardedLogIds: string[] }> {
   const { data, error } = await supabase
     .from('awards')
     .select('log_id, ladder_key:result->ladder->>key, workout_logs!inner(finished_at)')
     .eq('client_id', userId)
     .eq('workspace_id', workspaceId);
   if (error) throw new Error(`awards: ${error.message}`);
-  return data.flatMap((row) => {
+  const awards = data.flatMap((row) => {
     const finishedAt = row.workout_logs?.finished_at;
     return typeof row.ladder_key === 'string' && finishedAt ? [{ logId: row.log_id, finishedAt, key: row.ladder_key }] : [];
   });
+  return { awards, awardedLogIds: data.map((row) => row.log_id) };
 }
 
 /**
@@ -193,7 +201,7 @@ export async function loadLadderAwards(userId: string, workspaceId: string): Pro
   const key = ladderCacheKey(userId, workspaceId);
   // A slow answer still refreshes the copy for next time.
   const refreshed = fetchLadderAwards(userId, workspaceId).then(async (server) => {
-    const cache = withServerAwards(await readLadderCache(key), server);
+    const cache = withServerAwards(await readLadderCache(key), server.awards, server.awardedLogIds);
     await writeLadderCache(key, cache);
     return cache;
   });
@@ -205,6 +213,12 @@ export async function loadLadderAwards(userId: string, workspaceId: string): Pro
 export async function rememberLadderPick(userId: string, workspaceId: string, pick: LadderAward): Promise<void> {
   const key = ladderCacheKey(userId, workspaceId);
   await writeLadderCache(key, withLocalPick(await readLadderCache(key), pick));
+}
+
+/** Forgets the animal previewed for a log whose award came with none (a bonus sticker took its place). Never throws. */
+export async function forgetLadderPick(userId: string, workspaceId: string, logId: string): Promise<void> {
+  const key = ladderCacheKey(userId, workspaceId);
+  await writeLadderCache(key, withoutLocalPick(await readLadderCache(key), logId));
 }
 
 /** The award stored for a finished log (the summary's sticker row), or null: not awarded yet, or offline. */

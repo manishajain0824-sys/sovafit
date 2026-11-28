@@ -1,17 +1,16 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { STICKERS, canReopen, logVolumeKg, sessionBestRows, type AwardResult, type WorkoutLogDoc } from '@caltracker/shared';
+import { canReopen, logVolumeKg, sessionBestRows, type AwardResult, type WorkoutLogDoc } from '@caltracker/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { borderWidth } from '@caltracker/design-tokens';
 import { OffScreen, ShareCard } from '@/components/stickers/share-card';
 import { Sticker } from '@/components/stickers/sticker';
 import { Button, Card, ErrorText, Screen, TextButton, Toast } from '@/components/ui';
-import { stickerSentence, workoutShareLine } from '@/lib/album-logic';
 import { fetchAward } from '@/lib/awards';
 import { SHARE_NOT_READY, prShareCard, shareHref, workoutShareCard } from '@/lib/community-share';
 import { ActionMenu } from '@/components/log/action-menu';
 import { useSaveCard } from '@/lib/use-save-card';
-import { milestoneLine, summaryStickers } from '@/lib/awards-logic';
+import { milestoneLine, summaryHero, summaryStickers } from '@/lib/awards-logic';
 import { effortLine, formatCommentTime, summaryHeadline, unfinishedLines } from '@/lib/active-log-logic';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useHub } from '@/lib/use-progress-data';
@@ -183,8 +182,8 @@ export default function SummaryScreen() {
   // builds the card from the log and its award), so until it arrives Share says so.
   const workoutCard = workoutShareCard(log, award);
   const mayReopen = canReopen(log, Date.now());
-  const ladder = award?.ladder ?? null;
-  const ladderName = ladder ? (STICKERS.find((s) => s.key === ladder.key)?.name ?? ladder.key) : null;
+  // The big sticker with "Save image": the animal, or the bonus sticker that took its place (one sticker per workout).
+  const hero = award ? summaryHero(award, logVolumeKg(log), units) : null;
   const milestone = milestoneLine(award);
   const theirComments = comments.kind === 'ok' ? comments.comments : [];
 
@@ -274,30 +273,30 @@ export default function SummaryScreen() {
         </View>
       ) : null}
 
-      {ladder && ladderName ? (
+      {hero ? (
         <View testID="summary-sticker" style={[styles.row, styles.grey, { borderRadius: radius.card, padding: space[3.5], gap: space[3.5] }]}>
-          <Sticker stickerKey={ladder.key} size={64} shiny={ladder.shiny} variant="sm" />
+          <Sticker stickerKey={hero.key} size={64} shiny={hero.shiny} variant="sm" />
           <View style={[styles.flex, { gap: 2 }]}>
-            <Text style={text('sectionHeading')}>{ladder.isNew ? `New sticker: ${ladderName}` : `Sticker: ${ladderName}`}</Text>
-            <Text style={[text('body'), styles.soft]}>{stickerSentence(logVolumeKg(log), units, ladder.multiple, ladderName)}</Text>
+            <Text style={text('sectionHeading')}>{hero.heading}</Text>
+            <Text style={[text('body'), styles.soft]}>{hero.sentence}</Text>
             <TextButton title="Save image" testID="summary-save-image" align="start" onPress={() => void saveImage()} />
           </View>
           <Toast message={saveToast} onHide={clearToast} testID="summary-save-toast" />
           <OffScreen>
             <ShareCard
               ref={card}
-              stickerKey={ladder.key}
-              shiny={ladder.shiny}
-              line={workoutShareLine(logVolumeKg(log), units, ladder.multiple, ladderName)}
+              stickerKey={hero.key}
+              shiny={hero.shiny}
+              line={hero.shareLine}
               subline={log.name}
             />
           </OffScreen>
         </View>
       ) : null}
-      {award && summaryStickers(award).filter((x) => x.key !== ladder?.key).length > 0 ? (
+      {award && summaryStickers(award).filter((x) => x.key !== hero?.key).length > 0 ? (
         <View testID="summary-stickers" style={[styles.row, styles.wrap, { gap: space[3] }]}>
           {summaryStickers(award)
-            .filter((x) => x.key !== ladder?.key)
+            .filter((x) => x.key !== hero?.key)
             .map((x) => (
               <View key={x.key} style={[styles.centre, { gap: space[1] }]}>
                 <Sticker stickerKey={x.key} size={stickerTheme.summarySize} shiny={x.shiny} variant="sm" />

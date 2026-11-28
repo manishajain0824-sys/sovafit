@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { logVolumeKg, type AwardResult, type LadderAward, type WorkoutLogDoc } from '@caltracker/shared';
 import { RevealCard } from '@/components/stickers/reveal-card';
-import { loadLadderAwards, pendingQueue, rememberLadderPick, requestAward } from '@/lib/awards';
+import { forgetLadderPick, loadLadderAwards, pendingQueue, rememberLadderPick, requestAward } from '@/lib/awards';
 import { buildRevealCards, surpriseCards } from '@/lib/awards-logic';
 import { useNewStickers } from '@/lib/use-new-stickers';
 import { markCoachRevealed } from '@/lib/coach-reveal';
@@ -161,6 +161,13 @@ export default function RevealScreen() {
     if (!shownKey || !log?.finishedAt || !userId || !workspaceId) return;
     void rememberLadderPick(userId, workspaceId, { logId: log.id, finishedAt: log.finishedAt, key: shownKey });
   }, [shownKey, log?.id, log?.finishedAt, userId, workspaceId]);
+  // The award came with no animal (a bonus sticker took its place): the preview shown before it must not count.
+  const awardWithoutAnimal = !isSurprise && award !== null && award.ladder === null;
+  const logId = log?.id;
+  useEffect(() => {
+    if (!awardWithoutAnimal || !logId || !userId || !workspaceId) return;
+    void forgetLadderPick(userId, workspaceId, logId);
+  }, [awardWithoutAnimal, logId, userId, workspaceId]);
 
   const finish = useCallback(async () => {
     if (isSurprise && userId) await pendingQueue(userId).remove(id);

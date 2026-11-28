@@ -18,7 +18,7 @@ import {
   type Units,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import { requirementText } from './album-logic';
+import { requirementText, stickerSentence, workoutShareLine } from './album-logic';
 import type { KeyValueStorage } from './log-store';
 
 export const NEW_PILL = 'NEW for your zoo book';
@@ -93,8 +93,9 @@ export function previewLadder(log: WorkoutLogDoc, ladderAwards: readonly LadderA
 
 /**
  * The cards to show, in order. The ladder card comes from this phone's own log at once (so it shows with no
- * signal, without a pill, because only the server knows whether the animal is new); when the server's award is
- * there, its ladder fields replace that and its drop, rare finds, landmarks and milestone follow.
+ * signal, without a pill, because only the server knows whether the animal is new) until the server's award is there;
+ * then the award decides: its animal (or none: a bonus sticker took its place under the one-sticker rule, or the
+ * workout was too light), then its drop, rare finds, landmarks and Legends.
  * A log with no weighted sets has no ladder card. `withDinos`: the server grants dinosaurs now (useNewStickers).
  */
 export function buildRevealCards(
@@ -108,11 +109,12 @@ export function buildRevealCards(
   const cards: RevealCardView[] = [];
 
   const local = previewLadder(log, ladderAwards, withDinos);
-  const ladder =
-    award?.ladder ??
-    (local
+  // Once the award is there, its animal (or its lack of one) wins over the preview.
+  const ladder = award
+    ? award.ladder
+    : local
       ? { key: local.sticker.key, multiple: local.multiple, isNew: false, count: 0, shiny: false }
-      : null);
+      : null;
   if (ladder) {
     const view = ladderView(volumeKg, units, ladder, false);
     // Before the server answers nothing is known about "new" or "×N": a plain "1.4 Giraffes!", no pill.
@@ -204,10 +206,23 @@ export function parseLadderCache(raw: string | null): LadderCache {
   }
 }
 
-/** The server's list replaces the old one; previews of logs it now has an award for are dropped. */
-export function withServerAwards(cache: LadderCache, server: LadderAward[]): LadderCache {
-  const known = new Set(server.map((a) => a.logId));
+/**
+ * The server's list replaces the old one; previews of logs it now has an award for are dropped. `awardedLogIds`: every
+ * log the server has an award for, with or without an animal (a workout whose bonus sticker took the place of its
+ * animal is not in the ladder list, and its preview must not count). Missing: the ladder list's logs only.
+ */
+export function withServerAwards(
+  cache: LadderCache,
+  server: LadderAward[],
+  awardedLogIds: readonly string[] = server.map((a) => a.logId),
+): LadderCache {
+  const known = new Set([...server.map((a) => a.logId), ...awardedLogIds]);
   return { server, local: cache.local.filter((a) => !known.has(a.logId)) };
+}
+
+/** Forgets the phone's preview for a log (its award came with no animal). */
+export function withoutLocalPick(cache: LadderCache, logId: string): LadderCache {
+  return cache.local.some((a) => a.logId === logId) ? { ...cache, local: cache.local.filter((a) => a.logId !== logId) } : cache;
 }
 
 /** Remembers the phone's preview for a log (replacing an earlier one for the same log). */
@@ -314,6 +329,46 @@ export function summaryStickers(award: AwardResult): SummarySticker[] {
   }
   for (const key of [award.legends ?? [], award.drop ?? [], award.rare, award.landmarks].flat()) out.push({ key, label: nameOf(key), shiny: false });
   return out;
+}
+
+export type SummaryHero = { key: string; shiny: boolean; heading: string; sentence: string; shareLine: string };
+
+const BONUS_LEAD = { legend: 'A Legend appears!', drop: 'A surprise visitor!', rare: 'Rare find!', landmark: 'Landmark reached!' } as const;
+
+/**
+ * The big sticker on the summary, with "Save image": the workout's animal, or, when a bonus sticker took its place
+ * (one sticker per workout), that bonus sticker. Null when the workout gave no sticker.
+ */
+export function summaryHero(award: AwardResult, volumeKg: number, units: Units): SummaryHero | null {
+  if (award.ladder) {
+    const name = nameOf(award.ladder.key);
+    return {
+      key: award.ladder.key,
+      shiny: award.ladder.shiny,
+      heading: award.ladder.isNew ? `New sticker: ${name}` : `Sticker: ${name}`,
+      sentence: stickerSentence(volumeKg, units, award.ladder.multiple, name),
+      shareLine: workoutShareLine(volumeKg, units, award.ladder.multiple, name),
+    };
+  }
+  const bonus: Array<[keyof typeof BONUS_LEAD, string | undefined]> = [
+    ['legend', award.legends?.[0]],
+    ['drop', award.drop ?? undefined],
+    ['rare', award.rare[0]],
+    ['landmark', award.landmarks[0]],
+  ];
+  const found = bonus.find(([, key]) => key);
+  if (!found) return null;
+  const [kind, key] = found as [keyof typeof BONUS_LEAD, string];
+  const name = nameOf(key);
+  const lead = BONUS_LEAD[kind];
+  const lifted = volumeKg > 0 ? formatLogVolume(volumeKg, units).replace(/ lifted$/, '') : null;
+  return {
+    key,
+    shiny: false,
+    heading: kind === 'legend' ? `New Legend: ${name}` : kind === 'landmark' ? `Sticker: ${name}` : `New sticker: ${name}`,
+    sentence: lifted ? `${lead} You lifted ${lifted}.` : lead,
+    shareLine: lifted ? `${lifted} · ${lead}` : lead,
+  };
 }
 
 const PR_KIND: Record<string, string> = { heaviest: 'heaviest', reps_at_weight: 'most reps', e1rm: 'best estimated max' };
