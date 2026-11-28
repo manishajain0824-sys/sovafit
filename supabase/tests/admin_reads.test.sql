@@ -151,25 +151,29 @@ select ok((select bool_and(ok) from (
   'needs attention is ordered by since');
 
 reset role;
--- Ann this week: built a library workout, assigned the program (its copy for Sam is not "built").
+-- Ann this week: built a library workout, assigned the program (its copy for Sam is neither "built" nor counted again
+-- as a workout assigned), and put single workouts on Sam's and Kim's calendars (assigned, not "built").
 insert into public.program_assignments (workspace_id, client_id, program_id, program_name, weeks, start_date, created_by)
 values (:'ws_a', :'sam', :'prog', 'AR Strength', 4, current_date, :'ann') returning id as asg \gset
 insert into public.workouts (workspace_id, name, created_by) values (:'ws_a', 'AR Built', :'ann');
 insert into public.workouts (workspace_id, client_id, scheduled_on, assignment_id, name, created_by)
 values (:'ws_a', :'sam', current_date, :'asg', 'AR Copy', :'ann');
+insert into public.workouts (workspace_id, client_id, scheduled_on, name, created_by)
+values (:'ws_a', :'sam', current_date + 1, 'AR Single Sam', :'ann'), (:'ws_a', :'kim', current_date, 'AR Single Kim', :'ann');
 -- Last week's workout doesn't count this week.
 insert into public.workouts (workspace_id, name, created_by, created_at)
 values (:'ws_a', 'AR Old', :'ann', private.admin_week_start() - interval '1 day');
 
--- coach health tags, and this week = workouts built + programs assigned.
+-- coach health tags, and this week = library workouts built, programs and single workouts assigned, clients reached.
 select tests.act_as_aal(:'owner', 'aal2');
 select results_eq(
-  format($$select name, workspace_name, clients, workouts_built_week, programs_assigned_week, health from public.admin_coaches()
+  format($$select name, workspace_name, clients, workouts_built_week, programs_assigned_week, workouts_assigned_week,
+      clients_assigned_week, health from public.admin_coaches()
     where workspace_id in (%L, %L, %L) order by name$$, :'ws_a', :'ws_b', :'ws_c'),
-  $$values ('Ann Coach'::text, 'AR Alpha'::text, 2, 1, 1, 'good'::text),
-    ('Bob Coach', 'AR Beta', 1, 0, 0, 'inactive'),
-    ('Cat Coach', 'AR Gamma', 1, 0, 0, 'quiet')$$,
-  'coach health tags (good, inactive, quiet) and this week''s workouts built and programs assigned');
+  $$values ('Ann Coach'::text, 'AR Alpha'::text, 2, 1, 1, 2, 2, 'good'::text),
+    ('Bob Coach', 'AR Beta', 1, 0, 0, 0, 0, 'inactive'),
+    ('Cat Coach', 'AR Gamma', 1, 0, 0, 0, 0, 'quiet')$$,
+  'coach health tags (good, inactive, quiet) and this week''s built (library only), assigned and clients');
 
 reset role;
 -- Health from whole days: Active up to 3 days, Going quiet 4-13, Inactive 14+ or never.
