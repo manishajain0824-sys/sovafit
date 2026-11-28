@@ -891,8 +891,15 @@ export const SetRowLine = memo(
 const LAST_COLUMN_MAX_FONT_SCALE = 1.3;
 const LAST_COLUMN_NARROW = 430;
 
-function useShowLastColumn(): boolean {
+/**
+ * With each row's ··· (logger-changes board) a phone narrower than this has no room for the LAST TIME column too: the
+ * number boxes would drop under ~35 pt. There, last time shows as one line under the exercise's name instead.
+ */
+const LAST_COLUMN_WITH_MORE = 430;
+
+export function useShowLastColumn(withMore: boolean): boolean {
   const { width, fontScale } = useWindowDimensions();
+  if (withMore && width < LAST_COLUMN_WITH_MORE) return false;
   return !(fontScale > LAST_COLUMN_MAX_FONT_SCALE && width < LAST_COLUMN_NARROW);
 }
 
@@ -931,7 +938,7 @@ export function SetTable({
   const { fontScale } = useWindowDimensions();
   const headings = rows[0]?.cells.map((c) => c.heading) ?? [];
   // No LAST TIME column without a last time (approved LT1 board).
-  const showLast = useShowLastColumn() && rows.some((r) => r.last !== null);
+  const showLast = useShowLastColumn(showMore) && rows.some((r) => r.last !== null);
   return (
     <View style={[styles.table, { borderRadius: radius.card, padding: space[2], gap: space[1] }]}>
       <View style={[styles.row, styles.rowFrame, { gap: space[2], paddingHorizontal: space[2] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -1009,14 +1016,14 @@ export function SetActions({
           accessibilityRole="button"
           accessibilityLabel="Drop set"
           accessibilityState={{ disabled: off }}
-          accessibilityHint={line}
           style={({ pressed }) => [styles.addSet, off && styles.actionOff, pressed && !off && styles.pressed]}
         >
           <Text style={text('sectionHeading')}>↓ Drop set</Text>
         </Pressable>
         <AddSetButton testID={addTestID} onPress={onAdd} title={addTitle} />
       </View>
-      <Text testID={`drop-hint-${idKey}`} importantForAccessibility="no" accessibilityElementsHidden style={[text('caption'), styles.actionHint]}>
+      {/* Read right after the button: where the drop goes, or why it can't (tapping it off says so too). */}
+      <Text testID={`drop-hint-${idKey}`} style={[text('caption'), styles.actionHint]}>
         {line}
       </Text>
     </View>
@@ -1113,7 +1120,7 @@ const styles = StyleSheet.create({
   // The row's swipe: the red "Delete set" sits behind it, clipped inside the row's own rounded box.
   swipeBox: { overflow: 'hidden' },
   behind: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: palette.error, alignItems: 'flex-end', justifyContent: 'center' },
-  swipeDelete: { width: SWIPE_WIDTH, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  swipeDelete: { width: SWIPE_WIDTH, height: '100%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   swipeDeleteText: { color: palette.onError, fontFamily: fontFamilyFor('sans', 800) },
   onPage: { backgroundColor: palette.bg },
   onCard: { backgroundColor: palette.card },

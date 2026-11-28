@@ -29,7 +29,7 @@ import { LockIcon } from '@/components/settings/icons';
 import { palette, pressedOpacity, white, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
-import { SetActions, SetRowLine, SetTable, type TableHandlers } from './set-table';
+import { SetActions, SetRowLine, SetTable, useShowLastColumn, type TableHandlers } from './set-table';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
@@ -165,6 +165,7 @@ function ExerciseHead({
   headingRef,
   page,
   onInfo,
+  lastLine,
 }: {
   ex: ExerciseModel;
   idKey: string;
@@ -172,6 +173,8 @@ function ExerciseHead({
   headingRef: Ref<HostInstance>;
   page: number;
   onInfo: () => void;
+  /** "Last: 140 lb × 8" when the set table has no LAST TIME column (a phone, with each row's ···). */
+  lastLine: string | null;
 }) {
   const { logText: text, space } = useTheme();
   return (
@@ -184,6 +187,11 @@ function ExerciseHead({
         {ex.restLine ? (
           <Text testID={`rest-line-${idKey}`} style={[text('body'), styles.soft]} accessibilityLabel={`${ex.restLine} between sets`}>
             {ex.restLine}
+          </Text>
+        ) : null}
+        {lastLine ? (
+          <Text testID={`last-line-${idKey}`} style={[text('caption'), styles.soft]}>
+            {lastLine}
           </Text>
         ) : null}
       </View>
@@ -211,11 +219,20 @@ function SingleExercise({
   const { space } = useTheme();
   const idKey = keyOf(page, ex);
   const can = logControls(readOnly);
+  const lastColumn = useShowLastColumn(can.more);
   return (
     <View style={{ gap: space[3] }}>
       <CoachNote coachName={coachName} note={coachNote} />
       {between}
-      <ExerciseHead ex={ex} idKey={idKey} details={details} headingRef={headingRef} page={page} onInfo={() => handlers.onInfo(ex)} />
+      <ExerciseHead
+        ex={ex}
+        idKey={idKey}
+        details={details}
+        headingRef={headingRef}
+        page={page}
+        onInfo={() => handlers.onInfo(ex)}
+        lastLine={lastColumn ? null : ex.lastLine}
+      />
       <ExerciseBadges badges={ex.badges} help={ex.badgeHelp} testID={`badges-${idKey}`} logging />
       <Notes ex={ex} idKey={idKey} />
       <ExerciseTools
