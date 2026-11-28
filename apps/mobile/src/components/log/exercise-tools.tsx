@@ -96,6 +96,7 @@ export function Tool({
   testID,
   dotted,
   icon,
+  unavailable,
   onPress,
 }: {
   title: string;
@@ -104,6 +105,8 @@ export function Tool({
   /** A dashed ring: something is waiting here (the coach added a substitute). */
   dotted?: boolean;
   icon?: ToolIconName;
+  /** Why it can't be used now: dimmed, announced as unavailable with the reason; a tap still runs onPress (to say why). */
+  unavailable?: string | null;
   onPress: () => void;
 }) {
   const { logText: text, radius, space, colors } = useTheme();
@@ -113,11 +116,14 @@ export function Tool({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={unavailable ? { disabled: true } : undefined}
+      accessibilityHint={unavailable ?? undefined}
       hitSlop={4}
       style={({ pressed }) => [
         styles.tool,
         { borderRadius: radius.pill, paddingHorizontal: icon === 'more' ? 0 : space[3.5], gap: 6 },
         dotted && styles.dotted,
+        unavailable ? styles.unavailable : null,
         pressed && { opacity: pressedOpacity },
       ]}
     >
@@ -128,8 +134,8 @@ export function Tool({
 }
 
 /** "+ Exercise": a library exercise for this session only, right after this page (the picker says where). */
-export function AddExerciseTool({ idKey, name, onPress }: { idKey: string; name: string; onPress: () => void }) {
-  return <Tool icon="add" title="Exercise" label={`Add an exercise after ${name}`} testID={`add-exercise-${idKey}`} onPress={onPress} />;
+export function AddExerciseTool({ idKey, name, unavailable = null, onPress }: { idKey: string; name: string; unavailable?: string | null; onPress: () => void }) {
+  return <Tool icon="add" title="Exercise" label={`Add an exercise after ${name}`} testID={`add-exercise-${idKey}`} unavailable={unavailable} onPress={onPress} />;
 }
 
 /**
@@ -145,6 +151,7 @@ export function ExerciseTools({
   onMessage,
   onSwap,
   onAddExercise,
+  addExerciseReason = null,
   onMore,
 }: {
   /** "<page>-<exercise>", for test ids. */
@@ -158,6 +165,8 @@ export function ExerciseTools({
   onSwap: (() => void) | null;
   /** Null hides + Exercise (read only). */
   onAddExercise: (() => void) | null;
+  /** The session is full: + Exercise dims and says why. */
+  addExerciseReason?: string | null;
   onMore: (() => void) | null;
 }) {
   const { space } = useTheme();
@@ -177,7 +186,7 @@ export function ExerciseTools({
           onPress={onSwap}
         />
       ) : null}
-      {onAddExercise ? <AddExerciseTool idKey={idKey} name={name} onPress={onAddExercise} /> : null}
+      {onAddExercise ? <AddExerciseTool idKey={idKey} name={name} unavailable={addExerciseReason} onPress={onAddExercise} /> : null}
       {onMore ? <Tool icon="more" title="···" label={`More for ${name}`} testID={`more-${idKey}`} onPress={onMore} /> : null}
     </View>
   );
@@ -207,6 +216,7 @@ const styles = StyleSheet.create({
     borderColor: palette.line,
   },
   toolText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700), fontSize: 15 },
+  unavailable: { opacity: 0.5 },
   dotted: { borderWidth: borderWidth.card, borderStyle: 'dashed', borderColor: palette.line },
   ink: { color: palette.ink },
 });

@@ -71,6 +71,8 @@ type Common = {
   recentSetId: string | null;
   /** + Exercise: one for this session, right after this page; null hides it (read only). */
   onAddExercise: (() => void) | null;
+  /** The session is full ("A session holds at most 30 exercises."): + Exercise dims and says why; else null. */
+  addExerciseReason: string | null;
   /** The coach's first name ("Note for Luca"), or null. */
   coachName: string | null;
   /** The coach's note on the workout: shown on the first page only. */
@@ -219,6 +221,7 @@ function SingleExercise({
   between,
   drop,
   onAddExercise,
+  addExerciseReason,
 }: Common & { ex: ExerciseModel; rows: RowModel[]; between?: ReactNode; drop: DropButton }) {
   const { space } = useTheme();
   const idKey = keyOf(page, ex);
@@ -247,6 +250,7 @@ function SingleExercise({
         onMessage={can.message ? () => handlers.onMessage(ex) : null}
         onSwap={can.swap ? () => handlers.onSwap(ex) : null}
         onAddExercise={onAddExercise}
+        addExerciseReason={addExerciseReason}
         onMore={can.more ? () => handlers.onMore(ex) : null}
       />
       <SubstituteStrip ex={ex} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} />
@@ -346,6 +350,7 @@ export function SupersetPage({
   details,
   handlers,
   onAddExercise,
+  addExerciseReason,
   headingRef,
   onMarkAll,
   readOnly,
@@ -512,7 +517,7 @@ export function SupersetPage({
         {/* Once for the whole superset, under its exercises: the new exercise goes after it, never inside it. */}
         {onAddExercise ? (
           <View style={[styles.addRow, { paddingVertical: space[2] }]}>
-            <AddExerciseTool idKey={`${page}`} name={model.heading} onPress={onAddExercise} />
+            <AddExerciseTool idKey={`${page}`} name={model.heading} unavailable={addExerciseReason} onPress={onAddExercise} />
           </View>
         ) : null}
       </View>
