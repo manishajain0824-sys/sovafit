@@ -198,7 +198,8 @@ export {
 export { workoutPreview } from './workouts/preview';
 export { exerciseSummaryLine, workoutSummaryRows } from './workouts/summary';
 export type { WorkoutSummaryRow } from './workouts/summary';
-export { blockBadges, supersetLetter } from './workouts/badges';
+export { blockBadges, blockMarks, supersetLetter } from './workouts/badges';
+export type { BlockMark } from './workouts/badges';
 export { MAX_SUPERSET_EXERCISES, supersetExerciseMark } from './workouts/superset-marks';
 export type { ExerciseTone } from './workouts/superset-marks';
 export { blockCollapsedSummary, exerciseCollapsedLine, stepReps, stepWeight, weightStep } from './workouts/collapsed';

@@ -1,4 +1,5 @@
 import type { BlockKind } from './schema';
+import { supersetExerciseMark, type ExerciseTone } from './superset-marks';
 
 /** A superset's letter by its place among the workout's supersets: A … Z, then AA, AB … (a workout holds ≤ 30 blocks). */
 export function supersetLetter(n: number): string {
@@ -20,5 +21,23 @@ export function blockBadges(blocks: ReadonlyArray<{ kind: BlockKind; exercises: 
     if (block.kind !== 'superset') return [String(i + 1)];
     const letter = supersetLetter(supersets++);
     return block.exercises.map((_, ei) => `${letter}${ei + 1}`);
+  });
+}
+
+/** One card's badge: its text and, for a superset exercise, its colour token (else null). */
+export type BlockMark = { text: string; tone: ExerciseTone | null };
+
+/**
+ * The badges as colour + number (approved logger board, 2026-11-28: no "A1 / B1"). Every block is one numbered step
+ * ("3"); a superset's exercises show their place in it ("1", "2") on their exercise colour, the same colour and number
+ * the logger uses. The superset's own name ("Superset A") is unchanged.
+ */
+export function blockMarks(blocks: ReadonlyArray<{ kind: BlockKind; exercises: ReadonlyArray<unknown> }>): BlockMark[][] {
+  return blocks.map((block, i) => {
+    if (block.kind !== 'superset') return [{ text: String(i + 1), tone: null }];
+    return block.exercises.map((_, ei) => {
+      const m = supersetExerciseMark(ei);
+      return { text: String(m.number), tone: m.tone };
+    });
   });
 }
