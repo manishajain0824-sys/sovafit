@@ -6,7 +6,7 @@ import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 // Pinned forms on Home (2026-11-28): pin, unpin and reorder the coach's own pins. The workspace and the coach come
-// from requireCoach(), never the browser; RLS (20261128000100_form_pins.sql) checks again that the pin is his and the
+// from requireCoach(), never the browser; RLS (20261128000200_form_pins.sql) checks again that the pin is his and the
 // form is in a workspace he coaches.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
