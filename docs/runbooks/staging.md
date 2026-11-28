@@ -1,6 +1,6 @@
 # Staging runbook
 
-Staging lives at https://staging.sovafit.app. Web app: Cloudflare Workers (OpenNext adapter). Backend: Supabase project `caltracker-staging` (ref `vfjnnofocxbpnhwpvkva`). Invite emails: Resend, from `invites@caltracker.app`.
+Staging lives at https://staging.sovafit.app. Web app: Cloudflare Workers (OpenNext adapter). Backend: Supabase project `caltracker-staging` (ref `vfjnnofocxbpnhwpvkva`). Invite emails: Resend, from `invites@sovafit.app`.
 
 Admin site: https://admin.sovafit.app, deployed by the same pipeline against the staging database until go-live. See `docs/runbooks/admin.md`.
 
@@ -40,7 +40,7 @@ The smoke job uploads no test report: the repo is public, and Playwright's failu
    - Redirect URLs: `https://staging.sovafit.app/**` and `caltracker://**` (keep `https://staging.caltracker.app/**` until 7 Jan 2027, while the old site still runs)
 3. Supabase Dashboard -> Authentication -> SMTP (custom SMTP, so confirmation emails reach real inboxes; the built-in service is heavily rate-limited):
    - Host `smtp.resend.com`, port `465`, username `resend`, password = a Resend API key
-   - Sender email `invites@caltracker.app`, sender name `CalTracker`
+   - Sender email `invites@sovafit.app`, sender name `CalTracker`
    - This is done by hand in the dashboard, it is not automated.
 4. Supabase Dashboard -> Authentication -> Email Templates. The invite link must go through the web app, which verifies the token and lets the new coach set a password. Without this, invited coaches cannot get in.
    - **Invite user**: set the message body to the contents of `supabase/templates/invite.html`. The link is `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/set-password`.
@@ -182,7 +182,7 @@ Only the SQL Editor (postgres) and the service role can change the row; the app 
 
 The smoke job needs a real staging coach who has a password.
 
-1. Actions -> Deploy staging -> Run workflow (branch `main`), `action = provision-coach`, with a mailbox you control (for example `smoke@caltracker.app` forwarding to you), a first name (last name optional) and a workspace name such as `Smoke Test`.
+1. Actions -> Deploy staging -> Run workflow (branch `main`), `action = provision-coach`, with a mailbox you control (for example `smoke@sovafit.app` forwarding to you), a first name (last name optional) and a workspace name such as `Smoke Test`.
 2. Open the invite email, follow the link (it lands on `/set-password` on staging) and choose a password.
 3. Add the secrets `STAGING_SMOKE_COACH_EMAIL` (that email) and `STAGING_SMOKE_COACH_PASSWORD` (that password).
 4. Re-run Deploy staging (or merge the next change). Until the secrets exist, the automatic smoke job fails by design.

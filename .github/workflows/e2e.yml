@@ -50,7 +50,7 @@ jobs:
         run: |
           cat > supabase/functions/.env <<EOF
           PUBLIC_SITE_URL=$CI_SITE_URL
-          INVITE_FROM_EMAIL=CalTracker <invites@caltracker.app>
+          INVITE_FROM_EMAIL=CalTracker <invites@sovafit.app>
           SMTP_HOST=host.docker.internal
           SMTP_PORT=$CI_SMTP_PORT
           EOF
@@ -120,7 +120,7 @@ jobs:
         run: |
           cat > supabase/functions/.env <<EOF
           PUBLIC_SITE_URL=$CI_SITE_URL
-          INVITE_FROM_EMAIL=CalTracker <invites@caltracker.app>
+          INVITE_FROM_EMAIL=CalTracker <invites@sovafit.app>
           SMTP_HOST=host.docker.internal
           SMTP_PORT=$CI_SMTP_PORT
           EOF

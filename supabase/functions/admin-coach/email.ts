@@ -26,7 +26,7 @@ export function renderWorkspaceClosedEmail(p: WorkspaceClosedEmailParams): {
   const lines = [
     `${coach} has closed their coaching workspace on CalTracker, so you no longer have access to its workouts, programs, messages and community.`,
     'Your CalTracker account is still here. If you start training with another coach on CalTracker, they can invite you with this email address.',
-    'If you’d rather delete your account, open the app and go to Settings → Delete account, or reply to support@caltracker.app.',
+    'If you’d rather delete your account, open the app and go to Settings → Delete account, or reply to support@sovafit.app.',
   ];
   const text = ['CalTracker', '', greeting, '', ...lines.flatMap((l) => [l, '']), '— CalTracker'].join('\n');
   const html = `<p><strong>CalTracker</strong></p>

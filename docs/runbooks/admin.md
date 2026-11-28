@@ -114,7 +114,7 @@ gone. Ask a developer to check the `admin-coach` function logs (Supabase Dashboa
 Logs).
 
 **Setup:** none. The `admin-coach` function deploys with the others, and it uses secrets the project already has for
-`send-invite` (`RESEND_API_KEY`, `PUBLIC_SITE_URL`). The client email comes from `CalTracker <hello@caltracker.app>`. To
+`send-invite` (`RESEND_API_KEY`, `PUBLIC_SITE_URL`). The client email comes from `CalTracker <hello@sovafit.app>`. To
 use another sender, set the function secret `NOTICE_FROM_EMAIL`.
 
 ## 7. Switching to production (at go-live)

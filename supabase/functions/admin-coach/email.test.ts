@@ -7,7 +7,7 @@ Deno.test('workspace-closed email: subject, greeting and the three lines from th
   assertStringIncludes(m.text, 'Hi Kay,');
   assertStringIncludes(m.text, 'Luca Banks has closed their coaching workspace on CalTracker');
   assertStringIncludes(m.text, 'they can invite you with this email address');
-  assertStringIncludes(m.text, 'Settings → Delete account, or reply to support@caltracker.app');
+  assertStringIncludes(m.text, 'Settings → Delete account, or reply to support@sovafit.app');
   assertStringIncludes(m.html, '<p>Hi Kay,</p>');
 });
 

@@ -8,7 +8,7 @@ const source = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8
 describe('Settings: HELP & LEGAL rows', () => {
   it('lists Help & feedback, Privacy policy and Terms of use, in the board’s order', () => {
     expect(HELP_LEGAL_ROWS.map((r) => [r.testID, r.label, r.detail ?? null])).toEqual([
-      ['settings-help', 'Help & feedback', 'Email support@caltracker.app'],
+      ['settings-help', 'Help & feedback', 'Email support@sovafit.app'],
       ['settings-privacy', 'Privacy policy', null],
       ['settings-terms', 'Terms of use', null],
     ]);
@@ -16,14 +16,14 @@ describe('Settings: HELP & LEGAL rows', () => {
 
   it('opens the public web pages for privacy and terms', () => {
     const url = Object.fromEntries(HELP_LEGAL_ROWS.map((r) => [r.key, r.url]));
-    expect(url.privacy).toBe('https://caltracker.app/privacy');
-    expect(url.terms).toBe('https://caltracker.app/terms');
+    expect(url.privacy).toBe('https://sovafit.app/privacy');
+    expect(url.terms).toBe('https://sovafit.app/terms');
     expect(url.help).toBeUndefined();
   });
 
   it('emails support with the app version and device, and nothing personal', () => {
     const url = helpMailto('1.0.0 (3)', 'iPhone 15, iOS 26.1');
-    expect(url.startsWith('mailto:support@caltracker.app?subject=CalTracker%20help&body=')).toBe(true);
+    expect(url.startsWith('mailto:support@sovafit.app?subject=CalTracker%20help&body=')).toBe(true);
     expect(new URL(url).searchParams.get('body')).toBe('\n\n---\nApp: iOS app\nVersion: 1.0.0 (3)\nDevice: iPhone 15, iOS 26.1');
   });
 });
@@ -49,8 +49,8 @@ describe('version and device', () => {
 describe('sign-in legal links', () => {
   it('links Privacy and Terms', () => {
     expect(SIGN_IN_LEGAL_LINKS).toEqual([
-      { testID: 'sign-in-privacy', label: 'Privacy', url: 'https://caltracker.app/privacy' },
-      { testID: 'sign-in-terms', label: 'Terms', url: 'https://caltracker.app/terms' },
+      { testID: 'sign-in-privacy', label: 'Privacy', url: 'https://sovafit.app/privacy' },
+      { testID: 'sign-in-terms', label: 'Terms', url: 'https://sovafit.app/terms' },
     ]);
   });
 });

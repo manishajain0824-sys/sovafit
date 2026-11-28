@@ -15,7 +15,7 @@ How to read this list:
 - [x] Usage tracking (PostHog) on staging
 
 ## 1. Decisions needed from you first
-- [x] **Privacy policy names "CalTracker" only** (no personal name), contact support@caltracker.app. Decided 2026-11-10.
+- [x] **Privacy policy names "CalTracker" only** (no personal name), contact support@sovafit.app. Decided 2026-11-10.
 - [ ] **Optional: register a business** if you want your name off Apple's App Store "Seller" line. Form an LLC or similar (~$50–300), get a free D-U-N-S number (1–2 weeks), then ask Apple to convert the developer account to Organization.
 - [ ] **Production database region.** Staging is East US. Same, or closer to where Luca's clients live?
 - [ ] **Who gets the daily error email?** For example, just you, or you and Luca.
@@ -30,7 +30,7 @@ How to read this list:
 ## 2. Code to build (Claude)
 - [ ] **Delete my account** in the phone Settings (Apple requires this). It erases the client's workouts, meals, photos, messages and stickers. Coaches close accounts by email.
 - [ ] **Privacy policy and terms pages** at `caltracker.app/privacy` and `/terms`, linked from sign-in on web and phone. You review the wording before launch.
-- [ ] **Help & feedback** button on the phone and the website, which opens an email to `support@caltracker.app`.
+- [ ] **Help & feedback** button on the phone and the website, which opens an email to `support@sovafit.app`.
 - [ ] **Error alerts:** errors from the phone, the website and the server get saved, and you get one email a day when something broke, plus an alert if errors spike.
 - [ ] **Production deploy pipeline:** the same deploy as staging, pointed at production, which can only be started by hand from `main`.
 - [ ] **Phone app built for production:** the TestFlight build points at the production database.
@@ -45,7 +45,7 @@ How to read this list:
 - [ ] **Cloudflare:**
   - free the bare `caltracker.app` address: until go-live the **staging** Worker holds it (custom domain added in #181 so the app's privacy link works). Remove the `caltracker.app` route from `apps/web/wrangler.jsonc` and the `ROOT_HOST` redirect block from `apps/web/src/proxy.ts`, merge so staging redeploys without it, and only then run Deploy production;
   - add the DMARC email record;
-  - turn on Email Routing so `support@caltracker.app` forwards to your inbox.
+  - `support@sovafit.app` is a Zoho Mail alias of admin@sovafit.app (MX, SPF, DKIM and DMARC set in Cloudflare).
 - [ ] **GitHub secrets:** the `PROD_…` list in the go-live plan (database URL, keys, project ref, password, Resend key, function secret, error email recipients).
 - [ ] **Push on production:**
   - Claude sets the same Apple push key on the production database;
