@@ -1,14 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { updateSession } from '@/lib/supabase/middleware';
 
-const ROOT_HOST = 'caltracker.app';
-const STAGING_HOST = 'staging.caltracker.app';
+const ROOT_HOST = 'sovafit.app';
+const STAGING_HOST = 'staging.sovafit.app';
 
 // Next 16 renamed the `middleware` file convention to `proxy`.
 export async function proxy(request: NextRequest) {
   // Until go-live the root domain only serves the public privacy policy and terms (left out of the matcher below), so the
   // app's links work. Every other root-domain page goes to the staging site, where sign-in lives. Remove at go-live.
-  // A trailing dot ("caltracker.app.") is the same host, so it is matched too.
+  // A trailing dot ("sovafit.app.") is the same host, so it is matched too.
   if (request.nextUrl.hostname.replace(/\.$/, '') === ROOT_HOST) {
     const url = request.nextUrl.clone();
     url.protocol = 'https:';

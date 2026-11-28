@@ -7,9 +7,9 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "caltracker-web-staging" }],
   "routes": [
-    { "pattern": "staging.caltracker.app", "custom_domain": true, "zone_name": "caltracker.app" },
-    // Until go-live the root domain is served by this staging Worker so the app's privacy link (caltracker.app/privacy)
-    // works. proxy.ts sends every other root-domain page to staging.caltracker.app. Remove at go-live.
-    { "pattern": "caltracker.app", "custom_domain": true, "zone_name": "caltracker.app" }
+    { "pattern": "staging.sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" },
+    // Until go-live the root domain is served by this staging Worker so the app's privacy link (sovafit.app/privacy)
+    // works. proxy.ts sends every other root-domain page to staging.sovafit.app. Remove at go-live.
+    { "pattern": "sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" }
   ]
 }

@@ -70,7 +70,7 @@ function isLocalHost(hostname: string | null): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1';
 }
 
-/** "staging.caltracker.app:443" → "staging.caltracker.app". */
+/** "staging.sovafit.app:443" → "staging.sovafit.app". */
 export function hostnameOf(host: string | null): string | null {
   if (!host) return null;
   return host.replace(/:\d+$/, '').toLowerCase() || null;

@@ -14,12 +14,12 @@ test('logs: the Person search finds a typo, picking filters the rows, × shows e
   await page.goto('/logs');
   await expect(page.getByRole('row', { name: new RegExp(`Kay K${t}`) })).toBeVisible();
 
-  // "Beuno" swaps two letters of "Banks" (smart search forgives typos only in words of 5+ letters, so not "Luiz").
+  // "Bnaks" swaps two letters of "Banks" (smart search forgives typos only in words of 5+ letters, so not "Luka").
   // Enter picks the top suggestion and filters straight away (no Filter button).
   const person = page.getByRole('combobox', { name: 'Person' });
   await expect(person).toHaveAttribute('placeholder', 'Search by name or email');
   await expect(page.getByRole('button', { name: 'Filter' })).toHaveCount(0);
-  await person.fill(`Luca Beuno${t}`);
+  await person.fill(`Luca Bnaks${t}`);
   await expect(page.getByRole('option', { name: new RegExp(`Luca Banks${t}`) })).toBeVisible();
   await person.press('Enter');
   await expect(page).toHaveURL(new RegExp(`person=${coach.id}`));
