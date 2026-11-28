@@ -38,6 +38,13 @@ async function newForm(name: string): Promise<string> {
   return r.data.id;
 }
 
+/** The demo coach's pins as saved, by form name, in order. */
+async function pinnedNames(): Promise<string[]> {
+  const r = await admin.from('form_pins').select('position, form_templates(name)').eq('coach_id', coachId).order('position');
+  if (r.error) throw r.error;
+  return r.data.map((p) => (p.form_templates as { name: string } | null)?.name ?? '?');
+}
+
 const card = (page: Page) => page.getByTestId('pinned-forms');
 const cardNames = (page: Page) => card(page).getByTestId('pinned-form-name');
 const sheetPinned = (sheet: Locator) => sheet.getByTestId('pinned-sheet-row').locator('[id^="pin-"]');
@@ -72,7 +79,7 @@ for (const { size, width, use } of SIZES) {
       await expect(card(page).getByText('Pin forms you fill in during sessions')).toBeVisible();
       await audit(page, size);
 
-      await card(page).getByRole('button', { name: 'Edit pinned forms' }).click();
+      await card(page).getByRole('button', { name: '+ Pin a form' }).click();
       const sheet = page.getByRole('dialog', { name: 'Pinned forms on Home' });
       await expect(sheet).toBeVisible();
       await expect(page).toHaveURL(/sheet=pinned-forms/);
@@ -85,12 +92,29 @@ for (const { size, width, use } of SIZES) {
       await expect(sheet.getByRole('heading', { name: 'Pinned · 2' })).toBeVisible();
       await expect(sheetPinned(sheet)).toHaveText([a, b]);
 
+      // Switched off, A stays in its place (dimmed) so a mis-tap is easy to undo; on again, it is back on top.
+      await sheet.getByRole('switch', { name: a }).click();
+      await expect(sheet.getByRole('switch', { name: a })).toHaveAttribute('aria-checked', 'false');
+      await expect(sheet.getByRole('heading', { name: 'Pinned · 1' })).toBeVisible();
+      await expect(sheetPinned(sheet)).toHaveText([a, b]);
+      await sheet.getByRole('switch', { name: a }).click();
+      await expect(sheet.getByRole('heading', { name: 'Pinned · 2' })).toBeVisible();
+      await expect(sheetPinned(sheet)).toHaveText([a, b]);
+
       // ↑ on B's handle moves it above A.
       await sheet.getByRole('button', { name: `Reorder ${b}` }).focus();
       await page.keyboard.press('ArrowUp');
       await expect(sheetPinned(sheet)).toHaveText([b, a]);
       await expect(sheet.getByRole('status')).toContainText(`${b}: place 1 of 2`);
       await expect(sheet.getByRole('button', { name: `Reorder ${b}` })).toBeFocused();
+      // Without dragging: ⋯ › Move down, then back up (Move up on the first row is there but unavailable).
+      await sheet.getByRole('button', { name: `Move ${b}` }).click();
+      await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+      await page.getByRole('menuitem', { name: 'Move down' }).click();
+      await expect(sheetPinned(sheet)).toHaveText([a, b]);
+      await sheet.getByRole('button', { name: `Move ${b}` }).click();
+      await page.getByRole('menuitem', { name: 'Move up' }).click();
+      await expect(sheetPinned(sheet)).toHaveText([b, a]);
 
       if (size === 'desktop') {
         // Dragging A's handle back above B.
@@ -118,7 +142,7 @@ for (const { size, width, use } of SIZES) {
       await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
       await page.getByRole('menuitem', { name: 'Move down' }).click();
       await expect(cardNames(page)).toHaveText([a, b]);
-      await expect.poll(async () => (await admin.from('form_pins').select('template_id, position, form_templates(name)').eq('coach_id', coachId).order('position')).data?.map((p) => (p.form_templates as { name: string } | null)?.name)).toEqual([a, b]);
+      await expect.poll(async () => pinnedNames()).toEqual([a, b]);
       await page.reload();
       await expect(cardNames(page)).toHaveText([a, b]);
       await audit(page, size);
@@ -154,21 +178,70 @@ for (const { size, width, use } of SIZES) {
       const row = page.getByTestId('form-row').filter({ hasText: name });
       await row.getByRole('button', { name: `More for ${name}` }).click();
       await page.getByRole('menuitem', { name: 'Pin to Home' }).click();
-      await expect(page.getByRole('status').filter({ hasText: 'Pinned to Home' })).toBeVisible();
+      const pinned = page.getByRole('status').filter({ hasText: 'Pinned to Home' });
+      await expect(pinned).toBeVisible();
+      // Undo takes it off again; then pin it for real.
+      await pinned.getByRole('button', { name: 'Undo' }).click();
+      await expect.poll(pinnedNames).toEqual([]);
+      await row.getByRole('button', { name: `More for ${name}` }).click();
+      await page.getByRole('menuitem', { name: 'Pin to Home' }).click();
+      await expect.poll(pinnedNames).toEqual([name]);
       await row.getByRole('button', { name: `More for ${name}` }).click();
       await expect(page.getByRole('menuitem', { name: 'Unpin from Home' })).toBeVisible();
       await page.keyboard.press('Escape');
 
       await page.goto('/home');
       await expect(cardNames(page)).toHaveText([name]);
-      await card(page).getByRole('button', { name: `Fill in ${name}` }).click();
+      // The whole row starts it, like its Fill in button.
+      await card(page).getByRole('button', { name: `${name}: fill in` }).click();
       const who = page.getByRole('dialog', { name: 'Who is it for?' });
       await expect(who).toBeVisible();
-      await who.getByRole('radio', { name: /Someone else/ }).check();
-      await who.getByRole('textbox', { name: 'Name' }).fill(person);
+      await who.getByRole('searchbox', { name: 'Find a client' }).fill(person);
+      await who.getByRole('radio', { name: `New person: “${person}”` }).check();
       await who.getByRole('button', { name: 'Start' }).click();
       await expect(page).toHaveURL(/\/assessments\/forms\/filled\/[0-9a-f-]{36}$/);
       await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     });
   });
 }
+
+test.describe('Forms tab Undo and a save that fails', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('Unpin from Home on the Forms tab, then Undo: back in its old place', async ({ page }) => {
+    const tag = unique().slice(-6);
+    const [x, y] = [`Pin X ${tag}`, `Pin Y ${tag}`];
+    const xId = await newForm(x);
+    const yId = await newForm(y);
+    const ins = await admin.from('form_pins').insert([
+      { coach_id: coachId, workspace_id: workspaceId, template_id: xId, position: 0 },
+      { coach_id: coachId, workspace_id: workspaceId, template_id: yId, position: 1 },
+    ]);
+    if (ins.error) throw ins.error;
+    await signInAsCoach(page);
+    await page.goto('/assessments/forms');
+    await page.getByRole('searchbox', { name: 'Search forms' }).fill(tag);
+    await page.getByTestId('form-row').filter({ hasText: x }).getByRole('button', { name: `More for ${x}` }).click();
+    await page.getByRole('menuitem', { name: 'Unpin from Home' }).click();
+    await expect.poll(pinnedNames).toEqual([y]);
+    await page.getByRole('status').filter({ hasText: 'Unpinned from Home' }).getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(pinnedNames).toEqual([x, y]);
+  });
+
+  test('a pin that can\'t be saved goes back and says so', async ({ page }) => {
+    const tag = unique().slice(-6);
+    const z = `Pin Z ${tag}`;
+    await newForm(z);
+    await signInAsCoach(page);
+    await page.goto('/home');
+    await card(page).getByRole('button', { name: '+ Pin a form' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Pinned forms on Home' });
+    await sheet.getByRole('searchbox', { name: 'Search forms' }).fill(tag);
+    // Every server action fails from here (as when the connection drops).
+    await page.route('**/*', (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] ? route.abort() : route.continue()));
+    await sheet.getByRole('switch', { name: z }).click();
+    await expect(sheet.getByRole('alert')).toBeVisible();
+    await expect(sheet.getByRole('switch', { name: z })).toHaveAttribute('aria-checked', 'false');
+    expect(await pinnedNames()).toEqual([]);
+  });
+});

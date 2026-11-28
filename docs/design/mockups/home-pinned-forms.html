@@ -9,7 +9,7 @@
   and pinned-forms-edit.html). iPhone 390, iPad 820 and desktop 1280, Dark (the coach default) and Light, plus the
   "Pinned forms on Home" sheet open, the row's ⋯ menu and the empty card. Colours are the real TH1 tokens
   (packages/design-tokens); the rest of Home (Training now, Today, Needs attention) is today's layout, unchanged.
-  Rendered to home-pinned-forms.png with headless Chrome.
+  Rendered to home-pinned-forms.png with headless Chrome. Rev. 2 (2026-11-28) after two reviews: plain assessment card, full in-person path, dimmed Start, 2-line titles, Show all, empty states, sheet details, focus rings, Training now first on iPhone.
 -->
 <style>
 .dark{--ct-bg:#171717;--ct-card:#292725;--ct-fill:#33302D;--ct-text:#F3E9DE;--ct-text2:#A69D94;--ct-copper-text:#D49A73;--ct-primary:#B8734F;--ct-on-primary:#171717;--ct-brand:#B8734F;--ct-line:#85796F;--ct-divider:#49423C;--ct-selected:#F3E9DE;--ct-on-selected:#171717;--ct-success:#8FAE9B;--ct-success-bg:#2F3A33;--ct-warning-bg:#3B2F26;--ct-error:#D9837A;--ct-hero-start:#2E2A27;--ct-hero-end:#211F1D;--ct-hero-glow:#7A4E36;--ct-scrim:rgba(0,0,0,.6);--ct-meter:#B8734F}
@@ -126,63 +126,149 @@ h2.row{font-size:20px;margin:40px 0 14px;color:#F3E9DE}
 .note{position:absolute;z-index:9;font-size:12px;background:#3d3a1f;color:#efe2a0;border-radius:8px;padding:6px 8px;max-width:230px;line-height:1.35}
 ul.notes{color:#B9AEA4;max-width:1500px;margin:40px 0 0;padding-left:20px}ul.notes li{margin:6px 0}
 </style>
+
+<style>
+.heroPlain{background:var(--ct-card)!important}
+.btn.dim{opacity:.5}
+.focus{outline:2px solid var(--ct-text);outline-offset:2px}
+.focusIn{box-shadow:0 0 0 2px var(--ct-bg),0 0 0 4px var(--ct-text)}
+.li.tap{cursor:pointer}
+.ghost .who{opacity:.55}
+.showAll{align-self:flex-start;min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--ct-line);font-weight:800}
+.menu .dis{opacity:.5}
+.actionSheet{position:absolute;left:8px;right:8px;bottom:12px;z-index:8;padding:8px;border-radius:20px;background:var(--ct-card)}
+.actionSheet div{min-height:52px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;border-radius:12px}
+.actionSheet div+div{border-top:1px solid var(--ct-divider)}
+.actionSheet .t{font-size:13px;color:var(--ct-text2);font-weight:600;min-height:36px}
+.searchFilled{color:var(--ct-text)}
+.searchFilled .clr{margin-left:auto;width:28px;height:28px;border-radius:50%;background:var(--ct-fill);display:grid;place-items:center;color:var(--ct-text2);font-size:14px}
+.pick{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border-radius:12px}
+.pick+.pick{margin-top:6px}
+.pick .radio{margin-left:auto;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--ct-line)}
+.pick.on .radio{box-shadow:inset 0 0 0 7px var(--ct-text)}
+.pick.new{box-shadow:inset 0 0 0 1.5px var(--ct-line)}
+.kick{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ct-text2);margin:12px 4px 6px}
+.dfoot{display:flex;gap:10px;justify-content:flex-end;padding:12px 24px 16px;border-top:1px solid var(--ct-divider)}
+.phone .dfoot{padding:12px 16px 28px}.phone .dfoot .btn{flex:1}
+.secondaryBig{box-shadow:inset 0 0 0 1.5px var(--ct-line);color:var(--ct-text)}
+.fill{display:flex;flex-direction:column;gap:16px}
+.fillHead{display:flex;align-items:center;gap:12px}
+.fillHead h1{flex:1;margin:0;font:700 26px/1.2 "Playfair Display",Georgia,serif}
+.chipRow{display:flex;gap:8px;flex-wrap:wrap}
+.qcard{padding:16px;border-radius:20px;background:var(--ct-card);display:flex;flex-direction:column;gap:10px}
+.qcard b{font-size:16px}
+.tag{display:inline-flex;align-items:center;min-height:28px;padding:0 10px;border-radius:999px;background:var(--ct-fill);font-size:12px;font-weight:800;color:var(--ct-text2)}
+.arrow{font-size:28px;color:#B9AEA4;align-self:center}
+</style>
 </head>
 <body>
-<h1 class="doc">Coach Home — “Run an assessment” and “Pinned forms”</h1>
-<p class="doc">Option B (approved). The assessment box is the same one as at the top of Assessments. “Pinned forms” lists the forms this coach pinned, in his order; <b>Fill in</b> asks who it’s for (a client, or a new person’s name) and opens the in-person fill-in screen. <b>Edit</b> opens “Pinned forms on Home”. Pins are per coach (owner and staff each have their own) and follow him across devices. iPhone 390 · iPad 820 · desktop 1280, Dark (coach default) and Light.</p>
+<h1 class="doc">Coach Home — “Run an assessment” and “Pinned forms” (rev. 2, after review)</h1>
+<p class="doc">Option B (approved). The assessment box is the one from Assessments, as a <b>plain card</b> on Home (Training now keeps the screen’s one copper gradient). “Pinned forms” lists this coach’s pinned forms in his order; the <b>whole row</b> (or its <b>Fill in</b>) asks who it’s for — a client, or “New person: <i>typed name</i>” — and opens the in-person form. <b>Edit</b> opens “Pinned forms on Home”. Pins are per coach (owner and each staff member have their own) and follow him across devices. iPhone 390/375 · iPad 820 · desktop 1280, Dark (coach default) and Light.</p>
 <div id="out"></div>
 <ul class="notes">
-  <li><b>Where:</b> straight under the greeting, before Training now / Today / Needs attention (unchanged). Desktop puts the two side by side; iPad and iPhone stack them (assessment first).</li>
-  <li><b>Row:</b> form icon · name · “4 sections · 33 questions” · <b>Fill in</b> (quiet button) · ⋯ (Unpin, Move up, Move down). Only the assessment box has a copper button (one per view).</li>
-  <li><b>Sheet:</b> search (smart search), “Pinned · N” with drag handles (or arrow keys on the handle), “Other forms” below. A switch saves at once (no Save); the footer confirms “✓ Intake &amp; goals pinned · Undo”. Close with ×, Esc, tapping outside, swipe down or Back. iPhone: bottom sheet; iPad and desktop: centred.</li>
-  <li><b>Switch colour:</b> on = the ink/ivory “selected” track (UI rules §2.4), not copper as in the concept sketch.</li>
-  <li><b>Also:</b> Assessments → Forms → ⋯ gets “Pin to Home” / “Unpin from Home”. A deleted form drops off everyone’s pins.</li>
+  <li><b>Where:</b> under the greeting. Desktop puts the two side by side; iPad and iPhone stack them. <b>iPhone with someone training:</b> Training now comes first, then the two boxes.</li>
+  <li><b>Start assessment</b> is dimmed (aria-disabled, “Pick a client or type a name”) until a name is picked or typed; still focusable.</li>
+  <li><b>Row:</b> the whole row starts Fill in; Fill in (quiet) · ⋯ (Unpin, Move up, Move down — the end that can’t move is dimmed but focusable). Titles wrap to 2 lines, then “…”. More than 5 pins: the first 5, then “Show all N”.</li>
+  <li><b>Empty:</b> no pins → “Pin forms you fill in during sessions” + secondary “+ Pin a form”. No forms at all → “No forms yet” + “+ New form” (to Assessments › Forms). Every coach (owner and staff) can make forms today, so there is no line-only case.</li>
+  <li><b>Sheet:</b> search with clear ×, no-results line with Clear. “Pinned · N” rows: drag handle (also ↑/↓ on it), ⋯ Move up / Move down, switch. A switched-off row stays in place, dimmed, until the search changes or the sheet reopens. Saves at once; the footer confirms with Undo. ×, Esc, tap outside, swipe down, Back close it. On iPhone ⋯ menus are an action sheet.</li>
+  <li><b>Focus:</b> the 2 px ring (text colour, 2 px apart) is drawn on Fill in, a switch and a drag handle.</li>
+  <li><b>Switch colour:</b> on = the ink/ivory “selected” track (UI rules §2.4).</li>
 </ul>
 <script>
 const FORMS=[['Initial client interview','4 sections · 33 questions'],['Intake & goals','2 sections · 12 questions']];
+const EIGHT=[['Initial client interview','4 sections · 33 questions'],['Intake & goals','2 sections · 12 questions'],['PAR-Q health check','1 section · 9 questions'],['Monthly check-in','3 sections · 15 questions'],['Posture screen notes','2 sections · 10 questions'],['Nutrition habits','2 sections · 14 questions'],['Sleep & recovery','1 section · 8 questions'],['Goal review (90 days)','2 sections · 11 questions']];
+const LONG=[['Pre-participation health questionnaire and informed consent','5 sections · 41 questions'],['Intake & goals','2 sections · 12 questions']];
 const OTHERS=[['Monthly check-in','3 sections · 15 questions'],['PAR-Q health check','1 section · 9 questions'],['Initial client interview copy','4 sections · 33 questions']];
 const esc=s=>s.replace(/&/g,'&amp;');
-function shell(size,inner){
-  if(size==='desk')return `<div class="sidebar"><div class="brandname"><span class="mark"></span>CalTracker</div>${['Home','Clients','Library','Messages','Meals','Activity','Community','Assessments'].map((n,i)=>`<div class="nav${i?'':' on'}"><i></i>${n}</div>`).join('')}</div><div class="main">${inner}</div>`;
-  if(size==='ipad')return `<div class="rail"><span class="mark"></span>${['Home','Clients','Library','Messages','Meals','Activity','Commu-nity','Assess-ments'].map((n,i)=>`<div class="${i?'':'on'}"><i></i>${n}</div>`).join('')}</div><div class="main">${inner}</div>`;
-  return `<div class="main">${inner}</div><div class="tabbar">${['Home','Clients','Library','Messages','More'].map((n,i)=>`<div class="tab${i?'':' on'}"><i></i>${n}</div>`).join('')}</div>`;
+const S={phone:'iPhone 390',ipad:'iPad 820',desk:'Desktop 1280'};
+function shell(size,inner,overlay=''){
+  if(size==='desk')return `<div class="sidebar"><div class="brandname"><span class="mark"></span>CalTracker</div>${['Home','Clients','Library','Messages','Meals','Activity','Community','Assessments'].map((n,i)=>`<div class="nav${i?'':' on'}"><i></i>${n}</div>`).join('')}</div><div class="main">${inner}</div>${overlay}`;
+  if(size==='ipad')return `<div class="rail"><span class="mark"></span>${['Home','Clients','Library','Messages','Meals','Activity','Commu-nity','Assess-ments'].map((n,i)=>`<div class="${i?'':'on'}"><i></i>${n}</div>`).join('')}</div><div class="main">${inner}</div>${overlay}`;
+  return `<div class="main">${inner}</div><div class="tabbar">${['Home','Clients','Library','Messages','More'].map((n,i)=>`<div class="tab${i?'':' on'}"><i></i>${n}</div>`).join('')}</div>${overlay}`;
 }
-function pinned(size,{empty=false,menu=false}={}){
-  const body=empty?`<div class="emptyCard"><p>Pin forms you fill in during sessions</p><span class="btn secondary">Edit</span></div>`
-  :`<ul class="list">${FORMS.map(([n,m],i)=>`<li class="li"><span class="ficon"></span><span class="who"><span class="name">${esc(n)}</span><span class="sub">${m}</span></span><span class="btn quiet">Fill in</span><span class="more${menu&&i===0?' open':''}">⋯</span></li>`).join('')}</ul>`;
-  return `<section class="section" style="position:relative"><h2 class="sh">Pinned forms ${empty?'':`<span class="count">${FORMS.length}</span>`}<span class="grow"></span>${empty?'':'<span class="btn quiet">Edit</span>'}</h2>${body}${menu?`<div class="menu" style="right:8px;top:104px"><div>Unpin</div><div class="off">Move up</div><div>Move down</div></div>`:''}</section>`;
+function rows(list,size,{menu=false,focus=false,max=5}={}){
+  const shown=list.slice(0,max);
+  return `<ul class="list">${shown.map(([n,m],i)=>`<li class="li tap"><span class="ficon"></span><span class="who"><span class="name" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(n)}</span><span class="sub">${m}</span></span><span class="btn quiet${focus&&i===0?' focus':''}">Fill in</span><span class="more${menu&&i===0?' open':''}">⋯</span></li>`).join('')}</ul>${list.length>max?`<span class="showAll">Show all ${list.length}</span>`:''}`;
 }
-function hero(size){
-  return `<section class="hero"><h3>Run an assessment</h3><div class="heroRow"><span class="search">Client or new person’s name</span><span class="btn primary">☑ Start assessment</span></div><p class="hint">Pick a client, or type a name for someone not in the app yet.</p></section>`;
+function pinned(size,{state='list',list=FORMS,menu=false,focus=false}={}){
+  let body;
+  if(state==='empty')body=`<div class="emptyCard"><p>Pin forms you fill in during sessions</p><span class="btn secondary">+ Pin a form</span></div>`;
+  else if(state==='noforms')body=`<div class="emptyCard"><p>No forms yet</p><span class="btn secondary">+ New form</span></div>`;
+  else body=rows(list,size,{menu,focus});
+  const head=state==='list'?`<span class="count">${list.length}</span><span class="grow"></span><span class="btn quiet">Edit</span>`:'';
+  return `<section class="section" style="position:relative"><h2 class="sh">Pinned forms ${head}</h2>${body}${menu?`<div class="menu" style="right:8px;top:104px"><div>Unpin</div><div class="dis">Move up</div><div>Move down</div></div>`:''}</section>`;
 }
+function hero(){return `<section class="hero heroPlain"><h3>Run an assessment</h3><div class="heroRow"><span class="search">Client or new person’s name</span><span class="btn primary dim">☑ Start assessment</span></div><p class="hint">Pick a client, or type a name for someone not in the app yet.</p></section>`;}
+const live=`<section class="section"><h2 class="sh"><span class="dot"></span>Training now</h2><div class="live"><div style="display:flex;gap:12px;align-items:center"><span class="av" style="width:44px;height:44px;background:var(--ct-card)">EG</span><span class="who"><span class="name">Ece Güler</span><span class="sub">Thursday – Upper · 6 of 18 sets · 34 min</span></span><span class="btn secondary">Watch live</span></div><div class="track"><span></span></div></div></section>`;
 function home(size,opts={}){
   const header=`<header class="header"><div><p class="date">Friday 27 November</p><h1 class="title">Good evening, Luis</h1><p class="stats">This week: <b>9 of 14</b> workouts done · <b>3</b> new PRs · <b>12</b> clients</p></div><span class="search hsearch">Find a client</span></header>`;
-  const top=`<div class="top">${hero(size)}${pinned(size,opts)}</div>`;
-  const live=`<section class="section"><h2 class="sh"><span class="dot"></span>Training now</h2><div class="live"><div style="display:flex;gap:12px;align-items:center"><span class="av" style="width:44px;height:44px;background:var(--ct-card)">EG</span><span class="who"><span class="name">Ece Güler</span><span class="sub">Thursday – Upper · 6 of 18 sets · 34 min</span></span><span class="btn secondary">Watch live</span></div><div class="track"><span></span></div></div></section>`;
-  const today=`<section class="section"><h2 class="sh">Today <span class="count">2 clients</span></h2><ul class="list"><li class="li"><span class="av">MP</span><span class="who"><span class="name">Maya Patel</span><span class="sub">Lower body A</span></span>${size==='phone'?'':'<span class="pill">Not started</span>'}<span class="btn quiet">Log session</span><span class="more">⋯</span></li><li class="li"><span class="av">RK</span><span class="who"><span class="name">Ravi Kumar</span><span class="sub">Push day</span></span>${size==='phone'?'':'<span class="pill">Not started</span>'}<span class="btn quiet">Log session</span><span class="more">⋯</span></li></ul></section>`;
-  const need=`<section class="section"><h2 class="sh">Needs attention <span class="count">3</span></h2><div class="chips"><span class="chip on">All 3</span><span class="chip">Missed 2</span><span class="chip">Scan due 1</span></div><ul class="list"><li class="li"><span class="av">JB</span><span class="who"><span class="name">Jonas Berg</span><span class="reason">No workout in 6 days</span></span><span class="btn quiet">Message</span></li></ul></section>`;
-  return `<div class="page">${header}${top}${live}<div class="columns">${today}${need}</div></div>`;
+  const top=`<div class="top">${hero()}${pinned(size,opts)}</div>`;
+  const training=opts.training!==false;
+  const today=`<section class="section"><h2 class="sh">Today <span class="count">2 clients</span></h2><ul class="list"><li class="li"><span class="av">MP</span><span class="who"><span class="name">Maya Patel</span><span class="sub">Lower body A</span></span>${size==='phone'?'':'<span class="pill">Not started</span>'}<span class="btn quiet">Log session</span><span class="more">⋯</span></li></ul></section>`;
+  const need=`<section class="section"><h2 class="sh">Needs attention <span class="count">3</span></h2><div class="chips"><span class="chip on">All 3</span><span class="chip">Missed 2</span></div><ul class="list"><li class="li"><span class="av">JB</span><span class="who"><span class="name">Jonas Berg</span><span class="reason">No workout in 6 days</span></span><span class="btn quiet">Message</span></li></ul></section>`;
+  const order = size==='phone' ? (training?live+top:top) : top+(training?live:'');
+  return `<div class="page">${header}${order}<div class="columns">${today}${need}</div></div>`;
 }
-function sheet(size){
-  const row=(n,m,on)=>`<li class="li">${on?'<span class="drag">☰</span>':'<span class="nodrag"></span>'}<span class="who"><span class="name">${esc(n)}</span><span class="sub">${size==='phone'?m.split(' · ')[1]:m}</span></span><span class="sw${on?' on':''}"></span></li>`;
-  return `<div class="scrim"></div><div class="sheet">${size==='phone'?'<div class="grab"></div>':''}<div class="shead"><b>Pinned forms on Home<small>${size==='phone'?'They appear on Home in this order.':'Pin the forms you fill in during sessions. They appear on Home in this order.'}</small></b><span class="x">×</span></div><div class="sbody"><span class="search">Search forms</span><p class="grp">Pinned · 2</p><ul class="list slist">${FORMS.map(([n,m])=>row(n,m,true)).join('')}</ul><p class="grp">Other forms</p><ul class="list slist">${OTHERS.map(([n,m])=>row(n,m,false)).join('')}</ul></div><div class="sfoot"><span class="toast">✓ Intake &amp; goals pinned <span class="u">Undo</span></span></div></div>`;
+function sheetRow(n,m,{on=true,ghost=false,handle=on,menu=on,focusSw=false,focusHandle=false,size}){
+  const meta=size==='phone'?m.split(' · ')[1]:m;
+  return `<li class="li${ghost?' ghost':''}">${handle?`<span class="drag${focusHandle?' focus':''}" style="border-radius:50%">☰</span>`:'<span class="nodrag" style="width:8px"></span>'}<span class="who"><span class="name">${esc(n)}</span><span class="sub">${meta}</span></span>${menu?'<span class="more">⋯</span>':''}<span class="sw${on?' on':''}${focusSw?' focusIn':''}"></span></li>`;
 }
-function frame(size,theme,inner,cap){
-  return `<div><p class="cap">${cap}</p><div class="frame ${size} ${theme}">${shell(size,inner)}</div></div>`;
+function sheet(size,{mode='normal',menuOpen=false}={}){
+  let body;
+  if(mode==='noresults'){
+    body=`<span class="search searchFilled">questionaire zz<span class="clr">×</span></span><p style="margin:16px 4px 4px">No forms match “questionaire zz”</p><span class="btn secondary" style="margin-left:4px">Clear search</span>`;
+  } else {
+    const pin=mode==='ghost'
+      ? sheetRow(FORMS[0][0],FORMS[0][1],{size,focusHandle:true})+sheetRow('Intake & goals','2 sections · 12 questions',{on:false,ghost:true,handle:false,menu:false,focusSw:true,size})
+      : FORMS.map(([n,m],i)=>sheetRow(n,m,{size,focusHandle:i===0&&size!=='phone'})).join('');
+    body=`<span class="search">Search forms</span><p class="grp">Pinned · ${mode==='ghost'?1:2}</p><ul class="list slist">${pin}</ul><p class="grp">Other forms</p><ul class="list slist">${OTHERS.map(([n,m])=>sheetRow(n,m,{on:false,size})).join('')}</ul>`;
+  }
+  const foot=mode==='ghost'?'<span class="toast">Intake &amp; goals unpinned <span class="u">Undo</span></span>':mode==='noresults'?'<span class="hint">Changes save straight away.</span>':'<span class="toast">✓ Intake &amp; goals pinned <span class="u">Undo</span></span>';
+  const m=menuOpen?`<div class="menu" style="right:96px;top:150px"><div class="dis">Move up</div><div>Move down</div></div>`:'';
+  return `<div class="scrim"></div><div class="sheet">${size==='phone'?'<div class="grab"></div>':''}<div class="shead"><b>Pinned forms on Home<small>${size==='phone'?'They appear on Home in this order.':'Pin the forms you fill in during sessions. They appear on Home in this order.'}</small></b><span class="x">×</span></div><div class="sbody" style="position:relative">${body}${m}</div><div class="sfoot">${foot}</div></div>`;
 }
-const S={phone:'iPhone 390',ipad:'iPad 820',desk:'Desktop 1280'};
+function whoDialog(size){
+  const body=`<span class="search searchFilled">Ana<span class="clr">×</span></span><p class="kick">Clients</p><div class="pick"><span class="av">AR</span><span class="who"><span class="name">Ana Ruiz</span><span class="sub">Client since Sep</span></span><span class="radio"></span></div><div class="pick"><span class="av">AW</span><span class="who"><span class="name">Anastasia Wren</span><span class="sub">Client since Oct</span></span><span class="radio"></span></div><p class="kick">Not in the app yet</p><div class="pick new on"><span class="av">+</span><span class="who"><span class="name">New person: “Ana”</span><span class="sub">Saved under this name</span></span><span class="radio"></span></div>`;
+  return `<div class="scrim"></div><div class="sheet">${size==='phone'?'<div class="grab"></div>':''}<div class="shead"><b>Who is it for?<small>Intake &amp; goals</small></b><span class="x">×</span></div><div class="sbody">${body}</div><div class="dfoot"><span class="btn secondaryBig">Cancel</span><span class="btn primary">Start</span></div></div>`;
+}
+function fillForm(size){
+  return `<div class="fill"><div class="fillHead"><span class="x">×</span><h1>Intake &amp; goals</h1>${size==='phone'?'':'<span class="btn secondary">Mark complete</span>'}</div><div class="chipRow"><span class="tag">Ana · Not linked</span><span class="tag">Saved</span></div><div class="chipRow"><span class="chip on">1 Goals</span><span class="chip">2 Health</span></div><h2 class="sh" style="font-size:18px">Goals &amp; Motivation</h2><div class="qcard"><b>Main goal</b><div class="chipRow"><span class="chip">Lose fat</span><span class="chip on">Get stronger</span><span class="chip">Feel better</span></div></div><div class="qcard"><b>What would you like to see in 3–6 months?</b><span class="search" style="height:80px;align-items:flex-start;padding-top:12px">Type an answer</span></div><span class="btn secondary" style="align-self:flex-end">Next: Health ›</span></div>`;
+}
+function frame(size,theme,inner,cap,overlay='',style=''){
+  return `<div><p class="cap">${cap}</p><div class="frame ${size} ${theme}" style="${style}">${shell(size,inner,overlay)}</div></div>`;
+}
 let html='';
 for(const theme of ['dark','light']){
   html+=`<h2 class="row">${theme==='dark'?'Dark (coach default)':'Light'} · Home</h2><div class="row">`;
-  for(const size of ['phone','ipad','desk'])html+=frame(size,theme,home(size,{menu:size==='ipad'}),`${S[size]} · ${theme}${size==='ipad'?' · row ⋯ open':''}`);
+  html+=frame('phone',theme,home('phone'),`iPhone · ${theme} · someone training: Training now first; Start dimmed`);
+  html+=frame('ipad',theme,home('ipad',{menu:true,training:false}),`iPad · ${theme} · row ⋯ open (Move up dimmed)`);
+  html+=frame('desk',theme,home('desk',{focus:true}),`Desktop · ${theme} · focus ring on Fill in`);
   html+='</div>';
 }
-html+=`<h2 class="row">“Edit” → “Pinned forms on Home” · and the empty card</h2><div class="row">`;
-html+=frame('phone','dark',home('phone')+sheet('phone'),'iPhone · dark · bottom sheet (swipe down closes)');
-html+=frame('ipad','light',home('ipad')+sheet('ipad'),'iPad · light · centred');
-html+=frame('desk','dark',home('desk',{empty:true}),'Desktop · dark · no pinned forms yet');
+html+=`<h2 class="row">In person from Home: tap a row (or Fill in) → Who is it for? → the form</h2><div class="row">`;
+html+=frame('ipad','dark',home('ipad',{training:false}),'1 · iPad · dark · tap “Intake &amp; goals”','',whoDialog('ipad')?'':'');
+html+=`<span class="arrow">→</span>`;
+html+=frame('ipad','dark',home('ipad',{training:false}),'2 · Who is it for? — a client, or “New person: Ana”',whoDialog('ipad'));
+html+=`<span class="arrow">→</span>`;
+html+=frame('ipad','dark',fillForm('ipad'),'3 · the in-person form (saves every tap)');
+html+='</div><div class="row" style="margin-top:24px">';
+html+=frame('phone','light',home('phone',{training:false}),'iPhone · light · Who is it for? (bottom sheet)',whoDialog('phone'));
+html+=frame('phone','light',fillForm('phone'),'iPhone · light · the in-person form');
 html+='</div>';
-html+=`<div class="row" style="margin-top:40px">${frame('desk','light',home('desk')+sheet('desk'),'Desktop · light · centred sheet')}${frame('phone','light',home('phone',{empty:true}),'iPhone · light · empty card')}</div>`;
+html+=`<h2 class="row">“Edit” → “Pinned forms on Home”</h2><div class="row">`;
+html+=frame('phone','dark',home('phone',{training:false}),'iPhone · dark · switched off: stays in place, dimmed (focus on its switch)',sheet('phone',{mode:'ghost'}));
+html+=frame('ipad','light',home('ipad',{training:false}),'iPad · light · no results, with clear × and Clear search',sheet('ipad',{mode:'noresults'}));
+html+=frame('desk','dark',home('desk'),'Desktop · dark · ⋯ on a pinned row: Move up (dimmed) / Move down; focus on a drag handle',sheet('desk',{menuOpen:true}));
+html+='</div><div class="row" style="margin-top:24px">';
+html+=frame('phone','light',home('phone',{training:false}),'iPhone · light · ⋯ is an action sheet',`<div class="scrim"></div><div class="actionSheet"><div class="t">Intake &amp; goals</div><div>Unpin</div><div style="opacity:.5">Move up</div><div>Move down</div></div>`);
+html+='</div>';
+html+=`<h2 class="row">Edge cases</h2><div class="row">`;
+html+=frame('phone','dark',home('phone',{training:false,list:LONG}),'iPhone 375 · dark · long names wrap to 2 lines','','width:395px');
+html+=frame('desk','light',home('desk',{list:EIGHT,training:false}),'Desktop · light · 8 pinned: first 5, then “Show all 8”','','height:1000px');
+html+='</div><div class="row" style="margin-top:24px">';
+html+=frame('desk','dark',home('desk',{state:'empty',training:false}),'Desktop · dark · nothing pinned: “+ Pin a form”');
+html+=frame('phone','light',home('phone',{state:'noforms',training:false}),'iPhone · light · no forms at all: “+ New form”');
+html+='</div>';
 document.getElementById('out').innerHTML=html;
 </script>
 </body>

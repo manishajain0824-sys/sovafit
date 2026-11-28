@@ -25,8 +25,12 @@ forms" card with a Fill in button per form.
 4. Assessments → Forms → a form's ⋯: **Pin to Home** / **Unpin from Home** (toast with Undo).
 5. Empty card: "Pin forms you fill in during sessions" + **Edit**.
 
-Layout: desktop (≥ 1200) puts the two side by side; iPad and iPhone stack them (assessment first). The rest of Home is
-unchanged.
+Layout: desktop puts the two side by side; iPad and iPhone stack them (assessment first); on iPhone, when someone is
+training, Training now comes first. The assessment box is a plain card on Home (Training now keeps the one gradient).
+The whole pinned row starts Fill in; more than 5 pins show "Show all N"; no pins → "+ Pin a form"; no forms → "+ New
+form". "Who is it for?" also offers "New person: <typed>". In the sheet a switched-off row stays dimmed in place until
+the search changes, and pinned rows have ⋯ Move up / Move down besides the drag handle. Rev. 2 of the mockup shows all
+of this.
 
 ## Non-goals
 
@@ -54,6 +58,12 @@ RLS (per coach user, inside a workspace he coaches):
 - insert: the same, and the template must belong to that workspace.
 - grants: `authenticated` select, delete, insert `(workspace_id, template_id, position)`, update `(position)` only;
   `service_role` all. So nobody can move a pin to another workspace, template or coach.
+
+Also (after review):
+- `coach_two_step` restrictive policy, like every workspace table.
+- `set_form_pin_order(p_workspace, p_ids)`: the new order in one statement (security invoker, so RLS applies); positions
+  are renumbered 0…n-1. `pin_form(p_workspace, p_template, p_at)`: pin (or move) at a place in one call, used by Undo.
+- A trigger on `workspace_members` deletes a coach's pins in a workspace when he is removed or stops being owner/staff.
 
 pgTAP (`supabase/tests/form_pins.test.sql`): owner and staff each see only their own pins; another workspace's coach,
 a client and anon see nothing and can't insert/update/delete; pinning another workspace's template fails; setting
