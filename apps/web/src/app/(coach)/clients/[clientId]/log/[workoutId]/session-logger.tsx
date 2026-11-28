@@ -1,11 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   activeSwap,
+  addDropSet,
   addLogSet,
   blockRoundCount,
+  canRemoveLogSet,
   canStartSessionOn,
   chooseSubstitute,
   completeAllOpenSets,
@@ -14,32 +16,29 @@ import {
   completedSetCount,
   discardLog,
   distanceUnitFor,
+  dropButtonState,
+  dropHint,
+  dropPlan,
   errorMessage,
   finishLog,
-  formatClock,
   formatLastResult,
   formatSideWeight,
-  fromMeters,
   isBlockDone,
   isChoiceLocked,
-  isSubstituteLocked,
-  kgToInput,
   liveExercises,
   needsPick,
   logSetCount,
-  otherSubstituteOptions,
   showsWeightPerSide,
-  substituteOptionLine,
-  substitutedFrom,
   weightUnitLabel,
   setProgressText,
   type SetRange,
-  parseClock,
   pickChoice,
   rebaseEdits,
   planSummary,
+  removeLogSets,
+  restoreLogSets,
+  setRemoval,
   swapLogExercise,
-  undoSwapLogExercise,
   prefillLastTime,
   progressionHint,
   resolveSetValues,
@@ -48,14 +47,12 @@ import {
   startLogFromWorkout,
   suggestionForLogExercise,
   stepName,
-  toKg,
-  toMeters,
+  targetFieldsFor,
   toTrackingType,
   uncompleteSet,
   untickedSets,
   updateActual,
   withSuggestion,
-  type ActualPatch,
   type ErrorCode,
   type IsoDate,
   type LogBlockDoc,
@@ -63,12 +60,13 @@ import {
   type LogExerciseDoc,
   type LogSetDoc,
   type ProgressionHistory,
-  type TrackingType,
+  type RemovedSets,
   type Units,
   type WorkoutDoc,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
+import { MoreMenu } from '@/components/more-menu';
 import { cx } from '@/components/ui/cx';
 import { failureMessage, isStaleDeployError } from '@/lib/action-errors';
 import { reloadAfterDeploy } from '@/lib/page-draft';
@@ -91,9 +89,11 @@ import { DiscardSheet, UntickedSheet } from './finish-sheets';
 import { useWeightEach } from '@/components/weight-each';
 import { ExercisesMenu, pageName } from './exercises-menu';
 import { SwapPicker } from './swap-picker';
+import { actualOf, ExerciseName, FIELDS, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
+import { DropControls, SetUndoToast, SwipeDelete, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
+import { SupersetGrid } from './superset-grid';
 import styles from './session.module.css';
 
-type Field = 'weight' | 'reps' | 'time' | 'distance';
 type SaveState =
   | { kind: 'idle' | 'saving' | 'saved' }
   | { kind: 'error'; message: string }
@@ -108,137 +108,44 @@ const PARTIAL_NOTICE =
 const nowIso = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
 
-const FIELDS: Record<TrackingType, Field[]> = {
-  weight_reps: ['weight', 'reps'],
-  reps: ['reps'],
-  time: ['time'],
-  distance: ['distance'],
-  weight_time: ['weight', 'time'],
-  weight: ['weight'],
-  reps_time: ['reps', 'time'],
-  weight_reps_time: ['weight', 'reps', 'time'],
-};
-
-/** A set's short label in the SET column: W for a warm-up, D for a drop, else the working set's number. */
-function setLabel(sets: readonly LogSetDoc[], index: number): string {
-  const s = sets[index]!;
-  if (s.setType === 'warmup') return 'W';
-  if (s.setType === 'drop') return 'D';
-  return String(sets.slice(0, index + 1).filter((x) => x.setType === 'normal').length);
+/** "140 lb × 6": a set's numbers as the boxes show them (typed, else pre-filled), for the Undo toast. */
+function setNumbers(s: LogSetDoc, prefill: ReturnType<typeof resolveSetValues>, fields: readonly Field[], header: Record<Field, string>, units: Units): string {
+  return fields
+    .flatMap((f) => {
+      const t = toText(f, actualOf(s, f) ?? prefillOf(prefill, f), units);
+      if (!t) return [];
+      if (f === 'reps') return [t];
+      if (f === 'time') return [t];
+      return [`${t} ${header[f].toLowerCase().split(' ')[0]}`];
+    })
+    .join(' × ');
 }
-
-/** A value in the coach's units, as the box shows it. */
-function toText(field: Field, value: number | null, units: Units): string {
-  if (value === null) return '';
-  switch (field) {
-    case 'weight':
-      return String(kgToInput(value, units));
-    case 'reps':
-      return String(value);
-    case 'time':
-      return formatClock(value);
-    case 'distance':
-      return String(fromMeters(value, distanceUnitFor(units)));
-  }
-}
-
-/** What was typed, in stored units (kg, metres, seconds); null for blank; undefined when it is not allowed. */
-function fromText(field: Field, text: string, units: Units): number | null | undefined {
-  const t = text.trim();
-  if (t === '') return null;
-  if (field === 'time') {
-    const s = parseClock(t);
-    return s !== null && s <= 86400 ? s : undefined;
-  }
-  if (!/^\d*\.?\d+$/.test(t)) return undefined;
-  const n = Number(t);
-  if (field === 'reps') return Number.isInteger(n) && n <= 1000 ? n : undefined;
-  if (field === 'weight') {
-    const kg = toKg(n, units);
-    return kg <= 1000 ? kg : undefined;
-  }
-  const m = toMeters(n, distanceUnitFor(units));
-  return m <= 1_000_000 ? m : undefined;
-}
-
-const actualOf = (s: LogSetDoc, f: Field) =>
-  f === 'weight' ? s.actualWeightKg : f === 'reps' ? s.actualReps : f === 'time' ? s.actualDurationS : s.actualDistanceM;
-const patchOf = (f: Field, v: number | null): ActualPatch =>
-  f === 'weight' ? { actualWeightKg: v } : f === 'reps' ? { actualReps: v } : f === 'time' ? { actualDurationS: v } : { actualDistanceM: v };
-const prefillOf = (v: ReturnType<typeof resolveSetValues>, f: Field) =>
-  f === 'weight' ? v.weightKg : f === 'reps' ? v.reps : f === 'time' ? v.durationS : v.distanceM;
 
 /**
- * One number box. Shows the stored number, or the pre-filled one greyed (that is what a tick saves). While the text
- * can't be saved (say "190" for a time), the log goes back to the value at focus, so a half-typed "19" is not left
- * saved; on blur unreadable text stays on screen, marked invalid.
+ * One exercise's table: SET | LB/KG | REPS | ✓ | ···, editable at any time, including after a tick. Every row has a ···
+ * menu (Add drop set after this, Delete set) and on a touch screen swipes left to Delete. Under it "↓ Drop set" and
+ * "+ Add set", with the line saying where the drop goes (approved logger board, 2026-11-28).
  */
-function NumberCell({
-  label,
-  field,
-  value,
-  prefill,
-  units,
-  onCommit,
-}: {
-  label: string;
-  field: Field;
-  value: number | null;
-  prefill: number | null;
-  units: Units;
-  onCommit: (v: number | null) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  // The stored value when the box got focus: what an unreadable draft falls back to.
-  const atFocus = useRef<number | null>(value);
-  const text = draft ?? toText(field, value, units);
-  const invalid = draft !== null && fromText(field, draft, units) === undefined;
-  return (
-    <input
-      className={styles.cell}
-      aria-label={label}
-      aria-invalid={invalid || undefined}
-      inputMode={field === 'reps' ? 'numeric' : field === 'time' ? 'text' : 'decimal'}
-      value={text}
-      placeholder={toText(field, prefill, units)}
-      onFocus={() => {
-        atFocus.current = value;
-        // Keep an invalid draft from the last blur on screen; otherwise start from the stored value.
-        if (!invalid) setDraft(toText(field, value, units));
-      }}
-      onChange={(e) => {
-        setDraft(e.target.value);
-        const v = fromText(field, e.target.value, units);
-        if (v !== undefined) onCommit(v);
-        else if (value !== atFocus.current) onCommit(atFocus.current);
-      }}
-      onBlur={() => {
-        if (!invalid) setDraft(null);
-      }}
-    />
-  );
-}
-
-/** One exercise's table: SET | LB/KG | REPS | ✓, editable at any time, including after a tick. */
 function ExerciseTable({
   exercise,
-  letter,
   units,
   lastTime,
   progression,
   edit,
   onSwap,
+  onDeleted,
   nameHidden = false,
 }: {
   nameHidden?: boolean;
   /** Opens Swap for this exercise. */
   onSwap: () => void;
   exercise: LogExerciseDoc;
-  letter: string | null;
   units: Units;
   lastTime: LastTimes[string];
   progression: ProgressionHistory;
-  edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
+  edit: Edit;
+  /** Sets were deleted: show the Undo toast. */
+  onDeleted: (removed: RemovedSets[], text: string) => void;
 }) {
   const fields = FIELDS[toTrackingType(exercise.trackingType)];
   // Weight per side: "LB / SIDE", and every weight below reads "/ side" (the per-side number, never a total).
@@ -256,11 +163,32 @@ function ExerciseTable({
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
   const suggestion = suggestionForLogExercise(exercise, progression, units);
   const prefillLast = withSuggestion(lastTime ?? [], suggestion);
-  const name = `${letter ? `${letter}. ` : ''}${exercise.exerciseName}`;
+  const name = exercise.exerciseName;
   const [note, setNote] = useState(exercise.note ?? '');
+  const coarse = useCoarsePointer();
+  const { root, focusNext } = useFocusNewDrop<HTMLElement>(exercise.sets);
+  const drop = dropButtonState(exercise, units, prefillLast);
+  const hintId = useId();
+
+  const addDrop = (setId: string) => {
+    const dropId = uuid();
+    focusNext(dropId);
+    edit((l) => addDropSet(l, exercise.id, setId, dropId, units, prefillLast, nowIso()));
+  };
+  const deleteSet = (s: LogSetDoc, i: number) => {
+    const removal = setRemoval(exercise, s.id);
+    if (!removal) return;
+    const prefill = resolveSetValues(exercise, s.id, prefillLast);
+    const label = s.setType === 'drop' ? 'Drop set' : `Set ${setLabel(exercise.sets, i)}`;
+    const numbers = setNumbers(s, prefill, fields, header, units);
+    const drops = removal.sets.length - 1;
+    const what = drops > 0 ? `${label} and its ${drops === 1 ? 'drop set' : `${drops} drop sets`} deleted` : `${label} deleted`;
+    edit((l) => removeLogSets(l, [removal], nowIso()));
+    onDeleted([removal], numbers ? `${what} · ${numbers}` : what);
+  };
 
   return (
-    <section className={styles.exercise} aria-label={exercise.exerciseName}>
+    <section ref={root} className={styles.exercise} aria-label={exercise.exerciseName}>
       <header className={styles.exerciseHead}>
         {nameHidden ? (
           <h3 className={styles.srOnly}>{name}</h3>
@@ -280,71 +208,53 @@ function ExerciseTable({
       </header>
       <SubstituteCard exercise={exercise} units={units} edit={edit} />
       <p className={styles.caption}>The numbers are pre-filled; ✓ saves them as they are.</p>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th scope="col">SET</th>
-            {fields.map((f) => (
-              <th key={f} scope="col">
-                {header[f]}
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th scope="col">SET</th>
+              {fields.map((f) => (
+                <th key={f} scope="col">
+                  {header[f]}
+                </th>
+              ))}
+              <th scope="col" className={styles.tickCol}>
+                <span aria-hidden="true">✓</span>
+                <span className={styles.srOnly}>Done</span>
               </th>
+              <th scope="col" className={styles.moreCol}>
+                <span className={styles.srOnly}>More</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {exercise.sets.map((s, i) => (
+              <SetRow
+                key={s.id}
+                exercise={exercise}
+                set={s}
+                index={i}
+                fields={fields}
+                header={header}
+                units={units}
+                prefillLast={prefillLast}
+                coarse={coarse}
+                edit={edit}
+                onAddDrop={() => addDrop(s.id)}
+                onDelete={() => deleteSet(s, i)}
+              />
             ))}
-            <th scope="col">
-              <span aria-hidden="true">✓</span>
-              <span className={styles.srOnly}>Done</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {exercise.sets.map((s, i) => {
-            const prefill = resolveSetValues(exercise, s.id, prefillLast);
-            const done = s.completedAt !== null;
-            const setName = `${exercise.exerciseName} ${stepName(exercise, i)}`;
-            return (
-              <tr key={s.id} className={cx(done && styles.doneRow)}>
-                <th scope="row">{setLabel(exercise.sets, i)}</th>
-                {fields.map((f) => (
-                  <td key={f}>
-                    <NumberCell
-                      label={`${header[f]}, ${setName}`}
-                      field={f}
-                      value={actualOf(s, f)}
-                      prefill={prefillOf(prefill, f)}
-                      units={units}
-                      onCommit={(v) => edit((l) => updateActual(l, s.id, patchOf(f, v)))}
-                    />
-                  </td>
-                ))}
-                <td>
-                  <button
-                    type="button"
-                    className={cx(styles.tick, done && styles.tickDone)}
-                    aria-pressed={done}
-                    aria-label={`Done: ${setName}`}
-                    onClick={() => {
-                      // Tick or untick is decided now, from what the coach sees: if this edit is re-applied on a newer
-                      // copy (rebaseEdits), a set the client ticked meanwhile stays ticked instead of being toggled off.
-                      const at = nowIso();
-                      edit((l) => {
-                        const ex = l.blocks.flatMap((b) => b.exercises).find((e) => e.id === exercise.id);
-                        if (!ex || !ex.sets.some((x) => x.id === s.id)) return l;
-                        return done ? uncompleteSet(l, s.id, at) : completeSetWith(l, s.id, resolveSetValues(ex, s.id, prefillLast), at);
-                      });
-                    }}
-                  >
-                    ✓
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <div className={styles.rowActions}>
-        <Button variant="secondary" className={styles.big} onClick={() => edit((l) => addLogSet(l, exercise.id, uuid, nowIso()))}>
-          + Add set
-        </Button>
+          </tbody>
+        </table>
       </div>
+      <DropControls
+        hintId={hintId}
+        hint={dropHint(drop)}
+        canDrop={drop.kind === 'ready'}
+        onDrop={() => drop.kind === 'ready' && addDrop(drop.setId)}
+        addLabel="+ Add set"
+        onAdd={() => edit((l) => addLogSet(l, exercise.id, uuid, nowIso()))}
+      />
       <label className={styles.noteLabel}>
         <span>Note on {exercise.exerciseName}</span>
         <textarea
@@ -360,103 +270,105 @@ function ExerciseTable({
   );
 }
 
-/**
- * The coach's substitutes for this exercise (approved mockup LG4): a plain card under the exercise with each other
- * way to do it, its note and plan, and Switch, which does what the client's Swap does (chooseSubstitute): allowed
- * until a set is ticked. Nothing when the exercise has no substitutes.
- */
-function SubstituteCard({
+/** Why a set can't be deleted: an exercise keeps at least one. */
+const LAST_SET_REASON = 'An exercise keeps at least 1 set.';
+
+/** One row of an exercise's table: its boxes, ✓, ··· and (touch) the swipe to Delete. */
+function SetRow({
   exercise,
+  set: s,
+  index: i,
+  fields,
+  header,
   units,
+  prefillLast,
+  coarse,
   edit,
+  onAddDrop,
+  onDelete,
 }: {
   exercise: LogExerciseDoc;
+  set: LogSetDoc;
+  index: number;
+  fields: readonly Field[];
+  header: Record<Field, string>;
   units: Units;
-  edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
+  prefillLast: ReturnType<typeof withSuggestion>;
+  coarse: boolean;
+  edit: Edit;
+  onAddDrop: () => void;
+  onDelete: () => void;
 }) {
-  const others = otherSubstituteOptions(exercise);
-  if (others.length === 0) return null;
-  const locked = isSubstituteLocked(exercise);
-  const from = substitutedFrom(exercise);
-  const titleId = `subs-${exercise.id}`;
+  const prefill = resolveSetValues(exercise, s.id, prefillLast);
+  const done = s.completedAt !== null;
+  const setName = `${exercise.exerciseName} ${stepName(exercise, i)}`;
+  const deletable = canRemoveLogSet(exercise, s.id);
+  const canDrop = s.setType !== 'warmup' && dropPlan(exercise, s.id, units, prefillLast) !== null;
+  const swipe = useSwipeRow(coarse, deletable);
+  const isDrop = s.setType === 'drop';
   return (
-    <section className={styles.subCard} aria-labelledby={titleId} data-testid="substitute-card">
-      <h4 id={titleId} className={styles.subTitle}>
-        {from ? `Doing the substitute (planned: ${from.exerciseName})` : 'Machine taken? Substitute'}
-      </h4>
-      <ul className={styles.subList}>
-        {others.map((o) => {
-          const line = substituteOptionLine(o, units);
-          const planned = o.substituteId === null;
-          return (
-            <li key={o.substituteId ?? 'planned'} className={styles.subRow}>
-              <div className={styles.subText}>
-                <span className={styles.subName}>{planned ? `${o.exerciseName} (planned)` : o.exerciseName}</span>
-                {line ? <span className={styles.caption}>{line}</span> : null}
-              </div>
-              {locked ? null : (
-                <Button
-                  variant="secondary"
-                  className={styles.subSwitch}
-                  aria-label={`Switch to ${o.exerciseName}`}
-                  onClick={() => edit((l) => chooseSubstitute(l, exercise.id, o.substituteId, uuid, nowIso()))}
-                >
-                  Switch
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {locked ? <p className={styles.caption}>A set is done, so this exercise can no longer be switched.</p> : null}
-    </section>
+    <tr className={cx(done && styles.doneRow, swipe.spring && styles.springRow)} data-swiped={swipe.open ? '' : undefined} {...swipe.bind}>
+      <th scope="row">{setLabel(exercise.sets, i)}</th>
+      {fields.map((f) => (
+        <td key={f}>
+          <NumberCell
+            label={`${header[f]}, ${setName}`}
+            focusKey={`${s.id}:${f === 'reps' ? 'reps' : f}`}
+            field={f}
+            value={actualOf(s, f)}
+            prefill={prefillOf(prefill, f)}
+            units={units}
+            onCommit={(v) => edit((l) => updateActual(l, s.id, patchOf(f, v)))}
+          />
+        </td>
+      ))}
+      <td className={styles.tickCol}>
+        <button
+          type="button"
+          className={cx(styles.tick, done && styles.tickDone)}
+          aria-pressed={done}
+          aria-label={`Done: ${setName}`}
+          onClick={() => {
+            // Tick or untick is decided now, from what the coach sees: if this edit is re-applied on a newer
+            // copy (rebaseEdits), a set the client ticked meanwhile stays ticked instead of being toggled off.
+            const at = nowIso();
+            edit((l) => {
+              const ex = l.blocks.flatMap((b) => b.exercises).find((e) => e.id === exercise.id);
+              if (!ex || !ex.sets.some((x) => x.id === s.id)) return l;
+              return done ? uncompleteSet(l, s.id, at) : completeSetWith(l, s.id, resolveSetValues(ex, s.id, prefillLast), at);
+            });
+          }}
+        >
+          ✓
+        </button>
+      </td>
+      <td className={styles.moreCol}>
+        <MoreMenu
+          label={`More for ${setName}`}
+          sheetOnPhone
+          items={[
+            ...(s.setType === 'warmup' ? [] : [{ label: '↓ Add drop set after this', onSelect: onAddDrop, unavailable: !canDrop, ...(canDrop ? {} : { hint: dropRowReason(exercise) }) }]),
+            { label: isDrop ? 'Delete drop set' : 'Delete set', danger: true, onSelect: onDelete, unavailable: !deletable, ...(deletable ? {} : { hint: LAST_SET_REASON }) },
+          ]}
+        />
+        {swipe.open ? (
+          <SwipeDelete
+            label={isDrop ? 'Delete drop set' : 'Delete set'}
+            detail={setName}
+            onDelete={() => {
+              swipe.close();
+              onDelete();
+            }}
+          />
+        ) : null}
+      </td>
+    </tr>
   );
 }
 
-/**
- * The exercise's name with ⇄ Swap beside it (approved mockup A), and after a free swap "Swapped from <original> ·
- * Undo" under it (mockup D). Undo goes back to the original exactly (undoSwapLogExercise), ticks kept.
- */
-function ExerciseName({
-  exercise,
-  edit,
-  onSwap,
-  children,
-}: {
-  exercise: LogExerciseDoc;
-  edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
-  onSwap: () => void;
-  children: React.ReactNode;
-}) {
-  // A stale snapshot (an older phone swapped back to the original) is no swap: no "Swapped from" line.
-  const from = activeSwap(exercise);
-  return (
-    <div className={styles.nameBlock}>
-      <div className={styles.nameRow}>
-        {children}
-        <Button variant="secondary" size="compact" className={styles.swapButton} aria-label={`Swap ${exercise.exerciseName}`} onClick={onSwap}>
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 8h15l-4-4M20 16H5l4 4" />
-          </svg>
-          Swap
-        </Button>
-      </div>
-      {from ? (
-        <p className={styles.swappedLine} data-testid="swapped-from">
-          <span>Swapped from {from.exerciseName}</span>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            className={styles.undoButton}
-            aria-label={`Undo swap: back to ${from.exerciseName}`}
-            onClick={() => edit((l) => undoSwapLogExercise(l, exercise.id, nowIso()))}
-          >
-            Undo
-          </button>
-        </p>
-      ) : null}
-    </div>
-  );
+/** Why "Add drop set after this" can't be used on a row. */
+function dropRowReason(ex: LogExerciseDoc): string {
+  return dropHint({ kind: 'blocked', reason: targetFieldsFor(ex.trackingType).includes('weight') ? 'too_light' : 'not_weighted' });
 }
 
 /** One page: a straight exercise, a superset (rounds) or a pick-one group. */
@@ -467,7 +379,9 @@ function BlockPage({
   progression,
   edit,
   workspaceId,
+  onDeleted,
 }: {
+  onDeleted: (removed: RemovedSets[], text: string) => void;
   block: LogBlockDoc;
   units: Units;
   lastTimes: LastTimes;
@@ -520,20 +434,32 @@ function BlockPage({
           </button>
         )
       ) : null}
-      {liveExercises(block).map(({ exercise, exerciseIndex }) => (
-        <ExerciseTable
-          key={exercise.id}
-          exercise={exercise}
-          letter={superset ? String.fromCharCode(65 + exerciseIndex) : null}
+      {superset ? (
+        <SupersetGrid
+          block={block}
           units={units}
-          lastTime={lastTimes[exercise.exerciseId] ?? []}
+          lastTimes={lastTimes}
           progression={progression}
           edit={edit}
-          onSwap={() => setSwapFor(exercise.id)}
-          // One exercise on its own page: the page title already names it.
-          nameHidden={single !== null}
+          onSwap={setSwapFor}
+          onDeleted={onDeleted}
         />
-      ))}
+      ) : (
+        liveExercises(block).map(({ exercise }) => (
+          <ExerciseTable
+            key={exercise.id}
+            exercise={exercise}
+            units={units}
+            lastTime={lastTimes[exercise.exerciseId] ?? []}
+            progression={progression}
+            edit={edit}
+            onSwap={() => setSwapFor(exercise.id)}
+            onDeleted={onDeleted}
+            // One exercise on its own page: the page title already names it.
+            nameHidden={single !== null}
+          />
+        ))
+      )}
       {swapping ? (
         <SwapPicker
           exercise={swapping}
@@ -889,6 +815,12 @@ export function SessionLogger({
     [flush, applyLocal],
   );
 
+  // Deleting a set asks nothing; this Undo toast puts it back (approved logger board). A newer delete replaces it.
+  const [undo, setUndo] = useState<{ key: number; text: string; removed: RemovedSets[] } | null>(null);
+  const onDeleted = useCallback((removed: RemovedSets[], text: string) => {
+    setUndo((u) => ({ key: (u?.key ?? 0) + 1, text, removed }));
+  }, []);
+
   const progress = log ? logSetCount(log) : null;
   const progressDone = progress?.done ?? 0;
   const progressMin = progress?.total.min ?? 0;
@@ -917,7 +849,7 @@ export function SessionLogger({
   }
 
   /** Last time with Auto progression's suggestion applied, as each page's Mark all fills it. */
-  const prefillOf = (l: WorkoutLogDoc, blockId: string, exerciseId: string) => {
+  const markAllPrefill = (l: WorkoutLogDoc, blockId: string, exerciseId: string) => {
     const ex = l.blocks.find((b) => b.id === blockId)?.exercises.find((e) => e.exerciseId === exerciseId);
     const last = lastTimes[exerciseId] ?? [];
     return ex ? prefillLastTime(ex, last, progression, units) : last;
@@ -932,7 +864,7 @@ export function SessionLogger({
     const at = nowIso();
     const typed = notes;
     const finishOp: Op = (l) => {
-      const ticked = markAll ? completeAllOpenSets(l, (blockId, exerciseId) => prefillOf(l, blockId, exerciseId), at) : l;
+      const ticked = markAll ? completeAllOpenSets(l, (blockId, exerciseId) => markAllPrefill(l, blockId, exerciseId), at) : l;
       const withNotes = setLogNotes(ticked, typed, at);
       const finished = finishLog(withNotes, at);
       return finished === withNotes ? l : finished;
@@ -1085,7 +1017,16 @@ export function SessionLogger({
         {/* While locked the boxes and buttons stay visible but cannot change anything. */}
         <fieldset disabled={locked} className={styles.fieldset}>
           {block ? (
-            <BlockPage key={`${block.id}:${reloads}`} block={block} units={units} lastTimes={lastTimes} progression={progression} edit={edit} workspaceId={workspaceId} />
+            <BlockPage
+              key={`${block.id}:${reloads}`}
+              block={block}
+              units={units}
+              lastTimes={lastTimes}
+              progression={progression}
+              edit={edit}
+              workspaceId={workspaceId}
+              onDeleted={onDeleted}
+            />
           ) : null}
           <div className={styles.pager}>
             <Button variant="secondary" className={styles.big} disabled={page === 0} onClick={() => turnPage(Math.max(0, page - 1))}>
@@ -1156,6 +1097,18 @@ export function SessionLogger({
           )}
         </Button>
       </PhoneActionBar>
+      {undo && !locked ? (
+        <SetUndoToast
+          key={undo.key}
+          text={undo.text}
+          onUndo={() => {
+            const removed = undo.removed;
+            edit((l) => restoreLogSets(l, removed, nowIso()));
+            setUndo(null);
+          }}
+          onDone={() => setUndo(null)}
+        />
+      ) : null}
       {sheet === 'unticked' ? (
         <UntickedSheet
           {...untickedSets(log)}

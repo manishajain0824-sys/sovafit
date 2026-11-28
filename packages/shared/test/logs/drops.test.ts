@@ -157,6 +157,20 @@ describe('supersetDropState', () => {
     expect(s.round).toBe(1);
   });
 
+  it('takes a given round (a row\'s "Add drop set after this")', () => {
+    let l = tick(fresh(), [1, 0], 0, 1);
+    l = tick(l, [1, 1], 2, 2);
+    const s = supersetDropState(superset(l), 'kg', () => [], 1);
+    if (s.kind !== 'ready') throw new Error('expected ready');
+    expect(s.round).toBe(1);
+    expect(s.choices.map((c) => c.reason)).toEqual([null, 'tick its round 1 set first']);
+  });
+
+  it('says "tick a set first" for a round with nothing ticked', () => {
+    const l = tick(fresh(), [1, 0], 0, 1);
+    expect(supersetDropState(superset(l), 'kg', () => [], 2)).toEqual({ kind: 'blocked', reason: 'none_ticked' });
+  });
+
   it('is disabled when no exercise has a weight', () => {
     const b = superset(fresh());
     const reps = { ...b, exercises: b.exercises.map((e) => ({ ...e, trackingType: 'reps' as const })) };

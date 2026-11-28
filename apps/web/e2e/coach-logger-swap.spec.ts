@@ -124,8 +124,8 @@ for (const s of SIZES) {
       await page.getByRole('button', { name: 'Swap Dumbbell Romanian Deadlift' }).click();
       await page.getByRole('dialog', { name: 'Swap Dumbbell Romanian Deadlift' }).getByRole('searchbox').fill('sumo sqat');
       await pickRow(page.getByRole('dialog', { name: 'Swap Dumbbell Romanian Deadlift' }), 'Kettlebell Sumo Squat').click();
-      await expect(page.getByRole('heading', { level: 3, name: 'B. Kettlebell Sumo Squat' })).toBeVisible();
-      await expect(page.getByRole('heading', { level: 3, name: 'A. Barbell Deadlift' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 3, name: '2 Kettlebell Sumo Squat' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 3, name: '1 Barbell Deadlift' })).toBeVisible();
       await shoot(page, `superset-${s.size}`, true);
       // Esc closes the list on iPad and desktop; Back closes it everywhere.
       await page.getByRole('button', { name: /^Exercises · 2 of 4/ }).click();

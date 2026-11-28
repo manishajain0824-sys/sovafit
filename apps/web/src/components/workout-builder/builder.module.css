@@ -380,7 +380,10 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   cursor: pointer;
 }
 .switchButton[aria-pressed='true'] { border-color: var(--ct-info); background: var(--ct-info-bg); }
-.switchButton:disabled { cursor: not-allowed; opacity: 0.6; }
+.switchButton:disabled, .switchButton[aria-disabled='true'] { cursor: not-allowed; opacity: 0.5; }
+.linkButton[aria-disabled='true'] { cursor: not-allowed; opacity: 0.5; }
+.switchWithReason { display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-1); }
+.switchReason { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); text-align: center; }
 .switchTrack {
   display: flex;
   width: 30px;
@@ -391,9 +394,12 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 }
 .switchThumb { width: 14px; height: 14px; border-radius: var(--ct-radius-pill); background: var(--ct-bg); }
 .switchButton[aria-pressed='true'] .switchTrack { justify-content: flex-end; background: var(--ct-info); }
-/* Superset exercises: blue outline and blue A1 / A2 badges (the same blue in the list, the cards and the editors). */
+/* Superset exercises: blue outline, and each exercise's number on its own exercise colour (1 blue, 2 orange, 3 teal,
+   4 olive; tokens --ct-exercise1…4 via data-tone). The same colour and number in the list, the cards, the editors,
+   Reorder and the logger. */
 .block[data-superset] { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-info); }
 .blockNumber[data-superset] { background: var(--ct-info-bg); box-shadow: none; }
+.blockNumber[data-tone] { background: var(--ct-tone); color: var(--ct-on-exercise); box-shadow: none; }
 .blockNumber { min-width: 28px; width: auto; padding: 0 6px; }
 
 /* ---------- Sections and pick-one groups ---------- */

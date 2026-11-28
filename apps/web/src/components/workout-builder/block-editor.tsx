@@ -15,6 +15,7 @@ import {
   showsClientPicks,
   weightIsEach,
 } from '@caltracker/shared';
+import { supersetExerciseMark } from '@caltracker/shared';
 import type { ExerciseOptionsPatch, Measurement, Units, WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
@@ -95,7 +96,7 @@ type Props = {
    * is. Omitted for a straight exercise or a pick-one group (one card).
    */
   member?: number;
-  /** The badge: "3" for an exercise or pick-one group, "A1" for a superset's first exercise. */
+  /** The badge: "3" for an exercise or pick-one group, "1" (on its colour) for a superset's first exercise. */
   badge: string;
   /** The workout's sections, to offer "Move to section…" (omitted or empty: no menu). */
   sections: ReadonlyArray<{ id: string; name: string }>;
@@ -230,7 +231,7 @@ export function BlockEditor({
           onClick={onToggle}
           data-ph-capture-attribute-label="workout_block_fold"
         >
-          <span className={styles.blockNumber} data-superset={inSuperset ? '' : undefined} aria-hidden="true">{badge}</span>
+          <span className={styles.blockNumber} data-superset={inSuperset ? '' : undefined} data-tone={inSuperset ? supersetExerciseMark(member).tone : undefined} aria-hidden="true">{badge}</span>
           <span className={styles.foldText}>
             <span className={styles.foldTitle}>{summary.title}</span>
             <span className={styles.foldLine}>{summary.line}</span>
@@ -269,7 +270,7 @@ export function BlockEditor({
       ) : null}
       <div id={bodyId} className={styles.blockBody}>
       <header className={styles.blockHeader}>
-        <span className={styles.blockNumber} data-superset={inSuperset ? '' : undefined} aria-hidden="true">{badge}</span>
+        <span className={styles.blockNumber} data-superset={inSuperset ? '' : undefined} data-tone={inSuperset ? supersetExerciseMark(member).tone : undefined} aria-hidden="true">{badge}</span>
         {choice ? (
           <TitleTag id={headingId} className={styles.blockTitle}>{`Pick one · ${block.exercises.length} options`}</TitleTag>
         ) : (

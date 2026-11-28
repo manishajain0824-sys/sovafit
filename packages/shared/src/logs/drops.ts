@@ -156,13 +156,15 @@ export type SupersetDropState =
   | { kind: 'blocked'; reason: DropBlocked };
 
 /**
- * "↓ Drop set" in a superset. The drop goes after the round of the set ticked last. Only exercises whose set in that
- * round is ticked can take one; the others are greyed with their reason. "All exercises" only when all can.
+ * "↓ Drop set" in a superset. The drop goes after the round of the set ticked last (or `forRound`, a row's "Add drop
+ * set after this"). Only exercises whose set in that round is ticked can take one; the others are greyed with their
+ * reason. "All exercises" only when all can.
  */
 export function supersetDropState(
   block: LogBlockDoc,
   units: Units,
   lastSetsOf: (exerciseId: string) => readonly ResultSet[],
+  forRound?: number,
 ): SupersetDropState {
   const live = liveExercises(block);
   if (!live.some(({ exercise }) => isWeighted(exercise))) return { kind: 'blocked', reason: 'not_weighted' };
@@ -176,6 +178,11 @@ export function supersetDropState(
         if (last === null || tickedAt(s) >= last.at) last = { at: tickedAt(s), round: gi + 1, exercise };
       }
     });
+  }
+  if (forRound !== undefined) {
+    const owner = live.find(({ exercise }) => groupDropSets(exercise.sets)[forRound - 1]);
+    if (!owner) return { kind: 'blocked', reason: 'none_ticked' };
+    last = { at: 0, round: forRound, exercise: owner.exercise };
   }
   if (last === null) return { kind: 'blocked', reason: 'none_ticked' };
   const { round, exercise: lastEx } = last as { at: number; round: number; exercise: LogExerciseDoc };
@@ -191,7 +198,10 @@ export function supersetDropState(
     if (!plan) return { ...base, setId: null, plan: null, reason: 'too light to drop' };
     return { ...base, setId: g.set.id, plan, reason: null };
   });
-  if (!choices.some((c) => c.reason === null)) return { kind: 'blocked', reason: 'too_light' };
+  if (!choices.some((c) => c.reason === null)) {
+    // Nothing can take a drop in that round: nothing ticked there yet, or every set too light.
+    return { kind: 'blocked', reason: choices.some((c) => c.reason?.startsWith('tick')) ? 'none_ticked' : 'too_light' };
+  }
   return { kind: 'ready', round, roundLabel, choices, all: choices.length > 1 && choices.every((c) => c.reason === null) };
 }
 
