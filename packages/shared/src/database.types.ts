@@ -2595,6 +2595,45 @@ export type Database = {
           },
         ]
       }
+      form_pins: {
+        Row: {
+          coach_id: string
+          created_at: string
+          position: number
+          template_id: string
+          workspace_id: string
+        }
+        Insert: {
+          coach_id?: string
+          created_at?: string
+          position?: number
+          template_id: string
+          workspace_id: string
+        }
+        Update: {
+          coach_id?: string
+          created_at?: string
+          position?: number
+          template_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_pins_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "form_templates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "form_pins_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       form_templates: {
         Row: {
           created_at: string
