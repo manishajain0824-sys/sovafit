@@ -1,5 +1,5 @@
 begin;
-select plan(83);
+select plan(84);
 
 -- Admin "Add coach" and "Delete coach" (migration 20261110004000_admin_coach.sql). The admin-coach Edge Function
 -- checks owner + aal2 with admin_require_owner (the caller's JWT), then calls the service-role functions with the
@@ -25,7 +25,7 @@ select is(
     'client_limitations', 'client_notes', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_meals', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
-    'exercises', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'nutrition_targets',
+    'exercises', 'form_pins', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'nutrition_targets',
     'past_clients', 'personal_records', 'program_assignments', 'program_workouts', 'programs', 'push_outbox',
     'sticker_awards', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_sets',
     'workout_substitutes', 'workouts', 'workspace_members'
@@ -229,6 +229,9 @@ select tests.create_exercise(:'ws', 'AC Coach press') as coach_ex \gset
 select tests.create_workout(:'ws', 'AC Library day', null, null, :'coach_ex') as lib_workout \gset
 insert into public.program_workouts (program_id, week, day, position, workout_id) values (:'prog', 1, 1, 0, :'lib_workout');
 insert into public.exercise_favorites (coach_id, exercise_id) values (:'olga', :'coach_ex');
+-- A form the coach pinned to his Home (form_pins).
+insert into public.form_pins (coach_id, workspace_id, template_id)
+select :'coach', :'ws', t.id from public.form_templates t where t.workspace_id = :'ws' limit 1;
 insert into public.exercise_overrides (workspace_id, exercise_id, coach_notes) values (:'ws', :'global_ex', 'Knees out');
 insert into public.exercise_prefs (workspace_id, exercise_id, tracking_type, each_side) values (:'ws', :'global_ex', 'weight', true);
 insert into public.coach_meals (workspace_id, name, calories, created_by)
@@ -458,6 +461,7 @@ select is((select count(*)::int from public.body_measurement_values where measur
 select is((select count(*)::int from public.conversation_reads where conversation_id = :'conv'), 0, 'read markers are gone');
 select is((select count(*)::int from public.exercise_favorites where exercise_id = :'coach_ex'), 0,
   'favourites of the deleted custom exercise are gone');
+select is((select count(*)::int from public.form_pins where workspace_id = :'ws'), 0, 'the coach''s pinned forms are gone');
 select is((select count(*)::int from public.client_invites where id in (:'inv', :'inv_pending')), 0,
   'the workspace''s invites are gone');
 

@@ -4721,6 +4721,10 @@ export type Database = {
         }[]
       }
       new_stickers_on: { Args: never; Returns: boolean }
+      pin_form: {
+        Args: { p_at?: number; p_template: string; p_workspace: string }
+        Returns: undefined
+      }
       preview_community_card: {
         Args: { p_card: Json; p_community_id: string }
         Returns: Json
@@ -4887,6 +4891,10 @@ export type Database = {
       }
       set_community_post_pinned: {
         Args: { p_pinned: boolean; p_post_id: string }
+        Returns: undefined
+      }
+      set_form_pin_order: {
+        Args: { p_ids: string[]; p_workspace: string }
         Returns: undefined
       }
       set_invite_plan: {
