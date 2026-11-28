@@ -34,9 +34,14 @@ env:
     visible:
       id: 'today-done-.*'
     timeout: 20000
-# The Zoo book is opened from Progress (it is no longer a tab).
+# The Zoo book is opened from You (tab-progress; it is no longer a tab).
 - tapOn:
     id: tab-progress
+# The Zoo book row is below the fold on You.
+- scrollUntilVisible:
+    element:
+      id: progress-zoo
+    direction: DOWN
 - tapOn:
     id: progress-zoo
 - extendedWaitUntil:

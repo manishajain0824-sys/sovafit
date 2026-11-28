@@ -22,9 +22,17 @@ env:
 - assertVisible:
     id: food-day
     text: 'Today’s meals'
-- extendedWaitUntil:
-    visible: 'No meals yet today.'
-    timeout: 10000
+# Today's meals sit under the coach's recipes now, below the fold: scroll to the empty state, then back up.
+- scrollUntilVisible:
+    element:
+      id: food-empty
+      text: 'No meals yet today.'
+    direction: DOWN
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: food-kcal-caption
+    direction: UP
 - assertVisible:
     id: food-kcal-caption
     text: 'kcal left today'
@@ -88,7 +96,9 @@ env:
 - inputText: '300'
 # The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
 - takeScreenshot: b11-food-kb-3
-# Save sits above the number pad (which has no return key), so it is tapped with the pad still up.
+# Save sits above the number pad (which has no return key). With the pad up, Maestro can aim at where Save sat before
+# the pad rose and hit a key instead (300 became 3005), so the pad is put away first.
+- hideKeyboard
 - scrollUntilVisible:
     element:
       id: meal-save
@@ -180,12 +190,22 @@ env:
 - inputText: '350'
 # The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
 - takeScreenshot: b11-food-kb-5
-# Save sits above the number pad (which has no return key), so it is tapped with the pad still up.
+# Save sits above the number pad (which has no return key). With the pad up, Maestro can aim at where Save sat before
+# the pad rose and hit a key instead (300 became 3005), so the pad is put away first.
+- hideKeyboard
 - scrollUntilVisible:
     element:
       id: meal-save
 - tapOn:
     id: meal-save
+# The edit sheet closes onto the meal list (scrolled down): back up to the kcal card.
+- extendedWaitUntil:
+    notVisible: 'Edit meal'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: food-kcal-headline
+    direction: UP
 - extendedWaitUntil:
     visible:
       id: food-kcal-headline
@@ -235,8 +255,14 @@ env:
       - tapOn: 'Delete meal'
       - tapOn: Delete
 - extendedWaitUntil:
-    visible: 'No meals yet today.'
+    notVisible: 'Maestro toast, .*'
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: food-empty
+      text: 'No meals yet today.'
+    direction: DOWN
+    timeout: 15000
 - takeScreenshot: food-phone
 - runScript:
     file: helpers/call.js

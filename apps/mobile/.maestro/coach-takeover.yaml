@@ -2,7 +2,7 @@
 # starts "E2E Log" (Barbell Squat 3 × 8 @ 60 kg) and ticks set 1; the coach takes it over from the website (driven
 # here through the same RPCs). The open workout stays on screen read only, under "Your coach is logging this
 # session": no Done, Mark all, swap or more, and the ticks don't toggle. The coach ticks set 2 (10 reps) and it
-# appears on the phone live. Opening it again from Today shows the same. The coach hands it back: the phone logs
+# appears on the phone live. Opening it again from Today (Watch live on the coach's card) shows the same. The coach hands it back: the phone logs
 # again on the same page, with the coach's set, and the client finishes it.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
 appId: app.caltracker.client
@@ -102,12 +102,13 @@ env:
 - extendedWaitUntil:
     visible: 'E2E Log'
     timeout: 20000
+# Today shows the coach's card ("Demo is logging for you") while he logs; Watch live opens the same read-only pages.
+- extendedWaitUntil:
+    visible:
+      id: today-coach-logging
+    timeout: 20000
 - tapOn:
-    id: resume-banner
-    optional: true
-- tapOn:
-    text: 'Continue'
-    optional: true
+    id: today-coach-watch
 - extendedWaitUntil:
     visible:
       id: coach-logging-banner

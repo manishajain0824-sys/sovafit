@@ -1,6 +1,6 @@
-# The phone's tab bar has exactly five tabs (build 12, TH2): Today, Workouts, Community, Food and Progress. The chat
-# bubble on Today opens the chat (build 13); the coach's name in the chat header opens the Coach screen. The Zoo book is no longer a
-# tab: it opens from the card at the top of Progress.
+# The phone's tab bar has exactly five tabs (build 12, TH2): Today, Workouts, Community, Food and You (testID
+# tab-progress). The chat bubble on Today opens the chat (build 13); the coach's name in the chat header opens the Coach
+# screen. The Zoo book is no longer a tab: it opens from the Zoo book row on You, below the fold (scrolled to).
 appId: app.caltracker.client
 env:
   EMAIL: client@demo.local
@@ -91,6 +91,10 @@ env:
     id: settings-close
 - tapOn:
     id: tab-progress
+- scrollUntilVisible:
+    element:
+      id: progress-zoo
+    direction: DOWN
 - tapOn:
     id: progress-zoo
 - extendedWaitUntil:

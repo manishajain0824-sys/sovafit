@@ -977,8 +977,11 @@ export async function seedScans(email: string): Promise<void> {
 
 /** Deletes every workout, program and assignment whose name starts with "E2E " (client copies first). */
 export async function cleanupWorkouts(): Promise<void> {
+  const demoId = await findUserId(DEMO_CLIENT);
   const steps = [
     () => admin.from('workouts').delete().like('name', 'E2E %').not('client_id', 'is', null),
+    // assign-today-lock-card's "Upper body A" (lock-card.yaml): without this it stays on the demo client's Today all day.
+    ...(demoId ? [() => admin.from('workouts').delete().eq('name', 'Upper body A').eq('client_id', demoId)] : []),
     () => admin.from('program_assignments').delete().like('program_name', 'E2E %'),
     () => admin.from('programs').delete().like('name', 'E2E %'),
     () => admin.from('workouts').delete().like('name', 'E2E %'),

@@ -2,6 +2,11 @@ appId: app.caltracker.client
 ---
 - tapOn:
     id: tab-progress
+# The Zoo book row is below the fold on You.
+- scrollUntilVisible:
+    element:
+      id: progress-zoo
+    direction: DOWN
 - tapOn:
     id: progress-zoo
 - extendedWaitUntil:

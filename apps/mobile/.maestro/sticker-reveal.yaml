@@ -1,7 +1,7 @@
 # The sticker reveal after Finish: a seeded workout of 3 x 8 at 60 kg is 1,440 kg, which reaches every animal up
 # to a giraffe. A new client gets one of those at random (seeded by the log id), so the flow doesn't name it.
 # Finish shows the dark reveal (what was lifted, the animal, "NEW for your zoo book", Continue), then the summary
-# with its sticker card ("New sticker: <Animal>", "3,175 lb is about …"). The demo client starts with an empty zoo book (cleanup-logs clears it).
+# with its sticker card ("New sticker: <Animal>", "3,168 lb is about …"). The demo client starts with an empty zoo book (cleanup-logs clears it).
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL; the award-workout Edge
 # Function must be served: `supabase functions serve`).
 appId: app.caltracker.client
@@ -23,12 +23,12 @@ env:
 - runFlow: helpers/log-squat-3x8.yaml
 - tapOn:
     id: finish-confirm
-# The reveal: 1,440 kg is 3,175 lb in this client's units, and some number of one animal.
+# The reveal: each set logs the 132 lb the client loads (60 kg pre-fills as whole pounds), so 3 x 8 x 132 = 3,168 lb, and some number of one animal.
 - extendedWaitUntil:
     visible:
       id: reveal-continue
     timeout: 15000
-- assertVisible: 'You lifted 3,175 lb'
+- assertVisible: 'You lifted 3,168 lb'
 - assertVisible: 'that’s about'
 - assertVisible:
     id: reveal-headline

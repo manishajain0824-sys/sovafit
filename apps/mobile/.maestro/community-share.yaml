@@ -45,9 +45,9 @@ env:
 - extendedWaitUntil:
     visible: 'Share to community'
     timeout: 10000
-# The card as it will post, built by the database: 1,440 kg is 3,175 lb in this client's units.
+# The card as it will post, built by the database: each set logs the 132 lb the client loads (60 kg pre-fills as whole pounds), so 3 x 8 x 132 = 3,168 lb.
 - extendedWaitUntil:
-    visible: 'You lifted 3,175 lb — about as much as .+'
+    visible: 'You lifted 3,168 lb — about as much as .+'
     timeout: 10000
 - tapOn:
     id: new-post-body
@@ -64,9 +64,14 @@ env:
     id: summary-done
 
 # The sticker card, from the zoo book.
-# The Zoo book is opened from Progress (it is no longer a tab).
+# The Zoo book is opened from You (tab-progress; it is no longer a tab).
 - tapOn:
     id: tab-progress
+# The Zoo book row is below the fold on You.
+- scrollUntilVisible:
+    element:
+      id: progress-zoo
+    direction: DOWN
 - tapOn:
     id: progress-zoo
 # Centred: the Zoo book's taller streak strip can leave the tile at the very bottom edge, where the tap misses.
@@ -111,7 +116,7 @@ env:
 - assertVisible: '.+ earned the .+ sticker.*'
 # Built by the database from the log and its award (the volume award-workout stored): only the sticker and the
 # sentence (owner, 2026-11-21): no workout name, no "N exercises · N sets".
-- assertVisible: '.+ lifted 3,175 lb — about as much as .+'
+- assertVisible: '.+ lifted 3,168 lb — about as much as .+'
 - takeScreenshot: b9-share-card
 - assertNotVisible: '1 exercise · 3 sets'
 
