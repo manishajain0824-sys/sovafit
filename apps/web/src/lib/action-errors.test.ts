@@ -36,6 +36,6 @@ describe('isStaleDeployError', () => {
   });
 
   it('has the copy the product owner asked for', () => {
-    expect(STALE_DEPLOY_MESSAGE).toBe('CalTracker was just updated. Reload the page to continue.');
+    expect(STALE_DEPLOY_MESSAGE).toBe('Sovafit was just updated. Reload the page to continue.');
   });
 });

@@ -4,7 +4,7 @@ import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL, supportMailto } from '../../src/
 describe('supportMailto', () => {
   it('opens an email to support with the app, version and device under two blank lines', () => {
     expect(supportMailto({ surface: 'iOS app', release: '1.0.0 (3)', device: 'iPhone 15, iOS 26.1' })).toBe(
-      'mailto:support@sovafit.app?subject=CalTracker%20help&body=' +
+      'mailto:support@sovafit.app?subject=Sovafit%20help&body=' +
         '%0A%0A---%0AApp%3A%20iOS%20app%0AVersion%3A%201.0.0%20(3)%0ADevice%3A%20iPhone%2015%2C%20iOS%2026.1',
     );
   });
@@ -19,7 +19,7 @@ describe('supportMailto', () => {
     const url = supportMailto({ surface: 'iOS app', release: '1', device: 'A&B\nsubject=x' });
     expect(url).not.toMatch(/&(?!body=)/);
     expect(url).not.toContain('\n');
-    expect(new URL(url).searchParams.get('subject')).toBe('CalTracker help');
+    expect(new URL(url).searchParams.get('subject')).toBe('Sovafit help');
     expect(new URL(url).searchParams.get('body')).toContain('Device: A&B\nsubject=x');
   });
 });

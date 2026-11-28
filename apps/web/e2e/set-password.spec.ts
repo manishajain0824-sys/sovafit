@@ -210,7 +210,7 @@ test('forgot password: same message for any email, and the emailed link lets a c
       await page.getByLabel('Email').fill(email);
       await page.getByRole('button', { name: 'Send link' }).click();
       await expect(page.getByText("If that email has an account, we've sent a link.")).toBeVisible();
-      resetLink = await emailLinkFor(email, 'Reset your CalTracker password', 3_000);
+      resetLink = await emailLinkFor(email, 'Reset your Sovafit password', 3_000);
     }).toPass({ timeout: 20_000 });
 
     await page.goto(resetLink);

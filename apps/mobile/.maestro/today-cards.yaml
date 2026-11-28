@@ -112,7 +112,7 @@ env:
     direction: DOWN
 - tapOn:
     id: sign-out
-- assertVisible: 'Sign out of CalTracker?'
+- assertVisible: 'Sign out of Sovafit?'
 - tapOn: 'Cancel'
 - assertVisible:
     id: sign-out

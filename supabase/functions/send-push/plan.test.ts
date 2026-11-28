@@ -141,8 +141,8 @@ Deno.test('send-push renders the test type', () => {
       attempts: 0,
       tokens: [TOKEN],
       payload: {
-        title: 'CalTracker',
-        body: 'Test notification from CalTracker support',
+        title: 'Sovafit',
+        body: 'Test notification from Sovafit support',
         badge: 2,
         route: '/today',
         type: 'test',

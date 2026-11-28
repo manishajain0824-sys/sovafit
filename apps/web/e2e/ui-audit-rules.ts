@@ -123,7 +123,7 @@ export function auditInPage(args: { minTarget: number; allow: { i: number; rule:
   if (args.scope) return { found, used: [...used] };
 
   // logo
-  const logos = [...document.querySelectorAll('[role=img][aria-label="CalTracker"]')].filter((el) => shown(el)).length;
+  const logos = [...document.querySelectorAll('[role=img][aria-label="Sovafit"]')].filter((el) => shown(el)).length;
   if (logos !== 1 && !excused('logo')) found.push({ rule: 'logo', detail: `${logos} visible logos (want exactly 1)` });
 
   // heading

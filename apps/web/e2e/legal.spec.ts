@@ -18,7 +18,7 @@ for (const [path, heading, other] of [
     const nav = page.getByRole('navigation', { name: 'Legal' });
     await expect(nav.getByRole('link', { name: other, exact: true })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
-    await expect(page).toHaveTitle(`${heading} · CalTracker`);
+    await expect(page).toHaveTitle(`${heading} · Sovafit`);
   });
 }
 

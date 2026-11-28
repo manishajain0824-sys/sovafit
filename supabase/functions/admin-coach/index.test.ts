@@ -294,7 +294,7 @@ Deno.test('delete: files, then the workspace, then the coaches’ accounts, then
   ]);
   assertEquals(admin.deletedUsers, [COACH, STAFF]);
   assertEquals(mail.sent.map((m) => m.to), ['kay@x.test', 'vic@x.test']);
-  assertEquals(mail.sent[0]!.subject, 'Your coach has closed their CalTracker workspace');
+  assertEquals(mail.sent[0]!.subject, 'Your coach has closed their Sovafit workspace');
   assert(mail.sent[0]!.text.includes('Hi Kay,'));
   assert(mail.sent[0]!.text.includes('Luca Banks has closed their coaching workspace'));
 });

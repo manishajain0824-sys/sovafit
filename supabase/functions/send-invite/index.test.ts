@@ -167,7 +167,7 @@ t('new invite is sent, stored with 14-day expiry and emailed', async () => {
   const diff = new Date(rows[0].expires_at).getTime() - Date.now();
   assert(Math.abs(diff - 14 * DAY) < 60_000, `expiry off: ${diff}`);
   assertEquals(sent.length, 1);
-  assertEquals(sent[0].subject, 'Demo Coach invited you to CalTracker');
+  assertEquals(sent[0].subject, 'Demo Coach invited you to Sovafit');
   // Greets the client by first name only.
   assert(sent[0].text.startsWith('Hi Sam,\n'), sent[0].text);
   assert(sent[0].html.startsWith('<p>Hi Sam,</p>'), sent[0].html);
@@ -413,8 +413,8 @@ t('admin caller can resend for any workspace', async () => {
   assertEquals(rows.get('moved@x.com')!.created_by, coachB.id);
   assertEquals(sent.length, 3);
   // The email names the coach, never the support person.
-  assertEquals(sent[1].subject, 'Other Coach invited you to CalTracker');
-  assertEquals(sent[2].subject, 'Other Coach invited you to CalTracker');
+  assertEquals(sent[1].subject, 'Other Coach invited you to Sovafit');
+  assertEquals(sent[2].subject, 'Other Coach invited you to Sovafit');
 });
 
 t('admin caller still gets the 2-minute cooldown', async () => {
@@ -536,7 +536,7 @@ t(
     assertEquals(r.status, 'with_another_coach');
     assertEquals(
       r.message,
-      "This person already trains with another coach on CalTracker. They'll need to leave that coach first.",
+      "This person already trains with another coach on Sovafit. They'll need to leave that coach first.",
     );
     assertEquals((await openInvites(wsA)).length, 1);
     assertEquals(sent.length, 1);

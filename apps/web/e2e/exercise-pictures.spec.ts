@@ -70,7 +70,7 @@ for (const { size, exercise, use } of SIZES) {
         await page.goto(`/exercises/${id}`);
         const card = page.locator('section[aria-labelledby="pictures-heading"]');
         await expect(card.getByRole('heading', { name: 'Pictures' })).toBeVisible();
-        await expect(card.getByTestId('pictures-tag')).toHaveText('CalTracker');
+        await expect(card.getByTestId('pictures-tag')).toHaveText('Sovafit');
         await card.scrollIntoViewIfNeeded();
         await shots(page, `${size}-1-default`);
 
@@ -114,7 +114,7 @@ for (const { size, exercise, use } of SIZES) {
         await shots(page, `${size}-5-confirm`);
         await confirm.getByRole('button', { name: 'Use default pictures' }).click();
         await expect(confirm).toBeHidden();
-        await expect(card.getByTestId('pictures-tag')).toHaveText('CalTracker');
+        await expect(card.getByTestId('pictures-tag')).toHaveText('Sovafit');
         await expect.poll(() => files(id)).toEqual([]);
         const { data: gone } = await admin.from('exercise_overrides').select('exercise_id').eq('workspace_id', workspaceId).eq('exercise_id', id);
         expect(gone).toEqual([]);
