@@ -274,7 +274,7 @@ export default function Today() {
   // Live: the coach taking the workout (over again), starting one on his iPad, saving, handing back or finishing
   // reaches Today at once over one Realtime channel (today-live.ts), not only on the next focus or pull to refresh.
   // A change of the coach card's own log goes to the card (cardVersion); one that changes who holds a log, or its
-  // status, reads Today again.
+  // status, reads Today again; each (re)join and return to the app catches up.
   const [cardVersion, setCardVersion] = useState(0);
   const liveRef = useRef({ data, coachLog, inProgress });
   liveRef.current = { data, coachLog, inProgress };
@@ -293,7 +293,8 @@ export default function Today() {
       [load, refreshFromServer],
     ),
     useCallback(() => {
-      // Back after a dropped connection: catch up on anything missed meanwhile.
+      // Joined on coming into view, back after a dropped connection, or the app back in front: catch up on anything
+      // missed meanwhile (the coach card's count too, which otherwise is only read when it first shows).
       setCardVersion((v) => v + 1);
       void load();
     }, [load]),

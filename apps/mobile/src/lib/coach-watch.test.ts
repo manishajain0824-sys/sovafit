@@ -219,6 +219,16 @@ describe('todayLogChange', () => {
     expect(todayLogChange({ id: 'log-4', logged_by: coach, status: 'discarded' }, [], me, null)).toBe('none');
   });
 
+  it('treats a missing or null logged_by (an old cache, an unset column) as not the coach\'s', () => {
+    const old = { id: 'log-1', status: 'in_progress' as const };
+    expect(todayLogChange({ id: 'log-1', logged_by: me, status: 'in_progress' }, [old], me, null)).toBe('none');
+    expect(todayLogChange({ id: 'log-1', logged_by: me, status: 'in_progress' }, [{ ...old, loggedBy: null }], me, null)).toBe('none');
+    expect(todayLogChange({ id: 'log-1', logged_by: coach, status: 'in_progress' }, [old], me, null)).toBe('reload');
+    expect(todayLogChange({ id: 'log-1', logged_by: null, status: 'in_progress' }, [coachs], me, null)).toBe('reload');
+    expect(todayLogChange({ id: 'log-1', status: 'in_progress' }, [mine], me, null)).toBe('none');
+    expect(todayLogChange({ id: 'log-5', logged_by: null, status: 'in_progress' }, [], me, null)).toBe('none');
+  });
+
   it('does nothing without a signed-in client or a row id', () => {
     expect(todayLogChange({ id: 'log-1', logged_by: coach, status: 'in_progress' }, [mine], null, null)).toBe('none');
     expect(todayLogChange({ logged_by: coach, status: 'in_progress' }, [mine], me, null)).toBe('none');
