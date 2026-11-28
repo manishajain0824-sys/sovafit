@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, LayoutAnimation, Platform, View, type HostInstance, type KeyboardEvent, type StyleProp, type ViewStyle } from 'react-native';
-import { keyboardOverlap } from '@/lib/keyboard-overlap';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { bottomPad, keyboardOverlap } from '@/lib/keyboard-overlap';
 
 /**
  * Keeps its bottom (a composer, a Next button, a focused answer) above the iOS keyboard, wherever it sits on the
@@ -9,10 +10,20 @@ import { keyboardOverlap } from '@/lib/keyboard-overlap';
  * (Luca, build 10: the coach chat). This one measures its own frame in window coordinates each time the keyboard
  * moves and pads by exactly what the keyboard covers. Not for page sheets: those have their own window origin (see
  * log-metric-sheet.tsx).
+ *
+ * `safeBottom`: set it when the view runs to the bottom of the screen with nothing below it (a pushed screen whose
+ * SafeAreaView leaves out 'bottom', no tab bar). Its bottom then stays clear of the home indicator while the keyboard
+ * is down, and sits straight on the keyboard when it is up. Leave it off inside a tab: the tab bar already clears it.
  */
-export function KeyboardAvoid({ style, children, testID }: { style?: StyleProp<ViewStyle>; children: ReactNode; testID?: string }) {
+export function KeyboardAvoid({ style, children, testID, safeBottom = false }: {
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+  testID?: string;
+  safeBottom?: boolean;
+}) {
   const ref = useRef<HostInstance>(null);
   const [pad, setPad] = useState(0);
+  const inset = useSafeAreaInsets().bottom;
 
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
@@ -37,7 +48,7 @@ export function KeyboardAvoid({ style, children, testID }: { style?: StyleProp<V
   }, []);
 
   return (
-    <View ref={ref} style={[style, { paddingBottom: pad }]} testID={testID}>
+    <View ref={ref} style={[style, { paddingBottom: bottomPad(pad, safeBottom ? inset : 0) }]} testID={testID}>
       {children}
     </View>
   );
