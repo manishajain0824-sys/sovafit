@@ -47,6 +47,31 @@ describe('the pair list', () => {
     expect(colors.dark.error).toBe('#D9837A');
   });
 
+  it('holds done text to 4.5 : 1 on every surface it sits on, the live view\'s "on now" row included', () => {
+    for (const bg of ['bg', 'card', 'fill', 'successBg', 'warningBg'] as const) expect(has('successText', bg, 4.5)).toBe(true);
+  });
+
+  it('uses the saturated done-text green the coach asked for, apart from the teal exercise colour and error red', () => {
+    expect(colors.light.successText).toBe('#1C6B37');
+    expect(colors.dark.successText).toBe('#74C98A');
+    // The ✓ circles and done fills keep the sage they had.
+    expect(colors.light.success).toBe('#3C674E');
+    expect(colors.dark.success).toBe('#8FAE9B');
+    const hue = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+      const max = Math.max(r, g, b);
+      const d = max - Math.min(r, g, b);
+      const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return (h * 60 + 360) % 360;
+    };
+    const apart = (a: string, b: string) => Math.min(Math.abs(hue(a) - hue(b)), 360 - Math.abs(hue(a) - hue(b)));
+    for (const t of ['light', 'dark'] as const) {
+      const c = colors[t];
+      expect(apart(c.successText, c.exercise3)).toBeGreaterThanOrEqual(30);
+      expect(apart(c.successText, c.error)).toBeGreaterThanOrEqual(90);
+    }
+  });
+
   it('documents why brand copper is never small text on light', () => {
     expect(contrastRatio(colors.light.brand, colors.light.bg)).toBeLessThan(4.5);
   });
