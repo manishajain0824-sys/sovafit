@@ -14,7 +14,7 @@ select has_column('public', 'app_config', 'one_sticker_from', 'app_config has on
 select col_type_is('public', 'app_config', 'one_sticker_from', 'timestamp with time zone', 'one_sticker_from is a timestamptz');
 select has_column('public', 'app_config', 'one_sticker_min_build', 'app_config has one_sticker_min_build');
 select ok((select one_sticker_from is null from public.app_config), 'the rule ships off: the migration leaves the cutoff null');
-select is((select one_sticker_min_build from public.app_config), 17, 'the rule waits for build 17 (the reveal fix)');
+select is((select one_sticker_min_build from public.app_config), 16, 'the rule waits for build 16 (the reveal fix)');
 select throws_ok($$update public.app_config set one_sticker_min_build = 0$$, '23514', null, 'the minimum build is positive');
 select ok(has_column_privilege('anon', 'public.app_config', 'one_sticker_from', 'select')
   and has_column_privilege('authenticated', 'public.app_config', 'one_sticker_from', 'select')
@@ -39,13 +39,13 @@ select ok(not public.one_sticker_applies(now()), 'with no cutoff no workout is u
 select is(public.award_inputs(:'l_off') -> 'one_sticker_from', 'null'::jsonb,
   'award_inputs sends a null cutoff (award-workout then keeps the old rule)');
 
-update public.app_config set one_sticker_from = now() - interval '1 hour', ios_min_build = 16;
-select is(public.one_sticker_cutoff(), null, 'a cutoff set while build 16 is still allowed is not in force');
-update public.app_config set ios_min_build = 17;
-select is(public.one_sticker_cutoff(), now() - interval '1 hour', 'in force once build 17 is the minimum');
+update public.app_config set one_sticker_from = now() - interval '1 hour', ios_min_build = 15;
+select is(public.one_sticker_cutoff(), null, 'a cutoff set while build 15 is still allowed is not in force');
+update public.app_config set ios_min_build = 16;
+select is(public.one_sticker_cutoff(), now() - interval '1 hour', 'in force once build 16 is the minimum');
 update public.app_config set one_sticker_min_build = null;
 select is(public.one_sticker_cutoff(), null, 'a null minimum build keeps it off');
-update public.app_config set one_sticker_min_build = 17;
+update public.app_config set one_sticker_min_build = 16;
 
 -- Two workouts: l_old finished a day before the cutoff, l_new after it.
 select tests.create_log(:'ws', :'c1') as l_old \gset

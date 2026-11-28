@@ -720,7 +720,7 @@ t('as shipped (one_sticker_from null) the rule is off: a waiting bonus comes wit
 });
 
 t('a cutoff set before every phone has the reveal fix (ios_min_build below one_sticker_min_build) is not in force', async () => {
-  await setOneSticker({ one_sticker_min_build: 17, ios_min_build: 16 });
+  await setOneSticker({ one_sticker_min_build: 16, ios_min_build: 15 });
   const { ws, exerciseId } = await makeWorkspace();
   const client = await addClient(ws);
   const handler = handlerWith(() => 0.5);

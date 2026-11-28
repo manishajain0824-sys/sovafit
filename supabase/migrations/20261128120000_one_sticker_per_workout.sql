@@ -12,8 +12,8 @@
 --    past cutoff would only change workouts still waiting for the catch-up job):
 --      update public.app_config set one_sticker_from = now();
 --    Back to null turns it off for workouts finished from then on (a kill switch).
--- 2. app_config.one_sticker_min_build (new): the first iOS build whose reveal handles an award with no animal (17:
---    builds 15/16 show their offline animal preview instead). The rule only applies while ios_min_build is at least
+-- 2. app_config.one_sticker_min_build (new): the first iOS build whose reveal handles an award with no animal (16,
+--    archived from 6c8b4f9e with the reveal fix; build 15 shows its offline animal preview instead). The rule only applies while ios_min_build is at least
 --    this, i.e. once every older phone sees the "update the app" screen; null keeps it off whatever the cutoff.
 -- 3. one_sticker_cutoff() (new): the cutoff in force, both of the above (null: off). award_inputs (from 20261124100000)
 --    sends it as one_sticker_from; award-workout passes it to planAward. Otherwise award_inputs is unchanged. An
@@ -40,7 +40,7 @@ comment on column public.app_config.one_sticker_from is
 comment on column public.app_config.one_sticker_min_build is
   'First iOS build whose reveal handles an award with no animal. The one-sticker rule applies once ios_min_build >= this; null = off.';
 
-update public.app_config set one_sticker_min_build = 17;
+update public.app_config set one_sticker_min_build = 16;
 
 create function public.one_sticker_cutoff() returns timestamptz
 language sql stable security definer set search_path = '' as $$
