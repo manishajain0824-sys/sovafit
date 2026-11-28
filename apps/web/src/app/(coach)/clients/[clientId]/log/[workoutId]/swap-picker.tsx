@@ -82,7 +82,8 @@ export function AddExercisePicker({
   onPick,
   onClose,
 }: {
-  subtitle: string;
+  /** Where it goes (shared addExerciseLine); null for none. */
+  subtitle: string | null;
   historyId: string;
   workspaceId: string;
   onPick: (pick: ExercisePick) => void;
@@ -94,7 +95,7 @@ export function AddExercisePicker({
       ref={dialog}
       historyId={historyId}
       title="Add an exercise"
-      subtitle={subtitle}
+      {...(subtitle ? { subtitle } : {})}
       noKeyboardOnTouch
       className={styles.swapDialog ?? ''}
       onClose={onClose}
@@ -102,8 +103,12 @@ export function AddExercisePicker({
       <ExerciseQuickPick
         workspaceId={workspaceId}
         onPick={(pick) => {
-          onPick(pick);
-          void dialog.current?.close();
+          // Closed first (its Back step taken back), then added: the add moves to a new page, which unmounts this
+          // picker, and an unmount mid-close could step Back twice and leave the logger.
+          void (async () => {
+            await dialog.current?.close();
+            onPick(pick);
+          })();
         }}
       />
     </AdaptiveDialog>

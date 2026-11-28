@@ -5,11 +5,13 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   activeSwap,
   addDropSet,
+  ADD_EXERCISE_LIMIT,
   addExerciseLine,
   addLogExercise,
   addLogSet,
   addedLabel,
   blockRoundCount,
+  canAddLogExercise,
   canRemoveLogSet,
   canStartSessionOn,
   chooseSubstitute,
@@ -424,6 +426,7 @@ function BlockPage({
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<LogExerciseDoc | null>(null);
   const added = single ? addedLabel(log, single) : null;
+  const addReason = canAddLogExercise(log) ? null : ADD_EXERCISE_LIMIT;
   const rounds = blockRoundCount(block);
   /** Last time with Auto progression's suggestion applied, for Mark all. */
   const prefillOfExercise = (l: WorkoutLogDoc, blockId: string, exerciseId: string) => {
@@ -441,6 +444,7 @@ function BlockPage({
             onSwap={() => setSwapFor(single.id)}
             added={added}
             onAddExercise={() => setAdding(true)}
+            addExerciseReason={addReason}
             onRemove={added ? () => setRemoving(single) : undefined}
           >
             <h2 className={styles.pageTitle}>{single.exerciseName}</h2>
@@ -451,7 +455,7 @@ function BlockPage({
               {superset ? `Superset · ${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : block.kind === 'choice' ? 'Pick one' : pageName(block)}
             </h2>
             {/* Once for the whole page: the new exercise goes after the superset, never inside it. */}
-            <AddExerciseButton after={pageName(block)} onClick={() => setAdding(true)} />
+            <AddExerciseButton after={pageName(block)} unavailable={addReason} onClick={() => setAdding(true)} />
           </div>
         )}
         {needsPick(block) ? null : (
@@ -510,6 +514,11 @@ function BlockPage({
           onSwap={(pick) => edit((l) => swapLogExercise(l, swapping.id, pick, nowIso()))}
           onClose={() => setSwapFor(null)}
         />
+      ) : null}
+      {addReason ? (
+        <p className={styles.caption} aria-hidden="true" data-testid="add-exercise-limit">
+          {addReason}
+        </p>
       ) : null}
       {adding ? (
         <AddExercisePicker
@@ -579,12 +588,20 @@ export function SessionLogger({
   });
   const currentRef = useRef<HTMLDivElement>(null);
   const scrollToHeading = useRef(false);
+  const focusHeading = useRef(false);
   useEffect(() => {
     if (!scrollToHeading.current) return;
     scrollToHeading.current = false;
     const heading = currentRef.current?.querySelector('h2');
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     heading?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    // After + Exercise or Remove exercise: focus goes to the new page's heading (the button that opened the
+    // picker is gone), after any dialog has handed focus back.
+    if (!focusHeading.current || !heading) return;
+    focusHeading.current = false;
+    heading.tabIndex = -1;
+    const t = setTimeout(() => heading.focus({ preventScroll: true }), 0);
+    return () => clearTimeout(t);
   }, [page]);
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
   const [notice, setNotice] = useState<string | null>(null);
@@ -1078,13 +1095,17 @@ export function SessionLogger({
     const before = logRef.current;
     const after = block?.id ?? null;
     edit((l) => addLogExercise(l, pick, uuid, nowIso(), after));
-    if (logRef.current !== before) turnPage(page + 1);
+    if (logRef.current === before) return;
+    focusHeading.current = true;
+    turnPage(page + 1);
   };
   /** Remove exercise (an added one): back to the page it was added after. */
   const removeAddedExercise = (ex: LogExerciseDoc) => {
     const before = logRef.current;
     edit((l) => removeLogExercise(l, ex.id, nowIso()));
-    if (logRef.current !== before) turnPage(Math.max(0, page - 1));
+    if (logRef.current === before) return;
+    focusHeading.current = true;
+    turnPage(Math.max(0, page - 1));
   };
   const { done, total } = logSetCount(log);
   const setsDone = `${setProgressText(done, total)} done`;

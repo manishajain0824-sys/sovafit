@@ -203,10 +203,22 @@ export function SubstituteCard({
   );
 }
 
-/** "+ Exercise": one more exercise for this session only, right after this page (a 44 px pill, like Swap). */
-export function AddExerciseButton({ after, onClick }: { after: string; onClick: () => void }) {
+/**
+ * "+ Exercise": one more exercise for this session only, right after this page (a 44 px pill, like Swap). With
+ * `unavailable` (the session is full) it stays focusable at half strength and says why (UI rules §4.2).
+ */
+export function AddExerciseButton({ after, unavailable = null, onClick }: { after: string; unavailable?: string | null; onClick: () => void }) {
   return (
-    <Button variant="secondary" size="compact" className={styles.swapButton} aria-label={`Add an exercise after ${after}`} onClick={onClick}>
+    <Button
+      variant="secondary"
+      size="compact"
+      className={styles.swapButton}
+      aria-label={`Add an exercise after ${after}`}
+      disabled={unavailable !== null}
+      disabledReason={unavailable ?? undefined}
+      title={unavailable ?? undefined}
+      onClick={onClick}
+    >
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
         <path d="M12 5v14M5 12h14" />
       </svg>
@@ -226,6 +238,7 @@ export function ExerciseName({
   onSwap,
   added = null,
   onAddExercise,
+  addExerciseReason = null,
   onRemove,
   children,
 }: {
@@ -236,6 +249,8 @@ export function ExerciseName({
   added?: string | null;
   /** + Exercise after Swap: only where this name is the page's title. */
   onAddExercise?: (() => void) | undefined;
+  /** The session is full: + Exercise is unavailable, with this reason. */
+  addExerciseReason?: string | null;
   /** ··· → Remove exercise (an added exercise). */
   onRemove?: (() => void) | undefined;
   children: ReactNode;
@@ -253,7 +268,7 @@ export function ExerciseName({
           </svg>
           Swap
         </Button>
-        {onAddExercise ? <AddExerciseButton after={exercise.exerciseName} onClick={onAddExercise} /> : null}
+        {onAddExercise ? <AddExerciseButton after={exercise.exerciseName} unavailable={addExerciseReason} onClick={onAddExercise} /> : null}
         {onRemove ? (
           <MoreMenu label={`More for ${exercise.exerciseName}`} sheetOnPhone items={[{ label: 'Remove exercise', danger: true, onSelect: onRemove }]} />
         ) : null}
