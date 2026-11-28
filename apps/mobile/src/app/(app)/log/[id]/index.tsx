@@ -286,6 +286,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const planNote = usePlanNote(log.workoutId);
   // The number boxes in page order, for ‹ › on the keyboard bar (one per logging screen).
   const fieldNav = useMemo(() => new FieldNav(), []);
+  // The keypad covers the Undo bar: its wait pauses meanwhile.
+  const keyboardUp = useSyncExternalStore(fieldNav.subscribeKeyboard, fieldNav.keyboard) !== null;
   const sections = useMemo(() => buildSections(log), [log]);
   const [screen, setScreenState] = useState<Screen>(() => firstScreen(log, sections, readOnly));
   const setScreen = useCallback(
@@ -1030,6 +1032,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
               }}
               durationMs={deleted ? DELETE_UNDO_MS : undefined}
               focusUndo={deleted !== null}
+              paused={keyboardUp}
               testID={deleted ? 'delete-toast' : 'mark-all-toast'}
               undoTestID={deleted ? 'delete-undo' : 'mark-all-undo'}
             />

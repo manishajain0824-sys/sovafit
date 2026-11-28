@@ -20,6 +20,7 @@ export function UndoToast({
   undoTestID = 'food-undo',
   durationMs = UNDO_MS,
   focusUndo = false,
+  paused = false,
 }: {
   id: number;
   message: string | null;
@@ -35,6 +36,8 @@ export function UndoToast({
    * the next thing to reach is the way back).
    */
   focusUndo?: boolean;
+  /** The bar is out of sight (the logger's keypad is over it): the wait stops, and starts again once it shows. */
+  paused?: boolean;
 }) {
   const undoRef = useRef<ComponentRef<typeof Pressable>>(null);
   const [held, setHeld] = useState(false);
@@ -62,10 +65,10 @@ export function UndoToast({
     return () => clearTimeout(t);
   }, [message, id, focusUndo, screenReader]);
   useEffect(() => {
-    if (!message || screenReader || held) return;
+    if (!message || screenReader || held || paused) return;
     const t = setTimeout(() => hide.current(), durationMs);
     return () => clearTimeout(t);
-  }, [message, id, screenReader, held, durationMs]);
+  }, [message, id, screenReader, held, paused, durationMs]);
   // The live region stays mounted (empty between messages), so screen readers keep watching it.
   if (!message) return <View accessibilityLiveRegion="polite" />;
   return (

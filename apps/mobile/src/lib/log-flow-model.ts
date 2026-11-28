@@ -897,14 +897,6 @@ export function roundOfSet(block: LogBlockDoc, setId: string): number | null {
   return null;
 }
 
-/** The shared round rest for a working-set round: rounds there are counted with warm-ups, so step past them. */
-function workingRoundRest(block: LogBlockDoc, round: number): number {
-  const warmGroups = Math.min(
-    ...liveExercises(block).map(({ exercise }) => groupDropSets(exercise.sets).filter((g) => g.set.setType !== 'normal').length),
-  );
-  return roundRestSeconds(block, round + (Number.isFinite(warmGroups) ? warmGroups : 0));
-}
-
 export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last: LastResults, history?: ProgressionHistory): PageModel {
   const block = log.blocks[page.blockIndex];
   const progression: Progression | undefined = history ? { history, units } : undefined;
@@ -918,7 +910,8 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
     const roundCount = plan.length;
     const cursor = cursorStep(block);
     const currentRound = (cursor ? roundOfSet(block, cursor.setId) : null) ?? Math.max(1, roundCount);
-    const rests = plan.map(({ round }) => workingRoundRest(block, round));
+    // The shared rounds count working sets too (warm-ups ride in round 1).
+    const rests = plan.map(({ round }) => roundRestSeconds(block, round));
     const oneRest = rests.every((r) => r === rests[0]);
     const rounds: RoundModel[] = plan.map(({ round, entries }, k) => {
       const rows = entries.map((e) => {
