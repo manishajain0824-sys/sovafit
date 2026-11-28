@@ -3,7 +3,7 @@ import { TextButton } from '@/components/ui';
 import { SIGN_IN_LEGAL_LINKS } from '@/lib/help-legal';
 import { useTheme } from '@/theme/use-theme';
 
-/** "Privacy · Terms" under the sign-in form. They open the public pages on caltracker.app. */
+/** "Privacy · Terms" under the sign-in form. They open the public pages on sovafit.app. */
 export function LegalLinks() {
   const { space } = useTheme();
   return (

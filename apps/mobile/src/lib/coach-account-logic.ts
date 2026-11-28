@@ -13,7 +13,7 @@ export function noCoachScreen(roles: readonly string[]): NoCoachScreen {
 }
 
 /** The coach site when EXPO_PUBLIC_COACH_SITE_URL isn't set. */
-export const COACH_SITE_DEFAULT = 'https://staging.caltracker.app';
+export const COACH_SITE_DEFAULT = 'https://staging.sovafit.app';
 
 /** The configured coach site (an http(s) address), else the default. */
 export function coachSiteUrl(configured: string | undefined): string {
@@ -21,7 +21,7 @@ export function coachSiteUrl(configured: string | undefined): string {
   return /^https?:\/\/[^\s/?#]+/i.test(url) ? url : COACH_SITE_DEFAULT;
 }
 
-/** "staging.caltracker.app": the address shown under the button (no scheme, path or query). */
+/** "staging.sovafit.app": the address shown under the button (no scheme, path or query). */
 export function siteHost(url: string): string {
   return url.replace(/^https?:\/\//i, '').replace(/[/?#].*$/, '');
 }

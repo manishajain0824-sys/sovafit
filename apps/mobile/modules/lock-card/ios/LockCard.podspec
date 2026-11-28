@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.description    = "Starts, updates and ends the workout Live Activity and keeps the queue of ticks tapped on it."
   s.license        = 'UNLICENSED'
   s.author         = 'CalTracker'
-  s.homepage       = 'https://caltracker.app'
+  s.homepage       = 'https://sovafit.app'
   s.platforms      = { :ios => '15.1' }
   s.swift_version  = '5.9'
   s.source         = { git: '' }

@@ -14,7 +14,7 @@ env:
     env: { ACTION: community-buddy-post, EMAIL: 'E2E Buddy says hi' }
 - runScript:
     file: helpers/call.js
-    env: { ACTION: community-coach-post, EMAIL: 'E2E Welcome to the group! https://caltracker.app' }
+    env: { ACTION: community-coach-post, EMAIL: 'E2E Welcome to the group! https://sovafit.app' }
 - launchApp:
     clearState: true
     permissions: { notifications: allow }
