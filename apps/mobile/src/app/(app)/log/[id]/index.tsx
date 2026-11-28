@@ -1290,13 +1290,13 @@ function SectionPages({
             units,
             details,
             handlers,
+            // + Exercise: right after this page's exercise (after the whole superset), this session only.
+            onAddExercise: onAddExercise ? () => onAddExercise(log.blocks[item.blockIndex]?.id ?? null) : null,
             headingRef: refFor[i] ?? null,
             readOnly,
             recentSetId,
             coachName,
             coachNote: i === coachNoteOn ? coachNote : null,
-            // + Exercise: right after this page's exercise (after the whole superset), this session only.
-            onAddExercise: onAddExercise ? () => onAddExercise(log.blocks[item.blockIndex]?.id ?? null) : null,
           });
           const m = models[index];
           return (

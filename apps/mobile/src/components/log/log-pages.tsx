@@ -28,9 +28,10 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { LockIcon } from '@/components/settings/icons';
 import { palette, pressedOpacity, white, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { AddExerciseTool, ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
+import { ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
 import { SetActions, SetRowLine, SetTable, useShowLastColumn, type TableHandlers } from './set-table';
 import { fontFamilyFor } from '@/theme/fonts';
+import { AddExerciseTool } from './exercise-tools';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
@@ -68,12 +69,12 @@ type Common = {
   readOnly: boolean;
   /** Read only: the set the coach ticked last, outlined. */
   recentSetId: string | null;
+  /** + Exercise: one for this session, right after this page; null hides it (read only). */
+  onAddExercise: (() => void) | null;
   /** The coach's first name ("Note for Luca"), or null. */
   coachName: string | null;
   /** The coach's note on the workout: shown on the first page only. */
   coachNote: string | null;
-  /** + Exercise: one for this session, right after this page; null hides it (read only). */
-  onAddExercise: (() => void) | null;
 };
 
 /** Mark all sits at the end of the page, away from the Next button. */
@@ -344,13 +345,13 @@ export function SupersetPage({
   units,
   details,
   handlers,
+  onAddExercise,
   headingRef,
   onMarkAll,
   readOnly,
   recentSetId,
   coachName,
   coachNote,
-  onAddExercise,
 }: Common & { model: SupersetPageModel }) {
   const { logText: text, space, radius } = useTheme();
   const can = logControls(readOnly);
@@ -508,13 +509,13 @@ export function SupersetPage({
             </View>
           );
         })}
+        {/* Once for the whole superset, under its exercises: the new exercise goes after it, never inside it. */}
+        {onAddExercise ? (
+          <View style={[styles.addRow, { paddingVertical: space[2] }]}>
+            <AddExerciseTool idKey={`${page}`} name={model.heading} onPress={onAddExercise} />
+          </View>
+        ) : null}
       </View>
-      {/* Once for the whole superset: the new exercise goes after it, never inside it. */}
-      {onAddExercise ? (
-        <View style={styles.rowStart}>
-          <AddExerciseTool idKey={`${page}`} name={model.heading} onPress={onAddExercise} />
-        </View>
-      ) : null}
       {model.rounds.map((round) => {
         const open = isRoundOpen(fold, round);
         const done = round.kind === 'done';
@@ -579,7 +580,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bold: { fontFamily: fontFamilyFor('sans', 800) },
   rowCentre: { flexDirection: 'row', alignItems: 'center' },
-  rowStart: { flexDirection: 'row' },
   // The logger stays in Bricolage (PO, 2026-11-23): no serif here, even for the exercise name.
   sans: { fontFamily: fontFamilyFor('sans', 800), letterSpacing: -0.3 },
   name: { fontSize: 24 },
@@ -605,6 +605,7 @@ const styles = StyleSheet.create({
   slimFull: { alignSelf: 'stretch' },
   slimMain: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
   card: { backgroundColor: palette.card },
+  addRow: { flexDirection: 'row' },
   foldAll: { minHeight: tapTarget.min, justifyContent: 'center' },
   foldBox: { backgroundColor: palette.surface, overflow: 'hidden' },
   foldLine: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.logging },
