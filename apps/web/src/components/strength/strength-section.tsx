@@ -9,7 +9,7 @@ import { Sparkline } from './sparkline';
 import styles from './strength-section.module.css';
 
 /** Rows shown before "Show all N exercises". */
-export const STRENGTH_ROWS_SHOWN = 5;
+export const STRENGTH_ROWS_SHOWN = 3;
 
 const COLUMNS = ['Exercise', 'Last session', 'Trend', 'Heaviest', 'Since start'];
 

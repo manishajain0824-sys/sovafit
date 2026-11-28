@@ -3,18 +3,21 @@
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  METRIC_CATALOGUE,
   METRIC_RANGE_LABELS,
   formatMetricDelta,
-  isMetricKey,
+  isMetricTileKey,
   metricEntryMeta,
+  metricSummary,
   metricToDisplay,
   metricValueParts,
-  metricsSummary,
+  resolveMetricLayout,
+  shownMetricTiles,
+  type AnyMetricDefinition,
+  type CustomMetricRecord,
   type MetricEntry,
-  type MetricKey,
   type MetricRange,
   type MetricSummary,
+  type MetricTileKey,
   type Units,
 } from '@caltracker/shared';
 import { Sparkline } from '@/components/strength/sparkline';
@@ -25,6 +28,8 @@ import { bodyMetricHref } from '@/lib/metrics-paths';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
 import type { ProgressData } from '../progress/load';
 import { ProgressSection } from '../progress/progress-section';
+import { CustomizeSheet } from './customize-sheet';
+import type { MetricLayouts } from './load';
 import { LogMetricDialog } from './log-metric-dialog';
 import { MetricsToast, RangeControl, useMetricRange } from './range-control';
 import layout from '@/components/ui/layout.module.css';
@@ -34,13 +39,15 @@ type Client = { id: string; name: string; firstName: string };
 
 /**
  * The Metrics tab: Body (a card per metric with its latest value, trend line and change over the range, each opening
- * the metric's page; + Log metric), then Strength (passed in, drawn on the server) and the InBody scan history.
+ * the metric's page; Customize and + Log metric), then the InBody scan history right under it, then Strength (passed
+ * in, drawn on the server). Which cards show and in what order is the coach's layout (Customize; resolveMetricLayout).
  */
 export function MetricsView({
   workspaceId,
   client,
   units,
   entries,
+  layouts,
   progress,
   readOnly,
   openScan,
@@ -49,7 +56,8 @@ export function MetricsView({
   workspaceId: string;
   client: Client;
   units: Units;
-  entries: MetricEntry[];
+  entries: MetricEntry<MetricTileKey>[];
+  layouts: MetricLayouts;
   progress: ProgressData;
   readOnly: boolean;
   openScan: boolean;
@@ -57,16 +65,28 @@ export function MetricsView({
 }) {
   const today = useLocalToday();
   const [range, setRange] = useMetricRange();
-  const [logging, setLogging] = useState<MetricKey | null>(null);
+  const [logging, setLogging] = useState<MetricTileKey | null>(null);
+  const [customizing, setCustomizing] = useState(false);
   const [scanRequest, setScanRequest] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
-  const summaries = metricsSummary(entries, range, today);
+  const customs: CustomMetricRecord[] = progress.customs;
+  const { tiles } = resolveMetricLayout(layouts.defaultLayout, layouts.clientLayout, customs);
+  const shown = shownMetricTiles(tiles).map((t) => t.def);
+  // The Log metric chips: the cards shown, or all six built-in ones when every card is hidden.
+  const loggable = shown.length > 0 ? shown : tiles.filter((t) => !t.def.custom).map((t) => t.def);
+  const firstKey = loggable[0]?.key ?? 'weight_kg';
+  const summaries = shown.map((def) => ({ def, summary: metricSummary(entries, def.key, range, today) }));
 
-  // ?sheet=log-metric (a refresh, or Overview's "+ Log metric") opens the form again (UI rules §8.3).
+  // ?sheet=log-metric (a refresh, or Overview's "+ Log metric") and ?sheet=customize-metrics open again (UI rules §8.3).
   useSheetOnLoad((id) => {
-    if (readOnly || id !== 'log-metric') return false;
+    if (readOnly) return false;
+    if (id === 'customize-metrics') {
+      setCustomizing(true);
+      return true;
+    }
+    if (id !== 'log-metric') return false;
     const pick = new URLSearchParams(window.location.search).get('metric');
-    setLogging(isMetricKey(pick) ? pick : 'weight_kg');
+    setLogging(isMetricTileKey(pick) && loggable.some((d) => d.key === pick) ? pick : firstKey);
     return true;
   });
 
@@ -83,15 +103,24 @@ export function MetricsView({
           <h2 id="body-metrics-heading" className={styles.heading}>Body</h2>
           <RangeControl range={range} onChange={setRange} />
           {readOnly ? null : (
-            <Button variant="create" size="compact" onClick={() => setLogging('weight_kg')} phSafe>
-              + Log metric
-            </Button>
+            <span className={styles.headActions}>
+              <Button variant="secondary" size="compact" onClick={() => setCustomizing(true)} phSafe>
+                Customize
+              </Button>
+              <Button variant="create" size="compact" onClick={() => setLogging(firstKey)} phSafe>
+                + Log metric
+              </Button>
+            </span>
           )}
         </div>
-        <ul className={styles.cards} aria-label="Body metrics">
-          {summaries.map((s) => (
+        {summaries.length === 0 ? (
+          <p className={styles.empty}>No metrics are shown. Use Customize to choose some.</p>
+        ) : null}
+        <ul className={styles.cards} aria-label="Body metrics" hidden={summaries.length === 0}>
+          {summaries.map(({ def, summary: s }) => (
             <li key={s.key}>
               <MetricCard
+                def={def}
                 summary={s}
                 range={range}
                 units={units}
@@ -105,8 +134,6 @@ export function MetricsView({
         </ul>
       </section>
 
-      {strength}
-
       <ProgressSection
         workspaceId={workspaceId}
         client={{ id: client.id, name: client.name }}
@@ -117,6 +144,9 @@ export function MetricsView({
         scanRequest={scanRequest}
       />
 
+      {/* Same space above Strength as above InBody scans. */}
+      <div className={styles.strength}>{strength}</div>
+
       {logging ? (
         <LogMetricDialog
           key={logging}
@@ -125,10 +155,20 @@ export function MetricsView({
           units={units}
           today={today}
           entries={entries}
+          metrics={loggable}
           initialMetric={logging}
           onSaved={setToast}
           onClose={() => setLogging(null)}
           onAddScan={() => setScanRequest((n) => n + 1)}
+        />
+      ) : null}
+      {customizing ? (
+        <CustomizeSheet
+          client={{ id: client.id, firstName: client.firstName }}
+          units={units}
+          layouts={layouts}
+          customs={customs}
+          onClose={() => setCustomizing(false)}
         />
       ) : null}
       <MetricsToast text={toast} onDismiss={() => setToast(null)} />
@@ -137,6 +177,7 @@ export function MetricsView({
 }
 
 function MetricCard({
+  def,
   summary,
   range,
   units,
@@ -145,7 +186,8 @@ function MetricCard({
   readOnly,
   onLog,
 }: {
-  summary: MetricSummary;
+  def: AnyMetricDefinition;
+  summary: MetricSummary<MetricTileKey>;
   range: MetricRange;
   units: Units;
   today: string;
@@ -154,7 +196,7 @@ function MetricCard({
   onLog: () => void;
 }) {
   const { key, latest, change, points } = summary;
-  const label = METRIC_CATALOGUE[key].label;
+  const label = def.label;
   if (!latest) {
     const body = (
       <>
@@ -172,11 +214,11 @@ function MetricCard({
       </button>
     );
   }
-  const parts = metricValueParts(key, latest.value, units);
+  const parts = metricValueParts(def, latest.value, units);
   const meta = metricEntryMeta(latest, today, 'coach', client.firstName);
-  const changeText = change !== null ? formatMetricDelta(key, change, units) : null;
+  const changeText = change !== null ? formatMetricDelta(def, change, units) : null;
   const over = METRIC_RANGE_LABELS[range] === 'All' ? 'all time' : METRIC_RANGE_LABELS[range];
-  const href = `${bodyMetricHref(client.id, key)}${range === '1y' ? '' : `?range=${range}`}`;
+  const href = `${bodyMetricHref(client.id, encodeURIComponent(key))}${range === '1y' ? '' : `?range=${range}`}`;
   return (
     // No aria-label: the visible text, in reading order, is the link's name ("Weight 68.4 kg −2.1 kg over 1 year Today ·
     // logged by Maya"); the grid places the change top right.
@@ -192,7 +234,7 @@ function MetricCard({
           <span className={layout.srOnly}> over {over}</span>
         </span>
       ) : null}
-      <Sparkline values={points.map((p) => metricToDisplay(key, p.value, units))} className={styles.spark} />
+      <Sparkline values={points.map((p) => metricToDisplay(def, p.value, units))} className={styles.spark} />
       <span className={styles.meta}>{meta}</span>
     </Link>
   );

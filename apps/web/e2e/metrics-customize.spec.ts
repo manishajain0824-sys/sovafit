@@ -1,0 +1,137 @@
+import { expect, test, type Page } from '@playwright/test';
+import { deleteCoach, newCoachWithClient, signInAs } from './assign-helpers';
+import { serviceClient } from './helpers';
+
+// Metrics › Customize: the coach hides, reorders and adds metric tiles (his default for every client, or one client's
+// own layout), logs a metric of his own, and the tab's sections run Body, InBody scans, Strength. Each test makes its
+// own coach (in kg) and client(s).
+const admin = serviceClient();
+type Coach = Awaited<ReturnType<typeof newCoachWithClient>>;
+
+async function newCoach(): Promise<Coach> {
+  const c = await newCoachWithClient(admin, 'Customize');
+  const u = await admin.from('profiles').update({ units: 'kg' }).eq('id', c.coachId);
+  if (u.error) throw u.error;
+  return c;
+}
+
+const cards = (page: Page) => page.getByRole('list', { name: 'Body metrics' });
+const cardNames = (page: Page) => cards(page).locator('[data-metric]').evaluateAll((els) => els.map((e) => e.getAttribute('data-metric')));
+const sheet = (page: Page) => page.getByRole('dialog', { name: 'Customize metrics' });
+const settled = (page: Page) => expect(page.getByTestId('customize-metrics-body')).toHaveAttribute('data-pending', '0');
+
+const SIZES = [
+  { name: 'phone', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  { name: 'iPad', viewport: { width: 820, height: 1180 }, isMobile: false, hasTouch: true },
+] as const;
+
+for (const size of SIZES) {
+  test.describe(`at ${size.name}`, () => {
+    test.use({ viewport: size.viewport, isMobile: size.isMobile, hasTouch: size.hasTouch });
+
+    test('the coach hides and reorders tiles for every client, with Undo, and InBody sits under Body', async ({ page }) => {
+      const c = await newCoach();
+      try {
+        await signInAs(page, c.email);
+        await page.goto(`/clients/${c.clientId}/metrics`);
+        await expect.poll(() => cardNames(page)).toEqual(['weight_kg', 'body_fat_pct', 'smm_kg', 'vo2_max', 'waist_cm', 'resting_hr_bpm']);
+
+        // Sections: Body, then InBody scans, then Strength.
+        const order = await page.evaluate(() => {
+          const at = (sel: string) => document.querySelector(sel);
+          const body = at('[data-testid="body-metrics"]')!;
+          const scans = at('[aria-labelledby="progress-heading"]')!;
+          const strength = at('[data-testid="strength-section"]')!;
+          return [
+            Boolean(body.compareDocumentPosition(scans) & Node.DOCUMENT_POSITION_FOLLOWING),
+            Boolean(scans.compareDocumentPosition(strength) & Node.DOCUMENT_POSITION_FOLLOWING),
+          ];
+        });
+        expect(order).toEqual([true, true]);
+
+        await page.getByRole('button', { name: 'Customize', exact: true }).click();
+        await expect(page).toHaveURL(/[?&]sheet=customize-metrics/);
+        await expect(sheet(page).getByRole('switch', { name: `Use for Cleo only` })).toHaveAttribute('aria-checked', 'false');
+        await sheet(page).getByRole('switch', { name: 'VO2 max' }).click();
+        await expect(sheet(page).getByText('VO2 max hidden.')).toBeVisible();
+        await settled(page);
+        // Keyboard reorder on the handle: Waist up one place.
+        await sheet(page).getByRole('button', { name: 'Reorder Waist' }).focus();
+        await page.keyboard.press('ArrowUp');
+        await settled(page);
+        await sheet(page).getByRole('button', { name: 'Undo' }).click();
+        await settled(page);
+        await sheet(page).getByRole('button', { name: 'Reorder Resting heart rate' }).focus();
+        await page.keyboard.press('ArrowUp');
+        await settled(page);
+        await page.goBack();
+        await expect(sheet(page)).toBeHidden();
+        await expect.poll(() => cardNames(page)).toEqual(['weight_kg', 'body_fat_pct', 'smm_kg', 'resting_hr_bpm', 'waist_cm']);
+
+        // A refresh keeps it, and a second client gets the same default.
+        await page.reload();
+        await expect.poll(() => cardNames(page)).toEqual(['weight_kg', 'body_fat_pct', 'smm_kg', 'resting_hr_bpm', 'waist_cm']);
+        const saved = await admin.from('metric_layouts').select('client_id, hidden').eq('workspace_id', c.workspaceId);
+        expect(saved.data).toEqual([{ client_id: null, hidden: ['vo2_max'] }]);
+      } finally {
+        await deleteCoach(admin, c);
+      }
+    });
+  });
+}
+
+test('a metric of the coach’s own: added in Customize, logged, charted; a layout for one client only', async ({ page }) => {
+  const c = await newCoach();
+  try {
+    await signInAs(page, c.email);
+    await page.goto(`/clients/${c.clientId}/metrics?sheet=customize-metrics`);
+    await sheet(page).getByRole('button', { name: '+ New metric' }).click();
+    const form = sheet(page).getByRole('form', { name: 'New metric' });
+    await form.getByLabel('Metric name').fill('Hip');
+    await form.getByLabel('Unit label').fill('cm');
+    await form.getByLabel('Smallest value').fill('40');
+    await form.getByLabel('Largest value').fill('200');
+    await form.getByRole('button', { name: 'Add metric' }).click();
+    await expect(sheet(page).getByText('Hip added.')).toBeVisible();
+    await expect(sheet(page).getByRole('switch', { name: 'Hip' })).toHaveAttribute('aria-checked', 'true');
+
+    // This client only: hide Weight for Cleo; the default keeps it.
+    await sheet(page).getByRole('switch', { name: 'Use for Cleo only' }).click();
+    await settled(page);
+    await sheet(page).getByRole('switch', { name: 'Weight' }).click();
+    await settled(page);
+    await page.goBack();
+    await expect.poll(async () => (await cardNames(page)).includes('weight_kg')).toBe(false);
+    const rows = await admin.from('metric_layouts').select('client_id, hidden').eq('workspace_id', c.workspaceId).order('client_id', { nullsFirst: true });
+    expect(rows.data?.map((r) => [r.client_id, r.hidden.includes('weight_kg')])).toEqual([[null, false], [c.clientId, true]]);
+
+    // Log a Hip value: it shows last, in its own unit (never converted).
+    await page.getByRole('button', { name: '+ Log metric' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Log a metric' });
+    await dialog.getByRole('button', { name: 'Hip', exact: true }).click();
+    await dialog.getByLabel('Hip').fill('250');
+    await dialog.getByRole('button', { name: 'Save hip' }).click();
+    await expect(dialog.getByText('Enter a hip between 40.0 and 200.0 cm.')).toBeVisible();
+    await dialog.getByLabel('Hip').fill('98.5');
+    await dialog.getByRole('button', { name: 'Save hip' }).click();
+    await expect(dialog).toBeHidden();
+    const hip = cards(page).getByRole('link', { name: /^Hip\s+98\.5\s*cm/ });
+    await expect(hip).toBeVisible();
+    expect((await cardNames(page)).at(-1)).toMatch(/^custom:/);
+
+    // Its own page: chart, entries, edit.
+    await hip.click();
+    await expect(page.getByRole('heading', { name: 'Hip', level: 1 })).toBeVisible();
+    await expect(page.getByTestId('metric-entries').getByText('98.5 cm', { exact: true })).toBeVisible();
+
+    // Back to the default for Cleo: Weight shows again.
+    await page.goto(`/clients/${c.clientId}/metrics?sheet=customize-metrics`);
+    await sheet(page).getByRole('switch', { name: 'Use for Cleo only' }).click();
+    await expect(sheet(page).getByText('Cleo uses your default layout again.')).toBeVisible();
+    await settled(page);
+    await page.goBack();
+    await expect.poll(() => cardNames(page)).toContain('weight_kg');
+  } finally {
+    await deleteCoach(admin, c);
+  }
+});

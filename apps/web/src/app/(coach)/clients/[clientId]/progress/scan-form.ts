@@ -1,7 +1,7 @@
 import { BUILT_IN_METRIC_KEYS, METRICS, fromDisplay, isInRange, toInputValue } from '@caltracker/shared';
 import type { BuiltInMetricKey, Units } from '@caltracker/shared';
 
-export type CustomMetric = { id: string; name: string; unit_label: string; min: number; max: number; archived_at: string | null };
+export type CustomMetric = { id: string; name: string; unit_label: string; min: number; max: number; decimals: number; archived_at: string | null };
 
 export type ScanField = { key: string; label: string };
 

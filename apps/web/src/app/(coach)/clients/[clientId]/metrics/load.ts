@@ -1,5 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { readAllPages, toMetricEntries, type Database, type MetricEntry, type MetricKey } from '@caltracker/shared';
+import {
+  METRIC_CATALOGUE,
+  customMetricDefinition,
+  isMetricKey,
+  isMetricTileKey,
+  readAllPages,
+  toMetricTileEntries,
+  type AnyMetricDefinition,
+  type Database,
+  type MetricEntry,
+  type MetricLayout,
+  type MetricTileKey,
+} from '@caltracker/shared';
 
 // The Metrics tab's data: every value of one client from the metric_entries view, which puts the new Metrics entries
 // together with InBody scan values and the client's weigh-ins from the older body tables. The view runs with the
@@ -12,8 +24,8 @@ export async function loadMetricEntries(
   workspaceId: string,
   clientId: string,
   /** Only this metric's values (a metric's own page). */
-  onlyMetric?: MetricKey,
-): Promise<MetricEntry[]> {
+  onlyMetric?: MetricTileKey,
+): Promise<MetricEntry<MetricTileKey>[]> {
   const rows = await readAllPages(async (from, to) => {
     let query = supabase
       .from('metric_entries')
@@ -32,5 +44,43 @@ export async function loadMetricEntries(
     if (error) throw new Error(`Could not load metrics: ${error.message}`);
     return data;
   });
-  return toMetricEntries(rows);
+  return toMetricTileEntries(rows);
+}
+
+export type MetricLayouts = { defaultLayout: MetricLayout | null; clientLayout: MetricLayout | null };
+
+/** The coach's default tile layout and this client's own one (each null when never saved). RLS: coaches only. */
+export async function loadMetricLayouts(supabase: SupabaseClient<Database>, workspaceId: string, clientId: string): Promise<MetricLayouts> {
+  const { data, error } = await supabase
+    .from('metric_layouts')
+    .select('client_id, tile_order, hidden')
+    .eq('workspace_id', workspaceId)
+    .or(`client_id.is.null,client_id.eq.${clientId}`);
+  if (error) throw new Error(`Could not load the Metrics layout: ${error.message}`);
+  const of = (row: (typeof data)[number] | undefined): MetricLayout | null => (row ? { order: row.tile_order, hidden: row.hidden } : null);
+  return {
+    defaultLayout: of(data.find((r) => r.client_id === null)),
+    clientLayout: of(data.find((r) => r.client_id === clientId)),
+  };
+}
+
+/**
+ * A metric's definition from its address: a built-in one, or one of this workspace's own metrics (archived ones too,
+ * so their history stays reachable). Null for anything else.
+ */
+export async function loadMetricDefinition(
+  supabase: SupabaseClient<Database>,
+  workspaceId: string,
+  key: string,
+): Promise<AnyMetricDefinition | null> {
+  if (isMetricKey(key)) return METRIC_CATALOGUE[key];
+  if (!isMetricTileKey(key)) return null;
+  const { data, error } = await supabase
+    .from('custom_metrics')
+    .select('id, name, unit_label, min, max, decimals, archived_at')
+    .eq('workspace_id', workspaceId)
+    .eq('id', key.slice('custom:'.length))
+    .maybeSingle();
+  if (error) throw new Error(`Could not load the metric: ${error.message}`);
+  return data ? customMetricDefinition({ ...data, min: Number(data.min), max: Number(data.max) }) : null;
 }

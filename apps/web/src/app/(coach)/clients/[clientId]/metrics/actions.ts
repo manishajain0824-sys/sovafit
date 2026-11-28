@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { isMetricInRange, isMetricKey, type MetricKey } from '@caltracker/shared';
+import { isMetricInRange, isMetricKey, isMetricTileKey, validateCustomMetric, type CustomMetricInput, type MetricTileKey } from '@caltracker/shared';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -22,7 +22,8 @@ export type SaveMetricInput = {
   /** Made in the browser when the form opens, so a retry edits the same entry instead of adding another. */
   id: string;
   clientId: string;
-  metricKey: MetricKey;
+  /** A built-in metric or the coach's own (custom:<uuid>; its range is checked by the database). */
+  metricKey: MetricTileKey;
   measuredOn: string;
   /** Stored value (kg, %, mL/kg/min, cm, bpm): convert with metricFromDisplay / parseMetricInput first. */
   value: number;
@@ -32,8 +33,9 @@ export async function saveMetricEntry(input: SaveMetricInput): Promise<Outcome> 
   const { workspaceId } = await requireCoach();
   const { id, clientId, metricKey, measuredOn, value } = input;
   if (
-    !isUuid(id) || !isUuid(clientId) || !isMetricKey(metricKey) || typeof measuredOn !== 'string' ||
-    !DATE.test(measuredOn) || typeof value !== 'number' || !isMetricInRange(metricKey, value)
+    !isUuid(id) || !isUuid(clientId) || !isMetricTileKey(metricKey) || typeof measuredOn !== 'string' ||
+    !DATE.test(measuredOn) || typeof value !== 'number' || !Number.isFinite(value) ||
+    (isMetricKey(metricKey) && !isMetricInRange(metricKey, value))
   ) {
     return fail('metric_invalid', 'action:metrics.saveMetricEntry');
   }
@@ -91,4 +93,82 @@ export async function deleteMetricEntry(id: string): Promise<Outcome> {
   if (data.length === 0) return fail('metric_edit_denied', 'action:metrics.deleteMetricEntry');
   refresh();
   return { ok: true };
+}
+
+// ---------- Layout: which tiles show, in what order (metric_layouts) ----------
+
+export type MetricLayoutInput = {
+  /** null: the coach's default for every client; else that client's own layout. */
+  clientId: string | null;
+  order: string[];
+  hidden: string[];
+};
+
+const keysOk = (keys: unknown): keys is string[] =>
+  Array.isArray(keys) && keys.length <= 100 && keys.every(isMetricTileKey) && new Set(keys).size === keys.length;
+
+export async function saveMetricLayout(input: MetricLayoutInput): Promise<Outcome> {
+  const { workspaceId } = await requireCoach();
+  const { clientId, order, hidden } = input;
+  if ((clientId !== null && !isUuid(clientId)) || !keysOk(order) || !keysOk(hidden)) {
+    return fail('metric_invalid', 'action:metrics.saveMetricLayout');
+  }
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('save_metric_layout', {
+    p_workspace: workspaceId,
+    p_order: order,
+    p_hidden: hidden,
+    ...(clientId ? { p_client: clientId } : {}),
+  });
+  if (error) {
+    if (error.code === '42501') return fail('metric_save_denied', 'action:metrics.saveMetricLayout');
+    if (error.code === '23514') return fail('metric_invalid', 'action:metrics.saveMetricLayout');
+    return fail('metric_layout_save_failed', 'action:metrics.saveMetricLayout');
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** The client goes back to the coach's default layout (their own one is deleted). */
+export async function resetMetricLayout(clientId: string): Promise<Outcome> {
+  const { workspaceId } = await requireCoach();
+  if (!isUuid(clientId)) return fail('metric_invalid', 'action:metrics.resetMetricLayout');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.from('metric_layouts').delete().eq('workspace_id', workspaceId).eq('client_id', clientId);
+  if (error) return fail('metric_layout_save_failed', 'action:metrics.resetMetricLayout');
+  refresh();
+  return { ok: true };
+}
+
+export type AddCustomMetricInput = CustomMetricInput & {
+  /** The layout being edited, so the new metric shows at its end: the default (null) or one client's. */
+  layout: MetricLayoutInput;
+};
+
+/** Adds a coach's own metric (also on the scan form, as before) and shows it last in the layout being edited. */
+export async function addCustomMetric(input: AddCustomMetricInput): Promise<({ ok: true; key: MetricTileKey }) | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  const checked = validateCustomMetric(input);
+  if (!checked.ok) return fail(checked.code, 'action:metrics.addCustomMetric');
+  const { name, unitLabel, min, max, decimals } = checked.value;
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from('custom_metrics')
+    .insert({ workspace_id: workspaceId, name, unit_label: unitLabel, min, max, decimals })
+    .select('id')
+    .single();
+  if (error || !data) {
+    if (error?.code === '23505') return fail('measure_name_taken', 'action:metrics.addCustomMetric');
+    return fail('measure_add_failed', 'action:metrics.addCustomMetric');
+  }
+  const key: MetricTileKey = `custom:${data.id}`;
+  const layout = input.layout;
+  const shown = await saveMetricLayout({
+    clientId: layout.clientId,
+    order: [...layout.order.filter((k) => k !== key), key],
+    hidden: layout.hidden.filter((k) => k !== key),
+  });
+  refresh();
+  // The metric exists either way; if the layout didn't save, the coach can switch it on in the list.
+  return shown.ok ? { ok: true, key } : shown;
 }

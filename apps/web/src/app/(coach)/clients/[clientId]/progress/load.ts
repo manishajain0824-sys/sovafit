@@ -28,7 +28,7 @@ export async function loadProgress(supabase: SupabaseClient<Database>, workspace
       .order('measured_on', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(LIMIT),
-    supabase.from('custom_metrics').select('id, name, unit_label, min, max, archived_at').eq('workspace_id', workspaceId).order('created_at'),
+    supabase.from('custom_metrics').select('id, name, unit_label, min, max, decimals, archived_at').eq('workspace_id', workspaceId).order('created_at'),
   ]);
   if (scans.error) throw new Error(`Could not load scans: ${scans.error.message}`);
   if (customs.error) throw new Error(`Could not load custom measures: ${customs.error.message}`);

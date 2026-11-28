@@ -6,15 +6,17 @@ import {
   METRIC_CATALOGUE,
   METRIC_KEYS,
   formatMetricValue,
+  metricWordFor,
   formatShortDate,
   metricDailyEntries,
   metricEntryWho,
   metricInputValue,
   metricUnit,
   parseMetricInput,
+  type AnyMetricDefinition,
   type IsoDate,
   type MetricEntry,
-  type MetricKey,
+  type MetricTileKey,
   type Units,
 } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
@@ -26,13 +28,12 @@ import { saveMetricEntry } from './actions';
 import styles from './metrics.module.css';
 
 /** "weight", "body fat", but "VO2 max" (an abbreviation keeps its capitals). */
-export function metricWord(key: MetricKey): string {
-  const label = METRIC_CATALOGUE[key].label;
-  return /^[A-Z0-9]{2,}/.test(label) ? label : label.toLowerCase();
-}
+export const metricWord = metricWordFor;
+
+const BUILT_IN: readonly AnyMetricDefinition[] = METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]);
 
 /**
- * "+ Log metric" (and Edit on a metric's page): pick one of the six metrics, type the value in the coach's units (the
+ * "+ Log metric" (and Edit on a metric's page): pick one of the metrics the tab shows (the coach's own ones too), type the value in the coach's units (the
  * unit sits inside the box), pick the day (today by default, never later). Shows the metric's last value as a hint.
  * "Add a full InBody scan" closes this and opens the scan form instead (never one pop-up on another). The entry's id
  * is made when the form opens, so a retry after a dropped connection saves the same entry instead of a second one.
@@ -43,6 +44,7 @@ export function LogMetricDialog({
   units,
   today,
   entries,
+  metrics = BUILT_IN,
   initialMetric = 'weight_kg',
   entry,
   onSaved,
@@ -54,10 +56,12 @@ export function LogMetricDialog({
   units: Units;
   today: IsoDate;
   /** The client's values (for the "Last: …" hint). */
-  entries: readonly MetricEntry[];
-  initialMetric?: MetricKey;
+  entries: readonly MetricEntry<MetricTileKey>[];
+  /** The metrics to pick from, in the tab's order (must include initialMetric and the entry's metric). */
+  metrics?: readonly AnyMetricDefinition[];
+  initialMetric?: MetricTileKey;
   /** The coach's own entry being changed (its metric is fixed), or none for a new one. */
-  entry?: MetricEntry | undefined;
+  entry?: MetricEntry<MetricTileKey> | undefined;
   onSaved: (message: string) => void;
   onClose: () => void;
   /** Leave this for the full scan form; left out where there is none (a removed client). */
@@ -67,8 +71,9 @@ export function LogMetricDialog({
   const formId = useId();
   const valueId = useId();
   const [id] = useState(() => entry?.id ?? crypto.randomUUID());
-  const [metric, setMetric] = useState<MetricKey>(entry?.metricKey ?? initialMetric);
-  const startValue = entry ? String(metricInputValue(entry.metricKey, entry.value, units)) : '';
+  const [metricKey, setMetric] = useState<MetricTileKey>(entry?.metricKey ?? initialMetric);
+  const metric: AnyMetricDefinition = metrics.find((m) => m.key === metricKey) ?? metrics[0] ?? METRIC_CATALOGUE.weight_kg;
+  const startValue = entry ? String(metricInputValue(metric, entry.value, units)) : '';
   const startDate = entry?.measuredOn ?? today;
   const [value, setValue] = useState(startValue);
   const [date, setDate] = useState<string>(startDate);
@@ -86,7 +91,7 @@ export function LogMetricDialog({
 
   const last = metricDailyEntries(
     entries.filter((e) => e.id !== entry?.id || e.origin !== entry.origin),
-    metric,
+    metric.key,
   ).at(-1);
   const lastText = last
     ? `Last: ${formatMetricValue(metric, last.value, units)} on ${formatShortDate(last.measuredOn, today)} (${metricEntryWho(last, 'coach', clientFirstName)})`
@@ -111,10 +116,10 @@ export function LogMetricDialog({
     busy.current = true;
     setPending(true);
     try {
-      const outcome = await saveMetricEntry({ id, clientId, metricKey: metric, measuredOn: parsedDate.data, value: parsed.value });
+      const outcome = await saveMetricEntry({ id, clientId, metricKey: metric.key, measuredOn: parsedDate.data, value: parsed.value });
       if (outcome.ok) {
         await dialogRef.current?.close();
-        const label = METRIC_CATALOGUE[metric].label;
+        const label = metric.label;
         onSaved(entry ? `${label} updated.` : `${label} saved.`);
         return;
       }
@@ -140,7 +145,7 @@ export function LogMetricDialog({
       ref={dialogRef}
       historyId={entry ? `edit-metric-${entry.id}` : 'log-metric'}
       title={entry ? `Edit ${word}` : 'Log a metric'}
-      titleSafe
+      titleSafe={!entry || !metric.custom}
       onClose={onClose}
       dirty={dirty}
       discardText="The value you typed isn’t saved yet."
@@ -149,7 +154,7 @@ export function LogMetricDialog({
         <>
           {formError?.code === 'stale_deploy' ? <ReloadButton className={calendar.smallButton} /> : null}
           <Button variant="secondary" onClick={() => dialogRef.current?.requestClose()} disabled={pending} phSafe>Cancel</Button>
-          <Button type="submit" form={formId} pending={pending} phSafe>{pending ? 'Saving…' : `Save ${word}`}</Button>
+          <Button type="submit" form={formId} pending={pending} phSafe={!metric.custom}>{pending ? 'Saving…' : `Save ${word}`}</Button>
         </>
       }
     >
@@ -166,19 +171,19 @@ export function LogMetricDialog({
           <fieldset className={styles.chipsField}>
             <legend className={styles.legend}>Metric</legend>
             <div className={styles.chips}>
-              {METRIC_KEYS.map((k) => (
+              {metrics.map((m) => (
                 <button
-                  key={k}
+                  key={m.key}
                   type="button"
                   className={styles.chip}
-                  aria-pressed={metric === k}
-                  data-ph-safe=""
+                  aria-pressed={metric.key === m.key}
+                  data-ph-safe={m.custom ? undefined : ''}
                   onClick={() => {
-                    setMetric(k);
+                    setMetric(m.key);
                     setValueError(null);
                   }}
                 >
-                  {METRIC_CATALOGUE[k].label}
+                  {m.label}
                 </button>
               ))}
             </div>
@@ -188,7 +193,7 @@ export function LogMetricDialog({
         <div className={styles.pair}>
           <div className={styles.field}>
             <label className={styles.fieldLabel} htmlFor={valueId}>
-              <span data-ph-safe="">{METRIC_CATALOGUE[metric].label}</span>
+              <span data-ph-safe={metric.custom ? undefined : ''}>{metric.label}</span>
             </label>
             <span className={styles.unitBox} data-invalid={valueError ? '' : undefined}>
               <input
