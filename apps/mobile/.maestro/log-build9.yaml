@@ -47,7 +47,7 @@ env:
     id: tick-0-0-0
 - assertVisible:
     id: round-0-1
-    text: 'Round 1, done: A1 .*'
+    text: 'Round 1, done: .*'
 - takeScreenshot: b9-lg1-2-round-1-folded
 # Collapse all, then Expand all.
 - tapOn:

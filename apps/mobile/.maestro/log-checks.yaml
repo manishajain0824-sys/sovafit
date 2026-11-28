@@ -144,7 +144,7 @@ env:
       text: '.*Hammer.*'
     timeout: 10000
 
-# ---- ••• → Remove exercise on the superset's A2: the superset becomes a straight Pullups page ----
+# ---- ••• → Remove exercise on the superset’s second exercise: the superset becomes a straight Pullups page ----
 - swipe:
     direction: RIGHT
 - extendedWaitUntil:
