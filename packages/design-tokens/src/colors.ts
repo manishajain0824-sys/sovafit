@@ -44,6 +44,14 @@ export type ColorToken =
   | 'onBrand'
   | 'brandDot'
   | 'logoMark'
+  // Superset exercises, by their place in the superset (approved logger board, 2026-11-28): blue, orange, teal,
+  // olive/yellow. Always shown with the exercise's number, never colour alone. No pink (PO rule).
+  | 'exercise1'
+  | 'exercise2'
+  | 'exercise3'
+  | 'exercise4'
+  /** The number on an exercise's colour dot. */
+  | 'onExercise'
   // Aliases (older names)
   | 'surface'
   | 'surfaceSidebar'
@@ -154,6 +162,11 @@ const light: Roles = {
   onBrand: '#171717',
   brandDot: '#F3E9DE',
   logoMark: '#8E5030', // the Step Up mark in the logo: deep copper on light
+  exercise1: '#173E73', // blue
+  exercise2: '#B86400', // orange
+  exercise3: '#007A80', // teal
+  exercise4: '#4F4700', // olive
+  onExercise: '#FFFFFF',
   mapSkin: '#EADCCD',
   mapOutline: '#857A71',
   mapRegion: '#D6C3B0',
@@ -196,6 +209,11 @@ const dark: Roles = {
   onBrand: '#171717',
   brandDot: '#F3E9DE',
   logoMark: '#F3E9DE', // ivory on dark (the dark lockup is all ivory)
+  exercise1: '#4E98E6', // blue
+  exercise2: '#DB8A34', // orange
+  exercise3: '#5EEAD4', // teal
+  exercise4: '#F0E27C', // yellow
+  onExercise: '#171717',
   mapSkin: '#3A3632',
   mapOutline: '#85796F',
   mapRegion: '#4F4842',
@@ -211,6 +229,9 @@ export const colors: { light: Record<ColorToken, string>; dark: Record<ColorToke
 };
 
 export type ThemeName = keyof typeof colors;
+
+/** The superset exercise colours in order: exercise 1 … 4 (`--ct-exercise1` … `--ct-exercise4`). */
+export const EXERCISE_COLOR_TOKENS = ['exercise1', 'exercise2', 'exercise3', 'exercise4'] as const satisfies readonly ColorToken[];
 
 /** The appearance a person picks. 'system' follows the phone or computer. */
 export type Appearance = 'system' | 'light' | 'dark';

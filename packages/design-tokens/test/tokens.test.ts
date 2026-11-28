@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colors, DEFAULT_APPEARANCE, parseAppearance, resolveTheme } from '../src/index';
+import { colors, DEFAULT_APPEARANCE, EXERCISE_COLOR_TOKENS, parseAppearance, resolveTheme, toThemedCssVariables } from '../src/index';
 
 describe('colour tokens (TH1, 2026-11-23)', () => {
   it('has the same names in both themes', () => {
@@ -50,5 +50,30 @@ describe('web breakpoints (UI rules §1)', () => {
     const { breakpoints } = await import('../src/index');
     expect(breakpoints.tablet).toBe(600);
     expect(breakpoints.desktop).toBe(1200);
+  });
+});
+
+describe('superset exercise palette (logger board, 2026-11-28)', () => {
+  it('is blue, orange, teal, olive/yellow in that order, in both themes', () => {
+    expect(EXERCISE_COLOR_TOKENS.map((t) => colors.light[t])).toEqual(['#173E73', '#B86400', '#007A80', '#4F4700']);
+    expect(EXERCISE_COLOR_TOKENS.map((t) => colors.dark[t])).toEqual(['#4E98E6', '#DB8A34', '#5EEAD4', '#F0E27C']);
+  });
+
+  it('has no pink (PO rule): every exercise colour leans away from magenta', () => {
+    for (const t of ['light', 'dark'] as const) {
+      for (const token of EXERCISE_COLOR_TOKENS) {
+        const hex = colors[t][token];
+        const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+        // Pink/magenta = red and blue both well above green.
+        expect(r > g + 40 && b > g + 40).toBe(false);
+      }
+    }
+  });
+
+  it('becomes --ct-exercise1 … 4 custom properties', () => {
+    const css = toThemedCssVariables();
+    expect(css).toContain('--ct-exercise1:#173E73;');
+    expect(css).toContain('--ct-exercise3:#5EEAD4;');
+    expect(css).toContain('--ct-on-exercise:#FFFFFF;');
   });
 });
