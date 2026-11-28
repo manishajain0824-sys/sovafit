@@ -1,9 +1,11 @@
 import { instantMs } from './ladder';
 
-// At most one bonus sticker per finished workout (product owner, 2026-11-10). Every workout still gets its ladder
-// animal. Of the bonuses (a workout-count milestone, a Legend, a streak landmark, a rare find, a random drop) one is given;
-// the others are not lost but wait in the client's queue (award_bonus_queue) and are handed out one per later
-// finished workout. A random drop is only rolled when there is nothing else to give, so drops never queue.
+// At most one bonus per finished workout (product owner, 2026-11-10). Of the bonuses (a workout-count milestone, a
+// Legend, a streak landmark, a rare find, a random drop) one is given; the others are not lost but wait in the client's
+// queue (award_bonus_queue) and are handed out one per later finished workout. A random drop is only rolled when there
+// is nothing else to give, so drops never queue.
+// Since the one-sticker rule (product owner, 2026-11-28) a bonus sticker takes the place of the workout's ladder animal
+// (planAward); a milestone is not a sticker and comes with the animal. Workouts finished before its cutoff kept theirs.
 
 export type BonusKind = 'milestone' | 'legend' | 'landmark' | 'rare' | 'drop';
 
