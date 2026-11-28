@@ -9,13 +9,15 @@ Every screen change follows these rules. If a rule does not fit, raise it with t
 
 ## 1. Sizes, layout, spacing
 
-| Size | Width | Shell | Gutter |
+| Size | Width | Shell | Gutter (sides / top) |
 |---|---|---|---|
-| Phone | < 600 | bottom tab bar + More sheet | 16 (`--ct-space-4`) |
-| Tablet | 600–1199 | 56px icon rail | 24 (`--ct-space-6`) |
-| Desktop | ≥ 1200 | sidebar with labels | 48 (**new** `--ct-space-12`) |
+| Phone | < 600 | bottom tab bar + More sheet | 16 / 8 (`--ct-space-4` / `--ct-space-2`) |
+| Tablet | 600–1199 | 76px icon rail: equal 52px items with a label under each icon, 4px apart; fits a landscape iPad in Safari (1180×746) without scrolling | 24 / 24 (`--ct-space-6`) below 900; 40 / 28 (`--ct-space-10`) from 900 |
+| Desktop | ≥ 1200 | 232px sidebar with labels | 40 / 28 (`--ct-space-10`) |
 
-1. Page media queries use only `max-width: 599.98px` / `1199.98px` (+ matching `min-width`). Add token `breakpoints.desktop = 1200`; `split: 1000` and `webSidebarCollapse: 900` are legacy, delete when unused.
+The gutters live in `coach.module.css` `.content` as `--coach-content-x` / `--coach-content-top`; full-bleed bands (Training now, the live header) undo exactly those, never their own numbers. 48 (`--ct-space-12`) on desktop is the target once pages are checked at that width.
+
+1. Page media queries use only `max-width: 599.98px` / `1199.98px` (+ matching `min-width`). Known exception: the coach shell's gutter still steps at `max-width: 899.98px` (24 below, 40 above), kept so pages don't shift; fold it into the 600/1200 steps when the gutters move to 48. Add token `breakpoints.desktop = 1200`; `split: 1000` and `webSidebarCollapse: 900` are legacy, delete when unused.
 2. Components (rows, cards, toolbars, set tables) adapt with **container queries**, not page media queries.
 3. Touch vs mouse = `(hover: none) and (pointer: coarse)`, never width.
 4. No sideways page scroll at any size. Wide content scrolls in its own box or becomes a list.

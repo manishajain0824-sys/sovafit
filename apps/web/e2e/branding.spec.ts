@@ -147,7 +147,7 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
       });
   });
   expect(items.length).toBe(10);
-  for (const item of items) expect(item, item.name).toMatchObject({ height: 60, inside: true, clipped: false });
+  for (const item of items) expect(item, item.name).toMatchObject({ height: 52, inside: true, clipped: false });
   const gaps = items.slice(1).map((it, i) => Math.round(it.top - items[i]!.top - items[i]!.height));
   // Within each group the gap is 4 px (Help starts the bottom group, pushed down).
   expect(gaps.filter((_, i) => i !== 7)).toEqual(Array(8).fill(4));
@@ -162,6 +162,20 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   await expect(page.locator('[data-coach-sidebar]').getByRole('link', { name: 'Profile' })).toBeVisible();
   // Mouse users get the name as a tooltip.
   await expect(nav.getByRole('button', { name: 'Library' })).toHaveAttribute('title', 'Library');
+});
+
+test('on a landscape iPad in Safari (1180 x 746) the whole rail fits, with a clear gap before Help', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 746 });
+  await signInAsDemoCoach(page);
+  const sidebar = page.locator('[data-coach-sidebar]');
+  // No scrolling needed: every item, down to Terms, is on screen.
+  expect(await sidebar.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  for (const link of await sidebar.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 });
+  await expect(sidebar.getByRole('button', { name: 'Library' })).toBeInViewport({ ratio: 1 });
+  // The bottom group (Help, Profile, Privacy, Terms) stays visibly apart from the main group.
+  const assessments = (await sidebar.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Assessments' }).boundingBox())!;
+  const help = (await sidebar.getByRole('link', { name: 'Help' }).boundingBox())!;
+  expect(help.y - (assessments.y + assessments.height)).toBeGreaterThanOrEqual(16);
 });
 
 test('on a short screen the icon rail scrolls, so Help and Profile stay reachable', async ({ page }) => {

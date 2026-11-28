@@ -7,6 +7,13 @@
 .bleedTop { margin-top: calc(-1 * var(--coach-content-top, 28px)); }
 
 .inner { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 var(--ct-space-4); }
+/* Inside a full-bleed band the content still lines up with the page column under it (the workout body): the band adds
+   back the gutter it undid, so the header's text and Take over sit over the cards, not past them. */
+.bleedSides > .inner {
+  max-width: calc(760px + 2 * var(--coach-content-x, var(--ct-space-10)));
+  padding-left: var(--coach-content-x, var(--ct-space-10));
+  padding-right: var(--coach-content-x, var(--ct-space-10));
+}
 
 /* ---------- Training now switcher ---------- */
 .host { display: flex; flex-direction: column; }
@@ -199,6 +206,7 @@
 .upNext { display: none; }
 @media (min-width: 1000px) and (max-width: 1199.98px) {
   .innerWide { max-width: 1104px; }
+  .bleedSides > .innerWide { max-width: calc(1104px + 2 * var(--coach-content-x, var(--ct-space-10))); }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 0 var(--ct-space-6); align-items: start; }
   .upNext {
     position: sticky;
