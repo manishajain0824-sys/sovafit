@@ -11,6 +11,8 @@ import {
   previewLadder,
   withLocalPick,
   withServerAwards,
+  withoutLocalPick,
+  summaryHero,
   classifyAwardFailure,
   createRevealQueue,
   expired,
@@ -92,6 +94,51 @@ describe('buildRevealCards', () => {
   });
 });
 
+describe('buildRevealCards: an award with no animal (one sticker per workout)', () => {
+  it('drops the preview animal once the award says there is none, and shows its bonus sticker alone', () => {
+    const log = weightedLog(1440);
+    expect(buildRevealCards(log, null, 'lb', [])[0]?.type).toBe('ladder'); // before the server answers
+    const bonusOnly: AwardResult = { ...empty, rare: ['quokka'], oneSticker: true } as AwardResult;
+    const cards = buildRevealCards(log, bonusOnly, 'lb', []);
+    expect(cards.map((c) => [c.type, c.stickerKey])).toEqual([['rare', 'quokka']]);
+  });
+  it('shows nothing for an award with no sticker at all, even when the phone could preview one', () => {
+    expect(buildRevealCards(weightedLog(1440), empty, 'lb', [])).toEqual([]);
+  });
+  it('under the old rule (the award has its animal) nothing changes: the award animal, then the bonus', () => {
+    const award: AwardResult = { ...empty, ladder: { key: 'giraffe', multiple: 1.4, isNew: true, count: 1, shiny: false }, rare: ['quokka'] };
+    expect(buildRevealCards(weightedLog(1440), award, 'lb', []).map((c) => c.stickerKey)).toEqual(['giraffe', 'quokka']);
+  });
+});
+
+describe('the summary hero sticker', () => {
+  it('is the animal when there is one, as before', () => {
+    const award: AwardResult = { ...empty, ladder: { key: 'giraffe', multiple: 1.4, isNew: true, count: 1, shiny: true }, rare: ['quokka'] };
+    expect(summaryHero(award, 1440, 'lb')).toEqual({
+      key: 'giraffe',
+      shiny: true,
+      heading: 'New sticker: Giraffe',
+      sentence: '3,175 lb is about 1.4 giraffes.',
+      shareLine: '3,175 lb ≈ 1.4 Giraffes',
+    });
+  });
+  it('is the bonus sticker for a workout whose bonus took the place of the animal, so it can still be saved', () => {
+    expect(summaryHero({ ...empty, rare: ['quokka'] }, 1440, 'lb')).toEqual({
+      key: 'quokka',
+      shiny: false,
+      heading: 'New sticker: Quokka',
+      sentence: 'Rare find! You lifted 3,175 lb.',
+      shareLine: '3,175 lb · Rare find!',
+    });
+    expect(summaryHero({ ...empty, landmarks: ['petra'] }, 1440, 'kg')).toMatchObject({ key: 'petra', heading: 'Sticker: Petra' });
+    expect(summaryHero({ ...empty, legends: ['phoenix'] }, 0, 'kg')).toMatchObject({ key: 'phoenix', heading: 'New Legend: Phoenix', sentence: 'A Legend appears!' });
+    expect(summaryHero({ ...empty, drop: 'kakapo' }, 1440, 'kg')?.sentence).toMatch(/^A surprise visitor! You lifted/);
+  });
+  it('is nothing with no sticker', () => {
+    expect(summaryHero(empty, 1440, 'lb')).toBeNull();
+  });
+});
+
 describe('the ladder history on the phone', () => {
   const NOW = Date.parse('2026-11-06T12:00:00Z');
   const a = (logId: string, finishedAt: string, key: string): LadderAward => ({ logId, finishedAt, key });
@@ -134,6 +181,25 @@ describe('the ladder history on the phone', () => {
     expect(cache.local.map((x) => x.key)).toEqual(['cow']);
     const old = withLocalPick(emptyLadderCache, a('p0', '2026-10-20T10:00:00Z', 'pig'));
     expect(ladderAwardsFrom(old, NOW)).toEqual([]);
+  });
+});
+
+describe('forgetting previews the server has answered', () => {
+  const a = (logId: string, finishedAt: string, key: string): LadderAward => ({ logId, finishedAt, key });
+  it('drops the preview of a log the server awarded with no animal (it is not in the ladder list)', () => {
+    const preview = a('p1', '2026-11-06T10:00:00Z', 'pig');
+    const cache = withLocalPick(emptyLadderCache, preview);
+    expect(withServerAwards(cache, [], ['p1']).local).toEqual([]);
+    expect(withServerAwards(cache, [], []).local).toEqual([preview]); // not awarded yet: kept
+    expect(withServerAwards(cache, []).local).toEqual([preview]); // an older caller: only the ladder list counts
+  });
+  it('forgets one log’s preview, and leaves the others', () => {
+    const p1 = a('p1', '2026-11-06T10:00:00Z', 'pig');
+    const p2 = a('p2', '2026-11-07T10:00:00Z', 'cow');
+    const cache = withLocalPick(withLocalPick(emptyLadderCache, p1), p2);
+    expect(withoutLocalPick(cache, 'p1').local).toEqual([p2]);
+    expect(withoutLocalPick(cache, 'nope')).toEqual(cache);
+    expect(ladderAwardsFrom(withoutLocalPick(cache, 'p1'), Date.parse('2026-11-08T00:00:00Z'))).toEqual([p2]);
   });
 });
 
