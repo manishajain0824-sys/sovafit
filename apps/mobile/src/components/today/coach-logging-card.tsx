@@ -1,16 +1,15 @@
 // Today's card while the coach logs the client's workout for them (approved LG5 board, card 2): "Luca is logging for
 // you", the workout, how far he is ("12 of 23 sets · now: B1 Leg Press") and Watch live, which opens the read-only
 // pages following him. Fed from the server: the log's own row (workout_logs.logged_by, from Today's fetchLogsForDays)
-// and its copy, read again on every change of the row (Realtime), on return to the app and when Realtime (re)connects,
-// so the count moves while Today is open and is never left stale after a dropped connection. It goes (Today reads its
+// and its copy, read again on every change of the row (Today's one Realtime channel, today-live.ts, bumps `version`),
+// on return to the app and when Realtime reconnects, so the count moves while Today is open and is never left stale
+// after a dropped connection. It goes (Today reads its
 // logs again) when the coach finishes or discards it, and when the client holds it again (hand back, reclaim).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 import type { WorkoutLogDoc } from '@caltracker/shared';
 import { coachCardEnded, coachCardModel, coachLoggingTitle } from '@/lib/coach-watch';
 import { fetchLog, fetchLogHolder } from '@/lib/log-api';
-import { supabase } from '@/lib/supabase';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -20,6 +19,7 @@ export function CoachLoggingCard({
   me,
   name,
   coachFirst,
+  version,
   onWatch,
   onEnded,
 }: {
@@ -29,6 +29,8 @@ export function CoachLoggingCard({
   /** The workout's name, until the coach's copy has been read. */
   name: string;
   coachFirst: string | null;
+  /** Bumped by Today on every Realtime change of this log's row and when Realtime reconnects: read it again. */
+  version: number;
   onWatch: () => void;
   /** The coach finished, discarded or handed it back: Today reads its logs again. */
   onEnded: () => void;
@@ -37,6 +39,7 @@ export function CoachLoggingCard({
   const [log, setLog] = useState<WorkoutLogDoc | null>(null);
   const onEndedRef = useLatest(onEnded);
   const meRef = useLatest(me);
+  const readRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -64,27 +67,26 @@ export function CoachLoggingCard({
         reading = false;
       }
     };
+    readRef.current = read;
     void read();
-    let live = false;
-    const channel = supabase
-      .channel(`today-coach-${logId}`)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'workout_logs', filter: `id=eq.${logId}` }, () => void read())
-      .subscribe((status) => {
-        const was = live;
-        live = status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED;
-        // (Re)connected: catch up on any change missed while the connection was down.
-        if (live && !was) void read();
-      });
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void read();
     });
     return () => {
       alive = false;
+      readRef.current = null;
       sub.remove();
-      void supabase.removeChannel(channel);
     };
     // onEndedRef and meRef are stable refs.
   }, [logId, onEndedRef, meRef]);
+
+  // A change of the row (or a reconnect) Today heard about: read again. The first value is covered by the read above.
+  const seenVersion = useRef(version);
+  useEffect(() => {
+    if (version === seenVersion.current) return;
+    seenVersion.current = version;
+    void readRef.current?.();
+  }, [version]);
 
   const model = log ? coachCardModel(log) : null;
   const title = coachLoggingTitle(coachFirst);
