@@ -234,6 +234,8 @@ export const ERROR_CODES = {
   form_pick_person: 'Pick a client, or choose “Someone else” and type their name.',
   form_person_name: 'Type their name.',
   form_discard_failed: "Couldn't discard the form. Please try again.",
+  // Pinned forms on Home (2026-11-28).
+  form_pin_failed: "Couldn't change your pinned forms. Please try again.",
   goal_date_invalid: 'Pick a valid date, or leave it empty.',
   goal_remove_failed: "Couldn't remove the goal. Please try again.",
   document_invalid: 'That file is not a valid document.',
