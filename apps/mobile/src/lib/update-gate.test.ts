@@ -68,7 +68,7 @@ describe('checkForUpdate', () => {
 describe('screen copy', () => {
   it('is the minimal screen: a headline, one line and one button (no steps, no tip)', () => {
     expect(UPDATE_GATE_COPY).toEqual({
-      headline: 'Update CalTracker',
+      headline: 'Update Sovafit',
       body: 'A new version is ready.',
       button: 'Update in TestFlight',
     });

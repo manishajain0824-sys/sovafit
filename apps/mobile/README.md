@@ -1,4 +1,4 @@
-# CalTracker mobile (Expo)
+# Sovafit mobile (Expo)
 
 Client app (iPhone and iPad). Invite only: clients join from their coach's invite link
 (`caltracker://invite/<token>`, the `accept-invite` Edge Function makes the account) and are linked to the
@@ -31,7 +31,7 @@ and email confirmation). Short version (full steps in "Install on your own iPhon
 ```bash
 pnpm --filter mobile env:staging     # staging URL + anon key only; it refuses a service_role key
 pnpm --filter mobile exec expo prebuild
-# Xcode: open apps/mobile/ios/CalTracker.xcworkspace, set Signing & Capabilities -> Team to your Apple ID
+# Xcode: open apps/mobile/ios/Sovafit.xcworkspace (named from app.json `name`; after the 2026-11-28 rename run `expo prebuild --clean` once), set Signing & Capabilities -> Team to your Apple ID
 pnpm --filter mobile exec expo run:ios --configuration Release --device <udid>
 ```
 
@@ -70,7 +70,7 @@ then repeat the last step.
    pnpm --filter mobile exec expo run:ios --configuration Release --device
    ```
    Pick the iPhone from the list. If Xcode reports a signing error, open
-   `apps/mobile/ios/CalTracker.xcworkspace`, select the CalTracker target -> Signing & Capabilities ->
+   `apps/mobile/ios/Sovafit.xcworkspace`, select the Sovafit target -> Signing & Capabilities ->
    Team = your Apple ID ("Personal Team"), then run the command again.
 5. First launch only: iPhone Settings -> General -> VPN & Device Management -> your Apple ID -> **Trust**.
 6. Test: invite your own address (e.g. `you+client@example.com`) from https://staging.sovafit.app,
@@ -150,5 +150,5 @@ connected the app syncs on open and on coming back to the front (`useAppleHealth
 they are sent, so no signal only delays them. The on/off state lives on the phone under the Progress prefix, so Sign
 out forgets it. Devices without HealthKit (Android, older iPads) hide the rows. Pure logic: `src/lib/apple-health-logic.ts`.
 
-Simulator: open the Health app, Browse › Body Measurements › Weight › Add Data, then reopen CalTracker. Maestro:
+Simulator: open the Health app, Browse › Body Measurements › Weight › Add Data, then reopen Sovafit. Maestro:
 `metrics-log.yaml` (log, change, delete) and `apple-health.yaml`.

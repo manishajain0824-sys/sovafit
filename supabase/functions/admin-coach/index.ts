@@ -65,9 +65,9 @@ type DeleteResult = {
 
 export const MESSAGES = {
   isCoach: 'That email already belongs to a coach or staff member.',
-  isAdmin: 'That email belongs to a CalTracker admin.',
+  isAdmin: 'That email belongs to a Sovafit admin.',
   hasAccount:
-    'That email already has a CalTracker account (a client). Adding an existing client as a coach isn’t supported yet.',
+    'That email already has a Sovafit account (a client). Adding an existing client as a coach isn’t supported yet.',
   confirmMismatch: 'Type the workspace name exactly to confirm.',
   notFound: 'That workspace no longer exists.',
   retry: 'Something went wrong and nothing was deleted. Please try again.',
@@ -362,7 +362,7 @@ if (import.meta.main) {
   // Client emails come from hello@ (mockup); invites keep invites@. The domain is verified once in Resend.
   const mailerEnv = {
     get: (key: string) =>
-      key === 'INVITE_FROM_EMAIL' ? (env.get('NOTICE_FROM_EMAIL') ?? 'CalTracker <hello@sovafit.app>') : env.get(key),
+      key === 'INVITE_FROM_EMAIL' ? (env.get('NOTICE_FROM_EMAIL') ?? 'Sovafit <hello@sovafit.app>') : env.get(key),
   };
   Deno.serve(
     withErrorReporting(

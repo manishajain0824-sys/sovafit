@@ -165,13 +165,13 @@ test('a change refused because the app was just updated asks the coach to reload
   const cell = programCell(page, 1, 1);
   await cell.getByRole('button', { name: `Options for ${workout}`, exact: true }).click();
   await cell.getByRole('menuitem', { name: 'Remove' }).click();
-  await expect(page.getByText('CalTracker was just updated. Reload the page to continue.')).toBeVisible();
+  await expect(page.getByText('Sovafit was just updated. Reload the page to continue.')).toBeVisible();
   await expect(page.getByText("Couldn't save that change", { exact: false })).toHaveCount(0);
   await expect(cell.getByRole('button', { name: workout, exact: true })).toBeVisible();
 
   await page.unroute(url);
   await page.getByRole('button', { name: 'Reload', exact: true }).click();
-  await expect(page.getByText('CalTracker was just updated.', { exact: false })).toHaveCount(0);
+  await expect(page.getByText('Sovafit was just updated.', { exact: false })).toHaveCount(0);
   await expect(programCell(page, 1, 1).getByRole('button', { name: workout, exact: true })).toBeVisible();
 });
 

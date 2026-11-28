@@ -26,7 +26,7 @@ export function RecoveryCodesPanel({ codes, email, onSaved, pending }: { codes: 
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'caltracker-recovery-codes.txt';
+    a.download = 'sovafit-recovery-codes.txt';
     document.body.append(a);
     a.click();
     a.remove();

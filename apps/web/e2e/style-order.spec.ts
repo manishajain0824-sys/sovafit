@@ -10,10 +10,9 @@ for (const [device, size, full] of [
   test(`on ${device} the side menu shows exactly one logo`, async ({ page }) => {
     await page.setViewportSize(size);
     await signInAsCoach(page);
-    const logos = page.getByRole('img', { name: 'CalTracker' }).filter({ visible: true });
+    const logos = page.getByRole('img', { name: 'Sovafit' }).filter({ visible: true });
     await expect(logos).toHaveCount(1);
     // The full logo (mark and wordmark) on a wide screen; the mark alone in the narrow side menu.
-    if (full) await expect(logos).toHaveText('caltracker');
-    else await expect(logos).toHaveText('');
+    await expect(logos.locator(full ? 'svg[data-logo="lockup"]' : 'svg[data-logo="mark"]')).toHaveCount(1);
   });
 }

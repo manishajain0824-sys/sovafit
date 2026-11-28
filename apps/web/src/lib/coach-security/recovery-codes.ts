@@ -40,6 +40,6 @@ export function hashRecoveryCode(pepper: string, userId: string, code: string): 
 
 /** The text file behind "Download" and "Copy". */
 export function recoveryCodesText(codes: string[], email: string): string {
-  const head = ['CalTracker recovery codes', ...(email ? [`Account: ${email}`] : []), 'Each code works once. Use one if you lose your phone or passkey.'];
+  const head = ['Sovafit recovery codes', ...(email ? [`Account: ${email}`] : []), 'Each code works once. Use one if you lose your phone or passkey.'];
   return [...head, '', ...codes, ''].join('\n');
 }

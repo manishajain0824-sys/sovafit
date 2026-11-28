@@ -106,7 +106,7 @@ async function setUpAuthenticator(page: Page, used: Set<string>, recovery = fals
   await shot(page, 'sec2-codes');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download' }).click();
-  expect((await download).suggestedFilename()).toBe('caltracker-recovery-codes.txt');
+  expect((await download).suggestedFilename()).toBe('sovafit-recovery-codes.txt');
   await expect(saved).toBeEnabled();
   await saved.click();
   return { secret, codes };
@@ -470,7 +470,7 @@ for (const [label, viewport] of [
 test.describe('passkeys: someone with only the password', () => {
   test.setTimeout(120_000);
 
-  test('a passkey added straight through the Supabase API (no CalTracker set-up) is removed and does not sign in', async ({ browser }) => {
+  test('a passkey added straight through the Supabase API (no Sovafit set-up) is removed and does not sign in', async ({ browser }) => {
     test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys (CI runs an older Auth); run locally with passkeys on.');
     const coach = await newCoach('intruder');
     // The coach sets up a passkey on their own device.
@@ -510,7 +510,7 @@ test.describe('passkeys: someone with only the password', () => {
       await page.goto('/sign-in');
       await page.getByRole('button', { name: 'Sign in with passkey' }).click();
       await expect(page).toHaveURL(/\/sign-in\?error=method-removed$/);
-      await expect(page.getByText('added to your account outside CalTracker')).toBeVisible();
+      await expect(page.getByText('added to your account outside Sovafit')).toBeVisible();
       await page.goto('/home');
       await expect(page).toHaveURL(/\/sign-in/);
       const left = (await admin.auth.admin.passkey.listPasskeys({ userId: coach.id })).data ?? [];
@@ -536,7 +536,7 @@ function sql(statement: string): string {
   return execFileSync('docker', ['exec', '-i', `supabase_db_${project}`, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-tA', '-c', statement], { encoding: 'utf8' }).trim();
 }
 
-test.describe('a CalTracker admin who also coaches', () => {
+test.describe('a Sovafit admin who also coaches', () => {
   test.setTimeout(120_000);
 
   test('their admin-site authenticator is not trusted until they prove it in the set-up, and is never removed', async ({ page }) => {

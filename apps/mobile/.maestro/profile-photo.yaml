@@ -43,7 +43,7 @@ env:
     when:
       visible: '.*would like to access your photos.*'
     commands:
-      - assertVisible: 'CalTracker uses your photos so you can set your profile photo.*'
+      - assertVisible: 'Sovafit uses your photos so you can set your profile photo.*'
       - tapOn: "Don’t Allow"
 # iOS 26's picker runs in its own process (its × isn't in the app's hierarchy): close it by its top-left ×.
 - waitForAnimationToEnd:

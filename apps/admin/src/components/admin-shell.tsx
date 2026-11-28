@@ -22,7 +22,7 @@ export function AdminShell({ name, role, staging, children }: { name: string; ro
     <div className={styles.shell}>
       <nav aria-label="Admin" className={styles.nav}>
         <span className={styles.brand}>
-          CalTracker
+          Sovafit
           {staging ? <span className={styles.staging}>STAGING</span> : null}
         </span>
         <span className={styles.role}>ADMIN · {role.toUpperCase()}</span>

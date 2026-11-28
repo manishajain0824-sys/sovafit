@@ -9,12 +9,12 @@ export const SHARE_CARD_WIDTH = 320;
 
 /**
  * The picture "Save image" puts in the photo library: the sticker, one line ("3,175 lb ≈ 1.2 Giraffes"), a second
- * line (the workout name) and the CalTracker logo. Fixed size so the saved picture looks the same on every phone.
+ * line (the workout name) and the Sovafit logo (one colour, ink on copper). Fixed size so the saved picture looks the same on every phone.
  * Rendered off screen by whoever offers the button.
  */
 export const ShareCard = forwardRef<HostInstance, { stickerKey: string; shiny: boolean; line: string; subline: string | null }>(
   function ShareCard({ stickerKey, shiny, line, subline }, ref) {
-    const { text, space, radius } = useTheme();
+    const { text, space, radius, colors } = useTheme();
     return (
       <View
         ref={ref}
@@ -25,7 +25,7 @@ export const ShareCard = forwardRef<HostInstance, { stickerKey: string; shiny: b
         <Sticker stickerKey={stickerKey} size={200} shiny={shiny} />
         <Text style={[text('sectionHeading'), styles.center]}>{line}</Text>
         {subline ? <Text style={[text('caption'), styles.ink, styles.center]}>{subline}</Text> : null}
-        <Logo />
+        <Logo color={colors.onBrand} />
       </View>
     );
   },

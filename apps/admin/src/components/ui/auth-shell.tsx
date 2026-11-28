@@ -8,7 +8,8 @@ export function AuthShell({ title, children }: { title: string; children?: React
   return (
     <div className={styles.authShell}>
       <section className={styles.authPanel}>
-        <Logo size="lg" />
+        {/* Single-colour on the copper band: a copper mark would vanish into it. */}
+        <Logo size="lg" tone="mono" />
         <p className={styles.authTagline}>Admin</p>
       </section>
       <main className={styles.authMain}>

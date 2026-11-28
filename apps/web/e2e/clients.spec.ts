@@ -96,7 +96,7 @@ test('invite one client: the Sent screen, then they show as Invited and can be r
   const sent = page.getByRole('dialog', { name: 'Invite sent to New' });
   await expect(sent.getByText(email)).toBeVisible();
   await expect(sent.getByText(/The link works until \d{1,2} \w+\./)).toBeVisible();
-  await expect(sent.getByText('Choose a password in the CalTracker app')).toBeVisible();
+  await expect(sent.getByText('Choose a password in the Sovafit app')).toBeVisible();
   // The raw link is never sent back to the dashboard, so there is no copy button.
   await expect(sent.getByRole('button', { name: /Copy/ })).toHaveCount(0);
   await sent.getByRole('button', { name: 'Done' }).click();

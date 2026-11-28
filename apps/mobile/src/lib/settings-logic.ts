@@ -13,4 +13,4 @@ export function accountLine(email: string | null, coachFirstName: string | null)
 }
 
 /** The question Sign out asks first. */
-export const SIGN_OUT_QUESTION = 'Sign out of CalTracker?';
+export const SIGN_OUT_QUESTION = 'Sign out of Sovafit?';

@@ -140,7 +140,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
         <Confirm
           historyId="remove-passkey"
           title={`Remove ${dialog.name}?`}
-          body="This passkey stops working for CalTracker. You can add it again later."
+          body="This passkey stops working for Sovafit. You can add it again later."
           confirmLabel="Remove"
           onConfirm={() => removePasskey(dialog.id)}
           onClose={close}

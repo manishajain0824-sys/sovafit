@@ -42,22 +42,22 @@ test('coach pages have specific tab titles', async ({ page }) => {
 
   await signInAsCoach(page);
   const expected: [string, string][] = [
-    ['/home', 'Home · CalTracker'],
-    ['/clients', 'Clients · CalTracker'],
-    [`/clients/${clientId}`, 'Demo Rivera · Clients · CalTracker'],
-    [`/clients/${clientId}/logs/${logId}`, `${logName} · Demo Rivera · Clients · CalTracker`],
-    ['/workouts', 'Workouts · CalTracker'],
-    ['/workouts/new', 'New workout · Workouts · CalTracker'],
-    [`/workouts/${w.data.id}`, `${workoutName} · Workouts · CalTracker`],
-    ['/programs', 'Programs · CalTracker'],
-    [`/programs/${p.data.id}`, `${programName} · Programs · CalTracker`],
-    ['/exercises', 'Exercises · CalTracker'],
-    ['/activity', 'Activity · CalTracker'],
-    ['/community', 'Community · CalTracker'],
-    ['/community/reports', 'Reports · Community · CalTracker'],
-    ['/profile', 'Profile · CalTracker'],
-    ['/messages', 'Messages · CalTracker'],
-    ['/help', 'Help · CalTracker'],
+    ['/home', 'Home · Sovafit'],
+    ['/clients', 'Clients · Sovafit'],
+    [`/clients/${clientId}`, 'Demo Rivera · Clients · Sovafit'],
+    [`/clients/${clientId}/logs/${logId}`, `${logName} · Demo Rivera · Clients · Sovafit`],
+    ['/workouts', 'Workouts · Sovafit'],
+    ['/workouts/new', 'New workout · Workouts · Sovafit'],
+    [`/workouts/${w.data.id}`, `${workoutName} · Workouts · Sovafit`],
+    ['/programs', 'Programs · Sovafit'],
+    [`/programs/${p.data.id}`, `${programName} · Programs · Sovafit`],
+    ['/exercises', 'Exercises · Sovafit'],
+    ['/activity', 'Activity · Sovafit'],
+    ['/community', 'Community · Sovafit'],
+    ['/community/reports', 'Reports · Community · Sovafit'],
+    ['/profile', 'Profile · Sovafit'],
+    ['/messages', 'Messages · Sovafit'],
+    ['/help', 'Help · Sovafit'],
   ];
   for (const [path, title] of expected) {
     await page.goto(path);
@@ -84,7 +84,7 @@ test('coach pages have specific tab titles', async ({ page }) => {
 test('"Skip to content" is the first thing Tab reaches and moves focus to the page', async ({ page }) => {
   await signInAsCoach(page);
   await page.goto('/home');
-  await expect(page).toHaveTitle('Home · CalTracker');
+  await expect(page).toHaveTitle('Home · Sovafit');
   await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Skip to content' });
   await expect(skip).toBeFocused();

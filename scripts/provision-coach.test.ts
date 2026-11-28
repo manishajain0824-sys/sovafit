@@ -83,7 +83,7 @@ describe('provisionCoach', () => {
     await new Promise((r) => setTimeout(r, 1500));
     const again = await provisionCoach(admin, { email, firstName: 'C', workspaceName: 'Resend Gym' });
     expect(again).toEqual({ userId: a.userId, workspaceId: a.workspaceId, created: false, resent: true });
-    expect(await waitForSubjects(email, 'Reset your CalTracker password', 1)).toHaveLength(1);
+    expect(await waitForSubjects(email, 'Reset your Sovafit password', 1)).toHaveLength(1);
 
     // Once they have signed in there is nothing to re-send.
     const password = 'some-password-123';

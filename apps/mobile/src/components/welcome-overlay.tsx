@@ -116,7 +116,7 @@ export function WelcomeOverlay() {
       accessible={showing && nameRead}
       accessibilityViewIsModal={showing}
       accessibilityElementsHidden={!showing}
-      accessibilityLabel={showing && nameRead ? (words?.accessibilityLabel ?? 'CalTracker') : undefined}
+      accessibilityLabel={showing && nameRead ? (words?.accessibilityLabel ?? 'Sovafit') : undefined}
       style={[StyleSheet.absoluteFill, styles.cover, { opacity }]}
     >
       <Animated.View style={[styles.logo, rise]}>

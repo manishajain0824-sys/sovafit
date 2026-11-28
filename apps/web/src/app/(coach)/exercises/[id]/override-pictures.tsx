@@ -69,7 +69,7 @@ export function OverridePictures({ workspaceId, workspaceName, exerciseId, name,
         {yours ? (
           <Chip tone="achievement" phSafe data-testid="pictures-tag">Yours</Chip>
         ) : (
-          <Chip tone="neutral" phSafe data-testid="pictures-tag">CalTracker</Chip>
+          <Chip tone="neutral" phSafe data-testid="pictures-tag">Sovafit</Chip>
         )}
       </div>
       {shown.length > 0 ? (
@@ -356,7 +356,7 @@ function UseDefaultDialog({ exerciseId, onClose, onDone }: { exerciseId: string;
         </>
       }
     >
-      <p id={bodyId}>Your photos are deleted. Your clients see CalTracker&apos;s pictures again.</p>
+      <p id={bodyId}>Your photos are deleted. Your clients see Sovafit&apos;s pictures again.</p>
       {error ? <ErrorText code={error} /> : null}
     </AdaptiveDialog>
   );

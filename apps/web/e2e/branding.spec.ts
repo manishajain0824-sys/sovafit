@@ -12,11 +12,11 @@ import {
 
 test('sign-in page is branded', async ({ page }) => {
   await page.goto('/sign-in');
-  const logo = page.getByRole('img', { name: 'CalTracker' }).first();
+  const logo = page.getByRole('img', { name: 'Sovafit' }).first();
   await expect(logo).toBeVisible();
-  // The mark (a "C" progress ring) sits next to the lowercase wordmark.
+  // One drawing: the Step Up mark and the drawn lowercase "sovafit" wordmark (no font text).
   await expect(logo.locator('svg')).toHaveCount(1);
-  await expect(logo).toContainText('caltracker');
+  await expect(logo.locator('svg[data-logo="lockup"]')).toBeVisible();
   await expect(page.getByText('Welcome back, coach!')).toBeVisible();
 
   const primary = await page.evaluate(() =>
@@ -79,7 +79,7 @@ for (const p of PAGES) {
     await expect(page).toHaveURL(new RegExp(p.path.split('?')[0]!));
     if ('heading' in p) await expect(page.getByRole('heading', { name: p.heading })).toBeVisible();
     if ('button' in p) await expect(page.getByRole('button', { name: p.button })).toBeVisible();
-    await expect(page.getByLabel('CalTracker').first()).toBeVisible();
+    await expect(page.getByLabel('Sovafit').first()).toBeVisible();
     const bodyFont = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
     expect(bodyFont).toContain('Bricolage');
     const hasOldRed = await page.evaluate(
@@ -250,7 +250,7 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await expect(page.locator('main').getByRole('alert')).toContainText('⚠');
 });
 
-test('the browser tab and home-screen icons are the CalTracker mark, served without signing in', async ({ request }) => {
+test('the browser tab and home-screen icons are the Sovafit mark, served without signing in', async ({ request }) => {
   const html = await (await request.get('/sign-in')).text();
   const icon = /<link rel="icon" href="([^"]+)"/.exec(html)?.[1];
   const apple = /<link rel="apple-touch-icon" href="([^"]+)"/.exec(html)?.[1];

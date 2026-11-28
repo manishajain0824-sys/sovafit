@@ -6,10 +6,10 @@ import { UPDATE_GATE_COPY, type GateConfig } from '@/lib/update-gate';
 import { useUpdateGate } from '@/lib/use-update-gate';
 import { contentMaxWidth, palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-// The app's own mark (generated from packages/design-tokens/assets/logo-mark.svg).
-import logoMark from '../../assets/images/logo-mark.png';
+// The cream Step Up mark alone at 112 pt (@2x/@3x), drawn on the rounded copper square below (scripts/generate-logo.ts).
+import updateMark from '../../assets/images/update-mark.png';
 
-// The required "update the app" screen, minimal (build 13): the copper app icon, "Update CalTracker", one line and one
+// The required "update the app" screen, minimal (build 13): the copper app icon, "Update Sovafit", one line and one
 // copper button. It replaces the whole app, signed in or out, and has no way to dismiss it: the only way on is to update.
 
 const MAX_SCALE = 1.6;
@@ -26,7 +26,7 @@ async function openUpdate(url: string) {
   try {
     await Linking.openURL(url);
   } catch {
-    Alert.alert('Open TestFlight', `Open ${url} on this phone to update CalTracker.`);
+    Alert.alert('Open TestFlight', `Open ${url} on this phone to update Sovafit.`);
   }
 }
 
@@ -37,8 +37,8 @@ export function UpdateGateScreen({ config }: { config: GateConfig }) {
     <View style={styles.screen} testID="update-gate">
       <ScrollView bounces={false} contentContainerStyle={[styles.scroll, { paddingTop: insets.top + space[6], paddingBottom: insets.bottom + space[6] }]}>
         <View style={styles.column}>
-          <View style={styles.mark} accessible accessibilityRole="image" accessibilityLabel="CalTracker">
-            <Image source={logoMark} style={styles.markImage} />
+          <View style={styles.mark} accessible accessibilityRole="image" accessibilityLabel="Sovafit">
+            <Image source={updateMark} style={styles.markImage} />
           </View>
           <Text style={[text('screenTitle'), styles.headline]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
             {UPDATE_GATE_COPY.headline}

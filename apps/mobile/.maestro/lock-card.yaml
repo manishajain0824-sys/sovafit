@@ -33,7 +33,7 @@ env:
     end: 15%, 70%
     duration: 600
 - waitForAnimationToEnd
-# First run only: iOS asks once whether CalTracker may show Live Activities.
+# First run only: iOS asks once whether Sovafit may show Live Activities.
 - tapOn:
     text: '(Always )?Allow'
     optional: true

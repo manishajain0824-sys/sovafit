@@ -12,7 +12,7 @@ const ROLES: readonly AdminRole[] = ['owner', 'support', 'readonly'];
 export async function setAdmin(email: string, role: string): Promise<ActionResult> {
   await requireAdmin('owner');
   const trimmed = email.trim();
-  if (!trimmed.includes('@')) return { ok: false, error: 'Enter the email of their CalTracker account.' };
+  if (!trimmed.includes('@')) return { ok: false, error: 'Enter the email of their Sovafit account.' };
   if (!(ROLES as readonly string[]).includes(role)) return { ok: false, error: 'Pick a role.' };
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc('admin_set_admin', { p_email: trimmed, p_role: role as AdminRole });

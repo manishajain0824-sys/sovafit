@@ -7,7 +7,7 @@ import styles from './invite.module.css';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
-  title: 'CalTracker invite',
+  title: 'Sovafit invite',
   robots: { index: false, follow: false },
 };
 
@@ -65,17 +65,17 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     const computer = !isMobileUserAgent(h.get('user-agent'));
     const stores = storeLinks(process.env.NEXT_PUBLIC_APP_STORE_URL || undefined, process.env.NEXT_PUBLIC_PLAY_STORE_URL || undefined);
     return (
-      <AuthShell title={`${preview.workspace_name} invited you to CalTracker`} note="Let's get moving!">
+      <AuthShell title={`${preview.workspace_name} invited you to Sovafit`} note="Let's get moving!">
         {inviteUrl ? <InviteQr url={inviteUrl} computer={computer} /> : null}
         <p className={styles.lead}>Already have the app? Open it and join. You only need to choose a password.</p>
         <div className={styles.buttons}>
           {/* The token is safe to put here: it is already in the URL of this page. */}
           <a className={styles.button} href={`caltracker://invite/${token}`}>
-            Open in CalTracker
+            Open in Sovafit
           </a>
         </div>
         <p className={styles.lead}>
-          Don&apos;t have it yet? Install CalTracker, then tap the link in your email again.
+          Don&apos;t have it yet? Install Sovafit, then tap the link in your email again.
         </p>
         <p className={styles.lead}>
           You&apos;ll sign in with <strong>{preview.email}</strong>.
@@ -91,7 +91,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         ) : (
           <div className={styles.note}>
             <p className={styles.noteTitle}>Your coach will help you get the app</p>
-            <p className={styles.lead}>CalTracker isn&apos;t in the app stores yet. Ask your coach and they&apos;ll show you how to install it.</p>
+            <p className={styles.lead}>Sovafit isn&apos;t in the app stores yet. Ask your coach and they&apos;ll show you how to install it.</p>
           </div>
         )}
       </AuthShell>
@@ -101,7 +101,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     preview.status === 'expired'
       ? ['Invite expired', 'This invite has expired. Ask your coach to send a new one.']
       : preview.status === 'accepted'
-        ? ['Invite already used', 'This invite has already been used. Open the CalTracker app and sign in.']
+        ? ['Invite already used', 'This invite has already been used. Open the Sovafit app and sign in.']
         : ['Invite not valid', "This invite link isn't valid. Check the link in your email or ask your coach to send a new one."];
   return (
     <AuthShell title={title}>

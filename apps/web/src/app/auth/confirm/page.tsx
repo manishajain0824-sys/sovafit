@@ -16,7 +16,7 @@ export default async function ConfirmPage({
   const { token_hash, type, next } = await searchParams;
   if (!token_hash || !isOtpType(type)) redirect('/sign-in?error=link');
   return (
-    <AuthShell title="Continue to CalTracker">
+    <AuthShell title="Continue to Sovafit">
       <p className={styles.lead}>Press Continue to finish signing in.</p>
       <form action={confirmLink} className={styles.signInForm}>
         <input type="hidden" name="token_hash" value={token_hash} />

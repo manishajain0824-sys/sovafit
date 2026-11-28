@@ -22,14 +22,14 @@ export function renderClientDeletedEmail(p: ClientDeletedEmailParams): {
 } {
   const name = p.clientName.trim() || 'A client';
   const greeting = p.coachFirstName.trim() ? `Hi ${p.coachFirstName.trim()},` : 'Hi,';
-  const subject = `${name} deleted their CalTracker account`;
+  const subject = `${name} deleted their Sovafit account`;
   const lines = [
-    `${name} deleted their CalTracker account today. Their account and everything they saved (workouts, meals, messages, body scans and photos) were deleted at their request.`,
+    `${name} deleted their Sovafit account today. Their account and everything they saved (workouts, meals, messages, body scans and photos) were deleted at their request.`,
     "They're no longer in your client list. There's nothing you need to do.",
   ];
-  const text = [greeting, '', ...lines.flatMap((l) => [l, '']), 'CalTracker'].join('\n');
+  const text = [greeting, '', ...lines.flatMap((l) => [l, '']), 'Sovafit'].join('\n');
   const html = `<p>${escapeHtml(greeting)}</p>
 ${lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('\n')}
-<p>CalTracker</p>`;
+<p>Sovafit</p>`;
   return { subject, html, text };
 }

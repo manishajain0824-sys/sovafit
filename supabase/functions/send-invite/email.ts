@@ -20,7 +20,7 @@ const INK = '#121212';
 const LIME = '#C8F169';
 const WHITE = '#FFFFFF';
 
-export const NEW_TO_APP_LINE = "New to CalTracker? You'll be able to get the app from the invite page.";
+export const NEW_TO_APP_LINE = "New to Sovafit? You'll be able to get the app from the invite page.";
 
 /**
  * A "bulletproof" button: a one-cell table with the colour on both the cell and the link, so it still looks like a
@@ -41,12 +41,12 @@ export function renderInviteEmail(p: InviteEmailParams): {
   html: string;
   text: string;
 } {
-  const subject = `${p.coachName} invited you to CalTracker`;
+  const subject = `${p.coachName} invited you to Sovafit`;
   const expires = p.expiresAt.toISOString().slice(0, 10);
   const text = [
     `Hi ${p.clientFirstName},`,
     '',
-    `${p.coachName} has invited you to train with ${p.workspaceName} on CalTracker.`,
+    `${p.coachName} has invited you to train with ${p.workspaceName} on Sovafit.`,
     '',
     `Join ${p.workspaceName}: ${p.acceptUrl}`,
     '',
@@ -58,7 +58,7 @@ export function renderInviteEmail(p: InviteEmailParams): {
   ].join('\n');
   const url = escapeHtml(p.acceptUrl);
   const html = `<p>Hi ${escapeHtml(p.clientFirstName)},</p>
-<p>${escapeHtml(p.coachName)} has invited you to train with ${escapeHtml(p.workspaceName)} on CalTracker.</p>
+<p>${escapeHtml(p.coachName)} has invited you to train with ${escapeHtml(p.workspaceName)} on Sovafit.</p>
 ${buttonHtml(url, `Join ${escapeHtml(p.workspaceName)}`)}
 <p style="font-size:13px;">Button not working? Copy this link into your browser:<br><a href="${url}">${url}</a></p>
 <p>${escapeHtml(NEW_TO_APP_LINE)}</p>

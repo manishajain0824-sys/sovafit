@@ -294,7 +294,7 @@ Deno.test('delete: files, then the workspace, then the coaches’ accounts, then
   ]);
   assertEquals(admin.deletedUsers, [COACH, STAFF]);
   assertEquals(mail.sent.map((m) => m.to), ['kay@x.test', 'vic@x.test']);
-  assertEquals(mail.sent[0]!.subject, 'Your coach has closed their CalTracker workspace');
+  assertEquals(mail.sent[0]!.subject, 'Your coach has closed their Sovafit workspace');
   assert(mail.sent[0]!.text.includes('Hi Kay,'));
   assert(mail.sent[0]!.text.includes('Luca Banks has closed their coaching workspace'));
 });
@@ -384,14 +384,14 @@ Deno.test('delete: a refusal from the database is shown as its sentence', async 
   const admin = fakeAdmin({
     rpcs: {
       admin_coach_delete_files: ok([]),
-      admin_delete_coach: fail('55000', 'admin: A coach in this workspace is a CalTracker admin. Remove them on the Admins page first.'),
+      admin_delete_coach: fail('55000', 'admin: A coach in this workspace is a Sovafit admin. Remove them on the Admins page first.'),
     },
   });
   const res = await setup({ admin, callerRpcs: { admin_coach_delete_preview: ok(preview) } }).call(deleteBody);
   assertEquals(res.status, 409);
   assertEquals(await res.json(), {
     error: 'blocked',
-    message: 'A coach in this workspace is a CalTracker admin. Remove them on the Admins page first.',
+    message: 'A coach in this workspace is a Sovafit admin. Remove them on the Admins page first.',
   });
   assertEquals(admin.deletedUsers, []);
 });
