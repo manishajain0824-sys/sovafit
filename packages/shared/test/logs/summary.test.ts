@@ -9,6 +9,8 @@ import {
   autoFinishTime,
   canReopen,
   completedSetCount,
+  addExerciseLine,
+  addedLabel,
   isAddedExercise,
   isPlannedLog,
   logDurationS,
@@ -147,4 +149,25 @@ describe('planned or not', () => {
     expect(isAddedExercise(unplanned, blocks[0]!.exercises[0]!)).toBe(false);
     expect(isPlannedLog({ ...unplanned, blocks: [] })).toBe(false);
   });
+
+  it('addedLabel: "Added today" while the workout is going, "Added" once it is over, null for a planned exercise', () => {
+    const log = base();
+    const ex = log.blocks[0]!.exercises[0]!;
+    const added = { ...ex, id: uuid(), plannedWorkoutExerciseId: null };
+    expect(addedLabel(log, added)).toBe('Added today');
+    expect(addedLabel({ ...log, status: 'completed' }, added)).toBe('Added');
+    expect(addedLabel(log, ex)).toBeNull();
+  });
+  it('addExerciseLine names where the new exercise goes', () => {
+    const log = base();
+    expect(addExerciseLine(log, log.blocks[0]!.id)).toBe(
+      `For this session only, after ${log.blocks[0]!.exercises[0]!.exerciseName}. The plan doesn't change.`,
+    );
+    const ss = log.blocks[1]!;
+    expect(addExerciseLine(log, ss.id)).toBe(
+      `For this session only, after ${ss.exercises[0]!.exerciseName} + ${ss.exercises[1]!.exerciseName}. The plan doesn't change.`,
+    );
+    expect(addExerciseLine(log, null)).toBe("For this session only. The plan doesn't change.");
+  });
+
 });

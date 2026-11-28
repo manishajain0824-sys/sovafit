@@ -390,6 +390,8 @@ export {
   autoFinishTime,
   canReopen,
   completedSetCount,
+  addExerciseLine,
+  addedLabel,
   isAddedExercise,
   isPlannedLog,
   logDurationS,

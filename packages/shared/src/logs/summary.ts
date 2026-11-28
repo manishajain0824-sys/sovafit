@@ -109,6 +109,31 @@ export function isAddedExercise(log: Pick<WorkoutLogDoc, 'blocks'>, ex: Pick<Log
   return ex.plannedWorkoutExerciseId === null && isPlannedLog(log);
 }
 
+/**
+ * The chip on an added exercise: "Added today" while the workout is going (the logger, the coach's Live view), "Added"
+ * once it is over (summary, history). Null when the exercise is not an added one.
+ */
+export function addedLabel(
+  log: Pick<WorkoutLogDoc, 'blocks' | 'status'>,
+  ex: Pick<LogExerciseDoc, 'plannedWorkoutExerciseId'>,
+): 'Added today' | 'Added' | null {
+  if (!isAddedExercise(log, ex)) return null;
+  return log.status === 'in_progress' ? 'Added today' : 'Added';
+}
+
+/**
+ * The line under the "+ Exercise" picker's title, the same on the phone and the coach site: "For this session only,
+ * after Bench Press. The plan doesn't change." A superset names its exercises ("Pull-up + Push-up"), a pick-one
+ * group its pick (else its options).
+ */
+export function addExerciseLine(log: Pick<WorkoutLogDoc, 'blocks'>, afterBlockId: string | null): string {
+  const block = afterBlockId ? log.blocks.find((b) => b.id === afterBlockId) : undefined;
+  if (!block) return "For this session only. The plan doesn't change.";
+  const live = liveExercises(block);
+  const names = (live.length > 0 ? live.map(({ exercise }) => exercise) : block.exercises).map((e) => e.exerciseName);
+  return `For this session only, after ${names.join(block.kind === 'choice' && live.length === 0 ? ' / ' : ' + ')}. The plan doesn't change.`;
+}
+
 /** One line of the "N sets aren't ticked" warning: an exercise (or a pick-one group still to pick) with open sets. */
 export type UntickedRow = {
   /** The log exercise's id, or the block's id for a pick-one group still to pick. */
