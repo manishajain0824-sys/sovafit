@@ -74,6 +74,37 @@ export function coachHeldLog<L extends { status: LogStatus; loggedBy?: string | 
   return logs.find((l) => l.status === 'in_progress' && typeof l.loggedBy === 'string' && l.loggedBy !== me) ?? null;
 }
 
+/** A workout_logs row as Realtime sends it (snake_case, the new row of an INSERT or UPDATE). */
+export type LogRowChange = { id?: string; logged_by?: string | null; status?: string };
+
+/**
+ * What Today does with a Realtime change of one of the client's own logs (one channel for all of them, Today in view):
+ * - `card`: the log on the coach card changed (a coach save, a hand back, a finish): the card reads it again and goes
+ *   by itself when it ends;
+ * - `reload`: who holds a log, or its status, is not what Today shows any more: the coach took it (over again) or
+ *   started one on his iPad, or a log finished or was discarded elsewhere; Today reads its logs again;
+ * - `none`: nothing Today shows changed (the client's own saves, a coach save of a log Today already shows as his).
+ * `shown` is Today's server logs (fetchLogsForDays). Pure.
+ */
+export function todayLogChange(
+  row: LogRowChange,
+  shown: readonly { id: string; status: LogStatus; loggedBy?: string | null }[],
+  me: string | null,
+  coachCardId: string | null,
+): 'card' | 'reload' | 'none' {
+  if (me === null || typeof row.id !== 'string') return 'none';
+  if (row.id === coachCardId) return 'card';
+  const coachHolds = (status: string | undefined, by: string | null | undefined) =>
+    status === 'in_progress' && typeof by === 'string' && by !== me;
+  const known = shown.find((l) => l.id === row.id);
+  if (!known) {
+    // A log Today has not read: only one the coach made (logging it now, or already finished) changes a card.
+    return typeof row.logged_by === 'string' && row.logged_by !== me && row.status !== 'discarded' ? 'reload' : 'none';
+  }
+  if (known.status !== row.status) return 'reload';
+  return coachHolds(known.status, known.loggedBy) !== coachHolds(row.status, row.logged_by) ? 'reload' : 'none';
+}
+
 /** Today's card line: "12 of 23 sets · now: B1 Leg Press" (or "next: …" before the coach's first tick). */
 export function coachProgressLine(progress: string, now: string | null, started: boolean): string {
   return now ? `${progress} · ${started ? 'now' : 'next'}: ${now}` : progress;

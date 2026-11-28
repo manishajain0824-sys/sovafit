@@ -1,7 +1,5 @@
 // Server calls for the Coach tab. RLS limits everything to the signed-in client's own conversation while they are
 // still a client. Writes are the narrow message insert and mark_conversation_read; nothing else.
-import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
-import { randomUUID } from 'expo-crypto';
 import { isAlreadyUploaded, photoPaths, type Database, type Message } from '@caltracker/shared';
 import { isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
@@ -172,39 +170,5 @@ export async function signedUrls(paths: string[]): Promise<Record<string, string
   return out;
 }
 
-export type ChangeSpec = { table: 'messages' | 'conversation_reads'; filter: string };
-
-/**
- * Joins a Realtime channel and returns the function that leaves it. Every call uses its own unique topic: the client
- * is shared, and a channel that is still leaving (a quick remount) would otherwise be handed back by name, the new
- * subscribe would do nothing, and the pending removal would then kill the live updates for good.
- */
-export function subscribeChanges(
-  channelName: string,
-  specs: ChangeSpec[],
-  handlers: { onChange: (table: ChangeSpec['table'], row: Record<string, unknown>) => void; onReady?: (() => void) | undefined },
-): () => void {
-  let channel = supabase.channel(`${channelName}:${randomUUID()}`);
-  for (const spec of specs) {
-    channel = channel.on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: spec.table, filter: spec.filter },
-      (payload) => handlers.onChange(spec.table, payload.new as Record<string, unknown>),
-    );
-  }
-  let active = true;
-  void (async () => {
-    // Load the client's token into Realtime before joining. Otherwise the first join can go out with only the anon
-    // key, Realtime checks every change as anon, RLS hides every message, and nothing arrives even though the channel
-    // says it is subscribed. No argument: takes the session's token now and keeps refreshing it afterwards.
-    await supabase.realtime.setAuth().catch(() => undefined);
-    if (!active) return;
-    channel.subscribe((status) => {
-      if (active && status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) handlers.onReady?.();
-    });
-  })();
-  return () => {
-    active = false;
-    void supabase.removeChannel(channel);
-  };
-}
+// The shared Realtime join (unique topic, token first); kept exported here for the chat.
+export { subscribeChanges, type ChangeSpec } from './realtime';
