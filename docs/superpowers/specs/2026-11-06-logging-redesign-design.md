@@ -212,13 +212,6 @@ Exact labels (`{clock}` is m:ss, e.g. 1:30):
 6. **Rest after the very last set:** none; the "All sets done ✓" card with Finish appears instead.
 7. **Superset rest:** the longest planned rest in the round.
 8. **Client-added drops** start at the weight of the step above.
-9. **+ Exercise on a page** (PO, 2026-11-28, option A): a 44 pt pill after Swap and before ··· on the phone (iPad: in
-   the left column) and on the coach site, once per page on a superset or pick-one page. The picker says "For this
-   session only, after <current exercise>. The plan doesn't change." (shared `addExerciseLine`). The exercise goes
-   right after the current page (after the whole superset), in the same section, this session only, and the screen
-   jumps to it. It reads "Added today" while the workout is going (logger, coach's Live view) and "Added" after
-   (summary "+ Added …", history); shared `addedLabel`. Remove it from ··· (Remove exercise; on the coach site the
-   ··· shows only on an added exercise).
 9. **Stepper sizes** 5 lb / 2.5 kg / 1 rep / 15 s / 0.1 distance; no hold-to-repeat.
 10. **Time and distance exercises** get one stepper each; reps-only show a "Body" tile.
 11. **Last-time matching** by set position within its type.
@@ -228,6 +221,16 @@ Exact labels (`{clock}` is m:ss, e.g. 1:30):
 14. **iPad:** the page keeps the 480 pt content column, centred.
 15. **Screen readers:** steppers are "Less weight" / "More weight" (reps: "Fewer reps" / "More reps") with the value
     read out; the strip reads "Exercise 2 of 5. 1 done."; the Done label is read as shown.
+16. **+ Exercise on a page** (PO, 2026-11-28, option A): a 44 pt pill after Swap and before ··· on the phone (iPad:
+    in the left column) and on the coach site, once per page on a superset or pick-one page. The picker says "For
+    this session only, after <current exercise>. The plan doesn't change." (an unplanned workout: "After <current
+    exercise>."; shared `addExerciseLine`). The exercise goes right after the current page (after the whole
+    superset), in the same section, this session only, and the screen jumps to it (coach site: focus on its
+    heading). If that page is gone by the time the edit is replayed on a newer copy, it goes at the end. At 30 pages
+    + Exercise and + Add exercise are unavailable with "A session holds at most 30 exercises." It reads "Added
+    today" while the workout is going (logger, coach's Live view) and "Added" after (summary "+ Added …",
+    history); shared `addedLabel`. Remove it from ··· (Remove exercise; on the coach site the ··· shows only on an
+    added exercise).
 
 ## Testing
 
