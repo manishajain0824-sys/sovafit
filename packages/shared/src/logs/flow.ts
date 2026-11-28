@@ -49,16 +49,31 @@ export function isUnpickedSet(log: WorkoutLogDoc, setId: string): boolean {
 }
 
 /**
- * Steps of one exercise as groups: [main set + its drops], with indexes into the exercise's sets. In a superset the
- * warm-up groups join the first working group, so round n is the n-th working set.
+ * Steps of one exercise as groups: [main set + its drops], with indexes into the exercise's sets. In a superset rounds
+ * count working sets only (the same rule as workingGroups): every warm-up, wherever it sits, rides in round 1 ahead
+ * of the first working set; an exercise with only warm-ups has them all in round 1.
  */
 function exerciseGroups(block: LogBlockDoc, exerciseIndex: number): Step[][] {
   const raw = rawGroups(block, exerciseIndex);
   if (block.kind !== 'superset') return raw;
-  const firstWorking = raw.findIndex((g) => g[0]!.kind === 'normal');
-  if (firstWorking <= 0) return raw;
-  const merged = [raw.slice(0, firstWorking + 1).flat(), ...raw.slice(firstWorking + 1)];
+  const warm = raw.filter((g) => g[0]!.kind !== 'normal').flat();
+  const working = raw.filter((g) => g[0]!.kind === 'normal');
+  if (warm.length === 0) return raw;
+  const merged = working.length === 0 ? [warm] : [[...warm, ...working[0]!], ...working.slice(1)];
   return merged.map((g, gi) => g.map((s) => ({ ...s, round: gi + 1 })));
+}
+
+/**
+ * A superset's rounds as set indexes per exercise (round n: each exercise's n-th working set with its drops; every
+ * warm-up in round 1), for screens that lay a superset out round by round.
+ */
+export function supersetRoundSets(block: LogBlockDoc): Array<{ round: number; entries: Array<{ exerciseIndex: number; setIndexes: number[] }> }> {
+  const groups = liveExercises(block).map(({ exerciseIndex }) => ({ exerciseIndex, groups: exerciseGroups(block, exerciseIndex) }));
+  const total = Math.max(0, ...groups.map((g) => g.groups.length));
+  return Array.from({ length: total }, (_, r) => ({
+    round: r + 1,
+    entries: groups.flatMap((g) => (g.groups[r] ? [{ exerciseIndex: g.exerciseIndex, setIndexes: g.groups[r].map((st) => st.setIndex) }] : [])),
+  }));
 }
 
 /** The main set of a round group: its working set (a warm-up rides ahead of it in round 1), else its first step. */

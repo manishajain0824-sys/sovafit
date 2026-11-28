@@ -514,7 +514,7 @@ export {
 export type { AwardContext } from './awards/history';
 export { elapsedClock, exerciseProgressLabel, liveSetLine, liveStats, orderTrainingTabs, tickNote, upNext, whereTheyAre } from './logs/live';
 export type { LivePosition, LiveStats, UpNextItem } from './logs/live';
-export { afterDone, blockRoundCount, blockSteps, currentStep, cursorStep, doneLabel, isBlockDone, isChoiceLocked, liveExercises, needsPick, nextOpenBlock, roundRestSeconds } from './logs/flow';
+export { afterDone, blockRoundCount, blockSteps, currentStep, cursorStep, doneLabel, isBlockDone, isChoiceLocked, liveExercises, needsPick, nextOpenBlock, roundRestSeconds, supersetRoundSets } from './logs/flow';
 export type { AfterDone, Step, StepKind } from './logs/flow';
 export { addDropSet, dropButtonState, dropHint, dropPlan, lastTickedSetId, supersetDropHint, supersetDropState, workingGroups } from './logs/drops';
 export type { DropBlocked, DropButtonState, DropPlan, SupersetDropChoice, SupersetDropState } from './logs/drops';

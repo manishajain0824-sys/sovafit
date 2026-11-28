@@ -70,7 +70,9 @@ describe('dropButtonState / dropHint (single exercise)', () => {
     const l = tick(fresh(), [0, 0], 3, 1);
     const s = dropButtonState(straight(l), 'kg', []);
     if (s.kind !== 'ready') throw new Error('expected ready');
-    expect(s.after).toBe("set 3's drop set");
+    // Its drop isn't ticked: say where the new one goes without calling it the last set ticked (design review).
+    expect(s.after).toBe('set 3 and its drop');
+    expect(dropHint(s)).toBe('Drop set goes after set 3 and its drop.');
     expect(s.plan.afterId).toBe(straight(l).sets[4]!.id);
     expect(s.plan.weightKg).toBe(30); // 75% of the 40 kg drop
   });
@@ -102,6 +104,7 @@ describe('addDropSet', () => {
     const s = dropButtonState(straight(l), 'lb', []);
     if (s.kind !== 'ready') throw new Error('expected ready');
     expect(s.after).toBe("set 1's drop set");
+    expect(dropHint(s)).toBe("Drop set goes after set 1's drop set, the last set you ticked.");
     l = addDropSet(l, straight(l).id, s.setId, 'drop-2', 'lb', [], T(4));
     expect(straight(l).sets.map((x) => x.id).slice(1, 4)).toEqual([first, 'drop-1', 'drop-2']);
     expect(kgToInput(straight(l).sets[3]!.actualWeightKg!, 'lb')).toBe(75);
@@ -132,7 +135,8 @@ describe('supersetDropState', () => {
     const s = supersetDropState(superset(l), 'kg', () => []);
     if (s.kind !== 'ready') throw new Error('expected ready');
     expect(s.round).toBe(2);
-    expect(supersetDropHint(s)).toBe('Drop set goes after round 2, the last round you ticked.');
+    // Half the round is ticked: not "the last round you ticked" (design review).
+    expect(supersetDropHint(s)).toBe('Drop set goes after round 2.');
     expect(s.choices.map((c) => [c.number, c.reason])).toEqual([
       [1, null],
       [2, 'tick its round 2 set first'],
@@ -147,6 +151,7 @@ describe('supersetDropState', () => {
     if (s.kind !== 'ready') throw new Error('expected ready');
     expect(s.all).toBe(true);
     expect(s.choices.every((c) => c.plan?.weightKg === 45)).toBe(true);
+    expect(supersetDropHint(s)).toBe('Drop set goes after round 2, the last round you ticked.');
   });
 
   it('follows the round ticked last, and a ticked drop counts as its round', () => {
