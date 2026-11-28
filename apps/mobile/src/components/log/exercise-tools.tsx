@@ -62,14 +62,17 @@ export function ExerciseDemo({
   );
 }
 
-const TOOL_ICON: Record<'note' | 'swap' | 'more', string[]> = {
+type ToolIconName = 'note' | 'swap' | 'add' | 'more';
+
+const TOOL_ICON: Record<ToolIconName, string[]> = {
   note: ['M5 4h14v12l-4 4H5z', 'M15 20v-4h4M8.5 9h7M8.5 12.5h5'],
   swap: ['M4 8h14l-3-3M20 16H6l3 3'],
+  add: ['M12 5v14M5 12h14'],
   more: [],
 };
 
 /** The TH6 icon before a tool's word (decorative; the button's label says it). */
-function ToolIcon({ name, color }: { name: 'note' | 'swap' | 'more'; color: string }) {
+function ToolIcon({ name, color }: { name: ToolIconName; color: string }) {
   return (
     <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
       {TOOL_ICON[name].map((d) => (
@@ -100,7 +103,7 @@ export function Tool({
   testID: string;
   /** A dashed ring: something is waiting here (the coach added a substitute). */
   dotted?: boolean;
-  icon?: 'note' | 'swap' | 'more';
+  icon?: ToolIconName;
   onPress: () => void;
 }) {
   const { logText: text, radius, space, colors } = useTheme();
@@ -124,9 +127,15 @@ export function Tool({
   );
 }
 
+/** "+ Exercise": a library exercise for this session only, right after this page (the picker says where). */
+export function AddExerciseTool({ idKey, name, onPress }: { idKey: string; name: string; onPress: () => void }) {
+  return <Tool icon="add" title="Exercise" label={`Add an exercise after ${name}`} testID={`add-exercise-${idKey}`} onPress={onPress} />;
+}
+
 /**
  * Short chips (approved LT1 board): "Note" (when given), "Swap" (dotted when the coach added a substitute; else any
- * exercise) and ··· (more: last time, add set, add drop set, delete set, remove). Screen readers hear the full words.
+ * exercise), "+ Exercise" (add one after this page) and ··· (more: last time, add set, add drop set, delete set,
+ * remove). Screen readers hear the full words.
  */
 export function ExerciseTools({
   idKey,
@@ -135,6 +144,7 @@ export function ExerciseTools({
   hasSubstitute,
   onMessage,
   onSwap,
+  onAddExercise,
   onMore,
 }: {
   /** "<page>-<exercise>", for test ids. */
@@ -146,10 +156,12 @@ export function ExerciseTools({
   onMessage: (() => void) | null;
   /** Null hides Swap and ··· (read only, while the coach logs). */
   onSwap: (() => void) | null;
+  /** Null hides + Exercise (read only). */
+  onAddExercise: (() => void) | null;
   onMore: (() => void) | null;
 }) {
   const { space } = useTheme();
-  if (!onMessage && !onSwap && !onMore) return null;
+  if (!onMessage && !onSwap && !onAddExercise && !onMore) return null;
   return (
     <View style={[styles.tools, { gap: space[2] }]}>
       {onMessage ? (
@@ -165,6 +177,7 @@ export function ExerciseTools({
           onPress={onSwap}
         />
       ) : null}
+      {onAddExercise ? <AddExerciseTool idKey={idKey} name={name} onPress={onAddExercise} /> : null}
       {onMore ? <Tool icon="more" title="···" label={`More for ${name}`} testID={`more-${idKey}`} onPress={onMore} /> : null}
     </View>
   );
