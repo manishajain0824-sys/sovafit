@@ -90,14 +90,22 @@ export function FormsView({
     }
   };
 
-  /** Pin to Home / Unpin from Home (2026-11-28), with Undo. */
-  const togglePin = async (t: FormTemplate, pin: boolean, undo = true) => {
+  /** Pin to Home / Unpin from Home (2026-11-28), with Undo (an unpinned form goes back to its old place). */
+  const togglePin = async (t: FormTemplate, pin: boolean, opts: { undo?: boolean; at?: number } = {}) => {
     setError(null);
+    const was = pins.indexOf(t.id);
     try {
-      const r = pin ? await pinForm(t.id) : await unpinForm(t.id);
+      const r = pin ? await pinForm(t.id, opts.at) : await unpinForm(t.id);
       if (!r.ok) return setError(r.code);
       router.refresh();
-      setToast(undo ? { text: pin ? 'Pinned to Home' : 'Unpinned from Home', undo: () => { setToast(null); void togglePin(t, !pin, false); } } : null);
+      if (opts.undo === false) return setToast(null);
+      setToast({
+        text: pin ? 'Pinned to Home' : 'Unpinned from Home',
+        undo: () => {
+          setToast(null);
+          void togglePin(t, !pin, { undo: false, ...(pin ? {} : { at: Math.max(0, was) }) });
+        },
+      });
     } catch (e) {
       setError(failureCode(e, 'form_pin_failed'));
     }

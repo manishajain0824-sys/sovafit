@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { movePinTo, pinnedFirst, smartFilter, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, ErrorText, SearchBox, SearchEmpty } from '@/components/ui';
+import { MoreMenu } from '@/components/more-menu';
 import { cx } from '@/components/ui/cx';
 import formStyles from '@/components/forms/forms.module.css';
 import type { PinForm } from './pinned-forms';
@@ -13,10 +14,11 @@ export type PinNotice = { text: string; undo?: (() => void) | undefined };
 
 /**
  * "Pinned forms on Home" (Edit on Home's Pinned forms card; mockups home-pinned-forms / pinned-forms-edit): search,
- * "Pinned · N" in Home's order with a drag handle (or ↑/↓ on the focused handle) and "Other forms". A switch pins or
- * unpins at once (no Save); the footer confirms it, with Undo. A sheet on iPhone, centred on iPad and desktop; ×,
- * Esc, a tap outside, swipe down and Back close it. While searching the handles hide (reordering part of the list
- * would be confusing).
+ * "Pinned · N" in Home's order with a drag handle (or ↑/↓ on the focused handle, or ⋯ Move up / Move down) and "Other
+ * forms". A switch pins or unpins at once (no Save); the footer confirms it, with Undo. A form switched off stays in
+ * its place, dimmed, until the search changes or the sheet is opened again, so a mis-tap is easy to put right. A sheet
+ * on iPhone, centred on iPad and desktop; ×, Esc, a tap outside, swipe down and Back close it. While searching the
+ * handles and ⋯ hide (reordering part of the list would be confusing).
  */
 export function PinnedFormsSheet({
   forms,
@@ -32,22 +34,40 @@ export function PinnedFormsSheet({
   pins: string[];
   notice: PinNotice | null;
   error: ErrorCode | null;
-  onPin: (id: string) => void;
+  /** Pin; `at` puts it back in its old place (a dimmed row switched on again). */
+  onPin: (id: string, at?: number) => void;
   onUnpin: (id: string) => void;
   onReorder: (ids: string[]) => void;
   onClose: () => void;
 }) {
   const hintId = useId();
-  const [query, setQuery] = useState('');
+  const [query, setQueryState] = useState('');
+  // Forms switched off here, kept in their place (dimmed) until the search changes: id → place in the list shown.
+  const [ghosts, setGhosts] = useState<{ id: string; at: number }[]>([]);
+  const setQuery = (q: string) => {
+    setQueryState(q);
+    setGhosts([]);
+  };
   // While a row is dragged, the order it would land in (committed on drop).
   const [dragOrder, setDragOrder] = useState<string[] | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const order = dragOrder ?? pins;
-  const { pinned, others } = useMemo(() => pinnedFirst(forms, order), [forms, order]);
+  const { pinned, others: allOthers } = useMemo(() => pinnedFirst(forms, order), [forms, order]);
   const typed = query.trim();
-  const shownPinned = useMemo(() => (typed ? smartFilter(pinned, typed, (f) => f.name) : pinned), [pinned, typed]);
+  // The Pinned group as shown: the real pins, with the dimmed switched-off ones back in their places.
+  const listed = useMemo(() => {
+    const out: { form: PinForm; on: boolean }[] = pinned.map((form) => ({ form, on: true }));
+    for (const g of [...ghosts].sort((x, y) => x.at - y.at)) {
+      const form = forms.find((f) => f.id === g.id);
+      if (form && !order.includes(g.id)) out.splice(Math.min(g.at, out.length), 0, { form, on: false });
+    }
+    return out;
+  }, [pinned, ghosts, forms, order]);
+  const ghostIds = new Set(listed.filter((x) => !x.on).map((x) => x.form.id));
+  const others = allOthers.filter((f) => !ghostIds.has(f.id));
+  const shownPinned = useMemo(() => (typed ? smartFilter(listed, typed, (x) => x.form.name) : listed), [listed, typed]);
   const shownOthers = useMemo(() => (typed ? smartFilter(others, typed, (f) => f.name) : others), [others, typed]);
   const canReorder = !typed && pinned.length > 1;
   const pinnedIds = pinned.map((f) => f.id);
@@ -55,7 +75,7 @@ export function PinnedFormsSheet({
   /** Where the pointer is among the pinned rows: how many other rows have their middle above it. */
   const placeAt = (y: number, id: string) => {
     const rows = [...(listRef.current?.children ?? [])] as HTMLElement[];
-    return rows.filter((row) => row.dataset.id !== id && row.getBoundingClientRect().top + row.offsetHeight / 2 < y).length;
+    return rows.filter((row) => row.dataset.on === 'true' && row.dataset.id !== id && row.getBoundingClientRect().top + row.offsetHeight / 2 < y).length;
   };
 
   const onHandleDown = (id: string) => (e: PointerEvent<HTMLButtonElement>) => {
@@ -90,21 +110,42 @@ export function PinnedFormsSheet({
     setDragOrder(start);
   };
 
-  const onHandleKey = (id: string) => (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-    e.preventDefault();
+  const moveBy = (id: string, by: -1 | 1) => {
     const at = pinnedIds.indexOf(id);
-    const to = at + (e.key === 'ArrowUp' ? -1 : 1);
+    const to = at + by;
     if (at < 0 || to < 0 || to >= pinnedIds.length) return;
     setMoved(id);
     onReorder(movePinTo(pinnedIds, id, to));
+  };
+  const onHandleKey = (id: string) => (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    moveBy(id, e.key === 'ArrowUp' ? -1 : 1);
+  };
+  const switchOff = (id: string) => {
+    if (!typed) setGhosts((g) => [...g.filter((x) => x.id !== id), { id, at: listed.findIndex((x) => x.form.id === id) }]);
+    onUnpin(id);
+  };
+  /** A dimmed row switched on again goes back to its place among the real pins. */
+  const switchOn = (id: string) => {
+    const at = listed.findIndex((x) => x.form.id === id);
+    if (at >= 0 && ghostIds.has(id)) {
+      setGhosts((g) => g.filter((x) => x.id !== id));
+      onPin(id, listed.slice(0, at).filter((x) => x.on).length);
+    } else onPin(id);
   };
 
   const movedAt = moved ? pinnedIds.indexOf(moved) : -1;
   const movedName = moved ? forms.find((f) => f.id === moved)?.name : undefined;
 
-  const row = (f: PinForm, on: boolean) => (
-    <li key={f.id} data-id={f.id} className={cx(styles.pinRow, dragging === f.id && styles.pinRowLifted)} data-testid={on ? 'pinned-sheet-row' : 'other-sheet-row'}>
+  const row = (f: PinForm, on: boolean, inPinned = on) => (
+    <li
+      key={f.id}
+      data-id={f.id}
+      data-on={on}
+      className={cx(styles.pinRow, dragging === f.id && styles.pinRowLifted, !on && inPinned && styles.pinRowOff)}
+      data-testid={inPinned ? 'pinned-sheet-row' : 'other-sheet-row'}
+    >
       {on && canReorder ? (
         <button
           type="button"
@@ -127,13 +168,23 @@ export function PinnedFormsSheet({
           {f.outline ?? "Can't open this form"}
         </span>
       </span>
+      {on && canReorder ? (
+        <MoreMenu
+          label={`Move ${f.name}`}
+          sheetOnPhone
+          items={[
+            { label: 'Move up', onSelect: () => moveBy(f.id, -1), unavailable: pinnedIds[0] === f.id },
+            { label: 'Move down', onSelect: () => moveBy(f.id, 1), unavailable: pinnedIds.at(-1) === f.id },
+          ]}
+        />
+      ) : null}
       <button
         type="button"
         role="switch"
         aria-checked={on}
         aria-labelledby={`pin-${f.id}`}
         className={formStyles.switch}
-        onClick={() => (on ? onUnpin(f.id) : onPin(f.id))}
+        onClick={() => (on ? switchOff(f.id) : switchOn(f.id))}
       >
         <span className={formStyles.srOnly}>{on ? 'Pinned' : 'Not pinned'}</span>
       </button>
@@ -182,11 +233,11 @@ export function PinnedFormsSheet({
             {shownPinned.length > 0 || !typed ? (
               <section aria-labelledby="pinned-group" className={styles.pinGroup}>
                 <h3 id="pinned-group" className={styles.pinGroupTitle}>{`Pinned · ${pinned.length}`}</h3>
-                {pinned.length === 0 ? (
+                {listed.length === 0 ? (
                   <p className={styles.empty}>Nothing pinned yet. Switch a form on below.</p>
                 ) : (
                   <ul ref={listRef} className={styles.pinList} aria-label="Pinned forms">
-                    {shownPinned.map((f) => row(f, true))}
+                    {shownPinned.map((x) => row(x.form, x.on, true))}
                   </ul>
                 )}
               </section>
@@ -197,7 +248,7 @@ export function PinnedFormsSheet({
                   Other forms
                 </h3>
                 <ul className={styles.pinList} aria-label="Other forms">
-                  {shownOthers.map((f) => row(f, false))}
+                  {shownOthers.map((f) => row(f, false, false))}
                 </ul>
               </section>
             ) : null}

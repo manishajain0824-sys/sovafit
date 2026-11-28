@@ -34,6 +34,7 @@ import {
 import { todayAction, todayMenu, todayPill } from '@/lib/home-actions';
 import { liveLogByClient, minutesSince, trainingNow, type LiveLog } from '@/lib/home-live';
 import { useBrowserToday } from '@/lib/local-today';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { ClientSearch } from './client-search';
 import { RowMenu } from './row-menu';
 import { initials } from '../clients/avatar';
@@ -145,6 +146,8 @@ export function HomeView({
   const greeting = useGreeting();
   const nowMs = useMinute();
   const router = useRouter();
+  // iPhone: someone training right now comes first, above Run an assessment and Pinned forms (2026-11-28).
+  const phone = useMediaQuery('(max-width: 599.98px)');
   // The picked chip is kept in the address (?needs=), so Back to Home or a reload keeps it.
   const [filter, setFilter] = useUrlChoice<AttentionFilter>('needs', FILTERS, 'all');
   const [showAll, setShowAll] = useState(false);
@@ -210,7 +213,7 @@ export function HomeView({
         <ClientSearch clients={searchable} />
       </header>
 
-      {top}
+      {phone ? null : top}
 
       {cards.length > 0 ? (
         <section aria-labelledby="training-now-heading" className={styles.section}>
@@ -223,6 +226,8 @@ export function HomeView({
           </ul>
         </section>
       ) : null}
+
+      {phone ? top : null}
 
       {/* Nothing today: Today is one line on top and Needs attention gets the full width (cards in a grid when wide). */}
       <div className={cx(styles.columns, rows.length === 0 && styles.columnsQuiet)}>

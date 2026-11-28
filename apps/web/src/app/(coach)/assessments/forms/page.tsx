@@ -21,7 +21,11 @@ export default async function FormsPage() {
     loadFormTemplates(supabase, workspaceId),
     loadUnlinkedForms(supabase, workspaceId),
     formClientChoices(),
-    loadFormPins(supabase, workspaceId, userId),
+    // Pins only add the Pin to Home / Unpin from Home choice: a failed read must not take the Forms page down.
+    loadFormPins(supabase, workspaceId, userId).catch((e: unknown) => {
+      console.warn(`[forms] ${e instanceof Error ? e.message : 'could not load pinned forms'}`);
+      return [];
+    }),
   ]);
   return <FormsView templates={templates} filled={filled} clients={clients} pins={pins} tabs={<AssessmentsTop current="forms" />} />;
 }

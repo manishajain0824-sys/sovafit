@@ -35,7 +35,18 @@ const clean = (s: string) => s.trim().replace(/\s+/g, ' ');
  * like the client page (Initial, a retest, or Resume); a new person gets an Initial saved under their name. Start
  * stays dimmed until a name is picked or typed.
  */
-export function RunHero({ clients, library, templates }: { clients: HeroClient[]; library: LibraryTest[]; templates: AssessmentTemplate[] }) {
+export function RunHero({
+  clients,
+  library,
+  templates,
+  plain = false,
+}: {
+  clients: HeroClient[];
+  library: LibraryTest[];
+  templates: AssessmentTemplate[];
+  /** A plain card instead of the copper gradient (Home, where Training now keeps the screen's one gradient). */
+  plain?: boolean;
+}) {
   const router = useRouter();
   const listId = useId();
   const hintId = useId();
@@ -107,7 +118,7 @@ export function RunHero({ clients, library, templates }: { clients: HeroClient[]
 
   const can = typed.length > 0;
   return (
-    <section className={styles.hero} aria-labelledby={`${listId}-title`} data-testid="run-hero">
+    <section className={cx(styles.hero, plain && styles.heroPlain)} aria-labelledby={`${listId}-title`} data-testid="run-hero">
       <h2 id={`${listId}-title`} className={styles.heroTitle}>
         Run an assessment
       </h2>

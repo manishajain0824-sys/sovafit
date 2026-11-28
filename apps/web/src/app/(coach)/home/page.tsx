@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { assessmentStatus, formOutline, localDateOf, localToday } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
 import { LiveRefresh } from '@/components/live-refresh';
@@ -33,7 +34,11 @@ export default async function HomePage() {
     }),
     loadClientAssessments(),
     loadUnlinkedAssessments(),
-    loadFormTemplates(supabase, workspaceId),
+    // A failed read leaves the card with a Retry line rather than Home an error page.
+    loadFormTemplates(supabase, workspaceId).catch((e: unknown) => {
+      console.warn(`[home] ${e instanceof Error ? e.message : 'could not load forms'}`);
+      return null;
+    }),
     // Like the injury updates: a failed read leaves the card empty rather than Home an error page.
     loadFormPins(supabase, workspaceId, userId).catch((e: unknown) => {
       console.warn(`[home] ${e instanceof Error ? e.message : 'could not load pinned forms'}`);
@@ -41,7 +46,7 @@ export default async function HomePage() {
     }),
   ]);
   // Pinned forms (2026-11-28): every form of the workspace (the Edit sheet lists them all), light enough for the page.
-  const forms = templates.map((t) => ({ id: t.id, name: t.name, outline: t.doc ? formOutline(t.doc) : null }));
+  const forms = (templates ?? []).map((t) => ({ id: t.id, name: t.name, outline: t.doc ? formOutline(t.doc) : null }));
   const clients = assessmentClients.map((c) => ({ id: c.id, firstName: c.firstName, lastName: c.lastName, joinedAt: c.joinedAt }));
   // Assessments in Needs attention (AS6): Initial not done, Retest 1 due, an in-person one not linked.
   const assessments = assessmentReasons(
@@ -61,8 +66,10 @@ export default async function HomePage() {
         top={
           <div className={styles.topWrap}>
             <div className={styles.top}>
-              <RunAssessment />
-              <PinnedForms forms={forms} pins={pins} clients={clients} />
+              <Suspense fallback={<div className={styles.heroSkeleton} aria-hidden="true" />}>
+                <RunAssessment onHome />
+              </Suspense>
+              <PinnedForms forms={forms} pins={pins} clients={clients} loadFailed={templates === null} />
             </div>
           </div>
         }

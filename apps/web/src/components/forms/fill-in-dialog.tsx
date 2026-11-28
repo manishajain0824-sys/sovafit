@@ -43,6 +43,9 @@ export function FillInDialog({
   const formName = forms.find((f) => f.id === form)?.name;
   const someoneElse = who === 'new';
   const person = personName.trim().replace(/\s+/g, ' ');
+  // What was typed in the search, offered as a new person when it isn't a client's exact name ("New person: “Ana”"),
+  // like the Run an assessment box.
+  const offerNew = typed.length > 0 && typed.length <= 80 && !(clients ?? []).some((c) => `${c.firstName} ${c.lastName}`.trim().toLowerCase() === typed.toLowerCase());
 
   const start = async () => {
     if (!form) return setError('form_pick_one');
@@ -118,9 +121,9 @@ export function FillInDialog({
                     <span className={styles.wideOnly}>A walk-in or trial session. </span>Type their name
                   </span>
                 </span>
-                <input type="radio" name="fill-who" checked={someoneElse} onChange={pickSomeoneElse} style={{ marginLeft: 'auto' }} />
+                <input type="radio" name="fill-who" checked={someoneElse && !(offerNew && person === typed)} onChange={pickSomeoneElse} style={{ marginLeft: 'auto' }} />
               </label>
-              {someoneElse ? (
+              {someoneElse && !(offerNew && person === typed) ? (
                 <TextField
                   label="Name"
                   value={personName}
@@ -155,6 +158,31 @@ export function FillInDialog({
                   }}
                 />
               ))}
+              {offerNew ? (
+                <>
+                  <p className={styles.kicker}>Not in the app yet</p>
+                  <label className={`${styles.pick} ${styles.pickSomeone}`}>
+                    <span className={`${styles.pickAvatar} ${styles.pickAvatarNew}`} aria-hidden="true">
+                      +
+                    </span>
+                    <span className={styles.pickText}>
+                      <span className={styles.pickName}>{`New person: “${typed}”`}</span>
+                      <span className={styles.caption}>Saved under this name</span>
+                    </span>
+                    <input
+                      type="radio"
+                      name="fill-who"
+                      checked={someoneElse && person === typed}
+                      onChange={() => {
+                        setWho('new');
+                        setPersonName(typed);
+                        setError(null);
+                      }}
+                      style={{ marginLeft: 'auto' }}
+                    />
+                  </label>
+                </>
+              ) : null}
             </div>
           </div>
         )}

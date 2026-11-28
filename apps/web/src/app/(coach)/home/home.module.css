@@ -310,3 +310,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .pinRow { transition: box-shadow 120ms ease-out; }
 }
+/* A form switched off in the sheet stays where it was, dimmed, until the search changes or the sheet reopens. */
+.pinRowOff .who { opacity: 0.55; }
+.heroSkeleton { min-height: 140px; border-radius: var(--ct-radius-card); background: var(--ct-card); }
