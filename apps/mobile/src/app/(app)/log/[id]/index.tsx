@@ -33,6 +33,7 @@ import {
   removeLogExercise,
   removeLogSets,
   resolveSetValues,
+  MAX_LOG_SETS,
   restoreFits,
   restoreLogSets,
   setRemoval,
@@ -506,20 +507,27 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const deleteNow = useCallback(
     (exId: string, setId: string) => {
       if (!canRef.current.type) return;
-      const doc = docOf(exId);
-      const removal = doc ? setRemoval(doc, setId) : null;
-      if (!doc || !removal) return;
-      const row = setRows(doc, progressionRef.current.units, prefillSets(doc, lastRef.current, progressionRef.current)).find((r) => r.setId === setId);
-      const superset = logRef.current.blocks.find((b) => b.exercises.some((e) => e.id === exId))?.kind === 'superset';
-      const drops = removal.sets.filter((x) => x.setType === 'drop').length - (row?.tagKind === 'drop' ? 1 : 0);
-      void op((l) => removeLogSets(l, [removal], nowIso()));
-      deletedSeq.current += 1;
-      // One toast at a time: a delete replaces Mark all's Undo.
-      undoRef.current = null;
-      setUndo(null);
-      setDeleted({ id: deletedSeq.current, message: row ? deletedSetMessage(row, drops, superset ? doc.exerciseName : null) : 'Set deleted', removed: [removal] });
+      // The Undo snapshot is taken from the stored doc as the edit runs (not the screen's copy).
+      let made: Omit<DeletedUndo, 'id'> | null = null;
+      void op((l) => {
+        const doc = l.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
+        const removal = doc ? setRemoval(doc, setId) : null;
+        if (!doc || !removal) return l;
+        const row = setRows(doc, progressionRef.current.units, prefillSets(doc, lastRef.current, progressionRef.current)).find((r) => r.setId === setId);
+        const superset = l.blocks.find((b) => b.exercises.some((e) => e.id === exId))?.kind === 'superset';
+        const drops = removal.sets.filter((x) => x.setType === 'drop').length - (row?.tagKind === 'drop' ? 1 : 0);
+        made = { message: row ? deletedSetMessage(row, drops, superset ? doc.exerciseName : null) : 'Set deleted', removed: [removal] };
+        return removeLogSets(l, [removal], nowIso());
+      }).then(() => {
+        if (!made) return;
+        deletedSeq.current += 1;
+        // One toast at a time: a delete replaces Mark all's Undo.
+        undoRef.current = null;
+        setUndo(null);
+        setDeleted({ id: deletedSeq.current, ...made });
+      });
     },
-    [docOf, op],
+    [op],
   );
   const undoDeleteNow = () => {
     const d = deleted;
@@ -527,16 +535,23 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     if (!d || !canRef.current.type) return;
     // VoiceOver: back onto the set that came back.
     const first = d.removed[0]?.sets[0]?.id;
-    // An exercise holds at most 30 sets: past that the set can't come back (sets were added meanwhile).
-    // restoreLogSets leaves the log unchanged then, so say why.
-    const fits = restoreFits(logRef.current, d.removed);
-    if (!fits.ok) {
-      const name = docOf(fits.logExerciseId)?.exerciseName ?? 'This exercise';
-      setInfo({ title: 'Can’t undo', lines: [`Can’t undo: ${name} already has 30 sets, the most an exercise can hold. Delete one first.`], testID: 'undo-full-info' });
-      return;
-    }
     if (first) fieldNav.a11yFocusWhenReady(first);
-    void op((l) => restoreLogSets(l, d.removed, nowIso()));
+    // restoreLogSets leaves the log unchanged when the set can't come back (the exercise is full, or the set a drop
+    // belonged to is gone): say why.
+    let refused: string | null = null;
+    void op((l) => {
+      const fits = restoreFits(l, d.removed);
+      if (!fits.ok) {
+        const name = l.blocks.flatMap((b) => b.exercises).find((e) => e.id === fits.logExerciseId)?.exerciseName ?? 'This exercise';
+        refused = `Can’t undo: ${name} already has ${MAX_LOG_SETS} sets, the most an exercise can hold. Delete one first.`;
+        return l;
+      }
+      const next = restoreLogSets(l, d.removed, nowIso());
+      if (next === l) refused = 'Can’t undo: the set this drop belonged to is gone.';
+      return next;
+    }).then(() => {
+      if (refused) setInfo({ title: 'Can’t undo', lines: [refused], testID: 'undo-full-info' });
+    });
   };
 
   const tableFor = useMemo(() => {
@@ -602,7 +617,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         const items: MenuItem[] = d.choices.map((c) => ({
           title: c.name,
           testID: `menu-drop-${c.exerciseIndex}`,
-          leading: <ExerciseDot index={c.exerciseIndex} dim={!c.enabled} />,
+          leading: <ExerciseDot index={c.exerciseIndex} dim={!c.enabled} accessible={false} />,
           detail: c.detail,
           disabled: !c.enabled,
           onPress: () => c.afterSetId && addDropNow(c.logExerciseId, c.afterSetId),
@@ -759,7 +774,15 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     const choice = blockOf(ex.id)?.kind === 'choice';
     Alert.alert(`Remove ${ex.exerciseName}?`, choice ? 'The whole pick-one group is removed from this workout.' : 'Its sets are removed from this workout.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => void op((l) => removeLogExercise(l, ex.id, nowIso())) },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          // A set delete's Undo can't bring sets back into an exercise that's gone.
+          setDeleted(null);
+          void op((l) => removeLogExercise(l, ex.id, nowIso()));
+        },
+      },
     ]);
   };
 
@@ -767,6 +790,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     const p = picker;
     setPicker(null);
     if (p?.mode === 'swap') {
+      // The swapped exercise's deleted set belongs to the old one: its Undo goes.
+      setDeleted(null);
       void op((l) => swapLogExercise(l, p.ex.id, choice, nowIso()));
       return;
     }
@@ -877,7 +902,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           setSubFor(null);
           if (!ex) return;
           // The other option gets its own planned sets: anything typed here (nothing is ticked yet) is cleared.
-          const run = () => void op((l) => chooseSubstitute(l, ex.id, substituteId, randomUUID, nowIso()));
+          const run = () => {
+            setDeleted(null);
+            void op((l) => chooseSubstitute(l, ex.id, substituteId, randomUUID, nowIso()));
+          };
           if (!hasTypedValues(ex)) return run();
           // After the sheet has gone: iOS can't show an alert while a sheet is still closing.
           setTimeout(
@@ -1127,9 +1155,21 @@ function SectionPages({
         if (openRow.current && openRow.current !== close) openRow.current.current();
         openRow.current = close;
       },
+      pageBack: () => pageBackRef.current(),
     }),
     [],
   );
+  // A rightward swipe that started on a set row: back a page (into the previous section from the first page).
+  const pageBackRef = useRef(() => {});
+  pageBackRef.current = () => {
+    if (shown.current > 0) {
+      const to = shown.current - 1;
+      shown.current = to;
+      listRef.current?.scrollToOffset({ offset: (to + lead) * width, animated: true });
+      Keyboard.dismiss();
+      onPage(to);
+    } else if (edges.prev) onEdge(-1);
+  };
   const shown = useRef(page);
   const initial = useRef(page).current;
   /** A swipe-through page before the first page when there is a section before this one (and one after the last). */

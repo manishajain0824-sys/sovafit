@@ -68,7 +68,7 @@ export const previewHref = (id: string): Href => ({ pathname: '/plan/[id]', para
 
 // ---- Today's workout: the photo card (TD1, TD4) -------------------------------------------------------------
 
-/** A workout in progress on this phone: "6 of 19 sets · next: A1 Romanian Deadlift" and how far along it is. */
+/** A workout in progress on this phone: "6 of 19 sets · next: Romanian Deadlift" and how far along it is. */
 export type WorkoutProgress = { done: number; total: SetRange; next: string | null };
 
 /** The copper "Start workout ›" / "Continue ›" on the photo card (copper on the dark card in both themes). */

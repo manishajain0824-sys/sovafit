@@ -208,9 +208,16 @@ export const FieldNavContext = createContext<FieldNav | null>(null);
  * anywhere else it still changes the page: the screen holds the page swipe while a finger is down on a row
  * (lockPager), and keeps one row open at a time (opened closes the one before).
  */
-export type RowSwipeHost = { lockPager: (locked: boolean) => void; opened: (close: { current: () => void }) => void };
+export type RowSwipeHost = {
+  lockPager: (locked: boolean) => void;
+  opened: (close: { current: () => void }) => void;
+  /** A rightward swipe on a closed row: the page swipe it would have been (back a page). */
+  pageBack: () => void;
+};
 export const RowSwipeContext = createContext<RowSwipeHost | null>(null);
 
+/** A rightward swipe on a closed row this long (or this quick) goes back a page. */
+const PAGE_BACK_DISTANCE = 60;
 /** How far an open row slides: the width of its red "Delete set". */
 const SWIPE_WIDTH = 112;
 /** A sideways move past this (and clearly more sideways than up or down) is a row swipe, not a tap or a scroll. */
@@ -221,6 +228,8 @@ const FOCUS_AFTER_MS = 350;
 /** How long a blurred box waits for the next box's focus before the outline and the bar let go. */
 const BLUR_SETTLE_MS = 80;
 
+/** The see-through strip at the top of iOS 26's keypad, under the bar (filled so the page doesn't show through). */
+const KEYPAD_GLASS = 64;
 /** Height of the bar above the number pad. */
 export const KEYBOARD_BAR_HEIGHT = 56;
 /** Under the page's last row: room for "+ Add set" / "+ Add round" above the bar. */
@@ -272,6 +281,9 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
     <View ref={layer} onLayout={measure} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {show && layerBottom !== null && keyboardTop !== null ? (
         <View testID="keyboard-bar" style={[styles.bar, { bottom: layerBottom - keyboardTop, paddingHorizontal: space[2.5] }]}>
+          {/* iOS 26's keypad has a see-through strip above its keys: fill it, so no row shows between the bar and the
+              keys (design review, dark mode). */}
+          <View pointerEvents="none" style={styles.barUnder} />
           <Divider edge="top" />
           <Pressable
             testID="keyboard-prev"
@@ -699,7 +711,7 @@ function SetRowLineView({
               accessibilityLabel={`${row.name}. What does ${row.tag} mean?`}
             />
           ) : superset ? (
-            <ExerciseDot testID={`tag-${id}`} index={exerciseIndex} />
+            <ExerciseDot testID={`tag-${id}`} index={exerciseIndex} accessible={false} />
           ) : (
             <Text
               testID={`tag-${id}`}
@@ -803,7 +815,7 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
   const x = useRef(new Animated.Value(0)).current;
   const [revealed, setRevealed] = useState(false);
   const [open, setOpen] = useState(false);
-  const state = useRef({ open: false, deletable, enabled, onDelete });
+  const state = useRef({ open: false, deletable, enabled, onDelete, back: false, holding: false });
   state.current.deletable = deletable;
   state.current.enabled = enabled;
   state.current.onDelete = onDelete;
@@ -822,17 +834,33 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
   };
   const closeRef = useRef(close);
   closeRef.current = close;
+  /** Holds or lets go of the page swipe; remembered, so a row that goes mid-gesture never leaves the pager held. */
+  const hold = (on: boolean) => {
+    state.current.holding = on;
+    host?.lockPager(on);
+  };
+  useEffect(
+    () => () => {
+      if (state.current.holding) host?.lockPager(false);
+    },
+    [host],
+  );
   const pan = useMemo(
     () =>
       PanResponder.create({
+        // Leftward reveals Delete set; rightward on a closed row is a page swipe back (the pager is held while a finger
+        // is on a row, so the row hands it over).
         onMoveShouldSetPanResponderCapture: (_e, g) =>
-          state.current.enabled && Math.abs(g.dx) > SWIPE_START && Math.abs(g.dx) > Math.abs(g.dy) * 1.5 && (g.dx < 0 || state.current.open),
-        onPanResponderGrant: () => {
-          host?.lockPager(true);
+          state.current.enabled && Math.abs(g.dx) > SWIPE_START && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        onPanResponderGrant: (_e, g) => {
+          state.current.back = g.dx > 0 && !state.current.open;
+          if (state.current.back) return;
+          hold(true);
           setRevealed(true);
           x.stopAnimation();
         },
         onPanResponderMove: (_e, g) => {
+          if (state.current.back) return;
           const base = state.current.open ? -SWIPE_WIDTH : 0;
           // The last set: a little give (a third of the finger), never far enough to delete.
           const v = state.current.deletable ? Math.max(-SWIPE_WIDTH * 1.4, Math.min(0, base + g.dx)) : Math.max(-SWIPE_WIDTH / 3, Math.min(0, g.dx / 3));
@@ -840,7 +868,12 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
         },
         onPanResponderTerminationRequest: () => false,
         onPanResponderRelease: (_e, g) => {
-          host?.lockPager(false);
+          hold(false);
+          if (state.current.back) {
+            state.current.back = false;
+            if (g.dx > PAGE_BACK_DISTANCE || g.vx > 0.5) host?.pageBack();
+            return;
+          }
           const base = state.current.open ? -SWIPE_WIDTH : 0;
           const to = base + g.dx;
           if (state.current.deletable && (to < -SWIPE_WIDTH / 2 || g.vx < -0.5)) {
@@ -853,7 +886,11 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
           }
         },
         onPanResponderTerminate: () => {
-          host?.lockPager(false);
+          hold(false);
+          if (state.current.back) {
+            state.current.back = false;
+            return;
+          }
           closeRef.current();
         },
       }),
@@ -874,9 +911,9 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
     handlers: {
       ...pan.panHandlers,
       // A finger down on a row holds the page swipe, so a sideways swipe there moves the row, not the page.
-      onTouchStart: enabled ? () => host?.lockPager(true) : undefined,
-      onTouchEnd: enabled ? () => host?.lockPager(false) : undefined,
-      onTouchCancel: enabled ? () => host?.lockPager(false) : undefined,
+      onTouchStart: enabled ? () => hold(true) : undefined,
+      onTouchEnd: enabled ? () => hold(false) : undefined,
+      onTouchCancel: enabled ? () => hold(false) : undefined,
     },
   };
 }
@@ -1161,6 +1198,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: palette.card,
   },
+  barUnder: { position: 'absolute', left: 0, right: 0, top: KEYBOARD_BAR_HEIGHT, height: KEYPAD_GLASS, backgroundColor: palette.card },
   barArrow: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   barOff: { opacity: 0.3 },
   barDone: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.primary },

@@ -25,14 +25,13 @@ import {
   supersetDropHint,
   dropPlan,
   addDropSet,
-  workingGroups,
+  supersetRoundSets,
   updateActual,
   distanceUnitFor,
   formatClock,
   formatResult,
   formatSetsSummary,
   fromMeters,
-  groupDropSets,
   isSubstituteLocked,
   otherSubstituteOptions,
   substituteChoices,
@@ -209,7 +208,7 @@ export function pageLabel(log: WorkoutLogDoc, page: FlowPage): string {
 }
 
 /**
- * What comes next in a workout in progress, for Today's "6 of 19 sets · next: A1 Romanian Deadlift": the first open
+ * What comes next in a workout in progress, for Today's "6 of 19 sets · next: Romanian Deadlift": the first open
  * page, or null when all is ticked.
  */
 export function nextUpLabel(log: WorkoutLogDoc): string | null {
@@ -475,7 +474,7 @@ export type RowModel = {
   deletable: boolean;
   /** Last time's numbers for this set ("57.5 × 8"), matched by kind and order; null when there are none. */
   last: string | null;
-  /** The next set to do on a superset page: the set after the last tick (ticking A1 moves this to A2). */
+  /** The next set to do on a superset page: the set after the last tick (ticking exercise 1 moves this to exercise 2). */
   current: boolean;
   /** Its set menu offers "Add drop set": an exercise with weight, and not a warm-up. */
   canDrop: boolean;
@@ -708,11 +707,11 @@ export type RoundModel = {
   /** Each exercise with a set in this round (an uneven superset leaves the shorter one out of later rounds). */
   entries: Array<{ exerciseIndex: number; rows: RowModel[] }>;
   /**
-   * The folded line's numbers, exercise by exercise (approved LG1 board: "[B1] 90 × 8  [B2] 90 × 12"): what was done
+   * The folded line's numbers, exercise by exercise (LG1 board, numbered: "(1) 90 × 8  (2) 90 × 12"): what was done
    * or typed, else the plan. A drop adds " +↓ 45 × 8".
    */
   parts: Array<{ exerciseIndex: number; label: string; text: string }>;
-  /** A round partly done: "1 of 3 done · next [B1] ↓ Drop" on its folded line; null otherwise. */
+  /** A round partly done: "1 of 3 done · next (1) ↓ Drop" on its folded line; null otherwise. */
   progress: { done: number; total: number; next: { exerciseIndex: number; label: string; tag: string | null } } | null;
   /** "Rest 1:30", only when the rounds rest differently (else the page's intro says it once). */
   restLine: string | null;
@@ -868,26 +867,11 @@ function exerciseModel(
 }
 
 /**
- * Rounds of a superset, counted by working sets only (shared workingGroups, as the coach's grid and the drop picker
- * count them): round r is each exercise's r-th working set with its drops. Warm-ups don't make rounds of their own:
- * they ride at the start of round 1.
+ * Rounds of a superset, counted by working sets only (the shared supersetRoundSets, the same rounds the shared flow
+ * and the coach's grid use): round r is each exercise's r-th working set with its drops; every warm-up rides in
+ * round 1.
  */
-export function supersetRounds(block: LogBlockDoc): Array<{ round: number; entries: Array<{ exerciseIndex: number; setIndexes: number[] }> }> {
-  const perExercise = liveExercises(block).map(({ exercise, exerciseIndex }) => {
-    const indexOf = new Map<LogSetDoc, number>(exercise.sets.map((s, i) => [s, i]));
-    const warmups = groupDropSets(exercise.sets)
-      .filter((g) => g.set.setType !== 'normal')
-      .flatMap((g) => [g.set, ...g.drops].map((s) => indexOf.get(s)!));
-    const groups = workingGroups(exercise.sets).map((g) => [g.set, ...g.drops].map((s) => indexOf.get(s)!));
-    if (warmups.length > 0) groups[0] = [...warmups, ...(groups[0] ?? [])];
-    return { exerciseIndex, groups };
-  });
-  const total = Math.max(0, ...perExercise.map((e) => e.groups.length));
-  return Array.from({ length: total }, (_, r) => ({
-    round: r + 1,
-    entries: perExercise.flatMap((e) => (e.groups[r] ? [{ exerciseIndex: e.exerciseIndex, setIndexes: e.groups[r] }] : [])),
-  }));
-}
+export const supersetRounds = supersetRoundSets;
 
 /** The (working-set) round a set of a superset is in: warm-ups are in round 1; null when it isn't in the block. */
 export function roundOfSet(block: LogBlockDoc, setId: string): number | null {
@@ -961,7 +945,7 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
         done,
       };
     });
-    // The set after the last tick is outlined, so the client's eye moves with the round (A1, A2, next round).
+    // The set after the last tick is outlined, so the client's eye moves with the round (exercise 1, 2, next round).
     for (const r of rounds) for (const e of r.entries) for (const row of e.rows) row.current = cursor !== null && row.setId === cursor.setId;
     const helpAfter: Record<number, string> = {};
     const said = new Set<string>();

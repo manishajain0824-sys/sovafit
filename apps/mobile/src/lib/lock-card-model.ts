@@ -7,7 +7,7 @@
 // (completeSetWith with the pre-filled values), and upload through the usual sync.
 //
 // Order is the app's: the page holding the newest tick while it still has open sets (supersets round by round,
-// A1, A2, then round 2 from A1), then the next open page, wrapping round to any page skipped earlier.
+// exercise 1, 2, then round 2 from 1), then the next open page, wrapping round to any page skipped earlier.
 // There is no rest timer: after ✓ the card goes straight to the next set.
 import {
   completeSetWith,
@@ -43,7 +43,7 @@ import {
   type FlowPlace,
   type FlowSection,
 } from './log-flow-model';
-import { orList, supersetLetters } from './workouts';
+import { orList } from './workouts';
 
 /** Bumped when the card's shape changes; Swift ignores a plan it doesn't know. */
 export const LOCK_CARD_VERSION = 1;
@@ -83,7 +83,7 @@ export type LockStep = {
   workout: string;
   /** "Exercise 3 of 6", "Superset A · Round 2 of 3", "Pick one · 6 of 6". */
   header: string;
-  /** "A1" in a superset, else null. */
+  /** The exercise's number in a superset ("1", "2"), else null. */
   tag: string | null;
   exercise: string;
   /** "Set 2 of 4", "Warm-up 1 of 2", "Drop 1 of 1"; null in a superset's working sets (the header has the round). */
@@ -306,8 +306,8 @@ function buildStep(
   // The same pre-fill the logging screen's boxes show (and its ✓ saves): last time, with Auto progression's weight.
   const values = resolveSetValues(ex, set.id, prefillSets(ex, last, progression), units);
   const superset = page.kind === 'superset';
-  const letter = superset ? (supersetLetters(log.blocks)[page.blockIndex] ?? 'A') : null;
-  const tag = letter ? `${letter}${cursor.exerciseIndex + 1}` : null;
+  // The exercise's number only (no A1 / B1 letter, logger-changes board); the Live Activity can't show its colour.
+  const tag = superset ? String(cursor.exerciseIndex + 1) : null;
   const amount = amountParts(ex, set, values, units);
   const canTick = !EMPTY(values) || (set.target.toFailure && fieldsFor(ex).includes('reps'));
   const segments = segmentsOf(block, ex, set, cursor.round, superset);

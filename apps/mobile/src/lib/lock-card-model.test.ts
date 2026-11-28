@@ -114,7 +114,7 @@ describe('lockCardPlan: a straight exercise', () => {
   it('says Next: with the next exercise when the exercise ends', () => {
     const log = upperA();
     const plan = lockCardPlan(log, 'lb', {}, undefined, NOW_MS)!;
-    expect(plan.steps[3].next).toEqual({ prefix: 'Next:', tag: 'A1', text: 'Dumbbell Bench Press · 40 lb × 12' });
+    expect(plan.steps[3].next).toEqual({ prefix: 'Next:', tag: '1', text: 'Dumbbell Bench Press · 40 lb × 12' });
   });
 
   it('has no card for a finished workout or one with no sets', () => {
@@ -129,24 +129,24 @@ describe('lockCardPlan: a straight exercise', () => {
 });
 
 describe('lockCardPlan: supersets go round by round', () => {
-  it('A1, A2, then round 2 from A1, with the tag chip and "Then A2 …"', () => {
+  it('1, 2, then round 2 from 1, with the number chip (no letter) and "Then 2 …"', () => {
     const log = upperA();
     const plan = lockCardPlan(log, 'lb', {}, undefined, NOW_MS)!;
     const ss = plan.steps.slice(4);
     expect(ss.map((s) => `${s.tag} ${s.header}`)).toEqual([
-      'A1 Superset A · Round 1 of 3',
-      'A2 Superset A · Round 1 of 3',
-      'A1 Superset A · Round 2 of 3',
-      'A2 Superset A · Round 2 of 3',
-      'A1 Superset A · Round 3 of 3',
-      'A2 Superset A · Round 3 of 3',
+      '1 Superset A · Round 1 of 3',
+      '2 Superset A · Round 1 of 3',
+      '1 Superset A · Round 2 of 3',
+      '2 Superset A · Round 2 of 3',
+      '1 Superset A · Round 3 of 3',
+      '2 Superset A · Round 3 of 3',
     ]);
     expect(ss[2]).toMatchObject({
       exercise: 'Dumbbell Bench Press',
       setLine: null,
       amount: ['40 lb', '×', '12'],
       segments: ['done', 'current', 'todo'],
-      next: { prefix: 'Then', tag: 'A2', text: 'Seated Cable Row · 70 lb × 12' },
+      next: { prefix: 'Then', tag: '2', text: 'Seated Cable Row · 70 lb × 12' },
       compactLeading: 'Bench Press · 2/3',
     });
   });
@@ -156,7 +156,7 @@ describe('lockCardPlan: supersets go round by round', () => {
       block('superset', [exercise('Bench', [set(), set(), set()]), exercise('Curl', [set(), set()])]),
     ]);
     const plan = lockCardPlan(log, 'lb', {}, undefined, NOW_MS)!;
-    expect(plan.steps.map((s) => s.tag)).toEqual(['A1', 'A2', 'A1', 'A2', 'A1']);
+    expect(plan.steps.map((s) => s.tag)).toEqual(['1', '2', '1', '2', '1']);
   });
 });
 
@@ -284,7 +284,7 @@ describe('the ✓ saves what the app pre-fills', () => {
     const r = applyLockTicks(log, [...ticks].reverse().map((t, i) => ({ ...t, at: new Date(NOW_MS + 60_000 * (i + 1)).toISOString() })));
     expect(r.applied).toBe(5);
     const again = lockCardPlan(r.log, 'lb', {}, undefined, NOW_MS + 600_000)!;
-    expect(again.steps[0]).toMatchObject({ tag: 'A2', header: 'Superset A · Round 1 of 3' });
+    expect(again.steps[0]).toMatchObject({ tag: '2', header: 'Superset A · Round 1 of 3' });
   });
 });
 

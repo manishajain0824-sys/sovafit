@@ -10,6 +10,7 @@ export function ExerciseDot({
   testID,
   dim = false,
   style,
+  accessible = true,
 }: {
   /** The exercise's place in the superset (0 = the first). */
   index: number;
@@ -17,6 +18,8 @@ export function ExerciseDot({
   /** Greyed (an exercise that can't be chosen in a menu): the row says why. */
   dim?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** False inside a row whose controls already name the exercise (set rows, folded rounds, menus). */
+  accessible?: boolean;
 }) {
   const { fontScale } = useWindowDimensions();
   const size = Math.max(EXERCISE_DOT_SIZE, badgeMetrics(fontScale).height);
@@ -25,8 +28,10 @@ export function ExerciseDot({
     <View
       testID={testID}
       // The number is read with the exercise's name wherever the dot sits; on its own it says "Exercise 2".
-      accessible
-      accessibilityLabel={`Exercise ${mark.number}`}
+      accessible={accessible}
+      accessibilityLabel={accessible ? `Exercise ${mark.number}` : undefined}
+      importantForAccessibility={accessible ? 'auto' : 'no-hide-descendants'}
+      accessibilityElementsHidden={!accessible}
       style={[styles.dot, { width: size, height: size, borderRadius: size / 2, backgroundColor: palette[mark.token] }, dim && styles.dim, style]}
     >
       <Text maxFontSizeMultiplier={BADGE_MAX_FONT_SCALE} style={[styles.number, { color: palette.onExercise }]}>

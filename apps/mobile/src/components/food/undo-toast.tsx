@@ -55,8 +55,11 @@ export function UndoToast({
   }, []);
   useEffect(() => {
     if (!message) return;
-    AccessibilityInfo.announceForAccessibility(`${message}. Undo available.`);
-    if (!focusUndo || !screenReader) return;
+    // Moving the focus would cut a separate announcement short: then Undo itself says what happened (its label).
+    if (!focusUndo || !screenReader) {
+      AccessibilityInfo.announceForAccessibility(`${message}. Undo available.`);
+      return;
+    }
     // After the announcement has started and the bar is laid out.
     const t = setTimeout(() => {
       const tag = undoRef.current ? findNodeHandle(undoRef.current) : null;
@@ -87,7 +90,7 @@ export function UndoToast({
         ref={undoRef}
         onPress={onUndo}
         accessibilityRole="button"
-        accessibilityLabel="Undo"
+        accessibilityLabel={focusUndo ? `Undo: ${message}` : 'Undo'}
         testID={undoTestID}
         style={({ pressed }) => [styles.undo, pressed && { opacity: pressedOpacity }]}
       >

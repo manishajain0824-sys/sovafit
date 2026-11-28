@@ -1334,7 +1334,7 @@ describe('coach Luis’s logger changes (approved logger-changes board)', () => 
         kind: 'ready',
         title: 'Drop set for which exercise?',
         subtitle: 'It goes after your round 3 set.',
-        hint: 'Drop set goes after round 3, the last round you ticked.',
+        hint: 'Drop set goes after round 3.',
         choices: [
           { exerciseIndex: 0, logExerciseId: block(log).exercises[0].id, afterSetId: a(log, 2), name: 'Dumbbell Bench Press', detail: '60 → 45 lb', enabled: true },
           { exerciseIndex: 1, logExerciseId: block(log).exercises[1].id, afterSetId: null, name: 'Alternating DB Curl', detail: 'tick its round 3 set first', enabled: false },

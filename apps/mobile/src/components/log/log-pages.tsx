@@ -393,7 +393,7 @@ export function SupersetPage({
     ) : null;
   /** The folded line's numbers: "(1) 90 × 8  (2) 90 × 12", or "1 of 3 done · next (1) ↓ Drop". */
   const summaryOf = (round: RoundModel) => {
-    const tag = (i: number) => <ExerciseDot index={i} />;
+    const tag = (i: number) => <ExerciseDot index={i} accessible={false} />;
     if (round.progress) {
       const p = round.progress;
       return (

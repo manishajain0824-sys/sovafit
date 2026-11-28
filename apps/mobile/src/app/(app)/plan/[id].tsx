@@ -226,7 +226,7 @@ export default function PlanPreview() {
 }
 
 /**
- * A block: a straight exercise as a row; a superset as one grey block (A1, A2 tags on the photos, rounds and the rest);
+ * A block: a straight exercise as a row; a superset as one grey block (number dots on the photos, rounds and the rest);
  * a pick-one group as one dashed block with OR between its options.
  */
 function BlockRows({
