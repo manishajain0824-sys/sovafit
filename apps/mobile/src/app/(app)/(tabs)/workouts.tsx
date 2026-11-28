@@ -469,8 +469,8 @@ const styles = StyleSheet.create({
   dayMark: { fontFamily: fontFamilyFor('sans', 800), minHeight: 16, fontSize: 10 },
   // A workout day: a small copper dot (brand mark); done: a sage ✓.
   pip: { color: palette.brand },
-  doneMark: { color: palette.success, fontSize: 12 },
-  done: { color: palette.success },
+  doneMark: { color: palette.successText, fontSize: 12 },
+  done: { color: palette.successText },
   wrapRow: { flexWrap: 'wrap' },
   titleGrow: { flexGrow: 1 },
   muted: { color: palette.text2 },

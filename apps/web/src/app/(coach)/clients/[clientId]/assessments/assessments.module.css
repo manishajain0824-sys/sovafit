@@ -506,7 +506,7 @@
   border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
   font-size: var(--ct-size-caption);
 }
-.stepMark[data-done] { border-color: transparent; background: var(--ct-success-bg); color: var(--ct-success); }
+.stepMark[data-done] { border-color: transparent; background: var(--ct-success-bg); color: var(--ct-success-text); }
 .stepMark[data-current] { border-color: var(--ct-ink); background: var(--ct-ink); color: var(--ct-bg); }
 .stepMark svg { width: 14px; height: 14px; }
 .chipStart { align-self: flex-start; margin-top: var(--ct-space-1); }

@@ -28,6 +28,8 @@ export type ColorToken =
   | 'onSelected'
   | 'mine'
   | 'success'
+  /** Done/success words and ✓ text (more saturated than `success`, which stays for ✓ circles and done fills). */
+  | 'successText'
   | 'successBg'
   | 'onSuccess'
   | 'warning'
@@ -146,6 +148,9 @@ const light: Roles = {
   // Status colours are a touch deeper than TH1 (#3F6B51 / #8A5A1E / #3A6585 / #A3443A) so they also pass 4.5:1 on
   // the sand fill (chips, quiet buttons, tiles), not only on the page and cards.
   success: '#3C674E',
+  // Done text ("✓ 60 lb × 12", "Done", "3/3"): a clearer, more saturated green than the sage fill (coach feedback,
+  // 2026-11-28). 4.7 : 1 on the sand fill, 5.1 : 1 on the live view's "on now" row (warningBg).
+  successText: '#1C6B37',
   successBg: '#DCE7DF',
   onSuccess: '#FFFFFF',
   warning: '#82551C',
@@ -193,6 +198,8 @@ const dark: Roles = {
   onSelected: '#171717',
   mine: '#4A3528',
   success: '#8FAE9B',
+  // Pale sage was hard to read on the copper-tinted "on now" row: 6.5 : 1 there now, 8.9 : 1 on the page.
+  successText: '#74C98A',
   successBg: '#2F3A33',
   onSuccess: '#171717',
   warning: '#D49A73',

@@ -71,6 +71,11 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   { fg: 'success', bg: 'successBg', min: 4.5, use: 'Done on its tint' },
   { fg: 'text', bg: 'successBg', min: 4.5, use: 'Text in a done row' },
   { fg: 'onSuccess', bg: 'success', min: 3, use: 'Tick mark on a done circle' },
+  // Done text (sets ticked, "Done", "3/3") everywhere it sits: the page, cards, the sand fill, done rows, the live
+  // view's "on now" row (warningBg) and info bands.
+  ...statusSurfaces.map((bg) => ({ fg: 'successText' as const, bg, min: 4.5, use: 'Done text: ticked sets, Done, 3/3' })),
+  { fg: 'successText', bg: 'successBg', min: 4.5, use: 'Done text on a done row or chip' },
+  { fg: 'successText', bg: 'warningBg', min: 4.5, use: 'Ticked sets on the live view\'s "on now" row' },
   ...statusSurfaces.map((bg) => ({ fg: 'warning' as const, bg, min: 4.5, use: 'Plan ending, live' })),
   { fg: 'warning', bg: 'warningBg', min: 4.5, use: 'Warning on its tint' },
   { fg: 'copperText', bg: 'warningBg', min: 4.5, use: 'Live pill' },
