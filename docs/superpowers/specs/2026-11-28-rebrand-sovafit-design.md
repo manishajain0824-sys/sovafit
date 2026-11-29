@@ -46,8 +46,8 @@ beak; the letters O and A are the eyes, so the face reads S-O-V-A. Where strokes
   (`LOGO_MARK`: brows, S + shield centre line, swash, O ring, A, and the masks that make the over/under gaps), the
   tiny owl (`LOGO_TINY_MARK`, below 48 px: no letters or brows, heavier strokes, dot eyes, a small beak), the
   hand-pixelled 16 / 32 px favicons (`LOGO_FAVICON_PIXELS`), the wordmark and both lockups (`LOGO_LOCKUP.full` /
-  `.small`: owl 90 units tall, its point 6 below the baseline, 22 units before the wordmark). The web, admin and mobile
-  `Logo` components and `scripts/generate-logo.ts` read it.
+  `.small`: owl 90 units tall, optically centred on the word with its point 14 below the baseline, 22 units before
+  the wordmark). The web, admin and mobile `Logo` components and `scripts/generate-logo.ts` read it.
 - **Sizes:** lockups under 48 px tall use the tiny owl (web/admin header `md`, 36 px; mobile `md`, 36 pt); the sign-in
   size (`lg`, ~65 px / 64 pt) uses the full owl. The collapsed coach sidebar shows the tiny owl alone.
 - **Colours:** token `logoMark` is deep copper `#8E5030` on light and brand copper `#B8734F` on dark (the dark lockup is
