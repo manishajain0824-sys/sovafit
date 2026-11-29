@@ -1,6 +1,7 @@
 name: Deploy staging
 
-# Deploys migrations, the Edge Functions (send-invite, accept-invite), the web app (staging.sovafit.app) and the admin
+# Deploys migrations, the Edge Functions (send-invite, accept-invite), the web app (sovafit.app; the old address
+# staging.sovafit.app redirects there, docs/runbooks/apex-cutover.md) and the admin
 # site (admin.sovafit.app, on the staging database until go-live; docs/runbooks/admin.md) to staging.
 # Automatic runs start only after the CI workflow succeeds on a push to main (workflow_run), so a red merge never
 # reaches staging. Manual runs must be started from main.
@@ -41,7 +42,9 @@ permissions:
 
 env:
   SUPABASE_CLI_VERSION: 2.67.1
-  STAGING_SITE_URL: https://staging.sovafit.app
+  # The coach site. Must equal SITE_URL in packages/shared/src/site/site.ts (scripts/site-config.unit.test.ts checks).
+  # Deploys set it as the Edge Functions' PUBLIC_SITE_URL (invite links) and run the smoke tests against it.
+  SITE_URL: https://sovafit.app
 
 jobs:
   require-main:
@@ -165,7 +168,7 @@ jobs:
           POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
         run: |
           supabase secrets set --project-ref "$STAGING_SUPABASE_PROJECT_REF" \
-            "PUBLIC_SITE_URL=$STAGING_SITE_URL" \
+            "PUBLIC_SITE_URL=$SITE_URL" \
             "RESEND_API_KEY=$RESEND_API_KEY" \
             "POSTHOG_SERVER_KEY=$POSTHOG_SERVER_KEY" \
             "INVITE_FROM_EMAIL=Sovafit <invites@sovafit.app>"
@@ -289,7 +292,7 @@ jobs:
           pnpm --filter web test:e2e:staging
         env:
           EVENT_NAME: ${{ github.event_name }}
-          STAGING_URL: ${{ env.STAGING_SITE_URL }}
+          STAGING_URL: ${{ env.SITE_URL }}
           STAGING_SMOKE_COACH_EMAIL: ${{ secrets.STAGING_SMOKE_COACH_EMAIL }}
           STAGING_SMOKE_COACH_PASSWORD: ${{ secrets.STAGING_SMOKE_COACH_PASSWORD }}
           STAGING_SMOKE_COACH_TOTP_SECRET: ${{ secrets.STAGING_SMOKE_COACH_TOTP_SECRET }}
@@ -309,7 +312,6 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
-      PUBLIC_SITE_URL: https://staging.sovafit.app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -337,6 +339,7 @@ jobs:
           COACH_FIRST_NAME: ${{ inputs.coach_first_name }}
           COACH_LAST_NAME: ${{ inputs.coach_last_name }}
           WORKSPACE_NAME: ${{ inputs.workspace_name }}
+          PUBLIC_SITE_URL: ${{ env.SITE_URL }}
         run: |
           if [ -z "$COACH_EMAIL" ] || [ -z "$COACH_FIRST_NAME" ] || [ -z "$WORKSPACE_NAME" ]; then
             echo "::error::coach_email, coach_first_name and workspace_name are all required for provision-coach (coach_last_name is optional)."
