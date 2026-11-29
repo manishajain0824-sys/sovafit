@@ -5,6 +5,9 @@ import type { TrackingType } from '../exercises/tracking';
 import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from '../workouts/sections';
 import { BLOCK_KINDS, SET_TYPES, WorkoutSectionDoc } from '../workouts/schema';
 
+/** The most pages (blocks: an exercise, a superset or a pick-one group) one log holds (the server refuses more). */
+export const MAX_LOG_BLOCKS = 30;
+
 export const LOG_STATUSES = ['in_progress', 'completed', 'discarded'] as const;
 export type LogStatus = (typeof LOG_STATUSES)[number];
 
@@ -155,7 +158,7 @@ export const WorkoutLogDoc = z
     revision: z.number().int().min(0),
     notes: z.string().max(2000).nullable(),
     sections: z.array(WorkoutSectionDoc).max(10).default([]),
-    blocks: z.array(LogBlockDoc).max(30),
+    blocks: z.array(LogBlockDoc).max(MAX_LOG_BLOCKS),
   })
   .superRefine((doc, ctx) => {
     let completedSets = 0;

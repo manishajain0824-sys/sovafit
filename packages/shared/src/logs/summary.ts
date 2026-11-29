@@ -1,6 +1,6 @@
 import { countsWeightTimesReps } from '../workouts/targets';
 import { liveExercises, needsPick } from './flow';
-import type { LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
+import { MAX_LOG_BLOCKS, type LogExerciseDoc, type LogSetDoc, type WorkoutLogDoc } from './schema';
 
 export const AUTO_FINISH_IDLE_MS = 3 * 60 * 60 * 1000;
 export const REMINDER_DELAY_MS = 20 * 60 * 1000;
@@ -107,6 +107,53 @@ export function isPlannedLog(log: Pick<WorkoutLogDoc, 'blocks'>): boolean {
 /** "Added": an exercise the client added to a planned log. In an unplanned log nothing counts as added. */
 export function isAddedExercise(log: Pick<WorkoutLogDoc, 'blocks'>, ex: Pick<LogExerciseDoc, 'plannedWorkoutExerciseId'>): boolean {
   return ex.plannedWorkoutExerciseId === null && isPlannedLog(log);
+}
+
+/**
+ * The log without the exercises added for this session that were never started (no set ticked): they were never in
+ * the plan, so a finished workout doesn't call them skipped or count their sets. The same log when there are none.
+ */
+export function withoutUntouchedAdded<L extends Pick<WorkoutLogDoc, 'blocks'>>(log: L): L {
+  const untouched = (b: L['blocks'][number]) =>
+    b.exercises.length > 0 && b.exercises.every((e) => isAddedExercise(log, e) && e.sets.every((s) => s.completedAt === null));
+  if (!log.blocks.some(untouched)) return log;
+  return { ...log, blocks: log.blocks.filter((b) => !untouched(b)) };
+}
+
+/**
+ * The chip on an added exercise: "Added today" while the workout is going (the logger, the coach's Live view), "Added"
+ * once it is over (summary, history). Null when the exercise is not an added one.
+ */
+export function addedLabel(
+  log: Pick<WorkoutLogDoc, 'blocks' | 'status'>,
+  ex: Pick<LogExerciseDoc, 'plannedWorkoutExerciseId'>,
+): 'Added today' | 'Added' | null {
+  if (!isAddedExercise(log, ex)) return null;
+  return log.status === 'in_progress' ? 'Added today' : 'Added';
+}
+
+/**
+ * The line under the "+ Exercise" picker's title, the same on the phone and the coach site: "For this session only,
+ * after Bench Press. The plan doesn't change." A superset names its exercises ("Pull-up + Push-up"), a pick-one
+ * group its pick (else its options). An unplanned workout has no plan to keep: just "After Bench Press.", and
+ * nothing (null) when the exercise goes at the end.
+ */
+export function addExerciseLine(log: Pick<WorkoutLogDoc, 'blocks'>, afterBlockId: string | null): string | null {
+  const planned = isPlannedLog(log);
+  const block = afterBlockId ? log.blocks.find((b) => b.id === afterBlockId) : undefined;
+  if (!block) return planned ? "For this session only. The plan doesn't change." : null;
+  const live = liveExercises(block);
+  const names = (live.length > 0 ? live.map(({ exercise }) => exercise) : block.exercises).map((e) => e.exerciseName);
+  const where = names.join(block.kind === 'choice' && live.length === 0 ? ' / ' : ' + ');
+  return planned ? `For this session only, after ${where}. The plan doesn't change.` : `After ${where}.`;
+}
+
+/** Why + Exercise is unavailable once the session is full. */
+export const ADD_EXERCISE_LIMIT = `A session holds at most ${MAX_LOG_BLOCKS} exercises.`;
+
+/** False once the log has MAX_LOG_BLOCKS pages: addLogExercise would refuse, so + Exercise says why instead. */
+export function canAddLogExercise(log: Pick<WorkoutLogDoc, 'blocks'>): boolean {
+  return log.blocks.length < MAX_LOG_BLOCKS;
 }
 
 /** One line of the "N sets aren't ticked" warning: an exercise (or a pick-one group still to pick) with open sets. */

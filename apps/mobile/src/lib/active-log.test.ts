@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc } from '@caltracker/shared';
+import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet } from '@caltracker/shared';
 import {
   coachBannerHeading,
   idleMinutes,
@@ -282,6 +282,17 @@ describe('summary lines (approved Summary board)', () => {
     expect(summaryHeadline(partial, 'kg')).toBe('1 of 2 sets · 1 skipped · 46 min · 480 kg lifted');
     expect(unfinishedLines(partial)).toEqual(['Bench press: 1 of 2 sets']);
     expect(unfinishedLines(done)).toEqual([]);
+  });
+
+  it('leaves an added exercise that was never started out of skipped (the coach never planned it)', () => {
+    const planned = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, plannedWorkoutExerciseId: '00000000-0000-4000-8000-000000000098' }] }] };
+    const withAdded = addLogExercise(planned, { id: '00000000-0000-4000-8000-000000000097', name: 'Cable Fly', trackingType: 'weight_reps' }, makeId, NOW);
+    expect(summaryHeadline(withAdded, 'kg')).toBe('1 of 1 set · 46 min · 480 kg lifted');
+    expect(unfinishedLines(withAdded)).toEqual([]);
+    const fly = withAdded.blocks[1].exercises[0];
+    const started = completeSet(withAdded, fly.sets[0].id, NOW);
+    expect(unfinishedLines(started)).toEqual(['Cable Fly: 1 of 3 sets']);
+    expect(summaryHeadline(started, 'kg')).toContain('2 of 4 sets · 2 skipped');
   });
 
   it('repeats what the client told the coach', () => {

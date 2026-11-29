@@ -5,8 +5,13 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   activeSwap,
   addDropSet,
+  ADD_EXERCISE_LIMIT,
+  addExerciseLine,
+  addLogExercise,
   addLogSet,
+  addedLabel,
   blockRoundCount,
+  canAddLogExercise,
   canRemoveLogSet,
   canStartSessionOn,
   chooseSubstitute,
@@ -35,6 +40,7 @@ import {
   pickChoice,
   rebaseEdits,
   planSummary,
+  removeLogExercise,
   removeLogSets,
   restoreFits,
   restoreLogSets,
@@ -59,6 +65,7 @@ import {
   type IsoDate,
   type LogBlockDoc,
   type LogEdit,
+  type ExercisePick,
   type LogExerciseDoc,
   type LogSetDoc,
   type ProgressionHistory,
@@ -87,11 +94,11 @@ import {
   writeDraft,
 } from '@/lib/session-draft';
 import { handBackSession, loadSession, saveSession } from './actions';
-import { DiscardSheet, UntickedSheet } from './finish-sheets';
+import { DiscardSheet, RemoveExerciseSheet, UntickedSheet } from './finish-sheets';
 import { useWeightEach } from '@/components/weight-each';
 import { ExercisesMenu, pageName } from './exercises-menu';
-import { SwapPicker } from './swap-picker';
-import { actualOf, ExerciseName, FIELDS, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
+import { AddExercisePicker, SwapPicker } from './swap-picker';
+import { actualOf, AddExerciseButton, ExerciseName, FIELDS, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import { DropControls, SetUndoToast, SwipeDelete, UndoAnnouncer, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { SupersetGrid } from './superset-grid';
 import styles from './session.module.css';
@@ -165,7 +172,8 @@ function ExerciseTable({
     time: 'TIME',
     distance: distanceUnitFor(units).toUpperCase(),
   };
-  const plan = planSummary({ ...exercise, weightEach: each }, units);
+  // No "Coach: …" line on an exercise the coach never planned (added for this session, or a session with no plan).
+  const plan = exercise.plannedWorkoutExerciseId === null ? null : planSummary({ ...exercise, weightEach: each }, units);
   const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each });
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
   const suggestion = suggestionForLogExercise(exercise, progression, units);
@@ -381,8 +389,12 @@ function dropRowReason(ex: LogExerciseDoc): string {
   return dropHint({ kind: 'blocked', reason: targetFieldsFor(ex.trackingType).includes('weight') ? 'too_light' : 'not_weighted' });
 }
 
-/** One page: a straight exercise, a superset (rounds) or a pick-one group. */
+/**
+ * One page: a straight exercise, a superset (rounds) or a pick-one group. + Exercise sits after Swap on a single
+ * exercise's title (in the page head on a superset or pick-one page): it adds one right after this page.
+ */
 function BlockPage({
+  log,
   block,
   units,
   lastTimes,
@@ -390,8 +402,16 @@ function BlockPage({
   edit,
   workspaceId,
   onDeleted,
+  onAddExercise,
+  onRemoveExercise,
 }: {
   onDeleted: OnDeleted;
+  /** The whole session: whether an exercise counts as added (a planned session) and the picker's "after …" line. */
+  log: WorkoutLogDoc;
+  /** A library exercise for this session only, right after this page. */
+  onAddExercise: (pick: ExercisePick) => void;
+  /** ··· → Remove exercise on an added exercise. */
+  onRemoveExercise: (exercise: LogExerciseDoc) => void;
   block: LogBlockDoc;
   units: Units;
   lastTimes: LastTimes;
@@ -404,6 +424,10 @@ function BlockPage({
   const single = block.kind === 'straight' && block.exercises.length === 1 ? block.exercises[0]! : null;
   const [swapFor, setSwapFor] = useState<string | null>(null);
   const swapping = swapFor ? liveExercises(block).find(({ exercise }) => exercise.id === swapFor)?.exercise : undefined;
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<LogExerciseDoc | null>(null);
+  const added = single ? addedLabel(log, single) : null;
+  const addReason = canAddLogExercise(log) ? null : ADD_EXERCISE_LIMIT;
   const rounds = blockRoundCount(block);
   /** Last time with Auto progression's suggestion applied, for Mark all. */
   const prefillOfExercise = (l: WorkoutLogDoc, blockId: string, exerciseId: string) => {
@@ -415,13 +439,25 @@ function BlockPage({
     <div className={styles.pageBody}>
       <div className={styles.pageHead}>
         {single ? (
-          <ExerciseName exercise={single} edit={edit} onSwap={() => setSwapFor(single.id)}>
+          <ExerciseName
+            exercise={single}
+            edit={edit}
+            onSwap={() => setSwapFor(single.id)}
+            added={added}
+            onAddExercise={() => setAdding(true)}
+            addExerciseReason={addReason}
+            onRemove={added ? () => setRemoving(single) : undefined}
+          >
             <h2 className={styles.pageTitle}>{single.exerciseName}</h2>
           </ExerciseName>
         ) : (
-          <h2 className={styles.pageTitle}>
-            {superset ? `Superset · ${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : block.kind === 'choice' ? 'Pick one' : pageName(block)}
-          </h2>
+          <div className={styles.nameRow}>
+            <h2 className={styles.pageTitle}>
+              {superset ? `Superset · ${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : block.kind === 'choice' ? 'Pick one' : pageName(block)}
+            </h2>
+            {/* Once for the whole page: the new exercise goes after the superset, never inside it. */}
+            <AddExerciseButton after={pageName(block)} unavailable={addReason} onClick={() => setAdding(true)} />
+          </div>
         )}
         {needsPick(block) ? null : (
           <Button variant="secondary" className={styles.big} onClick={() => edit((l) => completeAllSets(l, block.id, (id) => prefillOfExercise(l, block.id, id), nowIso()))}>
@@ -480,6 +516,32 @@ function BlockPage({
           onClose={() => setSwapFor(null)}
         />
       ) : null}
+      {addReason ? (
+        <p className={styles.caption} aria-hidden="true" data-testid="add-exercise-limit">
+          {addReason}
+        </p>
+      ) : null}
+      {adding ? (
+        <AddExercisePicker
+          historyId={`add-after-${block.id}`}
+          subtitle={addExerciseLine(log, block.id)}
+          workspaceId={workspaceId}
+          onPick={onAddExercise}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
+      {removing ? (
+        <RemoveExerciseSheet
+          name={removing.exerciseName}
+          ticked={removing.sets.filter((x) => x.completedAt !== null).length}
+          onRemove={() => {
+            const ex = removing;
+            setRemoving(null);
+            onRemoveExercise(ex);
+          }}
+          onKeep={() => setRemoving(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -527,12 +589,20 @@ export function SessionLogger({
   });
   const currentRef = useRef<HTMLDivElement>(null);
   const scrollToHeading = useRef(false);
+  const focusHeading = useRef(false);
   useEffect(() => {
     if (!scrollToHeading.current) return;
     scrollToHeading.current = false;
     const heading = currentRef.current?.querySelector('h2');
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     heading?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    // After + Exercise or Remove exercise: focus goes to the new page's heading (the button that opened the
+    // picker is gone), after any dialog has handed focus back.
+    if (!focusHeading.current || !heading) return;
+    focusHeading.current = false;
+    heading.tabIndex = -1;
+    const t = setTimeout(() => heading.focus({ preventScroll: true }), 0);
+    return () => clearTimeout(t);
   }, [page]);
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
   const [notice, setNotice] = useState<string | null>(null);
@@ -1021,6 +1091,23 @@ export function SessionLogger({
     scrollToHeading.current = true;
     setPage(to);
   };
+  /** + Exercise: right after this page, then straight to it (nothing moves when the edit is refused: 30 pages). */
+  const addExerciseAfter = (pick: ExercisePick) => {
+    const before = logRef.current;
+    const after = block?.id ?? null;
+    edit((l) => addLogExercise(l, pick, uuid, nowIso(), after));
+    if (logRef.current === before) return;
+    focusHeading.current = true;
+    turnPage(page + 1);
+  };
+  /** Remove exercise (an added one): back to the page it was added after. */
+  const removeAddedExercise = (ex: LogExerciseDoc) => {
+    const before = logRef.current;
+    edit((l) => removeLogExercise(l, ex.id, nowIso()));
+    if (logRef.current === before) return;
+    focusHeading.current = true;
+    turnPage(Math.max(0, page - 1));
+  };
   const { done, total } = logSetCount(log);
   const setsDone = `${setProgressText(done, total)} done`;
   const locked = log.status !== 'in_progress' || save.kind === 'final' || handingBack;
@@ -1061,6 +1148,7 @@ export function SessionLogger({
           {block ? (
             <BlockPage
               key={`${block.id}:${reloads}`}
+              log={log}
               block={block}
               units={units}
               lastTimes={lastTimes}
@@ -1068,6 +1156,8 @@ export function SessionLogger({
               edit={edit}
               workspaceId={workspaceId}
               onDeleted={onDeleted}
+              onAddExercise={addExerciseAfter}
+              onRemoveExercise={removeAddedExercise}
             />
           ) : null}
           <div className={styles.pager}>

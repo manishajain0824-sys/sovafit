@@ -22,6 +22,9 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
 import {
+  ADD_EXERCISE_LIMIT,
+  addExerciseLine,
+  canAddLogExercise,
   addLogExercise,
   addLogSet,
   chooseSubstitute,
@@ -131,7 +134,8 @@ import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
 type Screen = { mode: 'overview' } | { mode: 'start'; section: number } | { mode: 'pages'; section: number; page: number };
-type Picker = { mode: 'add' } | { mode: 'swap'; ex: LogExerciseDoc };
+/** Add: after `afterBlockId` ("+ Exercise" on a page), or at the end (null: the overview and section start). */
+type Picker = { mode: 'add'; afterBlockId: string | null } | { mode: 'swap'; ex: LogExerciseDoc };
 type Info = { title: string; lines: string[]; testID: string };
 
 /** Where each workout was left on this phone, so leaving and coming back (Resume) opens the same place. */
@@ -817,6 +821,13 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     ]);
   };
 
+  /** + Exercise: the picker, or (the session is full) why not. */
+  const addExercise = (afterBlockId: string | null) => {
+    Keyboard.dismiss();
+    if (canAddLogExercise(log)) return setPicker({ mode: 'add', afterBlockId });
+    setInfo({ title: 'Can’t add another exercise', lines: [ADD_EXERCISE_LIMIT], testID: 'add-limit-info' });
+  };
+
   const pick = (choice: ExercisePick) => {
     const p = picker;
     setPicker(null);
@@ -826,9 +837,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       void op((l) => swapLogExercise(l, p.ex.id, choice, nowIso()));
       return;
     }
+    const after = p?.mode === 'add' ? p.afterBlockId : null;
     void op((l) => {
-      const next = addLogExercise(l, choice, randomUUID, nowIso());
-      if (next !== l) jumpTo.current = next.blocks[next.blocks.length - 1]?.id ?? null;
+      const next = addLogExercise(l, choice, randomUUID, nowIso(), after);
+      // Straight to the new exercise's page: the one block that wasn't there before.
+      if (next !== l) jumpTo.current = next.blocks.find((b) => !l.blocks.some((o) => o.id === b.id))?.id ?? null;
       return next;
     });
   };
@@ -909,6 +922,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     <WindowInsets>
       <ExercisePicker
         title={picker?.mode === 'swap' ? `Swap ${picker.ex.exerciseName}` : 'Add an exercise'}
+        subtitle={picker?.mode === 'add' ? (addExerciseLine(log, picker.afterBlockId) ?? undefined) : undefined}
         visible={picker !== null}
         onPick={pick}
         onClose={() => setPicker(null)}
@@ -996,7 +1010,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onSection={(i) => (sections[i]?.pages.length ? setScreen({ mode: 'pages', section: i, page: 0 }) : setScreen({ mode: 'start', section: i }))}
           onClose={toPages}
           onInfo={(item) => setInfoFor({ name: item.name, exerciseId: item.exerciseId })}
-          onAddExercise={() => setPicker({ mode: 'add' })}
+          onAddExercise={() => addExercise(null)}
+          addExerciseReason={canAddLogExercise(log) ? null : ADD_EXERCISE_LIMIT}
           onFinish={() => setFinishOpen(true)}
           onDiscard={confirmDiscard}
           readOnly={readOnly}
@@ -1024,7 +1039,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onStart={() => setScreen({ mode: 'pages', section: sectionIndex, page: 0 })}
           onBack={askLeave}
           onInfo={(item) => setInfoFor({ name: item.name, exerciseId: item.exerciseId })}
-          onAddExercise={() => setPicker({ mode: 'add' })}
+          onAddExercise={() => addExercise(null)}
+          addExerciseReason={canAddLogExercise(log) ? null : ADD_EXERCISE_LIMIT}
           readOnly={readOnly}
         />
         {pill}
@@ -1077,6 +1093,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onMarkAll={markAllNow}
           onNext={(page) => goNext({ section: sectionIndex, page })}
           toastOpen={undo !== null || deleted !== null}
+          onAddExercise={can.addExercise ? (afterBlockId) => addExercise(afterBlockId) : null}
           toast={
             // One bar (one live region) for both: a set delete's Undo, else Mark all's.
             <UndoToast
@@ -1135,6 +1152,7 @@ function SectionPages({
   onNext,
   toast,
   toastOpen,
+  onAddExercise,
 }: {
   log: WorkoutLogDoc;
   section: FlowSection;
@@ -1176,6 +1194,8 @@ function SectionPages({
   toast: ReactNode;
   /** The Undo bar is up: the pages get room under their last row, so it never covers a row that can be tapped. */
   toastOpen: boolean;
+  /** + Exercise on a page: add one right after that page's block; null hides it (read only). */
+  onAddExercise: ((afterBlockId: string | null) => void) | null;
 }) {
   const { text, logText, space, radius } = useTheme();
   const [footerHeight, setFooterHeight] = useState(0);
@@ -1325,6 +1345,9 @@ function SectionPages({
             units,
             details,
             handlers,
+            // + Exercise: right after this page's exercise (after the whole superset), this session only.
+            onAddExercise: onAddExercise ? () => onAddExercise(log.blocks[item.blockIndex]?.id ?? null) : null,
+            addExerciseReason: canAddLogExercise(log) ? null : ADD_EXERCISE_LIMIT,
             headingRef: refFor[i] ?? null,
             readOnly,
             recentSetId,

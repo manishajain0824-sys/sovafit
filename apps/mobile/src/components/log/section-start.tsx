@@ -81,6 +81,21 @@ export function StartList({
   );
 }
 
+/** + Add exercise (at the end of the workout); dimmed with the reason under it once the session is full. */
+function AddExerciseButton({ variant = 'primary', reason, onPress }: { variant?: 'primary' | 'secondary'; reason: string | null; onPress: () => void }) {
+  const { text, space } = useTheme();
+  return (
+    <View style={{ gap: space[1] }}>
+      <Button variant={variant} title="+ Add exercise" testID="add-exercise" disabled={reason !== null} onPress={onPress} />
+      {reason ? (
+        <Text testID="add-exercise-reason" style={text('caption')}>
+          {reason}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 /** "Section 2 of 4", the name, how much is in it, Start section, then the list. */
 export function SectionStart({
   section,
@@ -93,6 +108,7 @@ export function SectionStart({
   onBack,
   onInfo,
   onAddExercise,
+  addExerciseReason = null,
   readOnly = false,
 }: {
   section: FlowSection;
@@ -106,6 +122,8 @@ export function SectionStart({
   onBack: () => void;
   onInfo: (item: StartItem) => void;
   onAddExercise: () => void;
+  /** Why + Add exercise can't add one now (the session is full), or null. */
+  addExerciseReason?: string | null;
   /** The coach logs this workout: no adding; Start only opens the pages to look. */
   readOnly?: boolean;
 }) {
@@ -134,7 +152,7 @@ export function SectionStart({
         {empty ? (
           <View style={{ gap: space[3] }}>
             <Text style={text('body')}>{can.addExercise ? 'Add your first exercise to start logging.' : 'Nothing in this section yet.'}</Text>
-            {can.addExercise ? <Button title="+ Add exercise" testID="add-exercise" onPress={onAddExercise} /> : null}
+            {can.addExercise ? <AddExerciseButton reason={addExerciseReason} onPress={onAddExercise} /> : null}
           </View>
         ) : (
           <>
@@ -168,6 +186,7 @@ export function WorkoutOverview({
   onClose,
   onInfo,
   onAddExercise,
+  addExerciseReason = null,
   onFinish,
   onDiscard,
   readOnly = false,
@@ -183,6 +202,8 @@ export function WorkoutOverview({
   onClose: () => void;
   onInfo: (item: StartItem) => void;
   onAddExercise: () => void;
+  /** Why + Add exercise can't add one now (the session is full), or null. */
+  addExerciseReason?: string | null;
   onFinish: () => void;
   onDiscard: () => void;
   /** The coach logs this workout: no add, finish or discard; the button only opens the pages to look. */
@@ -238,7 +259,7 @@ export function WorkoutOverview({
             {groups.length > 0 ? <StartList groups={groups} details={details} onInfo={onInfo} /> : null}
           </View>
         ))}
-        {can.addExercise ? <Button variant="secondary" title="+ Add exercise" testID="add-exercise" onPress={onAddExercise} /> : null}
+        {can.addExercise ? <AddExerciseButton variant="secondary" reason={addExerciseReason} onPress={onAddExercise} /> : null}
         {/* Finish only once something is logged: never a big Finish before the first set. */}
         {can.finish && started ? <Button title="Finish workout" testID="finish-workout" ph-label="log_finish_workout" onPress={onFinish} /> : null}
         {can.discard ? <TextButton testID="discard-workout" title="Discard workout" onPress={onDiscard} /> : null}

@@ -9,12 +9,18 @@ import {
   autoFinishTime,
   canReopen,
   completedSetCount,
+  ADD_EXERCISE_LIMIT,
+  addExerciseLine,
+  canAddLogExercise,
+  addedLabel,
   isAddedExercise,
   isPlannedLog,
+  withoutUntouchedAdded,
   logDurationS,
   logVolumeKg,
   shouldAutoFinish,
 } from '../../src/logs/summary';
+import { MAX_LOG_BLOCKS } from '../../src/logs/schema';
 import { fixtureWorkout, uuid } from './fixture';
 
 const T0 = '2026-11-05T10:00:00.000Z';
@@ -147,4 +153,57 @@ describe('planned or not', () => {
     expect(isAddedExercise(unplanned, blocks[0]!.exercises[0]!)).toBe(false);
     expect(isPlannedLog({ ...unplanned, blocks: [] })).toBe(false);
   });
+
+  it('addedLabel: "Added today" while the workout is going, "Added" once it is over, null for a planned exercise', () => {
+    const log = base();
+    const ex = log.blocks[0]!.exercises[0]!;
+    const added = { ...ex, id: uuid(), plannedWorkoutExerciseId: null };
+    expect(addedLabel(log, added)).toBe('Added today');
+    expect(addedLabel({ ...log, status: 'completed' }, added)).toBe('Added');
+    expect(addedLabel(log, ex)).toBeNull();
+  });
+  it('withoutUntouchedAdded drops an added exercise with no ticked set, and keeps one that was started', () => {
+    const log = base();
+    const ex = log.blocks[0]!.exercises[0]!;
+    const addedEx = { ...ex, id: uuid(), plannedWorkoutExerciseId: null, sets: ex.sets.map((s) => ({ ...s, id: uuid(), completedAt: null })) };
+    const block = { ...log.blocks[0]!, id: uuid(), exercises: [addedEx] };
+    const withAdded = { ...log, blocks: [log.blocks[0]!, block, ...log.blocks.slice(1)] };
+    expect(withoutUntouchedAdded(withAdded).blocks).toEqual(log.blocks);
+    const started = { ...block, exercises: [{ ...addedEx, sets: addedEx.sets.map((s, i) => (i === 0 ? { ...s, completedAt: T0 } : s)) }] };
+    const withStarted = { ...log, blocks: [log.blocks[0]!, started, ...log.blocks.slice(1)] };
+    expect(withoutUntouchedAdded(withStarted)).toBe(withStarted);
+    expect(withoutUntouchedAdded(log)).toBe(log);
+  });
+
+  it('addExerciseLine names where the new exercise goes', () => {
+    const log = base();
+    expect(addExerciseLine(log, log.blocks[0]!.id)).toBe(
+      `For this session only, after ${log.blocks[0]!.exercises[0]!.exerciseName}. The plan doesn't change.`,
+    );
+    const ss = log.blocks[1]!;
+    expect(addExerciseLine(log, ss.id)).toBe(
+      `For this session only, after ${ss.exercises[0]!.exerciseName} + ${ss.exercises[1]!.exerciseName}. The plan doesn't change.`,
+    );
+    expect(addExerciseLine(log, null)).toBe("For this session only. The plan doesn't change.");
+  });
+
+  it('addExerciseLine in an unplanned workout says only where (there is no plan to keep)', () => {
+    const planned = base();
+    const log = {
+      ...planned,
+      workoutId: null,
+      blocks: planned.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, plannedWorkoutExerciseId: null })) })),
+    };
+    expect(addExerciseLine(log, log.blocks[0]!.id)).toBe(`After ${log.blocks[0]!.exercises[0]!.exerciseName}.`);
+    expect(addExerciseLine(log, null)).toBeNull();
+  });
+
+  it('canAddLogExercise: a session holds at most 30 exercises (pages)', () => {
+    const log = base();
+    expect(canAddLogExercise(log)).toBe(true);
+    const full = { ...log, blocks: Array.from({ length: MAX_LOG_BLOCKS }, (_, i) => ({ ...log.blocks[0]!, id: `${i}` })) };
+    expect(canAddLogExercise(full)).toBe(false);
+    expect(ADD_EXERCISE_LIMIT).toBe('A session holds at most 30 exercises.');
+  });
+
 });

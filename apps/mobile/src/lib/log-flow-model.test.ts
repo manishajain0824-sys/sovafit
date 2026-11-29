@@ -518,6 +518,30 @@ describe('finish and summary', () => {
     ]);
     expect(planChanges(mockLog(), () => null)).toEqual([]);
   });
+
+  it('lists an exercise added for this session only', () => {
+    const log = mockLog();
+    const added = addLogExercise(log, { id: uuid(), name: 'Cable Fly', trackingType: 'weight_reps' }, uuid, NOW, log.blocks[0].id);
+    expect(planChanges(added, () => null)).toEqual(['+ Added Cable Fly']);
+    // An unplanned workout has nothing "added": every exercise is the client's own.
+    const own = addLogExercise(emptyLog('Quick', uuid, NOW), { id: uuid(), name: 'Row', trackingType: 'weight_reps' }, uuid, NOW);
+    expect(planChanges(own, () => null)).toEqual([]);
+  });
+});
+
+describe('added exercises', () => {
+  it('an exercise added to a planned workout reads "Added today" on its page, first among its badges', () => {
+    const log = mockLog();
+    const added = addLogExercise(log, { id: uuid(), name: 'Cable Fly', trackingType: 'weight_reps' }, uuid, NOW, log.blocks[0].id);
+    const sections = buildSections(added);
+    const page = sections.flatMap((s) => s.pages).find((p) => added.blocks[p.blockIndex]?.exercises[0].exerciseName === 'Cable Fly');
+    expect(page).toBeDefined();
+    const m = buildPage(added, page!, 'lb', {});
+    expect(m.kind === 'straight' && m.exercise.badges[0]).toBe('Added today');
+    // The planned exercises carry no such chip.
+    const planned = buildPage(added, buildSections(added)[0].pages[0], 'lb', {});
+    expect(planned.kind !== 'superset' && planned.exercise.badges.includes('Added today')).toBe(false);
+  });
 });
 
 describe('typedPatch', () => {

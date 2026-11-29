@@ -7,6 +7,8 @@
 //   * a pick-one group is one page per option (logging an option picks it).
 // Every rule (pre-fill, pick-one, rounds, drops, counting) comes from @caltracker/shared; this file only lays it out.
 import {
+  addedLabel,
+  isAddedExercise,
   targetFieldsFor,
   countsWeightTimesReps,
   exerciseBadges,
@@ -848,7 +850,10 @@ function exerciseModel(
   last: LastResults,
   progression: Progression | undefined,
   units: Units,
+  /** "Added today" on an exercise added for this session only (shared addedLabel), else null. */
+  added: string | null = null,
 ): ExerciseModel {
+  const { badges, badgeHelp } = badgesOf(ex);
   return {
     exerciseIndex,
     logExerciseId: ex.id,
@@ -862,7 +867,8 @@ function exerciseModel(
     lastTime: last[ex.exerciseId]?.sets ?? [],
     lastLine: lastLineOf(ex, last[ex.exerciseId]?.sets ?? [], units),
     progression: progressionLine(ex, last, progression),
-    ...badgesOf(ex),
+    badges: added ? [added, ...badges] : badges,
+    badgeHelp,
   };
 }
 
@@ -889,7 +895,7 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
 
   if (page.kind === 'superset') {
     const letter = supersetLetters(log.blocks)[page.blockIndex] ?? 'A';
-    const exercises = block.exercises.map((ex, i) => exerciseModel(ex, i, String(i + 1), last, progression, units));
+    const exercises = block.exercises.map((ex, i) => exerciseModel(ex, i, String(i + 1), last, progression, units, addedLabel(log, ex)));
     const plan = supersetRounds(block);
     const roundCount = plan.length;
     const cursor = cursorStep(block);
@@ -979,7 +985,7 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
       choices: block.exercises.map((e, i) => ({ logExerciseId: e.id, name: e.exerciseName, chosen: i === shownIndex })),
       picked: block.pickedExerciseId !== null,
       locked: isChoiceLocked(block),
-      exercise: exerciseModel(ex, shownIndex, null, last, progression, units),
+      exercise: exerciseModel(ex, shownIndex, null, last, progression, units, addedLabel(log, ex)),
       rows: setRows(ex, units, lastOf(ex), undefined, lastTimeOf(ex)),
       allDone: block.pickedExerciseId !== null && isBlockDone(block),
       drop: dropButton(ex, units, lastOf(ex)),
@@ -989,7 +995,7 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
   const ex = block.exercises[0];
   return {
     kind: 'straight',
-    exercise: exerciseModel(ex, 0, null, last, progression, units),
+    exercise: exerciseModel(ex, 0, null, last, progression, units, addedLabel(log, ex)),
     rows: setRows(ex, units, lastOf(ex), undefined, lastTimeOf(ex)),
     allDone: isBlockDone(block),
     drop: dropButton(ex, units, lastOf(ex)),
@@ -1401,8 +1407,8 @@ export function finishModel(log: WorkoutLogDoc): FinishModel {
 }
 
 /**
- * "Changes from the plan" on the summary: exercises done instead of the planned one, and what was picked from each
- * pick-one group. `nameOf` gives an exercise's name by id (the log keeps only the planned exercise's id).
+ * "Changes from the plan" on the summary: exercises done instead of the planned one, what was picked from each
+ * pick-one group, and exercises added for this session only ("+ Added Cable Fly"). `nameOf` gives an exercise's name by id (the log keeps only the planned exercise's id).
  */
 export function planChanges(log: WorkoutLogDoc, nameOf: (exerciseId: string) => string | null): string[] {
   const out: string[] = [];
@@ -1416,6 +1422,11 @@ export function planChanges(log: WorkoutLogDoc, nameOf: (exerciseId: string) => 
       }
     }
     for (const { exercise: ex } of liveExercises(b)) {
+      // Added (even if swapped since): it was never in the plan, so there is nothing it was done instead of.
+      if (isAddedExercise(log, ex)) {
+        out.push(`+ Added ${ex.exerciseName}`);
+        continue;
+      }
       if (ex.swappedFromExerciseId === null) continue;
       const planned = substitutedFrom(ex)?.exerciseName ?? nameOf(ex.swappedFromExerciseId);
       out.push(planned ? `⇄ Did ${ex.exerciseName} instead of ${planned}` : `⇄ Did ${ex.exerciseName} instead of the planned exercise`);

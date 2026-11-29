@@ -316,6 +316,7 @@ export {
 } from './programs/date-rules';
 export {
   LOG_STATUSES,
+  MAX_LOG_BLOCKS,
   LogBlockDoc,
   LogExerciseDoc,
   LogSetDoc,
@@ -390,8 +391,13 @@ export {
   autoFinishTime,
   canReopen,
   completedSetCount,
+  ADD_EXERCISE_LIMIT,
+  addExerciseLine,
+  addedLabel,
+  canAddLogExercise,
   isAddedExercise,
   isPlannedLog,
+  withoutUntouchedAdded,
   logDurationS,
   logVolumeKg,
   openSetCount,
