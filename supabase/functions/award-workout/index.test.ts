@@ -795,7 +795,8 @@ t('the gate holds until the minimum build reaches sticker_set2_min_build', async
 t('with set 2 on, a bodyweight workout earns a light animal by its completed sets', async () => {
   const { ws, exerciseId } = await makeWorkspace('reps');
   const client = await addClient(ws);
-  const { logId } = await makeLog(ws, client.id, exerciseId, bodyweightSets(3));
+  // A fixed mid-September morning: no seasonal window and no night session, so no special outranks the animal.
+  const { logId } = await makeLog(ws, client.id, exerciseId, bodyweightSets(3), { finishedAt: '2026-09-15T10:00:00.000Z' });
   const award = (await (await call(handlerWith(), { logId }, asUser(client.token))).json()) as AwardResult;
   assert(award.ladder && ['hummingbird', 'mouse'].includes(award.ladder.key), `got ${award.ladder?.key}`);
   assertEquals(award.ladder.sets, 3);

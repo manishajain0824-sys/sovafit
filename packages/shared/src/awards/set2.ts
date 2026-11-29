@@ -177,5 +177,8 @@ export function seasonalEarned(
   return seasonsOn(day).filter((h) => !earned.some((e) => e.key === h.key && e.year === h.year));
 }
 
-/** Set 2's bonus sticker keys and their kinds, for the queue filter while the set is off. */
+/**
+ * Every set-2 sticker key (bonus stickers and light animals). planAward uses it to keep a waiting bonus whose sticker is
+ * from set 2 (a milestone's sticker, a landmark after week 52) in the queue while the set is off.
+ */
 export const SET2_KEYS: ReadonlySet<string> = new Set(STICKERS.filter((s) => s.set === 2).map((s) => s.key));
