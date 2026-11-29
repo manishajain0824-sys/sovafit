@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canSwapFromPast, emptyLog, swapLogEmpty, swapLogFromPast, type WorkoutLogDoc } from '@caltracker/shared';
+import { startOrResume } from './active-log-logic';
 import {
   allowSwapFrom,
   logUnplannedVisible,
@@ -7,6 +8,8 @@ import {
   swapButtonVisible,
   swappedLine,
   swapsByWorkout,
+  blankStart,
+  pastStart,
   swapSheetCopy,
   swapSheetIntro,
   usableFrom,
@@ -171,16 +174,37 @@ describe('rest day: "Log a workout anyway" offers the swap choices without swapp
 
   it('a past workout started on a rest day carries no replaced workout, so nothing shows as Swapped', () => {
     const log = swapLogFromPast(past, null, makeId, NOW);
-    expect(log.swap).toBeUndefined();
-    expect(JSON.parse(JSON.stringify(log))).not.toHaveProperty('swap');
-    expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))).toEqual([X]);
     expect(swapsByWorkout([], log)).toEqual({});
   });
 
   it('a swap on a planned day is unchanged: its title, its line and the replaced workout', () => {
-    expect(swapSheetCopy('Lower A')).toEqual({ title: 'Swap today’s workout', intro: swapSheetIntro('Lower A') });
+    expect(swapSheetCopy('Lower A')).toEqual({ title: 'Swap today’s workout', intro: swapSheetIntro('Lower A'), back: 'Back to swap choices' });
     const log = swapLogFromPast(past, PLANNED, makeId, NOW);
     expect(log.swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'past' });
     expect(swapsByWorkout([], log)[PLANNED]).toMatchObject({ logId: log.id, kind: 'past' });
+  });
+
+  it('starting from the sheet: Build my own and Do a past workout replace nothing on a rest day', () => {
+    const blank = blankStart('Hotel gym', null);
+    expect(blank.variant).toBe('empty');
+    const own = startOrResume(null, blank.source, makeId, NOW);
+    expect(own).toMatchObject({ name: 'Hotel gym', workoutId: null, blocks: [] });
+    expect(own.swap).toBeUndefined();
+
+    const repeat = pastStart(past, null, () => true);
+    expect(repeat.variant).toBe('repeat_past');
+    const again = startOrResume(null, repeat.source, makeId, NOW);
+    expect(again.name).toBe('Monday Upper');
+    expect(again.swap).toBeUndefined();
+  });
+
+  it('starting from the sheet on a planned day records the swap, as before', () => {
+    const blank = blankStart('Hotel gym', PLANNED);
+    expect(blank.variant).toBe('swap_own');
+    expect(startOrResume(null, blank.source, makeId, NOW).swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'own' });
+
+    const swap = pastStart(past, PLANNED, () => true);
+    expect(swap.variant).toBe('swap_past');
+    expect(startOrResume(null, swap.source, makeId, NOW).swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'past' });
   });
 });

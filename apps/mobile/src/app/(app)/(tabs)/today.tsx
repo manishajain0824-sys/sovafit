@@ -55,7 +55,7 @@ export default function Today() {
   const { text, device } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
-  const { log: active, pending, banner, dismissBanner, start, startEmpty, finished, forgetFinished, syncStatus, heldByOther, refreshFromServer } = useActiveLog();
+  const { log: active, pending, banner, dismissBanner, start, finished, forgetFinished, syncStatus, heldByOther, refreshFromServer } = useActiveLog();
   // Bumped by pull to refresh: each card below reloads itself (they also reload whenever Today comes into view).
   const [refreshKey, setRefreshKey] = useState(0);
   const [today, setToday] = useState<IsoDate>(() => localToday());
@@ -280,12 +280,7 @@ export default function Today() {
     if (swapStart.isFree()) setSheet({ planned: w });
   }
   async function buildOwn(name: string) {
-    if (!sheet) return;
-    if (!sheet.planned) {
-      await startUnplanned(name);
-      return;
-    }
-    if (await swapStart.startUnplanned(name, sheet.planned.id)) setSheet(null);
+    if (sheet && (await swapStart.startUnplanned(name, sheet.planned?.id ?? null))) setSheet(null);
   }
   async function doPast(logId: string) {
     if (sheet && (await swapStart.startPast(logId, sheet.planned?.id ?? null))) setSheet(null);
@@ -368,30 +363,7 @@ export default function Today() {
   }
 
   function logAnyway() {
-    if (inProgress) {
-      Alert.alert(`${inProgress.name} is still going`, 'Finish or discard it before starting another workout.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: `Resume ${inProgress.name}`, onPress: () => openLog(inProgress.id) },
-      ]);
-      return;
-    }
-    setSheet({ planned: null });
-  }
-
-  async function startUnplanned(name: string) {
-    if (startingRef.current) return;
-    startingRef.current = true;
-    setStarting('unplanned');
-    try {
-      const log = await startEmpty(name);
-      setSheet(null);
-      openLog(log.id);
-    } catch {
-      Alert.alert(START_FAILED);
-    } finally {
-      startingRef.current = false;
-      setStarting(null);
-    }
+    if (swapStart.isFree()) setSheet({ planned: null });
   }
 
   // "Updating…" while the saved copy is on screen and the load is out; the Offline pill when there's no signal or the
@@ -550,8 +522,7 @@ export default function Today() {
       <SwapSheet
         visible={sheet !== null}
         plannedName={sheet?.planned?.name ?? null}
-        // A blank workout on a rest day starts through this screen's own startUnplanned (its message, as before).
-        starting={swapStart.starting ?? (starting === 'unplanned' ? 'unplanned' : null)}
+        starting={swapStart.starting}
         onBuild={(name) => void buildOwn(name)}
         onPast={(logId) => void doPast(logId)}
         onClose={() => setSheet(null)}

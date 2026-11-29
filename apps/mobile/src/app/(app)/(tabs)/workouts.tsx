@@ -177,7 +177,7 @@ export default function Workouts() {
     if (isFree()) setSheet({ planned: w });
   }
   async function buildOwn(name: string) {
-    if (sheet && (await startUnplanned(name, sheet.planned?.doc.id))) setSheet(null);
+    if (sheet && (await startUnplanned(name, sheet.planned?.doc.id ?? null))) setSheet(null);
   }
   async function doPast(logId: string) {
     if (sheet && (await startPast(logId, sheet.planned?.doc.id ?? null))) setSheet(null);

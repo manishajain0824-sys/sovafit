@@ -1,7 +1,7 @@
 // Swap today's workout (mockup approved 2026-11-29): when the Swap button and "+ Log a workout not on the plan" show,
 // and which of today's planned workouts have been swapped. Pure (no React, storage or network), so it is unit tested.
-import type { LogStatus, LogSwap, WorkoutLogDoc } from '@caltracker/shared';
-import type { WorkoutStatus } from './active-log-logic';
+import { swapLogEmpty, swapLogFromPast, type ExerciseUsable, type LogStatus, type LogSwap, type WorkoutLogDoc } from '@caltracker/shared';
+import type { LogSource, WorkoutStatus } from './active-log-logic';
 
 /**
  * The Swap button beside a planned workout's name: only when the coach allows swapping, only for today's workout
@@ -68,10 +68,32 @@ export function swapSheetIntro(plannedName: string): string {
  * workout anyway", or Workouts' "+ Log a workout not on the plan") the same choices log an extra workout and nothing is
  * marked "Swapped".
  */
-export function swapSheetCopy(plannedName: string | null): { title: string; intro: string } {
+export function swapSheetCopy(plannedName: string | null): { title: string; intro: string; back: string } {
   return plannedName === null
-    ? { title: 'Log a workout', intro: 'Build your own as you go, or do one you’ve done before. Your coach can see what you did.' }
-    : { title: 'Swap today’s workout', intro: swapSheetIntro(plannedName) };
+    ? { title: 'Log a workout', intro: 'Build your own as you go, or do one you’ve done before. Your coach can see what you did.', back: 'Back to choices' }
+    : { title: 'Swap today’s workout', intro: swapSheetIntro(plannedName), back: 'Back to swap choices' };
+}
+
+/**
+ * What "Build my own" starts from, and its analytics variant: a blank log named `name`, instead of the planned workout
+ * `replacesWorkoutId` (Swap), or with null an ordinary unplanned log (nothing replaced, nothing marked Swapped).
+ */
+export function blankStart(name: string, replacesWorkoutId: string | null): { source: LogSource; variant: 'empty' | 'swap_own' } {
+  return replacesWorkoutId === null
+    ? { source: name, variant: 'empty' }
+    : { source: { build: (makeId, at) => swapLogEmpty(name, replacesWorkoutId, makeId, at) }, variant: 'swap_own' };
+}
+
+/** Same for "Do a past workout": `past` done again, instead of `replacesWorkoutId` (Swap) or, with null, as an extra. */
+export function pastStart(
+  past: WorkoutLogDoc,
+  replacesWorkoutId: string | null,
+  usable: ExerciseUsable,
+): { source: LogSource; variant: 'repeat_past' | 'swap_past' } {
+  return {
+    source: { build: (makeId, at) => swapLogFromPast(past, replacesWorkoutId, makeId, at, usable) },
+    variant: replacesWorkoutId === null ? 'repeat_past' : 'swap_past',
+  };
 }
 
 /** Reads the client_settings row (or its absence) as the switch: off unless the coach turned it on. */

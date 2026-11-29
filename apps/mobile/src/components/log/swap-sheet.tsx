@@ -77,7 +77,7 @@ export function SwapSheet({
         {step === 'name' ? (
           <View style={[styles.column, { padding: space[4], gap: space[4] }]}>
             <View style={[styles.row, { gap: space[2] }]}>
-              <BackButton testID="swap-back" accessibilityLabel={plannedName === null ? 'Back to choices' : 'Back to swap choices'} onPress={() => setStep('choose')} />
+              <BackButton testID="swap-back" accessibilityLabel={copy.back} onPress={() => setStep('choose')} />
               <View style={styles.flex}>
                 <SheetHeader title="Build my own" closeTestID="swap-close" onClose={close} />
               </View>
