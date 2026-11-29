@@ -870,6 +870,17 @@ export function resetHistoryLayersForTests() {
   currentSeq = seqOf(window.history.state);
 }
 
+/**
+ * A layer has closed but its step back hasn't landed yet (or a write waits behind one). Until it lands, the router
+ * still holds the old address (`?sheet=` of a pop-up already gone): a router.refresh() now renders that address and,
+ * when it arrives after the step, Next reloads the whole page to it (the next pop-up vanishes mid-use). Seen on slow
+ * machines, where the step takes a few hundred ms. Code that refreshes on its own (LiveRefresh) waits for this.
+ */
+export function historySettling(): boolean {
+  // A closed layer on top is stepped over in a microtask (settle): count it from the moment it closed.
+  return blocked() || deferred.length > 0 || stack[stack.length - 1]?.closing === true;
+}
+
 /** Whether Back would close a layer of ours (tests and the page's own checks). */
 export function openLayerCount(): number {
   return stack.filter((e) => e.kind !== 'guard' && !e.closing).length;

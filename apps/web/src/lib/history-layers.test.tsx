@@ -2,7 +2,7 @@
 import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pushLayer, resetHistoryLayersForTests } from './history-layers';
+import { historySettling, pushLayer, resetHistoryLayersForTests } from './history-layers';
 import { openLayer } from './open-layer';
 import { useHistoryLayer } from './use-history-layer';
 import { useUnsavedGuard } from './use-unsaved-guard';
@@ -80,6 +80,16 @@ describe('pushLayer', () => {
     const layer = pushLayer(onBack);
     await act(() => layer.release());
     expect(onBack).not.toHaveBeenCalled();
+    expect(seq()).toBe(base);
+  });
+
+  it('counts as settling from the moment a layer closes until its step back has landed (LiveRefresh waits)', async () => {
+    const layer = pushLayer(vi.fn());
+    expect(historySettling()).toBe(false);
+    const gone = layer.release();
+    expect(historySettling()).toBe(true);
+    await act(() => gone);
+    expect(historySettling()).toBe(false);
     expect(seq()).toBe(base);
   });
 

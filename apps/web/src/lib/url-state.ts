@@ -22,10 +22,33 @@ export function withParam(href: string, name: string, value: string, fallback: s
 }
 
 /**
+ * Next's router follows `history.replaceState` only once it has wrapped it, in an effect that runs after the page has
+ * hydrated. A tap in the moment between (the control already works, the wrapper isn't there yet) would change the
+ * address behind the router's back: the screen wouldn't follow, the router's next refresh would put the old address
+ * back, and picking the same choice again would do nothing (the address already says so). Seen on slow machines.
+ */
+export const routerFollowsHistory = (h: Pick<History, 'replaceState'> = window.history) =>
+  !/\{\s*\[native code\]\s*\}/.test(Function.prototype.toString.call(h.replaceState));
+/** How often, and how long at most, a write waits for the router (after that it writes anyway). */
+const ROUTER_WAIT_STEP_MS = 16;
+const ROUTER_WAIT_MAX_MS = 2_000;
+
+/**
  * Writes one address value without a new history entry. The state passed is null on purpose: Next copies its own
- * history state over, and only then tells useSearchParams (passing Next's state back in skips that).
+ * history state over, and only then tells useSearchParams (passing Next's state back in skips that). Right after a
+ * load it waits (briefly) until Next's router is listening, so the screen always follows.
  */
 export function replaceParam(name: string, value: string, fallback: string): void {
+  writeWhenRouterListens(name, value, fallback, window.location.pathname, 0);
+}
+
+function writeWhenRouterListens(name: string, value: string, fallback: string, path: string, waitedMs: number): void {
+  // Gone to another page meanwhile: the choice was for the one left.
+  if (window.location.pathname !== path) return;
+  if (!routerFollowsHistory() && waitedMs < ROUTER_WAIT_MAX_MS) {
+    setTimeout(() => writeWhenRouterListens(name, value, fallback, path, waitedMs + ROUTER_WAIT_STEP_MS), ROUTER_WAIT_STEP_MS);
+    return;
+  }
   const next = withParam(window.location.href, name, value, fallback);
   if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
     window.history.replaceState(null, '', next);

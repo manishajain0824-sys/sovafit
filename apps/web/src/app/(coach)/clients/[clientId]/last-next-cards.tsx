@@ -34,10 +34,12 @@ export function CalendarBar({ today, open, controls, onToggle }: { today: IsoDat
       aria-label={`${formatShortDay(today)}, today. ${open ? 'Hide' : 'Show'} calendar`}
       onClick={onToggle}
     >
+      {/* The {' '} keep the visible words apart in the text (the flex layout ignores them), so the label above still
+          contains what is on screen word for word (WCAG 2.5.3, axe label-content-name-mismatch). */}
       <span className={styles.calendarBarDate}>
-        {formatShortDay(today)}
+        {formatShortDay(today)}{' '}
         <span className={calendarStyles.todayTag}>Today</span>
-      </span>
+      </span>{' '}
       <span className={styles.calendarBarAction}>
         {open ? 'Hide calendar' : 'Show calendar'}
         <span aria-hidden="true" className={cx(styles.calendarBarChevron, open && styles.calendarBarChevronOpen)}>
