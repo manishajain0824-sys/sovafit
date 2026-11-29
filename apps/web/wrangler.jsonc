@@ -7,12 +7,13 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "caltracker-web-staging" }],
   "routes": [
+    // The old coach address: proxy.ts sends it to coach.sovafit.app (301), except invite pages and the
+    // apple-app-site-association file (iPhone builds before 18 only claim staging and the apex). Keep it.
     { "pattern": "staging.sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" },
-    // The coach site's future address: the same Worker, served exactly like staging.sovafit.app (proxy.ts), including
-    // the apple-app-site-association file, so iPhone builds can claim it before sign-in and invites move here.
+    // The coach site. Invite emails, auth emails and the apex redirect all point here.
     { "pattern": "coach.sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" },
     // Until go-live the root domain is served by this staging Worker so the app's privacy link (sovafit.app/privacy)
-    // works. proxy.ts sends every other root-domain page to staging.sovafit.app. Remove at go-live.
+    // works. proxy.ts sends every other root-domain page to coach.sovafit.app. Remove at go-live.
     { "pattern": "sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" }
   ]
 }

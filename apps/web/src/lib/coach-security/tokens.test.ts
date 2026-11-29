@@ -167,9 +167,9 @@ describe('sessionClaims', () => {
 });
 
 describe('checkHuman (Turnstile before Supabase Auth)', () => {
-  const E = { hostname: 'staging.sovafit.app', action: 'sign_in' } as const;
+  const E = { hostname: 'coach.sovafit.app', action: 'sign_in' } as const;
   it('checks with Cloudflare itself while Supabase CAPTCHA is off, and passes nothing on', async () => {
-    const f = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ success: true, hostname: 'staging.sovafit.app', action: 'sign_in' }))));
+    const f = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ success: true, hostname: 'coach.sovafit.app', action: 'sign_in' }))));
     expect(await checkHuman('tok', null, E, { secret: 'sec', production: true }, f)).toEqual({ ok: true, captchaToken: undefined });
     expect(f).toHaveBeenCalledOnce();
   });

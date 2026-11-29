@@ -108,8 +108,8 @@ publishable key, sets the Worker secret and redeploys the Edge Functions.
       publishable key.
 - [ ] The website bundle has the new key and no secret one:
       ```bash
-      for js in $(curl -s https://staging.sovafit.app/sign-in | grep -oE '/_next/static/[^"]+\.js' | sort -u); do
-        curl -s "https://staging.sovafit.app$js"; done | grep -oE 'sb_(publishable|secret)_' | sort | uniq -c
+      for js in $(curl -s https://coach.sovafit.app/sign-in | grep -oE '/_next/static/[^"]+\.js' | sort -u); do
+        curl -s "https://coach.sovafit.app$js"; done | grep -oE 'sb_(publishable|secret)_' | sort | uniq -c
       ```
       Expect only `sb_publishable_` (a count of 1 or more) and no `sb_secret_`. Do the same for
       `https://admin.sovafit.app/sign-in`.

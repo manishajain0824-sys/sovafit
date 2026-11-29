@@ -8,7 +8,7 @@ export default defineConfig({
   retries: 1,
   reporter: [['list']],
   use: {
-    baseURL: process.env.STAGING_URL ?? 'https://staging.sovafit.app',
+    baseURL: process.env.STAGING_URL ?? 'https://coach.sovafit.app',
     // No traces, screenshots or videos: they record what the tests type (the smoke coach's password and two-step
     // code), and the repo is public. The list reporter's output is enough to see what failed.
     trace: 'off',

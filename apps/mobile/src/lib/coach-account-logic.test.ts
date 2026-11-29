@@ -17,7 +17,7 @@ describe('noCoachScreen', () => {
 
 describe('coachSiteUrl', () => {
   it('defaults to the staging coach site', () => {
-    expect(COACH_SITE_DEFAULT).toBe('https://staging.sovafit.app');
+    expect(COACH_SITE_DEFAULT).toBe('https://coach.sovafit.app');
     expect(coachSiteUrl(undefined)).toBe(COACH_SITE_DEFAULT);
     expect(coachSiteUrl('')).toBe(COACH_SITE_DEFAULT);
     expect(coachSiteUrl('  ')).toBe(COACH_SITE_DEFAULT);
@@ -28,14 +28,14 @@ describe('coachSiteUrl', () => {
   });
   it('ignores anything that is not a web address', () => {
     expect(coachSiteUrl('javascript:alert(1)')).toBe(COACH_SITE_DEFAULT);
-    expect(coachSiteUrl('staging.sovafit.app')).toBe(COACH_SITE_DEFAULT);
+    expect(coachSiteUrl('coach.sovafit.app')).toBe(COACH_SITE_DEFAULT);
   });
 });
 
 describe('siteHost', () => {
   it('shows the address without the scheme or a trailing slash', () => {
-    expect(siteHost('https://staging.sovafit.app')).toBe('staging.sovafit.app');
-    expect(siteHost('https://staging.sovafit.app/')).toBe('staging.sovafit.app');
+    expect(siteHost('https://coach.sovafit.app')).toBe('coach.sovafit.app');
+    expect(siteHost('https://coach.sovafit.app/')).toBe('coach.sovafit.app');
     expect(siteHost('http://127.0.0.1:3000/coach')).toBe('127.0.0.1:3000');
     expect(siteHost('https://www.sovafit.app?x=1')).toBe('www.sovafit.app');
   });
