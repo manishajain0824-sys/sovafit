@@ -16,6 +16,19 @@ const BUCKET = 'client-documents';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TYPES: Record<string, string> = { pdf: 'application/pdf', webp: 'image/webp', jpg: 'image/jpeg' };
 const refresh = () => revalidatePath('/clients/[clientId]', 'layout');
+const UUID_SRC = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+
+/** A new upload's exact shape: `<this workspace>/<this client>/<random uuid>.<pdf|webp|jpg>`, nothing else. */
+function isNewUploadPath(path: unknown, workspaceId: string, clientId: unknown): boolean {
+  if (typeof path !== 'string' || typeof clientId !== 'string' || !UUID.test(clientId) || !UUID.test(workspaceId)) return false;
+  return new RegExp(`^${workspaceId}/${clientId}/${UUID_SRC}\\.(pdf|webp|jpg)$`, 'i').test(path);
+}
+
+/** Does a document record (any the caller can see) point at this file? On a read error, assume yes (keep the file). */
+async function referenced(supabase: Awaited<ReturnType<typeof createServerSupabase>>, path: string): Promise<boolean> {
+  const { data, error } = await supabase.from('client_documents').select('id').eq('storage_path', path).limit(1);
+  return Boolean(error) || (data ?? []).length > 0;
+}
 
 export type NewDocument = { id: string; clientId: string; name: string; path: string; contentType: string; sizeBytes: number; shared: boolean };
 
@@ -24,12 +37,11 @@ export async function createDocument(input: NewDocument): Promise<DocumentOutcom
   const { id, clientId, path, contentType, sizeBytes, shared } = input;
   const prefix = `${workspaceId}/${clientId}/`;
   const ext = typeof path === 'string' ? path.split('.').pop() ?? '' : '';
+  const strictPath = isNewUploadPath(path, workspaceId, clientId);
   const valid =
+    typeof id === 'string' &&
     UUID.test(id) &&
-    UUID.test(clientId) &&
-    typeof path === 'string' &&
-    path.startsWith(prefix) &&
-    UUID.test(path.slice(prefix.length, prefix.length + 36)) &&
+    strictPath &&
     TYPES[ext] === contentType &&
     Number.isInteger(sizeBytes) &&
     sizeBytes > 0 &&
@@ -38,8 +50,9 @@ export async function createDocument(input: NewDocument): Promise<DocumentOutcom
   const supabase = await createServerSupabase();
   const takeBack = async (code: ErrorCode): Promise<DocumentOutcome> => {
     const failed = fail(code, 'action:documents.createDocument');
-    // The file was uploaded for a record that wasn't made: remove it (only ever inside this client's folder).
-    if (typeof path === 'string' && path.startsWith(prefix)) {
+    // The file was uploaded for a record that wasn't made: remove it. Only a path of the exact new-upload shape for
+    // this client, and only when no document points at it, so a forged path can't delete another document's file.
+    if (strictPath && !(await referenced(supabase, path as string))) {
       const removed = await supabase.storage.from(BUCKET).remove([path]);
       if (removed.error) return { ...failed, warning: 'The uploaded file could not be removed.' };
     }

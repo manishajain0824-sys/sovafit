@@ -95,7 +95,10 @@ export function decide(f: SecurityFacts): Verdict {
   if (viaPasskey && checked) return secure('passkey');
   if (step === 'verified') return secure('verified');
   if (trustedDeviceValid(f.trustedDevice, f)) return secure('trusted_device');
-  if (viaTotp || viaPasskey) return { kind: 'method_check' };
+  // Only a passkey sign-in goes to the method check. An authenticator code counts only when the site's own code step
+  // checked it (verifyCode sets "checked"): that is where the 5-tries-then-15-minutes lock-out lives. An AAL2 session
+  // reached by sending codes straight to Supabase Auth (no per-account limit there) is sent back to the code step.
+  if (viaPasskey) return { kind: 'method_check' };
   return { kind: 'not_secure' };
 }
 
@@ -119,6 +122,30 @@ export function routeFor(v: Verdict, hasMethod: () => Promise<boolean>): Promise
     case 'not_secure':
       return hasMethod().then(notSecureRoute);
   }
+}
+
+/** How long a fresh check (passkey or authenticator code) counts for removing a sign-in method: 10 minutes. */
+export const FRESH_PROOF_SECONDS = 10 * 60;
+
+/** Did this session prove itself with a passkey or an authenticator code in the last `windowSeconds`? */
+export function recentlyProven(amr: AmrEntry[], nowSeconds: number, windowSeconds = FRESH_PROOF_SECONDS): boolean {
+  return amr.some(
+    (e) => (e.method === 'passkey' || e.method === 'totp') && e.timestamp <= nowSeconds + 60 && nowSeconds - e.timestamp <= windowSeconds,
+  );
+}
+
+/** The email-link sign-ins (Supabase amr methods) that may set a new password on /set-password without the old one. */
+const LINK_METHODS = new Set(['recovery', 'invite', 'otp', 'email', 'magiclink', 'email/signup']);
+export const LINK_SIGN_IN_SECONDS = 15 * 60;
+
+/**
+ * /set-password: the session's newest sign-in is a reset or invite link (or an email code) from the last 15 minutes.
+ * Anyone else (a password, passkey or code session) changes the password from Profile, which asks for the current one.
+ */
+export function linkSignInFresh(amr: AmrEntry[], nowSeconds: number): boolean {
+  let newest: AmrEntry | null = null;
+  for (const e of amr) if (!newest || e.timestamp > newest.timestamp) newest = e;
+  return newest !== null && LINK_METHODS.has(newest.method) && nowSeconds - newest.timestamp <= LINK_SIGN_IN_SECONDS && newest.timestamp <= nowSeconds + 60;
 }
 
 /** The light check the proxy can do without the database (no epoch): could this session be secure at all? */

@@ -37,6 +37,8 @@ export const ERROR_CODES = {
   two_step_email_limit: 'Too many emails for now. Wait 15 minutes, then try again.',
   two_step_email_failed: "Couldn't send the email. Wait a minute, then try again.",
   two_step_code_needed: 'Enter the 6-digit code from your authenticator app first.',
+  two_step_fresh_needed: "For your safety, confirm it's you first.",
+  set_password_link_needed: 'To set a new password, use "Forgot password?" for a fresh email link, or change it from your Profile.',
   two_step_last_method: 'Keep at least one way to sign in: add a passkey or the authenticator app first.',
   sign_in_timeout: 'Signing in is taking too long. Check your connection and try again.',
   otp_expired: 'This link has expired. Ask for a new one.',

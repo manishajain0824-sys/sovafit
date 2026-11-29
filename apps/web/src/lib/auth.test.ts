@@ -110,16 +110,19 @@ describe('requireCoach: sign-in security', () => {
     counts.coach_passkeys = 1;
     await expect(requireCoach()).rejects.toThrow('redirect /security/verify');
   });
-  it('sends a passkey or code sign-in to the method check first', async () => {
+  it('sends a passkey sign-in to the method check first', async () => {
     delete jar[SESSION_STEP_COOKIE];
     getClaims.mockResolvedValue({ data: { claims: { ...passwordOnly, amr: [{ method: 'passkey', timestamp: NOW }] } }, error: null });
     await expect(requireCoach()).rejects.toThrow('redirect /security/check');
+  });
+  it('sends a code sign-in the site never checked to the code step (or set-up), never the method check', async () => {
+    delete jar[SESSION_STEP_COOKIE];
     getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });
-    await expect(requireCoach()).rejects.toThrow('redirect /security/check');
+    await expect(requireCoach()).rejects.toThrow(/redirect \/security\/(verify|setup)/);
   });
   it('a checked session from someone else does not help', async () => {
     getClaims.mockResolvedValue({ data: { claims: { ...secureClaims('u1', 'ana@example.com'), session_id: 's9' } }, error: null });
-    await expect(requireCoach()).rejects.toThrow('redirect /security/check');
+    await expect(requireCoach()).rejects.toThrow(/redirect \/security\/(verify|setup)/);
   });
   it('signs out a session from before "Sign out everywhere"', async () => {
     getClaims.mockResolvedValue({ data: { claims: secureClaims('u1', 'ana@example.com') }, error: null });

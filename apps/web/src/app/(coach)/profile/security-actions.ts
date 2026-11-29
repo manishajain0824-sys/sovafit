@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ErrorCode } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
+import { recentlyProven } from '@/lib/coach-security/rule';
 import { clearSessionStep, clearTrustedDevice, loadSecurityRow, sessionClaims, setSessionStep } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -26,6 +27,18 @@ async function methodsLeft(userId: string) {
   return { passkeys: (passkeys.data ?? []).map((p) => p.passkey_id), totp: Boolean(row?.totp_factor_id) };
 }
 
+/**
+ * Removing a sign-in method needs a fresh check: a passkey or an authenticator code in this session in the last 10
+ * minutes (a hijacked open session, or a trusted device, must not be enough to swap how the coach signs in). The card
+ * then asks for the code (checked on the server with the lock-out) or a passkey, and tries again.
+ */
+async function freshlyProven(): Promise<boolean> {
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims ? sessionClaims(data.claims) : null;
+  return claims !== null && recentlyProven(claims.amr, Math.floor(Date.now() / 1000));
+}
+
 /** Removing a method must not make this very session stop counting (it may have signed in with it). */
 async function keepThisSession(): Promise<void> {
   const supabase = await createServerSupabase();
@@ -40,6 +53,7 @@ export async function removePasskey(passkeyId: string): Promise<SecurityOutcome>
   const left = await methodsLeft(coach.userId);
   if (!left.passkeys.includes(passkeyId)) return { ok: false, code: 'request_invalid' };
   if (left.passkeys.length === 1 && !left.totp) return { ok: false, code: 'two_step_last_method' };
+  if (!(await freshlyProven())) return { ok: false, code: 'two_step_fresh_needed' };
   await store.removePasskey(coach.userId, passkeyId);
   await store.logEvent(coach.userId, 'method_removed', { method: 'passkey' });
   await keepThisSession();
@@ -50,6 +64,7 @@ export async function turnOffAuthenticator(): Promise<SecurityOutcome> {
   const coach = await requireCoach();
   const left = await methodsLeft(coach.userId);
   if (left.passkeys.length === 0) return { ok: false, code: 'two_step_last_method' };
+  if (!(await freshlyProven())) return { ok: false, code: 'two_step_fresh_needed' };
   await store.removeAuthenticator(coach.userId);
   await store.logEvent(coach.userId, 'method_removed', { method: 'authenticator' });
   await keepThisSession();

@@ -105,6 +105,15 @@ test('provisioned coach opens the invite link, sets a password, then signs in wi
   }
 });
 
+test('/auth/confirm refuses link types the site never sends (login CSRF)', async ({ page }) => {
+  // Someone could mint a magic link for their own account and get a victim to click it: only invite and reset links
+  // are accepted, before anything is spent.
+  for (const type of ['magiclink', 'email', 'signup']) {
+    await page.goto(`/auth/confirm?token_hash=abc123&type=${type}&next=/clients`);
+    await expect(page).toHaveURL(/\/sign-in\?error=link$/);
+  }
+});
+
 test('a bad confirm link shows a friendly message on /sign-in', async ({ page }) => {
   await page.goto('/auth/confirm?token_hash=nonsense&type=invite&next=/set-password');
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -126,13 +135,13 @@ test.describe('/auth/confirm with real tokens', () => {
   test.describe.configure({ mode: 'serial' });
 
   test('GET /auth/confirm does not spend the token', async ({ page, browser }) => {
-    const token = await freshToken('magiclink');
-    await page.goto(`/auth/confirm?token_hash=${token}&type=magiclink&next=/clients`);
+    const token = await freshToken('recovery');
+    await page.goto(`/auth/confirm?token_hash=${token}&type=recovery&next=/clients`);
     await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
     // Still valid for a second visitor.
     const other = await browser.newContext();
     const otherPage = await other.newPage();
-    await otherPage.goto(`${WEB_URL}/auth/confirm?token_hash=${token}&type=magiclink&next=/clients`);
+    await otherPage.goto(`${WEB_URL}/auth/confirm?token_hash=${token}&type=recovery&next=/clients`);
     await otherPage.getByRole('button', { name: 'Continue' }).click();
     // Signed in by the link, but a link alone doesn't open the coach site: two-step comes first.
     await expect(otherPage).toHaveURL(CLIENTS_AFTER_TWO_STEP, { timeout: 15_000 });
@@ -143,8 +152,8 @@ test.describe('/auth/confirm with real tokens', () => {
   const EVIL_NEXT = ['//evil.com', '/%09/evil.com', '/%0A/evil.com', '/%0D/evil.com', '/%09%5Cevil.com', 'https://evil.com'];
   for (const next of EVIL_NEXT) {
     test(`/auth/confirm never redirects off-site (next=${next})`, async ({ page }) => {
-      const token = await freshToken('magiclink');
-      await page.goto(`/auth/confirm?token_hash=${token}&type=magiclink&next=${next}`);
+      const token = await freshToken('recovery');
+      await page.goto(`/auth/confirm?token_hash=${token}&type=recovery&next=${next}`);
       await page.getByRole('button', { name: 'Continue' }).click();
       await expect(page).toHaveURL(CLIENTS_AFTER_TWO_STEP, { timeout: 15_000 });
     });
@@ -154,8 +163,8 @@ test.describe('/auth/confirm with real tokens', () => {
   // must check it again. This submits a tampered hidden field to prove the action-level guard on its own.
   for (const evil of ['//evil.com', 'https://evil.com', '/\\evil.com']) {
     test(`the confirm action re-checks a tampered hidden next field (${evil})`, async ({ page }) => {
-      const token = await freshToken('magiclink');
-      await page.goto(`/auth/confirm?token_hash=${token}&type=magiclink&next=/clients`);
+      const token = await freshToken('recovery');
+      await page.goto(`/auth/confirm?token_hash=${token}&type=recovery&next=/clients`);
       const next = page.locator('input[name="next"]');
       await expect(next).toHaveValue('/clients');
       await next.evaluate((el, value) => ((el as HTMLInputElement).value = value), evil);
@@ -173,8 +182,8 @@ test.describe('/auth/confirm with real tokens', () => {
   });
 
   test('a reused confirm link shows the friendly message', async ({ page, browser }) => {
-    const token = await freshToken('magiclink');
-    const url = `/auth/confirm?token_hash=${token}&type=magiclink&next=/clients`;
+    const token = await freshToken('recovery');
+    const url = `/auth/confirm?token_hash=${token}&type=recovery&next=/clients`;
     await page.goto(url);
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page).toHaveURL(/\/clients$/);

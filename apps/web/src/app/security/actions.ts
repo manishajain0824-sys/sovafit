@@ -108,6 +108,25 @@ export async function verifyCode(input: { code: string; trust: boolean; next?: s
 }
 
 /**
+ * The step-up from Profile (adding a passkey or a new password while the authenticator app is on, removing a sign-in
+ * method): the 6-digit code, checked here on the server with the same lock-out as the code step (5 tries, then 15
+ * minutes). Never in the browser: a browser call to Supabase Auth has no per-account limit. Only the authenticator
+ * CalTracker approved is asked. Makes this session AAL2 with a fresh code (Supabase updates the cookies).
+ */
+export async function stepUpCode(input: { code: string }): Promise<SecurityResult> {
+  const ctx = await context();
+  if (ctx.state.verdict.kind !== 'secure') return fail('permission_denied');
+  if (await locked(ctx)) return fail('two_step_locked');
+  const code = typeof input?.code === 'string' ? input.code.replace(/\s/g, '') : '';
+  const factorId = ctx.row?.totp_factor_id;
+  if (!/^\d{6}$/.test(code) || !factorId) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
+  const verified = await ctx.supabase.auth.mfa.challengeAndVerify({ factorId, code });
+  if (verified.error) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
+  await store.clearFailures(ctx.claims.userId);
+  return { ok: true };
+}
+
+/**
  * "Use a recovery code": spends it, removes the lost authenticator, ends every other session and trusted device (the
  * phone may be in someone else's hands), and sends the coach to set up a new method.
  */
