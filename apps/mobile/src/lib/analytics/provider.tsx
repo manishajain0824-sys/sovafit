@@ -5,6 +5,7 @@ import { usePathname } from 'expo-router';
 import { PostHogProvider } from 'posthog-react-native';
 import { RageTapDetector, scrubUrl } from '@caltracker/shared';
 import { useSession } from '@/lib/session';
+import { otaProps } from '@/lib/ota-updates';
 import { getAnalyticsClient, getTaskTracker, identifyPerson, resetAnalytics, screen, track } from './client';
 import { routeTaskSteps } from './route-tasks';
 import { isTap } from './tap-filter';
@@ -59,13 +60,13 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const tracker = getTaskTracker();
-    track('app_opened');
+    track('app_opened', otaProps());
     tracker.start('find_todays_workout');
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') tracker.backgrounded();
       if (state === 'active') {
         tracker.foregrounded();
-        track('app_opened');
+        track('app_opened', otaProps());
         tracker.start('find_todays_workout');
       }
     });

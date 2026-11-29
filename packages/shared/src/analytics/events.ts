@@ -57,6 +57,10 @@ export const ALLOWED_KEYS = [
   'redirect_ms',
   'dns_tcp_ms',
   'nav_type',
+  // app_opened: which over-the-air update is running (apps/mobile/src/lib/ota-update-logic.ts).
+  'ota_update_id',
+  'ota_channel',
+  'ota_emergency',
 ] as const;
 
 export type AnalyticsProps = Record<string, string | number | boolean>;
