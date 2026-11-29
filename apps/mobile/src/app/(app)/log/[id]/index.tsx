@@ -46,6 +46,7 @@ import {
   type Feeling,
   type LogExerciseDoc,
   type Units,
+  type WorkoutDoc,
   type WorkoutLogDoc,
   type ProgressionHistory,
   type RemovedSets,
@@ -67,6 +68,7 @@ import { SyncPill } from '@/components/log/sync-pill';
 import { Button, Card, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
+import { LogLayoutProvider, useLogLayout } from '@/lib/log-layout';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
 import { ignoreTick, type LastDone } from '@/lib/done-guard';
 import { readCachedDetail, type LastResults } from '@/lib/log-api';
@@ -122,7 +124,7 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useUnits } from '@/lib/use-units';
-import { contentMaxWidth, palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity, white } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
@@ -228,9 +230,11 @@ export default function LogScreen() {
   const watching = view === 'watch';
   const stale = source === 'server' && server.kind === 'ok' && server.stale;
   return (
-    <CoachWatchFrame coach={watching ? { ...coach, live: coach.live && !stale } : null}>
-      <OpenLog log={log} units={units} back={back} readOnly={watching} />
-    </CoachWatchFrame>
+    <LogLayoutProvider>
+      <CoachWatchFrame coach={watching ? { ...coach, live: coach.live && !stale } : null}>
+        <OpenLog log={log} units={units} back={back} readOnly={watching} />
+      </CoachWatchFrame>
+    </LogLayoutProvider>
   );
 }
 
@@ -249,17 +253,27 @@ function firstScreen(log: WorkoutLogDoc, sections: FlowSection[], readOnly: bool
   return at ? { mode: 'pages', ...at } : { mode: 'start', section: 0 };
 }
 
-/** The coach's note on the planned workout (the log doesn't keep it): the copy saved on the phone, then the server's. */
-function usePlanNote(workoutId: string | null): string | null {
-  const [note, setNote] = useState<string | null>(null);
+/** The coach's notes on the planned workout: its own and each exercise's, by the plan's exercise id. */
+type PlanNotes = { workout: string | null; exercises: Record<string, string> };
+const NO_PLAN_NOTES: PlanNotes = { workout: null, exercises: {} };
+
+function planNotesOf(doc: WorkoutDoc): PlanNotes {
+  const exercises: Record<string, string> = {};
+  for (const b of doc.blocks) for (const e of b.exercises) if (e.note?.trim()) exercises[e.id] = e.note.trim();
+  return { workout: doc.notes ?? null, exercises };
+}
+
+/** The coach's notes on the planned workout (the log doesn't keep them): the copy saved on the phone, then the server's. */
+function usePlanNote(workoutId: string | null): PlanNotes {
+  const [note, setNote] = useState<PlanNotes>(NO_PLAN_NOTES);
   useEffect(() => {
     if (!workoutId) return;
     let alive = true;
     void (async () => {
       const saved = await readCachedDetail(localToday(), workoutId).catch(() => null);
-      if (alive && saved) setNote(saved.doc.notes ?? null);
+      if (alive && saved) setNote(planNotesOf(saved.doc));
       const fresh = await fetchWorkoutDetail(workoutId).catch(() => null);
-      if (alive && fresh) setNote(fresh.doc.notes ?? null);
+      if (alive && fresh) setNote(planNotesOf(fresh.doc));
     })();
     return () => {
       alive = false;
@@ -285,6 +299,16 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const recentSetId = useMemo(() => (readOnly ? latestTickedSetId(log) : null), [readOnly, log]);
   const coachName = coachFirstName(useCoachProfile()?.name);
   const planNote = usePlanNote(log.workoutId);
+  // The coach's note on each exercise of the plan, by the log's exercise (the iPad note card).
+  const exerciseNotes = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const b of log.blocks)
+      for (const e of b.exercises) {
+        const n = e.plannedWorkoutExerciseId ? planNote.exercises[e.plannedWorkoutExerciseId] : undefined;
+        if (n) out[e.id] = n;
+      }
+    return out;
+  }, [log.blocks, planNote.exercises]);
   // The number boxes in page order, for ‹ › on the keyboard bar (one per logging screen).
   const fieldNav = useMemo(() => new FieldNav(), []);
   // The keypad covers the Undo bar: its wait pauses meanwhile.
@@ -331,6 +355,9 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     // log and sections are read when a link arrives, not followed.
   }, [deepLink.set, deepLink.finish, readOnly]);
   const [last, setLast] = useState<LastResults>({});
+  // The exercise set whose last results loaded: until then (or after a failure, offline) the iPad note card shows no
+  // last-time line rather than a false "first time".
+  const [lastLoadedKey, setLastLoadedKey] = useState<string | null>(null);
   const [history, setHistory] = useState<ProgressionHistory>({});
   const lastTick = useRef<LastDone>(null);
   // The coach took over while something was open: close what edits (photos, info and history may stay open).
@@ -419,7 +446,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     let alive = true;
     // Shared with the lock-screen card, so its ✓ saves the same pre-fill (prefill-cache.ts).
     lastResultsFor(log.id, exerciseKey)
-      .then((r) => alive && setLast(r))
+      .then((r) => {
+        if (!alive) return;
+        setLast(r);
+        setLastLoadedKey(exerciseKey);
+      })
       .catch(() => undefined); // only a hint: no history beats an error
     return () => {
       alive = false;
@@ -1030,7 +1061,9 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           coachName={coachName}
           // The coach's note sits on the workout's first page.
           coachNoteOn={sectionIndex === firstAt ? 0 : -1}
-          coachNote={planNote}
+          coachNote={planNote.workout}
+          exerciseNotes={exerciseNotes}
+          lastLoaded={lastLoadedKey !== null && lastLoadedKey === exerciseKey}
           edges={{
             prev: prevSection ? sections[prevSection.section].title : null,
             next: nextSection ? sections[nextSection.section].title : null,
@@ -1089,6 +1122,8 @@ function SectionPages({
   coachName,
   coachNoteOn,
   coachNote,
+  exerciseNotes,
+  lastLoaded,
   edges,
   nextLabel,
   showNext,
@@ -1119,6 +1154,10 @@ function SectionPages({
   /** The page showing the coach's note (-1: none in this section). */
   coachNoteOn: number;
   coachNote: string | null;
+  /** The coach's note on each exercise of the plan, by log exercise id (shown in the iPad note card). */
+  exerciseNotes: Record<string, string>;
+  /** Last results loaded for these exercises (the note card's "first time" waits for it). */
+  lastLoaded: boolean;
   /** The section a swipe past the first or last page goes on to (its title), or null. */
   edges: { prev: string | null; next: string | null };
   /** "Next: Leg Extension" or "Finish workout". */
@@ -1144,6 +1183,11 @@ function SectionPages({
   // While the Undo bar floats over the bottom of the pages, they can scroll their last row up clear of it.
   const toastRoom = toastOpen ? toastHeight + space[2] : 0;
   const { width } = useWindowDimensions();
+  // iPad: a wider centred column (two columns sideways); the bottom button and the Undo bar line up with the sets.
+  const layout = useLogLayout();
+  const columns = layout.columns;
+  const column = { maxWidth: layout.maxWidth };
+  const footerSlot = layout.split ? { width: columns.right, alignSelf: 'flex-end' as const } : null;
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<FlowPage>>(null);
   // A finger on a set row holds the page swipe (the row swipes instead); one swiped row open at a time.
@@ -1178,7 +1222,7 @@ function SectionPages({
 
   const models = useMemo(() => section.pages.map((p) => buildPage(log, p, units, last, history)), [log, section, units, last, history]);
   // The pages redraw when their models or the room under them change.
-  const pageExtra = useMemo(() => ({ models, toastRoom }), [models, toastRoom]);
+  const pageExtra = useMemo(() => ({ models, toastRoom, coachNote, exerciseNotes, lastLoaded }), [models, toastRoom, coachNote, exerciseNotes, lastLoaded]);
 
   // A page chosen from outside (Next, a change to the log): scroll there.
   useEffect(() => {
@@ -1286,6 +1330,8 @@ function SectionPages({
             recentSetId,
             coachName,
             coachNote: i === coachNoteOn ? coachNote : null,
+            exerciseNotes,
+            lastLoaded,
           });
           const m = models[index];
           return (
@@ -1294,9 +1340,9 @@ function SectionPages({
               testID={`page-${index}`}
               style={{ width }}
               // Room for the ‹ › Done bar above the number pad, so the last rows can scroll clear of it.
-              contentContainerStyle={[styles.pageContent, { padding: space[4], paddingBottom: space[6] + KEYBOARD_BAR_HEIGHT + toastRoom }]}
+              contentContainerStyle={[styles.pageContent, { padding: layout.gutter, paddingBottom: space[6] + KEYBOARD_BAR_HEIGHT + toastRoom }]}
             >
-              <View style={styles.column} accessibilityLabel={`${what(item)} ${index + 1} of ${section.pages.length}`}>
+              <View style={[styles.column, column]} accessibilityLabel={`${what(item)} ${index + 1} of ${section.pages.length}`}>
                 {m.kind === 'superset' ? (
                   <SupersetPage {...pageProps(index)} model={m} onMarkAll={markFor(m)} />
                 ) : m.kind === 'option' ? (
@@ -1309,28 +1355,33 @@ function SectionPages({
           );
         }}
       />
-      <View pointerEvents="box-none" style={[styles.toast, { bottom: (showNext ? footerHeight : insets.bottom) + space[2], paddingHorizontal: space[4] }]}>
-        <View style={styles.column} onLayout={(e) => setToastHeight(e.nativeEvent.layout.height)}>
-          {toast}
+      <View pointerEvents="box-none" style={[styles.toast, { bottom: (showNext ? footerHeight : insets.bottom) + space[2], paddingHorizontal: layout.gutter }]}>
+        <View pointerEvents="box-none" style={[styles.column, column]}>
+          <View style={footerSlot} onLayout={(e) => setToastHeight(e.nativeEvent.layout.height)}>
+            {toast}
+          </View>
         </View>
       </View>
       {showNext ? (
         <View
           onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
-          style={[styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: insets.bottom + space[2] }]}
+          style={[styles.footer, { paddingHorizontal: layout.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[2] }]}
         >
           <Divider edge="top" />
+          {/* In the page's column (its own alignSelf: 'stretch' with a maxWidth sat it at the left edge on iPad). */}
+          <View style={[styles.column, column]}>
           <Pressable
             testID="page-done"
             ph-label={nextLabel === 'Finish workout' ? 'log_finish_workout' : undefined}
             onPress={() => onNext(page)}
             accessibilityRole="button"
-            style={({ pressed }) => [styles.done, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [styles.done, { minHeight: layout.box, borderRadius: radius.pill, paddingHorizontal: space[4] }, footerSlot, pressed && { opacity: pressedOpacity }]}
           >
             <Text style={[logText('button'), styles.onPrimary]} numberOfLines={1}>
               {nextLabel}
             </Text>
           </Pressable>
+          </View>
         </View>
       ) : null}
     </View>
@@ -1456,12 +1507,11 @@ const styles = StyleSheet.create({
   sansTitle: { fontFamily: fontFamilyFor('sans', 800), fontSize: 24, letterSpacing: -0.3 },
   edge: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pageContent: { alignItems: 'center' },
-  column: { width: '100%', maxWidth: contentMaxWidth },
+  // The page's column; its maxWidth comes from the layout (480 on a phone, wider on iPad).
+  column: { width: '100%' },
   footer: { alignItems: 'center', backgroundColor: palette.bg },
   done: {
     alignSelf: 'stretch',
-    maxWidth: contentMaxWidth,
-    minHeight: tapTarget.logging,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: palette.primary,

@@ -9,18 +9,21 @@ Every screen change follows these rules. If a rule does not fit, raise it with t
 
 ## 1. Sizes, layout, spacing
 
-| Size | Width | Shell | Gutter |
+| Size | Width | Shell | Gutter (sides / top) |
 |---|---|---|---|
-| Phone | < 600 | bottom tab bar + More sheet | 16 (`--ct-space-4`) |
-| Tablet | 600–1199 | 56px icon rail | 24 (`--ct-space-6`) |
-| Desktop | ≥ 1200 | sidebar with labels | 48 (**new** `--ct-space-12`) |
+| Phone | < 600 | bottom tab bar + More sheet | 16 / 8 (`--ct-space-4` / `--ct-space-2`) |
+| Tablet | 600–1199 | 76px icon rail: equal 52px items with a label under each icon, 4px apart; fits a landscape iPad in Safari (1180×746) without scrolling | 24 / 24 (`--ct-space-6`) below 900; 40 / 28 (`--ct-space-10`) from 900 |
+| Desktop | ≥ 1200 | 232px sidebar with labels | 40 / 28 (`--ct-space-10`) |
 
-1. Page media queries use only `max-width: 599.98px` / `1199.98px` (+ matching `min-width`). Add token `breakpoints.desktop = 1200`; `split: 1000` and `webSidebarCollapse: 900` are legacy, delete when unused.
+The gutters live in `coach.module.css` `.content` as `--coach-content-x` / `--coach-content-top`; full-bleed bands (Training now, the live header) undo exactly those, never their own numbers. 48 (`--ct-space-12`) on desktop is the target once pages are checked at that width.
+
+1. Page media queries use only `max-width: 599.98px` / `1199.98px` (+ matching `min-width`). Known exception: the coach shell's gutter still steps at `max-width: 899.98px` (24 below, 40 above), kept so pages don't shift; fold it into the 600/1200 steps when the gutters move to 48. Add token `breakpoints.desktop = 1200`; `split: 1000` and `webSidebarCollapse: 900` are legacy, delete when unused.
 2. Components (rows, cards, toolbars, set tables) adapt with **container queries**, not page media queries.
 3. Touch vs mouse = `(hover: none) and (pointer: coarse)`, never width.
 4. No sideways page scroll at any size. Wide content scrolls in its own box or becomes a list.
 5. Desktop page content max width ~1100px, centred. Long text ≤ 70ch; feeds/chat/forms ≤ 640–760px.
 6. Tablet portrait (820) is its own layout: decide per screen "list → full-screen detail" or two panes.
+   - iPad app, workout logger (`apps/mobile/src/lib/log-layout-logic.ts`): upright = one centred 720pt column with bigger boxes (64pt), numbers and logging text (×1.2); sideways (≥ 1000pt and wider than tall) = two columns, the exercise (photo, chips, notes, Note/Swap/···) left and its sets (or a superset's rounds), Add set/Drop set and Mark all right, the bottom button and Undo bar under the sets. The coach's notes (the workout's and the exercise's) and "Last time" show in a card ("NOTE FROM <coach>"): under Mark all when upright, under Note/Swap/··· on the left when sideways; "Last time: first time" without history (luis-batch-1 item 5); on a superset, each exercise's note with its number and name and no last-time line. Columns get explicit widths (never flex), so rotating keeps 42/58; LAST TIME widens with the text on iPad. The phone keeps the coach's line at the top. Below 600pt (Split View, Slide Over) it is the phone layout. Today and the summary use the same 720pt column (`tabletColumnMaxWidth`).
 7. Spacing only from `--ct-space-N` (4pt grid): 1=4, 2=8, 2.5=10, 3=12, 3.5=14, 4=16, 4.5=18, 6=24. **Add** 8=32, 10=40, 12=48. No raw px.
 8. Rhythm: 12 between rows/fields, 24 between sections, pop-up padding 16 (phone) / 24 (larger).
 9. Radius from tokens only: `--ct-radius-button` 16, `--ct-radius-input` 12, card 20, pill 999.
@@ -34,7 +37,7 @@ Token roles (TH1; light / dark): `bg`, `card`, `fill`, `text`, `text2`, `copper-
 2. Ink (dark: ivory) = `text`, selection, focus. Primary button = copper: light `#8E5030` + white, dark `#B8734F` + Obsidian.
 3. **Selected segmented tab** = `card` pill + 1.5px `text` outline (`--ct-border-width-secondary-button`), text 800. Unselected = `text2` on `fill`.
 4. Selected toggle/filter chip = `selected` fill (ink / ivory), `on-selected` text. Switch "on" = `selected` track.
-5. **Done/complete** = **sage** ✓ (`success`) + a text label, or the `success-bg` tint. Done *words* (ticked sets, "Done", "3/3", done chips) use `success-text` (light `#1C6B37`, dark `#74C98A`): a clearer green that stays ≥ 4.5 : 1 on cards, the sand fill, done rows and the live view's "on now" row. `success` stays for ✓ circles, rail dots and done fills. Copper text (`copper-text`) only for achievements (PRs, stickers, goals).
+5. **Done/complete** = **green** ✓ (`success`) + a text label, or the `success-bg` tint. One done green everywhere (light `#1C6B37`, dark `#74C98A`; PO, 2026-11-28): ✓ circles, rail dots and done fills use `success`, done *words* (ticked sets, "Done", "3/3", done chips) use `success-text`, and both hold the same value. It stays ≥ 4.5 : 1 on cards, the sand fill, done rows and the live view's "on now" row. The ✓ on a filled circle is `on-success` (white on light, Obsidian on dark), ≥ 4.5 : 1. Copper text (`copper-text`) only for achievements (PRs, stickers, goals).
 6. Finish is the primary (copper) button. Info = `info`, warning = `warning`, error = `error`; each has a `-bg` tint for chips.
 7. Never colour alone: every status has a text label.
 8. `line` (#857A71 / #85796F, ≥ 3:1) for inputs, chips, ticks. `divider` for rows only. Cards have **no borders and no shadows** (they sit on `card`).
@@ -184,7 +187,7 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS.
 2. Screenshots in the PR at **390×844 (and 375×667 for forms/pop-ups), 820×1180, 1280×800**; pop-ups shown open; plus phone landscape (844×390) for pop-ups.
 3. Checked yourself in Xcode simulators + Maestro for phone/iPad (keyboard, safe area, Split View).
 4. Automated 3-size Playwright check, in both themes: no horizontal scroll · no target < 44px · no text < 12px · main action visible on first screen (or in a pinned bar/footer) · no title ellipsis at 375 for seed names.
-5. By eye, in light and dark: ≤ 1 copper (primary) button; no lime; done is sage ✓ + label; focus ring visible on every control (Tab through); disabled buttons focusable with a reason; long editors show Save only when dirty; title once; "‹ Parent"; plain `ListRow`s, whole row opens; `SearchBox` + smart search; `AdaptiveDialog` (pinned header/footer, no nested dialogs, Discard prompt, focus returns); states (loading/empty/error) present; only `var(--ct-*)` tokens and shared breakpoints; Back/swipe-back closes exactly one layer (test `page.goBack()` after opening every sheet/editor/dialog); Library menu per §8.
+5. By eye, in light and dark: ≤ 1 copper (primary) button; no lime; done is green ✓ + label; focus ring visible on every control (Tab through); disabled buttons focusable with a reason; long editors show Save only when dirty; title once; "‹ Parent"; plain `ListRow`s, whole row opens; `SearchBox` + smart search; `AdaptiveDialog` (pinned header/footer, no nested dialogs, Discard prompt, focus returns); states (loading/empty/error) present; only `var(--ct-*)` tokens and shared breakpoints; Back/swipe-back closes exactly one layer (test `page.goBack()` after opening every sheet/editor/dialog); Library menu per §8.
 6. `pnpm check` (typecheck, lint, tests) passes on hosted CI.
 
 ---

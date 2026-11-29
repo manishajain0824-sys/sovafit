@@ -24,7 +24,7 @@ import { planChanges } from '@/lib/log-flow-model';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { REOPEN_OFFLINE, useActiveLog } from '@/lib/use-active-log';
 import { useUnits } from '@/lib/use-units';
-import { palette, stickerTheme } from '@/theme/theme';
+import { palette, stickerTheme, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
@@ -49,7 +49,9 @@ type Comments = { kind: 'loading' } | { kind: 'ok'; comments: LogComment[] } | {
 export default function SummaryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, device } = useTheme();
+  // iPad: the same wider centred column as the logger.
+  const maxWidth = device === 'tablet' ? tabletColumnMaxWidth : undefined;
   const units = useUnits();
   const { finishedLog, log: active, pending, reopen } = useActiveLog();
   // The phone's own copy first (it works with no signal): just finished, or still waiting to upload.
@@ -143,7 +145,7 @@ export default function SummaryScreen() {
 
   if (units === null || (log === null && remote.kind === 'loading')) {
     return (
-      <Screen>
+      <Screen maxWidth={maxWidth}>
         <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
       </Screen>
     );
@@ -151,7 +153,7 @@ export default function SummaryScreen() {
 
   if (log === null || log.status !== 'completed') {
     return (
-      <Screen>
+      <Screen maxWidth={maxWidth}>
         <Card>
           {remote.kind === 'failed' ? (
             <>
@@ -215,7 +217,7 @@ export default function SummaryScreen() {
   );
 
   return (
-    <Screen footer={footer}>
+    <Screen footer={footer} maxWidth={maxWidth}>
       <View style={{ gap: space[1] }}>
         <Text style={[text('sectionHeading'), styles.doneLabel]}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
         <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header" testID="summary-name">

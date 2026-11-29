@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fontFamilyFor } from './fonts';
-import { LOG_TEXT_SCALE, logMaxFontScale, logTextStyle, textStyle } from './typography';
+import { LOG_TEXT_SCALE, LOG_TEXT_SCALE_TABLET, logMaxFontScale, logTextStyle, textStyle } from './typography';
 
 describe('textStyle', () => {
   it('builds the phone screen title from the tokens', () => {
@@ -42,8 +42,12 @@ describe('logTextStyle', () => {
     expect(LOG_TEXT_SCALE).toBe(1.1);
     const sizes = (['screenTitle', 'sectionHeading', 'body', 'caption', 'button'] as const).map((r) => logTextStyle(r, 'phone').fontSize);
     expect(sizes).toEqual([33, 18, 17, 13, 17]);
-    expect(logTextStyle('screenTitle', 'tablet').fontSize).toBe(35);
-    expect(logTextStyle('button', 'tablet').fontSize).toBe(18);
+  });
+
+  it('makes them 20% bigger on an iPad', () => {
+    expect(LOG_TEXT_SCALE_TABLET).toBe(1.2);
+    const sizes = (['screenTitle', 'sectionHeading', 'body', 'caption', 'button'] as const).map((r) => logTextStyle(r, 'tablet').fontSize);
+    expect(sizes).toEqual([38, 19, 18, 14, 19]);
   });
 
   it('keeps everything else of the role', () => {
