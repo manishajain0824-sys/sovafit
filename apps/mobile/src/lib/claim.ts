@@ -37,12 +37,13 @@ export async function removedFrom(): Promise<string | null> {
  * asking (joining happens only when they tap "Join" or open an invite link).
  */
 export async function currentWorkspace(): Promise<ClaimedWorkspace | null> {
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from('workspace_members')
     .select('workspace_id, workspaces(name)')
     .eq('role', 'client')
     .limit(1);
-  if (error) throw error;
+  // The HTTP status rides along, so the caller can tell an outage (5xx: keep the client in) from a refusal.
+  if (error) throw Object.assign(error, { status });
   const row = data[0];
   return row ? { workspaceId: row.workspace_id, workspaceName: row.workspaces?.name ?? '' } : null;
 }

@@ -84,7 +84,9 @@ export default function Today() {
   // The guard itself is a ref: state only updates on the next render, so two quick taps could both get past it.
   const startingRef = useRef(false);
   // Loads can overlap (focus + pull to refresh): only the latest answer is shown.
-  const latest = useRef(createLoadTickets()).current;
+  const ticketsRef = useRef<ReturnType<typeof createLoadTickets> | null>(null);
+  ticketsRef.current ??= createLoadTickets();
+  const latest = ticketsRef.current;
   const finishedRef = useRef(finished);
   useEffect(() => {
     finishedRef.current = finished;

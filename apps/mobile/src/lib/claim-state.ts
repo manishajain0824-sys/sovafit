@@ -22,10 +22,11 @@ export function claimedFromSaved(prev: Claimed | null, userId: string, saved: Cl
 }
 
 /**
- * The check failed. No signal: keep what is shown (the saved link included), so a connected client is never
- * disconnected by a dropped connection. Any other failure of the read-only check (a refusal, e.g. a removed or paused
- * client the database now turns away): the saved link is forgotten and the client is moved out to the "could not check"
- * screen, so a cached link can't keep them in the app launch after launch. A failed Join keeps the Join screen.
+ * The check failed. Only for now (no signal, an outage, a timeout; checkFailureKind): keep what is shown (the saved link
+ * included), so connected clients are never moved out by a dropped connection or a server hiccup. A definitive refusal
+ * of the read-only check (e.g. a removed or paused client the database now turns away): the saved link is forgotten and
+ * the client is moved out to the "could not check" screen, so a cached link can't keep them in the app launch after
+ * launch. A failed Join keeps the Join screen.
  */
 export function claimedAfterFailure(
   prev: Claimed | null,
@@ -38,9 +39,29 @@ export function claimedAfterFailure(
   return { claimed: kept && !forgetSaved ? kept : noCoach(userId), forgetSaved };
 }
 
-/** A failed read-only check that was not a dropped connection: the saved coach link must go. */
+/** PostgREST's own "can't reach the database right now" codes, and Postgres's statement timeout. */
+const TRANSIENT_CODES = /^(PGRST00[0-3]|57014)$/;
+
+/**
+ * Whether a failed coach-link check is only for now (no signal, an outage, a timeout: keep the client where they are)
+ * or a definitive refusal (the database turned them away: 42501, an expired or invalid token PGRST301/302, HTTP 401/403,
+ * or a raise of its own). Transient: a network failure (AbortError and TimeoutError included), HTTP status 500 or more,
+ * PGRST000–003, 57014, or no error code at all (a 502 gateway page or an empty body PostgREST couldn't parse).
+ * "No coach row" is not a failure: the check answers null and the saved link is forgotten there.
+ */
+export function checkFailureKind(error: unknown): 'transient' | 'definitive' {
+  if (isOfflineError(error)) return 'transient';
+  const e = typeof error === 'object' && error !== null ? (error as { code?: unknown; status?: unknown; name?: unknown }) : {};
+  if (e.name === 'AbortError' || e.name === 'TimeoutError') return 'transient';
+  if (typeof e.status === 'number' && e.status >= 500) return 'transient';
+  if (typeof e.code !== 'string' || e.code === '') return 'transient';
+  if (TRANSIENT_CODES.test(e.code)) return 'transient';
+  return 'definitive';
+}
+
+/** A failed read-only check that was a definitive refusal: the saved coach link must go. */
 export function forgetsSavedClaim(mode: 'claim' | 'read', error: unknown): boolean {
-  return mode === 'read' && !isOfflineError(error);
+  return mode === 'read' && checkFailureKind(error) === 'definitive';
 }
 
 /**

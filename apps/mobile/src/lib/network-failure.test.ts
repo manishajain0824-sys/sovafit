@@ -42,3 +42,11 @@ describe('isOfflineError / isPostgrestShapeError (build 18)', () => {
     expect(isPostgrestShapeError(null)).toBe(false);
   });
 });
+
+describe('AbortError / TimeoutError count as no signal (re-review)', () => {
+  it('matches by name', async () => {
+    const { isNetworkFailure } = await import('./network-failure');
+    expect(isNetworkFailure(Object.assign(new Error('Aborted'), { name: 'AbortError' }))).toBe(true);
+    expect(isNetworkFailure(Object.assign(new Error('x'), { name: 'TimeoutError' }))).toBe(true);
+  });
+});

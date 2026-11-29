@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
-vi.mock('./supabase', () => ({ supabase: { rpc } }));
+type Answer = { data: unknown[] | null; error: unknown; status: number };
+const { rpc, answer } = vi.hoisted(() => {
+  const current: Answer = { data: [], error: null, status: 200 };
+  return { rpc: vi.fn(), answer: { current } };
+});
+vi.mock('./supabase', () => {
+  const q: Record<string, unknown> = {};
+  for (const m of ['select', 'eq']) q[m] = () => q;
+  q.limit = () => Promise.resolve(answer.current);
+  return { supabase: { rpc, from: () => q } };
+});
 
-import { joinQuestion, pendingInvite } from './claim';
+import { currentWorkspace, joinQuestion, pendingInvite } from './claim';
 
 beforeEach(() => rpc.mockReset());
 
@@ -29,5 +38,19 @@ describe('joinQuestion', () => {
     expect(q.title).toBe('Join Luca Fitness?');
     expect(q.button).toBe('Join Luca Fitness');
     expect(q.body).toContain('they will see your workouts, meals, body scans, Apple Health numbers and form answers');
+  });
+});
+
+describe('currentWorkspace (the read-only check)', () => {
+  it('no coach row (removed): null, so the saved link is forgotten', async () => {
+    answer.current = { data: [], error: null, status: 200 };
+    await expect(currentWorkspace()).resolves.toBeNull();
+  });
+
+  it('a failure carries the HTTP status, so an outage can be told from a refusal', async () => {
+    answer.current = { data: null, error: { message: 'Bad Gateway', code: '' }, status: 502 };
+    await expect(currentWorkspace()).rejects.toMatchObject({ status: 502 });
+    answer.current = { data: null, error: { message: 'permission denied', code: '42501' }, status: 403 };
+    await expect(currentWorkspace()).rejects.toMatchObject({ status: 403, code: '42501' });
   });
 });

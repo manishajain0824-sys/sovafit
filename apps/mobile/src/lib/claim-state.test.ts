@@ -1,13 +1,13 @@
 import type { Session } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { claimedAfterFailure, claimedFromSaved, forgetsSavedClaim, sessionAfterLoad, type Claimed } from './claim-state';
+import { checkFailureKind, claimedAfterFailure, claimedFromSaved, forgetsSavedClaim, sessionAfterLoad, type Claimed } from './claim-state';
 
 const ws = { workspaceId: 'ws1', workspaceName: 'Luca Fitness' };
 const saved: Claimed = { userId: 'u1', workspace: ws, removedFrom: null, coachAccount: null, pendingInvite: null };
 const noCoach: Claimed = { userId: 'u1', workspace: null, removedFrom: null, coachAccount: null, pendingInvite: null };
 const network = { message: 'TypeError: Network request failed', code: '' };
-const refused = { message: 'client paused', code: 'P0001' };
-const forbidden = { message: 'permission denied for table workspace_members', code: '42501' };
+const refused = { message: 'client paused', code: 'P0001', status: 400 };
+const forbidden = { message: 'permission denied for table workspace_members', code: '42501', status: 403 };
 
 describe('the coach link saved on the phone, at launch', () => {
   it('draws the app from it until the check answers', () => {
@@ -27,7 +27,7 @@ describe('a failed coach-link check (review I1)', () => {
   });
 
   it('saved link + any other error (removed, paused, refused): moved out, and the saved link is forgotten', () => {
-    for (const e of [refused, forbidden, new Error('boom')]) {
+    for (const e of [refused, forbidden]) {
       expect(claimedAfterFailure(saved, 'u1', 'read', e)).toEqual({ claimed: noCoach, forgetSaved: true });
       expect(forgetsSavedClaim('read', e)).toBe(true);
     }
@@ -46,6 +46,41 @@ describe('a failed coach-link check (review I1)', () => {
   it('another account’s state is never kept', () => {
     expect(claimedAfterFailure(saved, 'u2', 'read', network).claimed).toEqual({ ...noCoach, userId: 'u2' });
   });
+});
+
+describe('an outage is not a removal (re-review: transient vs definitive)', () => {
+  const transient = {
+    '502 gateway page, no code': { message: '<html>Bad Gateway</html>', code: '', status: 502 },
+    'empty body, no code at all': { message: '', status: 503 },
+    'PGRST002 (schema cache / database unreachable)': { message: 'Could not query the database for the schema cache', code: 'PGRST002', status: 503 },
+    'PGRST000': { message: 'Could not connect with the database', code: 'PGRST000', status: 503 },
+    '57014 statement timeout': { message: 'canceling statement due to statement timeout', code: '57014', status: 500 },
+    'any 5xx with a code': { message: 'oops', code: 'XX000', status: 500 },
+    'AbortError': Object.assign(new Error('Aborted'), { name: 'AbortError' }),
+    'TimeoutError': Object.assign(new Error('The operation timed out.'), { name: 'TimeoutError' }),
+    'no signal': network,
+  };
+  const definitive = {
+    '42501 permission denied': forbidden,
+    'PGRST301 JWT': { message: 'JWT expired', code: 'PGRST301', status: 401 },
+    'PGRST302': { message: 'Anonymous access is disabled', code: 'PGRST302', status: 401 },
+    'a raise of its own (paused client)': refused,
+  };
+
+  for (const [name, e] of Object.entries(transient)) {
+    it(`${name}: transient, the saved link and the client stay`, () => {
+      expect(checkFailureKind(e)).toBe('transient');
+      expect(claimedAfterFailure(saved, 'u1', 'read', e)).toEqual({ claimed: saved, forgetSaved: false });
+    });
+  }
+
+  for (const [name, e] of Object.entries(definitive)) {
+    it(`${name}: definitive, moved out and the saved link forgotten`, () => {
+      expect(checkFailureKind(e)).toBe('definitive');
+      expect(claimedAfterFailure(saved, 'u1', 'read', e)).toEqual({ claimed: noCoach, forgetSaved: true });
+    });
+  }
+
 });
 
 describe('the session at launch (review M4)', () => {

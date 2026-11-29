@@ -1,5 +1,5 @@
 // Tells a dropped connection (try again later) from an answer the server gave (refused, bad request).
-const NETWORK = /network request failed|failed to fetch|network ?error|load failed|timed? ?out|internet connection/i;
+const NETWORK = /network request failed|failed to fetch|network ?error|load failed|timed? ?out|internet connection|AbortError|TimeoutError/i;
 
 /**
  * True when the failure is the connection (no signal), not an answer from the server. Handles the shapes the app sees:

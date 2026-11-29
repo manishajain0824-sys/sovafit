@@ -13,11 +13,11 @@ const DOT = 6;
  * less-text board LT9). Tapping the pill shows one line under the title; tapping again hides it. `children` is the
  * title itself (give it no flex: 1, so the pill sits right after the words). At large text the pill wraps under it.
  * `updating` (build 18): a quiet grey "Updating…" in the same spot while the screen shows its saved copy and the fresh
- * read is on its way; the Offline pill replaces it.
+ * read is on its way; the Offline pill replaces it. Screens that pass it (true or false) keep its space reserved.
  */
 export function OfflineTitle({
   offline,
-  updating = false,
+  updating,
   children,
   testID = 'offline-pill',
 }: {
@@ -57,12 +57,15 @@ export function OfflineTitle({
               {OFFLINE_PILL_TEXT}
             </Text>
           </Pressable>
-        ) : updating ? (
+        ) : updating !== undefined ? (
+          // Always in place on screens that use it (hidden when not updating), so the title row never changes height
+          // when it appears or goes.
           <Text
-            testID="updating-note"
-            style={[text('caption'), styles.updating]}
-            accessibilityLabel={UPDATING_A11Y}
-            accessibilityLiveRegion="polite"
+            testID={updating ? 'updating-note' : undefined}
+            style={[text('caption'), styles.updating, !updating && styles.hidden]}
+            accessibilityLabel={updating ? UPDATING_A11Y : undefined}
+            accessibilityElementsHidden={!updating}
+            importantForAccessibility={updating ? 'auto' : 'no-hide-descendants'}
             maxFontSizeMultiplier={1.4}
           >
             {UPDATING_TEXT}
@@ -86,4 +89,5 @@ const styles = StyleSheet.create({
   note: { color: palette.text2 },
   // Same height as the pill, so the title doesn't move when one replaces the other.
   updating: { color: palette.text2, minHeight: 28, lineHeight: 28 },
+  hidden: { opacity: 0 },
 });
