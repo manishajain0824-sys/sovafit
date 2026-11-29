@@ -29,5 +29,5 @@ if [ -n "$(git status --porcelain -- . ../../packages)" ]; then
   echo "Warning: uncommitted changes in the app or packages/ will be part of this update." >&2
 fi
 echo "Runtime version (fingerprint) of this checkout:"
-npx expo-updates fingerprint:generate --platform ios 2>/dev/null | node -e 'console.log("  " + JSON.parse(require("fs").readFileSync(0)).hash)'
+npx expo-updates fingerprint:generate --platform ios 2>/dev/null | node -e 'console.log("  " + JSON.parse(require("fs").readFileSync(0)).hash)' || true
 $EAS update --branch "$BRANCH" --platform ios --message "$MESSAGE"

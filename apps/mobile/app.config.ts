@@ -21,6 +21,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...config.ios,
       associatedDomains: UNIVERSAL_LINK_HOSTS.map((host) => `applinks:${host}`),
     },
+    // Stated, not detected: Expo adds "web" when it can find react-dom, which pnpm's bin shims (NODE_PATH) make
+    // visible to `eas update` but not to the Xcode build, giving them different fingerprints for the same code.
+    platforms: ['ios', 'android'],
     runtimeVersion: { policy: 'fingerprint' },
     updates: hasProject
       ? {

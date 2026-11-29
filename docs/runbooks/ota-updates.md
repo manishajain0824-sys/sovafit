@@ -23,6 +23,11 @@ Expo (EAS Update), and phones download them quietly. Builds are still made on th
   `appVersion` because we bump only the build number (the version stays 1.0.0): with `appVersion` every build would
   share one runtime and a JS update could reach a build missing the native code it calls, crashing it. The cost: after
   any native change, older builds stop getting updates until people install the new build (that is the safe outcome).
+  Two things keep the hash the same on the build Mac and where `eas update` runs: `platforms` is stated in
+  `app.config.ts` (Expo would otherwise add "web" only when pnpm's shims make react-dom visible), and
+  `fingerprint.config.js` leaves out `package.json` scripts. A build's hash is in
+  `Sovafit.app/EXUpdates.bundle/fingerprint`; `npx expo-updates fingerprint:generate --platform ios` prints the
+  checkout's.
 - Off until the EAS project exists: with no `extra.eas.projectId` in `app.json`, `app.config.ts` sets
   `updates.enabled: false` and prints a line, so builds still work.
 
