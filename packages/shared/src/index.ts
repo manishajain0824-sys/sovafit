@@ -928,3 +928,7 @@ export * from './tasks/index';
 
 // Questionnaires (boards QN1–QN8): the form document, the ready-made interview, answers, flags and builder edits.
 export * from './forms/index';
+
+// Supabase API keys: publishable/secret keys with the legacy anon/service_role keys as fallback (docs/runbooks/supabase-api-keys.md).
+export { namedSupabaseKey, publicSupabaseKey, secretSupabaseKey, supabaseKeyKind } from './supabase-keys';
+export type { SupabaseKeyKind } from './supabase-keys';
