@@ -7,19 +7,42 @@ import { useTheme } from '@/theme/use-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
 
-/** Tracks the iOS/Android "Reduce Motion" setting. */
+/**
+ * A hook tracking one accessibility setting, null until it has been read once. The last value is kept for the app's
+ * life, so later screens start with it at once. For screens that must start with the right value (the sticker reveal).
+ */
+function cachedSetting(
+  read: () => Promise<boolean>,
+  event: 'reduceMotionChanged' | 'screenReaderChanged',
+): () => boolean | null {
+  let cache: boolean | null = null;
+  return function useSetting() {
+    const [value, setValue] = useState<boolean | null>(cache);
+    useEffect(() => {
+      let alive = true;
+      const set = (v: boolean) => {
+        cache = v;
+        if (alive) setValue(v);
+      };
+      void read().then(set);
+      const sub = AccessibilityInfo.addEventListener(event, set);
+      return () => {
+        alive = false;
+        sub.remove();
+      };
+    }, []);
+    return value;
+  };
+}
+
+/** The iOS/Android "Reduce Motion" setting; null until first read. */
+export const useReduceMotionSetting = cachedSetting(() => AccessibilityInfo.isReduceMotionEnabled(), 'reduceMotionChanged');
+/** Whether VoiceOver/TalkBack is on; null until first read. */
+export const useScreenReaderSetting = cachedSetting(() => AccessibilityInfo.isScreenReaderEnabled(), 'screenReaderChanged');
+
+/** Tracks the iOS/Android "Reduce Motion" setting (false until read). */
 export function useReduceMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((v) => alive && setReduce(v));
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-  return reduce;
+  return useReduceMotionSetting() ?? false;
 }
 
 // Copper = primary (UI rules §2.1). Finish is the same copper button. No under-shadow base any more.
