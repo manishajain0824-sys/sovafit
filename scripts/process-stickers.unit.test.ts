@@ -148,7 +148,10 @@ describe('committed sticker assets', () => {
   const dirs = ['apps/mobile/assets/stickers', 'apps/web/public/stickers'];
 
   // The 44 stickers added on 2026-11-24 (dinosaurs, Legends) show an emoji until their art is processed.
-  const withArt = STICKERS.filter((s) => !isNewSticker(s) || existsSync(path.join(root, dirs[0]!, `${s.key}.webp`)));
+  // Sticker set 2 (2026-11-28) likewise waits for its art.
+  const withArt = STICKERS.filter(
+    (s) => (!isNewSticker(s) && s.set !== 2) || existsSync(path.join(root, dirs[0]!, `${s.key}.webp`)),
+  );
 
   it('cover every STICKERS key at every size, in the app and on the web (the new ones once their art is in)', () => {
     expect(withArt.length).toBeGreaterThanOrEqual(60);
