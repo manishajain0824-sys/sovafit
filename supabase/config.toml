@@ -305,7 +305,8 @@ max_frequency = "5s"
 
 # Passkeys (first-factor sign-in for coaches, docs/runbooks/coach-signin-security.md). The pinned CLI (2.67.1) rejects
 # these sections and its Auth (v2.184) has no passkeys, so they stay commented until the CLI is upgraded. Hosted
-# projects set them in the dashboard; the RP ID can never change once passkeys exist.
+# projects set them in the dashboard (live: RP ID sovafit.app, docs/runbooks/apex-cutover.md); changing the RP ID
+# makes every existing passkey stop working.
 # [auth.passkey]
 # enabled = true
 # [auth.webauthn]

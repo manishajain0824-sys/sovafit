@@ -1,6 +1,8 @@
 // A coach account (workspace owner or staff) signed into the client app: which "no coach" screen to show, and the coach
 // site it points to. No network, no React.
 
+import { SITE_URL } from '@caltracker/shared';
+
 export type NoCoachScreen = 'coach-account' | 'invite';
 
 /**
@@ -12,8 +14,8 @@ export function noCoachScreen(roles: readonly string[]): NoCoachScreen {
   return roles.includes('owner') || roles.includes('staff') ? 'coach-account' : 'invite';
 }
 
-/** The coach site when EXPO_PUBLIC_COACH_SITE_URL isn't set. */
-export const COACH_SITE_DEFAULT = 'https://staging.sovafit.app';
+/** The coach site when EXPO_PUBLIC_COACH_SITE_URL isn't set (builds up to 16 have the old staging address, which redirects here). */
+export const COACH_SITE_DEFAULT = SITE_URL;
 
 /** The configured coach site (an http(s) address), else the default. */
 export function coachSiteUrl(configured: string | undefined): string {
@@ -21,7 +23,7 @@ export function coachSiteUrl(configured: string | undefined): string {
   return /^https?:\/\/[^\s/?#]+/i.test(url) ? url : COACH_SITE_DEFAULT;
 }
 
-/** "staging.sovafit.app": the address shown under the button (no scheme, path or query). */
+/** "sovafit.app": the address shown under the button (no scheme, path or query). */
 export function siteHost(url: string): string {
   return url.replace(/^https?:\/\//i, '').replace(/[/?#].*$/, '');
 }

@@ -1,5 +1,7 @@
 # Moving to production: checklist
 
+> **2026-11-28:** the plan below predates the move to sovafit.app. Today the live coach site is **https://sovafit.app** (the old `staging.sovafit.app` redirects there) on Supabase project `vfjnnofocxbpnhwpvkva`; see `docs/runbooks/apex-cutover.md`. The steps about freeing the bare domain for a separate production Worker no longer apply.
+
 Last updated 2026-11-10. Everything today runs on **staging**, the test setup: `staging.caltracker.app` plus the staging database. Production is a separate, clean copy that Luca's real clients will use. It has its own database, its own keys, and the address `caltracker.app`.
 
 How to read this list:
