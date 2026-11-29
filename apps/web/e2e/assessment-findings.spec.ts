@@ -208,7 +208,7 @@ for (const { size, use } of SIZES) {
 
       // On the client's calendar, and in the database with the dose filled in.
       await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/training`));
-      await expect(page.getByText('Corrective – Vera').first()).toBeVisible();
+      await expect(page.getByText('Corrective – Vera').filter({ visible: true }).first()).toBeVisible();
       const saved = await admin
         .from('workouts')
         .select('id, name, workout_blocks (workout_exercises (exercise_id, each_side, workout_sets (target_reps_min, rest_seconds)))')

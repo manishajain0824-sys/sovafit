@@ -4,6 +4,7 @@ import { fillSignIn } from './helpers';
 import {
   CLIENT_CSV_MAX_ROWS,
   EMAIL_HEADERS,
+  EMAIL_LOGO_PATH,
   FIRST_NAME_HEADERS,
   LAST_NAME_HEADERS,
   NAME_HEADERS,
@@ -300,3 +301,14 @@ test('the browser tab and home-screen icons are the Sovafit owl, served without 
   expect(png.status()).toBe(200);
   expect(png.headers()['content-type']).toContain('image/png');
 });
+
+test('the email logo PNG is served without signing in (every Sovafit email loads it)', async ({ playwright, baseURL }) => {
+  // A fresh context with no cookies, like a mail client fetching the image.
+  const anon = await playwright.request.newContext({ ...(baseURL ? { baseURL } : {}), storageState: { cookies: [], origins: [] } });
+  const res = await anon.get(EMAIL_LOGO_PATH, { maxRedirects: 0 });
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toContain('image/png');
+  expect((await res.body()).subarray(1, 4).toString()).toBe('PNG');
+  await anon.dispose();
+});
+

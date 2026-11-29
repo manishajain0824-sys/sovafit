@@ -97,6 +97,18 @@ describe('the gate (app_config.sticker_set2_min_build)', () => {
     expect(p.fromQueue).toBeNull();
     expect(p.discard).toEqual([]);
   });
+  it('keeps a waiting landmark after week 52 queued while set 2 is off, and gives it once it is on', () => {
+    const q = [queued({ kind: 'landmark', key: 'gateway-of-india', value: null })];
+    const off = planAward(base({ stickerSet2: false, bonusQueue: q }));
+    expect(off.award.landmarks).toEqual([]);
+    expect(off.award.ladder).not.toBeNull();
+    expect(off.fromQueue).toBeNull();
+    expect(off.discard).toEqual([]);
+    const on = planAward(base({ bonusQueue: q }));
+    expect(on.award.landmarks).toEqual(['gateway-of-india']);
+    expect(on.award.ladder).toBeNull();
+    expect(on.fromQueue).toBe(q[0]!.id);
+  });
 });
 
 describe('1. light animals (completed sets)', () => {
@@ -127,6 +139,24 @@ describe('1. light animals (completed sets)', () => {
   });
 });
 
+describe('1b. a correction after set 2 is on (spec: "Corrections of older awards")', () => {
+  it('backfills a light animal on an old award that had nothing, once, but never next to a bonus sticker', () => {
+    // Awarded while set 2 was off: too light for any animal, no bonus.
+    const old = planAward(base({ log: bodyweight(4), stickerSet2: false })).award;
+    expect(old.ladder).toBeNull();
+    const fixed = planAward(base({ log: bodyweight(4), stored: old }));
+    expect(fixed.award.ladder).toMatchObject({ multiple: 1, sets: 4 });
+    expect(fixed.enqueue).toEqual([]);
+    // Once: the next correction keeps that animal.
+    const key = fixed.award.ladder!.key;
+    expect(planAward(base({ log: bodyweight(4), stored: fixed.award, keepLadder: key })).award.ladder?.key).toBe(key);
+    // One per workout: an award whose bonus sticker took the animal's place gets none.
+    const withBonus = planAward(base({ log: bodyweight(4), stickerSet2: false, coachLogged: true, newStickers: true, statsBefore: stats({ streak: 0 }), statsAfter: stats({ streak: 1 }) })).award;
+    expect(awardBonusStickers(withBonus)).toEqual(['chichen-itza']);
+    expect(planAward(base({ log: bodyweight(4), stored: withBonus })).award.ladder).toBeNull();
+  });
+});
+
 describe('2. workout milestones', () => {
   const COUNTS = [1, 5, 10, 20, 40, 50, 100, 125, 250, 750];
   it('celebrates the sticker counts only with set 2; the sticker comes at counts no rare find or Legend uses', () => {
@@ -152,10 +182,11 @@ describe('2. workout milestones', () => {
     expect(p.award.ladder).toBeNull();
     expect(awardedStickers(p.award)).toEqual([{ key: 'red-fox', shiny: false }]);
   });
-  it('keeps #1, a set-2-off milestone and an owned milestone sticker as a celebration with the animal', () => {
+  it('keeps #1, #10, a milestone while set 2 is off and an owned milestone sticker as a celebration with the animal', () => {
     for (const over of [
       { statsBefore: stats({ workouts: 0 }), statsAfter: stats({ workouts: 1 }) },
       { statsBefore: stats({ workouts: 9 }), statsAfter: stats({ workouts: 10 }) },
+      { statsBefore: stats({ workouts: 9 }), statsAfter: stats({ workouts: 10 }), stickerSet2: false },
       { statsBefore: stats({ workouts: 4 }), statsAfter: stats({ workouts: 5 }), stickerSet2: true, owned: owned('red-fox') },
     ]) {
       const p = planAward(base(over));
@@ -164,10 +195,35 @@ describe('2. workout milestones', () => {
       expect(p.award.ladder).not.toBeNull();
     }
   });
-  it('is not given for a count already passed (no backlog)', () => {
-    const p = planAward(base({ statsBefore: stats({ workouts: 120 }), statsAfter: stats({ workouts: 121 }) }));
+  it('is not celebrated at 5 while set 2 is off', () => {
+    const p = planAward(base({ stickerSet2: false, statsBefore: stats({ workouts: 4 }), statsAfter: stats({ workouts: 5 }) }));
+    expect(p.award.milestone).toBeNull();
     expect(p.award.specials).toBeUndefined();
-    expect(p.enqueue.filter((b) => b.kind === 'milestone')).toEqual([]);
+    expect(p.enqueue).toEqual([]);
+  });
+  it('is not given for a count already passed (no backlog)', () => {
+    // 30 workouts, owning neither the Red fox (5) nor the Wolf (20): the 31st earns neither. (It owns the rare finds
+    // for 10 and 25 workouts, which past history does earn.)
+    const rares = owned('axolotl', 'pangolin');
+    const p = planAward(base({ owned: rares, statsBefore: stats({ workouts: 30 }), statsAfter: stats({ workouts: 31 }) }));
+    expect(p.award.milestone).toBeNull();
+    expect(p.award.specials).toBeUndefined();
+    expect(p.award.ladder).not.toBeNull();
+    expect(p.enqueue).toEqual([]);
+    // The 40th earns the Brown bear only, still not the passed ones.
+    const at40 = planAward(base({ owned: rares, statsBefore: stats({ workouts: 39 }), statsAfter: stats({ workouts: 40 }) }));
+    expect(at40.award.specials).toEqual(['brown-bear']);
+    expect(at40.enqueue).toEqual([]);
+  });
+  it('gives a waiting milestone whose sticker the client got meanwhile as the celebration, with the animal', () => {
+    const q = [queued({ kind: 'milestone', key: 'red-fox', value: 5 })];
+    const p = planAward(base({ bonusQueue: q, owned: owned('red-fox'), statsBefore: stats({ workouts: 6 }), statsAfter: stats({ workouts: 7 }) }));
+    expect(p.fromQueue).toBe(q[0]!.id);
+    expect(p.award.milestone).toBe(5);
+    expect(p.award.specials).toBeUndefined();
+    expect(p.award.ladder).not.toBeNull();
+    expect(p.award.oneSticker).toBe(true);
+    expect(awardedStickers(p.award)).toHaveLength(1);
   });
 });
 

@@ -1,6 +1,6 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout } from './assign-helpers';
-import { COACH_EMAIL, seedLog, serviceClient, signInAsCoach } from './helpers';
+import { COACH_EMAIL, seedLog, serviceClient, showPhoneCalendar, signInAsCoach } from './helpers';
 
 // The client page on an iPhone (approved redesign, rows 2A and 3A): one small bar (back, initials, name, Message, ⋯)
 // that stays at the top with the tabs, Settings and Remove client in ⋯, the Training calendar on the first screen,
@@ -104,7 +104,9 @@ test('Training: the two buttons share a row, programs fold into one line, and th
   const add = page.getByRole('button', { name: '+ Add workout', exact: true });
   const [a, b] = [(await assign.boundingBox())!, (await add.boundingBox())!];
   expect(Math.abs(a.y - b.y)).toBeLessThan(2);
-  // The calendar's view switch and its first day are on screen without scrolling.
+  // The calendar opens compact on a phone (date bar, last and next workout); one tap on the bar shows it. Its view
+  // switch and its first day are then on screen without scrolling.
+  await showPhoneCalendar(page);
   await expect(page.getByRole('navigation', { name: 'Calendar view' })).toBeInViewport({ ratio: 1 });
   const firstDay = (await page.locator('[data-date]').first().boundingBox())!;
   expect(firstDay.y).toBeLessThan(page.viewportSize()!.height - 40);

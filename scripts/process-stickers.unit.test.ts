@@ -2,10 +2,11 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { STICKERS, isNewSticker } from '@caltracker/shared';
+import { STICKERS } from '@caltracker/shared';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  artKeys,
   assetMapSource,
   LOCKED_ALPHA,
   LOCKED_COLOUR,
@@ -126,6 +127,17 @@ describe('processSticker', () => {
   });
 });
 
+describe('artKeys', () => {
+  it('lists every sticker with all three images in a folder, so a partial source folder keeps the others mapped', async () => {
+    const out = path.join(dir, 'out');
+    await processSticker(await fixture('cat'), [out]);
+    await processSticker(await fixture('red-panda'), [out]);
+    await writeFile(path.join(out, 'half.webp'), ''); // no -sm / -locked: not mapped
+    await writeFile(path.join(out, 'corgi-locked@256.png'), ''); // a stray file
+    expect(await artKeys(out)).toEqual(['cat', 'red-panda']);
+  });
+});
+
 describe('assetMapSource', () => {
   it('returns null (never throws) for a key with no art, so the app draws its placeholder', () => {
     expect(assetMapSource(['cat'])).toContain('return IMAGES[key]?.[size] ?? null;');
@@ -147,14 +159,11 @@ describe('committed sticker assets', () => {
   const root = path.resolve(import.meta.dirname, '..');
   const dirs = ['apps/mobile/assets/stickers', 'apps/web/public/stickers'];
 
-  // The 44 stickers added on 2026-11-24 (dinosaurs, Legends) show an emoji until their art is processed.
-  // Sticker set 2 (2026-11-28) likewise waits for its art.
-  const withArt = STICKERS.filter(
-    (s) => (!isNewSticker(s) && s.set !== 2) || existsSync(path.join(root, dirs[0]!, `${s.key}.webp`)),
-  );
+  // Every sticker has its art since sticker set 2's (2026-11-28), so any gate can be switched on safely.
+  const withArt = STICKERS;
 
-  it('cover every STICKERS key at every size, in the app and on the web (the new ones once their art is in)', () => {
-    expect(withArt.length).toBeGreaterThanOrEqual(60);
+  it('cover every STICKERS key at every size, in the app and on the web', () => {
+    expect(withArt.length).toBe(134);
     const missing: string[] = [];
     for (const d of dirs) {
       for (const { key } of withArt) {
@@ -183,9 +192,5 @@ describe('committed sticker assets', () => {
     }
     const mapped = [...src.matchAll(/^ {2}'([a-z0-9-]+)': \{$/gm)].map((m) => m[1]);
     expect(mapped.sort()).toEqual(withArt.map((s) => s.key).sort());
-  });
-
-  it('gives every sticker without art an emoji placeholder', () => {
-    for (const s of STICKERS.filter((x) => !withArt.includes(x))) expect(s.emoji, s.key).toBeTruthy();
   });
 });

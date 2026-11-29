@@ -1,6 +1,8 @@
 // "Your client deleted their account" email to the coach. Same plain style as the invite email
 // (send-invite/email.ts); no button, since the coach has nothing to do.
 
+import { emailLayout } from '@caltracker/shared';
+
 export interface ClientDeletedEmailParams {
   coachFirstName: string;
   /** Captured before the delete: the profile is gone by the time this is sent. */
@@ -28,8 +30,8 @@ export function renderClientDeletedEmail(p: ClientDeletedEmailParams): {
     "They're no longer in your client list. There's nothing you need to do.",
   ];
   const text = [greeting, '', ...lines.flatMap((l) => [l, '']), 'Sovafit'].join('\n');
-  const html = `<p>${escapeHtml(greeting)}</p>
+  const html = emailLayout(`<p>${escapeHtml(greeting)}</p>
 ${lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('\n')}
-<p>Sovafit</p>`;
+<p>Sovafit</p>`);
   return { subject, html, text };
 }

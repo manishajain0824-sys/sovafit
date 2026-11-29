@@ -46,11 +46,11 @@ export type StickerDef = {
   set?: 2;
   /** Light animals: the completed sets a workout needs for it (set2.ts pickLightAnimal). */
   minSets?: number;
-  /** A gold sticker (the 500th workout, the 50th personal best): drawn with the gold ring like a Legend. */
+  /** A gold sticker (the Simurgh at the 750th workout, the Golden mammoth at the 75th personal best): drawn with the gold ring like a Legend. */
   gold?: boolean;
 };
 
-/** A sticker of set 2 (placeholder emoji until the art pack lands). */
+/** A sticker of set 2. Its art is in the apps since 2026-11-28; the emoji stays as the fallback, like the dinosaurs'. */
 const S2 = (
   key: string,
   kind: StickerKind,

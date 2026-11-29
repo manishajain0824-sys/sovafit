@@ -1,5 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
-import { signInAsCoach } from './helpers';
+import { showPhoneCalendar, signInAsCoach } from './helpers';
 
 // The coach website on an iPhone (393 x 659, touch). Three things that make a phone feel broken:
 // - the page scrolls sideways (something is wider than the screen);
@@ -115,6 +115,8 @@ test('client overview links, calendar controls and other small links are easy to
   await expectTappable(page.getByRole('link', { name: '+ Log metric' }));
 
   await page.goto(`${CLIENT}/training`);
+  await expectTappable(page.getByRole('button', { name: /(Show|Hide) calendar$/ }));
+  await showPhoneCalendar(page);
   await expectTappable(page.getByRole('navigation', { name: 'Calendar view' }).getByRole('link'));
   await expectTappable(page.getByRole('link', { name: /^(Previous|Next) / }), { wide: true });
 
