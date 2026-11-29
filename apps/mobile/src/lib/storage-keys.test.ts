@@ -105,6 +105,8 @@ const KNOWN_WRITERS = new Set([
   'lib/use-new-stickers.ts',
   'lib/launch-cache.ts', // caltracker.today.claim.<user> (build 18)
   'lib/today-cache.ts', // caltracker.today.main.<user> (build 18)
+  'lib/community-cache.ts', // caltracker.today.community / .feed.<user> (build 18)
+  'lib/signed-url-cache.ts', // caltracker.today.signedUrls.<user> (build 18)
   'lib/log-fixtures.ts', // test fixture store
   'lib/secure-storage.ts', // the encrypted session (sb-… keys; supabase signOut removes them)
   'lib/supabase.ts', // the PKCE verifier, through secure-storage

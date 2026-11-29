@@ -1,56 +1,48 @@
 import { cardLinesShown } from '@/lib/community-share';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import { cardText, splitLinks, type CommunityCard, type Units } from '@caltracker/shared';
 import { Sticker } from '@/components/stickers/sticker';
 import { signedUrls } from '@/lib/community-api';
+import { loadSaved, remember, signedNow } from '@/lib/signed-url-cache';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const CARD_STICKER_SIZE = 96;
 
-/** Renew a bit before the hour-long links run out. */
-const RESIGN_AFTER_MS = 50 * 60 * 1000;
-
-/** Short-lived signed links for private files, renewed before they run out and when the app returns. */
+/**
+ * Short-lived signed links for private files, renewed before they run out and when the app returns. Build 18: one
+ * link per storage path is kept for its lifetime across screens and launches (signed-url-cache.ts), so the iOS image
+ * cache, which is keyed by URL, is reused instead of downloading every photo again.
+ */
 export function useSignedUrls(bucket: string, paths: string[]): Record<string, string> {
-  const [signed, setSigned] = useState<Record<string, { url: string; at: number }>>({});
-  const ref = useRef(signed);
+  const key = paths.join('|');
+  const [signed, setSigned] = useState<Record<string, string>>(() => signedNow(bucket, paths).hits);
   const [tick, setTick] = useState(0);
-  useEffect(() => {
-    ref.current = signed;
-  });
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && setTick((t) => t + 1));
     return () => sub.remove();
   }, []);
-  const key = paths.join('|');
   useEffect(() => {
     const wanted = key ? key.split('|') : [];
-    const stale = wanted.filter((p) => {
-      const have = ref.current[p];
-      return !have || Date.now() - have.at > RESIGN_AFTER_MS;
-    });
-    if (stale.length === 0) return;
     let alive = true;
-    void signedUrls(bucket, stale)
-      .then((urls) => {
-        if (!alive) return;
-        const at = Date.now();
-        setSigned((prev) => {
-          const next = { ...prev };
-          for (const [p, url] of Object.entries(urls)) next[p] = { url, at };
-          return next;
-        });
-      })
-      .catch(() => undefined);
+    const merge = (urls: Record<string, string>) =>
+      setSigned((prev) => (Object.entries(urls).every(([p, u]) => prev[p] === u) ? prev : { ...prev, ...urls }));
+    void (async () => {
+      await loadSaved();
+      if (!alive) return;
+      const { hits, stale } = signedNow(bucket, wanted);
+      merge(hits);
+      if (stale.length === 0) return;
+      const urls = await signedUrls(bucket, stale).catch((): Record<string, string> => ({}));
+      remember(bucket, urls);
+      if (alive) merge(urls);
+    })();
     return () => {
       alive = false;
     };
   }, [bucket, key, tick]);
-  const out: Record<string, string> = {};
-  for (const [p, v] of Object.entries(signed)) out[p] = v.url;
-  return out;
+  return signed;
 }
 
 /** Post or comment text; http(s) links open in the browser. */
