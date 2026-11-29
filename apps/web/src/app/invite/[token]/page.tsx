@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import { inviteAppLinks } from '@caltracker/shared';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { inviteUrlFrom, isMobileUserAgent, qrSvg, storeLinks } from '@/lib/invite-page';
 import { AuthShell } from '@/components/ui';
@@ -63,17 +64,24 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       token,
     );
     const computer = !isMobileUserAgent(h.get('user-agent'));
+    const links = inviteAppLinks(token);
     const stores = storeLinks(process.env.NEXT_PUBLIC_APP_STORE_URL || undefined, process.env.NEXT_PUBLIC_PLAY_STORE_URL || undefined);
     return (
       <AuthShell title={`${preview.workspace_name} invited you to Sovafit`} note="Let's get moving!">
         {inviteUrl ? <InviteQr url={inviteUrl} computer={computer} /> : null}
         <p className={styles.lead}>Already have the app? Open it and join. You only need to choose a password.</p>
         <div className={styles.buttons}>
-          {/* The token is safe to put here: it is already in the URL of this page. */}
-          <a className={styles.button} href={`caltracker://invite/${token}`}>
+          {/* The https universal link: iOS opens it only in Sovafit itself (apple-app-site-association), so the token
+              never goes through the caltracker:// scheme another app could claim. It is already in this page's URL. */}
+          <a className={styles.button} href={links.universal}>
             Open in Sovafit
           </a>
         </div>
+        {/* Fallback for a phone that hasn't picked up the universal link yet (or a tap from this same site, which iOS
+            keeps in Safari). */}
+        <p className={styles.lead}>
+          App didn&apos;t open? <a href={links.fallback}>Try this link</a>.
+        </p>
         <p className={styles.lead}>
           Don&apos;t have it yet? Install Sovafit, then tap the link in your email again.
         </p>
