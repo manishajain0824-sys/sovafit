@@ -88,12 +88,23 @@ refunded. At most 3 free months per coach, and only while the referrer is paying
 9. **Cancels**: stays paid until the period ends, then Free. Can undo before then.
 10. **Comes back**: chooses a plan again; the price lock applies only within its rules (section 2).
 
-## 5. Clients are never cut off
+## 5. What clients see
 
-A client's app keeps working whatever the coach pays: workouts, logging, messages, stickers. We do **not**
-change row-level security (RLS) for billing (the two-step work showed one RESTRICTIVE policy can lock out
-everyone). Billing is enforced by checks inside the server functions and triggers where a **coach writes**:
-inviting, and changing programming for paused clients.
+Clients of an **active** (non-paused) seat are never affected by their coach's billing.
+
+A **paused** client (over the coach's limit, section 6) is **locked out** of the app (owner decision, 29 Nov,
+to avoid workarounds such as following a visible program without the coach paying). After sign-in they see
+only a calm screen: "Your coach has paused your account. Please contact your coach to continue." No program,
+history, logging or messages while paused. The client app never mentions prices, plans or upgrading (Apple
+rule). Nothing is deleted; when the coach makes them active again, everything is back exactly as it was.
+
+Enforcement for clients: while `billing_enforced`, the server refuses a paused client's reads and writes of
+coaching data through dedicated checks (a `my_access()` status the app reads at launch, and refusals on log
+saves, messages and the client's data functions), plus the locked screen in the iPhone app. It is switched on
+only after the minimum iPhone build understands the locked state, so older builds never try to save a session
+the server refuses
+(older builds treat a refused save as final and could drop a logged workout). We still do not change
+existing row-level security policies for billing; the checks live in functions and triggers.
 
 ## 6. Limits: hard, with no grace period
 
@@ -105,12 +116,13 @@ inviting, and changing programming for paused clients.
 - **Going over the limit without adding anyone** (trial ends, downgrade takes effect, lapse, refund/dispute):
   the coach immediately chooses which clients stay active, up to the limit. If they don't choose, the most
   recently active clients stay active automatically. The rest are **paused**.
-- **Paused clients** (owner decision, 29 Nov). The client sees no difference: their app keeps their current
-  program, logging, messages and stickers. For the coach:
+- **Paused clients** (owner decision, 29 Nov). The client is locked out of the app until the coach makes them
+  active again (section 5); nothing is deleted. For the coach:
   - **Blocked** (new work for the client): creating, assigning or editing programs and workouts (including
     sets and weeks); scheduling or copying workouts; tasks; forms and assessments; nutrition targets; logging
     an in-person session for them. Live program sync skips them.
-  - **Still allowed**: viewing everything, messaging, notes, and removing the client.
+  - **Still allowed**: viewing their history, notes, and removing the client. (Messaging is paused too, since the
+    client is locked out.)
 - **Changing who is active**: the first choice when a coach goes over the limit is free. After that the coach
   can change which clients are active **once every 30 days** (the Subscription page shows the next date).
   Upgrading un-pauses clients instantly; a client who leaves (removed or deleted their account) frees a seat
@@ -317,7 +329,7 @@ E. **CA**: the GST questions in section 11.
 
 | Risk | Protection |
 |---|---|
-| Fill up in the trial or one paid month, then stop paying | Trial capped at 15; hard limit; over-limit clients paused for every coach write path |
+| Fill up in the trial or one paid month, then stop paying | Trial capped at 15; hard limit; over-limit clients paused: coach can't program them and the client is locked out |
 | Preload a year of programming, then edit it for free | Pausing blocks edits too, not only new assignments |
 | Rotate a small allowance across many clients | Active clients can be changed only once every 30 days |
 | Pretend to be in India to pay less (VPN) | Market detected from location, then confirmed on every charge by the card / UPI; mismatches flagged for admin; switch to USD |
