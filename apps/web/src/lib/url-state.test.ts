@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pickParam, replaceParam, routerFollowsHistory, withParam } from './url-state';
+// The app loads lib/history-layers with its first script, so it wraps history.replaceState before Next's router does.
+import { resetHistoryLayersForTests } from './history-layers';
+import { pickParam, replaceParam, withParam } from './url-state';
 
 describe('pickParam', () => {
   const allowed = ['active', 'missed', 'invited'] as const;
@@ -28,64 +30,85 @@ describe('withParam', () => {
 });
 
 describe('replaceParam', () => {
-  // Always called with .call(window.history).
+  // history-layers' wrapper (installed on import): the one Next's router wraps once it is listening.
   // eslint-disable-next-line @typescript-eslint/unbound-method
-  const native = window.history.replaceState;
-  /** What Next's router does once it is listening: wraps replaceState (and so hears about every write). */
+  const underRouter = window.history.replaceState;
+  /** What Next's router does once it is listening: wraps replaceState, copies its own state in, hears the address. */
   const routerListens = () => {
     const heard: string[] = [];
     window.history.replaceState = function replaceState(data: unknown, unused: string, url?: string | URL | null) {
-      heard.push(String(url));
-      return native.call(window.history, data, unused, url);
+      const own = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+      if (own && !own.__NA) {
+        own.__NA = true;
+        heard.push(String(url));
+      }
+      return underRouter.call(window.history, data, unused, url);
     };
     return heard;
   };
   beforeEach(() => {
     vi.useFakeTimers();
-    native.call(window.history, null, '', '/clients/c1');
-    // jsdom's own is plain JavaScript; a bound copy reads as the browser's built-in one ("[native code]").
-    window.history.replaceState = native.bind(window.history);
+    window.history.replaceState = underRouter;
+    underRouter.call(window.history, null, '', '/clients/c1');
+    resetHistoryLayersForTests();
   });
   afterEach(() => {
-    window.history.replaceState = native;
+    window.history.replaceState = underRouter;
     vi.useRealTimers();
   });
 
-  it('tells a wrapped replaceState from the browser’s own', () => {
-    expect(routerFollowsHistory()).toBe(false);
-    routerListens();
-    expect(routerFollowsHistory()).toBe(true);
+  it('history-layers is loaded first and wraps replaceState (so "is it still the browser’s own" says nothing)', () => {
+    expect(Function.prototype.toString.call(underRouter)).not.toContain('[native code]');
   });
 
-  it('writes straight away once the router is listening', () => {
+  it('once the router is listening, writes once and the router hears it', () => {
     const heard = routerListens();
     replaceParam('period', '3m', '4w');
     expect(window.location.search).toBe('?period=3m');
     expect(heard).toEqual(['/clients/c1?period=3m']);
-  });
-
-  it('right after a load, waits until the router is listening, so the screen follows the address', () => {
-    replaceParam('period', '3m', '4w');
-    expect(window.location.search).toBe('');
-    vi.advanceTimersByTime(50);
-    const heard = routerListens();
-    vi.advanceTimersByTime(50);
-    expect(window.location.search).toBe('?period=3m');
-    expect(heard).toEqual(['/clients/c1?period=3m']);
-  });
-
-  it('drops a waiting write when the page was left meanwhile', () => {
-    replaceParam('period', '3m', '4w');
-    native.call(window.history, null, '', '/home');
-    routerListens();
     vi.advanceTimersByTime(100);
+    expect(heard).toHaveLength(1);
+  });
+
+  it('right after a load (only history-layers wraps it), says it again until the router hears it', () => {
+    replaceParam('period', '3m', '4w');
+    // The address changes straight away; the router isn't listening yet.
+    expect(window.location.search).toBe('?period=3m');
+    vi.advanceTimersByTime(50);
+    const heard = routerListens();
+    vi.advanceTimersByTime(50);
+    expect(heard).toEqual(['/clients/c1?period=3m']);
+    vi.advanceTimersByTime(100);
+    expect(heard).toHaveLength(1);
+  });
+
+  it('a newer choice stops an older one still waiting for the router', () => {
+    replaceParam('period', '3m', '4w');
+    replaceParam('period', '1y', '4w');
+    const heard = routerListens();
+    vi.advanceTimersByTime(100);
+    expect(heard).toEqual(['/clients/c1?period=1y']);
+    expect(window.location.search).toBe('?period=1y');
+  });
+
+  it('stops when the page was left meanwhile', () => {
+    replaceParam('period', '3m', '4w');
+    underRouter.call(window.history, null, '', '/home');
+    const heard = routerListens();
+    vi.advanceTimersByTime(100);
+    expect(heard).toEqual([]);
     expect(window.location.pathname).toBe('/home');
     expect(window.location.search).toBe('');
   });
 
-  it('writes anyway if the router never listens (no endless wait)', () => {
+  it('gives up after 2 s if the router never listens (no endless repeats)', () => {
+    const spy = vi.spyOn(window.history, 'replaceState');
     replaceParam('period', '3m', '4w');
-    vi.advanceTimersByTime(2_100);
+    vi.advanceTimersByTime(3_000);
+    const calls = spy.mock.calls.length;
+    expect(calls).toBeGreaterThan(1);
+    vi.advanceTimersByTime(3_000);
+    expect(spy.mock.calls.length).toBe(calls);
     expect(window.location.search).toBe('?period=3m');
   });
 });

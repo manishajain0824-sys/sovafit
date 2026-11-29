@@ -93,6 +93,21 @@ describe('pushLayer', () => {
     expect(seq()).toBe(base);
   });
 
+  it('stops counting as settling after 5 s, so a step the browser never reports can’t hold refreshes back for good', async () => {
+    // The browser never reports the step back (the next test's reset drops it).
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    try {
+      void pushLayer(vi.fn()).release();
+      await settle(10);
+      const t0 = Date.now();
+      expect(historySettling(t0)).toBe(true);
+      expect(historySettling(t0 + 4_900)).toBe(true);
+      expect(historySettling(t0 + 5_100)).toBe(false);
+    } finally {
+      go.mockRestore();
+    }
+  });
+
   it('nested layers close one per Back', async () => {
     const a = vi.fn();
     const b = vi.fn();

@@ -2,7 +2,10 @@
 -- member's account was being deleted at the same moment: the trigger read the member before the delete committed,
 -- then the notification's key check found the user gone. Locking each recipient's user row (FOR KEY SHARE) makes the
 -- trigger wait for a delete in progress and then skip that member (Postgres re-checks locked rows that changed
--- meanwhile). Only this trigger fans out to members; the others notify one fixed person (the post's author).
+-- meanwhile). This is the trigger that fans out to every member, so it is the one seen failing.
+-- TODO: the comment and reaction triggers (notify the post's author) and the report trigger (notifies the coaches)
+-- can hit the same error if a recipient is deleted at that moment; the same FOR KEY SHARE guard would cover them.
+-- Not changed here.
 create or replace function public.community_notify_post() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
