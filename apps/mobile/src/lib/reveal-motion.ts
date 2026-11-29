@@ -203,18 +203,13 @@ const fadeIn = (to: number, extra: Partial<Record<MotionProp, number>> = {}): Mo
   ],
 });
 
-/** Reduce Motion: a 0.3 s fade with a slight scale; the tier's accents fade in and hold still; one haptic at 0.2 s. */
+/**
+ * Reduce Motion (UI rules §11: opacity only, nothing scales or moves): a 0.3 s fade; the tier's accents fade in at
+ * their resting size and hold still; one haptic at 0.2 s.
+ */
 function reducedMotion(tier: RevealTier): RevealMotion {
   const layers: RevealMotion['layers'] = {
-    sticker: [
-      {
-        ...fadeIn(1),
-        frames: [
-          { offset: 0, opacity: 0, scale: 0.96 },
-          { offset: 1, opacity: 1, scale: 1 },
-        ],
-      },
-    ],
+    sticker: [fadeIn(1)],
     glow: [fadeIn(0.8)],
   };
   if (tier === 'rare') layers.halo = [fadeIn(1)];

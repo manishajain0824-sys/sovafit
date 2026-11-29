@@ -3,6 +3,7 @@ import { LEGEND_PILL, NEW_PILL } from './awards-logic';
 import {
   REVEAL_LAND_MS,
   channel,
+  propsOf,
   revealMotion,
   revealTier,
   trackEndMs,
@@ -118,12 +119,15 @@ describe('revealMotion: tier extras', () => {
 });
 
 describe('revealMotion: Reduce Motion', () => {
-  it.each(TIERS)('%s: a 0.3 s fade with a slight scale, no particles or loops, one haptic at 0.2 s', (tier) => {
+  it.each(TIERS)('%s: a 0.3 s fade only (UI rules §11: nothing scales or moves), no particles or loops, one haptic at 0.2 s', (tier) => {
     const m = revealMotion(tier, true);
     const [fade] = m.layers.sticker ?? [];
     expect(fade).toMatchObject({ delay: 60, duration: 300 });
     expect(channel(fade, 'opacity').outputRange).toEqual([0, 1]);
-    expect(channel(fade, 'scale').outputRange).toEqual([0.96, 1]);
+    expect(propsOf(fade)).toEqual(['opacity']);
+    for (const t of Object.values(m.layers).flat()) {
+      for (const p of propsOf(t).filter((x) => x !== 'opacity')) expect(new Set(channel(t, p).outputRange).size).toBe(1);
+    }
     expect(m.particles).toEqual([]);
     expect(m.twinkle).toBe(false);
     expect(Object.values(m.layers).flat().some((t) => t?.loop)).toBe(false);
