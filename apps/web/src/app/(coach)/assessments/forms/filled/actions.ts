@@ -27,7 +27,9 @@ export async function startFilledForm(
   who: { clientId: string } | { personName: string },
 ): Promise<{ ok: true; id: string } | ActionFailure> {
   const { workspaceId } = await requireCoach();
-  if (!isUuid(templateId)) return fail('request_invalid', 'action:forms.fill.start');
+  if (!isUuid(templateId) || typeof who !== 'object' || who === null) return fail('request_invalid', 'action:forms.fill.start');
+  if ('personName' in who && typeof who.personName !== 'string') return fail('form_person_name', 'action:forms.fill.start');
+  if ('clientId' in who && typeof who.clientId !== 'string') return fail('form_pick_person', 'action:forms.fill.start');
   const person = 'personName' in who ? who.personName.trim().replace(/\s+/g, ' ') : null;
   if ('clientId' in who ? !isUuid(who.clientId) : !person || person.length > 80)
     return fail('clientId' in who ? 'form_pick_person' : 'form_person_name', 'action:forms.fill.start');

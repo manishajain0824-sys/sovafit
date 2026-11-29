@@ -173,6 +173,41 @@ export async function removePasskey(userId: string, passkeyId: string): Promise<
   check(row.error, 'forget passkey');
 }
 
+/**
+ * A passkey the browser just registered but the server refused to approve (no fresh check): takes it off the account
+ * again. Never one that is already approved (coach_passkeys), so a forged id can't remove a working passkey.
+ */
+export async function removeUnapprovedPasskey(userId: string, passkeyId: string): Promise<void> {
+  const db = service();
+  const approved = await db.from('coach_passkeys').select('passkey_id').eq('user_id', userId).eq('passkey_id', passkeyId).maybeSingle();
+  check(approved.error, 'check approved passkey');
+  if (approved.data) return;
+  const del = await db.auth.admin.passkey.deletePasskey({ userId, passkeyId });
+  if (del.error && del.error.status !== 404) check(del.error, 'remove unapproved passkey');
+}
+
+/**
+ * An authenticator the browser just enrolled from Profile but the server refused to approve: removed again. Only one
+ * that isn't the approved authenticator, was created in the last 15 minutes, and never on a Sovafit admin's account
+ * (their admin-site authenticator must stay).
+ */
+export async function removeNewAuthenticator(userId: string, factorId: string): Promise<void> {
+  const db = service();
+  const [state, admin, listed] = await Promise.all([
+    db.from('coach_security').select('totp_factor_id').eq('user_id', userId).maybeSingle(),
+    db.from('admin_users').select('user_id').eq('user_id', userId).maybeSingle(),
+    db.auth.admin.mfa.listFactors({ userId }),
+  ]);
+  check(state.error, 'load approved authenticator');
+  check(admin.error, 'check admin');
+  check(listed.error, 'list factors');
+  if (admin.data || state.data?.totp_factor_id === factorId) return;
+  const factor = (listed.data?.factors ?? []).find((f) => f.id === factorId && f.factor_type === 'totp');
+  if (!factor || Date.now() - Date.parse(factor.created_at) > 15 * 60_000) return;
+  const del = await db.auth.admin.mfa.deleteFactor({ userId, id: factorId });
+  if (del.error && del.error.status !== 404) check(del.error, 'remove new authenticator');
+}
+
 let passkeysOn: { value: boolean; at: number } | null = null;
 
 /**

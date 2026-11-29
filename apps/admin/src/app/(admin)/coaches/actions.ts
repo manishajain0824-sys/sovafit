@@ -5,6 +5,7 @@ import { AdminCoachRequest } from '@caltracker/shared';
 import { requireAdmin } from '@/lib/admin';
 import { adminErrorMessage, GENERIC_ERROR, UUID, type ActionResult } from '@/lib/actions-shared';
 import { deletedMessage, invokeAdminCoach, type DeletePreview } from '@/lib/admin-coach';
+import { ensureFreshCode } from '@/lib/admin-security/verify';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 /** Add coach: a new account (they get a set-password email), their workspace and the owner membership. */
@@ -41,10 +42,13 @@ export async function loadDeletePreview(workspaceId: string): Promise<{ ok: true
 }
 
 /** Delete coach (decision A): the workspace and everything in it. Clients keep their accounts and get an email. */
-export async function deleteCoach(workspaceId: string, confirmName: string): Promise<ActionResult> {
-  await requireAdmin('owner');
-  if (!UUID.test(workspaceId)) return { ok: false, error: GENERIC_ERROR };
+export async function deleteCoach(workspaceId: string, confirmName: string, code?: string): Promise<ActionResult> {
+  const admin = await requireAdmin('owner');
+  if (typeof workspaceId !== 'string' || !UUID.test(workspaceId) || typeof confirmName !== 'string') return { ok: false, error: GENERIC_ERROR };
   const supabase = await createServerSupabase();
+  // A code from the last 10 minutes (the Edge Function asks the database again).
+  const fresh = await ensureFreshCode(supabase, admin.userId, code);
+  if (!fresh.ok) return fresh;
   const result = await invokeAdminCoach(supabase, { action: 'delete', workspaceId, confirmName });
   revalidatePath('/coaches');
   if (!result.ok) return result;

@@ -1,15 +1,23 @@
 import type { NextConfig } from 'next';
 
 // Browser security headers on every response. frame-ancestors / X-Frame-Options stop other sites from loading
-// the app inside a hidden frame (clickjacking). This CSP holds only frame-ancestors, so it limits no scripts,
-// styles or images; a full script policy needs its own testing first. HSTS has no includeSubDomains, so it covers
+// the app inside a hidden frame (clickjacking). This enforced CSP holds only frame-ancestors; the full script policy
+// (nonce-based, Report-Only for now) is written per request by src/proxy.ts (packages/shared/src/auth/csp.ts). HSTS has no includeSubDomains, so it covers
 // this host alone. The admin app (apps/admin/next.config.ts) sends the same list.
+const PERMISSIONS_POLICY = [
+  'camera=()', 'microphone=()', 'geolocation=()', 'payment=()', 'usb=()', 'serial=()', 'bluetooth=()', 'hid=()',
+  'magnetometer=()', 'gyroscope=()', 'accelerometer=()', 'display-capture=()', 'browsing-topics=()',
+  'publickey-credentials-get=(self)', 'publickey-credentials-create=(self)',
+].join(', ');
+
 const securityHeaders = [
   { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
+  // Same list as PERMISSIONS_POLICY in packages/shared/src/auth/csp.ts (next.config can't import the TS package).
+  { key: 'Permissions-Policy', value: PERMISSIONS_POLICY },
 ];
 
 const nextConfig: NextConfig = {

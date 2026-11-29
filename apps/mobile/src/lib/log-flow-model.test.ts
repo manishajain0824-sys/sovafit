@@ -1234,7 +1234,7 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
   });
 });
 
-describe('coach Luis’s logger changes (approved logger-changes board)', () => {
+describe('coach Luca’s logger changes (approved logger-changes board)', () => {
   const T = (m: number) => `2026-11-06T11:${String(m).padStart(2, '0')}:00.000Z`;
   const tickAt = (log: WorkoutLogDoc, setId: string, lb: number, reps: number, minute: number) =>
     completeSetWith(log, setId, { weightKg: lb * LB, reps, durationS: null, distanceM: null }, T(minute));

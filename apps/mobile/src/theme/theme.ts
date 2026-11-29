@@ -55,7 +55,6 @@ export const stickerTheme = {
   landmarkSize: 64,
   summarySize: 72,
   burstScale: 1.35,
-  burstOpacity: 0.9,
   scrimOpacity: 0.4,
   dimOpacity: 0.7,
   factOpacity: 0.85,
@@ -130,3 +129,29 @@ export const dinoTag = palette.primary;
 export const onDinoTag = palette.onPrimary;
 /** The LEGEND and DINO tags' lettering: heavy, slightly spaced capitals. */
 export const tierTagText = { fontWeight: '800', letterSpacing: 0.5 } as const;
+
+// ---- Sticker reveal motion ("A, Pop", approved prototype, 2026-11-28) -------------------------------------------
+
+/**
+ * The reveal screen is dark in both themes, so its sparkles, glows and rings use the Dark theme's copper, ivory and
+ * Legend gold (plain strings, for the SVG glows). Keys are reveal-motion.ts's colour roles. No pink (PO rule).
+ */
+export const revealColors = {
+  copper: colors.dark.brand,
+  copperLight: colors.dark.copperText,
+  ivory: colors.dark.brandDot,
+  sand: '#E8D8C8',
+  gold: '#E0B25A',
+  goldLight: '#E8C77F',
+  goldDeep: '#A67A26',
+  dust: 'rgba(166, 157, 148, 0.55)',
+  /** The landmark postmark's inner ring. */
+  postmarkInner: 'rgba(212, 154, 115, 0.6)',
+} as const;
+
+/** The soft round glows behind the sticker: [colour, opacity, where it stops (0 to 1 of the radius)]. */
+export const revealGlows = {
+  glow: [['#B8734F', 0.55, 0], ['#7A4E36', 0.35, 0.42], ['#7A4E36', 0, 0.7]],
+  halo: [['#5EEAD4', 0.42, 0], ['#9CBAD0', 0.3, 0.38], ['#9CBAD0', 0, 0.68]],
+  goldGlow: [['#E0B25A', 0.55, 0], ['#A67A26', 0.28, 0.45], ['#A67A26', 0, 0.7]],
+} as const satisfies Record<string, readonly (readonly [string, number, number])[]>;

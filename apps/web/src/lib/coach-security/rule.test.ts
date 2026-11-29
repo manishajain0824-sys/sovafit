@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decide, lastAuthAt, notSecureRoute, plausiblySecure, routeFor, type SecurityFacts } from './rule';
+import { decide, lastAuthAt, linkSignInFresh, notSecureRoute, plausiblySecure, routeFor, type SecurityFacts } from './rule';
 import type { SessionStep, TrustedDevice } from './tokens';
 
 const NOW = 1_800_000_000;
@@ -26,9 +26,13 @@ describe('decide: the "secure session" rule', () => {
     expect(decide(base)).toEqual({ kind: 'not_secure' });
   });
 
-  it('the authenticator code (AAL2 with totp) is secure once the method check passed', () => {
-    expect(decide(facts(totpSession))).toEqual({ kind: 'method_check' });
+  it('the authenticator code (AAL2 with totp) is secure once the code step checked it', () => {
     expect(decide(facts({ ...totpSession, sessionStep: step('checked') }))).toEqual({ kind: 'secure', via: 'totp' });
+  });
+  it('an AAL2 code session the site never checked goes back to the code step, not the method check', () => {
+    // Someone with the password can send code guesses straight to Supabase Auth (no lock-out there). Only the site's
+    // code step (verifyCode: 5 tries, then 15 minutes) may turn a code into a secure session.
+    expect(decide(facts(totpSession))).toEqual({ kind: 'not_secure' });
   });
   it('aal2 without a totp entry (some other factor) does not count as the authenticator', () => {
     expect(decide(facts({ aal: 'aal2' }))).toEqual({ kind: 'not_secure' });
@@ -41,7 +45,8 @@ describe('decide: the "secure session" rule', () => {
   it('a method check from another session or user, or an expired one, does not carry over', () => {
     expect(decide(facts({ ...passkeySession, sessionStep: step('checked', { sid: 's2' }) }))).toEqual({ kind: 'method_check' });
     expect(decide(facts({ ...passkeySession, sessionStep: step('checked', { uid: 'u2' }) }))).toEqual({ kind: 'method_check' });
-    expect(decide(facts({ ...totpSession, sessionStep: step('checked', { exp: NOW - 1 }) }))).toEqual({ kind: 'method_check' });
+    expect(decide(facts({ ...passkeySession, sessionStep: step('checked', { exp: NOW - 1 }) }))).toEqual({ kind: 'method_check' });
+    expect(decide(facts({ ...totpSession, sessionStep: step('checked', { exp: NOW - 1 }) }))).toEqual({ kind: 'not_secure' });
   });
   it('a "checked" session-step cookie does not make a password session secure', () => {
     expect(decide(facts({ sessionStep: step('checked') }))).toEqual({ kind: 'not_secure' });
@@ -140,5 +145,22 @@ describe('plausiblySecure (the proxy check without the database)', () => {
     expect(plausiblySecure(light(passkeySession))).toBe(false);
     expect(plausiblySecure(light(totpSession))).toBe(false);
     expect(plausiblySecure(light({ trustedDevice: td({ uid: 'u2' }) }))).toBe(false);
+  });
+});
+
+describe('linkSignInFresh (/set-password)', () => {
+  it('accepts a session signed in by a reset or invite link (or an email code) in the last 15 minutes', () => {
+    for (const method of ['recovery', 'invite', 'otp', 'magiclink', 'email/signup']) {
+      expect(linkSignInFresh([{ method: 'password', timestamp: NOW - 3600 }, { method, timestamp: NOW - 60 }], NOW), method).toBe(true);
+    }
+  });
+  it('still accepts the link sign-in after the code step added a newer authenticator entry (reset with two-step on)', () => {
+    expect(linkSignInFresh([{ method: 'recovery', timestamp: NOW - 120 }, { method: 'totp', timestamp: NOW - 10 }], NOW)).toBe(true);
+    expect(linkSignInFresh([{ method: 'invite', timestamp: NOW - 300 }, { method: 'passkey', timestamp: NOW }], NOW)).toBe(true);
+  });
+  it('refuses a password, passkey or code session, and a link sign-in that is too old', () => {
+    expect(linkSignInFresh([{ method: 'password', timestamp: NOW }], NOW)).toBe(false);
+    expect(linkSignInFresh([{ method: 'totp', timestamp: NOW }], NOW)).toBe(false);
+    expect(linkSignInFresh([{ method: 'recovery', timestamp: NOW - 16 * 60 }], NOW)).toBe(false);
   });
 });

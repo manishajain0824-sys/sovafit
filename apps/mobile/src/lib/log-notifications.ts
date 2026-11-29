@@ -74,6 +74,12 @@ export function cancelReminder(): void {
   cancel(REMINDER_ID);
 }
 
+/** The sticker reveal's one haptic (reveal-motion.ts picks the style). */
+export function revealHaptic(style: 'light' | 'medium' | 'heavy'): void {
+  const s = style === 'heavy' ? Haptics.ImpactFeedbackStyle.Heavy : style === 'medium' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light;
+  Haptics.impactAsync(s).catch(warn('haptic'));
+}
+
 /** Light tap when a set is ticked. */
 export function tapHaptic(): void {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(warn('haptic'));
@@ -109,4 +115,13 @@ export function onReminderTapped(open: (logId: string) => void): () => void {
     active = false;
     sub.remove();
   };
+}
+
+/**
+ * Sign out / Delete account: cancels every scheduled local notification (the "Still training?" reminder names the
+ * workout) and clears the delivered ones from Notification Center, so nothing of the last account shows. Never throws.
+ */
+export async function clearAllLocalNotifications(): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync().catch(warn('cancel all'));
+  await Notifications.dismissAllNotificationsAsync().catch(warn('dismiss all'));
 }

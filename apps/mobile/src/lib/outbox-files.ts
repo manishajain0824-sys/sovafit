@@ -45,3 +45,18 @@ export function deletePhotoFiles(photos: OutboxPhoto[]): void {
     }
   }
 }
+
+/**
+ * Sign out / Delete account: removes every queued photo (messages and meals) and the shrunk copies waiting in the
+ * cache (ImageManipulator / ImagePicker output). Never throws.
+ */
+export function deleteAllLocalPhotos(): void {
+  const dirs = [new Directory(Paths.document, 'message-outbox'), new Directory(Paths.cache, 'ImageManipulator'), new Directory(Paths.cache, 'ImagePicker')];
+  for (const dir of dirs) {
+    try {
+      if (dir.exists) dir.delete();
+    } catch {
+      // already gone, or in use: the next sign-out tries again
+    }
+  }
+}

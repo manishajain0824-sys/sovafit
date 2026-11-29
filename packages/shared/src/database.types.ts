@@ -61,6 +61,51 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_mfa_attempts: {
+        Row: {
+          failed_attempts: number
+          locked_until: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          failed_attempts?: number
+          locked_until?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          failed_attempts?: number
+          locked_until?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      admin_secure_sessions: {
+        Row: {
+          code_at: string
+          created_at: string
+          expires_at: string
+          session_id: string
+          user_id: string
+        }
+        Insert: {
+          code_at?: string
+          created_at?: string
+          expires_at?: string
+          session_id: string
+          user_id: string
+        }
+        Update: {
+          code_at?: string
+          created_at?: string
+          expires_at?: string
+          session_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       admin_users: {
         Row: {
           created_at: string
@@ -84,6 +129,7 @@ export type Database = {
       }
       app_config: {
         Row: {
+          admin_db_two_step: boolean
           coach_db_two_step: boolean
           id: boolean
           ios_latest_build: number
@@ -96,6 +142,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          admin_db_two_step?: boolean
           coach_db_two_step?: boolean
           id?: boolean
           ios_latest_build?: number
@@ -108,6 +155,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          admin_db_two_step?: boolean
           coach_db_two_step?: boolean
           id?: boolean
           ios_latest_build?: number
@@ -4324,6 +4372,12 @@ export type Database = {
           role: Database["public"]["Enums"]["admin_role"]
         }[]
       }
+      admin_mfa_clear_failures: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      admin_mfa_note_failure: { Args: { p_user_id: string }; Returns: string }
+      admin_mfa_take_attempt: { Args: { p_user_id: string }; Returns: number }
       admin_move_client: {
         Args: {
           p_from_workspace_id: string
@@ -4370,9 +4424,14 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_record_code: {
+        Args: { p_session_id: string; p_user_id: string }
+        Returns: string
+      }
       admin_remove_admin: { Args: { p_user_id: string }; Returns: undefined }
       admin_remove_client: { Args: { p_user_id: string }; Returns: undefined }
       admin_require_owner: { Args: never; Returns: boolean }
+      admin_require_owner_fresh: { Args: never; Returns: boolean }
       admin_reset_two_step: {
         Args: { p_admin_id: string; p_details: Json; p_user_id: string }
         Returns: Json
@@ -4677,6 +4736,10 @@ export type Database = {
         Args: { p_client_id: string }
         Returns: string
       }
+      give_back_invite_quota: {
+        Args: { p_email: string; p_workspace_id: string }
+        Returns: undefined
+      }
       hand_back_workout_log: { Args: { p_log_id: string }; Returns: Json }
       has_blocked: {
         Args: { p_user_id: string; p_workspace_id: string }
@@ -4769,6 +4832,13 @@ export type Database = {
           since: string
           status: string
           type: string
+        }[]
+      }
+      my_pending_invite: {
+        Args: never
+        Returns: {
+          workspace_id: string
+          workspace_name: string
         }[]
       }
       my_removal: {
@@ -5038,6 +5108,10 @@ export type Database = {
       sync_apple_health_metrics: {
         Args: { p_samples: Json; p_workspace_id: string }
         Returns: number
+      }
+      take_invite_quota: {
+        Args: { p_email: string; p_workspace_id: string }
+        Returns: undefined
       }
       take_over_workout_log: { Args: { p_log_id: string }; Returns: Json }
       unassign_program: {

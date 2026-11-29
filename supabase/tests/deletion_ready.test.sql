@@ -21,6 +21,7 @@ select is(
       and c.confrelid in ('auth.users'::regclass, 'public.profiles'::regclass, 'public.workspace_members'::regclass)
   ) x),
   array[
+    'admin_mfa_attempts(user_id)>auth.users:c', 'admin_secure_sessions(user_id)>auth.users:c',
     'admin_users(created_by)>auth.users:n', 'admin_users(user_id)>auth.users:c',
     'assessment_cycles(client_id)>auth.users:c', 'assessment_cycles(created_by)>auth.users:n',
     'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n',

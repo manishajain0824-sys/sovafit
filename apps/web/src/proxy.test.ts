@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from 'vitest';
+import { NextRequest, NextResponse } from 'next/server';
+import { PERMISSIONS_POLICY } from '@caltracker/shared';
+
+let seen: NextRequest | null = null;
+vi.mock('@/lib/supabase/middleware', () => ({
+  updateSession: (r: NextRequest) => {
+    seen = r;
+    return Promise.resolve(NextResponse.next({ request: r }));
+  },
+}));
+
+import { AASA_PATH, config, proxy } from './proxy';
+import nextConfig from '../next.config';
+
+describe('proxy: Content-Security-Policy', () => {
+  it('sends a nonce-based policy (report-only) and hands the same nonce to Next.js', async () => {
+    const res = await proxy(new NextRequest('https://staging.sovafit.app/home'));
+    const csp = res.headers.get('content-security-policy-report-only') ?? '';
+    const nonce = seen?.headers.get('x-nonce');
+    expect(nonce).toBeTruthy();
+    expect(csp).toContain(`'nonce-${nonce}'`);
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(seen?.headers.get('content-security-policy-report-only')).toBe(csp);
+  });
+  it('a new nonce on every request', async () => {
+    const a = (await proxy(new NextRequest('https://staging.sovafit.app/home'))).headers.get('content-security-policy-report-only');
+    const b = (await proxy(new NextRequest('https://staging.sovafit.app/home'))).headers.get('content-security-policy-report-only');
+    expect(a).not.toBe(b);
+  });
+});
+
+describe('next.config security headers', () => {
+  it('keeps the enforced frame-ancestors and sends the shared Permissions-Policy', async () => {
+    const rules = await nextConfig.headers!();
+    const headers = Object.fromEntries(rules[0]!.headers.map((h) => [h.key, h.value]));
+    expect(headers['Content-Security-Policy']).toBe("frame-ancestors 'none'");
+    expect(headers['Permissions-Policy']).toBe(PERMISSIONS_POLICY);
+  });
+});
+
+/** The matcher is `/(<regex>)`: true when the proxy (session check, root-domain redirect) runs for the path. */
+const runsOn = (path: string) => config.matcher.some((m) => new RegExp(`^${m}$`).test(path));
+
+describe('proxy matcher', () => {
+  it('leaves Apple’s universal-links file alone (no session, no redirect)', () => {
+    expect(runsOn('/.well-known/apple-app-site-association')).toBe(false);
+  });
+  it('still runs for app pages, invite pages and look-alike paths', () => {
+    expect(runsOn('/clients')).toBe(true);
+    expect(runsOn('/invite/abc')).toBe(true);
+    expect(runsOn('/.well-known/apple-app-site-association-x')).toBe(true);
+    expect(runsOn('/.well-known/other')).toBe(true);
+  });
+  it('keeps the existing public files public', () => {
+    expect(runsOn('/privacy')).toBe(false);
+    expect(runsOn('/email/logo.png')).toBe(false);
+  });
+});
+
+describe('universal links on both hosts', () => {
+  it('the matcher keeps the AASA exclusion (a merge that rewrites the matcher must keep it)', () => {
+    expect(AASA_PATH).toBe('/.well-known/apple-app-site-association');
+    expect(config.matcher.join(' ')).toContain('.well-known/apple-app-site-association$');
+    expect(runsOn(AASA_PATH)).toBe(false);
+  });
+
+  it('the apex serves the file itself (no 307 to staging), and still sends invite pages to staging', async () => {
+    const file = await proxy(new NextRequest(`https://sovafit.app${AASA_PATH}`));
+    expect(file.status).toBe(200);
+    expect(file.headers.get('location')).toBeNull();
+    const invite = await proxy(new NextRequest('https://sovafit.app/invite/abc'));
+    expect(invite.status).toBe(307);
+    expect(invite.headers.get('location')).toBe('https://staging.sovafit.app/invite/abc');
+  });
+});

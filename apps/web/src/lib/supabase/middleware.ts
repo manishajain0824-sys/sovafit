@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { supabasePublicKey } from './keys';
-import type { Database } from '@caltracker/shared';
+import { COACH_SESSION_COOKIE_SECONDS, sessionCookieOptions, type Database } from '@caltracker/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 import { plausiblySecure } from '@/lib/coach-security/rule';
 import { readSecurityCookies, sessionClaims } from '@/lib/coach-security/server';
@@ -12,7 +12,8 @@ import { readSecurityCookies, sessionClaims } from '@/lib/coach-security/server'
 export function skipsSecurityCheck(path: string): boolean {
   return (
     path === '/sign-in' || path === '/forgot-password' || path === '/set-password' || path === '/not-a-coach' ||
-    path === '/security' || path.startsWith('/security/') || path.startsWith('/auth/') || path.startsWith('/invite/')
+    path === '/security' || path.startsWith('/security/') || path.startsWith('/auth/') || path.startsWith('/invite/') ||
+    path === '/csp-report'
   );
 }
 
@@ -33,7 +34,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
         setAll(cookiesToSet) {
           for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
           response = NextResponse.next({ request });
-          for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
+          for (const { name, value, options } of cookiesToSet) {
+            response.cookies.set(name, value, sessionCookieOptions(options, { host: request.headers.get('host'), maxAge: COACH_SESSION_COOKIE_SECONDS }));
+          }
         },
       },
     },
@@ -45,7 +48,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // row-level security on every query, which is the real guard.
   const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
-  const isPublic = path === '/sign-in' || path === '/forgot-password' || path === '/auth/confirm' || path.startsWith('/invite/');
+  const isPublic = path === '/sign-in' || path === '/forgot-password' || path === '/auth/confirm' || path === '/csp-report' || path.startsWith('/invite/');
 
   const redirectTo = (pathname: string, next?: string) => {
     const url = request.nextUrl.clone();

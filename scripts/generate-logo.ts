@@ -2,9 +2,9 @@
 // logo design.
 //   pnpm --filter @caltracker/scripts exec tsx generate-logo.ts
 // Re-run after changing the logo; commit the outputs. The geometry lives in packages/design-tokens/src/logo.ts
-// (Luis's Sova owl, round-4 redraw + the drawn "sovafit" wordmark, PO 2026-11-28), shared with the Logo components.
+// (Luca's Sova owl, round-4 redraw + the drawn "sovafit" wordmark, PO 2026-11-28), shared with the Logo components.
 // The shiny copper look of the app icon (pattern + bevel filter) is ported from the round-4 build (build.py,
-// "shiny-luis"); sharp renders with librsvg, the same engine as that build's rsvg-convert.
+// "shiny-luca"); sharp renders with librsvg, the same engine as that build's rsvg-convert.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,7 @@ import {
   logoMarkSvg,
   logoTinyMarkSvg,
 } from '../packages/design-tokens/src/logo';
+import { EMAIL_LOGO_HEIGHT, EMAIL_LOGO_PATH, EMAIL_LOGO_WIDTH } from '../packages/shared/src/email/brand';
 
 // Tokens (packages/design-tokens/src/colors.ts)
 export const COPPER = '#B8734F'; // brand: the mark on dark
@@ -43,7 +44,7 @@ export function tileTransform(box: Box, h: number, cy: number): string {
 
 /** The standard placement (73% of the tile, a hair above the middle, for the pointed bottom). */
 const STANDARD = tileTransform(LOGO_MARK.box, 0.73 * TILE, 0.494 * TILE);
-/** The shiny icon's placement (as Luis drew it: 75% of the tile, 2% above the middle). */
+/** The shiny icon's placement (as Luca drew it: 75% of the tile, 2% above the middle). */
 const SHINY = tileTransform(LOGO_MARK.box, 0.75 * TILE, 0.483 * TILE);
 /** The tiny owl on its tile (80%, centred). */
 const TINY = tileTransform(LOGO_TINY_MARK.box, 0.8 * TILE, 0.5 * TILE);
@@ -63,10 +64,10 @@ export function svgDoc(body: string, viewBox = `0 0 ${TILE} ${TILE}`, label = 'S
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${label}">${body}</svg>\n`;
 }
 
-// --- the shiny copper app icon ("shiny-luis": matched to Luis's render) --------------------------------------------
-const LUIS_BASE = '#DA6320';
-/** Lighter / darker patches (cx, cy, r, kind) in the 1254 canvas, where Luis's render is lighter or darker. */
-const LUIS_PATCHES: readonly (readonly [number, number, number, 'hi' | 'lo' | 'lo2'])[] = [
+// --- the shiny copper app icon ("shiny-luca": matched to Luca's render) --------------------------------------------
+const LUCA_BASE = '#DA6320';
+/** Lighter / darker patches (cx, cy, r, kind) in the 1254 canvas, where Luca's render is lighter or darker. */
+const LUCA_PATCHES: readonly (readonly [number, number, number, 'hi' | 'lo' | 'lo2'])[] = [
   [430, 205, 150, 'hi'], [560, 200, 110, 'hi'], [740, 320, 130, 'hi'], [395, 420, 110, 'hi'], [430, 830, 150, 'hi'],
   [830, 820, 150, 'hi'], [935, 470, 100, 'hi'], [735, 470, 90, 'hi'], [630, 615, 80, 'hi'],
   [790, 205, 140, 'lo'], [450, 320, 120, 'lo'], [310, 580, 150, 'lo'], [760, 570, 110, 'lo'], [900, 640, 90, 'lo'],
@@ -74,12 +75,12 @@ const LUIS_PATCHES: readonly (readonly [number, number, number, 'hi' | 'lo' | 'l
 ];
 
 function shinyDefs(): string {
-  const pats = LUIS_PATCHES.map(([x, y, r, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#lp-${k})"/>`).join('');
+  const pats = LUCA_PATCHES.map(([x, y, r, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#lp-${k})"/>`).join('');
   return (
     '<radialGradient id="lp-hi"><stop offset="0" stop-color="#FF9A52" stop-opacity="0.85"/><stop offset="1" stop-color="#FFA058" stop-opacity="0"/></radialGradient>' +
     '<radialGradient id="lp-lo"><stop offset="0" stop-color="#A63E06" stop-opacity="0.95"/><stop offset="1" stop-color="#A63E06" stop-opacity="0"/></radialGradient>' +
     '<radialGradient id="lp-lo2"><stop offset="0" stop-color="#7E2A02" stop-opacity="1"/><stop offset="1" stop-color="#7E2A02" stop-opacity="0"/></radialGradient>' +
-    `<pattern id="cuL" patternUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254"><rect width="1254" height="1254" fill="${LUIS_BASE}"/>${pats}</pattern>` +
+    `<pattern id="cuL" patternUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254"><rect width="1254" height="1254" fill="${LUCA_BASE}"/>${pats}</pattern>` +
     // soft warm glow far out, deep dark halo close in, drop shadow down; emboss lit from the top-left; bright rim
     '<filter id="bevelL" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">' +
     '<feGaussianBlur in="SourceAlpha" stdDeviation="34" result="gl"/>' +
@@ -177,7 +178,11 @@ export function icoFromPngs(pngs: { size: number; data: Buffer }[]): Buffer {
 
 type Output = {
   path: string;
+  /** Width in px; also the height unless `height` is set. */
   size: number;
+  height?: number;
+  /** Fill the transparent parts with this colour (an opaque image). */
+  background?: string;
   svg: () => string;
   /** Round the corners (iOS-like) after rendering. */
   rounded?: boolean;
@@ -212,6 +217,15 @@ export const OUTPUTS: Output[] = [
   { path: `${M}/update-mark@3x.png`, size: 336, svg: shinyIconSvg, opaque: true },
   // Website: icon when saved to an iPhone home screen (iOS rounds it).
   { path: 'apps/web/src/app/apple-icon.png', size: 180, svg: shinyIconSvg, opaque: true },
+  // Emails (packages/shared/src/email/brand.ts): the light lockup on white at 2x its display size, a PNG on our own site
+  // (email clients block SVG). Opaque, so a client's dark mode can't put the dark wordmark on a dark background.
+  {
+    path: `apps/web/public${EMAIL_LOGO_PATH}`,
+    size: 2 * EMAIL_LOGO_WIDTH,
+    height: 2 * EMAIL_LOGO_HEIGHT,
+    svg: () => lockupSvg('full', DEEP, OBSIDIAN),
+    background: WHITE,
+  },
   // Browser tabs: the hand-pixelled owl at 16 and 32 px (Next serves app/icon1.png, icon2.png).
   ...['apps/web/src/app', 'apps/admin/src/app'].flatMap((dir) => [
     { path: `${dir}/icon1.png`, size: 16, svg: () => pixelFaviconSvg(16) },
@@ -236,11 +250,25 @@ export const SVG_OUTPUTS: { path: string; svg: () => string }[] = [
   { path: 'packages/design-tokens/assets/logo-lockup-dark-small.svg', svg: () => lockupSvg('small', COPPER, IVORY) },
 ];
 
-/** Render an SVG (any viewBox, square) at exactly `size` px. */
-export async function renderPng(svg: string, size: number, { rounded = false, opaque = false } = {}): Promise<Buffer> {
-  const vb = /viewBox="[\d.-]+ [\d.-]+ ([\d.]+)/.exec(svg);
+/**
+ * Render an SVG at exactly `size` px (`size` × `height` when given; the drawing is centred in that box, with
+ * `background` around it, or transparent).
+ */
+export async function renderPng(
+  svg: string,
+  size: number,
+  { rounded = false, opaque = false, height = size, background }: { rounded?: boolean; opaque?: boolean; height?: number | undefined; background?: string | undefined } = {},
+): Promise<Buffer> {
+  const vb = /viewBox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)/.exec(svg);
   const width = vb ? Number(vb[1]) : TILE;
-  let img = sharp(Buffer.from(svg), { density: (72 * size) / width }).resize(size, size);
+  const vbHeight = vb ? Number(vb[2]) : TILE;
+  // Render at the density that fits the whole drawing into the box, then fit it (letterboxed, never cropped).
+  const scale = Math.min(size / width, height / vbHeight);
+  let img = sharp(Buffer.from(svg), { density: 72 * scale }).resize(size, height, {
+    fit: 'contain',
+    background: background ?? { r: 0, g: 0, b: 0, alpha: 0 },
+  });
+  if (background) img = sharp(await img.png().toBuffer()).flatten({ background });
   if (rounded) {
     const r = (TILE_RADIUS * size) / TILE;
     const mask = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${r}" fill="#fff"/></svg>`;
@@ -251,11 +279,11 @@ export async function renderPng(svg: string, size: number, { rounded = false, op
 }
 
 async function main() {
-  for (const { path, size, svg, rounded, opaque } of OUTPUTS) {
+  for (const { path, size, height, background, svg, rounded, opaque } of OUTPUTS) {
     const out = join(root, path);
     mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, await renderPng(svg(), size, { rounded: rounded ?? false, opaque: opaque ?? false }));
-    console.log(`wrote ${path} (${size}px)`);
+    writeFileSync(out, await renderPng(svg(), size, { rounded: rounded ?? false, opaque: opaque ?? false, height: height ?? size, background }));
+    console.log(`wrote ${path} (${size}×${height ?? size}px)`);
   }
   for (const { path, svg } of SVG_OUTPUTS) {
     writeFileSync(join(root, path), svg());

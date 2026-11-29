@@ -1,6 +1,8 @@
 // "Your coach has closed their Sovafit workspace": sent to each client after their coach's workspace is deleted
 // (mockup ClientEmail.dc.html). Same plain style as the other emails (send-invite/email.ts); no button.
 
+import { emailLayout } from '@caltracker/shared';
+
 export interface WorkspaceClosedEmailParams {
   clientFirstName: string;
   /** Captured before the delete: the coach's profile is gone by the time this is sent. */
@@ -29,9 +31,9 @@ export function renderWorkspaceClosedEmail(p: WorkspaceClosedEmailParams): {
     'If you’d rather delete your account, open the app and go to Settings → Delete account, or reply to support@sovafit.app.',
   ];
   const text = ['Sovafit', '', greeting, '', ...lines.flatMap((l) => [l, '']), '— Sovafit'].join('\n');
-  const html = `<p><strong>Sovafit</strong></p>
+  const html = emailLayout(`<p><strong>Sovafit</strong></p>
 <p>${escapeHtml(greeting)}</p>
 ${lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('\n')}
-<p>— Sovafit</p>`;
+<p>— Sovafit</p>`);
   return { subject, html, text };
 }

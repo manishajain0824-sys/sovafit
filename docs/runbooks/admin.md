@@ -19,6 +19,44 @@ Supabase Dashboard -> project `caltracker-staging` -> Authentication -> Multi-Fa
 
 Without this, admins can't finish signing in. They get stuck on the "Set up two-step sign-in" page.
 
+## 1b. Admin Worker secrets for two-step and sign-in protection (BEFORE deploying the security fix)
+
+The security fix of 2026-11-28 checks every admin's two-step code on the admin site's server (5 wrong codes, then
+15 minutes locked), records each checked session in the database (`admin_secure_sessions`, required by every admin
+function, 12 hours), and puts Cloudflare Turnstile on the admin sign-in. Set these on the admin Worker **before** that
+release deploys (they survive deploys), in `apps/admin`, signed in to Cloudflare:
+
+```
+pnpm exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY --name caltracker-admin
+pnpm exec wrangler secret put TURNSTILE_SITE_KEY --name caltracker-admin
+pnpm exec wrangler secret put TURNSTILE_SECRET_KEY --name caltracker-admin
+```
+
+- `SUPABASE_SERVICE_ROLE_KEY`: Supabase -> Project Settings -> API -> `service_role` (staging's). Used only by
+  `apps/admin/src/lib/admin-security/store.ts`. Without it nobody can finish the code step.
+- `TURNSTILE_*`: Cloudflare -> Turnstile. Either add `admin.sovafit.app` to the coach site's widget (then use the same
+  two keys) or make a second widget (managed mode). Without the secret a production build refuses every admin sign-in.
+
+**What admins notice:** the code is asked for as before. Owners adding or removing an admin, deleting a workspace or
+resetting a coach's two-step are asked for a fresh code if the admin site last checked one more than 10 minutes ago
+(the time is stored with the session by the server, not taken from the token). 12 hours after a sign-in began
+(Supabase's own session start) the admin signs in again with password and code; a new code doesn't extend it.
+
+The Deploy staging workflow checks these three exist on `caltracker-admin` before it touches the database, and stops if
+one is missing. `SUPABASE_SECRET_KEY` (the new `sb_secret_…` key) works in place of `SUPABASE_SERVICE_ROLE_KEY`.
+
+**If the admin Worker loses the key** (no admin can finish the code step, or every admin page fails): put the secret
+back (command above). The database kill switch does **not** help here: the admin site's own server needs the key to
+check codes and sessions. If the secret can't be restored quickly, roll the admin Worker back to the previous release
+(Cloudflare -> Workers -> caltracker-admin -> Deployments) **and** run the kill switch below, since the old release
+never records sessions.
+
+**Database kill switch** (only together with a rollback as above, or if the database check itself misbehaves): in the
+SQL editor, `update public.app_config set admin_db_two_step = false;` makes the database accept any aal2 admin session
+again. The admin role and aal2 are still required. The 10-minute fresh code for owner changes is still asked for, but
+while the switch is off the database takes its time from the token (the JWT's amr), which a code sent straight to
+Supabase Auth can move: it is weaker until the switch is back on. Set it back to `true` as soon as possible.
+
 ## 2. Set the PostHog settings on the Worker (optional, but the Timeline needs them)
 
 The client page's Timeline reads app events from PostHog on the server. Without these settings the page still works,

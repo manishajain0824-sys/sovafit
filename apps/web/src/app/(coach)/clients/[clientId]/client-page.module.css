@@ -463,3 +463,68 @@
   }
   .tabList { padding-inline-end: var(--ct-space-8); }
 }
+
+/* ---------- Training: the last / next workout cards and the phone's compact calendar (PO, 2026-11-28) ---------- */
+/* Phones open the tab compact: a date bar ("Show calendar") over the two cards. Tapping the bar shows the calendar
+   under it and hides the cards. iPads and computers show the cards above the calendar, which is always open. */
+.calendarBar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ct-space-2);
+  width: 100%;
+  min-height: var(--ct-button-min-height);
+  padding: var(--ct-space-2) var(--ct-space-4);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  color: var(--ct-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.calendarBarDate { display: inline-flex; align-items: center; font-weight: var(--ct-weight-section-heading); }
+.calendarBarAction { display: inline-flex; align-items: center; gap: var(--ct-space-1); color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.calendarBarChevron { display: inline-flex; transform: rotate(90deg); transition: transform 0.15s ease; }
+.calendarBarChevronOpen { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .calendarBarChevron { transition: none; } }
+
+.lastNext { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); }
+.lastNextCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-1);
+  min-width: 0;
+  padding: var(--ct-space-3) var(--ct-space-3-5);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+}
+.lastNextDone { background: var(--ct-success-bg); }
+.lastNextLabel { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.lastNextDone .lastNextLabel, .lastNextDone .lastNextMeta { color: var(--ct-text); }
+.lastNextDate { display: flex; align-items: center; margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
+.lastNextDone .lastNextDate { color: var(--ct-text); }
+.lastNextName { margin: var(--ct-space-1) 0 0; overflow-wrap: anywhere; font-weight: var(--ct-weight-section-heading); }
+.lastNextMeta { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
+.lastNextDoneNote { margin: 0; color: var(--ct-success-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+/* Missed: the word says it; no red outline on the card (PO). */
+.lastNextMissedNote { margin: 0; color: var(--ct-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+/* The button sits at the bottom of the card, so View and Open line up. */
+.lastNextButton.lastNextButton { width: 100%; margin-top: auto; }
+.lastNextChip.lastNextChip { align-self: flex-start; margin: 0; }
+.lastNextCard > p:last-of-type { margin-bottom: var(--ct-space-2); }
+
+/* The calendar and what belongs to it (empty state, programs): no box of its own, so the page's spacing is unchanged;
+   hidden on a phone while the calendar is closed. */
+.calendarArea { display: contents; }
+
+/* Shown on one size only: "+ Add workout" is copper on a phone with the calendar open (the cards are hidden), and an
+   outline beside the cards' copper Open everywhere else. */
+@media (max-width: 599.98px) {
+  .calendarBar { display: flex; }
+  .wideOnly.wideOnly { display: none; }
+  .phoneHidden.phoneHidden { display: none; }
+}
+@media (min-width: 600px) {
+  .phoneOnly.phoneOnly { display: none; }
+}

@@ -14,10 +14,9 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# dorny/paths-filter reads the PR's changed files through the API.
+# Read-only by default; each job asks only for what it needs.
 permissions:
   contents: read
-  pull-requests: read
 
 # Jobs run on GitHub-hosted runners, side by side. Jobs that start Supabase first run scripts/ci-isolate-supabase.sh,
 # which moves the checkout to project "fitness-tracker-ci" on ports 545xx (web app on 3300). That only matters on a
@@ -37,6 +36,10 @@ jobs:
   # Decides which jobs this run needs. Anything shared (lockfile, root config, workflows) counts for every job.
   changes:
     runs-on: ubuntu-latest
+    # dorny/paths-filter reads the PR's changed files through the API.
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       db: ${{ github.event_name != 'pull_request' && steps.code.outputs.code != 'false' || steps.filter.outputs.db == 'true' }}
       # The full e2e suite (web shards + admin).
@@ -80,6 +83,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: code
@@ -96,9 +100,12 @@ jobs:
 
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # turbo --affected compares against the PR's base branch, so it needs the history.
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -131,6 +138,8 @@ jobs:
   db:
     needs: changes
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     env:
       RUN: ${{ needs.changes.outputs.db }}
     steps:
@@ -139,6 +148,8 @@ jobs:
         run: echo "This PR does not change supabase/, packages/shared, scripts/ or shared config, so the db tests are skipped."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.RUN == 'true'
+        with:
+          persist-credentials: false
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         if: env.RUN == 'true'
         with:
@@ -201,4 +212,6 @@ jobs:
     concurrency:
       group: full-e2e-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
+    permissions:
+      contents: read
     uses: ./.github/workflows/e2e.yml

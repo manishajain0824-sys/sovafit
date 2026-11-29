@@ -1,5 +1,6 @@
 // The keys of what this phone saves for an account and forgets on Sign out. Pure, so it is unit tested.
-import { albumCachePrefix } from './album-logic';
+import { APPEARANCE_KEY } from '../theme/appearance';
+import { NEW_STICKERS_KEY, STICKER_SET2_KEY } from './new-stickers';
 
 /** Every copy the Today tab saves starts with this (name, posts per community, PRs per coach). */
 export const TODAY_CACHE_PREFIX = 'caltracker.today.';
@@ -19,26 +20,49 @@ export const progressCachePrefix = (userId: string) => `caltracker.progressHub.$
 /** The posts this user reported on this phone: hidden from their feed straight away (`caltracker.community.reported.<userId>`). */
 export const reportedPostsKey = (userId: string) => `caltracker.community.reported.${userId}`;
 
+/** Every key the app saves starts with this. */
+export const APP_KEY_PREFIX = 'caltracker.';
+
 /**
- * The saved keys Sign out removes: this user's sticker book copies (one per coach, plus the older single copy), their
- * food log copies, their Progress copies, their notification settings copy, the posts they reported, and
- * every Today copy on the phone, whoever it belongs to (they only decorate Today, and a shared phone must not keep
- * the last account's name or posts).
+ * The only saved keys that belong to the phone, not to an account, so Sign out keeps them: the Appearance setting and
+ * the last two app_config sticker answers. Nothing personal may be stored under these.
  */
-export function keysToForget(allKeys: readonly string[], userId: string | null): string[] {
-  const album = userId ? albumCachePrefix(userId) : null;
-  const food = userId ? foodCachePrefix(userId) : null;
-  const progress = userId ? progressCachePrefix(userId) : null;
-  // The body copy (body-api) and the strength copy older versions saved, and the notification settings copy.
-  const exact = userId
-    ? new Set([`caltracker.progress.${userId}`, `caltracker.strength.${userId}`, notificationPrefsKey(userId), reportedPostsKey(userId)])
-    : new Set<string>();
-  return allKeys.filter(
-    (k) =>
-      k.startsWith(TODAY_CACHE_PREFIX) ||
-      (album !== null && (k === album || k.startsWith(`${album}.`))) ||
-      (food !== null && k.startsWith(food)) ||
-      (progress !== null && k.startsWith(progress)) ||
-      exact.has(k),
-  );
+export const DEVICE_SETTING_KEYS: ReadonlySet<string> = new Set([APPEARANCE_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY]);
+
+/**
+ * The saved keys Sign out and Delete account remove: every key under the app prefix except the phone-wide settings,
+ * whoever they belong to. That includes the send queues (messages, meals, form answers, finished workouts) and the
+ * workout in progress: a shared or handed-on phone must not keep the last account's health data, and a deleted
+ * account's queue could never be sent anyway. A new kind of saved key is covered by default (storage-keys.test.ts
+ * checks every key the source spells). The session itself (`sb-…`) is removed by supabase signOut.
+ */
+export function keysToForget(allKeys: readonly string[]): string[] {
+  return allKeys.filter((k) => k.startsWith(APP_KEY_PREFIX) && !DEVICE_SETTING_KEYS.has(k));
+}
+
+/** Queues of things still waiting to be sent: the message outbox, meals, form answers and finished workouts. */
+const UNSENT_QUEUE = /^caltracker\.(messageOutbox|foodQueue|formQueue)\.|^caltracker\.activeLog\.[^.]+\.pending$/;
+/** The active workout slot: the workout in progress, or one just finished and not yet confirmed by the server. */
+const ACTIVE_SLOT = /^caltracker\.activeLog\.[^.]+$/;
+
+/**
+ * How many items Sign out would delete that aren't safely on the server: queued messages, meals, form answers and
+ * finished workouts, plus the workout in the active slot (in progress, or finished and not yet confirmed).
+ * Unreadable values count as none.
+ */
+export function unsentCount(entries: readonly (readonly [string, string | null])[]): number {
+  let n = 0;
+  for (const [key, value] of entries) {
+    if (value === null) continue;
+    const queue = UNSENT_QUEUE.test(key);
+    if (!queue && !ACTIVE_SLOT.test(key)) continue;
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (queue && Array.isArray(parsed)) n += parsed.length;
+      else if (!queue && typeof parsed === 'object' && parsed !== null && 'log' in parsed) n += 1;
+    } catch {
+      // not a value we can read
+    }
+  }
+  return n;
 }

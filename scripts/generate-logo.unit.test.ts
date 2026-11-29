@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { COPPER, OUTPUTS, SVG_OUTPUTS, icoFromPngs, pixelFaviconSvg, renderPng, shinyIconSvg } from './generate-logo';
+import { EMAIL_LOGO_HEIGHT, EMAIL_LOGO_PATH, EMAIL_LOGO_WIDTH } from '../packages/shared/src/email/brand';
+import { COPPER, DEEP, OUTPUTS, SVG_OUTPUTS, icoFromPngs, pixelFaviconSvg, renderPng, shinyIconSvg } from './generate-logo';
 
 const root = join(__dirname, '..');
 
@@ -49,5 +50,22 @@ describe('generate-logo', () => {
         'apps/admin/src/app/icon2.png',
       ]),
     );
+  });
+
+  it('the email logo is the light lockup on white, a PNG at twice its display size, on the website', async () => {
+    const out = OUTPUTS.find((o) => o.path === `apps/web/public${EMAIL_LOGO_PATH}`);
+    expect(out).toMatchObject({ size: 2 * EMAIL_LOGO_WIDTH, height: 2 * EMAIL_LOGO_HEIGHT, background: '#FFFFFF' });
+    const committed = readFileSync(join(root, out!.path));
+    const { data, info } = await sharp(committed).raw().toBuffer({ resolveWithObject: true });
+    expect([info.width, info.height, info.channels]).toEqual([2 * EMAIL_LOGO_WIDTH, 2 * EMAIL_LOGO_HEIGHT, 3]); // opaque
+    const at = (x: number, y: number) => '#' + [0, 1, 2].map((c) => data[(y * info.width + x) * 3 + c]!.toString(16).padStart(2, '0')).join('').toUpperCase();
+    expect(at(0, 0)).toBe('#FFFFFF');
+    // The owl is drawn in the light theme's deep copper.
+    const pixels = new Set<string>();
+    for (let y = 0; y < info.height; y += 2) for (let x = 0; x < info.width / 4; x += 2) pixels.add(at(x, y));
+    expect(pixels.has(DEEP)).toBe(true);
+    // Re-rendering gives the committed image (re-run generate-logo.ts after changing the logo).
+    const fresh = await renderPng(out!.svg(), out!.size, { height: out!.height, background: out!.background });
+    expect((await sharp(fresh).raw().toBuffer()).equals(data)).toBe(true);
   });
 });

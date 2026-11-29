@@ -6,6 +6,7 @@ import { deleteConfirmMatches } from '@caltracker/shared';
 import { Button, ErrorText } from '@/components/ui';
 import { useActionStatus } from '@/components/confirm-dialog';
 import styles from '@/components/admin.module.css';
+import { FreshCodeField } from '@/components/fresh-code-field';
 import { libraryLine, type DeletePreview } from '@/lib/admin-coach';
 import { nameOr } from '@/lib/admin-data';
 import { deleteCoach, loadDeletePreview } from './actions';
@@ -25,9 +26,13 @@ export function DeleteCoachButton({ workspaceId, workspaceName }: { workspaceId:
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState('');
 
   async function open() {
     setTyped('');
+    setNeedsCode(false);
+    setCode('');
     setError(null);
     setPreview(null);
     dialog.current?.showModal();
@@ -39,9 +44,11 @@ export function DeleteCoachButton({ workspaceId, workspaceName }: { workspaceId:
   async function onSubmit() {
     setPending(true);
     setError(null);
-    const result = await deleteCoach(workspaceId, typed);
+    const result = await deleteCoach(workspaceId, typed, needsCode ? code : undefined);
     setPending(false);
     if (!result.ok) {
+      setCode('');
+      if (result.needsCode) setNeedsCode(true);
       setError(result.error);
       return;
     }
@@ -98,6 +105,7 @@ export function DeleteCoachButton({ workspaceId, workspaceName }: { workspaceId:
           ) : error ? null : (
             <p className={styles.dialogText}>Counting what goes…</p>
           )}
+          {needsCode ? <FreshCodeField value={code} onChange={setCode} /> : null}
           <p className={styles.panelNote}>This goes in the audit log.</p>
           {error ? <ErrorText>{error}</ErrorText> : null}
           <div className={styles.dialogActions}>

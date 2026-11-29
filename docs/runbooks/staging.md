@@ -4,7 +4,7 @@ Staging lives at https://staging.sovafit.app. Web app: Cloudflare Workers (OpenN
 
 Admin site: https://admin.sovafit.app, deployed by the same pipeline against the staging database until go-live. See `docs/runbooks/admin.md`.
 
-Pipeline: `.github/workflows/deploy-staging.yml`. GitHub Environments are not available (private repo, free plan), so everything uses repository secrets: Settings -> Secrets and variables -> Actions.
+Pipeline: `.github/workflows/deploy-staging.yml`. The deploy, smoke and seed jobs run in the GitHub Environment `staging` (Settings -> Environments -> staging; deployment branches: `main` only), and their secrets belong there. Until the product owner has moved them, the repository secrets (Settings -> Secrets and variables -> Actions) still work: a job in an Environment sees both, and an Environment secret wins over a repository secret with the same name. Inside a job, each secret is set only on the steps that use it, never at job level, so `pnpm install` and the builds never see the Supabase management token, the database password or the service role key.
 
 ## Secrets
 
@@ -28,6 +28,7 @@ Pipeline: `.github/workflows/deploy-staging.yml`. GitHub Environments are not av
 | `POSTHOG_PERSONAL_API_KEY` (new, owner creates) | PostHog -> Settings -> Personal API keys -> Create, scoped to this project only, permission **Person: write** (nothing else) | deploy (copied into the Edge Function secrets) so `delete-account` can erase the person from PostHog | Create a new key, update the secret, run Deploy staging, delete the old key |
 | `POSTHOG_PROJECT_ID` (new, owner adds) | PostHog -> Project settings -> Project ID (a number) | deploy, with the key above | Only changes if the project changes |
 | `ANALYTICS_INTERNAL_EMAILS` (optional) | Comma-separated owner/test addresses to hide from analytics reports | deploy (web Worker secret, server-only) | Edit the secret, run Deploy staging |
+| `APPLE_TEAM_ID` (new, owner adds) | Apple Developer -> Membership details -> Team ID (10 letters/digits) | deploy (web Worker secret): the site's `/.well-known/apple-app-site-association`, so invite links open the iPhone app as universal links. Without it that file is 404 and invite links open the web page | Only if the app moves to another Apple team |
 | `CF_WORKERS_SCRIPTS_API_TOKEN` (optional) | Cloudflare -> My Profile -> API Tokens -> Create, custom token, **Account -> Workers Scripts -> Read** only, this account only | deploy, only while skew protection is on: lists the Worker's recent versions. Without it the deploy token above is used | Create a new token, update the secret, delete the old token |
 
 `STAGING_SMOKE_COACH_EMAIL` and `STAGING_SMOKE_COACH_PASSWORD` are required for automatic runs: if either is missing the smoke job fails with an `::error::`. Only a manual "Run workflow" run may continue without them, and it prints a `::warning::`. (The log always shows the job's script, including the text of that `::error::` line; it only fired if the run has an annotation saying so.) `STAGING_SMOKE_COACH_TOTP_SECRET` is optional: without it the job prints a `::warning::` and skips the signed-in checks (workouts, programs, activity, session refresh), while the signed-out checks still run (the sign-in page with its Turnstile widget, the invite page, and a password-only session that must be stopped at two-step). Use a dedicated test coach, not a real person's account.
@@ -47,7 +48,8 @@ The smoke job uploads no test report: the repo is public, and Playwright's failu
 4. Supabase Dashboard -> Authentication -> Email Templates. The invite link must go through the web app, which verifies the token and lets the new coach set a password. Without this, invited coaches cannot get in.
    - **Invite user**: set the message body to the contents of `supabase/templates/invite.html`. The link is `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/set-password`.
    - **Reset password** (recommended): the same with `supabase/templates/recovery.html`, link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/set-password`.
-   - Local development applies these files automatically through `supabase/config.toml`; the hosted project does not read them, so paste them by hand. Check `Site URL` (step 2) is `https://staging.sovafit.app`, because the link is built from it.
+   - **Magic link** (the coach's one-time code, `docs/runbooks/coach-signin-security.md`): `supabase/templates/magic-link.html`, subject `Your Sovafit code`.
+   - Local development applies these files automatically through `supabase/config.toml`; the hosted project does not read them, so paste them by hand. **Re-paste all three whenever a file in `supabase/templates/` changes** (the deploy does not carry them; e.g. the owl logo header, 2026-11-28). Paste the whole file: it starts with the logo table. Check `Site URL` (step 2) is `https://staging.sovafit.app`, because the link is built from it.
    - The link only shows a **Continue** button; the one-time token is spent when the coach presses it. Email scanners (Outlook Safe Links and similar) open links but do not click, so they can no longer use the link up. The link format in the templates did not change.
 5. Supabase Dashboard -> Authentication -> Providers (Email) / Policies: set **Minimum password length** to **10**. Local config already says 10 (`minimum_password_length` in `supabase/config.toml`); the hosted project does not read it. The web and mobile apps also require 10 for new passwords (existing shorter passwords still sign in).
 6. Cloudflare: `sovafit.app` must be an active zone on the account the API token belongs to. The first deploy creates the `staging.sovafit.app` DNS record and certificate automatically (custom domain in `apps/web/wrangler.jsonc`).
@@ -202,7 +204,7 @@ authenticator secret. Do this once, by hand, in a private browser window (nothin
    too (scan the QR code), so a person can still sign in as the smoke coach.
 5. Type the 6-digit code from the app, **Verify**.
 6. "Recovery codes": Download them and keep them with the smoke coach's password (password manager), then **I saved them**.
-7. GitHub -> Settings -> Secrets and variables -> Actions -> New repository secret: name
+7. GitHub -> Settings -> Environments -> staging -> Add environment secret: name
    `STAGING_SMOKE_COACH_TOTP_SECRET`, value = the secret from step 4 (spaces are fine, they are ignored).
 8. Actions -> Deploy staging -> Run workflow (branch `main`, action `deploy`). The smoke job must show the signed-in
    checks as passed, not skipped. Close the private window.

@@ -1,3 +1,5 @@
+import { emailLayout } from '@caltracker/shared';
+
 export interface InviteEmailParams {
   /** The greeting uses the first name only: "Hi Sam,". */
   clientFirstName: string;
@@ -57,12 +59,12 @@ export function renderInviteEmail(p: InviteEmailParams): {
     `This link expires on ${expires}.`,
   ].join('\n');
   const url = escapeHtml(p.acceptUrl);
-  const html = `<p>Hi ${escapeHtml(p.clientFirstName)},</p>
+  const html = emailLayout(`<p>Hi ${escapeHtml(p.clientFirstName)},</p>
 <p>${escapeHtml(p.coachName)} has invited you to train with ${escapeHtml(p.workspaceName)} on Sovafit.</p>
 ${buttonHtml(url, `Join ${escapeHtml(p.workspaceName)}`)}
 <p style="font-size:13px;">Button not working? Copy this link into your browser:<br><a href="${url}">${url}</a></p>
 <p>${escapeHtml(NEW_TO_APP_LINE)}</p>
 <p>Tap the link on your phone and choose a password. That's it.</p>
-<p>This link expires on ${expires}.</p>`;
+<p>This link expires on ${expires}.</p>`);
   return { subject, html, text };
 }

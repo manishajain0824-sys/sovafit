@@ -5,8 +5,11 @@ import {
   DELETE_FAILED,
   canConfirmDelete,
   deleteMyAccount,
+  deleteWithReauth,
   historyWarning,
+  reauthenticate,
   type DeleteClient,
+  type ReauthClient,
 } from './delete-account';
 
 const client = (result: { data?: unknown; error?: unknown } | Error): DeleteClient => ({
@@ -64,5 +67,84 @@ describe('deleteMyAccount', () => {
     await expect(deleteMyAccount(client(new Error('boom')))).resolves.toEqual(retry);
     await expect(deleteMyAccount(client({ data: { something: 'else' } }))).resolves.toEqual(retry);
     expect(DELETE_FAILED).toBe('Something went wrong. Try again.');
+  });
+});
+
+describe('reauth_required (a fresh sign-in before deleting)', () => {
+  const message = 'For your security, sign in again to delete your account.';
+
+  it('passes on the server message on 403 reauth_required', async () => {
+    await expect(deleteMyAccount(client({ error: httpError(403, { error: 'reauth_required', message }) }))).resolves.toEqual({
+      status: 'reauth_required',
+      message,
+    });
+  });
+
+  it('uses the standard wording when the 403 has no message, and treats other 403s as try again', async () => {
+    await expect(deleteMyAccount(client({ error: httpError(403, { error: 'reauth_required' }) }))).resolves.toEqual({
+      status: 'reauth_required',
+      message: 'For your security, enter your password again to delete your account.',
+    });
+    await expect(deleteMyAccount(client({ error: httpError(403, { error: 'forbidden' }) }))).resolves.toEqual({ status: 'retry', message: DELETE_FAILED });
+  });
+
+  const auth = (error: unknown): ReauthClient & { calls: unknown[] } => {
+    const calls: unknown[] = [];
+    return {
+      calls,
+      auth: {
+        signInWithPassword: (creds: { email: string; password: string }) => {
+          calls.push(creds);
+          return Promise.resolve({ error });
+        },
+      },
+    };
+  };
+
+  it('reauthenticate signs in again with the account email and the typed password', async () => {
+    const ok = auth(null);
+    await expect(reauthenticate(ok, 'sam@x.com', 'pw')).resolves.toEqual({ ok: true });
+    expect(ok.calls).toEqual([{ email: 'sam@x.com', password: 'pw' }]);
+    await expect(reauthenticate(auth({ message: 'Invalid login credentials', status: 400 }), 'sam@x.com', 'bad')).resolves.toEqual({
+      ok: false,
+      message: 'That password didn’t work. Try again.',
+    });
+    await expect(reauthenticate(ok, null, 'pw')).resolves.toMatchObject({ ok: false });
+    await expect(reauthenticate(ok, 'sam@x.com', '')).resolves.toMatchObject({ ok: false });
+  });
+
+  it('deleteWithReauth signs in, then retries the deletion', async () => {
+    const order: string[] = [];
+    const both: DeleteClient & ReauthClient = {
+      auth: {
+        signInWithPassword: () => {
+          order.push('signIn');
+          return Promise.resolve({ error: null });
+        },
+      },
+      functions: {
+        invoke: () => {
+          order.push('delete');
+          return Promise.resolve({ data: { deleted: true }, error: null });
+        },
+      },
+    };
+    await expect(deleteWithReauth(both, 'sam@x.com', 'pw')).resolves.toEqual({ status: 'deleted' });
+    expect(order).toEqual(['signIn', 'delete']);
+  });
+
+  it('deleteWithReauth never calls delete when the password is wrong', async () => {
+    let invoked = false;
+    const both: DeleteClient & ReauthClient = {
+      auth: { signInWithPassword: () => Promise.resolve({ error: { message: 'Invalid login credentials' } }) },
+      functions: {
+        invoke: () => {
+          invoked = true;
+          return Promise.resolve({ data: null, error: null });
+        },
+      },
+    };
+    await expect(deleteWithReauth(both, 'sam@x.com', 'bad')).resolves.toEqual({ status: 'reauth_failed', message: 'That password didn’t work. Try again.' });
+    expect(invoked).toBe(false);
   });
 });

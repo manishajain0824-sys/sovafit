@@ -3,6 +3,7 @@
 import { createContext, useContext, useId, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ActionResult } from '@/lib/actions-shared';
+import { FreshCodeField } from './fresh-code-field';
 import { Button, ErrorText } from './ui';
 import styles from './admin.module.css';
 
@@ -59,9 +60,12 @@ export function ConfirmAction({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [ownMessage, setOwnMessage] = useState<string | null>(null);
+  // Owner actions: the server asked for a fresh 6-digit code (the last one is over 10 minutes old).
+  const [needsCode, setNeedsCode] = useState(false);
 
   function open() {
     setError(null);
+    setNeedsCode(false);
     dialog.current?.showModal();
   }
 
@@ -72,8 +76,10 @@ export function ConfirmAction({
     setPending(false);
     if (!result.ok) {
       setError(result.error);
+      if (result.needsCode) setNeedsCode(true);
       return;
     }
+    setNeedsCode(false);
     dialog.current?.close();
     if (report) report(result.message);
     else setOwnMessage(result.message);
@@ -90,6 +96,7 @@ export function ConfirmAction({
         <form action={(fd) => void onSubmit(fd)} className={styles.dialogForm}>
           <h2 id={titleId} className={styles.dialogTitle}>{title}</h2>
           <div className={styles.dialogBody}>{children}</div>
+          {needsCode ? <FreshCodeField key={error ?? ''} /> : null}
           <p className={styles.panelNote}>This goes in the audit log.</p>
           {error ? <ErrorText>{error}</ErrorText> : null}
           <div className={styles.dialogActions}>

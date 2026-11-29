@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { PASSWORD_MIN_LENGTH, type ErrorCode } from '@caltracker/shared';
 import { landingPath } from '@/lib/coach-security/landing';
+import { linkSignInFresh } from '@/lib/coach-security/rule';
 import { sessionClaims } from '@/lib/coach-security/server';
 import { bumpEpoch, logEvent } from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -18,6 +19,13 @@ export async function setPassword(_prev: SetPasswordState, formData: FormData): 
   if (password !== confirm) return { code: 'password_mismatch' };
 
   const supabase = await createServerSupabase();
+  // Only a session the reset or invite link just signed in (last 15 minutes). Any other session (a password, passkey or
+  // trusted-device sign-in) changes the password from Profile, which asks for the current one: otherwise someone with
+  // only the password could set a new one here and sign the real coach out everywhere.
+  const before = await supabase.auth.getClaims();
+  const signedIn = before.data?.claims ? sessionClaims(before.data.claims) : null;
+  if (!signedIn) return { code: 'session_expired' };
+  if (!linkSignInFresh(signedIn.amr, Math.floor(Date.now() / 1000))) return { code: 'set_password_link_needed' };
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
     // With the authenticator app on, Supabase wants the 6-digit code before a new password (AAL2).

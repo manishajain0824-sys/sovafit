@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext } from '@playwright/test';
 import { createServerClient } from '@supabase/ssr';
+import { EMAIL_LOGO_PATH } from '@caltracker/shared';
 
 // Smoke tests against the deployed staging site (docs/runbooks/staging.md, "Give the smoke coach two-step sign-in").
 //
@@ -63,6 +64,12 @@ test('sign-in page loads with the Cloudflare check', async ({ page }) => {
   await page.waitForFunction(() => Boolean((window as { turnstile?: unknown }).turnstile), null, { timeout: 30_000 });
   await expect.poll(() => page.locator('[data-turnstile]').evaluate((el) => el.childElementCount), { timeout: 30_000 }).toBeGreaterThan(0);
   await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
+});
+
+test('the email logo is public on the live site (the address every email loads it from)', async ({ request }) => {
+  const res = await request.get(EMAIL_LOGO_PATH, { maxRedirects: 0 });
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toContain('image/png');
 });
 
 test('invite page with a bogus token shows the not-found copy', async ({ page }) => {

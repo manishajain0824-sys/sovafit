@@ -23,6 +23,7 @@ secret or `service_role` key in public code, and a public key where a secret one
 | Coach web build (`apps/web`) | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` <- GitHub `STAGING_SUPABASE_PUBLISHABLE_KEY` | `NEXT_PUBLIC_SUPABASE_ANON_KEY` <- `STAGING_SUPABASE_ANON_KEY` | deploy workflow |
 | Coach web Worker, sign-in security (`lib/coach-security/store.ts`) | Worker secret `SUPABASE_SECRET_KEY` <- GitHub `STAGING_SUPABASE_SECRET_KEY` (copied on every deploy) | Worker secret `SUPABASE_SERVICE_ROLE_KEY` (set by hand earlier) | deploy workflow |
 | Admin site build (`apps/admin`) | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | deploy workflow |
+| Admin Worker, two-step and session checks (`lib/admin-security/store.ts`) | Worker secret `SUPABASE_SECRET_KEY` <- GitHub `STAGING_SUPABASE_SECRET_KEY` (copied on every deploy) | Worker secret `SUPABASE_SERVICE_ROLE_KEY` (set by hand, admin.md §1b) | deploy workflow |
 | Edge Functions (`supabase/functions/_shared/keys.ts`) | `SUPABASE_SECRET_KEYS` / `SUPABASE_PUBLISHABLE_KEYS`, key `default` | `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_ANON_KEY` | **Supabase, automatically**, once the new keys exist |
 | Seed job (`provision-coach`, `import-exercises`) | `SUPABASE_SECRET_KEY` <- `STAGING_SUPABASE_SECRET_KEY` | `SUPABASE_SERVICE_ROLE_KEY` | deploy workflow |
 | Smoke test | `STAGING_SUPABASE_PUBLISHABLE_KEY` | `STAGING_SUPABASE_ANON_KEY` | deploy workflow |
@@ -76,19 +77,21 @@ After each "copied", Claude checks the prefix without printing the value, then s
 ```bash
 # Publishable key
 pbpaste | grep -qE '^sb_publishable_[A-Za-z0-9_-]+$' && echo ok   # must print ok
-pbpaste | tr -d '\n' | gh secret set STAGING_SUPABASE_PUBLISHABLE_KEY -R manishajain0824-sys/sovafit
+pbpaste | tr -d '\n' | gh secret set STAGING_SUPABASE_PUBLISHABLE_KEY --env staging -R manishajain0824-sys/sovafit
 # Same value in the Mac Keychain, so `pnpm --filter mobile env:staging` finds it for build 17 (it's public anyway)
 security add-generic-password -U -a "$USER" -s caltracker-supabase-staging-publishable-key -w "$(pbpaste | tr -d '\n')"
 
 # Secret key
 pbpaste | grep -qE '^sb_secret_[A-Za-z0-9_-]+$' && echo ok        # must print ok
-pbpaste | tr -d '\n' | gh secret set STAGING_SUPABASE_SECRET_KEY -R manishajain0824-sys/sovafit
+pbpaste | tr -d '\n' | gh secret set STAGING_SUPABASE_SECRET_KEY --env staging -R manishajain0824-sys/sovafit
 pbcopy < /dev/null                                                 # clear the clipboard
 ```
 
 Nothing else has to be set by hand:
-- **Cloudflare (web Worker):** the deploy copies `STAGING_SUPABASE_SECRET_KEY` to the Worker secret
-  `SUPABASE_SECRET_KEY`. The admin site has no secret key.
+- **Cloudflare (web and admin Workers):** the deploy copies `STAGING_SUPABASE_SECRET_KEY` to the Worker secret
+  `SUPABASE_SECRET_KEY` on both `caltracker-web-staging` and `caltracker-admin`.
+- The new secrets go in the GitHub Environment `staging`, where the deploy, smoke and seed jobs read their secrets
+  (staging.md).
 - **Edge Functions:** Supabase adds `SUPABASE_SECRET_KEYS` / `SUPABASE_PUBLISHABLE_KEYS` itself. Check that they are
   listed (names only) with `supabase secrets list --project-ref vfjnnofocxbpnhwpvkva`, or in the dashboard under Edge
   Functions -> Secrets. You can't set `SUPABASE_*` names yourself.
@@ -117,9 +120,9 @@ publishable key, sets the Worker secret and redeploys the Edge Functions.
       A push arrives (`send-push`).
 - [ ] Supabase -> Edge Functions -> each function -> Logs: no `Invalid JWT` or `401`/`500` spikes.
 
-**Undo Phase 1:** delete the two GitHub secrets (`gh secret delete STAGING_SUPABASE_PUBLISHABLE_KEY` /
-`STAGING_SUPABASE_SECRET_KEY`), then remove the Worker secret with `wrangler secret delete SUPABASE_SECRET_KEY --name
-caltracker-web-staging` in `apps/web`, and redeploy. Everything falls back to the legacy keys. Edge Functions return to
+**Undo Phase 1:** delete the two GitHub secrets (`gh secret delete STAGING_SUPABASE_PUBLISHABLE_KEY --env staging` /
+`STAGING_SUPABASE_SECRET_KEY`). Then remove the Worker secret with `wrangler secret delete SUPABASE_SECRET_KEY --name
+caltracker-web-staging` (in `apps/web`) and `--name caltracker-admin` (in `apps/admin`), and redeploy. Everything falls back to the legacy keys. Edge Functions return to
 the legacy keys only if the new keys are deleted in the dashboard. Don't do that while build 17 is out.
 
 ## Phase 2: phone build 17 ships with the publishable key
@@ -146,9 +149,9 @@ Only when **all** of these hold:
       fails. Give everyone time to open the app and update first.
 - [ ] Phase 1 is done: the GitHub secrets `STAGING_SUPABASE_PUBLISHABLE_KEY` and `STAGING_SUPABASE_SECRET_KEY` are
       set, and the last deploy used them.
-- [ ] The web Worker has the new secret: in `apps/web`, `pnpm exec wrangler secret list --name caltracker-web-staging`
-      lists `SUPABASE_SECRET_KEY` (names only; values are never shown). Without it, sign-in security would fall back to
-      the legacy key and break.
+- [ ] Both Workers have the new secret: `pnpm exec wrangler secret list --name caltracker-web-staging` (in `apps/web`)
+      and `--name caltracker-admin` (in `apps/admin`) both list `SUPABASE_SECRET_KEY` (names only; values are never
+      shown). Without it, coach and admin sign-in security would fall back to the legacy key and break.
 - [ ] Supabase -> Database -> Webhooks: none listed, or none sends a `service_role` key. Today there are none in code.
 - [ ] Nothing else uses the legacy keys (checks below).
 
@@ -198,7 +201,7 @@ signed-in sessions (user JWTs are unchanged), Storage URLs, pg_cron jobs, and th
 `PUT …/api-keys/legacy?enabled=true`. The old keys come back unchanged, so old builds work again without a new build.
 
 **Afterwards:** delete the GitHub secrets `STAGING_SUPABASE_ANON_KEY` and `STAGING_SUPABASE_SERVICE_ROLE_KEY`, and the
-Worker secret `SUPABASE_SERVICE_ROLE_KEY`. A later PR can remove the fallbacks.
+Worker secret `SUPABASE_SERVICE_ROLE_KEY` on both Workers. A later PR can remove the fallbacks.
 
 ## Still open after Phase 3
 

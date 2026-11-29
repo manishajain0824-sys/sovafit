@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { logVolumeKg, type AwardResult, type LadderAward, type WorkoutLogDoc } from '@caltracker/shared';
 import { RevealCard } from '@/components/stickers/reveal-card';
+import { useReduceMotionSetting, useScreenReaderSetting } from '@/components/ui';
 import { forgetLadderPick, loadLadderAwards, pendingQueue, rememberLadderPick, requestAward } from '@/lib/awards';
 import { buildRevealCards, surpriseCards } from '@/lib/awards-logic';
 import { useNewStickers, useStickerSet2 } from '@/lib/use-new-stickers';
@@ -52,6 +53,9 @@ export default function RevealScreen() {
   const userId = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
   const { finishedLog, log: active, pending, ready } = useActiveLog();
+  // Read before a card mounts, so each card's motion starts right (and isn't replayed when the value arrives).
+  const reduceMotion = useReduceMotionSetting();
+  const screenReader = useScreenReaderSetting();
 
   const local =
     finishedLog?.id === id
@@ -210,10 +214,12 @@ export default function RevealScreen() {
           Your coach logged this session
         </Text>
       ) : null}
-      {card ? (
+      {card && reduceMotion !== null && screenReader !== null ? (
         <RevealCard
           key={card.id}
           card={card}
+          reduceMotion={reduceMotion}
+          screenReader={screenReader}
           waiting={!isSurprise && !settled && last}
           onContinue={() => (last ? void finish() : setIndex((i) => i + 1))}
         />

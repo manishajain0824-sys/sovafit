@@ -63,6 +63,14 @@ async function load(): Promise<SecurityContext> {
 export const securityContext = cache(load);
 export const loadSecurityContext = load;
 
+/**
+ * A secure but AAL1 session (say a trusted device) that is setting a new password from a reset link: Supabase wants the
+ * authenticator code (AAL2) first, so the code step must still ask for it instead of sending the coach straight back.
+ */
+export function codeForNewPassword(ctx: SecurityContext, next: string): boolean {
+  return ctx.state.verdict.kind === 'secure' && ctx.claims.aal !== 'aal2' && next === '/set-password' && Boolean(ctx.row?.totp_factor_id);
+}
+
 /** Signed-out after a sign-out-everywhere or admin reset: the route handler does the actual sign-out. */
 export function redirectIfStale(ctx: SecurityContext): void {
   if (ctx.state.verdict.kind === 'stale') redirect('/security/signed-out');

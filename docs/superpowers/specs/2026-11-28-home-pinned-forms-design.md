@@ -1,12 +1,12 @@
 # Home: pinned forms and Run an assessment
 
-2026-11-28 · approved by the product owner (from coach Luis's feedback) · mockups:
-`docs/design/mockups/home-pinned-forms.html` (+ `.png`), concept boards `home-run-in-person.html` (option B) and
+2026-11-28 · approved by the product owner (from coach Luca's feedback) · mockups:
+`docs/design/mockups/home-pinned-forms.html`, concept boards `home-run-in-person.html` (option B) and
 `pinned-forms-edit.html`.
 
 ## Intent
 
-In a session Luis wants to start an assessment or fill in one of his usual forms from Home, without going to
+In a session Luca wants to start an assessment or fill in one of his usual forms from Home, without going to
 Assessments → Forms → ⋯ → Fill in myself. Home gets the same "Run an assessment" box as Assessments and a "Pinned
 forms" card with a Fill in button per form.
 

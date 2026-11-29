@@ -1,0 +1,128 @@
+'use client';
+
+import { formatLogDuration, type IsoDate } from '@caltracker/shared';
+import { formatShortDay } from '@/components/calendar/format';
+import { ChevronIcon } from '@/components/ui/chevron-icon';
+import { ButtonLink } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
+import calendarStyles from '@/components/calendar/calendar.module.css';
+import type { CalendarEntry } from './client-calendar';
+import styles from './client-page.module.css';
+
+/** "8 exercises · 45 min" (the length only once done), or null when there's nothing to say. */
+const metaText = (w: CalendarEntry) => {
+  const n = w.preview ? w.preview.lines.length + w.preview.more : 0;
+  const parts = [
+    ...(n > 0 ? [`${n} ${n === 1 ? 'exercise' : 'exercises'}`] : []),
+    ...(w.logId && w.durationS ? [formatLogDuration(w.durationS)] : []),
+  ];
+  return parts.length > 0 ? parts.join(' · ') : null;
+};
+
+/**
+ * The phone's date bar above the compact client calendar: today's date, and "Show calendar" / "Hide calendar". The
+ * whole bar is the one button (no arrows: PO, 2026-11-28). Shown on phones only (CSS).
+ */
+export function CalendarBar({ today, open, controls, onToggle }: { today: IsoDate; open: boolean; controls: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className={styles.calendarBar}
+      aria-expanded={open}
+      aria-controls={controls}
+      // Read as "Sat 28 Nov, today. Show calendar" (the spans alone would run together).
+      aria-label={`${formatShortDay(today)}, today. ${open ? 'Hide' : 'Show'} calendar`}
+      onClick={onToggle}
+    >
+      <span className={styles.calendarBarDate}>
+        {formatShortDay(today)}
+        <span className={calendarStyles.todayTag}>Today</span>
+      </span>
+      <span className={styles.calendarBarAction}>
+        {open ? 'Hide calendar' : 'Show calendar'}
+        <span aria-hidden="true" className={cx(styles.calendarBarChevron, open && styles.calendarBarChevronOpen)}>
+          <ChevronIcon direction="right" size={16} />
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/**
+ * "Last workout" (done or missed, with View) and "Next workout" (with Open, the one copper button) side by side. View
+ * and Open go where the calendar card goes: a done workout's log, any other workout's editor.
+ */
+export function LastNextCards({
+  last,
+  next,
+  today,
+  hrefOf,
+  className,
+}: {
+  last: CalendarEntry | null;
+  next: CalendarEntry | null;
+  today: IsoDate;
+  hrefOf: (w: CalendarEntry) => string;
+  className?: string | undefined;
+}) {
+  return (
+    <section aria-label="Last and next workout" className={cx(styles.lastNext, className)}>
+      <div className={cx(styles.lastNextCard, last?.logId && styles.lastNextDone)}>
+        <h3 className={styles.lastNextLabel}>Last workout</h3>
+        {last ? (
+          <>
+            <p className={styles.lastNextDate}>{formatShortDay(last.date)}</p>
+            <p className={styles.lastNextName}>{last.name}</p>
+            {metaText(last) ? <p className={styles.lastNextMeta}>{metaText(last)}</p> : null}
+            {last.addedByClient ? <p className={styles.lastNextMeta}>Added by client</p> : null}
+            {last.logId ? (
+              <p className={styles.lastNextDoneNote}>
+                <span aria-hidden="true">✓</span> Done
+              </p>
+            ) : (
+              <p className={styles.lastNextMissedNote}>
+                <span aria-hidden="true">!</span> Missed
+              </p>
+            )}
+            <ButtonLink href={hrefOf(last)} variant="secondary" size="compact" className={styles.lastNextButton} aria-label={`View ${last.name}`}>
+              View
+            </ButtonLink>
+          </>
+        ) : (
+          <>
+            <p className={styles.lastNextName}>None yet</p>
+            <p className={styles.lastNextMeta}>Done and missed workouts show here.</p>
+          </>
+        )}
+      </div>
+      <div className={styles.lastNextCard}>
+        <h3 className={styles.lastNextLabel}>Next workout</h3>
+        {next ? (
+          <>
+            <p className={styles.lastNextDate}>
+              {formatShortDay(next.date)}
+              {next.date === today ? <span className={calendarStyles.todayTag}><span className={calendarStyles.srOnly}>, </span>Today</span> : null}
+            </p>
+            <p className={styles.lastNextName}>{next.name}</p>
+            {metaText(next) ? <p className={styles.lastNextMeta}>{metaText(next)}</p> : null}
+            {/* As on the calendar: being logged right now (today's; a past one would be Missed, never next). */}
+            {next.inProgress ? (
+              <p className={cx(calendarStyles.inProgressNote, styles.lastNextChip)}>
+                <span aria-hidden="true" className={calendarStyles.inProgressDot} />
+                <span>In progress</span>
+              </p>
+            ) : null}
+            <ButtonLink href={hrefOf(next)} variant="primary" size="compact" className={styles.lastNextButton} aria-label={`Open ${next.name}`}>
+              Open
+            </ButtonLink>
+          </>
+        ) : (
+          <>
+            <p className={styles.lastNextName}>Nothing planned</p>
+            <p className={styles.lastNextMeta}>Use + Add workout or Assign program.</p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -117,6 +117,15 @@
     "Thigh_Abductor": { "name": "Thigh Abductor", "folder": "thigh-abductor" },
     "Toe_Touchers": { "name": "Toe Touchers", "folder": "toe-touchers" },
     "Triceps_Pushdown": { "name": "Triceps Pushdown", "folder": "triceps-pushdown" },
-    "Wide-Grip_Lat_Pulldown": { "name": "Wide-Grip Lat Pulldown", "folder": "wide-grip-lat-pulldown" }
+    "Wide-Grip_Lat_Pulldown": { "name": "Wide-Grip Lat Pulldown", "folder": "wide-grip-lat-pulldown" },
+    "Cable_Crossover": { "name": "Cable Crossover", "folder": "cable-crossover" },
+    "Cable_Crunch": { "name": "Cable Crunch", "folder": "cable-crunch" },
+    "Cable_Rope_Overhead_Triceps_Extension": { "name": "Cable Rope Overhead Triceps Extension", "folder": "cable-rope-overhead-triceps-extension" },
+    "Dumbbell_Incline_Row": { "name": "Dumbbell Incline Row", "folder": "dumbbell-incline-row" },
+    "Elliptical_Trainer": { "name": "Elliptical Trainer", "folder": "elliptical-trainer" },
+    "EZ-Bar_Curl": { "name": "EZ-Bar Curl", "folder": "ez-bar-curl" },
+    "Face_Pull": { "name": "Face Pull", "folder": "face-pull" },
+    "Hack_Squat": { "name": "Hack Squat", "folder": "hack-squat" },
+    "Hanging_Leg_Raise": { "name": "Hanging Leg Raise", "folder": "hanging-leg-raise" }
   }
 }
