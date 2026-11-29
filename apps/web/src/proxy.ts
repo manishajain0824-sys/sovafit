@@ -5,7 +5,12 @@ const ROOT_HOST = 'sovafit.app';
 const STAGING_HOST = 'staging.sovafit.app';
 
 // Next 16 renamed the `middleware` file convention to `proxy`.
+/** Apple's universal-links file: served on every host (staging and the apex) with no session check and no redirect. */
+export const AASA_PATH = '/.well-known/apple-app-site-association';
+
 export async function proxy(request: NextRequest) {
+  // Also left out of the matcher below; this keeps the apex from redirecting it should the matcher ever change.
+  if (request.nextUrl.pathname === AASA_PATH) return NextResponse.next();
   // Until go-live the root domain only serves the public privacy policy and terms (left out of the matcher below), so the
   // app's links work. Every other root-domain page goes to the staging site, where sign-in lives. Remove at go-live.
   // A trailing dot ("sovafit.app.") is the same host, so it is matched too.

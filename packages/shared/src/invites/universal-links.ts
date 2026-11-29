@@ -1,10 +1,20 @@
 // iOS universal links (security review 2026-11-28, M2). An invite link carries a one-time token that creates the
 // account, so it must open Sovafit itself, never whichever app registered the custom `caltracker://` scheme. The site
-// serves /.well-known/apple-app-site-association (apps/web) naming this app for the invite paths, and the app lists
-// `applinks:<host>` in its associated domains (apps/mobile/app.config.ts). Both read the host from here.
+// serves /.well-known/apple-app-site-association (apps/web) naming this app for the invite paths, on every host below,
+// and the app lists `applinks:<host>` for each (apps/mobile/app.config.ts). Both read the hosts from here.
+//
+// iOS keeps a tap on a link to the SAME domain in Safari, so the invite page (on staging.sovafit.app) opens the app
+// through the OTHER host: https://sovafit.app/invite/<token>. With the app installed iOS opens it; without, the apex
+// sends the browser back to the staging page (apps/web/src/proxy.ts).
 
-/** The one site whose invite links the app claims. Staging until go-live; change it here only. */
-export const UNIVERSAL_LINK_HOST = 'staging.sovafit.app';
+/** Where the site lives for now (invite emails and the invite page). Staging until go-live (PR #33 is on hold). */
+export const SITE_HOST = 'staging.sovafit.app';
+
+/** The host the invite page's "Open in Sovafit" points at: a different domain from the page, so iOS opens the app. */
+export const APP_LINK_HOST = 'sovafit.app';
+
+/** Every host whose invite links the app claims (associated domains) and that serves the association file. */
+export const UNIVERSAL_LINK_HOSTS = [SITE_HOST, APP_LINK_HOST] as const;
 
 /** The iPhone app's bundle id (apps/mobile/app.json). */
 export const APP_BUNDLE_ID = 'app.caltracker.client';
@@ -16,7 +26,7 @@ export const APP_SCHEME = 'caltracker';
 export const UNIVERSAL_LINK_PATHS = ['/invite/*'] as const;
 
 /** How the invite web page opens the app: the https universal link first, the custom scheme as a fallback. */
-export function inviteAppLinks(token: string, host: string = UNIVERSAL_LINK_HOST): { universal: string; fallback: string } {
+export function inviteAppLinks(token: string, host: string = APP_LINK_HOST): { universal: string; fallback: string } {
   const t = encodeURIComponent(token);
   return { universal: `https://${host}/invite/${t}`, fallback: `${APP_SCHEME}://invite/${t}` };
 }

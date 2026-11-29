@@ -13,8 +13,10 @@ export {
 export { clientTestEmail, selfInviteMessage } from './invites/self-invite';
 export {
   APP_BUNDLE_ID,
+  APP_LINK_HOST,
   APP_SCHEME,
-  UNIVERSAL_LINK_HOST,
+  SITE_HOST,
+  UNIVERSAL_LINK_HOSTS,
   UNIVERSAL_LINK_PATHS,
   appleAppSiteAssociation,
   inviteAppLinks,
