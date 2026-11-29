@@ -340,6 +340,11 @@ export const ERROR_CODES = {
   invite_email_same: 'That is the email this invite already went to.',
   invite_email_plan_kept: "Sent to the new email, but its plan couldn't be copied, so the old invite and its plan are kept and the old link still works. Set the plan on the new invite, then cancel the old one.",
   invite_old_link_failed: "Sent to the new email, but the old invite couldn't be cancelled, so its link may still work. Cancel it from the list.",
+  // Per-user limits on messages, community posts, comments and reports (Postgres PT429 / P0429 / rate_limited).
+  rate_limited: "You're going a bit fast. Try again in a minute.",
+  // Delete account asked for a fresh sign-in (delete-account 403 reauth_required).
+  delete_reauth_required: 'For your security, enter your password again to delete your account.',
+  delete_reauth_failed: 'That password didn’t work. Try again.',
   missing_code: SERVER_ERROR_MESSAGE,
 } as const;
 
@@ -365,3 +370,13 @@ export function codeForMessage(message: string | null | undefined, fallback: Err
 
 /** Button label rule: `<area>_<action>[_<thing>]`, never an id, name or typed value. */
 export const LABEL_PATTERN = /^[a-z]+(_[a-z0-9]+)+$/;
+
+/**
+ * True for the database's per-user rate limit (messages, community posts, comments, reports): SQLSTATE PT429 (PostgREST
+ * answers HTTP 429) or P0429, or the
+ * `rate_limited` message it raises. Screens then show ERROR_CODES.rate_limited instead of a generic failure.
+ */
+export function isRateLimited(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  return error.code === 'PT429' || error.code === 'P0429' || /\brate_limited\b/.test(error.message ?? '');
+}

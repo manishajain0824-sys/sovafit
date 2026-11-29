@@ -1,5 +1,5 @@
--- register_push_device's per-install secret (migration 20261114000100): a token that has a secret moves to another
--- user only with that secret; old builds (no secret) keep working.
+-- register_push_device's per-install secret (migrations 20261114000100, 20261128200100): a token moves to another
+-- user only with its secret; old builds (no secret) keep working for their own rows.
 begin;
 select plan(34);
 
@@ -70,20 +70,21 @@ select lives_ok(format('select public.register_push_device(%L, %L, %L)', :tok_a,
 reset role;
 select is((select user_id from public.push_devices where token = :tok_a), :'sam'::uuid, 'sam''s again');
 
--- Legacy rows (old builds, no secret) keep the old behaviour: any signed-in user can move them.
+-- Legacy rows (old builds, no secret) stay with their owner (20261128200100_grants_and_push_claim.sql): nobody else
+-- can move them, with or without a secret.
 \set tok_b '''' `printf 'b%.0s' $(seq 64)` ''''
 select tests.act_as(:'sam');
 select public.register_push_device(:tok_b, '1.0.0');
 reset role;
 select is((select secret_hash from public.push_devices where token = :tok_b), null, 'an old build stores no secret');
 select tests.act_as(:'kim');
-select lives_ok(format('select public.register_push_device(%L, %L)', :tok_b, '1.0.0'),
-  'old build: another user on the phone still moves the token');
+select throws_ok(format('select public.register_push_device(%L, %L)', :tok_b, '1.0.0'), '42501', null,
+  'old build: another user cannot move a no-secret token');
 reset role;
-select is((select user_id from public.push_devices where token = :tok_b), :'kim'::uuid, 'legacy row moved');
+select is((select user_id from public.push_devices where token = :tok_b), :'sam'::uuid, 'legacy row stays sam''s');
 
 -- The phone upgrades: its next register (with a secret) protects the row from then on.
-select tests.act_as(:'kim');
+select tests.act_as(:'sam');
 select public.register_push_device(:tok_b, '2.0.0', :phone_secret);
 reset role;
 select ok((select secret_hash is not null from public.push_devices where token = :tok_b), 'upgrade records the secret');
@@ -92,27 +93,27 @@ select throws_ok(format('select public.register_push_device(%L, %L)', :tok_b, '1
   'after the upgrade a secretless call cannot take it');
 reset role;
 
--- Trust on first use (accepted): a no-secret row can be taken by anyone who knows the token and sends their own
--- secret, and from then on the real phone is locked out.
+-- No more trust on first use for legacy rows: someone who knows a no-secret token cannot take it by sending their
+-- own secret (before 20261128200100 they could, and then locked the real phone out).
 \set tok_c '''' `printf 'c%.0s' $(seq 64)` ''''
 \set eve_secret '''eve-secret-0123456789abcdefghijklmnopqrs'''
 select tests.act_as(:'kim');
 select public.register_push_device(:tok_c, '1.0.0');
 reset role;
 select tests.act_as(:'eve');
-select lives_ok(format('select public.register_push_device(%L, %L, %L)', :tok_c, '2.0.0', :eve_secret),
-  'TOFU: eve with her own secret takes kim''s no-secret row');
+select throws_ok(format('select public.register_push_device(%L, %L, %L)', :tok_c, '2.0.0', :eve_secret), '42501', null,
+  'eve with her own secret cannot take kim''s no-secret row');
 reset role;
-select is((select user_id from public.push_devices where token = :tok_c), :'eve'::uuid, 'TOFU: the row is eve''s');
-select is((select secret_hash from public.push_devices where token = :tok_c),
-  encode(sha256(convert_to(:eve_secret, 'UTF8')), 'hex'), 'TOFU: with eve''s hash');
+select is((select user_id from public.push_devices where token = :tok_c), :'kim'::uuid, 'the row is still kim''s');
+select is((select secret_hash from public.push_devices where token = :tok_c), null, 'and eve''s hash was not stored');
 select tests.act_as(:'kim');
-select throws_ok(format('select public.register_push_device(%L, %L)', :tok_c, '1.0.0'), '42501', null,
-  'TOFU: kim''s old build (no secret) is now refused');
-select throws_ok(format('select public.register_push_device(%L, %L, %L)', :tok_c, '2.0.0', :phone_secret), '42501', null,
-  'TOFU: kim with a different secret is refused');
+select lives_ok(format('select public.register_push_device(%L, %L)', :tok_c, '1.0.1'),
+  'kim''s old build (no secret) still refreshes her own row');
+select lives_ok(format('select public.register_push_device(%L, %L, %L)', :tok_c, '2.0.0', :phone_secret),
+  'kim''s phone upgrades and records its secret');
 reset role;
-select is((select user_id from public.push_devices where token = :tok_c), :'eve'::uuid, 'TOFU: still eve''s');
+select is((select secret_hash from public.push_devices where token = :tok_c),
+  encode(sha256(convert_to(:phone_secret, 'UTF8')), 'hex'), 'the owner''s secret now protects the row');
 
 -- Never report success with nothing saved. A trigger that silently drops the insert stands in for the row being
 -- deleted between the insert's conflict and the second look: both rounds find no row, so the call must fail.

@@ -115,9 +115,10 @@ describe('the saved copies', () => {
     expect(parseFoodRangeCache(JSON.stringify({ meals: 3 }))).toBeNull();
   });
   it('is forgotten on sign out, with the remembered exercise', () => {
-    expect(keysToForget([hubCacheKey('u1', 'w1'), lastExerciseKey('u1'), hubCacheKey('u2', 'w1')], 'u1')).toEqual([
+    expect(keysToForget([hubCacheKey('u1', 'w1'), lastExerciseKey('u1'), hubCacheKey('u2', 'w1')])).toEqual([
       hubCacheKey('u1', 'w1'),
       lastExerciseKey('u1'),
+      hubCacheKey('u2', 'w1'),
     ]);
   });
 });

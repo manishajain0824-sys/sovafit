@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BAD_TODAY_ERROR } from '../../src/programs/date-rules';
-import { ERROR_CODES, LABEL_PATTERN, codeForMessage, errorMessage, isErrorCode } from '../../src/analytics/error-codes';
+import { ERROR_CODES, LABEL_PATTERN, codeForMessage, errorMessage, isErrorCode, isRateLimited } from '../../src/analytics/error-codes';
 import { sanitize } from '../../src/analytics/sanitize';
 
 describe('error codes', () => {
@@ -48,5 +48,23 @@ describe('codeForMessage', () => {
   });
   it('never answers missing_code for the shared server message', () => {
     expect(codeForMessage(errorMessage('server_error'), 'field_format')).toBe('server_error');
+  });
+});
+
+describe('isRateLimited', () => {
+  it('recognises the database rate limit by code or message', () => {
+    expect(isRateLimited({ code: 'PT429', message: 'slow down' })).toBe(true);
+    expect(isRateLimited({ code: 'P0429', message: 'slow down' })).toBe(true);
+    expect(isRateLimited({ code: 'P0001', message: 'rate_limited' })).toBe(true);
+    expect(isRateLimited({ message: 'error: rate_limited (messages)' })).toBe(true);
+  });
+  it('is false for other errors and nothing', () => {
+    expect(isRateLimited({ code: '42501', message: 'permission denied' })).toBe(false);
+    expect(isRateLimited({ message: 'reset_rate_limited_x' })).toBe(false);
+    expect(isRateLimited(null)).toBe(false);
+    expect(isRateLimited(undefined)).toBe(false);
+  });
+  it('has the friendly message', () => {
+    expect(errorMessage('rate_limited')).toBe("You're going a bit fast. Try again in a minute.");
   });
 });

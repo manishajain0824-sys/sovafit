@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@caltracker/shared';
+import { APP_LINK_HOST, type Database } from '@caltracker/shared';
 import { devices, expect, test } from '@playwright/test';
 
 // Service-role client: used ONLY here, to build invite fixtures. Never in app code.
@@ -75,7 +75,8 @@ test('valid invite offers Open in Sovafit, then explains how to get the app, sig
   await expect(page).toHaveURL(new RegExp(`/invite/${token}$`)); // not redirected to /sign-in
   await expect(page.getByRole('heading', { name: 'Demo Coaching invited you to Sovafit' })).toBeVisible();
   await expect(page.getByText('Already have the app? Open it and join. You only need to choose a password.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open in Sovafit' })).toHaveAttribute('href', `caltracker://invite/${token}`);
+  await expect(page.getByRole('link', { name: 'Open in Sovafit' })).toHaveAttribute('href', `https://${APP_LINK_HOST}/invite/${token}`);
+  await expect(page.getByRole('link', { name: 'Try this link' })).toHaveAttribute('href', `caltracker://invite/${token}`);
   await expect(page.getByText("Don't have it yet? Install Sovafit, then tap the link in your email again.")).toBeVisible();
   await expect(page.locator('strong', { hasText: email })).toBeVisible();
   // No store URLs are set in tests, so the coach-help note replaces the store buttons.
@@ -146,7 +147,8 @@ test.describe('on a phone', () => {
     const { token } = await makeInvite();
     await page.goto(`/invite/${token}`);
     await expect(page.getByRole('heading', { name: 'Demo Coaching invited you to Sovafit' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Open in Sovafit' })).toHaveAttribute('href', `caltracker://invite/${token}`);
+    await expect(page.getByRole('link', { name: 'Open in Sovafit' })).toHaveAttribute('href', `https://${APP_LINK_HOST}/invite/${token}`);
+    await expect(page.getByRole('link', { name: 'Try this link' })).toHaveAttribute('href', `caltracker://invite/${token}`);
     await expect(page.locator('[data-invite-qr]')).toBeHidden();
     await expect(page.getByText('Scan with your phone to join')).toBeHidden();
   });

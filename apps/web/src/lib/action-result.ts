@@ -1,4 +1,4 @@
-import { isServerFailureCode, type ErrorCode } from '@caltracker/shared';
+import { isRateLimited, isServerFailureCode, type ErrorCode } from '@caltracker/shared';
 import { reportServerError } from '@/lib/analytics/server';
 
 /** What a server action returns when it refuses or fails: only a code, never free text (it can hold user data). */
@@ -17,4 +17,12 @@ export function fail(code: ErrorCode, where: string): ActionFailure {
     // Reporting is best effort.
   }
   return { ok: false, code };
+}
+
+/**
+ * `fail(code)` for a database error, except the per-user rate limit (PT429 / P0429 / rate_limited on messages, community
+ * posts, comments and reports), which becomes `rate_limited` ("You're going a bit fast…").
+ */
+export function failFor(error: { code?: string | null; message?: string | null } | null, code: ErrorCode, where: string): ActionFailure {
+  return fail(isRateLimited(error) ? 'rate_limited' : code, where);
 }

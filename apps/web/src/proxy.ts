@@ -5,8 +5,13 @@ import { updateSession } from '@/lib/supabase/middleware';
 const ROOT_HOST = 'sovafit.app';
 const STAGING_HOST = 'staging.sovafit.app';
 
+/** Apple's universal-links file: served on every host (staging and the apex) with no session check and no redirect. */
+export const AASA_PATH = '/.well-known/apple-app-site-association';
+
 // Next 16 renamed the `middleware` file convention to `proxy`.
 export async function proxy(request: NextRequest) {
+  // Also left out of the matcher below; this keeps the apex from redirecting it should the matcher ever change.
+  if (request.nextUrl.pathname === AASA_PATH) return NextResponse.next();
   // Until go-live the root domain only serves the public privacy policy and terms (left out of the matcher below), so the
   // app's links work. Every other root-domain page goes to the staging site, where sign-in lives. Remove at go-live.
   // A trailing dot ("sovafit.app.") is the same host, so it is matched too.
@@ -41,6 +46,9 @@ export const config = {
   // The tab and home-screen icons must load without a session (they're requested on the sign-in page), and so must the
   // public privacy policy and terms. Those two are left out by exact path (`$`), so /privacy-x or /terms/x still need one.
   // So are the images our emails load (public/email/, e.g. the logo; packages/shared/src/email/brand.ts): a mail
-  // client never has a session.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|icon1.png|icon2.png|apple-icon.png|email/|privacy$|terms$).*)'],
+  // client never has a session. And so must Apple's universal-links file: Apple fetches it without a session and
+  // follows no redirect, so it is never sent to sign-in or to the staging host (app/.well-known/…/route.ts).
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|icon.svg|icon1.png|icon2.png|apple-icon.png|email/|privacy$|terms$|.well-known/apple-app-site-association$).*)',
+  ],
 };

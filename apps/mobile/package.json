@@ -26,7 +26,7 @@
     "@kingstinct/react-native-healthkit": "16.2.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-healthkit/core": "16.2.0",
-    "@supabase/supabase-js": "2.119.2",
+    "@supabase/supabase-js": "2.118.0",
     "aes-js": "3.1.2",
     "expo": "58.0.23",
     "expo-application": "58.1.2",

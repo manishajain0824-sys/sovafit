@@ -4736,6 +4736,10 @@ export type Database = {
         Args: { p_client_id: string }
         Returns: string
       }
+      give_back_invite_quota: {
+        Args: { p_email: string; p_workspace_id: string }
+        Returns: undefined
+      }
       hand_back_workout_log: { Args: { p_log_id: string }; Returns: Json }
       has_blocked: {
         Args: { p_user_id: string; p_workspace_id: string }
@@ -4828,6 +4832,13 @@ export type Database = {
           since: string
           status: string
           type: string
+        }[]
+      }
+      my_pending_invite: {
+        Args: never
+        Returns: {
+          workspace_id: string
+          workspace_name: string
         }[]
       }
       my_removal: {
@@ -5097,6 +5108,10 @@ export type Database = {
       sync_apple_health_metrics: {
         Args: { p_samples: Json; p_workspace_id: string }
         Returns: number
+      }
+      take_invite_quota: {
+        Args: { p_email: string; p_workspace_id: string }
+        Returns: undefined
       }
       take_over_workout_log: { Args: { p_log_id: string }; Returns: Json }
       unassign_program: {

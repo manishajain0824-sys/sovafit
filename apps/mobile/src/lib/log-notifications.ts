@@ -116,3 +116,12 @@ export function onReminderTapped(open: (logId: string) => void): () => void {
     sub.remove();
   };
 }
+
+/**
+ * Sign out / Delete account: cancels every scheduled local notification (the "Still training?" reminder names the
+ * workout) and clears the delivered ones from Notification Center, so nothing of the last account shows. Never throws.
+ */
+export async function clearAllLocalNotifications(): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync().catch(warn('cancel all'));
+  await Notifications.dismissAllNotificationsAsync().catch(warn('dismiss all'));
+}

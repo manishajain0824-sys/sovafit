@@ -14,3 +14,11 @@ export function accountLine(email: string | null, coachFirstName: string | null)
 
 /** The question Sign out asks first. */
 export const SIGN_OUT_QUESTION = 'Sign out of Sovafit?';
+
+/** The note under the Sign out question: what leaves the phone, and a warning when something is still unsent. */
+export function signOutMessage(unsent: number): string {
+  const base = 'Your data is safe in your account. This phone forgets everything it saved for you.';
+  if (unsent <= 0) return base;
+  const things = unsent === 1 ? '1 item hasn’t' : `${unsent} items haven’t`;
+  return `${things} been sent yet (messages, meals, form answers or workouts). Signing out deletes ${unsent === 1 ? 'it' : 'them'} from this phone.`;
+}

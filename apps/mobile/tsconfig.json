@@ -6,11 +6,13 @@
       "@/*": [
         "./src/*"
       ]
-    }
+    },
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src",
     "scripts",
-    "*.config.js"
+    "*.config.js",
+    "app.config.ts"
   ]
 }

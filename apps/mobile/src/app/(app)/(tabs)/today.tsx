@@ -30,7 +30,7 @@ import {
   type LogForDay,
 } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
-import { signOutAndForget } from '@/lib/sign-out';
+import { askToSignOut } from '@/lib/sign-out-prompt';
 import { cacheFirstTime, fetchFirstName, readCachedFirstName } from '@/lib/today-api';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
 import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/today-logic';
@@ -426,7 +426,7 @@ export default function Today() {
           greeting={greeting(firstName.data)}
           workspaceName={workspace?.workspaceName ?? ''}
           offline={data?.kind === 'today' && data.offline}
-          onSignOut={() => void signOutAndForget()}
+          onSignOut={() => void askToSignOut()}
         />
 
         {/* The coach's form, at the very top (QN6); gone once she sends it. */}

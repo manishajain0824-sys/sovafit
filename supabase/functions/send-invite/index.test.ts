@@ -518,48 +518,175 @@ t('existing client of this workspace is already_member, no email', async () => {
   assertEquals((await openInvites(wsA)).length, 0);
 });
 
-t(
-  'client of another coach: invite created, email sent, warning status',
-  async () => {
-    const { wsA, wsB, jwt } = await setup();
-    const c = await makeUser('client', 'Client', 'One');
-    await addClient(wsB, c.id);
-    const { mailer, sent } = fakeMailer();
-    const res = await call(
-      handlerWith(mailer),
-      {
-        workspaceId: wsA,
-        invites: [{ email: c.email, firstName: 'C' }],
-      },
-      jwt,
-    );
-    const r = (await res.json()).results[0];
-    assertEquals(r.status, 'with_another_coach');
-    assertEquals(
-      r.message,
-      "This person already trains with another coach on Sovafit. They'll need to leave that coach first.",
-    );
-    assertEquals((await openInvites(wsA)).length, 1);
-    assertEquals(sent.length, 1);
-  },
-);
+t('client of another coach: invite created and emailed, and the coach is not told (L5)', async () => {
+  const { wsA, wsB, jwt } = await setup();
+  const c = await makeUser('client', 'Client', 'One');
+  await addClient(wsB, c.id);
+  const { mailer, sent } = fakeMailer();
+  const res = await call(
+    handlerWith(mailer),
+    { workspaceId: wsA, invites: [{ email: c.email, firstName: 'C' }] },
+    jwt,
+  );
+  // The same answer as for a stranger: the coach can't learn who trains with whom.
+  assertEquals((await res.json()).results, [{ email: c.email, status: 'sent' }]);
+  assertEquals((await openInvites(wsA)).length, 1);
+  assertEquals(sent.length, 1);
+});
 
-t('email of a coach is is_coach, no row, no email', async () => {
+t('admin caller is still told the person trains with another coach', async () => {
+  const { coachA, wsA, wsB } = await setup();
+  const c = await makeUser('client', 'Client', 'One');
+  await addClient(wsB, c.id);
+  const support = await makeUser('support', 'Sue', 'Port');
+  const { mailer, sent } = fakeMailer();
+  const res = await call(
+    adminHandler(mailer, { data: true, error: null }, []),
+    { workspaceId: wsA, invites: [{ email: c.email, firstName: 'C' }] },
+    await jwtFor(support.email),
+  );
+  const r = (await res.json()).results[0];
+  assertEquals(r.status, 'with_another_coach');
+  assertEquals(
+    r.message,
+    "This person already trains with another coach on Sovafit. They'll need to leave that coach first.",
+  );
+  assertEquals((await openInvites(wsA))[0].created_by, coachA.id);
+  assertEquals(sent.length, 1);
+});
+
+t('email of a coach of another workspace: same answer as anyone, a row, but no email (L5)', async () => {
   const { coachB, wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const h = handlerWith(mailer);
+  const req = { workspaceId: wsA, invites: [{ email: coachB.email, firstName: 'B' }] };
+  const res = await call(h, req, jwt);
+  assertEquals((await res.json()).results, [{ email: coachB.email, status: 'sent' }]);
+  // A pending invite exists, exactly as for a client's address, so the coach's list doesn't give it away either.
+  assertEquals((await openInvites(wsA)).length, 1);
+  assertEquals(sent.length, 0);
+  // Resending looks the same too.
+  await backdateInvite(wsA, 3);
+  assertEquals((await (await call(h, req, jwt)).json()).results, [{ email: coachB.email, status: 'resent' }]);
+  assertEquals(sent.length, 0);
+});
+
+t('admin caller is still told an email belongs to a coach', async () => {
+  const { coachB, wsA } = await setup();
+  const support = await makeUser('support', 'Sue', 'Port');
+  const { mailer, sent } = fakeMailer();
+  const res = await call(
+    adminHandler(mailer, { data: true, error: null }, []),
+    { workspaceId: wsA, invites: [{ email: coachB.email, firstName: 'B' }] },
+    await jwtFor(support.email),
+  );
+  assertEquals((await res.json()).results, [{ email: coachB.email, status: 'is_coach' }]);
+  assertEquals((await openInvites(wsA)).length, 0);
+  assertEquals(sent.length, 0);
+});
+
+t('a coach of the same workspace is is_coach, no row, no email', async () => {
+  const { wsA, jwt } = await setup();
+  const staff = await makeUser('staff', 'Staff', 'Member');
+  const m = await admin.from('workspace_members').insert({ workspace_id: wsA, user_id: staff.id, role: 'staff' });
+  if (m.error) throw m.error;
+  const { mailer, sent } = fakeMailer();
+  const res = await call(
+    handlerWith(mailer),
+    { workspaceId: wsA, invites: [{ email: staff.email, firstName: 'S' }] },
+    jwt,
+  );
+  assertEquals((await res.json()).results, [{ email: staff.email, status: 'is_coach' }]);
+  assertEquals((await openInvites(wsA)).length, 0);
+  assertEquals(sent.length, 0);
+});
+
+t('the 4th invite email to one address in a day is refused with a clear message (M1)', async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const h = handlerWith(mailer);
+  const req = { workspaceId: wsA, invites: [{ email: 'often@x.com', firstName: 'Often' }] };
+  for (let i = 0; i < 3; i++) {
+    const r = (await (await call(h, req, jwt)).json()).results[0];
+    assertEquals(r.status, i === 0 ? 'sent' : 'resent');
+    await backdateInvite(wsA, 3); // past the 2-minute cooldown
+  }
+  const before = (await openInvites(wsA))[0];
+  const r = (await (await call(h, req, jwt)).json()).results[0];
+  assertEquals(r, {
+    email: 'often@x.com',
+    status: 'error',
+    message: 'This email has already been invited 3 times today. Try again tomorrow.',
+  });
+  assertEquals(sent.length, 3);
+  // Refused before anything was written: the link already in their inbox still works.
+  assertEquals((await openInvites(wsA))[0].token_hash, before.token_hash);
+});
+
+t('a workspace that used its 200 invite emails today gets a clear message (M1)', async () => {
+  const { coachB, wsA, wsB, jwt } = await setup();
+  // Use up the day's quota the way 200 sends would.
+  for (let i = 0; i < 200; i++) {
+    const { error } = await admin.rpc('take_invite_quota', { p_workspace_id: wsA, p_email: `bulk${i}@x.com` });
+    if (error) throw error;
+  }
   const { mailer, sent } = fakeMailer();
   const res = await call(
     handlerWith(mailer),
     {
       workspaceId: wsA,
-      invites: [{ email: coachB.email, firstName: 'B' }],
+      invites: [
+        { email: 'late1@x.com', firstName: 'Late' },
+        { email: 'late2@x.com', firstName: 'Later' },
+      ],
     },
     jwt,
   );
-  const other = (await res.json()).results[0];
-  assertEquals(other.status, 'is_coach');
-  assertEquals(other.message, undefined);
-  assertEquals((await openInvites(wsA)).length, 0);
+  assertEquals(res.status, 200);
+  const message = 'Daily invite limit reached (200 emails a day). Try again tomorrow.';
+  assertEquals((await res.json()).results, [
+    { email: 'late1@x.com', status: 'error', message },
+    { email: 'late2@x.com', status: 'error', message },
+  ]);
   assertEquals(sent.length, 0);
+  assertEquals((await openInvites(wsA)).length, 0);
+  // Another workspace's quota is its own.
+  const other = await call(
+    handlerWith(mailer),
+    { workspaceId: wsB, invites: [{ email: 'late1@x.com', firstName: 'Late' }] },
+    await jwtFor(coachB.email),
+  );
+  assertEquals((await other.json()).results[0].status, 'sent');
+});
+
+t('take_invite_quota is not callable by a coach', async () => {
+  const { wsA, jwt } = await setup();
+  const asCoach = createClient(URL_, ANON, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  for (const fn of ['take_invite_quota', 'give_back_invite_quota']) {
+    const { error } = await asCoach.rpc(fn, { p_workspace_id: wsA, p_email: 'x@x.com' });
+    // 42501: no EXECUTE privilege. PGRST202: PostgREST hides functions the role cannot run.
+    assert(error && ['42501', 'PGRST202'].includes(error.code), `${fn}: ${error?.code} ${error?.message}`);
+  }
+});
+
+t('failed sends give their quota back (M1)', async () => {
+  const { wsA, jwt } = await setup();
+  const req = { workspaceId: wsA, invites: [{ email: 'flaky@x.com', firstName: 'Flaky' }] };
+  const down = fakeMailer(['flaky@x.com']);
+  // More failures than the per-address allowance: none of them uses it up.
+  for (let i = 0; i < 4; i++) {
+    const r = (await (await call(handlerWith(down.mailer), req, jwt)).json()).results[0];
+    assertEquals(r, { email: 'flaky@x.com', status: 'error', message: "We couldn't send this email. Use Resend to try again." });
+  }
+  const up = fakeMailer();
+  for (let i = 0; i < 3; i++) {
+    await backdateInvite(wsA, 3);
+    assertEquals((await (await call(handlerWith(up.mailer), req, jwt)).json()).results[0].status, 'resent');
+  }
+  assertEquals(up.sent.length, 3, 'all 3 of the day\'s emails are still available after the failures');
 });
 
 t('inviting your own coach email suggests the +client address', async () => {
@@ -733,4 +860,12 @@ t('a concurrent rotation between read and update sends nothing and rotates the t
   const rows = await openInvites(wsA);
   assertEquals(rows.length, 1);
   assertEquals(rows[0].token_hash, concurrentHash); // our request did not overwrite the concurrent one
+
+  // The lost race gave its quota back: the first send counted once, so 2 more emails are allowed today, then no more.
+  const h = handlerWith(mailer);
+  for (const expected of ['resent', 'resent', 'error']) {
+    await backdateInvite(wsA, 3);
+    assertEquals((await (await call(h, req, jwt)).json()).results[0].status, expected);
+  }
+  assertEquals(sent.length, 2);
 });
