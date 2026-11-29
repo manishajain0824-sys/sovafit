@@ -7,9 +7,11 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "caltracker-web-staging" }],
   "routes": [
-    { "pattern": "staging.sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" },
-    // Until go-live the root domain is served by this staging Worker so the app's privacy link (sovafit.app/privacy)
-    // works. proxy.ts sends every other root-domain page to staging.sovafit.app. Remove at go-live.
-    { "pattern": "sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" }
+    // The coach site (SITE_URL in packages/shared/src/site/site.ts). The Worker keeps its old name: renaming it would
+    // make a new Worker without the hand-set secrets.
+    { "pattern": "sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" },
+    // The old address. Keep it: proxy.ts answers every page here with a 301 to sovafit.app (same path and query), so
+    // invite and reset emails already sent, bookmarks and iPhone builds up to 16 keep working.
+    { "pattern": "staging.sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" }
   ]
 }
