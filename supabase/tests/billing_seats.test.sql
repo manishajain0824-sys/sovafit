@@ -1,5 +1,5 @@
 begin;
-select plan(48);
+select plan(49);
 
 select tests.create_user('bs-coach@t.local', 'BS Coach') as coach \gset
 select tests.create_workspace('BS Limits', :'coach') as ws \gset
@@ -150,6 +150,11 @@ select results_eq(format($$select first_name, last_name, full_name from public.c
 -- The lock is on the workspace key (concurrency can't run in pgTAP; pin the lock instead)
 select ok(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)
   ~ 'pg_advisory_xact_lock\(hashtextextended\(''billing_ws:''', 'reserve_invite_seat takes the workspace advisory lock');
+-- Lock order: the invite row (FOR UPDATE) is locked before the workspace advisory lock, the same order as invite
+-- acceptance (invite row -> user -> workspace), so the two can't deadlock.
+select ok(strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)), 'for update')
+  between 1 and strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)), 'pg_advisory_xact_lock') - 1,
+  'reserve_invite_seat locks the invite row (FOR UPDATE) before the workspace advisory lock');
 
 -- Privileges -------------------------------------------------------------------------------------------------------------
 select ok(has_function_privilege('service_role', 'public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)', 'execute'),

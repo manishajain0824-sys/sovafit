@@ -10,12 +10,17 @@
 --     (max workout_logs.last_activity_at in the workspace), then the most recently joined, while seats are free;
 --   - the coach may choose who stays active (choose_active_clients), once per 30 days; the first choice after the
 --     workspace goes over the limit is free.
--- Lock order: the per-user lock (accept_invite_for / claim_invites), then the workspace lock below, which is the same
--- key reserve_invite_seat takes, so seat counting and pausing for one workspace are serialised.
+--   - over the limit with no choice made (a lower limit), the most recently active clients stay active: those with
+--     no workout activity (or the oldest) are paused first, then the most recently joined.
+-- Lock order, everywhere: invite row (FOR UPDATE) -> per-user lock -> workspace lock. accept_invite_for / claim_invites
+-- lock the invite row, then the user, then billing_rebalance takes the workspace lock; reserve_invite_seat locks the
+-- invite row before the workspace lock. The workspace advisory lock is always taken last, so seat counting and pausing
+-- for one workspace are serialised without a lock-order deadlock.
 
 create schema if not exists private;
 
--- Pauses the newest-joined active clients beyond the limit; when p_joined is null (a seat may have freed up, or the
+-- Pauses active clients beyond the limit, least recently active first (no activity first, then the oldest
+-- max(workout_logs.last_activity_at), then the most recently joined); when p_joined is null (a seat may have freed up, or the
 -- limit changed), also un-pauses paused clients while seats are free (seats_in_use: active members + open invites). p_joined (the insert path) is the client who
 -- just joined: they are paused first, so they never displace an existing active client, and nobody is un-paused.
 create function private.billing_rebalance(p_ws uuid, p_joined uuid default null) returns void
@@ -51,7 +56,10 @@ begin
     from public.workspace_members m
     where m.workspace_id = p_ws and m.role = 'client'
       and not exists (select 1 from public.paused_clients p where p.workspace_id = m.workspace_id and p.user_id = m.user_id)
-    order by (m.user_id = p_joined) desc nulls last, m.created_at desc nulls last, m.user_id desc
+    order by (m.user_id = p_joined) desc nulls last,
+             (select max(l.last_activity_at) from public.workout_logs l
+              where l.workspace_id = m.workspace_id and l.client_id = m.user_id) asc nulls first,
+             m.created_at desc nulls last, m.user_id desc
     limit v_active - v_limit
     on conflict do nothing;
   elsif p_joined is null then

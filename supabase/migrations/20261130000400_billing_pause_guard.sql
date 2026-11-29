@@ -11,6 +11,10 @@
 --   - ON DELETE SET NULL cascades from a coach's delete (an update that only nulls set-null foreign keys).
 -- Deletes are not guarded. Live Program Sync is not exempted here; making it skip paused clients is Step 4.
 
+-- Creating triggers on ten busy tables needs a short exclusive lock on each: fail fast instead of queueing behind
+-- live writes (and blocking everything queued behind this migration).
+set lock_timeout = '5s';
+
 create schema if not exists private;
 
 -- True unless billing is enforced and the client is paused in the workspace.

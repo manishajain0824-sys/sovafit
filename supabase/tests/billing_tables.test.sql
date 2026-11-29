@@ -1,5 +1,5 @@
 begin;
-select plan(54);
+select plan(68);
 
 select tests.create_user('bt-coach@t.local', 'BT Coach') as coach \gset
 select tests.create_user('bt-coach2@t.local', 'BT Coach Two') as coach2 \gset
@@ -85,12 +85,16 @@ select tests.create_user('bt-coach3@t.local', 'BT Coach Three') as coach3 \gset
 select tests.create_workspace('BT Gone', :'coach3') as ws3 \gset
 insert into public.billing_payments (razorpay_payment_id, workspace_id, workspace_name, amount_minor, currency, status)
   values ('pay_gone', :'ws3', 'BT Gone', 100, 'USD', 'captured');
+insert into public.billing_events (razorpay_event_id, event_type, payload, workspace_id, workspace_name)
+  values ('evt_gone', 'subscription.charged', '{}', :'ws3', 'BT Gone');
 insert into public.workspace_billing (workspace_id, market, status, tier_code) values (:'ws3', 'usd', 'free', 'free')
   on conflict (workspace_id) do update set status = excluded.status;
 delete from public.workspaces where id = :'ws3';
 select is((select workspace_id is null and workspace_name = 'BT Gone' from public.billing_payments where razorpay_payment_id = 'pay_gone'),
   true, 'payment survives workspace deletion with a name snapshot');
 select is((select count(*)::int from public.workspace_billing where workspace_id = :'ws3'), 0, 'billing row cascades with the workspace');
+select is((select workspace_id is null and workspace_name = 'BT Gone' from public.billing_events where razorpay_event_id = 'evt_gone'),
+  true, 'webhook event survives workspace deletion with a name snapshot');
 
 -- Coach reads
 select tests.act_as(:'coach');
@@ -98,7 +102,7 @@ select is((select count(*)::int from public.workspace_billing where workspace_id
 select is((select count(*)::int from public.workspace_billing where workspace_id = :'ws2'), 0, 'coach cannot read another workspace_billing');
 select is((select count(*)::int from public.paused_clients where workspace_id = :'ws1'), 1, 'coach reads own paused_clients');
 select is((select count(*)::int from public.paused_clients where workspace_id = :'ws2'), 0, 'coach cannot read another paused_clients');
-select ok(tests.bt_run('select 1 from public.' || t) in ('0', '42501'), 'coach reads no ' || t)
+select is(tests.bt_run('select 1 from public.' || t), '42501', 'coach cannot read ' || t)
   from unnest(array['billing_events','billing_payments','referrals','promo_codes','promo_redemptions']) t;
 reset role;
 
@@ -113,9 +117,14 @@ select tests.act_as(:'coach');
 select is(tests.bt_run(format('insert into public.%I select * from public.%I limit 0', t, t)), '42501', 'authenticated cannot insert into ' || t)
   from unnest(array['billing_tiers','workspace_billing','paused_clients','billing_events','billing_payments','referrals',
   'promo_codes','promo_redemptions']) t;
-select is(tests.bt_run('update public.workspace_billing set tier_code = ''pro'''), '42501', 'authenticated cannot update workspace_billing');
-select is(tests.bt_run('delete from public.paused_clients'), '42501', 'authenticated cannot delete paused_clients');
-select is(tests.bt_run('update public.billing_tiers set amount_minor = 0'), '42501', 'authenticated cannot update billing_tiers');
+select is(tests.bt_run(format('update public.%1$I set %2$I = %2$I', t,
+  (select a.attname from pg_attribute a where a.attrelid = ('public.' || t)::regclass and a.attnum = 1))),
+  '42501', 'authenticated cannot update ' || t)
+  from unnest(array['billing_tiers','workspace_billing','paused_clients','billing_events','billing_payments','referrals',
+  'promo_codes','promo_redemptions']) t;
+select is(tests.bt_run(format('delete from public.%I', t)), '42501', 'authenticated cannot delete from ' || t)
+  from unnest(array['billing_tiers','workspace_billing','paused_clients','billing_events','billing_payments','referrals',
+  'promo_codes','promo_redemptions']) t;
 select is(tests.bt_run('update public.app_config set billing_enforced = true'), '42501', 'authenticated cannot flip a switch');
 reset role;
 

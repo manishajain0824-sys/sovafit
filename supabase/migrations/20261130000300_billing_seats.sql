@@ -71,6 +71,9 @@ $$;
 --   expired, unaccepted invite -> re-activated with the new token; counts as a new seat
 --   none                       -> inserted; counts as a new seat
 -- Concurrent calls for one workspace are serialised by an advisory lock, so two calls can't both take the last seat.
+-- Lock order, everywhere: invite row (FOR UPDATE) -> per-user lock -> workspace advisory lock. accept_invite_for /
+-- claim_invites lock the invite row, then the user, then billing_rebalance takes the workspace lock; here the existing
+-- invite row is locked before the workspace lock. The workspace lock is always taken last (no lock-order deadlock).
 -- p_first_name / p_last_name / p_created_by are optional: names default to the stored ones (or ''), the sender to
 -- the workspace owner.
 create function public.reserve_invite_seat(
@@ -89,18 +92,43 @@ begin
     raise exception 'workspace, email, token hash and expiry are required' using errcode = '22023';
   end if;
 
-  perform pg_advisory_xact_lock(hashtextextended('billing_ws:' || p_ws::text, 0));
-
+  -- Lock order (same as accept_invite_for / claim_invites): invite row first, the workspace lock last.
   select * into v_inv from public.client_invites i
   where i.workspace_id = p_ws and i.email = v_email and i.accepted_at is null
+  order by i.created_at, i.id
+  limit 1
   for update;
 
   if found and v_inv.expires_at > now() then
+    -- An open invite already holds its seat: refreshing it changes no seat count, so no workspace lock is needed.
     update public.client_invites i
     set token_hash = p_token_hash, sent_at = now(), expires_at = p_expires_at,
         first_name = coalesce(p_first_name, i.first_name), last_name = coalesce(p_last_name, i.last_name)
     where i.id = v_inv.id;
     return v_inv.id;
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('billing_ws:' || p_ws::text, 0));
+
+  if v_inv.id is null then
+    -- A concurrent call may have inserted this invite between the read above and the lock. Never wait for a row lock
+    -- while holding the workspace lock (that would invert the order): take it without waiting, or ask for a retry.
+    begin
+      select * into v_inv from public.client_invites i
+      where i.workspace_id = p_ws and i.email = v_email and i.accepted_at is null
+      order by i.created_at, i.id
+      limit 1
+      for update nowait;
+    exception when lock_not_available then
+      raise exception 'invite is being changed, try again' using errcode = '40001';
+    end;
+    if found and v_inv.expires_at > now() then
+      update public.client_invites i
+      set token_hash = p_token_hash, sent_at = now(), expires_at = p_expires_at,
+          first_name = coalesce(p_first_name, i.first_name), last_name = coalesce(p_last_name, i.last_name)
+      where i.id = v_inv.id;
+      return v_inv.id;
+    end if;
   end if;
 
   if private.billing_enforced() then

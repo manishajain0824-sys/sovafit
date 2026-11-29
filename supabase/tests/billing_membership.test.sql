@@ -4,7 +4,7 @@
 -- active (choose_active_clients), at most once per 30 days except right after going over. All off while
 -- billing_enforced = false; comped workspaces never pause.
 begin;
-select plan(55);
+select plan(57);
 
 create or replace function tests.bm_paused(p_ws uuid) returns integer language sql as $$
   select count(*)::integer from public.paused_clients where workspace_id = p_ws;
@@ -91,6 +91,27 @@ update public.workspace_billing set client_limit_override = 1 where workspace_id
 select private.billing_rebalance(:'ws2');
 select is(tests.bm_paused(:'ws2'), 2, 'limit lowered to 1: rebalance pauses down to one active');
 select ok(not private.is_paused(:'ws2', tests.bm_user('bm-o2@t.local')), 'the oldest joiner stays active');
+
+-- With no choice made, the most recently active clients stay active (spec 6/17), even when the most active is the
+-- newest joiner: no activity is paused first, then the oldest activity.
+select tests.create_user('bm-coacha@t.local', 'BM Coach A') as coacha \gset
+select tests.create_workspace('BM Activity', :'coacha') as wsa \gset
+update public.workspace_billing set status = 'free', client_limit_override = 3 where workspace_id = :'wsa';
+select tests.bm_clients(:'wsa', 'bm-a', 3);
+update public.workspace_members set created_at = now() - interval '30 days' where user_id = tests.bm_user('bm-a1@t.local');
+update public.workspace_members set created_at = now() - interval '20 days' where user_id = tests.bm_user('bm-a2@t.local');
+update public.workspace_members set created_at = now() - interval '1 day' where user_id = tests.bm_user('bm-a3@t.local');
+insert into public.workout_logs (workspace_id, client_id, name, status, started_at, last_activity_at, finished_at) values
+  (:'wsa', tests.bm_user('bm-a2@t.local'), 'BM a2', 'completed', now() - interval '10 days', now() - interval '10 days', now() - interval '10 days'),
+  (:'wsa', tests.bm_user('bm-a3@t.local'), 'BM a3', 'completed', now() - interval '1 hour', now() - interval '1 hour', now() - interval '1 hour');
+update public.workspace_billing set client_limit_override = 2 where workspace_id = :'wsa';
+select private.billing_rebalance(:'wsa');
+select ok(private.is_paused(:'wsa', tests.bm_user('bm-a1@t.local')) and tests.bm_paused(:'wsa') = 1,
+  'limit 3 -> 2: the oldest client with no activity is the one paused');
+update public.workspace_billing set client_limit_override = 1 where workspace_id = :'wsa';
+select private.billing_rebalance(:'wsa');
+select ok(not private.is_paused(:'wsa', tests.bm_user('bm-a3@t.local')) and private.is_paused(:'wsa', tests.bm_user('bm-a2@t.local')),
+  'limit 2 -> 1: the newest joiner, who is the most active, stays active; the less active older client is paused');
 
 -- Open invites never pause existing clients (only client members count against the limit when rebalancing).
 select tests.create_user('bm-coach3@t.local', 'BM Coach 3') as coach3 \gset
