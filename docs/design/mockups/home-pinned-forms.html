@@ -9,7 +9,7 @@
   and pinned-forms-edit.html). iPhone 390, iPad 820 and desktop 1280, Dark (the coach default) and Light, plus the
   "Pinned forms on Home" sheet open, the row's ⋯ menu and the empty card. Colours are the real TH1 tokens
   (packages/design-tokens); the rest of Home (Training now, Today, Needs attention) is today's layout, unchanged.
-  Rendered to home-pinned-forms.png with headless Chrome. Rev. 2 (2026-11-28) after two reviews: plain assessment card, full in-person path, dimmed Start, 2-line titles, Show all, empty states, sheet details, focus rings, Training now first on iPhone.
+  Open in a browser to view (the rendered PNG was removed from the public repo). Rev. 2 (2026-11-28) after two reviews: plain assessment card, full in-person path, dimmed Start, 2-line titles, Show all, empty states, sheet details, focus rings, Training now first on iPhone.
 -->
 <style>
 .dark{--ct-bg:#171717;--ct-card:#292725;--ct-fill:#33302D;--ct-text:#F3E9DE;--ct-text2:#A69D94;--ct-copper-text:#D49A73;--ct-primary:#B8734F;--ct-on-primary:#171717;--ct-brand:#B8734F;--ct-line:#85796F;--ct-divider:#49423C;--ct-selected:#F3E9DE;--ct-on-selected:#171717;--ct-success:#8FAE9B;--ct-success-bg:#2F3A33;--ct-warning-bg:#3B2F26;--ct-error:#D9837A;--ct-hero-start:#2E2A27;--ct-hero-end:#211F1D;--ct-hero-glow:#7A4E36;--ct-scrim:rgba(0,0,0,.6);--ct-meter:#B8734F}
@@ -201,7 +201,7 @@ function pinned(size,{state='list',list=FORMS,menu=false,focus=false}={}){
 function hero(){return `<section class="hero heroPlain"><h3>Run an assessment</h3><div class="heroRow"><span class="search">Client or new person’s name</span><span class="btn primary dim">☑ Start assessment</span></div><p class="hint">Pick a client, or type a name for someone not in the app yet.</p></section>`;}
 const live=`<section class="section"><h2 class="sh"><span class="dot"></span>Training now</h2><div class="live"><div style="display:flex;gap:12px;align-items:center"><span class="av" style="width:44px;height:44px;background:var(--ct-card)">EG</span><span class="who"><span class="name">Ece Güler</span><span class="sub">Thursday – Upper · 6 of 18 sets · 34 min</span></span><span class="btn secondary">Watch live</span></div><div class="track"><span></span></div></div></section>`;
 function home(size,opts={}){
-  const header=`<header class="header"><div><p class="date">Friday 27 November</p><h1 class="title">Good evening, Luis</h1><p class="stats">This week: <b>9 of 14</b> workouts done · <b>3</b> new PRs · <b>12</b> clients</p></div><span class="search hsearch">Find a client</span></header>`;
+  const header=`<header class="header"><div><p class="date">Friday 27 November</p><h1 class="title">Good evening, Luca</h1><p class="stats">This week: <b>9 of 14</b> workouts done · <b>3</b> new PRs · <b>12</b> clients</p></div><span class="search hsearch">Find a client</span></header>`;
   const top=`<div class="top">${hero()}${pinned(size,opts)}</div>`;
   const training=opts.training!==false;
   const today=`<section class="section"><h2 class="sh">Today <span class="count">2 clients</span></h2><ul class="list"><li class="li"><span class="av">MP</span><span class="who"><span class="name">Maya Patel</span><span class="sub">Lower body A</span></span>${size==='phone'?'':'<span class="pill">Not started</span>'}<span class="btn quiet">Log session</span><span class="more">⋯</span></li></ul></section>`;

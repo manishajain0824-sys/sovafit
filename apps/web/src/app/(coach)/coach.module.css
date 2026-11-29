@@ -177,7 +177,7 @@
   .navLabelRail { display: inline; white-space: normal; hyphens: manual; text-overflow: clip; }
 }
 /* The iPad rail only (600-1199 px; the phone's More sheet reuses these classes and keeps its own look). Every item is
-   the same box (Luis, iPad): 52 px tall, which still fits the two-line "Assess-ments", and the rail's width less 2 px
+   the same box (Luca, iPad): 52 px tall, which still fits the two-line "Assess-ments", and the rail's width less 2 px
    each side (it was 72 px in a 67 px space, so it hung over the rail's edge). The same 4 px gap runs through both
    groups. The rail stays 76 px (a wider one squeezes the program grid), and the whole rail fits a landscape iPad in
    Safari (1180 x 746) with a clear gap before Help. */
