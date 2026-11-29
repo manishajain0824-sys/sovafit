@@ -33,8 +33,8 @@
 -- and policies whose helpers take a storage path or check a single row being written (exercise_usable_in,
 -- can_post_to_conversation, can_access_*_photo, ...).
 --
--- The policy texts below were generated from pg_policies by mechanical substitution of the calls listed above and are
--- otherwise the expressions as Postgres stores them today (schema-qualified).
+-- The policy texts below were generated from pg_policies by mechanical substitution of the calls listed above
+-- (scripts/rls-policy-rewrite.py) and are otherwise the expressions as Postgres stores them today (schema-qualified).
 --
 -- Also: an index on community_reactions(post_id). The feed embeds a post's reactions by post_id; the only post_id index
 -- was partial (comment_id is null), so each post's reactions were a sequential scan.
@@ -717,6 +717,9 @@ alter policy nutrition_targets_update on public.nutrition_targets
 alter policy past_clients_select on public.past_clients
   using ((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])));
 
+alter policy paused_clients_coach_read on public.paused_clients
+  using ((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])));
+
 alter policy personal_records_select on public.personal_records
   using (((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])) OR ((client_id = ( SELECT auth.uid() AS uid)) AND (workspace_id = ANY ((SELECT public.my_client_workspaces())::uuid[])))));
 
@@ -831,6 +834,9 @@ alter policy workouts_select on public.workouts
 alter policy workouts_update on public.workouts
   using ((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])))
   with check ((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])));
+
+alter policy workspace_billing_coach_read on public.workspace_billing
+  using ((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])));
 
 alter policy workspace_members_select on public.workspace_members
   using (((user_id = ( SELECT auth.uid() AS uid)) OR (workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[]))));
