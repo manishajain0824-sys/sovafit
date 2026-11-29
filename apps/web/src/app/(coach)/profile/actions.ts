@@ -10,6 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import { deviceLabel } from '@/lib/coach-security/device-label';
 import { sessionClaims, setTrustedDevice } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
+import { supabasePublicKey } from '@/lib/supabase/keys';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 /** `partial`: the name, bio and units were saved even though the business rename was refused. */
@@ -107,7 +108,7 @@ export async function changePassword(input: { current: string; next: string; con
   // Re-authenticate first: a stolen open session alone must not be enough to take over the account. The check runs on
   // a throwaway client and that session is ended straight away, so this browser keeps its own (two-step) session:
   // signing in again on it would replace it with a password-only one and lock the coach out of the coach site.
-  const check = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+  const check = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, supabasePublicKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const signedIn = await check.auth.signInWithPassword({ email: coach.email, password: current });

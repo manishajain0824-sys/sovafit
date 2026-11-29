@@ -107,7 +107,7 @@ key. Now:
   own `coach_*` security rows, and the business name.
 
 If coaches suddenly see empty pages, check that the website can write `coach_secure_sessions`
-(`SUPABASE_SERVICE_ROLE_KEY` set on the Worker): the page then fails loudly ("vouch for session") rather than showing
+(`SUPABASE_SECRET_KEY`, or the legacy `SUPABASE_SERVICE_ROLE_KEY`, set on the Worker): the page then fails loudly ("vouch for session") rather than showing
 nothing.
 
 **Deploying and rolling back.**
@@ -132,7 +132,8 @@ lets an AAL2 session remove it) and forces a new set-up plus new codes in the sa
 
 | Name | What | Local / CI |
 | --- | --- | --- |
-| `SUPABASE_SERVICE_ROLE_KEY` | Secret. Used only by `lib/coach-security/store.ts`. | the local stack's |
+| `SUPABASE_SECRET_KEY` | Secret (`sb_secret_…`). Used only by `lib/coach-security/store.ts`. The deploy copies it from `STAGING_SUPABASE_SECRET_KEY`. | the local stack's |
+| `SUPABASE_SERVICE_ROLE_KEY` | Legacy fallback for the above, until the legacy keys are switched off ([supabase-api-keys.md](supabase-api-keys.md)). | the local stack's |
 | `TRUSTED_DEVICE_SECRET` | Secret, 32+ characters. Signs both cookies. Changing it signs every trusted device out. | random, `write-local-env.sh` |
 | `RECOVERY_CODE_PEPPER` | Secret, 32+ characters. Changing it voids every recovery code. Never rotate casually. | random, `write-local-env.sh` |
 | `TURNSTILE_SITE_KEY` | Public. Cloudflare Turnstile widget on sign-in and forgot-password. | `1x00000000000000000000AA` (test, always passes) |
@@ -173,7 +174,7 @@ upgraded, the same goes in `supabase/config.toml` as `[auth.passkey] enabled = t
    on). Today Turnstile is checked by the coach website itself, which someone calling Supabase Auth directly skips.
 4. Cloudflare → Turnstile: add a widget for `staging.caltracker.app` (managed mode). Put its keys on the web Worker as
    `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
-5. Web Worker secrets: `SUPABASE_SERVICE_ROLE_KEY` (staging's), `TRUSTED_DEVICE_SECRET`, `RECOVERY_CODE_PEPPER`.
+5. Web Worker secrets: `SUPABASE_SECRET_KEY` (staging's; set by the deploy from `STAGING_SUPABASE_SECRET_KEY`, legacy fallback `SUPABASE_SERVICE_ROLE_KEY`), `TRUSTED_DEVICE_SECRET`, `RECOVERY_CODE_PEPPER`.
 6. Authentication → Attack protection → **Prevent use of leaked passwords: on** (Pro plan).
 7. Authentication → Emails → **Secure email change** (asks both the old and the new address): **on**, so a password
    alone can't move the account to an attacker's email (which would also redirect the set-up code).

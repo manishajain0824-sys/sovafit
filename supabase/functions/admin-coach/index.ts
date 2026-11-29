@@ -4,6 +4,7 @@ import { createMailer, type Mailer } from '../send-invite/mailer.ts';
 import { purgeStorage as defaultPurgeStorage, type StorageObject } from '../_shared/purge-storage.ts';
 import { renderWorkspaceClosedEmail } from './email.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
+import { secretKey, publishableKey } from '../_shared/keys.ts';
 
 // Admin site "Add coach" and "Delete coach" (owner admins only, two-step sign-in). The admin site has no service-role
 // key: it calls this function with the admin's JWT, as it does send-invite. Migration 20261110004000_admin_coach.sql.
@@ -368,7 +369,7 @@ if (import.meta.main) {
   const env = Deno.env;
   const usesResend = Boolean(env.get('RESEND_API_KEY'));
   const supabaseUrl = env.get('SUPABASE_URL')!;
-  const anonKey = env.get('SUPABASE_ANON_KEY')!;
+  const publicKey = publishableKey(env);
   // Client emails come from hello@ (mockup); invites keep invites@. The domain is verified once in Resend.
   const mailerEnv = {
     get: (key: string) =>
@@ -378,18 +379,18 @@ if (import.meta.main) {
     withErrorReporting(
       'fn:admin-coach',
       createHandler({
-        supabaseAdmin: createClient(supabaseUrl, env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        supabaseAdmin: createClient(supabaseUrl, secretKey(env), {
           auth: { persistSession: false, autoRefreshToken: false },
         }),
         createCallerClient: (authHeader) =>
-          createClient(supabaseUrl, anonKey, {
+          createClient(supabaseUrl, publicKey, {
             global: { headers: { Authorization: authHeader } },
             auth: { persistSession: false, autoRefreshToken: false },
           }),
         mailer: createMailer(mailerEnv),
         publicSiteUrl: env.get('PUBLIC_SITE_URL') ?? (usesResend ? undefined : 'http://localhost:3000'),
         passkeysEnabled: async () => {
-          const res = await fetch(`${supabaseUrl}/auth/v1/settings`, { headers: { apikey: anonKey } });
+          const res = await fetch(`${supabaseUrl}/auth/v1/settings`, { headers: { apikey: publicKey } });
           if (!res.ok) throw new Error(`auth settings ${res.status}`);
           return ((await res.json()) as { passkeys_enabled?: unknown }).passkeys_enabled === true;
         },

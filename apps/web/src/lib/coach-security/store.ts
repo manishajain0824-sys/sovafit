@@ -1,8 +1,10 @@
 import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@caltracker/shared';
+import { secretSupabaseKey, type Database } from '@caltracker/shared';
+import { supabasePublicKey } from '@/lib/supabase/keys';
 
-// The ONLY place the coach website uses the service-role key (SUPABASE_SERVICE_ROLE_KEY, a Worker secret). Server-only
+// The ONLY place the coach website uses the secret key (Worker secret SUPABASE_SECRET_KEY, sb_secret_…; the legacy
+// SUPABASE_SERVICE_ROLE_KEY is the fallback until the cut-over, docs/runbooks/supabase-api-keys.md). Server-only
 // (`import 'server-only'` above makes a browser import a build error): imported from server actions, route handlers and server components, never from a 'use client' file (a unit test
 // checks). Every function takes the user id from the caller's verified session (requireCoach or the security pages),
 // never from the browser, and touches only that user's sign-in security:
@@ -17,8 +19,13 @@ let cached: SupabaseClient<Database> | null = null;
 function service(): SupabaseClient<Database> {
   if (cached) return cached;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error('coach-security: SUPABASE_SERVICE_ROLE_KEY is not set');
+  if (!url) throw new Error('coach-security: NEXT_PUBLIC_SUPABASE_URL is not set');
+  let key: string;
+  try {
+    key = secretSupabaseKey(process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY);
+  } catch (e) {
+    throw new Error(`coach-security: SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) is not usable: ${(e as Error).message}`, { cause: e });
+  }
   cached = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   return cached;
 }
@@ -210,8 +217,8 @@ let passkeysOn: { value: boolean; at: number } | null = null;
 export async function passkeysEnabled(): Promise<boolean> {
   if (passkeysOn && Date.now() - passkeysOn.at < 5 * 60_000) return passkeysOn.value;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error('coach-security: Supabase URL or key missing');
+  const key = supabasePublicKey();
+  if (!url) throw new Error('coach-security: Supabase URL missing');
   const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`coach-security: auth settings ${res.status}`);
   const value = ((await res.json()) as { passkeys_enabled?: unknown }).passkeys_enabled === true;

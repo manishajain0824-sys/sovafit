@@ -1,22 +1,25 @@
 import { createClient } from '@supabase/supabase-js';
-import type { Database } from '@caltracker/shared';
+import { publicSupabaseKey, type Database } from '@caltracker/shared';
 import { authStorageKey, pkceVerifierKey } from './auth-keys';
 import type { VerifierStore } from './confirm-link';
 import { largeSecureStore } from './secure-storage';
 
-// Only the public URL and anon key ship in the app (access is enforced by RLS).
+// Only the public URL and the public key ship in the app (access is enforced by RLS): the publishable key
+// (sb_publishable_…, build 17 on) or, for older .env.local files, the legacy anon key (docs/runbooks/supabase-api-keys.md).
+// publicSupabaseKey refuses a secret / service_role key. Changing the key does not sign anyone out (see storageKey).
 // Expo's process.env typing is loose (any); cast to the real shape. Access must stay static for inlining.
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL as string | undefined;
-const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY as string | undefined;
-if (!url || !anonKey) {
-  throw new Error('Missing EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY. Run `pnpm --filter mobile env:local`.');
-}
+if (!url) throw new Error('Missing EXPO_PUBLIC_SUPABASE_URL. Run `pnpm --filter mobile env:local`.');
+const publicKey = publicSupabaseKey(
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY as string | undefined,
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY as string | undefined,
+);
 
 // supabase-js's own default key, spelled out so the confirmation retry below addresses the same entry.
 // Changing it would sign everyone out.
 const storageKey = authStorageKey(url);
 
-export const supabase = createClient<Database>(url, anonKey, {
+export const supabase = createClient<Database>(url, publicKey, {
   auth: {
     storageKey,
     storage: largeSecureStore,

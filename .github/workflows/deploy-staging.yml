@@ -123,10 +123,25 @@ jobs:
       # Build before anything changes on staging: a failed build stops the deploy with the database, function and
       # web app all still on the old version, and the gap between the new function and the new web app shrinks to
       # the few seconds of cf:deploy.
+      # Anything NEXT_PUBLIC_ is inlined into the public JavaScript, so a secret key pasted into the publishable slot
+      # would be published. Stop before building unless it is empty (legacy anon fallback) or a publishable key.
+      - name: Check the publishable key is not a secret
+        if: steps.newest.outputs.skip != 'true'
+        env:
+          PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          case "$PUBLISHABLE_KEY" in
+            ''|sb_publishable_*) ;;
+            *) echo "::error::STAGING_SUPABASE_PUBLISHABLE_KEY must be empty or start with sb_publishable_. See docs/runbooks/supabase-api-keys.md."; exit 1 ;;
+          esac
+
       - name: Build web app for Cloudflare
         if: steps.newest.outputs.skip != 'true'
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          # The publishable key wins when its secret is set; the legacy anon key is the fallback until the cut-over
+          # (docs/runbooks/supabase-api-keys.md). An unset secret is an empty string, which the app treats as unset.
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_POSTHOG_KEY: ${{ secrets.STAGING_POSTHOG_KEY }}
           NEXT_PUBLIC_POSTHOG_HOST: https://us.i.posthog.com
@@ -139,12 +154,13 @@ jobs:
           NEXT_DEPLOYMENT_ID: ${{ vars.WEB_SKEW_PROTECTION == 'true' && format('dpl-{0}-{1}', github.run_id, github.run_attempt) || '' }}
         run: pnpm --filter web cf:build
 
-      # The admin site, built against the same staging project with the anon key only (no service role). The STAGING tag
+      # The admin site, built against the same staging project with the public key only (no secret key). The STAGING tag
       # shows until NEXT_PUBLIC_APP_ENV is production. Its PostHog settings are Worker secrets, set once by hand.
       - name: Build admin site for Cloudflare
         if: steps.newest.outputs.skip != 'true'
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_APP_ENV: staging
         run: pnpm --filter admin cf:build
@@ -255,9 +271,18 @@ jobs:
           # The Apple Team ID for /.well-known/apple-app-site-association (iOS universal links for invites). Kept out of
           # the public repo; without it that file is 404 and invite links open the web page.
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # The Supabase secret key (sb_secret_…) for lib/coach-security/store.ts. Only when the GitHub secret exists:
+          # until then the Worker keeps its hand-set legacy SUPABASE_SERVICE_ROLE_KEY (docs/runbooks/supabase-api-keys.md).
+          SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
         working-directory: apps/web
         run: |
           printf '%s' "$POSTHOG_SERVER_KEY" | pnpm exec wrangler secret put POSTHOG_SERVER_KEY --name caltracker-web-staging
+          if [ -n "$SUPABASE_SECRET_KEY" ]; then
+            case "$SUPABASE_SECRET_KEY" in
+              sb_secret_*) printf '%s' "$SUPABASE_SECRET_KEY" | pnpm exec wrangler secret put SUPABASE_SECRET_KEY --name caltracker-web-staging ;;
+              *) echo "::error::STAGING_SUPABASE_SECRET_KEY does not start with sb_secret_. See docs/runbooks/supabase-api-keys.md."; exit 1 ;;
+            esac
+          fi
           if [ -n "$ANALYTICS_INTERNAL_EMAILS" ]; then
             printf '%s' "$ANALYTICS_INTERNAL_EMAILS" | pnpm exec wrangler secret put ANALYTICS_INTERNAL_EMAILS --name caltracker-web-staging
           fi
@@ -299,6 +324,23 @@ jobs:
             sleep $((attempt * 10))
           done
           exit 1
+
+      # The admin site's server (lib/admin-security/store.ts) also holds a Supabase secret key. Copy the new one when the
+      # GitHub secret exists; until then the hand-set legacy SUPABASE_SERVICE_ROLE_KEY stays (docs/runbooks/supabase-api-keys.md).
+      - name: Set admin Worker Supabase secret key
+        if: steps.newest.outputs.skip != 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
+        working-directory: apps/admin
+        run: |
+          if [ -n "$SUPABASE_SECRET_KEY" ]; then
+            case "$SUPABASE_SECRET_KEY" in
+              sb_secret_*) printf '%s' "$SUPABASE_SECRET_KEY" | pnpm exec wrangler secret put SUPABASE_SECRET_KEY --name caltracker-admin ;;
+              *) echo "::error::STAGING_SUPABASE_SECRET_KEY does not start with sb_secret_. See docs/runbooks/supabase-api-keys.md."; exit 1 ;;
+            esac
+          fi
 
       - name: Deploy admin site to Cloudflare Workers
         if: steps.newest.outputs.skip != 'true'
@@ -368,6 +410,7 @@ jobs:
           # Public values (the same ones built into the web app): the smoke coach's password goes straight to Supabase
           # Auth, because Turnstile on the website's form never passes an automated browser. See smoke.spec.ts.
           STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
           STAGING_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
       # No test-results artifact: the repo is public, and Playwright's failure snapshots show what was typed into the
       # sign-in form (the smoke coach's password). The error is in the log above.
@@ -381,7 +424,7 @@ jobs:
     concurrency:
       group: deploy-staging
       cancel-in-progress: false
-    # Not secret. The service role key is set only on the steps below that use it, never around `pnpm install`.
+    # Not secret. The secret / service role keys are set only on the steps below that use them, never around `pnpm install`.
     env:
       PUBLIC_SITE_URL: https://staging.sovafit.app
     steps:
@@ -396,24 +439,29 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Require the service role key
+      - name: Require the secret key
         env:
+          SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::error::Secret STAGING_SUPABASE_SERVICE_ROLE_KEY is not set. See docs/runbooks/staging.md."
+          if [ -z "$SUPABASE_SECRET_KEY" ] && [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Neither STAGING_SUPABASE_SECRET_KEY nor the legacy STAGING_SUPABASE_SERVICE_ROLE_KEY is set. See docs/runbooks/supabase-api-keys.md."
             exit 1
           fi
       - name: Import exercises
         if: inputs.action == 'import-exercises'
         env:
           SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          # The scripts prefer the secret key and fall back to the legacy service_role key (docs/runbooks/supabase-api-keys.md).
+          SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
         run: pnpm import:exercises
       - name: Provision coach
         if: inputs.action == 'provision-coach'
         env:
           SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          # The scripts prefer the secret key and fall back to the legacy service_role key (docs/runbooks/supabase-api-keys.md).
+          SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
           COACH_EMAIL: ${{ inputs.coach_email }}
           COACH_FIRST_NAME: ${{ inputs.coach_first_name }}

@@ -14,6 +14,7 @@ import {
   type Database,
   type FreeExercise,
   type LibraryTrackingType,
+  secretSupabaseKey,
 } from '@caltracker/shared';
 
 type Admin = SupabaseClient<Database>;
@@ -262,7 +263,7 @@ function requireEnv(name: string): string {
 
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { fixture: { type: 'string' } } });
-  const admin = createClient<Database>(requireEnv('SUPABASE_URL'), requireEnv('SUPABASE_SERVICE_ROLE_KEY'), {
+  const admin = createClient<Database>(requireEnv('SUPABASE_URL'), secretSupabaseKey(process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const summary = await importExercises(admin, values.fixture ? { fixtureDir: path.resolve(process.env.INIT_CWD ?? process.cwd(), values.fixture) } : {});

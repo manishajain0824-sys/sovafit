@@ -161,7 +161,7 @@ When the production Supabase project exists:
 
 1. Turn on TOTP in the production project (step 1, on production).
 2. Change the admin build in the production deploy so it uses production's `NEXT_PUBLIC_SUPABASE_URL` and
-   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_APP_ENV=production`. That last one hides the STAGING tag.
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (not the legacy anon key, [supabase-api-keys.md](supabase-api-keys.md)), and `NEXT_PUBLIC_APP_ENV=production`. That last one hides the STAGING tag.
 3. Remove the admin build and deploy steps from the staging workflow, so staging stops overwriting the site.
 4. Bootstrap the owner in production (step 3, on production) and set up two-step again. Admin rows don't copy over
    between projects.

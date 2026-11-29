@@ -29,7 +29,7 @@ We use dev builds on the iPhone, not Expo Go, because Expo Go cannot open `caltr
 and email confirmation). Short version (full steps in "Install on your own iPhone against staging" below):
 
 ```bash
-pnpm --filter mobile env:staging     # staging URL + anon key only; it refuses a service_role key
+pnpm --filter mobile env:staging     # staging URL + publishable key only; it refuses a secret / service_role key
 pnpm --filter mobile exec expo prebuild
 # Xcode: open apps/mobile/ios/Sovafit.xcworkspace (named from app.json `name`; after the 2026-11-28 rename run `expo prebuild --clean` once), set Signing & Capabilities -> Team to your Apple ID
 pnpm --filter mobile exec expo run:ios --configuration Release --device <udid>
@@ -61,7 +61,7 @@ then repeat the last step.
 1. Xcode -> Settings -> Accounts -> **+** -> sign in with your Apple ID.
 2. Plug the iPhone into the Mac, unlock it and tap **Trust**. On the iPhone: Settings -> Privacy &
    Security -> **Developer Mode** -> on (the phone restarts).
-3. Point the app at staging (asks for the staging **anon** key; never use the service_role key):
+3. Point the app at staging (asks for the staging **publishable** key, `sb_publishable_…`; never a secret or service_role key):
    ```bash
    pnpm --filter mobile env:staging
    ```

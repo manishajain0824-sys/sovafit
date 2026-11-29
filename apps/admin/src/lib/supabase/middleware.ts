@@ -1,4 +1,5 @@
 import { createServerClient } from '@supabase/ssr';
+import { supabasePublicKey } from './keys';
 import { ADMIN_SESSION_COOKIE_SECONDS, sessionCookieOptions, type Database } from '@caltracker/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 
@@ -20,7 +21,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   let response = NextResponse.next({ request });
   const supabase = createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    supabasePublicKey(),
     {
       cookies: {
         getAll: () => request.cookies.getAll(),

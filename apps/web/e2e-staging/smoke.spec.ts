@@ -22,14 +22,16 @@ const email = process.env.STAGING_SMOKE_COACH_EMAIL;
 const password = process.env.STAGING_SMOKE_COACH_PASSWORD;
 const totpSecret = process.env.STAGING_SMOKE_COACH_TOTP_SECRET?.replace(/[\s=]/g, '').toUpperCase() || undefined;
 const supabaseUrl = process.env.STAGING_SUPABASE_URL;
-const anonKey = process.env.STAGING_SUPABASE_ANON_KEY;
-const hasPassword = Boolean(email && password && supabaseUrl && anonKey);
-const MISSING_PASSWORD = 'STAGING_SMOKE_COACH_EMAIL / STAGING_SMOKE_COACH_PASSWORD / STAGING_SUPABASE_URL / STAGING_SUPABASE_ANON_KEY are not all set';
+// The publishable key when its secret is set, else the legacy anon key (docs/runbooks/supabase-api-keys.md).
+const publicKey = process.env.STAGING_SUPABASE_PUBLISHABLE_KEY || process.env.STAGING_SUPABASE_ANON_KEY;
+const hasPassword = Boolean(email && password && supabaseUrl && publicKey);
+const MISSING_PASSWORD =
+  'STAGING_SMOKE_COACH_EMAIL / STAGING_SMOKE_COACH_PASSWORD / STAGING_SUPABASE_URL / STAGING_SUPABASE_PUBLISHABLE_KEY (or _ANON_KEY) are not all set';
 
 /** Email + password only (AAL1), stored as the website's Supabase cookies in this browser context. */
 async function passwordOnlySession(context: BrowserContext, baseURL: string) {
   const jar: { name: string; value: string; maxAge: number | undefined }[] = [];
-  const supabase = createServerClient(supabaseUrl!, anonKey!, {
+  const supabase = createServerClient(supabaseUrl!, publicKey!, {
     cookies: {
       getAll: () => [],
       setAll: (list) => {

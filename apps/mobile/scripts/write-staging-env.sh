@@ -1,26 +1,39 @@
 #!/usr/bin/env bash
 # Points the app at the hosted staging Supabase project (for installing on a real phone).
 # Usage: pnpm --filter mobile env:staging
-# The anon key is public (it ships inside every app build) but is not kept in the repo:
-# copy it from Supabase Dashboard -> Project Settings -> API Keys -> Legacy API keys -> anon.
+# The publishable key (sb_publishable_…) is public (it ships inside every app build) but is not kept in the repo.
+# Builds 17 and later use it (docs/runbooks/supabase-api-keys.md). It is read from STAGING_SUPABASE_PUBLISHABLE_KEY,
+# else the Keychain item caltracker-supabase-staging-publishable-key, else asked for: copy it from Supabase Dashboard ->
+# Project Settings -> API Keys -> "Publishable and secret API keys" -> Publishable key.
+# The legacy anon key (eyJ…) is still accepted until the legacy keys are switched off, with a warning.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 STAGING_URL="https://vfjnnofocxbpnhwpvkva.supabase.co"
-read -r -p "Paste the staging anon key (starts with eyJ): " ANON_KEY
-case "$ANON_KEY" in
-  eyJ*) ;;
-  *) echo "That does not look like an anon key (it should start with eyJ)." >&2; exit 1 ;;
-esac
-# The service_role key also starts with eyJ, and it must never ship in the app: it bypasses every security rule.
-# Read the key's "role" claim (the middle part of the JWT) and accept only the anon key.
-ROLE=$(node -e '
-  const part = process.argv[1].split(".")[1] || "";
-  try { console.log(JSON.parse(Buffer.from(part, "base64url").toString()).role || ""); } catch { console.log(""); }
-' "$ANON_KEY")
-if [ "$ROLE" != "anon" ]; then
-  echo "That is not the anon key (its role is '${ROLE:-unknown}'). Copy the key labelled 'anon public', never 'service_role'." >&2
-  exit 1
+KEY=${STAGING_SUPABASE_PUBLISHABLE_KEY:-$(security find-generic-password -s caltracker-supabase-staging-publishable-key -w 2>/dev/null || true)}
+if [ -z "$KEY" ]; then
+  read -r -p "Paste the staging publishable key (starts with sb_publishable_): " KEY
 fi
+PUBLISHABLE_KEY=""
+ANON_KEY=""
+case "$KEY" in
+  sb_publishable_*) PUBLISHABLE_KEY=$KEY ;;
+  sb_secret_*)
+    echo "That is a SECRET key. It must never ship in the app: it bypasses every security rule. Copy the Publishable key." >&2
+    exit 1 ;;
+  eyJ*)
+    # A legacy key. The service_role key also starts with eyJ: read its "role" claim and accept only anon.
+    ROLE=$(node -e '
+      const part = process.argv[1].split(".")[1] || "";
+      try { console.log(JSON.parse(Buffer.from(part, "base64url").toString()).role || ""); } catch { console.log(""); }
+    ' "$KEY")
+    if [ "$ROLE" != "anon" ]; then
+      echo "That is not the anon key (its role is '${ROLE:-unknown}'). Copy the Publishable key, never a secret or service_role key." >&2
+      exit 1
+    fi
+    echo "Warning: that is the legacy anon key. It stops working when the legacy keys are switched off; builds from 17 on should use the publishable key." >&2
+    ANON_KEY=$KEY ;;
+  *) echo "That does not look like a publishable key (it should start with sb_publishable_)." >&2; exit 1 ;;
+esac
 # Usage analytics: the PostHog project key is public (write-only). Read it from STAGING_POSTHOG_KEY or the
 # Keychain item caltracker-posthog-staging-key; without it analytics stays off.
 POSTHOG_KEY=${STAGING_POSTHOG_KEY:-$(security find-generic-password -s caltracker-posthog-staging-key -w 2>/dev/null || true)}
@@ -39,6 +52,7 @@ if [ -z "$INTERNAL_HASHES" ]; then
 fi
 cat > .env.local <<EOT
 EXPO_PUBLIC_SUPABASE_URL=$STAGING_URL
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$PUBLISHABLE_KEY
 EXPO_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY
 EXPO_PUBLIC_POSTHOG_KEY=$POSTHOG_KEY
 EXPO_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com

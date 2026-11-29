@@ -411,9 +411,12 @@ verify_jwt = true
 # Resolved relative to supabase/config.toml; used by both `functions serve` and `functions deploy`.
 import_map = "./functions/deno.json"
 
-# Called signed out: the app sends the anon key (which passes verify_jwt); the invite token in the body is the proof.
+# Called signed out, so there is no user JWT: the invite token in the body is the proof. verify_jwt is off because the
+# platform check only reliably understands the legacy (JWT) anon key, and with a publishable key (app build 17+)
+# supabase-js sends no Authorization header at all (docs/runbooks/supabase-api-keys.md). The anon key never proved
+# anything here (it ships in every app), so nothing is lost.
 [functions.accept-invite]
-verify_jwt = true
+verify_jwt = false
 import_map = "./functions/deno.json"
 
 # Called by the phone (client JWT, checked in the function with auth.getUser) and by the pg_cron catch-up job,
