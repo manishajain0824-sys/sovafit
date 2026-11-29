@@ -149,6 +149,28 @@ jobs:
           NEXT_PUBLIC_APP_ENV: staging
         run: pnpm --filter admin cf:build
 
+      # Run both built Workers locally (no Cloudflare account, no secrets) and send them requests that carry cookies.
+      # OpenNext 1.20.18 built a Worker that threw on any Cookie header (error 1101 for every signed-in visitor), which
+      # CI's e2e can't see because it runs `next start`. A failure here stops the deploy before anything changes.
+      - name: Check the built Workers answer requests with cookies
+        if: steps.newest.outputs.skip != 'true'
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          check() {
+            app="$1"; port="$2"
+            (cd "apps/$app" && pnpm exec wrangler dev --port "$port" --ip 127.0.0.1 > "/tmp/wrangler-$app.log" 2>&1) &
+            pid=$!
+            for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 2; done
+            status=0
+            node apps/web/scripts/check-worker-cookies.mjs "http://127.0.0.1:$port" / /sign-in /home || status=$?
+            kill "$pid" 2>/dev/null || true
+            pkill -f "wrangler dev --port $port" 2>/dev/null || true
+            if [ "$status" -ne 0 ]; then tail -40 "/tmp/wrangler-$app.log"; return "$status"; fi
+          }
+          check web 8799
+          check admin 8798
+
       - name: Link Supabase staging project
         if: steps.newest.outputs.skip != 'true'
         env:

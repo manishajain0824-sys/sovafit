@@ -19,7 +19,10 @@ const LOGO_IMG = `<img src="${EMAIL_LOGO_URL}" width="${EMAIL_LOGO_WIDTH}" heigh
 describe('email layout', () => {
   it('starts with the owl logo as an absolute https PNG with its size and alt text', () => {
     expect(EMAIL_SITE_URL).toMatch(/^https:\/\/[a-z0-9.-]+$/);
-    expect(EMAIL_LOGO_URL).toBe(`${EMAIL_SITE_URL}/email/sovafit-logo@2x.png`);
+    expect(EMAIL_LOGO_URL).toBe(`${EMAIL_SITE_URL}/email/sovafit-logo-2x.png`);
+    // Only characters a URL never escapes: the live site answered '/email/…@2x.png' with a 307 to '%40', and a mail
+    // client must get the image straight away.
+    expect(new URL(EMAIL_LOGO_URL).pathname).toMatch(/^[A-Za-z0-9/._-]+$/);
     expect(emailLayout('<p>Hi</p>')).toContain(LOGO_IMG);
   });
 
