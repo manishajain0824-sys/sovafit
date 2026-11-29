@@ -51,6 +51,7 @@ select is(
     'has_blocked',                 -- the caller's own blocks
     'is_coach_anywhere',           -- yes/no about the caller
     'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
+    'my_pending_invite',           -- the invite to the caller's own email (read only); nothing for coaches
     'my_removal',                  -- the caller's own removal (a past client)
     'recent_exercises_for_client', -- the caller's own logs
     'register_push_device',        -- the caller's own device
