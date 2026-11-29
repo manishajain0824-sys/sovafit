@@ -846,6 +846,7 @@ export * from './analytics/index';
 export * from './push/index';
 export * from './admin/index';
 export { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL, supportMailto } from './support/support-mailto';
+export { LEGACY_SITE_HOSTS, SITE_HOST, SITE_URL, legacySiteRedirect } from './site/site';
 export type { SupportSurface } from './support/support-mailto';
 export { updateStatus } from './app-update/update-status';
 export type { UpdateConfig, UpdateStatus } from './app-update/update-status';
