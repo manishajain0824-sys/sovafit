@@ -519,6 +519,11 @@ export function WorkoutBuilder({
    */
   function toggleLink(op: (d: WorkoutDoc) => WorkoutDoc, splitting: boolean) {
     let next = op(doc);
+    // Nothing changed (blocked): drop the pending refocus, or a later unrelated change would steal focus.
+    if (next === doc) {
+      refocusLink.current = null;
+      return;
+    }
     if (splitting) next = restoreRests(doc, next, joinedRests.current);
     else joinedRests.current = { ...joinedRests.current, ...rememberRests(doc, next) };
     const ids = (d: WorkoutDoc) => d.blocks.flatMap((b) => b.exercises.map((e) => e.id));

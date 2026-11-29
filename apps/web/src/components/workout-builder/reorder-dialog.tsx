@@ -119,7 +119,8 @@ export function ReorderDialog({
   useLayoutEffect(() => {
     const label = refocus.current;
     refocus.current = null;
-    const pressed = label === null ? undefined : [...(list.current?.querySelectorAll('button') ?? [])].find((b) => b.getAttribute('aria-label') === label);
+    // By the row's id and direction, not the label: two rows can share a name (the same exercise twice).
+    const pressed = label === null ? undefined : [...(list.current?.querySelectorAll<HTMLButtonElement>('button[data-refocus]') ?? [])].find((b) => b.dataset.refocus === label);
     if (pressed) {
       const other = [...(pressed.parentElement?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((x) => x !== pressed && !x.disabled);
       const target = pressed.disabled ? other : pressed;
@@ -232,17 +233,17 @@ export function ReorderDialog({
     dragging !== null &&
     (dragging.id === entry.id || (dragging.kind === 'section' && entry.kind === 'block' && sectionOf.get(entry.id) === dragging.id));
 
-  const step = (entry: ReorderEntry, delta: -1 | 1, label: string) => {
-    refocus.current = label;
+  const step = (entry: ReorderEntry, delta: -1 | 1) => {
+    refocus.current = `${entry.kind}:${entry.id}:${delta}`;
     apply((o) => stepEntry(o, entry, delta));
   };
 
   const arrows = (entry: ReorderEntry, name: string) => (
     <>
-      <button type="button" className={styles.reorderArrow} aria-label={`Move ${name} up`} disabled={!canStepEntry(order, entry, -1)} onClick={() => step(entry, -1, `Move ${name} up`)}>
+      <button type="button" className={styles.reorderArrow} aria-label={`Move ${name} up`} data-refocus={`${entry.kind}:${entry.id}:-1`} disabled={!canStepEntry(order, entry, -1)} onClick={() => step(entry, -1)}>
         <span aria-hidden="true">↑</span>
       </button>
-      <button type="button" className={styles.reorderArrow} aria-label={`Move ${name} down`} disabled={!canStepEntry(order, entry, 1)} onClick={() => step(entry, 1, `Move ${name} down`)}>
+      <button type="button" className={styles.reorderArrow} aria-label={`Move ${name} down`} data-refocus={`${entry.kind}:${entry.id}:1`} disabled={!canStepEntry(order, entry, 1)} onClick={() => step(entry, 1)}>
         <span aria-hidden="true">↓</span>
       </button>
     </>
