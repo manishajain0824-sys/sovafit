@@ -38,7 +38,38 @@ function releaseEnvProblems(env) {
   return problems;
 }
 
-module.exports = { releaseEnvProblems };
+// Over-the-air updates (scripts/publish-update.sh): each EAS Update branch ships to the phones of one backend.
+/** The production Supabase project (TestFlight builds use it). */
+const PRODUCTION_SUPABASE_URL = 'https://vfjnnofocxbpnhwpvkva.supabase.co';
+/** The separate staging project's URL once it exists; null until then (staging updates use production meanwhile). */
+/** @type {string | null} */
+const STAGING_SUPABASE_URL = null;
+
+/**
+ * Whether an update for `branch` may ship JS bundled against `url`: errors refuse it, warnings are printed.
+ * @param {string} branch
+ * @param {string | undefined} url
+ * @param {string | null} [stagingUrl]
+ * @returns {{ errors: string[], warnings: string[] }}
+ */
+function updateTargetProblems(branch, url, stagingUrl = STAGING_SUPABASE_URL) {
+  const errors = [];
+  const warnings = [];
+  const u = String(url ?? '').replace(/\/+$/, '');
+  if (branch === 'production') {
+    if (u !== PRODUCTION_SUPABASE_URL) errors.push(`A production update must use ${PRODUCTION_SUPABASE_URL} (this one bundles ${u || 'no URL'}).`);
+  } else if (branch === 'staging') {
+    if (stagingUrl) {
+      if (u === PRODUCTION_SUPABASE_URL) errors.push('A staging update must not use the production database; it would ship to staging phones pointed at production.');
+      else if (u !== stagingUrl) errors.push(`A staging update must use ${stagingUrl} (this one bundles ${u || 'no URL'}).`);
+    } else if (u === PRODUCTION_SUPABASE_URL) {
+      warnings.push('THIS STAGING UPDATE USES THE PRODUCTION DATABASE (no separate staging project yet). Staging phones will read and write production data.');
+    } else errors.push(`With no staging project yet, a staging update must use ${PRODUCTION_SUPABASE_URL} like the builds (this one bundles ${u || 'no URL'}).`);
+  } else errors.push(`Unknown update branch "${branch}".`);
+  return { errors, warnings };
+}
+
+module.exports = { releaseEnvProblems, updateTargetProblems, PRODUCTION_SUPABASE_URL, STAGING_SUPABASE_URL };
 
 if (require.main === module) {
   const root = process.argv[2] || process.cwd();
@@ -54,4 +85,15 @@ if (require.main === module) {
     process.exit(1);
   }
   console.log('Release env OK (https Supabase URL, public key).');
+  // `--update-branch <name>`: also check the database matches the EAS Update branch (scripts/publish-update.sh).
+  const at = process.argv.indexOf('--update-branch');
+  if (at !== -1) {
+    const { errors, warnings } = updateTargetProblems(process.argv[at + 1], merged.EXPO_PUBLIC_SUPABASE_URL);
+    for (const w of warnings) console.error(`WARNING: ${w}`);
+    if (errors.length) {
+      for (const e of errors) console.error(`error: ${e}`);
+      process.exit(1);
+    }
+    console.log(`Update target OK (${process.argv[at + 1]} -> ${merged.EXPO_PUBLIC_SUPABASE_URL}).`);
+  }
 }

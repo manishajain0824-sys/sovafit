@@ -76,6 +76,7 @@ describe('posthogEventLabel', () => {
     quick_undo: null,
     slow_screen: null,
     exercise_search_no_results: null,
+    ota_update_failed: null,
   } satisfies Record<EventName, string | null>;
 
   it('maps every event in the analytics catalogue or returns null', () => {

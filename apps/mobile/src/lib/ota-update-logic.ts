@@ -16,15 +16,24 @@ export interface RunningUpdate {
   updateId: string | null;
   channel: string | null;
   isEmbeddedLaunch: boolean;
-  isEmergencyLaunch: boolean;
 }
 
-/** Analytics properties naming the running update, so a problem can be traced to the update that shipped it. */
-export function otaAnalyticsProps(u: RunningUpdate): Record<string, string | boolean> {
+/**
+ * Analytics properties naming the running update, so a problem can be traced to the update that shipped it. After a
+ * downloaded update crashes on launch, expo-updates starts the one before it (or the build's own JS): that shows up
+ * as phones staying on, or going back to, the earlier `ota_update_id`.
+ */
+export function otaAnalyticsProps(u: RunningUpdate): Record<string, string> {
   return {
     ota_update_id: u.isEmbeddedLaunch || !u.updateId ? 'embedded' : u.updateId,
     ota_channel: u.channel ?? 'none',
-    // true when a downloaded update crashed on launch and expo-updates went back to the build's own JS.
-    ota_emergency: u.isEmergencyLaunch,
   };
+}
+
+/** Which step failed, from expo-updates' useUpdates() state (the error text itself never leaves the phone). */
+export function otaFailureKinds(state: { checkError?: unknown; downloadError?: unknown }): ('check' | 'download')[] {
+  const kinds: ('check' | 'download')[] = [];
+  if (state.checkError) kinds.push('check');
+  if (state.downloadError) kinds.push('download');
+  return kinds;
 }

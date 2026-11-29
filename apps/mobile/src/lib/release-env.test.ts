@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // CommonJS, run by Xcode for Release builds (plugins/with-release-guards.js).
-import { releaseEnvProblems } from '../../plugins/release-env.js';
+import { PRODUCTION_SUPABASE_URL, STAGING_SUPABASE_URL, releaseEnvProblems, updateTargetProblems } from '../../plugins/release-env.js';
 
 const jwt = (role: string) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.sig`;
 
@@ -31,5 +31,37 @@ describe('releaseEnvProblems with the publishable key', () => {
   });
   it('refuses a secret key in the publishable slot', () => {
     expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'https://x.supabase.co', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_abc' }).join(' ')).toMatch(/secret key/);
+  });
+});
+
+describe('updateTargetProblems (scripts/publish-update.sh: the update branch matches the database)', () => {
+  const STAGING = 'https://newstaging.supabase.co';
+
+  it('production updates use exactly the production project', () => {
+    expect(updateTargetProblems('production', PRODUCTION_SUPABASE_URL)).toEqual({ errors: [], warnings: [] });
+    expect(updateTargetProblems('production', `${PRODUCTION_SUPABASE_URL}/`).errors).toEqual([]);
+    expect(updateTargetProblems('production', STAGING).errors).toHaveLength(1);
+    expect(updateTargetProblems('production', undefined).errors).toHaveLength(1);
+  });
+
+  it('before a staging project exists, staging updates use production with a loud warning', () => {
+    const r = updateTargetProblems('staging', PRODUCTION_SUPABASE_URL, null);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings[0]).toMatch(/PRODUCTION DATABASE/);
+    expect(updateTargetProblems('staging', 'http://127.0.0.1:54321', null).errors).toHaveLength(1);
+  });
+
+  it('once a staging project exists, staging updates refuse the production database', () => {
+    expect(updateTargetProblems('staging', STAGING, STAGING)).toEqual({ errors: [], warnings: [] });
+    expect(updateTargetProblems('staging', PRODUCTION_SUPABASE_URL, STAGING).errors[0]).toMatch(/must not use the production/);
+    expect(updateTargetProblems('staging', 'https://other.supabase.co', STAGING).errors).toHaveLength(1);
+  });
+
+  it('refuses an unknown branch', () => {
+    expect(updateTargetProblems('main', PRODUCTION_SUPABASE_URL).errors).toHaveLength(1);
+  });
+
+  it('has no staging project yet (set STAGING_SUPABASE_URL when it exists)', () => {
+    expect(STAGING_SUPABASE_URL).toBeNull();
   });
 });

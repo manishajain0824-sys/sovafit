@@ -11,8 +11,10 @@ Expo (EAS Update), and phones download them quietly. Builds are still made on th
   most every 6 hours (`src/lib/ota-updates.ts`). No prompts, no reloads under the person.
 - If a downloaded update crashes while the app is starting, expo-updates marks it bad and goes back to the JS built
   into the app (or the previous good update). It does not catch a crash later on, which is why updates go to staging
-  first. PostHog's `app_opened` carries `ota_update_id` (`embedded` for the build's own JS), `ota_channel` and
-  `ota_emergency` (true after such a rollback), so a problem can be traced to the update that shipped it.
+  first. PostHog's `app_opened` carries `ota_update_id` (`embedded` for the build's own JS) and `ota_channel`, so a
+  problem can be traced to the update that shipped it; such a rollback shows as phones staying on (or going back to)
+  the earlier `ota_update_id`. `ota_update_failed` (`kind`: `check` or `download`, from expo-updates' `useUpdates()`)
+  counts failed checks and downloads; the error text stays on the phone.
 - **Channel**: TestFlight builds ask for `production` (build-upload.sh prebuilds with `SOVAFIT_UPDATE_CHANNEL=production`;
   `plugins/with-update-channel.js` writes it into `Expo.plist`). Any other build (`expo run:ios`, a local Release) asks
   for `staging`. Channel `production` reads branch `production`, `staging` reads branch `staging`.
@@ -42,7 +44,8 @@ builds anyway, but plan for a build when you:
 - change `modules/`, `targets/` (lock-screen widget) or `plugins/`;
 - change permissions or their wording, `Info.plist`, entitlements, associated domains, URL schemes, push settings;
 - change the app icon, splash screen, app name or bundle id;
-- change `app.json` / `app.config.ts` outside `extra`.
+- change anything in `app.json` / `app.config.ts` other than `version` and `ios.buildNumber`. The whole app config is
+  hashed, `extra` included: even a new `extra` value changes the fingerprint.
 Database changes still go through migrations; an update must work with the database the build already uses.
 
 **Apple (App Review Guideline 2.5.2, and the developer agreement section 3.3.1(B))**: interpreted code may be
@@ -66,12 +69,21 @@ updates off and never receive any.
 1. Merge the fix to `main` (or check out the commit to ship) and run `npx -y pnpm@10.34.9 install --frozen-lockfile`.
    The update must come from the same native state as the build (same lockfile, same `modules/`, `targets/`,
    `plugins/`), or the fingerprint will not match and nobody gets it.
-2. `pnpm --filter mobile env:staging` (the update bundles `.env.local`, exactly like a build; the script refuses a
-   local or non-https Supabase URL).
-3. `pnpm --filter mobile update:staging "Fix the rest timer label"`. It prints the runtime version: it must match the
-   build you test (Expo dashboard → the project → Updates / Fingerprints, or the build's
-   `EXUpdates.bundle/fingerprint`).
-4. On a phone with a **staging** build of the same native code (`expo run:ios --configuration Release` on a device),
+2. `pnpm --filter mobile update:staging "Fix the rest timer label"`. The script (`scripts/publish-update.sh`):
+   refuses uncommitted changes anywhere in the repo; writes `.env.local` exactly like `build-upload.sh` (same
+   `EXPO_PUBLIC_*` values, from the Keychain items `caltracker-supabase-staging-publishable-key` and
+   `caltracker-posthog-staging-key`; shell `EXPO_PUBLIC_*` values are dropped) and puts your own `.env.local` back
+   afterwards; runs the release env check; prints the commit and runtime version, which must match the build you
+   test (Expo dashboard → Updates / Fingerprints, or the build's `EXUpdates.bundle/fingerprint`). Staging uses the
+   same backend as TestFlight until the new staging project exists; then its values change in the script.
+   `update:production` also requires HEAD to be exactly `origin/main` and asks y/N (`--yes` skips the question).
+   The database follows the branch, not your shell: `update:production` forces `SOVAFIT_RELEASE_TARGET=production`
+   and refuses unless the bundled `EXPO_PUBLIC_SUPABASE_URL` is exactly `https://vfjnnofocxbpnhwpvkva.supabase.co`.
+   `update:staging` prints a loud warning while it still uses that production database; once the separate staging
+   project exists (set `STAGING_SUPABASE_URL` in `plugins/release-env.js` and its values in the script) it refuses
+   the production URL. Do not run `env:staging` for updates: the script writes the env itself.
+4. On a phone with a **staging** build of the same native code (`expo run:ios --configuration Release` on a device;
+   a Debug build, simulator or device, loads JS from Metro and never receives an OTA update),
    open the app, close it fully, open it again: the second start runs the update. Check the fix.
 5. Promote that exact update to production (same files, no rebuild):
    ```bash
@@ -83,7 +95,7 @@ updates off and never receive any.
    Alternatively publish fresh with `pnpm --filter mobile update:production "…"`. For a gradual release add
    `--rollout-percentage 20` and raise it later (`eas update:edit`).
 6. TestFlight testers get it on their next cold start (or foreground after 6 h + the next cold start). Watch
-   PostHog `app_opened` by `ota_update_id`, and `ota_emergency`.
+   PostHog `app_opened` broken down by `ota_update_id`, and `ota_update_failed`.
 
 ## Rolling back
 - Undo the latest update on a branch (republishes the one before it; with none before, phones go back to the

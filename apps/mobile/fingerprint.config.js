@@ -16,6 +16,9 @@ const config = {
     'AutolinkingConfigPaths',
   ],
   extraSources: [{ type: 'dir', filePath: 'targets', reasons: ['lock-screen widget (native)'] }],
+  // Written by prebuild (git-ignored) from images the app config already names, so they are hashed there. Hashing
+  // the generated copies would give a fresh checkout and a prebuilt one different fingerprints.
+  ignorePaths: ['targets/*/Assets.xcassets/**'],
 };
 
 module.exports = config;

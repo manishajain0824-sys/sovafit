@@ -1,23 +1,20 @@
 import * as Updates from 'expo-updates';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import { otaAnalyticsProps, shouldCheckOnForeground } from './ota-update-logic';
+import { track } from './analytics/client';
+import { otaAnalyticsProps, otaFailureKinds, shouldCheckOnForeground } from './ota-update-logic';
 
 // Over-the-air updates (docs/runbooks/ota-updates.md). expo-updates itself checks on every cold start, starts from
 // what the phone already has and downloads a new update in the background for the next start; if a new update
-// crashes on launch it goes back to the build's own JS. This adds a quiet foreground check, at most every 6 hours, so
-// people who keep the app open for days still get the update on their next start. No prompts, no forced reloads.
+// crashes on launch it goes back to the previous one (or the build's own JS). This adds a quiet foreground check, at
+// most every 6 hours, so people who keep the app open for days still get the update on their next start, and reports
+// failed checks/downloads. No prompts, no forced reloads.
 
 /** The running update, for analytics (`app_opened`). Empty when updates are off (Debug, tests, no EAS project). */
-export function otaProps(): Record<string, string | boolean> {
+export function otaProps(): Record<string, string> {
   try {
     if (!Updates.isEnabled) return {};
-    return otaAnalyticsProps({
-      updateId: Updates.updateId,
-      channel: Updates.channel,
-      isEmbeddedLaunch: Updates.isEmbeddedLaunch,
-      isEmergencyLaunch: Updates.isEmergencyLaunch,
-    });
+    return otaAnalyticsProps({ updateId: Updates.updateId, channel: Updates.channel, isEmbeddedLaunch: Updates.isEmbeddedLaunch });
   } catch {
     return {};
   }
@@ -35,7 +32,7 @@ async function checkAndDownload(): Promise<void> {
     // Downloaded now, used on the next cold start (never reloads under the person).
     if (result.isAvailable) await Updates.fetchUpdateAsync();
   } catch {
-    // Offline or the update server is down: try again on a later foreground.
+    // Offline or the update server is down: useUpdates() reports it below; try again on a later foreground.
   } finally {
     checking = false;
   }
@@ -43,6 +40,17 @@ async function checkAndDownload(): Promise<void> {
 
 /** Mount once (root layout): looks for an update when the app returns to the foreground, at most every 6 hours. */
 export function useForegroundUpdateCheck(): void {
+  // Also sees the automatic check at launch. The error objects stay on the phone; only which step failed is sent.
+  const { checkError, downloadError } = Updates.useUpdates();
+  useEffect(() => {
+    if (__DEV__ || !Updates.isEnabled) return;
+    for (const kind of otaFailureKinds({ checkError })) track('ota_update_failed', { kind, ...otaProps() });
+  }, [checkError]);
+  useEffect(() => {
+    if (__DEV__ || !Updates.isEnabled) return;
+    for (const kind of otaFailureKinds({ downloadError })) track('ota_update_failed', { kind, ...otaProps() });
+  }, [downloadError]);
+
   useEffect(() => {
     if (__DEV__ || !Updates.isEnabled) return;
     // The cold start already checked (checkAutomatically ON_LOAD).

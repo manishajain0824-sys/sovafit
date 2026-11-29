@@ -29,7 +29,9 @@ export type EventName =
   | 'app_opened'
   | 'notification_opened'
   | 'invite_sent'
-  | 'first_workout_logged';
+  | 'first_workout_logged'
+  // An over-the-air update check or download failed (`kind`: check | download); apps/mobile/src/lib/ota-updates.ts.
+  | 'ota_update_failed';
 
 /** The only property keys that may leave the device. Anything else is dropped by `sanitize`. */
 export const ALLOWED_KEYS = [
@@ -57,10 +59,9 @@ export const ALLOWED_KEYS = [
   'redirect_ms',
   'dns_tcp_ms',
   'nav_type',
-  // app_opened: which over-the-air update is running (apps/mobile/src/lib/ota-update-logic.ts).
+  // app_opened / ota_update_failed: which over-the-air update is running (apps/mobile/src/lib/ota-update-logic.ts).
   'ota_update_id',
   'ota_channel',
-  'ota_emergency',
 ] as const;
 
 export type AnalyticsProps = Record<string, string | number | boolean>;
