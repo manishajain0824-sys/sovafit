@@ -18,6 +18,7 @@ import {
   logoMarkSvg,
   logoTinyMarkSvg,
 } from '../packages/design-tokens/src/logo';
+import { EMAIL_LOGO_HEIGHT, EMAIL_LOGO_PATH, EMAIL_LOGO_WIDTH } from '../packages/shared/src/email/brand';
 
 // Tokens (packages/design-tokens/src/colors.ts)
 export const COPPER = '#B8734F'; // brand: the mark on dark
@@ -177,7 +178,11 @@ export function icoFromPngs(pngs: { size: number; data: Buffer }[]): Buffer {
 
 type Output = {
   path: string;
+  /** Width in px; also the height unless `height` is set. */
   size: number;
+  height?: number;
+  /** Fill the transparent parts with this colour (an opaque image). */
+  background?: string;
   svg: () => string;
   /** Round the corners (iOS-like) after rendering. */
   rounded?: boolean;
@@ -212,6 +217,15 @@ export const OUTPUTS: Output[] = [
   { path: `${M}/update-mark@3x.png`, size: 336, svg: shinyIconSvg, opaque: true },
   // Website: icon when saved to an iPhone home screen (iOS rounds it).
   { path: 'apps/web/src/app/apple-icon.png', size: 180, svg: shinyIconSvg, opaque: true },
+  // Emails (packages/shared/src/email/brand.ts): the light lockup on white at 2x its display size, a PNG on our own site
+  // (email clients block SVG). Opaque, so a client's dark mode can't put the dark wordmark on a dark background.
+  {
+    path: `apps/web/public${EMAIL_LOGO_PATH}`,
+    size: 2 * EMAIL_LOGO_WIDTH,
+    height: 2 * EMAIL_LOGO_HEIGHT,
+    svg: () => lockupSvg('full', DEEP, OBSIDIAN),
+    background: WHITE,
+  },
   // Browser tabs: the hand-pixelled owl at 16 and 32 px (Next serves app/icon1.png, icon2.png).
   ...['apps/web/src/app', 'apps/admin/src/app'].flatMap((dir) => [
     { path: `${dir}/icon1.png`, size: 16, svg: () => pixelFaviconSvg(16) },
@@ -236,11 +250,25 @@ export const SVG_OUTPUTS: { path: string; svg: () => string }[] = [
   { path: 'packages/design-tokens/assets/logo-lockup-dark-small.svg', svg: () => lockupSvg('small', COPPER, IVORY) },
 ];
 
-/** Render an SVG (any viewBox, square) at exactly `size` px. */
-export async function renderPng(svg: string, size: number, { rounded = false, opaque = false } = {}): Promise<Buffer> {
-  const vb = /viewBox="[\d.-]+ [\d.-]+ ([\d.]+)/.exec(svg);
+/**
+ * Render an SVG at exactly `size` px (`size` × `height` when given; the drawing is centred in that box, with
+ * `background` around it, or transparent).
+ */
+export async function renderPng(
+  svg: string,
+  size: number,
+  { rounded = false, opaque = false, height = size, background }: { rounded?: boolean; opaque?: boolean; height?: number | undefined; background?: string | undefined } = {},
+): Promise<Buffer> {
+  const vb = /viewBox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)/.exec(svg);
   const width = vb ? Number(vb[1]) : TILE;
-  let img = sharp(Buffer.from(svg), { density: (72 * size) / width }).resize(size, size);
+  const vbHeight = vb ? Number(vb[2]) : TILE;
+  // Render at the density that fits the whole drawing into the box, then fit it (letterboxed, never cropped).
+  const scale = Math.min(size / width, height / vbHeight);
+  let img = sharp(Buffer.from(svg), { density: 72 * scale }).resize(size, height, {
+    fit: 'contain',
+    background: background ?? { r: 0, g: 0, b: 0, alpha: 0 },
+  });
+  if (background) img = sharp(await img.png().toBuffer()).flatten({ background });
   if (rounded) {
     const r = (TILE_RADIUS * size) / TILE;
     const mask = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${r}" fill="#fff"/></svg>`;
@@ -251,11 +279,11 @@ export async function renderPng(svg: string, size: number, { rounded = false, op
 }
 
 async function main() {
-  for (const { path, size, svg, rounded, opaque } of OUTPUTS) {
+  for (const { path, size, height, background, svg, rounded, opaque } of OUTPUTS) {
     const out = join(root, path);
     mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, await renderPng(svg(), size, { rounded: rounded ?? false, opaque: opaque ?? false }));
-    console.log(`wrote ${path} (${size}px)`);
+    writeFileSync(out, await renderPng(svg(), size, { rounded: rounded ?? false, opaque: opaque ?? false, height: height ?? size, background }));
+    console.log(`wrote ${path} (${size}×${height ?? size}px)`);
   }
   for (const { path, svg } of SVG_OUTPUTS) {
     writeFileSync(join(root, path), svg());
