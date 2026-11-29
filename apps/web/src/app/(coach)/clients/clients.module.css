@@ -190,11 +190,26 @@
 .filterCount { font-variant-numeric: tabular-nums; }
 .listBar { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); min-height: var(--ct-tap-min); }
 .shownCaption { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
-.sortField { margin-left: auto; display: flex; align-items: center; gap: var(--ct-space-1); font-size: 14px; color: var(--ct-ink-muted); }
+.sortField { position: relative; margin-left: auto; display: flex; align-items: center; gap: var(--ct-space-1); font-size: 14px; color: var(--ct-ink-muted); }
+/* Our own chevron, inside the pill: the native one sat on the pill's edge (Chrome/Safari ignore padding for it). */
+.sortField::after {
+  content: '';
+  position: absolute;
+  right: var(--ct-space-3);
+  top: 50%;
+  width: 10px;
+  height: 6px;
+  margin-top: -3px;
+  background: var(--ct-text2);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
 .sortSelect {
+  -webkit-appearance: none;
+  appearance: none;
   min-height: var(--ct-tap-min);
-  padding: 0 var(--ct-space-1);
-  padding: 0 var(--ct-space-3);
+  padding: 0 calc(var(--ct-space-3) + 18px) 0 var(--ct-space-3);
   border: 0;
   border-radius: var(--ct-radius-pill);
   background: transparent;
