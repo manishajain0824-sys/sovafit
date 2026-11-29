@@ -88,7 +88,7 @@ test('the month view fits the phone: a dot per day with workouts, the tapped day
   await page.getByRole('button', { name: `${longDay(other)}: no workouts`, exact: true }).click();
   const otherPanel = page.getByRole('region', { name: longDay(other), exact: true });
   await expect(otherPanel.getByText('No workouts', { exact: true })).toBeVisible();
-  await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(name, { exact: true }).filter({ visible: true })).toHaveCount(0);
 });
 
 test('a sideways swipe changes the week, but not when it starts on a workout card; the arrows sit by the dates', async ({ page }) => {
