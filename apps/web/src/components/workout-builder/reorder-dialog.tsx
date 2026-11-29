@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { blockMarks, type BlockKind } from '@caltracker/shared';
+import { blockMarks, canStepEntry, entrySections, moveBlockEntry, moveSectionEntry, stepEntry, type BlockKind, type ReorderEntry } from '@caltracker/shared';
 import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import styles from './builder.module.css';
@@ -12,15 +12,6 @@ export type ReorderItem = {
   /** "Superset" for a superset, "Pick one" for a pick-one group, else null. */
   tag: string | null;
   names: string[];
-};
-
-export type ReorderRun = { key: string; section: string | null; items: ReorderItem[] };
-
-const move = <T,>(list: readonly T[], from: number, to: number): T[] => {
-  const out = [...list];
-  const [x] = out.splice(from, 1);
-  out.splice(to, 0, x!);
-  return out;
 };
 
 /** How long neighbours take to slide into their new places, and the dropped row to settle (ms). */
@@ -38,84 +29,122 @@ const tick = () => {
   }
 };
 
+/** A row's top and height inside the list (layout only: the slide and lift transforms don't count). */
+const box = (el: HTMLElement) => ({ top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight });
+
 /**
- * "Reorder exercises": just the names, in order. Drag a row by its handle (mouse, finger or pen) or use ↑ and ↓. The
- * lifted row grows a little and follows the finger, the others slide aside (FLIP), and it eases into place on drop;
- * a light vibration marks pick-up and drop where supported. Reduced motion: no movement, rows just swap. A
- * superset moves as one block, and each block stays in its section. Each row shows the builder's badge (1, then a superset's 1, 2 on their colours).
- * Cancel (or ×, Back) leaves the workout as it was, asking first once something moved; Done applies the new order.
+ * "Reorder": one list of section headings and exercises (approved Luis builder board, 29 Nov). Drag a row by its
+ * handle (mouse, finger or pen) or use ↑ and ↓. A heading carries its whole section with it; an exercise (a superset
+ * or pick-one group moves as one) dragged or stepped past a heading joins that section, and above the first heading it
+ * has no section. The lifted row grows a little and follows the finger, the others slide aside (FLIP), and it eases
+ * into place on drop; a light vibration marks pick-up and drop where supported. Reduced motion: no movement, rows just
+ * swap. Each row shows the builder's badge (1, then a superset's 1, 2 on their colours). Cancel (or ×, Back) leaves
+ * the workout as it was, asking first once something moved; Done applies the new order (applyReorder: a section left
+ * with no exercises goes).
  */
-export function ReorderDialog({ runs, onDone, onClose }: { runs: readonly ReorderRun[]; onDone: (ids: string[]) => void; onClose: () => void }) {
+export function ReorderDialog({
+  initial,
+  blocks,
+  sections,
+  onDone,
+  onClose,
+}: {
+  /** The list as it stands (reorderEntries). */
+  initial: readonly ReorderEntry[];
+  blocks: ReadonlyMap<string, ReorderItem>;
+  sections: ReadonlyArray<{ id: string; name: string }>;
+  onDone: (entries: ReorderEntry[]) => void;
+  onClose: () => void;
+}) {
   const ref = useRef<AdaptiveDialogHandle>(null);
-  const [order, setOrder] = useState(() => runs.map((r) => r.items));
-  const ids = order.flatMap((items) => items.map((x) => x.id));
-  const dirty = ids.join() !== runs.flatMap((r) => r.items.map((x) => x.id)).join();
+  const [start] = useState(() => [...initial]);
+  const [order, setOrder] = useState<ReorderEntry[]>(start);
+  const dirty = order.map((e) => e.id).join() !== start.map((e) => e.id).join();
   // The builder's own badges (1, a superset's 1 and 2 in colour, 3…) for the order as it stands, so they follow each move.
-  const flatBadges = blockMarks(order.flat().map((x) => ({ kind: x.kind, exercises: x.names })));
-  const badgeOf = new Map(order.flat().map((x, i) => [x.id, flatBadges[i]!]));
-  const [dragging, setDragging] = useState<string | null>(null);
-  const lists = useRef<(HTMLOListElement | null)[]>([]);
-  // The drag in progress: which run, where the finger grabbed the row (px from its top) and the finger's last y.
-  const drag = useRef<{ run: number; id: string; grab: number; y: number } | null>(null);
+  const blockOrder = order.flatMap((e) => (e.kind === 'block' && blocks.has(e.id) ? [blocks.get(e.id)!] : []));
+  const flatBadges = blockMarks(blockOrder.map((x) => ({ kind: x.kind, exercises: x.names })));
+  const badgeOf = new Map(blockOrder.map((x, i) => [x.id, flatBadges[i]!]));
+  const sectionOf = entrySections(order);
+  // Sections that had exercises when the window opened: one left with none now goes on Done.
+  const [hadBlocks] = useState(() => new Set([...entrySections(start).values()]));
+  const sectionName = new Map(sections.map((s) => [s.id, s.name]));
+  // The row (an exercise) or section (heading and its exercises) being dragged.
+  const [dragging, setDragging] = useState<ReorderEntry | null>(null);
+  const list = useRef<HTMLOListElement | null>(null);
+  // The drag in progress: what is lifted, where the finger grabbed it (px from its top) and the finger's last y.
+  const drag = useRef<{ entry: ReorderEntry; grab: number; y: number } | null>(null);
   // Each row's top on screen just before the order changed (mid-slide too), for the FLIP slide.
   const before = useRef<Map<string, number> | null>(null);
+  // The ↑ / ↓ just pressed (its name): it keeps focus as its row moves, or hands it to the other arrow once it can't move.
+  const refocus = useRef<string | null>(null);
 
-  const rowEl = (run: number, id: string) =>
-    [...(lists.current[run]?.children ?? [])].find((el): el is HTMLLIElement => (el as HTMLElement).dataset.id === id);
+  const rows = () => [...(list.current?.children ?? [])] as HTMLElement[];
+  /** The rows a drag lifts: an exercise's own, or a heading's and every row under it up to the next heading. */
+  const lifted = (entry: ReorderEntry): HTMLElement[] => {
+    const all = rows();
+    const at = all.findIndex((el) => el.dataset.id === entry.id);
+    if (at < 0) return [];
+    if (entry.kind === 'block') return [all[at]!];
+    const out = [all[at]!];
+    for (let i = at + 1; i < all.length && all[i]!.dataset.kind !== 'section'; i += 1) out.push(all[i]!);
+    return out;
+  };
 
-  /** Keeps the lifted row under the finger: its natural place plus whatever the finger moved past it. */
+  /** Keeps the lifted rows under the finger: their natural place plus whatever the finger moved past it. */
   const follow = () => {
     const d = drag.current;
-    if (!d) return;
-    const li = rowEl(d.run, d.id);
-    const list = lists.current[d.run];
-    if (!li || !list) return;
-    if (stillMotion()) return;
-    const natural = list.getBoundingClientRect().top + li.offsetTop;
-    li.style.transform = `translateY(${d.y - d.grab - natural}px) ${LIFT}`;
+    const el = list.current;
+    if (!d || !el || stillMotion()) return;
+    const group = lifted(d.entry);
+    if (group.length === 0) return;
+    const delta = d.y - d.grab - (el.getBoundingClientRect().top + group[0]!.offsetTop);
+    for (const row of group) row.style.transform = `translateY(${delta}px)${d.entry.kind === 'block' ? ` ${LIFT}` : ''}`;
   };
 
-  const remember = (run: number) => {
-    before.current = new Map([...(lists.current[run]?.children ?? [])].map((el) => [(el as HTMLElement).dataset.id ?? '', el.getBoundingClientRect().top]));
+  const remember = () => {
+    before.current = new Map(rows().map((el) => [el.dataset.id ?? '', el.getBoundingClientRect().top]));
   };
 
-  /** Moves a block to place `to` of its run (by id, so moves that come faster than renders still land right). */
-  const shift = (run: number, id: string, to: number) => {
-    if (to < 0 || to >= order[run]!.length) return;
-    remember(run);
-    setOrder((o) =>
-      o.map((items, r) => {
-        const from = items.findIndex((x) => x.id === id);
-        return r === run && from >= 0 && from !== to ? move(items, from, to) : items;
-      }),
-    );
+  /** Applies a move to the list (by id, so moves that come faster than renders still land right). */
+  const apply = (fn: (o: ReorderEntry[]) => ReorderEntry[]) => {
+    remember();
+    setOrder((o) => {
+      const next = fn(o);
+      return next.map((e) => e.id).join() === o.map((e) => e.id).join() ? o : next;
+    });
   };
 
   // After a move: the rows that changed place slide from where they were (transform only, so nothing reflows), and
-  // the lifted row stays under the finger. With reduced motion everything just jumps.
+  // the lifted rows stay under the finger. With reduced motion everything just jumps.
   useLayoutEffect(() => {
+    const label = refocus.current;
+    refocus.current = null;
+    const pressed = label === null ? undefined : [...(list.current?.querySelectorAll('button') ?? [])].find((b) => b.getAttribute('aria-label') === label);
+    if (pressed) {
+      const other = [...(pressed.parentElement?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((x) => x !== pressed && !x.disabled);
+      const target = pressed.disabled ? other : pressed;
+      if (target && document.activeElement !== target) target.focus();
+    }
     const old = before.current;
     before.current = null;
     if (!old) return;
     follow();
     if (stillMotion()) return;
-    for (const list of lists.current) {
-      for (const el of [...(list?.children ?? [])] as HTMLElement[]) {
-        const id = el.dataset.id ?? '';
-        const was = old.get(id);
-        if (was === undefined || id === drag.current?.id) continue;
-        el.style.transition = 'none';
-        el.style.transform = '';
-        const delta = was - el.getBoundingClientRect().top;
-        if (Math.abs(delta) < 0.5) continue;
-        el.style.transform = `translateY(${delta}px)`;
-        // Commit the start position before turning the transition on.
-        el.getBoundingClientRect();
-        el.style.transition = `transform ${SLIDE_MS}ms ease`;
-        el.style.transform = '';
-      }
+    const held = new Set(drag.current ? lifted(drag.current.entry) : []);
+    for (const el of rows()) {
+      const was = old.get(el.dataset.id ?? '');
+      if (was === undefined || held.has(el)) continue;
+      el.style.transition = 'none';
+      el.style.transform = '';
+      const delta = was - el.getBoundingClientRect().top;
+      if (Math.abs(delta) < 0.5) continue;
+      el.style.transform = `translateY(${delta}px)`;
+      // Commit the start position before turning the transition on.
+      el.getBoundingClientRect();
+      el.style.transition = `transform ${SLIDE_MS}ms ease`;
+      el.style.transform = '';
     }
-    // follow() only reads refs; the slide runs once per new order.
+    // follow() and lifted() only read refs and the DOM; the slide runs once per new order.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order]);
 
@@ -124,16 +153,16 @@ export function ReorderDialog({ runs, onDone, onClose }: { runs: readonly Reorde
   const endDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => endDrag.current?.(), []);
 
-  const onDown = (run: number, id: string) => (e: PointerEvent<HTMLSpanElement>) => {
+  const onDown = (entry: ReorderEntry) => (e: PointerEvent<HTMLSpanElement>) => {
     e.preventDefault();
     endDrag.current?.();
     const move = (ev: globalThis.PointerEvent) => {
-      if (ev.pointerId === e.pointerId) onDrag(run, id, ev.clientY);
+      if (ev.pointerId === e.pointerId) onDrag(entry, ev.clientY);
     };
     const up = (ev: globalThis.PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
       endDrag.current?.();
-      onUp(run, id);
+      onUp(entry);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -144,51 +173,88 @@ export function ReorderDialog({ runs, onDone, onClose }: { runs: readonly Reorde
       window.removeEventListener('pointercancel', up);
       endDrag.current = null;
     };
-    const li = rowEl(run, id);
-    drag.current = { run, id, grab: li ? e.clientY - li.getBoundingClientRect().top : 0, y: e.clientY };
-    if (li && !stillMotion()) {
-      li.style.transition = `transform ${DROP_MS}ms ease-out, box-shadow ${DROP_MS}ms ease-out`;
-      li.style.transform = LIFT;
+    const group = lifted(entry);
+    drag.current = { entry, grab: group[0] ? e.clientY - group[0].getBoundingClientRect().top : 0, y: e.clientY };
+    if (!stillMotion()) {
+      for (const row of group) {
+        row.style.transition = `transform ${DROP_MS}ms ease-out, box-shadow ${DROP_MS}ms ease-out`;
+        if (entry.kind === 'block') row.style.transform = LIFT;
+      }
     }
     tick();
-    setDragging(id);
+    setDragging(entry);
   };
 
-  const onDrag = (run: number, id: string, y: number) => {
+  const onDrag = (entry: ReorderEntry, y: number) => {
     const d = drag.current;
-    if (!d || d.id !== id) return;
+    const el = list.current;
+    if (!d || d.entry.id !== entry.id || !el) return;
     d.y = y;
-    const li = rowEl(run, id);
-    if (li) li.style.transition = 'box-shadow 120ms ease-out';
+    const group = lifted(entry);
+    if (group.length === 0) return;
+    for (const row of group) row.style.transition = 'box-shadow 120ms ease-out';
     follow();
-    const rows = [...(lists.current[run]?.children ?? [])] as HTMLElement[];
-    const list = lists.current[run];
-    if (!li || !list) return;
-    const middle = y - d.grab - list.getBoundingClientRect().top + li.offsetHeight / 2;
-    // Its new place: how many of the other rows have their middle above the lifted row's middle.
-    const to = rows.filter((row) => row !== li && row.offsetTop + row.offsetHeight / 2 < middle).length;
-    if (to !== rows.indexOf(li)) shift(run, id, to);
+    const top = group[0]!.offsetTop;
+    const height = box(group[group.length - 1]!).bottom - top;
+    // The lifted rows' middle, where the finger has them now.
+    const middle = y - d.grab - el.getBoundingClientRect().top + height / 2;
+    const held = new Set(group);
+    const others = rows().filter((row) => !held.has(row));
+    if (entry.kind === 'block') {
+      // Its new place: how many of the other rows (headings too) have their middle above the lifted row's middle.
+      const to = others.filter((row) => (row.offsetTop + box(row).bottom) / 2 < middle).length;
+      if (to !== rows().indexOf(group[0]!)) apply((o) => moveBlockEntry(o, entry.id, to));
+      return;
+    }
+    // A section: its new place among the other sections, each measured from its heading to its last exercise.
+    const spans: Array<{ top: number; bottom: number }> = [];
+    for (const row of others) {
+      if (row.dataset.kind === 'section') spans.push(box(row));
+      else if (spans.length > 0) spans[spans.length - 1]!.bottom = box(row).bottom;
+    }
+    const to = spans.filter((s) => (s.top + s.bottom) / 2 < middle).length;
+    const now = rows().filter((row) => row.dataset.kind === 'section').indexOf(group[0]!);
+    if (to !== now) apply((o) => moveSectionEntry(o, entry.id, to));
   };
 
-  const onUp = (run: number, id: string) => {
-    const li = rowEl(run, id);
+  const onUp = (entry: ReorderEntry) => {
     drag.current = null;
-    if (li) {
-      // The row eases down into its slot.
-      li.style.transition = stillMotion() ? 'none' : `transform ${DROP_MS}ms ease-out, box-shadow ${DROP_MS}ms ease-out`;
-      li.style.transform = '';
+    for (const row of lifted(entry)) {
+      // The rows ease down into their slot.
+      row.style.transition = stillMotion() ? 'none' : `transform ${DROP_MS}ms ease-out, box-shadow ${DROP_MS}ms ease-out`;
+      row.style.transform = '';
     }
     tick();
     setDragging(null);
   };
 
+  const isLifted = (entry: ReorderEntry) =>
+    dragging !== null &&
+    (dragging.id === entry.id || (dragging.kind === 'section' && entry.kind === 'block' && sectionOf.get(entry.id) === dragging.id));
+
+  const step = (entry: ReorderEntry, delta: -1 | 1, label: string) => {
+    refocus.current = label;
+    apply((o) => stepEntry(o, entry, delta));
+  };
+
+  const arrows = (entry: ReorderEntry, name: string) => (
+    <>
+      <button type="button" className={styles.reorderArrow} aria-label={`Move ${name} up`} disabled={!canStepEntry(order, entry, -1)} onClick={() => step(entry, -1, `Move ${name} up`)}>
+        <span aria-hidden="true">↑</span>
+      </button>
+      <button type="button" className={styles.reorderArrow} aria-label={`Move ${name} down`} disabled={!canStepEntry(order, entry, 1)} onClick={() => step(entry, 1, `Move ${name} down`)}>
+        <span aria-hidden="true">↓</span>
+      </button>
+    </>
+  );
+
   return (
     <AdaptiveDialog
       ref={ref}
       historyId="reorder"
-      title="Reorder exercises"
+      title="Reorder"
       titleSafe
-      subtitle="Drag the handle, or use the arrows. Supersets move together."
+      subtitle="Drag exercises or whole sections."
       onClose={onClose}
       dirty={dirty}
       noKeyboardOnTouch
@@ -200,7 +266,7 @@ export function ReorderDialog({ runs, onDone, onClose }: { runs: readonly Reorde
           </Button>
           <Button
             onClick={() => {
-              onDone(ids);
+              onDone(order);
               void ref.current?.close();
             }}
             data-ph-capture-attribute-label="workout_reorder_done"
@@ -212,65 +278,64 @@ export function ReorderDialog({ runs, onDone, onClose }: { runs: readonly Reorde
       }
     >
       <div className={styles.reorderBody}>
-        {runs.map((run, ri) => (
-          <div key={run.key} className={styles.reorderRun}>
-            {run.section ? <h3 className={styles.reorderSection}>{run.section}</h3> : null}
-            <ol
-              className={styles.reorderList}
-              ref={(el) => {
-                lists.current[ri] = el;
-              }}
-            >
-              {order[ri]!.map((item, i) => {
-                const name = item.tag ? `${item.tag}: ${item.names.join(', ')}` : item.names.join(', ');
-                return (
-                  <li
-                    key={item.id}
-                    data-id={item.id}
-                    className={cx(styles.reorderItem, dragging === item.id && styles.reorderDragging)}
-                    data-superset={item.kind === 'superset' ? '' : undefined}
-                  >
-                    <span
-                      className={styles.reorderHandle}
-                      aria-hidden="true"
-                      onPointerDown={onDown(ri, item.id)}
-                    >
-                      ⠿
+        <ol className={styles.reorderList} ref={list}>
+          {order.map((entry) => {
+            if (entry.kind === 'section') {
+              const name = sectionName.get(entry.id) ?? '';
+              const emptied = hadBlocks.has(entry.id) && ![...sectionOf.values()].includes(entry.id);
+              return (
+                <li
+                  key={entry.id}
+                  data-id={entry.id}
+                  data-kind="section"
+                  className={cx(styles.reorderItem, styles.reorderHeading, isLifted(entry) && styles.reorderDragging)}
+                >
+                  <span className={styles.reorderHandle} aria-hidden="true" onPointerDown={onDown(entry)}>
+                    ⠿
+                  </span>
+                  <span className={styles.reorderNames}>
+                    <h3 className={styles.reorderSection}>{name}</h3>
+                    {emptied ? <span className={styles.reorderEmpty}>No exercises left: this section goes when you press Done.</span> : null}
+                  </span>
+                  {arrows(entry, `section ${name}`)}
+                </li>
+              );
+            }
+            const item = blocks.get(entry.id);
+            if (!item) return null;
+            const name = item.tag ? `${item.tag}: ${item.names.join(', ')}` : item.names.join(', ');
+            return (
+              <li
+                key={entry.id}
+                data-id={entry.id}
+                data-kind="block"
+                className={cx(styles.reorderItem, isLifted(entry) && styles.reorderDragging)}
+                data-superset={item.kind === 'superset' ? '' : undefined}
+              >
+                <span className={styles.reorderHandle} aria-hidden="true" onPointerDown={onDown(entry)}>
+                  ⠿
+                </span>
+                <span className={styles.reorderNames}>
+                  {item.tag ? <span className={styles.reorderTag}>{item.tag}</span> : null}
+                  {item.names.map((n, k) => (
+                    <span key={k} className={styles.reorderName}>
+                      <span
+                        className={styles.blockNumber}
+                        data-superset={item.kind === 'superset' ? '' : undefined}
+                        data-tone={badgeOf.get(item.id)?.[k]?.tone ?? undefined}
+                        aria-hidden="true"
+                      >
+                        {badgeOf.get(item.id)?.[k]?.text ?? ''}
+                      </span>
+                      {n}
                     </span>
-                    <span className={styles.reorderNames}>
-                      {item.tag ? <span className={styles.reorderTag}>{item.tag}</span> : null}
-                      {item.names.map((n, k) => (
-                        <span key={k} className={styles.reorderName}>
-                          <span
-                            className={styles.blockNumber}
-                            data-superset={item.kind === 'superset' ? '' : undefined}
-                            data-tone={badgeOf.get(item.id)?.[k]?.tone ?? undefined}
-                            aria-hidden="true"
-                          >
-                            {badgeOf.get(item.id)?.[k]?.text ?? ''}
-                          </span>
-                          {n}
-                        </span>
-                      ))}
-                    </span>
-                    <button type="button" className={styles.reorderArrow} aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => shift(ri, item.id, i - 1)}>
-                      <span aria-hidden="true">↑</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.reorderArrow}
-                      aria-label={`Move ${name} down`}
-                      disabled={i === order[ri]!.length - 1}
-                      onClick={() => shift(ri, item.id, i + 1)}
-                    >
-                      <span aria-hidden="true">↓</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        ))}
+                  ))}
+                </span>
+                {arrows(entry, name)}
+              </li>
+            );
+          })}
+        </ol>
       </div>
     </AdaptiveDialog>
   );

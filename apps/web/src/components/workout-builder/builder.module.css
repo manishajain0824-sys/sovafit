@@ -115,6 +115,8 @@
   white-space: nowrap;
 }
 .setColumns > span { overflow: visible; }
+/* Type and each box's name sit centred over their boxes, which centre their values (Luis, 29 Nov). "Set" stays left, over the set number. */
+.setColumns > span:not(:first-child) { text-align: center; }
 /* Weight per side's longer "Wt (lb / side)" may wrap in a narrow column rather than run into Rest. */
 .setColumns > span[data-wrap] { white-space: normal; line-height: 1.15; }
 .setRow {
@@ -359,41 +361,6 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   box-shadow: var(--ct-shadow-sticker);
 }
 
-/* ---------- The Superset switch between two exercises ---------- */
-.switchRow, .linkRow { display: flex; align-items: center; justify-content: center; gap: var(--ct-space-2-5); }
-.switchRow { margin: calc(-1 * var(--ct-space-2)) 0; }
-.switchLine { width: 44px; height: 1px; background: var(--ct-border); }
-.switchRow[data-on] .switchLine { height: 3px; background: var(--ct-info); }
-.switchButton {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ct-space-2);
-  min-height: var(--ct-tap-min);
-  padding: 0 var(--ct-space-3);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
-  border-radius: var(--ct-radius-pill);
-  background: var(--ct-bg);
-  color: var(--ct-ink);
-  font: inherit;
-  font-size: var(--ct-size-caption);
-  font-weight: var(--ct-weight-button);
-  cursor: pointer;
-}
-.switchButton[aria-pressed='true'] { border-color: var(--ct-info); background: var(--ct-info-bg); }
-.switchButton:disabled, .switchButton[aria-disabled='true'] { cursor: not-allowed; opacity: 0.5; }
-.linkButton[aria-disabled='true'] { cursor: not-allowed; opacity: 0.5; }
-.switchWithReason { display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-1); }
-.switchReason { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); text-align: center; }
-.switchTrack {
-  display: flex;
-  width: 30px;
-  height: 18px;
-  padding: 2px;
-  border-radius: var(--ct-radius-pill);
-  background: var(--ct-ink-muted);
-}
-.switchThumb { width: 14px; height: 14px; border-radius: var(--ct-radius-pill); background: var(--ct-bg); }
-.switchButton[aria-pressed='true'] .switchTrack { justify-content: flex-end; background: var(--ct-info); }
 /* Superset exercises: blue outline, and each exercise's number on its own exercise colour (1 blue, 2 orange, 3 teal,
    4 olive; tokens --ct-exercise1…4 via data-tone). The same colour and number in the list, the cards, the editors,
    Reorder and the logger. */
@@ -653,7 +620,6 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 /* ---------- Reorder window ---------- */
 .dialogTitle { margin: 0; font-size: 24px; font-weight: var(--ct-weight-button); }
 .reorderBody { display: flex; flex-direction: column; gap: var(--ct-space-3); }
-.reorderRun { display: flex; flex-direction: column; gap: var(--ct-space-2); }
 .reorderSection { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); text-transform: uppercase; }
 .reorderList { position: relative; display: flex; flex-direction: column; gap: var(--ct-space-2-5); margin: 0; padding: 0; list-style: none; }
 .reorderItem {
@@ -733,44 +699,6 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .phoneRow[data-superset] { border-color: var(--ct-info); }
 .phoneRow .blockNumber { flex: none; min-width: 32px; height: 32px; }
 .phoneRowChevron { display: grid; flex: none; color: var(--ct-ink-muted); transform: rotate(-90deg); }
-.linkRow { position: relative; height: 44px; }
-.linkRow .switchLine { display: none; }
-.linkRow[data-on]::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 3px;
-  margin-left: -1.5px;
-  background: var(--ct-info);
-}
-.linkButton {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: var(--ct-tap-min);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ct-ink-muted);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-/* The visible pill is smaller than the 44 px tap area. */
-.linkButton::before {
-  content: '';
-  position: absolute;
-  inset: 7px 4px;
-  border: 1px solid var(--ct-border);
-  border-radius: var(--ct-radius-pill);
-  background: var(--ct-bg);
-}
-.linkButton svg { position: relative; }
-.linkButton[aria-pressed='true'] { color: var(--ct-info); }
-.linkButton[aria-pressed='true']::before { border: var(--ct-border-width-secondary-button) solid var(--ct-info); background: var(--ct-info-bg); }
-.linkButton:disabled { cursor: not-allowed; opacity: 0.5; }
 
 .moreButtonBig {
   display: flex;
@@ -947,9 +875,8 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   }
   .paneList > .sectionHeader { padding-bottom: var(--ct-space-2); }
   .paneList > .sectionHeader:first-child { padding-top: 0; }
-  .paneList > .phoneRow + .phoneRow { margin-top: var(--ct-space-2-5); }
-  /* The Superset switch has room above and below, so it never touches the rows it joins. */
-  .paneList > .switchRow { margin: 0; padding: var(--ct-space-2-5) 0; }
+  /* A selected exercise inside a superset's box: the same ink ring, inside the box's outline. */
+  .supersetBox > .paneRow[aria-pressed='true'] { border: 0; border-radius: var(--ct-radius-input); background: var(--ct-surface); box-shadow: inset 0 0 0 2px var(--ct-ink); }
   .paneRow { scroll-margin: var(--ct-space-3); }
   .paneRow .foldText { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
   .paneRow .foldTitle { overflow: hidden; font-weight: var(--ct-weight-section-heading); text-overflow: ellipsis; white-space: nowrap; }
@@ -1116,3 +1043,77 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 }
 .equipmentLabel { flex: none; margin-left: auto; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); white-space: nowrap; }
 .equipmentLabel + .blockTools, .equipmentLabel + .paneMenu { margin-left: var(--ct-space-2); }
+
+/* ---------- Supersets: one box each, and a small "Superset" chip between two exercises (approved Luis builder board,
+   29 Nov). The same on iPad cards, the wide screens' rows and the phone's rows. ---------- */
+.chipRow, .supersetDivider { position: relative; display: flex; align-items: center; justify-content: center; min-height: var(--ct-tap-min); }
+/* The cards list spaces its items 14 px apart; the chip row tucks into that gap. */
+.blocks > .chipRow, .blocks > .chipWithReason { margin: calc(-1 * var(--ct-space-2)) 0; }
+/* Rows next to each other without a chip between them (beside a pick-one group) keep a gap. */
+.paneList > :is(.phoneRow, .supersetBox) + :is(.phoneRow, .supersetBox),
+.phoneList > :is(.phoneRow, .supersetBox) + :is(.phoneRow, .supersetBox) { margin-top: var(--ct-space-2-5); }
+/* The visible pill is smaller than its 44 px tap area. */
+.supersetChip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: var(--ct-tap-min);
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.supersetChipPill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-1);
+  padding: var(--ct-space-1) var(--ct-space-2-5);
+  border: 1px solid var(--ct-line);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-bg);
+  line-height: 1.2;
+}
+.supersetChip:hover:not([aria-disabled='true']) .supersetChipPill { background: var(--ct-fill); }
+/* Joined: filled with the superset's colour. */
+.supersetChip[aria-pressed='true'] .supersetChipPill {
+  border: var(--ct-border-width-secondary-button) solid var(--box-tone, var(--ct-info));
+  background: color-mix(in srgb, var(--box-tone, var(--ct-info)) 24%, var(--ct-card));
+}
+.supersetChip[aria-disabled='true'] { cursor: not-allowed; }
+.supersetChip[aria-disabled='true'] .supersetChipPill { opacity: 0.5; }
+.chipWithReason { display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-1); }
+.chipWithReason[data-on] { align-items: stretch; }
+.chipReason { margin: 0; padding: 0 var(--ct-space-3); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); text-align: center; }
+
+/* The box: the superset's colour as a bar on the left and a thin outline; its exercises lose their own card look. */
+.supersetBox {
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--ct-space-1);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+  box-shadow: inset 4px 0 0 var(--box-tone), inset 0 0 0 1px var(--box-tone);
+}
+.supersetBox > .block, .supersetBox > .phoneRow { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+/* The line between two of its exercises, with the (filled) chip sitting on it toward the right. */
+.supersetDivider { justify-content: flex-end; margin: 0 var(--ct-space-3-5) 0 var(--ct-space-4); padding-right: var(--ct-space-8); }
+.supersetDivider::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  border-top: 1px solid color-mix(in srgb, var(--box-tone) 45%, transparent);
+}
+
+/* Reorder: a section heading is a row too (drag handle, ↑ ↓), so its whole section moves with it. */
+.reorderHeading { min-height: 56px; background: var(--ct-surface); }
+.reorderHeading .reorderSection { color: var(--ct-text); font-size: var(--ct-size-caption); letter-spacing: 0.06em; }
+.reorderHeading .reorderArrow { background: var(--ct-bg); }
+.reorderEmpty { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
