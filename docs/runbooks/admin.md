@@ -19,6 +19,33 @@ Supabase Dashboard -> project `caltracker-staging` -> Authentication -> Multi-Fa
 
 Without this, admins can't finish signing in. They get stuck on the "Set up two-step sign-in" page.
 
+## 1b. Admin Worker secrets for two-step and sign-in protection (BEFORE deploying the security fix)
+
+The security fix of 2026-11-28 checks every admin's two-step code on the admin site's server (5 wrong codes, then
+15 minutes locked), records each checked session in the database (`admin_secure_sessions`, required by every admin
+function, 12 hours), and puts Cloudflare Turnstile on the admin sign-in. Set these on the admin Worker **before** that
+release deploys (they survive deploys), in `apps/admin`, signed in to Cloudflare:
+
+```
+pnpm exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY --name caltracker-admin
+pnpm exec wrangler secret put TURNSTILE_SITE_KEY --name caltracker-admin
+pnpm exec wrangler secret put TURNSTILE_SECRET_KEY --name caltracker-admin
+```
+
+- `SUPABASE_SERVICE_ROLE_KEY`: Supabase -> Project Settings -> API -> `service_role` (staging's). Used only by
+  `apps/admin/src/lib/admin-security/store.ts`. Without it nobody can finish the code step.
+- `TURNSTILE_*`: Cloudflare -> Turnstile. Either add `admin.sovafit.app` to the coach site's widget (then use the same
+  two keys) or make a second widget (managed mode). Without the secret a production build refuses every admin sign-in.
+
+**What admins notice:** the code is asked for as before. Owners adding or removing an admin, deleting a workspace or
+resetting a coach's two-step are asked for a fresh code if their last one is more than 10 minutes old. After 12 hours
+an admin signs in again (password and code).
+
+**Kill switch (emergency only, e.g. the Worker lost the service role key):** in the SQL editor,
+`update public.app_config set admin_db_two_step = false;` makes the database accept any aal2 admin session again (the
+role and aal2 are still required; the 10-minute fresh code for owner changes stays). Set it back to `true` as soon as
+the secret is restored.
+
 ## 2. Set the PostHog settings on the Worker (optional, but the Timeline needs them)
 
 The client page's Timeline reads app events from PostHog on the server. Without these settings the page still works,

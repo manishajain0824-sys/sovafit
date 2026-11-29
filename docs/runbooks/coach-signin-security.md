@@ -16,7 +16,12 @@ A coach session counts as **secure** only if one of these is true (`apps/web/src
    `TRUSTED_DEVICE_SECRET` over user id + expiry (30 days) + the coach's device epoch. Made only after a code step with
    "Trust this device for 30 days" ticked.
 
-1 and 2 also need the **method check** once per session (`/security/check`): every passkey and authenticator on the
+**Codes count only when the coach site checked them** (security review 2026-11-28, H1). An AAL2 session made by
+sending codes straight to Supabase Auth (which has no per-account limit) is sent back to the code step; only
+`verifyCode` (and the Profile step-up `stepUpCode`), with the lock-out below, marks a code session secure.
+`/security/check` is for passkey sign-ins only.
+
+1 (and 2, inside the code step) also need the **method check** once per session (`/security/check`): every passkey and authenticator on the
 account must have been added through CalTracker (`coach_passkeys`, `coach_security.totp_factor_id`). Supabase lets a
 password-only session add a passkey, or enrol an authenticator, on an account that doesn't have one yet; anything not
 approved is removed and that sign-in is ended. Passing it sets a session-bound cookie `ct_session_step` (signed, tied
@@ -127,6 +132,7 @@ lets an AAL2 session remove it) and forces a new set-up plus new codes in the sa
 | `RECOVERY_CODE_PEPPER` | Secret, 32+ characters. Changing it voids every recovery code. Never rotate casually. | random, `write-local-env.sh` |
 | `TURNSTILE_SITE_KEY` | Public. Cloudflare Turnstile widget on sign-in and forgot-password. | `1x00000000000000000000AA` (test, always passes) |
 | `TURNSTILE_SECRET_KEY` | Secret. Checked server-side before Supabase is called. A production build refuses sign-in without it. | `1x0000000000000000000000000000000AA` (test) |
+| `SUPABASE_AUTH_CAPTCHA` | `on` only once Supabase's own CAPTCHA protection is on (see "Supabase CAPTCHA"). Unset today. | unset |
 
 Make secrets with `openssl rand -base64 32`. Set them on the Worker by hand (they survive deploys):
 `printf '%s' "$VALUE" | pnpm --filter web exec wrangler secret put NAME --name caltracker-web-staging`.
@@ -158,8 +164,8 @@ upgraded, the same goes in `supabase/config.toml` as `[auth.passkey] enabled = t
    "apikey: <anon key>"` must show `"passkeys_enabled":true`. (While it doesn't, passkey sign-ins are refused.)
 2. Authentication → Sign In / Providers → **Allow new users to sign up: off**. Coach creation (admin-coach,
    `inviteUserByEmail`) and invite acceptance (accept-invite, `admin.createUser`) use admin APIs and keep working.
-3. Leave Supabase's own **CAPTCHA protection off**: it would demand a Turnstile token on every sign-in, including the
-   iPhone app's client sign-in, which has no widget. Turnstile is checked by the coach website itself.
+3. Leave Supabase's own **CAPTCHA protection off for now** (see "Supabase CAPTCHA" below for when and how to turn it
+   on). Today Turnstile is checked by the coach website itself, which someone calling Supabase Auth directly skips.
 4. Cloudflare → Turnstile: add a widget for `staging.caltracker.app` (managed mode). Put its keys on the web Worker as
    `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
 5. Web Worker secrets: `SUPABASE_SERVICE_ROLE_KEY` (staging's), `TRUSTED_DEVICE_SECRET`, `RECOVERY_CODE_PEPPER`.
@@ -173,6 +179,43 @@ upgraded, the same goes in `supabase/config.toml` as `[auth.passkey] enabled = t
 
 All of 4–5 must be in place before the change deploys: without `TURNSTILE_SECRET_KEY` the staging build refuses
 password sign-ins, and without the service role key no coach can finish the set-up.
+
+## Supabase CAPTCHA (product owner step, not done yet)
+
+Security review M1: the website's Turnstile check can be skipped by calling Supabase Auth's API directly with the
+public key (`/auth/v1/token?grant_type=password`, `/auth/v1/recover`). Only Supabase's own CAPTCHA closes that. The
+code is ready: the coach sign-in, forgot-password and the admin sign-in pass the widget's token to Supabase as
+`captchaToken` once the Worker var `SUPABASE_AUTH_CAPTCHA=on` is set (a Turnstile token works once, so the website then
+stops checking it itself and leaves it to Supabase).
+
+**Do not turn it on until these also send a token** (each would stop working the moment it is on):
+- the iPhone app's client sign-in and password reset (it has no widget yet: add Turnstile in a WebView/invisible mode,
+  or move client sign-in behind an Edge Function);
+- the coach set-up's email code (`sendSetupEmailCode`, `signInWithOtp`) and the Profile password re-check
+  (`changePassword`, `signInWithPassword`) on the coach site.
+
+When they do, at a quiet time and together:
+1. Supabase -> Authentication -> Attack Protection -> **Enable CAPTCHA protection**: provider Turnstile, secret = the
+   Turnstile secret key (one widget must list every hostname that sends tokens: `staging.sovafit.app`,
+   `admin.sovafit.app`).
+2. Web and admin Workers: `SUPABASE_AUTH_CAPTCHA=on` (Worker var or secret), then redeploy or wait for the next deploy.
+3. Check: a sign-in on both sites works; `curl` to `/auth/v1/token?grant_type=password` without a token is refused.
+Either step alone refuses every website sign-in; roll back by undoing both.
+
+Until then: a Cloudflare rate-limit rule on POSTs to `/sign-in` and `/forgot-password` on both hosts, and tight
+Supabase Auth rate limits (Authentication -> Rate limits).
+
+## Cookies and browser headers
+
+- Supabase session cookies (both sites): Secure (except `http://localhost`), SameSite=Lax, 30 days on the coach site
+  and 12 hours on the admin site (`packages/shared/src/auth/session-cookies.ts`). Not HttpOnly: the in-page Supabase
+  client (passkeys, authenticator set-up, uploads, Realtime) reads them. The two-step cookies above are HttpOnly.
+- A nonce-based Content-Security-Policy is written per request by each site's `proxy.ts`
+  (`packages/shared/src/auth/csp.ts`), **report-only** for now: browsers log what it would block (DevTools console)
+  and block nothing. After a week on staging with no unexpected reports (Turnstile, PostHog, Supabase images, YouTube),
+  change `CSP_HEADER` to `Content-Security-Policy`. `frame-ancestors 'none'` stays enforced from `next.config.ts`.
+- Permissions-Policy turns off camera, microphone, location, payment, USB and similar; passkeys stay allowed.
+- Cloudflare (dashboard): turn on **Always Use HTTPS** and **Minimum TLS 1.2** for the sovafit.app zone.
 
 ## Admin reset
 
