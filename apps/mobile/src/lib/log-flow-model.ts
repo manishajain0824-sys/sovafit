@@ -1086,7 +1086,7 @@ export function setMenu(
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// ↓ Drop set button, superset drop picker, delete with Undo (approved logger-changes board, coach Luis)
+// ↓ Drop set button, superset drop picker, delete with Undo (approved logger-changes board, coach Luca)
 
 /** Why a set's "Delete set" is off: the shared rule keeps an exercise's last working set. */
 export const LAST_SET_REASON = 'An exercise keeps at least 1 set. To drop the exercise, use Remove exercise in its ··· menu.';

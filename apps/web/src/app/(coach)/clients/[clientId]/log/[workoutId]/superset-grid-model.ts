@@ -18,7 +18,7 @@ export type GridRow = {
 type Group = { set: LogSetDoc; drops: LogSetDoc[] };
 
 /**
- * The superset as one grid (approved logger board, 2026-11-28: Luis's grid on iPad and desktop). Warm-ups first, one
+ * The superset as one grid (approved logger board, 2026-11-28: Luca's grid on iPad and desktop). Warm-ups first, one
  * row per warm-up; then a row per working round, each exercise's n-th working set in its own columns (warm-ups never
  * shift the rounds), then a drop row for each drop in that round, filled only for the exercises that have it.
  */

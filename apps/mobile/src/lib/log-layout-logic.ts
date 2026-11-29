@@ -103,7 +103,7 @@ export function logColumns(layout: Pick<LogLayout, 'maxWidth' | 'gutter' | 'spli
 export type NoteItem = { text: string | null; exerciseIndex?: number; name?: string };
 
 /**
- * The iPad note card's contents (luis-batch-1 item 5): the coach's notes, blank ones dropped, and the last-time line.
+ * The iPad note card's contents (luca-batch-1 item 5): the coach's notes, blank ones dropped, and the last-time line.
  * `last`: the model's "Last: 55 lb × 10" → "Last time: 55 lb × 10"; null → "Last time: first time", but only once last
  * results have loaded (`lastLoaded`): while they load, or when loading failed (offline), there is no line, never a
  * false "first time";

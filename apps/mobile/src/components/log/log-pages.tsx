@@ -236,7 +236,7 @@ function SingleExercise({
   const can = logControls(readOnly);
   const lastColumn = useShowLastColumn(can.more);
   const layout = useLogLayout();
-  // iPad: the coach's notes and last time in a card (luis-batch-1 item 5); the phone keeps the coach's line on top.
+  // iPad: the coach's notes and last time in a card (luca-batch-1 item 5); the phone keeps the coach's line on top.
   const card = layout.tablet ? noteCard({ notes: [{ text: coachNote }, { text: exerciseNotes[ex.logExerciseId] ?? null }], last: ex.lastLine, lastLoaded }) : null;
   const cardView = card ? <NoteCard idKey={idKey} coachName={coachName} notes={card.notes} lastTime={card.lastTime} /> : null;
   const info = (
@@ -292,7 +292,7 @@ function SingleExercise({
 }
 
 /**
- * The iPad note card (luis-batch-1 item 5): "NOTE FROM LUCA", the coach's notes, and "Last time: 55 lb × 10". Under
+ * The iPad note card (luca-batch-1 item 5): "NOTE FROM LUCA", the coach's notes, and "Last time: 55 lb × 10". Under
  * Mark all when upright, under the tools in the left column when sideways. While the keypad is up it covers the card,
  * which is fine: the sets stay in view.
  */
@@ -527,7 +527,7 @@ export function SupersetPage({
   );
   // Sideways on iPad: the heading and the exercises on the left; Collapse all, the rounds, Add round and Mark all on
   // the right.
-  // iPad: the coach's notes in the note card (luis-batch-1 item 5): the workout's, then each exercise's with its
+  // iPad: the coach's notes in the note card (luca-batch-1 item 5): the workout's, then each exercise's with its
   // number and name. No last-time line here (each exercise row has its own "Last").
   const card = layout.tablet
     ? noteCard({

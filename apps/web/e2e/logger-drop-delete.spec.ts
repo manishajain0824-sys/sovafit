@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { demoWorkspace } from './assign-helpers';
 import { seedLoggerWorkout, serviceClient, signInAsCoach } from './helpers';
 
-// Coach Luis's logger changes on the coach website (approved logger board, 2026-11-28): a visible "↓ Drop set" beside
+// Coach Luca's logger changes on the coach website (approved logger board, 2026-11-28): a visible "↓ Drop set" beside
 // "+ Add set" with the line saying where the drop goes, ··· on every set row and swipe left to Delete (no "Are you
 // sure?", an Undo toast instead), and supersets coded by colour + number in one grid. The demo coach logs in kg.
 // LG_SHOTS=<dir> saves screenshots (LG_THEME=light|dark picks the theme).

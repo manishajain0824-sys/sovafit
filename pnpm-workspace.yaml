@@ -2,3 +2,27 @@ packages:
   - apps/*
   - packages/*
   - scripts
+
+# Supply-chain guards (docs/runbooks/ci.md, "Dependencies").
+#
+# Only install versions that have been public for at least 7 days (in minutes). Most malicious releases are found
+# and pulled from npm within hours or days. Dependabot uses the same 7-day cooldown (.github/dependabot.yml).
+minimumReleaseAge: 10080
+
+# Dependency install scripts: none may run. All three below work without their postinstall step (esbuild and
+# workerd ship their binaries in optional per-platform packages; core-js's script only prints a funding message).
+# strictDepBuilds makes `pnpm install` fail when a new or updated dependency asks to run a build script, so the
+# decision is made here, in review, instead of silently. To allow one, move it to onlyBuiltDependencies.
+strictDepBuilds: true
+ignoredBuiltDependencies:
+  - core-js
+  - esbuild
+  - workerd
+
+# Patched versions of vulnerable transitive dependencies (pnpm audit). Build-time only:
+# - @xmldom/xmldom: Expo prebuild's plist parser (apps/mobile > @bacons/apple-targets > @bacons/xcode > @expo/plist
+#   still asks for 0.7.x). 0.8 has the same DOMParser/XMLSerializer API.
+# (The vulnerable glob 10.3 under OpenNext's minifier went away with @opennextjs/cloudflare 1.20.18, so it needs no
+# override.) Remove an entry once nothing in the lockfile resolves to the vulnerable range without it.
+overrides:
+  '@xmldom/xmldom@<0.8.15': 0.8.15

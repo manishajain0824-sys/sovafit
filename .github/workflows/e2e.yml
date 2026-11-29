@@ -23,12 +23,16 @@ jobs:
   e2e-shard:
     name: e2e (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 2.67.1
@@ -94,11 +98,15 @@ jobs:
   # start `functions:serve`.
   admin-e2e:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     env:
       # ci-isolate-supabase.sh renames the project, so the database container is supabase_db_<that name>.
       SUPABASE_DB_CONTAINER: supabase_db_fitness-tracker-ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 2.67.1
@@ -159,8 +167,12 @@ jobs:
     needs: [e2e-shard, admin-e2e]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

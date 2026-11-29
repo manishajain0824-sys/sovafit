@@ -1,11 +1,11 @@
 /**
- * The Sovafit logo: Luis's "Sova" owl (PO-approved 2026-11-28, round 4 redraw) and the drawn lowercase "sovafit"
+ * The Sovafit logo: Luca's "Sova" owl (PO-approved 2026-11-28, round 4 redraw) and the drawn lowercase "sovafit"
  * wordmark. The owl is one continuous S + shield stroke, two brows that run from the ear tufts down to a V beak, and
  * the letters O and A as the eyes (S-O-V-A). Where strokes cross, the one underneath is cut by a 14-unit gap.
  *
  * This file is the one source of the geometry: the web, admin and mobile Logo components and scripts/generate-logo.ts
  * (app icons, favicons, splash, notification icon, logo images, packages/design-tokens/assets/*.svg) all use it. The
- * paths come from the round-4 build (sovafit-ops logo-concepts/round4-luis/src/geometry.py), in its 1254-unit canvas.
+ * paths come from the round-4 build (sovafit-ops logo-concepts, round-4 folder, src/geometry.py), in its 1254-unit canvas.
  *
  * Two cuts:
  * - the full mark (LOGO_MARK), for anything drawn 48 px tall or more;

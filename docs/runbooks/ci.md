@@ -25,5 +25,26 @@ reusable).
 
 ## Security properties (keep them)
 
-Every action pinned to a commit SHA; `permissions: contents: read` (plus `pull-requests: read` for the path filter);
-no `pull_request_target`; no secrets in CI jobs.
+Every action pinned to a commit SHA; `permissions: contents: read` per job (plus `pull-requests: read` for the path
+filter, and `security-events: write` for CodeQL's upload only); `persist-credentials: false` on every checkout, so the
+token is not left in `.git/config` for dependency code to read; no `pull_request_target`; no secrets in CI jobs. In
+Deploy staging, secrets are set per step (never job-level env) and the jobs run in the `staging` Environment.
+
+CodeQL (`codeql.yml`) scans the TypeScript/JavaScript and the workflows on PRs, pushes to main and weekly. It is the
+"advanced setup", so CodeQL "default setup" in the repo settings must stay off.
+
+## Dependencies
+
+`pnpm-workspace.yaml` holds the supply-chain guards:
+
+- `minimumReleaseAge: 10080`: pnpm only resolves versions published at least 7 days ago. If you need a fix that is
+  newer, add the package to `minimumReleaseAgeExclude` in the same PR and say why (remove it once it is a week old).
+- `strictDepBuilds: true` with `ignoredBuiltDependencies` (esbuild, workerd, core-js): no dependency install script
+  runs, and `pnpm install` fails if a new or updated dependency asks to run one. Decide in the PR: add it to
+  `ignoredBuiltDependencies` (works without the script) or `onlyBuiltDependencies` (must run; check what it does).
+  If an older checkout's `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS` for the three listed packages, delete
+  `node_modules` once and install again (stale install state).
+- `overrides`: patched versions of vulnerable transitive packages, each with a comment saying why.
+
+Dependabot (`.github/dependabot.yml`) opens one grouped PR a week for npm minor/patch updates (majors one each) and
+one for GitHub Actions, with the same 7-day cooldown. Run `pnpm audit` when reviewing.
