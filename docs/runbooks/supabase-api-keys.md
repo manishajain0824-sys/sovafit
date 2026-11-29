@@ -50,7 +50,14 @@ Other behaviour (Supabase docs, Nov 2026):
 
 ## Phase 1: now (staging/live, nothing breaks)
 
-Merge this PR first. On its own it changes nothing: no new secrets exist yet, so everything uses the legacy keys.
+Merge this PR first. Merging runs Deploy staging, which **redeploys the Edge Functions**. `accept-invite` then
+switches to `verify_jwt = false`, which is harmless: today's phone builds send the anon key, and the function never
+relied on it. Everything else stays on the legacy keys, because no new keys or secrets exist yet.
+
+**The Edge Functions move first.** As soon as the keys are *created* in the dashboard (step 1), Supabase injects
+`SUPABASE_SECRET_KEYS` / `SUPABASE_PUBLISHABLE_KEYS`. The functions, already deployed by the merge, then use the new
+keys on their next start. That happens before any GitHub secret is set or anything is redeployed. This is fine,
+because both key types work side by side, but check the Edge Function logs right after step 1.
 
 ### 1. Product owner: create the keys (dashboard, about 2 minutes)
 
@@ -139,14 +146,15 @@ Only when **all** of these hold:
       fails. Give everyone time to open the app and update first.
 - [ ] Phase 1 is done: the GitHub secrets `STAGING_SUPABASE_PUBLISHABLE_KEY` and `STAGING_SUPABASE_SECRET_KEY` are
       set, and the last deploy used them.
+- [ ] The web Worker has the new secret: in `apps/web`, `pnpm exec wrangler secret list --name caltracker-web-staging`
+      lists `SUPABASE_SECRET_KEY` (names only; values are never shown). Without it, sign-in security would fall back to
+      the legacy key and break.
 - [ ] Supabase -> Database -> Webhooks: none listed, or none sends a `service_role` key. Today there are none in code.
 - [ ] Nothing else uses the legacy keys (checks below).
 
 ### Check legacy usage first
 
-1. Dashboard -> Settings -> API Keys -> **Legacy API Keys** tab: the "last used" time for `anon` and `service_role`
-   should be older than the 7-day wait.
-2. Dashboard -> Logs -> Logs Explorer, run this on `edge_logs` (last 7 days). It lists requests whose `apikey` was a
+1. **Main check:** Dashboard -> Logs -> Logs Explorer, run this on `edge_logs` (last 7 days). It lists requests whose `apikey` was a
    legacy JWT key, with the caller's User-Agent:
    ```sql
    select payload.role as legacy_key, h.user_agent, count(*) as requests, max(timestamp) as last_seen
@@ -167,6 +175,9 @@ Only when **all** of these hold:
    few days, and no `service_role` rows at all. A `service_role` row means something still holds the old key; find it
    before going on. If the new keys also show up here under role `anon`, add `payload.signature_prefix` to the
    select. The legacy anon key's rows have the same prefix as the first characters of the anon key's third part.
+2. Extra, if the dashboard shows it: Settings -> API Keys -> **Legacy API Keys** tab, a "last used" time for `anon`
+   and `service_role` older than the 7-day wait. The migration guide says there is no automatic usage indicator, so
+   don't rely on this alone.
 3. If Claude has Management API access, it can read whether the legacy keys are on:
    `curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" https://api.supabase.com/v1/projects/vfjnnofocxbpnhwpvkva/api-keys/legacy`.
 
