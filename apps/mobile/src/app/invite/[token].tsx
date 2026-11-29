@@ -5,8 +5,9 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
 import { Button, ErrorText, TextButton, TextField, type TextFieldHandle } from '@/components/ui';
 import { joinCode, joinInvite, joinMessage, loadInvite, type InviteDetails, type JoinFailure } from '@/lib/join-invite';
+import { joinQuestion } from '@/lib/claim';
 import { useSession } from '@/lib/session';
-import { signOutAndForget } from '@/lib/sign-out';
+import { askToSignOut } from '@/lib/sign-out-prompt';
 import { supabase } from '@/lib/supabase';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -125,14 +126,14 @@ export default function JoinInvite() {
         <Text style={text('body')}>
           {`You're signed in as ${session.user.email ?? 'another account'}. Sign out to join ${invite.workspaceName} as ${invite.email}?`}
         </Text>
-        <Button testID="sign-out-to-join" title="Sign out" onPress={() => void signOutAndForget()} />
+        <Button testID="sign-out-to-join" title="Sign out" onPress={() => void askToSignOut()} />
         <TextButton testID="stay-signed-in" title="Stay signed in" onPress={() => router.replace('/')} />
       </AuthShell>
     );
   }
-  // Already signed in with the invited email (e.g. a removed client tapping a new invite). Tapping the link is the
-  // client's choice, so accept the invite now; opening the app on its own never joins a coach.
-  if (session) return <AcceptAndEnter />;
+  // Already signed in with the invited email (e.g. a removed client tapping a new invite): ask "Join <business>?"
+  // first; opening the app on its own never joins a coach.
+  if (session) return <AcceptAndEnter workspaceName={invite.workspaceName} />;
 
   const offerSignIn = failure !== null && SIGN_IN_REASONS.includes(failure.reason);
   return (
@@ -208,23 +209,30 @@ export default function JoinInvite() {
 }
 
 /** Accepts the pending invite for the signed-in email once, then enters the app. */
-function AcceptAndEnter() {
-  // Opening the invite link is the client's choice, so this joins (claim) rather than only reading.
+function AcceptAndEnter({ workspaceName }: { workspaceName: string }) {
+  // Opening the invite link is the client's choice, but joining still waits for a tap on "Join <business>", with what
+  // the coach will see spelled out (same question as Home).
   const { join } = useSession();
+  const router = useRouter();
+  const { text } = useTheme();
+  const [joining, setJoining] = useState(false);
   const [done, setDone] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    void join().finally(() => {
-      if (!cancelled) setDone(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [join]);
+  const question = joinQuestion(workspaceName);
+
+  async function accept() {
+    setJoining(true);
+    await join();
+    setDone(true);
+  }
+
   if (done) return <Redirect href="/" />;
   return (
-    <AuthShell title="Your invite">
-      <ActivityIndicator color={palette.ink} accessibilityLabel="Joining your coach" />
+    <AuthShell title={question.title}>
+      <Text style={text('body')} testID="join-invite-question">
+        {question.body}
+      </Text>
+      <Button testID="join-invite" title={question.button} onPress={() => void accept()} busy={joining} />
+      <TextButton testID="join-invite-not-now" title="Not now" onPress={() => router.replace('/')} />
     </AuthShell>
   );
 }
