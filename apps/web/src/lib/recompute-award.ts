@@ -3,9 +3,11 @@ import type { Database } from '@caltracker/shared';
 
 /**
  * Asks the award-workout function to work a log's personal bests, totals and streak out again after a coach
- * correction (it never touches stickers or rolls). The correction is already saved, so a failure here is logged and
- * swallowed: the hourly catch-up and the client's next workout bring the numbers right. A removed client answers
- * 403 not_a_client, which is expected and silent.
+ * correction. It never rolls and never takes a sticker away: a workout keeps the sticker it was given, and one with
+ * none may get its animal once the volume reaches one (never a second sticker for a workout under the one-sticker rule;
+ * a workout finished before that rule keeps the old one, so nothing it earned changes). The correction is already
+ * saved, so a failure here is logged and swallowed: the hourly catch-up and the client's next workout bring the
+ * numbers right. A removed client answers 403 not_a_client, which is expected and silent.
  */
 export async function recomputeAward(supabase: SupabaseClient<Database>, logId: string): Promise<void> {
   try {

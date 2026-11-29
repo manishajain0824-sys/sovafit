@@ -10,11 +10,20 @@ The source of truth for the collection. The product spec (Section 6) defines the
 | Dinosaur | 21 | Workout volume reaches the dinosaur (same ladder) | White ring + copper "DINO" tag |
 | Legend | 23 | Big milestone (see §6) | Gold ring + gold "LEGEND" tag |
 | Rare find | 10 | Specific achievement | White ring + pink edge + "RARE" tag |
-| Ultra-rare | 3 | 1-in-100 random drop per qualifying workout | Gold edge + sparkle + "ULTRA-RARE" tag |
+| Ultra-rare | 3 | 1-in-100 random drop per qualifying workout (1-in-200 under the one-sticker rule, once switched on) | Gold edge + sparkle + "ULTRA-RARE" tag |
 | Shiny | any ladder animal or dinosaur | 1-in-20 roll each time a workout earns its ladder sticker | Animated holographic foil overlay |
 
+## One sticker per workout
+Product owner decision, 2026-11-28 (ships switched off, see "Switching it on"). **Under this rule a finished workout gives at most one sticker:** its ladder animal (or dinosaur), or a bonus sticker in its place. A bonus sticker is a Legend, a streak landmark, a rare find or a random drop, earned by this workout or waiting in the queue from an earlier one. When one is due it **replaces the animal** for that workout; any others wait and come one per later workout, in the order **Legend, landmark, rare find, drop** (oldest first on a tie). With nothing due, the workout gets its animal as usual. Workout-count milestones ("Workout #10") are not stickers: they come with the animal, but they still take the workout's bonus turn, so a waiting sticker comes with the next one.
+
+- **Skipped animals:** an animal a workout did not get is not awarded and does not count as owned or as "already awarded" for the ladder. The next workout picks from the ladder exactly as if the skipped one had no animal, so the run of new animals neither jumps ahead nor goes back. Shiny rolls only happen for an animal that is given.
+- **Corrections keep what was given:** a coach correction or a re-finished workout keeps its one sticker. A workout whose bonus replaced its animal never gets that animal later; one that had nothing (too light) may still get its animal when corrected up to reach one.
+- **Past workouts keep everything:** the rule applies to workouts finished at or after `app_config.one_sticker_from`. Workouts finished before it keep the old rule (the animal plus at most one bonus), including when they are awarded late by the catch-up job or corrected by the coach, so nobody loses a sticker. Each award given under the rule is marked (`oneSticker: true`), and a correction or re-finish follows that mark, never the cutoff as it is now, so moving or clearing the cutoff can never give back a skipped animal.
+- **Switching it on:** it ships **off** (`one_sticker_from` null), because build 15 and older would still show their own animal preview on the reveal. It only takes effect once `app_config.ios_min_build` is at least `app_config.one_sticker_min_build` (16, the first build with the reveal fix), so older phones are already on the "update the app" screen. Then switch it on with `update public.app_config set one_sticker_from = now();` — always `now()`, never a past time. Setting it back to null switches it off for workouts finished from then on.
+- **Drops are rarer under the rule:** since a drop then costs the workout its animal, the chance halves from 1-in-100 to 1-in-200 per qualifying workout. Until the rule is switched on it stays 1-in-100.
+
 ## 1. Weight ladder (Common + Exotic) — 30 animals
-After each workout, the badge shows one ladder animal and how many of it the workout volume equals ("You lifted 2.1 rhinos!", "≈ 1,500 rabbits"). Which animal (product owner decision, 2026-11-06: new animals first, so clients collect the light ones too):
+After each workout (unless a bonus sticker takes its place, see "One sticker per workout"), the badge shows one ladder animal and how many of it the workout volume equals ("You lifted 2.1 rhinos!", "≈ 1,500 rabbits"). Which animal (product owner decision, 2026-11-06: new animals first, so clients collect the light ones too):
 
 1. **Eligible:** every ladder animal whose weight ≤ the workout's volume.
 2. **New first:** among the eligible animals the client hasn't been awarded yet, one at random.
@@ -62,7 +71,7 @@ How it stays fair and stable:
 | 30 | Blue whale | 150,000 | Exotic |
 
 ### Dinosaurs on the ladder (product owner, 2026-11-24) — 21
-The dinosaurs (and a few other prehistoric animals) join the same ladder at real, rounded weights. Everything above applies to them unchanged: **each workout still gets exactly one ladder sticker, an animal or a dinosaur** (fixed forever), new ones first, picked at random seeded by the log id, kept forever, shiny rolls the same. In the code they are ladder stickers with `tier: 'dino'`; the Zoo book shows them in their own **Dinosaurs** section (lightest first, with a copper DINO tag and their own shiny count), and the Animals section keeps its 30. The monthly and lifetime comparison lines ("about as much as 23 elephants") stay animals only.
+The dinosaurs (and a few other prehistoric animals) join the same ladder at real, rounded weights. Everything above applies to them unchanged: **a workout's ladder sticker is one animal or one dinosaur** (fixed forever; a bonus sticker may take its place, see "One sticker per workout"), new ones first, picked at random seeded by the log id, kept forever, shiny rolls the same. In the code they are ladder stickers with `tier: 'dino'`; the Zoo book shows them in their own **Dinosaurs** section (lightest first, with a copper DINO tag and their own shiny count), and the Animals section keeps its 30. The monthly and lifetime comparison lines ("about as much as 23 elephants") stay animals only.
 
 | Dinosaur | Weight (kg) | Dinosaur | Weight (kg) |
 |---|---|---|---|
@@ -99,7 +108,7 @@ Locked rare finds appear in the sticker book as a silhouette with their requirem
 ## 3. Ultra-rare random drops — 3 animals
 | Animal | Chance |
 |---|---|
-| Pink river dolphin | 1-in-100 per qualifying workout (drawn from those not yet owned) |
+| Pink river dolphin | 1-in-100 per qualifying workout, drawn from those not yet owned (under the one-sticker rule, once switched on: 1-in-200, in place of that workout's animal) |
 | Kākāpō | same |
 | White peacock | same |
 
@@ -135,7 +144,7 @@ Ordered smallest to largest. All values are source-checked (see the change log f
 | Great Wall of China (length, lifetime goal) | 21,196,000 |
 
 ## 6. Legends (gold tier) — 23 mythical creatures
-Approved by the product owner on 2026-11-24. Legends are milestones: they come **on top of** the workout's ladder sticker, exactly like rare finds today. That means they are bonuses under the one-bonus-per-workout rule (product owner, 2026-11-10): a workout gives its ladder sticker plus at most one bonus, in the order **milestone, Legend, landmark, rare find, drop**; any other bonus it earned waits in the queue and comes with a later workout, one at a time.
+Approved by the product owner on 2026-11-24. Legends are bonuses like rare finds, under the one-bonus-per-workout rule (product owner, 2026-11-10): at most one bonus per workout, in the order **milestone, Legend, landmark, rare find, drop**; any other bonus it earned waits in the queue and comes with a later workout, one at a time. Since the one-sticker rule (2026-11-28) a Legend takes the place of that workout's ladder sticker instead of coming on top of it (workouts finished before then kept both).
 
 **Past history counts**, like rare finds: the client's whole history with this coach is checked at each award, so a client who already has 100+ workouts gets the Dragon with their next award (and other Legends they already qualify for on the workouts after). Nothing is granted without a workout: a Legend only ever comes with a finished workout's award. Owning one is what stops a repeat.
 

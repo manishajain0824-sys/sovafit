@@ -164,15 +164,39 @@ async function cleanup() {
   for (const id of userIds.splice(0)) await admin.auth.admin.deleteUser(id);
 }
 
-function t(name: string, fn: () => Promise<void>) {
+type OneStickerConfig = { one_sticker_from?: string | null; one_sticker_min_build?: number | null; ios_min_build?: number };
+async function setOneSticker(values: OneStickerConfig) {
+  const { error } = await admin.from('app_config').update(values).eq('id', true);
+  if (error) throw error;
+}
+const setOneStickerFrom = (value: string | null) => setOneSticker({ one_sticker_from: value });
+
+/**
+ * A test against the database. `oneStickerFrom` is app_config.one_sticker_from for it (the cutoff of the one-sticker
+ * rule): null by default (as the migration ships it), so the older tests check the old rule. The minimum-build gate is
+ * met for the test (one_sticker_min_build 1, ios_min_build at least 1); everything is put back afterwards.
+ */
+function t(name: string, fn: () => Promise<void>, opts: { oneStickerFrom?: string | null } = {}) {
   Deno.test({
     name,
     sanitizeOps: false,
     sanitizeResources: false,
     fn: async () => {
+      const { data, error } = await admin
+        .from('app_config')
+        .select('one_sticker_from, one_sticker_min_build, ios_min_build')
+        .single();
+      if (error) throw error;
+      const before = data as OneStickerConfig & { ios_min_build: number };
+      await setOneSticker({
+        one_sticker_from: opts.oneStickerFrom ?? null,
+        one_sticker_min_build: 1,
+        ios_min_build: Math.max(before.ios_min_build, 1),
+      });
       try {
         await fn();
       } finally {
+        await setOneSticker(before);
         await cleanup();
       }
     },
@@ -628,3 +652,112 @@ t('grants no dinosaur or Legend until every phone in use knows them (app_config)
     await setAppConfig(before);
   }
 });
+
+// ---- one sticker per workout (20261128120000) ------------------------------------------------------------------
+
+const LONG_AGO = '2000-01-01T00:00:00.000Z';
+const ladderKeys = new Set(STICKERS.filter((s) => s.kind === 'ladder').map((s) => s.key));
+
+t('under the one-sticker rule a waiting bonus takes the place of the animal, and a correction keeps it that way', async () => {
+  const { ws, coach, exerciseId } = await makeWorkspace();
+  const client = await addClient(ws);
+  const handler = handlerWith(() => 0.5);
+  // Workout 1: the milestone is not a sticker, so the animal comes with it; the first landmark waits.
+  const w1 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 30 });
+  const a1 = (await (await call(handler, { logId: w1.logId }, asUser(client.token))).json()) as AwardResult;
+  assertEquals(a1.milestone, 1);
+  assertNotEquals(a1.ladder, null);
+  assertEquals((await queue(client.id)).map((q) => q.sticker_key), ['chichen-itza']);
+
+  // Workout 2: the waiting landmark instead of an animal.
+  const w2 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 20 });
+  const a2 = (await (await call(handler, { logId: w2.logId }, asUser(client.token))).json()) as AwardResult;
+  assertEquals(a2.ladder, null);
+  assertEquals(a2.landmarks, ['chichen-itza']);
+  assertEquals(a2.oneSticker, true, 'the award records the rule it was given under');
+  assertEquals(a1.oneSticker, true);
+  assertEquals(await queue(client.id), []);
+  const owned = await stickers(client.id);
+  assertEquals(owned.filter((s) => s.first_log_id === w2.logId).map((s) => s.sticker_key), ['chichen-itza']);
+  assertEquals(owned.reduce((n, s) => n + s.count, 0), 2, 'one sticker per workout');
+
+  // A coach correction of workout 2 (a recompute): it still has no animal.
+  const r = (await (await call(handlerWith(() => 0), { logId: w2.logId, recompute: true }, asUser(coach.token))).json()) as AwardResult;
+  assertEquals(r.ladder, null);
+  assertEquals(r.landmarks, ['chichen-itza']);
+  assertEquals((await stickers(client.id)).reduce((n, s) => n + s.count, 0), 2);
+
+  // The cutoff is cleared, then workout 2 is reopened and finished again (a new revision): it keeps its rule.
+  await setOneStickerFrom(null);
+  const { data: rev } = await admin.from('workout_logs').select('revision').eq('id', w2.logId).single();
+  const bump = await admin.from('workout_logs').update({ revision: (rev!.revision as number) + 1 }).eq('id', w2.logId);
+  if (bump.error) throw bump.error;
+  const refinished = (await (await call(handler, { logId: w2.logId }, asUser(client.token))).json()) as AwardResult;
+  assertEquals(refinished.ladder, null);
+  assertEquals(refinished.oneSticker, true);
+  assertEquals((await stickers(client.id)).reduce((n, s) => n + s.count, 0), 2);
+  await setOneStickerFrom(LONG_AGO);
+
+  // Workout 3: nothing waiting, so the animal again, picked as if workout 2 had none (it is not in the history).
+  const w3 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 10 });
+  const a3 = (await (await call(handler, { logId: w3.logId }, asUser(client.token))).json()) as AwardResult;
+  assertNotEquals(a3.ladder, null);
+  assertNotEquals(a3.ladder?.key, a1.ladder?.key, 'still new animals first');
+  assertEquals((await stickers(client.id)).filter((s) => ladderKeys.has(s.sticker_key)).length, 2);
+}, { oneStickerFrom: LONG_AGO });
+
+t('as shipped (one_sticker_from null) the rule is off: a waiting bonus comes with the animal', async () => {
+  // (t() sets the cutoff to null, as the migration leaves it: one_sticker_per_workout.test.sql checks that.)
+  const { ws, exerciseId } = await makeWorkspace();
+  const client = await addClient(ws);
+  const handler = handlerWith(() => 0.5);
+  const w1 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 20 });
+  await call(handler, { logId: w1.logId }, asUser(client.token));
+  const w2 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 10 });
+  const a2 = (await (await call(handler, { logId: w2.logId }, asUser(client.token))).json()) as AwardResult;
+  assertNotEquals(a2.ladder, null);
+  assertEquals(a2.landmarks, ['chichen-itza']);
+});
+
+t('a cutoff set before every phone has the reveal fix (ios_min_build below one_sticker_min_build) is not in force', async () => {
+  await setOneSticker({ one_sticker_min_build: 16, ios_min_build: 15 });
+  const { ws, exerciseId } = await makeWorkspace();
+  const client = await addClient(ws);
+  const handler = handlerWith(() => 0.5);
+  const w1 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 20 });
+  await call(handler, { logId: w1.logId }, asUser(client.token));
+  const w2 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 10 });
+  const a2 = (await (await call(handler, { logId: w2.logId }, asUser(client.token))).json()) as AwardResult;
+  assertNotEquals(a2.ladder, null);
+  assertEquals(a2.landmarks, ['chichen-itza']);
+  assertEquals(a2.oneSticker, undefined);
+}, { oneStickerFrom: LONG_AGO });
+
+t('a workout finished before the cutoff and awarded late keeps the old rule: its animal and a bonus', async () => {
+  const { ws, exerciseId } = await makeWorkspace();
+  const client = await addClient(ws);
+  const handler = handlerWith(() => 0.5);
+  const w1 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 120 });
+  const w2 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 90 });
+  await call(handler, { logId: w1.logId }, asUser(client.token));
+  await setOneStickerFrom(new Date(Date.now() - 60 * MIN).toISOString());
+  // The catch-up job reaches workout 2 only now, after the rule started: it was finished before, so the old rule.
+  const a2 = (await (await call(handler, { logId: w2.logId }, { 'x-award-secret': SECRET })).json()) as AwardResult;
+  assertNotEquals(a2.ladder, null);
+  assertEquals(a2.landmarks, ['chichen-itza']);
+}, { oneStickerFrom: null });
+
+t('under the one-sticker rule a lucky drop takes the place of the animal, with no shiny', async () => {
+  const { ws, exerciseId } = await makeWorkspace();
+  const client = await addClient(ws);
+  // Workouts 1 and 2 hand out the milestone and the landmark it queued; workout 3 has nothing else to give.
+  for (const minutesAgo of [40, 30]) {
+    const { logId } = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo });
+    assertEquals((await call(handlerWith(() => 0.5), { logId }, asUser(client.token))).status, 200);
+  }
+  const w3 = await makeLog(ws, client.id, exerciseId, five(60), { minutesAgo: 10 });
+  const a3 = (await (await call(handlerWith(() => 0), { logId: w3.logId }, asUser(client.token))).json()) as AwardResult;
+  assertEquals(a3.drop, 'pink-river-dolphin');
+  assertEquals(a3.ladder, null);
+  assert((await stickers(client.id)).every((s) => !s.shiny));
+}, { oneStickerFrom: LONG_AGO });

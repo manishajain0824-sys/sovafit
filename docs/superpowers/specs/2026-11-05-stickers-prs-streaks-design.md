@@ -86,7 +86,7 @@ These are the main spec §6 rules, restated here so the build has one place to r
   rolls.
 - **Shiny:** each time a qualifying workout earns its ladder animal, a 1-in-20 roll, provided that animal isn't already
   shiny.
-- **Surprise drop:** a 1-in-100 roll per qualifying workout, drawn from the drops the client doesn't own yet.
+- **Surprise drop:** a 1-in-100 roll per qualifying workout (1-in-200 under the one-sticker rule of 2026-11-28 once switched on, where a drop takes the place of the ladder animal), drawn from the drops the client doesn't own yet.
 - **Personal bests,** per exercise and excluding warm-ups:
   - heaviest weight;
   - most reps at a given weight;

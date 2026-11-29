@@ -3,14 +3,14 @@ import { pickBonus } from './bonus';
 import type { Bonus, QueuedBonus } from './bonus';
 import { logVolumeKg } from '../logs/summary';
 import { journeyStep } from './streak';
-import { isQualifying, pickLadderAnimal } from './ladder';
+import { instantMs, isQualifying, pickLadderAnimal } from './ladder';
 import { newLegends, NO_LEGEND_STATS } from './legends';
 import type { LegendStats } from './legends';
 import { detectPrs } from './prs';
 import type { PersonalRecord } from './prs';
 import { milestoneFor, newRareFinds } from './rare';
 import type { ClientStats } from './rare';
-import { rollDrop, rollShiny } from './rolls';
+import { DROP_CHANCE, DROP_CHANCE_BEFORE_ONE_STICKER, rollDrop, rollShiny } from './rolls';
 import type { Rng } from './rolls';
 
 export type AwardInput = {
@@ -34,6 +34,14 @@ export type AwardInput = {
    * Off: the ladder is the 30 animals only, no Legend is earned and a waiting Legend stays in the queue.
    */
   newStickers?: boolean;
+  /**
+   * When the one-sticker rule starts (see oneStickerRule; award_inputs sends app_config.one_sticker_from once every phone
+   * in use has the reveal fix): a workout finished at or after it gives its ladder animal or one bonus sticker, never
+   * both. Null or missing: the old rule. Only a first award reads it: a re-award follows `stored.oneSticker`.
+   */
+  oneStickerFrom?: string | null;
+  /** The award already stored for this log (a coach correction or a re-finish). Null or missing: a first award. */
+  stored?: AwardResult | null;
 };
 
 export type AwardResult = {
@@ -51,6 +59,12 @@ export type AwardResult = {
    * none.
    */
   volumeKg?: number;
+  /**
+   * True when the one-sticker rule applied at this workout's first award (2026-11-28): it gave its animal or one bonus
+   * sticker, never both. A correction or re-finish follows this, never the cutoff as it is now, so moving or clearing
+   * the cutoff can never add a skipped animal. Missing: the old rule.
+   */
+  oneSticker?: boolean;
 };
 
 /** The award, plus what it does to the client's bonus queue (see bonus.ts). */
@@ -65,29 +79,54 @@ export type AwardPlan = {
 };
 
 /**
- * What a finished workout earns: its ladder animal, and at most one bonus sticker (milestone, then Legend, then streak
- * landmark, then rare find, then random drop; a waiting one counts too, see pickBonus). A drop is only rolled when there is
- * nothing else to give. The stored result keeps its shape: `rare` and `landmarks` hold one key at most.
+ * Whether a workout finished at `finishedAt` gets at most one sticker (product owner, 2026-11-28): it was finished at or
+ * after the cutoff `from` (app_config.one_sticker_from). No cutoff, or no finish time: the old rule.
+ */
+export function oneStickerRule(finishedAt: string | null | undefined, from: string | null | undefined): boolean {
+  if (!from || !finishedAt) return false;
+  const cutoff = instantMs(from);
+  const finished = instantMs(finishedAt);
+  return Number.isFinite(cutoff) && Number.isFinite(finished) && finished >= cutoff;
+}
+
+/** The bonus stickers an award gives (a drop, a rare find, a landmark, a Legend): everything but the animal and milestone. */
+export function awardBonusStickers(r: AwardResult): string[] {
+  return [...(r.drop ? [r.drop] : []), ...r.rare, ...r.landmarks, ...(r.legends ?? [])];
+}
+
+/**
+ * What a finished workout earns. At most one bonus is given (milestone, then Legend, then streak landmark, then rare find,
+ * then random drop; a waiting one counts too, see pickBonus), and a drop is only rolled when there is nothing else to
+ * give. A milestone is not a sticker.
+ *
+ * One sticker per workout (product owner, 2026-11-28), for a workout finished at or after `oneStickerFrom`: a bonus
+ * sticker (earned now or waiting) or a drop takes the place of the ladder animal, so the workout gives one or the other
+ * (the animal with a milestone). A skipped animal is not awarded: it is not in the ladder history, so the next workout
+ * picks from the animals as if this one had none. A correction or re-finish keeps what the workout was first given:
+ * the animal if it had one, none if a bonus took its place (and an animal only if it had neither).
+ * Workouts finished before the cutoff keep the old rule: the ladder animal always, plus at most one bonus. The award
+ * records `oneSticker: true` when the rule applied, and a re-award follows that record, not the cutoff.
+ *
+ * The stored result keeps its shape: `rare` and `landmarks` hold one key at most, and `ladder` may be null.
  */
 export function planAward(i: AwardInput): AwardPlan {
   const qualifying = isQualifying(i.log);
   const ownedKeys = new Set(i.owned.keys());
+  // A re-award keeps the rule of the workout's first award, whatever the cutoff is now.
+  const oneSticker = i.stored ? i.stored.oneSticker === true : oneStickerRule(i.log.finishedAt, i.oneStickerFrom);
 
-  let ladder: AwardResult['ladder'] = null;
   const volumeKg = logVolumeKg(i.log);
   const newStickers = i.newStickers === true;
-  const animal = pickLadderAnimal(volumeKg, i.ladderHistory, i.log.id, i.keepLadder, newStickers);
-  if (animal) {
+  const pickLadder = (): AwardResult['ladder'] => {
+    const animal = pickLadderAnimal(volumeKg, i.ladderHistory, i.log.id, i.keepLadder, newStickers);
+    if (!animal) return null;
     const prev = i.owned.get(animal.sticker.key);
+    // Shiny is only rolled for an animal that is given.
     const shiny = (prev?.shiny ?? false) || (qualifying && rollShiny(i.rng));
-    ladder = {
-      key: animal.sticker.key,
-      multiple: animal.multiple,
-      isNew: !prev,
-      count: (prev?.count ?? 0) + 1,
-      shiny,
-    };
-  }
+    return { key: animal.sticker.key, multiple: animal.multiple, isNew: !prev, count: (prev?.count ?? 0) + 1, shiny };
+  };
+  // The old rule rolls the shiny before the drop, as it always did.
+  let ladder: AwardResult['ladder'] = oneSticker ? null : pickLadder();
 
   const earned: Bonus[] = [];
   const milestone = i.statsAfter.workouts > i.statsBefore.workouts ? milestoneFor(i.statsAfter.workouts) : null;
@@ -112,11 +151,28 @@ export function planAward(i: AwardInput): AwardPlan {
   });
   let give = pick.give;
   if (!give && qualifying) {
-    const drop = rollDrop(i.rng, ownedKeys);
+    const drop = rollDrop(i.rng, ownedKeys, oneSticker ? DROP_CHANCE : DROP_CHANCE_BEFORE_ONE_STICKER);
     if (drop) give = { kind: 'drop', key: drop, value: null };
+  }
+  if (oneSticker) {
+    // A re-award follows what was stored (apply_award keeps the stored bonus); a first award, what it gives now.
+    const bonusSticker = i.stored ? awardBonusStickers(i.stored).length > 0 : give !== null && give.kind !== 'milestone';
+    if (!bonusSticker) ladder = pickLadder();
   }
   const keyOf = (kind: Bonus['kind']) => (give?.kind === kind && give.key !== null ? [give.key] : []);
 
+  const prs = detectPrs(i.log, i.prHistory, i.firstLogOfExercise);
+  const roundedKg = Math.round(volumeKg * 1000) / 1000;
+  if (oneSticker && i.stored) {
+    // A re-award of a rule workout: its bonus stays the one stored (apply_award keeps it too) and the queue is untouched.
+    const { drop, rare, landmarks, legends, milestone } = i.stored;
+    return {
+      award: { ladder, drop, rare, landmarks, ...(legends ? { legends } : {}), milestone, prs, volumeKg: roundedKg, oneSticker: true },
+      fromQueue: null,
+      enqueue: [],
+      discard: [],
+    };
+  }
   return {
     award: {
       ladder,
@@ -125,8 +181,9 @@ export function planAward(i: AwardInput): AwardPlan {
       landmarks: keyOf('landmark'),
       ...(give?.kind === 'legend' ? { legends: keyOf('legend') } : {}),
       milestone: give?.kind === 'milestone' ? give.value : null,
-      prs: detectPrs(i.log, i.prHistory, i.firstLogOfExercise),
-      volumeKg: Math.round(volumeKg * 1000) / 1000,
+      prs,
+      volumeKg: roundedKg,
+      ...(oneSticker ? { oneSticker: true } : {}),
     },
     fromQueue: pick.fromQueue,
     enqueue: pick.enqueue,

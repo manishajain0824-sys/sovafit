@@ -108,7 +108,7 @@ export function clientStatsAt(
   };
 }
 
-export type AwardContext = Omit<AwardInput, 'owned' | 'rng' | 'keepLadder' | 'newStickers'> & {
+export type AwardContext = Omit<AwardInput, 'owned' | 'rng' | 'keepLadder' | 'newStickers' | 'oneStickerFrom' | 'stored'> & {
   /** The bests over every completed log: what personal_records should hold. */
   records: PersonalRecord[];
   /** The stats over every completed log, as of now: what client_stats should hold. */
@@ -155,7 +155,10 @@ export function awardContext(
   };
 }
 
-/** The stickers an award adds one of, in reveal order. Only the ladder animal can be shiny. */
+/**
+ * The stickers an award adds one of, in reveal order. Only the ladder animal can be shiny. One at most for a workout
+ * under the one-sticker rule (planAward); two (the animal and a bonus) for one finished before it.
+ */
 export function awardedStickers(r: AwardResult): Array<{ key: string; shiny: boolean }> {
   return [
     ...(r.ladder ? [{ key: r.ladder.key, shiny: r.ladder.shiny }] : []),
