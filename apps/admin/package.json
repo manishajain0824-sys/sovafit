@@ -26,12 +26,12 @@
     "server-only": "0.0.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "otpauth": "9.5.2",
-    "vitest": "5.1.0",
-    "wrangler": "4.157.0"
+    "otpauth": "9.6.0",
+    "vitest": "5.1.1",
+    "wrangler": "4.166.0"
   }
 }
