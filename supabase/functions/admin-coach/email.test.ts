@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { EMAIL_LAYOUT_END, EMAIL_LAYOUT_START, EMAIL_LOGO_URL } from '@caltracker/shared';
 import { renderWorkspaceClosedEmail } from './email.ts';
 
 Deno.test('workspace-closed email: subject, greeting and the three lines from the mockup', () => {
@@ -17,4 +18,12 @@ Deno.test('workspace-closed email: escapes names and falls back when they are mi
   assert(!m.html.includes('<b>Sam'));
   assertStringIncludes(m.text, 'Hi,');
   assertStringIncludes(renderWorkspaceClosedEmail({ clientFirstName: 'K', coachName: '' }).text, 'Your coach has closed');
+});
+
+Deno.test('starts with the Sovafit owl logo (absolute https PNG, size, alt) in the shared email layout', () => {
+  const { html } = renderWorkspaceClosedEmail({ clientFirstName: 'Kay', coachName: 'Luca Banks' });
+  assert(html.startsWith(EMAIL_LAYOUT_START), html);
+  assert(html.endsWith(EMAIL_LAYOUT_END), html);
+  assertStringIncludes(html, `<img src="${EMAIL_LOGO_URL}" width="276" height="80" alt="Sovafit"`);
+  assert(EMAIL_LOGO_URL.startsWith('https://'));
 });

@@ -929,3 +929,13 @@ export * from './tasks/index';
 
 // Questionnaires (boards QN1–QN8): the form document, the ready-made interview, answers, flags and builder edits.
 export * from './forms/index';
+export {
+  EMAIL_LAYOUT_END,
+  EMAIL_LAYOUT_START,
+  EMAIL_LOGO_HEIGHT,
+  EMAIL_LOGO_PATH,
+  EMAIL_LOGO_URL,
+  EMAIL_LOGO_WIDTH,
+  EMAIL_SITE_URL,
+  emailLayout,
+} from './email/brand';

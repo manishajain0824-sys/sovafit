@@ -25,5 +25,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // The tab and home-screen icons must load without a session (they're requested on the sign-in page), and so must the
   // public privacy policy and terms. Those two are left out by exact path (`$`), so /privacy-x or /terms/x still need one.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|icon1.png|icon2.png|apple-icon.png|privacy$|terms$).*)'],
+  // So are the images our emails load (public/email/, e.g. the logo; packages/shared/src/email/brand.ts): a mail
+  // client never has a session.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|icon1.png|icon2.png|apple-icon.png|email/|privacy$|terms$).*)'],
 };

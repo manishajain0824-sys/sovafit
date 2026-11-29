@@ -1,7 +1,7 @@
 import { assert, assertEquals } from '@std/assert';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHandler } from './index.ts';
-import { selfInviteMessage } from '@caltracker/shared';
+import { EMAIL_LAYOUT_START, selfInviteMessage } from '@caltracker/shared';
 import type { Mailer } from './mailer.ts';
 import { vouchForSession } from '../_shared/coach-session.test-helper.ts';
 
@@ -170,7 +170,8 @@ t('new invite is sent, stored with 14-day expiry and emailed', async () => {
   assertEquals(sent[0].subject, 'Demo Coach invited you to Sovafit');
   // Greets the client by first name only.
   assert(sent[0].text.startsWith('Hi Sam,\n'), sent[0].text);
-  assert(sent[0].html.startsWith('<p>Hi Sam,</p>'), sent[0].html);
+  // Under the Sovafit logo header (packages/shared/src/email/brand.ts).
+  assert(sent[0].html.startsWith(`${EMAIL_LAYOUT_START}<p>Hi Sam,</p>`), sent[0].html);
   assert(sent[0].text.includes('/invite/'));
   const token = sent[0].text.match(/\/invite\/([A-Za-z0-9_-]+)/)![1];
   const { data } = await admin.rpc('get_invite_preview', { token });
