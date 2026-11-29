@@ -1,0 +1,84 @@
+// Content-Security-Policy for the coach site and the admin site (written per request by each app's proxy.ts, with a
+// fresh nonce that Next.js puts on its own scripts). Sent as Content-Security-Policy-Report-Only for now: browsers
+// report what it would block in the console and block nothing, until it has been watched on staging (Turnstile,
+// PostHog's recorder, Supabase Storage images, the YouTube player). Then the proxy switches the header name.
+// frame-ancestors 'none' (no framing) is also sent, enforced, by next.config.ts.
+
+export type CspSite = {
+  nonce: string;
+  /** NEXT_PUBLIC_SUPABASE_URL: REST, Auth, Storage (images, uploads) and Realtime (wss). */
+  supabaseUrl: string | undefined;
+  /** NEXT_PUBLIC_POSTHOG_HOST (coach site only). PostHog's other hosts are covered by https://*.posthog.com. */
+  posthogHost?: string | undefined;
+  /** The coach site embeds YouTube exercise videos and shows their thumbnails. */
+  youtube?: boolean;
+  /** next dev needs eval for React's debugging. */
+  dev: boolean;
+};
+
+export const CSP_HEADER = 'Content-Security-Policy-Report-Only';
+
+const origin = (url: string | undefined): string | null => {
+  if (!url) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+};
+
+/** A random nonce for one response (128 bits, base64). */
+export function makeNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes));
+}
+
+export function buildCsp(site: CspSite): string {
+  const supabase = origin(site.supabaseUrl);
+  const supabaseWs = supabase ? supabase.replace(/^http/, 'ws') : null;
+  const posthog = origin(site.posthogHost);
+  const turnstile = 'https://challenges.cloudflare.com';
+  const list = (...v: Array<string | null | false | undefined>) => v.filter(Boolean).join(' ');
+  const directives: Array<[string, string]> = [
+    ['default-src', "'self'"],
+    // strict-dynamic: scripts that a nonced script loads (Turnstile's api.js through next/script, PostHog's recorder)
+    // run; host lists are only a fallback for old browsers.
+    ['script-src', list("'self'", `'nonce-${site.nonce}'`, "'strict-dynamic'", turnstile, site.dev && "'unsafe-eval'")],
+    // React style={} props and CSS modules' runtime need inline styles; styles can't run code.
+    ['style-src', "'self' 'unsafe-inline'"],
+    ['img-src', list("'self'", 'data:', 'blob:', supabase, site.youtube && 'https://img.youtube.com')],
+    ['font-src', "'self' data:"],
+    ['connect-src', list("'self'", supabase, supabaseWs, posthog, posthog && 'https://*.posthog.com', turnstile)],
+    ['media-src', list("'self'", 'blob:', supabase)],
+    ['frame-src', list(turnstile, site.youtube && 'https://www.youtube-nocookie.com')],
+    ['worker-src', "'self' blob:"],
+    ['manifest-src', "'self'"],
+    ['object-src', "'none'"],
+    ['base-uri', "'none'"],
+    ['form-action', "'self'"],
+    ['frame-ancestors', "'none'"],
+  ];
+  return directives.map(([k, v]) => `${k} ${v}`).join('; ');
+}
+
+/**
+ * Permissions-Policy: no camera, microphone, location, payment, USB and so on for this site or anything it embeds.
+ * Passkeys (WebAuthn) stay allowed on the site itself. Photos are picked with a file input, which needs no permission.
+ */
+export const PERMISSIONS_POLICY = [
+  'camera=()',
+  'microphone=()',
+  'geolocation=()',
+  'payment=()',
+  'usb=()',
+  'serial=()',
+  'bluetooth=()',
+  'hid=()',
+  'magnetometer=()',
+  'gyroscope=()',
+  'accelerometer=()',
+  'display-capture=()',
+  'browsing-topics=()',
+  'publickey-credentials-get=(self)',
+  'publickey-credentials-create=(self)',
+].join(', ');

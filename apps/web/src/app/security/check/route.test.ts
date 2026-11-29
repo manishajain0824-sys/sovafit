@@ -5,13 +5,13 @@ import { NextRequest } from 'next/server';
 // the code step (verifyCode), which holds the lock-out. A session at AAL2 by codes sent straight to Supabase Auth goes
 // back to the code step.
 
-const checkMethods = vi.fn();
-const vouch = vi.fn();
-const setSessionStep = vi.fn();
+const checkMethods = vi.fn<(...a: unknown[]) => Promise<unknown>>();
+const vouch = vi.fn<(...a: unknown[]) => Promise<void>>();
+const setSessionStep = vi.fn<(...a: unknown[]) => Promise<void>>();
 let ctx: Record<string, unknown>;
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ set: vi.fn(), get: vi.fn() }) }));
-vi.mock('../context', () => ({ loadSecurityContext: async () => ctx }));
+vi.mock('next/headers', () => ({ cookies: () => Promise.resolve({ set: vi.fn(), get: vi.fn() }) }));
+vi.mock('../context', () => ({ loadSecurityContext: () => Promise.resolve(ctx) }));
 vi.mock('@/lib/coach-security/store', () => ({ checkMethods: (...a: unknown[]) => checkMethods(...a), recordSignIn: vi.fn() }));
 vi.mock('@/lib/coach-security/server', () => ({
   clearSessionStep: vi.fn(),
@@ -29,7 +29,7 @@ const makeCtx = (amr: Array<{ method: string; timestamp: number }>) => ({
   supabase: { auth: { signOut: vi.fn() } },
   row: null,
   host: 'localhost:3000',
-  methods: async () => ({ passkey: true, totp: true }),
+  methods: () => Promise.resolve({ passkey: true, totp: true }),
 });
 
 beforeEach(() => {

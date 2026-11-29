@@ -12,4 +12,11 @@ test('the sign-in page sends the security headers', async ({ request }) => {
   expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
   expect(headers['x-content-type-options']).toBe('nosniff');
   expect(headers['x-powered-by']).toBeUndefined();
+  expect(headers['permissions-policy']).toContain('camera=()');
+  expect(headers['permissions-policy']).toContain('publickey-credentials-get=(self)');
+  // The script policy (report-only for now), with a fresh nonce per response.
+  const csp = headers['content-security-policy-report-only'] ?? '';
+  expect(csp).toMatch(/script-src [^;]*'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
+  expect(csp).toContain("object-src 'none'");
+  expect((await request.get('/sign-in')).headers()['content-security-policy-report-only']).not.toBe(csp);
 });

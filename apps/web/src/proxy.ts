@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { CSP_HEADER, buildCsp, makeNonce } from '@caltracker/shared';
 import { updateSession } from '@/lib/supabase/middleware';
 
 const ROOT_HOST = 'sovafit.app';
@@ -19,7 +20,20 @@ export async function proxy(request: NextRequest) {
     res.headers.set('Cache-Control', 'no-store');
     return res;
   }
-  return updateSession(request);
+  // A fresh nonce per page: Next.js reads it from the request's CSP header and puts it on its own scripts.
+  const nonce = makeNonce();
+  const csp = buildCsp({
+    nonce,
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    posthogHost: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
+    youtube: true,
+    dev: process.env.NODE_ENV === 'development',
+  });
+  request.headers.set('x-nonce', nonce);
+  request.headers.set(CSP_HEADER, csp);
+  const response = await updateSession(request);
+  response.headers.set(CSP_HEADER, csp);
+  return response;
 }
 
 export const config = {

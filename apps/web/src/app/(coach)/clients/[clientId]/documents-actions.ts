@@ -52,7 +52,7 @@ export async function createDocument(input: NewDocument): Promise<DocumentOutcom
     const failed = fail(code, 'action:documents.createDocument');
     // The file was uploaded for a record that wasn't made: remove it. Only a path of the exact new-upload shape for
     // this client, and only when no document points at it, so a forged path can't delete another document's file.
-    if (strictPath && !(await referenced(supabase, path as string))) {
+    if (strictPath && !(await referenced(supabase, path))) {
       const removed = await supabase.storage.from(BUCKET).remove([path]);
       if (removed.error) return { ...failed, warning: 'The uploaded file could not be removed.' };
     }
