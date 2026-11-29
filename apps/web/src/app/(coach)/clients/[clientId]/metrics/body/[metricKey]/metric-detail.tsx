@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
-  METRIC_CATALOGUE,
   METRIC_RANGE_LABELS,
   addDays,
   canEditMetricEntry,
@@ -16,8 +15,9 @@ import {
   metricUnit,
   shortDate,
   type ErrorCode,
+  type AnyMetricDefinition,
   type MetricEntry,
-  type MetricKey,
+  type MetricTileKey,
   type Units,
 } from '@caltracker/shared';
 import { LineChart } from '@/components/charts/line-chart';
@@ -34,13 +34,14 @@ import styles from '../../metrics.module.css';
 const EPOCH = '2000-01-01';
 const RANGE_DAYS = { '3m': 91, '1y': 365, all: null } as const;
 
-type Editing = { entry: MetricEntry | null };
+type Entry = MetricEntry<MetricTileKey>;
+type Editing = { entry: Entry | null };
 
 /** A metric's page: latest value and change, chart, entries (Edit / Delete… on the coach's own, printout on scans). */
 export function MetricDetail({
   back,
   client,
-  metricKey,
+  metric: def,
   units,
   entries,
   printouts,
@@ -48,9 +49,10 @@ export function MetricDetail({
 }: {
   back: ReactNode;
   client: { id: string; firstName: string };
-  metricKey: MetricKey;
+  /** A built-in metric or the coach's own. */
+  metric: AnyMetricDefinition;
   units: Units;
-  entries: MetricEntry[];
+  entries: Entry[];
   /** Signed printout links by scan id. */
   printouts: Record<string, string>;
   readOnly: boolean;
@@ -58,17 +60,17 @@ export function MetricDetail({
   const today = useLocalToday();
   const [range, setRange] = useMetricRange();
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [deleting, setDeleting] = useState<MetricEntry | null>(null);
+  const [deleting, setDeleting] = useState<Entry | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const def = METRIC_CATALOGUE[metricKey];
-  const word = metricWord(metricKey);
+  const metricKey = def.key;
+  const word = metricWord(def);
   const summary = metricSummary(entries, metricKey, range, today);
   const days = RANGE_DAYS[range];
   const from = days === null ? null : addDays(today, -days);
   const shown = entries
     .filter((e) => from === null || e.measuredOn >= from)
     .sort((a, b) => (a.measuredOn !== b.measuredOn ? (a.measuredOn < b.measuredOn ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
-  const editable = (e: MetricEntry) => !readOnly && canEditMetricEntry(e, 'coach');
+  const editable = (e: Entry) => !readOnly && canEditMetricEntry(e, 'coach');
 
   useSheetOnLoad((id) => {
     if (readOnly) return false;
@@ -89,18 +91,18 @@ export function MetricDetail({
   }, [toast]);
 
   const latest = summary.latest;
-  const unit = metricUnit(metricKey, units);
-  const yLabel = (y: number) => (def.kind === 'percent' ? `${y.toFixed(def.decimals)}%` : `${y.toFixed(def.decimals)} ${unit}`);
+  const unit = metricUnit(def, units);
+  const yLabel = (y: number) => (def.kind === 'percent' ? `${y.toFixed(def.decimals)}%` : unit ? `${y.toFixed(def.decimals)} ${unit}` : y.toFixed(def.decimals));
   const points = summary.points.map((p) => ({
     x: diffDays(EPOCH, p.date),
-    y: metricToDisplay(metricKey, p.value, units),
-    label: `${formatShortDate(p.date, today)}: ${formatMetricValue(metricKey, p.value, units)}`,
+    y: metricToDisplay(def, p.value, units),
+    label: `${formatShortDate(p.date, today)}: ${formatMetricValue(def, p.value, units)}`,
   }));
   const first = summary.points[0];
   const last = summary.points.at(-1);
   const chartSummary =
     first && last && summary.points.length > 1
-      ? `${def.label} went from ${formatMetricValue(metricKey, first.value, units)} on ${formatShortDate(first.date, today)} to ${formatMetricValue(metricKey, last.value, units)} on ${formatShortDate(last.date, today)}.`
+      ? `${def.label} went from ${formatMetricValue(def, first.value, units)} on ${formatShortDate(first.date, today)} to ${formatMetricValue(def, last.value, units)} on ${formatShortDate(last.date, today)}.`
       : `${def.label}: ${summary.points.length} value in this range.`;
   const over = range === 'all' ? 'all time' : METRIC_RANGE_LABELS[range];
 
@@ -123,8 +125,8 @@ export function MetricDetail({
         {latest ? (
           <>
             <span className={styles.latestRow}>
-              <span className={styles.number}>{formatMetricValue(metricKey, latest.value, units)}</span>
-              {summary.change !== null ? <span className={styles.change}>{formatMetricDelta(metricKey, summary.change, units)} over {over}</span> : null}
+              <span className={styles.number}>{formatMetricValue(def, latest.value, units)}</span>
+              {summary.change !== null ? <span className={styles.change}>{formatMetricDelta(def, summary.change, units)} over {over}</span> : null}
             </span>
             <span className={styles.meta}>{metricEntryMeta(latest, today, 'coach', client.firstName)}</span>
           </>
@@ -162,7 +164,7 @@ export function MetricDetail({
           <RowList aria-labelledby="metric-entries-heading" data-testid="metric-entries">
             {shown.map((e) => {
               const when = formatShortDate(e.measuredOn, today);
-              const value = formatMetricValue(metricKey, e.value, units);
+              const value = formatMetricValue(def, e.value, units);
               const printout = e.source === 'inbody_scan' ? printouts[e.id] : undefined;
               return (
                 <ListRow
@@ -203,6 +205,7 @@ export function MetricDetail({
           units={units}
           today={today}
           entries={entries}
+          metrics={[def]}
           initialMetric={metricKey}
           entry={editing.entry ?? undefined}
           onSaved={setToast}
@@ -213,8 +216,9 @@ export function MetricDetail({
       {deleting ? (
         <DeleteEntryDialog
           entry={deleting}
-          text={`${formatMetricValue(metricKey, deleting.value, units)} on ${formatShortDate(deleting.measuredOn, today)}`}
+          text={`${formatMetricValue(def, deleting.value, units)} on ${formatShortDate(deleting.measuredOn, today)}`}
           word={word}
+          safe={!def.custom}
           onDeleted={() => setToast('Entry deleted.')}
           onClose={() => setDeleting(null)}
         />
@@ -224,7 +228,7 @@ export function MetricDetail({
   );
 }
 
-function DeleteEntryDialog({ entry, text, word, onDeleted, onClose }: { entry: MetricEntry; text: string; word: string; onDeleted: () => void; onClose: () => void }) {
+function DeleteEntryDialog({ entry, text, word, safe, onDeleted, onClose }: { entry: Entry; text: string; word: string; safe: boolean; onDeleted: () => void; onClose: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   const bodyId = useId();
   const [pending, setPending] = useState(false);
@@ -253,7 +257,7 @@ function DeleteEntryDialog({ entry, text, word, onDeleted, onClose }: { entry: M
       role="alertdialog"
       describedBy={bodyId}
       title={`Delete this ${word} entry?`}
-      titleSafe
+      titleSafe={safe}
       busy={pending}
       stackFooterOnPhone
       onClose={onClose}

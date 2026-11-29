@@ -2,7 +2,7 @@
 
 import type { ErrorCode } from '@caltracker/shared';
 import { useEffect, useId, useRef, useState } from 'react';
-import { BUILT_IN_METRIC_KEYS, METRICS, changeSince, formatMetric, formatShortDate } from '@caltracker/shared';
+import { BUILT_IN_METRIC_KEYS, METRICS, changeSince, customMetricDefinition, formatMetric, formatMetricValue, formatShortDate } from '@caltracker/shared';
 import type { BuiltInMetricKey, IsoDate, Units } from '@caltracker/shared';
 import { MoreMenu, type MoreMenuItem } from '@/components/more-menu';
 import { ReloadButton } from '@/components/reload-button';
@@ -97,7 +97,11 @@ export function ProgressSection({
   const customByKey = new Map(customs.map((c) => [customKey(c.id), c]));
   const keys = [...BUILT_IN_METRIC_KEYS, ...customs.map((c) => customKey(c.id))];
   const nameOf = (key: string) => (Object.hasOwn(METRICS, key) ? METRICS[key as BuiltInMetricKey].label : (customByKey.get(key)?.name ?? 'Measure'));
-  const format = (key: string, v: number) => formatMetric(key, v, units, customByKey.get(key));
+  const format = (key: string, v: number) => {
+    const custom = customByKey.get(key);
+    // A coach's own metric shows like on its Metrics tile (a length or weight in the coach's units).
+    return custom ? formatMetricValue(customMetricDefinition(custom), v, units) : formatMetric(key, v, units);
+  };
 
   async function confirmDelete(scan: ScanRow) {
     setDeletePending(true);

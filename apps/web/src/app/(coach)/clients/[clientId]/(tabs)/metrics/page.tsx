@@ -7,7 +7,7 @@ import { localToday, strengthExerciseRows } from '@caltracker/shared';
 import { StrengthSection } from '@/components/strength/strength-section';
 import { loadClientStrengthIn } from '@/lib/client-strength';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { loadMetricEntries } from '../../metrics/load';
+import { loadMetricEntries, loadMetricLayouts } from '../../metrics/load';
 import { MetricsView } from '../../metrics/metrics-view';
 import { loadProgress } from '../../progress/load';
 
@@ -16,9 +16,9 @@ export async function generateMetadata({ params }: { params: Promise<{ clientId:
 }
 
 /**
- * Metrics: Body (six metric cards: latest value, trend and change over 3 months / 1 year / all, + Log metric), then
- * Strength (the heaviest weight per exercise, each opening its progress page), then the InBody scan history (edit,
- * delete, printouts and custom measures).
+ * Metrics: Body (the coach's chosen metric cards: latest value, trend and change over 3 months / 1 year / all,
+ * Customize, + Log metric), then the InBody scan history (edit, delete, printouts and custom measures), then Strength
+ * (the heaviest weight per exercise, each opening its progress page).
  */
 export default async function ClientMetricsPage({
   params,
@@ -32,8 +32,9 @@ export default async function ClientMetricsPage({
   const client = await getClient(clientId);
   if (!client) notFound();
   const supabase = await createServerSupabase();
-  const [entries, progress, strength] = await Promise.all([
+  const [entries, layouts, progress, strength] = await Promise.all([
     loadMetricEntries(supabase, workspaceId, client.id),
+    loadMetricLayouts(supabase, workspaceId, client.id),
     loadProgress(supabase, workspaceId, client.id),
     loadClientStrengthIn(supabase, workspaceId, client.id),
   ]);
@@ -44,6 +45,7 @@ export default async function ClientMetricsPage({
       client={{ id: client.id, name: client.name, firstName: client.firstName }}
       units={units}
       entries={entries}
+      layouts={layouts}
       progress={progress}
       readOnly={client.removedAt !== null}
       openScan={query.scan === '1'}

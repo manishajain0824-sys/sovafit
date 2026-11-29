@@ -2,8 +2,8 @@ import { CHART_RANGES, CHART_RANGE_LABELS } from '../body/series';
 import type { ChartRange, SeriesPoint } from '../body/series';
 import { addDays } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
-import { METRIC_KEYS, isMetricKey, isMetricSource } from './catalogue';
-import type { MetricEnteredBy, MetricKey, MetricSource } from './catalogue';
+import { METRIC_KEYS, isMetricKey, isMetricSource, isMetricTileKey } from './catalogue';
+import type { MetricEnteredBy, MetricKey, MetricSource, MetricTileKey } from './catalogue';
 
 /** The Metrics cards' ranges: 3 months, 1 year, all (the same ranges as the body charts). */
 export const METRIC_RANGES = CHART_RANGES;
@@ -14,12 +14,15 @@ const RANGE_DAYS: Record<MetricRange, number | null> = { '3m': 91, '1y': 365, al
 /** Which table a value lives in: new Metrics entries, or an InBody scan / weigh-in in the older body tables. */
 export type MetricOrigin = 'body_metrics' | 'body_measurements';
 
-/** One value, as read from the metric_entries view. Stored units (kg, %, mL/kg/min, cm, bpm). */
-export interface MetricEntry {
+/**
+ * One value, as read from the metric_entries view. Stored units (kg, %, mL/kg/min, cm, bpm). `K` is the kind of key:
+ * the six built-in metrics (the default, what toMetricEntries reads), or MetricTileKey with the coach's own metrics too.
+ */
+export interface MetricEntry<K extends string = MetricKey> {
   origin: MetricOrigin;
   /** The body_metrics row, or the body_measurements row (a scan holds several values under one id). */
   id: string;
-  metricKey: MetricKey;
+  metricKey: K;
   value: number;
   measuredOn: IsoDate;
   /** Exact time when known (Apple Health), else null. */
@@ -50,11 +53,15 @@ export interface MetricEntryRow {
  * know (so a newer database never breaks an older app; the row is simply left out).
  */
 export function toMetricEntry(row: MetricEntryRow): MetricEntry | null {
+  return readEntry(row, isMetricKey);
+}
+
+function readEntry<K extends string>(row: MetricEntryRow, isKey: (v: unknown) => v is K): MetricEntry<K> | null {
   const value = row.value === null ? NaN : Number(row.value);
   if (
     (row.origin !== 'body_metrics' && row.origin !== 'body_measurements') ||
     !row.id ||
-    !isMetricKey(row.metric_key) ||
+    !isKey(row.metric_key) ||
     !Number.isFinite(value) ||
     !row.measured_on ||
     !isMetricSource(row.source) ||
@@ -84,6 +91,14 @@ export function toMetricEntries(rows: readonly MetricEntryRow[]): MetricEntry[] 
   });
 }
 
+/** Like toMetricEntries, but keeps the coach's own metrics (custom:<uuid>) too. Opt-in, for screens that show them. */
+export function toMetricTileEntries(rows: readonly MetricEntryRow[]): MetricEntry<MetricTileKey>[] {
+  return rows.flatMap((r) => {
+    const e = readEntry(r, isMetricTileKey);
+    return e ? [e] : [];
+  });
+}
+
 /**
  * When one day has several values for a metric, which one the card shows. A value someone entered (by hand or from
  * an InBody scan) beats an Apple Health import of the same day; within the same rank the later one wins (measured
@@ -91,7 +106,7 @@ export function toMetricEntries(rows: readonly MetricEntryRow[]): MetricEntry[] 
  */
 const SOURCE_RANK: Record<MetricSource, number> = { apple_health: 0, inbody_scan: 1, manual: 1 };
 
-function beats(a: MetricEntry, b: MetricEntry): boolean {
+function beats(a: MetricEntry<string>, b: MetricEntry<string>): boolean {
   const ra = SOURCE_RANK[a.source];
   const rb = SOURCE_RANK[b.source];
   if (ra !== rb) return ra > rb;
@@ -101,8 +116,8 @@ function beats(a: MetricEntry, b: MetricEntry): boolean {
 }
 
 /** One entry per day for one metric (the one the day shows), oldest first. Entries may come in any order. */
-export function metricDailyEntries(entries: readonly MetricEntry[], key: MetricKey): MetricEntry[] {
-  const byDate = new Map<IsoDate, MetricEntry>();
+export function metricDailyEntries<K extends string>(entries: readonly MetricEntry<K>[], key: K): MetricEntry<K>[] {
+  const byDate = new Map<IsoDate, MetricEntry<K>>();
   for (const e of entries) {
     if (e.metricKey !== key) continue;
     const have = byDate.get(e.measuredOn);
@@ -111,10 +126,10 @@ export function metricDailyEntries(entries: readonly MetricEntry[], key: MetricK
   return [...byDate.values()].sort((a, b) => (a.measuredOn < b.measuredOn ? -1 : a.measuredOn > b.measuredOn ? 1 : 0));
 }
 
-export interface MetricSummary {
-  key: MetricKey;
+export interface MetricSummary<K extends string = MetricKey> {
+  key: K;
   /** The latest value of all time (not only the range), or null if never measured. */
-  latest: MetricEntry | null;
+  latest: MetricEntry<K> | null;
   /** Latest minus the first value in the range, in stored units; null with fewer than 2 days in the range. */
   change: number | null;
   /** The day the change is measured from (the first value in the range), or null. */
@@ -124,7 +139,7 @@ export interface MetricSummary {
 }
 
 /** One Metrics card: latest value, change over the range, and its points. */
-export function metricSummary(entries: readonly MetricEntry[], key: MetricKey, range: MetricRange, today: IsoDate): MetricSummary {
+export function metricSummary<K extends string>(entries: readonly MetricEntry<K>[], key: K, range: MetricRange, today: IsoDate): MetricSummary<K> {
   const days = RANGE_DAYS[range];
   const from = days === null ? null : addDays(today, -days);
   const daily = metricDailyEntries(entries, key);
@@ -152,6 +167,6 @@ export function metricsSummary(entries: readonly MetricEntry[], range: MetricRan
  * Scan values and old weigh-ins (origin body_measurements) are changed where they were made (the scan form, the
  * weigh-in), so they are not editable here. Apple Health imports are changed in Apple Health.
  */
-export function canEditMetricEntry(entry: MetricEntry, viewer: MetricEnteredBy): boolean {
+export function canEditMetricEntry(entry: MetricEntry<string>, viewer: MetricEnteredBy): boolean {
   return entry.origin === 'body_metrics' && entry.source === 'manual' && entry.enteredBy === viewer;
 }

@@ -7,7 +7,7 @@ import { Screen } from '@/components/ui';
 import { addedDays, trainedDays } from '@/lib/progress-hub-logic';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import { usePullRefresh } from '@/lib/use-progress-data';
-import { palette, white } from '@/theme/theme';
+import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const BAR_MAX = 80;
@@ -129,7 +129,7 @@ export default function ConsistencyScreen() {
                           d.isToday && styles.today,
                         ]}
                       >
-                        <Text style={[text('sectionHeading'), styles.small, d.trained && styles.onInk, d.future && !d.trained && styles.muted]}>{String(d.day)}</Text>
+                        <Text style={[text('sectionHeading'), styles.small, d.trained && styles.onSuccess, d.future && !d.trained && styles.muted]}>{String(d.day)}</Text>
                       </View>
                     ) : (
                       <View key={d.date} style={styles.cell} />
@@ -164,6 +164,6 @@ const styles = StyleSheet.create({
   dayDone: { backgroundColor: palette.success },
   today: { borderWidth: 2, borderColor: palette.brand },
   small: { fontSize: 13 },
-  onInk: { color: white },
+  onSuccess: { color: palette.onSuccess },
   muted: { color: palette.text2 },
 });

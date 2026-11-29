@@ -59,7 +59,7 @@ export function TaskMetaLine({ state, today }: { state: TaskState; today: IsoDat
   );
 }
 
-/** The big round tick (56 pt). Done: filled ink with a white tick; tapping it then undoes. */
+/** The big round tick (56 pt). Done: filled done green with an on-success tick; tapping it then undoes. */
 export function TaskTick({ task, done, onPress, testID }: { task: ClientTask; done: boolean; onPress: () => void; testID?: string }) {
   return (
     <Pressable
@@ -71,7 +71,7 @@ export function TaskTick({ task, done, onPress, testID }: { task: ClientTask; do
       hitSlop={6}
       style={({ pressed }) => [styles.tick, done && styles.tickDone, pressed && styles.pressed]}
     >
-      <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={done ? white : palette.ink} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={done ? palette.onSuccess : palette.ink} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
         <Path d="M5 12.5l4.5 4.5L19 7.5" />
       </Svg>
     </Pressable>

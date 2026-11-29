@@ -802,6 +802,7 @@ export {
   sessionsSince,
   setText,
   strengthExerciseRows,
+  strengthRowsByHeaviest,
   strengthStats,
 } from './progress/heaviest';
 export type {
@@ -861,8 +862,38 @@ export {
   metricToDisplay,
   metricUnit,
   parseMetricInput,
+  customMetricDefinition,
+  customMetricKey,
+  isCustomMetricKey,
+  isMetricTileKey,
+  metricDefinition,
+  metricWordFor,
+  metricLimitText,
+  validateCustomMetric,
+  validateCustomMetricName,
+  isCustomMetricKind,
+  CUSTOM_METRIC_KINDS,
+  CUSTOM_METRIC_KIND_LABELS,
 } from './metrics/catalogue';
-export type { LengthUnit, MetricDefinition, MetricEnteredBy, MetricKey, MetricKind, MetricSource, ParsedMetricInput } from './metrics/catalogue';
+export type {
+  AnyMetricDefinition,
+  AnyMetricKind,
+  CustomMetricInput,
+  CustomMetricKey,
+  CustomMetricKind,
+  CustomMetricRecord,
+  LengthUnit,
+  MetricDefinition,
+  MetricEnteredBy,
+  MetricKey,
+  MetricKind,
+  MetricRef,
+  MetricSource,
+  MetricTileKey,
+  ParsedMetricInput,
+} from './metrics/catalogue';
+export { metricLayoutOf, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
+export type { MetricLayout, MetricLayoutSource, MetricTile } from './metrics/layout';
 export {
   METRIC_RANGES,
   METRIC_RANGE_LABELS,
@@ -872,6 +903,7 @@ export {
   metricsSummary,
   toMetricEntries,
   toMetricEntry,
+  toMetricTileEntries,
 } from './metrics/summary';
 export type { MetricEntry, MetricEntryRow, MetricOrigin, MetricRange, MetricSummary } from './metrics/summary';
 export { readAllPages } from './metrics/pages';

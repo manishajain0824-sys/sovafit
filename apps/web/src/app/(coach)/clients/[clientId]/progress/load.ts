@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@caltracker/shared';
+import { isCustomMetricKind, type Database } from '@caltracker/shared';
 import type { CustomMetric } from './scan-form';
 
 export type ScanRow = {
@@ -28,7 +28,7 @@ export async function loadProgress(supabase: SupabaseClient<Database>, workspace
       .order('measured_on', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(LIMIT),
-    supabase.from('custom_metrics').select('id, name, unit_label, min, max, archived_at').eq('workspace_id', workspaceId).order('created_at'),
+    supabase.from('custom_metrics').select('id, name, kind, unit_label, min, max, decimals, archived_at').eq('workspace_id', workspaceId).order('created_at'),
   ]);
   if (scans.error) throw new Error(`Could not load scans: ${scans.error.message}`);
   if (customs.error) throw new Error(`Could not load custom measures: ${customs.error.message}`);
@@ -51,6 +51,6 @@ export async function loadProgress(supabase: SupabaseClient<Database>, workspace
       hasPrintout: s.attachment_path !== null,
       values: Object.fromEntries(s.body_measurement_values.map((v) => [v.metric_key, Number(v.value)])),
     })),
-    customs: customs.data.map((c) => ({ ...c, min: Number(c.min), max: Number(c.max) })),
+    customs: customs.data.map((c) => ({ ...c, kind: isCustomMetricKind(c.kind) ? c.kind : 'number', min: Number(c.min), max: Number(c.max) })),
   };
 }

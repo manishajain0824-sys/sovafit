@@ -37,6 +37,12 @@ export function deviceFor(width: number): Device {
 /** Widest a screen's column gets (phones use the full width; iPad keeps a readable column). */
 export const contentMaxWidth = 480;
 
+/**
+ * The centred column on an iPad (600 pt wide and up) for the screens that are made for it: the workout logger, its
+ * summary and Today (ui-rules §1.5: feeds and forms ≤ 640–760). Other screens keep contentMaxWidth for now.
+ */
+export const tabletColumnMaxWidth = 720;
+
 /** How far a custom pressable fades while pressed (the UI kit's buttons use the same). */
 export const pressedOpacity = 0.75;
 
