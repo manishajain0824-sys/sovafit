@@ -69,11 +69,14 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
  */
 export function ExercisePicker({
   title,
+  subtitle,
   visible,
   onPick,
   onClose,
 }: {
   title: string;
+  /** Under the title: where an added exercise goes ("For this session only, after Bench Press. …"). */
+  subtitle?: string;
   visible: boolean;
   onPick: (ex: ExercisePick) => void;
   onClose: () => void;
@@ -141,6 +144,11 @@ export function ExercisePicker({
             </Text>
             <CloseButton testID="picker-close" onPress={onClose} />
           </View>
+          {subtitle ? (
+            <Text testID="picker-subtitle" style={[text('body'), styles.soft]}>
+              {subtitle}
+            </Text>
+          ) : null}
           <TextField
             label="Search exercises"
             testID="exercise-search"
@@ -227,4 +235,5 @@ const styles = StyleSheet.create({
   chip: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.surface },
   result: { minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center', backgroundColor: palette.surface },
   pressed: { backgroundColor: palette.border },
+  soft: { color: palette.text2 },
 });

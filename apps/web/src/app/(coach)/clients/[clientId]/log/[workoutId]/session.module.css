@@ -163,6 +163,12 @@
 .nameRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-3); }
 .nameBlock { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .swapButton { flex: none; gap: var(--ct-space-2); }
+/* Phone width: tighter pills (12 px sides) and 6 px between them, so the name, Swap and + Exercise share one line,
+   like the phone app's tools row. Still 44 px tall. */
+@media (max-width: 599.98px) {
+  .nameRow { column-gap: 6px; }
+  .nameRow .swapButton { padding-inline: var(--ct-space-3); gap: 6px; }
+}
 .swappedLine { margin: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .undoButton {
   min-height: var(--ct-tap-min);

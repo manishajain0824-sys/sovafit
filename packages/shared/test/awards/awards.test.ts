@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeAward, revealCards } from '../../src/awards/award';
-import { LANDMARK_JOURNEY, STICKERS, isNewSticker } from '../../src/awards/catalogue';
+import { LANDMARK_JOURNEY, LANDMARK_JOURNEY_SET2, STICKERS, isNewSticker } from '../../src/awards/catalogue';
 import { formatMultiple, isQualifying, pickLadderAnimal } from '../../src/awards/ladder';
 import { detectPrs, epley1rm, logBests } from '../../src/awards/prs';
 import type { PersonalRecord } from '../../src/awards/prs';
@@ -12,18 +12,23 @@ describe('STICKERS', () => {
   // Task 2 adds a check against the real art/stickers/*.png directory; until then the list is hard-coded.
   const ART = `axolotl big-ben bison blue-whale burj-khalifa capybara cat chichen-itza christ-the-redeemer colosseum corgi cow eiffel-tower elephant emperor-penguin empire-state fennec-fox giant-panda giraffe goat golden-gate golden-retriever golden-snub-nosed-monkey gorilla great-pyramid great-wall hippo horse humpback-whale kakapo kangaroo koala lion machu-picchu marathon moose mount-everest mount-fuji narwhal okapi orca pangolin petra pig pink-fairy-armadillo pink-river-dolphin polar-bear quokka rabbit red-panda rhino sheep snow-leopard snowy-owl statue-of-liberty taj-mahal walrus whale-shark white-peacock white-tiger`.split(' ');
 
-  it('has 104 keys: the 60 with art, and the 44 new ones (dinosaurs and Legends) with an emoji until theirs is made', () => {
-    expect(STICKERS).toHaveLength(104);
-    expect(STICKERS.filter((s) => !isNewSticker(s)).map((s) => s.key).sort()).toEqual([...ART].sort());
+  it('has 134 keys: the 60 with art, the 44 new ones (dinosaurs and Legends) and set 2\'s 30, with an emoji until theirs is made', () => {
+    expect(STICKERS).toHaveLength(134);
+    expect(STICKERS.filter((s) => !isNewSticker(s) && s.set !== 2).map((s) => s.key).sort()).toEqual([...ART].sort());
+    const set2 = STICKERS.filter((s) => s.set === 2);
+    expect(set2).toHaveLength(30);
+    for (const s of set2) expect(s.emoji, s.key).toBeTruthy();
     const fresh = STICKERS.filter(isNewSticker);
     expect(fresh).toHaveLength(44);
     for (const s of fresh) expect(s.emoji, s.key).toBeTruthy();
-    expect(new Set(STICKERS.map((s) => s.key)).size).toBe(104);
+    expect(new Set(STICKERS.map((s) => s.key)).size).toBe(134);
     for (const s of STICKERS) expect(s.key).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
   });
   it('has the right count per kind and short facts', () => {
     const n = (k: string) => STICKERS.filter((s) => s.kind === k).length;
-    expect([n('ladder'), n('rare'), n('drop'), n('landmark'), n('legend')]).toEqual([51, 10, 3, 17, 23]);
+    expect([n('ladder'), n('rare'), n('drop'), n('landmark'), n('legend')]).toEqual([56, 10, 3, 23, 23]);
+    expect([n('milestone'), n('pr'), n('first'), n('seasonal')]).toEqual([6, 3, 4, 6]);
+    expect(STICKERS.filter((s) => s.tier === 'light')).toHaveLength(5);
     expect(STICKERS.filter((s) => s.tier === 'dino')).toHaveLength(21);
     for (const s of STICKERS) {
       expect(s.fact.length).toBeGreaterThan(0);
@@ -32,7 +37,9 @@ describe('STICKERS', () => {
   });
   it('journey keys are all landmarks', () => {
     const landmarks = new Set(STICKERS.filter((s) => s.kind === 'landmark').map((s) => s.key));
-    expect(LANDMARK_JOURNEY.map((j) => j.key).sort()).toEqual([...landmarks].sort());
+    expect([...LANDMARK_JOURNEY, ...LANDMARK_JOURNEY_SET2].map((j) => j.key).sort()).toEqual([...landmarks].sort());
+    expect(LANDMARK_JOURNEY.every((j) => STICKERS.find((s) => s.key === j.key)?.set !== 2)).toBe(true);
+    expect(LANDMARK_JOURNEY_SET2.every((j) => STICKERS.find((s) => s.key === j.key)?.set === 2)).toBe(true);
   });
 });
 

@@ -12,3 +12,10 @@ export const NEW_STICKERS_KEY = 'caltracker.newStickers';
 export function parseNewStickers(raw: string | null): boolean {
   return raw === 'true';
 }
+
+// Sticker set 2 (20261128130000_sticker_set_2.sql): granted once ios_min_build reaches sticker_set2_min_build (null,
+// as it ships, is off). The phone shows its stickers in the Zoo book and previews its light animals only then.
+export { stickerSet2On } from '@caltracker/shared';
+
+/** The last set-2 answer this phone saw. */
+export const STICKER_SET2_KEY = 'caltracker.stickerSet2';

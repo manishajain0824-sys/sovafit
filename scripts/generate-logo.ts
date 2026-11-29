@@ -1,142 +1,277 @@
-// Generates every app icon, favicon, in-app logo image and the master SVGs from the one logo design.
+// Generates every app icon, favicon, splash, notification icon, in-app logo image and the master SVGs from the one
+// logo design.
 //   pnpm --filter @caltracker/scripts exec tsx generate-logo.ts
 // Re-run after changing the logo; commit the outputs. The geometry lives in packages/design-tokens/src/logo.ts
-// ("Step Up" mark + drawn "sovafit" wordmark, PO 2026-11-28), shared with the Logo components.
+// (Luis's Sova owl, round-4 redraw + the drawn "sovafit" wordmark, PO 2026-11-28), shared with the Logo components.
+// The shiny copper look of the app icon (pattern + bevel filter) is ported from the round-4 build (build.py,
+// "shiny-luis"); sharp renders with librsvg, the same engine as that build's rsvg-convert.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import {
+  LOGO_FAVICON_PIXELS,
   LOGO_LOCKUP,
-  LOGO_MARK_PATH,
-  LOGO_MARK_POINTS,
-  LOGO_TILE_MARK,
-  LOGO_TILE_RADIUS,
-  LOGO_WORD_PARTS,
-  LOGO_WORD_STROKE,
+  LOGO_MARK,
+  LOGO_TINY_MARK,
+  logoLockupSvg,
+  logoMarkSvg,
+  logoTinyMarkSvg,
 } from '../packages/design-tokens/src/logo';
 
-// Brown tile, cream mark (5.25 : 1), near-black wordmark: the light theme's deep copper / ivory / obsidian.
-const TILE = '#8E5030';
-const MARK = '#F3E9DE';
-const INK = '#171717';
-// iOS 18+ appearances: Dark draws the mark on the system's dark backdrop (transparent tile), Tinted is greyscale
-// (iOS tints the white mark itself).
-const DARK_MARK = '#D49A73';
-const TINT_MARK = '#FFFFFF';
+// Tokens (packages/design-tokens/src/colors.ts)
+export const COPPER = '#B8734F'; // brand: the mark on dark
+export const DEEP = '#8E5030'; // light theme primary: the mark on light
+export const IVORY = '#F3E9DE';
+export const OBSIDIAN = '#171717';
+const WHITE = '#FFFFFF';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const TILE = 1024;
+/** iOS-like corner radius, for the rounded tiles (splash, favicon svg, lock-card mark). */
+const TILE_RADIUS = 0.2237 * TILE;
 
-type MarkOptions = {
-  /** Tile fill; null for a transparent background. */
-  background: string | null;
-  /** Corner radius of the tile in the 100-unit design (0 = square, for icons the OS masks itself). */
-  radius: number;
-  /** Where the mark sits: the standard cut, the bigger small-size cut (≤ 32 px), or the Android safe-zone fit. */
-  cut: keyof typeof LOGO_TILE_MARK | 'android';
-  /** Colour of the mark; null draws no mark (Android background layer). */
-  color: string | null;
-};
+type Box = readonly [number, number, number, number];
+
+/** Fit a box (1254 canvas) into the 1024 tile: `h` tall, centred horizontally, its centre at `cy`. */
+export function tileTransform(box: Box, h: number, cy: number): string {
+  const [x0, y0, x1, y1] = box;
+  const s = h / (y1 - y0);
+  const tx = TILE / 2 - ((x0 + x1) / 2) * s;
+  const ty = cy - ((y0 + y1) / 2) * s;
+  return `translate(${tx.toFixed(3)} ${ty.toFixed(3)}) scale(${s.toFixed(5)})`;
+}
+
+/** The standard placement (73% of the tile, a hair above the middle, for the pointed bottom). */
+const STANDARD = tileTransform(LOGO_MARK.box, 0.73 * TILE, 0.494 * TILE);
+/** The shiny icon's placement (as Luis drew it: 75% of the tile, 2% above the middle). */
+const SHINY = tileTransform(LOGO_MARK.box, 0.75 * TILE, 0.483 * TILE);
+/** The tiny owl on its tile (80%, centred). */
+const TINY = tileTransform(LOGO_TINY_MARK.box, 0.8 * TILE, 0.5 * TILE);
 
 /**
- * Android adaptive icons show only a 66 dp circle of the 108 dp foreground (the rest can be masked away). The mark's
- * box is centred and scaled as large as possible with every corner at most 32 dp from the centre (1 dp inside).
+ * Android adaptive icons show only a 66 dp circle of the 108 dp layer. The mark's box is centred and scaled so every
+ * corner of it is at most 32 dp from the centre (1 dp inside the safe circle).
  */
-export function androidPlacement(): { x: number; y: number; scale: number } {
-  const xs = LOGO_MARK_POINTS.map((p) => p[0]);
-  const ys = LOGO_MARK_POINTS.map((p) => p[1]);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const far = Math.max(...LOGO_MARK_POINTS.map(([x, y]) => Math.hypot(x - cx, y - cy)));
-  const scale = Math.floor((32 / 108 / (far / 100)) * 1000) / 1000;
-  const round = (n: number) => Math.round(n * 100) / 100;
-  return { x: round(50 - cx * scale), y: round(50 - cy * scale), scale };
+export function androidTransform(box: Box = LOGO_MARK.box): string {
+  const [x0, y0, x1, y1] = box;
+  const halfDiag = Math.hypot(x1 - x0, y1 - y0) / 2;
+  const s = ((32 / 108) * TILE) / halfDiag;
+  return tileTransform(box, (y1 - y0) * s, TILE / 2);
 }
 
-/** The mark (on its tile) as an SVG string in a 100 × 100 box. */
-export function markSvg({ background, radius, cut, color }: MarkOptions): string {
-  const tile = background ? `<rect width="100" height="100"${radius ? ` rx="${radius}"` : ''} fill="${background}"/>` : '';
-  const place = cut === 'android' ? androidPlacement() : LOGO_TILE_MARK[cut];
-  const art = color
-    ? `<g transform="translate(${place.x} ${place.y}) scale(${place.scale})"><path fill="${color}" d="${LOGO_MARK_PATH}"/></g>`
-    : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${tile}${art}</svg>`;
+export function svgDoc(body: string, viewBox = `0 0 ${TILE} ${TILE}`, label = 'Sovafit'): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${label}">${body}</svg>\n`;
 }
 
-/** The lockup (mark + drawn wordmark) as an SVG string. */
-export function lockupSvg(markColor: string, wordColor: string): string {
-  const { mark, word } = LOGO_LOCKUP;
-  const parts = LOGO_WORD_PARTS.map((p) => {
-    const paint =
-      p.paint === 'stroke'
-        ? `fill="none" stroke="${wordColor}" stroke-width="${LOGO_WORD_STROKE}" stroke-linecap="butt" stroke-linejoin="miter"`
-        : `fill="${wordColor}"`;
-    return p.kind === 'path' ? `<path d="${p.d}" ${paint}/>` : `<circle cx="${p.cx}" cy="${p.cy}" r="${p.r}" ${paint}/>`;
-  }).join('');
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_LOCKUP.viewBox}" role="img" aria-label="Sovafit">` +
-    `<path fill="${markColor}" transform="translate(${mark.x} ${mark.y}) scale(${mark.scale})" d="${LOGO_MARK_PATH}"/>` +
-    `<g transform="translate(${word.x} ${word.y})">${parts}</g></svg>`
-  );
-}
-
-/** The master app-icon tile (packages/design-tokens/assets/logo-mark.svg), named for screen readers. */
-export function masterMarkSvg(): string {
-  return markSvg({ background: TILE, radius: LOGO_TILE_RADIUS, cut: 'standard', color: MARK }).replace(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">',
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Sovafit">',
-  );
-}
-
-export const OUTPUTS: { path: string; size: number; options: MarkOptions }[] = [
-  // iOS masks the corners itself, so the icon is a full square with no transparency.
-  { path: 'apps/mobile/assets/images/icon.png', size: 1024, options: { background: TILE, radius: 0, cut: 'standard', color: MARK } },
-  // iOS 18+ Dark and Tinted home-screen appearances (app.json ios.icon): no tile, the system draws its own backdrop.
-  { path: 'apps/mobile/assets/images/icon-dark.png', size: 1024, options: { background: null, radius: 0, cut: 'standard', color: DARK_MARK } },
-  { path: 'apps/mobile/assets/images/icon-tinted.png', size: 1024, options: { background: null, radius: 0, cut: 'standard', color: TINT_MARK } },
-  // Android adaptive icon: background layer + foreground inside the 66% safe zone + one-colour version.
-  { path: 'apps/mobile/assets/images/android-icon-background.png', size: 512, options: { background: TILE, radius: 0, cut: 'standard', color: null } },
-  { path: 'apps/mobile/assets/images/android-icon-foreground.png', size: 512, options: { background: null, radius: 0, cut: 'android', color: MARK } },
-  { path: 'apps/mobile/assets/images/android-icon-monochrome.png', size: 432, options: { background: null, radius: 0, cut: 'android', color: TINT_MARK } },
-  // Launch screen and welcome overlay: the rounded tile on the ivory (or obsidian) launch background.
-  { path: 'apps/mobile/assets/images/splash-icon.png', size: 512, options: { background: TILE, radius: LOGO_TILE_RADIUS, cut: 'standard', color: MARK } },
-  // Lock-screen card tile (LockCardWidget draws it at 16 pt): the small-size cut (React Native / iOS pick @2x/@3x).
-  { path: 'apps/mobile/assets/images/logo-mark.png', size: 40, options: { background: TILE, radius: LOGO_TILE_RADIUS, cut: 'small', color: MARK } },
-  { path: 'apps/mobile/assets/images/logo-mark@2x.png', size: 80, options: { background: TILE, radius: LOGO_TILE_RADIUS, cut: 'small', color: MARK } },
-  { path: 'apps/mobile/assets/images/logo-mark@3x.png', size: 120, options: { background: TILE, radius: LOGO_TILE_RADIUS, cut: 'small', color: MARK } },
-  // Update screen (update-gate.tsx, 112 pt): the cream mark alone, on the screen's own rounded copper square.
-  { path: 'apps/mobile/assets/images/update-mark.png', size: 112, options: { background: null, radius: 0, cut: 'standard', color: MARK } },
-  { path: 'apps/mobile/assets/images/update-mark@2x.png', size: 224, options: { background: null, radius: 0, cut: 'standard', color: MARK } },
-  { path: 'apps/mobile/assets/images/update-mark@3x.png', size: 336, options: { background: null, radius: 0, cut: 'standard', color: MARK } },
-  // Website: icon when saved to an iPhone home screen (iOS rounds it).
-  { path: 'apps/web/src/app/apple-icon.png', size: 180, options: { background: TILE, radius: 0, cut: 'standard', color: MARK } },
+// --- the shiny copper app icon ("shiny-luis": matched to Luis's render) --------------------------------------------
+const LUIS_BASE = '#DA6320';
+/** Lighter / darker patches (cx, cy, r, kind) in the 1254 canvas, where Luis's render is lighter or darker. */
+const LUIS_PATCHES: readonly (readonly [number, number, number, 'hi' | 'lo' | 'lo2'])[] = [
+  [430, 205, 150, 'hi'], [560, 200, 110, 'hi'], [740, 320, 130, 'hi'], [395, 420, 110, 'hi'], [430, 830, 150, 'hi'],
+  [830, 820, 150, 'hi'], [935, 470, 100, 'hi'], [735, 470, 90, 'hi'], [630, 615, 80, 'hi'],
+  [790, 205, 140, 'lo'], [450, 320, 120, 'lo'], [310, 580, 150, 'lo'], [760, 570, 110, 'lo'], [900, 640, 90, 'lo'],
+  [600, 960, 150, 'lo'], [630, 1030, 90, 'lo2'], [300, 700, 110, 'lo'], [520, 560, 70, 'lo'], [960, 300, 80, 'lo'],
 ];
 
-/** Browser tab icons (Next serves app/icon.svg as the favicon): shown at 16–32 px, so the bigger small-size cut. */
-export const FAVICONS = ['apps/web/src/app/icon.svg', 'apps/admin/src/app/icon.svg'];
-export const FAVICON_OPTIONS: MarkOptions = { background: TILE, radius: LOGO_TILE_RADIUS, cut: 'small', color: MARK };
+function shinyDefs(): string {
+  const pats = LUIS_PATCHES.map(([x, y, r, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#lp-${k})"/>`).join('');
+  return (
+    '<radialGradient id="lp-hi"><stop offset="0" stop-color="#FF9A52" stop-opacity="0.85"/><stop offset="1" stop-color="#FFA058" stop-opacity="0"/></radialGradient>' +
+    '<radialGradient id="lp-lo"><stop offset="0" stop-color="#A63E06" stop-opacity="0.95"/><stop offset="1" stop-color="#A63E06" stop-opacity="0"/></radialGradient>' +
+    '<radialGradient id="lp-lo2"><stop offset="0" stop-color="#7E2A02" stop-opacity="1"/><stop offset="1" stop-color="#7E2A02" stop-opacity="0"/></radialGradient>' +
+    `<pattern id="cuL" patternUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254"><rect width="1254" height="1254" fill="${LUIS_BASE}"/>${pats}</pattern>` +
+    // soft warm glow far out, deep dark halo close in, drop shadow down; emboss lit from the top-left; bright rim
+    '<filter id="bevelL" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">' +
+    '<feGaussianBlur in="SourceAlpha" stdDeviation="34" result="gl"/>' +
+    '<feFlood flood-color="#E8661E" flood-opacity="0.05"/><feComposite in2="gl" operator="in" result="glow"/>' +
+    '<feGaussianBlur in="SourceAlpha" stdDeviation="13" result="dsb"/>' +
+    '<feOffset in="dsb" dx="-3" dy="15" result="dso"/>' +
+    '<feFlood flood-color="#000" flood-opacity="1"/><feComposite in2="dso" operator="in" result="drop"/>' +
+    '<feGaussianBlur in="SourceAlpha" stdDeviation="5" result="occ"/>' +
+    '<feFlood flood-color="#020100" flood-opacity="0.9"/><feComposite in2="occ" operator="in" result="halo"/>' +
+    '<feGaussianBlur in="SourceAlpha" stdDeviation="3.2" result="prof"/>' +
+    '<feDiffuseLighting in="prof" surfaceScale="2.5" diffuseConstant="1" lighting-color="#fff" result="diff"><feDistantLight azimuth="225" elevation="58"/></feDiffuseLighting>' +
+    '<feComposite in="SourceGraphic" in2="diff" operator="arithmetic" k1="0.55" k2="0.6" k3="0" k4="0" result="shaded"/>' +
+    '<feSpecularLighting in="prof" surfaceScale="2.5" specularConstant="0.6" specularExponent="30" lighting-color="#FFC48E" result="spec"><feDistantLight azimuth="225" elevation="58"/></feSpecularLighting>' +
+    '<feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn"/>' +
+    '<feComposite in="shaded" in2="specIn" operator="arithmetic" k1="0" k2="1" k3="0.3" k4="0" result="lit"/>' +
+    '<feMorphology in="SourceAlpha" operator="erode" radius="3" result="er"/>' +
+    '<feGaussianBlur in="er" stdDeviation="1.6" result="erb"/>' +
+    '<feComposite in="SourceAlpha" in2="erb" operator="out" result="rimband"/>' +
+    '<feFlood flood-color="#FFB070" flood-opacity="0.3"/><feComposite in2="rimband" operator="in" result="rim"/>' +
+    '<feMerge result="body0"><feMergeNode in="lit"/><feMergeNode in="rim"/></feMerge>' +
+    '<feComposite in="body0" in2="SourceAlpha" operator="in" result="body"/>' +
+    '<feMerge><feMergeNode in="glow"/><feMergeNode in="drop"/><feMergeNode in="halo"/><feMergeNode in="body"/></feMerge>' +
+    '</filter>'
+  );
+}
+
+/** The near-black tile behind the shiny owl (lit from the top-left). */
+const SHINY_BG =
+  '<defs><radialGradient id="bgL" gradientUnits="userSpaceOnUse" cx="360" cy="260" r="1000">' +
+  '<stop offset="0" stop-color="#171313"/><stop offset="0.55" stop-color="#0E0B0C"/><stop offset="1" stop-color="#060505"/>' +
+  `</radialGradient></defs><rect width="${TILE}" height="${TILE}" fill="url(#bgL)"/>`;
+/** Android's adaptive-icon background colour (the middle of the shiny tile). */
+export const SHINY_TILE_COLOR = '#0E0B0C';
+
+const shinyOwl = (transform: string) =>
+  `<g transform="${transform}">${logoMarkSvg({ fill: 'url(#cuL)', uid: 'L2', layerFilter: 'bevelL', extraDefs: shinyDefs() })}</g>`;
+
+/** The main app icon: the shiny copper owl on its near-black tile (full square; iOS rounds it). */
+export const shinyIconSvg = () => svgDoc(SHINY_BG + shinyOwl(SHINY));
+
+/** A flat owl on an optional square tile. */
+const flatIconSvg = (fg: string, bg: string | null, transform = STANDARD) =>
+  svgDoc((bg ? `<rect width="${TILE}" height="${TILE}" fill="${bg}"/>` : '') + `<g transform="${transform}">${logoMarkSvg({ fill: fg })}</g>`);
+
+/** The tiny owl on a rounded tile (or alone). */
+const tinyIconSvg = (fg: string, bg: string | null, transform = TINY) =>
+  svgDoc(
+    (bg ? `<rect width="${TILE}" height="${TILE}" rx="${TILE_RADIUS.toFixed(1)}" fill="${bg}"/>` : '') +
+      `<g transform="${transform}">${logoTinyMarkSvg(fg)}</g>`,
+  );
+
+/** The mark alone, trimmed to its ink plus a little air. */
+const markOnlySvg = (fg: string) => svgDoc(logoMarkSvg({ fill: fg }), LOGO_MARK.viewBox);
+const tinyMarkOnlySvg = (fg: string) => svgDoc(logoTinyMarkSvg(fg), LOGO_TINY_MARK.viewBox);
+
+/** A hand-pixelled favicon: whole-pixel rects on the rounded obsidian tile. */
+export function pixelFaviconSvg(size: keyof typeof LOGO_FAVICON_PIXELS): string {
+  const { rows, radius } = LOGO_FAVICON_PIXELS[size];
+  const rects: string[] = [];
+  rows.forEach((row, y) => {
+    for (const m of row.matchAll(/#+/g)) rects.push(`<rect x="${m.index}" y="${y}" width="${m[0].length}" height="1"/>`);
+  });
+  return svgDoc(
+    `<rect width="${size}" height="${size}" rx="${radius}" fill="${OBSIDIAN}"/><g fill="${COPPER}" shape-rendering="crispEdges">${rects.join('')}</g>`,
+    `0 0 ${size} ${size}`,
+  );
+}
+
+/** The lockup as a standalone SVG. */
+export function lockupSvg(cut: 'full' | 'small', mark: string, word: string): string {
+  return svgDoc(logoLockupSvg({ cut, mark, word }), LOGO_LOCKUP[cut].viewBox);
+}
+
+/** An .ico holding PNGs (every browser since IE Vista-era reads PNG entries). */
+export function icoFromPngs(pngs: { size: number; data: Buffer }[]): Buffer {
+  const header = Buffer.alloc(6 + 16 * pngs.length);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(pngs.length, 4);
+  let offset = header.length;
+  pngs.forEach(({ size, data }, i) => {
+    const e = 6 + 16 * i;
+    header.writeUInt8(size >= 256 ? 0 : size, e);
+    header.writeUInt8(size >= 256 ? 0 : size, e + 1);
+    header.writeUInt8(0, e + 2);
+    header.writeUInt8(0, e + 3);
+    header.writeUInt16LE(1, e + 4);
+    header.writeUInt16LE(32, e + 6);
+    header.writeUInt32LE(data.length, e + 8);
+    header.writeUInt32LE(offset, e + 12);
+    offset += data.length;
+  });
+  return Buffer.concat([header, ...pngs.map((p) => p.data)]);
+}
+
+type Output = {
+  path: string;
+  size: number;
+  svg: () => string;
+  /** Round the corners (iOS-like) after rendering. */
+  rounded?: boolean;
+  /** Drop the alpha channel (the App Store icon must be opaque). */
+  opaque?: boolean;
+};
+
+const M = 'apps/mobile/assets/images';
+export const OUTPUTS: Output[] = [
+  // iOS app icon: the shiny copper owl, a full opaque square (iOS masks the corners itself).
+  { path: `${M}/icon.png`, size: 1024, svg: shinyIconSvg, opaque: true },
+  // iOS 18+ Dark and Tinted home-screen appearances (app.json ios.icon): no tile, the system draws its own backdrop;
+  // Dark is the copper owl, Tinted the white owl (iOS tints it).
+  { path: `${M}/icon-dark.png`, size: 1024, svg: () => flatIconSvg(COPPER, null) },
+  { path: `${M}/icon-tinted.png`, size: 1024, svg: () => flatIconSvg(WHITE, null) },
+  // Android adaptive icon: the shiny tile as the background, the shiny owl inside the 66 dp safe circle, and a
+  // one-colour version (Android 13 themed icons).
+  { path: `${M}/android-icon-background.png`, size: 512, svg: () => svgDoc(SHINY_BG) },
+  { path: `${M}/android-icon-foreground.png`, size: 512, svg: () => svgDoc(shinyOwl(androidTransform())) },
+  { path: `${M}/android-icon-monochrome.png`, size: 432, svg: () => flatIconSvg(WHITE, null, androidTransform()) },
+  // Launch screen: the rounded shiny icon on the ivory (or obsidian) launch background.
+  { path: `${M}/splash-icon.png`, size: 512, svg: shinyIconSvg, rounded: true },
+  // Android notification icon (expo-notifications): the tiny owl, white on transparent (Android tints it).
+  { path: `${M}/notification-icon.png`, size: 96, svg: () => tinyIconSvg(WHITE, null) },
+  // Lock-screen card (LockCardWidget, 16–18 pt): the tiny copper owl on its obsidian tile.
+  { path: `${M}/logo-mark.png`, size: 40, svg: () => tinyIconSvg(COPPER, OBSIDIAN) },
+  { path: `${M}/logo-mark@2x.png`, size: 80, svg: () => tinyIconSvg(COPPER, OBSIDIAN) },
+  { path: `${M}/logo-mark@3x.png`, size: 120, svg: () => tinyIconSvg(COPPER, OBSIDIAN) },
+  // Update screen (update-gate.tsx, 112 pt): the app icon itself (the screen rounds its corners).
+  { path: `${M}/update-mark.png`, size: 112, svg: shinyIconSvg, opaque: true },
+  { path: `${M}/update-mark@2x.png`, size: 224, svg: shinyIconSvg, opaque: true },
+  { path: `${M}/update-mark@3x.png`, size: 336, svg: shinyIconSvg, opaque: true },
+  // Website: icon when saved to an iPhone home screen (iOS rounds it).
+  { path: 'apps/web/src/app/apple-icon.png', size: 180, svg: shinyIconSvg, opaque: true },
+  // Browser tabs: the hand-pixelled owl at 16 and 32 px (Next serves app/icon1.png, icon2.png).
+  ...['apps/web/src/app', 'apps/admin/src/app'].flatMap((dir) => [
+    { path: `${dir}/icon1.png`, size: 16, svg: () => pixelFaviconSvg(16) },
+    { path: `${dir}/icon2.png`, size: 32, svg: () => pixelFaviconSvg(32) },
+  ]),
+];
+
+/** SVG files written as they are. */
+export const SVG_OUTPUTS: { path: string; svg: () => string }[] = [
+  // Browser tabs at other sizes (Next serves app/icon.svg): the tiny owl on its rounded tile.
+  { path: 'apps/web/src/app/icon.svg', svg: () => tinyIconSvg(COPPER, OBSIDIAN) },
+  { path: 'apps/admin/src/app/icon.svg', svg: () => tinyIconSvg(COPPER, OBSIDIAN) },
+  // Master files (design-tokens/assets): the app icon, the flat / light / one-colour marks, the lockups.
+  { path: 'packages/design-tokens/assets/logo-mark.svg', svg: shinyIconSvg },
+  { path: 'packages/design-tokens/assets/logo-mark-flat.svg', svg: () => flatIconSvg(COPPER, OBSIDIAN) },
+  { path: 'packages/design-tokens/assets/logo-mark-light.svg', svg: () => flatIconSvg(DEEP, IVORY) },
+  { path: 'packages/design-tokens/assets/logo-mark-mono.svg', svg: () => markOnlySvg('#000000') },
+  { path: 'packages/design-tokens/assets/logo-mark-tiny.svg', svg: () => tinyMarkOnlySvg(COPPER) },
+  { path: 'packages/design-tokens/assets/logo-lockup.svg', svg: () => lockupSvg('full', DEEP, OBSIDIAN) },
+  { path: 'packages/design-tokens/assets/logo-lockup-dark.svg', svg: () => lockupSvg('full', COPPER, IVORY) },
+  { path: 'packages/design-tokens/assets/logo-lockup-small.svg', svg: () => lockupSvg('small', DEEP, OBSIDIAN) },
+  { path: 'packages/design-tokens/assets/logo-lockup-dark-small.svg', svg: () => lockupSvg('small', COPPER, IVORY) },
+];
+
+/** Render an SVG (any viewBox, square) at exactly `size` px. */
+export async function renderPng(svg: string, size: number, { rounded = false, opaque = false } = {}): Promise<Buffer> {
+  const vb = /viewBox="[\d.-]+ [\d.-]+ ([\d.]+)/.exec(svg);
+  const width = vb ? Number(vb[1]) : TILE;
+  let img = sharp(Buffer.from(svg), { density: (72 * size) / width }).resize(size, size);
+  if (rounded) {
+    const r = (TILE_RADIUS * size) / TILE;
+    const mask = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${r}" fill="#fff"/></svg>`;
+    img = sharp(await img.png().toBuffer()).composite([{ input: Buffer.from(mask), blend: 'dest-in' }]);
+  }
+  if (opaque) img = img.removeAlpha();
+  return img.png({ compressionLevel: 9 }).toBuffer();
+}
 
 async function main() {
-  console.log(`Android foreground scale ${androidPlacement().scale} (corners within 32 of the 33 dp safe circle)`);
-  for (const { path, size, options } of OUTPUTS) {
+  for (const { path, size, svg, rounded, opaque } of OUTPUTS) {
     const out = join(root, path);
     mkdirSync(dirname(out), { recursive: true });
-    await sharp(Buffer.from(markSvg(options)), { density: 72 * (size / 100) * 2 })
-      .resize(size, size)
-      .png({ compressionLevel: 9 })
-      .toFile(out);
+    writeFileSync(out, await renderPng(svg(), size, { rounded: rounded ?? false, opaque: opaque ?? false }));
     console.log(`wrote ${path} (${size}px)`);
   }
-  for (const path of FAVICONS) {
-    writeFileSync(join(root, path), markSvg(FAVICON_OPTIONS) + '\n');
+  for (const { path, svg } of SVG_OUTPUTS) {
+    writeFileSync(join(root, path), svg());
     console.log(`wrote ${path}`);
   }
-  const assets = join(root, 'packages/design-tokens/assets');
-  writeFileSync(join(assets, 'logo-mark.svg'), masterMarkSvg() + '\n');
-  writeFileSync(join(assets, 'logo-lockup.svg'), lockupSvg(TILE, INK) + '\n');
-  writeFileSync(join(assets, 'logo-lockup-dark.svg'), lockupSvg(MARK, MARK) + '\n');
-  console.log('wrote packages/design-tokens/assets/logo-mark.svg, logo-lockup.svg, logo-lockup-dark.svg');
+  // favicon.ico (16 + 32, the hand-pixelled owl) for browsers and tools that only ask for /favicon.ico
+  const ico = icoFromPngs(
+    await Promise.all(([16, 32] as const).map(async (size) => ({ size, data: await renderPng(pixelFaviconSvg(size), size) }))),
+  );
+  for (const dir of ['apps/web/src/app', 'apps/admin/src/app']) {
+    writeFileSync(join(root, dir, 'favicon.ico'), ico);
+    console.log(`wrote ${dir}/favicon.ico`);
+  }
 }
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch((e: unknown) => {

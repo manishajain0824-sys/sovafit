@@ -86,7 +86,7 @@ describe('zoo', () => {
       { key: a.key, count: 3, shiny: false, firstEarnedAt: '2026-11-01T10:00:00Z' },
       { key: b.key, count: 1, shiny: true, firstEarnedAt: '2026-11-05T10:00:00Z' },
       { key: 'retired-sticker', count: 1, shiny: false, firstEarnedAt: '2026-11-06T10:00:00Z' },
-    ], true);
+    ], true, true);
     expect(z.newest).toEqual({ key: b.key, name: b.name, shiny: true, earnedAt: '2026-11-05T10:00:00Z' });
     expect(z.owned).toBe(2);
     expect(z.total).toBe(STICKERS.length);
@@ -96,7 +96,8 @@ describe('zoo', () => {
 
   it('is empty before the first sticker', () => {
     expect(zooSummary([])).toMatchObject({ newest: null, owned: 0, label: 'Zoo 0 of 60', fraction: 0 });
-    expect(zooSummary([], true)).toMatchObject({ label: `Zoo 0 of ${STICKERS.length}` });
+    expect(zooSummary([], true)).toMatchObject({ label: 'Zoo 0 of 104' });
+    expect(zooSummary([], true, true)).toMatchObject({ label: `Zoo 0 of ${STICKERS.length}` });
   });
 
   it('routes through one helper', () => {

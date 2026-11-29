@@ -15,6 +15,7 @@ import {
   readFinishNotes,
   REMINDER_DELAY_MS,
   skippedSetCount,
+  withoutUntouchedAdded,
   parseClock,
   shouldAutoFinish,
   startLogFromWorkout,
@@ -190,10 +191,11 @@ export function summaryLines(log: WorkoutLogDoc, units: Units): SummaryLines {
 
 /**
  * The summary's line under the name (approved Summary board): "17 of 19 sets · 2 skipped · 46 min · 5,320 kg lifted",
- * sets by the shared rule (a pick-one group nobody chose counts as its smallest option).
+ * sets by the shared rule (a pick-one group nobody chose counts as its smallest option). An exercise added for this
+ * session and never started is left out (shared withoutUntouchedAdded): it was never in the plan.
  */
 export function summaryHeadline(log: WorkoutLogDoc, units: Units): string {
-  const { done, total } = logSetCount(log);
+  const { done, total } = logSetCount(withoutUntouchedAdded(log));
   const skipped = skippedSetCount(log);
   const kg = logVolumeKg(log);
   return [
@@ -213,10 +215,13 @@ export function effortLine(notes: string | null, coachFirstName: string | null):
   return said ? `You told ${coachFirstName ?? 'your coach'}: ${said}` : null;
 }
 
-/** "Leg Extension: 2 of 3 sets", "Plank: skipped", for the summary's Changes from the plan. */
+/**
+ * "Leg Extension: 2 of 3 sets", "Plank: skipped", for the summary's Changes from the plan. An added exercise never
+ * started isn't skipped (it was never planned): it shows only as "+ Added …".
+ */
 export function unfinishedLines(log: WorkoutLogDoc): string[] {
   const out: string[] = [];
-  for (const b of log.blocks) {
+  for (const b of withoutUntouchedAdded(log).blocks) {
     if (needsPick(b)) {
       out.push(`${b.exercises.map((e) => e.exerciseName).join(' or ')}: skipped`);
       continue;

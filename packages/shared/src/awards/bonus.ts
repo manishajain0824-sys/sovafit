@@ -7,20 +7,32 @@ import { instantMs } from './ladder';
 // Since the one-sticker rule (product owner, 2026-11-28) a bonus sticker takes the place of the workout's ladder animal
 // (planAward); a milestone is not a sticker and comes with the animal. Workouts finished before its cutoff kept theirs.
 
-export type BonusKind = 'milestone' | 'legend' | 'landmark' | 'rare' | 'drop';
+// Sticker set 2 (2026-11-28) adds PR counts, firsts and seasonal stickers, and a milestone may carry a sticker.
 
-/** One bonus: a milestone carries its workout count (`value`), the others a sticker key. */
+export type BonusKind = 'milestone' | 'seasonal' | 'pr' | 'legend' | 'first' | 'landmark' | 'rare' | 'drop';
+
+/**
+ * One bonus: a milestone carries its workout count (`value`) and, with set 2, its sticker (`key`, else null); a
+ * seasonal sticker its key and season year (`value`); the others a sticker key.
+ */
 export type Bonus = { kind: BonusKind; key: string | null; value: number | null };
 
 /** A bonus waiting to be given: earned by `earnedLogId`, which finished at `earnedAt`. `seq` orders equal times. */
 export type QueuedBonus = Bonus & { id: string; earnedLogId: string; earnedAt: string; seq: number };
 
-/** Which bonus goes first when several are due. Legends (2026-11-24) come right after the milestone. */
-export const BONUS_PRIORITY: readonly BonusKind[] = ['milestone', 'legend', 'landmark', 'rare', 'drop'];
+/**
+ * Which bonus goes first when several are due. Legends (2026-11-24) come right after the milestone. Set 2
+ * (2026-11-28): the milestone (the count is this workout's moment), then the seasonal sticker (it means most inside
+ * its short window), then the PR count (this workout's moment too), the Legend, the firsts, then as before.
+ */
+export const BONUS_PRIORITY: readonly BonusKind[] = ['milestone', 'seasonal', 'pr', 'legend', 'first', 'landmark', 'rare', 'drop'];
 
 const rank = (b: Bonus) => BONUS_PRIORITY.indexOf(b.kind);
-/** Legends, rare finds and drops are one-of-a-kind stickers: a client owns one at most, so one is never queued twice. */
-const oneOff = (b: Bonus) => b.kind === 'legend' || b.kind === 'rare' || b.kind === 'drop';
+/**
+ * Legends, rare finds, drops, PR stickers and firsts are one-of-a-kind stickers: a client owns one at most, so one is
+ * never queued twice.
+ */
+const oneOff = (b: Bonus) => b.kind === 'legend' || b.kind === 'rare' || b.kind === 'drop' || b.kind === 'pr' || b.kind === 'first';
 const strip = (b: Bonus): Bonus => ({ kind: b.kind, key: b.key, value: b.value });
 
 export type BonusPick = {
@@ -54,8 +66,15 @@ export function pickBonus(args: {
   // A milestone number already waiting (its workout was reopened, and the next one reached the same count) is the
   // same milestone: it is not queued a second time.
   const waitingMilestones = new Set(live.filter((q) => q.kind === 'milestone').map((q) => q.value));
+  // A seasonal sticker waiting for the same season year is the same one.
+  const waitingSeasons = new Set(live.filter((q) => q.kind === 'seasonal').map((q) => `${q.key}:${q.value}`));
   const fresh = args.earned
-    .filter((b) => !(oneOff(b) && waitingKeys.has(b.key)) && !(b.kind === 'milestone' && waitingMilestones.has(b.value)))
+    .filter(
+      (b) =>
+        !(oneOff(b) && waitingKeys.has(b.key)) &&
+        !(b.kind === 'milestone' && waitingMilestones.has(b.value)) &&
+        !(b.kind === 'seasonal' && waitingSeasons.has(`${b.key}:${b.value}`)),
+    )
     .map(strip);
 
   const due = live

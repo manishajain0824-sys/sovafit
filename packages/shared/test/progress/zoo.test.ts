@@ -3,7 +3,7 @@ import { STICKERS } from '../../src/awards/catalogue';
 import { animalAmount } from '../../src/awards/ladder';
 import { lifetimeAnimalLine, zooTile } from '../../src/progress/zoo';
 
-const ladder = STICKERS.filter((s) => s.kind === 'ladder').sort((a, b) => (a.weightKg ?? 0) - (b.weightKg ?? 0));
+const ladder = STICKERS.filter((s) => s.kind === 'ladder' && s.tier !== 'light').sort((a, b) => (a.weightKg ?? 0) - (b.weightKg ?? 0));
 const lightest = ladder[0]!;
 const heaviest = ladder.at(-1)!;
 

@@ -5,12 +5,14 @@
 // them into the words and the order on screen.
 import {
   STICKERS,
+  completedSetCount,
   formatMultiple,
   formatLogVolume,
   instantMs,
   ladderHistoryBefore,
   logVolumeKg,
   pickLadderAnimal,
+  pickLightAnimal,
   revealCards,
   type AwardResult,
   type LadderAward,
@@ -18,7 +20,7 @@ import {
   type Units,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import { requirementText, stickerSentence, workoutShareLine } from './album-logic';
+import { requirementText, set2HowText, stickerSentence, workoutShareLine } from './album-logic';
 import type { KeyValueStorage } from './log-store';
 
 export const NEW_PILL = 'NEW for your zoo book';
@@ -30,7 +32,8 @@ export const PENDING_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export type RevealCardView = {
   /** Stable per card, so a card remounts (and its pop plays) when it changes. */
   id: string;
-  type: 'ladder' | 'legend' | 'drop' | 'rare' | 'landmark' | 'milestone';
+  /** 'special': a sticker set 2 milestone, personal-best, first or seasonal sticker. */
+  type: 'ladder' | 'legend' | 'special' | 'drop' | 'rare' | 'landmark' | 'milestone';
   /** Sticker art key; null for a milestone, which shows its number instead. */
   stickerKey: string | null;
   /** Small line above the sticker: "You lifted 3,240 lb" on the ladder card, "Surprise!" for a late one. */
@@ -55,11 +58,27 @@ const withoutApprox = (s: string) => s.replace(/^≈\s*/, '');
 function ladderView(
   volumeKg: number,
   units: Units,
-  ladder: { key: string; multiple: number; isNew: boolean; count: number; shiny: boolean },
+  ladder: { key: string; multiple: number; isNew: boolean; count: number; shiny: boolean; sets?: number },
   surprise: boolean,
 ): RevealCardView {
   const name = nameOf(ladder.key);
   const repeat = !ladder.isNew;
+  // A light animal (sticker set 2) was earned by sets, not weight: "You did 12 sets", no multiple.
+  if (byKey.get(ladder.key)?.tier === 'light') {
+    const sets = ladder.sets ?? null;
+    return {
+      id: `ladder:${ladder.key}`,
+      type: 'ladder',
+      stickerKey: ladder.key,
+      lead: surprise ? 'Surprise!' : sets ? `You did ${sets} ${sets === 1 ? 'set' : 'sets'}` : 'Every workout counts',
+      lead2: null,
+      headline: ladder.shiny ? `✦ Shiny ${name.toLowerCase()}!` : repeat ? `Another ${name.toLowerCase()}! ×${ladder.count}` : `${name}!`,
+      pill: ladder.isNew ? NEW_PILL : null,
+      reason: null,
+      fact: factOf(ladder.key),
+      shiny: ladder.shiny,
+    };
+  }
   const headline = ladder.shiny
     ? `✦ Shiny ${name.toLowerCase()}!`
     : repeat
@@ -84,11 +103,20 @@ function ladderView(
  * with the client's ladder awards of the logs finished before it (ladderAwards: the server's, plus the phone's own
  * previews it has not awarded yet).
  */
-export function previewLadder(log: WorkoutLogDoc, ladderAwards: readonly LadderAward[], withDinos = false): LadderPick | null {
+export function previewLadder(
+  log: WorkoutLogDoc,
+  ladderAwards: readonly LadderAward[],
+  withDinos = false,
+  /** Sticker set 2 is granted: under the lightest animal, a light animal by completed sets (the shared rule). */
+  withLight = false,
+): LadderPick | null {
   const history = log.finishedAt
     ? ladderHistoryBefore(ladderAwards, { id: log.id, finishedAt: log.finishedAt })
     : ladderAwards.map((a) => a.key);
-  return pickLadderAnimal(logVolumeKg(log), history, log.id, null, withDinos);
+  const animal = pickLadderAnimal(logVolumeKg(log), history, log.id, null, withDinos);
+  if (animal || !withLight) return animal;
+  const light = pickLightAnimal(completedSetCount(log), history, log.id);
+  return light ? { sticker: light, multiple: 1 } : null;
 }
 
 /**
@@ -104,21 +132,25 @@ export function buildRevealCards(
   units: Units,
   ladderAwards: readonly LadderAward[],
   withDinos = false,
+  set2 = false,
 ): RevealCardView[] {
   const volumeKg = logVolumeKg(log);
   const cards: RevealCardView[] = [];
 
-  const local = previewLadder(log, ladderAwards, withDinos);
+  const local = previewLadder(log, ladderAwards, withDinos, set2);
   // Once the award is there, its animal (or its lack of one) wins over the preview.
   const ladder = award
     ? award.ladder
     : local
-      ? { key: local.sticker.key, multiple: local.multiple, isNew: false, count: 0, shiny: false }
+      ? { key: local.sticker.key, multiple: local.multiple, isNew: false, count: 0, shiny: false, sets: completedSetCount(log) }
       : null;
   if (ladder) {
     const view = ladderView(volumeKg, units, ladder, false);
     // Before the server answers nothing is known about "new" or "×N": a plain "1.4 Giraffes!", no pill.
-    if (!award?.ladder) view.headline = `${withoutApprox(formatMultiple(ladder.multiple, nameOf(ladder.key)))}!`;
+    if (!award?.ladder) {
+      const name = nameOf(ladder.key);
+      view.headline = byKey.get(ladder.key)?.tier === 'light' ? `${name}!` : `${withoutApprox(formatMultiple(ladder.multiple, name))}!`;
+    }
     cards.push(view);
   }
   if (award) cards.push(...extraCards(award, false, units));
@@ -138,15 +170,19 @@ function extraCards(award: AwardResult, surprise: boolean, units: Units): Reveal
     // A milestone ("Workout #1") shows once, on the workout's summary: never as a reveal card or a late surprise.
     if (c.type === 'milestone') continue;
     const key = c.key ?? '';
+    const def = byKey.get(key);
     const legend = c.type === 'legend';
-    const req = legend ? byKey.get(key)?.requirement : undefined;
+    const special = c.type === 'special';
+    const req = legend ? def?.requirement : undefined;
     out.push({
       id: `${c.type}:${key}`,
       type: c.type,
       stickerKey: key,
       lead: surprise
         ? 'Surprise!'
-        : legend
+        : special
+          ? specialLead(def?.kind)
+          : legend
           ? 'A Legend appears!'
           : c.type === 'drop'
             ? 'A surprise visitor!'
@@ -155,13 +191,27 @@ function extraCards(award: AwardResult, surprise: boolean, units: Units): Reveal
               : 'Landmark reached!',
       lead2: null,
       headline: `${nameOf(key)}!`,
-      pill: legend ? LEGEND_PILL : c.type === 'landmark' ? null : NEW_PILL,
-      reason: req ? requirementText(req, units) : null,
+      pill: legend || (special && def?.gold) ? LEGEND_PILL : c.type === 'landmark' ? null : NEW_PILL,
+      reason: req ? requirementText(req, units) : special && def ? set2HowText(def) : null,
       fact: factOf(key),
       shiny: false,
     });
   }
   return out;
+}
+
+/** The small line above a set-2 special sticker on its reveal card. */
+function specialLead(kind: string | undefined): string {
+  switch (kind) {
+    case 'milestone':
+      return 'Milestone!';
+    case 'pr':
+      return 'Personal best!';
+    case 'seasonal':
+      return 'Seasonal sticker!';
+    default:
+      return 'A first!';
+  }
 }
 
 /**
@@ -327,19 +377,41 @@ export function summaryStickers(award: AwardResult): SummarySticker[] {
       shiny: award.ladder.shiny,
     });
   }
-  for (const key of [award.legends ?? [], award.drop ?? [], award.rare, award.landmarks].flat()) out.push({ key, label: nameOf(key), shiny: false });
+  for (const key of [award.legends ?? [], award.specials ?? [], award.drop ?? [], award.rare, award.landmarks].flat()) {
+    out.push({ key, label: nameOf(key), shiny: false });
+  }
   return out;
 }
 
 export type SummaryHero = { key: string; shiny: boolean; heading: string; sentence: string; shareLine: string };
 
-const BONUS_LEAD = { legend: 'A Legend appears!', drop: 'A surprise visitor!', rare: 'Rare find!', landmark: 'Landmark reached!' } as const;
+const BONUS_LEAD = {
+  legend: 'A Legend appears!',
+  special: 'A new sticker!',
+  drop: 'A surprise visitor!',
+  rare: 'Rare find!',
+  landmark: 'Landmark reached!',
+} as const;
 
 /**
  * The big sticker on the summary, with "Save image": the workout's animal, or, when a bonus sticker took its place
  * (one sticker per workout), that bonus sticker. Null when the workout gave no sticker.
  */
 export function summaryHero(award: AwardResult, volumeKg: number, units: Units): SummaryHero | null {
+  if (award.ladder && byKey.get(award.ladder.key)?.tier === 'light') {
+    // A light animal (sticker set 2): earned by sets, so no "about as much as".
+    const name = nameOf(award.ladder.key);
+    const lifted = volumeKg > 0 ? formatLogVolume(volumeKg, units).replace(/ lifted$/, '') : null;
+    const sets = award.ladder.sets ? `${award.ladder.sets} ${award.ladder.sets === 1 ? 'set' : 'sets'}` : null;
+    const line = [sets, lifted].filter(Boolean).join(' · ') || 'Every workout counts';
+    return {
+      key: award.ladder.key,
+      shiny: award.ladder.shiny,
+      heading: award.ladder.isNew ? `New sticker: ${name}` : `Sticker: ${name}`,
+      sentence: `${line}: ${name}!`,
+      shareLine: `${line} · ${name}`,
+    };
+  }
   if (award.ladder) {
     const name = nameOf(award.ladder.key);
     return {
@@ -352,6 +424,7 @@ export function summaryHero(award: AwardResult, volumeKg: number, units: Units):
   }
   const bonus: Array<[keyof typeof BONUS_LEAD, string | undefined]> = [
     ['legend', award.legends?.[0]],
+    ['special', award.specials?.[0]],
     ['drop', award.drop ?? undefined],
     ['rare', award.rare[0]],
     ['landmark', award.landmarks[0]],

@@ -76,13 +76,13 @@ export type ZooSummary = {
 };
 
 /** The sticker first earned most recently, and how much of the whole zoo book is collected. */
-export function zooSummary(awards: readonly AlbumAward[], newStickers = false): ZooSummary {
+export function zooSummary(awards: readonly AlbumAward[], newStickers = false, set2 = false): ZooSummary {
   const known = awards.filter((a) => stickerByKey.has(a.key));
   let newest: AlbumAward | null = null;
   for (const a of known) if (!newest || Date.parse(a.firstEarnedAt) > Date.parse(newest.firstEarnedAt)) newest = a;
   const owned = new Set(known.map((a) => a.key)).size;
-  // 60 until the server grants the dinosaurs and Legends (useNewStickers), then 104.
-  const total = collectionSize(newStickers);
+  // 60 until the server grants the dinosaurs and Legends (useNewStickers), then 104; set 2 adds 30 (useStickerSet2).
+  const total = collectionSize(newStickers, set2);
   return {
     newest: newest ? { key: newest.key, name: stickerByKey.get(newest.key)?.name ?? newest.key, shiny: newest.shiny, earnedAt: newest.firstEarnedAt } : null,
     owned,

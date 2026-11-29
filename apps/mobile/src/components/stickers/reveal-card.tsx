@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { buttonMinHeight } from '@caltracker/design-tokens';
-import type { RevealCardView } from '@/lib/awards-logic';
+import { LEGEND_PILL, type RevealCardView } from '@/lib/awards-logic';
 import { tapHaptic } from '@/lib/log-notifications';
 import { legendGold, onLegendGold, palette, pressedOpacity, stickerTheme, tierTagText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -87,7 +87,7 @@ export function RevealCard({
             <View
               style={[
                 styles.pill,
-                card.type === 'legend' ? { backgroundColor: legendGold } : null,
+                card.pill === LEGEND_PILL ? { backgroundColor: legendGold } : null,
                 {
                   borderRadius: radius.pill,
                   paddingHorizontal: space[4],
@@ -96,7 +96,7 @@ export function RevealCard({
               ]}
             >
               <Text
-                style={[text('caption'), styles.pillText, card.type === 'legend' ? styles.legendPillText : null]}
+                style={[text('caption'), styles.pillText, card.pill === LEGEND_PILL ? styles.legendPillText : null]}
                 testID="reveal-pill"
               >
                 {card.pill}

@@ -184,6 +184,43 @@ describe('log ops', () => {
     );
   });
 
+  it('addLogExercise after a block inserts right after it, in its section (after the whole superset)', () => {
+    const sectionId = uuid();
+    const base = fresh();
+    const log = deepFreeze({
+      ...base,
+      sections: [{ id: sectionId, name: 'Main' }],
+      blocks: base.blocks.map((b) => ({ ...b, sectionId })),
+    });
+    const afterStraight = addLogExercise(log, pick(), makeId, T1, log.blocks[0]!.id);
+    expect(afterStraight.blocks.map((b) => b.id)).toEqual([log.blocks[0]!.id, afterStraight.blocks[1]!.id, log.blocks[1]!.id]);
+    expect(afterStraight.blocks[1]!.sectionId).toBe(sectionId);
+    expect(afterStraight.blocks[1]!.exercises[0]!.exerciseName).toBe('Swapped');
+    expect(WorkoutLogDoc.safeParse(afterStraight).success).toBe(true);
+
+    const afterSuperset = addLogExercise(log, pick(), makeId, T1, log.blocks[1]!.id);
+    expect(afterSuperset.blocks).toHaveLength(3);
+    expect(afterSuperset.blocks[2]!.kind).toBe('straight');
+    expect(afterSuperset.blocks[2]!.sectionId).toBe(sectionId);
+    // The superset itself is untouched.
+    expect(afterSuperset.blocks[1]).toBe(log.blocks[1]);
+  });
+
+  it('addLogExercise refuses a 31st page, after a block too', () => {
+    const log = fresh();
+    let full = log;
+    while (full.blocks.length < 30) full = addLogExercise(full, pick(), makeId, T1);
+    expect(addLogExercise(full, pick(), makeId, T2, full.blocks[0]!.id)).toBe(full);
+    expect(addLogExercise(full, pick(), makeId, T2)).toBe(full);
+  });
+
+  it('addLogExercise after an unknown block appends, outside any section', () => {
+    const log = fresh();
+    const out = addLogExercise(log, pick(), makeId, T1, uuid());
+    expect(out.blocks).toHaveLength(3);
+    expect(out.blocks[2]!.sectionId).toBeNull();
+  });
+
   it('removeLogExercise turns a 2-exercise superset straight and drops empty blocks', () => {
     const log = fresh();
     const ss = log.blocks[1]!;

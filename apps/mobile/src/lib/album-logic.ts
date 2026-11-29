@@ -1,8 +1,9 @@
 // What the Zoo tab shows, worked out from the client's sticker rows and stats. Presentation only (no network, no
 // React), so it is unit tested. The rules (catalogue, requirements, journey) come from @caltracker/shared.
 import {
-  LANDMARK_JOURNEY,
   STICKERS,
+  landmarkJourney,
+  stickerShown,
   formatLogVolume,
   formatMultiple,
   liveStreak,
@@ -39,7 +40,7 @@ export type AlbumItem = {
   firstEarnedAt: string | null;
   /** What unlocks a locked rare find or Legend ("12-week streak", "100 workouts · you're at 42"); null otherwise. */
   requirement: string | null;
-  /** The tag on the sticker: the copper DINO or the gold LEGEND; null for the others. */
+  /** The tag on the sticker: the copper DINO or the gold LEGEND (also set 2's gold ones); null for the others. */
   tag: 'dino' | 'legend' | null;
 };
 
@@ -61,7 +62,35 @@ export type AlbumModel = {
   /** The gold Legends; null while the new stickers are off. */
   legends: { title: string; items: AlbumItem[] } | null;
   drops: AlbumItem[];
+  /**
+   * Sticker set 2's milestone, personal-best, first and seasonal stickers; null while set 2 is off (unless one is
+   * owned). Its light animals join the Animals and its landmarks the journey.
+   */
+  moments: { title: string; items: AlbumItem[] } | null;
 };
+
+/** How a set-2 sticker is earned, for its locked tile ("Workout #20", "First drop set"). */
+const SET2_HOW: Record<string, string> = {
+  waterfall: 'First drop set',
+  'otter-pair': 'First superset',
+  'oxpecker-and-rhino': 'First session your coach logs with you',
+  sova: 'First workout started after 9 pm',
+  'new-year-fireworks': 'A workout in New Year week',
+  'lunar-new-year-lantern': 'A workout in Lunar New Year week',
+  'halloween-bat': 'A workout in Halloween week',
+  'diwali-diya': 'A workout in Diwali week',
+  'thanksgiving-turkey': 'A workout in Thanksgiving week',
+  'winter-solstice-snowman': 'A workout in the week of the winter solstice',
+};
+
+/** The locked-tile line of a set-2 sticker; null for the others. */
+export function set2HowText(def: StickerDef): string | null {
+  if (def.kind === 'milestone' && def.requirement?.kind === 'workouts') return `Workout #${def.requirement.value}`;
+  if (def.kind === 'pr' && def.requirement?.kind === 'prs') {
+    return def.requirement.value === 1 ? 'Your first personal best' : `Personal best #${def.requirement.value}`;
+  }
+  return SET2_HOW[def.key] ?? null;
+}
 
 const byKey = new Map(STICKERS.map((s) => [s.key, s]));
 
@@ -131,12 +160,15 @@ export function albumModel(
    * dinosaurs aren't counted as animals) unless the client somehow owns one.
    */
   newStickers = false,
+  /** Whether sticker set 2 is granted yet (useStickerSet2). Off: none of it shows unless owned. */
+  set2 = false,
 ): AlbumModel {
   const owned = new Map(awards.filter((a) => byKey.has(a.key)).map((a) => [a.key, a]));
   const streak = streakNow ?? (!stats ? 0 : currentWeek ? liveStreak(stats.streak, stats.streakWeek, currentWeek) : stats.streak);
   const item = (def: StickerDef): AlbumItem => {
     const a = owned.get(def.key);
-    const needs = !a && def.requirement ? requirementText(def.requirement, units) : null;
+    const how = set2HowText(def);
+    const needs = a ? null : how ?? (def.requirement ? requirementText(def.requirement, units) : null);
     const progress = needs && def.kind === 'legend' && def.requirement ? legendProgressText(def.requirement, stats, streak, units) : null;
     return {
       key: def.key,
@@ -149,10 +181,12 @@ export function albumModel(
       badge: a ? `×${a.count}` : null,
       firstEarnedAt: a?.firstEarnedAt ?? null,
       requirement: needs && progress ? `${needs} · ${progress}` : needs,
-      tag: def.kind === 'legend' ? 'legend' : def.tier === 'dino' ? 'dino' : null,
+      tag: def.kind === 'legend' || def.gold === true ? 'legend' : def.tier === 'dino' ? 'dino' : null,
     };
   };
-  const ofKind = (kind: StickerDef['kind']) => STICKERS.filter((s) => s.kind === kind);
+  // Set 2's stickers only once it is on (or one is owned); the dinosaurs and Legends keep their own rule below.
+  const visible = (s: StickerDef) => s.set !== 2 || stickerShown(s, newStickers, set2) || owned.has(s.key);
+  const ofKind = (kind: StickerDef['kind']) => STICKERS.filter((s) => s.kind === kind && visible(s));
 
   const ladder = ofKind('ladder')
     .slice()
@@ -164,17 +198,19 @@ export function albumModel(
   const show = (items: AlbumItem[]) => newStickers || items.some((i) => i.owned);
   const counted = (items: AlbumItem[]) => `${items.filter((i) => i.owned).length} of ${items.length}`;
   const words = streakWords({ current: streak, best: stats?.bestStreak ?? 0 }, (stats?.workouts ?? 0) > 0 || owned.size > 0);
-  const next = LANDMARK_JOURNEY.find((s) => s.week > streak) ?? null;
+  const journey = landmarkJourney(set2 || landmarkJourney(true).some((s) => s.week > 52 && owned.has(s.key)));
+  const next = journey.find((s) => s.week > streak) ?? null;
+  const momentItems = STICKERS.filter((s) => ['milestone', 'pr', 'first', 'seasonal'].includes(s.kind) && visible(s)).map(item);
 
   return {
     journey: {
       streak,
       title: streak > 0 ? `🔥 ${streak}-week streak` : words.title,
       line: words.line,
-      dots: LANDMARK_JOURNEY.map((s) => ({ ...s, reached: s.week <= streak })),
+      dots: journey.map((s) => ({ ...s, reached: s.week <= streak })),
       next: next ? { key: next.key, name: byKey.get(next.key)?.name ?? next.key, week: next.week } : null,
       nextLabel: next ? `next: ${byKey.get(next.key)?.name ?? next.key}` : 'every landmark collected',
-      collected: LANDMARK_JOURNEY.filter((s) => owned.has(s.key)).map((s) => item(byKey.get(s.key) as StickerDef)),
+      collected: journey.filter((s) => owned.has(s.key)).map((s) => item(byKey.get(s.key) as StickerDef)),
     },
     animals: {
       title: `${animals.filter((a) => a.owned).length} of ${animals.length} · Shiny ${animals.filter((a) => a.shiny).length} / ${animals.length}`,
@@ -186,6 +222,7 @@ export function albumModel(
     rare: { title: counted(rare), items: rare },
     legends: show(legendItems) ? { title: counted(legendItems), items: legendItems } : null,
     drops: ofKind('drop').map(item),
+    moments: momentItems.length > 0 ? { title: counted(momentItems), items: momentItems } : null,
   };
 }
 

@@ -63,10 +63,10 @@ async function makeLog(
   exerciseId: string,
   sets: Array<{ w: number; r: number }>,
   // trackingType: what the plan measured when it differs from the library kind (log_exercises.tracking_type).
-  opts: { status?: 'completed' | 'in_progress'; minutesAgo?: number; trackingType?: 'weight_reps' | 'reps' } = {},
+  opts: { status?: 'completed' | 'in_progress'; minutesAgo?: number; trackingType?: 'weight_reps' | 'reps'; loggedBy?: string; finishedAt?: string } = {},
 ) {
   const status = opts.status ?? 'completed';
-  const finished = new Date(Date.now() - (opts.minutesAgo ?? 10) * MIN).toISOString();
+  const finished = opts.finishedAt ?? new Date(Date.now() - (opts.minutesAgo ?? 10) * MIN).toISOString();
   const { data: log, error } = await admin
     .from('workout_logs')
     .insert({
@@ -77,7 +77,7 @@ async function makeLog(
       started_at: new Date(Date.parse(finished) - 60 * MIN).toISOString(),
       finished_at: status === 'completed' ? finished : null,
       last_activity_at: finished,
-      logged_by: clientId,
+      logged_by: opts.loggedBy ?? clientId,
     })
     .select('id')
     .single();
@@ -164,7 +164,12 @@ async function cleanup() {
   for (const id of userIds.splice(0)) await admin.auth.admin.deleteUser(id);
 }
 
-type OneStickerConfig = { one_sticker_from?: string | null; one_sticker_min_build?: number | null; ios_min_build?: number };
+type OneStickerConfig = {
+  one_sticker_from?: string | null;
+  one_sticker_min_build?: number | null;
+  ios_min_build?: number;
+  sticker_set2_min_build?: number | null;
+};
 async function setOneSticker(values: OneStickerConfig) {
   const { error } = await admin.from('app_config').update(values).eq('id', true);
   if (error) throw error;
@@ -176,7 +181,8 @@ const setOneStickerFrom = (value: string | null) => setOneSticker({ one_sticker_
  * rule): null by default (as the migration ships it), so the older tests check the old rule. The minimum-build gate is
  * met for the test (one_sticker_min_build 1, ios_min_build at least 1); everything is put back afterwards.
  */
-function t(name: string, fn: () => Promise<void>, opts: { oneStickerFrom?: string | null } = {}) {
+// `stickerSet2MinBuild` is app_config.sticker_set2_min_build for the test: null (as shipped: set 2 off) by default.
+function t(name: string, fn: () => Promise<void>, opts: { oneStickerFrom?: string | null; stickerSet2MinBuild?: number | null } = {}) {
   Deno.test({
     name,
     sanitizeOps: false,
@@ -184,7 +190,7 @@ function t(name: string, fn: () => Promise<void>, opts: { oneStickerFrom?: strin
     fn: async () => {
       const { data, error } = await admin
         .from('app_config')
-        .select('one_sticker_from, one_sticker_min_build, ios_min_build')
+        .select('one_sticker_from, one_sticker_min_build, ios_min_build, sticker_set2_min_build')
         .single();
       if (error) throw error;
       const before = data as OneStickerConfig & { ios_min_build: number };
@@ -192,6 +198,7 @@ function t(name: string, fn: () => Promise<void>, opts: { oneStickerFrom?: strin
         one_sticker_from: opts.oneStickerFrom ?? null,
         one_sticker_min_build: 1,
         ios_min_build: Math.max(before.ios_min_build, 1),
+        sticker_set2_min_build: opts.stickerSet2MinBuild ?? null,
       });
       try {
         await fn();
@@ -761,3 +768,57 @@ t('under the one-sticker rule a lucky drop takes the place of the animal, with n
   assertEquals(a3.ladder, null);
   assert((await stickers(client.id)).every((s) => !s.shiny));
 }, { oneStickerFrom: LONG_AGO });
+
+// ---- Sticker set 2 (20261128130000) ---------------------------------------------------------------------------
+
+const bodyweightSets = (n: number) => Array.from({ length: n }, () => ({ w: 0, r: 12 }));
+
+t('as shipped (sticker_set2_min_build null) set 2 is off: a bodyweight workout gets no animal', async () => {
+  const { ws, exerciseId } = await makeWorkspace('reps');
+  const client = await addClient(ws);
+  const { logId } = await makeLog(ws, client.id, exerciseId, bodyweightSets(3));
+  const award = (await (await call(handlerWith(), { logId }, asUser(client.token))).json()) as AwardResult;
+  assertEquals(award.ladder, null);
+  assertEquals(award.specials, undefined);
+});
+
+t('the gate holds until the minimum build reaches sticker_set2_min_build', async () => {
+  const { ws, exerciseId } = await makeWorkspace('reps');
+  const client = await addClient(ws);
+  const { logId } = await makeLog(ws, client.id, exerciseId, bodyweightSets(3));
+  const { data } = await admin.from('app_config').select('ios_min_build').single();
+  await setOneSticker({ sticker_set2_min_build: (data!.ios_min_build as number) + 1 });
+  const award = (await (await call(handlerWith(), { logId }, asUser(client.token))).json()) as AwardResult;
+  assertEquals(award.ladder, null);
+}, { stickerSet2MinBuild: 1 });
+
+t('with set 2 on, a bodyweight workout earns a light animal by its completed sets', async () => {
+  const { ws, exerciseId } = await makeWorkspace('reps');
+  const client = await addClient(ws);
+  const { logId } = await makeLog(ws, client.id, exerciseId, bodyweightSets(3));
+  const award = (await (await call(handlerWith(), { logId }, asUser(client.token))).json()) as AwardResult;
+  assert(award.ladder && ['hummingbird', 'mouse'].includes(award.ladder.key), `got ${award.ladder?.key}`);
+  assertEquals(award.ladder.sets, 3);
+  assertEquals(award.ladder.multiple, 1);
+  assertEquals(award.milestone, 1);
+  assert((await stickers(client.id)).some((s) => s.sticker_key === award.ladder!.key));
+}, { stickerSet2MinBuild: 1 });
+
+t('with set 2 on, a coach-logged session earns the oxpecker once, in the animal\'s place under the rule', async () => {
+  const { ws, coach, exerciseId } = await makeWorkspace();
+  const client = await addClient(ws);
+  // Mid-September: no seasonal window, so nothing else outranks the first.
+  const first = await makeLog(ws, client.id, exerciseId, five(60), { finishedAt: '2026-09-15T10:00:00.000Z' });
+  await call(handlerWith(), { logId: first.logId }, asUser(client.token));
+  const { logId } = await makeLog(ws, client.id, exerciseId, five(60), { loggedBy: coach.id, finishedAt: '2026-09-16T10:00:00.000Z' });
+  const award = (await (await call(handlerWith(), { logId }, asUser(client.token))).json()) as AwardResult;
+  assertEquals(award.specials, ['oxpecker-and-rhino']);
+  assertEquals(award.ladder, null);
+  assert((await stickers(client.id)).some((s) => s.sticker_key === 'oxpecker-and-rhino'));
+  // The landmark the first workout queued still waits.
+  assertEquals((await queue(client.id)).map((q) => q.kind), ['landmark']);
+  // A correction keeps it and adds no animal.
+  const again = (await (await call(handlerWith(), { logId, recompute: true }, asUser(coach.token))).json()) as AwardResult;
+  assertEquals(again.specials, ['oxpecker-and-rhino']);
+  assertEquals(again.ladder, null);
+}, { stickerSet2MinBuild: 1, oneStickerFrom: '2020-01-01T00:00:00Z' });

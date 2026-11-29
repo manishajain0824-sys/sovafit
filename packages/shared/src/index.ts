@@ -317,6 +317,7 @@ export {
 } from './programs/date-rules';
 export {
   LOG_STATUSES,
+  MAX_LOG_BLOCKS,
   LogBlockDoc,
   LogExerciseDoc,
   LogSetDoc,
@@ -391,8 +392,13 @@ export {
   autoFinishTime,
   canReopen,
   completedSetCount,
+  ADD_EXERCISE_LIMIT,
+  addExerciseLine,
+  addedLabel,
+  canAddLogExercise,
   isAddedExercise,
   isPlannedLog,
+  withoutUntouchedAdded,
   logDurationS,
   logVolumeKg,
   openSetCount,
@@ -471,7 +477,37 @@ export {
   invitePlanError,
   joinedPlanDay,
 } from './invites/plan';
-export { LANDMARK_JOURNEY, STICKERS, collectionSize, isNewSticker, newStickersOn } from './awards/catalogue';
+export {
+  LANDMARK_JOURNEY,
+  LANDMARK_JOURNEY_SET2,
+  STICKERS,
+  collectionSize,
+  isNewSticker,
+  isStickerSet2,
+  landmarkJourney,
+  newStickersOn,
+  stickerSet2On,
+  stickerShown,
+} from './awards/catalogue';
+export {
+  LIGHT_ANIMALS,
+  NIGHT_HOUR,
+  SEASONS,
+  SEASON_DATES,
+  firstsEarned,
+  isLightAnimal,
+  milestoneCount,
+  milestoneSticker,
+  nightSession,
+  pickLightAnimal,
+  prStickersCrossed,
+  seasonalEarned,
+  seasonsOn,
+  thanksgivingDay,
+  usedDropSet,
+  usedSuperset,
+} from './awards/set2';
+export type { FirstFacts, SeasonHit } from './awards/set2';
 export type { LadderTier, LegendRequirement, RareRequirement, StickerDef, StickerKind } from './awards/catalogue';
 export { LEGENDS, NO_LEGEND_STATS, legendMet, legendProgress, legendStatsAt, luckHit, newLegends } from './awards/legends';
 export type { LegendStats } from './awards/legends';

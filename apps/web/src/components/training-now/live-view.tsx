@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, useTransition } from 'react';
 import {
+  addedLabel,
   chosenSubstituteNote,
   elapsedClock,
   exerciseProgressLabel,
@@ -29,7 +30,7 @@ import {
 import { InjuryChip } from '@/app/(coach)/clients/[clientId]/injury-chip';
 import { takeOverSession } from '@/app/(coach)/clients/[clientId]/log/[workoutId]/actions';
 import { Photo } from '@/components/exercise-search/photo';
-import { ErrorText } from '@/components/ui';
+import { Chip, ErrorText } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import type { WatchPane } from '@/lib/training-now';
@@ -128,9 +129,12 @@ function ExerciseRow({
   pr,
   flash,
   finished,
+  added,
 }: {
   /** The workout is over: a substitute reads "Did the substitute" rather than "Doing". */
   finished: boolean;
+  /** "Added today" (or "Added" once over) on an exercise the client added for this session (shared addedLabel). */
+  added: string | null;
   exercise: LogExerciseDoc;
   photo: string | null;
   units: Units;
@@ -157,6 +161,12 @@ function ExerciseRow({
       <div className={styles.exerciseText}>
         <span className={styles.exerciseName}>
           {exercise.exerciseName}
+          {added ? (
+            <>
+              {' '}
+              <Chip tone="info">{added}</Chip>
+            </>
+          ) : null}
           {here ? <HereTag name={hereName} /> : null}
         </span>
         {sub ? (
@@ -340,6 +350,7 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
                                 pr={stats.prExerciseIds.includes(exercise.exerciseId)}
                                 flash={exercise.sets.some((s) => flash.has(s.id))}
                                 finished={log.status !== 'in_progress'}
+                                added={addedLabel(log, exercise)}
                               />
                             );
                           })}

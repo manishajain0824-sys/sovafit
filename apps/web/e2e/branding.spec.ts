@@ -14,7 +14,7 @@ test('sign-in page is branded', async ({ page }) => {
   await page.goto('/sign-in');
   const logo = page.getByRole('img', { name: 'Sovafit' }).first();
   await expect(logo).toBeVisible();
-  // One drawing: the Step Up mark and the drawn lowercase "sovafit" wordmark (no font text).
+  // One drawing: the Sova owl and the drawn lowercase "sovafit" wordmark (no font text).
   await expect(logo.locator('svg')).toHaveCount(1);
   await expect(logo.locator('svg[data-logo="lockup"]')).toBeVisible();
   await expect(page.getByText('Welcome back, coach!')).toBeVisible();
@@ -280,16 +280,22 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await expect(page.locator('main').getByRole('alert')).toContainText('⚠');
 });
 
-test('the browser tab and home-screen icons are the Sovafit mark, served without signing in', async ({ request }) => {
+test('the browser tab and home-screen icons are the Sovafit owl, served without signing in', async ({ request }) => {
   const html = await (await request.get('/sign-in')).text();
-  const icon = /<link rel="icon" href="([^"]+)"/.exec(html)?.[1];
+  const icons = [...html.matchAll(/<link rel="icon" href="([^"]+)"/g)].map((m) => m[1]!);
   const apple = /<link rel="apple-touch-icon" href="([^"]+)"/.exec(html)?.[1];
-  expect(icon, 'favicon link').toBeTruthy();
+  // favicon.ico (16 + 32), the tiny owl as SVG, and the hand-pixelled 16 / 32 px PNGs (scripts/generate-logo.ts).
+  expect(icons.length, 'favicon links').toBeGreaterThanOrEqual(4);
   expect(apple, 'apple-touch-icon link').toBeTruthy();
-  const svg = await request.get(icon!, { maxRedirects: 0 });
-  expect(svg.status()).toBe(200);
+  for (const href of icons) {
+    const res = await request.get(href, { maxRedirects: 0 });
+    expect(res.status(), href).toBe(200);
+  }
+  const svgHref = icons.find((h) => h.includes('.svg'));
+  expect(svgHref, 'svg favicon').toBeTruthy();
+  const svg = await request.get(svgHref!, { maxRedirects: 0 });
   expect(svg.headers()['content-type']).toContain('image/svg+xml');
-  expect(await svg.text()).toContain('#8E5030'); // the copper icon (PO, 2026-11-23)
+  expect(await svg.text()).toContain('#B8734F'); // the copper owl on obsidian (PO, 2026-11-28)
   const png = await request.get(apple!, { maxRedirects: 0 });
   expect(png.status()).toBe(200);
   expect(png.headers()['content-type']).toContain('image/png');

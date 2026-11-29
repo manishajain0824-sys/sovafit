@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completeSet, completeSetWith, discardLog, setLogNotes, updateActual } from '../../src/logs/ops';
+import { addLogExercise, completeSet, completeSetWith, discardLog, removeLogExercise, setLogNotes, updateActual } from '../../src/logs/ops';
 import { rebaseEdits, type LogEdit } from '../../src/logs/rebase';
 import { startLogFromWorkout } from '../../src/logs/start';
 import type { WorkoutLogDoc } from '../../src/logs/schema';
@@ -59,5 +59,18 @@ describe('rebaseEdits', () => {
     const server = discardLog({ ...startLogFromWorkout(fixtureWorkout(), uuid, T0), revision: 4 }, T1);
     const out = rebaseEdits(server, [(l) => completeSet(l, sets(l)[0]!.id, T1)]);
     expect(out.doc).toBe(server);
+  });
+
+  it('an add "after this page" replayed on a copy where that page is gone goes to the end', () => {
+    const local = startLogFromWorkout(fixtureWorkout(), uuid, T0);
+    const after = local.blocks[0]!.id;
+    const pick = { id: uuid(), name: 'Cable Fly', trackingType: 'weight_reps' as const };
+    // Meanwhile the other device removed that page.
+    const server = { ...removeLogExercise(local, local.blocks[0]!.exercises[0]!.id, T0), revision: local.revision + 5 };
+    const out = rebaseEdits(server, [(l) => addLogExercise(l, pick, uuid, T1, after)]);
+    expect(out.unsaved).toHaveLength(1);
+    expect(out.doc.blocks.map((b) => b.exercises[0]!.exerciseName).at(-1)).toBe('Cable Fly');
+    expect(out.doc.blocks.at(-1)!.sectionId).toBeNull();
+    expect(out.doc.blocks).toHaveLength(server.blocks.length + 1);
   });
 });

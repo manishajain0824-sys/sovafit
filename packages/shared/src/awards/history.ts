@@ -108,7 +108,10 @@ export function clientStatsAt(
   };
 }
 
-export type AwardContext = Omit<AwardInput, 'owned' | 'rng' | 'keepLadder' | 'newStickers' | 'oneStickerFrom' | 'stored'> & {
+export type AwardContext = Omit<
+  AwardInput,
+  'owned' | 'rng' | 'keepLadder' | 'newStickers' | 'oneStickerFrom' | 'stored' | 'stickerSet2' | 'coachLogged' | 'seasonsEarned'
+> & {
   /** The bests over every completed log: what personal_records should hold. */
   records: PersonalRecord[];
   /** The stats over every completed log, as of now: what client_stats should hold. */
@@ -147,6 +150,7 @@ export function awardContext(
     statsAfter: clientStatsAt(ordered.slice(0, i + 1), timeZone, log.finishedAt, prsBefore + own.length),
     records: all.records,
     legendStats: legendStatsAt(ordered.slice(0, i + 1), timeZone, all.prs),
+    timeZone,
     current: clientStatsAt(ordered, timeZone, nowIso, countPrs(all.prs)),
     currentStreakWeek: streakWeek(
       ordered.map((l) => weekKey(l.finishedAt as string, timeZone)),
@@ -166,5 +170,6 @@ export function awardedStickers(r: AwardResult): Array<{ key: string; shiny: boo
     ...r.rare.map((key) => ({ key, shiny: false })),
     ...r.landmarks.map((key) => ({ key, shiny: false })),
     ...(r.legends ?? []).map((key) => ({ key, shiny: false })),
+    ...(r.specials ?? []).map((key) => ({ key, shiny: false })),
   ];
 }
