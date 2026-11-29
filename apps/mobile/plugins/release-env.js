@@ -27,8 +27,8 @@ function releaseEnvProblems(env) {
     parsed = null;
   }
   if (!parsed) problems.push('EXPO_PUBLIC_SUPABASE_URL is missing or not a URL.');
-  else if (parsed.protocol !== 'https:') problems.push(`EXPO_PUBLIC_SUPABASE_URL must be https for a Release build (it is ${parsed.protocol}//${parsed.host}).`);
-  else if (LOCAL_HOST.test(parsed.hostname)) problems.push(`EXPO_PUBLIC_SUPABASE_URL points at a local address (${parsed.hostname}).`);
+  else if (parsed.protocol !== 'https:') problems.push('EXPO_PUBLIC_SUPABASE_URL must be https for a Release build.');
+  else if (LOCAL_HOST.test(parsed.hostname)) problems.push('EXPO_PUBLIC_SUPABASE_URL points at a local address.');
   // The app prefers EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY and falls back to the legacy anon key (src/lib/supabase.ts).
   const name = env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ? 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY' : 'EXPO_PUBLIC_SUPABASE_ANON_KEY';
   const key = env[name];
@@ -45,31 +45,48 @@ const PRODUCTION_SUPABASE_URL = 'https://vfjnnofocxbpnhwpvkva.supabase.co';
 /** @type {string | null} */
 const STAGING_SUPABASE_URL = null;
 
+/** Names for the database a URL points at. Messages print only these, never the URL (it comes from the env). */
+const DB_LABELS = { production: 'the production database', staging: 'the staging database', unknown: 'an unrecognised database' };
+
+/**
+ * Which database a bundled Supabase URL points at.
+ * @param {string | undefined} url
+ * @param {string | null} [stagingUrl]
+ * @returns {'production' | 'staging' | 'unknown'}
+ */
+function classifyDatabase(url, stagingUrl = STAGING_SUPABASE_URL) {
+  const u = String(url ?? '').replace(/\/+$/, '');
+  if (u === PRODUCTION_SUPABASE_URL) return 'production';
+  if (stagingUrl && u === stagingUrl) return 'staging';
+  return 'unknown';
+}
+
 /**
  * Whether an update for `branch` may ship JS bundled against `url`: errors refuse it, warnings are printed.
  * @param {string} branch
  * @param {string | undefined} url
  * @param {string | null} [stagingUrl]
- * @returns {{ errors: string[], warnings: string[] }}
+ * @returns {{ errors: string[], warnings: string[], database: 'production' | 'staging' | 'unknown' }}
  */
 function updateTargetProblems(branch, url, stagingUrl = STAGING_SUPABASE_URL) {
   const errors = [];
   const warnings = [];
-  const u = String(url ?? '').replace(/\/+$/, '');
+  const database = classifyDatabase(url, stagingUrl);
+  const bundles = `this one bundles ${DB_LABELS[database]}`;
   if (branch === 'production') {
-    if (u !== PRODUCTION_SUPABASE_URL) errors.push(`A production update must use ${PRODUCTION_SUPABASE_URL} (this one bundles ${u || 'no URL'}).`);
+    if (database !== 'production') errors.push(`A production update must use the production database (${bundles}).`);
   } else if (branch === 'staging') {
     if (stagingUrl) {
-      if (u === PRODUCTION_SUPABASE_URL) errors.push('A staging update must not use the production database; it would ship to staging phones pointed at production.');
-      else if (u !== stagingUrl) errors.push(`A staging update must use ${stagingUrl} (this one bundles ${u || 'no URL'}).`);
-    } else if (u === PRODUCTION_SUPABASE_URL) {
+      if (database === 'production') errors.push('A staging update must not use the production database; it would ship to staging phones pointed at production.');
+      else if (database !== 'staging') errors.push(`A staging update must use the staging database (${bundles}).`);
+    } else if (database === 'production') {
       warnings.push('THIS STAGING UPDATE USES THE PRODUCTION DATABASE (no separate staging project yet). Staging phones will read and write production data.');
-    } else errors.push(`With no staging project yet, a staging update must use ${PRODUCTION_SUPABASE_URL} like the builds (this one bundles ${u || 'no URL'}).`);
-  } else errors.push(`Unknown update branch "${branch}".`);
-  return { errors, warnings };
+    } else errors.push(`With no staging project yet, a staging update must use the production database like the builds (${bundles}).`);
+  } else errors.push('Unknown update branch (use staging or production).');
+  return { errors, warnings, database };
 }
 
-module.exports = { releaseEnvProblems, updateTargetProblems, PRODUCTION_SUPABASE_URL, STAGING_SUPABASE_URL };
+module.exports = { releaseEnvProblems, updateTargetProblems, classifyDatabase, DB_LABELS, PRODUCTION_SUPABASE_URL, STAGING_SUPABASE_URL };
 
 if (require.main === module) {
   const root = process.argv[2] || process.cwd();
@@ -88,12 +105,13 @@ if (require.main === module) {
   // `--update-branch <name>`: also check the database matches the EAS Update branch (scripts/publish-update.sh).
   const at = process.argv.indexOf('--update-branch');
   if (at !== -1) {
-    const { errors, warnings } = updateTargetProblems(process.argv[at + 1], merged.EXPO_PUBLIC_SUPABASE_URL);
+    const branch = process.argv[at + 1] === 'production' ? 'production' : process.argv[at + 1] === 'staging' ? 'staging' : 'unknown';
+    const { errors, warnings, database } = updateTargetProblems(branch, merged.EXPO_PUBLIC_SUPABASE_URL);
     for (const w of warnings) console.error(`WARNING: ${w}`);
     if (errors.length) {
       for (const e of errors) console.error(`error: ${e}`);
       process.exit(1);
     }
-    console.log(`Update target OK (${process.argv[at + 1]} -> ${merged.EXPO_PUBLIC_SUPABASE_URL}).`);
+    console.log(`Update target OK (${branch} update -> ${DB_LABELS[database]}).`);
   }
 }
