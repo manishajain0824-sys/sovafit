@@ -67,6 +67,7 @@ select is(
     'notification_prefs(user_id)>auth.users:c',
     'nutrition_targets(client_id)>auth.users:c', 'nutrition_targets(updated_by)>auth.users:n',
     'past_clients(removed_by)>auth.users:n', 'past_clients(user_id)>auth.users:c',
+    'paused_clients(user_id)>auth.users:c',
     'personal_records(client_id)>auth.users:c',
     'profiles(id)>auth.users:c',
     'program_assignments(client_id)>auth.users:c', 'program_assignments(created_by)>auth.users:n',
