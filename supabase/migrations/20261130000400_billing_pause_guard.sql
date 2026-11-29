@@ -8,6 +8,7 @@
 --   - the client's own writes (auth.uid() is the row's client);
 --   - the service role and callers with no JWT (auth.uid() null): invite acceptance, migrations, cron;
 --   - messages, notes (client_notes), goals, and removing a client (none of those tables is guarded).
+--   - ON DELETE SET NULL cascades from a coach's delete (an update that only nulls set-null foreign keys).
 -- Deletes are not guarded. Live Program Sync is not exempted here; making it skip paused clients is Step 4.
 
 create schema if not exists private;
@@ -31,6 +32,10 @@ declare
   v_uid uuid;
   v_ws uuid;
   v_client uuid;
+  v_fk text[];
+  v_skip text[];
+  v_old jsonb;
+  v_new jsonb;
 begin
   if not private.billing_enforced() then
     return new;
@@ -66,6 +71,26 @@ begin
   end if;
 
   if private.is_paused(v_ws, v_client) and public.is_coach_of(v_ws) then
+    -- An ON DELETE SET NULL cascade (the coach deletes an assignment, a library program or workout, a logged
+    -- workout's plan, a form template, an invite, ...) runs as an UPDATE of this row under the coach's JWT.
+    -- Let it through: an update whose only changes are set-null foreign key columns going to null (updated_at,
+    -- which an earlier trigger may touch, and generated columns are ignored).
+    if tg_op = 'UPDATE' then
+      select coalesce(array_agg(a.attname::text), '{}') into v_fk
+      from pg_constraint c
+      join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+      where c.conrelid = tg_relid and c.contype = 'f' and c.confdeltype = 'n';
+      select coalesce(array_agg(a.attname::text), '{}') || array['updated_at'] into v_skip
+      from pg_attribute a
+      where a.attrelid = tg_relid and a.attnum > 0 and not a.attisdropped and a.attgenerated <> '';
+      v_old := to_jsonb(old) - v_skip;
+      v_new := to_jsonb(new) - v_skip;
+      if v_fk <> '{}' and v_new <> v_old and (v_new - v_fk) = (v_old - v_fk)
+         and not exists (select 1 from unnest(v_fk) k
+                         where v_new -> k is distinct from v_old -> k and v_new -> k <> 'null'::jsonb) then
+        return new;
+      end if;
+    end if;
     raise exception 'client_paused' using errcode = 'PT429',
       detail = 'This client is paused. Unpause them (or upgrade) to edit their training.';
   end if;

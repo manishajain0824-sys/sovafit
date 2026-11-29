@@ -3,7 +3,7 @@
 -- forms, assessments, nutrition targets or workout logs for a paused client. Billing off, library templates, the
 -- client's own writes, the service role and messages / notes are never stopped.
 begin;
-select plan(74);
+select plan(85);
 
 -- Fixtures (as postgres, billing off): one workspace, a paused client (pia) and an active one (ada).
 select tests.create_user('pg-coach@t.local', 'PG Coach') as coach \gset
@@ -42,6 +42,25 @@ select public.start_assessment(:'ws', :'pia', 'initial', false, current_date, 'f
 select public.get_or_create_conversation(:'pia') as conv \gset
 reset role;
 select cycle_id as cycle from public.assessments where id = :'asmt' \gset
+
+-- Rows a coach's delete reaches through ON DELETE SET NULL (an UPDATE of Pia's row under the coach's JWT):
+--   wpa.assignment_id -> pa; pa2.program_id -> prog; wps.source_workout_id -> lib2; a log of wpl; form2.template_id -> tpl2.
+select tests.create_workout(:'ws', 'PG Pia assigned', :'pia', current_date + 10, :'ex') as wpa \gset
+update public.workouts set assignment_id = :'pa' where id = :'wpa';
+insert into public.programs (workspace_id, name) values (:'ws', 'PG Library program') returning id as prog \gset
+insert into public.program_assignments (workspace_id, client_id, program_id, program_name, weeks, start_date)
+values (:'ws', :'pia', :'prog', 'PG Library program', 4, current_date) returning id as pa2 \gset
+select tests.create_workout(:'ws', 'PG Library 2', ex => :'ex') as lib2 \gset
+select tests.create_workout(:'ws', 'PG Pia copy', :'pia', current_date + 11, :'ex') as wps \gset
+update public.workouts set source_workout_id = :'lib2' where id = :'wps';
+select tests.create_workout(:'ws', 'PG Pia logged', :'pia', current_date - 1, :'ex') as wpl \gset
+select tests.create_log(:'ws', :'pia', :'wpl') as plog2 \gset
+insert into public.form_templates (workspace_id, name, doc) values (:'ws', 'PG Custom',
+  '{"v":1,"sections":[{"id":"s1","title":"Food","questions":[{"id":"q1","title":"Meals a day","type":"number","required":true}]}]}')
+returning id as tpl2 \gset
+select tests.act_as(:'coach');
+insert into public.client_forms (workspace_id, client_id, template_id) values (:'ws', :'pia', :'tpl2') returning id as form2 \gset
+reset role;
 
 -- Act as the coach without taking the authenticated role: what the trigger sees inside a coach's definer RPC
 -- (workout logs, assignments and assessments are written that way). Clears and restores the JWT.
@@ -238,6 +257,30 @@ select pg_temp.as_owner();
 select lives_ok(format($$update public.workout_sets set note = 'owner' where id = %L$$, :'wp_s'), 'no JWT: set update allowed');
 select lives_ok(format($$update public.nutrition_targets set calories = 1700 where workspace_id = %L and client_id = %L$$, :'ws', :'pia'),
   'no JWT: nutrition target update allowed');
+
+-- ---------- Enforced, Pia paused: deletes that set Pia's references to null still work ----------
+select pg_temp.as_definer(:'coach');
+select lives_ok(format($$delete from public.program_assignments where id = %L$$, :'pa'),
+  'set-null cascade: the coach deletes a paused client''s assignment');
+select is((select assignment_id from public.workouts where id = :'wpa'), null, '... and her workout lost the assignment link');
+select pg_temp.as_owner();
+select tests.act_as(:'coach');
+select lives_ok(format($$delete from public.programs where id = %L$$, :'prog'),
+  'set-null cascade: the coach deletes a library program assigned to a paused client');
+select is((select program_id from public.program_assignments where id = :'pa2'), null, '... and her assignment lost the program link');
+select lives_ok(format($$delete from public.workouts where id = %L$$, :'lib2'),
+  'set-null cascade: the coach deletes a library workout a paused client''s workout was copied from');
+select is((select source_workout_id from public.workouts where id = :'wps'), null, '... and her copy lost the source link');
+select lives_ok(format($$delete from public.workouts where id = %L$$, :'wpl'),
+  'set-null cascade: the coach deletes a paused client''s logged workout');
+select is((select workout_id from public.workout_logs where id = :'plog2'), null, '... and her log lost the plan link');
+select lives_ok(format($$delete from public.form_templates where id = %L$$, :'tpl2'),
+  'set-null cascade: the coach deletes a form template a paused client''s form came from');
+select is((select template_id from public.client_forms where id = :'form2'), null, '... and her form lost the template link');
+select pg_temp.as_definer(:'coach');
+select throws_ok(format($$update public.workouts set name = 'Sneaky', source_workout_id = null where id = %L$$, :'wp'),
+  'PT429', 'client_paused', 'an ordinary edit is still refused, even with a foreign key nulled alongside');
+select pg_temp.as_owner();
 
 -- ---------- Unpausing lifts the guard; switching billing off again lifts it too ----------
 delete from public.paused_clients where workspace_id = :'ws' and user_id = :'pia';
