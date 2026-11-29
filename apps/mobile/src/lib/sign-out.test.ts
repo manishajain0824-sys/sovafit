@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { calls, store, session } = vi.hoisted(() => ({
-  calls: [] as string[],
-  store: new Map<string, string>(),
-  session: { current: { user: { id: 'u1' } } as { user: { id: string } } | null },
-}));
+type FakeSession = { user: { id: string } } | null;
+const { calls, store, session } = vi.hoisted(() => {
+  const session: { current: FakeSession } = { current: { user: { id: 'u1' } } };
+  return { calls: [] as string[], store: new Map<string, string>(), session };
+});
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getAllKeys: () => Promise.resolve([...store.keys()]),
