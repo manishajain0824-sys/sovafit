@@ -1,6 +1,6 @@
 import { addDays, localDateOf, startOfWeek } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
-import { LANDMARK_JOURNEY } from './catalogue';
+import { landmarkJourney } from './catalogue';
 
 /** The calendar day an instant falls on, as seen in the given time zone. */
 export function localDay(isoTimestamp: string, timeZone: string): IsoDate {
@@ -57,13 +57,17 @@ export function liveStreak(streak: number, lastWeek: IsoDate | null, currentWeek
   return lastWeek >= addDays(currentWeek, -7) ? streak : 0;
 }
 
-/** Landmarks reached at exactly this streak, and the next one ahead. */
-export function journeyStep(streak: number): {
+/** Landmarks reached at exactly this streak, and the next one ahead. `set2`: the journey goes on past week 52. */
+export function journeyStep(
+  streak: number,
+  set2 = false,
+): {
   reached: string[];
   next: { week: number; key: string } | null;
 } {
+  const journey = landmarkJourney(set2);
   return {
-    reached: LANDMARK_JOURNEY.filter((s) => s.week === streak).map((s) => s.key),
-    next: LANDMARK_JOURNEY.find((s) => s.week > streak) ?? null,
+    reached: journey.filter((s) => s.week === streak).map((s) => s.key),
+    next: journey.find((s) => s.week > streak) ?? null,
   };
 }

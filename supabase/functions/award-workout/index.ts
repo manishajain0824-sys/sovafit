@@ -31,6 +31,8 @@ import { withErrorReporting } from '../_shared/report-error.ts';
 // (apply_award ignores it on a retry, a recompute or a re-finish), so a workout never hands out or queues twice.
 // The award stored includes the workout's volume (volumeKg, from the shared logVolumeKg), so a shared workout card can
 // say how much was lifted without the database adding anything up; a recompute refreshes it.
+// Sticker set 2 (2026-11-28: light animals, milestone/PR/first/seasonal stickers, landmarks after week 52) is only
+// granted while award_inputs says sticker_set2 (app_config.sticker_set2_min_build; null, as it ships, is off).
 // A reopened and re-finished log (its revision changed since the award) is recomputed the same way on the next
 // plain call. A recompute of a log with no award yet is a full award (the client was always due it).
 // A client the coach has removed gets nothing: 403 with hint 'not_a_client', as save_workout_log answers.
@@ -58,7 +60,16 @@ export interface HandlerDeps {
 
 type Owned = { key: string; count: number; shiny: boolean };
 type Inputs = {
-  log: { id: string; client_id: string; workspace_id: string; status: string; revision: number; is_client: boolean };
+  log: {
+    id: string;
+    client_id: string;
+    workspace_id: string;
+    status: string;
+    revision: number;
+    is_client: boolean;
+    /** The coach logged it in an in-person session. Missing (a database before 20261128130000): no. */
+    coach_logged?: boolean;
+  };
   time_zone: string | null;
   award: AwardResult | null;
   award_revision: number | null;
@@ -82,6 +93,13 @@ type Inputs = {
    * 20261128120000): the old rule.
    */
   one_sticker_from?: string | null;
+  /**
+   * Whether sticker set 2 may be granted (app_config.sticker_set2_min_build: every phone in use has its art). Missing (a
+   * database before 20261128130000) is off.
+   */
+  sticker_set2?: boolean;
+  /** The seasonal stickers already given, with their season year (once per year). */
+  season_awards?: Array<{ key: string; year: number }>;
 };
 type Applied = { status: 'existing' | 'awarded' | 'recomputed'; result: AwardResult } | { status: 'conflict' };
 
@@ -198,6 +216,9 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRn
         newStickers: inputs.new_stickers === true,
         oneStickerFrom: inputs.one_sticker_from ?? null,
         stored: inputs.award,
+        stickerSet2: inputs.sticker_set2 === true,
+        coachLogged: inputs.log.coach_logged === true,
+        seasonsEarned: inputs.season_awards ?? [],
       });
       const award = plan.award;
 

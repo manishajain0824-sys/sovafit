@@ -322,3 +322,27 @@ describe('Legends and dinosaurs on the reveal', () => {
     expect(buildRevealCards(log, null, 'kg', [], true)[0]?.stickerKey).toBe('microraptor');
   });
 });
+
+describe('sticker set 2 on the reveal and the summary', () => {
+  it('previews a light animal for a cardio workout only once set 2 is on', () => {
+    expect(previewLadder(cardioLog(), [])).toBeNull();
+    expect(previewLadder(cardioLog(), [], false, true)?.sticker.key).toBe('hummingbird');
+    const cards = buildRevealCards(cardioLog(), null, 'lb', [], false, true);
+    expect(cards[0]).toMatchObject({ stickerKey: 'hummingbird', headline: 'Hummingbird!', lead: 'You did 1 set', lead2: null });
+  });
+  it('shows a light animal by its sets, not a weight multiple', () => {
+    const award: AwardResult = { ...empty, ladder: { key: 'squirrel', multiple: 1, isNew: true, count: 1, shiny: false, sets: 12 } };
+    expect(buildRevealCards(cardioLog(), award, 'lb', [], false, true)[0]).toMatchObject({ headline: 'Squirrel!', lead: 'You did 12 sets', pill: NEW_PILL });
+    expect(summaryHero(award, 0, 'kg')).toMatchObject({ key: 'squirrel', sentence: '12 sets: Squirrel!' });
+  });
+  it('shows a special as its own card, gold ones with the Legend pill', () => {
+    const fox: AwardResult = { ...empty, milestone: 5, specials: ['red-fox'] };
+    expect(buildRevealCards(weightedLog(1440), fox, 'lb', [])).toEqual([
+      expect.objectContaining({ type: 'special', stickerKey: 'red-fox', lead: 'Milestone!', pill: NEW_PILL, reason: 'Workout #5' }),
+    ]);
+    const simurgh: AwardResult = { ...empty, milestone: 750, specials: ['simurgh'] };
+    expect(buildRevealCards(weightedLog(1440), simurgh, 'lb', [])[0]).toMatchObject({ pill: LEGEND_PILL });
+    expect(summaryStickers(fox)).toEqual([{ key: 'red-fox', label: 'Red fox', shiny: false }]);
+    expect(summaryHero(fox, 1440, 'kg')).toMatchObject({ key: 'red-fox', heading: 'New sticker: Red fox' });
+  });
+});

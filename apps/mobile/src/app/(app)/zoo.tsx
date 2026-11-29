@@ -8,7 +8,7 @@ import { Screen } from '@/components/ui';
 import { weekKey } from '@caltracker/shared';
 import { albumModel, type AlbumData, type AlbumItem } from '@/lib/album-logic';
 import { deviceTimeZone } from '@/lib/awards';
-import { useNewStickers } from '@/lib/use-new-stickers';
+import { useNewStickers, useStickerSet2 } from '@/lib/use-new-stickers';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import { usePullRefresh } from '@/lib/use-progress-data';
 import { useUnits } from '@/lib/use-units';
@@ -23,6 +23,7 @@ export default function ZooScreen() {
   const { text, space } = useTheme();
   const units = useUnits();
   const newStickers = useNewStickers();
+  const set2 = useStickerSet2();
   const pull = usePullRefresh();
   // The same saved book and streak as Today and Progress (shared progressFacts).
   const { facts, album } = useProgressFacts(pull.refreshKey);
@@ -32,8 +33,8 @@ export default function ZooScreen() {
   // The streak as it stands this week on the phone's calendar.
   const model = useMemo(
     () =>
-      albumModel(data?.awards ?? [], data?.stats ?? null, units ?? 'lb', weekKey(new Date().toISOString(), deviceTimeZone()), facts.streak?.current, newStickers),
-    [data, units, facts.streak, newStickers],
+      albumModel(data?.awards ?? [], data?.stats ?? null, units ?? 'lb', weekKey(new Date().toISOString(), deviceTimeZone()), facts.streak?.current, newStickers, set2),
+    [data, units, facts.streak, newStickers, set2],
   );
   const all = useMemo(
     () =>
@@ -43,6 +44,7 @@ export default function ZooScreen() {
           ...(model.dinos?.items ?? []),
           ...model.rare.items,
           ...(model.legends?.items ?? []),
+          ...(model.moments?.items ?? []),
           ...model.drops,
           ...model.journey.collected,
         ].map((i) => [i.key, i]),
@@ -103,6 +105,18 @@ export default function ZooScreen() {
             {model.legends.title}
           </Text>
           <AlbumGrid items={model.legends.items} onOpen={setOpen} />
+        </View>
+      ) : null}
+
+      {model.moments ? (
+        <View style={{ gap: space[3] }}>
+          <Text style={text('sectionHeading')} accessibilityRole="header" testID="zoo-moments-title">
+            Moments
+          </Text>
+          <Text style={text('caption')} testID="zoo-moments-count">
+            {model.moments.title}
+          </Text>
+          <AlbumGrid items={model.moments.items} onOpen={setOpen} />
         </View>
       ) : null}
 

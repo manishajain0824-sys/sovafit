@@ -83,10 +83,26 @@ describe('albumModel', () => {
     expect(m.animals.title).toBe('0 of 30 · Shiny 0 / 30');
   });
 
-  it('covers the whole catalogue once the new stickers are on', () => {
+  it('covers the whole catalogue once the new stickers and set 2 are on', () => {
+    const m = albumModel([], null, 'kg', undefined, undefined, true, true);
+    const n =
+      m.animals.items.length + (m.dinos?.items.length ?? 0) + m.rare.items.length + (m.legends?.items.length ?? 0) + m.drops.length + (m.moments?.items.length ?? 0);
+    expect(n + m.journey.dots.length).toBe(STICKERS.length);
+  });
+  it('leaves sticker set 2 out while it is off: 30 animals, no Moments, the journey ends at week 52', () => {
     const m = albumModel([], null, 'kg', undefined, undefined, true);
-    const n = m.animals.items.length + (m.dinos?.items.length ?? 0) + m.rare.items.length + (m.legends?.items.length ?? 0) + m.drops.length;
-    expect(n + LANDMARK_JOURNEY.length).toBe(STICKERS.length);
+    expect(m.animals.items).toHaveLength(30);
+    expect(m.moments).toBeNull();
+    expect(m.journey.dots).toHaveLength(LANDMARK_JOURNEY.length);
+    const on = albumModel([], null, 'kg', undefined, undefined, true, true);
+    expect(on.animals.items.slice(0, 5).map((i) => i.key)).toEqual(['hummingbird', 'mouse', 'frog', 'squirrel', 'hedgehog']);
+    expect(on.moments?.items.find((i) => i.key === 'red-fox')?.requirement).toBe('Workout #5');
+    expect(on.moments?.items.find((i) => i.key === 'simurgh')?.tag).toBe('legend');
+    expect(on.journey.dots.at(-1)).toMatchObject({ week: 104, key: 'gateway-arch' });
+  });
+  it('still shows a set-2 sticker the client owns while set 2 is off', () => {
+    const m = albumModel([{ key: 'sova', count: 1, shiny: false, firstEarnedAt: '2026-11-28T10:00:00Z' }], null);
+    expect(m.moments?.items.map((i) => i.key)).toEqual(['sova']);
   });
 });
 

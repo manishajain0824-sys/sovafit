@@ -22,8 +22,8 @@ const NOW = '2026-11-05T11:00:00.000Z';
 const at = { logId: 'this-log', finishedAt: NOW, owned: new Set<string>() };
 
 describe('pickBonus', () => {
-  it('ranks milestone, then Legend, then landmark, then rare find, then drop', () => {
-    expect(BONUS_PRIORITY).toEqual(['milestone', 'legend', 'landmark', 'rare', 'drop']);
+  it('ranks milestone, seasonal, PR, Legend, first, landmark, rare find, drop (set 2, 2026-11-28)', () => {
+    expect(BONUS_PRIORITY).toEqual(['milestone', 'seasonal', 'pr', 'legend', 'first', 'landmark', 'rare', 'drop']);
   });
 
   it('gives nothing and queues nothing when nothing was earned or waiting', () => {

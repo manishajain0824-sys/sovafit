@@ -92,6 +92,7 @@ export type Database = {
           new_stickers_min_build: number | null
           one_sticker_from: string | null
           one_sticker_min_build: number | null
+          sticker_set2_min_build: number | null
           updated_at: string
         }
         Insert: {
@@ -103,6 +104,7 @@ export type Database = {
           new_stickers_min_build?: number | null
           one_sticker_from?: string | null
           one_sticker_min_build?: number | null
+          sticker_set2_min_build?: number | null
           updated_at?: string
         }
         Update: {
@@ -114,6 +116,7 @@ export type Database = {
           new_stickers_min_build?: number | null
           one_sticker_from?: string | null
           one_sticker_min_build?: number | null
+          sticker_set2_min_build?: number | null
           updated_at?: string
         }
         Relationships: []
@@ -5024,6 +5027,7 @@ export type Database = {
         }
         Returns: string
       }
+      sticker_set2_on: { Args: never; Returns: boolean }
       storage_objects_for_user: {
         Args: { p_user: string }
         Returns: {
