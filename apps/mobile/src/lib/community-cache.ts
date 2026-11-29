@@ -5,6 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CommunityInfo, FeedPost } from './community-api';
 import { todayCacheKey } from './device-cache-keys';
+import { isSignedInAs } from './me';
 
 const VERSION = 1;
 
@@ -77,7 +78,10 @@ export async function readCachedCommunity(userId: string, workspaceId: string): 
 /** Saves the state, or forgets it when there is no community any more (removed from it). Best effort. */
 export async function cacheCommunity(userId: string, workspaceId: string, c: CachedCommunity | null): Promise<void> {
   try {
-    if (c) await AsyncStorage.setItem(communityStateKey(userId), serializeCommunity(workspaceId, c));
+    if (c) {
+      // Never after Sign out or an account switch (a check may answer late).
+      if (isSignedInAs(userId)) await AsyncStorage.setItem(communityStateKey(userId), serializeCommunity(workspaceId, c));
+    }
     else await AsyncStorage.multiRemove([communityStateKey(userId), communityFeedKey(userId)]);
   } catch {
     // a head start only
@@ -93,6 +97,7 @@ export async function readCachedFeed(userId: string, communityId: string): Promi
 }
 
 export async function cacheFeed(userId: string, communityId: string, posts: readonly FeedPost[]): Promise<void> {
+  if (!isSignedInAs(userId)) return;
   try {
     await AsyncStorage.setItem(communityFeedKey(userId), serializeFeed(communityId, posts));
   } catch {

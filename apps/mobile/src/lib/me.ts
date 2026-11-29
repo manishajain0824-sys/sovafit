@@ -35,3 +35,12 @@ export async function requireMyId(signedOut: () => Error = () => new Error('You 
   if (!id) throw signedOut();
   return id;
 }
+
+/**
+ * False once another account (or nobody) is signed in: a copy read for `userId` must then not be saved any more,
+ * or it could outlive Sign out or land under the next account. True while no auth event has arrived yet (the very
+ * first moments of a launch, before anyone could have switched).
+ */
+export function isSignedInAs(userId: string): boolean {
+  return known === undefined || known === userId;
+}

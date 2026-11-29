@@ -8,7 +8,8 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     setItem: (k: string, v: string) => Promise.resolve(void store.set(k, v)),
   },
 }));
-vi.mock('./me', () => ({ myUserIdNow: () => me }));
+let switchedTo: string | null | undefined;
+vi.mock('./me', () => ({ myUserIdNow: () => me, isSignedInAs: (id: string) => (switchedTo === undefined ? me : switchedTo) === id }));
 
 import { MAX_SAVED, RESIGN_AFTER_MS, loadSaved, parseEntries, pick, remember, resetForTests, serializeEntries, signedNow, signedUrlsKey, type SignedEntry } from './signed-url-cache';
 
@@ -18,6 +19,7 @@ const k = (bucket: string, path: string) => `${bucket}\u0000${path}`;
 beforeEach(() => {
   store.clear();
   me = 'u1';
+  switchedTo = undefined;
   resetForTests();
   vi.useFakeTimers();
   vi.setSystemTime(T);
@@ -96,6 +98,14 @@ describe('the live store', () => {
     me = null;
     await loadSaved();
     remember('avatars', { p: 'https://x/p' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(store.size).toBe(0);
+  });
+
+  it('a save timer that fires after Sign out or a switch saves nothing (review M3)', async () => {
+    await loadSaved();
+    remember('avatars', { p: 'https://x/p' });
+    switchedTo = 'u2'; // signed in as someone else before the timer fired
     await vi.advanceTimersByTimeAsync(1000);
     expect(store.size).toBe(0);
   });

@@ -9,9 +9,15 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 
+let signedIn: string | null = 'u1';
+vi.mock('./me', () => ({ isSignedInAs: (id: string) => signedIn === id }));
+
 import { cacheClaim, claimCacheKey, parseCachedClaim, parseStoredSession, readCachedClaim } from './launch-cache';
 
-beforeEach(() => store.clear());
+beforeEach(() => {
+  store.clear();
+  signedIn = 'u1';
+});
 
 describe('parseStoredSession (drawing the app before the token refresh)', () => {
   const session = { access_token: 'a', refresh_token: 'r', expires_at: 1, user: { id: 'u1' } };
@@ -42,6 +48,14 @@ describe('the coach link saved on the phone', () => {
     await cacheClaim('u1', ws);
     expect(await readCachedClaim('u1')).toEqual(ws);
     expect(await readCachedClaim('u2')).toBeNull();
+  });
+
+  it('a check answering after Sign out or an account switch saves nothing (review M3)', async () => {
+    signedIn = 'u2';
+    await cacheClaim('u1', ws);
+    signedIn = null;
+    await cacheClaim('u1', ws);
+    expect(store.size).toBe(0);
   });
 
   it('a check with no coach (removed, coach account, not joined) forgets it, so the next launch waits for the check', async () => {

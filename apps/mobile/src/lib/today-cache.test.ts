@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }));
+const store = new Map<string, string>();
+let signedIn: string | null = 'u1';
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { setItem: (k: string, v: string) => Promise.resolve(void store.set(k, v)), getItem: (k: string) => Promise.resolve(store.get(k) ?? null) },
+}));
+vi.mock('./me', () => ({ isSignedInAs: (id: string) => signedIn === id }));
 
-import { PLAN_REUSE_MS, parseCachedToday, planToReuse, serializeToday, todayMainKey, type CachedTodayData } from './today-cache';
+import { cacheTodayData, parseCachedToday, readCachedTodayData, serializeToday, todayMainKey, type CachedTodayData } from './today-cache';
 
 const DAY = '2026-11-29';
 const w = { id: 'w1', name: 'Legs', scheduledOn: DAY, exerciseCount: 5, programName: 'Block A', programDay: { week: 1, day: 2 } };
@@ -51,21 +56,20 @@ describe('Today’s saved list (build 18: drawn at launch, then refreshed)', () 
   });
 });
 
-describe('planToReuse: Start uses the plan Today has just read', () => {
-  const fresh = { at: 1_000_000, plans: { w1: 'plan-1' } };
-
-  it('within a short while of the read', () => {
-    expect(planToReuse(fresh, 'w1', 1_000_000 + 5_000)).toBe('plan-1');
-    expect(planToReuse(fresh, 'w1', 1_000_000 + PLAN_REUSE_MS)).toBe('plan-1');
+describe('saving only for the account still signed in (review M3)', () => {
+  it('saves for the signed-in user', async () => {
+    store.clear();
+    signedIn = 'u1';
+    await cacheTodayData('u1', DAY, data);
+    expect(await readCachedTodayData('u1', DAY)).toEqual(data);
   });
 
-  it('not when older (read again), not for another workout, not before any online read', () => {
-    expect(planToReuse(fresh, 'w1', 1_000_000 + PLAN_REUSE_MS + 1)).toBeNull();
-    expect(planToReuse(fresh, 'w2', 1_000_001)).toBeNull();
-    expect(planToReuse(null, 'w1', 1_000_001)).toBeNull();
-  });
-
-  it('not when the phone clock went backwards', () => {
-    expect(planToReuse(fresh, 'w1', 999_000)).toBeNull();
+  it('a load answering after Sign out or an account switch saves nothing', async () => {
+    store.clear();
+    signedIn = null;
+    await cacheTodayData('u1', DAY, data);
+    signedIn = 'u2';
+    await cacheTodayData('u1', DAY, data);
+    expect(store.size).toBe(0);
   });
 });

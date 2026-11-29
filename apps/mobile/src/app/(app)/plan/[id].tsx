@@ -15,7 +15,9 @@ import { ExerciseBadges } from '@/components/exercise-badges';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
-import { Button, Card, ErrorText, Screen } from '@/components/ui';
+import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { isOfflineError } from '@/lib/network-failure';
+import { savedCopyStatus } from '@/lib/offline-pill';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { workoutStatuses } from '@/lib/active-log-logic';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
@@ -57,7 +59,15 @@ import { Divider } from '@/components/ui/divider';
 
 const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try again.';
 
-type Loaded = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ok'; workout: PlannedWorkout };
+type Loaded =
+  | { kind: 'loading' }
+  | { kind: 'missing' }
+  | { kind: 'failed' }
+  /**
+   * `saved`: the copy saved on the phone, drawn while the server's is on its way ("Updating…"; build 18). `offline`: the
+   * saved copy because the server could not be reached (the Offline pill).
+   */
+  | { kind: 'ok'; workout: PlannedWorkout; saved?: boolean; offline?: boolean };
 
 /** The copy the Workouts tab or Today saved on the phone, or null. */
 async function savedWorkout(id: string): Promise<PlannedWorkout | null> {
@@ -68,13 +78,14 @@ async function savedWorkout(id: string): Promise<PlannedWorkout | null> {
   return today ? { doc: today.doc, scheduledOn: today.scheduledOn, programName: null, programDay: null } : null;
 }
 
-/** The server's copy, else the one the Workouts tab or Today saved on the phone (no signal). */
-async function loadWorkout(id: string): Promise<PlannedWorkout | null> {
+/** The server's copy, else the one the Workouts tab or Today saved on the phone (`offline` when there was no signal). */
+async function loadWorkout(id: string): Promise<{ workout: PlannedWorkout; offline: boolean } | null> {
   try {
-    return await fetchPlannedWorkout(id);
+    const w = await fetchPlannedWorkout(id);
+    return w ? { workout: w, offline: false } : null;
   } catch (e) {
     const saved = await savedWorkout(id);
-    if (saved) return saved;
+    if (saved) return { workout: saved, offline: isOfflineError(e) };
     throw e;
   }
 }
@@ -130,24 +141,25 @@ export default function PlanPreview() {
         if (!saved || answered || shown.current) return;
         shown.current = true;
         early = saved;
-        setLoaded((l) => (l.kind === 'loading' ? { kind: 'ok', workout: saved } : l));
+        setLoaded((l) => (l.kind === 'loading' ? { kind: 'ok', workout: saved, saved: true } : l));
         decorate(saved);
       });
     try {
-      const w = await loadWorkout(id ?? '');
+      const got = await loadWorkout(id ?? '');
       answered = true;
-      if (!w) {
+      if (!got) {
         setLoaded({ kind: 'missing' });
         return;
       }
+      const w = got.workout;
       shown.current = true;
-      setLoaded({ kind: 'ok', workout: w });
+      setLoaded({ kind: 'ok', workout: w, offline: got.offline });
       const shownEarly: PlannedWorkout | null = early;
       if (!shownEarly || !sameAs(shownEarly, w)) decorate(w);
     } catch {
       answered = true;
       await savedRead;
-      setLoaded((l) => (l.kind === 'ok' ? l : { kind: 'failed' }));
+      setLoaded((l) => (l.kind === 'ok' ? { ...l, saved: false } : { kind: 'failed' }));
     }
   }, [id]);
 
@@ -206,9 +218,18 @@ export default function PlanPreview() {
             <Text style={[text('body'), styles.bold, styles.muted]}>
               {previewSubtitle(workout.scheduledOn, workout.programName, workout.programDay)}
             </Text>
-            <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header">
-              {workout.doc.name}
-            </Text>
+            <OfflineTitle
+              offline={loaded.kind === 'ok' && !!loaded.offline}
+              updating={
+                loaded.kind === 'ok' &&
+                savedCopyStatus({ fromSaved: !!loaded.saved, loading: !!loaded.saved, offline: !!loaded.offline }) === 'updating'
+              }
+            >
+              {/* flexShrink: a long name wraps inside the row instead of running off the screen. */}
+              <Text style={[text('screenTitle'), styles.title, styles.shrink]} accessibilityRole="header">
+                {workout.doc.name}
+              </Text>
+            </OfflineTitle>
             <Text testID="plan-meta" style={[text('body'), styles.bold]}>
               {planMeta(planTotals(workout.doc), true)}
             </Text>
@@ -411,6 +432,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.surface,
   },
   title: { fontSize: 30 },
+  shrink: { flexShrink: 1 },
   sectionTitle: { fontSize: 18, marginTop: 4 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   ink: { color: palette.ink },

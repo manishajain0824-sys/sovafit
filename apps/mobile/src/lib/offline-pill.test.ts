@@ -27,3 +27,24 @@ describe('communityOfflineState', () => {
     expect(COMMUNITY_OFFLINE_EMPTY).toBe('Offline. The community shows when you’re back online.');
   });
 });
+
+describe('savedCopyStatus: “Updating…” while a saved copy is on screen (build 18)', () => {
+  it('shows while the saved copy is on screen and the fresh read is in flight', async () => {
+    const { savedCopyStatus, UPDATING_TEXT } = await import('./offline-pill');
+    expect(UPDATING_TEXT).toBe('Updating…');
+    expect(savedCopyStatus({ fromSaved: true, loading: true, offline: false })).toBe('updating');
+  });
+
+  it('hidden once fresh data is in (or the read ended), or when nothing saved is shown', async () => {
+    const { savedCopyStatus } = await import('./offline-pill');
+    expect(savedCopyStatus({ fromSaved: false, loading: false, offline: false })).toBeNull();
+    expect(savedCopyStatus({ fromSaved: true, loading: false, offline: false })).toBeNull();
+    expect(savedCopyStatus({ fromSaved: false, loading: true, offline: false })).toBeNull();
+  });
+
+  it('offline: the Offline pill replaces it', async () => {
+    const { savedCopyStatus } = await import('./offline-pill');
+    expect(savedCopyStatus({ fromSaved: true, loading: true, offline: true })).toBe('offline');
+    expect(savedCopyStatus({ fromSaved: true, loading: false, offline: true })).toBe('offline');
+  });
+});

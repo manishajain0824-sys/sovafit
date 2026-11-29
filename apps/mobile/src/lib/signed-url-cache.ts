@@ -6,7 +6,7 @@
 // `caltracker.today.` prefix, so Sign out forgets it. Pure parts are unit tested.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { todayCacheKey } from './device-cache-keys';
-import { myUserIdNow } from './me';
+import { isSignedInAs, myUserIdNow } from './me';
 
 /** The links are made for an hour: renew a bit before they run out. */
 export const RESIGN_AFTER_MS = 50 * 60 * 1000;
@@ -110,7 +110,8 @@ export function remember(bucket: string, urls: Record<string, string>, at = Date
   if (!id || saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    if (owner !== id) return;
+    // Never after Sign out or an account switch.
+    if (owner !== id || !isSignedInAs(id)) return;
     void AsyncStorage.setItem(signedUrlsKey(id), serializeEntries(memory, Date.now())).catch(() => undefined);
   }, SAVE_DELAY_MS);
 }

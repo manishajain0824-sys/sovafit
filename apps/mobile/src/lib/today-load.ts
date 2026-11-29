@@ -13,6 +13,7 @@ import {
   type CachedDetail,
   type LogForDay,
 } from './log-api';
+import { isOfflineError } from './network-failure';
 import { isFirstTimeClient, type WorkoutSummary } from './workouts';
 import { fetchAnyWorkout, fetchMyCoachName, fetchNextWorkout, fetchWorkoutDetail, fetchWorkoutsBetween } from './workouts-api';
 
@@ -32,7 +33,7 @@ export type TodayData =
       offline: boolean;
       /** The saved copies offline; online the plans arrive later (`plansLater`), so Today never waits on them. */
       plans: Plans;
-      /** `fresh`: read from the server just now (Start may reuse them), not the copy saved on the phone. */
+      /** `fresh`: read from the server just now, not the copy saved on the phone. */
       plansLater: Promise<{ plans: Plans; fresh: boolean }> | null;
     };
 
@@ -107,14 +108,31 @@ export async function loadToday(today: IsoDate): Promise<TodayData> {
 }
 
 /**
- * The planned workout to start from: the plan Today read moments ago (build 18: no second read), else the server's
- * copy, else the one saved on the phone without signal.
+ * The planned workout to start from: always the server's newest copy when it answers in time (owner decision, build
+ * 18: never a plan Today read earlier), else the one saved on the phone without signal (as before), else none.
  */
-export async function workoutToStart(id: string, justRead: WorkoutDoc | null): Promise<WorkoutDoc> {
-  if (justRead) return justRead;
+export async function workoutToStart(id: string): Promise<WorkoutDoc> {
   const fresh = await within(fetchWorkoutDetail(id), DETAIL_WAIT_MS);
   if (fresh) return fresh.doc;
   const saved = (await readCachedDetail(localToday(), id))?.doc;
   if (!saved) throw new Error('workout not available');
   return saved;
+}
+
+/** Loads can overlap (focus, pull to refresh, live changes): only the latest one's answers are applied. */
+export function createLoadTickets() {
+  let latest = 0;
+  return {
+    next: (): number => ++latest,
+    isCurrent: (ticket: number): boolean => ticket === latest,
+  };
+}
+
+/**
+ * Today's load failed. With the saved copy on screen and no signal: keep it, with the Offline pill. Any other failure
+ * (a refusal, a bug): the error card (which reports itself to analytics), the saved list staying visible but not
+ * labelled offline.
+ */
+export function afterLoadFailure(fromSaved: boolean, error: unknown): 'offline' | 'error' {
+  return fromSaved && isOfflineError(error) ? 'offline' : 'error';
 }

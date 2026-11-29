@@ -15,3 +15,20 @@ export function isNetworkFailure(e: unknown): boolean {
   if (typeof x.statusCode === 'string' && x.statusCode !== '') return false;
   return NETWORK.test(`${String(x.name)}: ${String(x.message)}`) || x.status === 0;
 }
+
+/**
+ * Like isNetworkFailure, also looking one level into `cause`: the read helpers (workouts-api `failed`) replace the
+ * server's error with plain words for the screen and keep the original there. Used to tell "no signal" (show the saved
+ * copy with the Offline pill) from any other failure (show the error).
+ */
+export function isOfflineError(e: unknown): boolean {
+  if (isNetworkFailure(e)) return true;
+  const cause = typeof e === 'object' && e !== null ? (e as { cause?: unknown }).cause : undefined;
+  return isNetworkFailure(cause);
+}
+
+/** A PostgREST answer about the request's shape (PGRST2xx: an embed or column it can't resolve), not the data. */
+export function isPostgrestShapeError(e: unknown): boolean {
+  const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
+  return typeof code === 'string' && /^PGRST2\d\d$/.test(code);
+}

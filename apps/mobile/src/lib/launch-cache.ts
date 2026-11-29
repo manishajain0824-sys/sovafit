@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import type { ClaimedWorkspace } from './claim';
 import { todayCacheKey } from './device-cache-keys';
+import { isSignedInAs } from './me';
 
 /** The session supabase-js saved, if it is readable and has a user. Null otherwise (never throws). */
 export function parseStoredSession(raw: string | null): Session | null {
@@ -53,7 +54,10 @@ export async function readCachedClaim(userId: string): Promise<ClaimedWorkspace 
  */
 export async function cacheClaim(userId: string, workspace: ClaimedWorkspace | null): Promise<void> {
   try {
-    if (workspace) await AsyncStorage.setItem(claimCacheKey(userId), JSON.stringify(workspace));
+    if (workspace) {
+      // Never after Sign out or an account switch (the check may answer late).
+      if (isSignedInAs(userId)) await AsyncStorage.setItem(claimCacheKey(userId), JSON.stringify(workspace));
+    }
     else await AsyncStorage.removeItem(claimCacheKey(userId));
   } catch {
     // the saved copy is only a head start

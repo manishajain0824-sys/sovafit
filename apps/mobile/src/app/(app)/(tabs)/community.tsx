@@ -13,7 +13,7 @@ import { cacheFeed, readCachedFeed } from '@/lib/community-cache';
 import { useLive } from '@/lib/community-live';
 import { useCommunity } from '@/lib/use-community';
 import { useSession } from '@/lib/session';
-import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y } from '@/lib/offline-pill';
+import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y, savedCopyStatus, UPDATING_A11Y } from '@/lib/offline-pill';
 import { useUnits } from '@/lib/use-units';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -51,11 +51,19 @@ export default function CommunityScreen() {
 
   // Build 18 ("stale-while-revalidate"): the feed saved at the last read shows at once, then the server's replaces it.
   const feedShown = useRef<string | null>(null);
+  const postsRef = useRef(posts);
+  postsRef.current = posts;
+  // "Updating…" beside the title while the saved feed is on screen and a read is in flight (savedCopyStatus).
+  const [feedFromSaved, setFeedFromSaved] = useState(false);
+  const inFlight = useRef(0);
+  const [feedLoading, setFeedLoading] = useState(false);
   useEffect(() => {
     if (!community || !me) return;
     let alive = true;
     void readCachedFeed(me, community.id).then((saved) => {
-      if (alive && saved && feedShown.current !== community.id) setPosts((p) => p ?? saved);
+      if (!alive || !saved || feedShown.current === community.id || postsRef.current !== null) return;
+      setPosts(saved);
+      setFeedFromSaved(true);
     });
     return () => {
       alive = false;
@@ -64,6 +72,8 @@ export default function CommunityScreen() {
 
   const load = useCallback(async () => {
     if (!community) return;
+    inFlight.current += 1;
+    setFeedLoading(true);
     try {
       const fresh = await loadFeed(community.id);
       feedShown.current = community.id;
@@ -73,6 +83,10 @@ export default function CommunityScreen() {
     } catch {
       setError({ code: 'community_load_failed' });
     }
+    // Fresh feed in, or the read failed (its error or the Offline pill shows instead): no longer "Updating…".
+    setFeedFromSaved(false);
+    inFlight.current -= 1;
+    if (inFlight.current === 0) setFeedLoading(false);
     setNow(Date.now());
   }, [community, me]);
 
@@ -136,6 +150,7 @@ export default function CommunityScreen() {
   ];
   const circle = [styles.circle, { borderRadius: radius.pill }];
   const offlineState = communityOfflineState({ ready, offline, hasCommunity: community !== null });
+  const feedUpdating = savedCopyStatus({ fromSaved: feedFromSaved, loading: feedLoading, offline: offlineState === 'pill' }) === 'updating';
 
   return (
     <Screen
@@ -152,10 +167,14 @@ export default function CommunityScreen() {
             'Community',
             subtitle,
             offlineState === 'pill' ? offlinePillA11y(false).label : null,
+            feedUpdating ? UPDATING_A11Y : null,
           ]
             .filter(Boolean)
             .join(', ')}>
-          <OfflineTitle offline={offlineState === 'pill'}>
+          <OfflineTitle
+            offline={offlineState === 'pill'}
+            updating={feedUpdating}
+          >
             <Text style={text('screenTitle')} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               Community
             </Text>

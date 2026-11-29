@@ -7,6 +7,7 @@ import type { IsoDate, Units, WorkoutDoc, WorkoutTreeRow } from '@caltracker/sha
 import { todayCacheKey } from './device-cache-keys';
 import { parseCachedPlan, type CachedPlan } from './plan-cache';
 import { requireMyId } from './me';
+import { isPostgrestShapeError } from './network-failure';
 import { supabase } from './supabase';
 import { programDayOf, type PlannedWorkout } from './workouts-plan';
 import { WORKOUT_DETAIL_SELECT, WORKOUT_SUMMARY_SELECT, embeddedVideoRows, resolveVideoUrls, toWorkoutSummary, type WorkoutSummary, type WorkoutSummaryRow } from './workouts';
@@ -18,7 +19,8 @@ export const SAVE_UNITS_FAILED = 'Could not save your units. Try again.';
 /** Keeps the server's detail in the developer log and gives the screen plain words. */
 function failed(what: string, error: { message: string }, shown: string = LOAD_FAILED): Error {
   console.warn(`[workouts] ${what}: ${error.message}`);
-  return new Error(shown);
+  // The server's error stays as `cause`, so a screen can tell no signal from a refusal (isOfflineError).
+  return Object.assign(new Error(shown), { cause: error });
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -70,7 +72,8 @@ export async function fetchWorkoutDetail(
 ): Promise<{ doc: WorkoutDoc; scheduledOn: IsoDate; videoUrls: Record<string, string> } | null> {
   if (!UUID.test(id)) return null;
   const me = await myId();
-  // Build 18: one request. Should the server ever refuse the embedded videos, the earlier three-step read is used.
+  // Build 18: one request. Should PostgREST ever refuse the embedded videos (a PGRST2xx shape error), the earlier
+  // three-step read is used; any other failure (no signal, a refusal) fails as before.
   const one = await supabase.from('workouts').select(`${WORKOUT_DETAIL_SELECT}, workspace_id`).eq('id', id).eq('client_id', me).maybeSingle();
   if (!one.error) {
     if (!one.data) return null;
@@ -79,6 +82,7 @@ export async function fetchWorkoutDetail(
     const { own, pinned } = embeddedVideoRows(row, row.workspace_id);
     return { doc, scheduledOn: row.scheduled_on ?? '', videoUrls: resolveVideoUrls(doc.blocks.flatMap((b) => b.exercises), own, pinned) };
   }
+  if (!isPostgrestShapeError(one.error)) throw failed('workout detail', one.error);
   console.warn(`[workouts] workout detail (one request): ${one.error.message}`);
   const { data, error } = await supabase
     .from('workouts')

@@ -23,3 +23,22 @@ describe('isNetworkFailure', () => {
     expect(isNetworkFailure('Network request failed')).toBe(false);
   });
 });
+
+describe('isOfflineError / isPostgrestShapeError (build 18)', () => {
+  it('looks one level into cause, as the read helpers keep the server error there', async () => {
+    const { isOfflineError } = await import('./network-failure');
+    expect(isOfflineError(Object.assign(new Error('Something went wrong.'), { cause: { message: 'TypeError: Network request failed', code: '' } }))).toBe(true);
+    expect(isOfflineError(Object.assign(new Error('Something went wrong.'), { cause: { message: 'denied', code: '42501' } }))).toBe(false);
+    expect(isOfflineError(new Error('Something went wrong.'))).toBe(false);
+    expect(isOfflineError({ message: 'TypeError: Network request failed', code: '' })).toBe(true);
+  });
+
+  it('PGRST2xx only', async () => {
+    const { isPostgrestShapeError } = await import('./network-failure');
+    expect(isPostgrestShapeError({ code: 'PGRST200', message: 'Could not find a relationship' })).toBe(true);
+    expect(isPostgrestShapeError({ code: 'PGRST201' })).toBe(true);
+    expect(isPostgrestShapeError({ code: 'PGRST116' })).toBe(false);
+    expect(isPostgrestShapeError({ code: '', message: 'TypeError: Network request failed' })).toBe(false);
+    expect(isPostgrestShapeError(null)).toBe(false);
+  });
+});

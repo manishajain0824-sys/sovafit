@@ -6,6 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { IsoDate } from '@caltracker/shared';
 import { todayCacheKey } from './device-cache-keys';
+import { isSignedInAs } from './me';
 import type { LogForDay } from './log-api';
 import { isLogForDay } from './plan-cache';
 import type { WorkoutSummary } from './workouts';
@@ -73,21 +74,11 @@ export async function readCachedTodayData(userId: string, today: IsoDate): Promi
 
 /** Best effort: the copy on the phone is only a head start. */
 export async function cacheTodayData(userId: string, today: IsoDate, data: CachedTodayData): Promise<void> {
+  // Never after Sign out or an account switch (a load may answer late).
+  if (!isSignedInAs(userId)) return;
   try {
     await AsyncStorage.setItem(todayMainKey(userId), serializeToday(today, data));
   } catch {
     // keep going
   }
-}
-
-/** How long a plan Today has just read is used as is by Start, instead of reading it again. */
-export const PLAN_REUSE_MS = 2 * 60 * 1000;
-
-/**
- * Start reuses the whole plan Today read moments ago (online) instead of waiting for the server again; an older one,
- * or one only from the phone's copy, is read again (with the saved copy as the fallback, as before).
- */
-export function planToReuse<T>(fresh: { at: number; plans: Readonly<Record<string, T>> } | null, workoutId: string, now: number): T | null {
-  if (!fresh || now - fresh.at > PLAN_REUSE_MS || now < fresh.at) return null;
-  return fresh.plans[workoutId] ?? null;
 }

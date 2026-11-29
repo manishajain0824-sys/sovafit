@@ -21,7 +21,7 @@ const { api, log } = vi.hoisted(() => ({
 vi.mock('./workouts-api', () => api);
 vi.mock('./log-api', () => log);
 
-import { loadToday, workoutToStart } from './today-load';
+import { afterLoadFailure, createLoadTickets, loadToday, workoutToStart } from './today-load';
 
 const DAY = '2026-11-29';
 const summary = (id: string) => ({ id, name: `W ${id}`, scheduledOn: DAY, exerciseCount: 3, programName: null });
@@ -132,19 +132,70 @@ describe('loadToday: one round to the server (build 18)', () => {
   });
 });
 
-describe('workoutToStart', () => {
-  it('uses the plan Today has just read, without asking the server again', async () => {
-    await expect(workoutToStart('w1', doc('w1'))).resolves.toEqual(doc('w1'));
-    expect(api.fetchWorkoutDetail).not.toHaveBeenCalled();
+describe('workoutToStart (owner decision: Start always reads the newest plan)', () => {
+  it('asks the server even right after Today loaded the same plan', async () => {
+    api.fetchWorkoutsBetween.mockResolvedValue([summary('w1')]);
+    api.fetchAnyWorkout.mockResolvedValue([summary('w1')]);
+    api.fetchNextWorkout.mockResolvedValue(null);
+    log.fetchLogsForDays.mockResolvedValue([]);
+    api.fetchWorkoutDetail.mockResolvedValue({ doc: doc('w1'), scheduledOn: DAY, videoUrls: {} });
+    const today = await loadToday(DAY);
+    if (today.kind === 'today') await today.plansLater;
+    api.fetchWorkoutDetail.mockClear();
+    api.fetchWorkoutDetail.mockResolvedValueOnce({ doc: doc('edited'), scheduledOn: DAY, videoUrls: {} });
+    await expect(workoutToStart('w1')).resolves.toEqual(doc('edited'));
+    expect(api.fetchWorkoutDetail).toHaveBeenCalledTimes(1);
+    expect(api.fetchWorkoutDetail).toHaveBeenCalledWith('w1');
   });
 
-  it('otherwise the server’s copy, else the copy saved on the phone, else it fails', async () => {
-    api.fetchWorkoutDetail.mockResolvedValueOnce({ doc: doc('fresh'), scheduledOn: DAY, videoUrls: {} });
-    await expect(workoutToStart('w1', null)).resolves.toEqual(doc('fresh'));
+  it('no signal: the copy saved on the phone (as before), else it fails', async () => {
     api.fetchWorkoutDetail.mockRejectedValueOnce(new Error('offline'));
     log.readCachedDetail.mockResolvedValueOnce({ doc: doc('saved'), scheduledOn: DAY, videoUrls: {} });
-    await expect(workoutToStart('w1', null)).resolves.toEqual(doc('saved'));
+    await expect(workoutToStart('w1')).resolves.toEqual(doc('saved'));
     api.fetchWorkoutDetail.mockRejectedValueOnce(new Error('offline'));
-    await expect(workoutToStart('w1', null)).rejects.toThrow();
+    await expect(workoutToStart('w1')).rejects.toThrow();
+  });
+});
+
+describe('afterLoadFailure: Today’s saved copy and a failed refresh (review M2)', () => {
+  const network = Object.assign(new Error('Something went wrong. Pull down to try again.'), {
+    cause: { message: 'TypeError: Network request failed', code: '' },
+  });
+  const refused = Object.assign(new Error('Something went wrong. Pull down to try again.'), {
+    cause: { message: 'permission denied', code: '42501' },
+  });
+
+  it('saved copy on screen + no signal: keep it, with the Offline pill', () => {
+    expect(afterLoadFailure(true, network)).toBe('offline');
+    expect(afterLoadFailure(true, { message: 'TypeError: Network request failed', code: '' })).toBe('offline');
+  });
+
+  it('saved copy on screen + any other failure: the error card, not labelled offline', () => {
+    expect(afterLoadFailure(true, refused)).toBe('error');
+    expect(afterLoadFailure(true, new Error('bug'))).toBe('error');
+  });
+
+  it('nothing saved on screen: the error card, as before', () => {
+    expect(afterLoadFailure(false, network)).toBe('error');
+    expect(afterLoadFailure(false, refused)).toBe('error');
+  });
+});
+
+describe('load tickets: a late, older load never overwrites a newer one (review M1)', () => {
+  it('only the latest ticket is current, so an older load’s late plans are dropped', async () => {
+    const tickets = createLoadTickets();
+    const applied: string[] = [];
+    const first = tickets.next();
+    const late = deferred<string>();
+    void late.promise.then((p) => {
+      if (tickets.isCurrent(first)) applied.push(p);
+    });
+    const second = tickets.next(); // pull to refresh while the first is still reading its plans
+    late.resolve('plans from the first load');
+    await late.promise;
+    await Promise.resolve();
+    expect(applied).toEqual([]);
+    expect(tickets.isCurrent(second)).toBe(true);
+    expect(tickets.isCurrent(first)).toBe(false);
   });
 });

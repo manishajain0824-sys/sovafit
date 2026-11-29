@@ -27,8 +27,9 @@ import { readCachedToday, type CachedDetail } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { cacheFirstTime, fetchFirstName, readCachedFirstName } from '@/lib/today-api';
-import { cacheTodayData, planToReuse, readCachedTodayData } from '@/lib/today-cache';
-import { loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
+import { cacheTodayData, readCachedTodayData } from '@/lib/today-cache';
+import { afterLoadFailure, createLoadTickets, loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
+import { savedCopyStatus } from '@/lib/offline-pill';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
 import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/today-logic';
 import { nextUpLabel } from '@/lib/log-flow-model';
@@ -83,7 +84,7 @@ export default function Today() {
   // The guard itself is a ref: state only updates on the next render, so two quick taps could both get past it.
   const startingRef = useRef(false);
   // Loads can overlap (focus + pull to refresh): only the latest answer is shown.
-  const latest = useRef(0);
+  const latest = useRef(createLoadTickets()).current;
   const finishedRef = useRef(finished);
   useEffect(() => {
     finishedRef.current = finished;
@@ -93,16 +94,18 @@ export default function Today() {
 
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
-  // The whole plans the latest online load read, and when: Start reuses them for a short while (planToReuse).
-  const freshPlans = useRef<{ at: number; plans: Plans } | null>(null);
-  // True while the list on screen is the copy saved on the phone at launch (not yet replaced by a load).
+  // True while the list on screen is the copy saved on the phone at launch (not yet replaced by a load). The state copy
+  // drives "Updating…" beside the greeting while a load is in flight (savedCopyStatus).
   const fromSaved = useRef(false);
+  const [showingSaved, setShowingSaved] = useState(false);
+  const [loading, setLoading] = useState(false);
   // A load has answered (data or error): the saved copy must not replace it any more.
   const answered = useRef(false);
 
   const load = useCallback(async () => {
-    const ticket = ++latest.current;
+    const ticket = latest.next();
     const day = localToday();
+    setLoading(true);
     try {
       const next = await loadToday(day);
       // For the welcome on the next fresh open: "Welcome, Maya" for a new client, else "Welcome back".
@@ -110,9 +113,9 @@ export default function Today() {
       if (uid && (next.kind === 'first-time' || !next.offline)) cacheFirstTime(uid, next.kind === 'first-time');
       if (next.kind === 'today') {
         setPlans((p) => ({ ...p, ...next.plans }));
+        // Only the latest load's plans: an older load answering late must not put back plans it read earlier.
         void next.plansLater?.then((later) => {
-          setPlans((p) => ({ ...p, ...later.plans }));
-          if (later.fresh) freshPlans.current = { at: Date.now(), plans: later.plans };
+          if (latest.isCurrent(ticket)) setPlans((p) => ({ ...p, ...later.plans }));
         });
       }
       // Saved for the next launch, which draws Today from it at once (build 18). Never the offline copy.
@@ -123,20 +126,28 @@ export default function Today() {
           next.kind === 'first-time' ? next : { kind: 'today', workouts: next.workouts, next: next.next, logs: next.logs },
         );
       }
-      if (ticket !== latest.current) return;
+      if (!latest.isCurrent(ticket)) return;
       answered.current = true;
       fromSaved.current = false;
+      setShowingSaved(false);
+      setLoading(false);
       setData(next);
       setError(null);
       // The workout just finished here is now in the server's list: Done ✓ no longer needs the phone's memory.
       if (next.kind === 'today' && finishedIsLoaded(finishedRef.current, next.logs)) forgetFinished();
-    } catch {
-      if (ticket !== latest.current) return;
+    } catch (e) {
+      if (!latest.isCurrent(ticket)) return;
       answered.current = true;
-      if (fromSaved.current) {
+      setLoading(false);
+      if (afterLoadFailure(fromSaved.current, e) === 'offline') {
         // The saved copy is on screen and the server can't be reached: keep it, marked offline (as the offline copy is).
         setData((d) => (d?.kind === 'today' ? { ...d, offline: true } : d));
-      } else setError({ code: 'today_load_failed', text: LOAD_FAILED });
+      } else {
+        // Any other failure: the error card (it reports itself), the saved list staying visible, not labelled offline.
+        fromSaved.current = false;
+        setShowingSaved(false);
+        setError({ code: 'today_load_failed', text: LOAD_FAILED });
+      }
     }
     // Today (or its error) is on screen: the welcome fades into it.
     welcomeGate.todayReady();
@@ -152,6 +163,7 @@ export default function Today() {
       // Not when the server answered first.
       if (!alive || !saved || answered.current) return;
       fromSaved.current = true;
+      setShowingSaved(true);
       setData(saved.kind === 'first-time' ? saved : { ...saved, offline: false, plans: {}, plansLater: null });
       setPlans((p) => ({ ...plansOf(details), ...p }));
       welcomeGate.todayReady();
@@ -330,9 +342,10 @@ export default function Today() {
     startingRef.current = true;
     setStarting(w.id);
     try {
-      // The plan is read (or reused) while the provider checks for a workout in progress elsewhere (build 18: in
-      // parallel, not one after the other). No plan at all: START_FAILED below, as before.
-      const log = await start(workoutToStart(w.id, planToReuse(freshPlans.current, w.id, Date.now())));
+      // Always the newest plan (owner decision), read while the provider checks for a workout in progress elsewhere
+      // (build 18: in parallel, not one after the other). The button shows its loading state meanwhile. No plan at
+      // all (no signal and nothing saved): START_FAILED below, as before.
+      const log = await start(workoutToStart(w.id));
       openLog(log.id);
     } catch {
       Alert.alert(START_FAILED);
@@ -386,6 +399,7 @@ export default function Today() {
           greeting={greeting(firstName.data)}
           workspaceName={workspace?.workspaceName ?? ''}
           offline={data?.kind === 'today' && data.offline}
+          updating={savedCopyStatus({ fromSaved: showingSaved, loading, offline: data?.kind === 'today' && data.offline }) === 'updating'}
           onSignOut={() => void askToSignOut()}
         />
 

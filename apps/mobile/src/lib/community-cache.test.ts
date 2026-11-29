@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }));
+const store = new Map<string, string>();
+let signedIn: string | null = 'u1';
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    setItem: (k: string, v: string) => Promise.resolve(void store.set(k, v)),
+    multiRemove: (ks: string[]) => Promise.resolve(void ks.forEach((k) => store.delete(k))),
+  },
+}));
+vi.mock('./me', () => ({ isSignedInAs: (id: string) => signedIn === id }));
 
 import type { FeedPost } from './community-api';
-import { communityFeedKey, communityStateKey, parseCachedCommunity, parseCachedFeed, serializeCommunity, serializeFeed } from './community-cache';
+import { cacheCommunity, cacheFeed, communityFeedKey, communityStateKey, parseCachedCommunity, parseCachedFeed, serializeCommunity, serializeFeed } from './community-cache';
 
 const community = { id: 'c1', workspaceId: 'ws1', name: 'Community' };
 const post: FeedPost = {
@@ -60,5 +68,22 @@ describe('the feed saved on the phone (shown first, then refreshed)', () => {
     expect(parseCachedFeed(null, 'c1')).toBeNull();
     expect(parseCachedFeed('nope', 'c1')).toBeNull();
     expect(parseCachedFeed(JSON.stringify({ v: 1, communityId: 'c1', posts: {} }), 'c1')).toBeNull();
+  });
+});
+
+describe('saving only for the account still signed in (review M3)', () => {
+  it('saves for the signed-in user; nothing after Sign out or a switch', async () => {
+    store.clear();
+    signedIn = 'u1';
+    await cacheCommunity('u1', 'ws1', { community, coaches: new Set(), blocked: new Set() });
+    await cacheFeed('u1', 'c1', [post]);
+    expect(store.size).toBe(2);
+    store.clear();
+    signedIn = 'u2';
+    await cacheCommunity('u1', 'ws1', { community, coaches: new Set(), blocked: new Set() });
+    await cacheFeed('u1', 'c1', [post]);
+    signedIn = null;
+    await cacheFeed('u1', 'c1', [post]);
+    expect(store.size).toBe(0);
   });
 });
