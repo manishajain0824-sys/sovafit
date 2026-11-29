@@ -16,7 +16,7 @@ describe('noCoachScreen', () => {
 });
 
 describe('coachSiteUrl', () => {
-  it('defaults to the staging coach site', () => {
+  it('defaults to the coach site (coach.sovafit.app)', () => {
     expect(COACH_SITE_DEFAULT).toBe('https://coach.sovafit.app');
     expect(coachSiteUrl(undefined)).toBe(COACH_SITE_DEFAULT);
     expect(coachSiteUrl('')).toBe(COACH_SITE_DEFAULT);

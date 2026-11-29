@@ -39,7 +39,8 @@ export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === AASA_PATH) return NextResponse.next();
   const host = hostOf(request);
   // The old coach address: permanent, same path and query. GET/HEAD get a 301 (cached by browsers and search engines);
-  // anything else a 308, so a form posted from a tab left open on staging keeps its method and body.
+  // anything else a 308 (keeps the method). A form posted from a tab left open on staging does not carry its session:
+  // cookies are per host, so the coach signs in again on coach.sovafit.app.
   if (host === LEGACY_SITE_HOST && !servedOnLegacyHost(request.nextUrl.pathname)) {
     return redirectToCoach(request, request.method === 'GET' || request.method === 'HEAD' ? 301 : 308);
   }

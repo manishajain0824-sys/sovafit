@@ -150,7 +150,7 @@ Supabase Auth holds the passkey settings per project, so each environment has it
 | Environment | Relying Party ID | Origins |
 | --- | --- | --- |
 | Local | `localhost` | `http://localhost:3000` |
-| Staging project (coach site) | `sovafit.app` (from the coach.sovafit.app cut-over; was `staging.sovafit.app`, before that `staging.caltracker.app`) | `https://coach.sovafit.app` |
+| Staging project (coach site) | `sovafit.app` (from the coach.sovafit.app cut-over; was `staging.sovafit.app`, before that `staging.caltracker.app`) | `https://coach.sovafit.app`, plus `https://staging.sovafit.app` for the first 7 days (free rollback) |
 | Production | decide at go-live (`sovafit.app` lets passkeys work on every subdomain) | `https://coach.sovafit.app` |
 
 The RP ID is a Supabase Auth setting (`webauthn_rp_id`, `webauthn_rp_origins`, `webauthn_rp_display_name` in the
@@ -160,9 +160,20 @@ RP ID must be the page's host or a parent of it, so `staging.sovafit.app` cannot
 sets it to `sovafit.app`, which covers every subdomain, so a later move (to the apex, or a new subdomain) needs only a
 new origin, never another RP ID change.
 
-Changing the RP ID ends every passkey made under the old one (5 passkeys on 3 coach accounts on 29 Nov 2026). Those
-coaches sign in with password and authenticator code, then remove the old passkey and add a new one in Profile (or an
-admin resets their two-step sign-in).
+Changing the RP ID ends every passkey made under the old one (5 passkeys on 3 coach accounts on 29 Nov 2026). The
+`coach_passkeys` rows and Supabase's passkey records survive, so the site still counts the passkey as a method
+(`hasSecondMethod`): a coach who also has the authenticator app gets the code step as before (the code is the default
+whenever `totp_factor_id` is set), then removes the dead passkey and adds a new one in Profile. A coach whose only
+method is a passkey gets "Use your passkey", which can no longer succeed: before the change, an admin runs **Reset
+two-step sign-in** for them (admin site, the coach's page), so their next sign-in starts set-up. Do not delete
+`coach_passkeys` rows by SQL: the Supabase passkey would stay and count as unapproved. Find those coaches first:
+
+```sql
+select u.email, count(p.passkey_id) as passkeys
+from public.coach_passkeys p join auth.users u on u.id = p.user_id
+left join public.coach_security cs on cs.user_id = p.user_id
+where cs.totp_factor_id is null group by u.email;
+```
 
 **The RP ID can't change later**: every passkey made under one ID stops working under another. Staging passkeys will
 not carry over to production.
@@ -259,7 +270,12 @@ apple-app-site-association file and the public files (email images, privacy, ter
 only claim staging and the apex, invite emails sent before the cut-over link to staging, and iOS never opens an app
 for a link that redirects to another host.
 
-Live settings that are not in code (all by hand, in this order, before the merge): Supabase Auth Site URL and redirect
-URLs (staging.md, step 2), the passkey RP ID and origins (above), and the Turnstile widget's hostnames (add
-`coach.sovafit.app`; the site checks the token's hostname against the request's host, so no code or key change).
-Session, trusted-device and two-step cookies are per host, so every coach signs in again once on coach.sovafit.app.
+Live settings that are not in code, by hand: before the merge, Supabase Auth redirect URLs (add
+`https://coach.sovafit.app/**`, keep staging for 7 days) and Site URL (staging.md, step 2); together with the merge,
+the passkey RP ID `sovafit.app` with origins coach + staging for 7 days (above). Turnstile needs no change: the widget's
+domain is `sovafit.app`, which covers its subdomains, and the site checks the token's hostname against the request's
+host. Session, trusted-device and two-step cookies are per host, so every coach signs in again once on
+coach.sovafit.app (a form posted from an old staging tab is redirected but lands signed out).
+
+Never add a redirect from coach.sovafit.app back to staging.sovafit.app: browsers keep the staging -> coach 301, so the
+two would loop. To roll back, serve the site on both hosts (revert the redirect) instead.
