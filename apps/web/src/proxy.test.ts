@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
-import { PERMISSIONS_POLICY } from '@caltracker/shared';
+import { COACH_HOST, PERMISSIONS_POLICY, UNIVERSAL_LINK_HOSTS } from '@caltracker/shared';
 
 let seen: NextRequest | null = null;
 vi.mock('@/lib/supabase/middleware', () => ({
@@ -72,5 +72,25 @@ describe('universal links on both hosts', () => {
     const invite = await proxy(new NextRequest('https://sovafit.app/invite/abc'));
     expect(invite.status).toBe(307);
     expect(invite.headers.get('location')).toBe('https://staging.sovafit.app/invite/abc');
+  });
+});
+
+describe('the future coach host (coach.sovafit.app)', () => {
+  it('behaves exactly like staging: no redirect, the session check and the same CSP', async () => {
+    const res = await proxy(new NextRequest(`https://${COACH_HOST}/home`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('location')).toBeNull();
+    expect(seen?.nextUrl.hostname).toBe(COACH_HOST);
+    const nonce = seen?.headers.get('x-nonce');
+    expect(res.headers.get('content-security-policy-report-only')).toContain(`'nonce-${nonce}'`);
+    const invite = await proxy(new NextRequest(`https://${COACH_HOST}/invite/abc`));
+    expect(invite.headers.get('location')).toBeNull();
+  });
+
+  it('serves the universal-links file (no redirect), and the app claims the host', async () => {
+    const file = await proxy(new NextRequest(`https://${COACH_HOST}${AASA_PATH}`));
+    expect(file.status).toBe(200);
+    expect(file.headers.get('location')).toBeNull();
+    expect(UNIVERSAL_LINK_HOSTS).toContain(COACH_HOST);
   });
 });

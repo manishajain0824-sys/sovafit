@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   APP_BUNDLE_ID,
   APP_LINK_HOST,
+  COACH_HOST,
   SITE_HOST,
   UNIVERSAL_LINK_HOSTS,
   appleAppSiteAssociation,
@@ -10,15 +11,17 @@ import {
 } from '../../src/invites/universal-links';
 
 describe('universal links', () => {
-  it('claims both hosts in one list: the site (staging for now) and the apex', () => {
-    expect(UNIVERSAL_LINK_HOSTS).toEqual(['staging.sovafit.app', 'sovafit.app']);
+  it('claims every host in one list: the site (staging for now), the apex and the future coach site', () => {
+    expect(UNIVERSAL_LINK_HOSTS).toEqual(['staging.sovafit.app', 'sovafit.app', 'coach.sovafit.app']);
     expect(SITE_HOST).toBe('staging.sovafit.app');
+    expect(COACH_HOST).toBe('coach.sovafit.app');
     expect(APP_BUNDLE_ID).toBe('app.caltracker.client');
   });
 
   it('opens the app through the other host than the page, so iOS does not keep the tap in Safari', () => {
     expect(APP_LINK_HOST).not.toBe(SITE_HOST);
     expect(UNIVERSAL_LINK_HOSTS).toContain(APP_LINK_HOST);
+    expect(APP_LINK_HOST).not.toBe(COACH_HOST);
   });
 
   it('the invite page opens the app with the https universal link first, the custom scheme only as a fallback', () => {

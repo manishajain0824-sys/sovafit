@@ -13,8 +13,15 @@ export const SITE_HOST = 'staging.sovafit.app';
 /** The host the invite page's "Open in Sovafit" points at: a different domain from the page, so iOS opens the app. */
 export const APP_LINK_HOST = 'sovafit.app';
 
+/**
+ * The coach site's future address. It is served by the same Worker as SITE_HOST (apps/web/wrangler.jsonc) and the app
+ * claims it now, so iPhone builds already carry it when the site moves here. Invite emails and links keep using
+ * SITE_HOST until the cut-over (Supabase Auth URLs, passkey RP ID, Turnstile hostname, then a staging -> coach redirect).
+ */
+export const COACH_HOST = 'coach.sovafit.app';
+
 /** Every host whose invite links the app claims (associated domains) and that serves the association file. */
-export const UNIVERSAL_LINK_HOSTS = [SITE_HOST, APP_LINK_HOST] as const;
+export const UNIVERSAL_LINK_HOSTS = [SITE_HOST, APP_LINK_HOST, COACH_HOST] as const;
 
 /** The iPhone app's bundle id (apps/mobile/app.json). */
 export const APP_BUNDLE_ID = 'app.caltracker.client';

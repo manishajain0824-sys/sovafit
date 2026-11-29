@@ -4,8 +4,11 @@ import { updateSession } from '@/lib/supabase/middleware';
 
 const ROOT_HOST = 'sovafit.app';
 const STAGING_HOST = 'staging.sovafit.app';
+// coach.sovafit.app (COACH_HOST, packages/shared/src/invites/universal-links.ts), the future coach site, needs no case
+// of its own: like staging, every host other than the apex goes straight to the session check. The apex keeps
+// redirecting to staging until the cut-over.
 
-/** Apple's universal-links file: served on every host (staging and the apex) with no session check and no redirect. */
+/** Apple's universal-links file: served on every host (staging, coach and the apex) with no session check and no redirect. */
 export const AASA_PATH = '/.well-known/apple-app-site-association';
 
 // Next 16 renamed the `middleware` file convention to `proxy`.
