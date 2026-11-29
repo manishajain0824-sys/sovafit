@@ -2,7 +2,7 @@ import { useSurpriseReveal } from '@/lib/use-surprise';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
-import { countExercises, localToday, logSetCount, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
+import { localToday, logSetCount, type IsoDate } from '@caltracker/shared';
 import { NameSheet } from '@/components/log/name-sheet';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
@@ -22,125 +22,27 @@ import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
-import { finishedIsLoaded, within, workoutStatuses } from '@/lib/active-log-logic';
-import {
-  cacheTodayDetail,
-  cacheTodayLogs,
-  fetchLogsForDays,
-  readCachedDetail,
-  readCachedToday,
-  readCachedTodayLogs,
-  type CachedDetail,
-  type LogForDay,
-} from '@/lib/log-api';
+import { finishedIsLoaded, workoutStatuses } from '@/lib/active-log-logic';
+import { readCachedToday, type CachedDetail } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { cacheFirstTime, fetchFirstName, readCachedFirstName } from '@/lib/today-api';
+import { cacheTodayData, planToReuse, readCachedTodayData } from '@/lib/today-cache';
+import { loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
 import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/today-logic';
 import { nextUpLabel } from '@/lib/log-flow-model';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useUnits } from '@/lib/use-units';
-import { isFirstTimeClient, type WorkoutSummary } from '@/lib/workouts';
-import {
-  fetchAnyWorkout,
-  fetchMyCoachName,
-  fetchNextWorkout,
-  fetchWorkoutDetail,
-  fetchWorkoutsBetween,
-  LOAD_FAILED,
-} from '@/lib/workouts-api';
+import type { WorkoutSummary } from '@/lib/workouts';
+import { fetchNextWorkout, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ShownError } from '@/lib/error-shown';
 
-/** Whole plans of today's workouts by id, for the card's time and muscle groups. */
-type Plans = Record<string, WorkoutDoc>;
-
-/** How long Start waits for the server before using the copy saved on the phone. */
-const DETAIL_WAIT_MS = 5000;
 const START_FAILED = 'Couldn’t open this workout. Check your connection and try again.';
-
-type TodayData =
-  | { kind: 'first-time'; coachName: string | null }
-  | {
-      kind: 'today';
-      workouts: WorkoutSummary[];
-      next: WorkoutSummary | null;
-      logs: LogForDay[];
-      offline: boolean;
-      /** The saved copies offline; online the plans arrive later (`plansLater`), so Today never waits on them. */
-      plans: Plans;
-      plansLater: Promise<Plans> | null;
-    };
-
-const plansOf = (details: readonly CachedDetail[]): Plans => Object.fromEntries(details.map((d) => [d.doc.id, d.doc]));
-
-const summaryOf = (d: CachedDetail): WorkoutSummary => ({
-  id: d.doc.id,
-  name: d.doc.name,
-  scheduledOn: d.scheduledOn,
-  exerciseCount: countExercises(d.doc.blocks.map((b) => ({ kind: b.kind, exercises: b.exercises.length }))),
-  programName: null,
-});
-
-/**
- * Reads today's whole workouts and saves them on the phone, so Start works with poor signal later. Best effort: the
- * plans read (for the card's time and muscles), or the copy saved earlier when the read fails.
- */
-async function cacheToday(today: IsoDate, workouts: WorkoutSummary[]): Promise<Plans> {
-  try {
-    const details = (await Promise.all(workouts.map((w) => fetchWorkoutDetail(w.id)))).filter((d): d is CachedDetail => d !== null);
-    await cacheTodayDetail(today, details);
-    return plansOf(details);
-  } catch {
-    // the previous copy stays; Start fetches the workout itself when there is signal
-    return plansOf(await readCachedToday(today).catch(() => []));
-  }
-}
-
-async function loadToday(): Promise<TodayData> {
-  // "Today" is the phone's own date, never the server's.
-  const today = localToday();
-  let workouts: WorkoutSummary[];
-  let any: WorkoutSummary[];
-  try {
-    [workouts, any] = await Promise.all([fetchWorkoutsBetween(today, today), fetchAnyWorkout()]);
-  } catch (e) {
-    // No signal: show today's workouts saved on the phone, if any, so they can still be started.
-    const cached = await readCachedToday(today);
-    if (cached.length === 0) throw e;
-    // Today's logs as last read, so a workout finished earlier today keeps its Done ✓ after a restart.
-    const logs = await readCachedTodayLogs(today);
-    return { kind: 'today', workouts: cached.map(summaryOf), next: null, logs, offline: true, plans: plansOf(cached), plansLater: null };
-  }
-  if (workouts.length === 0 && isFirstTimeClient(any)) {
-    return { kind: 'first-time', coachName: await fetchMyCoachName() };
-  }
-  // Read alongside the rest but never waited for: the cards show the exercise count until the plans arrive.
-  const plansLater = cacheToday(today, workouts);
-  const [next, logs] = await Promise.all([
-    workouts.length === 0 ? fetchNextWorkout(today) : Promise.resolve(null),
-    // "Done ✓" is a bonus: Today still shows when it can't be read (then the copy saved on the phone is used).
-    fetchLogsForDays(today, today).then(
-      (l) => {
-        void cacheTodayLogs(today, l).catch(() => undefined);
-        return l;
-      },
-      () => readCachedTodayLogs(today),
-    ),
-  ]);
-  return { kind: 'today', workouts, next, logs, offline: false, plans: {}, plansLater };
-}
-
-/** The planned workout to start from: the server's copy, or the one saved on the phone without signal. */
-async function workoutToStart(id: string): Promise<WorkoutDoc | null> {
-  const fresh = await within(fetchWorkoutDetail(id), DETAIL_WAIT_MS);
-  if (fresh) return fresh.doc;
-  return (await readCachedDetail(localToday(), id))?.doc ?? null;
-}
 
 const NOTE_ROW = { flexDirection: 'row', alignItems: 'flex-start', gap: 8 } as const;
 const NOTE_TEXT = { flex: 1 } as const;
@@ -191,30 +93,73 @@ export default function Today() {
 
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
+  // The whole plans the latest online load read, and when: Start reuses them for a short while (planToReuse).
+  const freshPlans = useRef<{ at: number; plans: Plans } | null>(null);
+  // True while the list on screen is the copy saved on the phone at launch (not yet replaced by a load).
+  const fromSaved = useRef(false);
+  // A load has answered (data or error): the saved copy must not replace it any more.
+  const answered = useRef(false);
 
   const load = useCallback(async () => {
     const ticket = ++latest.current;
+    const day = localToday();
     try {
-      const next = await loadToday();
+      const next = await loadToday(day);
       // For the welcome on the next fresh open: "Welcome, Maya" for a new client, else "Welcome back".
       const uid = userIdRef.current;
       if (uid && (next.kind === 'first-time' || !next.offline)) cacheFirstTime(uid, next.kind === 'first-time');
       if (next.kind === 'today') {
         setPlans((p) => ({ ...p, ...next.plans }));
-        void next.plansLater?.then((later) => setPlans((p) => ({ ...p, ...later })));
+        void next.plansLater?.then((later) => {
+          setPlans((p) => ({ ...p, ...later.plans }));
+          if (later.fresh) freshPlans.current = { at: Date.now(), plans: later.plans };
+        });
+      }
+      // Saved for the next launch, which draws Today from it at once (build 18). Never the offline copy.
+      if (uid && (next.kind === 'first-time' || !next.offline)) {
+        void cacheTodayData(
+          uid,
+          day,
+          next.kind === 'first-time' ? next : { kind: 'today', workouts: next.workouts, next: next.next, logs: next.logs },
+        );
       }
       if (ticket !== latest.current) return;
+      answered.current = true;
+      fromSaved.current = false;
       setData(next);
       setError(null);
       // The workout just finished here is now in the server's list: Done ✓ no longer needs the phone's memory.
       if (next.kind === 'today' && finishedIsLoaded(finishedRef.current, next.logs)) forgetFinished();
     } catch {
       if (ticket !== latest.current) return;
-      setError({ code: 'today_load_failed', text: LOAD_FAILED });
+      answered.current = true;
+      if (fromSaved.current) {
+        // The saved copy is on screen and the server can't be reached: keep it, marked offline (as the offline copy is).
+        setData((d) => (d?.kind === 'today' ? { ...d, offline: true } : d));
+      } else setError({ code: 'today_load_failed', text: LOAD_FAILED });
     }
     // Today (or its error) is on screen: the welcome fades into it.
     welcomeGate.todayReady();
   }, []);
+
+  // Launch speed (build 18): draw Today from the copy saved at the last load (and the saved plans for the cards'
+  // times and muscles), then the load above replaces it. The welcome fades as soon as something is on screen.
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    const day = localToday();
+    void Promise.all([readCachedTodayData(userId, day), readCachedToday(day).catch((): CachedDetail[] => [])]).then(([saved, details]) => {
+      // Not when the server answered first.
+      if (!alive || !saved || answered.current) return;
+      fromSaved.current = true;
+      setData(saved.kind === 'first-time' ? saved : { ...saved, offline: false, plans: {}, plansLater: null });
+      setPlans((p) => ({ ...plansOf(details), ...p }));
+      welcomeGate.todayReady();
+    });
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
 
 
   // A fresh open after more than 10 minutes away: read Today again (the day may have changed), under the welcome.
@@ -385,12 +330,9 @@ export default function Today() {
     startingRef.current = true;
     setStarting(w.id);
     try {
-      const doc = await workoutToStart(w.id);
-      if (!doc) {
-        Alert.alert(START_FAILED);
-        return;
-      }
-      const log = await start(doc);
+      // The plan is read (or reused) while the provider checks for a workout in progress elsewhere (build 18: in
+      // parallel, not one after the other). No plan at all: START_FAILED below, as before.
+      const log = await start(workoutToStart(w.id, planToReuse(freshPlans.current, w.id, Date.now())));
       openLog(log.id);
     } catch {
       Alert.alert(START_FAILED);

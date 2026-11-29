@@ -1,0 +1,150 @@
+import type { WorkoutDoc } from '@caltracker/shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { api, log } = vi.hoisted(() => ({
+  api: {
+    fetchWorkoutsBetween: vi.fn(),
+    fetchAnyWorkout: vi.fn(),
+    fetchNextWorkout: vi.fn(),
+    fetchMyCoachName: vi.fn(),
+    fetchWorkoutDetail: vi.fn(),
+  },
+  log: {
+    fetchLogsForDays: vi.fn(),
+    cacheTodayLogs: vi.fn(() => Promise.resolve()),
+    readCachedTodayLogs: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
+    cacheTodayDetail: vi.fn(() => Promise.resolve()),
+    readCachedToday: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
+    readCachedDetail: vi.fn((): Promise<unknown> => Promise.resolve(null)),
+  },
+}));
+vi.mock('./workouts-api', () => api);
+vi.mock('./log-api', () => log);
+
+import { loadToday, workoutToStart } from './today-load';
+
+const DAY = '2026-11-29';
+const summary = (id: string) => ({ id, name: `W ${id}`, scheduledOn: DAY, exerciseCount: 3, programName: null });
+const logRow = { id: 'l1', workoutId: 'w1', scheduledOn: DAY, status: 'completed', name: 'W w1', startedAt: 'a', finishedAt: 'b', lastActivityAt: 'b' };
+const doc = (id: string) => ({ id, name: `W ${id}`, blocks: [] }) as unknown as WorkoutDoc;
+
+/** A promise the test resolves by hand, to see which reads start before others answer. */
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.fetchWorkoutDetail.mockResolvedValue(null);
+  api.fetchMyCoachName.mockResolvedValue('Luca');
+  log.readCachedTodayLogs.mockResolvedValue([]);
+  log.readCachedToday.mockResolvedValue([]);
+  log.readCachedDetail.mockResolvedValue(null);
+});
+
+describe('loadToday: one round to the server (build 18)', () => {
+  it('asks for the next workout and today’s logs while today’s workouts are still on their way', async () => {
+    const between = deferred<unknown[]>();
+    api.fetchWorkoutsBetween.mockReturnValue(between.promise);
+    api.fetchAnyWorkout.mockResolvedValue([summary('w0')]);
+    api.fetchNextWorkout.mockResolvedValue(summary('w9'));
+    log.fetchLogsForDays.mockResolvedValue([]);
+    const done = loadToday(DAY);
+    await Promise.resolve();
+    // All four reads are out before the first answer.
+    expect(api.fetchNextWorkout).toHaveBeenCalledWith(DAY);
+    expect(log.fetchLogsForDays).toHaveBeenCalledWith(DAY, DAY);
+    expect(api.fetchAnyWorkout).toHaveBeenCalled();
+    between.resolve([]);
+    const data = await done;
+    expect(data).toMatchObject({ kind: 'today', workouts: [], next: summary('w9'), logs: [], offline: false });
+  });
+
+  it('a day with workouts: no next workout, logs kept (and saved for offline)', async () => {
+    api.fetchWorkoutsBetween.mockResolvedValue([summary('w1')]);
+    api.fetchAnyWorkout.mockResolvedValue([summary('w1')]);
+    api.fetchNextWorkout.mockResolvedValue(summary('w9'));
+    log.fetchLogsForDays.mockResolvedValue([logRow]);
+    const data = await loadToday(DAY);
+    expect(data).toMatchObject({ kind: 'today', workouts: [summary('w1')], next: null, logs: [logRow] });
+    expect(log.cacheTodayLogs).toHaveBeenCalledWith(DAY, [logRow]);
+  });
+
+  it('a failed next-workout read fails Today only on a rest day (as before)', async () => {
+    api.fetchAnyWorkout.mockResolvedValue([summary('w0')]);
+    api.fetchNextWorkout.mockRejectedValue(new Error('boom'));
+    log.fetchLogsForDays.mockResolvedValue([]);
+    api.fetchWorkoutsBetween.mockResolvedValue([summary('w1')]);
+    await expect(loadToday(DAY)).resolves.toMatchObject({ kind: 'today', next: null });
+    api.fetchWorkoutsBetween.mockResolvedValue([]);
+    await expect(loadToday(DAY)).rejects.toThrow('boom');
+  });
+
+  it('logs that can’t be read fall back to the saved copy', async () => {
+    api.fetchWorkoutsBetween.mockResolvedValue([summary('w1')]);
+    api.fetchAnyWorkout.mockResolvedValue([summary('w1')]);
+    api.fetchNextWorkout.mockResolvedValue(null);
+    log.fetchLogsForDays.mockRejectedValue(new Error('offline'));
+    log.readCachedTodayLogs.mockResolvedValue([logRow]);
+    await expect(loadToday(DAY)).resolves.toMatchObject({ logs: [logRow] });
+  });
+
+  it('no signal: today’s saved workouts, marked offline; no saved ones: the error', async () => {
+    api.fetchWorkoutsBetween.mockRejectedValue(new Error('offline'));
+    api.fetchAnyWorkout.mockRejectedValue(new Error('offline'));
+    api.fetchNextWorkout.mockRejectedValue(new Error('offline'));
+    log.fetchLogsForDays.mockRejectedValue(new Error('offline'));
+    await expect(loadToday(DAY)).rejects.toThrow('offline');
+    log.readCachedToday.mockResolvedValue([{ doc: doc('w1'), scheduledOn: DAY, videoUrls: {} }] as never);
+    const data = await loadToday(DAY);
+    expect(data).toMatchObject({ kind: 'today', offline: true, workouts: [{ id: 'w1', scheduledOn: DAY }], plansLater: null });
+  });
+
+  it('a first-time client: the welcome with the coach’s name', async () => {
+    api.fetchWorkoutsBetween.mockResolvedValue([]);
+    api.fetchAnyWorkout.mockResolvedValue([]);
+    api.fetchNextWorkout.mockResolvedValue(null);
+    log.fetchLogsForDays.mockResolvedValue([]);
+    await expect(loadToday(DAY)).resolves.toEqual({ kind: 'first-time', coachName: 'Luca' });
+  });
+
+  it('the whole plans arrive later, marked fresh only when read from the server', async () => {
+    api.fetchWorkoutsBetween.mockResolvedValue([summary('w1')]);
+    api.fetchAnyWorkout.mockResolvedValue([summary('w1')]);
+    api.fetchNextWorkout.mockResolvedValue(null);
+    log.fetchLogsForDays.mockResolvedValue([]);
+    api.fetchWorkoutDetail.mockResolvedValue({ doc: doc('w1'), scheduledOn: DAY, videoUrls: {} });
+    const data = await loadToday(DAY);
+    if (data.kind !== 'today' || !data.plansLater) throw new Error('expected plans later');
+    await expect(data.plansLater).resolves.toEqual({ plans: { w1: doc('w1') }, fresh: true });
+
+    api.fetchWorkoutDetail.mockRejectedValue(new Error('offline'));
+    log.readCachedToday.mockResolvedValue([{ doc: doc('w1'), scheduledOn: DAY, videoUrls: {} }] as never);
+    const again = await loadToday(DAY);
+    if (again.kind !== 'today' || !again.plansLater) throw new Error('expected plans later');
+    await expect(again.plansLater).resolves.toEqual({ plans: { w1: doc('w1') }, fresh: false });
+  });
+});
+
+describe('workoutToStart', () => {
+  it('uses the plan Today has just read, without asking the server again', async () => {
+    await expect(workoutToStart('w1', doc('w1'))).resolves.toEqual(doc('w1'));
+    expect(api.fetchWorkoutDetail).not.toHaveBeenCalled();
+  });
+
+  it('otherwise the server’s copy, else the copy saved on the phone, else it fails', async () => {
+    api.fetchWorkoutDetail.mockResolvedValueOnce({ doc: doc('fresh'), scheduledOn: DAY, videoUrls: {} });
+    await expect(workoutToStart('w1', null)).resolves.toEqual(doc('fresh'));
+    api.fetchWorkoutDetail.mockRejectedValueOnce(new Error('offline'));
+    log.readCachedDetail.mockResolvedValueOnce({ doc: doc('saved'), scheduledOn: DAY, videoUrls: {} });
+    await expect(workoutToStart('w1', null)).resolves.toEqual(doc('saved'));
+    api.fetchWorkoutDetail.mockRejectedValueOnce(new Error('offline'));
+    await expect(workoutToStart('w1', null)).rejects.toThrow();
+  });
+});
