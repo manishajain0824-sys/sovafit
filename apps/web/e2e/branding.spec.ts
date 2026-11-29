@@ -136,7 +136,7 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   const sidebar = page.locator('[data-coach-sidebar]');
   // A 76 px rail (TH8) with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
   expect((await sidebar.boundingBox())!.width).toBe(76);
-  // Luis (iPad): every item is the same height, evenly spaced in both groups, inside the rail, and no label is cut off.
+  // Luca (iPad): every item is the same height, evenly spaced in both groups, inside the rail, and no label is cut off.
   const items = await sidebar.evaluate((rail) => {
     const r = rail.getBoundingClientRect();
     return Array.from(rail.querySelectorAll<HTMLElement>('nav[aria-label="Main"] > *, a[href="/help"], a[href="/profile"]'))

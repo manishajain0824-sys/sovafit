@@ -63,8 +63,9 @@ describe('logo: the Sova owl', () => {
   });
 
   it('lays the lockup out like the approved round-4 lockups (owl 90 tall, wordmark after 22 units of air)', () => {
-    expect(LOGO_LOCKUP.full.viewBox).toBe('-6 -50 351.61 102');
-    expect(LOGO_LOCKUP.full.mark).toBe('translate(-29.525 -62.275) scale(0.10563)');
+    // owl optically centred on the word: its point 14 below the baseline, the box still 102 tall with the word at the same x
+    expect(LOGO_LOCKUP.full.viewBox).toBe('-6 -42 351.61 102');
+    expect(LOGO_LOCKUP.full.mark).toBe('translate(-29.525 -54.275) scale(0.10563)');
     expect(LOGO_LOCKUP.full.word).toBe('translate(95.363 0)');
     expect(LOGO_LOCKUP.small.height).toBe(102);
     expect(logoLockupSvg({ cut: 'small', mark: '#B8734F', word: '#F3E9DE' })).not.toContain('mask');

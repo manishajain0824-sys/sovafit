@@ -1,11 +1,11 @@
 /**
- * The Sovafit logo: Luis's "Sova" owl (PO-approved 2026-11-28, round 4 redraw) and the drawn lowercase "sovafit"
+ * The Sovafit logo: Luca's "Sova" owl (PO-approved 2026-11-28, round 4 redraw) and the drawn lowercase "sovafit"
  * wordmark. The owl is one continuous S + shield stroke, two brows that run from the ear tufts down to a V beak, and
  * the letters O and A as the eyes (S-O-V-A). Where strokes cross, the one underneath is cut by a 14-unit gap.
  *
  * This file is the one source of the geometry: the web, admin and mobile Logo components and scripts/generate-logo.ts
  * (app icons, favicons, splash, notification icon, logo images, packages/design-tokens/assets/*.svg) all use it. The
- * paths come from the round-4 build (sovafit-ops logo-concepts/round4-luis/src/geometry.py), in its 1254-unit canvas.
+ * paths come from the round-4 build (sovafit-ops logo-concepts, round-4 folder, src/geometry.py), in its 1254-unit canvas.
  *
  * Two cuts:
  * - the full mark (LOGO_MARK), for anything drawn 48 px tall or more;
@@ -215,10 +215,13 @@ export function logoWordSvg(color: string): string {
   }).join('');
 }
 
-/** Lockup layout: the owl 90 units tall (the wordmark's x-height is 40), its point dipping 6 below the baseline,
- *  22 units of air before the wordmark, 6 of padding all round. */
+/** Lockup layout: the owl 90 units tall (the wordmark's x-height is 40), 22 units of air before the wordmark, 6 of
+ *  padding all round. The owl is optically centred on the word (PO 2026-11-28): its ink centre sits at y 9, a little
+ *  above the middle of the word's ink (ascenders at about −16 to the baseline at 0…40, middle 12) because the pointed
+ *  bottom carries less weight; so its point dips 14 below the baseline. The owl is taller than the word at both ends,
+ *  so the box is still 90 + 2 × 6 tall and the wordmark keeps its x (the coach sidebar lines up on it). */
 const LOCK_MARK_H = 90;
-const LOCK_FOOT = 46;
+const LOCK_FOOT = 54;
 const LOCK_GAP = 22;
 const WORD_W = 244.25; // ink right edge of the wordmark (t crossbar at 240 + half the stroke)
 const LOCK_PAD = 6;

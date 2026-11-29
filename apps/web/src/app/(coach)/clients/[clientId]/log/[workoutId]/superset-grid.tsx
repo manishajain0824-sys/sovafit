@@ -72,7 +72,7 @@ type Column = {
 const LAST_ROUND_REASON = 'A superset keeps at least 1 round.';
 
 /**
- * A superset on iPad and desktop as Luis asked (approved logger board, 2026-11-28): the exercises as short cards
+ * A superset on iPad and desktop as Luca asked (approved logger board, 2026-11-28): the exercises as short cards
  * (number on its colour, name, coach line, a one-line note, Swap), then one table with a column pair per exercise under
  * its number and colour bar, a row per round and a D row per drop. Every row has ··· (Add drop set after this, Delete)
  * and swipes left to Delete on a touch screen. "↓ Drop set" asks which exercise; "+ Add round" adds a round to all.
