@@ -141,9 +141,10 @@ const isSet2Bonus = (b: Bonus) => SET2_BONUS_KINDS.has(b.kind) || (b.key !== nul
 const isSticker = (b: Bonus | null): boolean => b !== null && (b.kind !== 'milestone' || b.key !== null);
 
 /**
- * What a finished workout earns. At most one bonus is given (milestone, then Legend, then streak landmark, then rare find,
- * then random drop; a waiting one counts too, see pickBonus), and a drop is only rolled when there is nothing else to
- * give. A milestone is not a sticker.
+ * What a finished workout earns. At most one bonus is given, in BONUS_PRIORITY order (milestone, seasonal, PR count,
+ * Legend, first, streak landmark, rare find, then random drop; a waiting one counts too, see pickBonus), and a drop is
+ * only rolled when there is nothing else to give. A milestone is a sticker only when it carries one (set 2's counts);
+ * #1, #10, #50 and #100, or any milestone while set 2 is off, is just the celebration.
  *
  * One sticker per workout (product owner, 2026-11-28), for a workout finished at or after `oneStickerFrom`: a bonus
  * sticker (earned now or waiting) or a drop takes the place of the ladder animal, so the workout gives one or the other

@@ -6,6 +6,8 @@
 // The source PNGs (46 MB) are not committed. They live in the main checkout's `art/stickers/`. To add new art (the
 // dinosaurs and Legends, 2026-11-24): drop `<key>.png` there (the key is the STICKERS key) and rerun this script; it
 // rewrites the app's asset map and the web's STICKER_ART list, so the emoji placeholder gives way to the art.
+// The maps list every sticker whose images are in the app folder, so a folder holding only a new pack works too
+// (sticker set 2, 2026-11-28: `tsx process-stickers.ts ~/sovafit-ops/sticker-art/round2/png`).
 //
 // Usage: pnpm --filter @caltracker/scripts exec tsx process-stickers.ts [inDir] [mobileOutDir] [webOutDir]
 // Defaults write to apps/mobile/assets/stickers and apps/web/public/stickers in this repo, and also
@@ -117,6 +119,19 @@ ${keys.map((k) => `  '${k}',`).join('\n')}
 `;
 }
 
+/**
+ * The stickers whose three images (`<key>.webp`, `-sm`, `-locked`) are in `dir`, sorted. The maps are written from
+ * this, not from the source folder, so processing only a new art pack keeps every earlier sticker mapped.
+ */
+export async function artKeys(dir: string): Promise<string[]> {
+  const files = new Set(await readdir(dir));
+  return [...files]
+    .filter((f) => /^[a-z0-9-]+\.webp$/.test(f) && !/-(sm|locked)\.webp$/.test(f))
+    .map((f) => f.slice(0, -'.webp'.length))
+    .filter((k) => files.has(`${k}-sm.webp`) && files.has(`${k}-locked.webp`))
+    .sort();
+}
+
 export async function processStickers(inDir: string, outDirs: string[]): Promise<string[]> {
   const files = (await readdir(inDir)).filter((f) => f.toLowerCase().endsWith('.png')).sort();
   for (const f of files) {
@@ -128,7 +143,8 @@ export async function processStickers(inDir: string, outDirs: string[]): Promise
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [inDir = defaultInDir(), mobileDir = DEFAULT_MOBILE_DIR, webDir = DEFAULT_WEB_DIR] = process.argv.slice(2);
-  const keys = await processStickers(inDir, [mobileDir, webDir]);
+  await processStickers(inDir, [mobileDir, webDir]);
+  const keys = await artKeys(mobileDir);
   await writeFile(ASSET_MAP_FILE, assetMapSource(keys));
   await writeFile(WEB_ART_FILE, webArtSource(keys));
   console.log(`wrote ${ASSET_MAP_FILE} and ${WEB_ART_FILE}`);
