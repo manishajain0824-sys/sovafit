@@ -9,7 +9,7 @@ import { parseCachedPlan, type CachedPlan } from './plan-cache';
 import { requireMyId } from './me';
 import { supabase } from './supabase';
 import { programDayOf, type PlannedWorkout } from './workouts-plan';
-import { WORKOUT_SUMMARY_SELECT, resolveVideoUrls, toWorkoutSummary, type WorkoutSummary, type WorkoutSummaryRow } from './workouts';
+import { WORKOUT_DETAIL_SELECT, WORKOUT_SUMMARY_SELECT, embeddedVideoRows, resolveVideoUrls, toWorkoutSummary, type WorkoutSummary, type WorkoutSummaryRow } from './workouts';
 
 /** What the client sees when a read fails: plain words, never the server's message. */
 export const LOAD_FAILED = 'Something went wrong. Pull down to try again.';
@@ -69,11 +69,22 @@ export async function fetchWorkoutDetail(
   id: string,
 ): Promise<{ doc: WorkoutDoc; scheduledOn: IsoDate; videoUrls: Record<string, string> } | null> {
   if (!UUID.test(id)) return null;
+  const me = await myId();
+  // Build 18: one request. Should the server ever refuse the embedded videos, the earlier three-step read is used.
+  const one = await supabase.from('workouts').select(`${WORKOUT_DETAIL_SELECT}, workspace_id`).eq('id', id).eq('client_id', me).maybeSingle();
+  if (!one.error) {
+    if (!one.data) return null;
+    const row = one.data as unknown as WorkoutTreeRow & { workspace_id: string };
+    const doc = workoutRowToDoc(row);
+    const { own, pinned } = embeddedVideoRows(row, row.workspace_id);
+    return { doc, scheduledOn: row.scheduled_on ?? '', videoUrls: resolveVideoUrls(doc.blocks.flatMap((b) => b.exercises), own, pinned) };
+  }
+  console.warn(`[workouts] workout detail (one request): ${one.error.message}`);
   const { data, error } = await supabase
     .from('workouts')
     .select(`${WORKOUT_TREE_SELECT}, workspace_id`)
     .eq('id', id)
-    .eq('client_id', await myId())
+    .eq('client_id', me)
     .maybeSingle();
   if (error) throw failed('workout detail', error);
   if (!data) return null;
