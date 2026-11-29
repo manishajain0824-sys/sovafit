@@ -95,7 +95,10 @@ export function decide(f: SecurityFacts): Verdict {
   if (viaPasskey && checked) return secure('passkey');
   if (step === 'verified') return secure('verified');
   if (trustedDeviceValid(f.trustedDevice, f)) return secure('trusted_device');
-  if (viaTotp || viaPasskey) return { kind: 'method_check' };
+  // Only a passkey sign-in goes to the method check. An authenticator code counts only when the site's own code step
+  // checked it (verifyCode sets "checked"): that is where the 5-tries-then-15-minutes lock-out lives. An AAL2 session
+  // reached by sending codes straight to Supabase Auth (no per-account limit there) is sent back to the code step.
+  if (viaPasskey) return { kind: 'method_check' };
   return { kind: 'not_secure' };
 }
 
@@ -119,6 +122,22 @@ export function routeFor(v: Verdict, hasMethod: () => Promise<boolean>): Promise
     case 'not_secure':
       return hasMethod().then(notSecureRoute);
   }
+}
+
+/** The email-link sign-ins (Supabase amr methods) that may set a new password on /set-password without the old one. */
+const LINK_METHODS = new Set(['recovery', 'invite', 'otp', 'email', 'magiclink', 'email/signup']);
+export const LINK_SIGN_IN_SECONDS = 15 * 60;
+
+/**
+ * /set-password: this session was signed in by a reset or invite link (or an email code) in the last 15 minutes. Later
+ * entries don't matter: a coach with the authenticator app opens the reset link, then enters the code (amr gains a newer
+ * totp entry), then sets the password. A session that never used a link (password, passkey or code only) changes the
+ * password from Profile, which asks for the current one.
+ */
+export function linkSignInFresh(amr: AmrEntry[], nowSeconds: number): boolean {
+  return amr.some(
+    (e) => LINK_METHODS.has(e.method) && nowSeconds - e.timestamp <= LINK_SIGN_IN_SECONDS && e.timestamp <= nowSeconds + 60,
+  );
 }
 
 /** The light check the proxy can do without the database (no epoch): could this session be secure at all? */

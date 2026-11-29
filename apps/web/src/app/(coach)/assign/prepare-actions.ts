@@ -30,10 +30,12 @@ export type PrepareOutcome = { ok: true; ask: AssignBlank[] } | { ok: true; ask:
  */
 export async function prepareAssignSource(source: AssignSource, clientPicks: readonly string[] | null): Promise<PrepareOutcome> {
   const { workspaceId } = await requireCoach();
-  if (!UUID.test(source.id) || (source.kind !== 'workout' && source.kind !== 'program')) {
+  if (typeof source?.id !== 'string' || !UUID.test(source.id) || (source.kind !== 'workout' && source.kind !== 'program')) {
     return fail('request_invalid', 'action:assign.prepareAssignSource');
   }
-  if (clientPicks && !clientPicks.every((id) => UUID.test(id))) return fail('request_invalid', 'action:assign.prepareAssignSource');
+  if (clientPicks !== null && (!Array.isArray(clientPicks) || clientPicks.length > 200 || !clientPicks.every((id) => typeof id === 'string' && UUID.test(id)))) {
+    return fail('request_invalid', 'action:assign.prepareAssignSource');
+  }
   const supabase = await createServerSupabase();
 
   let ids: string[] = [source.id];

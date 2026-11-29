@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createUser, signInAdmin, signInWithPassword, totpCode } from './helpers';
+import { createUser, signInAdmin, signInWithPassword, totpCode, userClient } from './helpers';
 
 test('non-admin sees Not authorised', async ({ page }) => {
   const user = await createUser();
@@ -73,4 +73,41 @@ test('owner sees the Admins menu and the STAGING tag', async ({ page }) => {
   await expect(nav.getByRole('link', { name: 'Admins' })).toBeVisible();
   // Local runs are not production.
   await expect(page.getByText('STAGING', { exact: true })).toBeVisible();
+});
+
+// Security review H1: codes sent straight to Supabase Auth (no lock-out there) must not open the admin site.
+test('an aal2 session from a code checked outside the admin site opens no admin function', async () => {
+  const owner = await createUser({ role: 'owner', enrolled: true });
+  const client = await userClient(owner.email);
+  const factor = (await client.auth.mfa.listFactors()).data?.totp[0];
+  const verified = await client.auth.mfa.challengeAndVerify({ factorId: factor!.id, code: totpCode(owner.secret!) });
+  expect(verified.error).toBeNull();
+  const { error } = await client.rpc('admin_list_admins');
+  expect(error?.message).toBe('admin: sign in again');
+});
+
+test('five wrong codes lock two-step code entry for 15 minutes, even for the right code', async ({ page }) => {
+  const owner = await createUser({ role: 'owner', enrolled: true });
+  await signInWithPassword(page, owner);
+  await expect(page).toHaveURL(/\/mfa$/);
+  const wrong = () => (totpCode(owner.secret!) === '000000' ? '111111' : '000000');
+  for (let i = 0; i < 5; i++) {
+    await page.getByLabel('6-digit code').fill(wrong());
+    await page.getByRole('button', { name: 'Verify' }).click();
+    // The form clears the field when the server answers.
+    await expect(page.getByLabel('6-digit code')).toHaveValue('');
+  }
+  await expect(page.getByRole('alert').filter({ hasText: 'Too many wrong codes' })).toBeVisible();
+  await page.getByLabel('6-digit code').fill(totpCode(owner.secret!));
+  await page.getByRole('button', { name: 'Verify' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Too many wrong codes' })).toBeVisible();
+  await expect(page).toHaveURL(/\/mfa$/);
+});
+
+test('/auth/denied does not sign anyone out on a GET (logout CSRF)', async ({ page }) => {
+  const owner = await createUser({ role: 'owner', enrolled: true });
+  await signInAdmin(page, owner);
+  expect((await page.request.get('/auth/denied', { maxRedirects: 0 })).status()).toBe(405);
+  await page.goto('/overview');
+  await expect(page).toHaveURL(/\/overview$/);
 });

@@ -64,6 +64,7 @@ type DeleteResult = {
 };
 
 export const MESSAGES = {
+  freshCode: 'Enter the 6-digit code from your authenticator app to confirm.',
   isCoach: 'That email already belongs to a coach or staff member.',
   isAdmin: 'That email belongs to a Sovafit admin.',
   hasAccount:
@@ -206,6 +207,15 @@ export function createHandler(deps: HandlerDeps) {
     const parsed = AdminCoachRequest.safeParse(raw);
     if (!parsed.success) return json({ error: 'invalid_request', issues: parsed.error.issues }, 400);
     const body = parsed.data;
+
+    // Deleting a workspace and resetting a coach's two-step need a code from the last 10 minutes (and the admin site's
+    // checked session), checked by the database from the caller's JWT.
+    if (body.action === 'delete' || body.action === 'reset_two_step') {
+      const { data: fresh, error: freshError } = await caller.rpc('admin_require_owner_fresh');
+      if (freshError?.message === 'admin: fresh code needed') return json({ error: 'fresh_code', message: MESSAGES.freshCode }, 428);
+      if (freshError && freshError.code !== '42501') logFailure('fresh code check', freshError);
+      if (freshError || fresh !== true) return json({ error: 'forbidden' }, 403);
+    }
 
     if (body.action === 'create') {
       if (!siteUrl) {

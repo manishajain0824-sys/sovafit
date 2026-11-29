@@ -1,10 +1,24 @@
-import { createBrowserClient } from '@supabase/ssr';
+import { createBrowserClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@caltracker/shared';
+import { COACH_SESSION_COOKIE_SECONDS, sessionCookieOptions, type Database } from '@caltracker/shared';
 
+/**
+ * The Supabase client in the page. It reads and writes the session cookies itself (document.cookie), so they can't be
+ * HttpOnly; they are Secure (except on http://localhost), SameSite=Lax and short-lived (sessionCookieOptions).
+ */
 export function createBrowserSupabase(): SupabaseClient<Database> {
   return createBrowserClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll: () => parseCookieHeader(document.cookie).map((c) => ({ name: c.name, value: c.value ?? '' })),
+        setAll(cookiesToSet) {
+          for (const { name, value, options } of cookiesToSet) {
+            document.cookie = serializeCookieHeader(name, value, sessionCookieOptions(options, { host: window.location.host, maxAge: COACH_SESSION_COOKIE_SECONDS }));
+          }
+        },
+      },
+    },
   );
 }

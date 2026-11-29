@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { CSP_HEADER, REPORTING_ENDPOINTS, buildCsp, makeNonce } from '@caltracker/shared';
 import { updateSession } from '@/lib/supabase/middleware';
 
 const ROOT_HOST = 'sovafit.app';
 const STAGING_HOST = 'staging.sovafit.app';
 
-// Next 16 renamed the `middleware` file convention to `proxy`.
 /** Apple's universal-links file: served on every host (staging and the apex) with no session check and no redirect. */
 export const AASA_PATH = '/.well-known/apple-app-site-association';
 
+// Next 16 renamed the `middleware` file convention to `proxy`.
 export async function proxy(request: NextRequest) {
   // Also left out of the matcher below; this keeps the apex from redirecting it should the matcher ever change.
   if (request.nextUrl.pathname === AASA_PATH) return NextResponse.next();
@@ -24,7 +25,21 @@ export async function proxy(request: NextRequest) {
     res.headers.set('Cache-Control', 'no-store');
     return res;
   }
-  return updateSession(request);
+  // A fresh nonce per page: Next.js reads it from the request's CSP header and puts it on its own scripts.
+  const nonce = makeNonce();
+  const csp = buildCsp({
+    nonce,
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    posthogHost: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
+    youtube: true,
+    dev: process.env.NODE_ENV === 'development',
+  });
+  request.headers.set('x-nonce', nonce);
+  request.headers.set(CSP_HEADER, csp);
+  const response = await updateSession(request);
+  response.headers.set(CSP_HEADER, csp);
+  response.headers.set('Reporting-Endpoints', REPORTING_ENDPOINTS);
+  return response;
 }
 
 export const config = {

@@ -18,6 +18,10 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const BUCKET = 'scan-attachments';
 const UPLOAD_LEFT_BEHIND = "The scan wasn't saved, and the uploaded printout file could not be removed.";
 const refresh = () => revalidatePath('/clients/[clientId]', 'layout');
+/** More measures than any scan form has (built-ins plus custom ones); the database checks each key. */
+const MAX_SCAN_VALUES = 200;
+const PRINTOUT_PATH = (ws: string, client: string) =>
+  new RegExp(`^${ws}/${client}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(webp|jpg|pdf)$`, 'i');
 
 export type SaveScanInput = {
   /** Made in the browser when the form opens, so a retry edits the same scan instead of adding another. */
@@ -30,16 +34,26 @@ export type SaveScanInput = {
   attachmentPath?: string | null;
 };
 
+/** Does any scan the caller can see point at this printout? On a read error, assume yes (keep the file). */
+async function printoutInUse(supabase: Awaited<ReturnType<typeof createServerSupabase>>, path: string): Promise<boolean> {
+  const { data, error } = await supabase.from('body_measurements').select('id').eq('attachment_path', path).limit(1);
+  return Boolean(error) || (data ?? []).length > 0;
+}
+
 export async function saveScan(input: SaveScanInput): Promise<Outcome<{ warning?: string }>> {
   const { workspaceId } = await requireCoach();
   const { id, clientId, measuredOn, values, attachmentPath } = input;
   if (!isUuid(id) || !isUuid(clientId) || typeof measuredOn !== 'string' || !DATE.test(measuredOn)) {
     return fail('scan_invalid', 'action:progress.saveScan');
   }
-  if (typeof values !== 'object' || values === null || Object.values(values).some((v) => typeof v !== 'number')) {
+  if (
+    typeof values !== 'object' || values === null || Array.isArray(values) ||
+    Object.keys(values).length > MAX_SCAN_VALUES ||
+    Object.entries(values).some(([k, v]) => k.length > 100 || typeof v !== 'number' || !Number.isFinite(v))
+  ) {
     return fail('scan_invalid', 'action:progress.saveScan');
   }
-  if (attachmentPath != null && (typeof attachmentPath !== 'string' || !attachmentPath.startsWith(`${workspaceId}/${clientId}/`))) {
+  if (attachmentPath != null && (typeof attachmentPath !== 'string' || !PRINTOUT_PATH(workspaceId, clientId).test(attachmentPath))) {
     return fail('scan_printout_invalid', 'action:progress.saveScan');
   }
 
@@ -55,7 +69,9 @@ export async function saveScan(input: SaveScanInput): Promise<Outcome<{ warning?
   if (error) {
     // A new file was uploaded for a save that did not happen: take it back.
     let warning: string | undefined;
-    if (typeof attachmentPath === 'string' && attachmentPath !== oldPath) {
+    // Only the exact new-upload shape (checked above) and only when no other scan points at the file, so a forged path
+    // can't delete another scan's printout.
+    if (typeof attachmentPath === 'string' && attachmentPath !== oldPath && !(await printoutInUse(supabase, attachmentPath))) {
       const removed = await supabase.storage.from(BUCKET).remove([attachmentPath]);
       if (removed.error) warning = UPLOAD_LEFT_BEHIND;
     }

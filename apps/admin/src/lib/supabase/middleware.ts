@@ -1,5 +1,5 @@
 import { createServerClient } from '@supabase/ssr';
-import type { Database } from '@caltracker/shared';
+import { ADMIN_SESSION_COOKIE_SECONDS, sessionCookieOptions, type Database } from '@caltracker/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 
 function redirectTo(request: NextRequest, response: NextResponse, pathname: string): NextResponse {
@@ -27,7 +27,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
         setAll(cookiesToSet) {
           for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
           response = NextResponse.next({ request });
-          for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
+          for (const { name, value, options } of cookiesToSet) {
+            response.cookies.set(name, value, sessionCookieOptions(options, { host: request.headers.get('host'), maxAge: ADMIN_SESSION_COOKIE_SECONDS }));
+          }
         },
       },
     },
@@ -35,7 +37,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   const { data } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
-  const isPublic = path === '/sign-in' || path === '/not-authorised' || path.startsWith('/auth/');
+  const isPublic = path === '/sign-in' || path === '/not-authorised' || path === '/csp-report' || path.startsWith('/auth/');
 
   if (isPublic) return response;
   if (!data.user) return redirectTo(request, response, '/sign-in');

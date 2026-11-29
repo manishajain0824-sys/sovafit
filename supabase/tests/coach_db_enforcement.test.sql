@@ -366,7 +366,8 @@ select is((select count(*)::int from public.workouts where workspace_id = :'ws_a
 reset role;
 
 -- Ada is an admin (aal2, admin-site authenticator) with no coach session vouched for.
-select tests.act_as_session(:'ada', gen_random_uuid(), 'aal2');
+select tests.vouch_admin_session(:'ada', '0000ada0-0000-4000-8000-000000000001');
+select tests.act_as_session(:'ada', '0000ada0-0000-4000-8000-000000000001', 'aal2');
 select is((public.admin_coach(:'ann') ->> 'user_id')::uuid, :'ann'::uuid, 'admin: admin_coach works without a coach session');
 select lives_ok($$select public.admin_overview()$$, 'admin: admin_overview works');
 

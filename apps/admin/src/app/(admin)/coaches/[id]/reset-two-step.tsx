@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, ErrorText } from '@/components/ui';
 import styles from '@/components/admin.module.css';
+import { FreshCodeField } from '@/components/fresh-code-field';
 import { resetTwoStep } from './actions';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -16,14 +17,21 @@ export function ResetTwoStep({ userId, coachName, passkeys, authenticator }: { u
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState('');
   const first = coachName.split(' ')[0] || 'They';
 
   async function reset() {
     setPending(true);
     setError(null);
-    const result = await resetTwoStep(userId);
+    const result = await resetTwoStep(userId, needsCode ? code : undefined);
     setPending(false);
-    if (!result.ok) return setError(result.error);
+    if (!result.ok) {
+      setCode('');
+      if (result.needsCode) setNeedsCode(true);
+      return setError(result.error);
+    }
+    setNeedsCode(false);
     dialog.current?.close();
     setDone(result.message);
     router.refresh();
@@ -36,6 +44,8 @@ export function ResetTwoStep({ userId, coachName, passkeys, authenticator }: { u
         className={styles.resetButton}
         onClick={() => {
           setError(null);
+          setNeedsCode(false);
+          setCode('');
           dialog.current?.showModal();
         }}
       >
@@ -55,6 +65,7 @@ export function ResetTwoStep({ userId, coachName, passkeys, authenticator }: { u
             </ul>
           </div>
           <p className={styles.dialogText}>{first} sets it up again at next sign-in.</p>
+          {needsCode ? <FreshCodeField value={code} onChange={setCode} /> : null}
           <p className={styles.panelNote}>This goes in the audit log.</p>
           {error ? <ErrorText>{error}</ErrorText> : null}
           <div className={styles.dialogActions}>

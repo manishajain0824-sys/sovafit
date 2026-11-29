@@ -27,6 +27,15 @@ export async function createPost(input: { postId: string; communityId: string; b
   await requireCoach();
   if (!UUID.test(input.postId) || !UUID.test(input.communityId)) return fail('request_invalid', 'action:community.createPost');
   const images = Array.isArray(input.images) ? input.images.slice(0, MAX_POST_PHOTOS + 1) : [];
+  // Each photo exactly as the browser should send it (the database checks the paths against the coach's folder).
+  const goodImage = (i: unknown): i is NewPostImage => {
+    const o = i as Partial<NewPostImage> | null;
+    return typeof o === 'object' && o !== null && typeof o.path === 'string' && o.path.length <= 300 &&
+      typeof o.thumbPath === 'string' && o.thumbPath.length <= 300 &&
+      Number.isInteger(o.width) && Number.isInteger(o.height) && (o.width as number) > 0 && (o.height as number) > 0 &&
+      (o.width as number) <= 10000 && (o.height as number) <= 10000;
+  };
+  if (!images.every(goodImage)) return fail('request_invalid', 'action:community.createPost');
   const parsed = PostInput.safeParse({ body: input.body, photoCount: images.length, card: null });
   if (!parsed.success) return fail(codeForMessage(parsed.error.issues[0]?.message, 'field_format'), 'action:community.createPost');
   const supabase = await createServerSupabase();
@@ -59,7 +68,7 @@ async function removeFiles(supabase: Awaited<ReturnType<typeof createServerSupab
 
 export async function setPinned(postId: string, pinned: boolean): Promise<CommunityOutcome> {
   await requireCoach();
-  if (!UUID.test(postId)) return fail('request_invalid', 'action:community.setPinned');
+  if (!UUID.test(postId) || typeof pinned !== 'boolean') return fail('request_invalid', 'action:community.setPinned');
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc('set_community_post_pinned', { p_post_id: postId, p_pinned: pinned });
   if (error) return fail(pinned ? 'post_pin_failed' : 'post_unpin_failed', 'action:community.setPinned');

@@ -61,12 +61,14 @@ const bad = (v: unknown, max: number, whole: boolean) =>
 
 export async function correctLog(input: { logId: string; sets: SetCorrection[] }): Promise<Outcome> {
   const { units } = await requireCoach();
-  if (!UUID.test(input.logId) || !Array.isArray(input.sets)) return fail('request_invalid', 'action:logs.correctLog');
+  if (typeof input?.logId !== 'string' || !UUID.test(input.logId) || !Array.isArray(input.sets) || input.sets.length > 200) {
+    return fail('request_invalid', 'action:logs.correctLog');
+  }
   if (input.sets.length === 0) return fail('log_nothing_to_change', 'action:logs.correctLog');
 
   const sets: Record<string, unknown>[] = [];
   for (const s of input.sets) {
-    if (!UUID.test(s.id)) return fail('request_invalid', 'action:logs.correctLog');
+    if (typeof s !== 'object' || s === null || typeof s.id !== 'string' || !UUID.test(s.id)) return fail('request_invalid', 'action:logs.correctLog');
     const out: Record<string, unknown> = { id: s.id };
     if (s.actualReps !== undefined) {
       if (bad(s.actualReps, 1000, true)) return fail('log_reps_invalid', 'action:logs.correctLog');

@@ -63,6 +63,12 @@ describe('updateSession', () => {
     expect(res.headers.get('location')).toBeNull();
     expect(res.cookies.get('sb-test-auth-token')?.value).toBe('fresh');
   });
+  it('writes the session cookies Secure, SameSite=Lax and for 30 days (not @supabase/ssr\'s 400)', async () => {
+    getClaims.mockImplementation(refreshThen({ data: { claims: secure }, error: null }));
+    const res = await updateSession(req('/workouts'));
+    const c = res.cookies.get('sb-test-auth-token');
+    expect(c).toMatchObject({ secure: true, sameSite: 'lax', maxAge: 30 * 24 * 60 * 60 });
+  });
   it('keeps the refreshed cookies on the sign-in redirect too', async () => {
     getClaims.mockImplementation(refreshThen({ data: null, error: new Error('refresh token revoked') }));
     const res = await updateSession(req('/workouts'));
