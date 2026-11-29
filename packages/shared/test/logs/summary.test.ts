@@ -15,6 +15,7 @@ import {
   addedLabel,
   isAddedExercise,
   isPlannedLog,
+  withoutUntouchedAdded,
   logDurationS,
   logVolumeKg,
   shouldAutoFinish,
@@ -161,6 +162,19 @@ describe('planned or not', () => {
     expect(addedLabel({ ...log, status: 'completed' }, added)).toBe('Added');
     expect(addedLabel(log, ex)).toBeNull();
   });
+  it('withoutUntouchedAdded drops an added exercise with no ticked set, and keeps one that was started', () => {
+    const log = base();
+    const ex = log.blocks[0]!.exercises[0]!;
+    const addedEx = { ...ex, id: uuid(), plannedWorkoutExerciseId: null, sets: ex.sets.map((s) => ({ ...s, id: uuid(), completedAt: null })) };
+    const block = { ...log.blocks[0]!, id: uuid(), exercises: [addedEx] };
+    const withAdded = { ...log, blocks: [log.blocks[0]!, block, ...log.blocks.slice(1)] };
+    expect(withoutUntouchedAdded(withAdded).blocks).toEqual(log.blocks);
+    const started = { ...block, exercises: [{ ...addedEx, sets: addedEx.sets.map((s, i) => (i === 0 ? { ...s, completedAt: T0 } : s)) }] };
+    const withStarted = { ...log, blocks: [log.blocks[0]!, started, ...log.blocks.slice(1)] };
+    expect(withoutUntouchedAdded(withStarted)).toBe(withStarted);
+    expect(withoutUntouchedAdded(log)).toBe(log);
+  });
+
   it('addExerciseLine names where the new exercise goes', () => {
     const log = base();
     expect(addExerciseLine(log, log.blocks[0]!.id)).toBe(

@@ -1,5 +1,6 @@
 import { liveExercises, needsPick } from '../logs/flow';
 import type { LogBlockDoc, WorkoutLogDoc } from '../logs/schema';
+import { withoutUntouchedAdded } from '../logs/summary';
 import type { BlockKind } from './schema';
 
 /**
@@ -50,10 +51,11 @@ export function logSetCount(log: Pick<WorkoutLogDoc, 'blocks'>): { done: number;
 
 /**
  * Sets left unticked when a workout ends: every set not ticked, counting a pick-one group nobody chose from as its
- * smallest option (the least the client skipped).
+ * smallest option (the least the client skipped). An exercise added for this session and never started isn't skipped:
+ * it was never in the plan (withoutUntouchedAdded).
  */
 export function skippedSetCount(log: Pick<WorkoutLogDoc, 'blocks'>): number {
-  const { done, total } = logSetCount(log);
+  const { done, total } = logSetCount(withoutUntouchedAdded(log));
   return Math.max(0, total.min - done);
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completeSet, pickChoice } from '../../src/logs/ops';
+import { addLogExercise, completeSet, pickChoice } from '../../src/logs/ops';
 
 import { startLogFromWorkout } from '../../src/logs/start';
 import type { WorkoutLogDoc } from '../../src/logs/schema';
@@ -67,6 +67,16 @@ describe('set counts (every tickable row counts)', () => {
   it('skipped counts an unchosen pick-one group as its smallest option', () => {
     const log = startLogFromWorkout(plan(), uuid, NOW);
     expect(skippedSetCount(log)).toBe(16);
+  });
+
+  it('skipped leaves out an exercise added for this session and never started (it was never in the plan)', () => {
+    const start = startLogFromWorkout(plan(), uuid, NOW);
+    const pick = { id: uuid(), name: 'Cable Fly', trackingType: 'weight_reps' as const };
+    let log = addLogExercise(start, pick, uuid, NOW, start.blocks[0]!.id);
+    expect(skippedSetCount(log)).toBe(16);
+    const added = log.blocks[1]!.exercises[0]!;
+    log = completeSet(log, added.sets[0]!.id, NOW);
+    expect(skippedSetCount(log)).toBe(18);
   });
 
   it('words the count and the progress', () => {

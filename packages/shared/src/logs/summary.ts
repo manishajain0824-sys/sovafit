@@ -110,6 +110,17 @@ export function isAddedExercise(log: Pick<WorkoutLogDoc, 'blocks'>, ex: Pick<Log
 }
 
 /**
+ * The log without the exercises added for this session that were never started (no set ticked): they were never in
+ * the plan, so a finished workout doesn't call them skipped or count their sets. The same log when there are none.
+ */
+export function withoutUntouchedAdded<L extends Pick<WorkoutLogDoc, 'blocks'>>(log: L): L {
+  const untouched = (b: L['blocks'][number]) =>
+    b.exercises.length > 0 && b.exercises.every((e) => isAddedExercise(log, e) && e.sets.every((s) => s.completedAt === null));
+  if (!log.blocks.some(untouched)) return log;
+  return { ...log, blocks: log.blocks.filter((b) => !untouched(b)) };
+}
+
+/**
  * The chip on an added exercise: "Added today" while the workout is going (the logger, the coach's Live view), "Added"
  * once it is over (summary, history). Null when the exercise is not an added one.
  */

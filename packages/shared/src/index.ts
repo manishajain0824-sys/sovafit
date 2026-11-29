@@ -397,6 +397,7 @@ export {
   canAddLogExercise,
   isAddedExercise,
   isPlannedLog,
+  withoutUntouchedAdded,
   logDurationS,
   logVolumeKg,
   openSetCount,
