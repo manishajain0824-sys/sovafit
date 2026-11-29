@@ -1,4 +1,8 @@
-export type StickerKind = 'ladder' | 'rare' | 'drop' | 'landmark' | 'legend';
+/**
+ * Sticker set 2 (docs/superpowers/specs/2026-11-28-sticker-set-2-design.md) adds 'milestone' (workout counts), 'pr'
+ * (personal-best counts), 'first' (logger firsts and the Sova owl) and 'seasonal' (holiday windows).
+ */
+export type StickerKind = 'ladder' | 'rare' | 'drop' | 'landmark' | 'legend' | 'milestone' | 'pr' | 'first' | 'seasonal';
 
 /** What unlocks a rare find (and most Legends): a count the client reaches over their whole history. */
 export type RareRequirement =
@@ -24,7 +28,8 @@ export type LegendRequirement =
   | { kind: 'prsInOneWorkout'; value: number }
   | { kind: 'luck'; oneIn: number };
 
-export type LadderTier = 'common' | 'exotic' | 'dino';
+/** 'light': sticker set 2's light animals, earned by completed sets when the volume reaches no animal (set2.ts). */
+export type LadderTier = 'common' | 'exotic' | 'dino' | 'light';
 
 export type StickerDef = {
   key: string;
@@ -37,7 +42,23 @@ export type StickerDef = {
   fact: string;
   /** Stands in for the art until the sticker's PNG is processed (scripts/process-stickers.ts). */
   emoji?: string;
+  /** 2: sticker set 2, granted and shown only once stickerSet2On (app_config.sticker_set2_min_build). */
+  set?: 2;
+  /** Light animals: the completed sets a workout needs for it (set2.ts pickLightAnimal). */
+  minSets?: number;
+  /** A gold sticker (the 500th workout, the 50th personal best): drawn with the gold ring like a Legend. */
+  gold?: boolean;
 };
+
+/** A sticker of set 2 (placeholder emoji until the art pack lands). */
+const S2 = (
+  key: string,
+  kind: StickerKind,
+  name: string,
+  emoji: string,
+  fact: string,
+  extra: Partial<StickerDef> = {},
+): StickerDef => ({ key, kind, name, fact, emoji, set: 2, ...extra });
 
 const L = (
   key: string,
@@ -195,6 +216,50 @@ export const STICKERS: readonly StickerDef[] = [
   M('mount-everest', 'Mount Everest', "In 2020, Nepal and China jointly announced Everest's official height as 8,848.86 metres."),
   M('marathon', 'Marathon', 'The marathon distance of 42.195 km traces back to the 1908 London Olympics course.'),
   M('great-wall', 'Great Wall of China', 'The Great Wall is many walls built over centuries, adding up to about 21,196 km counting every branch.'),
+
+  // ---- Sticker set 2 (product owner, 2026-11-28), off until stickerSet2On. Keys, names and facts from the art pack
+  // (sovafit-ops/sticker-art/round2). Counts avoid the ones rare finds and Legends already use (set2.ts).
+  // Light animals: weights below the Microraptor (1 kg) for the Zoo book's order; earned by completed sets.
+  S2('hummingbird', 'ladder', 'Hummingbird', '🐦', 'Hummingbirds are the only birds that can fly backwards.', { tier: 'light', weightKg: 0.004, minSets: 1 }),
+  S2('mouse', 'ladder', 'Mouse', '🐭', 'A mouse can squeeze through a gap about as wide as a pencil.', { tier: 'light', weightKg: 0.02, minSets: 3 }),
+  S2('frog', 'ladder', 'Frog', '🐸', 'Many frogs drink through their skin instead of with their mouths.', { tier: 'light', weightKg: 0.05, minSets: 6 }),
+  S2('squirrel', 'ladder', 'Squirrel', '🐿️', 'Squirrels bury thousands of nuts each autumn, and the ones they forget can grow into trees.', { tier: 'light', weightKg: 0.5, minSets: 10 }),
+  S2('hedgehog', 'ladder', 'Hedgehog', '🦔', 'A hedgehog has about 5,000 to 7,000 spines, and each one is replaced after about a year.', { tier: 'light', weightKg: 0.8, minSets: 15 }),
+
+  // Workout milestones (the workout that reaches the count).
+  S2('red-fox', 'milestone', 'Red fox', '🦊', 'Red foxes can hear a mouse moving under the snow, then pounce on it nose-first.', { requirement: { kind: 'workouts', value: 5 } }),
+  S2('wolf', 'milestone', 'Wolf', '🐺', 'Wolves howl to find their pack, and a howl can carry about 10 kilometres in open country.', { requirement: { kind: 'workouts', value: 20 } }),
+  S2('brown-bear', 'milestone', 'Brown bear', '🐻', 'Brown bears can run up to about 35 miles per hour, faster than the quickest human sprinter.', { requirement: { kind: 'workouts', value: 40 } }),
+  S2('giant-tortoise', 'milestone', 'Giant tortoise', '🐢', 'Giant tortoises can live well over 100 years, longer than almost any other land animal.', { requirement: { kind: 'workouts', value: 125 } }),
+  S2('harpy-eagle', 'milestone', 'Harpy eagle', '🦅', "A harpy eagle's back talons can grow up to 13 centimetres long, longer than a grizzly bear's claws.", { requirement: { kind: 'workouts', value: 250 } }),
+  S2('simurgh', 'milestone', 'Simurgh', '🪶', 'In Persian legend, the simurgh is a giant, wise bird said to be so old it has seen the world end three times.', { requirement: { kind: 'workouts', value: 750 }, gold: true }),
+
+  // Personal-best counts (the workout in which the count crosses).
+  S2('bull', 'pr', 'Bull', '🐂', "Bulls can't see red well: it is the movement of a matador's cape, not its colour, that makes them charge.", { requirement: { kind: 'prs', value: 1 } }),
+  S2('ram', 'pr', 'Ram', '🐏', "A bighorn ram's horns can weigh about 14 kilograms, as much as all the other bones in its body.", { requirement: { kind: 'prs', value: 20 } }),
+  S2('golden-mammoth', 'pr', 'Golden mammoth', '🦣', 'Woolly mammoth tusks could grow over 4 metres long, curling in a spiral as they grew.', { requirement: { kind: 'prs', value: 75 }, gold: true }),
+
+  // Firsts: a logger feature used for the first time, and the first session started from 9 pm.
+  S2('waterfall', 'first', 'Waterfall', '🌊', "Angel Falls in Venezuela is the world's tallest waterfall, dropping 979 metres from top to bottom."),
+  S2('otter-pair', 'first', 'Otter pair', '🦦', "Sea otters sometimes hold paws while they sleep so they don't drift apart."),
+  S2('oxpecker-and-rhino', 'first', 'Oxpecker & Rhino', '🦏', 'Oxpeckers ride on rhinos eating ticks, and their alarm calls warn the rhino when danger is near.'),
+  S2('sova', 'first', 'Sova', '🦉', "Sova means 'owl' in several Slavic languages, and owls can turn their heads about 270 degrees."),
+
+  // Seasonal: once a year, by logging a workout in the window (set2.ts SEASONS).
+  S2('new-year-fireworks', 'seasonal', 'New Year Fireworks', '🎆', 'Firework colours come from metals: strontium burns red, copper blue and barium green.'),
+  S2('lunar-new-year-lantern', 'seasonal', 'Lunar New Year Lantern', '🏮', 'The Lantern Festival lights up the 15th day of the Lunar New Year, under the first full moon of the year.'),
+  S2('halloween-bat', 'seasonal', 'Halloween Bat', '🦇', 'Bats are the only mammals that can truly fly, and their wings are really long fingers joined by skin.'),
+  S2('diwali-diya', 'seasonal', 'Diwali Diya', '🪔', 'A diya is a small clay oil lamp, and rows of them are lit at Diwali to celebrate light winning over darkness.'),
+  S2('thanksgiving-turkey', 'seasonal', 'Thanksgiving Turkey', '🦃', 'Wild turkeys can fly in short bursts and roost in trees at night, unlike most farm turkeys.'),
+  S2('winter-solstice-snowman', 'seasonal', 'Winter Solstice Snowman', '⛄', 'In the Northern Hemisphere, the December solstice is the shortest day of the year.'),
+
+  // Landmarks after week 52 (LANDMARK_JOURNEY_SET2).
+  S2('gateway-of-india', 'landmark', 'Gateway of India', '🏛️', 'The Gateway of India in Mumbai was finished in 1924 and stands 26 metres tall beside the Arabian Sea.'),
+  S2('hawa-mahal', 'landmark', 'Hawa Mahal', '🏯', "Jaipur's Hawa Mahal has 953 small windows, built so royal women could watch street life unseen."),
+  S2('qutub-minar', 'landmark', 'Qutub Minar', '🗼', "Delhi's Qutub Minar is about 73 metres tall, with a winding staircase of 379 steps inside."),
+  S2('grand-canyon', 'landmark', 'Grand Canyon', '🏜️', 'The Colorado River carved the Grand Canyon over millions of years, and it is more than 1.8 km deep in places.'),
+  S2('old-faithful', 'landmark', 'Old Faithful', '⛲', 'Old Faithful in Yellowstone erupts about 17 times a day, shooting water up to about 56 metres high.'),
+  S2('gateway-arch', 'landmark', 'Gateway Arch', '🌉', 'The Gateway Arch in St. Louis is 192 metres tall and exactly as wide as it is tall.'),
 ];
 
 /** The streak week at which each landmark is reached (spec: Decisions). */
@@ -218,6 +283,21 @@ export const LANDMARK_JOURNEY: ReadonlyArray<{ week: number; key: string }> = [
   { week: 52, key: 'great-wall' },
 ];
 
+/** The journey after week 52 (sticker set 2): about every two months, ending at two years. */
+export const LANDMARK_JOURNEY_SET2: ReadonlyArray<{ week: number; key: string }> = [
+  { week: 60, key: 'gateway-of-india' },
+  { week: 68, key: 'hawa-mahal' },
+  { week: 78, key: 'qutub-minar' },
+  { week: 88, key: 'grand-canyon' },
+  { week: 96, key: 'old-faithful' },
+  { week: 104, key: 'gateway-arch' },
+];
+
+/** The journey as it stands: the 17 landmarks, plus set 2's six once it is on. */
+export function landmarkJourney(set2: boolean): ReadonlyArray<{ week: number; key: string }> {
+  return set2 ? [...LANDMARK_JOURNEY, ...LANDMARK_JOURNEY_SET2] : LANDMARK_JOURNEY;
+}
+
 /**
  * The stickers added on 2026-11-24 (the dinosaurs and the Legends). Phones before that build crash on a sticker they
  * have no art for, so the server only grants these once every phone is new enough (app_config.new_stickers_min_build,
@@ -240,7 +320,34 @@ export function newStickersOn(row: unknown): boolean {
   return typeof min === 'number' && typeof need === 'number' && need > 0 && min >= need;
 }
 
-/** How many stickers the Zoo book holds: 60 until the new stickers are on (newStickersOn), then all of them. */
-export function collectionSize(newStickers: boolean): number {
-  return newStickers ? STICKERS.length : STICKERS.filter((s) => !isNewSticker(s)).length;
+/** A sticker of set 2 (2026-11-28): granted and shown only once stickerSet2On. */
+export function isStickerSet2(def: Pick<StickerDef, 'set'>): boolean {
+  return def.set === 2;
+}
+
+/**
+ * Whether the server grants sticker set 2 yet, from the app_config row (ios_min_build, sticker_set2_min_build): on
+ * once the minimum build reaches the first build with its art. Null (how it ships), missing or unreadable: off. The
+ * same rule as the database's sticker_set2_on().
+ */
+export function stickerSet2On(row: unknown): boolean {
+  if (typeof row !== 'object' || row === null) return false;
+  const r = row as Record<string, unknown>;
+  const min = r.ios_min_build;
+  const need = r.sticker_set2_min_build;
+  return typeof min === 'number' && typeof need === 'number' && need > 0 && min >= need;
+}
+
+/** Whether the Zoo book shows this sticker, given which sets are on (an owned one always shows: see the apps). */
+export function stickerShown(def: StickerDef, newStickers: boolean, set2 = false): boolean {
+  if (isStickerSet2(def)) return set2;
+  return newStickers || !isNewSticker(def);
+}
+
+/**
+ * How many stickers the Zoo book holds: 60 until the new stickers are on (newStickersOn), then 104, plus set 2's 30
+ * once it is on (stickerSet2On).
+ */
+export function collectionSize(newStickers: boolean, set2 = false): number {
+  return STICKERS.filter((s) => stickerShown(s, newStickers, set2)).length;
 }

@@ -205,7 +205,7 @@ describe('planAward with the new stickers', () => {
     expect(p.enqueue.filter((b) => b.kind === 'legend')).toHaveLength(1);
   });
   it('ranks a Legend after the milestone and before landmarks, rare finds and drops', () => {
-    expect(BONUS_PRIORITY).toEqual(['milestone', 'legend', 'landmark', 'rare', 'drop']);
+    expect(BONUS_PRIORITY.filter((k) => ['milestone', 'legend', 'landmark', 'rare', 'drop'].includes(k))).toEqual(['milestone', 'legend', 'landmark', 'rare', 'drop']);
     const p = planAward(base({ newStickers: true, statsBefore: stats({ workouts: 99 }), statsAfter: stats({ workouts: 100 }), owned: new Map([['centaur', { count: 1, shiny: false }]]) }));
     expect(p.award.milestone).toBe(100);
     expect(p.award.legends).toBeUndefined();

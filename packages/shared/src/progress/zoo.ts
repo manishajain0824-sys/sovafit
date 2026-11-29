@@ -3,7 +3,8 @@ import { animalAmount } from '../awards/ladder';
 import { formatTotalWeight } from '../units/units';
 import type { Units } from '../units/units';
 
-const LADDER = STICKERS.filter((s) => s.kind === 'ladder').sort((a, b) => (a.weightKg ?? 0) - (b.weightKg ?? 0));
+// Set 2's light animals are earned by sets, not weight: never in the comparison lines.
+const LADDER = STICKERS.filter((s) => s.kind === 'ladder' && s.tier !== 'light').sort((a, b) => (a.weightKg ?? 0) - (b.weightKg ?? 0));
 
 /**
  * Everything lifted so far next to the heaviest ladder animal it outweighs, in the app's community-card words

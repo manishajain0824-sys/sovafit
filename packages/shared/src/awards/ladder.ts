@@ -4,7 +4,8 @@ import { STICKERS } from './catalogue';
 import type { StickerDef } from './catalogue';
 import type { Rng } from './rolls';
 
-const LADDER = STICKERS.filter((s) => s.kind === 'ladder').sort((a, b) => (a.weightKg ?? 0) - (b.weightKg ?? 0));
+// The volume ladder: set 2's light animals are picked by completed sets instead (set2.ts), never by volume.
+const LADDER = STICKERS.filter((s) => s.kind === 'ladder' && s.tier !== 'light').sort((a, b) => (a.weightKg ?? 0) - (b.weightKg ?? 0));
 const LADDER_BY_KEY = new Map(LADDER.map((s) => [s.key, s]));
 
 export type LadderPick = { sticker: StickerDef; multiple: number };
