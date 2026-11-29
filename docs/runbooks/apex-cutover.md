@@ -17,8 +17,8 @@ if the wrangler routes or the deploy workflow disagree with it.
 - Supabase Auth: Site URL `https://staging.sovafit.app`; redirect URLs `https://staging.sovafit.app/**`,
   `caltracker://**`, `https://staging.caltracker.app/**`; passkeys on, **RP ID `staging.sovafit.app`**, origin
   `https://staging.sovafit.app`.
-- Passkeys on the account (auth.webauthn_credentials): Luis 1 (Apple Passwords, added 28 Nov, never used), Pump Daddy 2,
-  Smoke Coach 2. Luis and Pump Daddy also have an authenticator app.
+- Passkeys: some coach accounts have passkeys registered under this RP ID (check `auth.webauthn_credentials` before
+  the cut-over, and which of those coaches also have an authenticator app, so nobody is left without a way in).
 
 ## 0. Before merging (product owner, 1 minute, harmless)
 
@@ -53,8 +53,7 @@ on any subdomain, and the site never has to break passkeys again.
 
 **What Claude can do instead, with the tokens it already has** (only when the product owner says so):
 
-- Steps 0 and 2 with the Supabase management token in the Mac's Keychain (`sovafit-supabase-access-token`, expires
-  ~28 Dec): `PATCH https://api.supabase.com/v1/projects/vfjnnofocxbpnhwpvkva/config/auth` with `uri_allow_list`,
+- Steps 0 and 2 with the Supabase management token (kept in the owner's local secret store, never in the repo): `PATCH https://api.supabase.com/v1/projects/vfjnnofocxbpnhwpvkva/config/auth` with `uri_allow_list`,
   `site_url`, `webauthn_rp_id`, `webauthn_rp_origins`, then read it back with `GET` to confirm.
 - Re-run the deploy or the smoke tests: `gh workflow run deploy-staging.yml --ref main -f action=deploy`.
 - Check the hosts: `curl -sI https://staging.sovafit.app/sign-in?x=1` → `301`, `location: https://sovafit.app/sign-in?x=1`.
@@ -65,7 +64,7 @@ No GitHub secret changes are needed (the site address is not a secret).
 
 - [ ] `https://staging.sovafit.app/clients?x=1` lands on `https://sovafit.app/clients?x=1` (then sign-in).
 - [ ] `https://sovafit.app/privacy` and `/terms` open without signing in.
-- [ ] Sign in at https://sovafit.app with password + **authenticator code** (test coach, then Pump Daddy).
+- [ ] Sign in at https://sovafit.app with password + **authenticator code** (test coach, then a real coach account).
 - [ ] Profile → Security → **Add passkey**, sign out, **Sign in with passkey** works.
 - [ ] Forgot password → email arrives → link opens `https://sovafit.app/auth/confirm…` → Continue → new password.
 - [ ] An old reset/invite email (sent before the cut-over, still valid) opens via the redirect.
@@ -74,20 +73,20 @@ No GitHub secret changes are needed (the site address is not a secret).
 - [ ] Admin: https://admin.sovafit.app sign-in + code; resend a coach invite → link goes to sovafit.app.
 - [ ] iPhone app (build 16): "Open the coach site" opens staging, which redirects to sovafit.app; Privacy/Terms open.
 
-## What Luis notices (tell him in one short message)
+## What coaches notice (tell them in one short message)
 
 - Use **https://sovafit.app** from now on (old links and bookmarks still work).
-- He signs in **once** more on each browser: email, password and his **authenticator code** (the old address's
-  sign-in and "trust this device" cookies belong to the old address). His password, authenticator app and recovery
+- They sign in **once** more on each browser: email, password and their **authenticator code** (the old address's
+  sign-in and "trust this device" cookies belong to the old address). Passwords, authenticator apps and recovery
   codes are unchanged.
-- His **passkey** (added 28 Nov under the old RP ID, never used) **stops working**: no browser will offer it on
-  sovafit.app. After signing in: Profile → Security → **Add passkey** again, and remove the old "Apple Passwords" entry.
-- His clients notice nothing: the iPhone app talks to Supabase, not to the website.
+- A **passkey** added under the old RP ID **stops working**: no browser will offer it on sovafit.app. After signing
+  in: Profile → Security → **Add passkey** again, and remove the old passkey entry.
+- Their clients notice nothing: the iPhone app talks to Supabase, not to the website.
 
 ## Risks
 
-- **Passkeys break at step 2** for everyone (3 coaches, all with another way in: Luis and Pump Daddy have an
-  authenticator, the smoke test uses its authenticator). Nobody is locked out; they re-add the passkey.
+- **Passkeys break at step 2** for everyone who has one. Check beforehand that each of those accounts has another way
+  in (password + authenticator); then nobody is locked out and they re-add the passkey.
 - **Gap between step 1 and step 2**: passkey sign-in fails and reset emails briefly point at staging (which redirects).
   Keep it to minutes.
 - **Forgetting step 0**: new coach invites would fall back to the Site URL (still works through the redirect).
