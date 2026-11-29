@@ -6,10 +6,10 @@ import { UPDATE_GATE_COPY, type GateConfig } from '@/lib/update-gate';
 import { useUpdateGate } from '@/lib/use-update-gate';
 import { contentMaxWidth, palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-// The cream Step Up mark alone at 112 pt (@2x/@3x), drawn on the rounded copper square below (scripts/generate-logo.ts).
+// The app icon (the shiny copper owl on its dark tile) at 112 pt (@2x/@3x), rounded by the square below (scripts/generate-logo.ts).
 import updateMark from '../../assets/images/update-mark.png';
 
-// The required "update the app" screen, minimal (build 13): the copper app icon, "Update Sovafit", one line and one
+// The required "update the app" screen, minimal (build 13): the app icon, "Update Sovafit", one line and one
 // copper button. It replaces the whole app, signed in or out, and has no way to dismiss it: the only way on is to update.
 
 const MAX_SCALE = 1.6;
@@ -67,8 +67,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.bg },
   scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: space[6] },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', alignItems: 'center', gap: space[4] },
-  // The copper app icon (the same mark and copper as the home-screen icon).
-  mark: { width: MARK, height: MARK, borderRadius: 28, backgroundColor: palette.brand, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', marginBottom: space[2] },
+  // The app icon, as on the home screen (the image fills the square; its dark tile shows at the rounded corners).
+  mark: { width: MARK, height: MARK, borderRadius: 28, backgroundColor: palette.onBrand, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', marginBottom: space[2] },
   markImage: { width: MARK, height: MARK },
   headline: { fontSize: 32, color: palette.text, textAlign: 'center' },
   body: { color: palette.text2, textAlign: 'center' },
