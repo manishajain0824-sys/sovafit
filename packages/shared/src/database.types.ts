@@ -4771,6 +4771,13 @@ export type Database = {
           type: string
         }[]
       }
+      my_pending_invite: {
+        Args: never
+        Returns: {
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
       my_removal: {
         Args: never
         Returns: {

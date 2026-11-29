@@ -3,6 +3,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, ErrorText, Logo, Screen, TextButton } from '@/components/ui';
 import { OpenInNewIcon } from '@/components/ui/icons';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import { joinQuestion, type ClaimedWorkspace } from '@/lib/claim';
 import type { CoachAccount } from '@/lib/coach-account';
 import { coachSiteUrl, signedInAs, siteHost } from '@/lib/coach-account-logic';
 import { useSession } from '@/lib/session';
@@ -20,22 +21,48 @@ const NOTE_ROW = { flexDirection: 'row', alignItems: 'flex-start', gap: 8 } as c
 const NOTE_TEXT = { flex: 1 } as const;
 
 export default function Home() {
-  const { removedFromWorkspace, coachAccount, claimError, recheck } = useSession();
+  const { removedFromWorkspace, coachAccount, pendingInvite, claimError, recheck, join } = useSession();
   if (coachAccount) return <CoachAccountScreen account={coachAccount} />;
-  return <AskForInvite removedFromWorkspace={removedFromWorkspace} claimError={claimError} recheck={recheck} />;
+  return (
+    <AskForInvite
+      removedFromWorkspace={removedFromWorkspace}
+      pendingInvite={pendingInvite}
+      claimError={claimError}
+      recheck={recheck}
+      join={join}
+    />
+  );
 }
 
-function AskForInvite({ removedFromWorkspace, claimError, recheck }: { removedFromWorkspace: string | null; claimError: string | null; recheck: () => Promise<void> }) {
+type AskProps = {
+  removedFromWorkspace: string | null;
+  /** A coach has invited this email: ask before joining (never joined on opening the app). */
+  pendingInvite: ClaimedWorkspace | null;
+  claimError: string | null;
+  recheck: () => Promise<void>;
+  join: () => Promise<void>;
+};
+
+function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck, join }: AskProps) {
   // e.g. "You're no longer with …, so this workout wasn't saved." after a removal mid-workout.
   const { banner, dismissBanner } = useActiveLog();
   const { text } = useTheme();
   const [checking, setChecking] = useState(false);
+  const [joining, setJoining] = useState(false);
 
   async function checkAgain() {
     setChecking(true);
     await recheck();
     setChecking(false);
   }
+
+  async function joinCoach() {
+    setJoining(true);
+    await join();
+    setJoining(false);
+  }
+
+  const question = pendingInvite ? joinQuestion(pendingInvite.workspaceName) : null;
 
   return (
     <Screen>
@@ -50,18 +77,29 @@ function AskForInvite({ removedFromWorkspace, claimError, recheck }: { removedFr
           </View>
         </Card>
       ) : null}
-      <Card>
-        <Text style={text('screenTitle')} accessibilityRole="header">
-          Ask your coach for an invite
-        </Text>
-        <Text style={text('body')} testID="no-coach-explain">
-          {removedFromWorkspace
-            ? `You're no longer connected to ${removedFromWorkspace}. If that's a mistake, ask your coach to invite you again.`
-            : 'Your coach needs to invite this email before you can join their workspace.'}
-        </Text>
-        {claimError ? <ErrorText code="claim_failed">{claimError}</ErrorText> : null}
-        <Button testID="check-again" title="Check again" onPress={() => void checkAgain()} busy={checking} />
-      </Card>
+      {question ? (
+        <Card testID="join-invite-question">
+          <Text style={text('screenTitle')} accessibilityRole="header">
+            {question.title}
+          </Text>
+          <Text style={text('body')}>{question.body}</Text>
+          {claimError ? <ErrorText code="claim_failed">{claimError}</ErrorText> : null}
+          <Button testID="join-invite" title={question.button} onPress={() => void joinCoach()} busy={joining} />
+        </Card>
+      ) : (
+        <Card>
+          <Text style={text('screenTitle')} accessibilityRole="header">
+            Ask your coach for an invite
+          </Text>
+          <Text style={text('body')} testID="no-coach-explain">
+            {removedFromWorkspace
+              ? `You're no longer connected to ${removedFromWorkspace}. If that's a mistake, ask your coach to invite you again.`
+              : 'Your coach needs to invite this email before you can join their workspace.'}
+          </Text>
+          {claimError ? <ErrorText code="claim_failed">{claimError}</ErrorText> : null}
+          <Button testID="check-again" title="Check again" onPress={() => void checkAgain()} busy={checking} />
+        </Card>
+      )}
       <TextButton testID="sign-out" title="Sign out" onPress={() => void signOutAndForget()} />
     </Screen>
   );

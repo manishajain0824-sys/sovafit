@@ -80,7 +80,7 @@ export default function JoinInvite() {
     });
     setBusy(false);
     if (result.ok) {
-      // Signed in: the session listener links the coach, and "/" routes to Today.
+      // Signed in: accept-invite already linked the coach, and "/" routes to Today.
       setJoined(true);
       router.replace('/');
       return;
@@ -209,17 +209,18 @@ export default function JoinInvite() {
 
 /** Accepts the pending invite for the signed-in email once, then enters the app. */
 function AcceptAndEnter() {
-  const { recheck } = useSession();
+  // Opening the invite link is the client's choice, so this joins (claim) rather than only reading.
+  const { join } = useSession();
   const [done, setDone] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    void recheck().finally(() => {
+    void join().finally(() => {
       if (!cancelled) setDone(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [recheck]);
+  }, [join]);
   if (done) return <Redirect href="/" />;
   return (
     <AuthShell title="Your invite">
