@@ -101,6 +101,32 @@ describe('replaceParam', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('stops repeating as soon as the browser refuses a write (Safari: too many history calls)', () => {
+    replaceParam('period', '3m', '4w');
+    const refused = vi.fn(() => {
+      throw new DOMException('Attempt to use history.replaceState() more than 100 times per 30 seconds', 'SecurityError');
+    });
+    window.history.replaceState = refused;
+    expect(() => vi.advanceTimersByTime(100)).not.toThrow();
+    expect(refused).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(3_000);
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused first write does not throw at the caller', () => {
+    window.history.replaceState = () => {
+      throw new DOMException('refused', 'SecurityError');
+    };
+    expect(() => replaceParam('period', '3m', '4w')).not.toThrow();
+  });
+
+  it('repeats at most every 50 ms (no more than 40 writes in the 2 s)', () => {
+    const spy = vi.spyOn(window.history, 'replaceState');
+    replaceParam('period', '3m', '4w');
+    vi.advanceTimersByTime(3_000);
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(41);
+  });
+
   it('gives up after 2 s if the router never listens (no endless repeats)', () => {
     const spy = vi.spyOn(window.history, 'replaceState');
     replaceParam('period', '3m', '4w');

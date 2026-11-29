@@ -29,13 +29,16 @@ export function withParam(href: string, name: string, value: string, fallback: s
  *
  * Whether the router heard a write is told by the write itself: Next's wrapper copies its own history state (`__NA`)
  * into the object passed. Other wrappers (lib/history-layers, analytics) don't, so this works whatever else wraps it.
- * Until the router hears it, the write is said again (same address) every few ms, for at most 2 s.
+ * Until the router hears it, the write is said again (same address) every 50 ms, for at most 2 s (40 writes: Safari
+ * refuses replaceState after about 100 calls in 30 s, and any refusal stops the repeats).
  */
-const ROUTER_WAIT_STEP_MS = 16;
+const ROUTER_WAIT_STEP_MS = 50;
 const ROUTER_WAIT_MAX_MS = 2_000;
 
 /** The latest write per address value: a newer choice stops an older one still waiting for the router. */
 const latestWrite = new Map<string, number>();
+/** The repeat still waiting per address value, so a newer choice cancels it. */
+const repeats = new Map<string, ReturnType<typeof setTimeout>>();
 let writes = 0;
 
 /**
@@ -46,10 +49,13 @@ let writes = 0;
 export function replaceParam(name: string, value: string, fallback: string): void {
   const id = ++writes;
   latestWrite.set(name, id);
+  clearTimeout(repeats.get(name));
+  repeats.delete(name);
   writeUntilHeard(name, value, fallback, window.location.pathname, id, 0);
 }
 
 function writeUntilHeard(name: string, value: string, fallback: string, path: string, id: number, waitedMs: number): void {
+  repeats.delete(name);
   // Gone to another page meanwhile (the choice was for the one left), or a newer choice took over.
   if (window.location.pathname !== path || latestWrite.get(name) !== id) return;
   const next = withParam(window.location.href, name, value, fallback);
@@ -59,10 +65,15 @@ function writeUntilHeard(name: string, value: string, fallback: string, path: st
     return;
   }
   const state: Record<string, unknown> = {};
-  window.history.replaceState(state, '', next);
+  try {
+    window.history.replaceState(state, '', next);
+  } catch {
+    // The browser refused (Safari's limit on history writes): leave the address as it is, and stop.
+    return;
+  }
   rememberUrl();
   if (state.__NA !== true && waitedMs < ROUTER_WAIT_MAX_MS) {
-    setTimeout(() => writeUntilHeard(name, value, fallback, path, id, waitedMs + ROUTER_WAIT_STEP_MS), ROUTER_WAIT_STEP_MS);
+    repeats.set(name, setTimeout(() => writeUntilHeard(name, value, fallback, path, id, waitedMs + ROUTER_WAIT_STEP_MS), ROUTER_WAIT_STEP_MS));
   }
 }
 
