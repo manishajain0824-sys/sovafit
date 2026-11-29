@@ -2,7 +2,7 @@
 -- messages, community posts, comments and reports (L8). The whole file runs in one transaction, so now() is fixed and
 -- every insert lands in the same minute and day window.
 begin;
-select plan(37);
+select plan(42);
 
 select tests.create_user('rl-coach@t.local', 'Rl Coach') as coach \gset
 select tests.create_workspace('RL Coaching', :'coach') as ws \gset
@@ -38,7 +38,7 @@ select ok(exists (select 1 from pg_trigger where tgname = 'rate_limit_messages' 
 -- Per address: 3 a day per workspace, whatever the letter case or spaces.
 select lives_ok(format($$select public.take_invite_quota(%L, e) from unnest(array['a@x.com', 'A@X.com', ' a@x.com ']) e$$, :'ws'),
   '3 invite emails to one address in a day are allowed');
-select throws_ok(format($$select public.take_invite_quota(%L, 'a@x.com')$$, :'ws'), 'P0429', 'invite_limit_address',
+select throws_ok(format($$select public.take_invite_quota(%L, 'a@x.com')$$, :'ws'), 'PT429', 'invite_limit_address',
   'the 4th to the same address is refused');
 select lives_ok(format($$select public.take_invite_quota(%L, 'a@x.com')$$, :'ws2'),
   'another workspace inviting that address has its own allowance');
@@ -49,12 +49,24 @@ select is((select count(*)::int from private.rate_counters where key like '%@%')
 -- Per workspace: 200 a day.
 select lives_ok(format($$select public.take_invite_quota(%L, 'p' || g || '@x.com') from generate_series(1, 197) g$$, :'ws'),
   '200 invite emails in a day are allowed');
-select throws_ok(format($$select public.take_invite_quota(%L, 'over@x.com')$$, :'ws'), 'P0429', 'invite_limit_workspace',
+select throws_ok(format($$select public.take_invite_quota(%L, 'over@x.com')$$, :'ws'), 'PT429', 'invite_limit_workspace',
   'the 201st invite email of the day is refused');
 select is((select count(*)::int from private.rate_counters
   where key = 'invite_addr:' || :'ws' || ':' || encode(sha256(convert_to('over@x.com', 'UTF8')), 'hex')), 0,
   'the refused invite did not use that address''s allowance either');
 select throws_ok(format($$select public.take_invite_quota(%L, '  ')$$, :'ws2'), '22023', null, 'an empty email is refused');
+-- give_back_invite_quota: a counted email that never went out is handed back (never below zero).
+select ok(not has_function_privilege('authenticated', 'public.give_back_invite_quota(uuid, text)', 'execute')
+  and has_function_privilege('service_role', 'public.give_back_invite_quota(uuid, text)', 'execute'),
+  'only the service role can give quota back');
+select lives_ok(format($$select public.give_back_invite_quota(%L, 'a@x.com')$$, :'ws'), 'giving back one send');
+select is((select hits from private.rate_counters where key = 'invite_ws:' || :'ws' and window_start = :'today'), 199,
+  'the workspace has one invite email back');
+select lives_ok(format($$select public.take_invite_quota(%L, 'A@x.com')$$, :'ws'),
+  'and the address can be invited again (its count went from 3 to 2)');
+select public.give_back_invite_quota(:'ws', 'never@x.com');
+select is((select hits from private.rate_counters where key = 'invite_ws:' || :'ws' and window_start = :'today'), 200,
+  'giving back for an address that was never counted changes nothing');
 -- Yesterday's window does not count, and windows older than 2 days are cleaned up.
 insert into private.rate_counters (key, window_start, hits) values
   ('invite_ws:' || :'ws2', :'today'::timestamptz - interval '1 day', 200),
@@ -69,7 +81,7 @@ select public.get_or_create_conversation(:'sam') as conv \gset
 select lives_ok(format($$insert into public.messages (conversation_id, body) select %L, 'msg ' || g from generate_series(1, 30) g$$, :'conv'),
   'a client sends 30 messages in a minute');
 select throws_ok(format($$insert into public.messages (conversation_id, body) values (%L, 'one more')$$, :'conv'),
-  'P0429', 'rate_limited', 'the 31st in the same minute is refused');
+  'PT429', 'rate_limited', 'the 31st in the same minute is refused');
 reset role;
 select is((select count(*)::int from public.messages where conversation_id = :'conv'), 30, '30 messages were saved');
 select tests.act_as(:'kim');
@@ -80,7 +92,7 @@ reset role;
 update private.rate_counters set hits = 1000 where key = 'messages:' || :'kim' and window_start = :'today';
 select tests.act_as(:'kim');
 select throws_ok(format($$insert into public.messages (conversation_id, body) values (%L, 'again')$$, :'kconv'),
-  'P0429', 'rate_limited', 'over the daily limit is refused too');
+  'PT429', 'rate_limited', 'over the daily limit is refused too');
 reset role;
 select is((select hits from private.rate_counters where key = 'messages:' || :'kim'
   and window_start = to_timestamp(floor(extract(epoch from now()) / 60) * 60)), 1,
@@ -99,7 +111,7 @@ select tests.act_as(:'sam');
 select lives_ok(format($$select count(public.create_community_post(gen_random_uuid(), %L, 'post ' || g)) from generate_series(1, 10) g$$, :'comm'),
   'a client posts 10 times in a minute');
 select throws_ok(format($$select public.create_community_post(gen_random_uuid(), %L, 'eleven')$$, :'comm'),
-  'P0429', 'rate_limited', 'the 11th post is refused');
+  'PT429', 'rate_limited', 'the 11th post is refused');
 select id as sam_post from public.community_posts where author_id = :'sam' limit 1 \gset
 select is(public.create_community_post(:'sam_post', :'comm', 'retry'), :'sam_post'::uuid,
   'retrying a post that was saved still returns it (no new insert, no new hit)');
@@ -111,7 +123,7 @@ select tests.act_as(:'kim');
 select lives_ok(format($$insert into public.community_comments (post_id, body) select %L, 'c' || g from generate_series(1, 30) g$$, :'sam_post'),
   'a client comments 30 times in a minute');
 select throws_ok(format($$insert into public.community_comments (post_id, body) values (%L, 'more')$$, :'sam_post'),
-  'P0429', 'rate_limited', 'the 31st comment is refused');
+  'PT429', 'rate_limited', 'the 31st comment is refused');
 reset role;
 select is((select count(*)::int from public.community_comments where author_id = :'kim'), 30, '30 comments were saved');
 
@@ -123,7 +135,7 @@ select tests.act_as(:'kim');
 select lives_ok(format($$select count(public.report_community_content('spam', p.id)) from public.community_posts p where p.author_id = %L$$, :'sam'),
   'a client reports 10 posts in a minute');
 select throws_ok(format($$select public.report_community_content('spam', %L)$$, :'coach_post'),
-  'P0429', 'rate_limited', 'the 11th report is refused');
+  'PT429', 'rate_limited', 'the 11th report is refused');
 select ok(public.report_community_content('harassment', :'sam_post') is not null,
   'repeating a report already made still returns it (no new insert, so no new hit)');
 reset role;

@@ -4677,6 +4677,10 @@ export type Database = {
         Args: { p_client_id: string }
         Returns: string
       }
+      give_back_invite_quota: {
+        Args: { p_email: string; p_workspace_id: string }
+        Returns: undefined
+      }
       hand_back_workout_log: { Args: { p_log_id: string }; Returns: Json }
       has_blocked: {
         Args: { p_user_id: string; p_workspace_id: string }

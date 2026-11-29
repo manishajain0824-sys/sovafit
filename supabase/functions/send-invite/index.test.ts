@@ -665,8 +665,28 @@ t('take_invite_quota is not callable by a coach', async () => {
     global: { headers: { Authorization: `Bearer ${jwt}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { error } = await asCoach.rpc('take_invite_quota', { p_workspace_id: wsA, p_email: 'x@x.com' });
-  assert(error, 'a coach must not be able to spend (or probe) the quota');
+  for (const fn of ['take_invite_quota', 'give_back_invite_quota']) {
+    const { error } = await asCoach.rpc(fn, { p_workspace_id: wsA, p_email: 'x@x.com' });
+    // 42501: no EXECUTE privilege. PGRST202: PostgREST hides functions the role cannot run.
+    assert(error && ['42501', 'PGRST202'].includes(error.code), `${fn}: ${error?.code} ${error?.message}`);
+  }
+});
+
+t('failed sends give their quota back (M1)', async () => {
+  const { wsA, jwt } = await setup();
+  const req = { workspaceId: wsA, invites: [{ email: 'flaky@x.com', firstName: 'Flaky' }] };
+  const down = fakeMailer(['flaky@x.com']);
+  // More failures than the per-address allowance: none of them uses it up.
+  for (let i = 0; i < 4; i++) {
+    const r = (await (await call(handlerWith(down.mailer), req, jwt)).json()).results[0];
+    assertEquals(r, { email: 'flaky@x.com', status: 'error', message: "We couldn't send this email. Use Resend to try again." });
+  }
+  const up = fakeMailer();
+  for (let i = 0; i < 3; i++) {
+    await backdateInvite(wsA, 3);
+    assertEquals((await (await call(handlerWith(up.mailer), req, jwt)).json()).results[0].status, 'resent');
+  }
+  assertEquals(up.sent.length, 3, 'all 3 of the day\'s emails are still available after the failures');
 });
 
 t('inviting your own coach email suggests the +client address', async () => {
@@ -840,4 +860,12 @@ t('a concurrent rotation between read and update sends nothing and rotates the t
   const rows = await openInvites(wsA);
   assertEquals(rows.length, 1);
   assertEquals(rows[0].token_hash, concurrentHash); // our request did not overwrite the concurrent one
+
+  // The lost race gave its quota back: the first send counted once, so 2 more emails are allowed today, then no more.
+  const h = handlerWith(mailer);
+  for (const expected of ['resent', 'resent', 'error']) {
+    await backdateInvite(wsA, 3);
+    assertEquals((await (await call(h, req, jwt)).json()).results[0].status, expected);
+  }
+  assertEquals(sent.length, 2);
 });

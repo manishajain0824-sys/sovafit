@@ -10,8 +10,8 @@
 -- or one UTC day), so a limit resets at the start of the next bucket. Keys never hold an email address: the invite
 -- key uses the SHA-256 of the address.
 --
--- Over the limit raises SQLSTATE P0429 (PostgREST answers 400 with code 'P0429'). The message is a stable keyword the
--- apps can match:
+-- Over the limit raises SQLSTATE PT429: PostgREST turns a PTxyz code into HTTP status xyz, so callers get a real
+-- 429 (error code 'PT429'). The message is a stable keyword the apps can match:
 --   invite_limit_workspace / invite_limit_address  (only send-invite sees these; it turns them into a row message)
 --   rate_limited                                   (messages, posts, comments, reports: "slow down, try in a minute")
 
@@ -55,32 +55,68 @@ end;
 $$;
 revoke execute on function private.rate_take(text, interval, integer) from public, anon, authenticated, service_role;
 
+-- Takes back one hit from p_key's current window (never below 0): for an action that was counted but did not happen.
+-- True when there was a hit to take back.
+create function private.rate_give_back(p_key text, p_window interval) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_secs double precision := extract(epoch from p_window);
+begin
+  update private.rate_counters c set hits = c.hits - 1
+  where c.key = p_key and c.hits > 0
+    and c.window_start = to_timestamp(floor(extract(epoch from now()) / v_secs) * v_secs);
+  return found;
+end;
+$$;
+revoke execute on function private.rate_give_back(text, interval) from public, anon, authenticated, service_role;
+
 -- ---------------------------------------------------------------------------------------------------------------
 -- M1: invite quota (send-invite calls this, as the service role, right before it writes the invite and emails it)
 -- ---------------------------------------------------------------------------------------------------------------
 
+create function private.invite_address_key(p_workspace_id uuid, p_email text) returns text
+language sql immutable set search_path = '' as $$
+  select 'invite_addr:' || p_workspace_id::text || ':'
+    || encode(pg_catalog.sha256(convert_to(lower(btrim(p_email)), 'UTF8')), 'hex');
+$$;
+revoke execute on function private.invite_address_key(uuid, text) from public, anon, authenticated, service_role;
+
 create function public.take_invite_quota(p_workspace_id uuid, p_email text) returns void
 language plpgsql security definer set search_path = '' as $$
-declare
-  v_email text := lower(btrim(coalesce(p_email, '')));
 begin
-  if p_workspace_id is null or v_email = '' then
+  if p_workspace_id is null or btrim(coalesce(p_email, '')) = '' then
     raise exception 'workspace and email are required' using errcode = '22023';
   end if;
-  if not private.rate_take('invite_addr:' || p_workspace_id::text || ':'
-      || encode(pg_catalog.sha256(convert_to(v_email, 'UTF8')), 'hex'), interval '1 day', 3) then
-    raise exception 'invite_limit_address' using errcode = 'P0429',
+  if not private.rate_take(private.invite_address_key(p_workspace_id, p_email), interval '1 day', 3) then
+    raise exception 'invite_limit_address' using errcode = 'PT429',
       detail = 'At most 3 invite emails per address per day.';
   end if;
   -- If this one is refused, the exception also undoes the address hit just taken.
   if not private.rate_take('invite_ws:' || p_workspace_id::text, interval '1 day', 200) then
-    raise exception 'invite_limit_workspace' using errcode = 'P0429',
+    raise exception 'invite_limit_workspace' using errcode = 'PT429',
       detail = 'At most 200 invite emails per workspace per day.';
   end if;
 end;
 $$;
 revoke execute on function public.take_invite_quota(uuid, text) from public, anon, authenticated;
 grant execute on function public.take_invite_quota(uuid, text) to service_role;
+
+-- send-invite calls this when a counted email did not go out after all (Resend failed, or a concurrent request had
+-- already sent a fresh link), so failures don't use up the day's quota.
+create function public.give_back_invite_quota(p_workspace_id uuid, p_email text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_workspace_id is null or btrim(coalesce(p_email, '')) = '' then
+    raise exception 'workspace and email are required' using errcode = '22023';
+  end if;
+  -- Only an email that was counted today gives its workspace hit back.
+  if private.rate_give_back(private.invite_address_key(p_workspace_id, p_email), interval '1 day') then
+    perform private.rate_give_back('invite_ws:' || p_workspace_id::text, interval '1 day');
+  end if;
+end;
+$$;
+revoke execute on function public.give_back_invite_quota(uuid, text) from public, anon, authenticated;
+grant execute on function public.give_back_invite_quota(uuid, text) to service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- L8: per-user limits on messages, community posts, comments and reports
@@ -99,7 +135,7 @@ begin
   end if;
   if not private.rate_take(v_kind || ':' || v_uid::text, interval '1 minute', tg_argv[1]::integer)
     or not private.rate_take(v_kind || ':' || v_uid::text, interval '1 day', tg_argv[2]::integer) then
-    raise exception 'rate_limited' using errcode = 'P0429',
+    raise exception 'rate_limited' using errcode = 'PT429',
       detail = format('Too many %s right now. Try again in a minute.', replace(v_kind, '_', ' ')),
       hint = 'Wait a minute and try again.';
   end if;

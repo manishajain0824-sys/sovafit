@@ -41,8 +41,8 @@ const NOT_SENT_MESSAGE = 'Not sent — add this client again';
 const ANOTHER_COACH_MESSAGE =
   "This person already trains with another coach on Sovafit. They'll need to leave that coach first.";
 /**
- * The database's invite quota (take_invite_quota, migration 20261128200000_rate_limits.sql) refuses with SQLSTATE
- * P0429 and one of these keywords. Shown on the row instead of "try Resend".
+ * The database's invite quota (take_invite_quota, migration 20261128200000_rate_limits.sql) refuses with HTTP 429
+ * (SQLSTATE PT429) and one of these keywords as the message. Shown on the row instead of "try Resend".
  */
 export const INVITE_LIMIT_MESSAGES: Record<string, string> = {
   invite_limit_workspace: 'Daily invite limit reached (200 emails a day). Try again tomorrow.',
@@ -265,10 +265,16 @@ export function createHandler(deps: HandlerDeps) {
           p_email: email,
         });
         if (quotaError) {
-          const limit = quotaError.code === 'P0429' ? INVITE_LIMIT_MESSAGES[quotaError.message] : undefined;
+          const limit = INVITE_LIMIT_MESSAGES[quotaError.message];
           if (limit) return { email, status: 'error', message: limit };
           throw quotaError;
         }
+        // Counted, but no email will go out after all: hand it back so failures don't use up the day's quota.
+        // Best effort: a failure here only costs one count.
+        const giveBack = async () => {
+          const { error } = await admin.rpc('give_back_invite_quota', { p_workspace_id: workspaceId, p_email: email });
+          if (error) console.error('send-invite: give_back_invite_quota failed', error.code, error.message);
+        };
 
         const token = newToken();
         const now = new Date();
@@ -292,7 +298,10 @@ export function createHandler(deps: HandlerDeps) {
             .eq('sent_at', existing.sent_at)
             .select('id');
           if (error) throw error;
-          if (!rotated || rotated.length === 0) return sentMomentAgo();
+          if (!rotated || rotated.length === 0) {
+            await giveBack();
+            return sentMomentAgo();
+          }
         } else {
           const { error } = await admin.from('client_invites').insert({
             workspace_id: workspaceId,
@@ -326,6 +335,7 @@ export function createHandler(deps: HandlerDeps) {
             'send-invite: email failed',
             err instanceof Error ? err.message : 'unknown',
           );
+          await giveBack();
           // Nothing was delivered, so Resend must not be blocked by the cooldown: backdate the send.
           // (expires_at must stay within 14 days of sent_at, so it moves with it.)
           const backdated = new Date(
