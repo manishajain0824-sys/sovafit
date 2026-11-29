@@ -5,6 +5,10 @@ import { decide, lastAuthAt, routeFor, type AmrEntry, type SecurityFacts, type V
 import { usableSecret } from './signing';
 import { vouchForSession, type SecureVia } from './store';
 import {
+  FRESH_PROOF_COOKIE,
+  FRESH_PROOF_SECONDS,
+  freshProofToken,
+  readFreshProof,
   SESSION_STEP_COOKIE,
   SESSION_STEP_SECONDS,
   TRUSTED_DEVICE_COOKIE,
@@ -152,6 +156,20 @@ export async function setTrustedDevice(jar: CookieJar, host: string | null, user
   if (!secret) throw new Error('coach-security: TRUSTED_DEVICE_SECRET is not set (32+ characters)');
   jar.set(TRUSTED_DEVICE_COOKIE, await trustedDeviceToken(secret, userId, epoch), securityCookieOptions(TRUSTED_DEVICE_SECONDS, host));
   return new Date(Date.now() + TRUSTED_DEVICE_SECONDS * 1000);
+}
+
+/** The server just checked a code (or a passkey sign-in): this session counts as freshly proven for 10 minutes. */
+export async function setFreshProof(jar: CookieJar, host: string | null, claims: SessionClaims): Promise<void> {
+  const secret = cookieSecret();
+  if (!secret || !claims.sessionId) return;
+  jar.set(FRESH_PROOF_COOKIE, await freshProofToken(secret, claims.userId, claims.sessionId), securityCookieOptions(FRESH_PROOF_SECONDS, host));
+}
+
+/** Did the server see this session prove itself in the last 10 minutes (fresh-proof cookie)? */
+export async function hasFreshProof(get: (name: string) => string | undefined, claims: SessionClaims): Promise<boolean> {
+  const secret = cookieSecret();
+  if (!secret) return false;
+  return (await readFreshProof(secret, get(FRESH_PROOF_COOKIE), claims.userId, claims.sessionId)) !== null;
 }
 
 export function clearSessionStep(jar: CookieJar, host: string | null): void {

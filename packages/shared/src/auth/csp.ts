@@ -17,6 +17,10 @@ export type CspSite = {
 };
 
 export const CSP_HEADER = 'Content-Security-Policy-Report-Only';
+/** Where browsers send what the policy would block (each app's src/app/csp-report/route.ts logs it). */
+export const CSP_REPORT_PATH = '/csp-report';
+/** Reporting API endpoint list for `report-to csp` (newer browsers); `report-uri` covers the rest. */
+export const REPORTING_ENDPOINTS = `csp="${CSP_REPORT_PATH}"`;
 
 const origin = (url: string | undefined): string | null => {
   if (!url) return null;
@@ -46,7 +50,7 @@ export function buildCsp(site: CspSite): string {
     ['script-src', list("'self'", `'nonce-${site.nonce}'`, "'strict-dynamic'", turnstile, site.dev && "'unsafe-eval'")],
     // React style={} props and CSS modules' runtime need inline styles; styles can't run code.
     ['style-src', "'self' 'unsafe-inline'"],
-    ['img-src', list("'self'", 'data:', 'blob:', supabase, site.youtube && 'https://img.youtube.com')],
+    ['img-src', list("'self'", 'data:', 'blob:', supabase, site.youtube && 'https://img.youtube.com', site.youtube && 'https://i.ytimg.com')],
     ['font-src', "'self' data:"],
     ['connect-src', list("'self'", supabase, supabaseWs, posthog, posthog && 'https://*.posthog.com', turnstile)],
     ['media-src', list("'self'", 'blob:', supabase)],
@@ -57,6 +61,8 @@ export function buildCsp(site: CspSite): string {
     ['base-uri', "'none'"],
     ['form-action', "'self'"],
     ['frame-ancestors', "'none'"],
+    ['report-uri', CSP_REPORT_PATH],
+    ['report-to', 'csp'],
   ];
   return directives.map(([k, v]) => `${k} ${v}`).join('; ');
 }

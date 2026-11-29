@@ -157,6 +157,27 @@ jobs:
           STAGING_SUPABASE_PROJECT_REF: ${{ secrets.STAGING_SUPABASE_PROJECT_REF }}
         run: supabase link --project-ref "$STAGING_SUPABASE_PROJECT_REF"
 
+      # The admin site checks two-step codes on its server and the database refuses admin sessions it didn't record
+      # (20261128210000_admin_secure_sessions.sql). Without these Worker secrets (set by hand, docs/runbooks/admin.md
+      # §1b) no admin could sign in after this deploy, so stop before the database changes.
+      - name: Require the admin Worker secrets
+        if: steps.newest.outputs.skip != 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        working-directory: apps/admin
+        run: |
+          names=$(pnpm exec wrangler secret list --name caltracker-admin | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s.slice(s.indexOf("[")));console.log(j.map(x=>x.name).join(" "))})')
+          has() { case " $names " in *" $1 "*) return 0;; *) return 1;; esac; }
+          missing=""
+          has SUPABASE_SERVICE_ROLE_KEY || has SUPABASE_SECRET_KEY || missing="$missing SUPABASE_SERVICE_ROLE_KEY(or SUPABASE_SECRET_KEY)"
+          has TURNSTILE_SITE_KEY || missing="$missing TURNSTILE_SITE_KEY"
+          has TURNSTILE_SECRET_KEY || missing="$missing TURNSTILE_SECRET_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::The admin Worker caltracker-admin is missing:$missing. Set them first (docs/runbooks/admin.md §1b)."
+            exit 1
+          fi
+
       - name: Apply database migrations
         if: steps.newest.outputs.skip != 'true'
         env:

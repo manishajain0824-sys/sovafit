@@ -6,17 +6,19 @@
 -- limit, so someone with an admin's password could guess the code from many addresses. Now:
 --
 --   1. admin_secure_sessions: one row per Supabase session (JWT session_id) whose code the admin site's server checked
---      itself, after taking a slot in admin_mfa_attempts (5 wrong codes, then 15 minutes locked). Only the admin site's
---      server writes it (service role). A row lasts 12 hours from the code: then the admin signs in again.
+--      itself, after taking a slot in admin_mfa_attempts (5 wrong codes, then 15 minutes locked). Written only through
+--      public.admin_record_code (service role). A row lasts until 12 hours after the Supabase session was created
+--      (auth.sessions.created_at), so a new code never renews an old session: then the admin signs in again.
 --   2. private.admin_require (every admin_* function) also needs such a row for the caller's session, unexpired.
 --   3. private.admin_require_fresh: the owner actions that change who is an admin, delete a workspace or reset a
---      coach's two-step need a code from the last 10 minutes (the JWT's amr totp entry). admin_set_admin and
+--      coach's two-step need a code the admin site's server checked in the last 10 minutes (admin_secure_sessions.code_at,
+--      not the JWT's amr time, which a code sent straight to Supabase Auth would move). admin_set_admin and
 --      admin_remove_admin call it; the admin-coach Edge Function calls public.admin_require_owner_fresh() before a
 --      delete or a two-step reset.
 --
 -- Kill switch, without a migration: `update public.app_config set admin_db_two_step = false;` (SQL editor) makes
--- the database skip check 2 (aal2 and the admin role are still required). Only for an emergency, e.g. the admin
--- Worker lost SUPABASE_SERVICE_ROLE_KEY; set it back to true once fixed. The 10-minute fresh code is not switched off.
+-- the database skip check 2 (aal2 and the admin role are still required), and check 3 falls back to the JWT's amr time.
+-- Only for an emergency (docs/runbooks/admin.md §1b); set it back to true once fixed.
 
 -- 1. Tables ---------------------------------------------------------------------------------------------------------
 
@@ -25,15 +27,17 @@ create table public.admin_secure_sessions (
   session_id uuid primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
   created_at timestamptz not null default now(),
-  -- Set by the database, never by the caller: 12 hours after the code was checked.
+  -- Set by the database, never by the caller: 12 hours after the Supabase session began.
   expires_at timestamptz not null default now() + interval '12 hours',
+  -- When the admin site's server last checked a code in this session (owner actions need one within 10 minutes).
+  code_at timestamptz not null default now(),
   constraint admin_secure_sessions_12h check (expires_at <= created_at + interval '12 hours')
 );
 create index admin_secure_sessions_user_idx on public.admin_secure_sessions (user_id, expires_at);
 comment on table public.admin_secure_sessions is
   'Admin sessions whose two-step code the admin site''s server checked (with the lock-out). Service role only.';
 revoke all on table public.admin_secure_sessions from public, anon, authenticated, service_role;
-grant select, insert, delete on table public.admin_secure_sessions to service_role;
+grant select, delete on table public.admin_secure_sessions to service_role;
 alter table public.admin_secure_sessions enable row level security;
 
 -- Wrong two-step codes on the admin site, per account.
@@ -100,6 +104,30 @@ revoke execute on function public.admin_mfa_take_attempt(uuid), public.admin_mfa
 grant execute on function public.admin_mfa_take_attempt(uuid), public.admin_mfa_note_failure(uuid),
   public.admin_mfa_clear_failures(uuid) to service_role;
 
+-- The admin site's server checked a code in this session: record it (and the session, the first time). Returns the
+-- session's end (12 hours after Supabase created it), or null when the session is already older than that or isn't
+-- this user's: sign in again. A later code moves only code_at, never the end. Service role only.
+create function public.admin_record_code(p_user_id uuid, p_session_id uuid) returns timestamptz
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_created timestamptz;
+  v_expires timestamptz;
+begin
+  select s.created_at into v_created from auth.sessions s where s.id = p_session_id and s.user_id = p_user_id;
+  if v_created is null or v_created <= now() - interval '12 hours' then
+    return null;
+  end if;
+  insert into public.admin_secure_sessions as a (session_id, user_id, created_at, expires_at, code_at)
+  values (p_session_id, p_user_id, v_created, v_created + interval '12 hours', now())
+  on conflict (session_id) do update set code_at = now()
+    where a.user_id = p_user_id and a.expires_at > now()
+  returning a.expires_at into v_expires;
+  return v_expires;
+end;
+$$;
+revoke execute on function public.admin_record_code(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.admin_record_code(uuid, uuid) to service_role;
+
 -- 3. The checks ---------------------------------------------------------------------------------------------------------
 
 -- Does the caller's JWT name an admin session the admin site checked, not yet 12 hours old?
@@ -130,19 +158,30 @@ begin
 end;
 $$;
 
--- An authenticator code in this session in the last 10 minutes (JWT amr: [{method: "totp", timestamp}]).
+-- A code the admin site's server checked in this session in the last 10 minutes. With the kill switch off there may be
+-- no row, so it falls back to the JWT's amr totp time.
 create function private.admin_require_fresh() returns void
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not exists (
-    select 1 from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]'::jsonb)) e
-    where jsonb_typeof(e) = 'object' and e ->> 'method' = 'totp'
-      and (e ->> 'timestamp') ~ '^\d+$'
-      and (e ->> 'timestamp')::bigint between floor(extract(epoch from now()))::bigint - 600
-        and floor(extract(epoch from now()))::bigint + 60
+  if exists (select 1 from public.app_config c where not c.admin_db_two_step) then
+    if exists (
+      select 1 from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]'::jsonb)) e
+      where jsonb_typeof(e) = 'object' and e ->> 'method' = 'totp'
+        and (e ->> 'timestamp') ~ '^\d+$'
+        and (e ->> 'timestamp')::bigint between floor(extract(epoch from now()))::bigint - 600
+          and floor(extract(epoch from now()))::bigint + 60
+    ) then
+      return;
+    end if;
+  elsif exists (
+    select 1 from public.admin_secure_sessions s
+    where s.session_id = nullif(auth.jwt() ->> 'session_id', '')::uuid
+      and s.user_id = (select auth.uid())
+      and s.code_at > now() - interval '10 minutes'
   ) then
-    raise exception 'admin: fresh code needed' using errcode = '42501';
+    return;
   end if;
+  raise exception 'admin: fresh code needed' using errcode = '42501';
 end;
 $$;
 

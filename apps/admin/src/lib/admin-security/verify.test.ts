@@ -5,10 +5,14 @@ import { join } from 'node:path';
 const takeAttempt = vi.fn<(id: string) => Promise<boolean>>();
 const noteFailure = vi.fn<(id: string) => Promise<boolean>>();
 const clearFailures = vi.fn<(id: string) => Promise<void>>();
+const codeFresh = vi.fn<(id: string, sid: string | null) => Promise<boolean>>();
+const recordCode = vi.fn<(id: string, sid: string) => Promise<boolean>>();
 vi.mock('./store', () => ({
   takeAttempt: (id: string) => takeAttempt(id),
   noteFailure: (id: string) => noteFailure(id),
   clearFailures: (id: string) => clearFailures(id),
+  codeFresh: (id: string, sid: string | null) => codeFresh(id, sid),
+  recordCode: (id: string, sid: string) => recordCode(id, sid),
 }));
 
 import { checkAdminCode, ensureFreshCode, type CodeResult } from './verify';
@@ -19,13 +23,14 @@ import type { Database } from '@caltracker/shared';
 
 const challengeAndVerify = vi.fn<(a: { factorId: string; code: string }) => Promise<{ error: unknown }>>();
 let amr: Array<{ method: string; timestamp: number }> = [];
+let factors = [{ id: 'f-new', factor_type: 'totp', status: 'unverified' }, { id: 'f1', factor_type: 'totp', status: 'verified' }];
 const supabase = {
   auth: {
     mfa: {
-      listFactors: () => Promise.resolve({ error: null, data: { all: [{ id: 'f-new', factor_type: 'totp', status: 'unverified' }, { id: 'f1', factor_type: 'totp', status: 'verified' }] } }),
+      listFactors: () => Promise.resolve({ error: null, data: { all: factors } }),
       challengeAndVerify: (a: { factorId: string; code: string }) => challengeAndVerify(a),
     },
-    getClaims: () => Promise.resolve({ data: { claims: { amr } } }),
+    getClaims: () => Promise.resolve({ data: { claims: { amr, session_id: 's1' } } }),
   },
 } as unknown as SupabaseClient<Database>;
 
@@ -35,6 +40,9 @@ beforeEach(() => {
   clearFailures.mockReset().mockResolvedValue();
   challengeAndVerify.mockReset().mockResolvedValue({ error: null });
   amr = [];
+  factors = [{ id: 'f-new', factor_type: 'totp', status: 'unverified' }, { id: 'f1', factor_type: 'totp', status: 'verified' }];
+  codeFresh.mockReset().mockResolvedValue(false);
+  recordCode.mockReset().mockResolvedValue(true);
 });
 
 describe('checkAdminCode (admin two-step, on the server)', () => {
@@ -61,24 +69,38 @@ describe('checkAdminCode (admin two-step, on the server)', () => {
     expect(challengeAndVerify).toHaveBeenCalledWith({ factorId: 'f1', code: '123456' });
     expect(clearFailures).toHaveBeenCalledWith('u1');
   });
-  it('the first code of a new authenticator is checked against that one only', async () => {
+  it('with a verified authenticator, a factorId from the browser is ignored (no second, self-enrolled authenticator)', async () => {
+    await checkAdminCode(supabase, 'u1', '123456', 'f-new');
+    expect(challengeAndVerify).toHaveBeenCalledWith({ factorId: 'f1', code: '123456' });
+  });
+  it('the first code of a new authenticator, only while there is no verified one', async () => {
+    factors = [{ id: 'f-new', factor_type: 'totp', status: 'unverified' }];
     await checkAdminCode(supabase, 'u1', '123456', 'f-new');
     expect(challengeAndVerify).toHaveBeenCalledWith({ factorId: 'f-new', code: '123456' });
+    challengeAndVerify.mockClear();
     expect(await checkAdminCode(supabase, 'u1', '123456', 'someone-elses')).toMatchObject({ ok: false });
+    expect(challengeAndVerify).not.toHaveBeenCalled();
   });
 });
 
 describe('ensureFreshCode (owner actions)', () => {
-  const now = () => Math.floor(Date.now() / 1000);
-  it('passes with a code from the last 10 minutes', async () => {
-    amr = [{ method: 'totp', timestamp: now() - 60 }];
+  it('passes when this server checked a code in the last 10 minutes', async () => {
+    codeFresh.mockResolvedValue(true);
     expect(await ensureFreshCode(supabase, 'u1', undefined)).toEqual({ ok: true });
+    expect(codeFresh).toHaveBeenCalledWith('u1', 's1');
   });
-  it('asks for a code otherwise, then checks it with the lock-out', async () => {
-    amr = [{ method: 'totp', timestamp: now() - 3600 }];
+  it('ignores a fresh amr time in the token (a code sent straight to Supabase Auth moves it)', async () => {
+    amr = [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }];
     expect(await ensureFreshCode(supabase, 'u1', undefined)).toMatchObject({ ok: false, needsCode: true });
+  });
+  it('asks for a code, then checks it with the lock-out and records it', async () => {
     expect(await ensureFreshCode(supabase, 'u1', '123456')).toEqual({ ok: true });
     expect(takeAttempt).toHaveBeenCalledOnce();
+    expect(recordCode).toHaveBeenCalledWith('u1', 's1');
+  });
+  it('a session past its 12 hours is not renewed by a code', async () => {
+    recordCode.mockResolvedValue(false);
+    expect(await ensureFreshCode(supabase, 'u1', '123456')).toMatchObject({ ok: false });
   });
 });
 

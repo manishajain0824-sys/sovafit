@@ -124,28 +124,20 @@ export function routeFor(v: Verdict, hasMethod: () => Promise<boolean>): Promise
   }
 }
 
-/** How long a fresh check (passkey or authenticator code) counts for removing a sign-in method: 10 minutes. */
-export const FRESH_PROOF_SECONDS = 10 * 60;
-
-/** Did this session prove itself with a passkey or an authenticator code in the last `windowSeconds`? */
-export function recentlyProven(amr: AmrEntry[], nowSeconds: number, windowSeconds = FRESH_PROOF_SECONDS): boolean {
-  return amr.some(
-    (e) => (e.method === 'passkey' || e.method === 'totp') && e.timestamp <= nowSeconds + 60 && nowSeconds - e.timestamp <= windowSeconds,
-  );
-}
-
 /** The email-link sign-ins (Supabase amr methods) that may set a new password on /set-password without the old one. */
 const LINK_METHODS = new Set(['recovery', 'invite', 'otp', 'email', 'magiclink', 'email/signup']);
 export const LINK_SIGN_IN_SECONDS = 15 * 60;
 
 /**
- * /set-password: the session's newest sign-in is a reset or invite link (or an email code) from the last 15 minutes.
- * Anyone else (a password, passkey or code session) changes the password from Profile, which asks for the current one.
+ * /set-password: this session was signed in by a reset or invite link (or an email code) in the last 15 minutes. Later
+ * entries don't matter: a coach with the authenticator app opens the reset link, then enters the code (amr gains a newer
+ * totp entry), then sets the password. A session that never used a link (password, passkey or code only) changes the
+ * password from Profile, which asks for the current one.
  */
 export function linkSignInFresh(amr: AmrEntry[], nowSeconds: number): boolean {
-  let newest: AmrEntry | null = null;
-  for (const e of amr) if (!newest || e.timestamp > newest.timestamp) newest = e;
-  return newest !== null && LINK_METHODS.has(newest.method) && nowSeconds - newest.timestamp <= LINK_SIGN_IN_SECONDS && newest.timestamp <= nowSeconds + 60;
+  return amr.some(
+    (e) => LINK_METHODS.has(e.method) && nowSeconds - e.timestamp <= LINK_SIGN_IN_SECONDS && e.timestamp <= nowSeconds + 60,
+  );
 }
 
 /** The light check the proxy can do without the database (no epoch): could this session be secure at all? */

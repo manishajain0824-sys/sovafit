@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import type { ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, Card, ErrorText, TextField, type AdaptiveDialogHandle } from '@/components/ui';
-import { createRecoveryCodes, stepUpCode } from '@/app/security/actions';
+import { checkFreshProof, createRecoveryCodes, stepUpCode } from '@/app/security/actions';
 import { AuthenticatorEnrol } from '@/app/security/authenticator-enrol';
 import { addPasskey } from '@/app/security/passkey-client';
 import { createBrowserSupabase } from '@/lib/supabase/client';
@@ -27,8 +27,8 @@ type Dialog =
   | { kind: 'codes' }
   | { kind: 'everywhere' }
   | { kind: 'stepUp' }
-  /** Removing a method needs a fresh check (code or passkey in the last 10 minutes); then `then` opens again. */
-  | { kind: 'fresh'; then: Extract<Dialog, { kind: 'remove' | 'authOff' }> };
+  /** Changing methods needs a fresh check (a code or passkey in the last 10 minutes); then `after` runs. */
+  | { kind: 'fresh'; after: () => void };
 
 const PhoneIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -52,13 +52,29 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
   const [adding, setAdding] = useState(false);
   const headingId = useId();
 
+  /** Runs `go` now if this session was freshly checked, else after the code (or passkey) step. */
+  async function withFresh(go: () => void) {
+    setError(null);
+    const r = await checkFreshProof().catch((): SecurityOutcome => ({ ok: false, code: 'server_error' }));
+    if (r.ok) go();
+    else if (r.code === 'two_step_fresh_needed') setDialog({ kind: 'fresh', after: go });
+    else setError(r.code);
+  }
+
   async function add() {
     setAdding(true);
     setError(null);
     try {
+      const fresh = await checkFreshProof();
+      if (!fresh.ok) {
+        if (fresh.code === 'two_step_fresh_needed') setDialog({ kind: 'fresh', after: () => void add() });
+        else setError(fresh.code);
+        return;
+      }
       const r = await addPasskey();
       if (r.ok) router.refresh();
       else if (r.needsCode) setDialog({ kind: 'stepUp' });
+      else if (r.code === 'two_step_fresh_needed') setDialog({ kind: 'fresh', after: () => void add() });
       else if (!r.cancelled) setError(r.code);
     } catch {
       setError('server_error');
@@ -117,7 +133,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
           className={styles.switch}
           disabled={data.authenticator && data.passkeys.length === 0}
           title={data.authenticator && data.passkeys.length === 0 ? 'Add a passkey first: one way to sign in must stay' : undefined}
-          onClick={() => setDialog({ kind: data.authenticator ? 'authOff' : 'authOn' })}
+          onClick={() => (data.authenticator ? setDialog({ kind: 'authOff' }) : void withFresh(() => setDialog({ kind: 'authOn' })))}
         >
           <span className={styles.knob} />
         </button>
@@ -128,7 +144,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
           <span className={styles.name}>Recovery codes</span>
           <span className={styles.sub}>{data.codesLeft} of 10 left</span>
         </span>
-        <Button variant="secondary" size="compact" onClick={() => setDialog({ kind: 'codes' })}>New codes</Button>
+        <Button variant="secondary" size="compact" onClick={() => void withFresh(() => setDialog({ kind: 'codes' }))}>New codes</Button>
       </div>
 
       <div className={`${styles.row} ${styles.rowWrap}`}>
@@ -146,7 +162,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
           body="This passkey stops working for Sovafit. You can add it again later."
           confirmLabel="Remove"
           onConfirm={() => removePasskey(dialog.id)}
-          onFreshNeeded={() => setDialog({ kind: 'fresh', then: dialog })}
+          onFreshNeeded={() => setDialog({ kind: 'fresh', after: () => setDialog(dialog) })}
           onClose={close}
           onDone={() => router.refresh()}
         />
@@ -158,7 +174,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
           body="You'll sign in with your passkey instead. Codes from the app stop working."
           confirmLabel="Turn off"
           onConfirm={turnOffAuthenticator}
-          onFreshNeeded={() => setDialog({ kind: 'fresh', then: dialog })}
+          onFreshNeeded={() => setDialog({ kind: 'fresh', after: () => setDialog(dialog) })}
           onClose={close}
           onDone={() => router.refresh()}
         />
@@ -184,7 +200,10 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
         <StepUp
           reason="To change how you sign in, first enter the 6-digit code from your authenticator app."
           onClose={close}
-          onDone={() => setDialog(dialog.then)}
+          onDone={() => {
+            setDialog(null);
+            dialog.after();
+          }}
         />
       ) : null}
       {dialog?.kind === 'fresh' && !data.authenticator ? <FreshPasskey onClose={close} /> : null}

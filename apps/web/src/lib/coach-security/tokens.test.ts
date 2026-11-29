@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { generateRecoveryCodes, hashRecoveryCode, normaliseRecoveryCode, RECOVERY_CODE_COUNT, recoveryCodesText } from './recovery-codes';
 import { hmacHex, signToken, usableSecret, verifyToken } from './signing';
-import { readSessionStep, readTrustedDevice, securityCookieOptions, sessionStepToken, TRUSTED_DEVICE_SECONDS, trustedDeviceToken } from './tokens';
+import { FRESH_PROOF_SECONDS, freshProofToken, readFreshProof, readSessionStep, readTrustedDevice, securityCookieOptions, sessionStepToken, TRUSTED_DEVICE_SECONDS, trustedDeviceToken } from './tokens';
 import { TURNSTILE_TEST_SECRET_KEY, checkHuman, hostnameOf, verifyTurnstile } from './turnstile';
 import { deviceLabel } from './device-label';
 
@@ -179,5 +179,21 @@ describe('checkHuman (Turnstile before Supabase Auth)', () => {
     expect(f).not.toHaveBeenCalled();
     expect(await checkHuman('', null, E, { secret: 'sec', production: true, supabaseChecks: true }, f)).toEqual({ ok: false });
     expect(await checkHuman(undefined, null, E, { secret: 'sec', production: true, supabaseChecks: true }, f)).toEqual({ ok: false });
+  });
+});
+
+describe('fresh-proof cookie (10 minutes after the server checked a code or passkey)', () => {
+  it('counts for this user and session, for 10 minutes', async () => {
+    const t = await freshProofToken(SECRET, 'u1', 's1', 1000);
+    expect(await readFreshProof(SECRET, t, 'u1', 's1', 1000 + FRESH_PROOF_SECONDS - 1)).toMatchObject({ uid: 'u1', sid: 's1' });
+    expect(await readFreshProof(SECRET, t, 'u1', 's1', 1000 + FRESH_PROOF_SECONDS)).toBeNull();
+  });
+  it('not for another session or user, another secret, or another kind of cookie', async () => {
+    const t = await freshProofToken(SECRET, 'u1', 's1', 1000);
+    expect(await readFreshProof(SECRET, t, 'u1', 's2', 1001)).toBeNull();
+    expect(await readFreshProof(SECRET, t, 'u2', 's1', 1001)).toBeNull();
+    expect(await readFreshProof(OTHER, t, 'u1', 's1', 1001)).toBeNull();
+    const ss = await sessionStepToken(SECRET, 'u1', 's1', 'checked', 1000);
+    expect(await readFreshProof(SECRET, ss, 'u1', 's1', 1001)).toBeNull();
   });
 });

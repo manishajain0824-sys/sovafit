@@ -16,6 +16,11 @@ A coach session counts as **secure** only if one of these is true (`apps/web/src
    `TRUSTED_DEVICE_SECRET` over user id + expiry (30 days) + the coach's device epoch. Made only after a code step with
    "Trust this device for 30 days" ticked.
 
+**Fresh check in Profile.** Adding or removing a passkey or the authenticator app, and making new recovery codes, need
+a check from the last 10 minutes: a code this server checked (code step or Profile step-up, with the lock-out) or a
+passkey sign-in that passed the method check. It is a signed, HttpOnly, session-bound cookie `ct_fresh_proof` (10
+minutes), never the JWT's amr time, which a code sent straight to Supabase Auth would move.
+
 **Codes count only when the coach site checked them** (security review 2026-11-28, H1). An AAL2 session made by
 sending codes straight to Supabase Auth (which has no per-account limit) is sent back to the code step; only
 `verifyCode` (and the Profile step-up `stepUpCode`), with the lock-out below, marks a code session secure.
@@ -211,8 +216,9 @@ Supabase Auth rate limits (Authentication -> Rate limits).
   and 12 hours on the admin site (`packages/shared/src/auth/session-cookies.ts`). Not HttpOnly: the in-page Supabase
   client (passkeys, authenticator set-up, uploads, Realtime) reads them. The two-step cookies above are HttpOnly.
 - A nonce-based Content-Security-Policy is written per request by each site's `proxy.ts`
-  (`packages/shared/src/auth/csp.ts`), **report-only** for now: browsers log what it would block (DevTools console)
-  and block nothing. After a week on staging with no unexpected reports (Turnstile, PostHog, Supabase images, YouTube),
+  (`packages/shared/src/auth/csp.ts`), **report-only** for now: browsers block nothing and send what it would block to
+  `/csp-report` on each site, which writes one `csp-report {...}` line to the Worker logs (Cloudflare -> Workers ->
+  the worker -> Logs). After a week on staging with no unexpected reports (Turnstile, PostHog, Supabase images, YouTube),
   change `CSP_HEADER` to `Content-Security-Policy`. `frame-ancestors 'none'` stays enforced from `next.config.ts`.
 - Permissions-Policy turns off camera, microphone, location, payment, USB and similar; passkeys stay allowed.
 - Cloudflare (dashboard): turn on **Always Use HTTPS** and **Minimum TLS 1.2** for the sovafit.app zone.

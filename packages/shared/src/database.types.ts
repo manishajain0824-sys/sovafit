@@ -84,18 +84,21 @@ export type Database = {
       }
       admin_secure_sessions: {
         Row: {
+          code_at: string
           created_at: string
           expires_at: string
           session_id: string
           user_id: string
         }
         Insert: {
+          code_at?: string
           created_at?: string
           expires_at?: string
           session_id: string
           user_id: string
         }
         Update: {
+          code_at?: string
           created_at?: string
           expires_at?: string
           session_id?: string
@@ -4420,6 +4423,10 @@ export type Database = {
           type: string
           user_id: string
         }[]
+      }
+      admin_record_code: {
+        Args: { p_session_id: string; p_user_id: string }
+        Returns: string
       }
       admin_remove_admin: { Args: { p_user_id: string }; Returns: undefined }
       admin_remove_client: { Args: { p_user_id: string }; Returns: undefined }

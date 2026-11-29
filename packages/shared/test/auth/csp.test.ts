@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CSP_HEADER, PERMISSIONS_POLICY, buildCsp, makeNonce } from '../../src/auth/csp';
+import { CSP_HEADER, PERMISSIONS_POLICY, REPORTING_ENDPOINTS, buildCsp, makeNonce } from '../../src/auth/csp';
 
 const directive = (csp: string, name: string) => csp.split('; ').find((d) => d.startsWith(`${name} `)) ?? '';
 
@@ -28,8 +28,14 @@ describe('buildCsp', () => {
   it('ignores a missing or broken Supabase URL', () => {
     expect(buildCsp({ nonce: 'n', supabaseUrl: 'not a url', dev: false })).not.toContain('not a url');
   });
-  it('starts in report-only', () => {
+  it('starts in report-only, and says where to report', () => {
     expect(CSP_HEADER).toBe('Content-Security-Policy-Report-Only');
+    expect(directive(csp, 'report-uri')).toBe('report-uri /csp-report');
+    expect(directive(csp, 'report-to')).toBe('report-to csp');
+    expect(REPORTING_ENDPOINTS).toBe('csp="/csp-report"');
+  });
+  it('allows YouTube thumbnails from both of its image hosts', () => {
+    expect(directive(csp, 'img-src')).toContain('https://img.youtube.com https://i.ytimg.com');
   });
 });
 

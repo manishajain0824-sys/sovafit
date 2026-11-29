@@ -1,8 +1,10 @@
 import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
+import { FRESH_CODE_SECONDS } from './fresh';
 
-// The ONLY place the admin site uses the service-role key (SUPABASE_SERVICE_ROLE_KEY, a Worker secret). Server-only
+// The ONLY place the admin site uses the service-role key (SUPABASE_SECRET_KEY, the new `sb_secret_…` key, or the
+// legacy SUPABASE_SERVICE_ROLE_KEY; a Worker secret). Server-only
 // (a browser import is a build error; a unit test also checks no client file imports it). Every function takes the
 // user and session id from the caller's verified session, never from the browser, and touches only the admin's own
 // two-step state (20261128210000_admin_secure_sessions.sql):
@@ -15,8 +17,8 @@ let cached: SupabaseClient<Database> | null = null;
 function service(): SupabaseClient<Database> {
   if (cached) return cached;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error('admin-security: SUPABASE_SERVICE_ROLE_KEY is not set');
+  const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('admin-security: SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) is not set');
   cached = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   return cached;
 }
@@ -60,17 +62,25 @@ export async function sessionState(userId: string, sessionId: string | null): Pr
 }
 
 /**
- * The code was right: this session counts for 12 hours from now (the database sets the expiry). A session that already
- * has a row keeps it, so a fresh code for an owner action never stretches the 12 hours.
+ * The code was right: record it for this session (admin_record_code). The session counts until 12 hours after Supabase
+ * created it, so a code never renews an old session. False = the session is already past that: sign in again.
  */
-export async function recordSession(userId: string, sessionId: string): Promise<void> {
-  const db = service();
-  const old = await db.from('admin_secure_sessions').delete().eq('user_id', userId).lt('expires_at', new Date().toISOString());
-  check(old.error, 'clear old sessions');
-  const { error } = await db
+export async function recordCode(userId: string, sessionId: string): Promise<boolean> {
+  const { data, error } = await service().rpc('admin_record_code', { p_user_id: userId, p_session_id: sessionId });
+  check(error, 'record code');
+  return typeof data === 'string';
+}
+
+/** Did this server check a code in this session in the last 10 minutes (owner actions)? */
+export async function codeFresh(userId: string, sessionId: string | null): Promise<boolean> {
+  if (!sessionId) return false;
+  const { data, error } = await service()
     .from('admin_secure_sessions')
-    .upsert({ session_id: sessionId, user_id: userId }, { onConflict: 'session_id', ignoreDuplicates: true });
-  check(error, 'record session');
+    .select('user_id, code_at, expires_at')
+    .eq('session_id', sessionId)
+    .maybeSingle();
+  check(error, 'load code time');
+  return Boolean(data && data.user_id === userId && Date.parse(data.expires_at) > Date.now() && Date.now() - Date.parse(data.code_at) < FRESH_CODE_SECONDS * 1000);
 }
 
 /** Sign-out: the session stops counting at once. */

@@ -38,13 +38,23 @@ pnpm exec wrangler secret put TURNSTILE_SECRET_KEY --name caltracker-admin
   two keys) or make a second widget (managed mode). Without the secret a production build refuses every admin sign-in.
 
 **What admins notice:** the code is asked for as before. Owners adding or removing an admin, deleting a workspace or
-resetting a coach's two-step are asked for a fresh code if their last one is more than 10 minutes old. After 12 hours
-an admin signs in again (password and code).
+resetting a coach's two-step are asked for a fresh code if the admin site last checked one more than 10 minutes ago
+(the time is stored with the session by the server, not taken from the token). 12 hours after a sign-in began
+(Supabase's own session start) the admin signs in again with password and code; a new code doesn't extend it.
 
-**Kill switch (emergency only, e.g. the Worker lost the service role key):** in the SQL editor,
-`update public.app_config set admin_db_two_step = false;` makes the database accept any aal2 admin session again (the
-role and aal2 are still required; the 10-minute fresh code for owner changes stays). Set it back to `true` as soon as
-the secret is restored.
+The Deploy staging workflow checks these three exist on `caltracker-admin` before it touches the database, and stops if
+one is missing. `SUPABASE_SECRET_KEY` (the new `sb_secret_…` key) works in place of `SUPABASE_SERVICE_ROLE_KEY`.
+
+**If the admin Worker loses the key** (no admin can finish the code step, or every admin page fails): put the secret
+back (command above). The database kill switch does **not** help here: the admin site's own server needs the key to
+check codes and sessions. If the secret can't be restored quickly, roll the admin Worker back to the previous release
+(Cloudflare -> Workers -> caltracker-admin -> Deployments) **and** run the kill switch below, since the old release
+never records sessions.
+
+**Database kill switch** (only together with a rollback as above, or if the database check itself misbehaves): in the
+SQL editor, `update public.app_config set admin_db_two_step = false;` makes the database accept any aal2 admin session
+again. The admin role and aal2 are still required, and so is the 10-minute fresh code for owner changes. Set it back to
+`true` as soon as possible.
 
 ## 2. Set the PostHog settings on the Worker (optional, but the Timeline needs them)
 

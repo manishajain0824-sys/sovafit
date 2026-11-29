@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { CSP_HEADER, buildCsp, makeNonce } from '@caltracker/shared';
+import { CSP_HEADER, REPORTING_ENDPOINTS, buildCsp, makeNonce } from '@caltracker/shared';
 import { updateSession } from '@/lib/supabase/middleware';
 
 const ROOT_HOST = 'sovafit.app';
@@ -33,6 +33,7 @@ export async function proxy(request: NextRequest) {
   request.headers.set(CSP_HEADER, csp);
   const response = await updateSession(request);
   response.headers.set(CSP_HEADER, csp);
+  response.headers.set('Reporting-Endpoints', REPORTING_ENDPOINTS);
   return response;
 }
 

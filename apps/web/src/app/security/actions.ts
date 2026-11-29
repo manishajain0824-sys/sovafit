@@ -7,7 +7,7 @@ import { deviceLabel } from '@/lib/coach-security/device-label';
 import { coachNextPath } from '@/lib/coach-security/next-path';
 import { generateRecoveryCodes, hashRecoveryCode, normaliseRecoveryCode } from '@/lib/coach-security/recovery-codes';
 import { sessionStepFor } from '@/lib/coach-security/rule';
-import { freshStepExpiry, proofExpiry, recoveryPepper, sessionClaims, setSessionStep, setTrustedDevice, vouch } from '@/lib/coach-security/server';
+import { freshStepExpiry, hasFreshProof, proofExpiry, recoveryPepper, sessionClaims, setFreshProof, setSessionStep, setTrustedDevice, vouch } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
 import { loadSecurityContext, type SecurityContext } from './context';
 
@@ -97,6 +97,7 @@ export async function verifyCode(input: { code: string; trust: boolean; next?: s
   const jar = await cookies();
   const claims = await freshClaims(ctx);
   await setSessionStep(jar, ctx.host, claims, 'checked');
+  await setFreshProof(jar, ctx.host, claims);
   // Secure now (once the set-up is finished): tell the database too (database two-step).
   if (ctx.state.facts.codesSaved) await vouch(claims, 'totp', freshStepExpiry());
   if (input.trust === true) {
@@ -123,7 +124,25 @@ export async function stepUpCode(input: { code: string }): Promise<SecurityResul
   const verified = await ctx.supabase.auth.mfa.challengeAndVerify({ factorId, code });
   if (verified.error) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
   await store.clearFailures(ctx.claims.userId);
+  await setFreshProof(await cookies(), ctx.host, await freshClaims(ctx));
   return { ok: true };
+}
+
+/**
+ * Changing how a secure session signs in from Profile (adding or removing a passkey or the authenticator, new recovery
+ * codes) needs a fresh check: a code this server checked, or a passkey sign-in, in the last 10 minutes (the
+ * fresh-proof cookie; never the JWT's amr time, which codes sent straight to Supabase Auth can move).
+ */
+async function freshForSettings(ctx: SecurityContext): Promise<boolean> {
+  const jar = await cookies();
+  return hasFreshProof((name) => jar.get(name)?.value, ctx.claims);
+}
+
+/** Profile asks before it starts adding a method or making codes, so nothing is half-done when the answer is no. */
+export async function checkFreshProof(): Promise<SecurityResult> {
+  const ctx = await context();
+  if (ctx.state.verdict.kind !== 'secure') return fail('permission_denied');
+  return (await freshForSettings(ctx)) ? { ok: true } : fail('two_step_fresh_needed');
 }
 
 /**
@@ -189,6 +208,7 @@ export async function finishAuthenticatorSetup(input: { factorId: string }): Pro
   const ctx = await context();
   const allowed = await mayAddMethod(ctx);
   if (!allowed) return fail('permission_denied');
+  if (ctx.state.verdict.kind === 'secure' && !(await freshForSettings(ctx))) return fail('two_step_fresh_needed');
   const claims = await freshClaims(ctx);
   if (claims.aal !== 'aal2' || !claims.amr.some((e) => e.method === 'totp')) return fail('two_step_code_wrong');
   if (typeof input.factorId !== 'string') return fail('request_invalid');
@@ -210,6 +230,11 @@ export async function finishPasskeySetup(input: { passkeyId: string }): Promise<
   const allowed = await mayAddMethod(ctx);
   if (!allowed) return fail('permission_denied');
   if (typeof input.passkeyId !== 'string') return fail('request_invalid');
+  if (ctx.state.verdict.kind === 'secure' && !(await freshForSettings(ctx))) {
+    // Registered in the browser but not approved: take it off the account again.
+    await store.removePasskey(ctx.claims.userId, input.passkeyId).catch(() => undefined);
+    return fail('two_step_fresh_needed');
+  }
   if (!(await store.approvePasskey(ctx.claims.userId, input.passkeyId, deviceLabel(ctx.userAgent)))) return fail('sign_in_passkey_failed');
   await store.checkMethods(ctx.claims.userId, { usedPasskey: false, usedCode: false, codeProven: true });
   await setSessionStep(await cookies(), ctx.host, ctx.claims, 'verified');
@@ -226,6 +251,7 @@ export async function createRecoveryCodes(): Promise<SecurityResult<{ codes: str
   const ctx = await context();
   const v = ctx.state.verdict;
   if (v.kind !== 'save_codes' && v.kind !== 'secure') return fail('permission_denied');
+  if (v.kind === 'secure' && !(await freshForSettings(ctx))) return fail('two_step_fresh_needed');
   const codes = generateRecoveryCodes();
   const pepper = recoveryPepper();
   const hashes = await Promise.all(codes.map((c) => hashRecoveryCode(pepper, ctx.claims.userId, c)));

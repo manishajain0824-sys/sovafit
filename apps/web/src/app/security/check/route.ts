@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
 import { coachNextPath } from '@/lib/coach-security/next-path';
-import { clearSessionStep, freshStepExpiry, setSessionStep, vouch } from '@/lib/coach-security/server';
+import { clearSessionStep, freshStepExpiry, setFreshProof, setSessionStep, vouch } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
 import { loadSecurityContext } from '../context';
 
@@ -39,6 +39,8 @@ export async function GET(request: NextRequest) {
     return go(`/sign-in?error=${error}`);
   }
   await setSessionStep(jar, ctx.host, ctx.claims, 'checked');
+  // A passkey can't be guessed: this sign-in also counts as a fresh check for changing methods in Profile.
+  await setFreshProof(jar, ctx.host, ctx.claims);
   await store.recordSignIn(ctx.claims.userId, 'passkey');
   // Secure now (once the set-up is finished): the database may let this session's token reach the coach's data.
   if (ctx.state.facts.codesSaved) await vouch(ctx.claims, 'passkey', freshStepExpiry());

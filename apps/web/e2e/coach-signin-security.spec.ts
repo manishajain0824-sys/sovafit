@@ -536,6 +536,80 @@ function sql(statement: string): string {
   return execFileSync('docker', ['exec', '-i', `supabase_db_${project}`, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-tA', '-c', statement], { encoding: 'utf8' }).trim();
 }
 
+test.describe('password reset with two-step on', () => {
+  test.setTimeout(120_000);
+
+  test('a coach with the authenticator app: reset link, then the code, then the new password works', async ({ page }) => {
+    const coach = await newCoach('reset');
+    const used = new Set<string>();
+    const NEW = 'security-e2e-reset-2';
+    try {
+      await passwordSignIn(page, coach.email);
+      const { secret } = await setUpAuthenticator(page, used, false, coach.email);
+      await expect(page).toHaveURL(/\/home$/);
+      await signOut(page);
+      await page.context().clearCookies();
+
+      const link = await admin.auth.admin.generateLink({ type: 'recovery', email: coach.email });
+      if (link.error) throw link.error;
+      await page.goto(`/auth/confirm?token_hash=${link.data.properties.hashed_token}&type=recovery&next=/set-password`);
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page).toHaveURL(/\/set-password$/);
+      await page.getByLabel('New password', { exact: true }).fill(NEW);
+      await page.getByLabel('Confirm password').fill(NEW);
+      await page.getByRole('button', { name: 'Set password' }).click();
+      // Supabase wants the authenticator code (AAL2) before a new password.
+      await page.getByRole('link', { name: 'Enter your code' }).click();
+      await expect(page).toHaveURL(/\/security\/verify/);
+      await page.getByLabel('6-digit code').fill(await freshCode(secret, used));
+      await page.getByRole('button', { name: 'Verify' }).click();
+      await expect(page).toHaveURL(/\/set-password$/);
+      await page.getByLabel('New password', { exact: true }).fill(NEW);
+      await page.getByLabel('Confirm password').fill(NEW);
+      await page.getByRole('button', { name: 'Set password' }).click();
+      await expect(page).not.toHaveURL(/\/set-password/, { timeout: 15_000 });
+
+      // The new password signs in (then the code step, as always).
+      await signOut(page);
+      await page.context().clearCookies();
+      await page.goto('/sign-in');
+      await page.getByLabel('Email').fill(coach.email);
+      await page.getByLabel('Password', { exact: true }).fill(NEW);
+      await submitSignIn(page);
+      await expect(page).toHaveURL(/\/security\/verify/);
+    } finally {
+      await removeCoach(coach);
+    }
+  });
+});
+
+test.describe('changing sign-in methods needs a fresh check', () => {
+  test.setTimeout(120_000);
+
+  test('without a code checked in the last 10 minutes, New codes asks for one first (server-checked)', async ({ page }) => {
+    const coach = await newCoach('fresh');
+    const used = new Set<string>();
+    try {
+      await passwordSignIn(page, coach.email);
+      const { secret } = await setUpAuthenticator(page, used, false, coach.email);
+      await expect(page).toHaveURL(/\/home$/);
+      // As if the last code was more than 10 minutes ago.
+      await page.context().clearCookies({ name: 'ct_fresh_proof' });
+      await page.goto('/profile');
+      const card = page.getByRole('region', { name: 'Sign-in security' });
+      await card.getByRole('button', { name: 'New codes' }).click();
+      const step = page.getByRole('dialog', { name: 'Enter your code' });
+      await expect(step.getByText('To change how you sign in')).toBeVisible();
+      await step.getByLabel('6-digit code').fill(await freshCode(secret, used));
+      await step.getByRole('button', { name: 'Continue' }).click();
+      await page.getByRole('dialog', { name: 'Make new recovery codes?' }).getByRole('button', { name: 'Make new codes' }).click();
+      await expect(page.getByRole('dialog', { name: 'Recovery codes' }).getByRole('listitem')).toHaveCount(10);
+    } finally {
+      await removeCoach(coach);
+    }
+  });
+});
+
 test.describe('a Sovafit admin who also coaches', () => {
   test.setTimeout(120_000);
 

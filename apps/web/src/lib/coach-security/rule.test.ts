@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decide, lastAuthAt, linkSignInFresh, notSecureRoute, plausiblySecure, recentlyProven, routeFor, type SecurityFacts } from './rule';
+import { decide, lastAuthAt, linkSignInFresh, notSecureRoute, plausiblySecure, routeFor, type SecurityFacts } from './rule';
 import type { SessionStep, TrustedDevice } from './tokens';
 
 const NOW = 1_800_000_000;
@@ -148,23 +148,15 @@ describe('plausiblySecure (the proxy check without the database)', () => {
   });
 });
 
-describe('recentlyProven (fresh check before removing a sign-in method)', () => {
-  it('counts a passkey or authenticator code within the window', () => {
-    expect(recentlyProven([{ method: 'totp', timestamp: NOW - 60 }], NOW)).toBe(true);
-    expect(recentlyProven([{ method: 'passkey', timestamp: NOW - 599 }], NOW)).toBe(true);
-  });
-  it('does not count a password, an old code or a code from the future', () => {
-    expect(recentlyProven([{ method: 'password', timestamp: NOW }], NOW)).toBe(false);
-    expect(recentlyProven([{ method: 'totp', timestamp: NOW - 601 }], NOW)).toBe(false);
-    expect(recentlyProven([{ method: 'totp', timestamp: NOW + 120 }], NOW)).toBe(false);
-  });
-});
-
 describe('linkSignInFresh (/set-password)', () => {
   it('accepts a session signed in by a reset or invite link (or an email code) in the last 15 minutes', () => {
     for (const method of ['recovery', 'invite', 'otp', 'magiclink', 'email/signup']) {
       expect(linkSignInFresh([{ method: 'password', timestamp: NOW - 3600 }, { method, timestamp: NOW - 60 }], NOW), method).toBe(true);
     }
+  });
+  it('still accepts the link sign-in after the code step added a newer authenticator entry (reset with two-step on)', () => {
+    expect(linkSignInFresh([{ method: 'recovery', timestamp: NOW - 120 }, { method: 'totp', timestamp: NOW - 10 }], NOW)).toBe(true);
+    expect(linkSignInFresh([{ method: 'invite', timestamp: NOW - 300 }, { method: 'passkey', timestamp: NOW }], NOW)).toBe(true);
   });
   it('refuses a password, passkey or code session, and a link sign-in that is too old', () => {
     expect(linkSignInFresh([{ method: 'password', timestamp: NOW }], NOW)).toBe(false);

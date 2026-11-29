@@ -50,6 +50,11 @@ export function MfaForm({ factorId }: { factorId: string | null }) {
     setPending(true);
     setError(null);
     const result = await submitMfaCode({ code, factorId: factorId ? null : activeFactor }).catch(() => ({ ok: false as const, error: 'Something went wrong. Please try again.' }));
+    if (!result.ok && 'ended' in result && result.ended) {
+      // Past the 12 hours: the page offers to sign in again.
+      window.location.assign('/mfa?ended=1');
+      return;
+    }
     if (!result.ok) {
       setPending(false);
       setCode('');

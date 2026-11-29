@@ -4,8 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ErrorCode } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
-import { recentlyProven } from '@/lib/coach-security/rule';
-import { clearSessionStep, clearTrustedDevice, loadSecurityRow, sessionClaims, setSessionStep } from '@/lib/coach-security/server';
+import { clearSessionStep, clearTrustedDevice, hasFreshProof, loadSecurityRow, sessionClaims, setSessionStep } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -28,15 +27,16 @@ async function methodsLeft(userId: string) {
 }
 
 /**
- * Removing a sign-in method needs a fresh check: a passkey or an authenticator code in this session in the last 10
- * minutes (a hijacked open session, or a trusted device, must not be enough to swap how the coach signs in). The card
- * then asks for the code (checked on the server with the lock-out) or a passkey, and tries again.
+ * Removing a sign-in method needs a fresh check: a code this server checked (with the lock-out) or a passkey sign-in,
+ * in the last 10 minutes (the fresh-proof cookie). A hijacked open session, or a trusted device, must not be enough to
+ * swap how the coach signs in. The card then asks for the code or a passkey, and tries again.
  */
 async function freshlyProven(): Promise<boolean> {
   const supabase = await createServerSupabase();
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims ? sessionClaims(data.claims) : null;
-  return claims !== null && recentlyProven(claims.amr, Math.floor(Date.now() / 1000));
+  const jar = await cookies();
+  return claims !== null && (await hasFreshProof((name) => jar.get(name)?.value, claims));
 }
 
 /** Removing a method must not make this very session stop counting (it may have signed in with it). */

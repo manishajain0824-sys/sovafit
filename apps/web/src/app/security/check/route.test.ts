@@ -17,6 +17,7 @@ vi.mock('@/lib/coach-security/server', () => ({
   clearSessionStep: vi.fn(),
   freshStepExpiry: () => new Date(),
   setSessionStep: (...a: unknown[]) => setSessionStep(...a),
+  setFreshProof: () => Promise.resolve(),
   vouch: (...a: unknown[]) => vouch(...a),
 }));
 

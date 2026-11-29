@@ -37,7 +37,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   const { data } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
-  const isPublic = path === '/sign-in' || path === '/not-authorised' || path.startsWith('/auth/');
+  const isPublic = path === '/sign-in' || path === '/not-authorised' || path === '/csp-report' || path.startsWith('/auth/');
 
   if (isPublic) return response;
   if (!data.user) return redirectTo(request, response, '/sign-in');

@@ -10,7 +10,7 @@ export type MfaResult = { ok: true } | { ok: false; error: string; ended?: true 
 /**
  * The two-step code after the password (or the first code of a new authenticator: `factorId`). Checked here, never in
  * the browser: 5 wrong codes lock code entry for 15 minutes (per account, stored in the database). A right code makes
- * this session count for 12 hours (admin_secure_sessions, which every admin_* function requires).
+ * this session count until 12 hours after it began (admin_secure_sessions, which every admin_* function requires).
  */
 export async function submitMfaCode(input: { code: string; factorId?: string | null }): Promise<MfaResult> {
   const supabase = await createServerSupabase();
@@ -27,6 +27,7 @@ export async function submitMfaCode(input: { code: string; factorId?: string | n
 
   const checked = await checkAdminCode(supabase, auth.user.id, input?.code, input?.factorId ?? undefined);
   if (!checked.ok) return checked;
-  await store.recordSession(auth.user.id, sessionId);
+  // Counts until 12 hours after this Supabase session began (the database decides).
+  if (!(await store.recordCode(auth.user.id, sessionId))) return { ok: false, error: MESSAGES.sessionEnded, ended: true };
   return { ok: true };
 }
