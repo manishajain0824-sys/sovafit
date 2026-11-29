@@ -29,9 +29,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-production-run
-  cancel-in-progress: false
+# No concurrency group on purpose: GitHub would silently cancel a run that is waiting for approval when another one
+# queues behind it. The resolve job refuses to start while another Deploy production run is active instead.
 
 jobs:
   # No secrets and no Environment: picks and checks the commit before the owner is asked to approve.
@@ -40,6 +39,7 @@ jobs:
     permissions:
       contents: read
       statuses: read
+      actions: read
     outputs:
       sha: ${{ steps.pick.outputs.sha }}
     steps:
@@ -49,12 +49,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           REF: ${{ github.ref }}
+          RUN_ID: ${{ github.run_id }}
           INPUT_SHA: ${{ inputs.sha }}
           ALLOW_UNSTAGED: ${{ inputs.allow_unstaged }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
           [ "$REF" = "refs/heads/main" ] || fail "Run this workflow from main."
+          # One production deploy at a time, without GitHub cancelling anything: refuse while another run is active.
+          others="$(gh api "repos/$REPO/actions/workflows/deploy-production.yml/runs?per_page=50" \
+            --jq "[.workflow_runs[] | select(.id != $RUN_ID and (.status == \"queued\" or .status == \"in_progress\" or .status == \"waiting\" or .status == \"pending\" or .status == \"requested\"))] | length")"
+          [ "$others" = "0" ] || fail "Another Deploy production run is still queued, waiting for approval or running. Approve/finish or cancel it first."
           staged() {
             [ "$(gh api "repos/$REPO/commits/$1/statuses?per_page=100" \
               --jq '[.[] | select(.context == "deploy/staging" and .state == "success")] | length')" -gt 0 ]

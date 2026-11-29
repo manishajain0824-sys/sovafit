@@ -204,7 +204,7 @@ Do this once the step 8 secrets are set and a TestFlight build from this branch 
 
 After the gate, the staging deploy compares the checked-out commit with the tip of `main` (`git ls-remote`). On automatic runs, if a newer commit has been merged meanwhile, it skips with a notice ("a newer commit will deploy") so an older queued deploy never overwrites a newer one. (Production promotes the chosen commit, older ones included.)
 
-The deploy job (`_deploy.yml`, both targets): build the web and admin apps (`cf:build`, `cf:build:staging` for staging) first, so a failed build stops before anything changes; run the built Workers locally with cookies; link the Supabase project, `supabase db push`, set Edge Function secrets (`PUBLIC_SITE_URL`, `RESEND_API_KEY`, `INVITE_FROM_EMAIL`, production also PostHog), `pnpm functions:deploy`, set the Worker secrets, deploy the already-built web and admin apps (`cf:deploy` / `cf:deploy:staging`), smoke test the live site in the same job (a second job in `production` would need a second approval), then mark the commit `deploy/<target>`. Only one deploy per environment runs at a time.
+The deploy job (`_deploy.yml`, both targets): build the web and admin apps (`cf:build`, `cf:build:staging` for staging) first, so a failed build stops before anything changes; run the built Workers locally with cookies; link the Supabase project, `supabase db push`, set Edge Function secrets (`PUBLIC_SITE_URL`, `RESEND_API_KEY`, `INVITE_FROM_EMAIL`, production also PostHog), `pnpm functions:deploy`, set the Worker secrets, deploy the already-built web and admin apps (`cf:deploy` / `cf:deploy:staging`), smoke test the live site in the same job (a second job in `production` would need a second approval), then mark the commit `deploy/<target>`. One staging deploy runs at a time (a newer pending one replaces an older pending one); Deploy production refuses to start while another production run is queued, waiting for approval or running, so an approval is never silently cancelled. The gate also checks, before anything changes, that every required secret is present (including the smoke coach on strict runs and `PROD_POSTHOG_KEY`).
 
 ### Short invite gap during a deploy
 
@@ -341,7 +341,8 @@ These use `STAGING_SUPABASE_SECRET_KEY`. The values are passed as environment va
 
 ## Roll back
 
-- Production: re-run Deploy production with the previous good `sha` (tick `skip_migrations` if its migrations are behind production's), or Cloudflare dashboard -> Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments -> roll back in one click.
+- Production, fastest: Cloudflare dashboard -> Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments -> roll back in one click (or `wrangler rollback --name caltracker-web-staging`). Use this first, especially for commits from before the split.
+- Production, by commit: re-run Deploy production with the previous good `sha` (tick `skip_migrations` if its migrations are behind production's). A commit from before the split has no `deploy/staging` status, so it also needs `allow_unstaged`; the Worker-config check is skipped for it and its own `wrangler.jsonc` is used.
 - Staging: revert the bad commit in a pull request and merge it (once CI is green it redeploys the previous behaviour), or roll back `sovafit-web-staging` in the Cloudflare dashboard.
 - Database: forward-fix only. Never edit or delete an applied migration; add a new migration that undoes or corrects the change.
 

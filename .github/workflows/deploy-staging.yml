@@ -83,7 +83,8 @@ jobs:
     permissions:
       contents: read
     concurrency:
-      group: deploy-staging
+      # Its own group, so a seed is never replaced by (or replaces) a pending staging deploy.
+      group: seed-staging-${{ github.run_id }}
       cancel-in-progress: false
     # Not secret. The secret key is set only on the steps below that use it, never around `pnpm install`.
     env:

@@ -65,8 +65,10 @@ jobs:
       # deploy/staging.
       statuses: write
     concurrency:
-      # deploy-staging also names this group for its seed job, so a seed never runs during a staging deploy.
-      group: deploy-${{ inputs.target }}
+      # Staging: one deploy at a time; a newer pending deploy replaces an older pending one (newest commit wins).
+      # Production: a group per run, so GitHub never silently cancels a run that is waiting for approval;
+      # deploy-production.yml instead refuses to start while another production run is queued, waiting or running.
+      group: ${{ inputs.target == 'staging' && 'deploy-staging' || format('deploy-production-{0}', github.run_id) }}
       cancel-in-progress: false
     outputs:
       deployed: ${{ steps.newest.outputs.go }}
@@ -79,6 +81,7 @@ jobs:
       WEB_WORKER: ${{ inputs.target == 'production' && 'caltracker-web-staging' || 'sovafit-web-staging' }}
       ADMIN_WORKER: ${{ inputs.target == 'production' && 'caltracker-admin' || 'sovafit-admin-staging' }}
       WEB_WRANGLER_CONFIG: ${{ inputs.target == 'production' && 'wrangler.jsonc' || 'wrangler.staging.jsonc' }}
+      ADMIN_WRANGLER_CONFIG: ${{ inputs.target == 'production' && 'wrangler.jsonc' || 'wrangler.staging.jsonc' }}
       # Suffix of the cf:build / cf:deploy package scripts: production runs the same scripts as before the split.
       CF_SCRIPT_SUFFIX: ${{ inputs.target == 'production' && '' || ':staging' }}
       APP_ENV: ${{ inputs.target == 'production' && 'production' || 'staging' }}
@@ -99,6 +102,12 @@ jobs:
           SEES_PROD_REF: ${{ secrets.PROD_SUPABASE_PROJECT_REF != '' }}
           SEES_PROD_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN != '' }}
           SEES_PROD_SECRET_KEY: ${{ secrets.PROD_SUPABASE_SECRET_KEY != '' }}
+          # Presence only (true/false), so a missing secret fails here, before any migration or Worker deploy.
+          HAS_SMOKE_EMAIL: ${{ (inputs.target == 'staging' && secrets.STAGING_SMOKE_COACH_EMAIL || secrets.PROD_SMOKE_COACH_EMAIL) != '' }}
+          HAS_SMOKE_PASSWORD: ${{ (inputs.target == 'staging' && secrets.STAGING_SMOKE_COACH_PASSWORD || secrets.PROD_SMOKE_COACH_PASSWORD) != '' }}
+          HAS_PROD_POSTHOG_KEY: ${{ secrets.PROD_POSTHOG_KEY != '' }}
+          HAS_CLOUDFLARE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          STRICT_SMOKE: ${{ inputs.strict_smoke }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1 See docs/runbooks/environments.md."; exit 1; }
@@ -130,6 +139,13 @@ jobs:
           [ -n "$ACCESS_TOKEN" ] || fail "The Supabase access token secret is empty."
           [ -n "$DB_PASSWORD" ] || fail "The database password secret is empty."
           [ -n "$RESEND_KEY" ] || fail "The Resend API key secret is empty, so invite emails would not be sent."
+          [ "$HAS_CLOUDFLARE" = "true" ] || fail "CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set."
+          if [ "$TARGET" = "production" ] && [ "$HAS_PROD_POSTHOG_KEY" != "true" ]; then
+            fail "PROD_POSTHOG_KEY is not set (production analytics and server error reports)."
+          fi
+          if [ "$STRICT_SMOKE" = "true" ] && { [ "$HAS_SMOKE_EMAIL" != "true" ] || [ "$HAS_SMOKE_PASSWORD" != "true" ]; }; then
+            fail "The $TARGET smoke coach email / password secrets are not set, so the smoke test could not run after the deploy."
+          fi
           # The keys must belong to this project: Supabase answers 401 for a key from another project.
           for key_var in PUBLISHABLE_KEY SECRET_KEY; do
             code="$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: ${!key_var}" "$SUPABASE_URL/auth/v1/settings" || true)"
@@ -184,7 +200,14 @@ jobs:
       # The Worker configs must keep the two environments apart (different names, no shared host).
       - name: Check the staging and production Worker configs don't overlap
         if: steps.newest.outputs.go == 'true'
-        run: pnpm --filter @caltracker/scripts exec tsx wrangler-targets.ts
+        # A production rollback to a commit from before the split has no checker (nor a staging config): skip it then.
+        run: |
+          if [ ! -f scripts/wrangler-targets.ts ]; then
+            if [ "$TARGET" = "staging" ]; then echo "::error::scripts/wrangler-targets.ts is missing."; exit 1; fi
+            echo "::notice::This commit predates the staging/production split (no scripts/wrangler-targets.ts); deploying with its wrangler.jsonc as before."
+            exit 0
+          fi
+          pnpm --filter @caltracker/scripts exec tsx wrangler-targets.ts
 
       # Build before anything changes: a failed build stops the deploy with the database, functions and sites all
       # still on the old version.
@@ -233,9 +256,10 @@ jobs:
           WRANGLER_SEND_METRICS: 'false'
           CHECK_ADMIN: ${{ steps.admin.outputs.deploy }}
         run: |
+          # Each app runs with the target's own wrangler config (name, self-reference binding).
           check() {
-            app="$1"; port="$2"
-            (cd "apps/$app" && pnpm exec wrangler dev --port "$port" --ip 127.0.0.1 > "/tmp/wrangler-$app.log" 2>&1) &
+            app="$1"; port="$2"; config="$3"
+            (cd "apps/$app" && pnpm exec wrangler dev --config "$config" --port "$port" --ip 127.0.0.1 > "/tmp/wrangler-$app.log" 2>&1) &
             pid=$!
             for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 2; done
             status=0
@@ -244,8 +268,8 @@ jobs:
             pkill -f "wrangler dev --port $port" 2>/dev/null || true
             if [ "$status" -ne 0 ]; then tail -40 "/tmp/wrangler-$app.log"; return "$status"; fi
           }
-          check web 8799
-          if [ "$CHECK_ADMIN" = "true" ]; then check admin 8798; fi
+          check web 8799 "$WEB_WRANGLER_CONFIG"
+          if [ "$CHECK_ADMIN" = "true" ]; then check admin 8798 "$ADMIN_WRANGLER_CONFIG"; fi
 
       - name: Link the Supabase project
         if: steps.newest.outputs.go == 'true'
@@ -320,7 +344,10 @@ jobs:
             "RESEND_API_KEY=$RESEND_API_KEY" \
             "INVITE_FROM_EMAIL=$INVITE_FROM_EMAIL"
           if [ "$TARGET" = "production" ]; then
-            supabase secrets set --project-ref "$REF" "POSTHOG_SERVER_KEY=$POSTHOG_SERVER_KEY"
+            # Never blank a value set earlier (the gate already requires PROD_POSTHOG_KEY).
+            if [ -n "$POSTHOG_SERVER_KEY" ]; then
+              supabase secrets set --project-ref "$REF" "POSTHOG_SERVER_KEY=$POSTHOG_SERVER_KEY"
+            fi
             # Only when both GitHub secrets exist, so a missing one never blanks a value that was set by hand.
             if [ -n "$POSTHOG_PERSONAL_API_KEY" ] && [ -n "$POSTHOG_PROJECT_ID" ]; then
               supabase secrets set --project-ref "$REF" \
@@ -356,7 +383,9 @@ jobs:
         run: |
           printf '%s' "$SUPABASE_SECRET_KEY" | pnpm exec wrangler secret put SUPABASE_SECRET_KEY --name "$WEB_WORKER"
           if [ "$TARGET" = "production" ]; then
-            printf '%s' "$POSTHOG_SERVER_KEY" | pnpm exec wrangler secret put POSTHOG_SERVER_KEY --name "$WEB_WORKER"
+            if [ -n "$POSTHOG_SERVER_KEY" ]; then
+              printf '%s' "$POSTHOG_SERVER_KEY" | pnpm exec wrangler secret put POSTHOG_SERVER_KEY --name "$WEB_WORKER"
+            fi
             if [ -n "$ANALYTICS_INTERNAL_EMAILS" ]; then
               printf '%s' "$ANALYTICS_INTERNAL_EMAILS" | pnpm exec wrangler secret put ANALYTICS_INTERNAL_EMAILS --name "$WEB_WORKER"
             fi
