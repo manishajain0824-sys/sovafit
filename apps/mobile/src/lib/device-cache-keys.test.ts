@@ -1,64 +1,114 @@
 import { describe, expect, it } from 'vitest';
-import { albumCacheKey, albumCachePrefix } from './album-logic';
-import { keysToForget, notificationPrefsKey, progressCachePrefix, reportedPostsKey, todayCacheKey } from './device-cache-keys';
+import { albumCacheKey } from './album-logic';
+import { ladderCacheKey, pendingKey } from './awards-logic';
+import {
+  APP_KEY_PREFIX,
+  DEVICE_SETTING_KEYS,
+  keysToForget,
+  notificationPrefsKey,
+  progressCachePrefix,
+  reportedPostsKey,
+  todayCacheKey,
+  unsentCount,
+} from './device-cache-keys';
+import { detailIndexKey, detailKey } from './exercise-detail';
+import { EXERCISE_INDEX_KEY, LAST_USER_KEY } from './exercise-index';
+import { foodQueueKey } from './food-queue';
+import { formQueueKey } from './form-queue';
+import { logStoreKey } from './log-store';
+import { NEW_STICKERS_KEY, STICKER_SET2_KEY } from './new-stickers';
+import { outboxKey } from './outbox';
+import { foodRangeCacheKey, hubCacheKey, lastExerciseKey } from './progress-hub-logic';
+import { pushCardDismissKey, pushCardSnoozeKey } from './push-logic';
+import { strengthCacheKey } from './strength-logic';
+import { APPEARANCE_KEY } from '../theme/appearance';
+
+/**
+ * One example of every kind of key the app saves for a person (storage-keys.test.ts checks this list is complete
+ * against the source). Sign out and Delete account must forget all of them.
+ */
+const USER_KEYS = [
+  todayCacheKey('name', 'u1'),
+  todayCacheKey('posts.c1', 'u1'),
+  todayCacheKey('history.w1', 'u1'),
+  todayCacheKey('workoutsPlan', 'u1'),
+  albumCacheKey('u1', 'w1'),
+  'caltracker.album.u1',
+  ladderCacheKey('u1', 'w1'),
+  pendingKey('u1'),
+  'caltracker.progress.u1',
+  strengthCacheKey('u1'),
+  'caltracker.coach.u1',
+  'caltracker.coachRevealed.u1',
+  detailKey('u1', 'e1'),
+  detailIndexKey('u1'),
+  `${EXERCISE_INDEX_KEY}.u1`,
+  LAST_USER_KEY,
+  'caltracker.food.u1.w1',
+  foodRangeCacheKey('u1', 'w1'),
+  foodQueueKey('u1', 'w1'),
+  formQueueKey('u1'),
+  'caltracker.forms.u1.w1',
+  'caltracker.form.u1.f1',
+  'caltracker.lockCard.u1',
+  'caltracker.todayLogs.u1',
+  'caltracker.todayDetail.u1',
+  logStoreKey('u1'),
+  `${logStoreKey('u1')}.pending`,
+  `${logStoreKey('u1')}.rejected`,
+  `${logStoreKey('u1')}.corrupt`,
+  outboxKey('u1'),
+  pushCardSnoozeKey('u1'),
+  pushCardDismissKey('u1'),
+  'caltracker.conversation.u1',
+  'caltracker.units.u1',
+  notificationPrefsKey('u1'),
+  reportedPostsKey('u1'),
+  hubCacheKey('u1', 'w1'),
+  lastExerciseKey('u1'),
+  `${progressCachePrefix('u1')}metrics.w1`,
+  `${progressCachePrefix('u1')}appleHealth.w1`,
+];
 
 describe('keysToForget', () => {
-  const keys = [
-    todayCacheKey('name', 'u1'),
-    todayCacheKey('posts.c1', 'u1'),
-    todayCacheKey('prs.w1', 'u1'),
-    todayCacheKey('name', 'u2'),
-    albumCachePrefix('u1'),
-    albumCacheKey('u1', 'w1'),
-    albumCacheKey('u2', 'w1'),
-    'caltracker.units.u1',
-    'caltracker.reveals.u1',
-    'caltracker.todayLogs.u1',
-  ];
-
-  it('forgets every Today copy and this user’s sticker books, nothing else', () => {
-    expect(keysToForget(keys, 'u1')).toEqual([
-      'caltracker.today.name.u1',
-      'caltracker.today.posts.c1.u1',
-      'caltracker.today.prs.w1.u1',
-      'caltracker.today.name.u2',
-      'caltracker.album.u1',
-      'caltracker.album.u1.w1',
-    ]);
+  it('forgets every kind of key the app saves for a person, sent or not', () => {
+    expect(keysToForget(USER_KEYS)).toEqual(USER_KEYS);
   });
 
-  it('forgets this user’s food log copies but not the queue of meals still to send', () => {
-    const food = ['caltracker.food.u1.w1', 'caltracker.food.u2.w1', 'caltracker.foodQueue.u1.w1'];
-    expect(keysToForget(food, 'u1')).toEqual(['caltracker.food.u1.w1']);
+  it('also forgets what another account left on this phone', () => {
+    const other = [todayCacheKey('name', 'u2'), outboxKey('u2'), 'caltracker.form.u2.f1'];
+    expect(keysToForget(other)).toEqual(other);
   });
 
-  it('forgets this user’s older Progress copies (body and strength), not another user’s', () => {
-    const old = ['caltracker.progress.u1', 'caltracker.strength.u1', 'caltracker.progress.u2', 'caltracker.strength.u2'];
-    expect(keysToForget(old, 'u1')).toEqual(['caltracker.progress.u1', 'caltracker.strength.u1']);
+  it('keeps the phone-wide settings, which belong to no account', () => {
+    expect([...DEVICE_SETTING_KEYS].sort()).toEqual([APPEARANCE_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY].sort());
+    expect(keysToForget([...DEVICE_SETTING_KEYS])).toEqual([]);
   });
 
-  it('still forgets the Today copies when the user is unknown', () => {
-    expect(keysToForget(keys, null)).toEqual(keys.filter((k) => k.startsWith('caltracker.today.')));
+  it('leaves keys that are not the app’s own (the session is removed by supabase signOut)', () => {
+    expect(keysToForget(['sb-abc-auth-token', 'other.lib.key', 'caltrackerX'])).toEqual([]);
+    expect(APP_KEY_PREFIX).toBe('caltracker.');
   });
 
-  it('forgets this user’s notification prefs copy', () => {
-    expect(notificationPrefsKey('u1')).toBe('caltracker.notificationPrefs.u1');
-    expect(keysToForget(['caltracker.notificationPrefs.u1', 'caltracker.notificationPrefs.u2'], 'u1')).toEqual([
-      'caltracker.notificationPrefs.u1',
-    ]);
+  it('a new key under the app prefix is forgotten by default', () => {
+    expect(keysToForget(['caltracker.somethingNew.u1'])).toEqual(['caltracker.somethingNew.u1']);
   });
 });
 
-describe('reported posts', () => {
-  it('forgets this user’s reported posts on Sign out, not another user’s', () => {
-    expect(reportedPostsKey('u1')).toBe('caltracker.community.reported.u1');
-    expect(keysToForget(['caltracker.community.reported.u1', 'caltracker.community.reported.u2'], 'u1')).toEqual(['caltracker.community.reported.u1']);
+describe('unsentCount', () => {
+  it('counts what is still waiting to be sent: messages, meals, form answers and finished workouts', () => {
+    const entries: [string, string | null][] = [
+      [outboxKey('u1'), JSON.stringify([{}, {}])],
+      [foodQueueKey('u1', 'w1'), JSON.stringify([{}])],
+      [formQueueKey('u1'), JSON.stringify([{}])],
+      [`${logStoreKey('u1')}.pending`, JSON.stringify([{}, {}, {}])],
+      [todayCacheKey('name', 'u1'), JSON.stringify(['not', 'a', 'queue'])],
+      [logStoreKey('u1'), JSON.stringify({ log: {} })],
+    ];
+    expect(unsentCount(entries)).toBe(7);
   });
-});
 
-describe('Apple Health sync state', () => {
-  it('is forgotten on Sign out (it lives under the Progress prefix)', () => {
-    const key = `${progressCachePrefix('u1')}appleHealth.w1`;
-    expect(keysToForget([key, `${progressCachePrefix('u2')}appleHealth.w1`], 'u1')).toEqual([key]);
+  it('ignores empty, missing and unreadable values', () => {
+    expect(unsentCount([[outboxKey('u1'), null], [formQueueKey('u1'), 'not json'], [foodQueueKey('u1', 'w'), '[]'], [outboxKey('u2'), '{}']])).toBe(0);
   });
 });
