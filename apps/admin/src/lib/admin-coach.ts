@@ -38,7 +38,7 @@ export function deletedMessage(r: { workspaceName: string; clientsEmailed: numbe
 export async function invokeAdminCoach(
   supabase: SupabaseClient<Database>,
   body: AdminCoachRequest,
-): Promise<{ ok: true; data: AdminCoachResponse } | { ok: false; error: string }> {
+): Promise<{ ok: true; data: AdminCoachResponse } | { ok: false; error: string; needsCode?: true }> {
   const invoked = await supabase.functions.invoke<unknown>('admin-coach', { body });
   let payload: unknown = invoked.data;
   if (invoked.error) {
@@ -49,7 +49,11 @@ export async function invokeAdminCoach(
   }
   const parsed = AdminCoachResponse.safeParse(payload);
   if (!parsed.success) return { ok: false, error: GENERIC_ERROR };
-  if ('error' in parsed.data) return { ok: false, error: parsed.data.message ?? GENERIC_ERROR };
+  if ('error' in parsed.data) {
+    // A delete or two-step reset needs a code from the last 10 minutes: the dialog asks for it.
+    if (parsed.data.error === 'fresh_code') return { ok: false, error: parsed.data.message ?? GENERIC_ERROR, needsCode: true };
+    return { ok: false, error: parsed.data.message ?? GENERIC_ERROR };
+  }
   return { ok: true, data: parsed.data };
 }
 

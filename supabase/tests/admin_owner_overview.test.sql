@@ -8,7 +8,8 @@ select tests.create_user('oo-nobody@t.local', 'No Body') as nobody \gset
 insert into public.admin_users (user_id, role) values (:'owner', 'owner');
 
 -- The local database may hold other data: numbers are checked as differences from before this file's seed.
-select set_config('request.jwt.claims', json_build_object('sub', :'owner', 'role', 'authenticated', 'aal', 'aal2')::text, true);
+select tests.vouch_admin_session(:'owner', tests.session_of(:'owner'));
+select set_config('request.jwt.claims', json_build_object('sub', :'owner', 'role', 'authenticated', 'aal', 'aal2', 'session_id', tests.session_of(:'owner'))::text, true);
 select public.admin_owner_overview(false) as base \gset
 select public.admin_owner_overview(true) as base_t \gset
 select set_config('request.jwt.claims', '', true);

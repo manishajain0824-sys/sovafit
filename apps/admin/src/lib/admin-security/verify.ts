@@ -1,0 +1,54 @@
+import 'server-only';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@caltracker/shared';
+import { amrOf, freshCode, MESSAGES, normaliseCode } from './fresh';
+import * as store from './store';
+
+// Checking an admin's authenticator code, always on this server (never in the browser, where a call to Supabase Auth
+// has no per-account limit): an attempt slot first, then Supabase, then the result is counted.
+
+export type CodeResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Checks `code` against the admin's authenticator (`factorId` for a brand-new one being set up, else their verified
+ * one). On success the session is aal2 with a fresh code (Supabase updates the session cookies of `supabase`).
+ */
+export async function checkAdminCode(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  code: unknown,
+  factorId?: unknown,
+): Promise<CodeResult> {
+  if (!(await store.takeAttempt(userId))) return { ok: false, error: MESSAGES.locked };
+  const wrong = async (): Promise<CodeResult> => ({ ok: false, error: (await store.noteFailure(userId)) ? MESSAGES.locked : MESSAGES.codeWrong });
+  const digits = normaliseCode(code);
+  if (!digits) return wrong();
+
+  const factors = await supabase.auth.mfa.listFactors();
+  if (factors.error) throw new Error(`admin-security: list factors: ${factors.error.message}`);
+  const totps = factors.data.all.filter((f) => f.factor_type === 'totp');
+  const factor =
+    typeof factorId === 'string' && factorId
+      ? totps.find((f) => f.id === factorId)
+      : totps.find((f) => f.status === 'verified');
+  if (!factor) return wrong();
+
+  const verified = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: digits });
+  if (verified.error) return wrong();
+  await store.clearFailures(userId);
+  return { ok: true };
+}
+
+export type FreshResult = { ok: true } | { ok: false; error: string; needsCode: true };
+
+/**
+ * Owner actions: a code from the last 10 minutes. With `code`, checks it first (same lock-out). The database checks the
+ * same thing again (private.admin_require_fresh), with the token `supabase` now holds.
+ */
+export async function ensureFreshCode(supabase: SupabaseClient<Database>, userId: string, code: unknown): Promise<FreshResult> {
+  const { data } = await supabase.auth.getClaims();
+  if (freshCode(amrOf(data?.claims), Math.floor(Date.now() / 1000))) return { ok: true };
+  if (code === undefined || code === null || code === '') return { ok: false, error: MESSAGES.freshNeeded, needsCode: true };
+  const checked = await checkAdminCode(supabase, userId, code);
+  return checked.ok ? { ok: true } : { ok: false, error: checked.error, needsCode: true };
+}

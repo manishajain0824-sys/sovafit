@@ -90,7 +90,22 @@ export async function aal2Client(user: TestUser): Promise<SupabaseClient<Databas
   if (!factor) throw new Error('No TOTP factor');
   const verified = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: totpCode(user.secret) });
   if (verified.error) throw verified.error;
+  // A code checked in the test, not by the admin site's server: record the session as the site would, or every admin_*
+  // function refuses it (admin_secure_sessions).
+  vouchAdminSession(verified.data.access_token, user.id);
   return client;
+}
+
+/** The JWT's session_id. */
+export function sessionIdOf(accessToken: string): string {
+  const payload = JSON.parse(Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString('utf8')) as { session_id?: string };
+  if (!payload.session_id) throw new Error('JWT has no session_id');
+  return payload.session_id;
+}
+
+/** What the admin site's server writes after it checked a code itself. */
+export function vouchAdminSession(accessToken: string, userId: string): void {
+  sql(`insert into public.admin_secure_sessions (session_id, user_id) values (${lit(sessionIdOf(accessToken))}, ${lit(userId)}) on conflict do nothing`);
 }
 
 /** Fills the sign-in form with the password only. */

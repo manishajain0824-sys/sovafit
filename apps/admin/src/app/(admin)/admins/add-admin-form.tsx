@@ -37,8 +37,9 @@ export function AddAdminForm({ lastOwnerEmail }: { lastOwnerEmail: string | null
         confirmLabel="Add admin"
         className={styles.actionButton}
         disabled={demotesLastOwner}
-        action={async () => {
-          const result = await setAdmin(email, role);
+        action={async (form) => {
+          const code = form.get('code');
+          const result = await setAdmin(email, role, typeof code === 'string' ? code : undefined);
           if (result.ok) setEmail('');
           return result;
         }}

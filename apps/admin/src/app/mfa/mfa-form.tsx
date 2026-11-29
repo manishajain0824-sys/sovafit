@@ -4,13 +4,15 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, ErrorText, TextField } from '@/components/ui';
 import { createBrowserSupabase } from '@/lib/supabase/client';
+import { submitMfaCode } from './actions';
 import styles from '../auth.module.css';
 
 type Enrolment = { factorId: string; qrCode: string; secret: string };
 
 /**
  * `factorId` set: the admin already has two-step, so ask for the code. Null: enrol a new authenticator first (QR code
- * plus the key to type in), then verify the first code. Runs in the browser so the session cookies update in place.
+ * plus the key to type in, in the browser), then the first code. Codes are always checked on the server
+ * (submitMfaCode: lock-out after 5 wrong ones), which updates the session cookies.
  */
 export function MfaForm({ factorId }: { factorId: string | null }) {
   const router = useRouter();
@@ -47,11 +49,11 @@ export function MfaForm({ factorId }: { factorId: string | null }) {
     if (!activeFactor) return;
     setPending(true);
     setError(null);
-    const supabase = createBrowserSupabase();
-    const verified = await supabase.auth.mfa.challengeAndVerify({ factorId: activeFactor, code: code.trim() });
-    if (verified.error) {
+    const result = await submitMfaCode({ code, factorId: factorId ? null : activeFactor }).catch(() => ({ ok: false as const, error: 'Something went wrong. Please try again.' }));
+    if (!result.ok) {
       setPending(false);
-      setError("That code didn't work. Check your authenticator app and try again.");
+      setCode('');
+      setError(result.error);
       return;
     }
     router.replace('/overview');

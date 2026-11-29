@@ -126,7 +126,26 @@ begin
 end;
 $$;
 
--- Like act_as, with the JWT's authenticator assurance level: 'aal1' = password only, 'aal2' = two-step done.
+-- Admin site (20261128210000_admin_secure_sessions.sql): the admin_* functions need, besides aal2, a session whose
+-- code the admin site's server checked (admin_secure_sessions). Security definer: callers can't write that table.
+create or replace function tests.vouch_admin_session(p_user uuid, p_session uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if to_regclass('public.admin_secure_sessions') is null then
+    return;
+  end if;
+  execute 'insert into public.admin_secure_sessions (session_id, user_id) values ($1, $2)
+    on conflict (session_id) do nothing'
+    using p_session, p_user;
+end;
+$$;
+
+-- Like act_as, with the JWT's authenticator assurance level: 'aal1' = password only, 'aal2' = two-step done (for an
+-- admin: the admin site checked the code just now, so the session is vouched for and the code is fresh).
 -- The admin_* functions need aal2.
 create or replace function tests.act_as_aal(user_id uuid, aal text)
 returns void
@@ -134,6 +153,9 @@ language plpgsql
 as $$
 begin
   perform tests.vouch_session(user_id, tests.session_of(user_id));
+  if aal = 'aal2' then
+    perform tests.vouch_admin_session(user_id, tests.session_of(user_id));
+  end if;
   perform tests.act_as_session(user_id, tests.session_of(user_id), aal);
 end;
 $$;
