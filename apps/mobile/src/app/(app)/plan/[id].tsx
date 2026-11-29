@@ -17,7 +17,7 @@ import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { isOfflineError } from '@/lib/network-failure';
-import { savedCopyStatus } from '@/lib/offline-pill';
+import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { workoutStatuses } from '@/lib/active-log-logic';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
@@ -170,6 +170,12 @@ export default function PlanPreview() {
   );
 
   const workout = loaded.kind === 'ok' ? loaded.workout : null;
+  // "Updating…" / Offline beside the name, with the 15 s cap (useSavedCopyStatus).
+  const savedStatus = useSavedCopyStatus({
+    fromSaved: loaded.kind === 'ok' && !!loaded.saved,
+    loading: loaded.kind === 'ok' && !!loaded.saved,
+    offline: loaded.kind === 'ok' && !!loaded.offline,
+  });
   const exerciseIds = useMemo(
     () => workout?.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)) ?? [],
     [workout],
@@ -218,13 +224,7 @@ export default function PlanPreview() {
             <Text style={[text('body'), styles.bold, styles.muted]}>
               {previewSubtitle(workout.scheduledOn, workout.programName, workout.programDay)}
             </Text>
-            <OfflineTitle
-              offline={loaded.kind === 'ok' && !!loaded.offline}
-              updating={
-                loaded.kind === 'ok' &&
-                savedCopyStatus({ fromSaved: !!loaded.saved, loading: !!loaded.saved, offline: !!loaded.offline }) === 'updating'
-              }
-            >
+            <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating'}>
               {/* flexShrink: a long name wraps inside the row instead of running off the screen. */}
               <Text style={[text('screenTitle'), styles.title, styles.shrink]} accessibilityRole="header">
                 {workout.doc.name}

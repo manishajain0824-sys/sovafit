@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COMMUNITY_OFFLINE_EMPTY, OFFLINE_PILL_NOTE, OFFLINE_PILL_TEXT, communityOfflineState, offlinePillA11y } from './offline-pill';
 
 describe('offline pill', () => {
@@ -46,5 +46,53 @@ describe('savedCopyStatus: “Updating…” while a saved copy is on screen (bu
     const { savedCopyStatus } = await import('./offline-pill');
     expect(savedCopyStatus({ fromSaved: true, loading: true, offline: true })).toBe('offline');
     expect(savedCopyStatus({ fromSaved: true, loading: false, offline: true })).toBe('offline');
+  });
+});
+
+describe('the 15 s cap on “Updating…” (owner decision)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('a read still out after the cap shows the Offline pill instead; no cap, no change', async () => {
+    const { savedCopyStatus, UPDATING_CAP_MS } = await import('./offline-pill');
+    expect(UPDATING_CAP_MS).toBe(15_000);
+    expect(savedCopyStatus({ fromSaved: true, loading: true, offline: false, timedOut: true })).toBe('offline');
+    expect(savedCopyStatus({ fromSaved: true, loading: true, offline: false, timedOut: false })).toBe('updating');
+    // Fresh data in (or the read ended): nothing, whatever the timer said.
+    expect(savedCopyStatus({ fromSaved: false, loading: false, offline: false, timedOut: true })).toBeNull();
+  });
+
+  it('the timer fires once after 15 s of updating, and resets when the read lands (even after it fired)', async () => {
+    vi.useFakeTimers();
+    const { createUpdatingCap } = await import('./offline-pill');
+    const seen: boolean[] = [];
+    const cap = createUpdatingCap((t) => seen.push(t));
+    cap.set(true);
+    vi.advanceTimersByTime(14_999);
+    expect(seen).toEqual([]);
+    cap.set(true); // re-renders while updating don't restart the wait
+    vi.advanceTimersByTime(1);
+    expect(seen).toEqual([true]);
+    vi.advanceTimersByTime(60_000);
+    expect(seen).toEqual([true]);
+    cap.set(false); // the slow read finally landed: the saved copy is replaced, the pill goes
+    expect(seen).toEqual([true, false]);
+  });
+
+  it('a read that lands in time never shows the pill; the next stretch waits a full 15 s again', async () => {
+    vi.useFakeTimers();
+    const { createUpdatingCap } = await import('./offline-pill');
+    const seen: boolean[] = [];
+    const cap = createUpdatingCap((t) => seen.push(t));
+    cap.set(true);
+    vi.advanceTimersByTime(10_000);
+    cap.set(false);
+    vi.advanceTimersByTime(30_000);
+    expect(seen).toEqual([]);
+    cap.set(true);
+    vi.advanceTimersByTime(14_000);
+    expect(seen).toEqual([]);
+    vi.advanceTimersByTime(1_000);
+    expect(seen).toEqual([true]);
+    cap.dispose();
   });
 });

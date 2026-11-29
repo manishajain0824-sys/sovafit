@@ -10,7 +10,7 @@ import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
 import { fetchLogsForDays, type LogForDay } from '@/lib/log-api';
 import { logsForWeek } from '@/lib/plan-cache';
-import { savedCopyStatus } from '@/lib/offline-pill';
+import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
@@ -147,6 +147,8 @@ export default function Workouts() {
   }
 
   const shown = data?.weekStart === weekStart ? data : null;
+  // "Updating…" / Offline beside the title, with the 15 s cap (useSavedCopyStatus).
+  const savedStatus = useSavedCopyStatus({ fromSaved: !!shown?.saved, loading, offline: !!shown?.offline });
   const week = useMemo(() => shown?.week ?? [], [shown]);
   const statuses = useMemo(() => workoutStatuses(shown?.logs ?? [], active, finished, pending), [shown, active, finished, pending]);
   const strip = useMemo(
@@ -191,10 +193,7 @@ export default function Workouts() {
       {/* At large text sizes History moves under the title instead of squeezing it letter by letter. */}
       <View style={[styles.row, styles.wrapRow, { gap: space[2] }]}>
         <View style={styles.titleGrow}>
-          <OfflineTitle
-            offline={!!shown?.offline}
-            updating={savedCopyStatus({ fromSaved: !!shown?.saved, loading, offline: !!shown?.offline }) === 'updating'}
-          >
+          <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating'}>
             <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               Workouts
             </Text>

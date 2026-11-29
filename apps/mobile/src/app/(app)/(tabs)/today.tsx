@@ -29,7 +29,7 @@ import { askToSignOut } from '@/lib/sign-out-prompt';
 import { cacheFirstTime, fetchFirstName, readCachedFirstName } from '@/lib/today-api';
 import { cacheTodayData, readCachedTodayData } from '@/lib/today-cache';
 import { afterLoadFailure, createLoadTickets, loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
-import { savedCopyStatus } from '@/lib/offline-pill';
+import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
 import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/today-logic';
 import { nextUpLabel } from '@/lib/log-flow-model';
@@ -389,6 +389,10 @@ export default function Today() {
     }
   }
 
+  // "Updating…" while the saved copy is on screen and the load is out; the Offline pill when there's no signal or the
+  // load has taken longer than 15 s (it still replaces the saved copy if it lands later).
+  const savedStatus = useSavedCopyStatus({ fromSaved: showingSaved, loading, offline: (data?.kind === 'today' && data.offline) || savedOffline });
+
   const pushCard = userId ? <PushCard userId={userId} coachName={coach?.name ?? null} /> : null;
 
   return (
@@ -405,8 +409,8 @@ export default function Today() {
           date={headerDate(today)}
           greeting={greeting(firstName.data)}
           workspaceName={workspace?.workspaceName ?? ''}
-          offline={(data?.kind === 'today' && data.offline) || savedOffline}
-          updating={savedCopyStatus({ fromSaved: showingSaved, loading, offline: (data?.kind === 'today' && data.offline) || savedOffline }) === 'updating'}
+          offline={savedStatus === 'offline'}
+          updating={savedStatus === 'updating'}
           onSignOut={() => void askToSignOut()}
         />
 

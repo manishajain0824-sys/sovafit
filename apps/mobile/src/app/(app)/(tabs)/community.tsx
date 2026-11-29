@@ -13,7 +13,8 @@ import { cacheFeed, readCachedFeed } from '@/lib/community-cache';
 import { useLive } from '@/lib/community-live';
 import { useCommunity } from '@/lib/use-community';
 import { useSession } from '@/lib/session';
-import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y, savedCopyStatus, UPDATING_A11Y } from '@/lib/offline-pill';
+import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y, UPDATING_A11Y } from '@/lib/offline-pill';
+import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useUnits } from '@/lib/use-units';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -150,7 +151,9 @@ export default function CommunityScreen() {
   ];
   const circle = [styles.circle, { borderRadius: radius.pill }];
   const offlineState = communityOfflineState({ ready, offline, hasCommunity: community !== null });
-  const feedUpdating = savedCopyStatus({ fromSaved: feedFromSaved, loading: feedLoading, offline: offlineState === 'pill' }) === 'updating';
+  // "Updating…" / Offline beside the title, with the 15 s cap (useSavedCopyStatus).
+  const feedStatus = useSavedCopyStatus({ fromSaved: feedFromSaved, loading: feedLoading, offline: offlineState === 'pill' });
+  const feedUpdating = feedStatus === 'updating';
 
   return (
     <Screen
@@ -166,13 +169,13 @@ export default function CommunityScreen() {
         <View style={styles.flex} accessibilityRole="header" accessible accessibilityLabel={[
             'Community',
             subtitle,
-            offlineState === 'pill' ? offlinePillA11y(false).label : null,
+            feedStatus === 'offline' ? offlinePillA11y(false).label : null,
             feedUpdating ? UPDATING_A11Y : null,
           ]
             .filter(Boolean)
             .join(', ')}>
           <OfflineTitle
-            offline={offlineState === 'pill'}
+            offline={feedStatus === 'offline'}
             updating={feedUpdating}
           >
             <Text style={text('screenTitle')} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
