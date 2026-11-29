@@ -8,6 +8,7 @@ import { renderInviteEmail } from './email.ts';
 import { upgradeLegacyInvites } from './legacy.ts';
 import { createMailer, type Mailer } from './mailer.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
+import { secretKey, publishableKey } from '../_shared/keys.ts';
 
 export interface HandlerDeps {
   mailer: Mailer;
@@ -345,11 +346,11 @@ if (import.meta.main) {
         mailer: createMailer(env),
         supabaseAdmin: createClient(
           env.get('SUPABASE_URL')!,
-          env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+          secretKey(env),
           { auth: { persistSession: false, autoRefreshToken: false } },
         ),
         supabaseUrl: env.get('SUPABASE_URL')!,
-        anonKey: env.get('SUPABASE_ANON_KEY')!,
+        anonKey: publishableKey(env),
         publicSiteUrl:
           env.get('PUBLIC_SITE_URL') ??
           (usesResend ? undefined : 'http://localhost:3000'),

@@ -11,6 +11,7 @@ import {
   type Rng,
 } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
+import { secretKey, publishableKey } from '../_shared/keys.ts';
 
 // award-workout (docs/superpowers/specs/2026-11-05-stickers-prs-streaks-design.md): the only writer of stickers,
 // personal bests and streak stats. Idempotent per log: the first award is stored in `awards` and every later call
@@ -53,7 +54,7 @@ export interface HandlerDeps {
   now?: () => Date;
   /**
    * A client acting as the caller (anon key + their JWT), so the coach check runs under the database's own rules,
-   * two-step included (20261121010000_coach_db_enforcement.sql). Defaults to SUPABASE_URL + SUPABASE_ANON_KEY.
+   * two-step included (20261121010000_coach_db_enforcement.sql). Defaults to SUPABASE_URL + the publishable (or legacy anon) key.
    */
   asCaller?: (token: string) => SupabaseClient;
 }
@@ -283,7 +284,7 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRn
 }
 
 function defaultAsCaller(token: string): SupabaseClient {
-  return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+  return createClient(Deno.env.get('SUPABASE_URL')!, publishableKey(), {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -295,7 +296,7 @@ if (import.meta.main) {
     withErrorReporting(
       'fn:award-workout',
       createHandler({
-        supabaseAdmin: createClient(env.get('SUPABASE_URL')!, env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        supabaseAdmin: createClient(env.get('SUPABASE_URL')!, secretKey(env), {
           auth: { persistSession: false, autoRefreshToken: false },
         }),
         cronSecret: env.get('AWARD_WORKOUT_SECRET') ?? '',
