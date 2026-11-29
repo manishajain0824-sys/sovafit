@@ -8,6 +8,13 @@
 //   `v2:` + hex(AES-CTR(key, 'ok:' + value))   (the `ok:` marker detects a key/ciphertext mismatch)
 // Values written by the earlier version (plain hex, no prefix, one long-lived key) are still readable, because the
 // key is looked up in SecureStore under the same name either way.
+//
+// Keychain accessibility: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY. "This device only" keeps the key out of backups that
+// restore onto another iPhone (the ciphertext in AsyncStorage would travel, but without its key it is useless), and
+// "after first unlock" lets the session refresh while the phone is locked (background uploads, lock-screen card).
+// Builds up to 16 saved the key with the default (WHEN_UNLOCKED, which does migrate to a new phone): the first read in
+// each app run re-saves the same key with the new accessibility. Operations on one key run one at a time, so that
+// re-save can never put back a key a newer write has just replaced.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as aesjs from 'aes-js';
 import { getRandomBytes } from 'expo-crypto';
@@ -15,6 +22,11 @@ import * as SecureStore from 'expo-secure-store';
 
 const V2_PREFIX = 'v2:';
 const PLAINTEXT_MARKER = 'ok:';
+
+const KEY_OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+
+/** Keys already saved device-only in this app run. */
+const migrated = new Set<string>();
 
 const toHex = (bytes: Uint8Array) => aesjs.utils.hex.fromBytes(bytes);
 
@@ -26,9 +38,21 @@ async function encrypt(key: string, value: string): Promise<string> {
   const keyBytes = getRandomBytes(32);
   const keyHex = toHex(keyBytes);
   // Write the key first: a ciphertext without its key is unreadable (signed out), never a wrong-key read.
-  await SecureStore.setItemAsync(key, keyHex);
+  await SecureStore.setItemAsync(key, keyHex, KEY_OPTIONS);
+  migrated.add(key);
   const cipher = new aesjs.ModeOfOperation.ctr(keyBytes, new aesjs.Counter(1));
   return V2_PREFIX + toHex(cipher.encrypt(aesjs.utils.utf8.toBytes(PLAINTEXT_MARKER + value)));
+}
+
+/** Re-saves a key an older build wrote with the default accessibility. Best effort: the value stays readable either way. */
+async function migrateKey(key: string, keyHex: string): Promise<void> {
+  if (migrated.has(key)) return;
+  try {
+    await SecureStore.setItemAsync(key, keyHex, KEY_OPTIONS);
+    migrated.add(key);
+  } catch {
+    // try again on the next read
+  }
 }
 
 /** Returns the stored value, or null when it cannot be read (the app then simply shows signed-out). */
@@ -36,6 +60,7 @@ async function decrypt(key: string, stored: string): Promise<string | null> {
   try {
     const keyHex = await SecureStore.getItemAsync(key);
     if (!keyHex) return null;
+    await migrateKey(key, keyHex);
     const isV2 = stored.startsWith(V2_PREFIX);
     const hex = isV2 ? stored.slice(V2_PREFIX.length) : stored;
     const text = aesjs.utils.utf8.fromBytes(aes(keyHex).decrypt(aesjs.utils.hex.toBytes(hex)));
@@ -46,17 +71,36 @@ async function decrypt(key: string, stored: string): Promise<string | null> {
   }
 }
 
+/** The last operation queued for each key: the next one starts only after it settles. */
+const queues = new Map<string, Promise<unknown>>();
+function serial<T>(key: string, op: () => Promise<T>): Promise<T> {
+  const next = (queues.get(key) ?? Promise.resolve()).then(op, op);
+  const settled = next.catch(() => undefined);
+  queues.set(key, settled);
+  void settled.then(() => {
+    if (queues.get(key) === settled) queues.delete(key);
+  });
+  return next;
+}
+
 export const largeSecureStore = {
-  async getItem(key: string): Promise<string | null> {
-    const encrypted = await AsyncStorage.getItem(key);
-    if (!encrypted) return null;
-    return decrypt(key, encrypted);
+  getItem(key: string): Promise<string | null> {
+    return serial(key, async () => {
+      const encrypted = await AsyncStorage.getItem(key);
+      if (!encrypted) return null;
+      return decrypt(key, encrypted);
+    });
   },
-  async setItem(key: string, value: string): Promise<void> {
-    await AsyncStorage.setItem(key, await encrypt(key, value));
+  setItem(key: string, value: string): Promise<void> {
+    return serial(key, async () => {
+      await AsyncStorage.setItem(key, await encrypt(key, value));
+    });
   },
-  async removeItem(key: string): Promise<void> {
-    await AsyncStorage.removeItem(key);
-    await SecureStore.deleteItemAsync(key);
+  removeItem(key: string): Promise<void> {
+    return serial(key, async () => {
+      await AsyncStorage.removeItem(key);
+      await SecureStore.deleteItemAsync(key);
+      migrated.delete(key);
+    });
   },
 };

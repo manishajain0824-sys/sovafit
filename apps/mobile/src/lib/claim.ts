@@ -2,10 +2,24 @@ import { supabase } from './supabase';
 
 export type ClaimedWorkspace = { workspaceId: string; workspaceName: string };
 
-/** Links the signed-in user to the coach who invited their email. Null when there is no valid invite. */
+/**
+ * Links the signed-in user to the coach who invited their email. Null when there is no valid invite.
+ * Only on the client's say-so: tapping "Join <coach>" (after pendingInvite() named them) or opening an invite link.
+ */
 export async function claimWorkspace(): Promise<ClaimedWorkspace | null> {
   const { data, error } = await supabase.rpc('claim_invites');
   if (error) throw error;
+  const row = data[0];
+  return row ? { workspaceId: row.workspace_id, workspaceName: row.workspace_name } : null;
+}
+
+/**
+ * The coach whose invite is waiting for this client, read only (my_pending_invite: the invite claim_invites() would
+ * accept). The app shows "Join <business>?" and joins only when the client taps Join. Null on any failure.
+ */
+export async function pendingInvite(): Promise<ClaimedWorkspace | null> {
+  const { data, error } = await supabase.rpc('my_pending_invite');
+  if (error || !data) return null;
   const row = data[0];
   return row ? { workspaceId: row.workspace_id, workspaceName: row.workspace_name } : null;
 }
@@ -20,7 +34,7 @@ export async function removedFrom(): Promise<string | null> {
 /**
  * The coach this client is linked to right now, read only: unlike claimWorkspace() it never joins anyone.
  * Used when the app returns to the foreground, so a removed client is never moved to another coach without
- * asking (joining happens at sign-in or when they tap "Check again").
+ * asking (joining happens only when they tap "Join" or open an invite link).
  */
 export async function currentWorkspace(): Promise<ClaimedWorkspace | null> {
   const { data, error } = await supabase
@@ -31,4 +45,13 @@ export async function currentWorkspace(): Promise<ClaimedWorkspace | null> {
   if (error) throw error;
   const row = data[0];
   return row ? { workspaceId: row.workspace_id, workspaceName: row.workspaces?.name ?? '' } : null;
+}
+
+/** "Join Luca Fitness?" screen copy: who will see what, so joining is an informed choice. */
+export function joinQuestion(workspaceName: string): { title: string; body: string; button: string } {
+  return {
+    title: `Join ${workspaceName}?`,
+    body: `${workspaceName} invited this email to train with them on Sovafit. If you join, they will see your workouts, meals, body scans, Apple Health numbers and form answers.`,
+    button: `Join ${workspaceName}`,
+  };
 }

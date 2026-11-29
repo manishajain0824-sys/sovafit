@@ -49,5 +49,10 @@ env:
 - takeScreenshot: b13-coach-account
 - tapOn:
     id: sign-out
+# Every Sign out asks first (and warns about unsent items): confirm with the alert's own button.
+- assertVisible: 'Sign out of Sovafit?'
+- tapOn:
+    text: 'Sign out'
+    rightOf: 'Cancel'
 - assertVisible:
     id: email-input

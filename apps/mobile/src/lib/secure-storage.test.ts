@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const asyncStore = new Map<string, string>();
 const secureStore = new Map<string, string>();
+/** The Keychain accessibility each key was last written with (undefined = expo-secure-store's default, WHEN_UNLOCKED). */
+const accessibility = new Map<string, string | undefined>();
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -13,8 +15,13 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 vi.mock('expo-secure-store', () => ({
   getItemAsync: (k: string) => Promise.resolve(secureStore.get(k) ?? null),
-  setItemAsync: (k: string, v: string) => Promise.resolve(void secureStore.set(k, v)),
+  setItemAsync: (k: string, v: string, o?: { keychainAccessible?: string }) => {
+    secureStore.set(k, v);
+    accessibility.set(k, o?.keychainAccessible);
+    return Promise.resolve();
+  },
   deleteItemAsync: (k: string) => Promise.resolve(void secureStore.delete(k)),
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY',
 }));
 let counter = 0;
 vi.mock('expo-crypto', () => ({
@@ -27,6 +34,7 @@ import { largeSecureStore } from './secure-storage';
 beforeEach(() => {
   asyncStore.clear();
   secureStore.clear();
+  accessibility.clear();
 });
 
 describe('largeSecureStore', () => {
@@ -79,5 +87,29 @@ describe('largeSecureStore', () => {
     expect(asyncStore.has('session')).toBe(false);
     expect(secureStore.has('session')).toBe(false);
     expect(await largeSecureStore.getItem('session')).toBeNull();
+  });
+
+  it('writes the key device-only, usable after first unlock (never restored onto another iPhone; background refresh works)', async () => {
+    await largeSecureStore.setItem('session', 'value');
+    expect(accessibility.get('session')).toBe('AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY');
+  });
+
+  it('moves a key an older build saved with the default accessibility to device-only on first read, keeping the value', async () => {
+    const keyHex = 'ab'.repeat(32);
+    secureStore.set('old-session', keyHex);
+    accessibility.set('old-session', undefined);
+    const cipher = new aesjs.ModeOfOperation.ctr(aesjs.utils.hex.toBytes(keyHex), new aesjs.Counter(1));
+    asyncStore.set('old-session', 'v2:' + aesjs.utils.hex.fromBytes(cipher.encrypt(aesjs.utils.utf8.toBytes('ok:kept'))));
+    expect(await largeSecureStore.getItem('old-session')).toBe('kept');
+    expect(secureStore.get('old-session')).toBe(keyHex);
+    expect(accessibility.get('old-session')).toBe('AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY');
+    expect(await largeSecureStore.getItem('old-session')).toBe('kept');
+  });
+
+  it('runs operations on one key one at a time, so the migration never puts back a key a newer write replaced', async () => {
+    await largeSecureStore.setItem('race', 'first');
+    const [read] = await Promise.all([largeSecureStore.getItem('race'), largeSecureStore.setItem('race', 'second')]);
+    expect(read).toBe('first');
+    expect(await largeSecureStore.getItem('race')).toBe('second');
   });
 });

@@ -231,11 +231,19 @@ jobs:
           POSTHOG_SERVER_KEY: ${{ secrets.STAGING_POSTHOG_KEY }}
           # Optional: owner/test emails (comma separated) marked internal in analytics. Server-only, never in the page.
           ANALYTICS_INTERNAL_EMAILS: ${{ secrets.ANALYTICS_INTERNAL_EMAILS }}
+          # The Apple Team ID for /.well-known/apple-app-site-association (iOS universal links for invites). Kept out of
+          # the public repo; without it that file is 404 and invite links open the web page.
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         working-directory: apps/web
         run: |
           printf '%s' "$POSTHOG_SERVER_KEY" | pnpm exec wrangler secret put POSTHOG_SERVER_KEY --name caltracker-web-staging
           if [ -n "$ANALYTICS_INTERNAL_EMAILS" ]; then
             printf '%s' "$ANALYTICS_INTERNAL_EMAILS" | pnpm exec wrangler secret put ANALYTICS_INTERNAL_EMAILS --name caltracker-web-staging
+          fi
+          if [ -n "$APPLE_TEAM_ID" ]; then
+            printf '%s' "$APPLE_TEAM_ID" | pnpm exec wrangler secret put APPLE_TEAM_ID --name caltracker-web-staging
+          else
+            echo "::warning::APPLE_TEAM_ID is not set: invite links won't open the iPhone app as universal links. See docs/runbooks/staging.md."
           fi
 
       - name: Deploy web app to Cloudflare Workers
