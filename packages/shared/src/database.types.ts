@@ -5301,6 +5301,7 @@ export type Database = {
       }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
       metric_layout_keys_valid: { Args: { p_keys: string[] }; Returns: boolean }
+      my_blocked_people: { Args: never; Returns: string[] }
       my_client_flags: {
         Args: { p_workspace_id: string }
         Returns: {
@@ -5317,6 +5318,8 @@ export type Database = {
           type: string
         }[]
       }
+      my_client_workspaces: { Args: never; Returns: string[] }
+      my_coach_workspaces: { Args: never; Returns: string[] }
       my_pending_invite: {
         Args: never
         Returns: {
@@ -5324,6 +5327,7 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      my_readable_conversations: { Args: never; Returns: string[] }
       my_removal: {
         Args: never
         Returns: {
@@ -5331,6 +5335,8 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      my_viewable_communities: { Args: never; Returns: string[] }
+      my_workspaces: { Args: never; Returns: string[] }
       new_stickers_on: { Args: never; Returns: boolean }
       one_sticker_applies: { Args: { p_finished_at: string }; Returns: boolean }
       one_sticker_cutoff: { Args: never; Returns: string }
@@ -5382,6 +5388,7 @@ export type Database = {
         }[]
       }
       queue_live_sync: { Args: { p_program_id: string }; Returns: undefined }
+      readable_people: { Args: never; Returns: string[] }
       recent_exercises_for_client: {
         Args: { p_limit?: number }
         Returns: {
@@ -5619,6 +5626,7 @@ export type Database = {
       uuid_text_ok: { Args: { t: string }; Returns: boolean }
       valid_substitute_set: { Args: { v: Json }; Returns: boolean }
       valid_substitute_sets: { Args: { p_sets: Json }; Returns: boolean }
+      visible_people: { Args: never; Returns: string[] }
       workout_content_hash: { Args: { p_workout: string }; Returns: string }
       workout_is_done: { Args: { p_workout_id: string }; Returns: boolean }
       workout_log_logger: { Args: { p_log_id: string }; Returns: Json }
