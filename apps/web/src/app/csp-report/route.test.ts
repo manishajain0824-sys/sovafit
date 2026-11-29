@@ -22,4 +22,11 @@ describe('POST /csp-report', () => {
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
+  it('refuses a body over 8 KB without logging it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const big = JSON.stringify({ 'csp-report': { 'effective-directive': 'x'.repeat(9000) } });
+    expect((await post(big)).status).toBe(413);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
 });

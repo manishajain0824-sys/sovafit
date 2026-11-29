@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CSP_HEADER, PERMISSIONS_POLICY, REPORTING_ENDPOINTS, buildCsp, makeNonce } from '../../src/auth/csp';
+import { CSP_HEADER, PERMISSIONS_POLICY, REPORTING_ENDPOINTS, buildCsp, cspReportSummaries, makeNonce, safeUrl } from '../../src/auth/csp';
 
 const directive = (csp: string, name: string) => csp.split('; ').find((d) => d.startsWith(`${name} `)) ?? '';
 
@@ -53,5 +53,21 @@ describe('PERMISSIONS_POLICY', () => {
     expect(PERMISSIONS_POLICY).toContain('geolocation=()');
     expect(PERMISSIONS_POLICY).toContain('publickey-credentials-get=(self)');
     expect(PERMISSIONS_POLICY).toContain('publickey-credentials-create=(self)');
+  });
+});
+
+describe('CSP reports (what gets logged)', () => {
+  it('URLs without the query, invite tokens and auth paths hidden', () => {
+    expect(safeUrl('https://site.test/clients/abc?token=secret#x')).toBe('https://site.test/clients/abc');
+    expect(safeUrl('https://site.test/invite/TOKEN123/accept')).toBe('https://site.test/invite/…/accept');
+    expect(safeUrl('https://site.test/auth/confirm?token_hash=x')).toBe('https://site.test/auth/…');
+    expect(safeUrl('inline')).toBe('inline');
+    expect(safeUrl('javascript:alert(1)')).toBe('javascript');
+    expect(safeUrl(42)).toBeUndefined();
+  });
+  it('reads both browser formats', () => {
+    expect(cspReportSummaries({ 'csp-report': { 'effective-directive': 'img-src' } })[0]?.directive).toBe('img-src');
+    expect(cspReportSummaries([{ type: 'csp-violation', body: { effectiveDirective: 'script-src' } }])[0]?.directive).toBe('script-src');
+    expect(cspReportSummaries({ x: 1 })).toEqual([]);
   });
 });

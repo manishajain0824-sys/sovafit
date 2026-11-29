@@ -88,3 +88,38 @@ export const PERMISSIONS_POLICY = [
   'publickey-credentials-get=(self)',
   'publickey-credentials-create=(self)',
 ].join(', ');
+
+// ---- /csp-report: what a browser sent, cut down to something safe to log ----
+
+export type CspReport = Record<string, unknown>;
+
+/** The fields worth reading from either format: report-uri ({"csp-report": {...}}) or report-to ([{type, body}]). */
+export function cspReportSummaries(raw: unknown): CspReport[] {
+  const pick = (r: Record<string, unknown>): CspReport => ({
+    directive: r['effective-directive'] ?? r.effectiveDirective ?? r['violated-directive'],
+    blocked: r['blocked-uri'] ?? r.blockedURL,
+    page: r['document-uri'] ?? r.documentURL,
+    source: r['source-file'] ?? r.sourceFile,
+    line: r['line-number'] ?? r.lineNumber,
+  });
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+  if (Array.isArray(raw)) return raw.slice(0, 10).flatMap((e) => (isObj(e) && isObj(e.body) ? [pick(e.body)] : []));
+  if (isObj(raw) && isObj(raw['csp-report'])) return [pick(raw['csp-report'])];
+  return [];
+}
+
+/** A URL as origin + path, with invite tokens and auth paths redacted; a keyword ("inline", "eval") as it is. */
+export function safeUrl(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return /^[a-z-]{1,20}$/i.test(v) ? v : undefined;
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return /^[a-z-]{1,20}$/i.test(v) ? v : u.protocol.replace(':', '');
+  const path = u.pathname
+    .replace(/^\/invite\/[^/]+/, '/invite/…')
+    .replace(/^\/auth\/.*/, '/auth/…');
+  return `${u.origin}${path}`.slice(0, 300);
+}

@@ -53,8 +53,9 @@ never records sessions.
 
 **Database kill switch** (only together with a rollback as above, or if the database check itself misbehaves): in the
 SQL editor, `update public.app_config set admin_db_two_step = false;` makes the database accept any aal2 admin session
-again. The admin role and aal2 are still required, and so is the 10-minute fresh code for owner changes. Set it back to
-`true` as soon as possible.
+again. The admin role and aal2 are still required. The 10-minute fresh code for owner changes is still asked for, but
+while the switch is off the database takes its time from the token (the JWT's amr), which a code sent straight to
+Supabase Auth can move: it is weaker until the switch is back on. Set it back to `true` as soon as possible.
 
 ## 2. Set the PostHog settings on the Worker (optional, but the Timeline needs them)
 

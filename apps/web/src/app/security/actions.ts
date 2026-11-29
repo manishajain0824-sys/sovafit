@@ -9,13 +9,15 @@ import { generateRecoveryCodes, hashRecoveryCode, normaliseRecoveryCode } from '
 import { sessionStepFor } from '@/lib/coach-security/rule';
 import { freshStepExpiry, hasFreshProof, proofExpiry, recoveryPepper, sessionClaims, setFreshProof, setSessionStep, setTrustedDevice, vouch } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
-import { loadSecurityContext, type SecurityContext } from './context';
+import { codeForNewPassword, loadSecurityContext, type SecurityContext } from './context';
 
 // Server actions of the two-step pages (SEC1 code step, SEC2 set-up) and the parts of the Profile card that add a
 // method. They run before the session is secure, so each one checks the sign-in security verdict itself
 // (loadSecurityContext: a signed-in coach, never a client) and only does what that verdict allows.
 
 export type SecurityResult<T = object> = ({ ok: true } & T) | { ok: false; code: ErrorCode };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const fail = (code: ErrorCode): { ok: false; code: ErrorCode } => ({ ok: false, code });
 
@@ -77,8 +79,10 @@ export async function verifyCode(input: { code: string; trust: boolean; next?: s
   const ctx = await context();
   const next = coachNextPath(input.next);
   const v = ctx.state.verdict;
-  if (v.kind === 'secure') return { ok: true, next };
-  if (v.kind !== 'not_secure' && v.kind !== 'method_check') return fail('permission_denied');
+  // A secure AAL1 session (trusted device) on its way to a new password still needs the code: Supabase wants AAL2.
+  const forPassword = codeForNewPassword(ctx, next);
+  if (v.kind === 'secure' && !forPassword) return { ok: true, next };
+  if (v.kind !== 'not_secure' && v.kind !== 'method_check' && !forPassword) return fail('permission_denied');
   if (await locked(ctx)) return fail('two_step_locked');
   const code = typeof input.code === 'string' ? input.code.replace(/\s/g, '') : '';
   const factorId = ctx.row?.totp_factor_id;
@@ -208,7 +212,12 @@ export async function finishAuthenticatorSetup(input: { factorId: string }): Pro
   const ctx = await context();
   const allowed = await mayAddMethod(ctx);
   if (!allowed) return fail('permission_denied');
-  if (ctx.state.verdict.kind === 'secure' && !(await freshForSettings(ctx))) return fail('two_step_fresh_needed');
+  if (typeof input?.factorId !== 'string' || !UUID.test(input.factorId)) return fail('request_invalid');
+  if (ctx.state.verdict.kind === 'secure' && !(await freshForSettings(ctx))) {
+    // Enrolled in the browser but not approved: take it off the account again (never an approved or admin one).
+    await store.removeNewAuthenticator(ctx.claims.userId, input.factorId).catch(() => undefined);
+    return fail('two_step_fresh_needed');
+  }
   const claims = await freshClaims(ctx);
   if (claims.aal !== 'aal2' || !claims.amr.some((e) => e.method === 'totp')) return fail('two_step_code_wrong');
   if (typeof input.factorId !== 'string') return fail('request_invalid');
@@ -229,10 +238,10 @@ export async function finishPasskeySetup(input: { passkeyId: string }): Promise<
   const ctx = await context();
   const allowed = await mayAddMethod(ctx);
   if (!allowed) return fail('permission_denied');
-  if (typeof input.passkeyId !== 'string') return fail('request_invalid');
+  if (typeof input?.passkeyId !== 'string' || !UUID.test(input.passkeyId)) return fail('request_invalid');
   if (ctx.state.verdict.kind === 'secure' && !(await freshForSettings(ctx))) {
-    // Registered in the browser but not approved: take it off the account again.
-    await store.removePasskey(ctx.claims.userId, input.passkeyId).catch(() => undefined);
+    // Registered in the browser but not approved: take it off the account again (never one already approved).
+    await store.removeUnapprovedPasskey(ctx.claims.userId, input.passkeyId).catch(() => undefined);
     return fail('two_step_fresh_needed');
   }
   if (!(await store.approvePasskey(ctx.claims.userId, input.passkeyId, deviceLabel(ctx.userAgent)))) return fail('sign_in_passkey_failed');

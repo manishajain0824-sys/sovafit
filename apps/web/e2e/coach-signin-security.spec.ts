@@ -581,6 +581,45 @@ test.describe('password reset with two-step on', () => {
       await removeCoach(coach);
     }
   });
+
+  test('on a trusted device: the reset link still asks for the code (no loop back to set-password)', async ({ page }) => {
+    const coach = await newCoach('resettd');
+    const used = new Set<string>();
+    const NEW = 'security-e2e-reset-3';
+    try {
+      await passwordSignIn(page, coach.email);
+      const { secret } = await setUpAuthenticator(page, used, false, coach.email);
+      await expect(page).toHaveURL(/\/home$/);
+      // A second sign-in with "Trust this device" (ticked by default), so this browser is a trusted device.
+      await signOut(page);
+      await passwordSignIn(page, coach.email);
+      await page.getByLabel('6-digit code').fill(await freshCode(secret, used));
+      await page.getByRole('button', { name: 'Verify' }).click();
+      await expect(page).toHaveURL(/\/home$/);
+      await signOut(page);
+      expect(await trustedCookie(page.context())).toBeTruthy();
+
+      const link = await admin.auth.admin.generateLink({ type: 'recovery', email: coach.email });
+      if (link.error) throw link.error;
+      await page.goto(`/auth/confirm?token_hash=${link.data.properties.hashed_token}&type=recovery&next=/set-password`);
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page).toHaveURL(/\/set-password$/);
+      await page.getByLabel('New password', { exact: true }).fill(NEW);
+      await page.getByLabel('Confirm password').fill(NEW);
+      await page.getByRole('button', { name: 'Set password' }).click();
+      await page.getByRole('link', { name: 'Enter your code' }).click();
+      await expect(page).toHaveURL(/\/security\/verify/);
+      await page.getByLabel('6-digit code').fill(await freshCode(secret, used));
+      await page.getByRole('button', { name: 'Verify' }).click();
+      await expect(page).toHaveURL(/\/set-password$/);
+      await page.getByLabel('New password', { exact: true }).fill(NEW);
+      await page.getByLabel('Confirm password').fill(NEW);
+      await page.getByRole('button', { name: 'Set password' }).click();
+      await expect(page).not.toHaveURL(/\/set-password/, { timeout: 15_000 });
+    } finally {
+      await removeCoach(coach);
+    }
+  });
 });
 
 test.describe('changing sign-in methods needs a fresh check', () => {
