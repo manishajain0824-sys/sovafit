@@ -1,8 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
-  // admin.sovafit.app. Until go-live it is built against the STAGING Supabase project (NEXT_PUBLIC_APP_ENV=staging
-  // shows the STAGING tag); at go-live the build switches to production values. No Cloudflare bindings in app code.
+  // PRODUCTION admin Worker: admin.sovafit.app on the production Supabase project, deployed by Deploy production
+  // (NEXT_PUBLIC_APP_ENV=production, no STAGING tag). Staging is wrangler.staging.jsonc. No Cloudflare bindings in
+  // app code. docs/runbooks/environments.md.
   "name": "caltracker-admin",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],

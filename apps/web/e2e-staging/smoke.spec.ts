@@ -6,7 +6,7 @@ import { expect, test, type Browser, type BrowserContext } from '@playwright/tes
 import { createServerClient } from '@supabase/ssr';
 import { EMAIL_LOGO_PATH } from '@caltracker/shared';
 
-// Smoke tests against the deployed staging site (docs/runbooks/staging.md, "Give the smoke coach two-step sign-in").
+// Smoke tests against the deployed staging site (docs/runbooks/environments.md, "Give the smoke coach two-step sign-in").
 //
 // The website's own password form can't be used here: Cloudflare Turnstile (managed mode) never hands a token to an
 // automated browser, which is the point of it. So the smoke coach's password goes to Supabase Auth directly, as the
@@ -166,7 +166,7 @@ test.describe('signed-in coach', () => {
 
   test.beforeEach(() => {
     if (!hasPassword || !totpSecret) {
-      console.log(`SKIPPED signed-in checks: ${hasPassword ? 'STAGING_SMOKE_COACH_TOTP_SECRET is not set' : MISSING_PASSWORD} (see docs/runbooks/staging.md, "Give the smoke coach two-step sign-in").`);
+      console.log(`SKIPPED signed-in checks: ${hasPassword ? 'STAGING_SMOKE_COACH_TOTP_SECRET is not set' : MISSING_PASSWORD} (see docs/runbooks/environments.md, "Give the smoke coach two-step sign-in").`);
       test.skip();
     }
   });

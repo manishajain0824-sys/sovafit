@@ -10,7 +10,7 @@
 /**
  * The site that hosts the email images. The coach site (moved from https://staging.sovafit.app, which keeps
  * serving /email/ for emails already sent). The one value to change if the coach site moves again: then update the three supabase/templates/*.html (their test names the line), re-paste them
- * in the Supabase dashboard (docs/runbooks/staging.md) and redeploy the Edge Functions.
+ * in the Supabase dashboard (docs/runbooks/environments.md) and redeploy the Edge Functions.
  */
 export const EMAIL_SITE_URL = 'https://coach.sovafit.app';
 

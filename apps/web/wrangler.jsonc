@@ -1,5 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // PRODUCTION web Worker, despite its name (kept so the custom domains and hand-set secrets stay attached; renaming is
+  // its own task). Deployed by Deploy production. Staging is wrangler.staging.jsonc (sovafit-web-staging,
+  // test.sovafit.app). docs/runbooks/environments.md.
   "main": ".open-next/worker.js",
   "name": "caltracker-web-staging",
   "compatibility_date": "2026-10-01",

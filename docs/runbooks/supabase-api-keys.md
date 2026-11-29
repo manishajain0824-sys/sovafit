@@ -27,7 +27,7 @@ secret or `service_role` key in public code, and a public key where a secret one
 | Edge Functions (`supabase/functions/_shared/keys.ts`) | `SUPABASE_SECRET_KEYS` / `SUPABASE_PUBLISHABLE_KEYS`, key `default` | `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_ANON_KEY` | **Supabase, automatically**, once the new keys exist |
 | Seed job (`provision-coach`, `import-exercises`) | `SUPABASE_SECRET_KEY` <- `STAGING_SUPABASE_SECRET_KEY` | `SUPABASE_SERVICE_ROLE_KEY` | deploy workflow |
 | Smoke test | `STAGING_SUPABASE_PUBLISHABLE_KEY` | `STAGING_SUPABASE_ANON_KEY` | deploy workflow |
-| iPhone app (`apps/mobile`) | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`pnpm --filter mobile env:staging`) | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | built into each build |
+| iPhone app (`apps/mobile`) | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`pnpm --filter mobile env:production`) | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | built into each build |
 | pg_cron -> `award-workout` / `send-push` | not affected: they send our own `x-award-secret` / `x-push-secret` headers, no Supabase key | | |
 | Local stack, CI | `env:local` writes both; CI's e2e runs use the local publishable/secret keys | | |
 
@@ -78,7 +78,7 @@ After each "copied", Claude checks the prefix without printing the value, then s
 # Publishable key
 pbpaste | grep -qE '^sb_publishable_[A-Za-z0-9_-]+$' && echo ok   # must print ok
 pbpaste | tr -d '\n' | gh secret set STAGING_SUPABASE_PUBLISHABLE_KEY --env staging -R manishajain0824-sys/sovafit
-# Same value in the Mac Keychain, so `pnpm --filter mobile env:staging` finds it for build 17 (it's public anyway)
+# Same value in the Mac Keychain, so `pnpm --filter mobile env:production` finds it for build 17 (it's public anyway)
 security add-generic-password -U -a "$USER" -s caltracker-supabase-staging-publishable-key -w "$(pbpaste | tr -d '\n')"
 
 # Secret key
@@ -91,15 +91,15 @@ Nothing else has to be set by hand:
 - **Cloudflare (web and admin Workers):** the deploy copies `STAGING_SUPABASE_SECRET_KEY` to the Worker secret
   `SUPABASE_SECRET_KEY` on both `caltracker-web-staging` and `caltracker-admin`.
 - The new secrets go in the GitHub Environment `staging`, where the deploy, smoke and seed jobs read their secrets
-  (staging.md).
+  (environments.md).
 - **Edge Functions:** Supabase adds `SUPABASE_SECRET_KEYS` / `SUPABASE_PUBLISHABLE_KEYS` itself. Check that they are
   listed (names only) with `supabase secrets list --project-ref vfjnnofocxbpnhwpvkva`, or in the dashboard under Edge
   Functions -> Secrets. You can't set `SUPABASE_*` names yourself.
 
 ### 3. Deploy
 
-GitHub -> Actions -> **Deploy staging** -> Run workflow (branch `main`, action `deploy`), or
-`gh workflow run deploy-staging.yml -R manishajain0824-sys/sovafit -f action=deploy`. This rebuilds both sites with the
+Production (after the split, docs/runbooks/environments.md): GitHub -> Actions -> **Deploy production** -> Run workflow (branch `main`), then Approve; or
+`gh workflow run deploy-production.yml -R manishajain0824-sys/sovafit`. This rebuilds both sites with the
 publishable key, sets the Worker secret and redeploys the Edge Functions.
 
 ### 4. Check
@@ -127,7 +127,7 @@ the legacy keys only if the new keys are deleted in the dashboard. Don't do that
 
 ## Phase 2: phone build 17 ships with the publishable key
 
-1. `pnpm --filter mobile env:staging` reads the publishable key from the Keychain (step 2 above) and writes
+1. `pnpm --filter mobile env:production` reads the publishable key from the Keychain (step 2 above) and writes
    `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to `apps/mobile/.env.local`. It refuses `sb_secret_…` and `service_role`
    keys, and warns if it's given a legacy anon key.
 2. Check before archiving: `grep -c '^EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_' apps/mobile/.env.local`
@@ -135,7 +135,7 @@ the legacy keys only if the new keys are deleted in the dashboard. Don't do that
 3. Set the build number to 17, archive, upload, and test as usual: sign in, log a workout, join from an invite while
    signed out, messages/live updates, photo upload. The storage key for the saved session doesn't depend on the API
    key, so updating from 16 keeps people signed in.
-4. When TestFlight shows build 17 **approved** for the Client group, raise the gate (staging.md, "Releasing a phone
+4. When TestFlight shows build 17 **approved** for the Client group, raise the gate (environments.md, "Releasing a phone
    build"):
    `update public.app_config set ios_latest_build = 17, ios_min_build = 17;`
    Builds 14–16 then show only the "get up to date" screen. They can still read that row because the legacy keys are

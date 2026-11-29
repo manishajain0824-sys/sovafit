@@ -1,14 +1,18 @@
 # Admin site runbook
 
-The admin site is at **https://admin.sovafit.app** (Cloudflare Worker `caltracker-admin`, app `apps/admin`). Until
-go-live it uses the **staging** database, and the header shows a yellow **STAGING** tag. At go-live it switches to
-production (see the last section).
+The admin site is at **https://admin.sovafit.app** (Cloudflare Worker `caltracker-admin`, app `apps/admin`), on the
+**production** database (the project once called `caltracker-staging` is production; docs/runbooks/environments.md).
+Deploy production builds it with `NEXT_PUBLIC_APP_ENV=production`, so the yellow **STAGING** tag is gone from the
+first production deploy on. An optional staging copy is https://test-admin.sovafit.app (Worker
+`sovafit-admin-staging`, staging Environment variable `STAGING_DEPLOY_ADMIN=true`), on the staging project, with
+the tag.
 
-It deploys with the web app, from `.github/workflows/deploy-staging.yml`, after CI passes on `main`. It uses the
-GitHub secrets the web app already uses (`STAGING_SUPABASE_URL`, `STAGING_SUPABASE_ANON_KEY`, `CLOUDFLARE_API_TOKEN`,
-`CLOUDFLARE_ACCOUNT_ID`), so **no new GitHub secrets or variables are needed**. The site holds only the public anon key,
-never the service-role key. Every page and every database call checks that the person is an admin and has signed in
-with two-step.
+It deploys with the web app, from `.github/workflows/_deploy.yml` (Deploy staging / Deploy production). It uses the
+GitHub secrets the web app already uses (`*_SUPABASE_URL`, `*_SUPABASE_PUBLISHABLE_KEY`, `*_SUPABASE_SECRET_KEY`,
+`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`). The site's pages hold only the public key; the secret key is a
+server-side Worker secret. Every page and every database call checks that the person is an admin and has signed in
+with two-step. For the staging copy, do the steps below once more on the staging project (separate admin rows,
+separate authenticator entry "Sovafit Test admin", new Turnstile keys).
 
 Do the steps below in order, once, after the first deploy has finished.
 
@@ -157,7 +161,8 @@ use another sender, set the function secret `NOTICE_FROM_EMAIL`.
 
 ## 7. Switching to production (at go-live)
 
-When the production Supabase project exists:
+Superseded by the production/staging split (29 Nov 2026): the current project became production in place, so the
+owner row and TOTP already exist there, and step 2 and 3 are what `_deploy.yml` now does. Kept for history:
 
 1. Turn on TOTP in the production project (step 1, on production).
 2. Change the admin build in the production deploy so it uses production's `NEXT_PUBLIC_SUPABASE_URL` and

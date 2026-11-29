@@ -28,7 +28,7 @@ reusable).
 Every action pinned to a commit SHA; `permissions: contents: read` per job (plus `pull-requests: read` for the path
 filter, and `security-events: write` for CodeQL's upload only); `persist-credentials: false` on every checkout, so the
 token is not left in `.git/config` for dependency code to read; no `pull_request_target`; no secrets in CI jobs. In
-Deploy staging, secrets are set per step (never job-level env) and the jobs run in the `staging` Environment.
+the deploy workflows (`_deploy.yml`), secrets are set per step (never job-level env) and the jobs run in the `staging` or `production` Environment (docs/runbooks/environments.md).
 
 CodeQL (`codeql.yml`) scans the TypeScript/JavaScript and the workflows on PRs, pushes to main and weekly. It is the
 "advanced setup", so CodeQL "default setup" in the repo settings must stay off.

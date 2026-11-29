@@ -22,7 +22,7 @@ import { secretKey } from '../_shared/keys.ts';
 //   { job: 'reminders' } every 15 minutes: enqueue the daily workout reminder for clients whose time has come.
 // verify_jwt is off (supabase/config.toml): the cron job has no user JWT; the shared secret is checked here.
 // APNs secrets: APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC, APNS_ENV (sandbox | production; TestFlight and
-// App Store builds use production, a local Debug build gets sandbox tokens). See docs/runbooks/staging.md.
+// App Store builds use production, a local Debug build gets sandbox tokens). See docs/runbooks/environments.md.
 
 export interface HandlerDeps {
   /** Service-role client. Lives only in this Edge Function, never in app code. */
@@ -267,7 +267,7 @@ export function createHandler({
     if (job === 'reminders') return remindersJob();
     if (job !== 'send') return fail("Send { job: 'send' | 'reminders' }.", 400);
     if (!apns) {
-      console.error('send-push: APNs secrets are not set (docs/runbooks/staging.md); nothing sent');
+      console.error('send-push: APNs secrets are not set (docs/runbooks/environments.md); nothing sent');
       return fail('APNs is not configured', 503);
     }
     return sendJob(apns);

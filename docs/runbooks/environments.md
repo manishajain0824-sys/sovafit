@@ -1,43 +1,133 @@
-# Staging runbook
+# Environments runbook (production and staging)
 
-The coach site lives at https://coach.sovafit.app (moved from https://staging.sovafit.app, which now sends every page there with a 301, except invite pages and the apple-app-site-association file; cut-over steps: `docs/runbooks/coach-signin-security.md`, "Coach host"). Web app: Cloudflare Workers (OpenNext adapter). Backend: Supabase project `caltracker-staging` (ref `vfjnnofocxbpnhwpvkva`). Invite emails: Resend, from `invites@sovafit.app`.
+(Was `staging.md`. Until the split the one project called "staging" was in fact production; see "History" below.)
 
-Admin site: https://admin.sovafit.app, deployed by the same pipeline against the staging database until go-live. See `docs/runbooks/admin.md`.
+Two separate setups. **Production** is what Luis and his clients use. **Staging** is a test copy with made-up data
+only: every merge lands there first, and the owner promotes the same commit to production. Both are on the Supabase
+**free** plan (owner decision, 29 Nov 2026): production stays the current project, staging is a new free project in
+its own free organization. Backups: the private `sovafit-backup` repo (nightly encrypted dump + Storage); both
+projects are kept awake by its keep-alive workflow.
 
-Pipeline: `.github/workflows/deploy-staging.yml`. The deploy, smoke and seed jobs run in the GitHub Environment `staging` (Settings -> Environments -> staging; deployment branches: `main` only), and their secrets belong there. Until the product owner has moved them, the repository secrets (Settings -> Secrets and variables -> Actions) still work: a job in an Environment sees both, and an Environment secret wins over a repository secret with the same name. Inside a job, each secret is set only on the steps that use it, never at job level, so `pnpm install` and the builds never see the Supabase management token, the database password or the service role key.
+| | Production | Staging |
+|---|---|---|
+| Supabase | `vfjnnofocxbpnhwpvkva` (named `caltracker-staging` for history; rename to `sovafit-production` is cosmetic), org `Sovafit`, free | `sovafit-staging` (new ref), org `Sovafit Staging`, free |
+| Coach site | https://coach.sovafit.app | https://test.sovafit.app |
+| Old coach host | https://staging.sovafit.app: **a production address**. It 301s to coach, except `/invite/*`, the apple-app-site-association file and public files (iPhone builds before 18 and old invite emails use it). Stays on the production Worker until no build < 18 is active | none |
+| Apex | https://sovafit.app (privacy, terms, the app-link host) | none |
+| Admin | https://admin.sovafit.app | https://test-admin.sovafit.app (optional, `STAGING_DEPLOY_ADMIN=true`) |
+| Web Worker | `caltracker-web-staging` (keeps its old name), `apps/web/wrangler.jsonc` | `sovafit-web-staging`, `apps/web/wrangler.staging.jsonc` |
+| Admin Worker | `caltracker-admin`, `apps/admin/wrangler.jsonc` | `sovafit-admin-staging`, `apps/admin/wrangler.staging.jsonc` |
+| GitHub Environment | `production` (required reviewer: owner; branch `main`) | `staging` (branch `main`) |
+| Deploy | `deploy-production.yml`: manual, owner approves, promotes a commit that passed staging | `deploy-staging.yml`: automatic after green CI on `main` |
+| Seeds (`import-exercises`, `provision-coach`) | never (real coaches are added on the admin site) | `deploy-staging.yml` only |
+| iPhone | `app.caltracker.client`, built with `pnpm --filter mobile env:production`; EAS profile/channel `production` | Debug / simulator builds with `env:staging`; EAS profile/channel `staging` (simulator only) |
+| Email (Resend) | production key | separate staging key, sender "Sovafit Test" |
+| Analytics (PostHog) | project 719335 | off |
+| Passkey RP ID | `sovafit.app` | `test.sovafit.app` |
 
-## Secrets
+`scripts/wrangler-targets.ts` (run by every deploy and by `pnpm check`) fails if the staging Worker configs ever share
+a name or host with production, or if production's routes change.
 
-| Secret | Where it comes from | Used by | Rotate |
+## Pipelines
+
+- `.github/workflows/_deploy.yml`: the shared steps (gate, build, cookie check, link, migrations, function secrets,
+  functions, Worker secrets, web, admin, smoke, mark the commit). Called by:
+- `.github/workflows/deploy-staging.yml`: target `staging`, after CI passes on a push to `main` (or Run workflow from
+  `main`). Also the seed job.
+- `.github/workflows/deploy-production.yml`: target `production`, Run workflow only. A first job (no secrets) picks the
+  commit (default: the newest on `main` with the commit status `deploy/staging = success`) and refuses one that is not
+  on `main` or has not passed staging (input `allow_unstaged` overrides that, for the very first run or an emergency).
+  Then the deploy job waits in the `production` Environment until the owner presses **Approve**.
+
+Every deploy job starts with a **fail-safe gate**, before checkout:
+- production refuses unless `PROD_SUPABASE_PROJECT_REF` is `vfjnnofocxbpnhwpvkva`, the URL is that project's, and the
+  publishable and secret keys are accepted by it;
+- staging refuses if its ref or URL is `vfjnnofocxbpnhwpvkva`, if it can see any `PROD_*` secret, or if its keys don't
+  belong to its project; it **stands down without failing** while `STAGING_SUPABASE_ACCESS_TOKEN` is not set (the new
+  project isn't wired up yet);
+- the seed job refuses the production ref too.
+
+Migrations reach staging on every merge and production only when that commit is promoted, so production can lag by
+hours or days: **migrations must be expand-then-contract** (add a column, ship the code that uses it, drop the old one
+in a later release). Never rename or drop something the currently deployed production code still uses.
+
+Inside a job each secret is set only on the steps that use it, never at job level, so `pnpm install` and the builds
+never see the Supabase management token, the database password or the secret key. The repo is public: Environment
+secrets never reach fork PRs, `workflow_dispatch` needs write access, and production also needs the owner's approval.
+
+## Secrets (names only)
+
+Production names start with `PROD_`, staging with `STAGING_`, so a job can never pick up the other one's values by
+accident. **Never create `PROD_*` repository secrets** (staging would see them; its gate fails if it does). After the
+cut-over, delete the repository-level Supabase/Resend/PostHog/smoke copies (list below), so only Environments hold
+them.
+
+| Secret | `production` Environment | `staging` Environment | Notes |
 |---|---|---|---|
-| `CLOUDFLARE_API_TOKEN` | Cloudflare -> My Profile -> API Tokens (Workers deploy permissions, zone `sovafit.app` for the custom domain) | deploy | Create a new token, update the secret, delete the old token |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard, Workers overview | deploy | Does not change |
-| `RESEND_API_KEY` | Resend -> API Keys | deploy (copied into the Edge Function secrets on every deploy) | Create a new key in Resend, update the GitHub secret, run Deploy staging, delete the old key. If it is also used for Auth SMTP, update it there too |
-| `SUPABASE_ACCESS_TOKEN` | Supabase -> Account -> Access Tokens | deploy | Generate a new token, update the secret, revoke the old one |
-| `STAGING_SUPABASE_PROJECT_REF` | Supabase project settings (`vfjnnofocxbpnhwpvkva`) | deploy | Only if the project is recreated |
-| `STAGING_SUPABASE_URL` | Supabase -> Project Settings -> API | web build (`NEXT_PUBLIC_SUPABASE_URL`), seed | Only if the project is recreated |
-| `STAGING_SUPABASE_PUBLISHABLE_KEY` (new) | Supabase -> Project Settings -> API Keys -> Publishable key (`sb_publishable_…`, public by design) | web + admin builds, smoke job (wins over the anon key) | Create a new publishable key, update the secret, redeploy, then delete the old key ([supabase-api-keys.md](supabase-api-keys.md)) |
-| `STAGING_SUPABASE_ANON_KEY` | Supabase -> Project Settings -> API (public by design, protected by RLS) | web build (fallback only, until the legacy keys are switched off) | Removed after the cut-over ([supabase-api-keys.md](supabase-api-keys.md)) |
-| `STAGING_SUPABASE_DB_PASSWORD` | Set when the project was created | `supabase link` / `db push` | Supabase -> Project Settings -> Database -> Reset password, update the secret |
-| `STAGING_SUPABASE_SECRET_KEY` (new) | Supabase -> Project Settings -> API Keys -> Secret key (`sb_secret_…`) | seed-staging job; copied on every deploy to the web Worker secret `SUPABASE_SECRET_KEY` | Create a new secret key, update the secret, run Deploy staging, then delete the old key. Never put it in chat or files |
-| `STAGING_SUPABASE_SERVICE_ROLE_KEY` (new) | Supabase -> Project Settings -> API -> `service_role` | seed-staging job (fallback only, until the cut-over) | Rotating the JWT secret changes it; copy the new key into the secret. Never put it in chat or files |
-| `STAGING_SMOKE_COACH_EMAIL` (new) | Email of a staging coach used only by the smoke test | smoke job | Change the coach, update the secret |
-| `STAGING_SMOKE_COACH_PASSWORD` (new) | That coach's password, chosen on the `/set-password` page (see "Create the smoke coach" below) | smoke job | Set a new password via the reset email, update the secret |
-| `STAGING_SMOKE_COACH_TOTP_SECRET` (new) | The smoke coach's authenticator secret, the letters shown under the QR code when its authenticator app is set up (see "Give the smoke coach two-step sign-in" below) | smoke job | Admin reset of the smoke coach's two-step sign-in, set it up again, update the secret |
-| `STAGING_POSTHOG_KEY` | PostHog -> Project settings -> Project API key (public by design) | web build (`NEXT_PUBLIC_POSTHOG_KEY`); also copied on every deploy to the web Worker secret and the Edge Function secret `POSTHOG_SERVER_KEY` for server error reports | Rotate in PostHog, update the secret, run Deploy staging |
-| `POSTHOG_PERSONAL_API_KEY` (new, owner creates) | PostHog -> Settings -> Personal API keys -> Create, scoped to this project only, permission **Person: write** (nothing else) | deploy (copied into the Edge Function secrets) so `delete-account` can erase the person from PostHog | Create a new key, update the secret, run Deploy staging, delete the old key |
-| `POSTHOG_PROJECT_ID` (new, owner adds) | PostHog -> Project settings -> Project ID (a number) | deploy, with the key above | Only changes if the project changes |
-| `ANALYTICS_INTERNAL_EMAILS` (optional) | Comma-separated owner/test addresses to hide from analytics reports | deploy (web Worker secret, server-only) | Edit the secret, run Deploy staging |
-| `APPLE_TEAM_ID` (new, owner adds) | Apple Developer -> Membership details -> Team ID (10 letters/digits) | deploy (web Worker secret): the site's `/.well-known/apple-app-site-association`, so invite links open the iPhone app as universal links. Without it that file is 404 and invite links open the web page | Only if the app moves to another Apple team |
-| `CF_WORKERS_SCRIPTS_API_TOKEN` (optional) | Cloudflare -> My Profile -> API Tokens -> Create, custom token, **Account -> Workers Scripts -> Read** only, this account only | deploy, only while skew protection is on: lists the Worker's recent versions. Without it the deploy token above is used | Create a new token, update the secret, delete the old token |
+| Supabase project ref | `PROD_SUPABASE_PROJECT_REF` = `vfjnnofocxbpnhwpvkva` | `STAGING_SUPABASE_PROJECT_REF` (new ref) | the gate checks both |
+| Supabase URL | `PROD_SUPABASE_URL` | `STAGING_SUPABASE_URL` | must be `https://<ref>.supabase.co` |
+| Publishable key | `PROD_SUPABASE_PUBLISHABLE_KEY` | `STAGING_SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…`, public by design |
+| Secret key | `PROD_SUPABASE_SECRET_KEY` | `STAGING_SUPABASE_SECRET_KEY` | `sb_secret_…`; copied to the web and admin Worker secret `SUPABASE_SECRET_KEY`; seed job (staging) |
+| Database password | `PROD_SUPABASE_DB_PASSWORD` | `STAGING_SUPABASE_DB_PASSWORD` | `supabase link` / `db push` |
+| Management token | `PROD_SUPABASE_ACCESS_TOKEN` | `STAGING_SUPABASE_ACCESS_TOKEN` | a **scoped** personal access token for that one project. Staging stands down while its token is unset |
+| Resend | `PROD_RESEND_API_KEY` | `STAGING_RESEND_API_KEY` | separate keys; Edge Function secret `RESEND_API_KEY` |
+| PostHog project key | `PROD_POSTHOG_KEY` | none (analytics off) | web build, web Worker + Edge Function `POSTHOG_SERVER_KEY` |
+| PostHog personal key / project id | `PROD_POSTHOG_PERSONAL_API_KEY`, `PROD_POSTHOG_PROJECT_ID` | none | `delete-account` erases PostHog data |
+| Smoke coach | `PROD_SMOKE_COACH_EMAIL`, `PROD_SMOKE_COACH_PASSWORD`, `PROD_SMOKE_COACH_TOTP_SECRET` | `STAGING_SMOKE_COACH_EMAIL`, `STAGING_SMOKE_COACH_PASSWORD`, `STAGING_SMOKE_COACH_TOTP_SECRET` | a dedicated test coach in each project |
+| Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (+ optional `CF_WORKERS_SCRIPTS_API_TOKEN`) | same names | same Cloudflare account; repository-level is fine |
+| Apple Team ID | `APPLE_TEAM_ID` | not used | production AASA only |
+| Internal analytics emails | `ANALYTICS_INTERNAL_EMAILS` (optional) | not used | |
 
-`STAGING_SMOKE_COACH_EMAIL` and `STAGING_SMOKE_COACH_PASSWORD` are required for automatic runs: if either is missing the smoke job fails with an `::error::`. Only a manual "Run workflow" run may continue without them, and it prints a `::warning::`. (The log always shows the job's script, including the text of that `::error::` line; it only fired if the run has an annotation saying so.) `STAGING_SMOKE_COACH_TOTP_SECRET` is optional: without it the job prints a `::warning::` and skips the signed-in checks (workouts, programs, activity, session refresh), while the signed-out checks still run (the sign-in page with its Turnstile widget, the invite page, and a password-only session that must be stopped at two-step). Use a dedicated test coach, not a real person's account.
+| Variable (not secret) | Where | Meaning |
+|---|---|---|
+| `WEB_SKEW_PROTECTION` | repository | `true` turns on skew protection for both web Workers |
+| `STAGING_DEPLOY_ADMIN` | `staging` Environment | `true` deploys the staging admin site (`test-admin.sovafit.app`) |
 
-The smoke job uploads no test report: the repo is public, and Playwright's failure snapshots and traces show what was typed into the sign-in form. Traces and screenshots are off in `playwright.staging.config.ts` for the same reason.
+Legacy names no longer read by any workflow (delete after the cut-over): `STAGING_SUPABASE_ANON_KEY`,
+`STAGING_SUPABASE_SERVICE_ROLE_KEY`, `STAGING_POSTHOG_KEY`, `SUPABASE_ACCESS_TOKEN`, `RESEND_API_KEY`,
+`POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID` (their production values move to the `PROD_*` names above).
 
-## One-time product owner setup
+Hand-set Worker secrets (survive deploys; set once with `wrangler secret put --name <worker>`, piped, never printed):
+web `TRUSTED_DEVICE_SECRET`, `RECOVERY_CODE_PEPPER`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`; admin `TURNSTILE_*`
+(+ `POSTHOG_PERSONAL_KEY`, `POSTHOG_PROJECT_ID` on production only). Staging gets **new random** values and its own
+Turnstile widget ("Sovafit test": `test.sovafit.app`, `test-admin.sovafit.app`), never production's. The deploy warns
+when the web ones are missing and fails when the admin ones are.
 
-1. Add the new secrets above (`STAGING_SUPABASE_SERVICE_ROLE_KEY` first; the two smoke ones after the first deploy, see "Create the smoke coach").
+Smoke coach secrets are required on automatic staging runs and on every production run; a manual staging run may go
+without them (it warns and runs the signed-out checks). The TOTP secret is optional everywhere (without it the
+signed-in checks skip with a warning). No test report is uploaded: the repo is public, and Playwright's failure
+snapshots show what was typed into the sign-in form. Traces and screenshots are off in `playwright.staging.config.ts`
+for the same reason.
+
+## Promote to production
+
+1. Merge as usual. Deploy staging runs by itself and, when its smoke test passes, marks the commit
+   `deploy/staging = success` (visible next to the commit on GitHub).
+2. Try the change on https://test.sovafit.app.
+3. GitHub -> Actions -> **Deploy production** -> Run workflow (branch `main`, leave `sha` empty for the newest commit
+   that passed staging).
+4. The run waits for review: **Review deployments -> production -> Approve and deploy**. It builds, applies the
+   migrations to production, deploys functions, the coach site and the admin site, smoke tests
+   https://coach.sovafit.app and marks the commit `deploy/production = success`.
+
+Roll back production: re-run Deploy production with the previous good `sha`; if that commit's migrations are older
+than production's, tick `skip_migrations` (code only; forward-fix the database with a new migration). Cloudflare ->
+Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments also has one-click rollback.
+
+## History
+Before 29 Nov 2026 `deploy-staging.yml` deployed every merge straight to the only project (`vfjnnofocxbpnhwpvkva`)
+and Workers, with `STAGING_*` secrets holding **production** values. The cut-over to the split is
+`~/sovafit-ops/prod-staging-cutover.md` (owner's ops folder). Sections below that say "staging" without a host were
+written for that one project: for one-time project setup (auth, SMTP, templates, Vault, push) do them **once per
+project**, with that project's own values.
+
+## One-time project setup (once per project)
+
+Values below are production's; for the staging project use its own: Site URL `https://test.sovafit.app`, redirect
+URLs `https://test.sovafit.app/**`, passkey RP ID `test.sovafit.app`, the staging Resend key with sender name
+`Sovafit Test`, new random Vault/function secrets, `APNS_ENV=sandbox` (Debug builds), no PostHog, legacy JWT keys off.
+
+1. Add the secrets above to that project's Environment (the smoke ones after the first deploy, see "Create the smoke coach").
 2. Supabase Dashboard -> Authentication -> URL Configuration:
    - Site URL: `https://coach.sovafit.app`
    - Redirect URLs: `https://coach.sovafit.app/**` and `caltracker://**` (keep `https://staging.sovafit.app/**` for 7 days after the cut-over, for emails already sent; keep `https://staging.caltracker.app/**` until 7 Jan 2027, while the old site still runs)
@@ -106,14 +196,15 @@ Do this once the step 8 secrets are set and a TestFlight build from this branch 
 7. Sign out: the `push_devices` row is gone; messages to that account no longer reach the phone. Sign in as another client: the row now belongs to them.
 8. In iPhone Settings turn CalTracker's notifications off, reopen the app: Settings -> Notifications shows the yellow "Notifications are off for CalTracker on this iPhone." banner; **Open iPhone Settings** goes there.
 
-## Deploy
+## Deploy (staging)
 
 - Merge a pull request to `main`: the CI workflow runs on the push, and when it finishes green the Deploy staging workflow starts by itself (`workflow_run` trigger, checking out the exact commit CI passed on). If CI is red, nothing is deployed and staging is not migrated. Fix forward with a new pull request.
 - Or GitHub -> Actions -> Deploy staging -> Run workflow, branch `main`, action `deploy`. This skips the CI gate, so use it only for re-running a deploy of a commit you know is good. If you start it from any other branch the run fails immediately with `Run this workflow from main`.
+- Production: "Promote to production" above.
 
-The deploy job first compares the checked-out commit with the tip of `main` (`git ls-remote`). On automatic runs, if a newer commit has been merged meanwhile, it skips with a notice ("a newer commit will deploy") so an older queued deploy never overwrites a newer one. It also fails with an error if the `RESEND_API_KEY` secret is empty, before touching any Edge Function secret.
+After the gate, the staging deploy compares the checked-out commit with the tip of `main` (`git ls-remote`). On automatic runs, if a newer commit has been merged meanwhile, it skips with a notice ("a newer commit will deploy") so an older queued deploy never overwrites a newer one. (Production promotes the chosen commit, older ones included.)
 
-The `deploy` job: build the web app (`cf:build`) first, so a failed build stops before anything on staging changes; then link the Supabase project, `supabase db push`, set Edge Function secrets (`PUBLIC_SITE_URL`, `RESEND_API_KEY`, `INVITE_FROM_EMAIL`), `pnpm functions:deploy` and deploy the already-built web app (`cf:deploy`). Only one deploy runs at a time. The `smoke` job then tests the live site.
+The deploy job (`_deploy.yml`, both targets): build the web and admin apps (`cf:build`, `cf:build:staging` for staging) first, so a failed build stops before anything changes; run the built Workers locally with cookies; link the Supabase project, `supabase db push`, set Edge Function secrets (`PUBLIC_SITE_URL`, `RESEND_API_KEY`, `INVITE_FROM_EMAIL`, production also PostHog), `pnpm functions:deploy`, set the Worker secrets, deploy the already-built web and admin apps (`cf:deploy` / `cf:deploy:staging`), smoke test the live site in the same job (a second job in `production` would need a second approval), then mark the commit `deploy/<target>`. Only one deploy per environment runs at a time.
 
 ### Short invite gap during a deploy
 
@@ -184,11 +275,12 @@ Only the SQL Editor (postgres) and the service role can change the row; the app 
 
 ## Create the smoke coach (after the first deploy)
 
-The smoke job needs a real staging coach who has a password.
+Each environment's smoke test needs its own coach who has a password. Production already has one (workspace "Smoke
+Test"; copy its three secrets to the `PROD_SMOKE_COACH_*` names). For staging:
 
 1. Actions -> Deploy staging -> Run workflow (branch `main`), `action = provision-coach`, with a mailbox you control (for example `smoke@sovafit.app` forwarding to you), a first name (last name optional) and a workspace name such as `Smoke Test`.
-2. Open the invite email, follow the link (it lands on `/set-password` on staging) and choose a password.
-3. Add the secrets `STAGING_SMOKE_COACH_EMAIL` (that email) and `STAGING_SMOKE_COACH_PASSWORD` (that password).
+2. Open the invite email, follow the link (it lands on `/set-password` on https://test.sovafit.app) and choose a password.
+3. Add the `staging` Environment secrets `STAGING_SMOKE_COACH_EMAIL` (that email) and `STAGING_SMOKE_COACH_PASSWORD` (that password).
 4. Re-run Deploy staging (or merge the next change). Until the secrets exist, the automatic smoke job fails by design.
 5. Give it two-step sign-in (next section). Until then the signed-in smoke checks skip with a warning.
 
@@ -197,15 +289,17 @@ The smoke job needs a real staging coach who has a password.
 Since two-step sign-in, a password alone only reaches the code step, so the smoke test also needs the smoke coach's
 authenticator secret. Do this once, by hand, in a private browser window (nothing is saved on your computer):
 
-1. Open `https://coach.sovafit.app/sign-in`, sign in with the smoke coach's email and password (Continue).
+1. Open the environment's sign-in page (`https://test.sovafit.app/sign-in` for staging, `https://coach.sovafit.app/sign-in`
+   for production), sign in with the smoke coach's email and password (Continue).
 2. "Check it's you": press **Email me a code**, open the email in the smoke mailbox, type the code, Continue.
 3. "Secure your account": pick **Authenticator app** (not Face ID / Touch ID: the test can't use a passkey).
 4. Under the QR code is the secret (groups of 4 letters and digits). Copy it exactly. Add it to your authenticator app
    too (scan the QR code), so a person can still sign in as the smoke coach.
 5. Type the 6-digit code from the app, **Verify**.
 6. "Recovery codes": Download them and keep them with the smoke coach's password (password manager), then **I saved them**.
-7. GitHub -> Settings -> Environments -> staging -> Add environment secret: name
-   `STAGING_SMOKE_COACH_TOTP_SECRET`, value = the secret from step 4 (spaces are fine, they are ignored).
+7. GitHub -> Settings -> Environments -> staging (or production) -> Add environment secret: name
+   `STAGING_SMOKE_COACH_TOTP_SECRET` (or `PROD_SMOKE_COACH_TOTP_SECRET`), value = the secret from step 4 (spaces are
+   fine, they are ignored).
 8. Actions -> Deploy staging -> Run workflow (branch `main`, action `deploy`). The smoke job must show the signed-in
    checks as passed, not skipped. Close the private window.
 
@@ -226,7 +320,7 @@ update both GitHub secrets.
 Invite and reset links are valid for 1 hour (`otp_expiry`) and work once. Ways back in, in order of preference:
 
 1. **Self-service**: the coach opens `https://coach.sovafit.app/sign-in`, clicks "Forgot password?", enters their email and follows the emailed link (Continue, then choose a password). The page always says "If that email has an account, we've sent a link", whether or not the account exists. Supabase limits how often an address can be emailed.
-2. **From us**: Actions -> Deploy staging -> `provision-coach` again with the same email. If that coach owns a workspace but has never signed in, a new set-password email is sent (the run says so). Nothing else changes. If they have signed in before, nothing is sent: use option 1.
+2. **From us**: on production, the admin site (https://admin.sovafit.app) creates and re-invites coaches; on staging, Actions -> Deploy staging -> `provision-coach` again with the same email. If that coach owns a workspace but has never signed in, a new set-password email is sent (the run says so). Nothing else changes. If they have signed in before, nothing is sent: use option 1.
 3. **Fallback in the dashboard**: Supabase Dashboard -> Authentication -> Users -> the user -> **Send password recovery**.
 
 ## Edge Function checks
@@ -235,18 +329,20 @@ Invite and reset links are valid for 1 hour (`otp_expiry`) and work once. Ways b
 
 Invite sending limits: the dashboard sends 20 invites per call, one call after another (a CSV can hold 200 rows). The function stops after 120 s and reports the rows it did not reach as "Not sent yet — use Resend" without changing them. A Resend click within 2 minutes of the last send changes nothing and sends no email (the earlier link still works); after 2 minutes it sends a new link and the old one stops working.
 
-## Seed
+## Seed (staging only)
 
-Actions -> Deploy staging -> Run workflow (branch `main`):
+Seeds only ever touch the staging project: the seed job refuses the production ref. Made-up data only, never rows
+copied from production. Actions -> Deploy staging -> Run workflow (branch `main`):
 
 - `action = import-exercises`: loads the exercise library (876 free-exercise-db exercises plus 10 CalTracker extras) and its pictures. Each source picture is downloaded from the pinned free-exercise-db commit, checked against the sha256 in `scripts/exercise-images-manifest.json`, and stored as a WebP (at most 1600 px) plus a 320 px `-thumb.webp`. Safe to repeat: pictures already in the bucket are skipped. Which exercise gets which picture, and which have none, is in `scripts/exercise-image-match-report.md`.
 - `action = provision-coach`: fill `coach_email`, `coach_first_name`, `coach_last_name` (optional) and `workspace_name`. Creates the coach, the workspace and sends the invite email (the link opens `/set-password`). Safe to repeat: an existing owner is left unchanged, except that one who has never signed in gets a new set-password email.
 
-These use `STAGING_SUPABASE_SERVICE_ROLE_KEY`. The values are passed as environment variables and the key is never printed.
+These use `STAGING_SUPABASE_SECRET_KEY`. The values are passed as environment variables and the key is never printed.
 
 ## Roll back
 
-- Web app and functions: revert the bad commit in a pull request and merge it (once CI is green it redeploys the previous behaviour). Alternatively check out the previous good commit locally and run `pnpm --filter web cf:build && pnpm --filter web cf:deploy` with the Cloudflare variables set; Cloudflare dashboard -> Workers -> `caltracker-web-staging` -> Deployments also lets you roll back to the previous version in one click.
+- Production: re-run Deploy production with the previous good `sha` (tick `skip_migrations` if its migrations are behind production's), or Cloudflare dashboard -> Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments -> roll back in one click.
+- Staging: revert the bad commit in a pull request and merge it (once CI is green it redeploys the previous behaviour), or roll back `sovafit-web-staging` in the Cloudflare dashboard.
 - Database: forward-fix only. Never edit or delete an applied migration; add a new migration that undoes or corrects the change.
 
 ## If the Cloudflare proxy session refresh fails
@@ -269,4 +365,4 @@ App code uses no Cloudflare APIs. Moving to Vercel means deleting `wrangler.json
 - Coach-website recordings are **off** (security batch, 2026-11-21): coach pages show client data and there is no consent banner yet. The staging build no longer sets `NEXT_PUBLIC_SESSION_REPLAY`, and the coach layout no longer mounts `SessionReplayGate` (a unit test checks it is mounted nowhere). Turning recordings back on needs a consent banner and a privacy policy change first.
 - PostHog people are identified by internal user id only. Name, email and workspace name are no longer sent, are unset on the next sign-in, and `beforeSend` drops them if anything tries to set them.
 - Recordings hide all typed text, page text not marked `data-ph-safe`, photos, charts and attributes; network and console recording are off. See `apps/web/src/lib/analytics/replay-config.ts`.
-- Server errors (server actions and Edge Functions) are sent as `$exception` with only a code, the place (`where`), an error class name and the user id. The key is `POSTHOG_SERVER_KEY`, set by the deploy from `STAGING_POSTHOG_KEY` on the `caltracker-web-staging` Worker and in the Edge Function secrets. Without it nothing is sent.
+- Server errors (server actions and Edge Functions) are sent as `$exception` with only a code, the place (`where`), an error class name and the user id. The key is `POSTHOG_SERVER_KEY`, set by Deploy production from `PROD_POSTHOG_KEY` on the production web Worker and in the production Edge Function secrets (staging sends nothing). Without it nothing is sent.

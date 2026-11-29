@@ -1,0 +1,96 @@
+name: Deploy production
+
+# Promotes a commit that already passed Deploy staging to PRODUCTION: Supabase project vfjnnofocxbpnhwpvkva, the web
+# Worker caltracker-web-staging (coach.sovafit.app, staging.sovafit.app, sovafit.app; the Worker keeps its old name)
+# and the admin Worker caltracker-admin (admin.sovafit.app). Same steps as staging (_deploy.yml). Manual only:
+# Actions -> Deploy production -> Run workflow (branch main). The deploy job runs in the GitHub Environment
+# `production`, whose required reviewer (the owner) must press Approve before anything runs. See
+# docs/runbooks/environments.md.
+#
+# Fail safe: the deploy refuses to run unless PROD_SUPABASE_PROJECT_REF is vfjnnofocxbpnhwpvkva and the URL and keys
+# belong to that project.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit to promote (empty = the newest commit on main that passed Deploy staging)'
+        type: string
+        required: false
+        default: ''
+      allow_unstaged:
+        description: 'Promote a commit that has NOT passed Deploy staging (only the first run before staging exists, or an emergency)'
+        type: boolean
+        default: false
+      skip_migrations:
+        description: 'Skip supabase db push (rolling back to an older commit whose migrations are behind production)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production-run
+  cancel-in-progress: false
+
+jobs:
+  # No secrets and no Environment: picks and checks the commit before the owner is asked to approve.
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - name: Pick the commit and check it passed staging
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          INPUT_SHA: ${{ inputs.sha }}
+          ALLOW_UNSTAGED: ${{ inputs.allow_unstaged }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$REF" = "refs/heads/main" ] || fail "Run this workflow from main."
+          staged() {
+            [ "$(gh api "repos/$REPO/commits/$1/statuses?per_page=100" \
+              --jq '[.[] | select(.context == "deploy/staging" and .state == "success")] | length')" -gt 0 ]
+          }
+          if [ -n "$INPUT_SHA" ]; then
+            printf '%s' "$INPUT_SHA" | grep -Eq '^[0-9a-f]{7,40}$' || fail "sha must be a commit hash."
+            sha="$(gh api "repos/$REPO/commits/$INPUT_SHA" --jq .sha)" || fail "Commit $INPUT_SHA not found."
+          else
+            sha=""
+            for c in $(gh api "repos/$REPO/commits?sha=main&per_page=50" --jq '.[].sha'); do
+              if staged "$c"; then sha="$c"; break; fi
+            done
+            [ -n "$sha" ] || fail "No commit among the last 50 on main has passed Deploy staging. Pass a sha and allow_unstaged for the very first run."
+          fi
+          # Only commits that are on main (the commit itself or an ancestor of the tip).
+          status="$(gh api "repos/$REPO/compare/$sha...main" --jq .status)"
+          case "$status" in identical|ahead) ;; *) fail "$sha is not on main (compare: $status)." ;; esac
+          if staged "$sha"; then
+            echo "::notice::Promoting $sha (passed Deploy staging)."
+          elif [ "$ALLOW_UNSTAGED" = "true" ]; then
+            echo "::warning::Promoting $sha WITHOUT a passed Deploy staging run (allow_unstaged)."
+          else
+            fail "$sha has not passed Deploy staging (no deploy/staging status). Wait for staging, or pick another commit."
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: resolve
+    permissions:
+      contents: read
+      statuses: write
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      target: production
+      sha: ${{ needs.resolve.outputs.sha }}
+      newest_only: false
+      strict_smoke: true
+      skip_migrations: ${{ inputs.skip_migrations }}
+    secrets: inherit

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // CommonJS, run by Xcode for Release builds (plugins/with-release-guards.js).
-import { PRODUCTION_SUPABASE_URL, STAGING_SUPABASE_URL, classifyDatabase, releaseEnvProblems, updateTargetProblems } from '../../plugins/release-env.js';
+import { PRODUCTION_SUPABASE_URL, STAGING_SUPABASE_URL, classifyDatabase, releaseEnvProblems, releaseTargetProblems, updateTargetProblems } from '../../plugins/release-env.js';
 
 const jwt = (role: string) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.sig`;
 
@@ -78,5 +78,23 @@ describe('updateTargetProblems (scripts/publish-update.sh: the update branch mat
 
   it('has no staging project yet (set STAGING_SUPABASE_URL when it exists)', () => {
     expect(STAGING_SUPABASE_URL).toBeNull();
+  });
+});
+
+describe('releaseTargetProblems (a Release build must talk to its target database)', () => {
+  const staging = 'https://abcdefghijklmnopqrst.supabase.co';
+  it('a production build (the default) accepts only the production project', () => {
+    expect(releaseTargetProblems({ EXPO_PUBLIC_SUPABASE_URL: PRODUCTION_SUPABASE_URL }).errors).toEqual([]);
+    expect(releaseTargetProblems({ EXPO_PUBLIC_SUPABASE_URL: staging }).errors.join(' ')).toMatch(/production build must use the production database/);
+  });
+  it('a staging build follows the update rule: production with a warning until a staging project exists', () => {
+    const r = releaseTargetProblems({ EXPO_PUBLIC_SUPABASE_URL: PRODUCTION_SUPABASE_URL }, 'staging', null);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.join(' ')).toMatch(/STAGING BUILD USES THE PRODUCTION DATABASE/);
+    expect(releaseTargetProblems({ EXPO_PUBLIC_SUPABASE_URL: staging }, 'staging', staging).errors).toEqual([]);
+    expect(releaseTargetProblems({ EXPO_PUBLIC_SUPABASE_URL: PRODUCTION_SUPABASE_URL }, 'staging', staging).errors).toHaveLength(1);
+  });
+  it('refuses an unknown target', () => {
+    expect(releaseTargetProblems({ EXPO_PUBLIC_SUPABASE_URL: PRODUCTION_SUPABASE_URL }, 'prod').errors.join(' ')).toMatch(/production or staging/);
   });
 });
