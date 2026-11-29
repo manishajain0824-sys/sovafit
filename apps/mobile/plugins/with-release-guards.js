@@ -15,6 +15,7 @@ const SCRIPT = [
   'if [[ -f "$SRCROOT/.xcode.env.local" ]]; then source "$SRCROOT/.xcode.env.local"; fi',
   '"${NODE_BINARY:-node}" "$PROJECT_DIR/../plugins/release-env.js" "$PROJECT_DIR/.." || exit 1',
   'PLIST="$TARGET_BUILD_DIR/$INFOPLIST_PATH"',
+  'if [[ ! -f "$PLIST" ]]; then echo "error: the built Info.plist is missing ($PLIST); cannot drop NSAllowsLocalNetworking" >&2; exit 1; fi',
   '/usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity:NSAllowsLocalNetworking" "$PLIST" 2>/dev/null || true',
   'if /usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity:NSAllowsLocalNetworking" "$PLIST" >/dev/null 2>&1; then',
   '  echo "error: NSAllowsLocalNetworking is still in the Release Info.plist" >&2; exit 1',
@@ -32,7 +33,13 @@ module.exports = function withReleaseGuards(config) {
     const exists = Object.entries(phases).some(([k, p]) => !k.endsWith('_comment') && p && String(p.name ?? '').includes(PHASE));
     if (!exists) {
       // Appended last, after the Info.plist is processed and before code signing.
-      project.addBuildPhase([], 'PBXShellScriptBuildPhase', PHASE, uuid, { shellPath: '/bin/sh', shellScript: SCRIPT });
+      // The built Info.plist is an input, so Xcode runs this phase after it is written (also with parallel builds).
+      project.addBuildPhase([], 'PBXShellScriptBuildPhase', PHASE, uuid, {
+        shellPath: '/bin/sh',
+        shellScript: SCRIPT,
+        inputPaths: ['"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"'],
+        outputPaths: [],
+      });
     }
     if (!target.buildPhases) throw new Error('[with-release-guards] app target has no build phases');
     return cfg;
