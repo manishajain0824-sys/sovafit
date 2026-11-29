@@ -114,6 +114,15 @@ the two never disagree on what "late" means. It sits with the Firsts in priority
 One sticker per workout stays strict: the chosen bonus (any kind with a sticker) takes the place of the animal; a
 milestone without a sticker (#1, or set 2 off) still comes with the animal.
 
+### Corrections of older awards (decided 2026-11-28, review of PR #25)
+A coach correction or re-finish after set 2 is switched on may give a light animal to a workout awarded **before**
+(set 2 off) that got nothing because it was too light. This is accepted, not a bug: it is the existing rule that a
+workout with no animal gets one when a correction makes it reach one (collection.md, "kept forever"), and the light
+animals are simply a new rung below the Rabbit. It happens **once** (the stored ladder animal is then kept forever)
+and **respects one sticker per workout**: an award whose bonus sticker took the animal's place never gets one, and an
+old-rule award (before `one_sticker_from`) only had room for its animal anyway. The
+queue is untouched (shared test "backfills a light animal on an old award").
+
 ## Re-earning
 - Light animals, landmarks: like today (×N).
 - Milestones, PRs, firsts (incl. Sova): once — owned stops a repeat; a waiting one is never queued twice.
@@ -125,7 +134,7 @@ Phones without the art crash on an unknown key. Like `new_stickers_min_build`, t
 once that build is the minimum). `sticker_set2_on()` → `award_inputs.sticker_set2` → `planAward({ stickerSet2 })`.
 While off: no light animal, milestone keys are null and the milestone list is today's, no PR/first/seasonal sticker,
 the journey ends at week 52, and set-2 bonuses already waiting stay in the queue (not lost). The catalogue entries
-exist (`set: 2`, emoji placeholders) but the shared `stickerSet2On`, `collectionSize(newStickers, set2)`, the Zoo
+exist (`set: 2`; art in the apps since the set-2 art PR, emoji kept as the fallback) but the shared `stickerSet2On`, `collectionSize(newStickers, set2)`, the Zoo
 book and the journey leave them out until it is on (owned ones always show).
 
 ## Stored award shape (backward compatible)
