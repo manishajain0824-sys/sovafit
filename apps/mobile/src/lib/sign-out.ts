@@ -11,6 +11,7 @@ import { clearAllLocalNotifications } from './log-notifications';
 import { deleteAllLocalPhotos } from './outbox-files';
 import { resetAnalytics } from './analytics/client';
 import { setBadge, unregisterDevice } from './push';
+import { largeSecureStore } from './secure-storage';
 import { supabase } from './supabase';
 
 const UNREGISTER_TIMEOUT_MS = 3000;
@@ -53,6 +54,8 @@ export async function signOutAndForget(): Promise<boolean> {
     // checked below
   }
   if (!(await signedOut())) return false;
+  // supabase signOut already removed the session (and its memory copy); drop any other remembered value too.
+  largeSecureStore.forgetMemory();
   setBadge(0);
   resetAnalytics();
   await clearAllLocalNotifications();

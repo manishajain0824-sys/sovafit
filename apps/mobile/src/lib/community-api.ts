@@ -19,6 +19,7 @@ import {
 } from '@caltracker/shared';
 import { POST_SELECT, PREVIEW_COMMENTS, feedQuery } from './community-feed-query';
 import { postErrorMessage } from './community-share';
+import { requireMyId } from './me';
 import { supabase } from './supabase';
 import type { PreparedPhoto } from './community-photo';
 
@@ -58,12 +59,8 @@ const fail = (e: { message?: string; code?: string } | null, fallback: string): 
   throw new CommunityError(isNetwork(e) ? OFFLINE : isRateLimited(e) ? errorMessage('rate_limited') : fallback);
 };
 
-async function myId(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  const id = data.session?.user.id;
-  if (!id) throw new CommunityError('You are signed out. Sign in again.');
-  return id;
-}
+// The user id from supabase-js's auth events (me.ts): no extra session read per request.
+const myId = (): Promise<string> => requireMyId(() => new CommunityError('You are signed out. Sign in again.'));
 
 /** The community of my workspace, or null when I'm not (or no longer) a member. */
 export async function myCommunity(workspaceId: string): Promise<CommunityInfo | null> {

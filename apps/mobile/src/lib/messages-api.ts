@@ -4,6 +4,7 @@ import { errorMessage, isAlreadyUploaded, isRateLimited, photoPaths, type Databa
 import { isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
+import { requireMyId } from './me';
 import { supabase } from './supabase';
 
 type MessageInsert = Database['public']['Tables']['messages']['Insert'];
@@ -27,12 +28,8 @@ export const toMessage = (r: MessageRowLite): Message => ({
   createdAt: r.created_at,
 });
 
-async function myId(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  const id = data.session?.user.id;
-  if (!id) throw new Error('You are signed out. Sign in again.');
-  return id;
-}
+// The user id from supabase-js's auth events (me.ts): no extra session read per request; works without signal.
+const myId = (): Promise<string> => requireMyId();
 
 /** The conversation with my coach, created on first use. Null when I am not a client of anyone. */
 export async function openConversation(): Promise<string | null> {

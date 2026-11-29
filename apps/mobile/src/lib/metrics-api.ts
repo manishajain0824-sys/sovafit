@@ -8,6 +8,7 @@ import { randomUUID } from 'expo-crypto';
 import { readAllPages, toMetricEntries, type IsoDate, type MetricEntry, type MetricKey } from '@caltracker/shared';
 import { progressCachePrefix } from './device-cache-keys';
 import { DELETE_CHUNK, appleHealthBatches, chunk, sendBatches, parseCachedMetrics, serializeMetrics, type AppleHealthSample } from './metrics-logic';
+import { requireMyId } from './me';
 import { supabase } from './supabase';
 
 export const METRICS_LOAD_FAILED = 'Something went wrong. Pull down to try again.';
@@ -27,12 +28,8 @@ function withCode(message: string, error: { code?: string; message: string }): E
   return Object.assign(new Error(message), { code: error.code, cause: error });
 }
 
-async function myId(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  const id = data.session?.user.id;
-  if (!id) throw new Error('You are signed out. Sign in again.');
-  return id;
-}
+// The user id from supabase-js's auth events (me.ts): no extra session read per request; works without signal.
+const myId = (): Promise<string> => requireMyId();
 
 /** The copy saved on the phone by the last successful read, or null. */
 export async function readCachedMetrics(userId: string, workspaceId: string): Promise<MetricEntry[] | null> {

@@ -6,6 +6,7 @@ import { WORKOUT_TREE_SELECT, workoutRowToDoc } from '@caltracker/shared';
 import type { IsoDate, Units, WorkoutDoc, WorkoutTreeRow } from '@caltracker/shared';
 import { todayCacheKey } from './device-cache-keys';
 import { parseCachedPlan, type CachedPlan } from './plan-cache';
+import { requireMyId } from './me';
 import { supabase } from './supabase';
 import { programDayOf, type PlannedWorkout } from './workouts-plan';
 import { WORKOUT_SUMMARY_SELECT, resolveVideoUrls, toWorkoutSummary, type WorkoutSummary, type WorkoutSummaryRow } from './workouts';
@@ -22,12 +23,8 @@ function failed(what: string, error: { message: string }, shown: string = LOAD_F
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function myId(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  const id = data.session?.user.id;
-  if (!id) throw new Error('You are signed out. Sign in again.');
-  return id;
-}
+// The user id from supabase-js's auth events (me.ts): no extra session read per request; works without signal.
+const myId = (): Promise<string> => requireMyId();
 
 function summaries(data: unknown): WorkoutSummary[] {
   // The select string is a plain constant, so supabase-js cannot infer its shape; WorkoutSummaryRow describes it.
