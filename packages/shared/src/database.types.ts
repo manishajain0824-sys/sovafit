@@ -5039,6 +5039,10 @@ export type Database = {
         Args: { p_samples: Json; p_workspace_id: string }
         Returns: number
       }
+      take_invite_quota: {
+        Args: { p_email: string; p_workspace_id: string }
+        Returns: undefined
+      }
       take_over_workout_log: { Args: { p_log_id: string }; Returns: Json }
       unassign_program: {
         Args: { p_assignment_id: string; p_from_date: string }
