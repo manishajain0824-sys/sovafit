@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { badgeLabel, coachFilterLabel, communitySubtitle, filterFeed, sortFeed, withoutBlocked, type FeedFilter } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
@@ -9,6 +9,7 @@ import { usePostMedia } from '@/components/community/use-post-media';
 import { Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { CountBadge } from '@/components/ui/count-badge';
 import { loadFeed, memberCount, myProfile, namesOf, type FeedPost } from '@/lib/community-api';
+import { cacheFeed, readCachedFeed } from '@/lib/community-cache';
 import { useLive } from '@/lib/community-live';
 import { useCommunity } from '@/lib/use-community';
 import { useSession } from '@/lib/session';
@@ -48,16 +49,32 @@ export default function CommunityScreen() {
       .catch(() => undefined);
   }, [community]);
 
+  // Build 18 ("stale-while-revalidate"): the feed saved at the last read shows at once, then the server's replaces it.
+  const feedShown = useRef<string | null>(null);
+  useEffect(() => {
+    if (!community || !me) return;
+    let alive = true;
+    void readCachedFeed(me, community.id).then((saved) => {
+      if (alive && saved && feedShown.current !== community.id) setPosts((p) => p ?? saved);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [community, me]);
+
   const load = useCallback(async () => {
     if (!community) return;
     try {
-      setPosts(await loadFeed(community.id));
+      const fresh = await loadFeed(community.id);
+      feedShown.current = community.id;
+      setPosts(fresh);
       setError(null);
+      if (me) void cacheFeed(me, community.id, fresh);
     } catch {
       setError({ code: 'community_load_failed' });
     }
     setNow(Date.now());
-  }, [community]);
+  }, [community, me]);
 
   const coachKey = [...coaches].sort().join(',');
   useEffect(() => {

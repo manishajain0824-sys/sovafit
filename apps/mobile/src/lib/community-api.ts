@@ -74,6 +74,25 @@ export async function myCommunity(workspaceId: string): Promise<CommunityInfo | 
   return data ? { id: data.id, workspaceId: data.workspace_id, name: data.name } : null;
 }
 
+/**
+ * The community of my workspace and who its coaches are, in one request (build 18: the coaches used to be a second
+ * round). Null when I'm not (or no longer) a member.
+ */
+export async function myCommunityWithCoaches(workspaceId: string): Promise<{ community: CommunityInfo; coaches: Set<string> } | null> {
+  const { data, error } = await supabase
+    .from('communities')
+    .select('id, workspace_id, name, community_members(user_id, role)')
+    .eq('workspace_id', workspaceId)
+    .eq('is_default', true)
+    .eq('community_members.role', 'coach')
+    .maybeSingle();
+  if (error) fail(error, 'Couldn’t load the community.');
+  if (!data) return null;
+  const members = (Array.isArray(data.community_members) ? data.community_members : []) as { user_id?: unknown; role?: unknown }[];
+  const coaches = new Set(members.filter((m) => m.role === 'coach' && typeof m.user_id === 'string').map((m) => m.user_id as string));
+  return { community: { id: data.id, workspaceId: data.workspace_id, name: data.name }, coaches };
+}
+
 /** Who is a coach here (shown with a Coach label; coaches can't be blocked). */
 export async function coachIds(communityId: string): Promise<Set<string>> {
   const { data, error } = await supabase.from('community_members').select('user_id').eq('community_id', communityId).eq('role', 'coach');
