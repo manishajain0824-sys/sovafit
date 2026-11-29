@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { generateRecoveryCodes, hashRecoveryCode, normaliseRecoveryCode, RECOVERY_CODE_COUNT, recoveryCodesText } from './recovery-codes';
 import { hmacHex, signToken, usableSecret, verifyToken } from './signing';
 import { readSessionStep, readTrustedDevice, securityCookieOptions, sessionStepToken, TRUSTED_DEVICE_SECONDS, trustedDeviceToken } from './tokens';
-import { TURNSTILE_TEST_SECRET_KEY, hostnameOf, verifyTurnstile } from './turnstile';
+import { TURNSTILE_TEST_SECRET_KEY, checkHuman, hostnameOf, verifyTurnstile } from './turnstile';
 import { deviceLabel } from './device-label';
 
 const SECRET = 'test-secret-that-is-long-enough-1234567890';
@@ -163,5 +163,21 @@ import { sessionClaims } from './server';
 describe('sessionClaims', () => {
   it('a bare-string amr entry gets no fresh time (0), so it can never outlast a sign-out-everywhere', () => {
     expect(sessionClaims({ sub: 'u1', iat: 9_999_999_999, amr: ['password'] } as never)?.amr).toEqual([{ method: 'password', timestamp: 0 }]);
+  });
+});
+
+describe('checkHuman (Turnstile before Supabase Auth)', () => {
+  const E = { hostname: 'staging.sovafit.app', action: 'sign_in' } as const;
+  it('checks with Cloudflare itself while Supabase CAPTCHA is off, and passes nothing on', async () => {
+    const f = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ success: true, hostname: 'staging.sovafit.app', action: 'sign_in' }))));
+    expect(await checkHuman('tok', null, E, { secret: 'sec', production: true }, f)).toEqual({ ok: true, captchaToken: undefined });
+    expect(f).toHaveBeenCalledOnce();
+  });
+  it('with Supabase CAPTCHA on, leaves the (single-use) token unspent for Supabase Auth to check', async () => {
+    const f = vi.fn();
+    expect(await checkHuman('tok', null, E, { secret: 'sec', production: true, supabaseChecks: true }, f)).toEqual({ ok: true, captchaToken: 'tok' });
+    expect(f).not.toHaveBeenCalled();
+    expect(await checkHuman('', null, E, { secret: 'sec', production: true, supabaseChecks: true }, f)).toEqual({ ok: false });
+    expect(await checkHuman(undefined, null, E, { secret: 'sec', production: true, supabaseChecks: true }, f)).toEqual({ ok: false });
   });
 });
