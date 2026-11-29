@@ -4,7 +4,7 @@
 -- active (choose_active_clients), at most once per 30 days except right after going over. All off while
 -- billing_enforced = false; comped workspaces never pause.
 begin;
-select plan(49);
+select plan(55);
 
 create or replace function tests.bm_paused(p_ws uuid) returns integer language sql as $$
   select count(*)::integer from public.paused_clients where workspace_id = p_ws;
@@ -193,6 +193,36 @@ select ok(has_function_privilege('authenticated', 'public.choose_active_clients(
 select ok(pg_get_functiondef('private.billing_rebalance(uuid, uuid)'::regprocedure) like '%pg_advisory_xact_lock(hashtextextended(''billing_ws:'' || p_ws::text, 0))%'
   and pg_get_functiondef('public.choose_active_clients(uuid, uuid[])'::regprocedure) like '%pg_advisory_xact_lock(hashtextextended(''billing_ws:'' || p_ws::text, 0))%',
   'both take the workspace billing advisory lock (same key as reserve_invite_seat)');
+
+-- Seats held by open invites are not handed to paused clients (limit 5: 3 chosen active, 2 open invites).
+select tests.create_user('bm-coachv@t.local', 'BM Coach V') as coachv \gset
+select tests.create_workspace('BM Invite Seats', :'coachv') as wsv \gset
+update public.workspace_billing set status = 'free' where workspace_id = :'wsv';
+select tests.bm_clients(:'wsv', 'bm-v', 6);
+select tests.act_as(:'coachv');
+select public.choose_active_clients(:'wsv', array[tests.bm_user('bm-v1@t.local'), tests.bm_user('bm-v2@t.local'), tests.bm_user('bm-v3@t.local')]);
+reset role;
+select public.reserve_invite_seat(:'wsv', 'bm-vinv1@t.local', 'bm-hash-vinv1', now() + interval '14 days');
+select public.reserve_invite_seat(:'wsv', 'bm-vinv2@t.local', 'bm-hash-vinv2', now() + interval '14 days');
+select is(private.seats_in_use(:'wsv'), 5, 'three active + two open invites = 5 of 5 seats');
+delete from public.workspace_members where workspace_id = :'wsv' and user_id = tests.bm_user('bm-v4@t.local');
+select is(tests.bm_paused(:'wsv'), 2, 'a paused client leaving un-pauses nobody: the free seats are held by invites');
+update public.client_invites set accepted_at = now() where workspace_id = :'wsv';
+select tests.add_client(:'wsv', tests.create_user('bm-vinv1@t.local', 'BM VInv 1'));
+select tests.add_client(:'wsv', tests.create_user('bm-vinv2@t.local', 'BM VInv 2'));
+select ok(not private.is_paused(:'wsv', tests.bm_user('bm-vinv1@t.local')) and not private.is_paused(:'wsv', tests.bm_user('bm-vinv2@t.local')),
+  'both invitees join active');
+select is(tests.bm_paused(:'wsv'), 2, 'still two paused, five active');
+-- An active client leaving with no open invites frees exactly one seat.
+delete from public.workspace_members where workspace_id = :'wsv' and user_id = tests.bm_user('bm-v1@t.local');
+select is(tests.bm_paused(:'wsv'), 1, 'an active client leaving (no open invites) un-pauses one');
+
+-- No billing row: choose_active_clients refuses instead of treating every choice as free.
+delete from public.workspace_billing where workspace_id = :'wsv';
+select tests.act_as(:'coachv');
+select throws_ok(format($$select public.choose_active_clients(%L, array[%L]::uuid[])$$, :'wsv', tests.bm_user('bm-v2@t.local')),
+  'P0002', 'workspace has no billing row', 'no workspace_billing row raises P0002');
+reset role;
 
 -- Deleting an over-limit workspace (members cascade) still works.
 select lives_ok(format($$delete from public.workspaces where id = %L$$, :'ws'), 'an over-limit workspace can be deleted');

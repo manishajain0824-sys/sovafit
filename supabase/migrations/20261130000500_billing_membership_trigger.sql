@@ -2,8 +2,9 @@
 -- Inactive while app_config.billing_enforced = false: nobody is paused or un-paused and choose_active_clients changes
 -- nothing. Comped workspaces (client_limit null) never pause.
 --
--- The limit counts active (not paused) client members. Open invites are NOT counted here, unlike seats_in_use():
--- invites gate sending (reserve_invite_seat), but a pending invite must never push an existing client into a pause.
+-- Pausing counts active (not paused) client members only: open invites are NOT counted, unlike seats_in_use(), so a
+-- pending invite never pushes an existing client into a pause. Un-pausing uses seats_in_use() (active members plus open
+-- invites): a seat an invite already holds (reserve_invite_seat) is not handed to a paused client.
 --   - a client joining an over-limit workspace is paused (joining is never rejected);
 --   - a client leaving frees a seat: paused clients are un-paused, most recent workout activity first
 --     (max workout_logs.last_activity_at in the workspace), then the most recently joined, while seats are free;
@@ -15,13 +16,14 @@
 create schema if not exists private;
 
 -- Pauses the newest-joined active clients beyond the limit; when p_joined is null (a seat may have freed up, or the
--- limit changed), also un-pauses paused clients while seats are free. p_joined (the insert path) is the client who
+-- limit changed), also un-pauses paused clients while seats are free (seats_in_use: active members + open invites). p_joined (the insert path) is the client who
 -- just joined: they are paused first, so they never displace an existing active client, and nobody is un-paused.
 create function private.billing_rebalance(p_ws uuid, p_joined uuid default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   v_limit integer;
   v_active integer;
+  v_free integer;
 begin
   if not private.billing_enforced() then
     return;
@@ -52,7 +54,11 @@ begin
     order by (m.user_id = p_joined) desc nulls last, m.created_at desc nulls last, m.user_id desc
     limit v_active - v_limit
     on conflict do nothing;
-  elsif v_active < v_limit and p_joined is null then
+  elsif p_joined is null then
+    v_free := greatest(0, v_limit - private.seats_in_use(p_ws));
+    if v_free = 0 then
+      return;
+    end if;
     delete from public.paused_clients p
     using (
       select m.user_id
@@ -62,7 +68,7 @@ begin
       order by (select max(l.last_activity_at) from public.workout_logs l
                 where l.workspace_id = m.workspace_id and l.client_id = m.user_id) desc nulls last,
                m.created_at desc nulls last, m.user_id
-      limit v_limit - v_active
+      limit v_free
     ) pick
     where p.workspace_id = p_ws and p.user_id = pick.user_id;
   end if;
@@ -114,12 +120,14 @@ begin
     raise exception 'a list of client ids is required' using errcode = '22023';
   end if;
   select coalesce(array_agg(distinct x), '{}'::uuid[]) into v_ids from unnest(p_active) x where x is not null;
+
+  -- Validate under the workspace lock, so membership can't change between the check and the pausing.
+  perform pg_advisory_xact_lock(hashtextextended('billing_ws:' || p_ws::text, 0));
+
   if cardinality(v_ids) <> (select count(*) from public.workspace_members m
                             where m.workspace_id = p_ws and m.role = 'client' and m.user_id = any (v_ids)) then
     raise exception 'every id must be a client of this workspace' using errcode = '22023';
   end if;
-
-  perform pg_advisory_xact_lock(hashtextextended('billing_ws:' || p_ws::text, 0));
 
   v_limit := private.client_limit(p_ws);
   if v_limit is not null and cardinality(v_ids) > v_limit then
@@ -131,6 +139,9 @@ begin
   end if;
 
   select b.active_choice_at into v_choice_at from public.workspace_billing b where b.workspace_id = p_ws for update;
+  if not found then
+    raise exception 'workspace has no billing row' using errcode = 'P0002';
+  end if;
   if v_choice_at is not null and now() - v_choice_at < interval '30 days'
      and not exists (select 1 from public.paused_clients p where p.workspace_id = p_ws and p.paused_at > v_choice_at) then
     raise exception 'active_choice_wait' using errcode = 'PT429',
