@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canSwapFromPast, emptyLog, swapLogEmpty, swapLogFromPast, type WorkoutLogDoc } from '@caltracker/shared';
+import { startOrResume } from './active-log-logic';
 import {
   allowSwapFrom,
   logUnplannedVisible,
@@ -7,6 +8,9 @@ import {
   swapButtonVisible,
   swappedLine,
   swapsByWorkout,
+  blankStart,
+  pastStart,
+  swapSheetCopy,
   swapSheetIntro,
   usableFrom,
 } from './workout-swap-logic';
@@ -136,5 +140,71 @@ describe('usableFrom: only exercises the save accepts', () => {
     const log = swapLogFromPast(past, PLANNED, makeId, NOW, canUse);
     expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))).toEqual([X]);
     expect(canSwapFromPast(past, usableFrom([], WS))).toBe(false);
+  });
+});
+
+describe('rest day: "Log a workout anyway" offers the swap choices without swapping', () => {
+  const X = '00000000-0000-4000-8000-0000000000cc';
+  const past: WorkoutLogDoc = {
+    ...emptyLog('Monday Upper', makeId, NOW), status: 'completed', finishedAt: NOW,
+    blocks: [{
+      id: makeId(), sectionId: null, pickedExerciseId: null, kind: 'straight',
+      exercises: [{
+        id: makeId(), exerciseId: X, exerciseName: 'E', trackingType: 'weight_reps', plannedWorkoutExerciseId: null,
+        swappedFromExerciseId: null, note: null, substituteId: null, substituteOptions: [],
+        sets: [{
+          id: makeId(), setType: 'normal',
+          target: { repsMin: 8, repsMax: 8, weightKg: null, durationS: null, distanceM: null, toFailure: false, restSeconds: 90 },
+          actualReps: 8, actualWeightKg: 40, actualDurationS: null, actualDistanceM: null, completedAt: NOW,
+        }],
+      }],
+    }],
+  };
+
+  it('shows the button (and so the sheet) only when the coach allows swapping, as before', () => {
+    expect(logUnplannedVisible(true)).toBe(true);
+    expect(logUnplannedVisible(false)).toBe(false);
+  });
+
+  it('the sheet is "Log a workout", with no "stays on today as Swapped" line', () => {
+    const copy = swapSheetCopy(null);
+    expect(copy.title).toBe('Log a workout');
+    expect(copy.intro).not.toMatch(/Swapped|stays on today/);
+  });
+
+  it('a past workout started on a rest day carries no replaced workout, so nothing shows as Swapped', () => {
+    const log = swapLogFromPast(past, null, makeId, NOW);
+    expect(swapsByWorkout([], log)).toEqual({});
+  });
+
+  it('a swap on a planned day is unchanged: its title, its line and the replaced workout', () => {
+    expect(swapSheetCopy('Lower A')).toEqual({ title: 'Swap today’s workout', intro: swapSheetIntro('Lower A'), back: 'Back to swap choices' });
+    const log = swapLogFromPast(past, PLANNED, makeId, NOW);
+    expect(log.swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'past' });
+    expect(swapsByWorkout([], log)[PLANNED]).toMatchObject({ logId: log.id, kind: 'past' });
+  });
+
+  it('starting from the sheet: Build my own and Do a past workout replace nothing on a rest day', () => {
+    const blank = blankStart('Hotel gym', null);
+    expect(blank.variant).toBe('empty');
+    const own = startOrResume(null, blank.source, makeId, NOW);
+    expect(own).toMatchObject({ name: 'Hotel gym', workoutId: null, blocks: [] });
+    expect(own.swap).toBeUndefined();
+
+    const repeat = pastStart(past, null, () => true);
+    expect(repeat.variant).toBe('repeat_past');
+    const again = startOrResume(null, repeat.source, makeId, NOW);
+    expect(again.name).toBe('Monday Upper');
+    expect(again.swap).toBeUndefined();
+  });
+
+  it('starting from the sheet on a planned day records the swap, as before', () => {
+    const blank = blankStart('Hotel gym', PLANNED);
+    expect(blank.variant).toBe('swap_own');
+    expect(startOrResume(null, blank.source, makeId, NOW).swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'own' });
+
+    const swap = pastStart(past, PLANNED, () => true);
+    expect(swap.variant).toBe('swap_past');
+    expect(startOrResume(null, swap.source, makeId, NOW).swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'past' });
   });
 });

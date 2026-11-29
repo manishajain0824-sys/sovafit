@@ -28,8 +28,6 @@ import {
   discardLog,
   finishLog,
   reopenLog,
-  swapLogEmpty,
-  swapLogFromPast,
   toggleSet,
   type ExerciseUsable,
   type SetValues,
@@ -52,6 +50,7 @@ import {
   type FinishedNote,
   type LogSource,
 } from './active-log-logic';
+import { blankStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
 import { registerDevice } from './push';
@@ -107,11 +106,14 @@ export type ActiveLog = {
   start: (workout: WorkoutDoc | Promise<WorkoutDoc>) => Promise<WorkoutLogDoc>;
   /**
    * Same, for an unplanned workout with this name. With `replacesWorkoutId`, it is built instead of that planned
-   * workout of today (Swap today's workout: "Build my own").
+   * workout of today (Swap today's workout: "Build my own"); without (or null), it replaces nothing.
    */
-  startEmpty: (name: string, replacesWorkoutId?: string) => Promise<WorkoutLogDoc>;
-  /** Same, for a past workout done again instead of today's planned workout (Swap today's workout). */
-  startPast: (source: WorkoutLogDoc, replacesWorkoutId: string, usable: ExerciseUsable) => Promise<WorkoutLogDoc>;
+  startEmpty: (name: string, replacesWorkoutId?: string | null) => Promise<WorkoutLogDoc>;
+  /**
+   * Same, for a past workout done again: instead of today's planned workout `replacesWorkoutId` (Swap today's
+   * workout), or with null as an ordinary unplanned log (Log a workout: nothing replaced or marked Swapped).
+   */
+  startPast: (source: WorkoutLogDoc, replacesWorkoutId: string | null, usable: ExerciseUsable) => Promise<WorkoutLogDoc>;
   /** The workout in progress, read from the phone, or null. */
   resume: () => Promise<WorkoutLogDoc | null>;
   /** One edit with an op from @caltracker/shared. Refused once the stored log is no longer in progress. */
@@ -608,17 +610,15 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       }),
     );
   }, [begin]);
-  const startEmpty = useCallback((name: string, replacesWorkoutId?: string) => {
-    if (!replacesWorkoutId) {
-      getTaskTracker().start('log_workout', 'empty');
-      return begin(name);
-    }
-    getTaskTracker().start('log_workout', 'swap_own');
-    return begin({ build: (makeId, at) => swapLogEmpty(name, replacesWorkoutId, makeId, at) });
+  const startEmpty = useCallback((name: string, replacesWorkoutId: string | null = null) => {
+    const { source, variant } = blankStart(name, replacesWorkoutId);
+    getTaskTracker().start('log_workout', variant);
+    return begin(source);
   }, [begin]);
-  const startPast = useCallback((source: WorkoutLogDoc, replacesWorkoutId: string, usable: ExerciseUsable) => {
-    getTaskTracker().start('log_workout', 'swap_past');
-    return begin({ build: (makeId, at) => swapLogFromPast(source, replacesWorkoutId, makeId, at, usable) });
+  const startPast = useCallback((past: WorkoutLogDoc, replacesWorkoutId: string | null, usable: ExerciseUsable) => {
+    const { source, variant } = pastStart(past, replacesWorkoutId, usable);
+    getTaskTracker().start('log_workout', variant);
+    return begin(source);
   }, [begin]);
   const dismissBanner = useCallback(() => setBanner(null), []);
   const refreshFromServer = useCallback(async () => {

@@ -3,7 +3,6 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate } from '@caltracker/shared';
-import { NameSheet } from '@/components/log/name-sheet';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
@@ -96,9 +95,9 @@ export default function Workouts() {
   const [data, setData] = useState<WeekData | null>(null);
   const [error, setError] = useState<ShownError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [naming, setNaming] = useState(false);
-  // Swap today's workout: the planned workout whose swap sheet is open.
-  const [swapFor, setSwapFor] = useState<PlannedWorkout | null>(null);
+  // The swap sheet's open state: swapping `planned`, or (planned null) "+ Log a workout not on the plan", which offers
+  // the same choices but replaces nothing (no Swapped, an ordinary unplanned log).
+  const [sheet, setSheet] = useState<{ planned: PlannedWorkout | null } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const latest = useRef(0);
@@ -174,18 +173,14 @@ export default function Workouts() {
 
   const openPreview = (id: string) => router.push({ pathname: '/plan/[id]', params: { id } });
 
-  async function startNamed(name: string) {
-    if (await startUnplanned(name)) setNaming(false);
-  }
-
   function openSwap(w: PlannedWorkout) {
-    if (isFree()) setSwapFor(w);
+    if (isFree()) setSheet({ planned: w });
   }
   async function buildOwn(name: string) {
-    if (swapFor && (await startUnplanned(name, swapFor.doc.id))) setSwapFor(null);
+    if (sheet && (await startUnplanned(name, sheet.planned?.doc.id ?? null))) setSheet(null);
   }
   async function doPast(logId: string) {
-    if (swapFor && (await startPast(logId, swapFor.doc.id))) setSwapFor(null);
+    if (sheet && (await startPast(logId, sheet.planned?.doc.id ?? null))) setSheet(null);
   }
 
   return (
@@ -285,24 +280,17 @@ export default function Workouts() {
           variant="secondary"
           title="+ Log a workout not on the plan"
           testID="log-unplanned"
-          onPress={() => isFree() && setNaming(true)}
+          onPress={() => isFree() && setSheet({ planned: null })}
         />
       ) : null}
 
-      <NameSheet
-        visible={naming}
-        busy={starting === 'unplanned'}
-        onStart={(name) => void startNamed(name)}
-        onClose={() => setNaming(false)}
-      />
-
       <SwapSheet
-        visible={swapFor !== null}
-        plannedName={swapFor?.doc.name ?? ''}
+        visible={sheet !== null}
+        plannedName={sheet?.planned?.doc.name ?? null}
         starting={starting}
         onBuild={(name) => void buildOwn(name)}
         onPast={(logId) => void doPast(logId)}
-        onClose={() => setSwapFor(null)}
+        onClose={() => setSheet(null)}
       />
     </Screen>
   );

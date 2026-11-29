@@ -3,7 +3,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { localToday, logSetCount, type IsoDate } from '@caltracker/shared';
-import { NameSheet } from '@/components/log/name-sheet';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap } from '@/lib/use-workout-swap';
@@ -56,11 +55,10 @@ export default function Today() {
   const { text, device } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
-  const { log: active, pending, banner, dismissBanner, start, startEmpty, finished, forgetFinished, syncStatus, heldByOther, refreshFromServer } = useActiveLog();
+  const { log: active, pending, banner, dismissBanner, start, finished, forgetFinished, syncStatus, heldByOther, refreshFromServer } = useActiveLog();
   // Bumped by pull to refresh: each card below reloads itself (they also reload whenever Today comes into view).
   const [refreshKey, setRefreshKey] = useState(0);
   const [today, setToday] = useState<IsoDate>(() => localToday());
-  const [naming, setNaming] = useState(false);
   // The coach's tasks (board TK3): one tile under the workout, and the Undo bar after a tick.
   const tasks = useTasks(refreshKey);
   const tile = useMemo(() => (tasks.tasks ? tileModel(tasks.tasks, tasks.ticks, tasks.today) : null), [tasks.tasks, tasks.ticks, tasks.today]);
@@ -275,15 +273,17 @@ export default function Today() {
   const todayIds = useMemo(() => (data?.kind === 'today' ? data.workouts.map((w) => w.id) : []), [data]);
   const { allowSwap, swaps } = useWorkoutSwap(todayIds, refreshKey);
   const swapStart = useStartWorkout();
-  const [swapFor, setSwapFor] = useState<WorkoutSummary | null>(null);
+  // The sheet's open state: swapping `planned`, or (planned null) the rest day's "Log a workout anyway", which offers
+  // the same choices but replaces nothing (no Swapped, an ordinary unplanned log).
+  const [sheet, setSheet] = useState<{ planned: WorkoutSummary | null } | null>(null);
   function openSwap(w: WorkoutSummary) {
-    if (swapStart.isFree()) setSwapFor(w);
+    if (swapStart.isFree()) setSheet({ planned: w });
   }
   async function buildOwn(name: string) {
-    if (swapFor && (await swapStart.startUnplanned(name, swapFor.id))) setSwapFor(null);
+    if (sheet && (await swapStart.startUnplanned(name, sheet.planned?.id ?? null))) setSheet(null);
   }
   async function doPast(logId: string) {
-    if (swapFor && (await swapStart.startPast(logId, swapFor.id))) setSwapFor(null);
+    if (sheet && (await swapStart.startPast(logId, sheet.planned?.id ?? null))) setSheet(null);
   }
 
   // "Up next" in the done card: once every one of today's workouts is done, read the next planned one. Best effort
@@ -363,30 +363,7 @@ export default function Today() {
   }
 
   function logAnyway() {
-    if (inProgress) {
-      Alert.alert(`${inProgress.name} is still going`, 'Finish or discard it before starting another workout.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: `Resume ${inProgress.name}`, onPress: () => openLog(inProgress.id) },
-      ]);
-      return;
-    }
-    setNaming(true);
-  }
-
-  async function startUnplanned(name: string) {
-    if (startingRef.current) return;
-    startingRef.current = true;
-    setStarting('unplanned');
-    try {
-      const log = await startEmpty(name);
-      setNaming(false);
-      openLog(log.id);
-    } catch {
-      Alert.alert(START_FAILED);
-    } finally {
-      startingRef.current = false;
-      setStarting(null);
-    }
+    if (swapStart.isFree()) setSheet({ planned: null });
   }
 
   // "Updating…" while the saved copy is on screen and the load is out; the Offline pill when there's no signal or the
@@ -542,20 +519,13 @@ export default function Today() {
         ) : null}
       </View>
 
-      <NameSheet
-        visible={naming}
-        busy={starting === 'unplanned'}
-        onStart={(name) => void startUnplanned(name)}
-        onClose={() => setNaming(false)}
-      />
-
       <SwapSheet
-        visible={swapFor !== null}
-        plannedName={swapFor?.name ?? ''}
+        visible={sheet !== null}
+        plannedName={sheet?.planned?.name ?? null}
         starting={swapStart.starting}
         onBuild={(name) => void buildOwn(name)}
         onPast={(logId) => void doPast(logId)}
-        onClose={() => setSwapFor(null)}
+        onClose={() => setSheet(null)}
       />
     </Screen>
   );

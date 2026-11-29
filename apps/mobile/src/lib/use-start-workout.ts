@@ -89,11 +89,11 @@ export function useStartWorkout() {
   );
 
   /**
-   * True when the unplanned workout started (the naming sheet can close). With `replacesWorkoutId` it is built instead
-   * of that planned workout of today (Swap: "Build my own").
+   * "Build my own": true when the blank workout started (the sheet can close). With `replacesWorkoutId` it is built
+   * instead of that planned workout of today (Swap); with null it is an ordinary unplanned log (Log a workout).
    */
   const startUnplanned = useCallback(
-    async (name: string, replacesWorkoutId?: string): Promise<boolean> => {
+    async (name: string, replacesWorkoutId: string | null): Promise<boolean> => {
       if (startingRef.current) return false;
       startingRef.current = true;
       setStarting('unplanned');
@@ -113,11 +113,12 @@ export function useStartWorkout() {
   );
 
   /**
-   * Swap: "Do a past workout". Reads the past log (its exercises, set counts and targets; never its numbers) and starts
-   * it again instead of the planned workout. True when it started (the sheet can close).
+   * "Do a past workout". Reads the past log (its exercises, set counts and targets; never its numbers) and starts it
+   * again: instead of the planned workout `replacesWorkoutId` (Swap), or with null as an ordinary unplanned log (a rest
+   * day's "Log a workout": nothing is replaced or marked Swapped). True when it started (the sheet can close).
    */
   const startPast = useCallback(
-    async (pastLogId: string, replacesWorkoutId: string): Promise<boolean> => {
+    async (pastLogId: string, replacesWorkoutId: string | null): Promise<boolean> => {
       if (startingRef.current) return false;
       if (!isFree()) return false;
       startingRef.current = true;
