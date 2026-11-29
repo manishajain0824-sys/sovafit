@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate } from '@caltracker/shared';
 import { NameSheet } from '@/components/log/name-sheet';
+import { SwapSheet } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
@@ -30,7 +31,9 @@ import {
 import { palette, pressedOpacity, radius, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
-import { ChevronIcon, HistoryIcon } from '@/components/ui/icons';
+import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
+import { useWorkoutSwap } from '@/lib/use-workout-swap';
+import { logUnplannedVisible, swapButtonVisible, swappedLine, type SwapLog } from '@/lib/workout-swap-logic';
 import type { ShownError } from '@/lib/error-shown';
 
 type WeekData = {
@@ -75,7 +78,7 @@ export default function Workouts() {
   const { text, space } = useTheme();
   const router = useRouter();
   const { log: active, finished, pending } = useActiveLog();
-  const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned } = useStartWorkout();
+  const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast } = useStartWorkout();
   const [today, setToday] = useState<IsoDate>(() => localToday());
   const [weekStart, setWeekStart] = useState<IsoDate>(() => startOfWeek(localToday()));
   // Null: the week's default day (today in this week, else its first workout day).
@@ -84,6 +87,9 @@ export default function Workouts() {
   const [error, setError] = useState<ShownError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [naming, setNaming] = useState(false);
+  // Swap today's workout: the planned workout whose swap sheet is open.
+  const [swapFor, setSwapFor] = useState<PlannedWorkout | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const latest = useRef(0);
 
   const load = useCallback(async (from: IsoDate) => {
@@ -109,6 +115,7 @@ export default function Workouts() {
 
   async function refresh() {
     setRefreshing(true);
+    setRefreshKey((k) => k + 1);
     await load(weekStart);
     setRefreshing(false);
   }
@@ -139,11 +146,23 @@ export default function Workouts() {
     [dayWorkouts],
   );
   const details = useExerciseDetails(dayExerciseIds);
+  const weekIds = useMemo(() => week.map((w) => w.doc.id), [week]);
+  const { allowSwap, swaps } = useWorkoutSwap(weekIds, refreshKey);
 
   const openPreview = (id: string) => router.push({ pathname: '/plan/[id]', params: { id } });
 
   async function startNamed(name: string) {
     if (await startUnplanned(name)) setNaming(false);
+  }
+
+  function openSwap(w: PlannedWorkout) {
+    if (isFree()) setSwapFor(w);
+  }
+  async function buildOwn(name: string) {
+    if (swapFor && (await startUnplanned(name, swapFor.doc.id))) setSwapFor(null);
+  }
+  async function doPast(logId: string) {
+    if (swapFor && (await startPast(logId, swapFor.doc.id))) setSwapFor(null);
   }
 
   return (
@@ -208,6 +227,15 @@ export default function Workouts() {
             .filter((d): d is ExerciseDetail => !!d && d.imagePaths.length > 0)
             .slice(0, 5)}
           status={statuses[w.doc.id] ?? null}
+          swap={swaps[w.doc.id] ?? null}
+          showSwap={swapButtonVisible({
+            allowSwap,
+            scheduledOn: w.scheduledOn,
+            today,
+            status: statuses[w.doc.id] ?? null,
+            swapped: !!swaps[w.doc.id],
+          })}
+          onSwap={() => openSwap(w)}
           canStart={canStartSessionOn(w.scheduledOn, today)}
           starting={starting === w.doc.id}
           onStart={() => void startPlanned(w.doc)}
@@ -228,18 +256,30 @@ export default function Workouts() {
         </View>
       ) : null}
 
-      <Button
-        variant="secondary"
-        title="+ Log a workout not on the plan"
-        testID="log-unplanned"
-        onPress={() => isFree() && setNaming(true)}
-      />
+      {/* This build: only when the coach allows swapping (older builds keep showing it). */}
+      {logUnplannedVisible(allowSwap) ? (
+        <Button
+          variant="secondary"
+          title="+ Log a workout not on the plan"
+          testID="log-unplanned"
+          onPress={() => isFree() && setNaming(true)}
+        />
+      ) : null}
 
       <NameSheet
         visible={naming}
         busy={starting === 'unplanned'}
         onStart={(name) => void startNamed(name)}
         onClose={() => setNaming(false)}
+      />
+
+      <SwapSheet
+        visible={swapFor !== null}
+        plannedName={swapFor?.doc.name ?? ''}
+        starting={starting}
+        onBuild={(name) => void buildOwn(name)}
+        onPast={(logId) => void doPast(logId)}
+        onClose={() => setSwapFor(null)}
       />
     </Screen>
   );
@@ -328,6 +368,9 @@ function DayCard({
   heading,
   tags,
   status,
+  swap = null,
+  showSwap = false,
+  onSwap,
   canStart,
   starting,
   onStart,
@@ -342,6 +385,11 @@ function DayCard({
   /** Up to five of the workout's exercises that have our own illustration (TH3; never the scraped photos). */
   pictures?: ExerciseDetail[];
   status: WorkoutStatus | null;
+  /** The log done instead of this workout (Swap today's workout), if any: the card then says "Swapped". */
+  swap?: SwapLog | null;
+  /** The Swap button beside the name (swapButtonVisible). */
+  showSwap?: boolean;
+  onSwap?: () => void;
   /** Today's and earlier workouts can be started; later ones can only be previewed. */
   canStart: boolean;
   starting: boolean;
@@ -363,8 +411,22 @@ function DayCard({
           </View>
         ) : null}
       </View>
-      <Text style={text('screenTitle')}>{workout.doc.name}</Text>
-      <Text style={[text('body'), styles.muted]}>{planMeta(totals, true)}</Text>
+      {swap ? (
+        <View style={[styles.swappedChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]} testID={`swapped-${workout.doc.id}`}>
+          <Text style={[text('caption'), styles.ink, styles.bold]}>Swapped</Text>
+        </View>
+      ) : null}
+      <View style={[styles.titleRow, { gap: space[2.5] }]}>
+        <Text style={[text('screenTitle'), styles.flex]}>{workout.doc.name}</Text>
+        {showSwap && onSwap ? <SwapButton name={workout.doc.name} onPress={onSwap} testID={`swap-${workout.doc.id}`} /> : null}
+      </View>
+      {swap ? (
+        <Text style={[text('body'), styles.muted]} testID={`swapped-line-${workout.doc.id}`}>
+          {`${swappedLine(swap)}. Still in your plan.`}
+        </Text>
+      ) : (
+        <Text style={[text('body'), styles.muted]}>{planMeta(totals, true)}</Text>
+      )}
       {tags.length > 0 ? (
         <View style={[styles.tags, { gap: 6 }]} accessibilityLabel={`Muscles: ${tags.join(', ')}`}>
           {tags.map((t) => (
@@ -388,7 +450,13 @@ function DayCard({
       ) : null}
       <View style={[styles.row, { gap: space[2.5], marginTop: space[1] }]}>
         <View style={styles.flex}>
-          {status?.kind === 'done' ? (
+          {swap && !status ? (
+            swap.status === 'in_progress' ? (
+              <Button title="Continue workout" testID={`swap-continue-${workout.doc.id}`} onPress={() => onResume(swap.logId)} />
+            ) : (
+              <Button variant="secondary" title="View what you did" testID={`swap-view-${workout.doc.id}`} onPress={() => onView(swap.logId)} />
+            )
+          ) : status?.kind === 'done' ? (
             <Button title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
           ) : status?.kind === 'in_progress' ? (
             <Button title="Resume" testID={`start-${workout.doc.id}`} ph-label="log_start_workout" onPress={() => onResume(status.logId)} />
@@ -398,13 +466,36 @@ function DayCard({
             <Button variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           )}
         </View>
-        {status?.kind === 'done' || status?.kind === 'in_progress' || canStart ? (
+        {status?.kind === 'done' || status?.kind === 'in_progress' || canStart || swap ? (
           <View>
             <Button variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           </View>
         ) : null}
       </View>
     </View>
+  );
+}
+
+/** The small "Swap" pill beside today's workout name (approved swap mockup). */
+function SwapButton({ name, onPress, testID }: { name: string; onPress: () => void; testID: string }) {
+  const { text, space, radius } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Swap ${name}`}
+      accessibilityHint="Do a past workout or build your own instead"
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.swapButton,
+        { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 },
+        pressed && styles.pressed,
+      ]}
+    >
+      <SwapIcon size={15} />
+      <Text style={text('sectionHeading')}>Swap</Text>
+    </Pressable>
   );
 }
 
@@ -483,5 +574,14 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap' },
   tag: { backgroundColor: palette.fill },
   comingUp: { minHeight: 60, backgroundColor: palette.card },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  swapButton: {
+    minHeight: tapTarget.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: palette.line,
+  },
+  swappedChip: { alignSelf: 'flex-start', backgroundColor: palette.fill },
   dateCol: { width: tapTarget.min, alignItems: 'center' },
 });

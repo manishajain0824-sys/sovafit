@@ -32,6 +32,7 @@ import { loadClientStrength } from '@/lib/client-strength';
 import { LiveRefresh } from '@/components/live-refresh';
 import { loadPickerHistory, pickerHints } from '@/lib/picker-hints';
 import { renderTime } from '@/lib/live-refresh';
+import { loadPlannedNames, swapText } from '@/lib/workout-swaps';
 import styles from '@/components/calendar/calendar.module.css';
 
 export async function generateMetadata({ params }: { params: Promise<{ clientId: string }> }): Promise<Metadata> {
@@ -43,7 +44,7 @@ const LIBRARY_LIMIT = 200;
 // The last and next workout cards: this many workouts either side of today (UTC, a day either way for the browser's
 // zone) are plenty for the browser to pick its own last and next from.
 const NEARBY_LIMIT = 10;
-const CLIENT_LOG_SELECT = 'id, name, started_at, finished_at, log_blocks(log_exercises(planned_workout_exercise_id))';
+const CLIENT_LOG_SELECT = 'id, name, started_at, finished_at, replaces_workout_id, swap_kind, log_blocks(log_exercises(planned_workout_exercise_id))';
 /** Whole seconds from one ISO time to another (never negative). */
 const secondsBetween = (from: string, to: string) => Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 1000));
 
@@ -260,14 +261,30 @@ export default async function ClientPage({
     const ids = new Set(inLibrary ?? []);
     for (const e of entries) if (ids.has(e.id)) e.inLibrary = true;
   }
+  // Swap today's workout: the client's own workouts done instead of a planned one say so ("Swapped A for B"), and the
+  // planned workouts they replaced say "Swapped" instead of Missed. Neither read is worth an error page.
+  const plannedNames = await loadPlannedNames(supabase, workspaceId, [...unplanned.data, ...recentOwn.data]).catch(() => new Map<string, string>());
+  const plannedIds = [...entries, ...nearbyEntries].map((e) => e.id);
+  const swappedIds = new Set<string>();
+  if (plannedIds.length > 0) {
+    const { data: swapLogs } = await supabase
+      .from('workout_logs')
+      .select('replaces_workout_id')
+      .eq('workspace_id', workspaceId)
+      .eq('client_id', client.id)
+      .eq('status', 'completed')
+      .in('replaces_workout_id', [...new Set(plannedIds)]);
+    for (const l of swapLogs ?? []) if (l.replaces_workout_id) swappedIds.add(l.replaces_workout_id);
+  }
+  for (const e of [...entries, ...nearbyEntries]) if (!e.logId && swappedIds.has(e.id)) e.swapped = true;
   // A log whose planned workout was deleted since also has no workout_id, but its exercises still point at the plan:
   // that one was planned, not added by the client, so it stays off the calendar with the workout the coach deleted.
   const toClientLogs = (rows: typeof unplanned.data): ClientLogEntry[] =>
-    rows.flatMap((l) =>
-      l.finished_at && l.log_blocks.every((b) => b.log_exercises.every((e) => e.planned_workout_exercise_id === null))
-        ? [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at) }]
-        : [],
-    );
+    rows.flatMap((l) => {
+      if (!l.finished_at || !l.log_blocks.every((b) => b.log_exercises.every((e) => e.planned_workout_exercise_id === null))) return [];
+      const swap = swapText(l, plannedNames);
+      return [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at), ...(swap ? { swap } : {}) }];
+    });
   const clientLogs = toClientLogs(unplanned.data);
   const nearbyClientLogs = toClientLogs(recentOwn.data);
   const summaries: AssignmentSummary[] = assignments.data.map((a) => ({

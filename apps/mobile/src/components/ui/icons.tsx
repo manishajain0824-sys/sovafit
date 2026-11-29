@@ -61,3 +61,15 @@ export function TrashIcon({ size = 18, color = palette.ink }: { size?: number; c
     </Svg>
   );
 }
+
+/** Two arrows going opposite ways, for Swap today's workout (the approved swap mockup's icon). */
+export function SwapIcon({ size = 16, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Path d="M7 4 3 8l4 4" />
+      <Path d="M3 8h13a4 4 0 0 1 4 4" />
+      <Path d="m17 20 4-4-4-4" />
+      <Path d="M21 16H8a4 4 0 0 1-4-4" />
+    </Svg>
+  );
+}

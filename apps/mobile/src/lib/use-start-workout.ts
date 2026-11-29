@@ -4,18 +4,24 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import type { WorkoutDoc } from '@caltracker/shared';
+import { canSwapFromPast, type WorkoutDoc } from '@caltracker/shared';
 import { within } from './active-log-logic';
+import { fetchLog } from './log-api';
+import { fetchUsableExercises } from './workout-swap-api';
 import { useActiveLog } from './use-active-log';
 import { fetchWorkoutDetail } from './workouts-api';
 
 /** How long Start waits for the server before using the copy on screen. */
 const DETAIL_WAIT_MS = 5000;
 export const START_FAILED = 'Couldn’t start a workout. Try again.';
+/** A past workout couldn't be read (no signal, or it is gone). */
+export const PAST_FAILED = 'Couldn’t open that workout. Check your connection and try again.';
+/** Every exercise of that past workout is gone (deleted by the coach, or from an earlier coach). */
+export const PAST_NOTHING_LEFT = 'That workout’s exercises aren’t available any more. Pick another or build your own.';
 
 export function useStartWorkout() {
   const router = useRouter();
-  const { log: active, start, startEmpty } = useActiveLog();
+  const { log: active, start, startEmpty, startPast: beginPast } = useActiveLog();
   // 'unplanned' or the planned workout's id while it starts.
   const [starting, setStarting] = useState<string | null>(null);
   // The guard itself is a ref: state only updates on the next render, so two quick taps could both get past it.
@@ -82,14 +88,17 @@ export function useStartWorkout() {
     [inProgress, isFree, openLog, start],
   );
 
-  /** True when the unplanned workout started (the naming sheet can close). */
+  /**
+   * True when the unplanned workout started (the naming sheet can close). With `replacesWorkoutId` it is built instead
+   * of that planned workout of today (Swap: "Build my own").
+   */
   const startUnplanned = useCallback(
-    async (name: string): Promise<boolean> => {
+    async (name: string, replacesWorkoutId?: string): Promise<boolean> => {
       if (startingRef.current) return false;
       startingRef.current = true;
       setStarting('unplanned');
       try {
-        const log = await startEmpty(name);
+        const log = await startEmpty(name, replacesWorkoutId);
         openLog(log.id);
         return true;
       } catch {
@@ -103,5 +112,43 @@ export function useStartWorkout() {
     [openLog, startEmpty],
   );
 
-  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned };
+  /**
+   * Swap: "Do a past workout". Reads the past log (its exercises, set counts and targets; never its numbers) and starts
+   * it again instead of the planned workout. True when it started (the sheet can close).
+   */
+  const startPast = useCallback(
+    async (pastLogId: string, replacesWorkoutId: string): Promise<boolean> => {
+      if (startingRef.current) return false;
+      if (!isFree()) return false;
+      startingRef.current = true;
+      setStarting(`past:${pastLogId}`);
+      try {
+        const source = await within(fetchLog(pastLogId), DETAIL_WAIT_MS);
+        // Only exercises the client can still log (the save refuses a log naming any other, for good).
+        const usable = source
+          ? await within(fetchUsableExercises(source.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))), DETAIL_WAIT_MS)
+          : null;
+        if (!source || !usable) {
+          Alert.alert(PAST_FAILED);
+          return false;
+        }
+        if (!canSwapFromPast(source, usable)) {
+          Alert.alert(PAST_NOTHING_LEFT);
+          return false;
+        }
+        const log = await beginPast(source, replacesWorkoutId, usable);
+        openLog(log.id);
+        return true;
+      } catch {
+        Alert.alert(START_FAILED);
+        return false;
+      } finally {
+        startingRef.current = false;
+        setStarting(null);
+      }
+    },
+    [beginPast, isFree, openLog],
+  );
+
+  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast };
 }

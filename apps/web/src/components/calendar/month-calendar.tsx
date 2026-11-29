@@ -38,6 +38,13 @@ export type CalendarItem = {
   logId?: string | null;
   /** A workout the client added and finished themselves (no planned workout): a link to its log, never moved. */
   addedByClient?: boolean;
+  /**
+   * A client-added workout done instead of a planned one (Swap today's workout; its name is then the swap line). The
+   * note ("Lower Body A was planned") or '' when there is none.
+   */
+  swapNote?: string;
+  /** A planned workout the client swapped for another (it stays on its day): "Swapped", never Missed. */
+  swapped?: boolean;
   /** Its first exercises, shown on the taller week-view cards. */
   preview?: WorkoutPreview;
   /** Its finished log was logged by the coach (an in-person session), not by the client. */
@@ -526,7 +533,7 @@ function DayItems({
     <ul className={styles.items}>
       {items.map((item) =>
         item.addedByClient && item.logId && logHref ? (
-          <ClientAddedItem key={item.id} name={item.name} href={logHref(item.logId)} />
+          <ClientAddedItem key={item.id} name={item.name} href={logHref(item.logId)} swapNote={item.swapNote} />
         ) : (
           <DayItem
             key={item.id}
@@ -540,7 +547,7 @@ function DayItems({
             logHref={logHref}
             showPreview={showPreview}
             href={itemHref ? itemHref(item, editable) : null}
-            missed={item.logId === null && today !== null && date < today}
+            missed={item.logId === null && !item.swapped && today !== null && date < today}
             live={item.liveSync !== undefined && today !== null && isLiveWorkout({ ...item.liveSync, date }, today)}
           />
         ),
@@ -737,6 +744,7 @@ function DayItem({
         </Link>
       ) : null}
       {item.logId && item.loggedByCoach ? <span className={styles.coachNote}>Logged by coach</span> : null}
+      {!item.logId && item.swapped ? <span className={styles.coachNote}>Swapped by client</span> : null}
       {!item.logId && item.inProgress && !missed ? (
         <span className={styles.inProgressNote}>
           <span aria-hidden="true" className={styles.inProgressDot} />
@@ -781,13 +789,15 @@ const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
 const keepPress = { onPointerDown: stop, onMouseDown: stop, onTouchStart: stop };
 
 /** A workout the client added on the phone: a different look, "Added by client", and the whole card opens the log. */
-function ClientAddedItem({ name, href }: { name: string; href: string }) {
+function ClientAddedItem({ name, href, swapNote }: { name: string; href: string; swapNote?: string | undefined }) {
+  const tag = swapNote === undefined ? 'Added by client' : 'Done by client';
   return (
     <li className={cx(styles.item, styles.clientItem)} data-calendar-card>
-      <Link href={href} className={styles.clientLink} title={name} aria-label={`${name}, added by client: view the log`}>
+      <Link href={href} className={styles.clientLink} title={name} aria-label={`${name}${swapNote ? `, ${swapNote}` : ''}, ${tag.toLowerCase()}: view the log`}>
         <span className={styles.itemName}>{name}</span>
+        {swapNote ? <span className={styles.clientTag}>{swapNote}</span> : null}
         <span className={styles.clientTag}>
-          <span aria-hidden="true">✓</span> Added by client
+          <span aria-hidden="true">✓</span> {tag}
         </span>
       </Link>
     </li>

@@ -78,6 +78,7 @@ const KNOWN_WRITERS = new Set([
   'lib/form-queue.ts',
   'lib/outbox.ts',
   'lib/progress-hub-api.ts',
+  'lib/workout-swap-api.ts',
   'lib/use-forms.tsx',
   'lib/history-api.ts',
   'lib/log-api.ts',

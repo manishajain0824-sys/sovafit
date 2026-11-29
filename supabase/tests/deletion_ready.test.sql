@@ -36,6 +36,7 @@ select is(
     'client_invites(accepted_by)>auth.users:c', 'client_invites(created_by)>auth.users:n',
     'client_limitations(client_id)>auth.users:c',
     'client_notes(client_id)>auth.users:c', 'client_notes(created_by)>auth.users:n',
+    'client_settings(user_id)>auth.users:c',
     'client_stats(client_id)>auth.users:c',
     'client_task_completions(client_id)>auth.users:c', 'client_task_completions(completed_by)>auth.users:n',
     'client_tasks(client_id)>auth.users:c', 'client_tasks(created_by)>auth.users:n',
@@ -207,6 +208,7 @@ insert into public.client_goals (workspace_id, client_id, goal) values (:'ws', :
 insert into public.client_limitations (workspace_id, client_id, body) values (:'ws', :'vic', 'Knee');
 insert into public.client_flags (workspace_id, client_id, region, side, type, note, created_by) values (:'ws', :'vic', 'knee', 'L', 'pain', 'Knee', :'coach');
 insert into public.client_notes (workspace_id, client_id, body, created_by) values (:'ws', :'vic', 'Note', :'coach');
+insert into public.client_settings (workspace_id, user_id, allow_workout_swap) values (:'ws', :'vic', true);
 insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
 insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
 insert into public.client_forms (workspace_id, client_id, template_id)

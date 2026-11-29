@@ -18,6 +18,7 @@ import { LiveRefresh } from '@/components/live-refresh';
 import { renderTime } from '@/lib/live-refresh';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { loadPlannedNames, swapText, type SwapColumns } from '@/lib/workout-swaps';
 import { ClientFilter } from './client-filter';
 import { ActivityFeed, type FeedRow } from './activity-feed';
 import styles from './activity.module.css';
@@ -40,7 +41,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   const supabase = await createServerSupabase();
   let logsQuery = supabase
     .from('workout_logs')
-    .select(`client_id, logged_by, ${LOG_TREE_SELECT}`)
+    .select(`client_id, logged_by, replaces_workout_id, swap_kind, ${LOG_TREE_SELECT}`)
     .eq('workspace_id', workspaceId)
     .eq('status', 'completed')
     .order('finished_at', { ascending: false })
@@ -86,7 +87,9 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   const options = [...names].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => ({ id, name }));
 
   // Built by concatenation, so supabase-js cannot infer the shape; LogTreeRow describes it.
-  const logRows = (logs.data as unknown as (LogTreeRow & { client_id: string; logged_by: string | null })[]).slice(0, PAGE_SIZE);
+  const logRows = (logs.data as unknown as (LogTreeRow & SwapColumns & { client_id: string; logged_by: string | null })[]).slice(0, PAGE_SIZE);
+  // Swap today's workout: "Swapped Corrective for Monday Upper". A failed name read just shows the plain names.
+  const plannedNames = await loadPlannedNames(supabase, workspaceId, logRows).catch(() => new Map<string, string>());
   const review = logReviewByLog(
     logRows.map((r) => ({ id: r.id, clientId: r.client_id, loggedBy: r.logged_by })),
     comments.data.map((c) => ({ logId: c.log_id, authorId: c.author_id })),
@@ -96,19 +99,26 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     const log = logRowToDoc(row);
     const volumeKg = logVolumeKg(log);
     const state = review.get(row.id) ?? { comments: 0, reviewed: false };
+    const swap = swapText(row, plannedNames);
     return [
       {
         id: row.id,
         href: `/clients/${row.client_id}/logs/${row.id}`,
         clientId: row.client_id,
         clientName: names.get(row.client_id) ?? 'Client',
-        workoutName: row.name,
+        workoutName: swap?.title ?? row.name,
         finishedAt: row.finished_at,
-        facts: [formatLogDuration(logDurationS(log)), count(completedSetCount(log), 'set', 'sets'), ...(volumeKg > 0 ? [formatLogVolume(volumeKg, units)] : [])].join(' · '),
+        facts: [
+          formatLogDuration(logDurationS(log)),
+          count(completedSetCount(log), 'set', 'sets'),
+          ...(volumeKg > 0 ? [formatLogVolume(volumeKg, units)] : []),
+          ...(swap?.note ? [swap.note] : []),
+        ].join(' · '),
         hasPr: prLogs.has(row.id),
         autoFinished: row.auto_finished,
         byCoach: isLoggedByCoach({ loggedBy: row.logged_by, clientId: row.client_id }),
-        planned: isPlannedLog(log),
+        // A swap was done instead of a planned workout: its line says so, no "Unplanned" chip.
+        planned: isPlannedLog(log) || swap !== null,
         reviewed: state.reviewed,
         comments: state.comments,
       },

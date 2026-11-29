@@ -1370,6 +1370,38 @@ export type Database = {
           },
         ]
       }
+      client_settings: {
+        Row: {
+          allow_workout_swap: boolean
+          created_at: string
+          updated_at: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          allow_workout_swap?: boolean
+          created_at?: string
+          updated_at?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          allow_workout_swap?: boolean
+          created_at?: string
+          updated_at?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_stats: {
         Row: {
           best_streak: number
@@ -3881,9 +3913,11 @@ export type Database = {
           logged_by: string | null
           name: string
           notes: string | null
+          replaces_workout_id: string | null
           revision: number
           started_at: string
           status: Database["public"]["Enums"]["log_status"]
+          swap_kind: string | null
           taken_over_from: string | null
           updated_at: string
           workout_id: string | null
@@ -3901,9 +3935,11 @@ export type Database = {
           logged_by?: string | null
           name: string
           notes?: string | null
+          replaces_workout_id?: string | null
           revision?: number
           started_at?: string
           status?: Database["public"]["Enums"]["log_status"]
+          swap_kind?: string | null
           taken_over_from?: string | null
           updated_at?: string
           workout_id?: string | null
@@ -3921,9 +3957,11 @@ export type Database = {
           logged_by?: string | null
           name?: string
           notes?: string | null
+          replaces_workout_id?: string | null
           revision?: number
           started_at?: string
           status?: Database["public"]["Enums"]["log_status"]
+          swap_kind?: string | null
           taken_over_from?: string | null
           updated_at?: string
           workout_id?: string | null

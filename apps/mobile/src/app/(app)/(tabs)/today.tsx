@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { countExercises, localToday, logSetCount, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { NameSheet } from '@/components/log/name-sheet';
+import { SwapSheet } from '@/components/log/swap-sheet';
+import { useStartWorkout } from '@/lib/use-start-workout';
+import { useWorkoutSwap } from '@/lib/use-workout-swap';
+import { logUnplannedVisible, swapButtonVisible } from '@/lib/workout-swap-logic';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
 import { TaskUndoBar, TasksTile } from '@/components/today/tasks-tile';
@@ -12,7 +16,7 @@ import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog, todayLogChange } from '@/lib/coach-watch';
 import { useTodayLogsLive } from '@/lib/today-live';
-import { CommunityPeek, FoodCard, RestCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { CommunityPeek, FoodCard, RestCard, SwappedCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
@@ -303,6 +307,20 @@ export default function Today() {
     () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, pending),
     [data, active, finished, pending],
   );
+  // Swap today's workout: the coach's switch, and which of today's workouts were swapped (the planned one stays).
+  const todayIds = useMemo(() => (data?.kind === 'today' ? data.workouts.map((w) => w.id) : []), [data]);
+  const { allowSwap, swaps } = useWorkoutSwap(todayIds, refreshKey);
+  const swapStart = useStartWorkout();
+  const [swapFor, setSwapFor] = useState<WorkoutSummary | null>(null);
+  function openSwap(w: WorkoutSummary) {
+    if (swapStart.isFree()) setSwapFor(w);
+  }
+  async function buildOwn(name: string) {
+    if (swapFor && (await swapStart.startUnplanned(name, swapFor.id))) setSwapFor(null);
+  }
+  async function doPast(logId: string) {
+    if (swapFor && (await swapStart.startPast(logId, swapFor.id))) setSwapFor(null);
+  }
 
   // "Up next" in the done card: once every one of today's workouts is done, read the next planned one. Best effort
   // and never waited for (a failed read just leaves the line out); not offline, nor while a workout is going.
@@ -465,7 +483,7 @@ export default function Today() {
         {/* A new client with nothing planned yet: the rest day (TD3, state c) and the tiles, like any day with no plan. */}
         {data?.kind === 'first-time' ? (
           <>
-            <RestCard next={null} today={today} onLogAnyway={logAnyway} />
+            <RestCard next={null} today={today} onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined} />
             <TodayTiles refreshKey={refreshKey} />
             {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
             <FoodCard refreshKey={refreshKey} />
@@ -477,7 +495,14 @@ export default function Today() {
         {data?.kind === 'today'
           ? cards.map((card, i) => {
               if (card.kind === 'rest-next' || card.kind === 'rest-none') {
-                return <RestCard key={card.kind} next={card.kind === 'rest-next' ? data.next : null} today={today} onLogAnyway={logAnyway} />;
+                return (
+                  <RestCard
+                    key={card.kind}
+                    next={card.kind === 'rest-next' ? data.next : null}
+                    today={today}
+                    onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
+                  />
+                );
               }
               const w = data.workouts.find((x) => x.id === card.id);
               if (!w) return null;
@@ -499,6 +524,10 @@ export default function Today() {
                   />
                 );
               }
+              const swapped = swaps[w.id];
+              if (swapped && !statuses[w.id]) {
+                return <SwappedCard key={w.id} workout={w} swap={swapped} onOpen={openLog} onView={openSummary} />;
+              }
               return (
                 <WorkoutCard
                   key={w.id}
@@ -510,6 +539,11 @@ export default function Today() {
                   onStart={() => void startWorkout(w)}
                   onView={openSummary}
                   upNext={i === cards.length - 1 ? upNext : null}
+                  onSwap={
+                    swapButtonVisible({ allowSwap, scheduledOn: w.scheduledOn, today, status: statuses[w.id] ?? null, swapped: !!swapped })
+                      ? () => openSwap(w)
+                      : undefined
+                  }
                 />
               );
             })
@@ -546,6 +580,15 @@ export default function Today() {
         busy={starting === 'unplanned'}
         onStart={(name) => void startUnplanned(name)}
         onClose={() => setNaming(false)}
+      />
+
+      <SwapSheet
+        visible={swapFor !== null}
+        plannedName={swapFor?.name ?? ''}
+        starting={swapStart.starting}
+        onBuild={(name) => void buildOwn(name)}
+        onPast={(logId) => void doPast(logId)}
+        onClose={() => setSwapFor(null)}
       />
     </Screen>
   );
