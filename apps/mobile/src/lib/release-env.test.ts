@@ -23,3 +23,13 @@ describe('releaseEnvProblems (fails a Release build)', () => {
     expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'https://abc.supabase.co' })[0]).toContain('missing');
   });
 });
+
+
+describe('releaseEnvProblems with the publishable key', () => {
+  it('accepts EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY on its own', () => {
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'https://x.supabase.co', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_abc' })).toEqual([]);
+  });
+  it('refuses a secret key in the publishable slot', () => {
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'https://x.supabase.co', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_abc' }).join(' ')).toMatch(/secret key/);
+  });
+});

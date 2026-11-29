@@ -29,10 +29,12 @@ function releaseEnvProblems(env) {
   if (!parsed) problems.push('EXPO_PUBLIC_SUPABASE_URL is missing or not a URL.');
   else if (parsed.protocol !== 'https:') problems.push(`EXPO_PUBLIC_SUPABASE_URL must be https for a Release build (it is ${parsed.protocol}//${parsed.host}).`);
   else if (LOCAL_HOST.test(parsed.hostname)) problems.push(`EXPO_PUBLIC_SUPABASE_URL points at a local address (${parsed.hostname}).`);
-  const key = env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-  if (!key) problems.push('EXPO_PUBLIC_SUPABASE_ANON_KEY is missing.');
-  else if (key.startsWith('sb_secret_')) problems.push('EXPO_PUBLIC_SUPABASE_ANON_KEY is a secret key: only the anon or publishable key may ship in the app.');
-  else if (!key.startsWith('sb_publishable_') && jwtRole(key) !== 'anon') problems.push('EXPO_PUBLIC_SUPABASE_ANON_KEY is not the anon or publishable key.');
+  // The app prefers EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY and falls back to the legacy anon key (src/lib/supabase.ts).
+  const name = env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ? 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY' : 'EXPO_PUBLIC_SUPABASE_ANON_KEY';
+  const key = env[name];
+  if (!key) problems.push('EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or the legacy EXPO_PUBLIC_SUPABASE_ANON_KEY) is missing.');
+  else if (key.startsWith('sb_secret_')) problems.push(`${name} is a secret key: only the anon or publishable key may ship in the app.`);
+  else if (!key.startsWith('sb_publishable_') && jwtRole(key) !== 'anon') problems.push(`${name} is not the anon or publishable key.`);
   return problems;
 }
 
@@ -45,7 +47,7 @@ if (require.main === module) {
   const expoEnv = require(require.resolve('@expo/env', { paths: [require.resolve('expo/package.json', { paths: [root] })] }));
   const { env: fromFiles } = expoEnv.get(root, { force: true, silent: true });
   const merged = { ...fromFiles };
-  for (const k of ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY']) if (process.env[k]) merged[k] = process.env[k];
+  for (const k of ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY', 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY']) if (process.env[k]) merged[k] = process.env[k];
   const problems = releaseEnvProblems(merged);
   if (problems.length) {
     for (const p of problems) console.error(`error: ${p} Run \`pnpm --filter mobile env:staging\` before archiving.`);
