@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The database's per-user limits (messages, community posts, comments, reports) raise P0429 / rate_limited.
+// The database's per-user limits (messages, community posts, comments, reports) raise PT429 (HTTP 429), P0429 or rate_limited.
 const { result } = vi.hoisted(() => ({ result: { error: null as { code?: string; message: string } | null } }));
 vi.mock('./outbox-files', () => ({ photoUri: (v: string) => v }));
 vi.mock('./realtime', () => ({ subscribeChanges: () => undefined }));
@@ -47,7 +47,7 @@ describe('rate limits show "a bit fast"', () => {
   });
 
   it('a message: refused with the friendly text (Retry sends it later)', async () => {
-    result.error = { code: 'P0429', message: 'rate_limited' };
+    result.error = { code: 'PT429', message: 'too many requests' };
     await expect(insertMessage({ client_msg_id: 'm1' } as Parameters<typeof insertMessage>[0], 'u1')).rejects.toMatchObject({ kind: 'refused', message: FAST });
   });
 });

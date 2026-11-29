@@ -39,7 +39,7 @@ describe('fail', () => {
 
 describe('failFor', () => {
   it('turns the database rate limit into rate_limited, and is not reported as a server failure', () => {
-    expect(failFor({ code: 'P0429', message: 'rate_limited' }, 'message_send_failed', 'action:messages.sendMessage')).toEqual({ ok: false, code: 'rate_limited' });
+    expect(failFor({ code: 'PT429', message: 'too many requests' }, 'message_send_failed', 'action:messages.sendMessage')).toEqual({ ok: false, code: 'rate_limited' });
     expect(reportServerError).not.toHaveBeenCalled();
   });
   it('keeps the given code for any other error', () => {

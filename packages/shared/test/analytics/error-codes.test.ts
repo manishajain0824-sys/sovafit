@@ -53,6 +53,7 @@ describe('codeForMessage', () => {
 
 describe('isRateLimited', () => {
   it('recognises the database rate limit by code or message', () => {
+    expect(isRateLimited({ code: 'PT429', message: 'slow down' })).toBe(true);
     expect(isRateLimited({ code: 'P0429', message: 'slow down' })).toBe(true);
     expect(isRateLimited({ code: 'P0001', message: 'rate_limited' })).toBe(true);
     expect(isRateLimited({ message: 'error: rate_limited (messages)' })).toBe(true);

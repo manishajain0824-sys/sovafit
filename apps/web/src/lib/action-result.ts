@@ -20,7 +20,7 @@ export function fail(code: ErrorCode, where: string): ActionFailure {
 }
 
 /**
- * `fail(code)` for a database error, except the per-user rate limit (P0429 / rate_limited on messages, community
+ * `fail(code)` for a database error, except the per-user rate limit (PT429 / P0429 / rate_limited on messages, community
  * posts, comments and reports), which becomes `rate_limited` ("You're going a bit fast…").
  */
 export function failFor(error: { code?: string | null; message?: string | null } | null, code: ErrorCode, where: string): ActionFailure {
