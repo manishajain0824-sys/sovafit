@@ -3,7 +3,14 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Mailer } from '../send-invite/mailer.ts';
 import { purgeStorage } from '../_shared/purge-storage.ts';
 import type { PosthogEraser } from './posthog.ts';
-import { COACH_ACCOUNT_MESSAGE, createHandler, type HandlerDeps } from './index.ts';
+import {
+  COACH_ACCOUNT_MESSAGE,
+  REAUTH_MESSAGE,
+  RECENT_SIGN_IN_SECONDS,
+  createHandler,
+  lastSignInAt,
+  type HandlerDeps,
+} from './index.ts';
 
 // Runs against the local stack (SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY from `supabase status`).
 const URL_ = Deno.env.get('SUPABASE_URL') ?? 'http://127.0.0.1:54321';
@@ -155,6 +162,46 @@ Deno.test('delete-account: 401 without a JWT or with a bad one', async () => {
   const b = await handler(post('not-a-jwt'));
   assertEquals(b.status, 401);
   await b.body?.cancel();
+});
+
+/** An unsigned token with this payload (lastSignInAt only reads it; the handler gets it past getUser first). */
+const fakeJwt = (payload: unknown) =>
+  `x.${btoa(JSON.stringify(payload)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}.y`;
+
+Deno.test('lastSignInAt: newest amr timestamp, null when missing or malformed', () => {
+  assertEquals(lastSignInAt(fakeJwt({ amr: [{ method: 'password', timestamp: 100 }, { method: 'totp', timestamp: 250 }] })), 250);
+  assertEquals(lastSignInAt(fakeJwt({ iat: 999, amr: [] })), null, 'iat alone is not a sign-in time');
+  assertEquals(lastSignInAt(fakeJwt({ iat: 999 })), null);
+  assertEquals(lastSignInAt(fakeJwt({ amr: [{ method: 'password', timestamp: 'soon' }] })), null);
+  assertEquals(lastSignInAt('not-a-jwt'), null);
+  assertEquals(lastSignInAt('a.%%%.b'), null);
+});
+
+Deno.test('delete-account: a sign-in older than 10 minutes must sign in again; nothing is deleted (L4)', async () => {
+  try {
+    const s = await seed();
+    const token = await jwtFor(s.client.email);
+    const signedInAt = lastSignInAt(token);
+    assert(signedInAt !== null, 'the auth server puts the sign-in time in amr');
+    const { handler, sent, erased } = handlerWith({ now: () => (signedInAt + RECENT_SIGN_IN_SECONDS + 1) * 1000 });
+
+    const res = await handler(post(token));
+    assertEquals(res.status, 403);
+    assertEquals(await res.json(), { error: 'reauth_required', message: REAUTH_MESSAGE });
+    assertEquals(await userExists(s.client.id), true, 'the account is still there');
+    for (const f of s.files) assertEquals(await fileExists(f.bucket, f.path), true, `${f.bucket} file is still there`);
+    assertEquals(sent.length, 0);
+    assertEquals(erased, []);
+
+    // Just inside the window it goes ahead.
+    const fresh = handlerWith({ now: () => (signedInAt + RECENT_SIGN_IN_SECONDS - 5) * 1000 });
+    const ok = await fresh.handler(post(token));
+    assertEquals(ok.status, 200);
+    assertEquals(await ok.json(), { deleted: true });
+    assertEquals(await userExists(s.client.id), false);
+  } finally {
+    await cleanup();
+  }
 });
 
 Deno.test('delete-account: a client erases everything, the coach is told, a second call still succeeds', async () => {
