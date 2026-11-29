@@ -46,8 +46,10 @@
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-caption);
   /* Lines up under the wordmark, past the owl: the md lockup is 1.9em tall and its wordmark starts at 101.46 / 102 of
-     that height (LOGO_LOCKUP.small). */
+     that height (LOGO_LOCKUP.small). The owl's point dips 14 units below the baseline (box bottom 20 / 102 under it);
+     pull the name up 8 of those so it sits as close under the word as before the owl was centred. */
   padding-left: calc(19px * 1.9 * 0.9947);
+  margin-top: calc(19px * 1.9 * -8 / 102);
   color: var(--ct-text2);
   overflow-wrap: anywhere;
 }
