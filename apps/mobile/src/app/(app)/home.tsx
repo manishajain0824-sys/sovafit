@@ -8,7 +8,7 @@ import type { CoachAccount } from '@/lib/coach-account';
 import { coachSiteUrl, signedInAs, siteHost } from '@/lib/coach-account-logic';
 import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
-import { signOutAndForget } from '@/lib/sign-out';
+import { askToSignOut } from '@/lib/sign-out-prompt';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -100,7 +100,7 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
           <Button testID="check-again" title="Check again" onPress={() => void checkAgain()} busy={checking} />
         </Card>
       )}
-      <TextButton testID="sign-out" title="Sign out" onPress={() => void signOutAndForget()} />
+      <TextButton testID="sign-out" title="Sign out" onPress={() => void askToSignOut()} />
     </Screen>
   );
 }
@@ -134,7 +134,7 @@ function CoachAccountScreen({ account }: { account: CoachAccount }) {
           </Text>
         </View>
       </Card>
-      <TextButton testID="sign-out" title="Sign out" onPress={() => void signOutAndForget()} />
+      <TextButton testID="sign-out" title="Sign out" onPress={() => void askToSignOut()} />
     </Screen>
   );
 }

@@ -96,19 +96,30 @@ describe('keysToForget', () => {
 });
 
 describe('unsentCount', () => {
-  it('counts what is still waiting to be sent: messages, meals, form answers and finished workouts', () => {
+  it('counts what is still waiting to be sent: messages, meals, form answers, finished workouts and the active workout', () => {
     const entries: [string, string | null][] = [
       [outboxKey('u1'), JSON.stringify([{}, {}])],
       [foodQueueKey('u1', 'w1'), JSON.stringify([{}])],
       [formQueueKey('u1'), JSON.stringify([{}])],
       [`${logStoreKey('u1')}.pending`, JSON.stringify([{}, {}, {}])],
       [todayCacheKey('name', 'u1'), JSON.stringify(['not', 'a', 'queue'])],
-      [logStoreKey('u1'), JSON.stringify({ log: {} })],
+      [logStoreKey('u1'), JSON.stringify({ log: {}, lastSyncedRevision: 0 })],
+      [`${logStoreKey('u1')}.rejected`, JSON.stringify({ log: {} })],
     ];
-    expect(unsentCount(entries)).toBe(7);
+    // 2 + 1 + 1 + 3 queued, plus the workout in the active slot (in progress or finished, not yet confirmed).
+    expect(unsentCount(entries)).toBe(8);
   });
 
   it('ignores empty, missing and unreadable values', () => {
-    expect(unsentCount([[outboxKey('u1'), null], [formQueueKey('u1'), 'not json'], [foodQueueKey('u1', 'w'), '[]'], [outboxKey('u2'), '{}']])).toBe(0);
+    expect(
+      unsentCount([
+        [outboxKey('u1'), null],
+        [formQueueKey('u1'), 'not json'],
+        [foodQueueKey('u1', 'w'), '[]'],
+        [outboxKey('u2'), '{}'],
+        [logStoreKey('u1'), 'not json'],
+        [logStoreKey('u2'), '"x"'],
+      ]),
+    ).toBe(0);
   });
 });

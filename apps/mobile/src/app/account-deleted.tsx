@@ -16,7 +16,7 @@ import { useTheme } from '@/theme/use-theme';
 export default function AccountDeletedScreen() {
   const router = useRouter();
   const { text, space } = useTheme();
-  const signedOut = useRef<Promise<void> | null>(null);
+  const signedOut = useRef<Promise<unknown> | null>(null);
   const [allowed] = useState(accountDeletedPassed);
 
   useEffect(() => {

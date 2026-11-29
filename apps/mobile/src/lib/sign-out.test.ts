@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type FakeSession = { user: { id: string } } | null;
-const { calls, store, session } = vi.hoisted(() => {
+const { calls, store, session, signOutFails } = vi.hoisted(() => {
   const session: { current: FakeSession } = { current: { user: { id: 'u1' } } };
-  return { calls: [] as string[], store: new Map<string, string>(), session };
+  return { calls: [] as string[], store: new Map<string, string>(), session, signOutFails: { current: false } };
 });
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -21,14 +21,20 @@ vi.mock('./outbox-files', () => ({
   },
 }));
 vi.mock('./analytics/client', () => ({ resetAnalytics: () => undefined }));
+vi.mock('./log-notifications', () => ({
+  clearAllLocalNotifications: () => {
+    calls.push('notifications');
+    return Promise.resolve();
+  },
+}));
 vi.mock('./supabase', () => ({
   supabase: {
     auth: {
       getSession: () => Promise.resolve({ data: { session: session.current } }),
       signOut: () => {
         calls.push('signOut');
-        session.current = null;
-        return Promise.resolve({ error: null });
+        if (!signOutFails.current) session.current = null;
+        return Promise.resolve({ error: signOutFails.current ? { message: 'x' } : null });
       },
     },
   },
@@ -47,6 +53,7 @@ beforeEach(() => {
   calls.length = 0;
   store.clear();
   session.current = { user: { id: 'u1' } };
+  signOutFails.current = false;
   vi.useFakeTimers();
 });
 afterEach(() => vi.useRealTimers());
@@ -97,5 +104,26 @@ describe('signOutAndForget', () => {
     store.set('caltracker.today.name.u2', '"Ana"');
     await vi.advanceTimersByTimeAsync(2_000);
     expect(store.has('caltracker.today.name.u2')).toBe(true);
+  });
+
+  it('signs out first and wipes only once the session is gone (also the scheduled notifications)', async () => {
+    store.set('caltracker.form.u1.f1', '{}');
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(done).resolves.toBe(true);
+    expect(calls.indexOf('signOut')).toBeLessThan(calls.indexOf('forget'));
+    expect(calls).toContain('notifications');
+  });
+
+  it('wipes nothing and returns false when the sign-out did not take', async () => {
+    signOutFails.current = true;
+    store.set('caltracker.form.u1.f1', '{}');
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(done).resolves.toBe(false);
+    expect(store.has('caltracker.form.u1.f1')).toBe(true);
+    expect(calls).not.toContain('forget');
+    expect(calls).not.toContain('notifications');
+    expect(calls).not.toContain('photos');
   });
 });

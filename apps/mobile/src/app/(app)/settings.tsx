@@ -17,8 +17,8 @@ import { lockCardNative } from '@/lib/lock-card-native';
 import { useLockCardPref } from '@/lib/lock-card-pref';
 import { appRelease, openHelpLegal } from '@/lib/open-help-legal';
 import { useSession } from '@/lib/session';
-import { SIGN_OUT_QUESTION, accountLine, signOutMessage } from '@/lib/settings-logic';
-import { signOutAndForget, unsentOnThisPhone } from '@/lib/sign-out';
+import { accountLine } from '@/lib/settings-logic';
+import { askToSignOut } from '@/lib/sign-out-prompt';
 import { fetchFullName, readCachedFullName } from '@/lib/today-api';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -53,14 +53,8 @@ export default function SettingsScreen() {
   const paused = notificationsPaused(permission);
   const health = useAppleHealth();
 
-  // Sign out forgets everything this phone saved, unsent items too: say so first.
-  const confirmSignOut = () =>
-    void unsentOnThisPhone().then((unsent) =>
-      Alert.alert(SIGN_OUT_QUESTION, signOutMessage(unsent), [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign out', style: 'destructive', onPress: () => void signOutAndForget() },
-      ]),
-    );
+  // Sign out forgets everything this phone saved, unsent items too: askToSignOut says so first.
+  const confirmSignOut = () => void askToSignOut();
 
   const openLegal = () =>
     Alert.alert('Terms & privacy policy', undefined, [

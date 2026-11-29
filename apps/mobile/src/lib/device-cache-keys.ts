@@ -42,17 +42,26 @@ export function keysToForget(allKeys: readonly string[]): string[] {
 
 /** Queues of things still waiting to be sent: the message outbox, meals, form answers and finished workouts. */
 const UNSENT_QUEUE = /^caltracker\.(messageOutbox|foodQueue|formQueue)\.|^caltracker\.activeLog\.[^.]+\.pending$/;
+/** The active workout slot: the workout in progress, or one just finished and not yet confirmed by the server. */
+const ACTIVE_SLOT = /^caltracker\.activeLog\.[^.]+$/;
 
-/** How many items are still waiting to be sent (Sign out warns that it deletes them). Unreadable values count as none. */
+/**
+ * How many items Sign out would delete that aren't safely on the server: queued messages, meals, form answers and
+ * finished workouts, plus the workout in the active slot (in progress, or finished and not yet confirmed).
+ * Unreadable values count as none.
+ */
 export function unsentCount(entries: readonly (readonly [string, string | null])[]): number {
   let n = 0;
   for (const [key, value] of entries) {
-    if (!UNSENT_QUEUE.test(key) || value === null) continue;
+    if (value === null) continue;
+    const queue = UNSENT_QUEUE.test(key);
+    if (!queue && !ACTIVE_SLOT.test(key)) continue;
     try {
       const parsed: unknown = JSON.parse(value);
-      if (Array.isArray(parsed)) n += parsed.length;
+      if (queue && Array.isArray(parsed)) n += parsed.length;
+      else if (!queue && typeof parsed === 'object' && parsed !== null && 'log' in parsed) n += 1;
     } catch {
-      // not a queue we can read
+      // not a value we can read
     }
   }
   return n;
