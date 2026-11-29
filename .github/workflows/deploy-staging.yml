@@ -1,6 +1,6 @@
 name: Deploy staging
 
-# Deploys migrations, the Edge Functions (send-invite, accept-invite), the web app (staging.sovafit.app) and the admin
+# Deploys migrations, the Edge Functions (send-invite, accept-invite), the web app (coach.sovafit.app; staging.sovafit.app redirects there) and the admin
 # site (admin.sovafit.app, on the staging database until go-live; docs/runbooks/admin.md) to staging.
 # Automatic runs start only after the CI workflow succeeds on a push to main (workflow_run), so a red merge never
 # reaches staging. Manual runs must be started from main.
@@ -44,7 +44,9 @@ permissions:
 
 env:
   SUPABASE_CLI_VERSION: 2.67.1
-  STAGING_SITE_URL: https://staging.sovafit.app
+  # The coach site: invite links (PUBLIC_SITE_URL on the Edge Functions) and the smoke tests. Not staging.sovafit.app,
+  # which now redirects here.
+  STAGING_SITE_URL: https://coach.sovafit.app
 
 jobs:
   require-main:
@@ -426,7 +428,7 @@ jobs:
       cancel-in-progress: false
     # Not secret. The secret / service role keys are set only on the steps below that use them, never around `pnpm install`.
     env:
-      PUBLIC_SITE_URL: https://staging.sovafit.app
+      PUBLIC_SITE_URL: https://coach.sovafit.app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

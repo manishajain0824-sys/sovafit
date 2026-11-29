@@ -8,11 +8,11 @@
  */
 
 /**
- * The site that hosts the email images. The one value to change when the coach site moves to the apex
- * (https://sovafit.app): then update the three supabase/templates/*.html (their test names the line), re-paste them
+ * The site that hosts the email images. The coach site (moved from https://staging.sovafit.app, which keeps
+ * serving /email/ for emails already sent). The one value to change if the coach site moves again: then update the three supabase/templates/*.html (their test names the line), re-paste them
  * in the Supabase dashboard (docs/runbooks/staging.md) and redeploy the Edge Functions.
  */
-export const EMAIL_SITE_URL = 'https://staging.sovafit.app';
+export const EMAIL_SITE_URL = 'https://coach.sovafit.app';
 
 /**
  * Served from apps/web/public, outside the sign-in check (apps/web/src/proxy.ts). Only URL-safe characters: the live

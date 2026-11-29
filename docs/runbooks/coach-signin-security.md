@@ -150,8 +150,30 @@ Supabase Auth holds the passkey settings per project, so each environment has it
 | Environment | Relying Party ID | Origins |
 | --- | --- | --- |
 | Local | `localhost` | `http://localhost:3000` |
-| Staging | `staging.caltracker.app` | `https://staging.caltracker.app` |
-| Production | decide at go-live (`caltracker.app` lets passkeys work on every subdomain) | `https://caltracker.app` |
+| Staging project (coach site) | `sovafit.app` (from the coach.sovafit.app cut-over; was `staging.sovafit.app`, before that `staging.caltracker.app`) | `https://coach.sovafit.app`, plus `https://staging.sovafit.app` for the first 7 days (free rollback) |
+| Production | decide at go-live (`sovafit.app` lets passkeys work on every subdomain) | `https://coach.sovafit.app` |
+
+The RP ID is a Supabase Auth setting (`webauthn_rp_id`, `webauthn_rp_origins`, `webauthn_rp_display_name` in the
+Management API's `/v1/projects/<ref>/config/auth`; dashboard: Authentication -> Passkeys), not app code: the site only
+calls `supabase.auth.registerPasskey()` / passkey sign-in, and the browser checks the RP ID against the page's host. The
+RP ID must be the page's host or a parent of it, so `staging.sovafit.app` cannot serve coach.sovafit.app: the cut-over
+sets it to `sovafit.app`, which covers every subdomain, so a later move (to the apex, or a new subdomain) needs only a
+new origin, never another RP ID change.
+
+Changing the RP ID ends every passkey made under the old one (5 passkeys on 3 coach accounts on 29 Nov 2026). The
+`coach_passkeys` rows and Supabase's passkey records survive, so the site still counts the passkey as a method
+(`hasSecondMethod`): a coach who also has the authenticator app gets the code step as before (the code is the default
+whenever `totp_factor_id` is set), then removes the dead passkey and adds a new one in Profile. A coach whose only
+method is a passkey gets "Use your passkey", which can no longer succeed: before the change, an admin runs **Reset
+two-step sign-in** for them (admin site, the coach's page), so their next sign-in starts set-up. Do not delete
+`coach_passkeys` rows by SQL: the Supabase passkey would stay and count as unapproved. Find those coaches first:
+
+```sql
+select u.email, count(p.passkey_id) as passkeys
+from public.coach_passkeys p join auth.users u on u.id = p.user_id
+left join public.coach_security cs on cs.user_id = p.user_id
+where cs.totp_factor_id is null group by u.email;
+```
 
 **The RP ID can't change later**: every passkey made under one ID stops working under another. Staging passkeys will
 not carry over to production.
@@ -168,6 +190,7 @@ upgraded, the same goes in `supabase/config.toml` as `[auth.passkey] enabled = t
 1. Authentication → Passkeys: enable; RP display name `CalTracker`; RP ID `staging.caltracker.app`; origins
    `https://staging.caltracker.app`. Then check it took: `curl -s https://<staging-ref>.supabase.co/auth/v1/settings -H
    "apikey: <anon key>"` must show `"passkeys_enabled":true`. (While it doesn't, passkey sign-ins are refused.)
+   Since the coach.sovafit.app cut-over: RP ID `sovafit.app`, origins `https://coach.sovafit.app`.
 2. Authentication → Sign In / Providers → **Allow new users to sign up: off**. Coach creation (admin-coach,
    `inviteUserByEmail`) and invite acceptance (accept-invite, `admin.createUser`) use admin APIs and keep working.
 3. Leave Supabase's own **CAPTCHA protection off for now** (see "Supabase CAPTCHA" below for when and how to turn it
@@ -202,7 +225,7 @@ stops checking it itself and leaves it to Supabase).
 
 When they do, at a quiet time and together:
 1. Supabase -> Authentication -> Attack Protection -> **Enable CAPTCHA protection**: provider Turnstile, secret = the
-   Turnstile secret key (one widget must list every hostname that sends tokens: `staging.sovafit.app`,
+   Turnstile secret key (one widget must list every hostname that sends tokens: `coach.sovafit.app`,
    `admin.sovafit.app`).
 2. Web and admin Workers: `SUPABASE_AUTH_CAPTCHA=on` (Worker var or secret), then redeploy or wait for the next deploy.
 3. Check: a sign-in on both sites works; `curl` to `/auth/v1/token?grant_type=password` without a token is refused.
@@ -233,3 +256,26 @@ Supabase sessions (`auth.sessions`; if the hosted database refuses that, the res
 coach is still locked out of the coach site, and their access token expires within an hour) and writes the audit row
 (`reset_two_step`); then the authenticator factors (not an admin's) and passkeys are removed from Supabase Auth. The
 password is not touched; the coach sets two-step up again, starting with the email code, at their next sign-in.
+
+## Coach host (coach.sovafit.app)
+
+The coach site moved from staging.sovafit.app to coach.sovafit.app (`COACH_HOST`, `LEGACY_SITE_HOST` in
+`packages/shared/src/invites/universal-links.ts`). Everything that builds an absolute address uses the coach host:
+invite emails (`PUBLIC_SITE_URL` on the Edge Functions, set by `deploy-staging.yml`), the email logo (`EMAIL_SITE_URL`,
+`supabase/templates/*.html`), the client app's "Open the coach site" default and the apex redirect.
+
+staging.sovafit.app keeps running on the same Worker: `apps/web/src/proxy.ts` sends every page to the same path and
+query on coach.sovafit.app (301 for GET/HEAD, 308 otherwise), but still serves `/invite/*` itself, the
+apple-app-site-association file and the public files (email images, privacy, terms). Reason: iPhone builds before 18
+only claim staging and the apex, invite emails sent before the cut-over link to staging, and iOS never opens an app
+for a link that redirects to another host.
+
+Live settings that are not in code, by hand: before the merge, Supabase Auth redirect URLs (add
+`https://coach.sovafit.app/**`, keep staging for 7 days) and Site URL (staging.md, step 2); together with the merge,
+the passkey RP ID `sovafit.app` with origins coach + staging for 7 days (above). Turnstile needs no change: the widget's
+domain is `sovafit.app`, which covers its subdomains, and the site checks the token's hostname against the request's
+host. Session, trusted-device and two-step cookies are per host, so every coach signs in again once on
+coach.sovafit.app (a form posted from an old staging tab is redirected but lands signed out).
+
+Never add a redirect from coach.sovafit.app back to staging.sovafit.app: browsers keep the staging -> coach 301, so the
+two would loop. To roll back, serve the site on both hosts (revert the redirect) instead.

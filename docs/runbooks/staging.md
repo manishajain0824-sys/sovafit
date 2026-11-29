@@ -1,6 +1,6 @@
 # Staging runbook
 
-Staging lives at https://staging.sovafit.app. Web app: Cloudflare Workers (OpenNext adapter). Backend: Supabase project `caltracker-staging` (ref `vfjnnofocxbpnhwpvkva`). Invite emails: Resend, from `invites@sovafit.app`.
+The coach site lives at https://coach.sovafit.app (moved from https://staging.sovafit.app, which now sends every page there with a 301, except invite pages and the apple-app-site-association file; cut-over steps: `docs/runbooks/coach-signin-security.md`, "Coach host"). Web app: Cloudflare Workers (OpenNext adapter). Backend: Supabase project `caltracker-staging` (ref `vfjnnofocxbpnhwpvkva`). Invite emails: Resend, from `invites@sovafit.app`.
 
 Admin site: https://admin.sovafit.app, deployed by the same pipeline against the staging database until go-live. See `docs/runbooks/admin.md`.
 
@@ -39,8 +39,8 @@ The smoke job uploads no test report: the repo is public, and Playwright's failu
 
 1. Add the new secrets above (`STAGING_SUPABASE_SERVICE_ROLE_KEY` first; the two smoke ones after the first deploy, see "Create the smoke coach").
 2. Supabase Dashboard -> Authentication -> URL Configuration:
-   - Site URL: `https://staging.sovafit.app`
-   - Redirect URLs: `https://staging.sovafit.app/**` and `caltracker://**` (keep `https://staging.caltracker.app/**` until 7 Jan 2027, while the old site still runs)
+   - Site URL: `https://coach.sovafit.app`
+   - Redirect URLs: `https://coach.sovafit.app/**` and `caltracker://**` (keep `https://staging.sovafit.app/**` for 7 days after the cut-over, for emails already sent; keep `https://staging.caltracker.app/**` until 7 Jan 2027, while the old site still runs)
 3. Supabase Dashboard -> Authentication -> SMTP (custom SMTP, so confirmation emails reach real inboxes; the built-in service is heavily rate-limited):
    - Host `smtp.resend.com`, port `465`, username `resend`, password = a Resend API key
    - Sender email `invites@sovafit.app`, sender name `CalTracker`
@@ -49,10 +49,10 @@ The smoke job uploads no test report: the repo is public, and Playwright's failu
    - **Invite user**: set the message body to the contents of `supabase/templates/invite.html`. The link is `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/set-password`.
    - **Reset password** (recommended): the same with `supabase/templates/recovery.html`, link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/set-password`.
    - **Magic link** (the coach's one-time code, `docs/runbooks/coach-signin-security.md`): `supabase/templates/magic-link.html`, subject `Your Sovafit code`.
-   - Local development applies these files automatically through `supabase/config.toml`; the hosted project does not read them, so paste them by hand. **Re-paste all three whenever a file in `supabase/templates/` changes** (the deploy does not carry them; e.g. the owl logo header, 2026-11-28). Paste the whole file: it starts with the logo table. Check `Site URL` (step 2) is `https://staging.sovafit.app`, because the link is built from it.
+   - Local development applies these files automatically through `supabase/config.toml`; the hosted project does not read them, so paste them by hand. **Re-paste all three whenever a file in `supabase/templates/` changes** (the deploy does not carry them; e.g. the owl logo header, 2026-11-28). Paste the whole file: it starts with the logo table. Check `Site URL` (step 2) is `https://coach.sovafit.app`, because the link is built from it.
    - The link only shows a **Continue** button; the one-time token is spent when the coach presses it. Email scanners (Outlook Safe Links and similar) open links but do not click, so they can no longer use the link up. The link format in the templates did not change.
 5. Supabase Dashboard -> Authentication -> Providers (Email) / Policies: set **Minimum password length** to **10**. Local config already says 10 (`minimum_password_length` in `supabase/config.toml`); the hosted project does not read it. The web and mobile apps also require 10 for new passwords (existing shorter passwords still sign in).
-6. Cloudflare: `sovafit.app` must be an active zone on the account the API token belongs to. The first deploy creates the `staging.sovafit.app` DNS record and certificate automatically (custom domain in `apps/web/wrangler.jsonc`).
+6. Cloudflare: `sovafit.app` must be an active zone on the account the API token belongs to. The first deploy creates the `staging.sovafit.app` and `coach.sovafit.app` DNS records and certificate automatically (custom domain in `apps/web/wrangler.jsonc`).
 7. **Sticker catch-up job** (once per project, staging and production each with their own value). Every 15 minutes the database awards stickers for finished workouts the phone never reported, by calling the `award-workout` Edge Function with a shared secret. Until these are set, every run of the job fails (shown in `cron.job_run_details`) and only the phone's own call awards stickers.
    - Make a long random secret on your computer, for example `openssl rand -hex 32`. Do not paste it into chat, files or GitHub.
    - Give it to the function: `supabase secrets set --project-ref <ref> AWARD_WORKOUT_SECRET=<secret>`. (Deploys do not overwrite it: the workflow only sets the invite secrets.)
@@ -197,7 +197,7 @@ The smoke job needs a real staging coach who has a password.
 Since two-step sign-in, a password alone only reaches the code step, so the smoke test also needs the smoke coach's
 authenticator secret. Do this once, by hand, in a private browser window (nothing is saved on your computer):
 
-1. Open `https://staging.sovafit.app/sign-in`, sign in with the smoke coach's email and password (Continue).
+1. Open `https://coach.sovafit.app/sign-in`, sign in with the smoke coach's email and password (Continue).
 2. "Check it's you": press **Email me a code**, open the email in the smoke mailbox, type the code, Continue.
 3. "Secure your account": pick **Authenticator app** (not Face ID / Touch ID: the test can't use a passkey).
 4. Under the QR code is the secret (groups of 4 letters and digits). Copy it exactly. Add it to your authenticator app
@@ -225,7 +225,7 @@ update both GitHub secrets.
 
 Invite and reset links are valid for 1 hour (`otp_expiry`) and work once. Ways back in, in order of preference:
 
-1. **Self-service**: the coach opens `https://staging.sovafit.app/sign-in`, clicks "Forgot password?", enters their email and follows the emailed link (Continue, then choose a password). The page always says "If that email has an account, we've sent a link", whether or not the account exists. Supabase limits how often an address can be emailed.
+1. **Self-service**: the coach opens `https://coach.sovafit.app/sign-in`, clicks "Forgot password?", enters their email and follows the emailed link (Continue, then choose a password). The page always says "If that email has an account, we've sent a link", whether or not the account exists. Supabase limits how often an address can be emailed.
 2. **From us**: Actions -> Deploy staging -> `provision-coach` again with the same email. If that coach owns a workspace but has never signed in, a new set-password email is sent (the run says so). Nothing else changes. If they have signed in before, nothing is sent: use option 1.
 3. **Fallback in the dashboard**: Supabase Dashboard -> Authentication -> Users -> the user -> **Send password recovery**.
 
