@@ -118,6 +118,18 @@ jobs:
       # Build before anything changes on staging: a failed build stops the deploy with the database, function and
       # web app all still on the old version, and the gap between the new function and the new web app shrinks to
       # the few seconds of cf:deploy.
+      # Anything NEXT_PUBLIC_ is inlined into the public JavaScript, so a secret key pasted into the publishable slot
+      # would be published. Stop before building unless it is empty (legacy anon fallback) or a publishable key.
+      - name: Check the publishable key is not a secret
+        if: steps.newest.outputs.skip != 'true'
+        env:
+          PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          case "$PUBLISHABLE_KEY" in
+            ''|sb_publishable_*) ;;
+            *) echo "::error::STAGING_SUPABASE_PUBLISHABLE_KEY must be empty or start with sb_publishable_. See docs/runbooks/supabase-api-keys.md."; exit 1 ;;
+          esac
+
       - name: Build web app for Cloudflare
         if: steps.newest.outputs.skip != 'true'
         env:
