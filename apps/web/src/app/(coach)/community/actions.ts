@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { COMMUNITY_BUCKET, CommentInput, MAX_POST_PHOTOS, PostInput, codeForMessage, isReactionKey, type Database, type ReactionKey } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { fail, failFor, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -36,7 +36,7 @@ export async function createPost(input: { postId: string; communityId: string; b
     p_body: parsed.data.body,
     p_images: images.map((i) => ({ path: i.path, thumbPath: i.thumbPath, width: i.width, height: i.height })),
   });
-  if (error) return fail('post_save_failed', 'action:community.createPost');
+  if (error) return failFor(error, 'post_save_failed', 'action:community.createPost');
   return done();
 }
 
@@ -75,7 +75,7 @@ export async function addComment(postId: string, body: string): Promise<Communit
   // author, community and workspace are filled in by the database (the generated Insert type still lists them).
   const row = { post_id: postId, body: parsed.data } as Tables['community_comments']['Insert'];
   const { error } = await supabase.from('community_comments').insert(row);
-  if (error) return fail('comment_save_failed', 'action:community.addComment');
+  if (error) return failFor(error, 'comment_save_failed', 'action:community.addComment');
   return done();
 }
 

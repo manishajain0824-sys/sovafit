@@ -1,6 +1,6 @@
 // Server calls for the Coach tab. RLS limits everything to the signed-in client's own conversation while they are
 // still a client. Writes are the narrow message insert and mark_conversation_read; nothing else.
-import { isAlreadyUploaded, photoPaths, type Database, type Message } from '@caltracker/shared';
+import { errorMessage, isAlreadyUploaded, isRateLimited, photoPaths, type Database, type Message } from '@caltracker/shared';
 import { isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
@@ -133,6 +133,8 @@ export async function insertMessage(row: NewMessage, me: string): Promise<Messag
     throw new OutboxSendError('refused', "Couldn't send. Please try again.");
   }
   if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+  // The per-user message limit: a tap on Retry in a minute sends it.
+  if (isRateLimited(error)) throw new OutboxSendError('refused', errorMessage('rate_limited'));
   if (error.code === '42501') throw new OutboxSendError('refused', "You can't message your coach any more.");
   throw new OutboxSendError('refused', "Couldn't send. Please try again.");
 }

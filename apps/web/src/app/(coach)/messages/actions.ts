@@ -1,6 +1,6 @@
 'use server';
 
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { fail, failFor, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { MESSAGE_COLUMNS, type MessageInsert, type MessageRow, type NewMessage } from './data';
@@ -51,7 +51,7 @@ export async function sendMessage(input: NewMessage): Promise<Outcome<{ message:
     return fail('message_send_failed', 'action:messages.sendMessage');
   }
   if (error.code === '42501') return fail('message_not_client', 'action:messages.sendMessage');
-  return fail('message_send_failed', 'action:messages.sendMessage');
+  return failFor(error, 'message_send_failed', 'action:messages.sendMessage');
 }
 
 /** The coach has read the conversation up to now. */

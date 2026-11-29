@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const reportServerError = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/analytics/server', () => ({ reportServerError }));
 
-const { fail } = await import('./action-result');
+const { fail, failFor } = await import('./action-result');
 
 beforeEach(() => {
   reportServerError.mockReset();
@@ -34,5 +34,15 @@ describe('fail', () => {
       throw new Error('down');
     });
     expect(fail('assign_save_failed', 'action:assign.assignProgram')).toEqual({ ok: false, code: 'assign_save_failed' });
+  });
+});
+
+describe('failFor', () => {
+  it('turns the database rate limit into rate_limited, and is not reported as a server failure', () => {
+    expect(failFor({ code: 'P0429', message: 'rate_limited' }, 'message_send_failed', 'action:messages.sendMessage')).toEqual({ ok: false, code: 'rate_limited' });
+    expect(reportServerError).not.toHaveBeenCalled();
+  });
+  it('keeps the given code for any other error', () => {
+    expect(failFor({ code: '23503', message: 'fk' }, 'comment_save_failed', 'action:community.addComment')).toEqual({ ok: false, code: 'comment_save_failed' });
   });
 });
