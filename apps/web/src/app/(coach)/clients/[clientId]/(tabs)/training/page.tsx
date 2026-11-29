@@ -43,6 +43,9 @@ const LIBRARY_LIMIT = 200;
 // The last and next workout cards: this many workouts either side of today (UTC, a day either way for the browser's
 // zone) are plenty for the browser to pick its own last and next from.
 const NEARBY_LIMIT = 10;
+const CLIENT_LOG_SELECT = 'id, name, started_at, finished_at, log_blocks(log_exercises(planned_workout_exercise_id))';
+/** Whole seconds from one ISO time to another (never negative). */
+const secondsBetween = (from: string, to: string) => Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 1000));
 
 // Each calendar workout with its exercises (for the week views' previews), program (and whether it has Live Sync
 // on), completed logs and started-or-completed logs (for the Live tag). The two log embeds are aliased so each status
@@ -50,11 +53,11 @@ const NEARBY_LIMIT = 10;
 // its shape; CalendarRow describes it.
 const CALENDAR_SELECT =
   `${WORKOUT_TREE_SELECT}, customised_at, program_assignments(program_name, programs(live_sync)), ` +
-  'done_logs:workout_logs(id, finished_at, logged_by), started_logs:workout_logs(id), live_logs:workout_logs(id)';
+  'done_logs:workout_logs(id, started_at, finished_at, logged_by), started_logs:workout_logs(id), live_logs:workout_logs(id)';
 type CalendarRow = WorkoutTreeRow & {
   customised_at: string | null;
   program_assignments: { program_name: string; programs: { live_sync: boolean } | null } | null;
-  done_logs: { id: string; finished_at: string | null; logged_by: string | null }[];
+  done_logs: { id: string; started_at: string; finished_at: string | null; logged_by: string | null }[];
   started_logs: { id: string }[];
   live_logs: { id: string }[];
 };
@@ -85,9 +88,11 @@ export default async function ClientPage({
   const parsedFrom = IsoDateSchema.safeParse(query.from);
   const jar = await cookies();
   const remembered = viewFromCookie(jar.get(CALENDAR_VIEW_COOKIE)?.value, userId);
-  // On a phone the calendar opens compact (closed) unless the coach left it open, or the address asks for given days.
+  // On a phone the calendar opens compact (closed) unless the coach left it open, or the address comes from the
+  // calendar's own navigation (?view=, or an old ?month= link). A bare ?from= (the back link from a workout or log the cards opened) only
+  // picks the days, so coming back keeps the phone as the coach left it.
   const rememberedOpen = openFromCookie(jar.get(CALENDAR_OPEN_COOKIE)?.value, userId);
-  const daysInAddress = isCalendarView(query.view) || parsedFrom.success || legacyMonth !== null;
+  const viewInAddress = isCalendarView(query.view) || legacyMonth !== null;
   const view: CalendarView | null = isCalendarView(query.view) ? query.view : legacyMonth ? 'month' : remembered;
   const from: IsoDate | null = parsedFrom.success ? parsedFrom.data : legacyMonth ? `${legacyMonth}-01` : null;
   const utcToday = localToday('UTC');
@@ -111,7 +116,7 @@ export default async function ClientPage({
       : q.gte('scheduled_on', addDays(utcToday, -1)).order('scheduled_on').order('created_at').limit(NEARBY_LIMIT);
   };
 
-  const [workouts, assignments, library, programs, stickers, strength, pickerHistory, scheduled, unplanned, recent, soon] = await Promise.all([
+  const [workouts, assignments, library, programs, stickers, strength, pickerHistory, scheduled, unplanned, recent, soon, recentOwn] = await Promise.all([
     supabase
       .from('workouts')
       .select(CALENDAR_SELECT)
@@ -166,7 +171,7 @@ export default async function ClientPage({
     // the grid covers every zone. The browser picks the day.
     supabase
       .from('workout_logs')
-      .select('id, name, finished_at, log_blocks(log_exercises(planned_workout_exercise_id))')
+      .select(CLIENT_LOG_SELECT)
       .eq('workspace_id', workspaceId)
       .eq('client_id', client.id)
       .eq('status', 'completed')
@@ -177,6 +182,17 @@ export default async function ClientPage({
     // The last and next workout cards, which may lie outside the days on screen.
     nearby(true),
     nearby(false),
+    // The client's own latest workouts, for the Last workout card.
+    supabase
+      .from('workout_logs')
+      .select(CLIENT_LOG_SELECT)
+      .eq('workspace_id', workspaceId)
+      .eq('client_id', client.id)
+      .eq('status', 'completed')
+      .is('workout_id', null)
+      .not('finished_at', 'is', null)
+      .order('finished_at', { ascending: false })
+      .limit(NEARBY_LIMIT),
   ]);
   if (workouts.error) throw new Error(`Could not load the calendar: ${workouts.error.message}`);
   if (assignments.error) throw new Error(`Could not load assignments: ${assignments.error.message}`);
@@ -185,6 +201,7 @@ export default async function ClientPage({
   if (unplanned.error) throw new Error(`Could not load client-added workouts: ${unplanned.error.message}`);
   if (scheduled.error) throw new Error(`Could not load scheduled workouts: ${scheduled.error.message}`);
   if (recent.error) throw new Error(`Could not load recent workouts: ${recent.error.message}`);
+  if (recentOwn.error) throw new Error(`Could not load recent client-added workouts: ${recentOwn.error.message}`);
   if (soon.error) throw new Error(`Could not load upcoming workouts: ${soon.error.message}`);
 
   // Each assignment's dates from yesterday (UTC) on, so the browser can count what "Remove from calendar" removes
@@ -216,6 +233,7 @@ export default async function ClientPage({
         date: w.scheduled_on,
         programName: w.program_assignments?.program_name ?? null,
         logId: log?.id ?? null,
+        ...(log?.finished_at ? { finishedAt: log.finished_at, durationS: secondsBetween(log.started_at, log.finished_at) } : {}),
         loggedByCoach: log ? isLoggedByCoach({ loggedBy: log.logged_by, clientId: client.id }) : false,
         ...(!log && w.live_logs.length > 0 ? { inProgress: true } : {}),
         preview: workoutPreview(workoutRowToDoc(w), units),
@@ -244,11 +262,14 @@ export default async function ClientPage({
   }
   // A log whose planned workout was deleted since also has no workout_id, but its exercises still point at the plan:
   // that one was planned, not added by the client, so it stays off the calendar with the workout the coach deleted.
-  const clientLogs: ClientLogEntry[] = unplanned.data.flatMap((l) =>
-    l.finished_at && l.log_blocks.every((b) => b.log_exercises.every((e) => e.planned_workout_exercise_id === null))
-      ? [{ id: l.id, name: l.name, finishedAt: l.finished_at }]
-      : [],
-  );
+  const toClientLogs = (rows: typeof unplanned.data): ClientLogEntry[] =>
+    rows.flatMap((l) =>
+      l.finished_at && l.log_blocks.every((b) => b.log_exercises.every((e) => e.planned_workout_exercise_id === null))
+        ? [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at) }]
+        : [],
+    );
+  const clientLogs = toClientLogs(unplanned.data);
+  const nearbyClientLogs = toClientLogs(recentOwn.data);
   const summaries: AssignmentSummary[] = assignments.data.map((a) => ({
     id: a.id,
     programId: a.program_id,
@@ -287,7 +308,8 @@ export default async function ClientPage({
         {...(hints ? { hints } : {})}
         nearby={nearbyEntries}
         calendarOpen={rememberedOpen}
-        daysInAddress={daysInAddress}
+        nearbyClientLogs={nearbyClientLogs}
+        viewInAddress={viewInAddress}
         openOnLoad={query.add === 'workout' || query.add === 'program' ? query.add : null}
         units={units}
         workspaceId={workspaceId}

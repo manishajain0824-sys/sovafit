@@ -1,5 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
-import { addDays, browserToday, demoWorkspace, freshClient, unique } from './assign-helpers';
+import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout, unique } from './assign-helpers';
 import { seedLog, serviceClient, signInAsCoach } from './helpers';
 
 // Client › Training, compact calendar (mockup client-calendar, PO 2026-11-28). On a phone the tab opens with a date
@@ -9,6 +9,7 @@ import { seedLog, serviceClient, signInAsCoach } from './helpers';
 
 const admin = serviceClient();
 const created: string[] = [];
+const libraryIds: string[] = [];
 let workspaceId: string;
 
 test.beforeAll(async () => {
@@ -19,6 +20,7 @@ test.afterAll(async () => {
   if (created.length === 0) return;
   await admin.from('workout_logs').delete().in('client_id', created);
   await admin.from('workouts').delete().in('client_id', created);
+  if (libraryIds.length) await admin.from('workouts').delete().in('id', libraryIds);
   for (const id of created) await admin.auth.admin.deleteUser(id);
 });
 
@@ -43,6 +45,8 @@ async function done(clientId: string, date: string, name: string): Promise<{ wor
   return { workoutId, logId };
 }
 
+const card = (page: Page, heading: 'Last workout' | 'Next workout') =>
+  page.getByRole('region', { name: 'Last and next workout' }).locator('div').filter({ has: page.getByRole('heading', { name: heading }) });
 const bar = (page: Page) => page.getByRole('button', { name: /(Show|Hide) calendar$/ });
 const cards = (page: Page) => page.getByRole('region', { name: 'Last and next workout' });
 const viewSwitch = (page: Page) => page.getByRole('navigation', { name: 'Calendar view' });
@@ -127,6 +131,70 @@ test.describe('phone', () => {
     await expect(lastCard).toContainText('Missed');
     await expect(nextCard).toContainText(`Core ${tag}`);
     await expect(nextCard).toContainText('Today');
+  });
+
+  test('Open, then the workout page\'s back link: the phone is still compact (a bare ?from= never opens it)', async ({ page }) => {
+    await signInAsCoach(page);
+    const today = await browserToday(page);
+    const client = await newClient('Olga');
+    const tag = unique();
+    const nextId = await plan(client.id, addDays(today, 1), `Arms ${tag}`);
+    await page.goto(`/clients/${client.id}/training`);
+    await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
+    await cards(page).getByRole('link', { name: `Open Arms ${tag}` }).click();
+    await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/workouts/${nextId}$`));
+    await page.getByRole('link', { name: /'s calendar$/ }).click();
+    // (A link to ?from=<its day>, or a step back in history: either way the phone stays as the coach left it.)
+    await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/training`));
+    await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(viewSwitch(page)).toBeHidden();
+    await expect(cards(page)).toBeVisible();
+  });
+
+  test('adding the first workout on a phone keeps the calendar open; it folds only when the bar is tapped', async ({ page }) => {
+    test.slow();
+    await signInAsCoach(page);
+    const client = await newClient('Fay');
+    const name = `First ${unique()}`;
+    libraryIds.push(await seedLibraryWorkout(admin, workspaceId, name));
+    await page.goto(`/clients/${client.id}/training`);
+    await expect(viewSwitch(page)).toBeVisible();
+    await expect(bar(page)).toHaveCount(0);
+    await addWorkout(page).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a workout' });
+    await dialog.getByLabel('Search workouts').fill(name);
+    await dialog.getByRole('button', { name, exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(`Added ${name} to`)).toBeVisible();
+    // Still the calendar the coach was working in, with the bar now above it.
+    await expect(bar(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(viewSwitch(page)).toBeVisible();
+    await expect(cards(page)).toBeHidden();
+    await tapBar(page, 'false');
+    await expect(card(page, 'Next workout')).toContainText(name);
+  });
+
+  test('a workout done today is the last one; a workout the client logged themselves counts too', async ({ page }) => {
+    await signInAsCoach(page);
+    const today = await browserToday(page);
+    const tag = unique();
+    const doneToday = await newClient('Dora');
+    await plan(doneToday.id, addDays(today, -3), `Earlier ${tag}`);
+    await done(doneToday.id, today, `Today done ${tag}`);
+    await page.goto(`/clients/${doneToday.id}/training`);
+    await expect(card(page, 'Last workout')).toContainText(`Today done ${tag}`);
+    await expect(card(page, 'Last workout')).toContainText('✓ Done');
+    await expect(card(page, 'Next workout')).toContainText('Nothing planned');
+
+    // The client's own workout, finished yesterday, beats a missed planned one from three days ago.
+    const own = await newClient('Owen');
+    await plan(own.id, addDays(today, -3), `Missed ${tag}`);
+    const logId = await seedLog(admin, { workspaceId, clientId: own.id, name: `Own run ${tag}`, startedAt: `${addDays(today, -1)}T12:00:00Z`, finishedAt: `${addDays(today, -1)}T12:40:00Z`, loggedBy: own.id });
+    await page.goto(`/clients/${own.id}/training`);
+    await expect(card(page, 'Last workout')).toContainText(`Own run ${tag}`);
+    await expect(card(page, 'Last workout')).toContainText('Added by client');
+    await expect(card(page, 'Last workout')).toContainText('40 min');
+    await expect(cards(page).getByRole('link', { name: `View Own run ${tag}` })).toHaveAttribute('href', `/clients/${own.id}/logs/${logId}`);
   });
 
   test('empty states: None yet, Nothing planned (+ Add workout copper), and no workouts at all shows the calendar', async ({ page }) => {

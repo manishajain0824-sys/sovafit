@@ -37,7 +37,13 @@ import styles from '@/components/calendar/calendar.module.css';
 import pageStyles from './client-page.module.css';
 
 /** inLibrary: still exactly a library workout (its ⋯ menu says "In Library" instead of "Save to Library"). */
-export type CalendarEntry = CalendarItem & { date: IsoDate; inLibrary?: boolean };
+export type CalendarEntry = CalendarItem & {
+  date: IsoDate;
+  inLibrary?: boolean;
+  /** A done one's finish time and length (from its log), for the Last workout card. */
+  finishedAt?: string;
+  durationS?: number;
+};
 export type AssignmentSummary = {
   id: string;
   /** The program it was copied from, or null once that program has been deleted. */
@@ -49,7 +55,7 @@ export type AssignmentSummary = {
   dates: IsoDate[];
 };
 /** A workout the client added and finished themselves (a completed log with no planned workout). */
-export type ClientLogEntry = { id: string; name: string; finishedAt: string };
+export type ClientLogEntry = { id: string; name: string; finishedAt: string; durationS?: number };
 export type PickerProgram = { id: string; name: string; weeks: number; slots: { week: number; day: number }[] };
 type LibraryWorkout = { id: string; name: string };
 
@@ -57,6 +63,8 @@ const noSubscribe = () => () => {};
 /** The browser's time zone, or UTC on the server and during hydration (like useLocalToday). */
 const useTimeZone = () => useSyncExternalStore(noSubscribe, () => Intl.DateTimeFormat().resolvedOptions().timeZone, () => 'UTC');
 
+/** The phone width (UI rules §1), where the calendar can be closed. */
+const PHONE_MEDIA = '(max-width: 599.98px)';
 const SAVE_ERROR = "Couldn't save that change, so it was undone. Please try again.";
 const workoutsText = (n: number) => `${n} ${n === 1 ? 'workout' : 'workouts'}`;
 /** What the toast's Undo takes back: an add (removes it) or a "Move to…" (moves it back to its old day). */
@@ -89,8 +97,9 @@ export function ClientCalendar({
   hints = NO_HINTS,
   openOnLoad = null,
   nearby = [],
+  nearbyClientLogs = [],
   calendarOpen = null,
-  daysInAddress = false,
+  viewInAddress = false,
   units,
   workspaceId,
 }: {
@@ -120,8 +129,10 @@ export function ClientCalendar({
   nearby?: readonly CalendarEntry[];
   /** Whether this coach left the phone calendar open (from the cookie), or null when not known. */
   calendarOpen?: boolean | null;
-  /** The address names the days to show (?view=, ?from=, ?month=): the phone calendar opens on them. */
-  daysInAddress?: boolean;
+  /** The client's own latest workouts (whatever the days on screen), for the Last workout card. */
+  nearbyClientLogs?: readonly ClientLogEntry[];
+  /** The address comes from the calendar's own navigation (?view=): the phone calendar opens on it. */
+  viewInAddress?: boolean;
 }) {
   const today = useLocalToday();
   const timeZone = useTimeZone();
@@ -404,16 +415,36 @@ export function ClientCalendar({
     const byId = new Map<string, CalendarEntry>();
     for (const e of nearby) if (!onServer.has(e.id)) byId.set(e.id, e);
     for (const i of items) byId.set(i.id, i);
+    // Workouts the client added themselves count too (done, on the day they finished in the coach's zone).
+    for (const l of [...nearbyClientLogs, ...clientLogs]) {
+      byId.set(`log-${l.id}`, {
+        id: `log-${l.id}`,
+        name: l.name,
+        programName: null,
+        logId: l.id,
+        addedByClient: true,
+        date: localDateOf(l.finishedAt, timeZone),
+        finishedAt: l.finishedAt,
+        ...(l.durationS !== undefined ? { durationS: l.durationS } : {}),
+      });
+    }
     const all = [...byId.values()].map((w) => ({ ...w, done: Boolean(w.logId) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     return lastAndNextWorkout(all, today);
-  }, [entries, nearby, items, today]);
+  }, [entries, nearby, nearbyClientLogs, clientLogs, items, today, timeZone]);
   // No workouts at all (and a past client's read-only page): the calendar as before, no cards and no date bar.
   const showCards = !readOnly && (last !== null || next !== null);
   const storedOpen = useStoredCalendarOpen(coachId);
   // Set by the bar, so it opens and closes even where nothing can be remembered (private windows).
   const [openNow, setOpenNow] = useState<boolean | null>(null);
-  // Phones only (CSS): compact unless the coach left it open, or the address names the days to show.
-  const phoneOpen = openNow ?? (daysInAddress ? true : (storedOpen ?? calendarOpen ?? false));
+  // The first workout added while the calendar shows (no cards yet) keeps it showing: the page never folds itself
+  // up mid-task. It stays open until the coach taps the bar.
+  const [hadCards, setHadCards] = useState(showCards);
+  if (hadCards !== showCards) {
+    setHadCards(showCards);
+    if (showCards && openNow === null) setOpenNow(true);
+  }
+  // Phones only (CSS): compact unless the coach left it open, or came through the calendar's own navigation.
+  const phoneOpen = openNow ?? (viewInAddress ? true : (storedOpen ?? calendarOpen ?? false));
   const collapsed = showCards && !phoneOpen;
   const calendarId = useId();
   function togglePhoneCalendar() {
@@ -522,15 +553,13 @@ export function ClientCalendar({
         </>
       ) : null}
 
-      {/* Hidden on a phone while the calendar is closed, with the calendar below. */}
-      {empty ? (
-        <div className={cx(pageStyles.calendarArea, collapsed && pageStyles.phoneHidden)}>
-          <CalendarEmptyState
-            firstName={client.firstName}
-            onAssign={() => setAssigning(true)}
-            onAdd={() => setAdding(true)}
-          />
-        </div>
+      {/* Only with no cards: beside a Last or Next workout card it would say the opposite. */}
+      {empty && !showCards ? (
+        <CalendarEmptyState
+          firstName={client.firstName}
+          onAssign={() => setAssigning(true)}
+          onAdd={() => setAdding(true)}
+        />
       ) : null}
 
       {/* Programs stay on screen with the calendar closed: on a phone they fold into one line. */}
@@ -635,7 +664,8 @@ export function ClientCalendar({
             setSavedOnce(true);
             say(`Added ${saved.name} to ${formatShortDay(saved.date)}${saved.library ? ' and saved it to your Library' : ''}.`);
             // Show the day it went on, if it's outside the days on screen.
-            if (!onScreen(saved.date)) router.push(viewHref(view, saved.date), { scroll: false });
+            // Not while the phone calendar is closed: the address would open it.
+            if (!onScreen(saved.date) && !(collapsed && window.matchMedia(PHONE_MEDIA).matches)) router.push(viewHref(view, saved.date), { scroll: false });
           }}
           onClose={() => setBuilding(null)}
         />

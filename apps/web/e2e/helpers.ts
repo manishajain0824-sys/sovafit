@@ -583,6 +583,8 @@ export async function seedLoggerWorkout(
  */
 export async function showPhoneCalendar(page: Page) {
   const bar = page.getByRole('button', { name: /(Show|Hide) calendar$/ });
+  // Wait for the page: either the bar or the calendar's view switch (no bar: nothing to do).
+  await expect(bar.or(page.getByRole('navigation', { name: 'Calendar view' })).filter({ visible: true }).first()).toBeVisible();
   if (!(await bar.isVisible())) return;
   await expect(async () => {
     if ((await bar.getAttribute('aria-expanded')) !== 'true') await bar.click();

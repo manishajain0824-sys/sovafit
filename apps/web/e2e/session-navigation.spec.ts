@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { COACH_EMAIL, seedSectionedWorkout, serviceClient, signInAsCoach, signInThroughForm, signOutFromProfile } from './helpers';
+import { COACH_EMAIL, seedSectionedWorkout, serviceClient, showPhoneCalendar, signInAsCoach, signInThroughForm, signOutFromProfile } from './helpers';
 
 // Leaving a live session never loses what was typed, and Back after Finish / Discard / Hand back never shows the
 // session as still live. Each test makes its own client (one workout in progress per client) and removes it after,
@@ -53,6 +53,7 @@ async function startedSession(page: Page, firstName: string, signIn: (p: Page) =
   const workoutId = await seedSectionedWorkout(admin, { workspaceId, clientId: client, name, scheduledOn: today, sections: [], blocks: [{ exercises: ['Barbell Squat'] }] });
   created.workouts.push(workoutId);
   await page.goto(`/clients/${client}/training?view=week&from=${today}`);
+  await showPhoneCalendar(page);
   await page.locator(`[data-date="${today}"]`).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
   await page.getByRole('menuitem', { name: 'Log session' }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${client}/log/${workoutId}$`));

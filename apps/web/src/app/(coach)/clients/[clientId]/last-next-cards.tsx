@@ -1,6 +1,6 @@
 'use client';
 
-import type { IsoDate } from '@caltracker/shared';
+import { formatLogDuration, type IsoDate } from '@caltracker/shared';
 import { formatShortDay } from '@/components/calendar/format';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { ButtonLink } from '@/components/ui';
@@ -9,9 +9,14 @@ import calendarStyles from '@/components/calendar/calendar.module.css';
 import type { CalendarEntry } from './client-calendar';
 import styles from './client-page.module.css';
 
-const exercisesText = (w: CalendarEntry) => {
+/** "8 exercises · 45 min" (the length only once done), or null when there's nothing to say. */
+const metaText = (w: CalendarEntry) => {
   const n = w.preview ? w.preview.lines.length + w.preview.more : 0;
-  return n > 0 ? `${n} ${n === 1 ? 'exercise' : 'exercises'}` : null;
+  const parts = [
+    ...(n > 0 ? [`${n} ${n === 1 ? 'exercise' : 'exercises'}`] : []),
+    ...(w.logId && w.durationS ? [formatLogDuration(w.durationS)] : []),
+  ];
+  return parts.length > 0 ? parts.join(' · ') : null;
 };
 
 /**
@@ -68,7 +73,8 @@ export function LastNextCards({
           <>
             <p className={styles.lastNextDate}>{formatShortDay(last.date)}</p>
             <p className={styles.lastNextName}>{last.name}</p>
-            {exercisesText(last) ? <p className={styles.lastNextMeta}>{exercisesText(last)}</p> : null}
+            {metaText(last) ? <p className={styles.lastNextMeta}>{metaText(last)}</p> : null}
+            {last.addedByClient ? <p className={styles.lastNextMeta}>Added by client</p> : null}
             {last.logId ? (
               <p className={styles.lastNextDoneNote}>
                 <span aria-hidden="true">✓</span> Done
@@ -98,7 +104,14 @@ export function LastNextCards({
               {next.date === today ? <span className={calendarStyles.todayTag}><span className={calendarStyles.srOnly}>, </span>Today</span> : null}
             </p>
             <p className={styles.lastNextName}>{next.name}</p>
-            {exercisesText(next) ? <p className={styles.lastNextMeta}>{exercisesText(next)}</p> : null}
+            {metaText(next) ? <p className={styles.lastNextMeta}>{metaText(next)}</p> : null}
+            {/* As on the calendar: being logged right now (today's; a past one would be Missed, never next). */}
+            {next.inProgress ? (
+              <p className={cx(calendarStyles.inProgressNote, styles.lastNextChip)}>
+                <span aria-hidden="true" className={calendarStyles.inProgressDot} />
+                <span>In progress</span>
+              </p>
+            ) : null}
             <ButtonLink href={hrefOf(next)} variant="primary" size="compact" className={styles.lastNextButton} aria-label={`Open ${next.name}`}>
               Open
             </ButtonLink>

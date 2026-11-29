@@ -511,7 +511,7 @@
 .lastNextMissedNote { margin: 0; color: var(--ct-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 /* The button sits at the bottom of the card, so View and Open line up. */
 .lastNextButton.lastNextButton { width: 100%; margin-top: auto; }
-.lastNextCard > .lastNextButton { margin-top: auto; }
+.lastNextChip.lastNextChip { align-self: flex-start; margin: 0; }
 .lastNextCard > p:last-of-type { margin-bottom: var(--ct-space-2); }
 
 /* The calendar and what belongs to it (empty state, programs): no box of its own, so the page's spacing is unchanged;
