@@ -81,6 +81,10 @@ let deciding = 0;
 /** History writes waiting for the traversals and decisions above to finish. */
 let deferred: (() => void)[] = [];
 let settleQueued = false;
+/** Since when historySettling() has said yes (0: it doesn't). */
+let settlingSince = 0;
+/** The longest historySettling() says yes in one go (longer than any step's own timeout). */
+const SETTLING_MAX_MS = 5_000;
 
 /** True while this module writes history itself (so the wrappers don't treat it as the page's). */
 let writing = false;
@@ -867,7 +871,26 @@ export function resetHistoryLayersForTests() {
   deferred = [];
   deciding = 0;
   guards.clear();
+  settlingSince = 0;
   currentSeq = seqOf(window.history.state);
+}
+
+/**
+ * A layer has closed but its step back hasn't landed yet (or a write waits behind one). Until it lands, the router
+ * still holds the old address (`?sheet=` of a pop-up already gone): a router.refresh() now renders that address and,
+ * when it arrives after the step, Next reloads the whole page to it (the next pop-up vanishes mid-use). Seen on slow
+ * machines, where the step takes a few hundred ms. Code that refreshes on its own (LiveRefresh) waits for this.
+ */
+export function historySettling(now = Date.now()): boolean {
+  // A closed layer on top is stepped over in a microtask (settle): count it from the moment it closed.
+  const settling = blocked() || deferred.length > 0 || stack[stack.length - 1]?.closing === true;
+  if (!settling) {
+    settlingSince = 0;
+    return false;
+  }
+  if (settlingSince === 0) settlingSince = now;
+  // Something stuck (a step the browser never reports): stop holding refreshes back after a while.
+  return now - settlingSince < SETTLING_MAX_MS;
 }
 
 /** Whether Back would close a layer of ours (tests and the page's own checks). */

@@ -94,11 +94,14 @@ for (const size of SIZES) {
       await signInAsCoach(page);
       const client = await newClient('Rangey');
       await page.goto(`/clients/${client.id}/metrics`);
+      // Tapped before React has hydrated the range, the tap is lost: tap again until the screen and the address agree
+      // (the address alone is not enough: the screen follows the router, not the address).
+      const all = page.getByRole('list', { name: 'Range' }).getByRole('button', { name: 'All' });
       await expect(async () => {
-        await page.getByRole('list', { name: 'Range' }).getByRole('button', { name: 'All' }).click();
-        await expect(page).toHaveURL(/[?&]range=all/, { timeout: 2_000 });
+        await all.click();
+        await expect(all).toHaveAttribute('aria-pressed', 'true', { timeout: 2_000 });
+        await expect(page).toHaveURL(/[?&]range=all/, { timeout: 1_000 });
       }).toPass({ timeout: 15_000 });
-      await expect(page.getByRole('list', { name: 'Range' }).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
       await page.reload();
       await expect(page.getByRole('list', { name: 'Range' }).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
 
@@ -114,12 +117,13 @@ for (const size of SIZES) {
       const v = await admin.from('body_measurement_values').insert({ measurement_id: m.data.id, metric_key: 'weight_kg', value: 70 });
       if (v.error) throw v.error;
       await page.goto(`/clients/${client.id}`);
-      // Picked before React has hydrated the select, the change is lost (the address never follows): pick again.
+      // Picked before React has hydrated the select, the change is lost (the address never follows): pick again until
+      // the select (drawn from the router's address) and the address agree.
       await expect(async () => {
         await page.getByLabel('Period').selectOption('3m');
         await expect(page).toHaveURL(/[?&]period=3m/, { timeout: 2_000 });
+        await expect(page.getByLabel('Period')).toHaveValue('3m', { timeout: 1_000 });
       }).toPass({ timeout: 15_000 });
-      await expect(page.getByLabel('Period')).toHaveValue('3m');
       await page.reload();
       await expect(page.getByLabel('Period')).toHaveValue('3m');
     });

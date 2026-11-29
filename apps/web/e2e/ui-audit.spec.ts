@@ -22,8 +22,8 @@ import { THEME_COOKIE } from '../src/lib/theme';
 
 const CLIENT = '/clients/00000000-0000-4000-8000-0000000000c2';
 
-/** `act`: what to do after the page opens and before it is checked (start the session, open a pop-up). */
-type AuditPage = { name: string; path: string; act?: (page: Page) => Promise<void> };
+/** `act`: what to do after the page opens and before it is checked (start the session, open a pop-up). `sizes`: only these. */
+type AuditPage = { name: string; path: string; act?: (page: Page) => Promise<void>; sizes?: Size[] };
 // `communityPost`: a coach post with a comment and a reaction, so Community's reaction chips and comment controls are
 // checked too (an empty feed would hide them).
 // `bodyMetrics`: two weight entries the coach logged, so the Body cards and a metric's page have a trend.
@@ -32,7 +32,20 @@ type AuditPage = { name: string; path: string; act?: (page: Page) => Promise<voi
 // cycle card and findings, the report, the run screen, Compare and the templates page are all checked.
 // `session`: a fresh client with today's workout (a superset and a coach substitute) for the coach's session logger, and a
 // finished workout the coach logged, so the logger (with its Exercises list and Swap picker open) and the finished log are checked.
-type Group = { name: string; pages: AuditPage[]; seed?: true; communityPost?: true; strengthLog?: true; bodyMetrics?: true; assessment?: true; session?: true; signedOut?: AuditPage[] };
+// `trainingCards`: a fresh client with a workout today, so the Training tab's phone date bar and Last/Next cards are always
+// checked (the demo client shows them only while another test has put a workout on its calendar).
+type Group = {
+  name: string;
+  pages: AuditPage[];
+  seed?: true;
+  communityPost?: true;
+  strengthLog?: true;
+  bodyMetrics?: true;
+  assessment?: true;
+  session?: true;
+  trainingCards?: true;
+  signedOut?: AuditPage[];
+};
 
 /** Opens a pop-up by its button and waits until it has finished opening. */
 const openPopUp = (button: RegExp | string, dialog: RegExp | string) => async (page: Page) => {
@@ -55,9 +68,12 @@ const GROUPS: Group[] = [
   },
   {
     name: 'client page tabs',
+    trainingCards: true,
     pages: [
       { name: 'Client overview', path: CLIENT },
       { name: 'Client training', path: `${CLIENT}/training` },
+      // The date bar and the cards are the phone's compact Training tab.
+      { name: 'Client training, with workouts', path: '/clients/:cardsClient/training', sizes: ['phone'] },
       { name: 'Client metrics', path: `${CLIENT}/metrics` },
       { name: 'Client food', path: `${CLIENT}/food` },
       { name: 'Client documents', path: `${CLIENT}/documents` },
@@ -122,6 +138,14 @@ const GROUPS: Group[] = [
         act: async (page) => {
           await page.getByRole('button', { name: 'Start session' }).click();
           await page.getByRole('heading', { level: 2, name: 'Barbell Squat' }).waitFor({ state: 'visible' });
+          // The logger shows straight away and saves the start in the background: opening the next page before the
+          // server has it would cancel the save, and the next visit would find no session (no "Exercises ·").
+          const workoutId = new URL(page.url()).pathname.split('/').at(-1)!;
+          await expect
+            .poll(async () => (await serviceClient().from('workout_logs').select('id').eq('workout_id', workoutId).eq('status', 'in_progress')).data?.length ?? 0, {
+              message: 'the started session is saved',
+            })
+            .toBe(1);
         },
       },
       { name: 'Session logger, exercises open', path: '/clients/:sessionClient/log/:sessionWorkout', act: openPopUp(/^Exercises ·/, /^Exercises/) },
@@ -276,6 +300,7 @@ async function axeProblems(page: Page, pageName: string, size: Size, used: Set<A
 async function auditGroup(page: Page, size: Size, pages: AuditPage[], testInfo: TestInfo, report: string[], usedUi: Set<UiAllow>, usedAxe: Set<AxeAllow>) {
   const minTarget = size === 'desktop' ? 24 : 44;
   for (const p of pages) {
+    if (p.sizes && !p.sizes.includes(size)) continue;
     await open(page, p.path);
     if (p.act) await p.act(page);
     const entries = UI_ALLOW.filter((e) => applies(e, p.name, size));
@@ -287,7 +312,7 @@ async function auditGroup(page: Page, size: Size, pages: AuditPage[], testInfo: 
     if (lines.length) report.push(`## ${p.name} (${p.path}) at ${size}\n${lines.map((l) => `  - ${l}`).join('\n')}`);
   }
   // Entries that excused nothing here may be ready to delete (only a hint: seeded data varies between runs).
-  const visited = pages.map((p) => p.name);
+  const visited = pages.filter((p) => !p.sizes || p.sizes.includes(size)).map((p) => p.name);
   const stale = [
     ...UI_ALLOW.filter((e) => visited.some((n) => applies(e, n, size)) && !usedUi.has(e)),
     ...(AXE_SIZES.includes(size) ? AXE_ALLOW.filter((e) => visited.some((n) => applies(e, n, size)) && !usedAxe.has(e)) : []),
@@ -367,6 +392,14 @@ for (const { size, use } of SIZES) {
             () => admin.from('workouts').delete().eq('id', ids.sessionWorkout!),
             () => admin.auth.admin.deleteUser(ids.sessionClient!),
           );
+        }
+        if (group.trainingCards && size === 'phone') {
+          const ws = await demoWorkspace(admin);
+          ids.cardsClient = await freshClient(admin, ws, 'Audit', `Cards${unique().slice(-5)}`);
+          const today = await page.evaluate(() => new Intl.DateTimeFormat('en-CA').format(new Date()));
+          await seedLoggerWorkout(admin, { workspaceId: ws, clientId: ids.cardsClient, scheduledOn: today });
+          // Deleting the client takes their workouts with them.
+          cleanup.push(() => admin.auth.admin.deleteUser(ids.cardsClient!));
         }
         if (group.communityPost) {
           const ws = await demoWorkspace(admin);

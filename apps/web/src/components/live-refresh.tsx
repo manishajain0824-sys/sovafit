@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 import { createRefreshScheduler, rejoinDelayMs, type RefreshScheduler } from '@/lib/live-refresh';
+import { historySettling } from '@/lib/history-layers';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 
 /** Tables the coach's pages listen to (each must be in the supabase_realtime publication, see the migrations). */
@@ -22,8 +23,11 @@ export type LiveSource = { table: LiveTable; filter: string };
 
 let channelCount = 0;
 
-/** An open dialog anywhere on the page holds refreshes back (see LiveRefresh). */
-const dialogOpen = () => document.querySelector('dialog[open]') !== null;
+/**
+ * An open dialog anywhere on the page holds refreshes back (see LiveRefresh), and so does one that has just closed
+ * until its step back in history has landed (lib/history-layers.ts historySettling).
+ */
+const dialogOpen = () => document.querySelector('dialog[open]') !== null || historySettling();
 /** How often a held-back refresh checks whether the dialog has gone (one removed without closing sends no event). */
 const RESUME_CHECK_MS = 1000;
 
@@ -37,7 +41,8 @@ const RESUME_CHECK_MS = 1000;
  * - `maxWaitMs`: the longest a steady stream of changes waits for a refresh (2 s by default; busy pages use more).
  *
  * While any dialog is open the refresh waits, and happens once the dialog has closed: a re-render under an open
- * dialog can close a native picker in it (iPhone) or shift what the coach is reading.
+ * dialog can close a native picker in it (iPhone) or shift what the coach is reading. It also waits for a closed
+ * pop-up's step back in history: refreshed before it lands, the page would reload to the pop-up's old address.
  *
  * Renders nothing visible; `data-live` ("connecting", "live" or "offline") lets tests wait until the page is
  * listening. Runs only in the browser: on the server it is just the empty span.

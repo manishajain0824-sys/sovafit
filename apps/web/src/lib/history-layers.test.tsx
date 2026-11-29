@@ -2,7 +2,7 @@
 import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pushLayer, resetHistoryLayersForTests } from './history-layers';
+import { historySettling, pushLayer, resetHistoryLayersForTests } from './history-layers';
 import { openLayer } from './open-layer';
 import { useHistoryLayer } from './use-history-layer';
 import { useUnsavedGuard } from './use-unsaved-guard';
@@ -81,6 +81,31 @@ describe('pushLayer', () => {
     await act(() => layer.release());
     expect(onBack).not.toHaveBeenCalled();
     expect(seq()).toBe(base);
+  });
+
+  it('counts as settling from the moment a layer closes until its step back has landed (LiveRefresh waits)', async () => {
+    const layer = pushLayer(vi.fn());
+    expect(historySettling()).toBe(false);
+    const gone = layer.release();
+    expect(historySettling()).toBe(true);
+    await act(() => gone);
+    expect(historySettling()).toBe(false);
+    expect(seq()).toBe(base);
+  });
+
+  it('stops counting as settling after 5 s, so a step the browser never reports can’t hold refreshes back for good', async () => {
+    // The browser never reports the step back (the next test's reset drops it).
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    try {
+      void pushLayer(vi.fn()).release();
+      await settle(10);
+      const t0 = Date.now();
+      expect(historySettling(t0)).toBe(true);
+      expect(historySettling(t0 + 4_900)).toBe(true);
+      expect(historySettling(t0 + 5_100)).toBe(false);
+    } finally {
+      go.mockRestore();
+    }
   });
 
   it('nested layers close one per Back', async () => {
