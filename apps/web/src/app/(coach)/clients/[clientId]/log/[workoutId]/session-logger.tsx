@@ -172,7 +172,8 @@ function ExerciseTable({
     time: 'TIME',
     distance: distanceUnitFor(units).toUpperCase(),
   };
-  const plan = planSummary({ ...exercise, weightEach: each }, units);
+  // No "Coach: …" line on an exercise the coach never planned (added for this session, or a session with no plan).
+  const plan = exercise.plannedWorkoutExerciseId === null ? null : planSummary({ ...exercise, weightEach: each }, units);
   const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each });
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
   const suggestion = suggestionForLogExercise(exercise, progression, units);

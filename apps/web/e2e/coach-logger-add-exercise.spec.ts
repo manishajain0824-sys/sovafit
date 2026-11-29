@@ -94,12 +94,13 @@ for (const s of SIZES) {
       await page.getByRole('button', { name: 'Start session' }).click();
       await expect(page.getByRole('heading', { level: 2, name: 'Barbell Squat' })).toBeVisible();
 
-      // After Swap, a 44 px pill.
+      // After Swap, a 44 px pill, on the name's line even at iPhone width (tighter pills under 600 px).
       const add = page.getByRole('button', { name: 'Add an exercise after Barbell Squat' });
       const swap = page.getByRole('button', { name: 'Swap Barbell Squat' });
       const [a, w] = [await add.boundingBox(), await swap.boundingBox()];
       expect(a!.height).toBeGreaterThanOrEqual(44);
-      expect(a!.y === w!.y ? a!.x > w!.x : a!.y > w!.y).toBe(true);
+      expect(a!.y).toBe(w!.y);
+      expect(a!.x).toBeGreaterThan(w!.x);
       await shoot(page, `button-${s.size}`);
 
       // The picker says where it goes; Back closes it and nothing more.
@@ -122,6 +123,8 @@ for (const s of SIZES) {
       await expect(heading).toBeFocused();
       await expect(page.getByRole('button', { name: /^Exercises · 2 of 5/ })).toBeVisible();
       await expect(page.getByText('Added today', { exact: true })).toBeVisible();
+      // The coach never planned it: no "Coach: …" line.
+      await expect(page.getByText(/^Coach:/)).toHaveCount(0);
       // Still on the logger, with the picker's Back step taken back exactly once.
       expect(new URL(page.url()).pathname).toBe(loggerPath);
       expect(new URL(page.url()).search).not.toContain('sheet=');

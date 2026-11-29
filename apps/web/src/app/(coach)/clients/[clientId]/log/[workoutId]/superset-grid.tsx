@@ -325,7 +325,8 @@ function SupersetExerciseCard({
   const eachIds = useWeightEachIds();
   const each = eachIds.has(exercise.exerciseId);
   const perSide = showsWeightPerSide(exercise);
-  const plan = planSummary({ ...exercise, weightEach: each }, units);
+  // No "Coach: …" in a session with no plan (the coach never planned these).
+  const plan = exercise.plannedWorkoutExerciseId === null ? null : planSummary({ ...exercise, weightEach: each }, units);
   const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each });
   const suggestion = suggestionForLogExercise(exercise, progression, units);
   const [note, setNote] = useState(exercise.note ?? '');
