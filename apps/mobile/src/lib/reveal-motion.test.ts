@@ -3,6 +3,8 @@ import { LEGEND_PILL, NEW_PILL } from './awards-logic';
 import {
   REVEAL_LAND_MS,
   channel,
+  lateShinyMotion,
+  particlesEndMs,
   propsOf,
   revealMotion,
   revealTier,
@@ -90,7 +92,7 @@ describe('revealMotion: tier extras', () => {
     expect(grow).toMatchObject({ delay: 240, duration: 600 });
     expect(pulse).toMatchObject({ delay: 840, duration: 1400, loop: 'alternate' });
     expect(channel(pulse, 'scale').outputRange).toEqual([1, 1.07]);
-    expect(m.haptic.style).toBe('light');
+    expect(m.haptic?.style).toBe('light');
   });
 
   it('Legend fires two gold ring bursts, gold sparkles and a Heavy haptic', () => {
@@ -132,8 +134,8 @@ describe('revealMotion: Reduce Motion', () => {
     expect(m.twinkle).toBe(false);
     expect(Object.values(m.layers).flat().some((t) => t?.loop)).toBe(false);
     expect(m.layers.screen).toBeUndefined();
-    expect(m.haptic.atMs).toBe(200);
-    expect(m.totalMs).toBeLessThanOrEqual(400);
+    expect(m.haptic?.atMs).toBe(200);
+    expect(m.totalMs).toBeLessThanOrEqual(600);
   });
 
   it('keeps the tier accents, shown still', () => {
@@ -141,7 +143,7 @@ describe('revealMotion: Reduce Motion', () => {
     const legend = revealMotion('legend', true);
     expect(channel(legend.layers.ring1![0], 'scale').outputRange).toEqual([1.12, 1.12]);
     expect(channel(legend.layers.ring1![0], 'opacity').outputRange).toEqual([0, 0.6]);
-    expect(legend.haptic.style).toBe('heavy');
+    expect(legend.haptic?.style).toBe('heavy');
     expect(channel(revealMotion('landmark', true).layers.postmark![0], 'opacity').outputRange).toEqual([0, 0.5]);
   });
 });
@@ -155,5 +157,49 @@ describe('channel / trackEndMs', () => {
   it('a track ends at delay + duration; a looping one never counts toward the run', () => {
     expect(trackEndMs({ delay: 40, duration: 100, easing: 'linear', frames: [] })).toBe(140);
     expect(trackEndMs({ delay: 40, duration: 100, easing: 'linear', frames: [], loop: 'alternate' })).toBe(0);
+  });
+});
+
+describe('the card text after landing', () => {
+  it('headline, pill and fact fade up 120 ms before the pop settles, 60 ms apart (prototype textIn)', () => {
+    const m = revealMotion('base', false);
+    expect(m.layers.headline?.[0]).toMatchObject({ delay: 660, duration: 280 });
+    expect(m.layers.pill?.[0]).toMatchObject({ delay: 720, duration: 280 });
+    expect(m.layers.fact?.[0]).toMatchObject({ delay: 780, duration: 280 });
+    expect(channel(m.layers.headline![0], 'y').outputRange).toEqual([8, 0]);
+    expect(channel(m.layers.headline![0], 'opacity').outputRange).toEqual([0, 1]);
+  });
+  it('with Reduce Motion they only fade, from 0.2 s', () => {
+    const m = revealMotion('legend', true);
+    expect(m.layers.headline?.[0]).toMatchObject({ delay: 200, duration: 280 });
+    expect(propsOf(m.layers.headline![0])).toEqual(['opacity']);
+  });
+});
+
+describe('particlesEndMs', () => {
+  it('is when the last particle has gone (so the views can unmount)', () => {
+    const m = revealMotion('base', false);
+    expect(particlesEndMs(m)).toBe(Math.max(...m.particles.map((p) => p.track.delay + p.track.duration)));
+    expect(particlesEndMs(revealMotion('base', true))).toBe(0);
+  });
+});
+
+describe('lateShinyMotion: no replay when the server makes a shown animal shiny', () => {
+  it('adds only the twinkles, starting now, with no haptic and no pop', () => {
+    const late = lateShinyMotion('base', 'shiny', false)!;
+    expect(late.haptic).toBeNull();
+    expect(late.layers).toEqual({});
+    expect(late.particles.every((p) => p.kind === 'twinkle')).toBe(true);
+    expect(late.particles).toHaveLength(7);
+    expect(late.particles[0].track.delay).toBe(0);
+  });
+  it('nothing for any other change, or with Reduce Motion (the foil shows still)', () => {
+    expect(lateShinyMotion('base', 'base', false)).toBeNull();
+    expect(lateShinyMotion('shiny', 'shiny', false)).toBeNull();
+    expect(lateShinyMotion('shiny', 'base', false)).toBeNull();
+    expect(lateShinyMotion('base', 'shiny', true)).toBeNull();
+  });
+  it('a full reveal has exactly one haptic', () => {
+    expect(revealMotion('shiny', false).haptic).not.toBeNull();
   });
 });

@@ -64,7 +64,10 @@ export type MotionLayer =
   | 'ring2'
   | 'sticker'
   | 'stickerInner'
-  | 'screen';
+  | 'screen'
+  | 'headline'
+  | 'pill'
+  | 'fact';
 
 /** Colour roles; theme.ts (revealColors) maps them to the reveal screen's colours. No pink (PO rule). */
 export type ParticleColor = 'copper' | 'copperLight' | 'ivory' | 'sand' | 'gold' | 'goldLight' | 'goldDeep' | 'dust';
@@ -80,8 +83,8 @@ export type RevealMotion = {
   particles: Particle[];
   /** Shiny: the foil sweep runs (Foil) and the twinkles are in `particles`. */
   twinkle: boolean;
-  /** The one haptic of the reveal. */
-  haptic: RevealHaptic;
+  /** The one haptic of the reveal; null for extras added after it (lateShinyMotion). */
+  haptic: RevealHaptic | null;
   /** When the last non-looping movement ends. */
   totalMs: number;
 };
@@ -203,6 +206,27 @@ const fadeIn = (to: number, extra: Partial<Record<MotionProp, number>> = {}): Mo
   ],
 });
 
+/** The prototype's textIn(): headline, pill and fact fade (and, with motion, rise 8 px) in turn, 60 ms apart. */
+function textIn(at: number, reduce: boolean): Pick<RevealMotion['layers'], 'headline' | 'pill' | 'fact'> {
+  const track = (i: number): MotionTrack[] => [
+    {
+      delay: at + i * 60,
+      duration: 280,
+      easing: 'ease-out',
+      frames: reduce
+        ? [
+            { offset: 0, opacity: 0 },
+            { offset: 1, opacity: 1 },
+          ]
+        : [
+            { offset: 0, opacity: 0, y: 8 },
+            { offset: 1, opacity: 1, y: 0 },
+          ],
+    },
+  ];
+  return { headline: track(0), pill: track(1), fact: track(2) };
+}
+
 /**
  * Reduce Motion (UI rules §11: opacity only, nothing scales or moves): a 0.3 s fade; the tier's accents fade in at
  * their resting size and hold still; one haptic at 0.2 s.
@@ -211,6 +235,7 @@ function reducedMotion(tier: RevealTier): RevealMotion {
   const layers: RevealMotion['layers'] = {
     sticker: [fadeIn(1)],
     glow: [fadeIn(0.8)],
+    ...textIn(REDUCED_HAPTIC_MS, true),
   };
   if (tier === 'rare') layers.halo = [fadeIn(1)];
   if (tier === 'legend') {
@@ -252,6 +277,7 @@ export function revealMotion(tier: RevealTier, reduce: boolean): RevealMotion {
         ],
       },
     ],
+    ...textIn(SETTLED_MS - 120, false),
   };
   const particles: Particle[] = [
     ...burst(rand, { n: tier === 'legend' ? 6 : 12, colors: COPPER, at: land - 60, dist: [70, 110], kind: 'spark' }),
@@ -360,6 +386,21 @@ export function revealMotion(tier: RevealTier, reduce: boolean): RevealMotion {
 function finish(m: Omit<RevealMotion, 'totalMs'>): RevealMotion {
   const tracks = [...Object.values(m.layers).flat(), ...m.particles.map((p) => p.track)];
   return { ...m, totalMs: Math.max(0, ...tracks.map(trackEndMs)) };
+}
+
+/**
+ * A ladder card already showing whose animal the server then makes shiny (same card, so it isn't remounted): the
+ * twinkles only, from now, with no pop and no second haptic. The foil comes from the sticker's own `shiny`. Null for
+ * any other change, and with Reduce Motion (the foil then shows still).
+ */
+export function lateShinyMotion(mountTier: RevealTier, nowTier: RevealTier, reduce: boolean): RevealMotion | null {
+  if (reduce || mountTier !== 'base' || nowTier !== 'shiny') return null;
+  return finish({ tier: 'shiny', reduce, layers: {}, particles: twinkles(0), twinkle: true, haptic: null });
+}
+
+/** When the last particle has gone, so its views can be removed; 0 with none. */
+export function particlesEndMs(m: RevealMotion): number {
+  return Math.max(0, ...m.particles.map((p) => trackEndMs(p.track)));
 }
 
 /** When a track stops moving; a looping track never does, so it doesn't count toward the run. */

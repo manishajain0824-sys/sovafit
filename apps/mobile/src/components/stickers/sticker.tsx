@@ -17,11 +17,14 @@ export function Sticker({
   size,
   shiny = false,
   variant = 'lg',
+  onDark = false,
 }: {
   stickerKey: string;
   size: number;
   shiny?: boolean;
   variant?: 'lg' | 'sm' | 'locked';
+  /** Drawn on the always-dark reveal screen (the foil uses the dark gold). */
+  onDark?: boolean;
 }) {
   const burstSize = size * stickerTheme.burstScale;
   const art = stickerImage(stickerKey, variant === 'locked' ? 'sm' : variant);
@@ -49,7 +52,7 @@ export function Sticker({
           ) : (
             <Image key={`${stickerKey}-art`} source={art} style={{ width: size, height: size }} resizeMode="contain" />
           )}
-          {shiny ? <Foil size={size} /> : null}
+          {shiny ? <Foil size={size} onDark={onDark} /> : null}
         </View>
       </View>
     </View>

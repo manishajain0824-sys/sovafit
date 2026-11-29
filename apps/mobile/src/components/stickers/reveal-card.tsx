@@ -1,9 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { buttonMinHeight } from '@caltracker/design-tokens';
 import { LEGEND_PILL, type RevealCardView } from '@/lib/awards-logic';
-import { useReduceMotion } from '@/components/ui';
-import { revealMotion, revealTier } from '@/lib/reveal-motion';
+import { lateShinyMotion, revealMotion, revealTier, type MotionLayer } from '@/lib/reveal-motion';
 import { legendGold, onLegendGold, palette, pressedOpacity, stickerTheme, tierTagText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { RevealStage, useRevealMotion } from './reveal-stage';
@@ -18,8 +17,14 @@ export function RevealCard({
   buttonTitle = 'Continue',
   onContinue,
   waiting = false,
+  reduceMotion,
+  screenReader,
 }: {
   card: RevealCardView;
+  /** Reduce Motion as read before the card mounted; a later change doesn't replay the card. */
+  reduceMotion: boolean;
+  /** VoiceOver on: the text shows at once (no fade), so nothing holds up its announcement. */
+  screenReader: boolean;
   buttonTitle?: string;
   onContinue: () => void;
   /** The server hasn't answered yet: more cards may follow. */
@@ -28,12 +33,16 @@ export function RevealCard({
   const { text, space, radius, device } = useTheme();
   const size = stickerTheme.revealSize[device];
 
-  const reduce = useReduceMotion();
-  const tier = revealTier(card);
-  const motion = useMemo(() => revealMotion(tier, reduce), [tier, reduce]);
-  // Each card is mounted fresh (key = card.id), so the pop and its haptic play once per card. Text and Continue
-  // don't wait for it.
+  // Each card is mounted fresh (key = card.id), so the pop and its haptic play once per card. The motion is fixed at
+  // mount: a ladder card the server then makes shiny only gains the twinkles (and the foil), with no second pop or
+  // haptic. Continue never waits for any of it.
+  const [mount] = useState(() => ({ tier: revealTier(card), reduce: reduceMotion, screenReader }));
+  const motion = useMemo(() => revealMotion(mount.tier, mount.reduce), [mount]);
+  const tierNow = revealTier(card);
+  const late = useMemo(() => lateShinyMotion(mount.tier, tierNow, mount.reduce), [mount, tierNow]);
   const run = useRevealMotion(motion, size);
+  const lateRun = useRevealMotion(late, size);
+  const textFade = (l: MotionLayer) => (mount.screenReader ? null : run.layer(l));
 
   return (
     <Animated.View
@@ -59,9 +68,9 @@ export function RevealCard({
         </View>
 
         <View style={styles.center}>
-          <RevealStage motion={motion} run={run} size={size}>
+          <RevealStage run={run} late={lateRun} size={size}>
           {card.stickerKey ? (
-            <Sticker stickerKey={card.stickerKey} size={size} shiny={card.shiny} />
+            <Sticker stickerKey={card.stickerKey} size={size} shiny={card.shiny} onDark />
           ) : (
             <Text
               style={[
@@ -77,15 +86,15 @@ export function RevealCard({
         </View>
 
         <View style={[styles.center, { gap: space[3] }]}>
-          <Text
-            style={[text('screenTitle'), styles.light]}
+          <Animated.Text
+            style={[text('screenTitle'), styles.light, textFade('headline')]}
             accessibilityRole="header"
             testID="reveal-headline"
           >
             {card.headline}
-          </Text>
+          </Animated.Text>
           {card.pill ? (
-            <View
+            <Animated.View
               style={[
                 styles.pill,
                 card.pill === LEGEND_PILL ? { backgroundColor: legendGold } : null,
@@ -94,6 +103,7 @@ export function RevealCard({
                   paddingHorizontal: space[4],
                   paddingVertical: space[1],
                 },
+                textFade('pill'),
               ]}
             >
               <Text
@@ -102,17 +112,18 @@ export function RevealCard({
               >
                 {card.pill}
               </Text>
-            </View>
+            </Animated.View>
           ) : null}
           {card.reason ? (
-            <Text style={[text('sectionHeading'), styles.light]} testID="reveal-reason">
+            <Animated.Text style={[text('sectionHeading'), styles.light, textFade('fact')]} testID="reveal-reason">
               {card.reason}
-            </Text>
+            </Animated.Text>
           ) : null}
           {card.fact ? (
-            <Text style={[text('body'), styles.light, styles.fact]}>
-              {card.fact}
-            </Text>
+            // The fact's own 0.85 fade stays on the text; the wrapper carries the fade-in.
+            <Animated.View style={textFade('fact')}>
+              <Text style={[text('body'), styles.light, styles.fact]}>{card.fact}</Text>
+            </Animated.View>
           ) : null}
         </View>
       </ScrollView>

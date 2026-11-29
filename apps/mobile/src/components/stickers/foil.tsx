@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { useReduceMotion } from '@/components/ui';
-import { legendGold, palette, white } from '@/theme/theme';
+import { legendGold, palette, revealColors, white } from '@/theme/theme';
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -9,7 +9,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
  * The shiny shimmer: gold, white and copper bands of light (no pink, PO rule) that sweep across the sticker, drawn as layered views with an animated
  * position (no extra library). Laid over the art; it ignores touches. Holds still when Reduce Motion is on.
  */
-export function Foil({ size }: { size: number }) {
+export function Foil({ size, onDark = false }: { size: number; /** On the always-dark reveal: the dark theme's gold. */ onDark?: boolean }) {
   const reduce = useReduceMotion();
   const sweep = useRef(new Animated.Value(0)).current;
 
@@ -33,7 +33,7 @@ export function Foil({ size }: { size: number }) {
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip]} testID="foil">
       <Animated.View style={[styles.bands, { width: size * 0.5, transform: [{ translateX: x }, { rotate: '20deg' }] }]}>
-        <View style={[styles.band, { backgroundColor: legendGold, opacity: 0.32 }]} />
+        <View style={[styles.band, { backgroundColor: onDark ? revealColors.gold : legendGold, opacity: 0.32 }]} />
         <View style={[styles.band, { backgroundColor: white, opacity: 0.55, flex: 0.5 }]} />
         <View style={[styles.band, { backgroundColor: palette.brand, opacity: 0.32 }]} />
       </Animated.View>

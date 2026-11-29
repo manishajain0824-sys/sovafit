@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Defs, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { revealHaptic } from '@/lib/log-notifications';
@@ -7,6 +7,7 @@ import {
   STICKER_PX,
   bezierOf,
   channel,
+  particlesEndMs,
   propsOf,
   type MotionLayer,
   type MotionProp,
@@ -64,13 +65,27 @@ function trackStyle(tracks: MotionTrack[] | undefined, value: (t: MotionTrack) =
   return { ...(opacity ? { opacity } : {}), ...(transform.length ? { transform } : {}) };
 }
 
+const NO_MOTION: RevealMotion = {
+  tier: 'base',
+  reduce: false,
+  layers: {},
+  particles: [],
+  twinkle: false,
+  haptic: null,
+  totalMs: 0,
+};
+
 /**
- * Plays one reveal's motion once (on the native driver) and its one haptic, from mount. Loops (the rare find's
- * halo pulse) run until the card goes. Returns the animated style of each layer and particle; `k` scales the
- * prototype's pixels to the real sticker size.
+ * Plays one reveal's motion (on the native driver) and its haptic, from mount. Give it a motion fixed for the card's
+ * life: a new motion object plays again. The haptic fires at most once per mount whatever happens. Loops (the rare
+ * find's halo pulse) run until the card goes; the particles' views are removed once they have all gone. Returns the
+ * animated style of each layer and particle; `k` scales the prototype's pixels to the real sticker size.
  */
-export function useRevealMotion(motion: RevealMotion, size: number) {
+export function useRevealMotion(motionOrNull: RevealMotion | null, size: number) {
+  const motion = motionOrNull ?? NO_MOTION;
   const k = size / STICKER_PX;
+  const hapticFired = useRef(false);
+  const [particlesOn, setParticlesOn] = useState(true);
   const run = useMemo(() => {
     const values = new Map<MotionTrack, Animated.Value>();
     const all = [...Object.values(motion.layers).flat(), ...motion.particles.map((p) => p.track)];
@@ -80,20 +95,33 @@ export function useRevealMotion(motion: RevealMotion, size: number) {
   }, [motion]);
 
   useEffect(() => {
+    if (!run.all.length) return;
     const anim = Animated.parallel(run.all.map((t) => animation(run.value(t), t)));
     anim.start();
-    const haptic = setTimeout(() => revealHaptic(motion.haptic.style), motion.haptic.atMs);
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const haptic = motion.haptic;
+    if (haptic && !hapticFired.current) {
+      timers.push(
+        setTimeout(() => {
+          hapticFired.current = true;
+          revealHaptic(haptic.style);
+        }, haptic.atMs),
+      );
+    }
+    if (motion.particles.length) {
+      timers.push(setTimeout(() => setParticlesOn(false), particlesEndMs(motion)));
+    }
     return () => {
       anim.stop();
-      clearTimeout(haptic);
+      timers.forEach(clearTimeout);
     };
   }, [run, motion]);
 
   return useMemo(() => {
     const layer = (l: MotionLayer) => trackStyle(motion.layers[l], run.value, k);
     const particle = (p: Particle) => trackStyle([p.track], run.value, k);
-    return { layer, particle, k };
-  }, [motion, run, k]);
+    return { motion, layer, particle, k, particlesOn };
+  }, [motion, run, k, particlesOn]);
 }
 
 export type RevealRun = ReturnType<typeof useRevealMotion>;
@@ -139,16 +167,18 @@ function ParticleView({ p, k, style, center }: { p: Particle; k: number; style: 
  * takes no touches, so Continue works from the first frame.
  */
 export function RevealStage({
-  motion,
   run,
+  late,
   size,
   children,
 }: {
-  motion: RevealMotion;
   run: RevealRun;
+  /** Extras added after mount (lateShinyMotion's twinkles), drawn over the rest. */
+  late?: RevealRun;
   size: number;
   children: ReactNode;
 }) {
+  const { motion } = run;
   const box = size * stickerTheme.burstScale;
   const c = box / 2;
   const { k } = run;
@@ -168,7 +198,7 @@ export function RevealStage({
           styles.abs,
           styles.ring,
           centred(px),
-          { borderRadius: px / 2, borderWidth: REVEAL_GEOMETRY.ringBorder * k, shadowRadius: 7 * k },
+          { borderRadius: px / 2, borderWidth: REVEAL_GEOMETRY.ringBorder * k },
           run.layer(name),
         ]}
       />
@@ -201,9 +231,11 @@ export function RevealStage({
       <Animated.View style={[StyleSheet.absoluteFill, styles.centre, run.layer('sticker')]}>
         <Animated.View style={run.layer('stickerInner')}>{children}</Animated.View>
       </Animated.View>
-      {motion.particles.map((p, i) => (
-        <ParticleView key={i} p={p} k={k} center={c} style={run.particle(p)} />
-      ))}
+      {[run, late].map((r, j) =>
+        r?.particlesOn
+          ? r.motion.particles.map((p, i) => <ParticleView key={`${j}-${i}`} p={p} k={k} center={c} style={r.particle(p)} />)
+          : null,
+      )}
     </View>
   );
 }
@@ -211,7 +243,7 @@ export function RevealStage({
 const styles = StyleSheet.create({
   abs: { position: 'absolute' },
   centre: { alignItems: 'center', justifyContent: 'center' },
-  ring: { borderColor: revealColors.gold, shadowColor: revealColors.gold, shadowOpacity: 0.7, shadowOffset: { width: 0, height: 0 } },
+  ring: { borderColor: revealColors.gold },
   postmark: { borderStyle: 'dashed', borderColor: revealColors.copperLight },
   postmarkInner: { position: 'absolute', borderColor: revealColors.postmarkInner },
 });
