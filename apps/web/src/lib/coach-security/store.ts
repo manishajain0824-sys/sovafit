@@ -3,7 +3,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { secretSupabaseKey, type Database } from '@caltracker/shared';
 import { supabasePublicKey } from '@/lib/supabase/keys';
 
-// The ONLY place the coach website uses the secret key (Worker secret SUPABASE_SECRET_KEY, sb_secret_…; the legacy
+// One of two places the coach website uses the secret key (the other, lib/marketing/quota.ts, only takes the public
+// site's form quota). Worker secret SUPABASE_SECRET_KEY, sb_secret_… (the legacy
 // SUPABASE_SERVICE_ROLE_KEY is the fallback until the cut-over, docs/runbooks/supabase-api-keys.md). Server-only
 // (`import 'server-only'` above makes a browser import a build error): imported from server actions, route handlers and server components, never from a 'use client' file (a unit test
 // checks). Every function takes the user id from the caller's verified session (requireCoach or the security pages),

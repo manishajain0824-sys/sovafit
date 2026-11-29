@@ -12,7 +12,7 @@
 // CI they are Cloudflare's test keys (always pass), written by apps/web/scripts/write-local-env.sh.
 
 import 'server-only';
-import { TURNSTILE_FIELD } from './turnstile-field';
+import { TURNSTILE_FIELD, type TurnstileAction } from './turnstile-field';
 
 export { TURNSTILE_FIELD };
 
@@ -39,8 +39,8 @@ export function turnstileSiteKey(): string | null {
 export type TurnstileExpect = {
   /** The site the visitor is on (request Host, without the port). Null skips the check. */
   hostname: string | null;
-  /** The widget's action: 'sign_in' or 'forgot_password', so a token from one form can't be spent on the other. */
-  action: 'sign_in' | 'forgot_password';
+  /** The widget's action, so a token from one form can't be spent on another. */
+  action: TurnstileAction;
 };
 
 /**

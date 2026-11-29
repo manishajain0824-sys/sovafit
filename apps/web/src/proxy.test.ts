@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 import { COACH_HOST, LEGACY_SITE_HOST, PERMISSIONS_POLICY, UNIVERSAL_LINK_HOSTS } from '@caltracker/shared';
 
@@ -53,8 +53,19 @@ describe('proxy matcher', () => {
     expect(runsOn('/.well-known/other')).toBe(true);
   });
   it('keeps the existing public files public', () => {
-    expect(runsOn('/privacy')).toBe(false);
     expect(runsOn('/email/logo.png')).toBe(false);
+    expect(runsOn('/site/floor.webp')).toBe(false);
+  });
+  it('serves the privacy policy and terms on every host without a session or redirect', async () => {
+    for (const host of [COACH_HOST, LEGACY_SITE_HOST, 'sovafit.app']) {
+      for (const path of ['/privacy', '/terms']) {
+        seen = null;
+        const res = await proxy(new NextRequest(`https://${host}${path}`));
+        expect(res.status, `${host}${path}`).toBe(200);
+        expect(res.headers.get('location')).toBeNull();
+        expect(seen, 'no session check').toBeNull();
+      }
+    }
   });
 });
 
@@ -129,5 +140,65 @@ describe('the old host (staging.sovafit.app) after the cut-over', () => {
     expect(file.status).toBe(200);
     expect(file.headers.get('location')).toBeNull();
     expect(UNIVERSAL_LINK_HOSTS).toContain(LEGACY_SITE_HOST);
+  });
+});
+
+describe('the public site on the root domain (sovafit.app)', () => {
+  const TOKEN = 'preview-token-0123456789abcdef';
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('hidden by default: every page keeps the temporary redirect to the coach site', async () => {
+    vi.stubEnv('MARKETING_PREVIEW_TOKEN', TOKEN);
+    for (const path of ['/', '/pricing', '/signup', '/refund']) {
+      const res = await proxy(new NextRequest(`https://sovafit.app${path}?region=in`));
+      expect(res.status, path).toBe(307);
+      expect(res.headers.get('location')).toBe(`https://${COACH_HOST}${path}?region=in`);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    }
+  });
+
+  it('the preview link sets an httpOnly cookie and drops the token from the address', async () => {
+    vi.stubEnv('MARKETING_PREVIEW_TOKEN', TOKEN);
+    const res = await proxy(new NextRequest(`https://sovafit.app/pricing?preview=${TOKEN}&region=in`));
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('https://sovafit.app/pricing?region=in');
+    const cookie = (res.headers.get('set-cookie') ?? '').toLowerCase();
+    expect(cookie).toContain(`sovafit_site_preview=${TOKEN}`);
+    expect(cookie).toContain('httponly');
+    expect(cookie).toContain('secure');
+    expect(cookie).toContain('samesite=lax');
+  });
+
+  it('with the cookie, pages render (rewritten to the site folder) with noindex, no session check', async () => {
+    vi.stubEnv('MARKETING_PREVIEW_TOKEN', TOKEN);
+    seen = null;
+    const res = await proxy(new NextRequest('https://sovafit.app/features', { headers: { cookie: `sovafit_site_preview=${TOKEN}` } }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-middleware-rewrite')).toBe('https://sovafit.app/marketing/features');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(res.headers.get('content-security-policy-report-only')).toContain("frame-ancestors 'none'");
+    expect(seen).toBeNull();
+  });
+
+  it('public: pages render without noindex; privacy and terms stay the complete pages', async () => {
+    vi.stubEnv('MARKETING_SITE_PUBLIC', 'true');
+    const res = await proxy(new NextRequest('https://sovafit.app/'));
+    expect(res.headers.get('x-middleware-rewrite')).toBe('https://sovafit.app/marketing');
+    expect(res.headers.get('x-robots-tag')).toBeNull();
+    const privacy = await proxy(new NextRequest('https://sovafit.app/privacy'));
+    expect(privacy.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(privacy.headers.get('location')).toBeNull();
+    const signIn = await proxy(new NextRequest('https://sovafit.app/sign-in'));
+    expect(signIn.headers.get('location')).toBe(`https://${COACH_HOST}/sign-in`);
+  });
+
+  it('the site folder is a 404 by its real path on every host, and the coach host is untouched', async () => {
+    vi.stubEnv('MARKETING_SITE_PUBLIC', 'true');
+    for (const url of [`https://${COACH_HOST}/marketing/pricing`, 'https://sovafit.app/marketing', `https://${LEGACY_SITE_HOST}/marketing`]) {
+      expect((await proxy(new NextRequest(url))).status, url).toBe(404);
+    }
+    const coach = await proxy(new NextRequest(`https://${COACH_HOST}/pricing`));
+    expect(coach.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(seen?.nextUrl.hostname).toBe(COACH_HOST);
   });
 });

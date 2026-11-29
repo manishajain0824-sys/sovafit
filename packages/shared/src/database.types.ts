@@ -5616,6 +5616,10 @@ export type Database = {
         Returns: undefined
       }
       take_over_workout_log: { Args: { p_log_id: string }; Returns: Json }
+      take_site_form_quota: {
+        Args: { p_email: string; p_ip: string }
+        Returns: undefined
+      }
       unassign_program: {
         Args: { p_assignment_id: string; p_from_date: string }
         Returns: number

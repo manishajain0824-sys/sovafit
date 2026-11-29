@@ -2,7 +2,7 @@
 
 import Script from 'next/script';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { TURNSTILE_FIELD } from '@/lib/coach-security/turnstile-field';
+import { TURNSTILE_FIELD, type TurnstileAction } from '@/lib/coach-security/turnstile-field';
 
 // Cloudflare Turnstile (SEC1): runs by itself and asks for a tap only when unsure. The token goes into a hidden
 // `cf-turnstile-response` field of the surrounding form; the server action checks it with Cloudflare. A token works
@@ -22,7 +22,8 @@ declare global {
 export type TurnstileHandle = { reset: () => void };
 
 
-export function Turnstile({ siteKey, action, onToken, ref }: { siteKey: string; action: 'sign_in' | 'forgot_password'; onToken?: (token: string) => void; ref?: Ref<TurnstileHandle> }) {
+/** `appearance`: 'interaction-only' shows the widget only when Cloudflare needs a tap (the public site's short forms). */
+export function Turnstile({ siteKey, action, onToken, ref, appearance = 'always' }: { siteKey: string; action: TurnstileAction; onToken?: (token: string) => void; ref?: Ref<TurnstileHandle>; appearance?: 'always' | 'interaction-only' }) {
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const [token, setToken] = useState('');
@@ -44,6 +45,7 @@ export function Turnstile({ siteKey, action, onToken, ref }: { siteKey: string; 
       action,
       size: 'flexible',
       theme: 'light',
+      appearance,
       callback: (t: string) => update(t),
       'expired-callback': () => update(''),
       'error-callback': () => update(''),
@@ -52,7 +54,7 @@ export function Turnstile({ siteKey, action, onToken, ref }: { siteKey: string; 
       if (widget.current) window.turnstile?.remove(widget.current);
       widget.current = null;
     };
-  }, [ready, siteKey, action, update]);
+  }, [ready, siteKey, action, update, appearance]);
 
   useImperativeHandle(ref, () => ({
     reset: () => {
@@ -64,7 +66,7 @@ export function Turnstile({ siteKey, action, onToken, ref }: { siteKey: string; 
   return (
     <>
       <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={() => setReady(true)} />
-      <div ref={box} data-turnstile="" style={{ minHeight: 65 }} />
+      <div ref={box} data-turnstile="" style={appearance === 'always' ? { minHeight: 65 } : undefined} />
       <input type="hidden" name={TURNSTILE_FIELD} value={token} />
     </>
   );
