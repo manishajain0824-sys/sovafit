@@ -56,13 +56,13 @@ for (const { size, use } of SIZES) {
 
     test('the coach lets a client swap today’s workout from their Settings tab', async ({ page }) => {
       const workspaceId = await demoWorkspace(admin);
-      const client = await newClient(workspaceId, 'Rushil');
+      const client = await newClient(workspaceId, 'Maya');
       await signInAsCoach(page);
       await page.goto(`/clients/${client.id}/settings`);
 
       const card = page.getByTestId('training-settings');
       await expect(card.getByRole('heading', { name: 'Training' })).toBeVisible();
-      const sw = page.getByRole('switch', { name: 'Let Rushil swap today’s workout or build their own' });
+      const sw = page.getByRole('switch', { name: 'Let Maya swap today’s workout or build their own' });
       await expect(sw).toHaveAttribute('aria-checked', 'false');
       // Above Remove client.
       const remove = page.getByRole('heading', { name: 'Remove client' });
