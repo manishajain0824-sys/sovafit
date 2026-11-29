@@ -82,7 +82,7 @@ struct LockCardLiveActivity: Widget {
   }
 }
 
-/** The brand mark: the copper square with the ivory Step Up mark (logo-mark, small-size cut for 16 pt). */
+/** The brand mark: the tiny copper owl on its obsidian tile (logo-mark, the tiny cut for 16 pt). */
 struct Mark: View {
   let size: CGFloat
   var body: some View {

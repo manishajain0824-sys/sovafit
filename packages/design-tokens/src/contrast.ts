@@ -61,7 +61,7 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   { fg: 'onPrimary', bg: 'primary', min: 4.5, use: 'Label on a primary (copper) button' },
   ...plain.map((bg) => ({ fg: 'brand' as const, bg, min: 3, use: 'Copper marks: active tab bar, rings (graphics only)' })),
   { fg: 'onBrand', bg: 'brand', min: 4.5, use: 'Small text on copper (calendar Today, community sticker cards)' },
-  ...plain.map((bg) => ({ fg: 'logoMark' as const, bg, min: 3, use: 'The Step Up mark in the logo (graphic)' })),
+  ...plain.map((bg) => ({ fg: 'logoMark' as const, bg, min: 3, use: 'The Sova owl in the logo (graphic)' })),
   { fg: 'meter', bg: 'fill', min: 3, use: 'Progress bar fill on its track' },
   ...plain.map((bg) => ({ fg: 'line' as const, bg, min: 3, use: 'Input, chip and tick outlines' })),
   ...plain.map((bg) => ({ fg: 'selected' as const, bg, min: 3, use: 'Selected chip or day fill' })),

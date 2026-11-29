@@ -1,13 +1,14 @@
-# Rebrand: CalTracker becomes Sovafit (Step Up logo, name and icons)
+# Rebrand: CalTracker becomes Sovafit (logo, name and icons)
 
 2026-11-28. Decisions by the product owner (final). Revised the same day: the first S letterform was rejected; the
 owner chose the "Step Up" logo and removing CalTracker from everything people see, the client app's name included.
 After an independent design review the owner picked the refined cut **R1** of Step Up (options in
-`~/sovafit-ops/logo-concepts/refine/final-compare.png`).
+`~/sovafit-ops/logo-concepts/refine/final-compare.png`). Later the same day the owner replaced Step Up with Luis's
+Sova owl (see Logo below).
 
 ## Intent
 
-Everything people see says **Sovafit** and shows the **Step Up** logo: the coach website, the admin site, the emails,
+Everything people see says **Sovafit** and shows the **Sova owl** logo: the coach website, the admin site, the emails,
 and the client iPhone app (its screens, home-screen name, icons, launch screen, permission prompts and lock-screen
 card). The product moved to the sovafit.app domain (PRs #5 and #6); this brings the name and logo in line.
 
@@ -33,33 +34,34 @@ card). The product moved to the sovafit.app domain (PRs #5 and #6); this brings 
   env var names, Cloudflare Worker names, repo file names, code comments, staff-only script output.
 - The Supabase Auth SMTP sender name and the hosted project's auth templates are pushed by the owner via the API.
 
-## Logo: "Step Up", refined cut R1
+## Logo: the Sova owl (replaces "Step Up" R1)
 
-A forward-leaning peak rising from a single stair (progress, one step at a time), and the drawn lowercase "sovafit"
-wordmark (no font needed). Source concept: `~/sovafit-ops/logo-concepts/round2/ascent/` (mark-3, lockup-3); refined
-after review in `~/sovafit-ops/logo-concepts/refine/` (row R1 of `final-compare.png`).
+Later on 2026-11-28 the owner approved Luis's **Sova owl** in place of Step Up R1 (PR "feat: new Sova owl logo
+everywhere"). One continuous copper stroke draws the S and the shield; two brows run from the ear tufts down to a V
+beak; the letters O and A are the eyes, so the face reads S-O-V-A. Where strokes cross, the one underneath is cut by a
+14-unit gap. Source and comparison pages: `~/sovafit-ops/logo-concepts/round4-luis/` (built by `src/build.py` from
+`src/geometry.py`; `compare-short.png` is the owner's view). The drawn lowercase "sovafit" wordmark is unchanged.
 
-- **R1 over the first concept:** the leg is an even 14 units wide (it tapered to about 6 at the step); the riser is
-  vertical, so it reads as a step rather than a ramp; the mark fills 66 % of the tile (was 60 %) and is optically
-  centred (box-centred, then 1 left and 1.5 up); in the lockup the mark's foot sits on the wordmark's baseline; the
-  wordmark has 1.5 units more air before "i" and "t". Path: `M14 88 L14 70 L38 70 L58 12 L97 60 L69 60 L60.05 48.99
-  L46.6 88Z` (100-unit box).
-- **Geometry lives in one place:** `packages/design-tokens/src/logo.ts` (mark path and corners, wordmark strokes,
-  lockup placement, tile cuts). The web, admin and mobile `Logo` components and `scripts/generate-logo.ts` read it.
-- **Colours:** brown tile `#8E5030`, cream mark `#F3E9DE` (5.25 : 1), near-black wordmark (theme text). Colour token
-  `logoMark`: copper on light, ivory on dark (the dark lockup is all ivory). Single-colour capable: `tone="mono"` (web,
-  admin) / `color` (mobile) draws the whole logo in one colour, used on copper bands (admin sign-in, share cards).
-- **Cuts:** standard tile `translate(12.37 15.5) scale(0.66)`; small-size cut for 32 px and below
-  `translate(4.6 8.5) scale(0.8)` (favicons and the lock-screen card's tile, drawn at 16 pt). Android adaptive
-  foreground: box-centred at scale 0.526, the largest that keeps every corner within 32 dp of the centre (1 dp inside
-  the 66 dp safe circle). iOS dark icon: copper-tan mark on the system's dark backdrop; tinted: white mark for iOS to
-  tint.
-- **Generated:** app icons (light, dark, tinted, Android foreground/background/monochrome), splash, the lock-screen
-  tile (`logo-mark*.png`, small cut), the update screen's untiled mark (`update-mark*.png`, 112/224/336 px), apple-icon,
-  both favicons and the master SVGs (`packages/design-tokens/assets/logo-mark.svg`, `logo-lockup.svg`,
-  `logo-lockup-dark.svg`).
-- Mockup: `docs/design/rebrand/logo-mockup.png` (source `logo-mockup.svg`): lockups light/dark, icon sizes, iOS
-  dark/tinted, home screen labelled "Sovafit", the logo in the apps.
+- **Geometry lives in one place:** `packages/design-tokens/src/logo.ts`, in the round-4 1254-unit canvas: the full owl
+  (`LOGO_MARK`: brows, S + shield centre line, swash, O ring, A, and the masks that make the over/under gaps), the
+  tiny owl (`LOGO_TINY_MARK`, below 48 px: no letters or brows, heavier strokes, dot eyes, a small beak), the
+  hand-pixelled 16 / 32 px favicons (`LOGO_FAVICON_PIXELS`), the wordmark and both lockups (`LOGO_LOCKUP.full` /
+  `.small`: owl 90 units tall, its point 6 below the baseline, 22 units before the wordmark). The web, admin and mobile
+  `Logo` components and `scripts/generate-logo.ts` read it.
+- **Sizes:** lockups under 48 px tall use the tiny owl (web/admin header `md`, 36 px; mobile `md`, 36 pt); the sign-in
+  size (`lg`, ~65 px / 64 pt) uses the full owl. The collapsed coach sidebar shows the tiny owl alone.
+- **Colours:** token `logoMark` is deep copper `#8E5030` on light and brand copper `#B8734F` on dark (the dark lockup is
+  a copper owl with the ivory wordmark). Single-colour capable: `tone="mono"` (web, admin) / `color` (mobile).
+- **App icon:** the shiny copper owl on a near-black tile ("shiny-luis", matched to Luis's render; the pattern and bevel
+  filter are in `generate-logo.ts`). iOS dark: the flat copper owl on the system backdrop; tinted: the white owl for iOS
+  to tint (`app.json` `ios.icon` light/dark/tinted, supported by Expo SDK 58). Android adaptive: the shiny tile as the
+  background (`#0E0B0C`), the shiny owl inside the 66 dp safe circle, a white monochrome layer; notification icon: the
+  tiny owl, white (expo-notifications `icon`).
+- **Generated:** app icons, splash (the rounded shiny icon), notification icon, the lock-screen tile (`logo-mark*.png`,
+  tiny owl), the update screen's icon (`update-mark*.png`, the shiny icon, 112/224/336 px), apple-icon, favicons
+  (`favicon.ico` 16+32, `icon1.png` 16, `icon2.png` 32, `icon.svg` tiny owl) for web and admin, and the master SVGs in
+  `packages/design-tokens/assets/` (app icon, flat / light / mono / tiny marks, lockups light / dark, full / small).
+- `docs/design/rebrand/logo-mockup.*` shows the superseded Step Up logo; the round-4 comparison pages replace it.
 
 ## Notes
 
