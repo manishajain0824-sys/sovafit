@@ -125,8 +125,9 @@ inviting, and changing programming for paused clients.
 - **Set automatically from location.** The pricing page and sign-up read the visitor's country from their
   connection (the `CF-IPCountry` header Cloudflare adds to every request, read as an ordinary header so the
   app stays portable; a free IP-lookup fallback if it's missing). India → rupee prices, everywhere else →
-  dollars. No form field to pick. A small "Not in India? / In India?" link lets someone travelling switch the
-  prices they see, but the market saved at sign-up is the detected one, and changing it needs an admin.
+  dollars. No form field to pick and **no link to see the other country's prices** (owner decision, 29 Nov: US
+  visitors must never see Indian prices). A coach who is travelling sees the prices for where they are; their
+  account keeps the market detected at sign-up, and only an admin can change it (genuine cases via support).
 - **Confirmed on every charge**: an INR subscription paid with a non-Indian card or from abroad is flagged
   for an admin (not auto-cancelled, so expats in India aren't hurt). The admin can approve, or switch the
   workspace to USD, which ends the INR subscription at period end and asks the coach to re-subscribe in USD.
