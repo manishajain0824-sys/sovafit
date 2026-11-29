@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Fragment, useCallback, useMemo, useState } from 'react';
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
@@ -59,19 +59,27 @@ const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try
 
 type Loaded = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ok'; workout: PlannedWorkout };
 
+/** The copy the Workouts tab or Today saved on the phone, or null. */
+async function savedWorkout(id: string): Promise<PlannedWorkout | null> {
+  const plan = await readCachedPlan();
+  const hit = plan ? [...plan.week, ...plan.comingUp].find((w) => w.doc.id === id) : undefined;
+  if (hit) return hit;
+  const today = await readCachedDetail(localToday(), id);
+  return today ? { doc: today.doc, scheduledOn: today.scheduledOn, programName: null, programDay: null } : null;
+}
+
 /** The server's copy, else the one the Workouts tab or Today saved on the phone (no signal). */
 async function loadWorkout(id: string): Promise<PlannedWorkout | null> {
   try {
     return await fetchPlannedWorkout(id);
   } catch (e) {
-    const plan = await readCachedPlan();
-    const hit = plan ? [...plan.week, ...plan.comingUp].find((w) => w.doc.id === id) : undefined;
-    if (hit) return hit;
-    const today = await readCachedDetail(localToday(), id);
-    if (today) return { doc: today.doc, scheduledOn: today.scheduledOn, programName: null, programDay: null };
+    const saved = await savedWorkout(id);
+    if (saved) return saved;
     throw e;
   }
 }
+
+const exerciseIdsOf = (w: PlannedWorkout) => w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
 
 /**
  * The workout's logs as last saved (the Workouts tab's week, else Today's), so without signal a finished or
@@ -99,22 +107,46 @@ export default function PlanPreview() {
   // Null until read, or when history can't be read (then no "Last time" lines at all).
   const [last, setLast] = useState<LastResults | null>(null);
   const [infoFor, setInfoFor] = useState<WorkoutExerciseDoc | null>(null);
+  // A copy is on screen already (coming back to the screen): the saved one is not needed again.
+  const shown = useRef(false);
 
   const load = useCallback(async () => {
+    // Last time only decorates the screen; the logs fall back to the saved copy so Start isn't offered twice.
+    const decorate = (w: PlannedWorkout) => {
+      void fetchLastResults(exerciseIdsOf(w)).then(setLast, () => setLast(null));
+      void fetchLogsForDays(w.scheduledOn, w.scheduledOn)
+        .catch(() => savedLogs(w.doc.id))
+        .then(setLogs, () => undefined);
+    };
+    // Build 18 ("stale-while-revalidate"): the copy saved on the phone shows at once and its last-time lines and logs
+    // are read meanwhile; the server's copy replaces it (and is decorated again only if its exercises or day differ).
+    const sameAs = (a: PlannedWorkout, b: PlannedWorkout) =>
+      a.scheduledOn === b.scheduledOn && exerciseIdsOf(a).join() === exerciseIdsOf(b).join();
+    let answered = false;
+    let early: PlannedWorkout | null = null;
+    const savedRead = savedWorkout(id ?? '')
+      .catch(() => null)
+      .then((saved) => {
+        if (!saved || answered || shown.current) return;
+        shown.current = true;
+        early = saved;
+        setLoaded((l) => (l.kind === 'loading' ? { kind: 'ok', workout: saved } : l));
+        decorate(saved);
+      });
     try {
       const w = await loadWorkout(id ?? '');
+      answered = true;
       if (!w) {
         setLoaded({ kind: 'missing' });
         return;
       }
+      shown.current = true;
       setLoaded({ kind: 'ok', workout: w });
-      const ids = w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
-      // Last time only decorates the screen; the logs fall back to the saved copy so Start isn't offered twice.
-      void fetchLastResults(ids).then(setLast, () => setLast(null));
-      void fetchLogsForDays(w.scheduledOn, w.scheduledOn)
-        .catch(() => savedLogs(w.doc.id))
-        .then(setLogs, () => undefined);
+      const shownEarly: PlannedWorkout | null = early;
+      if (!shownEarly || !sameAs(shownEarly, w)) decorate(w);
     } catch {
+      answered = true;
+      await savedRead;
       setLoaded((l) => (l.kind === 'ok' ? l : { kind: 'failed' }));
     }
   }, [id]);

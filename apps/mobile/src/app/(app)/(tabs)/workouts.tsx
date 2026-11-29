@@ -74,6 +74,13 @@ async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
   }
 }
 
+/** This week's copy saved on the phone, as the tab shows it before the server answers; null for another week. */
+async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null> {
+  const cached = await readCachedPlan();
+  if (!cached || cached.weekStart !== from) return null;
+  return { weekStart: from, week: cached.week, logs: cached.logs, comingUp: cached.comingUp.filter((w) => w.scheduledOn > today), offline: false };
+}
+
 export default function Workouts() {
   const { text, space } = useTheme();
   const router = useRouter();
@@ -96,6 +103,11 @@ export default function Workouts() {
     const ticket = ++latest.current;
     const now = localToday(); // The day may have changed since the screen opened.
     setToday(now);
+    // Build 18 ("stale-while-revalidate"): the week saved on the phone shows at once (first visit, or back to this
+    // week), then the server's replaces it. Saved for this week only, as before.
+    void savedWeek(from, now).then((saved) => {
+      if (saved && ticket === latest.current) setData((d) => (d?.weekStart === from ? d : saved));
+    });
     try {
       const next = await loadWeek(from, now);
       if (ticket !== latest.current) return;
