@@ -65,7 +65,7 @@ describe('screens', () => {
     expect(settings.indexOf('testID="settings-version"')).toBeGreaterThan(help);
     expect(signOut).toBeGreaterThan(help);
     expect(settings).toContain('openHelpLegal(');
-    expect(settings).toContain('SIGN_OUT_QUESTION');
+    expect(settings).toContain('askToSignOut('); // asks "Sign out of Sovafit?" first (sign-out-prompt.ts)
     expect(settings).not.toContain('delete-account');
     expect(source('app/(app)/privacy.tsx')).toContain("router.push('/delete-account')");
   });
