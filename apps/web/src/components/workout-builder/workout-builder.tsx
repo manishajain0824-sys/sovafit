@@ -29,7 +29,6 @@ import {
   removeBlock,
   removeExercise,
   removeSection,
-  reorderBlocks,
   rememberRests,
   restoreRests,
   setExerciseRest,
@@ -54,9 +53,12 @@ import {
   filledToast,
   markClientPicks,
   showsClientPicks,
+  supersetExerciseMark,
   withWeightBasis,
+  applyReorder,
+  reorderEntries,
 } from '@caltracker/shared';
-import type { BlankExercise, ExercisePick, ExercisePrefs, IsoDate, RestMemory, Units } from '@caltracker/shared';
+import type { BlankExercise, ExercisePick, ExercisePrefs, ExerciseTone, IsoDate, RestMemory, Units } from '@caltracker/shared';
 import { invalidateExerciseIndex } from '@/lib/exercise-index';
 import { exercisePrefs, saveWorkout, type SaveIssue, type SaveWorkoutOutcome } from '@/app/(coach)/workouts/actions';
 import { ReloadButton } from '@/components/reload-button';
@@ -74,9 +76,9 @@ import { BlockEditor, restState, type BlockActions } from './block-editor';
 import { ExercisePicker } from './exercise-picker';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { Icon } from './icons';
-import { MoreSheet, PhoneExerciseEditor, PhoneLink, PhoneRow, phoneCardHasErrors, type Card } from './phone-builder';
-import { ReorderDialog, type ReorderRun } from './reorder-dialog';
-import { SupersetSwitch } from './superset-switch';
+import { MoreSheet, PhoneExerciseEditor, PhoneRow, phoneCardHasErrors, type Card } from './phone-builder';
+import { ReorderDialog, type ReorderItem } from './reorder-dialog';
+import { SupersetBox, SupersetChip } from './superset-switch';
 import { useKeyboardOffset } from './use-keyboard-offset';
 import styles from './builder.module.css';
 
@@ -192,6 +194,11 @@ function blockTitle(block: WorkoutDoc['blocks'][number]): string {
   if (block.kind === 'superset') return `Superset: ${names.join(' + ')}`;
   if (block.kind === 'choice') return `Pick one: ${names.join(' or ')}`;
   return names[0] ?? '';
+}
+
+/** "A and B", "A, B and C": a superset's exercises for its box's name. */
+function nameList(names: readonly string[]): string {
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 /** The exercises whose Rest checkbox reads as off (every rest they show is 0), when the builder opens. */
@@ -490,6 +497,19 @@ export function WorkoutBuilder({
     });
   }
 
+  // The Superset chip just pressed: it moves (into or out of a superset's box), so it gets focus back once the list
+  // has changed.
+  const refocusLink = useRef<string | null>(null);
+  useEffect(() => {
+    const label = refocusLink.current;
+    if (label === null) return;
+    refocusLink.current = null;
+    const chip = [...(builderRef.current?.querySelectorAll<HTMLElement>('[data-link-label]') ?? [])].find(
+      (el) => el.dataset.linkLabel === label && el.getClientRects().length > 0,
+    );
+    if (chip && document.activeElement !== chip && (document.activeElement === null || document.activeElement === document.body)) chip.focus();
+  }, [doc]);
+
   // The rests a Superset switch changed when it went on, so turning it off again gives them back (see restoreRests).
   const joinedRests = useRef<RestMemory>({});
 
@@ -499,6 +519,11 @@ export function WorkoutBuilder({
    */
   function toggleLink(op: (d: WorkoutDoc) => WorkoutDoc, splitting: boolean) {
     let next = op(doc);
+    // Nothing changed (blocked): drop the pending refocus, or a later unrelated change would steal focus.
+    if (next === doc) {
+      refocusLink.current = null;
+      return;
+    }
     if (splitting) next = restoreRests(doc, next, joinedRests.current);
     else joinedRests.current = { ...joinedRests.current, ...rememberRests(doc, next) };
     const ids = (d: WorkoutDoc) => d.blocks.flatMap((b) => b.exercises.map((e) => e.id));
@@ -556,16 +581,24 @@ export function WorkoutBuilder({
   });
 
   // Headings and cards in order. A section with no exercises yet still shows its heading, where it belongs. A
-  // superset is one card per exercise; between two cards of one section sits the Superset switch (not next to a
-  // pick-one group). Badges come from blockMarks: 1, then a superset's 1, 2 in colour, then 3…
-  const { items, cards, runs } = useMemo(() => {
+  // superset is one card per exercise (shown together in one box); between two cards of one section sits the Superset
+  // chip (not next to a pick-one group). Badges come from blockMarks: 1, then a superset's 1, 2 in colour, then 3…
+  const { items, cards, reorderItems, tones } = useMemo(() => {
     type Siblings = Array<{ id: string; index: number; title: string }>;
     type Item =
       | { kind: 'section'; section: { id: string; name: string }; empty: boolean }
       | { kind: 'card'; card: Card; index: number; siblings: Siblings };
     const out: Item[] = [];
     const flat: Card[] = [];
-    const reorder: ReorderRun[] = [];
+    // Each superset's box colour, by its place among the workout's supersets (blue, orange, teal, olive, then again),
+    // so two supersets next to each other are easy to tell apart.
+    const tones = new Map<string, ExerciseTone>(doc.blocks.filter((b) => b.kind === 'superset').map((b, i) => [b.id, supersetExerciseMark(i).tone]));
+    const reorder = new Map<string, ReorderItem>(
+      doc.blocks.map((b) => [
+        b.id,
+        { id: b.id, kind: b.kind, tag: b.kind === 'superset' ? 'Superset' : b.kind === 'choice' ? 'Pick one' : null, names: b.exercises.map((e) => e.exerciseName) },
+      ]),
+    );
     const shown = new Set<string>();
     const showEmptyThrough = (upTo: number) => {
       doc.sections.forEach((sec, i) => {
@@ -605,28 +638,16 @@ export function WorkoutBuilder({
         out.push({ kind: 'section', section: run.section, empty: false });
       }
       const siblings = run.blockIndexes.map((bi) => ({ id: doc.blocks[bi]!.id, index: bi, title: blockTitle(doc.blocks[bi]!) }));
-      reorder.push({
-        key: run.section?.id ?? 'none',
-        section: run.section?.name ?? null,
-        items: run.blockIndexes.map((bi) => {
-          const b = doc.blocks[bi]!;
-          return {
-            id: b.id,
-            kind: b.kind,
-            tag: b.kind === 'superset' ? 'Superset' : b.kind === 'choice' ? 'Pick one' : null,
-            names: b.exercises.map((e) => e.exerciseName),
-          };
-        }),
-      });
       const runCards = run.blockIndexes.flatMap((bi) => blockCards(doc.blocks[bi]!).map((card) => ({ card, index: bi })));
       runCards.forEach(({ card, index }, k) => {
         const next = runCards[k + 1]?.card;
         if (next && card.block.kind !== 'choice' && next.block.kind !== 'choice') {
           const together = next.block.id === card.block.id;
           const blockId = card.block.id;
+          const label = `Superset ${card.title} with ${next.title}`;
           card.link = {
             on: together,
-            label: `Superset ${card.title} with ${next.title}`,
+            label,
             blocked: together
               ? doc.blocks.length >= MAX_BLOCKS
                 ? `A workout holds at most ${MAX_BLOCKS} exercises and groups.`
@@ -634,7 +655,10 @@ export function WorkoutBuilder({
               : canJoinWithNext(doc, blockId)
                 ? null
                 : `Supersets hold up to ${MAX_SUPERSET_EXERCISES} exercises`,
-            onToggle: () => toggleLink(together ? (d) => splitSuperset(d, blockId, next.member!, makeId) : (d) => joinWithNext(d, blockId, makeId), together),
+            onToggle: () => {
+              refocusLink.current = label;
+              toggleLink(together ? (d) => splitSuperset(d, blockId, next.member!, makeId) : (d) => joinWithNext(d, blockId, makeId), together);
+            },
           };
         }
         flat.push(card);
@@ -642,7 +666,7 @@ export function WorkoutBuilder({
       });
     }
     showEmptyThrough(doc.sections.length);
-    return { items: out, cards: flat, runs: reorder };
+    return { items: out, cards: flat, reorderItems: reorder, tones };
     // `change` is new each render but only reads restOff, which is listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, units, restOff]);
@@ -759,6 +783,51 @@ export function WorkoutBuilder({
     </ErrorText>
   ));
 
+  type CardItem = Extract<(typeof items)[number], { kind: 'card' }>;
+  /**
+   * The list (iPad cards, the wide screens' rows, the phone's rows): headings, and each exercise drawn by `renderCard`.
+   * A superset's exercises share one box in its colour, the "Superset" chip on the line between them; between two
+   * separate exercises an outlined "Superset" chip joins them (approved Luis builder board, 29 Nov).
+   */
+  const renderList = (renderCard: (item: CardItem) => ReactNode): ReactNode[] => {
+    const out: ReactNode[] = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i]!;
+      if (item.kind === 'section') {
+        out.push(sectionHeader(item));
+        continue;
+      }
+      const block = item.card.block;
+      if (block.kind !== 'superset') {
+        out.push(
+          <Fragment key={item.card.key}>
+            {renderCard(item)}
+            {item.card.link ? <SupersetChip link={item.card.link} /> : null}
+          </Fragment>,
+        );
+        continue;
+      }
+      const members: CardItem[] = [];
+      for (let next = items[i]; next?.kind === 'card' && next.card.block.id === block.id; next = items[i + members.length]) members.push(next);
+      i += members.length - 1;
+      const last = members[members.length - 1]!;
+      out.push(
+        <Fragment key={`superset-${block.id}`}>
+          <SupersetBox tone={tones.get(block.id) ?? 'exercise1'} label={`Superset: ${nameList(members.map((m) => m.card.title))}`}>
+            {members.map((m, k) => (
+              <Fragment key={m.card.key}>
+                {renderCard(m)}
+                {k < members.length - 1 && m.card.link ? <SupersetChip link={m.card.link} /> : null}
+              </Fragment>
+            ))}
+          </SupersetBox>
+          {last.card.link ? <SupersetChip link={last.card.link} /> : null}
+        </Fragment>,
+      );
+    }
+    return out;
+  };
+
   // Save shows only while there is something to save (UI rules §8, no autosave). A program day's sheet keeps it.
   const showSave = embedded || dirty || pending;
   const TitleTag = pageTitle ? 'h1' : 'div';
@@ -838,15 +907,12 @@ export function WorkoutBuilder({
         ))}
       </div>
 
-      {/* iPad and smaller desktops: the cards, with a Superset switch between two exercises (not rendered when the
-          two panes show). */}
+      {/* iPad and smaller desktops: the cards, a superset's in one box, with a Superset chip between two exercises
+          (not rendered when the two panes show). */}
       <div className={cx(styles.blocks, styles.wideList)}>
-        {wide ? null : items.map((item) =>
-          item.kind === 'section' ? (
-            sectionHeader(item)
-          ) : (
-            <Fragment key={item.card.key}>
+        {wide ? null : renderList((item) => (
               <BlockEditor
+                key={item.card.key}
                 block={item.card.block}
                 {...(item.card.member !== undefined ? { member: item.card.member } : {})}
                 badge={item.card.badge}
@@ -860,10 +926,7 @@ export function WorkoutBuilder({
                 siblings={item.siblings}
                 onMoveTo={(to) => change((d) => moveBlock(d, item.card.block.id, to))}
               />
-              {item.card.link ? <SupersetSwitch link={item.card.link} variant="switch" /> : null}
-            </Fragment>
-          ),
-        )}
+        ))}
         {doc.blocks.length === 0 ? emptyState : null}
         {blockErrors}
       </div>
@@ -871,21 +934,15 @@ export function WorkoutBuilder({
       {/* Wide screens: the exercises as rows on the left (a click picks one), the picked one's editor on the right. */}
       <div className={styles.panes}>
         <section ref={paneListRef} aria-label="Exercises" className={styles.paneList}>
-          {items.map((item) =>
-            item.kind === 'section' ? (
-              sectionHeader(item)
-            ) : (
-              <Fragment key={item.card.key}>
-                <PhoneRow
-                  card={item.card}
-                  hasErrors={phoneCardHasErrors(item.card, errors)}
-                  selected={selectedItem?.kind === 'card' && selectedItem.card.key === item.card.key}
-                  onOpen={() => selectCard(item.card.key)}
-                />
-                {item.card.link ? <SupersetSwitch link={item.card.link} variant="switch" /> : null}
-              </Fragment>
-            ),
-          )}
+          {renderList((item) => (
+            <PhoneRow
+              key={item.card.key}
+              card={item.card}
+              hasErrors={phoneCardHasErrors(item.card, errors)}
+              selected={selectedItem?.kind === 'card' && selectedItem.card.key === item.card.key}
+              onOpen={() => selectCard(item.card.key)}
+            />
+          ))}
           {doc.blocks.length === 0 ? emptyState : null}
           {blockErrors}
         </section>
@@ -912,25 +969,19 @@ export function WorkoutBuilder({
       </div>
       </div>
 
-      {/* iPhone: one row per exercise, a link icon between two; a tap opens the exercise on its own screen. */}
+      {/* iPhone: one row per exercise (a superset's in one box), a Superset chip between two; a tap opens the exercise on
+          its own screen. */}
       <div className={styles.phoneList}>
         {doc.blocks.length > 0 ? (
           <p className={styles.caption}>
-            {cards.length} {cards.length === 1 ? 'exercise' : 'exercises'} · tap the link icon to superset two
+            {cards.length} {cards.length === 1 ? 'exercise' : 'exercises'} · tap Superset to join two
           </p>
         ) : (
           emptyState
         )}
-        {items.map((item) =>
-          item.kind === 'section' ? (
-            sectionHeader(item)
-          ) : (
-            <Fragment key={item.card.key}>
-              <PhoneRow card={item.card} hasErrors={phoneCardHasErrors(item.card, errors)} onOpen={() => setEditing(item.card.key)} />
-              {item.card.link ? <PhoneLink link={item.card.link} /> : null}
-            </Fragment>
-          ),
-        )}
+        {renderList((item) => (
+          <PhoneRow key={item.card.key} card={item.card} hasErrors={phoneCardHasErrors(item.card, errors)} onOpen={() => setEditing(item.card.key)} />
+        ))}
         {blockErrors}
       </div>
 
@@ -983,7 +1034,7 @@ export function WorkoutBuilder({
         {/* iPad and desktop: the name and status get the first row to themselves, the tools the next. */}
         <span className={styles.barBreak} aria-hidden="true" />
         <span className={styles.barTools}>
-          <Button variant="secondary" className={styles.toolButton} disabled={doc.blocks.length < 2} onClick={() => setReordering(true)} data-ph-capture-attribute-label="workout_reorder">
+          <Button variant="secondary" className={styles.toolButton} disabled={doc.blocks.length + doc.sections.length < 2} onClick={() => setReordering(true)} data-ph-capture-attribute-label="workout_reorder">
             <Icon name="reorder" size={18} />
             Reorder
           </Button>
@@ -1135,7 +1186,13 @@ export function WorkoutBuilder({
       ) : null}
 
       {reordering ? (
-        <ReorderDialog runs={runs} onDone={(ids) => change((d) => reorderBlocks(d, ids))} onClose={() => setReordering(false)} />
+        <ReorderDialog
+          initial={reorderEntries(doc)}
+          blocks={reorderItems}
+          sections={doc.sections}
+          onDone={(entries) => change((d) => applyReorder(d, entries))}
+          onClose={() => setReordering(false)}
+        />
       ) : null}
 
       {picker ? (

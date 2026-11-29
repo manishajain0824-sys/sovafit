@@ -21,7 +21,7 @@ import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
 import { Icon } from './icons';
 import { MeasurementChips } from './measurements-menu';
 import { SupersetAddSet } from './superset-add-set';
-import { SupersetSwitch, type Link } from './superset-switch';
+import type { Link } from './superset-switch';
 import { useKeyboardOpen, useSheetKeyboardInset } from './use-keyboard-offset';
 import styles from './builder.module.css';
 import { openLayer } from '@/lib/open-layer';
@@ -71,10 +71,6 @@ export function PhoneRow({ card, hasErrors, onOpen, selected }: { card: Card; ha
       )}
     </button>
   );
-}
-
-export function PhoneLink({ link }: { link: Link }) {
-  return <SupersetSwitch link={link} variant="icon" />;
 }
 
 /** A full-screen window on the phone (a <dialog>, so focus stays inside), kept above the keyboard. */
@@ -310,7 +306,7 @@ export function MoreSheet({
           <Icon name="reorder" />
           <span className={styles.moreText}>
             <strong>Reorder</strong>
-            <span className={styles.caption}>Change the order of exercises</span>
+            <span className={styles.caption}>Change the order of exercises and sections</span>
           </span>
         </button>
         <button type="button" className={styles.moreRow} disabled={full} onClick={onPickOne}>
