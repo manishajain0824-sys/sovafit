@@ -26,16 +26,19 @@ export function claimedFromSaved(prev: Claimed | null, userId: string, saved: Cl
  * included), so connected clients are never moved out by a dropped connection or a server hiccup. A definitive refusal
  * of the read-only check (e.g. a removed or paused client the database now turns away): the saved link is forgotten and
  * the client is moved out to the "could not check" screen, so a cached link can't keep them in the app launch after
- * launch. A failed Join keeps the Join screen.
+ * launch. A failed Join keeps the Join screen. `saved`: the coach link saved on the phone, used when nothing is shown yet
+ * (an offline check can fail before the launch's own read of the saved link has finished).
  */
 export function claimedAfterFailure(
   prev: Claimed | null,
   userId: string,
   mode: 'claim' | 'read',
   error: unknown,
+  saved: ClaimedWorkspace | null = null,
 ): { claimed: Claimed; forgetSaved: boolean } {
   const forgetSaved = forgetsSavedClaim(mode, error);
-  const kept = prev?.userId === userId ? prev : null;
+  // Nothing shown yet (the check failed before the saved link was drawn): the saved link counts as what is shown.
+  const kept = prev?.userId === userId ? prev : claimedFromSaved(null, userId, saved);
   return { claimed: kept && !forgetSaved ? kept : noCoach(userId), forgetSaved };
 }
 

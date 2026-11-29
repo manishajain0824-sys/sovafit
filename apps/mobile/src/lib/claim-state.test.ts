@@ -38,6 +38,13 @@ describe('a failed coach-link check (review I1)', () => {
     expect(claimedAfterFailure(null, 'u1', 'read', refused)).toEqual({ claimed: noCoach, forgetSaved: true });
   });
 
+  it('offline launch: the check fails before the saved link was drawn, and the saved link still keeps the client in', () => {
+    expect(claimedAfterFailure(null, 'u1', 'read', network, ws)).toEqual({ claimed: saved, forgetSaved: false });
+    expect(claimedAfterFailure(null, 'u1', 'read', { message: 'Bad Gateway', code: '', status: 502 }, ws).claimed).toEqual(saved);
+    // A definitive refusal ignores it.
+    expect(claimedAfterFailure(null, 'u1', 'read', forbidden, ws)).toEqual({ claimed: noCoach, forgetSaved: true });
+  });
+
   it('a failed Join keeps the Join screen and the saved state', () => {
     const asked: Claimed = { ...noCoach, pendingInvite: ws };
     expect(claimedAfterFailure(asked, 'u1', 'claim', refused)).toEqual({ claimed: asked, forgetSaved: false });

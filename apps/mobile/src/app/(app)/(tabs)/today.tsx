@@ -100,6 +100,9 @@ export default function Today() {
   // drives "Updating…" beside the greeting while a load is in flight (savedCopyStatus).
   const fromSaved = useRef(false);
   const [showingSaved, setShowingSaved] = useState(false);
+  // The saved copy is on screen and the refresh found no signal: the Offline pill, whatever kind of Today it is (the
+  // first-time welcome has no `offline` of its own).
+  const [savedOffline, setSavedOffline] = useState(false);
   const [loading, setLoading] = useState(false);
   // A load has answered (data or error): the saved copy must not replace it any more.
   const answered = useRef(false);
@@ -132,6 +135,7 @@ export default function Today() {
       answered.current = true;
       fromSaved.current = false;
       setShowingSaved(false);
+      setSavedOffline(false);
       setLoading(false);
       setData(next);
       setError(null);
@@ -144,6 +148,7 @@ export default function Today() {
       if (afterLoadFailure(fromSaved.current, e) === 'offline') {
         // The saved copy is on screen and the server can't be reached: keep it, marked offline (as the offline copy is).
         setData((d) => (d?.kind === 'today' ? { ...d, offline: true } : d));
+        setSavedOffline(true);
       } else {
         // Any other failure: the error card (it reports itself), the saved list staying visible, not labelled offline.
         fromSaved.current = false;
@@ -400,8 +405,8 @@ export default function Today() {
           date={headerDate(today)}
           greeting={greeting(firstName.data)}
           workspaceName={workspace?.workspaceName ?? ''}
-          offline={data?.kind === 'today' && data.offline}
-          updating={savedCopyStatus({ fromSaved: showingSaved, loading, offline: data?.kind === 'today' && data.offline }) === 'updating'}
+          offline={(data?.kind === 'today' && data.offline) || savedOffline}
+          updating={savedCopyStatus({ fromSaved: showingSaved, loading, offline: (data?.kind === 'today' && data.offline) || savedOffline }) === 'updating'}
           onSignOut={() => void askToSignOut()}
         />
 

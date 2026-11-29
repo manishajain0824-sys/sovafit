@@ -1,5 +1,8 @@
 // Tells a dropped connection (try again later) from an answer the server gave (refused, bad request).
-const NETWORK = /network request failed|failed to fetch|network ?error|load failed|timed? ?out|internet connection|AbortError|TimeoutError/i;
+// "fetch failed: The network connection was lost." and "Could not connect to the server." are what this React Native's
+// fetch reports on iOS when a connection drops or is refused (seen on the simulator, build 18).
+const NETWORK =
+  /network request failed|failed to fetch|fetch failed|network ?error|load failed|timed? ?out|internet connection|network connection was lost|could not connect to the server|AbortError|TimeoutError/i;
 
 /**
  * True when the failure is the connection (no signal), not an answer from the server. Handles the shapes the app sees:

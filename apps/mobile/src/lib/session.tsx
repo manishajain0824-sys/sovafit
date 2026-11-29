@@ -85,12 +85,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // The next launch draws the app from this answer at once (and none when there is no coach).
       void cacheClaim(id, workspace);
     } catch (e) {
+      const forget = forgetsSavedClaim(mode, e);
+      // Only for now (no signal, an outage): the saved link is read here too, because an offline check can fail
+      // before the launch's own read of it has finished, and it must still keep the client in.
+      const saved = forget ? null : await readCachedClaim(id);
       if (ticket !== latest.current) return;
       setClaimError('Could not check your invite. Try again.');
-      // No signal never disconnects a client who was connected; any other failure of the read-only check moves them
-      // out and forgets the saved link (claimedAfterFailure).
-      setClaimed((prev) => claimedAfterFailure(prev, id, mode, e).claimed);
-      if (forgetsSavedClaim(mode, e)) void cacheClaim(id, null);
+      // Transient failures never disconnect a client who was connected; a definitive refusal of the read-only check
+      // moves them out and forgets the saved link (claimedAfterFailure).
+      setClaimed((prev) => claimedAfterFailure(prev, id, mode, e, saved).claimed);
+      if (forget) void cacheClaim(id, null);
     }
   }, []);
 

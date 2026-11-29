@@ -50,3 +50,15 @@ describe('AbortError / TimeoutError count as no signal (re-review)', () => {
     expect(isNetworkFailure(Object.assign(new Error('x'), { name: 'TimeoutError' }))).toBe(true);
   });
 });
+
+describe('iOS fetch wording of this React Native (seen on the simulator, build 18)', () => {
+  it('a dropped or refused connection is no signal', async () => {
+    const { isNetworkFailure, isOfflineError } = await import('./network-failure');
+    const dropped = { message: 'Error: fetch failed: The network connection was lost.', details: 'Error: The network connection was lost.', hint: '', code: '' };
+    expect(isNetworkFailure(dropped)).toBe(true);
+    expect(isNetworkFailure({ message: 'TypeError: Could not connect to the server.', code: '' })).toBe(true);
+    expect(isOfflineError(Object.assign(new Error('Something went wrong.'), { cause: dropped }))).toBe(true);
+    // An answer from the server still isn't.
+    expect(isNetworkFailure({ message: 'fetch failed', code: '42501' })).toBe(false);
+  });
+});
