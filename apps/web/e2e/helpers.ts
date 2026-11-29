@@ -575,3 +575,17 @@ export async function seedLoggerWorkout(
   }
   return w.data.id;
 }
+
+/**
+ * On a phone the Training tab opens compact (a date bar over the last and next workout cards) when the client has
+ * workouts: tap the bar to show the calendar. Does nothing where there is no bar (iPad, desktop, no workouts). Retried,
+ * as a tap before the page is ready does nothing.
+ */
+export async function showPhoneCalendar(page: Page) {
+  const bar = page.getByRole('button', { name: /(Show|Hide) calendar$/ });
+  if (!(await bar.isVisible())) return;
+  await expect(async () => {
+    if ((await bar.getAttribute('aria-expanded')) !== 'true') await bar.click();
+    await expect(bar).toHaveAttribute('aria-expanded', 'true', { timeout: 1000 });
+  }).toPass();
+}

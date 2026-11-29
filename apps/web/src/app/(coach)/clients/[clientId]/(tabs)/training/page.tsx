@@ -16,7 +16,7 @@ import {
 } from '@caltracker/shared';
 import type { CalendarView, IsoDate, WorkoutTreeRow } from '@caltracker/shared';
 import { isMonth } from '@/components/calendar/format';
-import { CALENDAR_VIEW_COOKIE, viewFromCookie } from '@/components/calendar/view-cookie';
+import { CALENDAR_OPEN_COOKIE, CALENDAR_VIEW_COOKIE, openFromCookie, viewFromCookie } from '@/components/calendar/view-cookie';
 import { Conversation } from '../../../../messages/conversation';
 import { loadThread } from '../../../../messages/data';
 import messageStyles from '../../../../messages/messages.module.css';
@@ -40,6 +40,9 @@ export async function generateMetadata({ params }: { params: Promise<{ clientId:
 
 // Same cap as the workout library page.
 const LIBRARY_LIMIT = 200;
+// The last and next workout cards: this many workouts either side of today (UTC, a day either way for the browser's
+// zone) are plenty for the browser to pick its own last and next from.
+const NEARBY_LIMIT = 10;
 
 // Each calendar workout with its exercises (for the week views' previews), program (and whether it has Live Sync
 // on), completed logs and started-or-completed logs (for the Live tag). The two log embeds are aliased so each status
@@ -80,7 +83,11 @@ export default async function ClientPage({
   // side of UTC's), and with no view known at all load enough for every view.
   const legacyMonth = isMonth(query.month) ? query.month : null;
   const parsedFrom = IsoDateSchema.safeParse(query.from);
-  const remembered = viewFromCookie((await cookies()).get(CALENDAR_VIEW_COOKIE)?.value, userId);
+  const jar = await cookies();
+  const remembered = viewFromCookie(jar.get(CALENDAR_VIEW_COOKIE)?.value, userId);
+  // On a phone the calendar opens compact (closed) unless the coach left it open, or the address asks for given days.
+  const rememberedOpen = openFromCookie(jar.get(CALENDAR_OPEN_COOKIE)?.value, userId);
+  const daysInAddress = isCalendarView(query.view) || parsedFrom.success || legacyMonth !== null;
   const view: CalendarView | null = isCalendarView(query.view) ? query.view : legacyMonth ? 'month' : remembered;
   const from: IsoDate | null = parsedFrom.success ? parsedFrom.data : legacyMonth ? `${legacyMonth}-01` : null;
   const utcToday = localToday('UTC');
@@ -89,7 +96,22 @@ export default async function ClientPage({
     from ? [from] : [addDays(utcToday, -1), addDays(utcToday, 1)],
   );
 
-  const [workouts, assignments, library, programs, stickers, strength, pickerHistory, scheduled, unplanned] = await Promise.all([
+  const nearby = (before: boolean) => {
+    const q = supabase
+      .from('workouts')
+      .select(CALENDAR_SELECT)
+      .eq('workspace_id', workspaceId)
+      .eq('client_id', client.id)
+      .eq('done_logs.status', 'completed')
+      .in('started_logs.status', ['in_progress', 'completed'])
+      .eq('live_logs.status', 'in_progress')
+      .order('finished_at', { ascending: false, referencedTable: 'done_logs' });
+    return before
+      ? q.lte('scheduled_on', addDays(utcToday, 1)).order('scheduled_on', { ascending: false }).order('created_at', { ascending: false }).limit(NEARBY_LIMIT)
+      : q.gte('scheduled_on', addDays(utcToday, -1)).order('scheduled_on').order('created_at').limit(NEARBY_LIMIT);
+  };
+
+  const [workouts, assignments, library, programs, stickers, strength, pickerHistory, scheduled, unplanned, recent, soon] = await Promise.all([
     supabase
       .from('workouts')
       .select(CALENDAR_SELECT)
@@ -152,6 +174,9 @@ export default async function ClientPage({
       .gte('finished_at', `${addDays(rangeStart, -1)}T00:00:00Z`)
       .lt('finished_at', `${addDays(rangeEnd, 2)}T00:00:00Z`)
       .order('finished_at'),
+    // The last and next workout cards, which may lie outside the days on screen.
+    nearby(true),
+    nearby(false),
   ]);
   if (workouts.error) throw new Error(`Could not load the calendar: ${workouts.error.message}`);
   if (assignments.error) throw new Error(`Could not load assignments: ${assignments.error.message}`);
@@ -159,6 +184,8 @@ export default async function ClientPage({
   if (programs.error) throw new Error(`Could not load programs: ${programs.error.message}`);
   if (unplanned.error) throw new Error(`Could not load client-added workouts: ${unplanned.error.message}`);
   if (scheduled.error) throw new Error(`Could not load scheduled workouts: ${scheduled.error.message}`);
+  if (recent.error) throw new Error(`Could not load recent workouts: ${recent.error.message}`);
+  if (soon.error) throw new Error(`Could not load upcoming workouts: ${soon.error.message}`);
 
   // Each assignment's dates from yesterday (UTC) on, so the browser can count what "Remove from calendar" removes
   // from its own today.
@@ -179,7 +206,7 @@ export default async function ClientPage({
   // each workout, so no long id list goes into a URL.
   // "Logged by coach": the log was saved by someone other than the client (a coach of the workspace logging an
   // in-person session). A log whose author's account is gone (logged_by null) says nothing.
-  const entries: CalendarEntry[] = (workouts.data as unknown as CalendarRow[]).flatMap((w) => {
+  const toEntries = (rows: CalendarRow[]): CalendarEntry[] => rows.flatMap((w) => {
     if (!w.scheduled_on) return [];
     const log = w.done_logs[0];
     return [
@@ -204,6 +231,9 @@ export default async function ClientPage({
       },
     ];
   });
+  const entries = toEntries(workouts.data as unknown as CalendarRow[]);
+  // Oldest first, as the calendar lists them (recent came newest first).
+  const nearbyEntries = toEntries([...(recent.data as unknown as CalendarRow[])].reverse().concat(soon.data as unknown as CalendarRow[]));
   // "In Library" in a workout's ⋯ menu: still exactly a library workout (an untouched copy of one that hasn't changed).
   // Only uncustomised copies can be; a failed check just offers "Save to Library" (which then asks on a name clash).
   const maybeInLibrary = (workouts.data as unknown as CalendarRow[]).filter((w) => w.customised_at === null).map((w) => w.id);
@@ -255,6 +285,9 @@ export default async function ClientPage({
         programs={pickerPrograms}
         upcomingWorkouts={scheduled.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : []))}
         {...(hints ? { hints } : {})}
+        nearby={nearbyEntries}
+        calendarOpen={rememberedOpen}
+        daysInAddress={daysInAddress}
         openOnLoad={query.add === 'workout' || query.add === 'program' ? query.add : null}
         units={units}
         workspaceId={workspaceId}

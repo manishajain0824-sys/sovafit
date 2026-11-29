@@ -1,13 +1,13 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DEFAULT_CALENDAR_VIEW, calendarRange, localDateOf, stepCalendar, switchAnchor } from '@caltracker/shared';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { DEFAULT_CALENDAR_VIEW, calendarRange, lastAndNextWorkout, localDateOf, stepCalendar, switchAnchor } from '@caltracker/shared';
 import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate, type Units } from '@caltracker/shared';
 import { CalendarToolbar } from '@/components/calendar/calendar-toolbar';
 import { MonthCalendar, type CalendarItem } from '@/components/calendar/month-calendar';
 import { formatMonth, formatRange, formatShortDay } from '@/components/calendar/format';
-import { storeCalendarView, useStoredCalendarView } from '@/components/calendar/stored-view';
+import { storeCalendarOpen, storeCalendarView, useStoredCalendarOpen, useStoredCalendarView } from '@/components/calendar/stored-view';
 import { ReloadButton } from '@/components/reload-button';
 import { Button } from '@/components/ui';
 import { BlankExercisesDialog } from '@/components/workout-builder/blank-exercises-prompt';
@@ -26,6 +26,7 @@ import { AddWorkoutDialog } from './add-workout-dialog';
 import { AssignDialog, type ExistingWorkout } from './assign-dialog';
 import { AssignmentsPanel } from './assignments-panel';
 import { CalendarEmptyState } from './calendar-empty-state';
+import { CalendarBar, LastNextCards } from './last-next-cards';
 import type { ClientRef } from './client';
 import { DeleteDialog, ItemMenu, LibraryNameDialog, MoveDialog } from './item-menu';
 import Link from 'next/link';
@@ -87,6 +88,9 @@ export function ClientCalendar({
   upcomingWorkouts,
   hints = NO_HINTS,
   openOnLoad = null,
+  nearby = [],
+  calendarOpen = null,
+  daysInAddress = false,
   units,
   workspaceId,
 }: {
@@ -112,6 +116,12 @@ export function ClientCalendar({
   hints?: PickerHints;
   /** From ?add= (the Clients list's "+ Workout" and "+ Program"): open that dialog straight away. */
   openOnLoad?: 'workout' | 'program' | null;
+  /** The workouts around today (whatever the days on screen), for the last and next workout cards. */
+  nearby?: readonly CalendarEntry[];
+  /** Whether this coach left the phone calendar open (from the cookie), or null when not known. */
+  calendarOpen?: boolean | null;
+  /** The address names the days to show (?view=, ?from=, ?month=): the phone calendar opens on them. */
+  daysInAddress?: boolean;
 }) {
   const today = useLocalToday();
   const timeZone = useTimeZone();
@@ -386,6 +396,43 @@ export function ClientCalendar({
     scheduleNow(workout, date, prep.note);
   }
 
+  // The last and next workout: from the days on screen as they are now (moves, adds and deletes show at once) and the
+  // server's workouts around today. A workout the server sent for the days on screen but no longer in them was
+  // deleted here.
+  const { last, next } = useMemo(() => {
+    const onServer = new Set(entries.map((e) => e.id));
+    const byId = new Map<string, CalendarEntry>();
+    for (const e of nearby) if (!onServer.has(e.id)) byId.set(e.id, e);
+    for (const i of items) byId.set(i.id, i);
+    const all = [...byId.values()].map((w) => ({ ...w, done: Boolean(w.logId) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    return lastAndNextWorkout(all, today);
+  }, [entries, nearby, items, today]);
+  // No workouts at all (and a past client's read-only page): the calendar as before, no cards and no date bar.
+  const showCards = !readOnly && (last !== null || next !== null);
+  const storedOpen = useStoredCalendarOpen(coachId);
+  // Set by the bar, so it opens and closes even where nothing can be remembered (private windows).
+  const [openNow, setOpenNow] = useState<boolean | null>(null);
+  // Phones only (CSS): compact unless the coach left it open, or the address names the days to show.
+  const phoneOpen = openNow ?? (daysInAddress ? true : (storedOpen ?? calendarOpen ?? false));
+  const collapsed = showCards && !phoneOpen;
+  const calendarId = useId();
+  function togglePhoneCalendar() {
+    const open = !phoneOpen;
+    setOpenNow(open);
+    storeCalendarOpen(coachId, open);
+    if (!open) {
+      // Closed: drop the days from the address, so a reload opens compact again.
+      const url = new URL(window.location.href);
+      url.searchParams.delete('view');
+      url.searchParams.delete('from');
+      url.searchParams.delete('month');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }
+  // "+ Add workout" is copper unless the cards' Open is on screen (one copper button per view): an outline beside
+  // Open; copper again on a phone with the calendar open (the cards are hidden there).
+  const addVariant = showCards && next ? (phoneOpen ? 'split' : 'secondary') : 'create';
+
   const logHref = (logId: string) => `/clients/${client.id}/logs/${logId}`;
   const sessionHref = (workoutId: string) => `/clients/${client.id}/log/${workoutId}`;
   const days: Record<IsoDate, CalendarItem[]> = {};
@@ -449,67 +496,94 @@ export function ClientCalendar({
             <Button variant="secondary" onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
               Assign program
             </Button>
-            <Button variant="create" onClick={() => setAdding(true)}>+ Add workout</Button>
+            {addVariant === 'split' ? (
+              <>
+                <Button variant="create" className={pageStyles.phoneOnly} onClick={() => setAdding(true)}>+ Add workout</Button>
+                <Button variant="secondary" className={pageStyles.wideOnly} onClick={() => setAdding(true)}>+ Add workout</Button>
+              </>
+            ) : (
+              <Button variant={addVariant} onClick={() => setAdding(true)}>+ Add workout</Button>
+            )}
           </div>
         )}
       </header>
 
-      {empty ? (
-        <CalendarEmptyState
-          firstName={client.firstName}
-          onAssign={() => setAssigning(true)}
-          onAdd={() => setAdding(true)}
-        />
+      {showCards ? (
+        <>
+          <CalendarBar today={today} open={phoneOpen} controls={calendarId} onToggle={togglePhoneCalendar} />
+          <LastNextCards
+            last={last}
+            next={next}
+            today={today}
+            // Where the calendar card goes: a done workout's log, any other workout's editor.
+            hrefOf={(w) => (w.logId ? logHref(w.logId) : `/clients/${client.id}/workouts/${w.id}`)}
+            className={phoneOpen ? pageStyles.phoneHidden : undefined}
+          />
+        </>
       ) : null}
 
+      {/* Hidden on a phone while the calendar is closed, with the calendar below. */}
+      {empty ? (
+        <div className={cx(pageStyles.calendarArea, collapsed && pageStyles.phoneHidden)}>
+          <CalendarEmptyState
+            firstName={client.firstName}
+            onAssign={() => setAssigning(true)}
+            onAdd={() => setAdding(true)}
+          />
+        </div>
+      ) : null}
+
+      {/* Programs stay on screen with the calendar closed: on a phone they fold into one line. */}
       <AssignmentsPanel assignments={assignments} today={today} readOnly={readOnly} onMessage={(m) => say(m)} />
 
       <p role="status" className={cx(styles.status, pageStyles.trainingStatus)}>
         {status}
       </p>
 
-      {readOnly ? (
-        <MonthCalendar {...grid} itemHref={(item) => (item.logId ? logHref(item.logId) : null)} renderItem={() => null} />
-      ) : (
-        <MonthCalendar
-          {...grid}
-          // Clicking a card: a done workout opens its log; any other opens it for editing, on a past day too.
-          itemHref={(item) => (item.logId ? logHref(item.logId) : `/clients/${client.id}/workouts/${item.id}`)}
-          editableFrom={today}
-          onDropItem={move}
-          onAddToDay={(date) => setPicker({ date })}
-          renderItem={(item, date, editable) =>
-            item.logId ? (
-              // Done, on any day: open its log or edit its results there, or clear it from the calendar (the log
-              // stays). Its plan isn't edited and it isn't moved: the log was done against it, on its day.
-              <ItemMenu
-                item={item}
-                logHref={logHref(item.logId)}
-                resultsHref={`${logHref(item.logId)}?edit=1`}
-                onCopy={() => setCopying({ ...item, date })}
-                onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
-                inLibrary={(item as CalendarEntry).inLibrary === true}
-                onDelete={() => setDeleting({ ...item, date })}
-              />
-            ) : (
-              // Not done: edit it on any day. Today or later moves anywhere from today on; a missed one is
-              // rescheduled to today or later.
-              <ItemMenu
-                item={item}
-                // Today's or a missed one: the coach can log it with the client now (not a future day's).
-                sessionHref={date <= today ? sessionHref(item.id) : undefined}
-                editHref={`/clients/${client.id}/workouts/${item.id}`}
-                onMove={() => setMoving({ ...item, date })}
-                {...(editable ? {} : { moveLabel: 'Move to another day' })}
-                onCopy={() => setCopying({ ...item, date })}
-                onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
-                inLibrary={(item as CalendarEntry).inLibrary === true}
-                onDelete={() => setDeleting({ ...item, date })}
-              />
-            )
-          }
-        />
-      )}
+      <div id={calendarId} className={cx(pageStyles.calendarArea, collapsed && pageStyles.phoneHidden)}>
+        {readOnly ? (
+          <MonthCalendar {...grid} itemHref={(item) => (item.logId ? logHref(item.logId) : null)} renderItem={() => null} />
+        ) : (
+          <MonthCalendar
+            {...grid}
+            // Clicking a card: a done workout opens its log; any other opens it for editing, on a past day too.
+            itemHref={(item) => (item.logId ? logHref(item.logId) : `/clients/${client.id}/workouts/${item.id}`)}
+            editableFrom={today}
+            onDropItem={move}
+            onAddToDay={(date) => setPicker({ date })}
+            renderItem={(item, date, editable) =>
+              item.logId ? (
+                // Done, on any day: open its log or edit its results there, or clear it from the calendar (the log
+                // stays). Its plan isn't edited and it isn't moved: the log was done against it, on its day.
+                <ItemMenu
+                  item={item}
+                  logHref={logHref(item.logId)}
+                  resultsHref={`${logHref(item.logId)}?edit=1`}
+                  onCopy={() => setCopying({ ...item, date })}
+                  onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
+                  inLibrary={(item as CalendarEntry).inLibrary === true}
+                  onDelete={() => setDeleting({ ...item, date })}
+                />
+              ) : (
+                // Not done: edit it on any day. Today or later moves anywhere from today on; a missed one is
+                // rescheduled to today or later.
+                <ItemMenu
+                  item={item}
+                  // Today's or a missed one: the coach can log it with the client now (not a future day's).
+                  sessionHref={date <= today ? sessionHref(item.id) : undefined}
+                  editHref={`/clients/${client.id}/workouts/${item.id}`}
+                  onMove={() => setMoving({ ...item, date })}
+                  {...(editable ? {} : { moveLabel: 'Move to another day' })}
+                  onCopy={() => setCopying({ ...item, date })}
+                  onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
+                  inLibrary={(item as CalendarEntry).inLibrary === true}
+                  onDelete={() => setDeleting({ ...item, date })}
+                />
+              )
+            }
+          />
+        )}
+      </div>
 
       {assigning ? (
         <AssignDialog
