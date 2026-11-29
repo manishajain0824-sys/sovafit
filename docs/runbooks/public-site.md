@@ -14,10 +14,20 @@ only on the root domain `sovafit.app`. `coach.sovafit.app` and `staging.sovafit.
   `app/marketing/terms` and `/privacy`, set `SITE_LEGAL_FINAL = true` in `gate.ts` in the same pull request.
 - Prices come from `packages/shared/src/billing/price-book.ts`, which a test keeps equal to the `billing_tiers` seed.
   India (Cloudflare's `CF-IPCountry: IN`) sees rupees with GST and kilograms; `?region=in` / `?region=us` overrides it.
-- The three forms (request access, contact, gym plans) email support@sovafit.app through Resend, with the visitor as
-  Reply-To. Order of checks: site open to this visitor, fields valid, Cloudflare Turnstile, then a database quota
-  (`take_site_form_quota`: 3 per email a day, 5 per visitor address an hour and 20 a day, 60 in total a day). Nothing
-  is stored.
+- The three forms (request access, contact, gym plans) email support@sovafit.app through Resend. Order of checks: site
+  open to this visitor, fields valid, Cloudflare Turnstile, then a database quota (`take_site_form_quota`): 3 per email
+  a day, 5 per visitor an hour and 20 a day, and daily totals of 40 for requests for access and 30 for contact + gym
+  plans together (separate, so a flood of one can't close the other). A full daily total shows "We're getting a lot of
+  messages right now" and is reported to PostHog as `site_form_busy`; a failed Resend send gives its quota back and is
+  reported as `site_mail_failed`. Visitors are counted only as an HMAC of their address keyed with
+  `SITE_FORM_IP_SALT`. Nothing is stored.
+- `sovafit.app/robots.txt` is answered by the proxy: `Disallow: /` while hidden, `Allow: /` once public.
+
+## Answering form emails
+
+Subjects start with `[Website]`. Reply-To is the address the visitor typed, shown in the body as "not verified":
+anyone can type anyone's address. Before replying with anything about an account (or setting one up), check the
+person is who they say, e.g. by writing to the address first and waiting for their answer.
 
 ## Worker settings (caltracker-web-staging)
 
@@ -30,12 +40,14 @@ Set these once by hand (Cloudflare dashboard → Workers → caltracker-web-stag
 | `MARKETING_SITE_PUBLIC` | variable or secret | Leave unset (hidden). `true` makes the site public. |
 | `MARKETING_PREVIEW_TOKEN` | secret | A long random string, 24+ characters: `openssl rand -base64 32 \| tr -d '/+='` |
 | `RESEND_API_KEY` | secret | The Resend key (the same one the Edge Functions use). Without it the forms answer "Sending is not working". |
+| `SITE_FORM_IP_SALT` | secret | A long random string, 16+ characters (`openssl rand -base64 32`). Without it a production server refuses form sends. Changing it resets the per-visitor counts. |
 | `SITE_FORM_FROM_EMAIL` | optional | Sender; default `Sovafit website <invites@sovafit.app>` (sovafit.app is verified in Resend). |
 
 Already set and reused: `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (add `sovafit.app` to the Turnstile widget's
 hostnames in the Cloudflare dashboard, or the check fails there), `SUPABASE_SECRET_KEY` (the quota call).
 
-The database function ships in `supabase/migrations/20261130030000_site_form_quota.sql` (applied by the staging deploy).
+The database function ships in `supabase/migrations/20261130030000_site_form_quota.sql` (applied by the staging deploy). Daily totals and limits are
+set there; to change them, add a migration that replaces the functions.
 
 ## Preview before launch
 

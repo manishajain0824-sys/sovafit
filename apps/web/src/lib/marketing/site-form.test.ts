@@ -64,14 +64,15 @@ describe('siteFormEmail', () => {
     const r = parseSiteForm('access', form(access));
     if (!r.ok) throw new Error('expected ok');
     const mail = siteFormEmail(r.data, { region: 'in', when: new Date('2026-11-30T10:00:00Z') });
-    expect(mail.subject).toBe('Trial request: Maya T. (Maya Strength)');
-    expect(mail.text).toContain('Email: maya@example.com');
+    expect(mail.subject).toBe('[Website] Trial request: Maya T. (Maya Strength)');
+    expect(mail.text).toContain('Email (typed by the visitor, not verified): maya@example.com');
+    expect(mail.text).toContain('Replying goes to maya@example.com');
     expect(mail.text).toContain('Prices shown: India (INR)');
     expect(mail.text).toContain('\n\nAbout 20 clients\n');
     const gym = parseSiteForm('gym', form({ email: 'o@g.com' }));
     if (!gym.ok) throw new Error('expected ok');
     const g = siteFormEmail(gym.data, { region: 'us', when: new Date() });
-    expect(g.subject).toBe('Gym plans: notify me: o@g.com');
+    expect(g.subject).toBe('[Website] Gym plans: notify me: o@g.com');
     expect(g.text).not.toContain('Name:');
   });
 });

@@ -102,6 +102,17 @@ describe('decideSite: everything else', () => {
   });
 });
 
+describe('robots.txt on the root domain', () => {
+  it('disallows everything while hidden (even for a previewer) and allows crawling once public', () => {
+    expect(ask(hidden, '/robots.txt')).toEqual({ kind: 'robots', body: 'User-agent: *\nDisallow: /\n' });
+    expect(ask(hidden, '/robots.txt', { cookie: TOKEN })).toEqual({ kind: 'robots', body: 'User-agent: *\nDisallow: /\n' });
+    expect(ask(live, '/robots.txt')).toEqual({ kind: 'robots', body: 'User-agent: *\nAllow: /\n' });
+  });
+  it('is the root domain’s only: other hosts keep their own', () => {
+    expect(ask(live, '/robots.txt', { host: 'coach.sovafit.app' })).toEqual({ kind: 'not-site' });
+  });
+});
+
 describe('sameSecret', () => {
   it('compares exactly', () => {
     expect(sameSecret('abc', 'abc')).toBe(true);

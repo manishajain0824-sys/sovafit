@@ -192,6 +192,17 @@ describe('the public site on the root domain (sovafit.app)', () => {
     expect(signIn.headers.get('location')).toBe(`https://${COACH_HOST}/sign-in`);
   });
 
+  it('answers /robots.txt itself (disallow while hidden) and still redirects every other path', async () => {
+    const robots = await proxy(new NextRequest('https://sovafit.app/robots.txt'));
+    expect(robots.status).toBe(200);
+    expect(robots.headers.get('content-type')).toContain('text/plain');
+    expect(await robots.text()).toBe('User-agent: *\nDisallow: /\n');
+    const other = await proxy(new NextRequest('https://sovafit.app/sitemap.xml'));
+    expect(other.status).toBe(307);
+    vi.stubEnv('MARKETING_SITE_PUBLIC', 'true');
+    expect(await (await proxy(new NextRequest('https://sovafit.app/robots.txt'))).text()).toBe('User-agent: *\nAllow: /\n');
+  });
+
   it('the site folder is a 404 by its real path on every host, and the coach host is untouched', async () => {
     vi.stubEnv('MARKETING_SITE_PUBLIC', 'true');
     for (const url of [`https://${COACH_HOST}/marketing/pricing`, 'https://sovafit.app/marketing', `https://${LEGACY_SITE_HOST}/marketing`]) {

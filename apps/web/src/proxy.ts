@@ -75,6 +75,12 @@ function publicSite(request: NextRequest): NextResponse | null {
   switch (site.kind) {
     case 'not-site':
       return null;
+    case 'robots':
+      // Answered here (no page): every other root-domain path keeps its own behaviour.
+      return new NextResponse(site.body, {
+        status: 200,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
+      });
     case 'legacy-legal':
       // The existing privacy policy and terms, served as before the site existed: no session, no redirect.
       return NextResponse.next();

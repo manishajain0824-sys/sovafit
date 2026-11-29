@@ -87,6 +87,8 @@ export type SiteDecision =
   | { kind: 'preview-on'; location: string }
   /** ?preview=off: forget the cookie. */
   | { kind: 'preview-off'; location: string }
+  /** /robots.txt on the root domain: everything disallowed until the site is public. */
+  | { kind: 'robots'; body: string }
   /** Serve the site page at `rewrite`; `noindex` while the site is not public. */
   | { kind: 'render'; rewrite: string; noindex: boolean };
 
@@ -105,6 +107,7 @@ function withoutPreview(path: string, search: URLSearchParams): string {
 
 export function decideSite(req: SiteRequest, env: SiteEnv): SiteDecision {
   if (!isSiteHost(req.hostname, env)) return { kind: 'not-site' };
+  if (req.pathname === '/robots.txt') return { kind: 'robots', body: robotsTxt(env.isPublic) };
   const path = sitePath(req.pathname);
   if (!path) return { kind: 'coach' };
 
@@ -120,6 +123,11 @@ export function decideSite(req: SiteRequest, env: SiteEnv): SiteDecision {
   // Public: the App Store's privacy and terms links keep the complete pages until the site's legal text is final.
   if (legacyLegal && !SITE_LEGAL_FINAL && !previewing) return { kind: 'legacy-legal' };
   return { kind: 'render', rewrite: path === '/' ? SITE_PREFIX : `${SITE_PREFIX}${path}`, noindex: !env.isPublic };
+}
+
+/** The root domain's robots.txt. Hidden: crawl nothing. Public: crawl the site. */
+export function robotsTxt(isPublic: boolean): string {
+  return isPublic ? 'User-agent: *\nAllow: /\n' : 'User-agent: *\nDisallow: /\n';
 }
 
 /** A request for the site's own folder by its real path, on any host: 404 (only the rewrite may reach it). */

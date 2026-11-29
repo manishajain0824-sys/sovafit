@@ -84,19 +84,23 @@ const SUBJECT: Record<SiteFormKind, string> = {
   gym: 'Gym plans: notify me',
 };
 
-/** The email to support: a subject that says what it is and who, and a plain-text body. */
+/**
+ * The email to support: a "[Website]" subject that says what it is and who, and a plain-text body. Reply-To is the
+ * address the visitor typed, which nobody has verified, so the body says so and shows it in full.
+ */
 export function siteFormEmail(d: SiteFormData, meta: { region: string; when: Date }): { subject: string; text: string } {
   const who = d.name || d.email;
-  const subject = `${SUBJECT[d.kind]}: ${who}${d.business ? ` (${d.business})` : ''}`.slice(0, 200);
+  const subject = `[Website] ${SUBJECT[d.kind]}: ${who}${d.business ? ` (${d.business})` : ''}`.slice(0, 200);
   const rows: [string, string][] = [
     ['Form', SUBJECT[d.kind]],
     ['Name', d.name],
-    ['Email', d.email],
+    ['Email (typed by the visitor, not verified)', d.email],
     ['Business', d.business],
     ['Country', d.country],
     ['Prices shown', meta.region === 'in' ? 'India (INR)' : 'USD'],
     ['Sent', meta.when.toISOString()],
   ];
   const head = rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n');
-  return { subject, text: d.message ? `${head}\n\n${d.message}\n` : `${head}\n` };
+  const note = `Replying goes to ${d.email} (Reply-To). Check it is a real person before sharing anything about an account.`;
+  return { subject, text: d.message ? `${head}\n\n${d.message}\n\n---\n${note}\n` : `${head}\n\n---\n${note}\n` };
 }

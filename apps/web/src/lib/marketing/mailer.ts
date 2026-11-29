@@ -32,8 +32,11 @@ export async function sendToSupport(
       body: JSON.stringify({ from: env.from, to: [SUPPORT_EMAIL], reply_to: mail.replyTo, subject: mail.subject, text: mail.text }),
       signal: AbortSignal.timeout(10_000),
     });
+    // Logged without the message or addresses (the Worker's logs): only that Resend refused, and its status.
+    if (!res.ok) console.error(`[site form] Resend refused the email: HTTP ${res.status}`);
     return res.ok;
-  } catch {
+  } catch (e) {
+    console.error(`[site form] Resend could not be reached: ${e instanceof Error ? e.name : 'Error'}`);
     return false;
   }
 }
