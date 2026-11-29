@@ -2383,7 +2383,9 @@ export type Database = {
         Row: {
           archived_at: string | null
           created_at: string
+          decimals: number
           id: string
+          kind: string
           max: number
           min: number
           name: string
@@ -2393,7 +2395,9 @@ export type Database = {
         Insert: {
           archived_at?: string | null
           created_at?: string
+          decimals?: number
           id?: string
+          kind?: string
           max: number
           min: number
           name: string
@@ -2403,7 +2407,9 @@ export type Database = {
         Update: {
           archived_at?: string | null
           created_at?: string
+          decimals?: number
           id?: string
+          kind?: string
           max?: number
           min?: number
           name?: string
@@ -3057,6 +3063,44 @@ export type Database = {
           },
           {
             foreignKeyName: "messages_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      metric_layouts: {
+        Row: {
+          client_id: string | null
+          hidden: string[]
+          id: string
+          tile_order: string[]
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id?: string | null
+          hidden?: string[]
+          id?: string
+          tile_order?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string | null
+          hidden?: string[]
+          id?: string
+          tile_order?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "metric_layouts_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -4707,6 +4751,7 @@ export type Database = {
         Returns: undefined
       }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
+      metric_layout_keys_valid: { Args: { p_keys: string[] }; Returns: boolean }
       my_client_flags: {
         Args: { p_workspace_id: string }
         Returns: {
@@ -4872,6 +4917,15 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: string
+      }
+      save_metric_layout: {
+        Args: {
+          p_client?: string
+          p_hidden: string[]
+          p_order: string[]
+          p_workspace: string
+        }
+        Returns: undefined
       }
       save_my_client_flag: {
         Args: {

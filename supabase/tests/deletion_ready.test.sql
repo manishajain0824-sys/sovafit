@@ -61,6 +61,7 @@ select is(
     'form_templates(created_by)>auth.users:n',
     'meals(client_id)>auth.users:c',
     'messages(sender_id)>auth.users:c',
+    'metric_layouts(client_id)>auth.users:c', 'metric_layouts(updated_by)>auth.users:n',
     'notification_prefs(user_id)>auth.users:c',
     'nutrition_targets(client_id)>auth.users:c', 'nutrition_targets(updated_by)>auth.users:n',
     'past_clients(removed_by)>auth.users:n', 'past_clients(user_id)>auth.users:c',
@@ -195,6 +196,9 @@ insert into public.body_metrics (workspace_id, client_id, metric_key, value, mea
 values (:'ws', :'vic', 'vo2_max', 40, current_date, 'manual', 'coach', :'coach', null),
        (:'ws', :'vic', 'waist_cm', 80, current_date, 'manual', 'client', :'vic', null),
        (:'ws', :'vic', 'weight_kg', 80, current_date, 'apple_health', 'client', :'vic', 'hk-vic-1');
+-- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
+insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
+  (:'ws', null, array['waist_cm'], :'vic');
 select gen_random_uuid() as doc_file \gset
 insert into public.client_documents (workspace_id, client_id, name, storage_path, content_type, size_bytes, uploaded_by)
 values (:'ws', :'vic', 'InBody', :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf', 'application/pdf', 100, :'coach');

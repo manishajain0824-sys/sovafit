@@ -7,13 +7,15 @@ let updateRows: unknown[] = [];
 let insertError: { code: string; message: string } | null = null;
 let existing: unknown = { id: 'x' };
 let deleteRows: unknown[] = [{ id: 'x' }];
+let rpcError: { code: string; message: string } | null = null;
+let insertedId = '00000000-0000-4000-8000-0000000000aa';
 
 function query() {
   const call: Call = { op: 'select', filters: {} };
   const result = () => {
     calls.push(call);
     if (call.op === 'update') return { data: updateRows, error: null };
-    if (call.op === 'insert') return { data: null, error: insertError };
+    if (call.op === 'insert') return { data: insertError ? null : { id: insertedId }, error: insertError };
     if (call.op === 'delete') return { data: deleteRows, error: null };
     return { data: existing, error: null };
   };
@@ -23,18 +25,25 @@ function query() {
     insert: (payload: unknown) => ((call.op = 'insert'), (call.payload = payload), builder),
     delete: () => ((call.op = 'delete'), builder),
     eq: (col: string, v: unknown) => ((call.filters[col] = v), builder),
+    is: (col: string, v: unknown) => ((call.filters[col] = v), builder),
     maybeSingle: () => Promise.resolve(result()),
+    single: () => Promise.resolve(result()),
     then: (ok: (r: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(result()).then(ok, bad),
   };
   return builder;
 }
 
+function rpcCall(fn: string, args: unknown) {
+  calls.push({ op: `rpc:${fn}`, payload: args, filters: {} });
+  return Promise.resolve({ data: null, error: rpcError });
+}
+
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: 'ws' }) }));
-vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve({ from: query }) }));
+vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve({ from: query, rpc: rpcCall }) }));
 vi.mock('@/lib/analytics/server', () => ({ reportServerError: () => {} }));
 
-import { deleteMetricEntry, saveMetricEntry } from './actions';
+import { addCustomMetric, deleteCustomMetric, deleteMetricEntry, renameCustomMetric, resetMetricLayout, saveMetricEntry, saveMetricLayout } from './actions';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const CLIENT = '00000000-0000-4000-8000-000000000002';
@@ -46,6 +55,8 @@ beforeEach(() => {
   insertError = null;
   existing = { id: 'x' };
   deleteRows = [{ id: 'x' }];
+  rpcError = null;
+  insertedId = '00000000-0000-4000-8000-0000000000aa';
 });
 
 describe('saveMetricEntry', () => {
@@ -70,7 +81,14 @@ describe('saveMetricEntry', () => {
     expect(await saveMetricEntry({ ...input, metricKey: 'steps' as never })).toEqual({ ok: false, code: 'metric_invalid' });
     expect(await saveMetricEntry({ ...input, measuredOn: 'today' })).toEqual({ ok: false, code: 'metric_invalid' });
     expect(await saveMetricEntry({ ...input, clientId: 'nope' })).toEqual({ ok: false, code: 'metric_invalid' });
+    expect(await saveMetricEntry({ ...input, metricKey: 'custom:nope' })).toEqual({ ok: false, code: 'metric_invalid' });
     expect(calls).toHaveLength(0);
+  });
+
+  it('logs a custom metric (the database checks its range)', async () => {
+    const key = `custom:${ID}` as const;
+    expect(await saveMetricEntry({ ...input, metricKey: key, value: 1234 })).toEqual({ ok: true });
+    expect(calls.find((c) => c.op === 'insert')?.payload).toMatchObject({ metric_key: key, value: 1234, source: 'manual' });
   });
 
   it('turns database refusals into codes', async () => {
@@ -98,5 +116,73 @@ describe('deleteMetricEntry', () => {
     deleteRows = [];
     expect(await deleteMetricEntry(ID)).toEqual({ ok: false, code: 'metric_edit_denied' });
     expect(await deleteMetricEntry('x')).toEqual({ ok: false, code: 'metric_invalid' });
+  });
+});
+
+describe('saveMetricLayout', () => {
+  it('saves the default or a client layout through the RPC, in the session workspace', async () => {
+    expect(await saveMetricLayout({ clientId: null, order: ['waist_cm', `custom:${ID}`], hidden: ['vo2_max'] })).toEqual({ ok: true });
+    expect(calls[0]).toMatchObject({ op: 'rpc:save_metric_layout', payload: { p_workspace: 'ws', p_order: ['waist_cm', `custom:${ID}`], p_hidden: ['vo2_max'] } });
+    expect(calls[0]!.payload).not.toHaveProperty('p_client');
+    expect(await saveMetricLayout({ clientId: CLIENT, order: [], hidden: [] })).toEqual({ ok: true });
+    expect(calls[1]!.payload).toMatchObject({ p_client: CLIENT });
+  });
+
+  it('refuses bad keys, and turns refusals into codes', async () => {
+    expect(await saveMetricLayout({ clientId: null, order: ['steps'], hidden: [] })).toEqual({ ok: false, code: 'metric_invalid' });
+    expect(await saveMetricLayout({ clientId: null, order: ['waist_cm', 'waist_cm'], hidden: [] })).toEqual({ ok: false, code: 'metric_invalid' });
+    expect(await saveMetricLayout({ clientId: 'nope', order: [], hidden: [] })).toEqual({ ok: false, code: 'metric_invalid' });
+    expect(calls).toHaveLength(0);
+    rpcError = { code: '42501', message: 'rls' };
+    expect(await saveMetricLayout({ clientId: CLIENT, order: [], hidden: [] })).toEqual({ ok: false, code: 'metric_save_denied' });
+    rpcError = { code: '08006', message: 'gone' };
+    expect(await saveMetricLayout({ clientId: CLIENT, order: [], hidden: [] })).toEqual({ ok: false, code: 'metric_layout_save_failed' });
+  });
+
+  it('resets a client to the default by deleting their own layout', async () => {
+    expect(await resetMetricLayout(CLIENT)).toEqual({ ok: true });
+    expect(calls[0]).toMatchObject({ op: 'delete', filters: { workspace_id: 'ws', client_id: CLIENT } });
+  });
+});
+
+describe('addCustomMetric', () => {
+  const layout = { clientId: null, order: ['weight_kg'], hidden: ['vo2_max'] };
+  it('adds the metric and shows it last in the layout being edited', async () => {
+    const out = await addCustomMetric({ name: ' Hip ', kind: 'number', unitLabel: 'cm', min: 40, max: 200, decimals: 1, layout });
+    expect(out).toEqual({ ok: true, key: `custom:${insertedId}`, layoutSaved: true });
+    expect(calls.find((c) => c.op === 'insert')?.payload).toEqual({ workspace_id: 'ws', name: 'Hip', kind: 'number', unit_label: 'cm', min: 40, max: 200, decimals: 1 });
+    expect(calls.find((c) => c.op === 'rpc:save_metric_layout')?.payload).toMatchObject({
+      p_order: ['weight_kg', `custom:${insertedId}`], p_hidden: ['vo2_max'],
+    });
+  });
+  it('keeps the metric when showing it fails (a warning, not an error)', async () => {
+    rpcError = { code: '08006', message: 'gone' };
+    expect(await addCustomMetric({ name: 'Hip', kind: 'number', unitLabel: 'cm', min: 1, max: 5, decimals: 1, layout })).toEqual({
+      ok: true, key: `custom:${insertedId}`, layoutSaved: false,
+    });
+  });
+
+  it('checks the metric first, and names a taken name', async () => {
+    expect(await addCustomMetric({ name: 'Hip', kind: 'number', unitLabel: 'cm', min: 5, max: 1, decimals: 1, layout })).toEqual({ ok: false, code: 'measure_range_invalid' });
+    expect(calls).toHaveLength(0);
+    insertError = { code: '23505', message: 'duplicate' };
+    expect(await addCustomMetric({ name: 'Hip', kind: 'number', unitLabel: 'cm', min: 1, max: 5, decimals: 1, layout })).toEqual({ ok: false, code: 'measure_name_taken' });
+  });
+});
+
+describe('renameCustomMetric and deleteCustomMetric', () => {
+  it('renames in the session workspace, and names a taken name', async () => {
+    updateRows = [{ id: ID }];
+    expect(await renameCustomMetric(ID, ' Hips ')).toEqual({ ok: true });
+    expect(calls[0]).toMatchObject({ op: 'update', payload: { name: 'Hips' }, filters: { id: ID, workspace_id: 'ws' } });
+    expect(await renameCustomMetric(ID, ' ')).toEqual({ ok: false, code: 'measure_name_invalid' });
+    updateRows = [];
+    expect(await renameCustomMetric(ID, 'Hips')).toEqual({ ok: false, code: 'measure_rename_failed' });
+  });
+  it('deletes by archiving (history kept)', async () => {
+    expect(await deleteCustomMetric(ID)).toEqual({ ok: true });
+    expect(calls[0]).toMatchObject({ op: 'update', filters: { id: ID, workspace_id: 'ws' } });
+    expect(calls[0]!.payload).toHaveProperty('archived_at');
+    expect(await deleteCustomMetric('x')).toEqual({ ok: false, code: 'measure_invalid' });
   });
 });

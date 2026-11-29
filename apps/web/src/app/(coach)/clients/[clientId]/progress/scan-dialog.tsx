@@ -50,7 +50,7 @@ export function ScanDialog({
   const titleId = useId();
   const formId = useId();
   const [scanId] = useState(() => scan?.id ?? crypto.randomUUID());
-  const [original] = useState(() => (scan ? { values: scan.values, inputs: inputsFor(scan.values, units) } : undefined));
+  const [original] = useState(() => (scan ? { values: scan.values, inputs: inputsFor(scan.values, units, customs) } : undefined));
   const [date, setDate] = useState<string>(scan?.measuredOn ?? presetDate ?? today);
   const [inputs, setInputs] = useState<Record<string, string>>(() => ({ ...original?.inputs }));
   const [printout, setPrintout] = useState<Printout | null>(null);

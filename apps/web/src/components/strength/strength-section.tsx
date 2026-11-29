@@ -1,26 +1,28 @@
 'use client';
 
 import { useState } from 'react';
-import type { StrengthExerciseRow } from '@caltracker/shared';
+import { strengthRowsByHeaviest, type StrengthExerciseRow } from '@caltracker/shared';
 import { Button, ListRow, RowList } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { strengthExerciseHref } from '@/lib/metrics-paths';
 import { Sparkline } from './sparkline';
 import styles from './strength-section.module.css';
 
-/** Rows shown before "Show all N exercises". */
-export const STRENGTH_ROWS_SHOWN = 5;
+/** Rows shown before "Show all N exercises": the client's 3 heaviest lifts (product owner, 2026-11-28). */
+export const STRENGTH_ROWS_SHOWN = 3;
 
 const COLUMNS = ['Exercise', 'Last session', 'Trend', 'Heaviest', 'Since start'];
 
 /**
  * Metrics' Strength section: the heaviest weight lifted per exercise, from logged workouts (product owner,
  * 2026-11-19). Plain rows on a phone (name, last session, trend, heaviest, change); a table with column headings when
- * the list is wide. Each row opens the exercise's progress page. Rows come from strengthExerciseRows (shared).
+ * the list is wide. Each row opens the exercise's progress page. Rows come from strengthExerciseRows (shared), shown
+ * heaviest first (strengthRowsByHeaviest); "Show all" keeps that order, so the top 3 stay on top.
  */
 export function StrengthSection({ clientId, rows, headingLevel = 2 }: { clientId: string; rows: readonly StrengthExerciseRow[]; headingLevel?: 2 | 3 }) {
   const [all, setAll] = useState(false);
-  const shown = all ? rows : rows.slice(0, STRENGTH_ROWS_SHOWN);
+  const ordered = strengthRowsByHeaviest(rows);
+  const shown = all ? ordered : ordered.slice(0, STRENGTH_ROWS_SHOWN);
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return (
     <section className={styles.section} aria-labelledby="strength-section-heading" data-testid="strength-section">

@@ -13,6 +13,7 @@ import {
   loadText,
   sessionsSince,
   strengthExerciseRows,
+  strengthRowsByHeaviest,
   strengthStats,
 } from '../../src/progress/heaviest';
 import { EX_A, mkLog } from '../awards/helpers';
@@ -212,6 +213,26 @@ describe('strengthExerciseRows', () => {
     expect(rows.map((r) => r.exerciseId)).toEqual(['b', 'a']);
     expect(rows[0]).toMatchObject({ heaviest: '+7.5 kg', sinceStart: null, lastSession: '+7.5 kg × 6 · Yesterday', style: 'added' });
     expect(rows[1]).toMatchObject({ heaviest: '82.5 kg', sinceStart: '+17.5 kg', direction: 'up', trend: [65, 82.5], sessionCount: 2 });
+  });
+});
+
+describe('strengthRowsByHeaviest', () => {
+  it('heaviest weight first, ties by most recent then name; assisted lifts (lower is better) after', () => {
+    const rows = strengthExerciseRows(
+      [
+        { exerciseId: 'squat', name: 'Barbell Squat', points: [pt('2026-11-10', [100, 5])] },
+        { exerciseId: 'dead', name: 'Deadlift', points: [pt('2026-11-01', [140, 3])] },
+        { exerciseId: 'press', name: 'Bench Press', points: [pt('2026-11-10', [100, 5])] },
+        { exerciseId: 'row', name: 'Cable Row', points: [pt('2026-11-12', [100, 8])] },
+        { exerciseId: 'curl', name: 'Curl', points: [pt('2026-11-18', [15, 10])] },
+        { exerciseId: 'dip', name: 'Assisted Dip', points: [pt('2026-11-18', [30, 8])] },
+      ],
+      'kg',
+      today,
+    );
+    expect(rows[0]!.heaviestKg).toBeDefined();
+    expect(strengthRowsByHeaviest(rows).map((r) => r.exerciseId)).toEqual(['dead', 'row', 'squat', 'press', 'curl', 'dip']);
+    expect(rows.map((r) => r.exerciseId)[0]).toBe('dip'); // strengthExerciseRows itself stays most recent first
   });
 });
 
