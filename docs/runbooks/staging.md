@@ -4,7 +4,7 @@ Staging lives at https://staging.sovafit.app. Web app: Cloudflare Workers (OpenN
 
 Admin site: https://admin.sovafit.app, deployed by the same pipeline against the staging database until go-live. See `docs/runbooks/admin.md`.
 
-Pipeline: `.github/workflows/deploy-staging.yml`. GitHub Environments are not available (private repo, free plan), so everything uses repository secrets: Settings -> Secrets and variables -> Actions.
+Pipeline: `.github/workflows/deploy-staging.yml`. The deploy, smoke and seed jobs run in the GitHub Environment `staging` (Settings -> Environments -> staging; deployment branches: `main` only), and their secrets belong there. Until the product owner has moved them, the repository secrets (Settings -> Secrets and variables -> Actions) still work: a job in an Environment sees both, and an Environment secret wins over a repository secret with the same name. Inside a job, each secret is set only on the steps that use it, never at job level, so `pnpm install` and the builds never see the Supabase management token, the database password or the service role key.
 
 ## Secrets
 
@@ -201,7 +201,7 @@ authenticator secret. Do this once, by hand, in a private browser window (nothin
    too (scan the QR code), so a person can still sign in as the smoke coach.
 5. Type the 6-digit code from the app, **Verify**.
 6. "Recovery codes": Download them and keep them with the smoke coach's password (password manager), then **I saved them**.
-7. GitHub -> Settings -> Secrets and variables -> Actions -> New repository secret: name
+7. GitHub -> Settings -> Environments -> staging -> Add environment secret: name
    `STAGING_SMOKE_COACH_TOTP_SECRET`, value = the secret from step 4 (spaces are fine, they are ignored).
 8. Actions -> Deploy staging -> Run workflow (branch `main`, action `deploy`). The smoke job must show the signed-in
    checks as passed, not skipped. Close the private window.
