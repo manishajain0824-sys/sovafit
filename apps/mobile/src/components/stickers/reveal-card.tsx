@@ -1,15 +1,17 @@
-import { useEffect } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { buttonMinHeight } from '@caltracker/design-tokens';
 import { LEGEND_PILL, type RevealCardView } from '@/lib/awards-logic';
-import { tapHaptic } from '@/lib/log-notifications';
+import { useReduceMotion } from '@/components/ui';
+import { revealMotion, revealTier } from '@/lib/reveal-motion';
 import { legendGold, onLegendGold, palette, pressedOpacity, stickerTheme, tierTagText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { RevealStage, useRevealMotion } from './reveal-stage';
 import { Sticker } from './sticker';
 
 /**
- * One reveal card on the dark full screen: what you lifted, "that's about", the sticker popping in over a pink
- * burst, its name, a lime "NEW" pill (or the count in the name), the fun fact and Continue.
+ * One reveal card on the dark full screen: what you lifted, "that's about", the sticker popping in (the "A, Pop"
+ * motion with its tier's extra, reveal-motion.ts) with one haptic, its name, a lime "NEW" pill (or the count in the name), the fun fact and Continue.
  */
 export function RevealCard({
   card,
@@ -26,14 +28,16 @@ export function RevealCard({
   const { text, space, radius, device } = useTheme();
   const size = stickerTheme.revealSize[device];
 
-  // Each card is mounted fresh (key = card.id), so the tap and the pop play once per card.
-  useEffect(() => {
-    tapHaptic();
-  }, []);
+  const reduce = useReduceMotion();
+  const tier = revealTier(card);
+  const motion = useMemo(() => revealMotion(tier, reduce), [tier, reduce]);
+  // Each card is mounted fresh (key = card.id), so the pop and its haptic play once per card. Text and Continue
+  // don't wait for it.
+  const run = useRevealMotion(motion, size);
 
   return (
-    <View
-      style={[styles.fill, { padding: space[6], gap: space[4] }]}
+    <Animated.View
+      style={[styles.fill, { padding: space[6], gap: space[4] }, run.layer('screen')]}
       testID="reveal-card"
     >
       {/* The card scrolls (small phones, large text); Continue below stays pinned and always reachable. */}
@@ -55,13 +59,9 @@ export function RevealCard({
         </View>
 
         <View style={styles.center}>
+          <RevealStage motion={motion} run={run} size={size}>
           {card.stickerKey ? (
-            <Sticker
-              stickerKey={card.stickerKey}
-              size={size}
-              pop
-              shiny={card.shiny}
-            />
+            <Sticker stickerKey={card.stickerKey} size={size} shiny={card.shiny} />
           ) : (
             <Text
               style={[
@@ -73,6 +73,7 @@ export function RevealCard({
               🏆
             </Text>
           )}
+          </RevealStage>
         </View>
 
         <View style={[styles.center, { gap: space[3] }]}>
@@ -139,7 +140,7 @@ export function RevealCard({
           <Text style={[text('button'), { color: palette.onBrand }]}>{buttonTitle}</Text>
         </Pressable>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

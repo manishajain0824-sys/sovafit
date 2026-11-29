@@ -74,6 +74,12 @@ export function cancelReminder(): void {
   cancel(REMINDER_ID);
 }
 
+/** The sticker reveal's one haptic (reveal-motion.ts picks the style). */
+export function revealHaptic(style: 'light' | 'medium' | 'heavy'): void {
+  const s = style === 'heavy' ? Haptics.ImpactFeedbackStyle.Heavy : style === 'medium' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light;
+  Haptics.impactAsync(s).catch(warn('haptic'));
+}
+
 /** Light tap when a set is ticked. */
 export function tapHaptic(): void {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(warn('haptic'));
