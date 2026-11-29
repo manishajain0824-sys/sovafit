@@ -167,7 +167,7 @@ const light: Roles = {
   scrim: 'rgba(23, 23, 23, 0.45)',
   onBrand: '#171717',
   brandDot: '#F3E9DE',
-  logoMark: '#8E5030', // the Step Up mark in the logo: deep copper on light
+  logoMark: '#8E5030', // the Sova owl in the logo: deep copper on light
   exercise1: '#173E73', // blue
   exercise2: '#A85B00', // orange (white numeral 5.0 : 1)
   exercise3: '#007A80', // teal
@@ -217,7 +217,7 @@ const dark: Roles = {
   scrim: 'rgba(0, 0, 0, 0.6)',
   onBrand: '#171717',
   brandDot: '#F3E9DE',
-  logoMark: '#F3E9DE', // ivory on dark (the dark lockup is all ivory)
+  logoMark: '#B8734F', // brand copper on dark (the dark lockup: copper owl, ivory wordmark)
   exercise1: '#4E98E6', // blue
   exercise2: '#DB8A34', // orange
   exercise3: '#5EEAD4', // teal
