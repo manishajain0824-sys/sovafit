@@ -37,7 +37,9 @@ module.exports = function withReleaseGuards(config) {
       project.addBuildPhase([], 'PBXShellScriptBuildPhase', PHASE, uuid, {
         shellPath: '/bin/sh',
         shellScript: SCRIPT,
-        inputPaths: ['"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"'],
+        // No inputPaths: declaring the built Info.plist as an input made Xcode report a dependency cycle
+        // ("Cycle inside Sovafit") on archive. The phase is added last and fails loudly if the plist is missing.
+        inputPaths: [],
         outputPaths: [],
       });
     }
