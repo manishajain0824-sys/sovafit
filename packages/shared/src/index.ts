@@ -14,6 +14,7 @@ export { clientTestEmail, selfInviteMessage } from './invites/self-invite';
 export {
   APP_BUNDLE_ID,
   APP_LINK_HOST,
+  COACH_HOST,
   APP_SCHEME,
   SITE_HOST,
   UNIVERSAL_LINK_HOSTS,
