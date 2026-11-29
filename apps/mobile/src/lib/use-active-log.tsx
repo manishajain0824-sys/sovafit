@@ -99,8 +99,12 @@ export type ActiveLog = {
    * forgotten if the server's copy is no longer completed.
    */
   finishedLog: WorkoutLogDoc | null;
-  /** Resumes the workout in progress (whichever it is), or starts this one. Never creates a second. */
-  start: (workout: WorkoutDoc) => Promise<WorkoutLogDoc>;
+  /**
+   * Resumes the workout in progress (whichever it is), or starts this one. Never creates a second. The plan may still
+   * be on its way (a promise): the checks for a workout in progress run meanwhile, and a plan that can't be read
+   * rejects the start before anything is saved for it.
+   */
+  start: (workout: WorkoutDoc | Promise<WorkoutDoc>) => Promise<WorkoutLogDoc>;
   /**
    * Same, for an unplanned workout with this name. With `replacesWorkoutId`, it is built instead of that planned
    * workout of today (Swap today's workout: "Build my own").
@@ -370,14 +374,22 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   }, [sessionLoading, userId, workspaceId]);
 
   const begin = useCallback(
-    (from: LogSource): Promise<WorkoutLogDoc> => {
+    (source: LogSource | Promise<LogSource>): Promise<WorkoutLogDoc> => {
       const me = current.current;
+      // A plan still on its way is never left to fail unheard when the start stops early.
+      const from = Promise.resolve(source);
+      from.catch(() => undefined);
       if (!me) return Promise.reject(new Error('You are signed out. Sign in again.'));
       // Start tapped twice: the second tap gets the first tap's answer.
       if (starting.current) return starting.current;
 
       const run = async (): Promise<WorkoutLogDoc> => {
         let stored = await checkStale(me.store);
+        // Build 18: with nothing in progress on this phone, the server is asked about one elsewhere straight away,
+        // alongside the plan's read and the upload below, instead of after them. The answer is used as before (a log
+        // moved aside meanwhile is still recognised by its id).
+        const remoteEarly =
+          stored?.log.status === 'in_progress' ? null : within(fetchInProgressLogHeld(), REMOTE_CHECK_MS);
         // Lock-screen ticks checkStale just put in go up like any edit (nothing is sent when nothing changed).
         me.sync.push();
         // The coach held this workout last time we asked: ask again first, so a workout the coach has finished
@@ -402,7 +414,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
           // resume it, or finish it first when it was forgotten, so there is never a second one. A log moved
           // aside above may still be in progress there until its finish uploads: that one is not resumed.
           const waiting = new Set((await me.store.loadPending()).map((p) => p.log.id));
-          const found = await within(fetchInProgressLogHeld(), REMOTE_CHECK_MS);
+          // The plan is awaited here too: one that can't be read stops the start before a remote log is adopted.
+          const [found] = await Promise.all([remoteEarly ?? within(fetchInProgressLogHeld(), REMOTE_CHECK_MS), from]);
           // The coach logs it for the client (started on the coach's iPad): never adopted here, or the phone would
           // hold a copy it can't save (build 10, LG5). The logging screen shows it read only from the server's copy.
           if (found && !waiting.has(found.log.id) && found.loggedBy !== null && found.loggedBy !== userRef.current) {
@@ -422,7 +435,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         }
         await freeSlot(); // the server's forgotten workout, just finished here, must upload too
         const existing = stored?.log.status === 'in_progress' ? stored.log : null;
-        const next = startOrResume(existing, from, randomUUID, nowIso());
+        const next = startOrResume(existing, await from, randomUUID, nowIso());
         if (next !== existing) {
           await me.store.save({ log: next, lastSyncedRevision: 0 });
           me.sync.push();
@@ -586,9 +599,14 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const discard = useCallback(async () => {
     await end((l) => discardLog(l, nowIso()), 'discarded');
   }, [end]);
-  const start = useCallback((w: WorkoutDoc) => {
-    getTaskTracker().start('log_workout');
-    return begin(w);
+  const start = useCallback((w: WorkoutDoc | Promise<WorkoutDoc>) => {
+    // Timed from when the plan is in hand, as before (it used to be read before start was called).
+    return begin(
+      Promise.resolve(w).then((doc) => {
+        getTaskTracker().start('log_workout');
+        return doc;
+      }),
+    );
   }, [begin]);
   const startEmpty = useCallback((name: string, replacesWorkoutId?: string) => {
     if (!replacesWorkoutId) {

@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { groupNotifications, unreadNotificationCount, type NotificationItem, type NotificationRow } from '@caltracker/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { reportedPostsKey } from './device-cache-keys';
-import { coachIds, loadBlocked, loadNotifications, myCommunity, type CommunityInfo } from './community-api';
+import { loadBlocked, loadNotifications, myCommunityWithCoaches, type CommunityInfo } from './community-api';
+import { cacheCommunity, readCachedCommunity } from './community-cache';
 import { useLive } from './community-live';
 import { useSession } from './session';
 
@@ -78,6 +79,9 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
     [userId],
   );
 
+  // The check has answered for the current user and coach: the saved state must not replace it any more.
+  const checked = useRef(false);
+
   const refreshNotifications = useCallback(async () => {
     try {
       setRows(await loadNotifications());
@@ -92,18 +96,31 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
       setReady(true);
       return;
     }
+    // Build 18: one round. The blocked list and my notifications don't depend on which community it is, so they are
+    // read alongside it (and used only when there is one); the coaches arrive with the community itself.
+    const blockedRead = loadBlocked();
+    blockedRead.catch(() => undefined);
+    const notificationsRead = loadNotifications().then(
+      (r) => r,
+      () => null, // keep what we have (offline)
+    );
     try {
-      const c = await myCommunity(workspaceId);
+      const found = await myCommunityWithCoaches(workspaceId);
+      const c = found?.community ?? null;
+      checked.current = true;
       setOffline(false);
       // Same community: keep the same object, so screens that depend on it don't reload in a loop.
       setCommunity((prev) => (prev && c && prev.id === c.id ? prev : c));
-      if (c) {
-        const [co, bl] = await Promise.all([coachIds(c.id), loadBlocked()]);
-        setCoaches(co);
+      if (found) {
+        const bl = await blockedRead;
+        setCoaches(found.coaches);
         setBlocked(bl);
-        await refreshNotifications();
+        if (userId) void cacheCommunity(userId, workspaceId, { community: found.community, coaches: found.coaches, blocked: bl });
+        const notes = await notificationsRead;
+        if (notes) setRows(notes);
       } else {
         setRows([]);
+        if (userId) void cacheCommunity(userId, workspaceId, null);
       }
     } catch {
       // offline: keep the last known state
@@ -111,14 +128,31 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
     } finally {
       setReady(true);
     }
-  }, [workspaceId, refreshNotifications]);
+  }, [workspaceId, userId]);
 
   useEffect(() => {
     setReady(false);
     setCommunity(null);
     setRows([]);
+    checked.current = false;
+    let alive = true;
+    // Build 18: the state saved at the last check first, so the tab and Today's card draw at once; the check below
+    // replaces it (and forgets it when I'm no longer in the community).
+    if (userId && workspaceId) {
+      void readCachedCommunity(userId, workspaceId).then((saved) => {
+        // Not when the check answered first.
+        if (!alive || !saved || checked.current) return;
+        setCommunity(saved.community);
+        setCoaches(saved.coaches);
+        setBlocked(saved.blocked);
+        setReady(true);
+      });
+    }
     void refresh();
-  }, [userId, refresh]);
+    return () => {
+      alive = false;
+    };
+  }, [userId, workspaceId, refresh]);
 
   // New notifications for me arrive live (and a reload when the app returns).
   useLive(userId && community ? [{ table: 'community_notifications', filter: `recipient_id=eq.${userId}` }] : [], () => void refreshNotifications());

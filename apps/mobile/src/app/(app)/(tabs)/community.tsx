@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { badgeLabel, coachFilterLabel, communitySubtitle, filterFeed, sortFeed, withoutBlocked, type FeedFilter } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
@@ -9,10 +9,12 @@ import { usePostMedia } from '@/components/community/use-post-media';
 import { Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { CountBadge } from '@/components/ui/count-badge';
 import { loadFeed, memberCount, myProfile, namesOf, type FeedPost } from '@/lib/community-api';
+import { cacheFeed, readCachedFeed } from '@/lib/community-cache';
 import { useLive } from '@/lib/community-live';
 import { useCommunity } from '@/lib/use-community';
 import { useSession } from '@/lib/session';
-import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y } from '@/lib/offline-pill';
+import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y, UPDATING_A11Y } from '@/lib/offline-pill';
+import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useUnits } from '@/lib/use-units';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -48,16 +50,46 @@ export default function CommunityScreen() {
       .catch(() => undefined);
   }, [community]);
 
+  // Build 18 ("stale-while-revalidate"): the feed saved at the last read shows at once, then the server's replaces it.
+  const feedShown = useRef<string | null>(null);
+  const postsRef = useRef(posts);
+  postsRef.current = posts;
+  // "Updating…" beside the title while the saved feed is on screen and a read is in flight (savedCopyStatus).
+  const [feedFromSaved, setFeedFromSaved] = useState(false);
+  const inFlight = useRef(0);
+  const [feedLoading, setFeedLoading] = useState(false);
+  useEffect(() => {
+    if (!community || !me) return;
+    let alive = true;
+    void readCachedFeed(me, community.id).then((saved) => {
+      if (!alive || !saved || feedShown.current === community.id || postsRef.current !== null) return;
+      setPosts(saved);
+      setFeedFromSaved(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [community, me]);
+
   const load = useCallback(async () => {
     if (!community) return;
+    inFlight.current += 1;
+    setFeedLoading(true);
     try {
-      setPosts(await loadFeed(community.id));
+      const fresh = await loadFeed(community.id);
+      feedShown.current = community.id;
+      setPosts(fresh);
       setError(null);
+      if (me) void cacheFeed(me, community.id, fresh);
     } catch {
       setError({ code: 'community_load_failed' });
     }
+    // Fresh feed in, or the read failed (its error or the Offline pill shows instead): no longer "Updating…".
+    setFeedFromSaved(false);
+    inFlight.current -= 1;
+    if (inFlight.current === 0) setFeedLoading(false);
     setNow(Date.now());
-  }, [community]);
+  }, [community, me]);
 
   const coachKey = [...coaches].sort().join(',');
   useEffect(() => {
@@ -119,6 +151,9 @@ export default function CommunityScreen() {
   ];
   const circle = [styles.circle, { borderRadius: radius.pill }];
   const offlineState = communityOfflineState({ ready, offline, hasCommunity: community !== null });
+  // "Updating…" / Offline beside the title, with the 15 s cap (useSavedCopyStatus).
+  const feedStatus = useSavedCopyStatus({ fromSaved: feedFromSaved, loading: feedLoading, offline: offlineState === 'pill' });
+  const feedUpdating = feedStatus === 'updating';
 
   return (
     <Screen
@@ -134,11 +169,15 @@ export default function CommunityScreen() {
         <View style={styles.flex} accessibilityRole="header" accessible accessibilityLabel={[
             'Community',
             subtitle,
-            offlineState === 'pill' ? offlinePillA11y(false).label : null,
+            feedStatus === 'offline' ? offlinePillA11y(false).label : null,
+            feedUpdating ? UPDATING_A11Y : null,
           ]
             .filter(Boolean)
             .join(', ')}>
-          <OfflineTitle offline={offlineState === 'pill'}>
+          <OfflineTitle
+            offline={feedStatus === 'offline'}
+            updating={feedUpdating}
+          >
             <Text style={text('screenTitle')} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               Community
             </Text>

@@ -1,3 +1,4 @@
+import { myUserId } from './me';
 import { supabase } from './supabase';
 import { joinedAtIn, type CoachRecord } from './coach-profile';
 
@@ -10,8 +11,7 @@ const SIGNED_URL_SECONDS = 60 * 60;
  * membership rows (when they joined) and their own goal, while still a client.
  */
 export async function fetchCoachRecord(workspaceId: string | null): Promise<CoachRecord | null> {
-  const { data: auth } = await supabase.auth.getSession();
-  const userId = auth.session?.user.id;
+  const userId = await myUserId();
   if (!userId) throw new Error('signed out');
   const [profile, member, goal] = await Promise.all([
     supabase.rpc('get_my_coach_profile'),

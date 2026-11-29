@@ -4,6 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LOG_STATUSES, withUsableExercises, type ExerciseUsable, type PastWorkout } from '@caltracker/shared';
 import { todayCacheKey } from './device-cache-keys';
+import { myUserId } from './me';
 import { supabase } from './supabase';
 import { allowSwapFrom, parseCachedAllowSwap, usableFrom, type ServerSwapLog } from './workout-swap-logic';
 
@@ -11,10 +12,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How many finished workouts to read for "Do a past workout" (repeats are shown once, so fewer show). */
 const PAST_READ = 60;
 
-async function myId(): Promise<string | null> {
-  const { data } = await supabase.auth.getSession();
-  return data.session?.user.id ?? null;
-}
+// The user id from supabase-js's auth events (me.ts): no extra session read per request.
+const myId = (): Promise<string | null> => myUserId();
 
 const allowKey = (userId: string) => todayCacheKey('swapAllowed', userId);
 

@@ -19,6 +19,9 @@ const publicKey = publicSupabaseKey(
 // Changing it would sign everyone out.
 const storageKey = authStorageKey(url);
 
+/** Reads the stored session straight from the phone (no refresh, no network): only for drawing the first screen. */
+export const readStoredSessionRaw = (): Promise<string | null> => largeSecureStore.getItem(storageKey);
+
 export const supabase = createClient<Database>(url, publicKey, {
   auth: {
     storageKey,

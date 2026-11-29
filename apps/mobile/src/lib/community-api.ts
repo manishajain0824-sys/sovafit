@@ -19,6 +19,7 @@ import {
 } from '@caltracker/shared';
 import { POST_SELECT, PREVIEW_COMMENTS, feedQuery } from './community-feed-query';
 import { postErrorMessage } from './community-share';
+import { requireMyId } from './me';
 import { supabase } from './supabase';
 import type { PreparedPhoto } from './community-photo';
 
@@ -58,12 +59,8 @@ const fail = (e: { message?: string; code?: string } | null, fallback: string): 
   throw new CommunityError(isNetwork(e) ? OFFLINE : isRateLimited(e) ? errorMessage('rate_limited') : fallback);
 };
 
-async function myId(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  const id = data.session?.user.id;
-  if (!id) throw new CommunityError('You are signed out. Sign in again.');
-  return id;
-}
+// The user id from supabase-js's auth events (me.ts): no extra session read per request.
+const myId = (): Promise<string> => requireMyId(() => new CommunityError('You are signed out. Sign in again.'));
 
 /** The community of my workspace, or null when I'm not (or no longer) a member. */
 export async function myCommunity(workspaceId: string): Promise<CommunityInfo | null> {
@@ -75,6 +72,25 @@ export async function myCommunity(workspaceId: string): Promise<CommunityInfo | 
     .maybeSingle();
   if (error) fail(error, 'Couldn’t load the community.');
   return data ? { id: data.id, workspaceId: data.workspace_id, name: data.name } : null;
+}
+
+/**
+ * The community of my workspace and who its coaches are, in one request (build 18: the coaches used to be a second
+ * round). Null when I'm not (or no longer) a member.
+ */
+export async function myCommunityWithCoaches(workspaceId: string): Promise<{ community: CommunityInfo; coaches: Set<string> } | null> {
+  const { data, error } = await supabase
+    .from('communities')
+    .select('id, workspace_id, name, community_members(user_id, role)')
+    .eq('workspace_id', workspaceId)
+    .eq('is_default', true)
+    .eq('community_members.role', 'coach')
+    .maybeSingle();
+  if (error) fail(error, 'Couldn’t load the community.');
+  if (!data) return null;
+  const members = (Array.isArray(data.community_members) ? data.community_members : []) as { user_id?: unknown; role?: unknown }[];
+  const coaches = new Set(members.filter((m) => m.role === 'coach' && typeof m.user_id === 'string').map((m) => m.user_id as string));
+  return { community: { id: data.id, workspaceId: data.workspace_id, name: data.name }, coaches };
 }
 
 /** Who is a coach here (shown with a Coach label; coaches can't be blocked). */

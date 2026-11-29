@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { COLD_START, WELCOME_AFTER_BACKGROUND_MS, WELCOME_MAX_MS, WELCOME_MIN_MS, welcomeAgain, welcomeOnResume, welcomeStep, welcomeText, type WelcomeState } from './welcome-logic';
+import { COLD_START, WELCOME_AFTER_BACKGROUND_MS, WELCOME_MAX_MS, welcomeAgain, welcomeOnResume, welcomeStep, welcomeText, type WelcomeState } from './welcome-logic';
 
 const MIN = 60 * 1000;
-const hidden: WelcomeState = { showing: false, opens: 0, ready: true, minDone: true };
+const hidden: WelcomeState = { showing: false, opens: 0, ready: true };
 const resume = (awayMs: number | null, onToday = true, workoutInProgress = false) =>
   ({ type: 'resume', backgroundedAt: awayMs === null ? null : 1_000_000, now: 1_000_000 + (awayMs ?? 0), onToday, workoutInProgress }) as const;
 
@@ -21,7 +21,7 @@ describe('welcome: when it shows', () => {
   });
 
   it('a long time away opens it again and asks Today to read itself again', () => {
-    expect(welcomeStep(hidden, resume(11 * MIN))).toEqual({ showing: true, opens: 1, ready: false, minDone: false });
+    expect(welcomeStep(hidden, resume(11 * MIN))).toEqual({ showing: true, opens: 1, ready: false });
   });
 
   it('a quick switch away goes straight back to where you were', () => {
@@ -48,8 +48,8 @@ describe('welcome: when it shows', () => {
     expect(welcomeAgain(resume(10 * MIN, true, false))).toBe(false);
   });
 
-  it('a cold start shows from the first frame, waiting for both Today and the minimum time', () => {
-    expect(COLD_START).toEqual({ showing: true, opens: 0, ready: false, minDone: false });
+  it('a cold start shows from the first frame, waiting for Today', () => {
+    expect(COLD_START).toEqual({ showing: true, opens: 0, ready: false });
   });
 
   it('a resume while already showing changes nothing', () => {
@@ -57,27 +57,17 @@ describe('welcome: when it shows', () => {
   });
 });
 
-describe('welcome: when it leaves (at the later of Today ready and 800 ms)', () => {
-  it('stays at least 800 ms, at most 1.5 s', () => {
-    expect(WELCOME_MIN_MS).toBe(800);
+describe('welcome: when it leaves (the moment Today is ready; no minimum since build 18)', () => {
+  it('stays at most 1.5 s', () => {
     expect(WELCOME_MAX_MS).toBe(1500);
   });
 
-  it('Today ready early: waits for the minimum time', () => {
-    const ready = welcomeStep(COLD_START, { type: 'ready' });
-    expect(ready.showing).toBe(true);
-    expect(welcomeStep(ready, { type: 'min-elapsed' }).showing).toBe(false);
-  });
-
-  it('Today slower than the minimum: leaves the moment Today is ready', () => {
-    const min = welcomeStep(COLD_START, { type: 'min-elapsed' });
-    expect(min.showing).toBe(true);
-    expect(welcomeStep(min, { type: 'ready' }).showing).toBe(false);
+  it('Today ready at once (its saved copy): leaves at once, no minimum time on screen', () => {
+    expect(welcomeStep(COLD_START, { type: 'ready' })).toEqual({ showing: false, opens: 0, ready: true });
   });
 
   it('leaves at the ceiling if Today never says so', () => {
-    const min = welcomeStep(COLD_START, { type: 'min-elapsed' });
-    expect(welcomeStep(min, { type: 'timeout' }).showing).toBe(false);
+    expect(welcomeStep(COLD_START, { type: 'timeout' }).showing).toBe(false);
   });
 
   it('leaves at once when there is no Today to load (signed out, no coach: no name to welcome)', () => {
@@ -86,14 +76,13 @@ describe('welcome: when it leaves (at the later of Today ready and 800 ms)', () 
 
   it('a later Today load or timer while hidden changes nothing', () => {
     expect(welcomeStep(hidden, { type: 'ready' })).toBe(hidden);
-    expect(welcomeStep(hidden, { type: 'min-elapsed' })).toBe(hidden);
+    expect(welcomeStep(hidden, { type: 'timeout' })).toBe(hidden);
   });
 
-  it('a fresh open after a long time away starts both waits again', () => {
+  it('a fresh open after a long time away waits for Today again', () => {
     const open = welcomeStep(hidden, resume(11 * MIN));
-    const ready = welcomeStep(open, { type: 'ready' });
-    expect(ready.showing).toBe(true);
-    expect(welcomeStep(ready, { type: 'min-elapsed' })).toEqual({ showing: false, opens: 1, ready: true, minDone: true });
+    expect(open.showing).toBe(true);
+    expect(welcomeStep(open, { type: 'ready' })).toEqual({ showing: false, opens: 1, ready: true });
   });
 });
 

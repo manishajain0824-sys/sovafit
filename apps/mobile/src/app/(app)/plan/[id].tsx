@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Fragment, useCallback, useMemo, useState } from 'react';
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
@@ -15,7 +15,9 @@ import { ExerciseBadges } from '@/components/exercise-badges';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
-import { Button, Card, ErrorText, Screen } from '@/components/ui';
+import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { isOfflineError } from '@/lib/network-failure';
+import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { workoutStatuses } from '@/lib/active-log-logic';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
@@ -57,21 +59,38 @@ import { Divider } from '@/components/ui/divider';
 
 const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try again.';
 
-type Loaded = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ok'; workout: PlannedWorkout };
+type Loaded =
+  | { kind: 'loading' }
+  | { kind: 'missing' }
+  | { kind: 'failed' }
+  /**
+   * `saved`: the copy saved on the phone, drawn while the server's is on its way ("Updating…"; build 18). `offline`: the
+   * saved copy because the server could not be reached (the Offline pill).
+   */
+  | { kind: 'ok'; workout: PlannedWorkout; saved?: boolean; offline?: boolean };
 
-/** The server's copy, else the one the Workouts tab or Today saved on the phone (no signal). */
-async function loadWorkout(id: string): Promise<PlannedWorkout | null> {
+/** The copy the Workouts tab or Today saved on the phone, or null. */
+async function savedWorkout(id: string): Promise<PlannedWorkout | null> {
+  const plan = await readCachedPlan();
+  const hit = plan ? [...plan.week, ...plan.comingUp].find((w) => w.doc.id === id) : undefined;
+  if (hit) return hit;
+  const today = await readCachedDetail(localToday(), id);
+  return today ? { doc: today.doc, scheduledOn: today.scheduledOn, programName: null, programDay: null } : null;
+}
+
+/** The server's copy, else the one the Workouts tab or Today saved on the phone (`offline` when there was no signal). */
+async function loadWorkout(id: string): Promise<{ workout: PlannedWorkout; offline: boolean } | null> {
   try {
-    return await fetchPlannedWorkout(id);
+    const w = await fetchPlannedWorkout(id);
+    return w ? { workout: w, offline: false } : null;
   } catch (e) {
-    const plan = await readCachedPlan();
-    const hit = plan ? [...plan.week, ...plan.comingUp].find((w) => w.doc.id === id) : undefined;
-    if (hit) return hit;
-    const today = await readCachedDetail(localToday(), id);
-    if (today) return { doc: today.doc, scheduledOn: today.scheduledOn, programName: null, programDay: null };
+    const saved = await savedWorkout(id);
+    if (saved) return { workout: saved, offline: isOfflineError(e) };
     throw e;
   }
 }
+
+const exerciseIdsOf = (w: PlannedWorkout) => w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
 
 /**
  * The workout's logs as last saved (the Workouts tab's week, else Today's), so without signal a finished or
@@ -99,23 +118,48 @@ export default function PlanPreview() {
   // Null until read, or when history can't be read (then no "Last time" lines at all).
   const [last, setLast] = useState<LastResults | null>(null);
   const [infoFor, setInfoFor] = useState<WorkoutExerciseDoc | null>(null);
+  // A copy is on screen already (coming back to the screen): the saved one is not needed again.
+  const shown = useRef(false);
 
   const load = useCallback(async () => {
-    try {
-      const w = await loadWorkout(id ?? '');
-      if (!w) {
-        setLoaded({ kind: 'missing' });
-        return;
-      }
-      setLoaded({ kind: 'ok', workout: w });
-      const ids = w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
-      // Last time only decorates the screen; the logs fall back to the saved copy so Start isn't offered twice.
-      void fetchLastResults(ids).then(setLast, () => setLast(null));
+    // Last time only decorates the screen; the logs fall back to the saved copy so Start isn't offered twice.
+    const decorate = (w: PlannedWorkout) => {
+      void fetchLastResults(exerciseIdsOf(w)).then(setLast, () => setLast(null));
       void fetchLogsForDays(w.scheduledOn, w.scheduledOn)
         .catch(() => savedLogs(w.doc.id))
         .then(setLogs, () => undefined);
+    };
+    // Build 18 ("stale-while-revalidate"): the copy saved on the phone shows at once and its last-time lines and logs
+    // are read meanwhile; the server's copy replaces it (and is decorated again only if its exercises or day differ).
+    const sameAs = (a: PlannedWorkout, b: PlannedWorkout) =>
+      a.scheduledOn === b.scheduledOn && exerciseIdsOf(a).join() === exerciseIdsOf(b).join();
+    let answered = false;
+    let early: PlannedWorkout | null = null;
+    const savedRead = savedWorkout(id ?? '')
+      .catch(() => null)
+      .then((saved) => {
+        if (!saved || answered || shown.current) return;
+        shown.current = true;
+        early = saved;
+        setLoaded((l) => (l.kind === 'loading' ? { kind: 'ok', workout: saved, saved: true } : l));
+        decorate(saved);
+      });
+    try {
+      const got = await loadWorkout(id ?? '');
+      answered = true;
+      if (!got) {
+        setLoaded({ kind: 'missing' });
+        return;
+      }
+      const w = got.workout;
+      shown.current = true;
+      setLoaded({ kind: 'ok', workout: w, offline: got.offline });
+      const shownEarly: PlannedWorkout | null = early;
+      if (!shownEarly || !sameAs(shownEarly, w)) decorate(w);
     } catch {
-      setLoaded((l) => (l.kind === 'ok' ? l : { kind: 'failed' }));
+      answered = true;
+      await savedRead;
+      setLoaded((l) => (l.kind === 'ok' ? { ...l, saved: false } : { kind: 'failed' }));
     }
   }, [id]);
 
@@ -126,6 +170,12 @@ export default function PlanPreview() {
   );
 
   const workout = loaded.kind === 'ok' ? loaded.workout : null;
+  // "Updating…" / Offline beside the name, with the 15 s cap (useSavedCopyStatus).
+  const savedStatus = useSavedCopyStatus({
+    fromSaved: loaded.kind === 'ok' && !!loaded.saved,
+    loading: loaded.kind === 'ok' && !!loaded.saved,
+    offline: loaded.kind === 'ok' && !!loaded.offline,
+  });
   const exerciseIds = useMemo(
     () => workout?.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)) ?? [],
     [workout],
@@ -174,9 +224,12 @@ export default function PlanPreview() {
             <Text style={[text('body'), styles.bold, styles.muted]}>
               {previewSubtitle(workout.scheduledOn, workout.programName, workout.programDay)}
             </Text>
-            <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header">
-              {workout.doc.name}
-            </Text>
+            <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating'}>
+              {/* flexShrink: a long name wraps inside the row instead of running off the screen. */}
+              <Text style={[text('screenTitle'), styles.title, styles.shrink]} accessibilityRole="header">
+                {workout.doc.name}
+              </Text>
+            </OfflineTitle>
             <Text testID="plan-meta" style={[text('body'), styles.bold]}>
               {planMeta(planTotals(workout.doc), true)}
             </Text>
@@ -379,6 +432,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.surface,
   },
   title: { fontSize: 30 },
+  shrink: { flexShrink: 1 },
   sectionTitle: { fontSize: 18, marginTop: 4 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   ink: { color: palette.ink },

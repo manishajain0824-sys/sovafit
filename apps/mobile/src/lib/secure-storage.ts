@@ -15,6 +15,13 @@
 // Builds up to 16 saved the key with the default (WHEN_UNLOCKED, which does migrate to a new phone): the first read in
 // each app run re-saves the same key with the new accessibility. Operations on one key run one at a time, so that
 // re-save can never put back a key a newer write has just replaced.
+//
+// Memory copy (build 18): supabase-js reads the session through getItem before EVERY request, and each read was a
+// Keychain read plus a pure-JS AES decrypt, one at a time. The decrypted value is now kept in memory after the first
+// read or any write, so later reads cost nothing. The Keychain + AsyncStorage pair stays the only copy on disk (the
+// source of truth on the next launch); the memory copy is replaced by every set, cleared by every remove (supabase
+// signOut, an account switch) and dropped whenever a write fails, so the next read goes back to disk. A read that
+// could not decrypt (e.g. the Keychain not readable yet) is never remembered, so a later read tries the disk again.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as aesjs from 'aes-js';
 import { getRandomBytes } from 'expo-crypto';
@@ -83,24 +90,41 @@ function serial<T>(key: string, op: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/** Decrypted values already read or written in this app run (null: known to be absent). */
+const memory = new Map<string, string | null>();
+
 export const largeSecureStore = {
   getItem(key: string): Promise<string | null> {
     return serial(key, async () => {
+      if (memory.has(key)) return memory.get(key) ?? null;
       const encrypted = await AsyncStorage.getItem(key);
-      if (!encrypted) return null;
-      return decrypt(key, encrypted);
+      if (!encrypted) {
+        memory.set(key, null);
+        return null;
+      }
+      const value = await decrypt(key, encrypted);
+      if (value !== null) memory.set(key, value);
+      return value;
     });
   },
   setItem(key: string, value: string): Promise<void> {
     return serial(key, async () => {
+      memory.delete(key);
       await AsyncStorage.setItem(key, await encrypt(key, value));
+      memory.set(key, value);
     });
   },
   removeItem(key: string): Promise<void> {
     return serial(key, async () => {
+      memory.delete(key);
       await AsyncStorage.removeItem(key);
       await SecureStore.deleteItemAsync(key);
       migrated.delete(key);
+      memory.set(key, null);
     });
+  },
+  /** Forgets the memory copies (Sign out does this too), so the next read comes from the phone's storage. */
+  forgetMemory(): void {
+    memory.clear();
   },
 };

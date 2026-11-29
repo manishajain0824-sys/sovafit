@@ -65,17 +65,20 @@ export function TodayBackdrop() {
  * Today's header (TD1): three round buttons on the right, over the photo: the chat bubble (unread messages count;
  * opens the chat with the coach), the bell (in-app notifications; a dot when something is new) and the profile photo or
  * initials (opens Profile). Under them "Hi <name>" in the serif and the date. `offline`: the grey Offline pill beside the
- * greeting while Today shows the workouts saved on the phone. `workspaceName` / `onSignOut` are no longer used (kept
+ * greeting while Today shows the workouts saved on the phone; `updating`: "Updating…" there while Today shows its saved
+ * copy and the fresh read is on its way (build 18). `workspaceName` / `onSignOut` are no longer used (kept
  * so Today's call stays as it is).
  */
 export function TodayHeader({
   date,
   greeting,
   offline = false,
+  updating = false,
 }: {
   date: string;
   greeting: string;
   offline?: boolean;
+  updating?: boolean;
   workspaceName?: string;
   onSignOut?: () => void;
 }) {
@@ -142,7 +145,7 @@ export function TodayHeader({
         </Pressable>
       </View>
       <View style={{ paddingHorizontal: space[1], gap: space[1] }}>
-        <OfflineTitle offline={offline}>
+        <OfflineTitle offline={offline} updating={updating}>
           <Text style={[text('screenTitle'), styles.greeting]} accessibilityRole="header" testID="today-greeting" maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2}>
             {greeting}
           </Text>

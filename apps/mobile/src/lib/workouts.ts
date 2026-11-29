@@ -2,7 +2,7 @@
 // the fetchers live in ./workouts-api.ts.
 import { demoUrl } from './demo-link';
 import { programDayOf, type ProgramDay } from './workouts-plan';
-import { addDays, countExercises, formatPlainDay, formatPlainDayMonth, formatPlainWeekday, groupDropSets, supersetLetter, youtubeFormSearchUrl, type BlockKind, type IsoDate, type SetType } from '@caltracker/shared';
+import { WORKOUT_TREE_SELECT, addDays, countExercises, formatPlainDay, formatPlainDayMonth, formatPlainWeekday, groupDropSets, supersetLetter, youtubeFormSearchUrl, type BlockKind, type IsoDate, type SetType } from '@caltracker/shared';
 
 export type WorkoutSummary = {
   id: string;
@@ -57,6 +57,49 @@ export function groupByDay(items: WorkoutSummary[], from: IsoDate): Array<{ date
 /** A client with no workouts at all yet (none past or future) sees the first-time welcome instead of "Rest day". */
 export function isFirstTimeClient(anyWorkouts: readonly WorkoutSummary[]): boolean {
   return anyWorkouts.length === 0;
+}
+
+/**
+ * The workout tree's select with each exercise's own video link and the coach's pinned ones embedded, so a workout
+ * and its form videos arrive in one request (build 18; it used to be the tree, then two more reads).
+ */
+export const WORKOUT_DETAIL_SELECT = WORKOUT_TREE_SELECT.replace(
+  'tempo, exercises(name, tracking_type), ',
+  'tempo, exercises(name, tracking_type, youtube_url, exercise_overrides(workspace_id, youtube_url)), ',
+);
+
+type DetailExerciseRow = {
+  exercise_id?: unknown;
+  exercises?: { youtube_url?: unknown; exercise_overrides?: unknown } | null;
+};
+
+/**
+ * The video rows resolveVideoUrls() takes, read from a tree fetched with WORKOUT_DETAIL_SELECT. Only the pinned
+ * links of the workout's own workspace count (RLS may show another of the client's coaches' too). Tolerant of
+ * missing or odd values: those exercises simply fall back to the YouTube search.
+ */
+export function embeddedVideoRows(
+  row: { workout_blocks?: unknown },
+  workspaceId: string,
+): { own: { id: string; youtube_url: string | null }[]; pinned: { exercise_id: string; youtube_url: string | null }[] } {
+  const own: { id: string; youtube_url: string | null }[] = [];
+  const pinned: { exercise_id: string; youtube_url: string | null }[] = [];
+  const blocks = Array.isArray(row.workout_blocks) ? (row.workout_blocks as { workout_exercises?: unknown }[]) : [];
+  for (const b of blocks) {
+    const exercises = Array.isArray(b?.workout_exercises) ? (b.workout_exercises as DetailExerciseRow[]) : [];
+    for (const e of exercises) {
+      if (typeof e?.exercise_id !== 'string') continue;
+      const ex = e.exercises;
+      if (!ex) continue;
+      own.push({ id: e.exercise_id, youtube_url: typeof ex.youtube_url === 'string' ? ex.youtube_url : null });
+      const overrides = Array.isArray(ex.exercise_overrides) ? (ex.exercise_overrides as { workspace_id?: unknown; youtube_url?: unknown }[]) : [];
+      for (const o of overrides) {
+        if (o?.workspace_id !== workspaceId) continue;
+        pinned.push({ exercise_id: e.exercise_id, youtube_url: typeof o.youtube_url === 'string' ? o.youtube_url : null });
+      }
+    }
+  }
+  return { own, pinned };
 }
 
 /** Form video per exercise: the coach's pinned link, else the exercise's own, else a YouTube search. */

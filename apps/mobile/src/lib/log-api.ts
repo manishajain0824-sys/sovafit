@@ -19,6 +19,7 @@ import {
 } from '@caltracker/shared';
 import type { WorkoutComment } from './coach-tab';
 import type { SaveLogResult } from './log-sync';
+import { requireMyId } from './me';
 import { supabase } from './supabase';
 
 type SaveArgs = Database['public']['Functions']['save_workout_log']['Args'];
@@ -35,13 +36,8 @@ function failed(what: string, error: { message: string; code?: string; hint?: st
   return Object.assign(new Error(`${what}: ${error.message}`), { code: error.code, hint: error.hint });
 }
 
-async function myId(): Promise<string> {
-  // Read from the phone's saved session, so it works without signal.
-  const { data } = await supabase.auth.getSession();
-  const id = data.session?.user.id;
-  if (!id) throw new Error('You are signed out. Sign in again.');
-  return id;
-}
+// The user id from supabase-js's auth events (me.ts): no extra session read per request; works without signal.
+const myId = (): Promise<string> => requireMyId();
 
 function parseSaveResult(data: unknown): SaveLogResult {
   const r = (data ?? {}) as { applied?: unknown; revision?: unknown; status?: unknown; loggedByOther?: unknown };

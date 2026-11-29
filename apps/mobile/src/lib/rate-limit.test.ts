@@ -16,7 +16,10 @@ vi.mock('./supabase', () => {
     supabase: {
       from: () => chain(),
       rpc: () => Promise.resolve({ data: null, error: result.error }),
-      auth: { getSession: () => Promise.resolve({ data: { session: { user: { id: 'u1' } } } }) },
+      auth: {
+        getSession: () => Promise.resolve({ data: { session: { user: { id: 'u1' } } } }),
+        onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+      },
       storage: { from: () => ({ upload: () => Promise.resolve({ error: null }), remove: () => Promise.resolve({}) }) },
     },
   };

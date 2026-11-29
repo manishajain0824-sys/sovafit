@@ -1,14 +1,14 @@
 // The welcome on a fresh open (approved Welcome board): the splash's logo stays put, "Welcome back, Pat" fades in
-// under it, then it all fades into Today. It leaves at the later of Today being ready and 800 ms on screen (so it
-// always reads as a deliberate welcome; welcome-gate), after 1.5 s at most, or at once when there is no Today to wait
-// for (signed out, no coach).
+// under it, then it all fades into Today. It leaves the moment Today is ready (build 18: no minimum time; Today draws
+// from the copy saved on the phone at once), after 1.5 s at most, or at once when there is no Today to wait for
+// (signed out, no coach).
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Animated, Image, StyleSheet, Text } from 'react-native';
 import { useReduceMotion } from '@/components/ui/button';
 import { useSession } from '@/lib/session';
 import { readCachedFirstName, readCachedFirstTime } from '@/lib/today-api';
 import { welcomeGate, useWelcomeState } from '@/lib/welcome-gate';
-import { WELCOME_FADE_MS, WELCOME_MAX_MS, WELCOME_MIN_MS, WELCOME_NAME_FADE_MS, welcomeText, type WelcomeText } from '@/lib/welcome-logic';
+import { WELCOME_FADE_MS, WELCOME_MAX_MS, WELCOME_NAME_FADE_MS, welcomeText, type WelcomeText } from '@/lib/welcome-logic';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 // The native splash's own image at its own size (app.json: expo-splash-screen, imageWidth 120), so the hand-over is seamless.
@@ -51,16 +51,11 @@ export function WelcomeOverlay() {
     if (showing && !loading && (session === null || workspace === null)) welcomeGate.noToday();
   }, [showing, loading, session, workspace]);
 
-  // At least WELCOME_MIN_MS on screen (so it reads as a welcome, not a flash), and at most WELCOME_MAX_MS if Today's
-  // signal never comes (a deep link elsewhere), so the app is never stuck behind it.
+  // At most WELCOME_MAX_MS if Today's signal never comes (a deep link elsewhere), so the app is never stuck behind it.
   useEffect(() => {
     if (!showing) return;
-    const min = setTimeout(welcomeGate.minElapsed, WELCOME_MIN_MS);
     const max = setTimeout(welcomeGate.timedOut, WELCOME_MAX_MS);
-    return () => {
-      clearTimeout(min);
-      clearTimeout(max);
-    };
+    return () => clearTimeout(max);
   }, [showing, opens]);
 
   // The name saved on the phone (Today saves it on each load); without one, just the logo.

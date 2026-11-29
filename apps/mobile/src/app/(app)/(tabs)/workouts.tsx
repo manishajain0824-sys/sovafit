@@ -10,6 +10,7 @@ import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
 import { fetchLogsForDays, type LogForDay } from '@/lib/log-api';
 import { logsForWeek } from '@/lib/plan-cache';
+import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
@@ -43,6 +44,8 @@ type WeekData = {
   comingUp: PlannedWorkout[];
   /** Shown from the copy saved on the phone (no signal). */
   offline: boolean;
+  /** The saved copy drawn first while the server's is on its way ("Updating…" beside the title; build 18). */
+  saved?: boolean;
 };
 
 /** Everything the tab shows for one week: its plan, its logs (for ✓) and the next workouts after today. */
@@ -74,6 +77,13 @@ async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
   }
 }
 
+/** This week's copy saved on the phone, as the tab shows it before the server answers; null for another week. */
+async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null> {
+  const cached = await readCachedPlan();
+  if (!cached || cached.weekStart !== from) return null;
+  return { weekStart: from, week: cached.week, logs: cached.logs, comingUp: cached.comingUp.filter((w) => w.scheduledOn > today), offline: false, saved: true };
+}
+
 export default function Workouts() {
   const { text, space } = useTheme();
   const router = useRouter();
@@ -90,19 +100,30 @@ export default function Workouts() {
   // Swap today's workout: the planned workout whose swap sheet is open.
   const [swapFor, setSwapFor] = useState<PlannedWorkout | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [loading, setLoading] = useState(false);
   const latest = useRef(0);
 
   const load = useCallback(async (from: IsoDate) => {
     const ticket = ++latest.current;
     const now = localToday(); // The day may have changed since the screen opened.
     setToday(now);
+    setLoading(true);
+    // Build 18 ("stale-while-revalidate"): the week saved on the phone shows at once (first visit, or back to this
+    // week), then the server's replaces it. Saved for this week only, as before.
+    void savedWeek(from, now).then((saved) => {
+      if (saved && ticket === latest.current) setData((d) => (d?.weekStart === from ? d : saved));
+    });
     try {
       const next = await loadWeek(from, now);
       if (ticket !== latest.current) return;
+      setLoading(false);
       setData(next);
       setError(null);
     } catch {
       if (ticket !== latest.current) return;
+      setLoading(false);
+      // The saved week stays on screen under the error, no longer "Updating…".
+      setData((d) => (d?.saved ? { ...d, saved: false } : d));
       setError({ code: 'workouts_load_failed', text: LOAD_FAILED });
     }
   }, []);
@@ -126,6 +147,8 @@ export default function Workouts() {
   }
 
   const shown = data?.weekStart === weekStart ? data : null;
+  // "Updating…" / Offline beside the title, with the 15 s cap (useSavedCopyStatus).
+  const savedStatus = useSavedCopyStatus({ fromSaved: !!shown?.saved, loading, offline: !!shown?.offline });
   const week = useMemo(() => shown?.week ?? [], [shown]);
   const statuses = useMemo(() => workoutStatuses(shown?.logs ?? [], active, finished, pending), [shown, active, finished, pending]);
   const strip = useMemo(
@@ -170,7 +193,7 @@ export default function Workouts() {
       {/* At large text sizes History moves under the title instead of squeezing it letter by letter. */}
       <View style={[styles.row, styles.wrapRow, { gap: space[2] }]}>
         <View style={styles.titleGrow}>
-          <OfflineTitle offline={!!shown?.offline}>
+          <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating'}>
             <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               Workouts
             </Text>
