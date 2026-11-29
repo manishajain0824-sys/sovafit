@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { EMAIL_LAYOUT_END, EMAIL_LAYOUT_START, EMAIL_LOGO_URL } from '@caltracker/shared';
 import { renderInviteEmail } from './email.ts';
 
 const params = {
@@ -58,11 +59,21 @@ Deno.test('the workspace name, names and URL are escaped in the HTML', () => {
     acceptUrl: 'https://caltracker.app/invite/abc"><img src=x>',
   });
   assert(!html.includes('<script>'), html);
-  assert(!html.includes('<img'), html);
+  // The only image is our logo: the URL's injected <img> stays escaped.
+  assert(!html.includes('<img src=x'), html);
+  assertEquals(html.match(/<img/g)?.length, 1, html);
   assert(!html.includes('<b>Sam'), html);
   assertStringIncludes(html, 'Join &lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; Co</a>');
   assertStringIncludes(html, 'Alex &quot;The Coach&quot;');
   assertStringIncludes(html, 'href="https://caltracker.app/invite/abc&quot;&gt;&lt;img src=x&gt;"');
   // The plain-text version is not HTML, so it keeps the name as typed.
   assertStringIncludes(text, `Join <script>alert('x')</script> & Co: `);
+});
+
+Deno.test('starts with the Sovafit owl logo (absolute https PNG, size, alt) in the shared email layout', () => {
+  const { html } = renderInviteEmail(params);
+  assert(html.startsWith(EMAIL_LAYOUT_START), html);
+  assert(html.endsWith(EMAIL_LAYOUT_END), html);
+  assertStringIncludes(html, `<img src="${EMAIL_LOGO_URL}" width="276" height="80" alt="Sovafit"`);
+  assert(EMAIL_LOGO_URL.startsWith('https://'));
 });
