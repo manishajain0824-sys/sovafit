@@ -62,6 +62,9 @@ export function ExerciseDemo({
   );
 }
 
+/** Between the tools: 6 pt, so Note, Swap, + Exercise and ··· fit one line on a 390 pt iPhone at the default text size. */
+const TOOLS_GAP = 6;
+
 type ToolIconName = 'note' | 'swap' | 'add' | 'more';
 
 const TOOL_ICON: Record<ToolIconName, string[]> = {
@@ -121,7 +124,7 @@ export function Tool({
       hitSlop={4}
       style={({ pressed }) => [
         styles.tool,
-        { borderRadius: radius.pill, paddingHorizontal: icon === 'more' ? 0 : space[3.5], gap: 6 },
+        { borderRadius: radius.pill, paddingHorizontal: icon === 'more' ? 0 : space[3], gap: 6 },
         dotted && styles.dotted,
         unavailable ? styles.unavailable : null,
         pressed && { opacity: pressedOpacity },
@@ -169,10 +172,9 @@ export function ExerciseTools({
   addExerciseReason?: string | null;
   onMore: (() => void) | null;
 }) {
-  const { space } = useTheme();
   if (!onMessage && !onSwap && !onAddExercise && !onMore) return null;
   return (
-    <View style={[styles.tools, { gap: space[2] }]}>
+    <View style={[styles.tools, { gap: TOOLS_GAP }]}>
       {onMessage ? (
         <Tool icon="note" title="Note" label={`Note for ${coachName ?? 'your coach'} about ${name}`} testID={`message-${idKey}`} onPress={onMessage} />
       ) : null}
