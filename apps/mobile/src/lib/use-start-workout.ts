@@ -75,8 +75,8 @@ export function useStartWorkout() {
       startingRef.current = true;
       setStarting(doc.id);
       try {
-        const fresh = await within(fetchWorkoutDetail(doc.id), DETAIL_WAIT_MS);
-        const log = await start(fresh?.doc ?? doc);
+        // The newest copy is read while the provider checks for a workout in progress (build 18: in parallel).
+        const log = await start(within(fetchWorkoutDetail(doc.id), DETAIL_WAIT_MS).then((fresh) => fresh?.doc ?? doc));
         openLog(log.id);
       } catch {
         Alert.alert(START_FAILED);
