@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { BackCircle } from '@/components/settings/settings-list';
 import { Button, ErrorText, Screen } from '@/components/ui';
+import { grantAccountDeletedPass } from '@/lib/account-deleted-pass';
 import { DELETE_LIST, DELETE_WORD, canConfirmDelete, deleteMyAccount, historyWarning } from '@/lib/delete-account';
 import { supabase } from '@/lib/supabase';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -32,6 +33,7 @@ export default function DeleteAccountScreen() {
     setError(null);
     const result = await deleteMyAccount(supabase);
     if (result.status === 'deleted') {
+      grantAccountDeletedPass();
       router.replace('/account-deleted');
       return;
     }
