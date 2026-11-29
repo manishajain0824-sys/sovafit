@@ -30,6 +30,9 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: '4mb' } },
   // Development only: Next's dev badge defaults to bottom-left, where the phone menu button sits.
   devIndicators: { position: 'bottom-right' },
+  // Development only: the public site is previewed on http://127.0.0.1:3000 (MARKETING_DEV_HOST, lib/marketing/gate.ts)
+  // while the coach site stays on localhost; without this, next dev refuses its live-reload connection there.
+  allowedDevOrigins: ['127.0.0.1'],
   // Don't announce the framework in an x-powered-by header.
   poweredByHeader: false,
   // Corrective and Forms moved from Library to Assessments (AS1): old links, bookmarks and notifications keep working.

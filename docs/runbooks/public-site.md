@@ -1,0 +1,73 @@
+# Public website (sovafit.app)
+
+The marketing site from the approved mockup (`sovafit-ops/mockups/website-final`): home, pricing, features, gyms,
+sign-up (request access), contact, terms, privacy, refund. It is part of the coach web app (same Worker) and is served
+only on the root domain `sovafit.app`. `coach.sovafit.app` and `staging.sovafit.app` are unchanged.
+
+## How it is wired
+
+- `apps/web/src/proxy.ts` asks `lib/marketing/gate.ts` what to do with each root-domain request. Site pages are
+  rewritten to `app/marketing/…`; that folder is a 404 by its real path on every host.
+- Every other root-domain path (`/sign-in`, `/invite/…`, …) still gets the temporary 307 to `coach.sovafit.app`.
+- `/privacy` and `/terms` keep serving the existing, complete legal pages (`app/(legal)`) to everyone except previewers:
+  the phone app and the App Store link there. The site's own Terms and Privacy are drafts; once the final text is in
+  `app/marketing/terms` and `/privacy`, set `SITE_LEGAL_FINAL = true` in `gate.ts` in the same pull request.
+- Prices come from `packages/shared/src/billing/price-book.ts`, which a test keeps equal to the `billing_tiers` seed.
+  India (Cloudflare's `CF-IPCountry: IN`) sees rupees with GST and kilograms; `?region=in` / `?region=us` overrides it.
+- The three forms (request access, contact, gym plans) email support@sovafit.app through Resend. Order of checks: site
+  open to this visitor, fields valid, Cloudflare Turnstile, then a database quota (`take_site_form_quota`): 3 per email
+  a day, 5 per visitor an hour and 20 a day, and daily totals of 40 for requests for access and 30 for contact + gym
+  plans together (separate, so a flood of one can't close the other). A full daily total shows "We're getting a lot of
+  messages right now" and is reported to PostHog as `site_form_busy`; a failed Resend send gives its quota back and is
+  reported as `site_mail_failed`. Visitors are counted only as an HMAC of their address keyed with
+  `SITE_FORM_IP_SALT`. Nothing is stored.
+- `sovafit.app/robots.txt` is answered by the proxy: `Disallow: /` while hidden, `Allow: /` once public.
+
+## Answering form emails
+
+Subjects start with `[Website]`. Reply-To is the address the visitor typed, shown in the body as "not verified":
+anyone can type anyone's address. Before replying with anything about an account (or setting one up), check the
+person is who they say, e.g. by writing to the address first and waiting for their answer.
+
+## Worker settings (caltracker-web-staging)
+
+Set these once by hand (Cloudflare dashboard → Workers → caltracker-web-staging → Settings → Variables and Secrets, or
+`pnpm exec wrangler secret put NAME --name caltracker-web-staging` from `apps/web`). Do not put them in
+`wrangler.jsonc`: a `vars` block there would wipe the variables set in the dashboard on every deploy.
+
+| Name | Type | Value |
+|---|---|---|
+| `MARKETING_SITE_PUBLIC` | variable or secret | Leave unset (hidden). `true` makes the site public. |
+| `MARKETING_PREVIEW_TOKEN` | secret | A long random string, 24+ characters: `openssl rand -base64 32 \| tr -d '/+='` |
+| `RESEND_API_KEY` | secret | The Resend key (the same one the Edge Functions use). Without it the forms answer "Sending is not working". |
+| `SITE_FORM_IP_SALT` | secret | A long random string, 16+ characters (`openssl rand -base64 32`). Without it a production server refuses form sends. Changing it resets the per-visitor counts. |
+| `SITE_FORM_FROM_EMAIL` | optional | Sender; default `Sovafit website <invites@sovafit.app>` (sovafit.app is verified in Resend). |
+
+Already set and reused: `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (add `sovafit.app` to the Turnstile widget's
+hostnames in the Cloudflare dashboard, or the check fails there), `SUPABASE_SECRET_KEY` (the quota call).
+
+The database function ships in `supabase/migrations/20261130030000_site_form_quota.sql` (applied by the staging deploy). Daily totals and limits are
+set there; to change them, add a migration that replaces the functions.
+
+## Preview before launch
+
+Open `https://sovafit.app/?preview=<MARKETING_PREVIEW_TOKEN>`. The token is swapped for an httpOnly cookie (two weeks)
+and removed from the address; then every site page works in that browser. `?preview=off` forgets it. Previewed pages
+send `X-Robots-Tag: noindex, nofollow`, a robots `noindex` meta tag and `Cache-Control: private, no-store`. Changing
+the token logs every previewer out.
+
+## Make it public
+
+1. Real photos, the final legal text, the registered business name and address (design playbook, "Before the real site
+   goes live"). Without the final legal text, `/privacy` and `/terms` keep showing the existing pages (see above).
+2. Set `MARKETING_SITE_PUBLIC` to `true` on the Worker. No deploy is needed: it is read on every request.
+3. Check `https://sovafit.app/` in a private window: it shows the site, with no `noindex`.
+
+To hide it again, delete the variable (or set it to anything but `true`).
+
+## Local development
+
+`pnpm --filter web env:local`, then start the dev server with `MARKETING_DEV_HOST=127.0.0.1` and a
+`MARKETING_PREVIEW_TOKEN` of 24+ characters, and open `http://127.0.0.1:3000/?preview=<token>`. The coach site stays on
+`http://localhost:3000`. Without `RESEND_API_KEY` a development server only logs the email it would send.
+The e2e suite does the same (`playwright.config.ts`, `e2e/public-site.spec.ts`).

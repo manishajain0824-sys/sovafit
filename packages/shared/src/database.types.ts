@@ -5223,6 +5223,10 @@ export type Database = {
         Args: { p_email: string; p_workspace_id: string }
         Returns: undefined
       }
+      give_back_site_form_quota: {
+        Args: { p_email: string; p_form: string; p_visitor: string }
+        Returns: undefined
+      }
       hand_back_workout_log: { Args: { p_log_id: string }; Returns: Json }
       has_blocked: {
         Args: { p_user_id: string; p_workspace_id: string }
@@ -5616,6 +5620,10 @@ export type Database = {
         Returns: undefined
       }
       take_over_workout_log: { Args: { p_log_id: string }; Returns: Json }
+      take_site_form_quota: {
+        Args: { p_email: string; p_form: string; p_visitor: string }
+        Returns: undefined
+      }
       unassign_program: {
         Args: { p_assignment_id: string; p_from_date: string }
         Returns: number

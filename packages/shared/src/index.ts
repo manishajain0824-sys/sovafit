@@ -972,3 +972,13 @@ export * from './auth/csp';
 // Supabase API keys: publishable/secret keys with the legacy anon/service_role keys as fallback (docs/runbooks/supabase-api-keys.md).
 export { namedSupabaseKey, publicSupabaseKey, secretSupabaseKey, supabaseKeyKind } from './supabase-keys';
 export type { SupabaseKeyKind } from './supabase-keys';
+export {
+  GYM_PLANS,
+  PRICE_TIERS,
+  TRIAL_CLIENT_LIMIT,
+  TRIAL_DAYS,
+  YEARLY_MONTHS,
+  formatPrice,
+  tierForClients,
+} from './billing/price-book';
+export type { BillingMarket, GymPlan, PriceTier, TierCode } from './billing/price-book';

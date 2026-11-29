@@ -29,6 +29,8 @@ export default defineConfig({
       // CI builds the app in its own step first (cached), so here it only starts it.
       command: isCI ? `pnpm exec next start -p ${port}` : `pnpm exec next dev -p ${port}`,
       url: `${baseURL}/sign-in`,
+      // The public site's tests (e2e/public-site.spec.ts) use 127.0.0.1 as the root domain, with this preview token.
+      env: { MARKETING_DEV_HOST: '127.0.0.1', MARKETING_PREVIEW_TOKEN: 'e2e-preview-token-0123456789abcdef' },
       reuseExistingServer: !isCI,
       timeout: 180_000,
     },
