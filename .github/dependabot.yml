@@ -11,7 +11,14 @@ updates:
       day: monday
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
+    ignore:
+      # Majors are planned by hand (they can change app behaviour or the iPhone build).
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # OpenNext 1.20.18 crashed the live Worker on any request with a cookie (29 Nov 2026). Upgrade only by hand,
+      # after a local `wrangler dev` cookie test (apps/web/scripts/check-worker-cookies.mjs).
+      - dependency-name: '@opennextjs/*'
     groups:
       # One PR a week for all minor and patch bumps; majors come one PR each.
       minor-and-patch:
