@@ -9,7 +9,7 @@ The source of truth for the collection. The product spec (Section 6) defines the
 | Exotic | 20 | Workout volume reaches the animal (ladder) | White ring + lime edge |
 | Dinosaur | 21 | Workout volume reaches the dinosaur (same ladder) | White ring + copper "DINO" tag |
 | Legend | 23 | Big milestone (see §6) | Gold ring + gold "LEGEND" tag |
-| Rare find | 10 | Specific achievement | White ring + pink edge + "RARE" tag |
+| Rare find | 10 | Specific achievement | White ring + blue edge + "RARE" tag (no pink: PO rule) |
 | Ultra-rare | 3 | 1-in-100 random drop per qualifying workout (1-in-200 under the one-sticker rule, once switched on) | Gold edge + sparkle + "ULTRA-RARE" tag |
 | Shiny | any ladder animal or dinosaur | 1-in-20 roll each time a workout earns its ladder sticker | Animated holographic foil overlay |
 
@@ -170,6 +170,24 @@ Approved by the product owner on 2026-11-24. Legends are bonuses like rare finds
 
 ## 7. Switching the new stickers on (phone compatibility)
 Build 13 and older phones crash when they draw a sticker they have no art for. So the server grants **no dinosaur and no Legend** until every phone in use knows them: `app_config.new_stickers_min_build` (14, the build that ships them) must be ≤ `app_config.ios_min_build`. Raising the minimum build to 14 after that build is approved switches them on by itself; setting `new_stickers_min_build` to null switches them off again (a waiting Legend then stays in the queue, it is not lost). The phone and the coach site read the same two values (the shared `newStickersOn`): the phone previews the right ladder sticker and shows the Dinosaurs and Legends sections only once they can be earned, and both count the Zoo book as 60 stickers until then, 104 after (`collectionSize`). If the new stickers ship in a later build than 14, change `new_stickers_min_build` to that build first.
+
+## 8. Sticker set 2 (2026-11-28, ships switched off)
+The full design is `docs/superpowers/specs/2026-11-28-sticker-set-2-design.md`; the rules are `packages/shared/src/awards/set2.ts` and `planAward`. Still **one sticker per workout**: each of these, when due, takes the animal's place, and the rest wait in the bonus queue.
+
+| Group | Stickers | Earned |
+|---|---|---|
+| Light animals (ladder, tier light) | Hummingbird 1+ sets · Mouse 3+ · Frog 6+ · Squirrel 10+ · Hedgehog 15+ | The ladder sticker of a workout whose volume reaches no animal (bodyweight, mobility, rehab, cardio), picked by **completed sets** like the ladder (new first, then oldest). Every finished workout has a set, so every workout gets an animal. Repeats ×N, shiny |
+| Milestones | Red fox 5 · Wolf 20 · Brown bear 40 · Giant tortoise 125 · Harpy eagle 250 · Simurgh 750 (gold) | The workout that reaches the count (with its "Workout #N" celebration), once. Counts avoid the rare finds' and Legends' |
+| Personal bests | Bull 1st · Ram 20th · Golden mammoth 75th (gold) | The workout in which the PR count crosses, once |
+| Firsts | Waterfall (drop set) · Otter pair (superset, 2+ exercises done) · Oxpecker & Rhino (a session the coach logged) · Sova (a workout started from 9 pm local) | A workout that does it, once |
+| Seasonal | New Year Fireworks (Dec 29–Jan 4) · Lunar New Year Lantern (±3 days) · Halloween Bat (Oct 25–31) · Diwali Diya (±3 days) · Thanksgiving Turkey (Mon–Sun) · Winter Solstice Snowman (Dec 18–24) | A workout finished in the window (client's local date), once per year. Movable dates: `SEASON_DATES` 2026–2031 (extend before 2032); Thanksgiving is worked out |
+| Landmarks after week 52 | Gateway of India 60 · Hawa Mahal 68 · Qutub Minar 78 · Grand Canyon 88 · Old Faithful 96 · Gateway Arch 104 | The streak week, like the other landmarks |
+
+**Priority** (`BONUS_PRIORITY`): milestone, seasonal, personal best, Legend, first, landmark, rare find, drop.
+
+**Switching it on:** granted only while `app_config.ios_min_build >= app_config.sticker_set2_min_build`; it ships **null (off)**. Once the build with the art is approved and is the minimum, set `sticker_set2_min_build` to that build. Null switches it off again (waiting set-2 bonuses stay queued). The phone (`useStickerSet2`) and the coach site read the same columns: the Zoo book shows the light animals, a **Moments** section and the longer journey only once it is on (or a sticker is owned), and counts 134 stickers instead of 104 (`collectionSize`).
+
+**Sova and the Jackalope:** the Sova is the *first* workout started from 9 pm (any finished workout); the Jackalope stays the Legend for 10 *qualifying* ones.
 
 ## Qualifying workout
 A completed workout with at least 5 completed sets. This applies to random drops, shiny rolls, the luck Legends, the Phoenix, the Yeti, the Baku and the Jackalope. Coach-logged workouts count.

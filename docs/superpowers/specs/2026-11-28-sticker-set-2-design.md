@@ -13,20 +13,22 @@ is earned.
 
 ## The seven groups
 
-| # | Group | Kind (code) | Stickers (keys may be renamed by the art pack) | Earned | Repeats |
+| # | Group | Kind (code) | Stickers (keys from the round 2 art pack) | Earned | Repeats |
 |---|---|---|---|---|---|
 | 1 | Light animals | `ladder`, tier `light` | hummingbird, mouse, frog, squirrel, hedgehog | the workout's ladder sticker when the volume reaches no animal | like any ladder animal (×N, shiny) |
-| 2 | Workout milestones | `milestone` | fox 10, wolf 25, bear 50, giant-tortoise 100, eagle 250, golden-lion 500 (gold) | the workout that makes the count | once |
-| 3 | Personal bests | `pr` | bull 1st, ram 10th, mammoth 50th (gold) | the workout in which the PR count crosses | once |
-| 4 | Firsts | `first` | waterfall (drop set), otter-pair (superset), oxpecker-rhino (coach-logged session), sova (night session) | a workout that uses it | once |
-| 5 | Seasonal | `seasonal` | fireworks, lunar-new-year-lantern, halloween-bat, diwali-diya, thanksgiving-turkey, winter-solstice-snowman | a workout finished in the window | once per year |
-| 6 | Landmarks after week 52 | `landmark` | gateway-of-india 60, hawa-mahal 68, qutub-minar 76, grand-canyon 84, mount-rushmore 94, space-needle 104 | the streak week, like today's landmarks | like today's landmarks |
+| 2 | Workout milestones | `milestone` | red-fox 5, wolf 20, brown-bear 40, giant-tortoise 125, harpy-eagle 250, simurgh 750 (gold) | the workout that makes the count | once |
+| 3 | Personal bests | `pr` | bull 1st, ram 20th, golden-mammoth 75th (gold) | the workout in which the PR count crosses | once |
+| 4 | Firsts | `first` | waterfall (drop set), otter-pair (superset), oxpecker-and-rhino (coach-logged session), sova (night session) | a workout that uses it | once |
+| 5 | Seasonal | `seasonal` | new-year-fireworks, lunar-new-year-lantern, halloween-bat, diwali-diya, thanksgiving-turkey, winter-solstice-snowman | a workout finished in the window | once per year |
+| 6 | Landmarks after week 52 | `landmark` | gateway-of-india 60, hawa-mahal 68, qutub-minar 78, grand-canyon 88, old-faithful 96, gateway-arch 104 | the streak week, like today's landmarks | like today's landmarks |
 | 7 | Sova owl | `first` (see 4) | sova | first workout started from 9 pm local | once |
 
 ### 1. Light animals: the measure is **completed sets**
 When a workout's volume reaches no volume animal (under the Rabbit, 2 kg; under the Microraptor, 1 kg, once dinosaurs
 are on) — bodyweight, mobility, rehab, cardio, timed holds — its ladder sticker is a light animal picked by completed
-sets instead: **Hummingbird 1+, Mouse 3+, Frog 6+, Squirrel 10+, Hedgehog 15+** (ordered by the animals' real weight).
+sets instead: **Hummingbird 1+, Mouse 3+, Frog 6+, Squirrel 10+, Hedgehog 15+** (ordered by the art pack's weights,
+4 g, 20 g, 50 g, 0.5 kg, 0.8 kg: those set their order in the Zoo book, never the pick). A 0 kg workout always gets one
+(it has at least 1 set).
 The pick is the ladder's own rule (new ones first at random, seeded by the log id; then the one awarded longest ago).
 
 Why completed sets, not duration:
@@ -44,21 +46,27 @@ weight keeps it). The volume ladder never offers light animals and the "as much 
 
 ### 2. Workout milestones become stickers (the celebration stays)
 Milestones today are celebrations ("Workout #10") at 1, 10, 50, 100 that take the workout's bonus turn but are not
-stickers. With set 2 on, the milestone list is 1, 10, 25, 50, 100, 250, 500, and every one but #1 **carries its
-sticker**: one bonus `{ kind: 'milestone', key: 'fox', value: 10 }`. The card still says "Workout #10", and the
-sticker replaces the animal (it is a sticker now). #1 stays a celebration with the animal. Earned only by the workout
+stickers. With set 2 on, the sticker counts are added: **5, 20, 40, 125, 250, 750**, and each **carries its sticker**:
+one bonus `{ kind: 'milestone', key: 'red-fox', value: 5 }`. The summary still says "Workout #5", and the sticker
+replaces the animal (it is a sticker now). #1, #10, #50 and #100 stay celebrations with the animal.
+
+Why these counts: rare finds already sit at 10, 25 and 50 workouts and Legends at 75, 100, 150, 200, 300 and 500. A
+sticker at the same count would make two stickers due on one workout, so one would always wait a workout and the
+moment would split. The new counts fill the gaps instead (5 is the first early reward; 750 is the long goal after
+Cerberus at 500). Earned only by the workout
 that reaches the count (not for history already past it), and only if not owned. Existing clients far past a count
 keep their rare finds and Legends for those totals; they don't get a backlog that would eat many animals in a row.
 
 ### 3. PR stickers
-Bull at the 1st personal best, Ram at the 10th, Mammoth (gold) at the 50th: earned by the workout in which
-`prCount` goes from below the number to at or above it (one workout can jump 8 → 11). Once. The Minotaur (10 PRs) and
-Griffin (50) Legends can come in the same workout; one is given, the other waits.
+Bull at the 1st personal best, Ram at the 20th, Golden mammoth (gold) at the 75th: earned by the workout in which
+`prCount` goes from below the number to at or above it (one workout can jump 18 → 21). Once. The counts avoid the
+Fennec fox (5) and Snowy owl (25) rare finds and the Minotaur, Griffin and Manticore Legends (10, 50, 100). A jump over
+several (9 → 20) can still earn a Legend and a PR sticker together: one is given, the other waits.
 
 ### 4. Firsts
 - **Waterfall:** a completed drop set (`setType: 'drop'`).
 - **Otter pair:** a superset block in which at least two exercises have a completed set (the superset was really done).
-- **Oxpecker & rhino:** a workout the coach logged in an in-person session (`workout_logs.logged_by` is not the client
+- **Oxpecker & Rhino:** a workout the coach logged in an in-person session (`workout_logs.logged_by` is not the client
   when it is awarded; new `log.coach_logged` in `award_inputs`).
 - **Sova:** see 7.
 Earned by a workout that does it while the client doesn't own it (so the first time after the set is switched on).
@@ -66,7 +74,7 @@ Earned by a workout that does it while the client doesn't own it (so the first t
 ### 5. Seasonal: windows (client's local date of the finish time, inclusive)
 | Sticker | Window | Season year |
 |---|---|---|
-| fireworks | Dec 29 – Jan 4 | the January's year |
+| new-year-fireworks | Dec 29 – Jan 4 | the January's year |
 | lunar-new-year-lantern | Lunar New Year −3 … +3 days | calendar year |
 | halloween-bat | Oct 25 – Oct 31 | calendar year |
 | diwali-diya | Diwali (Lakshmi Puja) −3 … +3 days | calendar year |
@@ -85,8 +93,9 @@ been given that sticker for that year (stored award `seasonYear`) nor has it wai
 one comes with the workout, the other with the next.
 
 ### 6. Landmarks after week 52
-The journey continues: Gateway of India 60, Hawa Mahal 68, Qutub Minar 76, Grand Canyon 84, Mount Rushmore 94,
-Space Needle 104 (every ~2 months, ending at two years). Same rules as today's landmarks (kind `landmark`, earned when
+The journey continues: Gateway of India 60, Hawa Mahal 68, Qutub Minar 78, Grand Canyon 88, Old Faithful 96,
+Gateway Arch 104 (the art pack's weeks: about every two months, ending at two years). Old Faithful and the Gateway Arch
+replace Mount Rushmore (real faces) and the Space Needle (trademark). Same rules as today's landmarks (kind `landmark`, earned when
 the streak moves up to that week). The Zoo book's journey shows them once the set is on.
 
 ### 7. Sova owl vs the Jackalope
@@ -132,3 +141,9 @@ light animals in `ladder`. Old awards read unchanged; `award_has_bonus_sticker` 
   the start time already come with the log tree.
 - `award_has_bonus_sticker`, `award_bonus_sticker_key` count `specials`; `apply_award` unchanged otherwise.
 - pgTAP for the gate, the queue constraints, the new inputs and the helpers.
+
+## Frames: no pink
+The rare-find frame was described as "pink edge" in `collection.md`. In the apps that colour is the `pink` token, which
+already resolves to the theme's blue info tint (design tokens: no pink, a PO rule), so nothing pink is drawn; the
+doc now says blue. Set 2's milestone, PR and first stickers use the same rare-style frame; the gold ones (Simurgh,
+Golden mammoth) use the Legend gold ring and pill.
