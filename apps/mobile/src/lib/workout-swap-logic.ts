@@ -63,6 +63,17 @@ export function swapSheetIntro(plannedName: string): string {
   return `${plannedName} stays on today as “Swapped”, and your coach can see what you did instead.`;
 }
 
+/**
+ * The sheet's title and line under it. With a planned workout it swaps that one; with none (null: a rest day's "Log a
+ * workout anyway", or Workouts' "+ Log a workout not on the plan") the same choices log an extra workout and nothing is
+ * marked "Swapped".
+ */
+export function swapSheetCopy(plannedName: string | null): { title: string; intro: string } {
+  return plannedName === null
+    ? { title: 'Log a workout', intro: 'Build your own as you go, or do one you’ve done before. Your coach can see what you did.' }
+    : { title: 'Swap today’s workout', intro: swapSheetIntro(plannedName) };
+}
+
 /** Reads the client_settings row (or its absence) as the switch: off unless the coach turned it on. */
 export function allowSwapFrom(row: { allow_workout_swap?: unknown } | null): boolean {
   return row?.allow_workout_swap === true;

@@ -111,7 +111,7 @@ export type ActiveLog = {
    */
   startEmpty: (name: string, replacesWorkoutId?: string) => Promise<WorkoutLogDoc>;
   /** Same, for a past workout done again instead of today's planned workout (Swap today's workout). */
-  startPast: (source: WorkoutLogDoc, replacesWorkoutId: string, usable: ExerciseUsable) => Promise<WorkoutLogDoc>;
+  startPast: (source: WorkoutLogDoc, replacesWorkoutId: string | null, usable: ExerciseUsable) => Promise<WorkoutLogDoc>;
   /** The workout in progress, read from the phone, or null. */
   resume: () => Promise<WorkoutLogDoc | null>;
   /** One edit with an op from @caltracker/shared. Refused once the stored log is no longer in progress. */
@@ -616,8 +616,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     getTaskTracker().start('log_workout', 'swap_own');
     return begin({ build: (makeId, at) => swapLogEmpty(name, replacesWorkoutId, makeId, at) });
   }, [begin]);
-  const startPast = useCallback((source: WorkoutLogDoc, replacesWorkoutId: string, usable: ExerciseUsable) => {
-    getTaskTracker().start('log_workout', 'swap_past');
+  const startPast = useCallback((source: WorkoutLogDoc, replacesWorkoutId: string | null, usable: ExerciseUsable) => {
+    // A rest day (no planned workout replaced) is an unplanned log that repeats a past one, not a swap.
+    getTaskTracker().start('log_workout', replacesWorkoutId ? 'swap_past' : 'repeat_past');
     return begin({ build: (makeId, at) => swapLogFromPast(source, replacesWorkoutId, makeId, at, usable) });
   }, [begin]);
   const dismissBanner = useCallback(() => setBanner(null), []);

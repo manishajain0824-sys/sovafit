@@ -78,11 +78,12 @@ export function lastDoneLabel(finishedAt: string, now: string | Date, timeZone?:
  * for any workout). A pick-one group becomes the option they picked; a superset left with one exercise becomes a
  * straight block. Exercises the client can no longer use (`usable`) are left out, so the save never refuses the log.
  * Unplanned (workoutId null), with new ids everywhere. Revision 0, like every new log. Check canSwapFromPast first:
- * with nothing left it is an empty log.
+ * with nothing left it is an empty log. `replacesWorkoutId` null (a rest day: nothing planned to replace) repeats the
+ * past workout as an ordinary unplanned log, with no swap recorded.
  */
 export function swapLogFromPast(
   source: WorkoutLogDoc,
-  replacesWorkoutId: string,
+  replacesWorkoutId: string | null,
   makeId: () => string,
   nowIso: string,
   usable: ExerciseUsable = ANY_EXERCISE,
@@ -132,7 +133,8 @@ export function swapLogFromPast(
     const id = sectionIds.get(s.id);
     return id ? [{ ...s, id }] : [];
   });
-  return { ...emptyLog(source.name, makeId, nowIso), sections, blocks, swap: { replacesWorkoutId, kind: 'past' } };
+  const log = { ...emptyLog(source.name, makeId, nowIso), sections, blocks };
+  return replacesWorkoutId === null ? log : { ...log, swap: { replacesWorkoutId, kind: 'past' } };
 }
 
 /** A blank log the client builds as they go ("Build my own") instead of the planned workout `replacesWorkoutId`. */

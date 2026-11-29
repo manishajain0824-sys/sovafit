@@ -33,6 +33,23 @@ function finishedSource(): WorkoutLogDoc {
   return finishLog(log, '2026-11-23T10:45:00.000Z');
 }
 
+describe('swapLogFromPast on a rest day (nothing planned to replace)', () => {
+  const source = finishedSource();
+  const log = swapLogFromPast(source, null, uuid, NOW);
+
+  it('repeats the past workout as an ordinary unplanned log: no swap, nothing marked Swapped', () => {
+    expect(log).toMatchObject({ workoutId: null, name: source.name, status: 'in_progress', revision: 0 });
+    expect('swap' in log).toBe(false);
+    expect(WorkoutLogDoc.safeParse(log).success).toBe(true);
+  });
+
+  it('copies the same exercises and targets as a swap does', () => {
+    const swap = swapLogFromPast(source, PLANNED, uuid, NOW);
+    const shape = (l: WorkoutLogDoc) => l.blocks.map((b) => [b.kind, b.exercises.map((e) => [e.exerciseId, e.sets.map((s) => s.target)])]);
+    expect(shape(log)).toEqual(shape(swap));
+  });
+});
+
 describe('swapLogFromPast', () => {
   const source = finishedSource();
   const log = swapLogFromPast(source, PLANNED, uuid, NOW);

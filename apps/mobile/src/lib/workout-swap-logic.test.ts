@@ -7,6 +7,7 @@ import {
   swapButtonVisible,
   swappedLine,
   swapsByWorkout,
+  swapSheetCopy,
   swapSheetIntro,
   usableFrom,
 } from './workout-swap-logic';
@@ -136,5 +137,50 @@ describe('usableFrom: only exercises the save accepts', () => {
     const log = swapLogFromPast(past, PLANNED, makeId, NOW, canUse);
     expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))).toEqual([X]);
     expect(canSwapFromPast(past, usableFrom([], WS))).toBe(false);
+  });
+});
+
+describe('rest day: "Log a workout anyway" offers the swap choices without swapping', () => {
+  const X = '00000000-0000-4000-8000-0000000000cc';
+  const past: WorkoutLogDoc = {
+    ...emptyLog('Monday Upper', makeId, NOW), status: 'completed', finishedAt: NOW,
+    blocks: [{
+      id: makeId(), sectionId: null, pickedExerciseId: null, kind: 'straight',
+      exercises: [{
+        id: makeId(), exerciseId: X, exerciseName: 'E', trackingType: 'weight_reps', plannedWorkoutExerciseId: null,
+        swappedFromExerciseId: null, note: null, substituteId: null, substituteOptions: [],
+        sets: [{
+          id: makeId(), setType: 'normal',
+          target: { repsMin: 8, repsMax: 8, weightKg: null, durationS: null, distanceM: null, toFailure: false, restSeconds: 90 },
+          actualReps: 8, actualWeightKg: 40, actualDurationS: null, actualDistanceM: null, completedAt: NOW,
+        }],
+      }],
+    }],
+  };
+
+  it('shows the button (and so the sheet) only when the coach allows swapping, as before', () => {
+    expect(logUnplannedVisible(true)).toBe(true);
+    expect(logUnplannedVisible(false)).toBe(false);
+  });
+
+  it('the sheet is "Log a workout", with no "stays on today as Swapped" line', () => {
+    const copy = swapSheetCopy(null);
+    expect(copy.title).toBe('Log a workout');
+    expect(copy.intro).not.toMatch(/Swapped|stays on today/);
+  });
+
+  it('a past workout started on a rest day carries no replaced workout, so nothing shows as Swapped', () => {
+    const log = swapLogFromPast(past, null, makeId, NOW);
+    expect(log.swap).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(log))).not.toHaveProperty('swap');
+    expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))).toEqual([X]);
+    expect(swapsByWorkout([], log)).toEqual({});
+  });
+
+  it('a swap on a planned day is unchanged: its title, its line and the replaced workout', () => {
+    expect(swapSheetCopy('Lower A')).toEqual({ title: 'Swap today’s workout', intro: swapSheetIntro('Lower A') });
+    const log = swapLogFromPast(past, PLANNED, makeId, NOW);
+    expect(log.swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'past' });
+    expect(swapsByWorkout([], log)[PLANNED]).toMatchObject({ logId: log.id, kind: 'past' });
   });
 });
