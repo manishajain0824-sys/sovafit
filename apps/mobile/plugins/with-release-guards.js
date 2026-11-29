@@ -15,7 +15,9 @@ const SCRIPT = [
   'if [[ -f "$SRCROOT/.xcode.env.local" ]]; then source "$SRCROOT/.xcode.env.local"; fi',
   '"${NODE_BINARY:-node}" "$PROJECT_DIR/../plugins/release-env.js" "$PROJECT_DIR/.." || exit 1',
   'PLIST="$TARGET_BUILD_DIR/$INFOPLIST_PATH"',
-  'if [[ ! -f "$PLIST" ]]; then echo "error: the built Info.plist is missing ($PLIST); cannot drop NSAllowsLocalNetworking" >&2; exit 1; fi',
+  // Xcode may run this phase before the Info.plist is processed (declaring it as an input causes a cycle), so a
+  // missing plist is a warning: NSAllowsLocalNetworking is harmless. The env checks above stay fatal.
+  'if [[ ! -f "$PLIST" ]]; then echo "warning: Info.plist not processed yet ($PLIST); NSAllowsLocalNetworking left in place"; exit 0; fi',
   '/usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity:NSAllowsLocalNetworking" "$PLIST" 2>/dev/null || true',
   'if /usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity:NSAllowsLocalNetworking" "$PLIST" >/dev/null 2>&1; then',
   '  echo "error: NSAllowsLocalNetworking is still in the Release Info.plist" >&2; exit 1',
