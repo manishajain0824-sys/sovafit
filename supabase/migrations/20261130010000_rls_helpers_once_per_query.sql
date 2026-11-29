@@ -38,6 +38,18 @@
 --
 -- Also: an index on community_reactions(post_id). The feed embeds a post's reactions by post_id; the only post_id index
 -- was partial (comment_id is null), so each post's reactions were a sequential scan.
+--
+-- For future policies: use the set helpers, not the per-row ones. Write `workspace_id = any ((select
+-- public.my_coach_workspaces())::uuid[])` instead of `public.is_coach_of(workspace_id)`, and for a client's own row
+-- `client_id = (select auth.uid()) and workspace_id = any ((select public.my_client_workspaces())::uuid[])` (same for
+-- my_workspaces, my_viewable_communities, readable_people, visible_people, my_readable_conversations). The `::uuid[]`
+-- cast is required: without it `any ((select ...))` is parsed as a subquery and fails. supabase/tests/
+-- rls_set_helpers.test.sql fails when a permissive policy calls is_coach_of, is_member_of, can_view_community,
+-- can_read_profile, can_see_person or can_read_conversation directly.
+--
+-- ALTER POLICY takes an ACCESS EXCLUSIVE lock on each table (about 70) until commit: give up after 3 s rather than
+-- queue the app's traffic behind a long-running query. If it times out, rerun the deploy.
+set local lock_timeout = '3s';
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 1. The set helpers. Each answers only about the caller (auth.uid()), so like coach_locked_workspaces() they live in
@@ -437,6 +449,16 @@ alter policy client_notes_select on public.client_notes
 alter policy client_notes_update on public.client_notes
   using ((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])))
   with check (((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])) AND (((client_id = ( SELECT auth.uid() AS uid)) AND (workspace_id = ANY ((SELECT public.my_client_workspaces())::uuid[]))) OR ((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])) AND public.is_client_in(workspace_id, client_id)))));
+
+alter policy client_settings_insert on public.client_settings
+  with check (((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])) AND (((user_id = ( SELECT auth.uid() AS uid)) AND (workspace_id = ANY ((SELECT public.my_client_workspaces())::uuid[]))) OR ((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])) AND public.is_client_in(workspace_id, user_id)))));
+
+alter policy client_settings_select on public.client_settings
+  using (((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])) OR ((user_id = ( SELECT auth.uid() AS uid)) AND (workspace_id = ANY ((SELECT public.my_client_workspaces())::uuid[])))));
+
+alter policy client_settings_update on public.client_settings
+  using ((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])))
+  with check (((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])) AND (((user_id = ( SELECT auth.uid() AS uid)) AND (workspace_id = ANY ((SELECT public.my_client_workspaces())::uuid[]))) OR ((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])) AND public.is_client_in(workspace_id, user_id)))));
 
 alter policy client_stats_select on public.client_stats
   using (((workspace_id = ANY ((SELECT public.my_coach_workspaces())::uuid[])) OR ((client_id = ( SELECT auth.uid() AS uid)) AND (workspace_id = ANY ((SELECT public.my_client_workspaces())::uuid[])))));

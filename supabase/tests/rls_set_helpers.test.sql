@@ -1,5 +1,5 @@
 begin;
-select plan(90);
+select plan(98);
 
 -- RLS helpers computed once per query (20261130010000_rls_helpers_once_per_query.sql). Each set helper must list
 -- exactly the arguments its yes/no twin answers true for, for every kind of caller: a coach with and without a
@@ -150,6 +150,10 @@ begin
   return next is(pg_temp.sorted(public.my_readable_conversations()),
     pg_temp.sorted(array(select c from unnest(all_conv) c where public.can_read_conversation(c))),
     who || ': my_readable_conversations = can_read_conversation');
+  -- my_client_workspaces and my_workspaces run as the caller: they rely on everyone reading their own membership rows.
+  return next is((select count(*)::int from public.workspace_members m where m.user_id = auth.uid()),
+    (select count(*)::int from unnest(all_ws) w where public.is_member_of(w)),
+    who || ': sees every one of their own workspace_members rows');
   return next ok(not exists (select 1 from unnest(all_ws) w, unnest(all_people) p
       where public.has_blocked(w, p) and not p = any (public.my_blocked_people())),
     who || ': my_blocked_people holds everyone has_blocked is true for');
