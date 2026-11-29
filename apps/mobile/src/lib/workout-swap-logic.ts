@@ -72,3 +72,12 @@ export function allowSwapFrom(row: { allow_workout_swap?: unknown } | null): boo
 export function parseCachedAllowSwap(raw: string | null): boolean | null {
   return raw === 'true' ? true : raw === 'false' ? false : null;
 }
+
+/**
+ * The save's exercise rule (exercise_usable_in), from the exercises the client can read: a built-in (no workspace) or a
+ * custom exercise of the workspace they are a client of now. Anything else (deleted, or an earlier coach's) is not.
+ */
+export function usableFrom(rows: readonly { id: string; workspace_id: string | null }[], workspaceId: string): (id: string) => boolean {
+  const ok = new Set(rows.filter((e) => e.workspace_id === null || e.workspace_id === workspaceId).map((e) => e.id));
+  return (id) => ok.has(id);
+}

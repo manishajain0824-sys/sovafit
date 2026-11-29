@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyLog, swapLogEmpty, type WorkoutLogDoc } from '@caltracker/shared';
+import { canSwapFromPast, emptyLog, swapLogEmpty, swapLogFromPast, type WorkoutLogDoc } from '@caltracker/shared';
 import {
   allowSwapFrom,
   logUnplannedVisible,
@@ -8,6 +8,7 @@ import {
   swappedLine,
   swapsByWorkout,
   swapSheetIntro,
+  usableFrom,
 } from './workout-swap-logic';
 
 const TODAY = '2026-11-29';
@@ -92,5 +93,48 @@ describe('words', () => {
     expect(swappedLine({ logId: 'l', name: 'Monday Upper', kind: 'past', status: 'completed' })).toBe('Swapped for Monday Upper');
     expect(swappedLine({ logId: 'l', name: 'Hotel gym', kind: 'own', status: 'in_progress' })).toBe('You built your own: Hotel gym');
     expect(swapSheetIntro('Corrective – Luis')).toBe('Corrective – Luis stays on today as “Swapped”, and your coach can see what you did instead.');
+  });
+});
+
+describe('usableFrom: only exercises the save accepts', () => {
+  const WS = 'ws-now';
+  const usable = usableFrom(
+    [
+      { id: 'builtin', workspace_id: null },
+      { id: 'mine', workspace_id: WS },
+      { id: 'old-coach', workspace_id: 'ws-before' },
+    ],
+    WS,
+  );
+  it('built-ins and the current workspace\'s own, never an earlier coach\'s or a deleted one', () => {
+    expect(['builtin', 'mine', 'old-coach', 'deleted'].map(usable)).toEqual([true, true, false, false]);
+  });
+
+  it('a past workout naming a deleted exercise starts without it', () => {
+    const X = '00000000-0000-4000-8000-0000000000aa';
+    const GONE = '00000000-0000-4000-8000-0000000000bb';
+    const set = (done: boolean) => ({
+      id: makeId(),
+      setType: 'normal' as const,
+      target: { repsMin: 8, repsMax: 8, weightKg: null, durationS: null, distanceM: null, toFailure: false, restSeconds: 90 },
+      actualReps: done ? 8 : null,
+      actualWeightKg: done ? 40 : null,
+      actualDurationS: null,
+      actualDistanceM: null,
+      completedAt: done ? NOW : null,
+    });
+    const ex = (exerciseId: string) => ({
+      id: makeId(), exerciseId, exerciseName: 'E', trackingType: 'weight_reps' as const, plannedWorkoutExerciseId: null,
+      swappedFromExerciseId: null, note: null, sets: [set(true)], substituteId: null, substituteOptions: [],
+    });
+    const past: WorkoutLogDoc = {
+      ...emptyLog('Monday Upper', makeId, NOW), status: 'completed', finishedAt: NOW,
+      blocks: [X, GONE].map((id) => ({ id: makeId(), sectionId: null, pickedExerciseId: null, kind: 'straight' as const, exercises: [ex(id)] })),
+    };
+    const canUse = usableFrom([{ id: X, workspace_id: null }], WS);
+    expect(canSwapFromPast(past, canUse)).toBe(true);
+    const log = swapLogFromPast(past, PLANNED, makeId, NOW, canUse);
+    expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))).toEqual([X]);
+    expect(canSwapFromPast(past, usableFrom([], WS))).toBe(false);
   });
 });

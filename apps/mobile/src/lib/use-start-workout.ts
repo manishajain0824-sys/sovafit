@@ -4,9 +4,10 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import type { WorkoutDoc } from '@caltracker/shared';
+import { canSwapFromPast, type WorkoutDoc } from '@caltracker/shared';
 import { within } from './active-log-logic';
 import { fetchLog } from './log-api';
+import { fetchUsableExercises } from './workout-swap-api';
 import { useActiveLog } from './use-active-log';
 import { fetchWorkoutDetail } from './workouts-api';
 
@@ -15,6 +16,8 @@ const DETAIL_WAIT_MS = 5000;
 export const START_FAILED = 'Couldn’t start a workout. Try again.';
 /** A past workout couldn't be read (no signal, or it is gone). */
 export const PAST_FAILED = 'Couldn’t open that workout. Check your connection and try again.';
+/** Every exercise of that past workout is gone (deleted by the coach, or from an earlier coach). */
+export const PAST_NOTHING_LEFT = 'That workout’s exercises aren’t available any more. Pick another or build your own.';
 
 export function useStartWorkout() {
   const router = useRouter();
@@ -121,11 +124,19 @@ export function useStartWorkout() {
       setStarting(`past:${pastLogId}`);
       try {
         const source = await within(fetchLog(pastLogId), DETAIL_WAIT_MS);
-        if (!source) {
+        // Only exercises the client can still log (the save refuses a log naming any other, for good).
+        const usable = source
+          ? await within(fetchUsableExercises(source.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))), DETAIL_WAIT_MS)
+          : null;
+        if (!source || !usable) {
           Alert.alert(PAST_FAILED);
           return false;
         }
-        const log = await beginPast(source, replacesWorkoutId);
+        if (!canSwapFromPast(source, usable)) {
+          Alert.alert(PAST_NOTHING_LEFT);
+          return false;
+        }
+        const log = await beginPast(source, replacesWorkoutId, usable);
         openLog(log.id);
         return true;
       } catch {

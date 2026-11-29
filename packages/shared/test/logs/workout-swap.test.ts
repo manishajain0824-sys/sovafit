@@ -4,7 +4,15 @@ import { WorkoutDoc } from '../../src/workouts/schema';
 import { completeSet, finishLog, pickChoice, updateActual } from '../../src/logs/ops';
 import { WorkoutLogDoc, parseWorkoutLogDocLenient } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
-import { lastDoneLabel, pastWorkoutChoices, swapHeadline, swapLogEmpty, swapLogFromPast } from '../../src/logs/workout-swap';
+import {
+  canSwapFromPast,
+  lastDoneLabel,
+  pastWorkoutChoices,
+  swapHeadline,
+  swapLogEmpty,
+  swapLogFromPast,
+  withUsableExercises,
+} from '../../src/logs/workout-swap';
 import { fixtureWorkout, uuid } from './fixture';
 
 const NOW = '2026-11-29T15:00:00.000Z';
@@ -107,6 +115,46 @@ describe('swapLogFromPast', () => {
     expect(copy.sections[0]!.id).not.toBe(src.sections[0]!.id);
     expect(copy.blocks.every((b) => b.sectionId === copy.sections[0]!.id)).toBe(true);
     expect(WorkoutLogDoc.safeParse(copy).success).toBe(true);
+  });
+});
+
+describe('exercises the client can no longer use', () => {
+  const source = finishedSource();
+  const [straight, ss] = source.blocks;
+  const gone = straight!.exercises[0]!.exerciseId; // e.g. a custom exercise the coach deleted, or an earlier coach's
+  const usable = (id: string) => id !== gone;
+
+  it('are left out of the swapped-in log, so the save never refuses it', () => {
+    const log = swapLogFromPast(source, PLANNED, uuid, NOW, usable);
+    const ids = log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
+    expect(ids).not.toContain(gone);
+    expect(ids).toEqual(ss!.exercises.map((e) => e.exerciseId));
+    // The save's exercise check (exercise_usable_in on every exerciseId and swappedFromExerciseId) passes.
+    const named = log.blocks.flatMap((b) => b.exercises.flatMap((e) => [e.exerciseId, ...(e.swappedFromExerciseId ? [e.swappedFromExerciseId] : [])]));
+    expect(named.every(usable)).toBe(true);
+    expect(WorkoutLogDoc.safeParse(log).success).toBe(true);
+  });
+
+  it('a superset left with one usable exercise becomes a straight block', () => {
+    const second = ss!.exercises[1]!.exerciseId;
+    const log = swapLogFromPast(source, PLANNED, uuid, NOW, (id) => id !== second);
+    expect(log.blocks.map((b) => b.kind)).toEqual(['straight', 'straight']);
+  });
+
+  it('a past workout with nothing usable left is not offered', () => {
+    const all = new Set(source.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)));
+    expect(canSwapFromPast(source, usable)).toBe(true);
+    expect(canSwapFromPast(source, (id) => !all.has(id))).toBe(false);
+    expect(canSwapFromPast(source)).toBe(true);
+  });
+
+  it('withUsableExercises drops list rows whose exercises are all unusable', () => {
+    const rows = [
+      { logId: 'a', exerciseIds: [gone] },
+      { logId: 'b', exerciseIds: [gone, 'ok-1'] },
+      { logId: 'c', exerciseIds: [] },
+    ];
+    expect(withUsableExercises(rows, usable).map((r) => r.logId)).toEqual(['b']);
   });
 });
 

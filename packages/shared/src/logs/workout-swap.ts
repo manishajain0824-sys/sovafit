@@ -9,6 +9,34 @@ import { emptyLog } from './start';
 /** A finished workout of the client's, as the "Do a past workout" list reads it. */
 export type PastWorkout = { logId: string; name: string; finishedAt: string };
 
+/**
+ * Whether the client can still log an exercise: the save refuses a log naming one that isn't a built-in or a custom
+ * exercise of the client's current workspace (exercise_usable_in), and the phone treats that refusal as final.
+ */
+export type ExerciseUsable = (exerciseId: string) => boolean;
+const ANY_EXERCISE: ExerciseUsable = () => true;
+
+/** The past log's blocks the swap copies: only exercises the client did and can still use (see swapLogFromPast). */
+function copiedExercises(b: LogBlockDoc, usable: ExerciseUsable) {
+  return b.exercises.filter(
+    (e) =>
+      usable(e.exerciseId) && e.sets.some((s) => s.completedAt !== null) && (b.kind !== 'choice' || e.id === b.pickedExerciseId),
+  );
+}
+
+/** True when a swap from `source` would have at least one exercise (else it can't be offered: nothing to log). */
+export function canSwapFromPast(source: Pick<WorkoutLogDoc, 'blocks'>, usable: ExerciseUsable = ANY_EXERCISE): boolean {
+  return source.blocks.some((b) => copiedExercises(b, usable).length > 0);
+}
+
+/**
+ * The "Do a past workout" list without the workouts that have nothing left to log: every exercise of theirs is one the
+ * client can no longer use (deleted since, or from an earlier coach's workspace). `exerciseIds` are the log's exercises.
+ */
+export function withUsableExercises<T extends { exerciseIds: readonly string[] }>(rows: readonly T[], usable: ExerciseUsable): T[] {
+  return rows.filter((r) => r.exerciseIds.some(usable));
+}
+
 /** How many past workouts the swap sheet offers. */
 export const PAST_WORKOUT_CHOICES = 20;
 
@@ -48,15 +76,21 @@ export function lastDoneLabel(finishedAt: string, now: string | Date, timeZone?:
  * `replacesWorkoutId`: the exercises the client actually did, with their set counts, set types and targets, but none
  * of the numbers logged then and nothing ticked. The client logs their own (with last time's numbers as a guide, as
  * for any workout). A pick-one group becomes the option they picked; a superset left with one exercise becomes a
- * straight block. Unplanned (workoutId null), with new ids everywhere. Revision 0, like every new log.
+ * straight block. Exercises the client can no longer use (`usable`) are left out, so the save never refuses the log.
+ * Unplanned (workoutId null), with new ids everywhere. Revision 0, like every new log. Check canSwapFromPast first:
+ * with nothing left it is an empty log.
  */
-export function swapLogFromPast(source: WorkoutLogDoc, replacesWorkoutId: string, makeId: () => string, nowIso: string): WorkoutLogDoc {
+export function swapLogFromPast(
+  source: WorkoutLogDoc,
+  replacesWorkoutId: string,
+  makeId: () => string,
+  nowIso: string,
+  usable: ExerciseUsable = ANY_EXERCISE,
+): WorkoutLogDoc {
   const sectionIds = new Map<string, string>();
   const blocks: LogBlockDoc[] = [];
   for (const b of source.blocks) {
-    const done = b.exercises.filter(
-      (e) => e.sets.some((s) => s.completedAt !== null) && (b.kind !== 'choice' || e.id === b.pickedExerciseId),
-    );
+    const done = copiedExercises(b, usable);
     if (done.length === 0) continue;
     let sectionId: string | null = null;
     if (b.sectionId !== null) {
