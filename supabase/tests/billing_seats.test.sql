@@ -1,5 +1,5 @@
 begin;
-select plan(49);
+select plan(50);
 
 select tests.create_user('bs-coach@t.local', 'BS Coach') as coach \gset
 select tests.create_workspace('BS Limits', :'coach') as ws \gset
@@ -155,6 +155,13 @@ select ok(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, times
 select ok(strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)), 'for update')
   between 1 and strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)), 'pg_advisory_xact_lock') - 1,
   'reserve_invite_seat locks the invite row (FOR UPDATE) before the workspace advisory lock');
+-- Every path, including refreshing an open invite, takes the workspace lock before deciding open vs expired, and
+-- there is one refresh path (no unlocked early return).
+select ok(strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)), 'pg_advisory_xact_lock')
+  between 1 and strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)), 'expires_at <= now()') - 1
+  and (select count(*) from regexp_matches(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure),
+       'update public\.client_invites', 'g')) = 1,
+  'reserve_invite_seat decides open/expired under the workspace lock, with a single refresh path');
 
 -- Privileges -------------------------------------------------------------------------------------------------------------
 select ok(has_function_privilege('service_role', 'public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)', 'execute'),

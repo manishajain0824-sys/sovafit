@@ -92,27 +92,21 @@ begin
     raise exception 'workspace, email, token hash and expiry are required' using errcode = '22023';
   end if;
 
-  -- Lock order (same as accept_invite_for / claim_invites): invite row first, the workspace lock last.
+  -- Lock order (same as accept_invite_for / claim_invites): invite row first, then the workspace lock, taken before
+  -- any open/expired decision so that seat counting and refreshing for one workspace are serialised.
+  -- LIMIT 1 FOR UPDATE can return no row if the invite it waited on was accepted meanwhile; the re-check below covers it.
   select * into v_inv from public.client_invites i
   where i.workspace_id = p_ws and i.email = v_email and i.accepted_at is null
   order by i.created_at, i.id
   limit 1
   for update;
 
-  if found and v_inv.expires_at > now() then
-    -- An open invite already holds its seat: refreshing it changes no seat count, so no workspace lock is needed.
-    update public.client_invites i
-    set token_hash = p_token_hash, sent_at = now(), expires_at = p_expires_at,
-        first_name = coalesce(p_first_name, i.first_name), last_name = coalesce(p_last_name, i.last_name)
-    where i.id = v_inv.id;
-    return v_inv.id;
-  end if;
-
   perform pg_advisory_xact_lock(hashtextextended('billing_ws:' || p_ws::text, 0));
 
   if v_inv.id is null then
-    -- A concurrent call may have inserted this invite between the read above and the lock. Never wait for a row lock
-    -- while holding the workspace lock (that would invert the order): take it without waiting, or ask for a retry.
+    -- Still needed: a concurrent call may have inserted this invite (and committed) between the read above and the
+    -- lock, or the row we waited on was accepted. Never wait for a row lock while holding the workspace lock (that
+    -- would invert the order and could deadlock with invite acceptance): take it without waiting, or ask for a retry.
     begin
       select * into v_inv from public.client_invites i
       where i.workspace_id = p_ws and i.email = v_email and i.accepted_at is null
@@ -122,16 +116,10 @@ begin
     exception when lock_not_available then
       raise exception 'invite is being changed, try again' using errcode = '40001';
     end;
-    if found and v_inv.expires_at > now() then
-      update public.client_invites i
-      set token_hash = p_token_hash, sent_at = now(), expires_at = p_expires_at,
-          first_name = coalesce(p_first_name, i.first_name), last_name = coalesce(p_last_name, i.last_name)
-      where i.id = v_inv.id;
-      return v_inv.id;
-    end if;
   end if;
 
-  if private.billing_enforced() then
+  -- Re-activating an expired invite or inserting a new one takes a seat; refreshing an open one does not.
+  if (v_inv.id is null or v_inv.expires_at <= now()) and private.billing_enforced() then
     v_limit := private.client_limit(p_ws);
     if v_limit is not null and private.seats_in_use(p_ws) + 1 > v_limit then
       raise exception 'client_limit' using errcode = 'PT429',
