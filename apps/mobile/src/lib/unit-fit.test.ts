@@ -32,4 +32,13 @@ describe('unitsInside', () => {
   it('the number box never takes the unit’s room', () => {
     expect(numberBoxWidth({ value: '60', unit: 'lb each' }, 88)).toBeLessThanOrEqual(88 - 8 - 3 - 7 * 6);
   });
+  it('needs more room for the iPad’s bigger numbers', () => {
+    const cell = { value: '132.5', unit: 'lb', weight: true };
+    expect(insideNeed(cell, 28)).toBeGreaterThan(insideNeed(cell));
+    expect(insideNeed(cell, 24)).toBe(insideNeed(cell));
+    expect(numberBoxWidth(cell, 300, 28)).toBeGreaterThan(numberBoxWidth(cell, 300));
+    const need = insideNeed(cell);
+    expect(unitsInside(null, need + 1, [cell], 1)).toBe(true);
+    expect(unitsInside(null, need + 1, [cell], 1, 28)).toBe(false);
+  });
 });

@@ -27,6 +27,7 @@ import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
 import { useReduceMotion } from '@/components/ui/button';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
+import { lastColumnWidth, useLogLayout } from '@/lib/log-layout';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, plannedText, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -50,6 +51,8 @@ const SPOKEN: Record<StepField, string> = { weight: 'weight', reps: 'reps', dura
 const MAX_FONT_SCALE = logMaxFontScale(1.4);
 /** Below this box width (pt) the logging number steps down from 24 to 20 pt. */
 const NARROW_BOX = 84;
+/** A narrow box (a superset row or an iPhone SE): the number one step smaller (24 → 20) so "132.5" still fits whole. */
+const NARROW_STEP = 4;
 
 /**
  * The number boxes of the open workout, in page order, so the bar above the number pad can move between them (‹ ›).
@@ -391,6 +394,7 @@ function Cell({
   onType: (patch: ActualPatch) => void;
 }) {
   const { logText: text, space, radius } = useTheme();
+  const layout = useLogLayout();
   const [boxWidth, setBoxWidth] = useState(0);
   const [draft, setDraft] = useState(cell.value);
   const [focused, setFocused] = useState(false);
@@ -434,7 +438,7 @@ function Cell({
   const below = unitAt === 'below' && showUnit;
   const boxStyle = [
     styles.input,
-    { borderRadius: radius.input, paddingHorizontal: space[1] },
+    { minHeight: layout.box, borderRadius: radius.input, paddingHorizontal: space[1] },
     row.done && styles.inputDone,
     readOnly && styles.inputReadOnly,
     focused && styles.inputFocused,
@@ -498,7 +502,13 @@ function Cell({
         setInvalid(null);
         onType(read.patch);
       }}
-      style={[text('sectionHeading'), styles.number, boxWidth > 0 && boxWidth < NARROW_BOX && styles.numberNarrow, styles.inputInner, { textAlign: inside ? 'right' : 'center' }]}
+      style={[
+        text('sectionHeading'),
+        styles.number,
+        { fontSize: boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number },
+        styles.inputInner,
+        { minHeight: layout.box - 2 * borderWidth.secondaryButton, textAlign: inside ? 'right' : 'center' },
+      ]}
     />
   );
   return (
@@ -519,7 +529,7 @@ function Cell({
         onPress={() => input.current?.focus()}
         style={[boxStyle, styles.boxRow]}
       >
-        <View style={inside ? { width: numberBoxWidth({ value: shown, unit: cell.unit, weight: cell.field === 'weight' }, boxWidth) } : styles.fill}>
+        <View style={inside ? { width: numberBoxWidth({ value: shown, unit: cell.unit, weight: cell.field === 'weight' }, boxWidth, layout.number) } : styles.fill}>
           {field}
         </View>
         {inside ? (
@@ -611,6 +621,7 @@ function SetRowLineView({
   handlers,
 }: RowProps) {
   const { logText: text, space, radius } = useTheme();
+  const layout = useLogLayout();
   // The outline follows the box being typed in (LG2 board); with no box focused, the set after the last tick (or the
   // coach's last tick, read only).
   const nav = useContext(FieldNavContext);
@@ -642,7 +653,7 @@ function SetRowLineView({
   let unitAt: 'none' | 'inside' | 'below' = 'none';
   if (unitBelow) {
     const cells = row.cells.map((c) => ({ value: c.value || c.placeholder, unit: c.unit, weight: c.field === 'weight' }));
-    const inside = unitsInside(insidePrev.current, boxWidth, cells, fontScale);
+    const inside = unitsInside(insidePrev.current, boxWidth, cells, fontScale, layout.number);
     if (boxWidth > 0) insidePrev.current = inside;
     unitAt = inside ? 'inside' : 'below';
   }
@@ -730,7 +741,7 @@ function SetRowLineView({
             numberOfLines={1}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
             accessibilityLabel={row.last ? `Last time ${row.last}` : 'No last time'}
-            style={[text('caption'), styles.lastCol]}
+            style={[text('caption'), styles.lastCol, { width: lastColumnWidth(layout, fontScale, MAX_FONT_SCALE) }]}
           >
             {row.last ?? '–'}
           </Text>
@@ -769,6 +780,7 @@ function SetRowLineView({
           accessibilityHint={readOnly ? READ_ONLY_HINT : undefined}
           style={({ pressed }) => [
             styles.tick,
+            { width: layout.box, height: layout.box, borderRadius: layout.box / 2 },
             row.done ? styles.tickDone : styles.tickOpen,
             pressed && styles.pressed,
             // Read only keeps full colour (the coach's ticks must stay easy to read); an open one is dashed instead.
@@ -777,7 +789,7 @@ function SetRowLineView({
         >
           {/* An open tick is a blank circle (approved LT boards). */}
           {row.done ? (
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.tickMark, styles.tickMarkDone]}>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.tickMark, layout.tablet && styles.tickMarkTablet, styles.tickMarkDone]}>
               ✓
             </Text>
           ) : null}
@@ -1006,6 +1018,8 @@ export function SetTable({
   showMore?: boolean;
 }) {
   const { logText: text, space, radius } = useTheme();
+  const layout = useLogLayout();
+  const box = layout.box;
   const { fontScale } = useWindowDimensions();
   const headings = rows[0]?.cells.map((c) => c.heading) ?? [];
   // No LAST TIME column without a last time (approved LT1 board).
@@ -1017,7 +1031,7 @@ export function SetTable({
           SET
         </Text>
         {showLast ? (
-          <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.lastCol, styles.headingText]}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.lastCol, { width: lastColumnWidth(layout, fontScale, MAX_FONT_SCALE) }, styles.headingText]}>
             LAST TIME
           </Text>
         ) : null}
@@ -1027,7 +1041,7 @@ export function SetTable({
             {h}
           </Text>
         ))}
-        <View style={styles.tickSpace} />
+        <View style={[styles.tickSpace, { width: box }]} />
         {showMore ? <View style={[styles.moreSpace, { marginLeft: MORE_GAP }]} /> : null}
       </View>
       {rows.map((row, i) => (
@@ -1124,7 +1138,8 @@ const styles = StyleSheet.create({
   rowFrame: { borderWidth: 2, borderColor: 'transparent' },
   // A ticked set (TH6): a sage row with a filled sage ✓. Colour is never the only sign: the ✓ says it too.
   rowDone: { backgroundColor: palette.successBg },
-  lastCol: { width: 66, color: palette.text2 },
+  // Its width is lastColumnWidth (66 pt on a phone; on iPad it grows with the text).
+  lastCol: { color: palette.text2 },
   flex: { flex: 1 },
   onInk: { color: palette.onSuccess },
   onPrimary: { color: palette.onPrimary },
@@ -1157,10 +1172,9 @@ const styles = StyleSheet.create({
   centre: { textAlign: 'center' },
   ink: { color: palette.text },
   boxRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  // The number itself: the box around it draws the border (boxStyle on its Pressable).
-  number: { fontFamily: fontFamilyFor('sans', 800), fontSize: 24 },
-  // A narrow box (a superset row or an iPhone SE): one step smaller so "132.5" still fits whole.
-  numberNarrow: { fontSize: 20 },
+  // The number itself: the box around it draws the border (boxStyle on its Pressable). Its size is the layout's
+  // (24 pt on a phone, bigger on iPad), NARROW_STEP smaller in a narrow box.
+  number: { fontFamily: fontFamilyFor('sans', 800) },
   inputInner: { minHeight: tapTarget.logging - 2 * borderWidth.secondaryButton, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   fill: { flex: 1 },
   unitInside: { color: palette.text2, fontSize: 12 },
@@ -1179,6 +1193,7 @@ const styles = StyleSheet.create({
   tickDone: { backgroundColor: palette.success, borderColor: palette.success },
   tickReadOnly: { borderStyle: 'dashed', borderColor: palette.text2 },
   tickMark: { fontSize: 22 },
+  tickMarkTablet: { fontSize: 26 },
   tickMarkDone: { color: palette.onSuccess },
   pressed: { opacity: pressedOpacity },
   disabled: { opacity: 0.4 },

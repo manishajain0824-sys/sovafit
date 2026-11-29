@@ -20,27 +20,38 @@ const MIN_CHARS = { weight: 3, other: 2 } as const;
 /** One box: its number (typed, else the suggestion), its unit, and whether it is a weight. */
 export type UnitCell = { value: string; unit: string; weight?: boolean };
 
+/** The number's size the widths above were measured at; a bigger number (iPad) needs proportionally more room. */
+const BASE_NUMBER_SIZE = 24;
+const charAt = (numberSize: number) => (NUMBER_CHAR * numberSize) / BASE_NUMBER_SIZE;
+
 const minChars = (cell: UnitCell) => (cell.weight ? MIN_CHARS.weight : MIN_CHARS.other);
 
 /** The width a box needs to hold its number and unit side by side. */
-export function insideNeed(cell: UnitCell): number {
+export function insideNeed(cell: UnitCell, numberSize = BASE_NUMBER_SIZE): number {
   const chars = Math.max(minChars(cell), cell.value.length);
-  return chars * NUMBER_CHAR + GAP + cell.unit.length * UNIT_CHAR + PADDING;
+  return chars * charAt(numberSize) + GAP + cell.unit.length * UNIT_CHAR + PADDING;
 }
 
 /** How wide the number's own box is when the unit sits beside it (never wider than what is left). */
-export function numberBoxWidth(cell: UnitCell, boxWidth: number): number {
+export function numberBoxWidth(cell: UnitCell, boxWidth: number, numberSize = BASE_NUMBER_SIZE): number {
+  const char = charAt(numberSize);
   const left = boxWidth - PADDING - GAP - cell.unit.length * UNIT_CHAR;
-  return Math.max(NUMBER_CHAR * 2, Math.min(left, Math.max(minChars(cell), cell.value.length) * NUMBER_CHAR + 6));
+  return Math.max(char * 2, Math.min(left, Math.max(minChars(cell), cell.value.length) * char + 6));
 }
 
 /**
  * Units inside the row's boxes, or under them. `previous` is the last answer for this row (null the first time):
  * it only changes once the row is clearly over or clearly under the edge.
  */
-export function unitsInside(previous: boolean | null, boxWidth: number, cells: readonly UnitCell[], fontScale: number): boolean {
+export function unitsInside(
+  previous: boolean | null,
+  boxWidth: number,
+  cells: readonly UnitCell[],
+  fontScale: number,
+  numberSize = BASE_NUMBER_SIZE,
+): boolean {
   if (fontScale > UNIT_INSIDE_MAX_SCALE || boxWidth <= 0 || cells.length === 0) return false;
-  const need = Math.max(...cells.map(insideNeed));
+  const need = Math.max(...cells.map((c) => insideNeed(c, numberSize)));
   if (previous === true) return need <= boxWidth + HYSTERESIS;
   if (previous === false) return need <= boxWidth - HYSTERESIS;
   return need <= boxWidth;

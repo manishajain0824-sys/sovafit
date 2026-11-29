@@ -28,7 +28,7 @@ export type ColorToken =
   | 'onSelected'
   | 'mine'
   | 'success'
-  /** Done/success words and ✓ text (more saturated than `success`, which stays for ✓ circles and done fills). */
+  /** Done/success words and ✓ text. Same green as `success` (✓ circles, rail dots, done fills) since 2026-11-28. */
   | 'successText'
   | 'successBg'
   | 'onSuccess'
@@ -147,9 +147,10 @@ const light: Roles = {
   mine: '#EBD7C6',
   // Status colours are a touch deeper than TH1 (#3F6B51 / #8A5A1E / #3A6585 / #A3443A) so they also pass 4.5:1 on
   // the sand fill (chips, quiet buttons, tiles), not only on the page and cards.
-  success: '#3C674E',
-  // Done text ("✓ 60 lb × 12", "Done", "3/3"): a clearer, more saturated green than the sage fill (coach feedback,
-  // 2026-11-28). 4.7 : 1 on the sand fill, 5.1 : 1 on the live view's "on now" row (warningBg).
+  // One done green for ✓ circles, rail dots and done fills (`success`) and done text (`successText`): the clearer,
+  // more saturated green the coach asked for (2026-11-28; was sage #3C674E). 4.7 : 1 on the sand fill, 5.1 : 1 on the
+  // live view's "on now" row (warningBg); the white ✓ on a filled circle is 6.6 : 1.
+  success: '#1C6B37',
   successText: '#1C6B37',
   successBg: '#DCE7DF',
   onSuccess: '#FFFFFF',
@@ -197,8 +198,9 @@ const dark: Roles = {
   selected: '#F3E9DE',
   onSelected: '#171717',
   mine: '#4A3528',
-  success: '#8FAE9B',
-  // Pale sage was hard to read on the copper-tinted "on now" row: 6.5 : 1 there now, 8.9 : 1 on the page.
+  // Pale sage (#8FAE9B) was hard to read on the copper-tinted "on now" row: 6.5 : 1 there now, 8.9 : 1 on the page.
+  // Fills and text share it; the Obsidian ✓ on a filled circle is 8.9 : 1.
+  success: '#74C98A',
   successText: '#74C98A',
   successBg: '#2F3A33',
   onSuccess: '#171717',

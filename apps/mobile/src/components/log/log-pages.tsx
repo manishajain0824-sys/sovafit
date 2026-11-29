@@ -28,6 +28,7 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { LockIcon } from '@/components/settings/icons';
 import { palette, pressedOpacity, white, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { noteCard, useLogLayout, type LogLayout, type NoteItem } from '@/lib/log-layout';
 import { ExerciseDemo, ExerciseTools, Tool } from './exercise-tools';
 import { SetActions, SetRowLine, SetTable, useShowLastColumn, type TableHandlers } from './set-table';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -77,6 +78,10 @@ type Common = {
   coachName: string | null;
   /** The coach's note on the workout: shown on the first page only. */
   coachNote: string | null;
+  /** The coach's note on each exercise of the plan, by log exercise id: shown in the iPad note card. */
+  exerciseNotes: Record<string, string>;
+  /** Last results loaded: only then may the note card say "Last time: first time". */
+  lastLoaded: boolean;
 };
 
 /** Mark all sits at the end of the page, away from the Next button. */
@@ -182,11 +187,12 @@ function ExerciseHead({
   lastLine: string | null;
 }) {
   const { logText: text, space } = useTheme();
+  const layout = useLogLayout();
   return (
-    <View style={[styles.rowCentre, { gap: space[3] }]}>
-      <ExerciseDemo name={ex.name} detail={details[ex.exerciseId]} testID={`demo-${idKey}`} onPress={onInfo} />
+    <View style={[styles.rowCentre, { gap: layout.tablet ? space[4] : space[3] }]}>
+      <ExerciseDemo name={ex.name} detail={details[ex.exerciseId]} testID={`demo-${idKey}`} size={layout.demo} onPress={onInfo} />
       <View style={[styles.flex, { gap: 2 }]}>
-        <Text ref={headingRef} testID={`exercise-name-${page}`} style={[text('screenTitle'), styles.sans, styles.name]} accessibilityRole="header">
+        <Text ref={headingRef} testID={`exercise-name-${page}`} style={[text('screenTitle'), styles.sans, { fontSize: layout.name }]} accessibilityRole="header">
           {ex.name}
         </Text>
         {ex.restLine ? (
@@ -218,6 +224,8 @@ function SingleExercise({
   recentSetId,
   coachName,
   coachNote,
+  exerciseNotes,
+  lastLoaded,
   between,
   drop,
   onAddExercise,
@@ -227,9 +235,13 @@ function SingleExercise({
   const idKey = keyOf(page, ex);
   const can = logControls(readOnly);
   const lastColumn = useShowLastColumn(can.more);
-  return (
-    <View style={{ gap: space[3] }}>
-      <CoachNote coachName={coachName} note={coachNote} />
+  const layout = useLogLayout();
+  // iPad: the coach's notes and last time in a card (luis-batch-1 item 5); the phone keeps the coach's line on top.
+  const card = layout.tablet ? noteCard({ notes: [{ text: coachNote }, { text: exerciseNotes[ex.logExerciseId] ?? null }], last: ex.lastLine, lastLoaded }) : null;
+  const cardView = card ? <NoteCard idKey={idKey} coachName={coachName} notes={card.notes} lastTime={card.lastTime} /> : null;
+  const info = (
+    <>
+      {layout.tablet ? null : <CoachNote coachName={coachName} note={coachNote} />}
       {between}
       <ExerciseHead
         ex={ex}
@@ -254,6 +266,11 @@ function SingleExercise({
         onMore={can.more ? () => handlers.onMore(ex) : null}
       />
       <SubstituteStrip ex={ex} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} />
+      {layout.split ? cardView : null}
+    </>
+  );
+  const sets = (
+    <>
       <SetTable
         rows={rows}
         idKey={idKey}
@@ -268,6 +285,69 @@ function SingleExercise({
         showMore={can.more}
       />
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
+      {layout.split ? null : cardView}
+    </>
+  );
+  return <PageColumns layout={layout} gap={space[3]} info={info} sets={sets} />;
+}
+
+/**
+ * The iPad note card (luis-batch-1 item 5): "NOTE FROM LUCA", the coach's notes, and "Last time: 55 lb × 10". Under
+ * Mark all when upright, under the tools in the left column when sideways. While the keypad is up it covers the card,
+ * which is fine: the sets stay in view.
+ */
+function NoteCard({ idKey, coachName, notes, lastTime }: { idKey: string; coachName: string | null; notes: Array<NoteItem & { text: string }>; lastTime: string | null }) {
+  const { logText: text, space, radius } = useTheme();
+  return (
+    <View testID={`note-card-${idKey}`} style={[styles.noteCard, { borderRadius: radius.card, padding: space[4], gap: space[2], marginTop: space[3] }]}>
+      {notes.length > 0 ? (
+        <>
+          <Text style={[text('caption'), styles.overline]}>{`Note from ${coachName ?? 'your coach'}`}</Text>
+          {notes.map((n, i) =>
+            n.exerciseIndex !== undefined ? (
+              // A superset's exercise: its number on its colour and its name, then the note.
+              <View key={i} style={[styles.rowStart, { gap: space[2] }]}>
+                <ExerciseDot index={n.exerciseIndex} accessible={false} />
+                <Text testID={`note-card-text-${idKey}-${i}`} style={[text('body'), styles.flex]}>
+                  <Text style={styles.bold}>{`${n.name ?? ''}: `}</Text>
+                  {n.text}
+                </Text>
+              </View>
+            ) : (
+              <Text key={i} testID={`note-card-text-${idKey}-${i}`} style={text('body')}>
+                {n.text}
+              </Text>
+            ),
+          )}
+        </>
+      ) : null}
+      {lastTime ? (
+        <Text testID={`note-card-last-${idKey}`} style={[text('caption'), styles.soft, notes.length > 0 && { marginTop: space[1] }]}>
+          {lastTime}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The page's parts: one column (phone, upright iPad), or on a sideways iPad the exercise on the left and its sets on
+ * the right, each column starting at the top. Both parts are always the same two views, only restyled, so turning the
+ * iPad never remounts the set table (a box being typed in keeps its keypad).
+ */
+function PageColumns({ layout, gap, info, sets }: { layout: LogLayout; gap: number; info: ReactNode; sets: ReactNode }) {
+  // Explicit widths, not flex: a flex basis kept from before a rotation left the columns at about 31/69 (review),
+  // and the bottom button and Undo bar use the same right width (layout.columns).
+  const left = layout.split ? layout.columns.left : '100%';
+  const right = layout.split ? layout.columns.right : '100%';
+  return (
+    <View style={layout.split ? [styles.split, { columnGap: layout.columnGap }] : { gap }}>
+      <View testID="page-info-column" style={{ width: left, gap }}>
+        {info}
+      </View>
+      <View testID="page-sets-column" style={{ width: right, gap }}>
+        {sets}
+      </View>
     </View>
   );
 }
@@ -357,6 +437,7 @@ export function SupersetPage({
   recentSetId,
   coachName,
   coachNote,
+  exerciseNotes,
 }: Common & { model: SupersetPageModel }) {
   const { logText: text, space, radius } = useTheme();
   const can = logControls(readOnly);
@@ -371,6 +452,7 @@ export function SupersetPage({
   const anyOpen = anyRoundOpen(fold, model.rounds);
   // At large text sizes Swap and ··· go under the name, so a name never breaks mid-word.
   const stacked = useWindowDimensions().fontScale > STACK_ABOVE_SCALE;
+  const layout = useLogLayout();
   let order = 0;
   const rowsOf = (round: RoundModel, faded: boolean) =>
     round.entries.map((entry) => {
@@ -431,28 +513,44 @@ export function SupersetPage({
     round.progress
       ? `${round.progress.done} of ${round.progress.total} done, next ${nameOf(round.progress.next.exerciseIndex)}`
       : round.parts.map((p) => `${nameOf(p.exerciseIndex)} ${p.text.replace(/\+↓/g, 'drop')}`).join(', ');
-  return (
-    <View style={{ gap: space[3] }}>
-      <CoachNote coachName={coachName} note={coachNote} />
+  const foldAllButton = (
+    <Pressable
+      testID={`fold-all-${page}`}
+      onPress={() => setFold(foldAll(model.rounds, !anyOpen))}
+      accessibilityRole="button"
+      accessibilityLabel={anyOpen ? 'Collapse all rounds' : 'Expand all rounds'}
+      hitSlop={8}
+      style={({ pressed }) => [styles.foldAll, layout.split && styles.foldAllEnd, pressed && { opacity: pressedOpacity }]}
+    >
+      <Text style={[text('sectionHeading'), styles.link]}>{anyOpen ? 'Collapse all' : 'Expand all'}</Text>
+    </Pressable>
+  );
+  // Sideways on iPad: the heading and the exercises on the left; Collapse all, the rounds, Add round and Mark all on
+  // the right.
+  // iPad: the coach's notes in the note card (luis-batch-1 item 5): the workout's, then each exercise's with its
+  // number and name. No last-time line here (each exercise row has its own "Last").
+  const card = layout.tablet
+    ? noteCard({
+        notes: [{ text: coachNote }, ...model.exercises.map((e) => ({ text: exerciseNotes[e.logExerciseId] ?? null, exerciseIndex: e.exerciseIndex, name: e.name }))],
+        last: null,
+        lastLoaded: true,
+        showLast: false,
+      })
+    : null;
+  const cardView = card ? <NoteCard idKey={`${page}`} coachName={coachName} notes={card.notes} lastTime={null} /> : null;
+  const info = (
+    <>
+      {layout.tablet ? null : <CoachNote coachName={coachName} note={coachNote} />}
       <View style={[styles.titleRow, { columnGap: space[3] }]}>
         <View style={[styles.flex, { gap: 2 }]}>
-          <Text ref={headingRef} testID={`superset-heading-${page}`} style={[text('screenTitle'), styles.sans, styles.name]} accessibilityRole="header">
+          <Text ref={headingRef} testID={`superset-heading-${page}`} style={[text('screenTitle'), styles.sans, { fontSize: layout.name }]} accessibilityRole="header">
             {model.heading}
           </Text>
           <Text testID={`superset-intro-${page}`} style={[text('body'), styles.soft]}>
             {model.intro}
           </Text>
         </View>
-        <Pressable
-          testID={`fold-all-${page}`}
-          onPress={() => setFold(foldAll(model.rounds, !anyOpen))}
-          accessibilityRole="button"
-          accessibilityLabel={anyOpen ? 'Collapse all rounds' : 'Expand all rounds'}
-          hitSlop={8}
-          style={({ pressed }) => [styles.foldAll, pressed && { opacity: pressedOpacity }]}
-        >
-          <Text style={[text('sectionHeading'), styles.link]}>{anyOpen ? 'Collapse all' : 'Expand all'}</Text>
-        </Pressable>
+        {layout.split ? null : foldAllButton}
       </View>
       <View>
         {model.exercises.map((ex, i) => {
@@ -468,7 +566,7 @@ export function SupersetPage({
                     detail={details[ex.exerciseId]}
                     testID={`demo-${idKey}`}
                     label={ex.label}
-                    size={SLIM_PHOTO}
+                    size={layout.slimDemo}
                     onPress={() => handlers.onInfo(ex)}
                   />
                   <ExerciseDot testID={`exercise-tag-${idKey}`} index={ex.exerciseIndex} />
@@ -521,6 +619,12 @@ export function SupersetPage({
           </View>
         ) : null}
       </View>
+      {layout.split ? cardView : null}
+    </>
+  );
+  const rounds = (
+    <>
+      {layout.split ? foldAllButton : null}
       {model.rounds.map((round) => {
         const open = isRoundOpen(fold, round);
         const done = round.kind === 'done';
@@ -569,15 +673,14 @@ export function SupersetPage({
         />
       ) : null}
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
-    </View>
+      {layout.split ? null : cardView}
+    </>
   );
+  return <PageColumns layout={layout} gap={space[3]} info={info} sets={rounds} />;
 }
 
 /** Above this text size a superset's exercise row puts Swap and ··· on a line of their own. */
 const STACK_ABOVE_SCALE = 1.3;
-
-/** The photo on a superset's exercise row. */
-const SLIM_PHOTO = 48;
 
 const DOT = 26;
 
@@ -585,9 +688,11 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bold: { fontFamily: fontFamilyFor('sans', 800) },
   rowCentre: { flexDirection: 'row', alignItems: 'center' },
+  rowStart: { flexDirection: 'row', alignItems: 'flex-start' },
   // The logger stays in Bricolage (PO, 2026-11-23): no serif here, even for the exercise name.
   sans: { fontFamily: fontFamilyFor('sans', 800), letterSpacing: -0.3 },
-  name: { fontSize: 24 },
+  split: { flexDirection: 'row', alignItems: 'flex-start' },
+  noteCard: { backgroundColor: palette.surface },
   soft: { color: palette.text2 },
   note: { backgroundColor: palette.infoBg, color: palette.text, overflow: 'hidden' },
   overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.4 },
@@ -612,6 +717,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: palette.card },
   addRow: { flexDirection: 'row' },
   foldAll: { minHeight: tapTarget.min, justifyContent: 'center' },
+  foldAllEnd: { alignSelf: 'flex-end' },
   foldBox: { backgroundColor: palette.surface, overflow: 'hidden' },
   foldLine: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.logging },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center' },

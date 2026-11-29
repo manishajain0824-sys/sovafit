@@ -29,10 +29,16 @@ export function textStyle(role: TypeRole, device: Device): TextStyle {
  */
 export const LOG_TEXT_SCALE = 1.1;
 
-/** A type role on the logging pages: the app's size times LOG_TEXT_SCALE, rounded to whole points. */
+/**
+ * On an iPad the logging pages read bigger again (iPad logger layout): the wider column and taller boxes would make the
+ * phone's sizes look small, and the iPad often sits further away, on a bench or a stand.
+ */
+export const LOG_TEXT_SCALE_TABLET = 1.2;
+
+/** A type role on the logging pages: the app's size times LOG_TEXT_SCALE (iPad: _TABLET), rounded to whole points. */
 export function logTextStyle(role: TypeRole, device: Device): TextStyle {
   const t = typeScale[role];
-  const fontSize = Math.round(t.size[device] * LOG_TEXT_SCALE);
+  const fontSize = Math.round(t.size[device] * (device === 'tablet' ? LOG_TEXT_SCALE_TABLET : LOG_TEXT_SCALE));
   const base = textStyle(role, device);
   return {
     ...base,

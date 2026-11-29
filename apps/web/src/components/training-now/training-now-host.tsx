@@ -175,8 +175,9 @@ export function TrainingNowHost({
   return (
     <div className={styles.host} data-training-now="" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       {showTabs ? (
-        <div className={cx(styles.band, styles.bleedSides, styles.bleedTop, current?.kind !== 'watch' && styles.bandSolo)}>
-          <div className={cx(styles.inner, styles.tabRow)}>
+        <div className={cx(styles.band, styles.bleedSides, styles.bleedTop)}>
+          {/* Watching: as wide as the live header under it (a landscape iPad), so the bubbles line up with its left edge. */}
+          <div className={cx(styles.inner, current?.kind === 'watch' && styles.innerWide, styles.tabRow)}>
             <p className={styles.tabLabel} id="training-now-label">
               TRAINING NOW
             </p>
