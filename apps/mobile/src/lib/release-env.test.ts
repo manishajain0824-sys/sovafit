@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+// CommonJS, run by Xcode for Release builds (plugins/with-release-guards.js).
+import { releaseEnvProblems } from '../../plugins/release-env.js';
+
+const jwt = (role: string) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.sig`;
+
+describe('releaseEnvProblems (fails a Release build)', () => {
+  it('accepts the hosted project over https with the anon or publishable key', () => {
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'https://abc.supabase.co', EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('anon') })).toEqual([]);
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'https://abc.supabase.co', EXPO_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_x' })).toEqual([]);
+  });
+
+  it('refuses http, a local address and a missing or bad URL', () => {
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321', EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('anon') })[0]).toContain('must be https');
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'https://192.168.1.5', EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('anon') })[0]).toContain('local address');
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'nope', EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('anon') })[0]).toContain('missing or not a URL');
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('anon') })).toHaveLength(1);
+  });
+
+  it('refuses a service-role or secret key', () => {
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'https://abc.supabase.co', EXPO_PUBLIC_SUPABASE_ANON_KEY: jwt('service_role') })).toHaveLength(1);
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'https://abc.supabase.co', EXPO_PUBLIC_SUPABASE_ANON_KEY: 'sb_secret_x' })[0]).toContain('secret key');
+    expect(releaseEnvProblems({ EXPO_PUBLIC_SUPABASE_URL: 'https://abc.supabase.co' })[0]).toContain('missing');
+  });
+});
