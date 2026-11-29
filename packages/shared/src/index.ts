@@ -334,6 +334,7 @@ export {
   LogSetDoc,
   LogSetTarget,
   LogSubstituteOption,
+  LogSwap,
   LogSwapSnapshot,
   WorkoutLogDoc,
   parseLogSubstituteOptionLenient,
@@ -342,6 +343,8 @@ export {
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
 export { emptyLog, startLogFromWorkout } from './logs/start';
+export { PAST_WORKOUT_CHOICES, lastDoneLabel, pastWorkoutChoices, swapHeadline, swapLogEmpty, swapLogFromPast } from './logs/workout-swap';
+export type { PastWorkout } from './logs/workout-swap';
 export { canStartSessionOn, coachSessionState, completeAllOpenSets, completeAllSets, isLoggedByCoach, loggerKind } from './logs/coach-session';
 export { logReviewByLog } from './logs/review';
 export type { LogReview } from './logs/review';

@@ -32,15 +32,23 @@ import {
  */
 export function startOrResume(
   existing: WorkoutLogDoc | null,
-  /** The planned workout, or the name of an unplanned one. */
-  from: WorkoutDoc | string,
+  /** The planned workout, the name of an unplanned one, or a builder of the new log (a swap: shared workout-swap). */
+  from: LogSource,
   makeId: () => string,
   nowIso: string,
 ): WorkoutLogDoc {
   if (existing?.status === 'in_progress') return existing;
-  const fresh = typeof from === 'string' ? emptyLog(from, makeId, nowIso) : startLogFromWorkout(from, makeId, nowIso);
+  const fresh =
+    typeof from === 'string'
+      ? emptyLog(from, makeId, nowIso)
+      : 'build' in from
+        ? from.build(makeId, nowIso)
+        : startLogFromWorkout(from, makeId, nowIso);
   return { ...fresh, revision: 1 };
 }
+
+/** What a new log starts from: a planned workout, an unplanned workout's name, or a builder (Swap today's workout). */
+export type LogSource = WorkoutDoc | string | { build: (makeId: () => string, nowIso: string) => WorkoutLogDoc };
 
 /** "5 Nov · 10:40 AM" in the phone's own time zone, for a coach comment. */
 export function formatCommentTime(iso: string): string {

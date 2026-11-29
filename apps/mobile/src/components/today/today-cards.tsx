@@ -52,6 +52,8 @@ import { fontFamilyFor } from '@/theme/fonts';
 import plate from '../../../assets/images/today/plate.webp';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
+import { SwapIcon } from '@/components/ui/icons';
+import { swappedLine, type SwapLog } from '@/lib/workout-swap-logic';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
 export { HERO_RADIUS } from '@/components/ui/hero';
@@ -102,6 +104,7 @@ export function WorkoutCard({
   onStart,
   onView,
   upNext = null,
+  onSwap,
 }: {
   workout: WorkoutSummary;
   /** The whole plan, once read (for the time); null meanwhile. */
@@ -116,8 +119,10 @@ export function WorkoutCard({
   onView: (logId: string) => void;
   /** Once all of today's workouts are done: the next planned one, shown inside this done card. */
   upNext?: UpNext | null;
+  /** Swap today's workout: shown as a small "Swap" pill when given (swapButtonVisible). */
+  onSwap?: (() => void) | undefined;
 }) {
-  const { text, space } = useTheme();
+  const { text, space, radius } = useTheme();
   const router = useRouter();
   const totals = doc ? planTotals(doc) : null;
   const facts = workoutFacts(totals?.exercises ?? workout.exerciseCount, totals?.sets ?? null);
@@ -148,8 +153,25 @@ export function WorkoutCard({
       />
       <View pointerEvents="box-none" style={{ gap: space[2] }}>
         {/* The words don't catch taps (the card under them does), but VoiceOver and the tests still read them. */}
-        <View pointerEvents="none">
-          <Overline color={photoCard.copperText}>{overline}</Overline>
+        <View pointerEvents="box-none" style={[styles.row, { gap: space[2] }]}>
+          <View pointerEvents="none" style={styles.flex}>
+            <Overline color={photoCard.copperText}>{overline}</Overline>
+          </View>
+          {onSwap && !going ? (
+            <Pressable
+              testID={`today-swap-${workout.id}`}
+              onPress={onSwap}
+              accessibilityRole="button"
+              accessibilityLabel={`Swap ${workout.name}`}
+              accessibilityHint="Do a past workout or build your own instead"
+              style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 }, pressed && styles.pressed]}
+            >
+              <SwapIcon size={15} color={photoCard.text} />
+              <Text style={[text('sectionHeading'), styles.onPhoto]} maxFontSizeMultiplier={1.4}>
+                Swap
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
         <View pointerEvents="none" style={[styles.photoText, { gap: space[2] }]}>
           <Text style={[text('screenTitle'), styles.photoTitle]} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={3}>
@@ -305,6 +327,47 @@ function Moon() {
   );
 }
 
+/**
+ * Today's planned workout after a swap (approved swap mockup): it stays on today marked "Swapped", with what the client
+ * did instead and Continue (still going) or View log (done).
+ */
+export function SwappedCard({
+  workout,
+  swap,
+  onOpen,
+  onView,
+}: {
+  workout: WorkoutSummary;
+  swap: SwapLog;
+  /** Carries on with the swapped-in workout. */
+  onOpen: (logId: string) => void;
+  /** Opens its summary. */
+  onView: (logId: string) => void;
+}) {
+  const { text, space, radius } = useTheme();
+  const going = swap.status === 'in_progress';
+  return (
+    <View testID={`today-swapped-${workout.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }]}>
+      <View style={[styles.swappedChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
+        <Text style={[text('caption'), styles.ink, styles.bold]}>Swapped</Text>
+      </View>
+      <Text style={[text('sectionHeading'), styles.cardTitle]} numberOfLines={2}>
+        {workout.name}
+      </Text>
+      <Text style={[text('body'), styles.muted]}>{`${swappedLine(swap)}. Still in your plan.`}</Text>
+      <Pressable
+        testID={going ? `today-swap-continue-${workout.id}` : `today-swap-view-${workout.id}`}
+        onPress={() => (going ? onOpen(swap.logId) : onView(swap.logId))}
+        accessibilityRole="button"
+        accessibilityLabel={going ? `Continue ${swap.name}` : `View ${swap.name}`}
+        style={({ pressed }) => [styles.smallButton, { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
+      >
+        <Text style={text('sectionHeading')}>{going ? 'Continue workout ›' : 'View log ›'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function RestCard({
   next,
   today,
@@ -312,8 +375,8 @@ export function RestCard({
 }: {
   next: WorkoutSummary | null;
   today: string;
-  /** (c) nothing planned: start an unplanned workout. */
-  onLogAnyway: () => void;
+  /** (c) nothing planned: start an unplanned workout. Left out (no button) when the coach doesn't allow it. */
+  onLogAnyway?: (() => void) | undefined;
 }) {
   const { text, space, colors } = useTheme();
   const router = useRouter();
@@ -340,7 +403,7 @@ export function RestCard({
             <Text style={text('sectionHeading')}>View</Text>
           </Pressable>
         </>
-      ) : (
+      ) : onLogAnyway ? (
         <Pressable
           testID="today-log-anyway"
           onPress={onLogAnyway}
@@ -351,7 +414,7 @@ export function RestCard({
           <PlusIcon color={colors.text} />
           <Text style={text('sectionHeading')}>Log a workout anyway</Text>
         </Pressable>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -621,6 +684,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   goText: { color: photoCard.onPrimary },
+  swapPill: {
+    minHeight: tapTarget.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: photoCard.text2,
+    backgroundColor: photoCard.bg,
+  },
+  swappedChip: { alignSelf: 'flex-start', backgroundColor: palette.fill },
   restCard: { backgroundColor: palette.card, borderRadius: HERO_RADIUS_LOCAL, overflow: 'hidden' },
   restTitle: { fontSize: 32, letterSpacing: -0.3 },
   restText: { fontSize: 15.5, maxWidth: '72%' },

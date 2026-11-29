@@ -55,7 +55,14 @@ export type AssignmentSummary = {
   dates: IsoDate[];
 };
 /** A workout the client added and finished themselves (a completed log with no planned workout). */
-export type ClientLogEntry = { id: string; name: string; finishedAt: string; durationS?: number };
+export type ClientLogEntry = {
+  id: string;
+  name: string;
+  finishedAt: string;
+  durationS?: number;
+  /** Done instead of a planned workout (Swap today's workout): "Swapped A for B" / "Built their own: B". */
+  swap?: { title: string; note: string | null };
+};
 export type PickerProgram = { id: string; name: string; weeks: number; slots: { week: number; day: number }[] };
 type LibraryWorkout = { id: string; name: string };
 
@@ -419,7 +426,7 @@ export function ClientCalendar({
     for (const l of [...nearbyClientLogs, ...clientLogs]) {
       byId.set(`log-${l.id}`, {
         id: `log-${l.id}`,
-        name: l.name,
+        name: l.swap?.title ?? l.name,
         programName: null,
         logId: l.id,
         addedByClient: true,
@@ -428,7 +435,8 @@ export function ClientCalendar({
         ...(l.durationS !== undefined ? { durationS: l.durationS } : {}),
       });
     }
-    const all = [...byId.values()].map((w) => ({ ...w, done: Boolean(w.logId) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    // A planned workout the client swapped counts as dealt with: it is never the next one to do.
+    const all = [...byId.values()].map((w) => ({ ...w, done: Boolean(w.logId) || Boolean(w.swapped) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     return lastAndNextWorkout(all, today);
   }, [entries, nearby, nearbyClientLogs, clientLogs, items, today, timeZone]);
   // No workouts at all (and a past client's read-only page): the calendar as before, no cards and no date bar.
@@ -469,7 +477,14 @@ export function ClientCalendar({
   const days: Record<IsoDate, CalendarItem[]> = {};
   for (const { date, ...item } of items) (days[date] ??= []).push(item);
   for (const log of clientLogs) {
-    (days[localDateOf(log.finishedAt, timeZone)] ??= []).push({ id: `log-${log.id}`, name: log.name, programName: null, logId: log.id, addedByClient: true });
+    (days[localDateOf(log.finishedAt, timeZone)] ??= []).push({
+      id: `log-${log.id}`,
+      name: log.swap?.title ?? log.name,
+      programName: null,
+      logId: log.id,
+      addedByClient: true,
+      ...(log.swap ? { swapNote: log.swap.note ?? '' } : {}),
+    });
   }
   const status = inFlight > 0 ? 'Saving…' : savedOnce ? 'All changes saved' : '';
   // Empty: nothing in the days on screen (planned, or added by the client) and no program still running.

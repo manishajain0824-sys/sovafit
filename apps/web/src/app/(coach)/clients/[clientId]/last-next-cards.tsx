@@ -79,6 +79,8 @@ export function LastNextCards({
               <p className={styles.lastNextDoneNote}>
                 <span aria-hidden="true">✓</span> Done
               </p>
+            ) : last.swapped ? (
+              <p className={styles.lastNextMeta}>Swapped by client</p>
             ) : (
               <p className={styles.lastNextMissedNote}>
                 <span aria-hidden="true">!</span> Missed

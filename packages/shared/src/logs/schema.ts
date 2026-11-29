@@ -142,6 +142,18 @@ export const LogBlockDoc = z.object({
 export type LogBlockDoc = z.infer<typeof LogBlockDoc>;
 
 /**
+ * A log done instead of the client's planned workout of today (Swap today's workout): the planned workout it replaced
+ * (it stays on its day) and how: 'past' (a past workout done again) or 'own' (built their own). The server stores it
+ * only for today's own planned workout while the coach allows swapping. Optional: older builds and the coach website
+ * never send it, and the server keeps what it has when a doc leaves it out.
+ */
+export const LogSwap = z.object({
+  replacesWorkoutId: z.uuid(),
+  kind: z.enum(['past', 'own']),
+});
+export type LogSwap = z.infer<typeof LogSwap>;
+
+/**
  * Superset round equality is deliberately not enforced: a client may add a set
  * to one exercise mid-workout.
  */
@@ -159,6 +171,7 @@ export const WorkoutLogDoc = z
     notes: z.string().max(2000).nullable(),
     sections: z.array(WorkoutSectionDoc).max(10).default([]),
     blocks: z.array(LogBlockDoc).max(MAX_LOG_BLOCKS),
+    swap: LogSwap.nullable().optional(),
   })
   .superRefine((doc, ctx) => {
     let completedSets = 0;
@@ -265,10 +278,18 @@ function withReadableSwap(e: RawObject): RawObject {
   return rest;
 }
 
+/** A log's swap as this build can read it: an unreadable one is dropped, never the whole log. */
+function withReadableLogSwap(raw: RawObject): RawObject {
+  if (raw.swap === undefined || raw.swap === null || LogSwap.safeParse(raw.swap).success) return raw;
+  const rest = { ...raw };
+  delete rest.swap;
+  return rest;
+}
+
 /** A log saved on the phone or sent by the server, with unknown tracking types read as the fallback. */
 export function parseWorkoutLogDocLenient(raw: unknown) {
   if (!isRawObject(raw)) return WorkoutLogDoc.safeParse(raw);
-  const fixed = mapRawArray(raw, 'blocks', (b) =>
+  const fixed = mapRawArray(withReadableLogSwap(raw), 'blocks', (b) =>
     mapRawArray(b, 'exercises', (e) =>
       mapRawArray(withReadableSwap(withReadableExerciseOptions(withKnownTrackingType(e))), 'substituteOptions', (o) =>
         withReadableExerciseOptions(withKnownTrackingType(o)),

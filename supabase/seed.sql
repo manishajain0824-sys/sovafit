@@ -37,6 +37,9 @@ begin
   insert into public.workspace_members (workspace_id, user_id, role) values
     (ws, coach, 'owner'),
     (ws, cl, 'client');
+  -- Swap today's workout is on for the demo client, so this build still shows "+ Log a workout not on the plan" to the
+  -- Maestro flows that use it (log-unplanned.yaml). Real clients start with it off.
+  insert into public.client_settings (workspace_id, user_id, allow_workout_swap) values (ws, cl, true);
 end;
 $$;
 

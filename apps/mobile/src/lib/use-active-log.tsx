@@ -28,6 +28,8 @@ import {
   discardLog,
   finishLog,
   reopenLog,
+  swapLogEmpty,
+  swapLogFromPast,
   toggleSet,
   type SetValues,
   type WorkoutDoc,
@@ -47,6 +49,7 @@ import {
   startOrResume,
   within,
   type FinishedNote,
+  type LogSource,
 } from './active-log-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
@@ -97,8 +100,13 @@ export type ActiveLog = {
   finishedLog: WorkoutLogDoc | null;
   /** Resumes the workout in progress (whichever it is), or starts this one. Never creates a second. */
   start: (workout: WorkoutDoc) => Promise<WorkoutLogDoc>;
-  /** Same, for an unplanned workout with this name. */
-  startEmpty: (name: string) => Promise<WorkoutLogDoc>;
+  /**
+   * Same, for an unplanned workout with this name. With `replacesWorkoutId`, it is built instead of that planned
+   * workout of today (Swap today's workout: "Build my own").
+   */
+  startEmpty: (name: string, replacesWorkoutId?: string) => Promise<WorkoutLogDoc>;
+  /** Same, for a past workout done again instead of today's planned workout (Swap today's workout). */
+  startPast: (source: WorkoutLogDoc, replacesWorkoutId: string) => Promise<WorkoutLogDoc>;
   /** The workout in progress, read from the phone, or null. */
   resume: () => Promise<WorkoutLogDoc | null>;
   /** One edit with an op from @caltracker/shared. Refused once the stored log is no longer in progress. */
@@ -361,7 +369,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   }, [sessionLoading, userId, workspaceId]);
 
   const begin = useCallback(
-    (from: WorkoutDoc | string): Promise<WorkoutLogDoc> => {
+    (from: LogSource): Promise<WorkoutLogDoc> => {
       const me = current.current;
       if (!me) return Promise.reject(new Error('You are signed out. Sign in again.'));
       // Start tapped twice: the second tap gets the first tap's answer.
@@ -581,9 +589,17 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     getTaskTracker().start('log_workout');
     return begin(w);
   }, [begin]);
-  const startEmpty = useCallback((name: string) => {
-    getTaskTracker().start('log_workout', 'empty');
-    return begin(name);
+  const startEmpty = useCallback((name: string, replacesWorkoutId?: string) => {
+    if (!replacesWorkoutId) {
+      getTaskTracker().start('log_workout', 'empty');
+      return begin(name);
+    }
+    getTaskTracker().start('log_workout', 'swap_own');
+    return begin({ build: (makeId, at) => swapLogEmpty(name, replacesWorkoutId, makeId, at) });
+  }, [begin]);
+  const startPast = useCallback((source: WorkoutLogDoc, replacesWorkoutId: string) => {
+    getTaskTracker().start('log_workout', 'swap_past');
+    return begin({ build: (makeId, at) => swapLogFromPast(source, replacesWorkoutId, makeId, at) });
   }, [begin]);
   const dismissBanner = useCallback(() => setBanner(null), []);
   const refreshFromServer = useCallback(async () => {
@@ -662,6 +678,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       forgetFinished,
       start,
       startEmpty,
+      startPast,
       resume,
       op,
       tick,
@@ -688,6 +705,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       forgetFinished,
       start,
       startEmpty,
+      startPast,
       resume,
       op,
       tick,
