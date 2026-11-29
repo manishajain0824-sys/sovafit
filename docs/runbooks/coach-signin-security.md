@@ -138,11 +138,16 @@ Supabase Auth holds the passkey settings per project, so each environment has it
 | Environment | Relying Party ID | Origins |
 | --- | --- | --- |
 | Local | `localhost` | `http://localhost:3000` |
-| Staging | `staging.caltracker.app` | `https://staging.caltracker.app` |
-| Production | decide at go-live (`caltracker.app` lets passkeys work on every subdomain) | `https://caltracker.app` |
+| Live (project `vfjnnofocxbpnhwpvkva`) | `sovafit.app` | `https://sovafit.app` |
 
-**The RP ID can't change later**: every passkey made under one ID stops working under another. Staging passkeys will
-not carry over to production.
+History: `staging.caltracker.app`, then `staging.sovafit.app` (28 Nov 2026), then `sovafit.app` at the move to the root
+domain (`docs/runbooks/apex-cutover.md`). `sovafit.app` is final: as the registrable domain it also covers any
+subdomain (a browser on `x.sovafit.app` may use it), so the site can move between subdomains and the root without
+breaking passkeys again.
+
+**Changing the RP ID breaks passkeys**: every passkey made under one ID stops working under another (the browser won't
+offer it and Supabase rejects its signature). Coaches then sign in with password + authenticator code (or a recovery
+code) and add the passkey again.
 
 Local: the pinned Supabase CLI (2.67.1) doesn't know `[auth.passkey]`, so passkeys are off on the default local and CI
 stacks (their Auth is v2.184 and has no passkeys either; the passkey e2e tests skip themselves there). To try passkeys
@@ -153,14 +158,13 @@ upgraded, the same goes in `supabase/config.toml` as `[auth.passkey] enabled = t
 
 ## Hosted settings (staging), applied by hand after review
 
-1. Authentication → Passkeys: enable; RP display name `CalTracker`; RP ID `staging.caltracker.app`; origins
-   `https://staging.caltracker.app`. Then check it took: `curl -s https://<staging-ref>.supabase.co/auth/v1/settings -H
+1. Authentication → Passkeys: enable; RP display name `Sovafit`; RP ID `sovafit.app`; origins `https://sovafit.app`. Then check it took: `curl -s https://<staging-ref>.supabase.co/auth/v1/settings -H
    "apikey: <anon key>"` must show `"passkeys_enabled":true`. (While it doesn't, passkey sign-ins are refused.)
 2. Authentication → Sign In / Providers → **Allow new users to sign up: off**. Coach creation (admin-coach,
    `inviteUserByEmail`) and invite acceptance (accept-invite, `admin.createUser`) use admin APIs and keep working.
 3. Leave Supabase's own **CAPTCHA protection off**: it would demand a Turnstile token on every sign-in, including the
    iPhone app's client sign-in, which has no widget. Turnstile is checked by the coach website itself.
-4. Cloudflare → Turnstile: add a widget for `staging.caltracker.app` (managed mode). Put its keys on the web Worker as
+4. Cloudflare → Turnstile: a widget for `sovafit.app` (managed mode; the hostname also covers its subdomains). Put its keys on the web Worker as
    `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
 5. Web Worker secrets: `SUPABASE_SERVICE_ROLE_KEY` (staging's), `TRUSTED_DEVICE_SECRET`, `RECOVERY_CODE_PEPPER`.
 6. Authentication → Attack protection → **Prevent use of leaked passwords: on** (Pro plan).
