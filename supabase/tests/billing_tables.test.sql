@@ -23,7 +23,8 @@ $$;
 
 -- Fixture rows (as the test owner, like the service role would write them)
 insert into public.workspace_billing (workspace_id, market, status, tier_code) values
-  (:'ws1', 'usd', 'trialing', 'free'), (:'ws2', 'inr', 'free', 'free');
+  (:'ws1', 'usd', 'trialing', 'free'), (:'ws2', 'inr', 'free', 'free')
+  on conflict (workspace_id) do update set market = excluded.market, status = excluded.status, tier_code = excluded.tier_code;
 insert into public.paused_clients (workspace_id, user_id) values (:'ws1', :'client'), (:'ws2', :'client');
 insert into public.billing_events (razorpay_event_id, event_type, payload, workspace_id, workspace_name)
   values ('evt_1', 'subscription.charged', '{}', :'ws1', 'BT One');
@@ -84,7 +85,8 @@ select tests.create_user('bt-coach3@t.local', 'BT Coach Three') as coach3 \gset
 select tests.create_workspace('BT Gone', :'coach3') as ws3 \gset
 insert into public.billing_payments (razorpay_payment_id, workspace_id, workspace_name, amount_minor, currency, status)
   values ('pay_gone', :'ws3', 'BT Gone', 100, 'USD', 'captured');
-insert into public.workspace_billing (workspace_id, market, status, tier_code) values (:'ws3', 'usd', 'free', 'free');
+insert into public.workspace_billing (workspace_id, market, status, tier_code) values (:'ws3', 'usd', 'free', 'free')
+  on conflict (workspace_id) do update set status = excluded.status;
 delete from public.workspaces where id = :'ws3';
 select is((select workspace_id is null and workspace_name = 'BT Gone' from public.billing_payments where razorpay_payment_id = 'pay_gone'),
   true, 'payment survives workspace deletion with a name snapshot');
