@@ -41,6 +41,13 @@ describe('lastAndNextWorkout', () => {
     expect(lastAndNextWorkout([w('x', '2026-11-27'), w('y', '2026-11-27')], TODAY).last?.id).toBe('y');
   });
 
+  it('two done on the same day: the one finished later is the last, whatever the list order', () => {
+    const early = { id: 'e', date: '2026-11-27', done: true, finishedAt: '2026-11-27T08:00:00Z' };
+    const late = { id: 'l', date: '2026-11-27', done: true, finishedAt: '2026-11-27T18:00:00Z' };
+    expect(lastAndNextWorkout([late, early], TODAY).last?.id).toBe('l');
+    expect(lastAndNextWorkout([early, late], TODAY).last?.id).toBe('l');
+  });
+
   it('two on the same upcoming day: the first in the list (the calendar order) is next', () => {
     expect(lastAndNextWorkout([w('x', '2026-11-29'), w('y', '2026-11-29')], TODAY).next?.id).toBe('x');
   });
