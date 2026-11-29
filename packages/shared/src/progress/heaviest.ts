@@ -264,6 +264,8 @@ export type StrengthExerciseRow = {
   lastSession: string;
   /** "82.5 kg". */
   heaviest: string;
+  /** The heaviest weight in stored kg (for an assisted lift, the assistance: lower is better). */
+  heaviestKg: number;
   /** "+17.5 kg", "No change", or null with one session. */
   sinceStart: string | null;
   direction: HeaviestChange['direction'] | null;
@@ -298,6 +300,7 @@ export function strengthExerciseRows(
           lastDate: last.date,
           lastSession: `${setText(last.heaviest, units, style)} · ${formatRelativeDay(last.date, today)}`,
           heaviest: loadText(best.heaviest.weightKg, units, style),
+          heaviestKg: best.heaviest.weightKg,
           sinceStart: change?.short ?? null,
           direction: change?.direction ?? null,
           trend: inRange.map((s) => s.heaviest.weightKg),
@@ -305,6 +308,23 @@ export function strengthExerciseRows(
       ];
     })
     .sort((a, b) => (a.lastDate < b.lastDate ? 1 : a.lastDate > b.lastDate ? -1 : a.name.localeCompare(b.name)));
+}
+
+/**
+ * The Strength section's order (product owner, 2026-11-28): the heaviest weight lifted first, so the top 3 are the
+ * client's heaviest lifts. Ties go to the most recently trained, then the name. Assisted lifts (the weight is help, so
+ * lower is better) can't be compared with lifted weight and come after the rest, most recent first.
+ */
+export function strengthRowsByHeaviest(rows: readonly StrengthExerciseRow[]): StrengthExerciseRow[] {
+  const recent = (a: StrengthExerciseRow, b: StrengthExerciseRow) =>
+    a.lastDate < b.lastDate ? 1 : a.lastDate > b.lastDate ? -1 : a.name.localeCompare(b.name);
+  return [...rows].sort((a, b) => {
+    const aa = a.style === 'assisted';
+    const ba = b.style === 'assisted';
+    if (aa !== ba) return aa ? 1 : -1;
+    if (!aa && a.heaviestKg !== b.heaviestKg) return b.heaviestKg - a.heaviestKg;
+    return recent(a, b);
+  });
 }
 
 /**

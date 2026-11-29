@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { inputsFor, parseScanForm, scanFields, type CustomMetric } from './scan-form';
 
-const waist: CustomMetric = { id: '11111111-1111-1111-1111-111111111111', name: 'Waist', unit_label: 'in', min: 15, max: 80, archived_at: null };
-const old: CustomMetric = { id: '22222222-2222-2222-2222-222222222222', name: 'Neck', unit_label: '', min: 5, max: 30, archived_at: '2026-01-01T00:00:00Z' };
+const waist: CustomMetric = { id: '11111111-1111-1111-1111-111111111111', name: 'Waist', kind: 'number', unit_label: 'in', min: 15, max: 80, decimals: 1, archived_at: null };
+const old: CustomMetric = { id: '22222222-2222-2222-2222-222222222222', name: 'Neck', kind: 'number', unit_label: '', min: 5, max: 30, decimals: 1, archived_at: '2026-01-01T00:00:00Z' };
 
 describe('scanFields', () => {
   it('lists the standard measures, then active custom ones, labelled with the coach units', () => {
@@ -34,6 +34,14 @@ describe('parseScanForm', () => {
     expect(r.errors.body_fat_pct).toBe('Body fat (%) must be between 2 and 75.');
     expect(r.errors.weight_kg).toBe('Weight (lb): enter a number.');
     expect(r.errors[`custom:${waist.id}`]).toBe('Waist (in) must be between 15 and 80.');
+  });
+
+  it('quotes limits rounded inwards, so the quoted numbers are accepted', () => {
+    // Skeletal muscle mass 5–120 kg is 11.02–264.55 lb: quoted as 11.1 and 264.5 (not 11.0 / 264.6, which are refused).
+    const r = parseScanForm({ smm_kg: '300' }, fields, customs, 'lb');
+    expect(r.ok ? null : r.errors.smm_kg).toBe('Skeletal muscle mass (lb) must be between 11.1 and 264.5.');
+    expect(parseScanForm({ smm_kg: '11.1' }, fields, customs, 'lb').ok).toBe(true);
+    expect(parseScanForm({ smm_kg: '264.5' }, fields, customs, 'lb').ok).toBe(true);
   });
   it('keeps the stored value of a box left as it was', () => {
     const values = { weight_kg: 80.123 };
