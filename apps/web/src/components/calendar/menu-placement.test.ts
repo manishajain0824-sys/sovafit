@@ -100,3 +100,28 @@ it('keeps inside a scrolling box around it (the month grid), which would clip a 
   scroll.style.overflowX = 'visible';
   expect(shouldOpenUp(button, menu)).toBe(true);
 });
+
+/** The first-row workout above in a box styled `boxStyle`: does its menu (styled `menuStyle`) flip up? */
+function opensUpInBox(boxStyle: string, menuStyle = ''): boolean {
+  document.body.innerHTML = `<div style="${boxStyle}"><button></button><ul style="${menuStyle}"></ul></div>`;
+  const button = document.querySelector('button')!;
+  const menu = document.querySelector('ul')!;
+  const rect = (top: number, height: number) => () => ({ top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  Object.defineProperty(window, 'innerHeight', { value: 720, configurable: true });
+  document.querySelector('div')!.getBoundingClientRect = rect(430, 600);
+  menu.getBoundingClientRect = rect(0, 260);
+  button.getBoundingClientRect = rect(470, 44);
+  return shouldOpenUp(button, menu);
+}
+
+it('keeps inside a box that hides what overflows it (overflow: hidden)', () => {
+  expect(opensUpInBox('overflow: hidden')).toBe(false);
+});
+
+it('keeps inside a box that scrolls only up and down (overflow-y alone)', () => {
+  expect(opensUpInBox('overflow-y: auto')).toBe(false);
+});
+
+it('ignores the boxes around a fixed menu: it is placed against the window, so none of them cut it off', () => {
+  expect(opensUpInBox('overflow: hidden', 'position: fixed')).toBe(true);
+});

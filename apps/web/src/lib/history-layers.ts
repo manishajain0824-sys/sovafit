@@ -14,6 +14,12 @@
  * - While this module is stepping back, other history writes (a Link's push, router.replace) wait until it is done,
  *   so a "close the menu, then go to the page" can't be undone by the close.
  * - Stepping back over layers that didn't change the address is hidden from the router (same page, nothing to load).
+ * - A layer's `?sheet=<id>` is kept from the router too: written with the router's own history state, so its
+ *   history patch doesn't take it for a navigation, and its closing step is hidden. Told, the router "restores" to
+ *   the new address, which throws away a server action still saving (its fresh data is never shown) and loads the
+ *   page again from a request that can start before the save has landed: the calendar lost a workout just added
+ *   when its ⋯ "Move to…" opened while the add was still saving. The router's own writes while one is open keep the
+ *   `?sheet=` (withOpen).
  *
  * `useHistoryLayer` (AdaptiveDialog) is built on the same stack: its entries also put `?sheet=<id>` in the address.
  */
@@ -32,6 +38,8 @@ type Entry = {
   onBack?: () => BackResult;
   /** The address when it was pushed. */
   href: string;
+  /** The address under it (where closing it lands): its own minus `?<param>=<id>`, the one Next's router knows. */
+  under?: string;
   /** Closed by the app: step back over it once nothing open is above it. */
   closing: boolean;
   /** Written to history (false while a push waits its turn). */
@@ -187,6 +195,28 @@ function withoutClosed(url: string | URL | null | undefined): string | URL | nul
 /** The page a deferred push will land on: a write asked meanwhile belongs to that page. */
 let pendingPushPath: string | null = null;
 
+/** Next.js's own part of the current entry's history state (`__NA` and its tree), empty before it has written one. */
+function routerState(): Record<string, unknown> {
+  const state = window.history.state as Record<string, unknown> | null;
+  const own: Record<string, unknown> = {};
+  for (const key of ['__NA', '__PRIVATE_NEXTJS_INTERNALS_TREE']) if (state?.[key] !== undefined) own[key] = state[key];
+  return own;
+}
+
+/**
+ * The router writing the address while a pop-up in it is the current entry (a server action's refresh): it doesn't
+ * know the `?sheet=<id>` (rawPush kept it out), so it is put back, or the address would show the pop-up as closed.
+ */
+function withOpen(url: string | URL | null | undefined): string | URL | null | undefined {
+  if (url == null || !topIsCurrent()) return url;
+  const open = [...stack].reverse().find((e) => e.pushed && e.address);
+  if (!open?.address) return url;
+  const u = new URL(String(url), window.location.href);
+  if (u.pathname !== window.location.pathname || u.searchParams.has(open.address.param)) return url;
+  u.searchParams.set(open.address.param, open.address.id);
+  return `${u.pathname}${u.search}${u.hash}`;
+}
+
 /** Writes history ourselves, through the (Next-patched) methods so the router's state and address stay in step. */
 function write(fn: () => void) {
   writing = true;
@@ -211,12 +241,20 @@ function rawPush(entry: Entry) {
     // A leftover ?sheet= (a shared link, a reload while open): off this entry first, so Back lands on the plain page.
     if (new URL(window.location.href).searchParams.has(param)) {
       const plain = withParam(window.location.href, param, null);
-      write(() => window.history.replaceState(window.history.state, '', plain));
+      // Without the router's state, so the router takes the plain address too (it loaded the page with the
+      // ?sheet=, and never hears the closing step that lands here).
+      const state = { ...(window.history.state as Record<string, unknown> | null) };
+      delete state.__NA;
+      delete state.__PRIVATE_NEXTJS_INTERNALS_TREE;
+      write(() => window.history.replaceState(state, '', plain));
     }
     url = withParam(window.location.href, param, id);
   }
+  entry.under = window.location.href;
   entry.href = url ? new URL(url, window.location.href).href : window.location.href;
-  write(() => window.history.pushState({ [SEQ]: entry.seq }, '', url));
+  // With the router's own state (Next's __NA and tree, as its patch would copy), so the patch passes it straight
+  // through instead of making it a navigation (see the top of this file).
+  write(() => window.history.pushState({ ...routerState(), [SEQ]: entry.seq }, '', url));
   currentSeq = entry.seq;
 }
 
@@ -389,15 +427,14 @@ function onPopState(e: PopStateEvent) {
   }
   for (const g of gone) if (g.address) closedAddresses.set(g.address.param, g.address.id);
   const t = traversals[0];
-  // Same address under the layers that went: the router has nothing to do (and nothing waiting must be undone).
+  // Back on the address under the layers that went (a pop-up's ?sheet= gone, which the router never knew): the router
+  // has nothing to do (and nothing waiting must be undone).
   const lowest = gone[gone.length - 1];
-  const sameAddress = lowest !== undefined && window.location.href === lowest.href;
+  const sameAddress = lowest !== undefined && window.location.href === (lowest.under ?? lowest.href);
   if (t?.own) {
     // Never hidden when it left the page: the router must show where it landed.
-    // Nor when it closed a pop-up that was in the address (?sheet=): the router must drop it from its own state too.
     const samePage = window.location.pathname === t.fromPath;
-    const inAddress = gone.some((g) => g.address);
-    if (samePage && !inAddress && (t.hide || sameAddress || deferred.length > 0)) e.stopImmediatePropagation();
+    if (samePage && (t.hide || sameAddress || deferred.length > 0)) e.stopImmediatePropagation();
     t.done(true);
     return;
   }
@@ -636,7 +673,7 @@ export function installHistoryLayers() {
     const run = () => {
       // Asked on a page the tab has since left (a Back raced it): it belongs to that page, not this one.
       if (window.location.pathname !== fromPath) return;
-      url = withoutClosed(url);
+      url = withOpen(withoutClosed(url));
       const base = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
       const cur = h.state && typeof h.state === 'object' ? (h.state as Record<string, unknown>) : {};
       // Keep the entry's number whatever the caller passed (often null).

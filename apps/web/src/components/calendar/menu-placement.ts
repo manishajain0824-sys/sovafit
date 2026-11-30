@@ -44,15 +44,19 @@ function overlayEdges(doc: Document, top: number, bottom: number): { top: number
  * Boxes around `el` that clip it (overflow other than visible, such as the month grid's sideways scroll: overflow-x
  * auto also clips top and bottom). Narrows `top`/`bottom` to the part all of them leave visible, so a menu isn't
  * flipped above (or opened below) the edge of a box that would cut it off. An absolutely placed menu is clipped only by
- * its containing block (offsetParent) and the boxes around that, so the walk starts there.
+ * its containing block (offsetParent) and the boxes around that, so the walk starts there. A fixed menu is placed
+ * against the window, out of every scrolling box, so none of them clip it.
  */
 function clippingEdges(el: HTMLElement, top: number, bottom: number): { top: number; bottom: number } {
   const doc = el.ownerDocument;
   const win = doc.defaultView;
+  if (win?.getComputedStyle(el).position === 'fixed') return { top, bottom };
   const start = el.offsetParent instanceof HTMLElement ? el.offsetParent : el.parentElement;
   for (let p = start; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
     const style = win?.getComputedStyle(p);
-    if (!style || (style.overflowX === 'visible' && style.overflowY === 'visible')) continue;
+    // The shorthand too: browsers expand it into both axes, jsdom (the unit tests) doesn't.
+    const values = [style?.overflowX, style?.overflowY, ...(style?.overflow ?? '').split(' ')];
+    if (values.every((v) => !v || v === 'visible')) continue;
     const r = p.getBoundingClientRect();
     top = Math.max(top, r.top);
     bottom = Math.min(bottom, r.bottom);
