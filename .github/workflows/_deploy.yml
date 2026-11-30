@@ -348,10 +348,14 @@ jobs:
           CHECK_ADMIN: ${{ steps.admin.outputs.deploy }}
           BUILD_SHA: ${{ steps.newest.outputs.head }}
         run: |
-          # Each app runs with the target's own wrangler config (name, self-reference binding).
+          # Each app runs with the target's own wrangler config (name, self-reference binding), and the Worker sees the
+          # requests as sent to the live site's host (--local-upstream). Without it wrangler uses the config's FIRST
+          # route as the origin: production web's is staging.sovafit.app, which proxy.ts 301s to the coach site, so the
+          # app was never reached and /sign-in had no X-Sovafit-Build (Deploy production run 46379780193).
+          # scripts/wrangler-targets.ts checks that each site URL below is one of its config's routes.
           check() {
-            app="$1"; port="$2"; config="$3"
-            (cd "apps/$app" && pnpm exec wrangler dev --config "$config" --port "$port" --ip 127.0.0.1 > "/tmp/wrangler-$app.log" 2>&1) &
+            app="$1"; port="$2"; config="$3"; host="${4#https://}"
+            (cd "apps/$app" && pnpm exec wrangler dev --config "$config" --port "$port" --ip 127.0.0.1 --local-upstream "$host" > "/tmp/wrangler-$app.log" 2>&1) &
             pid=$!
             for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 2; done
             status=0
@@ -362,11 +366,11 @@ jobs:
               node .deploy-tools/scripts/deploy-target.ts live-build --url "http://127.0.0.1:$port/sign-in" --target "$TARGET" --sha "$BUILD_SHA" --tries 3 --delay-ms 2000 || status=$?
             fi
             kill "$pid" 2>/dev/null || true
-            pkill -f "wrangler dev --port $port" 2>/dev/null || true
+            pkill -f "wrangler dev .*--port $port" 2>/dev/null || true
             if [ "$status" -ne 0 ]; then tail -40 "/tmp/wrangler-$app.log"; return "$status"; fi
           }
-          check web 8799 "$WEB_WRANGLER_CONFIG"
-          if [ "$CHECK_ADMIN" = "true" ]; then check admin 8798 "$ADMIN_WRANGLER_CONFIG"; fi
+          check web 8799 "$WEB_WRANGLER_CONFIG" "$SITE_URL"
+          if [ "$CHECK_ADMIN" = "true" ]; then check admin 8798 "$ADMIN_WRANGLER_CONFIG" "$ADMIN_URL"; fi
 
       - name: Link the Supabase project
         if: steps.newest.outputs.go == 'true'
