@@ -1,6 +1,6 @@
 name: E2E (full suite)
 
-# The web e2e suite over 4 runners plus the admin e2e. Not triggered on its own: ci.yml calls it on every PR and push
+# The web e2e suite over 8 runners plus the admin e2e. Not triggered on its own: ci.yml calls it on every PR and push
 # to main (except docs-only changes) and on manual runs. Policy: docs/runbooks/ci.md.
 on:
   workflow_call:
@@ -19,16 +19,18 @@ env:
   CI_SITE_URL: http://localhost:3300
 
 jobs:
-  # The web e2e suite, split over 4 runners. Each shard has its own Supabase stack and builds the app once.
+  # The web e2e suite, split over 8 runners (the shard total is the matrix size, strategy.job-total). Each shard has its
+  # own Supabase stack and builds the app once. playwright.config.ts sets fullyParallel, so Playwright splits by test
+  # (equal test counts per shard), not by file. The shard jobs are not required checks; the aggregate `e2e` job is.
   e2e-shard:
-    name: e2e (shard ${{ matrix.shard }}/4)
+    name: e2e (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,7 +88,7 @@ jobs:
       # The only build: Playwright's CI web server just runs `next start` on it.
       - run: pnpm --filter web build
       - name: End-to-end tests
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         env:
           CI: 'true'
           E2E_WORKERS: '4'

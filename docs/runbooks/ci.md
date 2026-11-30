@@ -5,7 +5,7 @@ before it is merged**, and every merge to `main` runs it again before Deploy sta
 
 ## What runs when
 
-| Event | changes, check, db | Full e2e (4 web shards + admin + visual regression) |
+| Event | changes, check, db | Full e2e (8 web shards + admin + visual regression) |
 |---|---|---|
 | Push to a PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | yes |
 | Push to `main` (a merge) | yes | yes (Deploy staging waits for this run) |
