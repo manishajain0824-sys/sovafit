@@ -74,7 +74,8 @@ let installed = false;
 
 /**
  * Mount once at start-up. Uncaught errors are reported, then handed to the handler that was there before (so a fatal
- * error still closes the app and expo-updates can still roll back a broken update). Unhandled promise rejections are
+ * error still closes the app and expo-updates can still roll back an update that crashes before its first screen;
+ * an event raised before the usage-statistics answer is known is lost when the app closes). Unhandled promise rejections are
  * reported in release builds only (in development React Native shows them itself).
  */
 export function installGlobalErrorHandlers(

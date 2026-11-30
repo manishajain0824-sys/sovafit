@@ -41,11 +41,14 @@ export function otaFailureKinds(state: { checkError?: unknown; downloadError?: u
 /**
  * expo-updates' error recovery (docs.expo.dev/eas-update/error-recovery): a FATAL JavaScript error before a downloaded
  * update's first screen appeared marks that update as failed and rolls back to the last good one; within 10 seconds
- * after it, expo-updates still looks for a fixed update before crashing. The root ErrorBoundary would catch such a
- * crash and show the crash screen instead, so a bad update would never be rolled back. So: while a downloaded update
- * (not the build's own JS) is in its first seconds, a crash is let through (fatal); after that, or on the build's own
- * JS (nothing to roll back to), the friendly screen is shown. The window counts from when our JS started, a little
- * before the first render, so it stays inside expo-updates' own 10 seconds.
+ * after it, expo-updates only waits (up to 5 s) for a newer update to download, then crashes. It does not roll back
+ * then: the update was already marked good when its first screen appeared. While a downloaded update (not the build's
+ * own JS) is in its first seconds, the root ErrorBoundary lets a crash through (fatal) instead of showing the crash
+ * screen; after that, or on the build's own JS, the friendly screen is shown. The window counts from when our JS
+ * started, a little before the first render, so it stays inside expo-updates' own 10 seconds.
+ * Staging drill 2026-11-30 (~/sovafit-ops/reviews/ota-staging-rehearsal.md): a screen that throws in this window has
+ * always drawn after the first screen (spinner / sign-in), so the result is a crash on every launch until a fixed
+ * update is published, not a rollback, and the re-thrown error bypasses the global handler (no `app:fatal` report).
  */
 export const UPDATE_RECOVERY_WINDOW_MS = 10_000;
 

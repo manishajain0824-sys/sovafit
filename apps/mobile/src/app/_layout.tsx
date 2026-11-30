@@ -30,7 +30,10 @@ installGlobalErrorHandlers();
 /** When this JS started, for the update-recovery window below. */
 const JS_STARTED_AT = Date.now();
 
-/** True while a crash must stay fatal so expo-updates can roll back a broken over-the-air update. */
+/**
+ * True while a crash is left fatal in a downloaded over-the-air update's first seconds (ota-update-logic.ts). Note:
+ * expo-updates only rolls back crashes from before the first screen drew; later ones crash on every launch until fixed.
+ */
 function updateMustRecover(): boolean {
   try {
     return shouldLetUpdateRecover({ updatesEnabled: Updates.isEnabled, isEmbeddedLaunch: Updates.isEmbeddedLaunch }, JS_STARTED_AT, Date.now());
@@ -42,8 +45,9 @@ function updateMustRecover(): boolean {
 /**
  * expo-router shows this instead of the app when anything below threw while drawing: a friendly screen with
  * "Try again" (and "Restart Sovafit"), and the crash is reported. The splash is hidden so it is visible.
- * Exception: in the first seconds of a downloaded update, the crash is thrown on (fatal, reported by the global
- * handler) so expo-updates marks that update as bad and goes back to the last good one (ota-update-logic.ts).
+ * Exception: in the first seconds of a downloaded update, the crash is thrown on (fatal) and the app closes. It is
+ * not reported (React hands it to React Native directly, not to our global handler) and, since the first screen has
+ * already drawn by then, expo-updates does not roll it back (ota-update-logic.ts, docs/runbooks/monitoring.md).
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const [recover] = useState(updateMustRecover);
