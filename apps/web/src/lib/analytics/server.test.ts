@@ -16,13 +16,21 @@ const { reportRequestError, reportServerError, scrubRoutePath, send, userIdFromC
 const b64url = (s: string) => Buffer.from(s).toString('base64url');
 const jwt = (sub: string) => `${b64url('{"alg":"HS256"}')}.${b64url(JSON.stringify({ sub, email: 'luca@example.com' }))}.sig`;
 type FetchMock = { mock: { calls: Parameters<typeof fetch>[] } };
-const rawBody = (f: FetchMock) => f.mock.calls[0]![1]?.body as string;
+const isLookup = (url: unknown) => String(url).includes('/rest/v1/privacy_prefs');
+/** The PostHog send (the usage-switch lookup, a PostgREST GET, is left out). */
+const rawBody = (f: FetchMock) => f.mock.calls.find((c) => !isLookup(c[0]))![1]?.body as string;
+const sends = (f: FetchMock) => f.mock.calls.filter((c) => !isLookup(c[0]));
+/** fetch that answers the usage-switch lookup with these rows (no row = sharing on) and PostHog with {}. */
+const fetchFor = (rows: unknown = []) =>
+  vi.fn<typeof fetch>((url) => Promise.resolve(isLookup(url) ? Response.json(rows) : new Response('{}')));
 const sentBody = (f: FetchMock) => JSON.parse(rawBody(f)) as Record<string, unknown>;
 const event = buildServerErrorEvent({ code: 'assign_save_failed', where: 'action:assign', distinctId: USER });
 
 beforeEach(() => {
   after.mockReset();
   headerGet.mockReset();
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://db.local');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_test');
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -77,7 +85,7 @@ describe('reportServerError', () => {
 
   it('schedules the send with after(), with the user id from the auth cookie (no network) and the session header, no message', async () => {
     vi.stubEnv('POSTHOG_SERVER_KEY', 'phc_x');
-    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response('{}')));
+    const fetchMock = fetchFor();
     vi.stubGlobal('fetch', fetchMock);
     const cookie = `sb-abc-auth-token=base64-${b64url(JSON.stringify({ access_token: jwt(USER) }))}`;
     headerGet.mockImplementation((name) => (name === 'x-posthog-session-id' ? 'sess-123' : name === 'cookie' ? cookie : null));
@@ -117,6 +125,63 @@ describe('reportServerError', () => {
     await expect(after.mock.calls.at(-1)![0]()).resolves.toBeUndefined();
     expect(sentBody(fetchMock).distinct_id).toBe('server');
     vi.unstubAllGlobals();
+  });
+});
+
+describe('usage statistics switch (privacy_prefs)', () => {
+  const token = jwt(USER);
+  const cookie = `sb-abc-auth-token=base64-${b64url(JSON.stringify({ access_token: token }))}`;
+
+  it('reads the switch with the coach\'s own token before reporting', async () => {
+    vi.stubEnv('POSTHOG_SERVER_KEY', 'phc_x');
+    const fetchMock = fetchFor([{ share_usage: true }]);
+    vi.stubGlobal('fetch', fetchMock);
+    headerGet.mockImplementation((name) => (name === 'cookie' ? cookie : null));
+    reportServerError({ code: 'x_failed', where: 'action:a' });
+    await after.mock.calls[0]![0]();
+    const lookup = fetchMock.mock.calls.find((c) => isLookup(c[0]))!;
+    expect(lookup[0]).toBe('http://db.local/rest/v1/privacy_prefs?select=share_usage&limit=1');
+    expect(lookup[1]?.headers).toMatchObject({ apikey: 'sb_publishable_test', Authorization: `Bearer ${token}` });
+    expect(sentBody(fetchMock).distinct_id).toBe(USER);
+    vi.unstubAllGlobals();
+  });
+
+  it('switched off: neither reportServerError nor reportRequestError sends anything', async () => {
+    vi.stubEnv('POSTHOG_SERVER_KEY', 'phc_x');
+    const fetchMock = fetchFor([{ share_usage: false }]);
+    vi.stubGlobal('fetch', fetchMock);
+    headerGet.mockImplementation((name) => (name === 'cookie' ? cookie : name === 'x-posthog-session-id' ? 's1' : null));
+    reportServerError({ code: 'x_failed', where: 'action:a' });
+    await after.mock.calls[0]![0]();
+    expect(sends(fetchMock)).toHaveLength(0);
+
+    const fetchImpl = fetchFor([{ share_usage: false }]);
+    await reportRequestError(new Error('x'), { headers: { cookie } }, { routeType: 'action', routePath: '/page' }, { key: 'phc_x', fetchImpl });
+    expect(sends(fetchImpl)).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
+  it('switch unreadable: the error is sent without the person or session', async () => {
+    const fetchImpl = vi.fn<typeof fetch>((url) =>
+      isLookup(url) ? Promise.reject(new Error('db down')) : Promise.resolve(new Response('{}')),
+    );
+    await reportRequestError(
+      new Error('x'),
+      { headers: { cookie, 'x-posthog-session-id': 'sess-1' } },
+      { routeType: 'action', routePath: '/page' },
+      { key: 'phc_x', fetchImpl },
+    );
+    const body = sentBody(fetchImpl);
+    expect(body.distinct_id).toBe('server');
+    expect((body.properties as Record<string, unknown>).$session_id).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain(USER);
+  });
+
+  it('no signed-in person: no lookup', async () => {
+    const fetchImpl = fetchFor();
+    await reportRequestError(new Error('x'), { headers: {} }, { routeType: 'action', routePath: '/page' }, { key: 'phc_x', fetchImpl });
+    expect(fetchImpl.mock.calls.filter((c) => isLookup(c[0]))).toHaveLength(0);
+    expect(sends(fetchImpl)).toHaveLength(1);
   });
 });
 
@@ -160,7 +225,7 @@ describe('reportRequestError (onRequestError)', () => {
   const request = (headers: Record<string, string>) => ({ headers });
 
   it('sends a server_error for a thrown action error, with nothing from the error', async () => {
-    const fetchImpl = vi.fn<typeof fetch>(() => Promise.resolve(new Response('{}')));
+    const fetchImpl = fetchFor();
     const err = Object.assign(new Error('duplicate key luca@example.com'), { digest: '123', body: { name: 'Luca' } });
     await reportRequestError(
       err,

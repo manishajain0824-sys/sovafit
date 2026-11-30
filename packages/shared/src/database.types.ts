@@ -3656,6 +3656,24 @@ export type Database = {
           },
         ]
       }
+      privacy_prefs: {
+        Row: {
+          share_usage: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          share_usage?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          share_usage?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_path: string | null
@@ -5804,6 +5822,7 @@ export type Database = {
         Args: { p_program_id: string; p_weeks: number }
         Returns: number
       }
+      set_share_usage: { Args: { p_on: boolean }; Returns: undefined }
       shares_workspace_with: { Args: { other: string }; Returns: boolean }
       signup_check_code: {
         Args: { p_code_hash: string; p_id: string }

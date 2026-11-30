@@ -17,6 +17,19 @@ import { createServerSupabase } from '@/lib/supabase/server';
 export type ProfileOutcome = { ok: true } | (ActionFailure & { partial?: true });
 
 
+/**
+ * Profile › Privacy: "Share anonymous usage statistics" for this coach, on every device they use (the iPhone app
+ * reads the same switch). The browser stops or restarts PostHog itself once this answers.
+ */
+export async function setShareUsage(on: boolean): Promise<{ ok: true; on: boolean } | ActionFailure> {
+  await requireCoach();
+  if (typeof on !== 'boolean') return fail('request_invalid', 'action:profile.setShareUsage');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('set_share_usage', { p_on: on });
+  if (error) return fail('save_failed', 'action:profile.setShareUsage');
+  return { ok: true, on };
+}
+
 /** The name, business, bio and units. Only what changed is written; nothing changed means no write and no error. */
 export async function saveProfile(input: ProfileInput): Promise<ProfileOutcome> {
   const coach = await requireCoach();
