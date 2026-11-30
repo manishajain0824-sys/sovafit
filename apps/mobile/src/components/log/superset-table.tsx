@@ -18,6 +18,7 @@ import {
   TABLE_TICK,
   TABLE_TICK_MARGIN,
   columnLabels,
+  labelFits,
   tableNumberSize,
   type TableLine,
 } from '@/lib/superset-table';
@@ -72,6 +73,7 @@ export function SupersetSetsTable({
 }) {
   const { logText: text, radius, space } = useTheme();
   const layout = useLogLayout();
+  const { fontScale } = useWindowDimensions();
   const nav = useContext(FieldNavContext);
   // Phones: the telling word over each column group ("Crossover", "Row"), never "Dumb…"; iPad has room for the name.
   const labels = layout.tablet ? exercises.map((e) => e.name) : columnLabels(exercises.map((e) => e.name));
@@ -100,9 +102,12 @@ export function SupersetSetsTable({
           {groups((i) => (
             <View style={[styles.row, { width: groupWidth(widths[i] ?? []), gap: 4 }]}>
               <ExerciseDot index={exercises[i].exerciseIndex} accessible={false} />
-              <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.groupName]}>
-                {labels[i]}
-              </Text>
+              {/* The word only when it fits whole; else the dot alone (it matches the card above). */}
+              {layout.tablet || labelFits(labels[i] ?? '', groupWidth(widths[i] ?? []), fontScale) ? (
+                <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.groupName]}>
+                  {labels[i]}
+                </Text>
+              ) : null}
             </View>
           ))}
         </View>
