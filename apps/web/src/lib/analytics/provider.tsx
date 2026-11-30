@@ -8,6 +8,7 @@ import {
   getTaskTracker,
   identifyPerson,
   initAnalytics,
+  reportClientError,
   resetAnalytics,
   setUsageSharing,
   track,
@@ -54,6 +55,18 @@ export function AnalyticsProvider({ person, children }: { person: AnalyticsPerso
       getTaskTracker().error();
       track('error_shown', { code, screen: scrubUrl(window.location.pathname) });
     });
+  }, []);
+
+  // Uncaught errors and promise rejections anywhere on the page (React render errors reach error.tsx instead).
+  useEffect(() => {
+    const onError = (e: ErrorEvent) => reportClientError(e.error, 'page:global');
+    const onRejection = (e: PromiseRejectionEvent) => reportClientError(e.reason, 'page:rejection');
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
   }, []);
 
   useEffect(() => {

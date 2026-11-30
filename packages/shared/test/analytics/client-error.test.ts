@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ErrorRateLimiter,
+  buildClientErrorProps,
+  clientErrorKey,
+  parseStack,
+  sanitizeClientErrorProps,
+  scrubFrameFile,
+} from '../../src/analytics/client-error';
+import { beforeSend } from '../../src/analytics/before-send';
+
+const PII = /luca|Luca|example\.com|Patel|secret|token=|dpl=|platform=|[0-9A-F]{8}-[0-9A-F]{4}-/;
+
+/** A V8 (Chrome) stack whose message line carries personal data and looks like a frame. */
+function chromeError(): Error {
+  const e = new TypeError("Cannot read 'name' of Luca Patel luca@example.com");
+  e.stack = [
+    "TypeError: Cannot read 'name' of Luca Patel luca@example.com",
+    '    at fake (luca@example.com:1:2) <- message line 2',
+    '    at ClientRow (https://coach.sovafit.app/_next/static/chunks/app/clients-3f2a.js?dpl=dpl-production-1:1:2345)',
+    '    at async loadClients (https://coach.sovafit.app/_next/static/chunks/main.js:10:20)',
+    '    at https://coach.sovafit.app/_next/static/chunks/webpack.js#frag:3:4',
+  ].join('\n');
+  return e;
+}
+
+describe('parseStack', () => {
+  it('reads V8 frames, innermost last, and never the message', () => {
+    const frames = parseStack(chromeError().stack);
+    expect(frames.map((f) => [f.function, f.filename, f.lineno, f.colno])).toEqual([
+      ['?', 'https://coach.sovafit.app/_next/static/chunks/webpack.js', 3, 4],
+      ['loadClients', 'https://coach.sovafit.app/_next/static/chunks/main.js', 10, 20],
+      ['ClientRow', 'https://coach.sovafit.app/_next/static/chunks/app/clients-3f2a.js', 1, 2345],
+      ['fake', '<unknown>', undefined, undefined],
+    ]);
+    expect(JSON.stringify(frames)).not.toMatch(PII);
+  });
+
+  it('reads JavaScriptCore / Safari frames and skips lines without a line number', () => {
+    const frames = parseStack('render@https://coach.sovafit.app/_next/a.js:5:6\nglobal code@https://coach.sovafit.app/b.js:1:1\nnot a frame luca@example.com');
+    expect(frames.map((f) => [f.function, f.filename])).toEqual([
+      ['?', 'https://coach.sovafit.app/b.js'],
+      ['render', 'https://coach.sovafit.app/_next/a.js'],
+    ]);
+  });
+
+  it('reads Hermes frames and keeps only the bundle file name of device paths', () => {
+    const frames = parseStack(
+      'Error: boom\n    at TodayScreen (address at /private/var/containers/Bundle/Application/0B6A8F7E-3C2D-4E1F-9A8B-7C6D5E4F3A2B/Sovafit.app/main.jsbundle:1:98765)\n    at anonymous (native)',
+    );
+    expect(frames.map((f) => [f.function, f.filename, f.in_app])).toEqual([
+      ['anonymous', '[native code]', false],
+      ['TodayScreen', 'main.jsbundle', true],
+    ]);
+  });
+
+  it('caps the number of frames and ignores non-strings', () => {
+    expect(parseStack(Array.from({ length: 80 }, (_, i) => `    at f${i} (https://x.app/a.js:${i}:1)`).join('\n'))).toHaveLength(30);
+    expect(parseStack(undefined)).toEqual([]);
+    expect(parseStack({ toString: () => 'luca' })).toEqual([]);
+  });
+});
+
+describe('scrubFrameFile', () => {
+  it('drops query strings, hashes and Metro options', () => {
+    expect(scrubFrameFile('https://coach.sovafit.app/a.js?token=secret#x')).toBe('https://coach.sovafit.app/a.js');
+    expect(scrubFrameFile('http://localhost:8081/index.bundle//&platform=ios&dev=true')).toBe('http://localhost:8081/index.bundle/');
+  });
+  it('replaces ids and rejects odd characters', () => {
+    expect(scrubFrameFile('https://x.app/clients/0b6a8f7e-3c2d-4e1f-9a8b-7c6d5e4f3a2b/a.js')).toBe('https://x.app/clients/[id]/a.js');
+    expect(scrubFrameFile('https://x.app/Luca Patel.js')).toBe('<unknown>');
+  });
+});
+
+describe('buildClientErrorProps', () => {
+  it('sends type, where, scrubbed screen, build tags and the stack: never the message', () => {
+    const props = buildClientErrorProps({
+      error: chromeError(),
+      where: 'page:global',
+      screen: '/clients/0b6a8f7e-3c2d-4e1f-9a8b-7c6d5e4f3a2b?q=luca',
+      tags: { app_env: 'production', app_version: 'abc123', app_build: 'luca@example.com', ota_channel: undefined },
+    });
+    expect(props).toMatchObject({
+      error_source: 'sovafit',
+      code: 'client_error',
+      where: 'page:global',
+      screen: '/clients/[id]',
+      app_env: 'production',
+      app_version: 'abc123',
+    });
+    expect(props!.$exception_list[0]).toMatchObject({ type: 'TypeError', value: 'client_error', mechanism: { handled: false } });
+    expect(props).not.toHaveProperty('app_build');
+    expect(JSON.stringify(props)).not.toMatch(PII);
+  });
+
+  it('marks boundary errors as handled and accepts thrown non-errors without reading them', () => {
+    expect(buildClientErrorProps({ error: new Error('x'), where: 'app:boundary' })!.$exception_list[0].mechanism.handled).toBe(true);
+    const props = buildClientErrorProps({ error: 'Luca Patel', where: 'app:rejection' });
+    expect(props!.$exception_list[0].type).toBe('NonError');
+    expect(JSON.stringify(props)).not.toMatch(PII);
+  });
+
+  it('sends nothing for no error, an unknown place, or an error thrown only by a browser extension', () => {
+    expect(buildClientErrorProps({ error: undefined, where: 'page:global' })).toBeNull();
+    expect(buildClientErrorProps({ error: new Error('x'), where: 'nowhere' as never })).toBeNull();
+    const ext = new Error('x');
+    ext.stack = 'Error: x\n    at f (chrome-extension://abcdef/content.js:1:2)';
+    expect(buildClientErrorProps({ error: ext, where: 'page:global' })).toBeNull();
+  });
+
+  it('never throws on hostile errors', () => {
+    const hostile = new Proxy({}, { get: () => { throw new Error('boom'); } });
+    expect(() => buildClientErrorProps({ error: hostile, where: 'page:global' })).not.toThrow();
+  });
+});
+
+describe('sanitizeClientErrorProps / beforeSend for $exception', () => {
+  const built = () => buildClientErrorProps({ error: chromeError(), where: 'page:boundary', screen: '/home' })!;
+
+  it("drops PostHog's own exception events (they carry the message)", () => {
+    const sdk = { $exception_list: [{ type: 'TypeError', value: 'Luca Patel' }], $exception_message: 'Luca Patel' };
+    expect(sanitizeClientErrorProps(sdk)).toBeNull();
+    expect(beforeSend({ event: '$exception', properties: sdk })).toBeNull();
+  });
+
+  it('passes ours, rebuilt: message-like values, extra keys and $exception_* fields are removed', () => {
+    const props = {
+      ...built(),
+      extra: 'luca@example.com',
+      $exception_message: 'Luca Patel',
+      $exception_list: [{ ...built().$exception_list[0], value: 'Luca Patel' }],
+      $current_url: 'https://coach.sovafit.app/invite/abc?token=secret',
+      token: 'phc_project',
+      distinct_id: 'user-1',
+    };
+    const out = beforeSend({ event: '$exception', properties: props });
+    expect(out).not.toBeNull();
+    expect(out!.properties).toMatchObject({
+      error_source: 'sovafit',
+      where: 'page:boundary',
+      screen: '/home',
+      $current_url: 'https://coach.sovafit.app/invite/[token]',
+      token: 'phc_project',
+      distinct_id: 'user-1',
+      $geoip_disable: true,
+    });
+    expect(out!.properties).not.toHaveProperty('extra');
+    expect(out!.properties).not.toHaveProperty('$exception_message');
+    expect(JSON.stringify(out)).not.toMatch(PII);
+  });
+});
+
+describe('ErrorRateLimiter', () => {
+  it('lets the same error through once per window', () => {
+    const l = new ErrorRateLimiter({ sameEveryMs: 1000, maxPerWindow: 100, windowMs: 1000 });
+    expect(l.allow('a', 0)).toBe(true);
+    expect(l.allow('a', 500)).toBe(false);
+    expect(l.allow('b', 500)).toBe(true);
+    expect(l.allow('a', 1000)).toBe(true);
+  });
+
+  it('caps all errors per window', () => {
+    const l = new ErrorRateLimiter({ sameEveryMs: 1, maxPerWindow: 3, windowMs: 1000 });
+    expect([1, 2, 3, 4].map((i) => l.allow(`k${i}`, 10))).toEqual([true, true, true, false]);
+    expect(l.allow('k5', 1011)).toBe(true);
+  });
+
+  it('keys by place, type and innermost frame', () => {
+    const a = buildClientErrorProps({ error: chromeError(), where: 'page:global' })!;
+    const b = buildClientErrorProps({ error: chromeError(), where: 'page:boundary' })!;
+    expect(clientErrorKey(a)).not.toBe(clientErrorKey(b));
+    expect(clientErrorKey(a)).toBe(clientErrorKey(buildClientErrorProps({ error: chromeError(), where: 'page:global' })!));
+  });
+});

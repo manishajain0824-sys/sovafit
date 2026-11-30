@@ -218,3 +218,13 @@ Deno.test('withErrorReporting: no caller (or anonymous) means no lookup', async 
   await settle();
   assertEquals(lookups.length, 0);
 });
+
+Deno.test('withErrorReporting: the same failure is sent at most once a minute (rate limit)', async () => {
+  const { calls, deps, settle } = harness({ key: 'phc_x' });
+  const wrapped = withErrorReporting('fn:a', () => Promise.reject(new Error('x')), deps);
+  for (let i = 0; i < 5; i++) assertEquals((await wrapped(request())).status, 500);
+  const failing = withErrorReporting('fn:b', () => Promise.resolve(new Response('x', { status: 502 })), deps);
+  for (let i = 0; i < 3; i++) await failing(request());
+  await settle();
+  assertEquals(calls.length, 2);
+});

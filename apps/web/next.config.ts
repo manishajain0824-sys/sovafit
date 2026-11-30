@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
   // older build is recognised and served by that build. Left out everywhere else (local, CI, a future Vercel move).
   ...(process.env.NEXT_DEPLOYMENT_ID ? { deploymentId: process.env.NEXT_DEPLOYMENT_ID } : {}),
   transpilePackages: ['@caltracker/shared'],
+  // The same "<target>:<commit>" in the browser, so an error report says which deploy it came from (not secret).
+  env: { NEXT_PUBLIC_SOVAFIT_BUILD: process.env.SOVAFIT_BUILD ?? '' },
   // The profile photo (a WebP of at most 1600 px plus its thumbnail) is posted to a server action; the default
   // limit is 1 MB, which a detailed photo can pass.
   experimental: { serverActions: { bodySizeLimit: '4mb' } },

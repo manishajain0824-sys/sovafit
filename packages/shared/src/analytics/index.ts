@@ -1,5 +1,17 @@
 export { buildServerErrorEvent, isServerFailureCode, isValidServerErrorCode, isValidServerErrorWhere } from './server-error';
 export type { ServerErrorEvent, ServerErrorInput } from './server-error';
+export {
+  CLIENT_ERROR_SOURCE,
+  CLIENT_ERROR_TAGS,
+  CLIENT_ERROR_WHERE,
+  ErrorRateLimiter,
+  buildClientErrorProps,
+  clientErrorKey,
+  parseStack,
+  sanitizeClientErrorProps,
+  scrubFrameFile,
+} from './client-error';
+export type { ClientErrorInput, ClientErrorProps, ClientErrorTag, ClientErrorWhere } from './client-error';
 export { ALLOWED_KEYS } from './events';
 export type { AnalyticsProps, EventName, TaskName } from './events';
 export { sanitize } from './sanitize';

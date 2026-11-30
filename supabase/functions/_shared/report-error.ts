@@ -1,3 +1,4 @@
+import { ErrorRateLimiter } from './caltracker/analytics/client-error.ts';
 import { buildServerErrorEvent } from './caltracker/analytics/server-error.ts';
 import { applyUsageSharing, fetchUsageSharing } from './caltracker/analytics/usage-sharing.ts';
 import { publishableKey } from './keys.ts';
@@ -110,25 +111,39 @@ function report(req: Request, where: string, error: unknown, hasError: boolean, 
   }
 }
 
+function errorName(error: unknown): string {
+  try {
+    const name: unknown = (error as { constructor?: { name?: unknown } } | null)?.constructor?.name;
+    return typeof name === 'string' ? name.slice(0, 40) : 'Error';
+  } catch {
+    return 'Error';
+  }
+}
+
 /**
  * Wraps a `Deno.serve` handler. A thrown error is reported and answered with the same plain 500 Deno.serve gives
  * today; a response with status >= 500 (outside `ignoreStatus`) is reported and returned unchanged.
+ * Rate limit (per running copy of the function): the same failure at most once a minute, 30 a minute in all, so a
+ * broken function cannot use up PostHog's free monthly quota. Workers-style logs (console.error) are not limited.
  */
 export function withErrorReporting(
   where: string,
   handler: (req: Request) => Promise<Response>,
   deps: Deps = {},
 ): (req: Request) => Promise<Response> {
+  const limiter = new ErrorRateLimiter({ sameEveryMs: 60_000, maxPerWindow: 30, windowMs: 60_000 });
   return async (req) => {
     let res: Response;
     try {
       res = await handler(req);
     } catch (error) {
       console.error(error);
-      report(req, where, error, true, deps);
+      if (limiter.allow(`throw|${errorName(error)}`, Date.now())) report(req, where, error, true, deps);
       return new Response('Internal Server Error', { status: 500 });
     }
-    if (res.status >= 500 && !deps.ignoreStatus?.includes(res.status)) report(req, where, undefined, false, deps);
+    if (res.status >= 500 && !deps.ignoreStatus?.includes(res.status) && limiter.allow(`status|${res.status}`, Date.now())) {
+      report(req, where, undefined, false, deps);
+    }
     return res;
   };
 }

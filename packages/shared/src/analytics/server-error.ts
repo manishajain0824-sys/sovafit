@@ -25,7 +25,7 @@ export type ServerErrorInput = {
 
 const TYPE_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 const CODE_PATTERN = /^[a-z]+(_[a-z0-9]+)*$/;
-const WHERE_PATTERN = /^(action|fn):[A-Za-z0-9_./[\]-]{1,80}$/;
+const WHERE_PATTERN = /^(action|fn|render|route):[A-Za-z0-9_./[\]-]{1,80}$/;
 const SESSION_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -45,7 +45,7 @@ export function isValidServerErrorCode(code: unknown): code is string {
   return typeof code === 'string' && code.length <= 40 && CODE_PATTERN.test(code);
 }
 
-/** A `where` the server-error event accepts: `action:<route>` or `fn:<function>`. */
+/** A `where` the server-error event accepts: `action:`, `render:` or `route:<route pattern>`, or `fn:<function>`. */
 export function isValidServerErrorWhere(where: unknown): where is string {
   return typeof where === 'string' && WHERE_PATTERN.test(where);
 }
