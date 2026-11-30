@@ -22,7 +22,9 @@ wait_checks() {
     sleep "$POLL"
   done
   sleep "$POLL"
-  gh pr checks "$pr" --repo "$REPO" --watch --interval "$POLL" > /dev/null || die "#$pr: a check failed (gh pr checks $pr)"
+  gh pr checks "$pr" --repo "$REPO" --watch --interval "$POLL" > /dev/null \
+    || die "#$pr: a check failed on ${head:0:7} (gh pr checks $pr). review-record red after an update means main
+touched the PR's files: post a scoped re-review record for $head, then run the train again."
 }
 
 wait_main_ci() {
@@ -59,9 +61,13 @@ for pr in "$@"; do
   record=$(gh api "repos/$REPO/commits/$head/status" \
     --jq '[.statuses[] | select(.context == "review-record")][0].state // "missing"')
   [ "$record" = success ] || die "#$pr: review-record is $record on ${head:0:7}"
+  changed=$(gh api "repos/$REPO/compare/$base...$head" --jq '.files | length')
+  [ "$changed" != 0 ] || die "#$pr: no changes against $base; the squash commit would be empty"
 
   gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$head" > /dev/null || die "#$pr: merge refused"
-  merged=$(gh pr view "$pr" --repo "$REPO" --json mergeCommit --jq .mergeCommit.oid)
+  merged=$(gh pr view "$pr" --repo "$REPO" --json mergeCommit --jq '.mergeCommit.oid // empty')
+  [ -n "$merged" ] || die "#$pr: no merge commit (queued or auto-merge?). Check the PR by hand."
+  [ "$(gh api "repos/$REPO/commits/$merged" --jq '.files | length')" != 0 ] || die "#$pr: merge commit ${merged:0:7} is empty"
   say "#$pr merged as ${merged:0:7}"
   wait_main_ci "$merged"
   say "#$pr: main is green"
