@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   addLogDrop,
   addLogExercise,
+  addLogExerciseToSuperset,
   addLogSet,
+  canAddToSuperset,
+  SUPERSET_FULL,
   completeSet,
   completeSetWith,
   dropParentId,
@@ -16,6 +19,7 @@ import {
   updateActual,
 } from '../../src/logs/ops';
 import { WorkoutLogDoc } from '../../src/logs/schema';
+import { cursorStep, supersetRoundSets } from '../../src/logs/flow';
 import { startLogFromWorkout } from '../../src/logs/start';
 import type { ExercisePick } from '../../src/workouts/doc-ops';
 import { fixtureWorkout, uuid } from './fixture';
@@ -319,5 +323,59 @@ describe('stepActual', () => {
     const id = straight(log).sets[1]!.id;
     expect(stepActual(log, id, 'reps', -1, 'kg', null)).toBe(log);
     expect(stepActual(log, 'missing', 'reps', 1, 'kg', 8)).toBe(log);
+  });
+});
+
+describe('addLogExerciseToSuperset', () => {
+  const superset = (log: WorkoutLogDoc) => log.blocks[1]!;
+
+  it('appends the exercise to the superset with one open set per round, rest and reps copied, weights empty', () => {
+    const log = fresh();
+    const out = addLogExerciseToSuperset(log, { id: uuid(), name: 'Cable Fly', trackingType: 'weight_reps' }, superset(log).id, makeId, T1);
+    const ss = superset(out);
+    expect(out.blocks).toHaveLength(log.blocks.length);
+    expect(ss.exercises.map((e) => e.exerciseName)).toEqual(['Bench press', 'Bench press', 'Cable Fly']);
+    const added = ss.exercises[2]!;
+    expect(added.plannedWorkoutExerciseId).toBeNull();
+    expect(added.sets).toHaveLength(3);
+    for (const s of added.sets) {
+      expect(s).toMatchObject({ setType: 'normal', completedAt: null, actualWeightKg: null, actualReps: null });
+      expect(s.target).toMatchObject({ repsMin: 8, repsMax: 10, weightKg: null, restSeconds: 90 });
+    }
+    expect(out.revision).toBe(log.revision + 1);
+    expect(WorkoutLogDoc.safeParse(out).success).toBe(true);
+  });
+
+  it('copies no reps into an exercise that counts time, and no time into one that counts reps', () => {
+    const log = fresh();
+    const out = addLogExerciseToSuperset(log, { id: uuid(), name: 'Plank', trackingType: 'time' }, superset(log).id, makeId, T1);
+    expect(superset(out).exercises[2]!.sets[0]!.target).toMatchObject({ repsMin: null, repsMax: null, durationS: null, weightKg: null });
+  });
+
+  it('refuses a straight block and a full superset', () => {
+    const log = fresh();
+    expect(canAddToSuperset(log, log.blocks[0]!.id)).toBe(false);
+    expect(addLogExerciseToSuperset(log, pick(), log.blocks[0]!.id, makeId, T1)).toBe(log);
+    let full: WorkoutLogDoc = log;
+    full = addLogExerciseToSuperset(full, pick(), superset(log).id, makeId, T1);
+    full = addLogExerciseToSuperset(full, pick(), superset(log).id, makeId, T1);
+    expect(superset(full).exercises).toHaveLength(4);
+    expect(canAddToSuperset(full, superset(full).id)).toBe(false);
+    expect(addLogExerciseToSuperset(full, pick(), superset(full).id, makeId, T2)).toBe(full);
+    expect(SUPERSET_FULL).toBe('A superset holds at most 4 exercises.');
+  });
+
+  it('keeps the round the client is on: the outline goes to the new exercise in that round, never back to round 1', () => {
+    let log: WorkoutLogDoc = fresh();
+    const ss = superset(log);
+    for (const r of [0, 1]) {
+      log = completeSet(log, ss.exercises[0]!.sets[r]!.id, r === 0 ? T0 : T1);
+      log = completeSet(log, ss.exercises[1]!.sets[r]!.id, r === 0 ? T0 : T1);
+    }
+    const out = addLogExerciseToSuperset(log, pick(), ss.id, makeId, T2);
+    const rounds = supersetRoundSets(superset(out));
+    expect(rounds).toHaveLength(3);
+    expect(rounds.every((r) => r.entries.length === 3)).toBe(true);
+    expect(cursorStep(superset(out))).toMatchObject({ exerciseIndex: 2, round: 2 });
   });
 });

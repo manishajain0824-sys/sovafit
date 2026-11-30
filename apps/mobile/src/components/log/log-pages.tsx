@@ -635,10 +635,10 @@ export function SupersetPage({
             </View>
           );
         })}
-        {/* Once for the whole superset, under its exercises: the new exercise goes after it, never inside it. */}
+        {/* Once for the whole superset, under its exercises: it asks "Add to this superset" or "Add after". */}
         {onAddExercise ? (
           <View style={[styles.addRow, { paddingVertical: space[2] }]}>
-            <AddExerciseTool idKey={`${page}`} name={model.heading} unavailable={addExerciseReason} onPress={onAddExercise} />
+            <AddExerciseTool idKey={`${page}`} name={model.heading} superset icons={layout.tablet} unavailable={addExerciseReason} onPress={onAddExercise} />
           </View>
         ) : null}
       </View>

@@ -24,6 +24,10 @@ import { tapTarget } from '@caltracker/design-tokens';
 import {
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
+  addLogExerciseToSuperset,
+  addToSupersetLine,
+  canAddToSuperset,
+  SUPERSET_FULL,
   canAddLogExercise,
   addLogExercise,
   addLogSet,
@@ -132,7 +136,8 @@ import { Divider } from '@/components/ui/divider';
 
 type Screen = { mode: 'overview' } | { mode: 'start'; section: number } | { mode: 'pages'; section: number; page: number };
 /** Add: after `afterBlockId` ("+ Exercise" on a page), or at the end (null: the overview and section start). */
-type Picker = { mode: 'add'; afterBlockId: string | null } | { mode: 'swap'; ex: LogExerciseDoc };
+/** + Exercise: after a page (`afterBlockId`), or into a superset (`intoBlockId`); or Swap. */
+type Picker = { mode: 'add'; afterBlockId: string | null } | { mode: 'into'; intoBlockId: string } | { mode: 'swap'; ex: LogExerciseDoc };
 type Info = { title: string; lines: string[]; testID: string };
 
 /** Where each workout was left on this phone, so leaving and coming back (Resume) opens the same place. */
@@ -837,6 +842,32 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   /** + Exercise: the picker, or (the session is full) why not. */
   const addExercise = (afterBlockId: string | null) => {
     Keyboard.dismiss();
+    const block = afterBlockId ? log.blocks.find((b) => b.id === afterBlockId) : undefined;
+    // On a superset: into it, or after it as its own page (coach advisor, 30 Nov). Each says why when it can't.
+    if (block?.kind === 'superset') {
+      const into = canAddToSuperset(log, block.id);
+      const after = canAddLogExercise(log);
+      setSetMenu({
+        title: 'Add an exercise',
+        items: [
+          {
+            title: 'Add to this superset',
+            testID: 'add-into-superset',
+            disabled: !into,
+            detail: into ? 'Done back to back with the others, every round' : SUPERSET_FULL,
+            onPress: () => setPicker({ mode: 'into', intoBlockId: block.id }),
+          },
+          {
+            title: 'Add after this superset',
+            testID: 'add-after-superset',
+            disabled: !after,
+            detail: after ? 'Its own page, next' : ADD_EXERCISE_LIMIT,
+            onPress: () => setPicker({ mode: 'add', afterBlockId: block.id }),
+          },
+        ],
+      });
+      return;
+    }
     if (canAddLogExercise(log)) return setPicker({ mode: 'add', afterBlockId });
     setInfo({ title: 'Can’t add another exercise', lines: [ADD_EXERCISE_LIMIT], testID: 'add-limit-info' });
   };
@@ -848,6 +879,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       // The swapped exercise's deleted set belongs to the old one: its Undo goes.
       setDeleted(null);
       void op((l) => swapLogExercise(l, p.ex.id, choice, nowIso()));
+      return;
+    }
+    if (p?.mode === 'into') {
+      // Joins the superset on this page: the page stays, its table gains a column group.
+      void op((l) => addLogExerciseToSuperset(l, choice, p.intoBlockId, randomUUID, nowIso()));
       return;
     }
     const after = p?.mode === 'add' ? p.afterBlockId : null;
@@ -934,8 +970,14 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const sheets = (
     <WindowInsets>
       <ExercisePicker
-        title={picker?.mode === 'swap' ? `Swap ${picker.ex.exerciseName}` : 'Add an exercise'}
-        subtitle={picker?.mode === 'add' ? (addExerciseLine(log, picker.afterBlockId) ?? undefined) : undefined}
+        title={picker?.mode === 'swap' ? `Swap ${picker.ex.exerciseName}` : picker?.mode === 'into' ? 'Add to this superset' : 'Add an exercise'}
+        subtitle={
+          picker?.mode === 'add'
+            ? (addExerciseLine(log, picker.afterBlockId) ?? undefined)
+            : picker?.mode === 'into'
+              ? (addToSupersetLine(log, picker.intoBlockId) ?? undefined)
+              : undefined
+        }
         visible={picker !== null}
         onPick={pick}
         onClose={() => setPicker(null)}
@@ -1361,7 +1403,9 @@ function SectionPages({
             handlers,
             // + Exercise: right after this page's exercise (after the whole superset), this session only.
             onAddExercise: onAddExercise ? () => onAddExercise(log.blocks[item.blockIndex]?.id ?? null) : null,
-            addExerciseReason: canAddLogExercise(log) ? null : ADD_EXERCISE_LIMIT,
+            // A superset can still take one into it once the session is full (and the other way round).
+            addExerciseReason:
+              canAddLogExercise(log) || canAddToSuperset(log, log.blocks[item.blockIndex]?.id ?? '') ? null : ADD_EXERCISE_LIMIT,
             headingRef: refFor[i] ?? null,
             readOnly,
             recentSetId,
