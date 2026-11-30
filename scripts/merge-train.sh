@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Merges pull requests one at a time, each tested on top of the one before (docs/runbooks/review-records.md).
+#   scripts/merge-train.sh 101 102 103
+# For each PR, in order: bring the branch up to date with main, wait for every check on the new head, require the
+# `review-record` status to be green, squash-merge exactly that head, then wait for CI on main's merge commit to pass
+# before starting the next. Stops at the first failure; PRs after it are left untouched.
+set -euo pipefail
+
+[ $# -gt 0 ] || { echo "usage: $0 <pr-number>..." >&2; exit 2; }
+REPO=${REPO:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}
+POLL=${POLL:-20}
+
+say() { printf '[merge-train %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
+die() { say "STOP: $*"; exit 1; }
+head_of() { gh api "repos/$REPO/pulls/$1" --jq .head.sha; }
+
+wait_checks() {
+  local pr=$1 head=$2 n=0
+  # Give GitHub time to register the runs for a new head before watching them.
+  until gh api "repos/$REPO/commits/$head/check-runs" --jq '.total_count' | grep -qv '^0$'; do
+    n=$((n + 1)); [ "$n" -le 30 ] || die "#$pr: no checks started on ${head:0:7}"
+    sleep "$POLL"
+  done
+  sleep "$POLL"
+  gh pr checks "$pr" --repo "$REPO" --watch --interval "$POLL" > /dev/null || die "#$pr: a check failed (gh pr checks $pr)"
+}
+
+wait_main_ci() {
+  local sha=$1 run="" n=0
+  until [ -n "$run" ]; do
+    n=$((n + 1)); [ "$n" -le 30 ] || die "no CI run on main for ${sha:0:7}"
+    sleep "$POLL"
+    run=$(gh run list --repo "$REPO" --workflow ci.yml --branch main --commit "$sha" \
+      --json databaseId --jq '.[0].databaseId // empty')
+  done
+  say "main CI run $run for ${sha:0:7}: waiting"
+  gh run watch "$run" --repo "$REPO" --exit-status --interval "$POLL" > /dev/null \
+    || die "CI on main failed for ${sha:0:7} (gh run view $run). Fix main before merging more."
+}
+
+for pr in "$@"; do
+  [ "$(gh pr view "$pr" --repo "$REPO" --json state --jq .state)" = OPEN ] || die "#$pr is not open"
+  head=$(head_of "$pr")
+  base=$(gh api "repos/$REPO/pulls/$pr" --jq .base.ref)
+  behind=$(gh api "repos/$REPO/compare/$base...$head" --jq .behind_by)
+  if [ "$behind" != 0 ]; then
+    say "#$pr is $behind commit(s) behind $base: updating"
+    gh pr update-branch "$pr" --repo "$REPO" > /dev/null || die "#$pr: update failed (conflict?). Rebase it by hand."
+    n=0
+    while [ "$(head_of "$pr")" = "$head" ]; do
+      n=$((n + 1)); [ "$n" -le 30 ] || die "#$pr: head did not move after update"
+      sleep 2
+    done
+    head=$(head_of "$pr")
+  fi
+
+  say "#$pr head ${head:0:7}: waiting for checks"
+  wait_checks "$pr" "$head"
+  record=$(gh api "repos/$REPO/commits/$head/status" \
+    --jq '[.statuses[] | select(.context == "review-record")][0].state // "missing"')
+  [ "$record" = success ] || die "#$pr: review-record is $record on ${head:0:7}"
+
+  gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$head" > /dev/null || die "#$pr: merge refused"
+  merged=$(gh pr view "$pr" --repo "$REPO" --json mergeCommit --jq .mergeCommit.oid)
+  say "#$pr merged as ${merged:0:7}"
+  wait_main_ci "$merged"
+  say "#$pr: main is green"
+done
+say "done: $*"

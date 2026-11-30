@@ -4,8 +4,8 @@ name: Deploy production
 # Worker caltracker-web-staging (coach.sovafit.app, staging.sovafit.app, sovafit.app; the Worker keeps its old name)
 # and the admin Worker caltracker-admin (admin.sovafit.app). Same steps as staging (_deploy.yml). Manual only:
 # Actions -> Deploy production -> Run workflow (branch main). The deploy job runs in the GitHub Environment
-# `production`, whose required reviewer (the owner) must press Approve before anything runs. See
-# docs/runbooks/environments.md.
+# `production`, which has no required reviewer on purpose: an independent approver agent checks each release before
+# the run is started, and escalates to the owner (docs/runbooks/environments.md, "Who approves production").
 #
 # Fail safe: the deploy refuses to run unless PROD_SUPABASE_PROJECT_REF is vfjnnofocxbpnhwpvkva and the URL and keys
 # belong to that project. Before anything changes it also records the live Worker versions (a failed or cancelled
@@ -40,7 +40,7 @@ permissions:
 # queues behind it. The resolve job refuses to start while another Deploy production run is active instead.
 
 jobs:
-  # No secrets and no Environment: picks and checks the commit before the owner is asked to approve.
+  # No secrets and no Environment: picks and checks the commit before the deploy job gets production secrets.
   resolve:
     runs-on: ubuntu-latest
     permissions:

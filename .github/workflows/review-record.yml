@@ -1,0 +1,101 @@
+name: Review record
+
+# Sets the commit status `review-record` on a PR's head commit (docs/runbooks/review-records.md). It is green only
+# when a comment by someone with write access (OWNER/MEMBER/COLLABORATOR) holds a line
+#   Review-Record: sha=<40-hex> reviewer=<model> scope=<full|scoped|security> verdict=<approve|fix-first>
+# and:
+#   - the newest record for the head commit (or for an earlier commit followed only by GitHub "Update branch"
+#     merges) says verdict=approve;
+#   - if the PR touches a risky path, some record with scope=full or scope=security and verdict=approve names a
+#     commit of this PR (an earlier one is fine: fix rounds can then be approved with scope=scoped).
+#
+# pull_request_target and issue_comment both run THIS file as it is on main, so a PR cannot edit the check that
+# judges it. Nothing from the PR is checked out or run: the job only reads PR metadata and comments through the API.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions: {}
+
+concurrency:
+  group: review-record-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  evaluate:
+    if: >-
+      github.event_name == 'pull_request_target'
+      || (github.event.issue.pull_request && contains(github.event.comment.body, 'Review-Record:'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Check the review records against the head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+          report() {
+            echo "review-record: $1: $2"
+            gh api -X POST "repos/$REPO/statuses/$head" -f state="$1" -f context=review-record \
+              -f description="${2:0:140}" -f target_url="$RUN_URL" > /dev/null
+          }
+
+          # Risky paths: database migrations, workflows, Edge Functions, the security pages, anything auth or billing.
+          risky=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' \
+            | grep -iE '^(supabase/migrations/|\.github/|supabase/functions/|apps/web/src/app/security)|auth|billing' \
+            | head -n 3 || true)
+
+          # Records in comment order, from people with write access only (anyone can comment on a public repo).
+          records=$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[]
+            | select(.author_association == "OWNER" or .author_association == "MEMBER"
+                     or .author_association == "COLLABORATOR") | .body' \
+            | tr -d '\r' \
+            | grep -E '^Review-Record: sha=[0-9a-f]{40} reviewer=[^ ]+ scope=(full|scoped|security) verdict=(approve|fix-first) *$' \
+            || true)
+          [ -n "$records" ] || { report failure "No Review-Record comment yet for $head"; exit 0; }
+
+          # "covers": the record's commit is the head, or only GitHub "Update branch" merges (verified merges by
+          # web-flow, which cannot carry hand-made conflict fixes from an agent) follow it.
+          # "in_pr": the record's commit is the head or one of its ancestors.
+          relation() {
+            local sha=$1 cmp
+            [ "$sha" != "$head" ] || { echo covers; return; }
+            cmp=$(gh api "repos/$REPO/compare/$sha...$head" 2>/dev/null) || { echo none; return; }
+            [ "$(jq -r .status <<<"$cmp")" = ahead ] || { echo none; return; }
+            if jq -e '[.commits[] | (.parents | length) >= 2 and .committer.login == "web-flow"
+                      and .commit.verification.verified] | all' <<<"$cmp" > /dev/null; then
+              echo covers
+            else
+              echo in_pr
+            fi
+          }
+
+          latest="" security_ok=""
+          while read -r _ sha reviewer scope verdict; do
+            sha=${sha#sha=} scope=${scope#scope=} verdict=${verdict#verdict=}
+            rel=$(relation "$sha")
+            [ "$rel" = covers ] && latest="$verdict by ${reviewer#reviewer=} (${scope}) on ${sha:0:7}"
+            if [ "$rel" != none ] && [ "$verdict" = approve ] && { [ "$scope" = full ] || [ "$scope" = security ]; }; then
+              security_ok=yes
+            fi
+          done <<<"$records"
+
+          [ -n "$latest" ] || { report failure "No Review-Record for head ${head:0:7}"; exit 0; }
+          case "$latest" in
+            approve*) ;;
+            *) report failure "Newest record: $latest"; exit 0 ;;
+          esac
+          if [ -n "$risky" ] && [ -z "$security_ok" ]; then
+            report failure "Risky paths (e.g. $(head -n 1 <<<"$risky")) need an approved full or security record"
+            exit 0
+          fi
+          report success "Newest record: $latest"

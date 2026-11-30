@@ -12,10 +12,10 @@ on:
     # Mondays 05:17 UTC: new queries also run against code that has not changed.
     - cron: '17 5 * * 1'
 
-# A newer push to the same branch or PR cancels the run still in progress.
+# A newer push to the same PR cancels the PR run still in progress; runs on main are never cancelled.
 concurrency:
-  group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  group: codeql-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
