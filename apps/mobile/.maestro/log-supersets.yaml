@@ -185,32 +185,26 @@ env:
 - takeScreenshot: ss-typing-100
 - pressKey: Enter
 
-# ---- The exercise ··· menu, in order (SS5) ----
+# ---- A superset card: Swap only, no ··· (coach advisor, 30 Nov); Remove exercise is in its Swap sheet ----
 - scrollUntilVisible:
     element:
-      id: more-1-1
+      id: swap-1-1
     direction: UP
-- tapOn:
+- assertNotVisible:
     id: more-1-1
+- tapOn:
+    id: swap-1-1
 - extendedWaitUntil:
     visible:
-      id: menu-note
-      text: 'Note for .*'
+      id: swap-remove-exercise
     timeout: 5000
+# The note for the coach (the old card menu's first item) moved here: superset cards have no Note chip.
 - assertVisible:
-    id: menu-history
-- assertVisible:
-    id: menu-info
-- assertVisible:
-    id: menu-add-set
-- assertVisible:
-    id: menu-add-drop
-- assertVisible:
-    id: menu-delete-a-set
-- assertVisible:
-    id: menu-remove-exercise
-- takeScreenshot: ss5-3-exercise-menu
-- tapOn: 'Cancel'
+    id: swap-note
+    text: 'Note for .*'
+- takeScreenshot: ss5-3-swap-sheet-remove
+- tapOn:
+    id: picker-close
 
 # ---- A done round folds; tap to open, tap again to fold (SS2) ----
 - assertNotVisible:

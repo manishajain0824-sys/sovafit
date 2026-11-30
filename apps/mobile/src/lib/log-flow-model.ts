@@ -1034,43 +1034,6 @@ export const addRound = addLogRound;
 export { addDropSet, dropPlan };
 
 /**
- * The set the exercise ··· menu's "Add drop set" follows: the last ticked working set, else the set the outline is
- * on (cursorStep) when it is this exercise's working set or drop, else the exercise's last working set.
- */
-export function exerciseDropSetId(block: LogBlockDoc, ex: LogExerciseDoc): string | null {
-  const ticked = ex.sets
-    .filter((s) => s.setType === 'normal' && s.completedAt !== null)
-    .reduce<LogSetDoc | null>((a, s) => (a === null || Date.parse(s.completedAt!) >= Date.parse(a.completedAt!) ? s : a), null);
-  if (ticked) return ticked.id;
-  // The outline, only on a working set or a drop (a warm-up under it would hide "Add drop set").
-  const cursor = cursorStep(block);
-  if (cursor && cursor.kind !== 'warmup' && block.exercises[cursor.exerciseIndex]?.id === ex.id) return cursor.setId;
-  return [...ex.sets].reverse().find((s) => s.setType === 'normal')?.id ?? null;
-}
-
-export type MenuKey = 'note' | 'history' | 'info' | 'add-set' | 'add-drop' | 'delete-set' | 'remove';
-
-/**
- * An exercise's ··· menu, in order (approved SS5 board): Note for Demo, Last time, How to do it, Add set, Add drop
- * set, Delete set, Remove exercise. Last time only with a last time; Add drop set only when its set can have one
- * (dropPlan); Delete set only when a set may go.
- */
-export function exerciseMenu(
-  ex: LogExerciseDoc,
-  o: { coachName: string | null; hasLastTime: boolean; deletable: boolean; canDrop: boolean },
-): Array<{ key: MenuKey; title: string; destructive?: boolean }> {
-  return [
-    { key: 'note' as const, title: `Note for ${o.coachName ?? 'your coach'}` },
-    ...(o.hasLastTime ? [{ key: 'history' as const, title: 'Last time' }] : []),
-    { key: 'info' as const, title: 'How to do it' },
-    { key: 'add-set' as const, title: 'Add set' },
-    ...(o.canDrop ? [{ key: 'add-drop' as const, title: 'Add drop set' }] : []),
-    ...(o.deletable ? [{ key: 'delete-set' as const, title: 'Delete set', destructive: true }] : []),
-    { key: 'remove' as const, title: 'Remove exercise', destructive: true },
-  ];
-}
-
-/**
  * A set row's menu (its ··· or a long press): Add drop set above Delete set (approved SS3 board). Delete set is always
  * there; on the exercise's last set it is off, with the reason (logger-changes board).
  */
@@ -1094,9 +1057,9 @@ export const LAST_SET_REASON = 'An exercise keeps at least 1 set. To drop the ex
 export type DropButton = { kind: 'ready'; afterSetId: string; hint: string } | { kind: 'off'; reason: string };
 
 /**
- * The visible "↓ Drop set" beside "+ Add set" (shared dropButtonState): the drop goes after the last set you ticked
- * (and its drops). Off, with its reason, until a working set is ticked, for an exercise with no weight, and when 75%
- * is under one plate step.
+ * The visible "↓ Drop set" beside "+ Add set" (shared dropButtonState): the drop goes after the exercise's last set
+ * (and its drops), ticked or not (owner, 30 Nov). Off, with its reason, for an exercise with no weight and when 75% is
+ * under one plate step.
  */
 export function dropButton(ex: LogExerciseDoc, units: Units, lastSets: readonly LastResultSet[]): DropButton {
   const state = dropButtonState(ex, units, lastSets);
@@ -1133,8 +1096,9 @@ export type SupersetDrop =
     };
 
 /**
- * "↓ Drop set" beside "+ Add round" (shared supersetDropState): which exercise of the last round you ticked takes the
- * drop. One not ticked in that round is greyed with its reason; "Both / All exercises" only when all of them can.
+ * "↓ Drop set" beside "+ Add round" (shared supersetDropState): which exercise of the last round takes the drop
+ * (owner, 30 Nov: always the last round, ticked or not). One with no set in it is greyed with its reason; "Both / All
+ * exercises" only when all of them can.
  */
 export function supersetDrop(block: LogBlockDoc, units: Units, lastOf: (ex: LogExerciseDoc) => readonly LastResultSet[]): SupersetDrop {
   // Keyed by the log exercise: the same exercise can sit in a superset twice.
@@ -1438,6 +1402,15 @@ export function planChanges(log: WorkoutLogDoc, nameOf: (exerciseId: string) => 
 /** True when switching this exercise to another option would clear numbers typed into its sets. */
 export function hasTypedValues(ex: LogExerciseDoc): boolean {
   return ex.sets.some((s) => s.actualReps !== null || s.actualWeightKg !== null || s.actualDurationS !== null || s.actualDistanceM !== null);
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The day of last time on the history sheet, in the phone's time zone: "Sun, Nov 29". */
+export function historyDate(iso: string): string {
+  const d = new Date(iso);
+  return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
 }
 
 /** "Last time" rows for the history sheet: one line per set ("W · 20 lb × 10", "1 · 35 lb × 12"). */

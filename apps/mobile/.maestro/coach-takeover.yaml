@@ -55,8 +55,9 @@ env:
     id: add-set-0-0
 - assertNotVisible:
     id: swap-0-0
-- assertNotVisible:
-    id: more-0-0
+# Last time only shows numbers: it stays while the coach logs.
+- assertVisible:
+    id: last-time-0-0
 - assertVisible:
     id: tick-0-0-1
     text: 'checkbox, unchecked'

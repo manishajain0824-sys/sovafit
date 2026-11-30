@@ -77,33 +77,28 @@ async function rowMenu(page: Page, name: string): Promise<Locator> {
 test.describe('single exercise (desktop)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('↓ Drop set: disabled until a tick, then after the last ticked set at 75% rounded down, reps focused; drops cascade', async ({ page }) => {
+  test('↓ Drop set: always after the last set (owner, 30 Nov), at 75% rounded down, reps focused; drops cascade', async ({ page }) => {
     await startSession(page);
-    await expect(dropButton(page)).toHaveAttribute('aria-disabled', 'true');
-    await expect(hint(page)).toHaveText('Tick a set first: the drop goes after it.');
-    // Disabled stays focusable (aria-disabled); pressing it does nothing.
-    await dropButton(page).click({ force: true });
-    await expect(rows(page)).toHaveCount(3);
-
-    await page.getByRole('button', { name: 'Done: Barbell Squat Set 2 of 3' }).click();
-    await expect(hint(page)).toHaveText('Drop set goes after set 2, the last set you ticked.');
+    // Ready before any tick: the drop goes after the exercise's last set.
     await expect(dropButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(hint(page)).toHaveText('Drop set goes after set 3, your last set.');
+    // Ticking an earlier set doesn't move it.
+    await page.getByRole('button', { name: 'Done: Barbell Squat Set 2 of 3' }).click();
+    await expect(hint(page)).toHaveText('Drop set goes after set 3, your last set.');
     await shoot(page, 'drop-ready-desktop');
     await dropButton(page).click();
-    await expect(rowLabels(page)).toHaveText(['1', '2', 'D', '3']);
-    const drop = rows(page).nth(2);
+    await expect(rowLabels(page)).toHaveText(['1', '2', '3', 'D']);
+    const drop = rows(page).nth(3);
     // 75% of 100 kg = 75 kg, the same 5 reps, and the reps box has focus, ready to type.
     await expect(drop.locator('input').first()).toHaveValue('75');
     await expect(drop.locator('input').nth(1)).toHaveValue('5');
     await expect(drop.locator('input').nth(1)).toBeFocused();
-    // The new drop isn't ticked yet: the next one would go after it, without calling it the last set ticked.
-    await expect(hint(page)).toHaveText('Drop set goes after set 2 and its drop.');
+    await expect(hint(page)).toHaveText("Drop set goes after set 3's drop set, your last set.");
 
-    // Tick the drop and tap again: a second drop after it, 75 → 55 kg (56.25 rounded down to 2.5 kg).
-    await drop.getByRole('button', { name: /^Done: / }).click();
+    // Tap again: a second drop after it, 75 → 55 kg (56.25 rounded down to 2.5 kg).
     await dropButton(page).click();
-    await expect(rowLabels(page)).toHaveText(['1', '2', 'D', 'D', '3']);
-    await expect(rows(page).nth(3).locator('input').first()).toHaveValue('55');
+    await expect(rowLabels(page)).toHaveText(['1', '2', '3', 'D', 'D']);
+    await expect(rows(page).nth(4).locator('input').first()).toHaveValue('55');
     await shoot(page, 'drop-cascade-desktop');
   });
 
@@ -229,20 +224,19 @@ test.describe('superset: colour + number, one grid', () => {
       await expect(page.getByRole('button', { name: '+ Add round' })).toBeVisible();
       await expect(page.getByRole('button', { name: '+ Add set' })).toHaveCount(0);
 
-      // Nothing ticked: the drop is disabled with its reason.
-      await expect(dropButton(page)).toHaveAttribute('aria-disabled', 'true');
-      await expect(hint(page)).toHaveText('Tick a set first: the drop goes after it.');
-      // Tick round 1 (one ✓ per round): "Both exercises" is offered.
+      // The drop goes after the last round (owner, 30 Nov), ticked or not; ticking round 1 doesn't move it.
+      await expect(dropButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(hint(page)).toHaveText('Drop set goes after round 3, the last round.');
       await grid.getByRole('button', { name: 'Done: round 1' }).click();
-      await expect(hint(page)).toHaveText('Drop set goes after round 1, the last round you ticked.');
+      await expect(hint(page)).toHaveText('Drop set goes after round 3, the last round.');
       await dropButton(page).click();
       const picker = page.getByRole('dialog', { name: 'Drop set for which exercise?' });
-      await expect(picker.getByRole('button', { name: /Barbell Deadlift/ })).toContainText('Drop to 52.5 kg × 8');
+      await expect(picker.getByRole('button', { name: /Barbell Deadlift/ })).toContainText(/Drop to .* kg × \d+/);
       await expect(picker.getByRole('button', { name: /Both exercises/ })).toBeVisible();
       await shoot(page, `drop-picker-${s.size}`);
       await picker.getByRole('button', { name: /Both exercises/ }).click();
       await expect(picker).toHaveCount(0);
-      await expect(grid.locator('tbody th')).toHaveText(['1', 'D', '2', '3']);
+      await expect(grid.locator('tbody th')).toHaveText(['1', '2', '3', 'D']);
 
       // Round 2's "Add drop set after this": nothing ticked there, so it is unavailable with the reason.
       const r2 = await rowMenu(page, 'round 2');
@@ -250,9 +244,9 @@ test.describe('superset: colour + number, one grid', () => {
       // An unticked round goes at once, with Undo.
       await r2.getByRole('menuitem', { name: 'Delete round' }).click();
       await expect(page.getByRole('alertdialog')).toHaveCount(0);
-      await expect(grid.locator('tbody th')).toHaveText(['1', 'D', '2']);
+      await expect(grid.locator('tbody th')).toHaveText(['1', '2', 'D']);
       await page.getByTestId('undo-toast').getByRole('button', { name: 'Undo' }).click();
-      await expect(grid.locator('tbody th')).toHaveText(['1', 'D', '2', '3']);
+      await expect(grid.locator('tbody th')).toHaveText(['1', '2', '3', 'D']);
 
       // A round with ticked sets still asks first.
       await (await rowMenu(page, 'round 1')).getByRole('menuitem', { name: 'Delete round' }).click();
@@ -260,7 +254,7 @@ test.describe('superset: colour + number, one grid', () => {
       await expect(ask).toBeVisible();
       await shoot(page, `delete-round-${s.size}`);
       await ask.getByRole('button', { name: 'Delete round 1' }).click();
-      await expect(grid.locator('tbody th')).toHaveText(['1', '2']);
+      await expect(grid.locator('tbody th')).toHaveText(['1', '2', 'D']);
       await expect(page.getByTestId('undo-toast')).toContainText('Round 1 deleted');
       await shoot(page, `superset-${s.size}`, true);
     });

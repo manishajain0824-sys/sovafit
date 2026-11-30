@@ -95,7 +95,7 @@ export function lastTickedSetId(ex: Pick<LogExerciseDoc, 'sets'>): string | null
 }
 
 /** Why "↓ Drop set" can't add a drop now. */
-export type DropBlocked = 'not_weighted' | 'none_ticked' | 'too_light';
+export type DropBlocked = 'not_weighted' | 'none_ticked' | 'no_working_set' | 'too_light';
 
 /** "↓ Drop set" on a single exercise: ready (with where it goes) or disabled with a reason. */
 export type DropButtonState =
@@ -103,10 +103,8 @@ export type DropButtonState =
       kind: 'ready';
       setId: string;
       plan: DropPlan;
-      /** "set 2"; "set 2's drop set" after a ticked drop; "set 2 and its drop" when its last drop isn't ticked. */
+      /** "set 3"; "set 3's drop set" when the last set already has a drop. */
       after: string;
-      /** The drop goes straight after the set ticked last (so the hint may call it that). */
-      afterTicked: boolean;
     }
   /** `zeroWeight`: 'not_weighted' because the set weighs 0, though the exercise tracks weight. */
   | { kind: 'blocked'; reason: DropBlocked; zeroWeight?: true };
@@ -127,29 +125,39 @@ function workingNumber(ex: Pick<LogExerciseDoc, 'sets'>, setId: string): number 
   return ex.sets.slice(0, at + 1).filter((s) => s.setType === 'normal').length;
 }
 
+/** The exercise's last working set (warm-ups and drops aren't), or null. */
+function lastWorkingSetId(ex: Pick<LogExerciseDoc, 'sets'>): string | null {
+  return [...ex.sets].reverse().find((s) => s.setType === 'normal')?.id ?? null;
+}
+
+/**
+ * "↓ Drop set" on one exercise (owner's decision, 30 Nov: option 2): the drop always goes after the exercise's LAST
+ * working set (and its drops), ticked or not. A set row's "Add drop set" still goes after that row's set (dropPlan).
+ */
 export function dropButtonState(ex: LogExerciseDoc, units: Units, lastSets: readonly ResultSet[]): DropButtonState {
   if (!isWeighted(ex)) return { kind: 'blocked', reason: 'not_weighted' };
-  const setId = lastTickedSetId(ex);
-  if (setId === null) return { kind: 'blocked', reason: 'none_ticked' };
+  const setId = lastWorkingSetId(ex);
+  if (setId === null) return { kind: 'blocked', reason: 'no_working_set' };
   const plan = dropPlan(ex, setId, units, lastSets);
   if (!plan) {
     const base = dropBaseKg(ex, setId, units, lastSets);
     return base !== null && base <= 0 ? { kind: 'blocked', reason: 'not_weighted', zeroWeight: true } : { kind: 'blocked', reason: 'too_light' };
   }
   const n = workingNumber(ex, plan.parentId);
-  const afterTicked = plan.afterId === setId;
-  const after = plan.afterId === plan.parentId ? `set ${n}` : afterTicked ? `set ${n}'s drop set` : `set ${n} and its drop`;
-  return { kind: 'ready', setId, plan, after, afterTicked };
+  const after = plan.afterId === plan.parentId ? `set ${n}` : `set ${n}'s drop set`;
+  return { kind: 'ready', setId, plan, after };
 }
 
 /** The line under "↓ Drop set" on a single exercise: where the drop goes, or why it can't. */
 export function dropHint(state: DropButtonState): string {
-  if (state.kind === 'ready') return state.afterTicked ? `Drop set goes after ${state.after}, the last set you ticked.` : `Drop set goes after ${state.after}.`;
+  if (state.kind === 'ready') return `Drop set goes after ${state.after}, your last set.`;
   switch (state.reason) {
     case 'not_weighted':
       return state.zeroWeight ? 'Drop sets need a weight. This set has none (0).' : 'Drop sets need a weight. This exercise has none.';
     case 'none_ticked':
       return 'Tick a set first: the drop goes after it.';
+    case 'no_working_set':
+      return 'Add a set first: the drop goes after your last set.';
     case 'too_light':
       return 'This set is too light to drop from.';
   }
@@ -182,9 +190,10 @@ export type SupersetDropState =
   | { kind: 'blocked'; reason: DropBlocked };
 
 /**
- * "↓ Drop set" in a superset. The drop goes after the round of the set ticked last (or `forRound`, a row's "Add drop
- * set after this"). Only exercises whose set in that round is ticked can take one; the others are greyed with their
- * reason. "All exercises" only when all can.
+ * "↓ Drop set" in a superset (owner's decision, 30 Nov: option 2): the drop goes after the LAST round, ticked or not;
+ * every exercise with a set (and a weight) in it can take one. With `forRound` (a row's "Add drop set after this"),
+ * that round, and only exercises whose set in it is ticked. The others are greyed with their reason. "All exercises"
+ * only when all can.
  */
 export function supersetDropState(
   block: LogBlockDoc,
@@ -197,22 +206,13 @@ export function supersetDropState(
   if (!live.some(({ exercise }) => isWeighted(exercise))) return { kind: 'blocked', reason: 'not_weighted' };
   // Rounds line up by working set: each exercise's n-th working set (with its drops) is round n; warm-ups aren't rounds.
   const rounds = live.map(({ exercise }) => workingGroups(exercise.sets));
-  let round: number | null = forRound ?? null;
-  if (round === null) {
-    // The round of the set ticked last in the whole block (a tie goes to the later exercise).
-    let at = -Infinity;
-    rounds.forEach((groups) =>
-      groups.forEach((g, gi) => {
-        for (const s of [g.set, ...g.drops]) {
-          if (s.completedAt !== null && tickedAt(s) >= at) {
-            at = tickedAt(s);
-            round = gi + 1;
-          }
-        }
-      }),
-    );
+  const lastRound = Math.max(0, ...rounds.map((groups) => groups.length));
+  const round: number | null = forRound ?? (lastRound > 0 ? lastRound : null);
+  const needsTick = forRound !== undefined;
+  if (round === null || !rounds.some((groups) => groups[round - 1])) {
+    // No working set at all (only warm-ups) for the button; a row's round with no set for its "Add drop set after this".
+    return { kind: 'blocked', reason: forRound === undefined ? 'no_working_set' : 'none_ticked' };
   }
-  if (round === null || !rounds.some((groups) => groups[round! - 1])) return { kind: 'blocked', reason: 'none_ticked' };
   const r = round;
   const roundLabel = `round ${r}`;
   const choices = live.map(({ exercise, exerciseIndex }, li): SupersetDropChoice => {
@@ -220,7 +220,7 @@ export function supersetDropState(
     const g = rounds[li]![r - 1];
     if (!isWeighted(exercise)) return { ...base, setId: null, plan: null, reason: 'no weight to drop' };
     if (!g) return { ...base, setId: null, plan: null, reason: `no ${roundLabel} set` };
-    if (g.set.completedAt === null) return { ...base, setId: null, plan: null, reason: `tick its ${roundLabel} set first` };
+    if (needsTick && g.set.completedAt === null) return { ...base, setId: null, plan: null, reason: `tick its ${roundLabel} set first` };
     const lastSets = lastSetsOf(exercise.exerciseId, exercise.id);
     const plan = dropPlan(exercise, g.set.id, units, lastSets);
     if (!plan) {
@@ -245,15 +245,15 @@ export function workingGroups<T extends LogSetDoc>(sets: readonly T[]): Array<{ 
 /** The line under "↓ Drop set" in a superset. */
 export function supersetDropHint(state: SupersetDropState): string {
   if (state.kind === 'ready') {
-    // Only a fully ticked round is "the last round you ticked"; half ticked, just say which round.
-    const half = state.choices.some((c) => c.reason?.startsWith('tick'));
-    return half ? `Drop set goes after ${state.roundLabel}.` : `Drop set goes after ${state.roundLabel}, the last round you ticked.`;
+    return `Drop set goes after ${state.roundLabel}, the last round.`;
   }
   switch (state.reason) {
     case 'not_weighted':
       return 'Drop sets need a weight. These exercises have none.';
     case 'none_ticked':
       return 'Tick a set first: the drop goes after it.';
+    case 'no_working_set':
+      return 'Add a set first: the drop goes after your last set.';
     case 'too_light':
       return 'These sets are too light to drop from.';
   }
