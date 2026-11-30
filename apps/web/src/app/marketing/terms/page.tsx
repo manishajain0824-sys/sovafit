@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { LegalDoc, Mail, Ph, type LegalSection } from '@/components/site/legal-doc';
+import { LegalDoc, Mail, Ph, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
@@ -17,9 +17,8 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          Sovafit is run by <Ph>[LEGAL ENTITY NAME]</Ph>, <Ph>[REGISTERED ADDRESS]</Ph>, India (“Sovafit”, “we”, “us”).
-          Until our company is registered, Sovafit is run by its founder as an individual business in India. You can reach
-          us at <Mail />.
+          Sovafit is run by <Who field="name" />, trading as Sovafit, <Who field="address" /> (“Sovafit”,
+          “we”, “us”). You can reach us at <Mail />.
         </p>
         <p>
           These terms are an agreement between you and us. They cover the Sovafit coach website, the Sovafit iPhone app
@@ -59,8 +58,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li>
-          You must be at least <b>16</b>. In India, where the law treats anyone under 18 as a child, you must be at least{' '}
-          <b>18</b>.
+          You must be at least <b>18</b>.
         </li>
         <li>
           <b>Coaches</b> sign up on sovafit.app and use Sovafit for their coaching business. If you sign up for a business,
@@ -178,9 +176,10 @@ const SECTIONS: LegalSection[] = [
             us, through Razorpay, to take each renewal payment. Your bank may send you a notice before each payment.
           </li>
           <li>
-            Rupee prices include GST. <Ph>[GSTIN: to be added once registered]</Ph>. Dollar prices are for coaches outside
-            India and <Ph>[CA to confirm: no Indian GST is added]</Ph>; you are responsible for any taxes that apply where
-            you are. We email a receipt <Ph>[or tax invoice, once GST-registered]</Ph> for every payment.
+            Rupee prices include GST. GSTIN: <Ph>[GSTIN: pending CA]</Ph>. Dollar prices are for coaches outside India{' '}
+            <Ph>[pending CA: whether Indian GST applies, or the sale is a zero-rated export under a LUT]</Ph>; you are
+            responsible for any taxes that apply where you are. We email a receipt{' '}
+            <Ph>[pending CA: or a tax invoice, once GST-registered]</Ph> for every payment.
           </li>
           <li>
             If a payment fails, Razorpay tries again and we email you. If it still hasn’t worked when Razorpay stops
@@ -239,7 +238,8 @@ const SECTIONS: LegalSection[] = [
       <p>
         You can cancel any time in Settings › Subscription. You keep your plan until the end of the period you have paid
         for, then move to the Free plan. We don’t refund part of a month or year, except where the law requires it or as
-        our <a href="/refund">Refund and Cancellation Policy</a> says (for example if we charged you by mistake).
+        our <a href="/refund">Refund and Cancellation Policy</a> says (for example if we charged you by mistake, or if you
+        ask within 7 days of a yearly payment).
       </p>
     ),
   },
@@ -330,7 +330,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           <b>Coaches</b> can close their account by emailing <Mail />. We cancel any subscription first, then close the
-          account within <Ph>[30]</Ph> days. Your clients are told, and their own accounts stay theirs to keep or delete.
+          account within 30 days. Your clients are told, and their own accounts stay theirs to keep or delete.
         </p>
         <p>
           <b>We</b> may suspend or close an account that breaks these terms, puts others at risk, or where the law requires
@@ -351,8 +351,8 @@ const SECTIONS: LegalSection[] = [
           kept by keeping your own copy.
         </p>
         <p>
-          Our total liability to you for any claim about Sovafit is limited to the greater of what you paid us in the 12
-          months before the claim, or <Ph>[₹5,000 / US$100]</Ph>.
+          Our total liability to you for any claim about Sovafit is limited to the fees you paid us in the 12 months
+          before the claim, or ₹5,000 (US$100 if you pay in dollars) if that is more.
         </p>
         <p>
           Nothing in these terms limits liability for fraud, for death or personal injury caused by negligence, or anything
@@ -373,7 +373,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         These terms are governed by the laws of India. If something goes wrong, please contact us first (section 17): most
-        problems are solved quickly that way. Otherwise the courts at <Ph>[CITY]</Ph>, India decide disputes, but you keep
+        problems are solved quickly that way. Otherwise the courts at <Who field="courtsCity" />, India decide disputes, but you keep
         any right you have as a consumer to bring a claim where you live.
       </p>
     ),
@@ -418,9 +418,9 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           Questions or complaints about Sovafit, these terms or content in Sovafit go to our Grievance Officer:{' '}
-          <Ph>[GRIEVANCE OFFICER NAME]</Ph>, <Ph>[LEGAL ENTITY NAME]</Ph>, <Ph>[REGISTERED ADDRESS]</Ph>, email <Mail />.
+          <Who field="grievanceOfficer" />, Sovafit, <Who field="address" />, email <Mail />.
         </p>
-        <p>We acknowledge every complaint within 24 hours and resolve it within 15 days.</p>
+        <p>We acknowledge every complaint within 48 hours and resolve it within 30 days.</p>
       </>
     ),
   },

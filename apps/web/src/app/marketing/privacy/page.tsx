@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { LegalDoc, Mail, Ph, type LegalSection } from '@/components/site/legal-doc';
+import { LegalDoc, Mail, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
@@ -18,9 +18,8 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          Sovafit is run by <Ph>[LEGAL ENTITY NAME]</Ph>, <Ph>[REGISTERED ADDRESS]</Ph>, India. Until our company is
-          registered, Sovafit is run by its founder as an individual business in India. For anything about your data,
-          email <Mail />.
+          Sovafit is run by <Who field="name" />, trading as Sovafit, <Who field="address" />. For anything
+          about your data, email <Mail />.
         </p>
         <p>Two kinds of data are in Sovafit, and different people are responsible for each:</p>
         <ul>
@@ -109,8 +108,9 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Usage statistics:</b> which screens and pages are opened, taps and clicks (with all text hidden), how long
             things take, error codes, and the device type and operating system. These know you only by a random account
-            number and your coach’s space number, never by your name or email. We don’t record screens or sessions in the
-            app or on the coach website.
+            number and your coach’s space number, never by your name or email. Our usage statistics service is set to
+            discard IP addresses. We don’t record screens or sessions in the app or on the coach website. You can turn
+            usage statistics off with the switch in Settings.
           </li>
           <li>
             <b>Your connection:</b> like every website and app, our providers see your IP address when you connect. We use it
@@ -301,11 +301,12 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <b>Backups:</b> encrypted copies of the database and files, made every night. Nightly copies are kept for 30
-            days, and one copy a month is kept for 12 months <Ph>[owner to confirm]</Ph>. They are used only to recover from
-            a disaster; if we ever restore one, we erase again any account that had been deleted.
+            days, and one copy a month is kept for 12 months, so a deleted account can remain in a backup for up to 12
+            months. One extra backup made by hand in November 2026 will be deleted after 12 months. Backups are used only
+            to recover from a disaster; if we ever restore one, we erase again any account that had been deleted.
           </li>
           <li>
-            <b>Usage statistics:</b> up to <Ph>[12 months]</Ph>; erased within 30 days when you delete your account.
+            <b>Usage statistics:</b> up to 12 months; erased within 30 days when you delete your account.
           </li>
           <li>
             <b>Unfinished coach sign-ups:</b> 7 days. One-time codes: 15 minutes.
@@ -313,7 +314,7 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Free-trial record:</b> a simplified form of a coach’s email address (lower case, without dots or “+” tags) and
             business name, kept after the account is deleted only to stop the same person taking a second free trial.
-            Kept for <Ph>[3 years]</Ph>.
+            Kept for 3 years.
           </li>
           <li>
             <b>Payment records:</b> as long as Indian tax and accounting law requires (currently up to 8 years), even after
@@ -328,7 +329,7 @@ const SECTIONS: LegalSection[] = [
             number, not its name or email.
           </li>
           <li>
-            <b>Emails to support</b> and website form messages: <Ph>[24 months]</Ph>, then deleted.
+            <b>Emails to support</b> and website form messages: 24 months, then deleted.
           </li>
         </ul>
       </>
@@ -343,17 +344,18 @@ const SECTIONS: LegalSection[] = [
           <b>Clients:</b> Settings › Privacy &amp; delete account › Delete account erases your account and everything in it
           from Sovafit right away: workouts, meals, photos, body data, Apple Health readings, form answers, messages,
           community posts and stickers, and what your coach recorded about you. Your coach gets an email saying you have left.
-          Copies in our usage statistics are gone within 30 days, and in our backups when they expire (section 9). If your
+          Copies in our usage statistics are gone within 30 days, and in our backups when they expire, within 12 months
+          (section 9). If your
           coach has paused your account, you can still delete it, or email <Mail /> and we will do it for you.
         </p>
         <p>
           <b>Coaches:</b> email <Mail /> to close your account. We cancel any subscription, then erase your account, your
-          space and its content within <Ph>[30]</Ph> days. Your clients are told, and their own accounts stay theirs.
+          space and its content within 30 days. Your clients are told, and their own accounts stay theirs.
           Payment records and the free-trial record are kept as section 9 says.
         </p>
         <p>
           <b>Withdrawing consent:</b> you can turn off Apple Health or notifications at any time in the app or in iPhone
-          Settings, ask us to stop using your data for usage statistics by emailing <Mail />, or delete your account.
+          Settings, turn off usage statistics with the switch in Settings, or delete your account.
           Withdrawing consent doesn’t affect what was done before.
         </p>
       </>
@@ -376,8 +378,8 @@ const SECTIONS: LegalSection[] = [
           </li>
         </ul>
         <p>
-          Email <Mail /> from your account’s email address so we know it’s you. We acknowledge requests within 24 hours and
-          reply within 15 days, and never later than 30 days. Using your rights is free, and we never treat you differently
+          Email <Mail /> from your account’s email address so we know it’s you. We acknowledge requests within 48 hours and
+          reply within 30 days. Using your rights is free, and we never treat you differently
           for using them.
         </p>
         <p>
@@ -443,8 +445,7 @@ const SECTIONS: LegalSection[] = [
     title: '15. Children',
     body: (
       <p>
-        Sovafit is for people aged 16 and over, and 18 and over in India, where the law treats anyone under 18 as a child.
-        We don’t knowingly collect data from younger people. If you think a child is using Sovafit, email <Mail /> and we
+        Sovafit is for people aged 18 and over. We don’t knowingly collect data from anyone younger. If you think a child is using Sovafit, email <Mail /> and we
         will delete the account.
       </p>
     ),
@@ -464,9 +465,8 @@ const SECTIONS: LegalSection[] = [
     title: '17. Contact and grievance officer',
     body: (
       <p>
-        Privacy questions, requests and complaints go to our Grievance Officer: <Ph>[GRIEVANCE OFFICER NAME]</Ph>,{' '}
-        <Ph>[LEGAL ENTITY NAME]</Ph>, <Ph>[REGISTERED ADDRESS]</Ph>, email <Mail />. We acknowledge within 24 hours and
-        reply within 15 days.
+        Privacy questions, requests and complaints go to our Grievance Officer: <Who field="grievanceOfficer" />, Sovafit,{' '}
+        <Who field="address" />, email <Mail />. We acknowledge within 48 hours and reply within 30 days.
       </p>
     ),
   },

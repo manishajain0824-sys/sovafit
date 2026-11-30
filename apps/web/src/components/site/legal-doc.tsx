@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { SUPPORT_EMAIL } from '@caltracker/shared';
+import { LEGAL_IDENTITY, LEGAL_IDENTITY_IS_PLACEHOLDER, type LegalIdentityField } from '@/lib/marketing/legal-identity';
 import { cx } from './cx';
 import { SiteShell, type SitePage } from './shell';
 import type { Site } from './site';
@@ -13,6 +14,15 @@ export type LegalSection = { id: string; title: string; body: ReactNode };
 /** A blank the owner (or their accountant) fills in before publishing, e.g. [REGISTERED ADDRESS]. */
 export function Ph({ children }: { children: ReactNode }) {
   return <span className={cx('todo')}>{children}</span>;
+}
+
+/**
+ * Who runs Sovafit (lib/marketing/legal-identity.ts). Shown as a placeholder pill while those values are made up, so
+ * nobody mistakes them for the real ones.
+ */
+export function Who({ field }: { field: LegalIdentityField }) {
+  const value = LEGAL_IDENTITY[field];
+  return LEGAL_IDENTITY_IS_PLACEHOLDER ? <Ph>{value}</Ph> : <>{value}</>;
 }
 
 /** The support address as a mailto link. */

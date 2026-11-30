@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { LegalDoc, Mail, Ph, type LegalSection } from '@/components/site/legal-doc';
+import { LegalDoc, Mail, Ph, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
@@ -69,8 +69,8 @@ const SECTIONS: LegalSection[] = [
           <li>any other case where the law requires a refund.</li>
         </ul>
         <p>
-          <Ph>[Optional, owner to decide]</Ph> If you buy a yearly plan and change your mind, tell us within 7 days of the
-          first yearly payment and we will refund the unused part of the year.
+          <b>Yearly plans:</b> if you change your mind, tell us within 7 days of a yearly payment and we will refund the
+          unused part of the year (pro rata, by days).
         </p>
       </>
     ),
@@ -115,11 +115,11 @@ const SECTIONS: LegalSection[] = [
       <ul>
         <li>Refunds go back to the card or UPI account you paid with, through Razorpay, in the currency you paid.</li>
         <li>
-          We start an approved refund within <Ph>[5]</Ph> working days. Your bank usually takes another 5 to 10 working
+          We start an approved refund within 5 working days. Your bank usually takes another 5 to 10 working
           days to show it.
         </li>
         <li>
-          For rupee payments, the refund includes the GST you paid, and we issue a credit note <Ph>[once GST-registered]</Ph>.
+          For rupee payments, the refund includes the GST you paid, and we issue a credit note <Ph>[pending CA: once GST-registered]</Ph>.
         </li>
         <li>We can’t refund fees your own bank charged you, or changes in exchange rates.</li>
       </ul>
@@ -132,11 +132,11 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           Email <Mail /> with your account email, the payment date and amount, and the Razorpay payment ID from your
-          receipt. We acknowledge within 24 hours and decide within 15 days.
+          receipt. We acknowledge within 48 hours and decide within 30 days.
         </p>
         <p>
-          If you are not happy with the answer, write to our Grievance Officer: <Ph>[GRIEVANCE OFFICER NAME]</Ph>,{' '}
-          <Ph>[LEGAL ENTITY NAME]</Ph>, <Ph>[REGISTERED ADDRESS]</Ph>, email <Mail />.
+          If you are not happy with the answer, write to our Grievance Officer: <Who field="grievanceOfficer" />, Sovafit,{' '}
+          <Who field="address" />, email <Mail />.
         </p>
       </>
     ),
@@ -147,13 +147,13 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li>
-          <b>Seller:</b> <Ph>[LEGAL ENTITY NAME]</Ph>, trading as Sovafit
+          <b>Seller:</b> <Who field="name" />, trading as Sovafit
         </li>
         <li>
-          <b>Address:</b> <Ph>[REGISTERED ADDRESS]</Ph>, India
+          <b>Address:</b> <Who field="address" />
         </li>
         <li>
-          <b>GSTIN:</b> <Ph>[GSTIN, once registered]</Ph>
+          <b>GSTIN:</b> <Ph>[GSTIN: pending CA]</Ph>
         </li>
         <li>
           <b>Email:</b> <Mail />
@@ -178,7 +178,7 @@ export default async function Page({ searchParams }: SitePageProps) {
         <ul>
           <li>The free trial needs no card, so it never charges you.</li>
           <li>Cancel any time: you keep your plan until the end of the period you paid for.</li>
-          <li>No refunds for part of a month or year, except mistakes, and where the law requires it.</li>
+          <li>No refunds for part of a month or year, except mistakes, yearly plans within 7 days, and where the law requires it.</li>
           <li>Refunds go back to how you paid.</li>
         </ul>
       }
