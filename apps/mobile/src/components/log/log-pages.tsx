@@ -35,7 +35,9 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { AddExerciseTool } from './exercise-tools';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
-import { ExerciseDot } from '@/components/ui/exercise-dot';
+import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
+import { supersetTableLines, supersetTablePlan, tableColumns } from '@/lib/superset-table';
+import { SupersetSetsTable, type LineEntry } from './superset-table';
 import { Divider } from '@/components/ui/divider';
 
 export type PageHandlers = {
@@ -56,6 +58,10 @@ export type PageHandlers = {
   onLastTime: (ex: ExerciseModel) => void;
   /** The pick-one switch: choose this option (allowed until one of its sets is ticked). */
   onChoose: (blockId: string, logExerciseId: string) => void;
+  /** The superset table's ✓ on a line: ticks the round (or unticks it, `done`) for every exercise on it. */
+  onTickLine: (entries: LineEntry[], done: boolean) => void;
+  /** The superset table's line menu: Add drop set / Delete set for each exercise on the line. */
+  onLineMenu: (title: string, entries: LineEntry[]) => void;
 };
 
 type Common = {
@@ -422,7 +428,9 @@ export function OptionPage({ model, ...common }: Common & { model: OptionPageMod
 }
 
 /**
- * A superset (approved Superset boards SS1–SS5, LG1; logger-changes board): "Superset B" with Collapse all / Expand all,
+ * A superset. Up to 3 exercises that fit the width (supersetTablePlan): the exercises as coloured cards, then ONE
+ * "Sets" table, a column group per exercise and one line per round with a single ✓ (coach advisor's board, 30 Nov).
+ * Otherwise, as before (approved Superset boards SS1–SS5, LG1; logger-changes board): "Superset B" with Collapse all / Expand all,
  * the exercises as slim rows (photo, its number on its colour, Last, Swap), then the round cards. Each exercise
  * keeps its colour and number everywhere (the dot, and a stripe down its rows); no A1 / B1 letters. Every round folds into one line with its numbers; on first open only
  * the current round is open, and finishing a round folds it and opens the next. "+ Add round", then Mark all.
@@ -455,8 +463,11 @@ export function SupersetPage({
   }, [model.currentRound]);
   const anyOpen = anyRoundOpen(fold, model.rounds);
   // At large text sizes Swap and ··· go under the name, so a name never breaks mid-word.
-  const stacked = useWindowDimensions().fontScale > STACK_ABOVE_SCALE;
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > STACK_ABOVE_SCALE;
   const layout = useLogLayout();
+  const columns = tableColumns(model);
+  const plan = supersetTablePlan(columns, layout.columns.right, fontScale);
   let order = 0;
   const rowsOf = (round: RoundModel, faded: boolean) =>
     round.entries.map((entry) => {
@@ -554,15 +565,17 @@ export function SupersetPage({
             {model.intro}
           </Text>
         </View>
-        {layout.split ? null : foldAllButton}
+        {layout.split || plan.kind === 'table' ? null : foldAllButton}
       </View>
       <View>
         {model.exercises.map((ex, i) => {
           const idKey = keyOf(page, ex);
           const help = model.helpAfter[ex.exerciseIndex];
           return (
-            <View key={ex.logExerciseId} style={{ paddingVertical: space[2], gap: space[1] }}>
+            <View key={ex.logExerciseId} style={{ paddingVertical: space[2], paddingLeft: space[3], gap: space[1] }}>
               {i > 0 ? <Divider edge="top" /> : null}
+              {/* The exercise's colour down the card's left edge, as over its columns in the table. */}
+              <View pointerEvents="none" style={[styles.cardBar, { backgroundColor: exerciseColour(ex.exerciseIndex), top: space[2], bottom: space[2] }]} />
               <View testID={`exercise-row-${idKey}`} style={[styles.slimRow, stacked && styles.slimStacked, { gap: space[2] }]}>
                 <View style={[styles.rowCentre, stacked ? styles.slimFull : styles.slimMain, { gap: space[3] }]}>
                   <ExerciseDemo
@@ -578,7 +591,7 @@ export function SupersetPage({
                     <Text testID={`exercise-name-${idKey}`} style={[text('sectionHeading'), styles.slimName]}>
                       {ex.name}
                     </Text>
-                    {ex.lastLine || ex.badges.length > 0 ? (
+                    {ex.lastLine || ex.badges.length > 0 || plan.kind === 'table' ? (
                       <View style={[styles.rowCentre, styles.wrap, { gap: space[2] }]}>
                         {/* Tapping "Last: …" opens last time's sheet (the card has no ··· menu any more). */}
                         {ex.lastLine ? (
@@ -594,6 +607,7 @@ export function SupersetPage({
                         ) : null}
                         {/* The chip only: its one-line explanation shows once on the page, below. */}
                         <ExerciseBadges badges={ex.badges} help={null} testID={`badges-${idKey}`} />
+                        {plan.kind === 'table' ? <Badge testID={`tracking-${idKey}`} label={ex.trackingLabel} tone="surface" /> : null}
                       </View>
                     ) : null}
                   </View>
@@ -629,6 +643,37 @@ export function SupersetPage({
       {layout.split ? cardView : null}
     </>
   );
+  const actions = can.addSet ? (
+    <SetActions
+      idKey={`${page}`}
+      addTestID={`add-round-${page}`}
+      addTitle={plan.kind === 'table' ? '+ Add set' : '+ Add round'}
+      onAdd={() => handlers.onAddRound(model)}
+      drop={model.drop.kind === 'ready' ? { kind: 'ready', afterSetId: '', hint: model.drop.hint } : model.drop}
+      onDrop={() => handlers.onSupersetDrop(model)}
+    />
+  ) : null;
+  if (plan.kind === 'table') {
+    const sets = (
+      <>
+        <SupersetSetsTable
+          page={page}
+          exercises={model.exercises}
+          headings={columns.map((c) => c.headings)}
+          widths={plan.widths}
+          lines={supersetTableLines(model)}
+          units={units}
+          readOnly={readOnly}
+          recentSetId={recentSetId}
+          handlers={handlers}
+        />
+        {actions}
+        <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
+        {layout.split ? null : cardView}
+      </>
+    );
+    return <PageColumns layout={layout} gap={space[3]} info={info} sets={sets} />;
+  }
   const rounds = (
     <>
       {layout.split ? foldAllButton : null}
@@ -669,16 +714,7 @@ export function SupersetPage({
           </View>
         );
       })}
-      {can.addSet ? (
-        <SetActions
-          idKey={`${page}`}
-          addTestID={`add-round-${page}`}
-          addTitle="+ Add round"
-          onAdd={() => handlers.onAddRound(model)}
-          drop={model.drop.kind === 'ready' ? { kind: 'ready', afterSetId: '', hint: model.drop.hint } : model.drop}
-          onDrop={() => handlers.onSupersetDrop(model)}
-        />
-      ) : null}
+      {actions}
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
       {layout.split ? null : cardView}
     </>
@@ -723,6 +759,7 @@ const styles = StyleSheet.create({
   slimFull: { alignSelf: 'stretch' },
   slimMain: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
   card: { backgroundColor: palette.card },
+  cardBar: { position: 'absolute', left: 0, width: 4, borderRadius: 2 },
   addRow: { flexDirection: 'row' },
   foldAll: { minHeight: tapTarget.min, justifyContent: 'center' },
   foldAllEnd: { alignSelf: 'flex-end' },
