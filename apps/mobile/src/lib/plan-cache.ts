@@ -2,10 +2,18 @@
 // coach-logged workout still reads Done or in progress without signal, and Start is never offered twice). Pure, so
 // it is unit tested; workouts-api.ts reads and writes it.
 import { LOG_STATUSES, parseWorkoutDocLenient, type IsoDate } from '@caltracker/shared';
+import { isExtraLog, type ExtraLog } from './extra-logs';
 import type { LogForDay } from './log-api';
 import type { PlannedWorkout } from './workouts-plan';
 
-export type CachedPlan = { weekStart: IsoDate; week: PlannedWorkout[]; comingUp: PlannedWorkout[]; logs: LogForDay[] };
+export type CachedPlan = {
+  weekStart: IsoDate;
+  week: PlannedWorkout[];
+  comingUp: PlannedWorkout[];
+  logs: LogForDay[];
+  /** The week's extra workouts (not on the plan: extra-logs.ts). Missing in copies saved before they showed. */
+  extras?: ExtraLog[];
+};
 
 /** A saved LogForDay that can be trusted to drive Done ✓ and Resume. */
 export function isLogForDay(v: unknown): v is LogForDay {
@@ -35,11 +43,12 @@ function validPlanned(v: unknown): PlannedWorkout | null {
 export function parseCachedPlan(raw: string | null): CachedPlan | null {
   if (raw === null) return null;
   try {
-    const v = JSON.parse(raw) as { weekStart?: unknown; week?: unknown; comingUp?: unknown; logs?: unknown };
+    const v = JSON.parse(raw) as { weekStart?: unknown; week?: unknown; comingUp?: unknown; logs?: unknown; extras?: unknown };
     if (typeof v.weekStart !== 'string' || !Array.isArray(v.week) || !Array.isArray(v.comingUp)) return null;
     const list = (xs: unknown[]) => xs.map(validPlanned).filter((x): x is PlannedWorkout => x !== null);
     const logs = Array.isArray(v.logs) ? v.logs.filter(isLogForDay) : [];
-    return { weekStart: v.weekStart, week: list(v.week), comingUp: list(v.comingUp), logs };
+    const extras = Array.isArray(v.extras) ? v.extras.filter(isExtraLog) : [];
+    return { weekStart: v.weekStart, week: list(v.week), comingUp: list(v.comingUp), logs, extras };
   } catch {
     return null;
   }
@@ -49,6 +58,12 @@ export function parseCachedPlan(raw: string | null): CachedPlan | null {
 export function logsForWeek(fresh: LogForDay[] | null, cached: CachedPlan | null, weekStart: IsoDate): LogForDay[] {
   if (fresh !== null) return fresh;
   return cached?.weekStart === weekStart ? cached.logs : [];
+}
+
+/** The week's extra workouts: the server's when they could be read, else the saved ones of the same week. */
+export function extrasForWeek(fresh: ExtraLog[] | null, cached: CachedPlan | null, weekStart: IsoDate): ExtraLog[] {
+  if (fresh !== null) return fresh;
+  return cached?.weekStart === weekStart ? (cached.extras ?? []) : [];
 }
 
 /** The saved logs of one workout (for its Preview without signal). */

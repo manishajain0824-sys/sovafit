@@ -102,12 +102,15 @@ export function weekStrip(
   selected: IsoDate | null,
   workouts: ReadonlyArray<{ id: string; scheduledOn: IsoDate }>,
   statuses: Readonly<Record<string, WorkoutStatus>>,
+  /** Extra workouts (not on the plan) by the day they belong to (extraLogDay): they mark their day too. */
+  extras: ReadonlyArray<{ day: IsoDate; status: 'in_progress' | 'completed' }> = [],
 ): StripDay[] {
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i);
     const mine = workouts.filter((w) => w.scheduledOn === date);
-    const hasWorkout = mine.length > 0;
-    const done = hasWorkout && mine.every((w) => statuses[w.id]?.kind === 'done');
+    const extra = extras.filter((x) => x.day === date);
+    const hasWorkout = mine.length > 0 || extra.length > 0;
+    const done = hasWorkout && mine.every((w) => statuses[w.id]?.kind === 'done') && extra.every((x) => x.status === 'completed');
     const isToday = date === today;
     const label = [formatDayLabel(date), hasWorkout ? 'workout' : 'rest day', done ? 'done' : null, isToday ? 'today' : null]
       .filter(Boolean)
