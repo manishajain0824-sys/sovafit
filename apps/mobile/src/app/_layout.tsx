@@ -1,18 +1,15 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { CrashScreen } from '@/components/crash-screen';
 import { PausedGate } from '@/components/paused-gate';
 import { UpdateGate } from '@/components/update-gate';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
 import { installGlobalErrorHandlers } from '@/lib/error-reporting';
 import { useForegroundUpdateCheck } from '@/lib/ota-updates';
-import { shouldLetUpdateRecover } from '@/lib/ota-update-logic';
 import { SessionProvider, useSession } from '@/lib/session';
 import { loadAppearance } from '@/theme/use-appearance';
 import { FONT_ASSETS } from '@/theme/fonts';
@@ -27,32 +24,11 @@ void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 // Uncaught errors and promise rejections go to PostHog error tracking (no message text; usage switch respected).
 installGlobalErrorHandlers();
 
-/** When this JS started, for the update-recovery window below. */
-const JS_STARTED_AT = Date.now();
-
-/** True while a crash must stay fatal so expo-updates can roll back a broken over-the-air update. */
-function updateMustRecover(): boolean {
-  try {
-    return shouldLetUpdateRecover({ updatesEnabled: Updates.isEnabled, isEmbeddedLaunch: Updates.isEmbeddedLaunch }, JS_STARTED_AT, Date.now());
-  } catch {
-    return false;
-  }
-}
-
 /**
- * expo-router shows this instead of the app when anything below threw while drawing: a friendly screen with
- * "Try again" (and "Restart Sovafit"), and the crash is reported. The splash is hidden so it is visible.
- * Exception: in the first seconds of a downloaded update, the crash is thrown on (fatal, reported by the global
- * handler) so expo-updates marks that update as bad and goes back to the last good one (ota-update-logic.ts).
+ * Something below threw while drawing: the friendly crash screen with "Try again", and the crash is reported. Never
+ * re-thrown, even in a downloaded update's first seconds (src/components/root-error-boundary.tsx says why).
  */
-export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
-  const [recover] = useState(updateMustRecover);
-  useEffect(() => {
-    if (!recover) void SplashScreen.hideAsync().catch(() => undefined);
-  }, [recover]);
-  if (recover) throw error;
-  return <CrashScreen error={error} retry={() => void retry()} />;
-}
+export { RootErrorBoundary as ErrorBoundary } from '@/components/root-error-boundary';
 
 /** Reads the stored Appearance (Light / Dark / Match my phone) and applies it before anything is drawn. */
 function useStoredAppearance(): boolean {

@@ -84,4 +84,6 @@ if [ "$BRANCH" = "production" ] && [ -z "$YES" ]; then
   read -r -p "Publish \"$MESSAGE\" to PRODUCTION (every TestFlight phone with this build)? [y/N] " ANSWER
   case "$ANSWER" in y|Y|yes|YES) ;; *) echo "Not published." >&2; exit 1 ;; esac
 fi
-$EAS update --branch "$BRANCH" --platform ios --message "$MESSAGE" --skip-bundler --input-dir "$DIST"
+# eas-cli 27 (SDK 55+) otherwise stops to ask for --environment (needs a terminal). No EAS environment is wanted: the
+# bundle was already made above from this branch's .env.local (--environment would make Expo ignore .env.local).
+EAS_UPDATE_SKIP_ENVIRONMENT_CHECK=1 $EAS update --branch "$BRANCH" --platform ios --message "$MESSAGE" --skip-bundler --input-dir "$DIST"
