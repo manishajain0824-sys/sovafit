@@ -179,6 +179,14 @@ export class FieldNav {
       });
     });
   }
+  /**
+   * Scrolls a page so a rect (window y and height) ends above `bottom` (the pinned Next button), when it doesn't
+   * already: the superset table's current round on open.
+   */
+  revealRect(page: number, y: number, h: number, bottom: number): void {
+    const scroller = this.scrollers.get(page);
+    if (scroller && y + h > bottom) scroller.scrollBy(y + h - bottom);
+  }
   /** The first box of the next set on the same page (the row after the focused one), if any. */
   private nextRow(here: Field): Field | null {
     let best: Field | null = null;

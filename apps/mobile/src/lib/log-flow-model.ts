@@ -7,7 +7,6 @@
 //   * a pick-one group is one page per option (logging an option picks it).
 // Every rule (pre-fill, pick-one, rounds, drops, counting) comes from @caltracker/shared; this file only lays it out.
 import {
-  trackingTypeLabel,
   addedLabel,
   isAddedExercise,
   targetFieldsFor,
@@ -662,8 +661,6 @@ export type ExerciseModel = {
   /** The coach's "Each side" and "Tempo 3-1-1-0" badges under the name (shared exerciseBadges), and their help line. */
   badges: string[];
   badgeHelp: string | null;
-  /** "Weight & reps": the badge on a superset's exercise card. */
-  trackingLabel: string;
 };
 
 /** Auto progression for the pre-fill: the client's recent sessions (empty when off) and their units. */
@@ -872,7 +869,6 @@ function exerciseModel(
     progression: progressionLine(ex, last, progression),
     badges: added ? [added, ...badges] : badges,
     badgeHelp,
-    trackingLabel: trackingTypeLabel(ex.trackingType),
   };
 }
 

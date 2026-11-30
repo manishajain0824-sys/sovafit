@@ -3,13 +3,24 @@
 // box is the logger's own number box (set-table Cell), so typing, ‹ › on the keypad bar and the outline work as on
 // every other page. The tag at the start of a line opens its menu (Add drop set / Delete set per exercise), as a long
 // press on the line does.
-import { useContext, useSyncExternalStore, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useContext, useEffect, useRef, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { Dimensions, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Units } from '@caltracker/shared';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
 import type { ExerciseModel, RowModel } from '@/lib/log-flow-model';
 import { useLogLayout } from '@/lib/log-layout';
-import { TABLE_GAP, TABLE_GROUP_GAP, TABLE_PAD, TABLE_TAG, TABLE_TICK, tableNumberSize, type TableLine } from '@/lib/superset-table';
+import {
+  TABLE_GAP,
+  TABLE_GROUP_GAP,
+  TABLE_LINE_BORDER,
+  TABLE_PAD,
+  TABLE_TAG,
+  TABLE_TICK,
+  TABLE_TICK_MARGIN,
+  columnLabels,
+  tableNumberSize,
+  type TableLine,
+} from '@/lib/superset-table';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -30,8 +41,11 @@ export type SupersetTableHandlers = {
   onLineMenu: (title: string, entries: LineEntry[]) => void;
 };
 
-/** The exercise's short name over its columns: its first two words ("Incline Dumbbell…" is cut by the line anyway). */
-const shortName = (name: string) => name.split(/\s+/).slice(0, 2).join(' ');
+/** Keypad ‹ › order: each line takes this many slots, each exercise 3 (at most 3 exercises of at most 2 boxes). */
+const NAV_SLOTS_PER_LINE = 10;
+const NAV_SLOTS_PER_EXERCISE = 3;
+/** Under this far from the window's bottom a line is behind the pinned Next button. */
+const FOOTER_ROOM = 150;
 
 export function SupersetSetsTable({
   page,
@@ -57,24 +71,37 @@ export function SupersetSetsTable({
   handlers: SupersetTableHandlers;
 }) {
   const { logText: text, radius, space } = useTheme();
+  const layout = useLogLayout();
+  const nav = useContext(FieldNavContext);
+  // Phones: the telling word over each column group ("Crossover", "Row"), never "Dumb…"; iPad has room for the name.
+  const labels = layout.tablet ? exercises.map((e) => e.name) : columnLabels(exercises.map((e) => e.name));
+  // On open, the round being logged scrolls into view above the Next button (an iPhone SE showed only round 1).
+  const currentRef = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      currentRef.current?.measureInWindow((_x, y, _w, h) => nav?.revealRect(page, y, h, Dimensions.get('window').height - FOOTER_ROOM));
+    }, 400);
+    return () => clearTimeout(t);
+    // Once, when the page opens.
+  }, []);
   const groupWidth = (w: number[]) => w.reduce((a, b) => a + b, 0) + (w.length - 1) * TABLE_GAP;
   const groups = (render: (i: number) => ReactNode) => (
     <View style={[styles.row, { gap: TABLE_GROUP_GAP }]}>{exercises.map((_, i) => <View key={i}>{render(i)}</View>)}</View>
   );
   return (
     <View testID={`superset-table-${page}`} style={[styles.table, { borderRadius: radius.card, padding: TABLE_PAD, gap: space[1] }]}>
-      <Text style={[text('sectionHeading'), { paddingHorizontal: space[1], paddingTop: space[1] }]} accessibilityRole="header">
+      <Text style={[text('sectionHeading'), { paddingHorizontal: space[2], paddingTop: space[2] }]} accessibilityRole="header">
         Sets
       </Text>
       {/* The column headings: hidden from VoiceOver (every box and ✓ says its exercise and what it is). */}
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ gap: 2 }}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ gap: 2, paddingHorizontal: TABLE_LINE_BORDER }}>
         <View style={[styles.row, { gap: TABLE_GAP }]}>
           <View style={{ width: TABLE_TAG }} />
           {groups((i) => (
             <View style={[styles.row, { width: groupWidth(widths[i] ?? []), gap: 4 }]}>
               <ExerciseDot index={exercises[i].exerciseIndex} accessible={false} />
               <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.groupName]}>
-                {shortName(exercises[i].name)}
+                {labels[i]}
               </Text>
             </View>
           ))}
@@ -100,7 +127,7 @@ export function SupersetSetsTable({
         </View>
       </View>
       {lines.map((line, li) => (
-        <View key={line.key} style={{ gap: 2 }}>
+        <View key={line.key} ref={line.current ? currentRef : undefined} style={{ gap: 2 }}>
           <Line
             line={line}
             order={li}
@@ -179,12 +206,20 @@ function Line({
           disabled={!menu}
           accessibilityRole="button"
           accessibilityLabel={menu ? `${line.name}. Options` : line.name}
-          hitSlop={{ top: 4, bottom: 4, left: 6, right: 2 }}
+          accessibilityHint={menu ? 'Skip an exercise this round, add a drop set, delete a set or write a note' : undefined}
+          // To the card's left edge (design review: the round's menu needs a 44 pt target).
+          hitSlop={{ top: 4, bottom: 4, left: TABLE_PAD + TABLE_LINE_BORDER, right: TABLE_GAP / 2 }}
           style={({ pressed }) => [styles.tag, { width: TABLE_TAG, minHeight: layout.box }, pressed && { opacity: pressedOpacity }]}
         >
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), line.kind === 'normal' ? styles.ink : styles.soft]}>
             {line.tag}
           </Text>
+          {/* A visible cue that the round number opens its menu, as the row ··· does elsewhere. */}
+          {menu ? (
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tagMore]}>
+              ···
+            </Text>
+          ) : null}
         </Pressable>
         <View style={[styles.row, { gap: TABLE_GROUP_GAP }]}>
           {exercises.map((ex, i) => {
@@ -206,7 +241,7 @@ function Line({
                           faded={line.faded}
                           disabled={false}
                           readOnly={readOnly}
-                          nav={{ page, order: order * 10 + i * 3 + ci }}
+                          nav={{ page, order: order * NAV_SLOTS_PER_LINE + i * NAV_SLOTS_PER_EXERCISE + ci }}
                           onType={(patch) => tableHandlers.onType(row, patch)}
                           fontSize={numberSize(w[ci] ?? 0)}
                         />
@@ -232,7 +267,7 @@ function Line({
           accessibilityLabel={readOnly ? `${line.name}, ${names}${progress}` : `${line.done ? 'Untick' : 'Tick'} ${line.name}: ${names}${progress}`}
           style={({ pressed }) => [
             styles.tick,
-            { width: TABLE_TICK, height: TABLE_TICK, borderRadius: TABLE_TICK / 2 },
+            { width: TABLE_TICK, height: TABLE_TICK, borderRadius: TABLE_TICK / 2, marginRight: TABLE_TICK_MARGIN },
             line.done ? styles.tickDone : partial ? styles.tickPartial : styles.tickOpen,
             readOnly && !line.done && styles.tickReadOnly,
             pressed && { opacity: pressedOpacity },
@@ -255,7 +290,8 @@ function Line({
 const styles = StyleSheet.create({
   table: { backgroundColor: palette.card },
   row: { flexDirection: 'row', alignItems: 'center' },
-  line: { borderWidth: 2, borderColor: 'transparent' },
+  line: { borderWidth: TABLE_LINE_BORDER, borderColor: 'transparent' },
+  tagMore: { color: palette.text2, lineHeight: 12, marginTop: -2 },
   // A ticked round: the sage row of a ticked set; the ✓ says it too (colour is never the only sign).
   lineDone: { backgroundColor: palette.successBg },
   lineRecent: { borderColor: palette.text },

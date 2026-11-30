@@ -591,7 +591,7 @@ export function SupersetPage({
                     <Text testID={`exercise-name-${idKey}`} style={[text('sectionHeading'), styles.slimName]}>
                       {ex.name}
                     </Text>
-                    {ex.lastLine || ex.badges.length > 0 || plan.kind === 'table' ? (
+                    {ex.lastLine || ex.badges.length > 0 ? (
                       <View style={[styles.rowCentre, styles.wrap, { gap: space[2] }]}>
                         {/* Tapping "Last: …" opens last time's sheet (the card has no ··· menu any more). */}
                         {ex.lastLine ? (
@@ -607,12 +607,6 @@ export function SupersetPage({
                         ) : null}
                         {/* The chip only: its one-line explanation shows once on the page, below. */}
                         <ExerciseBadges badges={ex.badges} help={null} testID={`badges-${idKey}`} />
-                        {/* The tracking type, as a quiet caption (a pill made each card a line taller on an iPhone SE). */}
-                        {plan.kind === 'table' ? (
-                          <Text testID={`tracking-${idKey}`} style={[text('caption'), styles.soft]}>
-                            {ex.trackingLabel}
-                          </Text>
-                        ) : null}
                       </View>
                     ) : null}
                   </View>
