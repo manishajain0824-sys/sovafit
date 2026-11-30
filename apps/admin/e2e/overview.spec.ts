@@ -20,7 +20,7 @@ test('overview: coaches, growth, product health and usage; test accounts only wi
   const row = coaches.getByRole('row', { name: new RegExp(`Rhea Real${t}`) });
   await expect(row).toContainText(`Real Gym ${t}`);
   await expect(row).toContainText('1 built · 1 assigned (1 client)');
-  await expect(row).toContainText('1 · no plan yet');
+  await expect(row).toContainText('1 / 15 · Trial');
   await expect(row).toContainText('Active');
   await expect(coaches.getByRole('row', { name: new RegExp(`Tess Test${t}`) })).toHaveCount(0);
 

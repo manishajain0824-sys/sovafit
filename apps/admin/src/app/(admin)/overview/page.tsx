@@ -11,9 +11,10 @@ import { TestToggle } from '@/components/test-toggle';
 import { requireAdmin } from '@/lib/admin';
 import { fromJson, nameOr } from '@/lib/admin-data';
 import { coachHealth, coachWeekLabel } from '@/lib/coach-health';
+import { billingCounts, moneyLabel, paymentsSummary, planLabel, seatsLabel } from '@/lib/billing';
+import { loadBillingByWorkspace } from '@/lib/billing-data';
 import { agoLabel } from '@/lib/format';
 import {
-  NO_PLAN,
   productHealthItems,
   showTestAccounts,
   testToggleHref,
@@ -44,16 +45,27 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const showTest = showTestAccounts(sp.test);
   const supabase = await createServerSupabase();
-  const [overview, coachRows, people] = await Promise.all([
+  const [overview, coachRows, people, billing, payments] = await Promise.all([
     supabase.rpc('admin_owner_overview', { p_show_test: showTest }),
     supabase.rpc('admin_coaches'),
     loadPeople(),
+    loadBillingByWorkspace(supabase),
+    supabase.rpc('admin_billing_payments', { p_limit: 1000 }),
   ]);
   if (overview.error) throw new Error(`Could not load the overview: ${overview.error.message}`);
   if (coachRows.error) throw new Error(`Could not load coaches: ${coachRows.error.message}`);
+  if (payments.error) throw new Error(`Could not load payments: ${payments.error.message}`);
   const o = fromJson<OwnerOverview>(overview.data);
   const coaches = coachRows.data.filter((c) => showTest || !c.is_test);
   const now = new Date();
+  // Billing counts are per workspace, test workspaces only with the switch on.
+  const billingRows = [...billing.values()].filter((b) => showTest || !b.is_test);
+  const counts = billingCounts(billingRows, now);
+  const money = paymentsSummary(payments.data, now, showTest);
+  const seatCell = (workspaceId: string, clients: number) => {
+    const b = billing.get(workspaceId);
+    return b ? `${seatsLabel(b)} · ${planLabel(b)}` : String(clients);
+  };
   const health = productHealthItems(o.health, now, (iso) => agoLabel(iso, now));
   const notificationsOk = !health.some((h) => h.tag === 'Not sending' || h.tag === 'Failed');
   const g = o.growth;
@@ -85,7 +97,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             <div className={`${styles.tableWrap} ${styles.coachTable}`}>
               <table className={styles.table}>
                 <thead>
-                  <tr><th>COACH</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>CLIENTS / LIMIT</th><th>HEALTH</th></tr>
+                  <tr><th>COACH</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>CLIENTS / LIMIT · PLAN</th><th>HEALTH</th></tr>
                 </thead>
                 <tbody>
                   {coaches.map((c) => {
@@ -98,7 +110,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                         </td>
                         <td><LocalTime iso={c.last_active} kind="ago" /></td>
                         <td>{coachWeekLabel(c)}</td>
-                        <td>{c.clients} <span className={styles.muted}>· {NO_PLAN}</span></td>
+                        <td>{seatCell(c.workspace_id, c.clients)}</td>
                         <td><Pill tone={h.tone}>{h.label}</Pill></td>
                       </tr>
                     );
@@ -127,14 +139,48 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                       <span className={styles.coachValue}>{coachWeekLabel(c)}</span>
                     </div>
                     <div className={styles.coachLine}>
-                      <span className={styles.coachKey}>Clients / limit</span>
-                      <span className={styles.coachValue}>{c.clients} · {NO_PLAN}</span>
+                      <span className={styles.coachKey}>Clients / limit · plan</span>
+                      <span className={styles.coachValue}>{seatCell(c.workspace_id, c.clients)}</span>
                     </div>
                   </div>
                 );
               })}
             </div>
           </>
+        )}
+      </Panel>
+
+      <Panel title="Billing">
+        <p className={styles.panelNote}>Coach workspaces by plan. Billing is not switched on yet, so nobody is charged.</p>
+        <div className={styles.planCounts}>
+          {counts.byPlan.map((p) => <Stat key={p.label} label={p.label} value={p.count} note={p.count === 1 ? 'coach' : 'coaches'} />)}
+        </div>
+        <div className={styles.usageStats}>
+          <Stat label="Trials active" value={counts.trialsActive} note="not ended yet" />
+          <Stat label="Trials ending in 3 days" value={counts.trialsEnding} note="or ended, still on trial" />
+          <Stat label="Near limit" value={counts.nearLimit} note="80% of seats or more" />
+          <Stat label="Over limit" value={counts.overLimit} note="more seats than allowed" />
+          <Stat label="Paused clients" value={counts.pausedClients} note="in total" />
+        </div>
+        <Link href={showTest ? '/coaches?flag=near_limit&test=1' : '/coaches?flag=near_limit'} className={styles.rowLink}>See coaches near their limit</Link>
+      </Panel>
+
+      <Panel title="Revenue · after payments go live">
+        {payments.data.length === 0 ? (
+          <p className={styles.empty}>No payments yet. Monthly revenue, payments and failed payments show here once payments go live.</p>
+        ) : (
+          <div className={styles.usageStats}>
+            {money.received.length === 0 ? <Stat label="Received" value={0} note="last 30 days" /> : null}
+            {money.received.map((r) => (
+              <div key={r.currency} className={styles.stat}>
+                <span className={styles.statLabel}>Received ({r.currency})</span>
+                <span className={styles.statValue}>{moneyLabel(r.minor, r.currency)}</span>
+                <span className={styles.statNote}>last 30 days, before fees</span>
+              </div>
+            ))}
+            <Stat label="Payments" value={money.payments} note="last 30 days" />
+            <Stat label="Failed payments" value={money.failed} note="last 30 days" />
+          </div>
         )}
       </Panel>
 

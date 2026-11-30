@@ -1,6 +1,15 @@
 // The app screens drawn in HTML from the real app’s colours and fonts, with invented demo data (Maya T., Dana K.).
 // From the approved mockup (sovafit-ops/mockups/website-final). Units follow the visitor’s region (lb or kg).
 import type { CSSProperties } from 'react';
+import {
+  FIGURE_HEAD,
+  FIGURE_HEIGHT,
+  FIGURE_MUSCLES,
+  FIGURE_SILHOUETTE,
+  FIGURE_WIDTH,
+  flagPins,
+  type BodyView,
+} from '@caltracker/shared';
 import { cx } from './cx';
 import type { Region } from '@/lib/marketing/region';
 
@@ -415,122 +424,7 @@ export function ScreenIndex4({ region }: { region: Region }) {
       </div>
       <div className={cx('site')}>
         <div className={cx('side')}>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="-6 -42 351.71 102"
-            role="img"
-            aria-label="Sovafit"
-          >
-            <g transform="translate(-27.348 -52.46) scale(0.10223)">
-              <path
-                d="M511 203 A111 75 0 0 0 511 353 H800 A144 144 0 0 1 944 497 V671.62 A45 45 0 0 1 929.52 704.69 L626.75 984.17 L323.98 704.69 A45 45 0 0 1 309.5 671.62 V440"
-                fill="none"
-                stroke="#8E5030"
-                strokeWidth="84"
-                strokeLinejoin="miter"
-                strokeMiterlimit="10"
-              />
-              <path
-                d="M508 161 H940 C906 201 875 245 811 245 H508 Z"
-                fill="#8E5030"
-              />
-              <path
-                d="M267.5 292 C289.5 372 321.5 420 351.5 452 L351.5 500 L267.5 500 Z"
-                fill="#8E5030"
-              />
-              <path
-                d="M267.5 292 C289.5 372 321.5 420 351.5 452 L351.5 500 L267.5 500 Z"
-                transform="matrix(-1 0 0 1 1253.5 0)"
-                fill="#8E5030"
-              />
-              <circle cx="455" cy="600" r="58" fill="#8E5030" />
-              <circle cx="798.5" cy="600" r="58" fill="#8E5030" />
-              <path d="M576.75 628 H676.75 L626.75 742 Z" fill="#8E5030" />
-            </g>
-            <g transform="translate(95.455 0)">
-              <path
-                d="M25.05 8.58125 A11.25 7.875 0 0 0 15 4.25 A11.25 7.875 0 0 0 3.75 12.125 A11.25 7.875 0 0 0 15 20 A11.25 7.875 0 0 1 26.25 27.875 A11.25 7.875 0 0 1 15 35.75 A11.25 7.875 0 0 1 4.95 31.41875"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <circle
-                cx="57"
-                cy="20"
-                r="15.75"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M84 0 H93.18 L102 27.8 L110.82 0 H120 L106.59 40 H97.41 Z"
-                fill="#171717"
-              />
-              <circle
-                cx="144"
-                cy="20"
-                r="15.75"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M159.75 0 V40"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M177.25 40 V-2.75 A9 9 0 0 1 186.25 -11.75 H194.25"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M171 4.25 H192.25"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M206 0 V40"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <circle cx="206" cy="-11.25" r="4.85" fill="#171717" />
-              <path
-                d="M225 -12 V26.75 A9 9 0 0 0 234 35.75 H240"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M218.75 4.25 H240"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-            </g>
-          </svg>
+          <CoachLogo />
           <p className={cx('biz')}>Northside Strength</p>
           <ul>
             <li>Home</li>
@@ -713,122 +607,7 @@ export function ScreenFeatures1() {
       </div>
       <div className={cx('site')}>
         <div className={cx('side')}>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="-6 -42 351.71 102"
-            role="img"
-            aria-label="Sovafit"
-          >
-            <g transform="translate(-27.348 -52.46) scale(0.10223)">
-              <path
-                d="M511 203 A111 75 0 0 0 511 353 H800 A144 144 0 0 1 944 497 V671.62 A45 45 0 0 1 929.52 704.69 L626.75 984.17 L323.98 704.69 A45 45 0 0 1 309.5 671.62 V440"
-                fill="none"
-                stroke="#8E5030"
-                strokeWidth="84"
-                strokeLinejoin="miter"
-                strokeMiterlimit="10"
-              />
-              <path
-                d="M508 161 H940 C906 201 875 245 811 245 H508 Z"
-                fill="#8E5030"
-              />
-              <path
-                d="M267.5 292 C289.5 372 321.5 420 351.5 452 L351.5 500 L267.5 500 Z"
-                fill="#8E5030"
-              />
-              <path
-                d="M267.5 292 C289.5 372 321.5 420 351.5 452 L351.5 500 L267.5 500 Z"
-                transform="matrix(-1 0 0 1 1253.5 0)"
-                fill="#8E5030"
-              />
-              <circle cx="455" cy="600" r="58" fill="#8E5030" />
-              <circle cx="798.5" cy="600" r="58" fill="#8E5030" />
-              <path d="M576.75 628 H676.75 L626.75 742 Z" fill="#8E5030" />
-            </g>
-            <g transform="translate(95.455 0)">
-              <path
-                d="M25.05 8.58125 A11.25 7.875 0 0 0 15 4.25 A11.25 7.875 0 0 0 3.75 12.125 A11.25 7.875 0 0 0 15 20 A11.25 7.875 0 0 1 26.25 27.875 A11.25 7.875 0 0 1 15 35.75 A11.25 7.875 0 0 1 4.95 31.41875"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <circle
-                cx="57"
-                cy="20"
-                r="15.75"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M84 0 H93.18 L102 27.8 L110.82 0 H120 L106.59 40 H97.41 Z"
-                fill="#171717"
-              />
-              <circle
-                cx="144"
-                cy="20"
-                r="15.75"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M159.75 0 V40"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M177.25 40 V-2.75 A9 9 0 0 1 186.25 -11.75 H194.25"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M171 4.25 H192.25"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M206 0 V40"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <circle cx="206" cy="-11.25" r="4.85" fill="#171717" />
-              <path
-                d="M225 -12 V26.75 A9 9 0 0 0 234 35.75 H240"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-              <path
-                d="M218.75 4.25 H240"
-                fill="none"
-                stroke="#171717"
-                strokeWidth="8.5"
-                strokeLinecap="butt"
-                strokeLinejoin="miter"
-              />
-            </g>
-          </svg>
+          <CoachLogo />
           <p className={cx('biz')}>Northside Strength</p>
           <ul>
             <li className={cx('')}>Home</li>
@@ -1285,6 +1064,243 @@ export function ScreenFeatures4() {
             </svg>
             You
           </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The Sovafit logo in the coach website's sidebar. */
+function CoachLogo() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="-6 -42 351.71 102"
+      role="img"
+      aria-label="Sovafit"
+    >
+      <g transform="translate(-27.348 -52.46) scale(0.10223)">
+        <path
+          d="M511 203 A111 75 0 0 0 511 353 H800 A144 144 0 0 1 944 497 V671.62 A45 45 0 0 1 929.52 704.69 L626.75 984.17 L323.98 704.69 A45 45 0 0 1 309.5 671.62 V440"
+          fill="none"
+          stroke="#8E5030"
+          strokeWidth="84"
+          strokeLinejoin="miter"
+          strokeMiterlimit="10"
+        />
+        <path
+          d="M508 161 H940 C906 201 875 245 811 245 H508 Z"
+          fill="#8E5030"
+        />
+        <path
+          d="M267.5 292 C289.5 372 321.5 420 351.5 452 L351.5 500 L267.5 500 Z"
+          fill="#8E5030"
+        />
+        <path
+          d="M267.5 292 C289.5 372 321.5 420 351.5 452 L351.5 500 L267.5 500 Z"
+          transform="matrix(-1 0 0 1 1253.5 0)"
+          fill="#8E5030"
+        />
+        <circle cx="455" cy="600" r="58" fill="#8E5030" />
+        <circle cx="798.5" cy="600" r="58" fill="#8E5030" />
+        <path d="M576.75 628 H676.75 L626.75 742 Z" fill="#8E5030" />
+      </g>
+      <g transform="translate(95.455 0)">
+        <path
+          d="M25.05 8.58125 A11.25 7.875 0 0 0 15 4.25 A11.25 7.875 0 0 0 3.75 12.125 A11.25 7.875 0 0 0 15 20 A11.25 7.875 0 0 1 26.25 27.875 A11.25 7.875 0 0 1 15 35.75 A11.25 7.875 0 0 1 4.95 31.41875"
+          fill="none"
+          stroke="#171717"
+          strokeWidth="8.5"
+          strokeLinecap="butt"
+          strokeLinejoin="miter"
+        />
+        <circle
+          cx="57"
+          cy="20"
+          r="15.75"
+          fill="none"
+          stroke="#171717"
+          strokeWidth="8.5"
+          strokeLinecap="butt"
+          strokeLinejoin="miter"
+        />
+        <path
+          d="M84 0 H93.18 L102 27.8 L110.82 0 H120 L106.59 40 H97.41 Z"
+          fill="#171717"
+        />
+        <circle
+          cx="144"
+          cy="20"
+          r="15.75"
+          fill="none"
+          stroke="#171717"
+          strokeWidth="8.5"
+          strokeLinecap="butt"
+          strokeLinejoin="miter"
+        />
+        <path
+          d="M159.75 0 V40"
+          fill="none"
+          stroke="#171717"
+          strokeWidth="8.5"
+          strokeLinecap="butt"
+          strokeLinejoin="miter"
+        />
+        <path
+          d="M177.25 40 V-2.75 A9 9 0 0 1 186.25 -11.75 H194.25"
+          fill="none"
+          stroke="#171717"
+          strokeWidth="8.5"
+          strokeLinecap="butt"
+          strokeLinejoin="miter"
+        />
+        <path
+          d="M171 4.25 H192.25"
+          fill="none"
+          stroke="#171717"
+          strokeWidth="8.5"
+          strokeLinecap="butt"
+          strokeLinejoin="miter"
+        />
+        <path
+          d="M206 0 V40"
+          fill="none"
+          stroke="#171717"
+          strokeWidth="8.5"
+          strokeLinecap="butt"
+          strokeLinejoin="miter"
+        />
+        <circle cx="206" cy="-11.25" r="4.85" fill="#171717" />
+        <path
+          d="M225 -12 V26.75 A9 9 0 0 0 234 35.75 H240"
+          fill="none"
+          stroke="#171717"
+          strokeWidth="8.5"
+          strokeLinecap="butt"
+          strokeLinejoin="miter"
+        />
+        <path
+          d="M218.75 4.25 H240"
+          fill="none"
+          stroke="#171717"
+          strokeWidth="8.5"
+          strokeLinecap="butt"
+          strokeLinejoin="miter"
+        />
+      </g>
+    </svg>
+  );
+}
+
+// Dana's two open flags, newest first (the numbers on the map follow this order, as in the app).
+const DEMO_FLAGS = [
+  { id: 'knee', region: 'knee', side: 'L' },
+  { id: 'back', region: 'lower_back', side: 'centre' },
+] as const;
+const MIRROR = `translate(${FIGURE_WIDTH},0) scale(-1,1)`;
+
+/** The app's body map figure (the shared drawing), with the flags as numbered pins. */
+function DemoFigure({ view }: { view: BodyView }) {
+  const shapes = Object.values(FIGURE_MUSCLES[view]);
+  const clip = `lim-${view}`;
+  return (
+    <svg viewBox={`0 0 ${FIGURE_WIDTH} ${FIGURE_HEIGHT}`} className={cx('fig')} aria-hidden="true">
+      <defs>
+        <clipPath id={clip}>
+          <path d={FIGURE_SILHOUETTE} />
+          <path d={FIGURE_SILHOUETTE} transform={MIRROR} />
+        </clipPath>
+      </defs>
+      <ellipse {...FIGURE_HEAD} className={cx('fhead')} />
+      <path d={FIGURE_SILHOUETTE} className={cx('fedge')} />
+      <path d={FIGURE_SILHOUETTE} className={cx('fedge')} transform={MIRROR} />
+      <path d={FIGURE_SILHOUETTE} className={cx('fskin')} />
+      <path d={FIGURE_SILHOUETTE} className={cx('fskin')} transform={MIRROR} />
+      <g clipPath={`url(#${clip})`} className={cx('freg')}>
+        {shapes.map((d) => (
+          <path key={d} d={d} />
+        ))}
+        {shapes.map((d) => (
+          <path key={`m${d}`} d={d} transform={MIRROR} />
+        ))}
+      </g>
+      {flagPins(DEMO_FLAGS, view).map((p) => (
+        <g key={p.key} className={cx('fpin')}>
+          <circle cx={p.x} cy={p.y} r="24" className={cx('fring')} />
+          <circle cx={p.x} cy={p.y} r="15" className={cx('fdot')} />
+          <text x={p.x} y={p.y + 7} textAnchor="middle">
+            {p.label}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+export function ScreenFeatures5() {
+  return (
+    <div
+      className={cx('bw')}
+      role="img"
+      aria-label="The Sovafit coach website, a client’s limitations and injuries on a body map: a left knee injury she added in the app and a lower back limitation"
+    >
+      <div className={cx('bar')}>
+        <i />
+        <i />
+        <i />
+      </div>
+      <div className={cx('site')}>
+        <div className={cx('side')}>
+          <CoachLogo />
+          <p className={cx('biz')}>Northside Strength</p>
+          <ul>
+            <li className={cx('')}>Home</li>
+            <li className={cx('on')}>Clients</li>
+            <li className={cx('')}>Library</li>
+            <li className={cx('sub ')}>Workouts</li>
+            <li className={cx('sub ')}>Programs</li>
+            <li className={cx('')}>Messages</li>
+            <li className={cx('')}>Community</li>
+          </ul>
+        </div>
+        <div className={cx('main')}>
+          <p className={cx('ttl')}>Dana K.</p>
+          <div className={cx('lim')}>
+            <div className={cx('limh')}>
+              <b>Limitations &amp; injuries</b>
+              <span>+ Flag</span>
+            </div>
+            <div className={cx('figs')}>
+              <DemoFigure view="front" />
+              <DemoFigure view="back" />
+            </div>
+            <ol>
+              <li>
+                <i>1</i>
+                <div>
+                  <p>
+                    <b>Left knee</b>
+                    <em className={cx('inj')}>Injury</em>
+                    <small>since 12 Nov · added by Dana</small>
+                  </p>
+                  <span>Dana: “Sore going down stairs”</span>
+                </div>
+                <u>Resolve</u>
+              </li>
+              <li>
+                <i>2</i>
+                <div>
+                  <p>
+                    <b>Lower back</b>
+                    <em>Limitation</em>
+                    <small>since 3 Oct</small>
+                  </p>
+                  <span>“No heavy deadlifts for now”</span>
+                </div>
+                <u>Resolve</u>
+              </li>
+            </ol>
+          </div>
         </div>
       </div>
     </div>

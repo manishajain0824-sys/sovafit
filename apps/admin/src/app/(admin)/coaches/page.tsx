@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from '@/components/admin.module.css';
+import { BillingFlags, FlagFilter } from '@/components/billing-flags';
 import { ActionStatus } from '@/components/confirm-dialog';
 import { LocalTime } from '@/components/local-time';
 import { PageHeader } from '@/components/page-header';
@@ -11,15 +12,16 @@ import { TestToggle } from '@/components/test-toggle';
 import { requireAdmin } from '@/lib/admin';
 import { nameOr } from '@/lib/admin-data';
 import { coachHealth, coachWeekLabel } from '@/lib/coach-health';
-import { NO_PLAN, showTestAccounts, testToggleHref } from '@/lib/owner-overview';
+import { billingFlags, parseFlag, planLabel, planNote, seatsLabel, seatsNote, withParam } from '@/lib/billing';
+import { loadBillingByWorkspace } from '@/lib/billing-data';
+import { plural } from '@/lib/format';
+import { showTestAccounts, testToggleHref } from '@/lib/owner-overview';
 import { loadPeople } from '@/lib/people';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { AddCoachForm } from './add-coach-form';
 import { DeleteCoachButton } from './delete-coach';
 
 export const metadata: Metadata = { title: 'Coaches' };
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export default async function CoachesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requireAdmin();
@@ -28,15 +30,23 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
   // Adding and deleting coaches is for owners only (the database and the admin-coach function refuse anyone else).
   const isOwner = admin.role === 'owner';
   const supabase = await createServerSupabase();
-  const [coaches, people] = await Promise.all([supabase.rpc('admin_coaches'), loadPeople()]);
+  const flag = parseFlag(sp.flag);
+  const now = new Date();
+  const [coaches, people, billing] = await Promise.all([supabase.rpc('admin_coaches'), loadPeople(), loadBillingByWorkspace(supabase)]);
   if (coaches.error) throw new Error(`Could not load coaches: ${coaches.error.message}`);
-  // Test workspaces stay hidden unless "Show test accounts" is on.
-  const rows = coaches.data.filter((c) => showTest || !c.is_test);
+  // Test workspaces stay hidden unless "Show test accounts" is on; ?flag= keeps only coaches with that flag.
+  const rows = coaches.data
+    .filter((c) => showTest || !c.is_test)
+    .filter((c) => {
+      if (!flag) return true;
+      const b = billing.get(c.workspace_id);
+      return b ? billingFlags(b, now).includes(flag) : false;
+    });
   const count = new Set(rows.map((c) => c.user_id)).size;
 
   return (
     <>
-      <PageHeader title="Coaches" subtitle={`${plural(count, 'coach')} · client limit comes from their plan`}>
+      <PageHeader title="Coaches" subtitle={`${plural(count, 'coach', 'coaches')}${flag ? ' with this flag' : ''} · seats are active clients plus open invites`}>
         <div className={styles.headerTools}>
           <TestToggle on={showTest} href={testToggleHref('/coaches', sp, showTest)} />
           <PeopleSearch people={people} />
@@ -48,18 +58,21 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
           <AddCoachForm />
         </Panel>
       ) : null}
+      <FlagFilter selected={flag} hrefFor={(f) => withParam('/coaches', sp, 'flag', f)} />
       <div className={styles.panel}>
         {rows.length === 0 ? (
-          <p className={styles.empty}>No coaches yet.</p>
+          <p className={styles.empty}>{flag ? 'No coaches with this flag.' : 'No coaches yet.'}</p>
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
-                <tr><th>COACH</th><th>CLIENTS / LIMIT</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>HEALTH</th>{isOwner ? <th><span className="visually-hidden">Actions</span></th> : null}</tr>
+                <tr><th>COACH</th><th>PLAN</th><th>CLIENTS / LIMIT</th><th>FLAGS</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>HEALTH</th>{isOwner ? <th><span className="visually-hidden">Actions</span></th> : null}</tr>
               </thead>
               <tbody>
                 {rows.map((c) => {
                   const health = coachHealth(c.health);
+                  const b = billing.get(c.workspace_id);
+                  const note = b ? seatsNote(b) : '';
                   return (
                     <tr key={`${c.user_id}-${c.workspace_id}`}>
                       <td>
@@ -68,7 +81,15 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
                           {c.workspace_name} · since <LocalTime iso={c.created_at} kind="date" />
                         </span>
                       </td>
-                      <td>{c.clients} <span className={styles.muted}>· {NO_PLAN}</span></td>
+                      <td>
+                        {b ? planLabel(b) : '—'}
+                        {b ? <span className={styles.cellNote}>{planNote(b)}</span> : null}
+                      </td>
+                      <td>
+                        {b ? seatsLabel(b) : c.clients}
+                        {note ? <span className={styles.cellNote}>{note}</span> : null}
+                      </td>
+                      <td>{b ? <BillingFlags row={b} now={now} /> : null}</td>
                       <td><LocalTime iso={c.last_active} kind="ago" /></td>
                       <td>{coachWeekLabel(c)}</td>
                       <td><Pill tone={health.tone}>{health.label}</Pill></td>

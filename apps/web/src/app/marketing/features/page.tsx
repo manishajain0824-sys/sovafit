@@ -9,12 +9,13 @@ import {
   ScreenIndex5,
   ScreenFeatures3,
   ScreenFeatures4,
+  ScreenFeatures5,
 } from '@/components/site/screens';
 
 export const metadata: Metadata = {
   title: { absolute: 'Sovafit features' },
   description:
-    'Everything Sovafit gives you and your clients: workout builder, programs, messages, community, progress and the client app.',
+    'Everything Sovafit gives you and your clients: workout builder, programs, injuries and limitations, messages, community, progress and the client app.',
 };
 
 export default async function Page({ searchParams }: SitePageProps) {
@@ -285,6 +286,43 @@ export default async function Page({ searchParams }: SitePageProps) {
               </div>
               <div className={cx('vis')}>
                 <ScreenFeatures1 />
+              </div>
+            </div>
+            <div className={cx('frow')}>
+              <div className={cx('t')}>
+                <h3 className={cx('h3')}>Injuries and limitations</h3>
+                <p>
+                  Keep track of what hurts on a body map, with since when and
+                  a note for yourself. Clients can add their own from the app.
+                </p>
+                <ul className={cx('ticks')}>
+                  {[
+                    'Pain, injury or limitation, on either side',
+                    'A reminder at the top of their workout in the builder',
+                    'Shown while you log a session with them',
+                    'What clients add appears on your Home',
+                    'Clients see their flags, never your notes',
+                    'Resolve a flag once it heals',
+                  ].map((tick) => (
+                    <li key={tick}>
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M5 12.5l4.5 4.5L19 7.5" />
+                      </svg>
+                      {tick}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className={cx('vis')}>
+                <ScreenFeatures5 />
               </div>
             </div>
           </div>

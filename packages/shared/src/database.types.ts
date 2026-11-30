@@ -4753,6 +4753,94 @@ export type Database = {
           target_user_id: string
         }[]
       }
+      admin_billing_coaches: {
+        Args: never
+        Returns: {
+          active_clients: number
+          cancel_at_period_end: boolean
+          client_limit: number
+          client_limit_override: number
+          comp_reason: string
+          comp_until: string
+          current_period_end: string
+          has_billing: boolean
+          interval: Database["public"]["Enums"]["billing_interval"]
+          is_test: boolean
+          market: Database["public"]["Enums"]["billing_market"]
+          market_flag: string
+          open_invites: number
+          paused_clients: number
+          pending_tier_code: Database["public"]["Enums"]["billing_tier"]
+          seats_in_use: number
+          status: Database["public"]["Enums"]["billing_status"]
+          tier_code: Database["public"]["Enums"]["billing_tier"]
+          trial_ends_at: string
+          workspace_id: string
+        }[]
+      }
+      admin_billing_event_types: { Args: never; Returns: string[] }
+      admin_billing_events: {
+        Args: {
+          p_limit?: number
+          p_show_test?: boolean
+          p_type?: string
+          p_ws?: string
+        }
+        Returns: {
+          attempts: number
+          error: string
+          event_type: string
+          id: string
+          next_retry_at: string
+          processed_at: string
+          razorpay_event_id: string
+          received_at: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
+      admin_billing_events_export: {
+        Args: { p_show_test?: boolean; p_type?: string; p_ws?: string }
+        Returns: {
+          attempts: number
+          error: string
+          event_type: string
+          id: string
+          next_retry_at: string
+          processed_at: string
+          razorpay_event_id: string
+          received_at: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
+      admin_billing_paused: {
+        Args: { p_ws: string }
+        Returns: {
+          name: string
+          paused_at: string
+          user_id: string
+        }[]
+      }
+      admin_billing_payments: {
+        Args: { p_limit?: number; p_ws?: string }
+        Returns: {
+          amount_minor: number
+          created_at: string
+          currency: string
+          fee_minor: number
+          id: string
+          initiated_by: string
+          is_test: boolean
+          method: string
+          paid_at: string
+          razorpay_payment_id: string
+          status: string
+          tax_minor: number
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
       admin_can_invite: {
         Args: { p_emails?: string[]; p_workspace_id: string }
         Returns: boolean

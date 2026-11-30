@@ -339,3 +339,16 @@ li.searchResult { cursor: pointer; }
   align-self: flex-start; min-height: 44px; padding: 0 18px; border: 2px solid var(--ct-danger); border-radius: 14px;
   background: var(--ct-bg); color: var(--ct-danger); font: inherit; font-weight: 800; cursor: pointer;
 }
+
+/* Billing (coach page card, Coaches flags, Billing log, Overview). */
+.flagList { display: flex; flex-wrap: wrap; gap: 6px; }
+.subTitle { margin: 4px 0 0; font-size: 15px; font-weight: 800; }
+.filterForm { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.filterField { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; min-width: 0; flex: 0 1 260px; }
+.filterSelect {
+  min-height: 44px; padding: 0 12px; border: 2px solid var(--ct-ink); border-radius: 12px; background: var(--ct-bg);
+  color: var(--ct-ink); font: inherit; font-size: 15px; font-weight: 600; max-width: 100%;
+}
+.filterSelect:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
+.planCounts { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 900px) { .planCounts { grid-template-columns: repeat(6, minmax(0, 1fr)); } }

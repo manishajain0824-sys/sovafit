@@ -429,7 +429,7 @@ describe('review fixes', () => {
     d.remove();
   });
 
-  it('a pop-up in the address closing while the router queues a write: the write drops ?sheet=, and the router sees the step', async () => {
+  it('a pop-up in the address closing while the router queues a write: the write drops ?sheet=, and the step is hidden from the router', async () => {
     const layer = pushLayer(() => undefined, { address: { param: 'sheet', id: 'rename-w1' } });
     expect(new URL(window.location.href).searchParams.get('sheet')).toBe('rename-w1');
     const router = vi.fn();
@@ -440,9 +440,36 @@ describe('review fixes', () => {
     await act(() => closed);
     await settle();
     window.removeEventListener('popstate', router);
-    expect(router).toHaveBeenCalled();
+    // It never knew the ?sheet= (see the next test), so it has nothing to restore.
+    expect(router).not.toHaveBeenCalled();
     expect(window.location.pathname + window.location.search).toBe('/workouts/w1');
     expect((window.history.state as { refreshed?: boolean }).refreshed).toBe(true);
+    expect(seq()).toBe(base);
+  });
+
+  it('a pop-up\'s ?sheet= is kept from the router: written with its own state, its writes keep it, and Back is hidden', async () => {
+    // Next's router state on the page's entry. Next's history patch passes a write carrying it straight through; one
+    // without it is a navigation ("restore"), which throws away a server action still saving and reloads the page.
+    const tree = { tree: ['page'], renderedSearch: '' };
+    window.history.replaceState({ ...(window.history.state as object), __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: tree }, '', '/workouts/w1');
+    pushLayer(() => undefined, { address: { param: 'sheet', id: 'move-w1' } });
+    const state = window.history.state as { __NA?: boolean; __PRIVATE_NEXTJS_INTERNALS_TREE?: unknown };
+    expect(new URL(window.location.href).searchParams.get('sheet')).toBe('move-w1');
+    expect(state.__NA).toBe(true);
+    expect(state.__PRIVATE_NEXTJS_INTERNALS_TREE).toBe(tree);
+
+    // A server action's refresh: the router writes the address it knows, without the ?sheet=.
+    window.history.replaceState({ __NA: true, refreshed: true }, '', '/workouts/w1');
+    await settle();
+    expect(window.location.pathname + window.location.search).toBe('/workouts/w1?sheet=move-w1');
+    expect((window.history.state as { refreshed?: boolean }).refreshed).toBe(true);
+
+    const router = vi.fn();
+    window.addEventListener('popstate', router);
+    await userBack();
+    window.removeEventListener('popstate', router);
+    expect(router).not.toHaveBeenCalled();
+    expect(window.location.pathname + window.location.search).toBe('/workouts/w1');
     expect(seq()).toBe(base);
   });
 });
