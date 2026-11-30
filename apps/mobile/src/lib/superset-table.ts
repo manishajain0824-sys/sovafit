@@ -4,7 +4,7 @@
 // under their round, each filling only the exercises that have one. Pure: the screen draws what these return.
 import { completeSetWith, resolveSetValues, uncompleteSet, type StepField, type WorkoutLogDoc } from '@caltracker/shared';
 import type { LastResults } from './log-api';
-import { prefillSets, type Progression, type RowModel, type SupersetPageModel } from './log-flow-model';
+import { prefillSets, waitsForWeight, type Progression, type RowModel, type SupersetPageModel } from './log-flow-model';
 
 export type TableLineKind = 'warmup' | 'normal' | 'drop';
 
@@ -197,9 +197,10 @@ export type TickContext = { last: LastResults; progression: Progression; nowIso:
 /**
  * The round ✓ on a table line, as one edit: `done` (the line is ticked) unticks every set on it, keeping their
  * numbers; otherwise every open set is ticked with what its boxes show. A set ticked meanwhile (the lock screen, the
- * coach's site) is left as it is (completeSetWith never overwrites a ticked set). `skipped` (set ids from a round
- * menu's "Skip <exercise> this round", now or earlier) stay open: recorded as not done, never with made-up numbers, also
- * when the round's ✓ is tapped again. Only typing in a skipped set's box takes it off the list (the screen does that).
+ * coach's site) is left as it is (completeSetWith never overwrites a ticked set). An exercise added this session with no
+ * weight to save yet stays open (waitsForWeight). `skipped` (set ids from a round menu's "Skip <exercise> this round",
+ * now or earlier) stay open: recorded as not done, never with made-up numbers, also when the round's ✓ is tapped
+ * again. Only typing in a skipped set's box takes it off the list (the screen does that).
  */
 export function tickLine(
   log: WorkoutLogDoc,
@@ -216,6 +217,8 @@ export function tickLine(
       const set = doc?.sets.find((x) => x.id === s.setId);
       if (!doc || !set || set.completedAt !== null) return acc;
       const values = resolveSetValues(doc, s.setId, prefillSets(doc, ctx.last, ctx.progression), ctx.progression.units);
+      // An exercise just added to the superset with no weight yet stays open (as if skipped) until one is typed.
+      if (waitsForWeight(acc, doc, values)) return acc;
       return completeSetWith(acc, s.setId, values, ctx.nowIso);
     }, log);
 }

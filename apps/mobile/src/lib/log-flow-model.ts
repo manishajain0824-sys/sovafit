@@ -1212,11 +1212,20 @@ export function markAll(
       const set = ex?.sets.find((s) => s.id === setId);
       if (!ex || !set || set.completedAt !== null) continue;
       const values = resolveSetValues(ex, setId, prefillSets(ex, last, progression), progression?.units);
-      if (isEmpty(values)) continue;
+      if (isEmpty(values) || waitsForWeight(next, ex, values)) continue;
       next = completeSetWith(next, setId, values, nowIso);
     }
   }
   return next;
+}
+
+/**
+ * An exercise added this session (+ Exercise, e.g. into a superset) whose set has no weight to save: nothing typed
+ * and no last time or plan to pre-fill it. A round ✓ or Mark all leaves such a set open (not done) rather than ticking
+ * reps with no weight that the client never gave (code review, #96).
+ */
+export function waitsForWeight(log: WorkoutLogDoc, ex: LogExerciseDoc, values: SetValues): boolean {
+  return isAddedExercise(log, ex) && targetFieldsFor(ex.trackingType).includes('weight') && values.weightKg === null;
 }
 
 /** The sets an edit ticked: open in `before`, ticked in `after`. */

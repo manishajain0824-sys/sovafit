@@ -1,4 +1,4 @@
-import { WorkoutDoc, completeSet, completeSetWith, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
+import { WorkoutDoc, addLogExerciseToSuperset, completeSet, completeSetWith, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { buildPage, buildSections, type SupersetPageModel } from './log-flow-model';
 import { columnLabels, labelFits, tickLine, supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES, TABLE_TAG, TABLE_TAG_SLOP } from './superset-table';
@@ -207,6 +207,13 @@ describe('tickLine (the round ✓)', () => {
     log = tickLine(log, lineOf(log, 0), true, ctx);
     expect(sets(log, 0).map((s) => s.completedAt)).toEqual([null, null]);
     expect(sets(log, 0)[0].actualReps).toBe(10);
+  });
+
+  it('an exercise just added to the superset with no weight yet stays open (not ticked with reps alone)', () => {
+    const base = two();
+    const added = addLogExerciseToSuperset(base, { id: uuid(), name: 'Cable Fly', trackingType: 'weight_reps' }, base.blocks[0].id, uuid, NOW);
+    const log = tickLine(added, lineOf(added, 0), false, ctx);
+    expect(sets(log, 0).map((s) => s.completedAt !== null)).toEqual([true, true, false]);
   });
 
   it('"Skip <exercise> this round": the others are ticked, the skipped set stays open with no numbers', () => {

@@ -472,7 +472,10 @@ export function addLogExerciseToSuperset(
   const from = usedFields(last.trackingType);
   const sets: LogSetDoc[] = Array.from({ length: Math.max(1, blockRoundCount(block)) }, (_, r) => {
     const idx = rounds[r]?.entries.find((e) => e.exerciseIndex === lastIndex)?.setIndexes.find((i) => last.sets[i]?.setType === 'normal');
-    const src = idx !== undefined ? last.sets[idx]!.target : null;
+    // No set of the last exercise in this round (an uneven superset): its last working set's rest, so the round
+    // keeps resting as before (roundRestSeconds' fallback no longer applies once the new exercise fills the round).
+    const lastWorking = [...last.sets].reverse().find((s) => s.setType === 'normal')?.target ?? null;
+    const src = idx !== undefined ? last.sets[idx]!.target : lastWorking;
     return {
       id: makeId(),
       setType: 'normal',

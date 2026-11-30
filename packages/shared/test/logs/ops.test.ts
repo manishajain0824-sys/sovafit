@@ -19,7 +19,7 @@ import {
   updateActual,
 } from '../../src/logs/ops';
 import { WorkoutLogDoc } from '../../src/logs/schema';
-import { cursorStep, supersetRoundSets } from '../../src/logs/flow';
+import { cursorStep, roundRestSeconds, supersetRoundSets } from '../../src/logs/flow';
 import { startLogFromWorkout } from '../../src/logs/start';
 import type { ExercisePick } from '../../src/workouts/doc-ops';
 import { fixtureWorkout, uuid } from './fixture';
@@ -344,6 +344,20 @@ describe('addLogExerciseToSuperset', () => {
     }
     expect(out.revision).toBe(log.revision + 1);
     expect(WorkoutLogDoc.safeParse(out).success).toBe(true);
+  });
+
+  it('an uneven superset keeps its round rest: a round the last exercise has no set in takes its last rest', () => {
+    const log = fresh();
+    const ss = superset(log);
+    const rest = (r: number) => (s: (typeof ss.exercises)[number]['sets'][number]) => ({ ...s, target: { ...s.target, restSeconds: r } });
+    // A: 4 sets, rest 0; B (last): 3 sets, rest 90. Round 4 rests 90 through the block's round rest.
+    const a = { ...ss.exercises[0]!, sets: [...ss.exercises[0]!.sets, { ...ss.exercises[0]!.sets[0]!, id: uuid() }].map(rest(0)) };
+    const b = { ...ss.exercises[1]!, sets: ss.exercises[1]!.sets.map(rest(90)) };
+    const uneven: WorkoutLogDoc = { ...log, blocks: [log.blocks[0]!, { ...ss, exercises: [a, b] }] };
+    expect(roundRestSeconds(superset(uneven), 4)).toBe(90);
+    const out = addLogExerciseToSuperset(uneven, pick(), ss.id, makeId, T1);
+    expect(superset(out).exercises[2]!.sets.map((x) => x.target.restSeconds)).toEqual([90, 90, 90, 90]);
+    expect(roundRestSeconds(superset(out), 4)).toBe(90);
   });
 
   it('copies no reps into an exercise that counts time, and no time into one that counts reps', () => {
