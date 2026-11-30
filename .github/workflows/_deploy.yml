@@ -20,6 +20,13 @@ name: Deploy (shared steps)
 # staging run that can see any PROD_* value (PROD_* live only in the `production` Environment). Never create PROD_*
 # repository secrets.
 #
+# Safety net around the changes (docs/runbooks/environments.md, "Deploy safety checks"): the run's ESCALATION flags
+# go to the job summary first; before anything changes the live Worker versions are recorded (summary + artifact),
+# production checks the nightly sovafit-backup run is < 26 h old, and the pending migrations are listed with
+# `supabase db push --dry-run` and linted for destructive statements (production stops unless allow_destructive).
+# A failed smoke test rolls both Workers back to the recorded versions and fails the run. Migrations are never
+# rolled back automatically.
+#
 # As before: no job-level secrets. Each step gets only the secrets it uses, so `pnpm install` and the builds never see
 # the management token, the database password or the secret key.
 on:
@@ -43,6 +50,14 @@ on:
         default: true
       skip_migrations:
         description: Don't run supabase db push (production rollback to an older commit whose migrations are behind)
+        type: boolean
+        default: false
+      allow_destructive:
+        description: Apply pending migrations the destructive-migration lint flags (production; staging only warns)
+        type: boolean
+        default: false
+      allow_unstaged:
+        description: The commit did not pass Deploy staging (production; shown as an escalation flag only)
         type: boolean
         default: false
 
@@ -87,6 +102,34 @@ jobs:
       APP_ENV: ${{ inputs.target == 'production' && 'production' || 'staging' }}
       INVITE_FROM_EMAIL: ${{ inputs.target == 'production' && 'Sovafit <invites@sovafit.app>' || 'Sovafit Test <invites@sovafit.app>' }}
     steps:
+      # 0. No secrets, no checkout: put the run's unusual inputs at the top of the summary, where the approver and
+      # anyone reading the run later sees them first.
+      - name: Show the escalation flags
+        env:
+          SHA: ${{ inputs.sha }}
+          ALLOW_UNSTAGED: ${{ inputs.allow_unstaged }}
+          SKIP_MIGRATIONS: ${{ inputs.skip_migrations }}
+          ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
+        run: |
+          set -euo pipefail
+          flags=()
+          [ "$ALLOW_UNSTAGED" != "true" ] || flags+=("allow_unstaged=true: this commit has NOT passed Deploy staging.")
+          [ "$SKIP_MIGRATIONS" != "true" ] || flags+=("skip_migrations=true: supabase db push is skipped (code-only deploy; the database stays as it is).")
+          [ "$ALLOW_DESTRUCTIVE" != "true" ] || flags+=("allow_destructive=true: migrations that drop, delete or rewrite existing data are allowed to run.")
+          {
+            echo "## Deploy $TARGET: \`$SHA\`"
+            echo
+            if [ "${#flags[@]}" -gt 0 ]; then
+              echo "> [!CAUTION]"
+              echo "> **ESCALATION flags set on this run** (each needs the owner's explicit yes):"
+              for f in "${flags[@]}"; do echo "> - **ESCALATION** \`${f%%:*}\`:${f#*:}"; done
+            else
+              echo "No escalation flags: \`allow_unstaged\`, \`skip_migrations\` and \`allow_destructive\` are all false."
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for f in "${flags[@]}"; do echo "::warning title=ESCALATION::$f"; done
+
       # 1. Fail safe, before anything else (no checkout, no install): which Supabase project is this?
       - name: Check this environment points at the right Supabase project
         id: gate
@@ -322,8 +365,165 @@ jobs:
             exit 1
           fi
 
+      # Rollback targets, recorded before anything changes (the database is next). A failed smoke test rolls back to
+      # these; they are also in the summary and an artifact for a rollback by hand. (Version ids are not secret.)
+      - name: Record the live Worker versions (rollback targets)
+        id: live
+        if: steps.newest.outputs.go == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_ADMIN: ${{ steps.admin.outputs.deploy }}
+          SHA: ${{ inputs.sha }}
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          # The version serving the most traffic now (empty when the Worker has no deployment yet).
+          live_version() {
+            local out
+            out="$(pnpm exec wrangler deployments status --name "$1" --json 2>/dev/null)" || { echo ""; return 0; }
+            # shellcheck disable=SC2016 # a JavaScript template literal, not a shell expansion
+            printf '%s' "$out" | node -e '
+              let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try {
+                  const d = JSON.parse(s.slice(s.indexOf("{")));
+                  const v = [...(d.versions ?? [])].sort((a, b) => b.percentage - a.percentage);
+                  if (v.length > 1) console.error(`::warning::${process.argv[1]} is split across ${v.length} versions; a rollback sends 100% to ${v[0].version_id}.`);
+                  console.log(v[0]?.version_id ?? "");
+                } catch { console.log(""); }
+              });' "$1"
+          }
+          web="$(live_version "$WEB_WORKER")"
+          admin=""
+          if [ "$DEPLOY_ADMIN" = "true" ]; then admin="$(live_version "$ADMIN_WORKER")"; fi
+          missing=""
+          [ -n "$web" ] || missing="$missing $WEB_WORKER"
+          if [ "$DEPLOY_ADMIN" = "true" ] && [ -z "$admin" ]; then missing="$missing $ADMIN_WORKER"; fi
+          if [ -n "$missing" ]; then
+            if [ "$TARGET" = "production" ]; then
+              echo "::error::Could not read the live version of:$missing, so an automatic rollback would be impossible. Check the Cloudflare token (Workers Scripts: Read) and try again."
+              exit 1
+            fi
+            echo "::warning::No live version for:$missing (first deploy?). A failed smoke test cannot roll that Worker back."
+          fi
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "admin=$admin" >> "$GITHUB_OUTPUT"
+          jq -n --arg target "$TARGET" --arg sha "$SHA" --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --arg web_worker "$WEB_WORKER" --arg web "$web" --arg admin_worker "$ADMIN_WORKER" --arg admin "$admin" \
+            '{target: $target, deploying_sha: $sha, run: $run, recorded_at: (now | todate),
+              web: {worker: $web_worker, version: $web}, admin: {worker: $admin_worker, version: $admin}}' \
+            > "$RUNNER_TEMP/rollback-targets.json"
+          {
+            echo "### Rollback targets (live before this deploy)"
+            echo
+            echo "| Worker | Version |"
+            echo "| --- | --- |"
+            echo "| \`$WEB_WORKER\` | \`${web:-none}\` |"
+            if [ "$DEPLOY_ADMIN" = "true" ]; then echo "| \`$ADMIN_WORKER\` | \`${admin:-none}\` |"; fi
+            echo
+            echo "A failed smoke test rolls these back automatically. By hand (from \`apps/web\`):"
+            echo
+            echo '```'
+            [ -z "$web" ] || echo "pnpm exec wrangler rollback $web --name $WEB_WORKER --message 'manual rollback'"
+            [ -z "$admin" ] || echo "pnpm exec wrangler rollback $admin --name $ADMIN_WORKER --message 'manual rollback'"
+            echo '```'
+            echo
+            echo "**Database migrations are never rolled back automatically.** See \"Roll back\" in docs/runbooks/environments.md."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the rollback targets
+        if: steps.live.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rollback-targets-${{ inputs.target }}
+          path: ${{ runner.temp }}/rollback-targets.json
+          retention-days: 90
+
+      # Production only, before any migration: the nightly sovafit-backup run must be < 26 h old, so a migration that
+      # goes wrong can still be restored. Needs a token that can read that private repo's Actions (BACKUP_STATUS_TOKEN,
+      # docs/runbooks/environments.md); github.token can only read this repo, so without it the check warns.
+      - name: Check the nightly backup is fresh
+        if: steps.newest.outputs.go == 'true' && inputs.target == 'production' && !inputs.skip_migrations
+        env:
+          GH_TOKEN: ${{ secrets.BACKUP_STATUS_TOKEN || github.token }}
+          HAS_BACKUP_TOKEN: ${{ secrets.BACKUP_STATUS_TOKEN != '' }}
+          BACKUP_REPO: ${{ github.repository_owner }}/sovafit-backup
+          MAX_AGE_HOURS: 26
+        run: |
+          set -euo pipefail
+          if ! started="$(gh api "repos/$BACKUP_REPO/actions/workflows/nightly-backup.yml/runs?status=success&per_page=1" \
+                --jq '.workflow_runs[0].run_started_at // ""' 2>"$RUNNER_TEMP/backup-check.err")"; then
+            echo "::warning::Could not read $BACKUP_REPO's nightly-backup runs (BACKUP_STATUS_TOKEN set: $HAS_BACKUP_TOKEN), so backup freshness is NOT checked. Check it by hand: gh run list -R $BACKUP_REPO --workflow nightly-backup.yml -L 3. To grant access see docs/runbooks/environments.md, \"Backup freshness check\"."
+            echo "> [!WARNING]" >> "$GITHUB_STEP_SUMMARY"
+            echo "> Backup freshness NOT checked: this run cannot read \`$BACKUP_REPO\` (add the \`BACKUP_STATUS_TOKEN\` secret)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$started" ]; then
+            echo "::error::$BACKUP_REPO has no successful nightly-backup run. Run it (Actions -> nightly-backup -> Run workflow), wait for it to pass, then re-run this deploy."
+            exit 1
+          fi
+          age_h=$(( ($(date -u +%s) - $(date -u -d "$started" +%s)) / 3600 ))
+          if [ "$age_h" -ge "$MAX_AGE_HOURS" ]; then
+            echo "::error::The latest successful backup started at $started (${age_h} h ago, limit ${MAX_AGE_HOURS} h). Run nightly-backup in $BACKUP_REPO by hand, wait for it to pass, then re-run this deploy."
+            exit 1
+          fi
+          echo "Latest successful backup: $started (${age_h} h ago)."
+          echo "Backup: latest successful \`nightly-backup\` run started $started (${age_h} h ago, limit ${MAX_AGE_HOURS} h)." >> "$GITHUB_STEP_SUMMARY"
+
+      # What `db push` would apply, without applying it. Fails here (before any change) when the push would fail.
+      - name: List the pending migrations (dry run)
+        id: dryrun
+        if: steps.newest.outputs.go == 'true' && !inputs.skip_migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_ACCESS_TOKEN || secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_DB_PASSWORD || secrets.PROD_SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/db-push-dry-run.txt"
+          supabase db push --include-all --dry-run 2>&1 | tee "$out"
+          # Same pattern as pendingFromDryRun in scripts/migration-lint.ts.
+          pending="$(grep -oE '[0-9]{8,}_[A-Za-z0-9_-]*\.sql' "$out" | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ $//')" || pending=""
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+          echo "file=$out" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Pending migrations (\`supabase db push --dry-run\`)"
+            echo
+            if [ -n "$pending" ]; then for m in $pending; do echo "- \`$m\`"; done; else echo "None: the database is up to date."; fi
+            echo
+            echo "<details><summary>Dry-run output</summary>"
+            echo
+            echo '```'
+            cat "$out"
+            echo '```'
+            echo "</details>"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # scripts/migration-lint.ts: production stops on a destructive statement unless allow_destructive; staging warns.
+      - name: Check the pending migrations for destructive statements
+        if: steps.newest.outputs.go == 'true' && !inputs.skip_migrations
+        env:
+          ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
+          DRY_RUN_OUTPUT: ${{ steps.dryrun.outputs.file }}
+          PENDING: ${{ steps.dryrun.outputs.pending }}
+        run: |
+          set -euo pipefail
+          if [ ! -f scripts/migration-lint.ts ]; then
+            # An older commit (a rollback) from before the lint existed.
+            [ -n "$PENDING" ] || { echo "No pending migrations."; exit 0; }
+            if [ "$TARGET" = "production" ] && [ "$ALLOW_DESTRUCTIVE" != "true" ]; then
+              echo "::error::This commit has no scripts/migration-lint.ts, so its pending migrations ($PENDING) can't be checked. Tick skip_migrations (code-only rollback) or, after reading them, allow_destructive."
+              exit 1
+            fi
+            echo "::warning::This commit has no scripts/migration-lint.ts; pending migrations NOT linted: $PENDING"
+            exit 0
+          fi
+          pnpm --filter @caltracker/scripts exec tsx migration-lint.ts \
+            --target "$TARGET" --allow-destructive "$ALLOW_DESTRUCTIVE" --dry-run-output "$DRY_RUN_OUTPUT"
+
       # Staging gets every migration first (automatic); production gets them when the owner promotes the same commit.
       - name: Apply database migrations
+        id: migrate
         if: steps.newest.outputs.go == 'true' && !inputs.skip_migrations
         env:
           SUPABASE_ACCESS_TOKEN: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_ACCESS_TOKEN || secrets.PROD_SUPABASE_ACCESS_TOKEN }}
@@ -472,6 +672,7 @@ jobs:
       # The `::error::` / `::warning::` lines below are only printed when a check here fails; GitHub also shows this
       # script's source in the log, so seeing the text there does not mean it fired (look for an annotation).
       - name: Smoke test the live site (includes the two-step sign-in and session-refresh check)
+        id: smoke
         if: steps.newest.outputs.go == 'true'
         env:
           STRICT_SMOKE: ${{ inputs.strict_smoke }}
@@ -498,6 +699,75 @@ jobs:
           pnpm --filter web test:e2e:staging
       # No test-results artifact: the repo is public, and Playwright's failure snapshots show what was typed into the
       # sign-in form (the smoke coach's password). The error is in the log above.
+
+      # The live site failed its smoke test: put both Workers back on the versions recorded before the deploy, then
+      # fail the run. The database is NOT rolled back (migrations stay applied); the summary says what to do.
+      - name: Roll back the Workers (smoke test failed)
+        if: failure() && steps.smoke.outcome == 'failure'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_ADMIN: ${{ steps.admin.outputs.deploy }}
+          WEB_VERSION: ${{ steps.live.outputs.web }}
+          ADMIN_VERSION: ${{ steps.live.outputs.admin }}
+          MIGRATE_OUTCOME: ${{ steps.migrate.outcome }}
+          PENDING: ${{ steps.dryrun.outputs.pending }}
+          SHA: ${{ inputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          results=()
+          ok=true
+          rollback() {
+            local worker="$1" version="$2"
+            if [ -z "$version" ]; then
+              results+=("| \`$worker\` | NOT rolled back: no version was recorded before the deploy. Roll it back in the Cloudflare dashboard. |")
+              ok=false
+              return
+            fi
+            if pnpm exec wrangler rollback "$version" --name "$worker" --message "Smoke test failed for $SHA ($RUN_URL)" --yes; then
+              results+=("| \`$worker\` | rolled back to \`$version\` |")
+            else
+              results+=("| \`$worker\` | **rollback FAILED**: run \`wrangler rollback $version --name $worker\` by hand now |")
+              ok=false
+            fi
+          }
+          rollback "$WEB_WORKER" "$WEB_VERSION"
+          if [ "$DEPLOY_ADMIN" = "true" ]; then rollback "$ADMIN_WORKER" "$ADMIN_VERSION"; fi
+          {
+            echo "## Smoke test FAILED: Workers rolled back"
+            echo
+            echo "> [!CAUTION]"
+            echo "> The $TARGET smoke test failed after deploying \`$SHA\`. The run is marked failed and the commit is NOT marked \`deploy/$TARGET\`."
+            echo
+            echo "| Worker | Result |"
+            echo "| --- | --- |"
+            printf '%s\n' "${results[@]}"
+            echo
+            echo "### The database was NOT rolled back"
+            echo
+            if [ "$MIGRATE_OUTCOME" = "success" ] && [ -n "$PENDING" ]; then
+              echo "These migrations were applied in this run and stay applied:"
+              echo
+              for m in $PENDING; do echo "- \`$m\`"; done
+              echo
+              echo "Manual steps:"
+              echo "1. The previous code is now running against the new schema. Check the live sites work (coach, admin, iPhone)."
+              echo "2. Fix forward: a pull request with a NEW migration that corrects or undoes the change (never edit or delete an applied migration); it goes through staging as usual."
+              echo "3. Until then, a re-deploy of an older commit needs \`skip_migrations\` ticked."
+              echo "4. Only if data was lost or damaged: restore from the latest \`sovafit-backup\` dump (owner decision; anything written since that backup is lost)."
+            else
+              echo "No migrations were applied in this run (none pending, or skip_migrations), so the database is unchanged."
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ok" = "true" ]; then
+            echo "::error title=Smoke test failed::The $TARGET smoke test failed; the Workers were rolled back to the versions live before this deploy. Database migrations were NOT rolled back (see the summary)."
+          else
+            echo "::error title=Smoke test failed, ROLLBACK INCOMPLETE::The $TARGET smoke test failed and at least one Worker could NOT be rolled back. Roll it back by hand now (see the summary)."
+          fi
+          exit 1
 
       # deploy-production.yml promotes only commits carrying deploy/staging = success.
       - name: Mark the commit as deployed

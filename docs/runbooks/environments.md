@@ -30,8 +30,10 @@ a name or host with production, or if production's routes change.
 
 ## Pipelines
 
-- `.github/workflows/_deploy.yml`: the shared steps (gate, build, cookie check, link, migrations, function secrets,
-  functions, Worker secrets, web, admin, smoke, mark the commit). Called by:
+- `.github/workflows/_deploy.yml`: the shared steps (escalation flags, gate, build, cookie check, link, record the live
+  Worker versions, backup check (production), migration dry run + destructive lint, migrations, function secrets,
+  functions, Worker secrets, web, admin, smoke, automatic Worker rollback on a failed smoke test, mark the commit). See
+  "Deploy safety checks" below. Called by:
 - `.github/workflows/deploy-staging.yml`: target `staging`, after CI passes on a push to `main` (or Run workflow from
   `main`). Also the seed job.
 - `.github/workflows/deploy-production.yml`: target `production`, Run workflow only. A first job (no secrets) picks the
@@ -77,6 +79,7 @@ them.
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (+ optional `CF_WORKERS_SCRIPTS_API_TOKEN`) | same names | same Cloudflare account; repository-level is fine |
 | Apple Team ID | `APPLE_TEAM_ID` | not used | production AASA only |
 | Internal analytics emails | `ANALYTICS_INTERNAL_EMAILS` (optional) | not used | |
+| Backup status (read-only) | `BACKUP_STATUS_TOKEN` (optional, recommended) | not used | lets the deploy read `sovafit-backup`'s Actions runs; see "Backup freshness check" |
 
 | Variable (not secret) | Where | Meaning |
 |---|---|---|
@@ -121,6 +124,46 @@ for the same reason.
 Roll back production: re-run Deploy production with the previous good `sha`; if that commit's migrations are older
 than production's, tick `skip_migrations` (code only; forward-fix the database with a new migration). Cloudflare ->
 Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments also has one-click rollback.
+
+## Deploy safety checks
+
+All in `_deploy.yml`, in this order; the first four happen before anything changes.
+
+1. **Escalation flags.** `allow_unstaged`, `skip_migrations` and `allow_destructive` are printed at the top of the run
+   summary as **ESCALATION** (plus a warning annotation each). Deploy production shows them in its first job too, so
+   they are on the page before anyone presses Approve. Each one needs the owner's explicit yes.
+2. **Rollback targets.** The version now live on the web and admin Workers (`wrangler deployments status`) goes to the
+   summary (with the `wrangler rollback` commands) and to the artifact `rollback-targets-<target>`
+   (`rollback-targets.json`, kept 90 days). Production stops if it can't read them.
+3. **Backup freshness (production, unless `skip_migrations`).** The newest successful `nightly-backup` run in
+   `sovafit-backup` must have started less than 26 h ago, or the deploy stops: run nightly-backup by hand there, wait
+   for it to pass, re-run the deploy. If the run can't read that repo it warns and carries on (see below).
+4. **Migration dry run and destructive lint (unless `skip_migrations`).** `supabase db push --include-all --dry-run`
+   lists the pending migrations in the summary, and `scripts/migration-lint.ts` checks those files for DROP TABLE /
+   COLUMN / SCHEMA / FUNCTION, TRUNCATE, DELETE FROM, UPDATE of a table that existed before the migration, ALTER
+   COLUMN … TYPE, RENAME, and NOT NULL on an existing column (SET NOT NULL, or ADD COLUMN … NOT NULL without a
+   DEFAULT). Function bodies and comments are ignored; DO blocks are checked. **Production stops** on any finding
+   unless Deploy production is run with `allow_destructive` ticked (owner decision, after reading each statement and
+   checking the backup); staging only warns. Run it locally on a file:
+   `pnpm --filter @caltracker/scripts exec tsx migration-lint.ts ../supabase/migrations/<file>.sql`.
+5. **Automatic rollback.** If the smoke test fails, both Workers are rolled back (`wrangler rollback <version>`) to
+   the versions from step 2 and the run fails with a "Smoke test failed" error; the summary lists what was rolled back.
+   **Database migrations are never rolled back automatically**: the summary lists the migrations applied in that run
+   and the manual steps (check the old code works on the new schema, fix forward with a new migration, use
+   `skip_migrations` for code-only re-deploys meanwhile, restore from `sovafit-backup` only if data was damaged).
+
+### Backup freshness check
+
+`github.token` can only read this repo, and `sovafit-backup` is private, so the check needs its own read-only token.
+Until it exists every production run shows "Backup freshness NOT checked" and the approver checks by hand
+(`gh run list -R manishajain0824-sys/sovafit-backup --workflow nightly-backup.yml -L 3`). To grant access (owner,
+once; renew before it expires):
+
+1. GitHub -> Settings -> Developer settings -> Personal access tokens -> **Fine-grained tokens** -> Generate new token.
+   Resource owner `manishajain0824-sys`; Repository access: **Only select repositories** -> `sovafit-backup`;
+   Permissions -> Repository -> **Actions: Read-only** (Metadata: Read-only is added by itself). Nothing else.
+2. In this repo: Settings -> Environments -> `production` -> Add environment secret `BACKUP_STATUS_TOKEN` = that token.
+3. The next Deploy production summary shows "Backup: latest successful `nightly-backup` run started …".
 
 ## History
 Before 29 Nov 2026 `deploy-staging.yml` deployed every merge straight to the only project (`vfjnnofocxbpnhwpvkva`)
@@ -335,6 +378,8 @@ Invite and reset links are valid for 1 hour (`otp_expiry`) and work once. Ways b
 
 `pnpm functions:check` syncs the shared code and type-checks every Edge Function's `index.ts` with Deno (`pnpm functions:test` runs the tests). Run it before `pnpm functions:deploy`.
 
+Both deploy and check **every** directory in `supabase/functions` except `_`-prefixed shared code (`_shared`) and test-only directories (`scripts/edge-functions.ts`, via `scripts/functions.sh`), so a new function needs no list edit. A function directory without an `index.ts` or without a `[functions.<name>]` section in `supabase/config.toml` (verify_jwt, import_map) fails the deploy instead of being skipped; `pnpm check` runs the same check.
+
 Invite sending limits: the dashboard sends 20 invites per call, one call after another (a CSV can hold 200 rows). The function stops after 120 s and reports the rows it did not reach as "Not sent yet — use Resend" without changing them. A Resend click within 2 minutes of the last send changes nothing and sends no email (the earlier link still works); after 2 minutes it sends a new link and the old one stops working.
 
 ## Seed (staging only)
@@ -352,7 +397,8 @@ These use `STAGING_SUPABASE_SECRET_KEY`. The values are passed as environment va
 - Production, fastest: Cloudflare dashboard -> Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments -> roll back in one click (or `wrangler rollback --name caltracker-web-staging`). Use this first, especially for commits from before the split.
 - Production, by commit: re-run Deploy production with the previous good `sha` (tick `skip_migrations` if its migrations are behind production's). A commit from before the split has no `deploy/staging` status, so it also needs `allow_unstaged`; the Worker-config check is skipped for it and its own `wrangler.jsonc` is used.
 - Staging: revert the bad commit in a pull request and merge it (once CI is green it redeploys the previous behaviour), or roll back `sovafit-web-staging` in the Cloudflare dashboard.
-- Database: forward-fix only. Never edit or delete an applied migration; add a new migration that undoes or corrects the change.
+- Automatic: a failed smoke test rolls both Workers back to the versions recorded before that deploy (see "Deploy safety checks"); the run summary and the `rollback-targets-<target>` artifact have the version ids for a rollback by hand.
+- Database: forward-fix only (never rolled back automatically). Never edit or delete an applied migration; add a new migration that undoes or corrects the change.
 
 ## If the Cloudflare proxy session refresh fails
 
