@@ -1,0 +1,64 @@
+# Smoke: the client opens today's workout ("E2E Log", Barbell Squat 3 × 8 @ 60 kg), ticks set 1 and it is saved:
+# the server has it (helper query on the local DB), and after closing and reopening the app Today says
+# "1 of 3 sets" and Continue opens on set 1 still ticked. Then the workout is discarded and the rows removed.
+appId: app.caltracker.client
+name: log-set
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: assign-today, EMAIL: '${EMAIL}' }
+- runFlow:
+    file: ../helpers/fresh-sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow:
+    file: ../helpers/start-first-section.yaml
+    env: { NAME: 'E2E Log' }
+- assertVisible:
+    id: exercise-name-0
+    text: 'Barbell Squat'
+- tapOn:
+    id: tick-0-0-0
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+# The phone uploads a second after the tick: the local DB has one done set.
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: log-sets, EMAIL: '${EMAIL}', NAME: '1' }
+- assertTrue: '${output.call == "1"}'
+# Close and reopen (same install): the tick is still there.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: 'today-progress-.*'
+      text: '1 of 3 sets.*'
+    timeout: 30000
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    visible:
+      id: pages-title
+    timeout: 20000
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+- assertVisible:
+    id: tick-0-0-1
+    text: 'checkbox, unchecked'
+# Leave nothing in progress: × → Discard workout → Discard.
+- tapOn:
+    id: close-section
+- tapOn: 'Discard workout'
+- tapOn: 'Discard'
+- extendedWaitUntil:
+    visible: 'Start workout'
+    timeout: 20000
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

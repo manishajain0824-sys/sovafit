@@ -1,0 +1,41 @@
+# Smoke: Today › gear › Settings › Sign out asks first (Cancel keeps you signed in), then signs out to the sign-in
+# form. Reopening the app stays signed out.
+appId: app.caltracker.client
+name: sign-out
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runFlow:
+    file: ../helpers/fresh-sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: today-settings
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    direction: DOWN
+- tapOn:
+    id: sign-out
+- assertVisible: 'Sign out of Sovafit?'
+- tapOn: 'Cancel'
+- assertVisible:
+    id: sign-out
+- tapOn:
+    id: sign-out
+# The alert's own Sign out button, beside its Cancel (the screen's Sign out sits behind the alert).
+- tapOn:
+    text: 'Sign out'
+    rightOf: 'Cancel'
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 20000
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 30000
+- assertNotVisible:
+    id: today-greeting

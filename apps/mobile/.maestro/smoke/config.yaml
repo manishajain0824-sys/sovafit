@@ -1,0 +1,12 @@
+# The smoke suite (pnpm mobile:e2e, docs/runbooks/mobile-e2e.md). Each flow starts from a fresh install and signs in
+# as the seed client (client@demo.local, "Demo Rivera"), so any one can run alone; this is just the order they read.
+flows:
+  - '*'
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - sign-in
+    - log-set
+    - rest-day-past
+    - offline-sync
+    - sign-out
