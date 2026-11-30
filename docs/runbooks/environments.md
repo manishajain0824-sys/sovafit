@@ -154,6 +154,16 @@ All in `_deploy.yml`, in this order; the first five happen before anything chang
    `sovafit-backup` must have started less than 26 h ago, or the deploy stops: run nightly-backup by hand there, wait
    for it to pass, re-run the deploy. Without `BACKUP_STATUS_TOKEN` it warns and carries on; with the token set, any
    failure to read stops the deploy (see below).
+   **Deploy target guard (before building).** `scripts/deploy-target.ts plan` (run from the workflow's own commit,
+   so rollbacks to older commits are checked too) fails the run unless the target, the Worker names, the package
+   script suffix, the wrangler config each `cf:build`/`cf:deploy` script uses, that config's `name` and its host all
+   agree: production = `wrangler.jsonc`, `caltracker-web-staging` (coach.) + `caltracker-admin` (admin.); staging =
+   `wrangler.staging.jsonc`, `sovafit-web-staging` (test.) + `sovafit-admin-staging` (test-admin.). Added after Deploy
+   production run 46358063763 deployed production to the staging Workers (`cond && '' || x` is always `x` in GitHub
+   expressions; never write it). The built Workers, run locally, must also answer with this commit in `X-Sovafit-Build`.
+   **After the deploy:** the version id each deploy step printed (for its own Worker, or the step fails) must be the one
+   `wrangler deployments status` shows at 100%, and the smoke step first waits for `coach.`/`admin.` (or `test.`/
+   `test-admin.`) `/sign-in` to answer `X-Sovafit-Build: <this commit>`. Either failing rolls the Workers back.
 6. **Automatic rollback.** If the run fails or is cancelled after a Worker changed (its secrets step or deploy step
    ran, smoke test included), each changed Worker still differing from step 2 is rolled back
    (`wrangler rollback <version> --yes`) and the run fails with a "Deploy failed, Workers rolled back" error.

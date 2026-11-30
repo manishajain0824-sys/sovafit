@@ -99,7 +99,10 @@ jobs:
       WEB_WRANGLER_CONFIG: ${{ inputs.target == 'production' && 'wrangler.jsonc' || 'wrangler.staging.jsonc' }}
       ADMIN_WRANGLER_CONFIG: ${{ inputs.target == 'production' && 'wrangler.jsonc' || 'wrangler.staging.jsonc' }}
       # Suffix of the cf:build / cf:deploy package scripts: production runs the same scripts as before the split.
-      CF_SCRIPT_SUFFIX: ${{ inputs.target == 'production' && '' || ':staging' }}
+      # Never `cond && '' || x`: an empty string is false in GitHub expressions, so that is always x. It was, in Deploy
+      # production run 46358063763 (production built and deployed to the staging Workers). The "Check the deploy
+      # target" step below fails the run if this and the Worker names/configs above ever disagree again.
+      CF_SCRIPT_SUFFIX: ${{ inputs.target == 'staging' && ':staging' || '' }}
       APP_ENV: ${{ inputs.target == 'production' && 'production' || 'staging' }}
       INVITE_FROM_EMAIL: ${{ inputs.target == 'production' && 'Sovafit <invites@sovafit.app>' || 'Sovafit Test <invites@sovafit.app>' }}
     steps:
@@ -214,6 +217,8 @@ jobs:
           # Deploys can queue behind each other. Never let an older commit overwrite a newer staging deploy.
           # (Production promotes a chosen commit on purpose, including an older one for a rollback.)
           echo "go=true" >> "$GITHUB_OUTPUT"
+          # The commit actually checked out: built into the apps (X-Sovafit-Build) and expected back from the live sites.
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if [ "$NEWEST_ONLY" = "true" ]; then
             head_sha="$(git rev-parse HEAD)"
             main_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
@@ -253,6 +258,44 @@ jobs:
           fi
           pnpm --filter @caltracker/scripts exec tsx wrangler-targets.ts
 
+      # The deploy checks themselves come from this workflow's commit, not the one being deployed, so a rollback to an
+      # older commit is checked the same way. No secrets; only the one script (and its package.json, for ESM).
+      - name: Check out the deploy checks (this workflow's commit)
+        if: steps.newest.outputs.go == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+          path: .deploy-tools
+          sparse-checkout: |
+            scripts/deploy-target.ts
+            scripts/package.json
+          sparse-checkout-cone-mode: false
+
+      # Hard guard, before building: the target, the Worker names and configs above, the package scripts the suffix
+      # picks and the wrangler config each script uses must all name the same Workers (production: wrangler.jsonc,
+      # caltracker-web-staging + caltracker-admin; staging: wrangler.staging.jsonc, sovafit-web-staging +
+      # sovafit-admin-staging). The expected values are written out in scripts/deploy-target.ts, not taken from here.
+      - name: Check the deploy target (Worker names and configs)
+        if: steps.newest.outputs.go == 'true'
+        env:
+          DEPLOY_ADMIN: ${{ inputs.target == 'production' || vars.STAGING_DEPLOY_ADMIN == 'true' }}
+        run: |
+          set -euo pipefail
+          node .deploy-tools/scripts/deploy-target.ts plan --root . --target "$TARGET" --suffix "$CF_SCRIPT_SUFFIX" \
+            --admin "$DEPLOY_ADMIN" \
+            --web-worker "$WEB_WORKER" --web-config "$WEB_WRANGLER_CONFIG" \
+            --admin-worker "$ADMIN_WORKER" --admin-config "$ADMIN_WRANGLER_CONFIG"
+          {
+            echo "### Deploy target"
+            echo
+            echo "| App | Worker | Config | Script |"
+            echo "| --- | --- | --- | --- |"
+            echo "| web | \`$WEB_WORKER\` | \`apps/web/$WEB_WRANGLER_CONFIG\` | \`cf:deploy$CF_SCRIPT_SUFFIX\` |"
+            if [ "$DEPLOY_ADMIN" = "true" ]; then echo "| admin | \`$ADMIN_WORKER\` | \`apps/admin/$ADMIN_WRANGLER_CONFIG\` | \`cf:deploy$CF_SCRIPT_SUFFIX\` |"; fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
       # Build before anything changes: a failed build stops the deploy with the database, functions and sites all
       # still on the old version.
       - name: Build web app for Cloudflare
@@ -270,6 +313,8 @@ jobs:
           # 'true'. The deployment id must be new for every deploy (a rerun gets a new attempt number).
           CF_SKEW_PROTECTION: ${{ vars.WEB_SKEW_PROTECTION == 'true' && 'true' || '' }}
           NEXT_DEPLOYMENT_ID: ${{ vars.WEB_SKEW_PROTECTION == 'true' && format('dpl-{0}-{1}-{2}', inputs.target, github.run_id, github.run_attempt) || '' }}
+          # Sent back as the X-Sovafit-Build header (next.config.ts); the smoke step expects this commit on the live site.
+          SOVAFIT_BUILD_SHA: ${{ steps.newest.outputs.head }}
         run: pnpm --filter web "cf:build$CF_SCRIPT_SUFFIX"
 
       # The admin site, built with the public key only. NEXT_PUBLIC_APP_ENV=production hides the STAGING tag.
@@ -282,6 +327,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_URL || secrets.PROD_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_PUBLISHABLE_KEY || secrets.PROD_SUPABASE_PUBLISHABLE_KEY }}
           NEXT_PUBLIC_APP_ENV: ${{ env.APP_ENV }}
+          SOVAFIT_BUILD_SHA: ${{ steps.newest.outputs.head }}
         run: |
           if [ "$DEPLOY_ADMIN" != "true" ]; then
             echo "::notice::Staging admin site is off (set the staging Environment variable STAGING_DEPLOY_ADMIN=true to deploy it)."
@@ -299,6 +345,7 @@ jobs:
         env:
           WRANGLER_SEND_METRICS: 'false'
           CHECK_ADMIN: ${{ steps.admin.outputs.deploy }}
+          BUILD_SHA: ${{ steps.newest.outputs.head }}
         run: |
           # Each app runs with the target's own wrangler config (name, self-reference binding).
           check() {
@@ -308,6 +355,11 @@ jobs:
             for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 2; done
             status=0
             node apps/web/scripts/check-worker-cookies.mjs "http://127.0.0.1:$port" / /sign-in /home || status=$?
+            # The built Worker must name this commit (X-Sovafit-Build), or the live check after the deploy can't pass.
+            # A commit from before the header (a rollback) has nothing to check.
+            if [ "$status" -eq 0 ] && grep -q SOVAFIT_BUILD_SHA "apps/$app/next.config.ts"; then
+              node .deploy-tools/scripts/deploy-target.ts live-build --url "http://127.0.0.1:$port/sign-in" --sha "$BUILD_SHA" --tries 3 --delay-ms 2000 || status=$?
+            fi
             kill "$pid" 2>/dev/null || true
             pkill -f "wrangler dev --port $port" 2>/dev/null || true
             if [ "$status" -ne 0 ]; then tail -40 "/tmp/wrangler-$app.log"; return "$status"; fi
@@ -670,8 +722,12 @@ jobs:
           CF_WORKER_NAME: ${{ env.WEB_WORKER }}
         # The network occasionally corrupts a large upload (Cloudflare closes the connection with a TLS
         # bad_record_mac, which Node reports as EPIPE). Each attempt re-sends the whole version, so a fresh try
-        # usually goes through; only real failures fail all five.
+        # usually goes through; only real failures fail all five. The log is kept: the version id it names (for this
+        # Worker, or the step fails) is what "Check the Workers serve this run's versions" expects live.
         run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/deploy-web.log"
+          : > "$log"
           if [ "$CF_SKEW_PROTECTION" = "true" ]; then
             # The account's workers.dev subdomain: older versions answer on <version>-<worker>.<subdomain>.workers.dev.
             subdomain="$(curl -fsS -H "Authorization: Bearer $CF_WORKERS_SCRIPTS_API_TOKEN" \
@@ -684,7 +740,11 @@ jobs:
             node apps/web/scripts/enable-skew-protection.mjs "apps/web/$WEB_WRANGLER_CONFIG" "$CF_WORKER_NAME" "$subdomain"
           fi
           for attempt in 1 2 3 4 5; do
-            if pnpm --filter web "cf:deploy$CF_SCRIPT_SUFFIX"; then exit 0; fi
+            if pnpm --filter web "cf:deploy$CF_SCRIPT_SUFFIX" 2>&1 | tee -a "$log"; then
+              version="$(node .deploy-tools/scripts/deploy-target.ts deployed-version --worker "$WEB_WORKER" --log "$log")"
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "::warning::Cloudflare upload attempt $attempt failed; retrying in $((attempt * 10)) s"
             sleep $((attempt * 10))
           done
@@ -707,14 +767,47 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        # Same retry as the web app (see above).
+        # Same retry and kept log as the web app (see above).
         run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/deploy-admin.log"
+          : > "$log"
           for attempt in 1 2 3 4 5; do
-            if pnpm --filter admin "cf:deploy$CF_SCRIPT_SUFFIX"; then exit 0; fi
+            if pnpm --filter admin "cf:deploy$CF_SCRIPT_SUFFIX" 2>&1 | tee -a "$log"; then
+              version="$(node .deploy-tools/scripts/deploy-target.ts deployed-version --worker "$ADMIN_WORKER" --log "$log")"
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "::warning::Cloudflare upload attempt $attempt failed; retrying in $((attempt * 10)) s"
             sleep $((attempt * 10))
           done
           exit 1
+
+      # Cloudflare's own answer: each Worker this run deployed now sends 100% of traffic to the version the deploy step
+      # printed for it. Fails (and rolls back) if the deploy went somewhere else or something else replaced it.
+      - name: Check the Workers serve this run's versions
+        id: verify
+        if: steps.newest.outputs.go == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WEB_VERSION: ${{ steps.webdeploy.outputs.version }}
+          ADMIN_VERSION: ${{ steps.admindeploy.outputs.version }}
+          DEPLOY_ADMIN: ${{ steps.admin.outputs.deploy }}
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          check() {
+            local worker="$1" version="$2" status="$RUNNER_TEMP/status-$1.json"
+            [ -n "$version" ] || { echo "::error::The deploy step printed no version id for $worker."; return 1; }
+            pnpm exec wrangler deployments status --name "$worker" --json > "$status"
+            node "$GITHUB_WORKSPACE/.deploy-tools/scripts/deploy-target.ts" check-active --worker "$worker" --version "$version" --status "$status"
+            echo "| \`$worker\` | \`$version\` |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          { echo "### Live Worker versions after this deploy"; echo; echo "| Worker | Version |"; echo "| --- | --- |"; } >> "$GITHUB_STEP_SUMMARY"
+          check "$WEB_WORKER" "$WEB_VERSION"
+          if [ "$DEPLOY_ADMIN" = "true" ]; then check "$ADMIN_WORKER" "$ADMIN_VERSION"; fi
+          echo >> "$GITHUB_STEP_SUMMARY"
 
       # Smoke test the live site, in this job: a second job in `production` would need a second approval.
       # --with-deps installs system packages with apt, which only exists on Linux runners.
@@ -740,7 +833,21 @@ jobs:
           # Auth, because Turnstile on the website's form never passes an automated browser. See smoke.spec.ts.
           STAGING_SUPABASE_URL: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_URL || secrets.PROD_SUPABASE_URL }}
           STAGING_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_PUBLISHABLE_KEY || secrets.PROD_SUPABASE_PUBLISHABLE_KEY }}
+          BUILD_SHA: ${{ steps.newest.outputs.head }}
+          DEPLOY_ADMIN: ${{ steps.admin.outputs.deploy }}
         run: |
+          # First: the public hosts serve THIS build (X-Sovafit-Build = the commit), so the tests below can't pass
+          # against old code still on the host (run 46358063763). Retries while the new version reaches the edge.
+          # A commit from before the header (a rollback) has nothing to compare; the version check above still ran.
+          live_build() {
+            if grep -q SOVAFIT_BUILD_SHA "$GITHUB_WORKSPACE/apps/$1/next.config.ts"; then
+              node "$GITHUB_WORKSPACE/.deploy-tools/scripts/deploy-target.ts" live-build --url "$2/sign-in" --sha "$BUILD_SHA" --tries 24 --delay-ms 5000
+            else
+              echo "::notice::apps/$1 at this commit does not send X-Sovafit-Build; $2 is not checked for the build."
+            fi
+          }
+          live_build web "$SITE_URL" || exit 1
+          if [ "$DEPLOY_ADMIN" = "true" ]; then live_build admin "$ADMIN_URL" || exit 1; fi
           if [ -z "$STAGING_SMOKE_COACH_EMAIL" ] || [ -z "$STAGING_SMOKE_COACH_PASSWORD" ]; then
             if [ "$STRICT_SMOKE" = "true" ]; then
               echo "::error::The $TARGET smoke coach secrets (email / password) are not set, so the sign-in checks cannot run. See docs/runbooks/environments.md."
@@ -778,6 +885,7 @@ jobs:
           HEAD_SHA: ${{ steps.live.outputs.head }}
           LAST_GOOD: ${{ steps.live.outputs.last_good }}
           SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
           MIGRATE_OUTCOME: ${{ steps.migrate.outcome }}
           FUNCTIONS_OUTCOME: ${{ steps.functions.outcome }}
           FNSECRETS_OUTCOME: ${{ steps.fnsecrets.outcome }}
@@ -787,9 +895,10 @@ jobs:
         working-directory: apps/web
         run: |
           set -uo pipefail
-          case "$SMOKE_OUTCOME" in
-            failure) why="the smoke test failed" ;;
-            cancelled) why="the run was cancelled during the smoke test" ;;
+          case "$VERIFY_OUTCOME/$SMOKE_OUTCOME" in
+            failure/*) why="the Workers were not serving the versions this run deployed" ;;
+            */failure) why="the smoke test (or its live build check) failed" ;;
+            */cancelled) why="the run was cancelled during the smoke test" ;;
             *) why="the deploy failed or was cancelled before the smoke test passed" ;;
           esac
           migrated=false
