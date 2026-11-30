@@ -7,8 +7,9 @@ import { SwapSheet } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
-import { fetchLogsForDays, type LogForDay } from '@/lib/log-api';
-import { logsForWeek } from '@/lib/plan-cache';
+import { extraDurationS, extraLogDay, extrasForDays, type ExtraLog } from '@/lib/extra-logs';
+import { fetchExtraLogs, fetchLogsForDays, type LogForDay } from '@/lib/log-api';
+import { extrasForWeek, logsForWeek } from '@/lib/plan-cache';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
@@ -40,6 +41,8 @@ type WeekData = {
   weekStart: IsoDate;
   week: PlannedWorkout[];
   logs: LogForDay[];
+  /** The week's extra workouts (not on the plan), on the day they finished (extra-logs.ts). */
+  extras: ExtraLog[];
   comingUp: PlannedWorkout[];
   /** Shown from the copy saved on the phone (no signal). */
   offline: boolean;
@@ -52,16 +55,18 @@ async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
   const to = addDays(from, 6);
   const thisWeek = from === startOfWeek(today);
   try {
-    const [week, freshLogs, comingUp] = await Promise.all([
+    const [week, freshLogs, freshExtras, comingUp] = await Promise.all([
       fetchPlannedBetween(from, to),
       // The ✓ marks must survive a failed read: then the logs saved with the plan are used (null = not read).
       fetchLogsForDays(from, to).catch(() => null),
+      fetchExtraLogs(from, to).catch(() => null),
       fetchComingUp(today),
     ]);
-    const cached = freshLogs === null ? await readCachedPlan() : null;
+    const cached = freshLogs === null || freshExtras === null ? await readCachedPlan() : null;
     const logs = logsForWeek(freshLogs, cached, from);
-    if (thisWeek) void cachePlan({ weekStart: from, week, comingUp, logs });
-    return { weekStart: from, week, logs, comingUp, offline: false };
+    const extras = extrasForWeek(freshExtras, cached, from);
+    if (thisWeek) void cachePlan({ weekStart: from, week, comingUp, logs, extras });
+    return { weekStart: from, week, logs, extras, comingUp, offline: false };
   } catch (e) {
     const cached = await readCachedPlan();
     if (!cached || cached.weekStart !== from) throw e;
@@ -70,6 +75,7 @@ async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
       weekStart: from,
       week: cached.week,
       logs: cached.logs,
+      extras: cached.extras ?? [],
       comingUp: cached.comingUp.filter((w) => w.scheduledOn > today),
       offline: true,
     };
@@ -80,13 +86,13 @@ async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData> {
 async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null> {
   const cached = await readCachedPlan();
   if (!cached || cached.weekStart !== from) return null;
-  return { weekStart: from, week: cached.week, logs: cached.logs, comingUp: cached.comingUp.filter((w) => w.scheduledOn > today), offline: false, saved: true };
+  return { weekStart: from, week: cached.week, logs: cached.logs, extras: cached.extras ?? [], comingUp: cached.comingUp.filter((w) => w.scheduledOn > today), offline: false, saved: true };
 }
 
 export default function Workouts() {
   const { text, space } = useTheme();
   const router = useRouter();
-  const { log: active, finished, pending } = useActiveLog();
+  const { log: active, finished, finishedLog, pending } = useActiveLog();
   const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast } = useStartWorkout();
   const [today, setToday] = useState<IsoDate>(() => localToday());
   const [weekStart, setWeekStart] = useState<IsoDate>(() => startOfWeek(localToday()));
@@ -150,6 +156,11 @@ export default function Workouts() {
   const savedStatus = useSavedCopyStatus({ fromSaved: !!shown?.saved, loading, offline: !!shown?.offline });
   const week = useMemo(() => shown?.week ?? [], [shown]);
   const statuses = useMemo(() => workoutStatuses(shown?.logs ?? [], active, finished, pending), [shown, active, finished, pending]);
+  // The week's extra workouts, with this phone's own copies over the server's (one just finished shows at once).
+  const extras = useMemo(
+    () => extrasForDays(shown?.extras ?? [], { log: active, pending, finishedLog }, weekStart, addDays(weekStart, 6)),
+    [shown, active, pending, finishedLog, weekStart],
+  );
   const strip = useMemo(
     () =>
       weekStrip(
@@ -158,11 +169,13 @@ export default function Workouts() {
         picked ?? firstSelectedDay(weekStart, today, week),
         week.map((w) => ({ id: w.doc.id, scheduledOn: w.scheduledOn })),
         statuses,
+        extras.map((x) => ({ day: extraLogDay(x), status: x.status })),
       ),
-    [weekStart, today, picked, week, statuses],
+    [weekStart, today, picked, week, statuses, extras],
   );
   const selected = strip.find((d) => d.selected)?.date ?? weekStart;
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
+  const dayExtras = extras.filter((x) => extraLogDay(x) === selected);
   const dayExerciseIds = useMemo(
     () => dayWorkouts.flatMap((w) => w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))),
     [dayWorkouts],
@@ -223,7 +236,7 @@ export default function Workouts() {
 
       {shown === null && !error ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
 
-      {shown !== null && dayWorkouts.length === 0 ? (
+      {shown !== null && dayWorkouts.length === 0 && dayExtras.length === 0 ? (
         <View testID="selected-rest" style={[styles.dayCard, styles.restCard, { padding: space[4], gap: space[1] }]}>
           <Text style={[text('caption'), styles.overline]}>{selectedHeading(selected, today)}</Text>
           <Text style={text('screenTitle')}>Rest day</Text>
@@ -262,6 +275,12 @@ export default function Workouts() {
           onPreview={() => openPreview(w.doc.id)}
         />
       ))}
+
+      {shown !== null
+        ? dayExtras.map((x) => (
+            <ExtraDayCard key={x.id} extra={x} heading={selectedHeading(selected, today)} onResume={openLog} onView={openSummary} />
+          ))
+        : null}
 
       {shown && shown.comingUp.length > 0 ? (
         <View style={{ gap: space[2] }}>
@@ -482,6 +501,47 @@ function DayCard({
             <Button variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           </View>
         ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** A workout the client logged that isn't on the plan, on the day it finished: Done ✓ and its summary, or Resume. */
+function ExtraDayCard({
+  extra,
+  heading,
+  onResume,
+  onView,
+}: {
+  extra: ExtraLog;
+  heading: string;
+  onResume: (logId: string) => void;
+  onView: (logId: string) => void;
+}) {
+  const { text, space, radius } = useTheme();
+  const done = extra.status === 'completed';
+  return (
+    <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, { padding: space[4], gap: space[2.5] }]}>
+      <View style={[styles.row, { gap: space[2] }]}>
+        <Text style={[text('caption'), styles.overline, styles.flex]}>{heading}</Text>
+        <View style={[styles.weekChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
+          <Text style={[text('caption'), styles.ink, styles.bold]}>Not on the plan</Text>
+        </View>
+      </View>
+      <Text style={text('screenTitle')}>{extra.name}</Text>
+      {done ? (
+        <Text testID={`extra-done-${extra.id}`} style={[text('sectionHeading'), styles.done]}>
+          {`Done ✓ · ${formatLogDuration(extraDurationS(extra))}`}
+        </Text>
+      ) : (
+        <Text style={[text('body'), styles.muted]}>In progress</Text>
+      )}
+      <View style={{ marginTop: space[1] }}>
+        {done ? (
+          <Button title="View summary" testID={`extra-view-${extra.id}`} onPress={() => onView(extra.id)} />
+        ) : (
+          <Button title="Resume" testID={`extra-resume-${extra.id}`} onPress={() => onResume(extra.id)} />
+        )}
       </View>
     </View>
   );

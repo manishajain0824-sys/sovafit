@@ -268,7 +268,10 @@ export type TodayCard =
   | { kind: 'done'; id: string }
   | { kind: 'coach'; id: string }
   | { kind: 'rest-next' }
-  | { kind: 'rest-none' };
+  | { kind: 'rest-none' }
+  /** An extra workout logged today (not on the plan): done, or still going. */
+  | { kind: 'extra-done'; id: string }
+  | { kind: 'extra-in-progress'; id: string };
 
 export function todayCards(s: {
   workoutIds: readonly string[];
@@ -277,15 +280,24 @@ export function todayCards(s: {
   coachWorkoutId: string | null;
   /** A planned workout is coming after today. */
   hasNext: boolean;
+  /**
+   * Today's extra workouts (extra-logs.ts), oldest first: a card each after the planned ones. The rest day shows only
+   * when nothing at all was logged today.
+   */
+  extras?: readonly { id: string; status: 'in_progress' | 'completed' }[];
 }): TodayCard[] {
-  if (s.workoutIds.length === 0) return [s.hasNext ? { kind: 'rest-next' } : { kind: 'rest-none' }];
-  return s.workoutIds.map((id): TodayCard => {
+  const extras = (s.extras ?? []).map(
+    (x): TodayCard => (x.status === 'completed' ? { kind: 'extra-done', id: x.id } : { kind: 'extra-in-progress', id: x.id }),
+  );
+  if (s.workoutIds.length === 0) return extras.length > 0 ? extras : [s.hasNext ? { kind: 'rest-next' } : { kind: 'rest-none' }];
+  const planned = s.workoutIds.map((id): TodayCard => {
     if (s.coachWorkoutId === id) return { kind: 'coach', id };
     const status = s.statuses[id]?.kind;
     if (status === 'done') return { kind: 'done', id };
     if (status === 'in_progress') return { kind: 'in-progress', id };
     return { kind: 'start', id };
   });
+  return [...planned, ...extras];
 }
 
 /** "Upper Body · Wednesday" after the rest day's "Next:" (nextUpDay words the day). */

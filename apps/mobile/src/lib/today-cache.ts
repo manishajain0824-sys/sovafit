@@ -7,13 +7,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { IsoDate } from '@caltracker/shared';
 import { todayCacheKey } from './device-cache-keys';
 import { isSignedInAs } from './me';
+import { isExtraLog, type ExtraLog } from './extra-logs';
 import type { LogForDay } from './log-api';
 import { isLogForDay } from './plan-cache';
 import type { WorkoutSummary } from './workouts';
 
 export type CachedTodayData =
   | { kind: 'first-time'; coachName: string | null }
-  | { kind: 'today'; workouts: WorkoutSummary[]; next: WorkoutSummary | null; logs: LogForDay[] };
+  | { kind: 'today'; workouts: WorkoutSummary[]; next: WorkoutSummary | null; logs: LogForDay[]; extras: ExtraLog[] };
 
 /** Bumped if the saved shape ever changes, so an old copy is simply not shown. */
 const VERSION = 1;
@@ -46,7 +47,7 @@ export function parseCachedToday(raw: string | null, today: IsoDate): CachedToda
   try {
     const v = JSON.parse(raw) as { v?: unknown; date?: unknown; data?: unknown } | null;
     if (typeof v !== 'object' || v === null || v.v !== VERSION || v.date !== today) return null;
-    const d = v.data as { kind?: unknown; coachName?: unknown; workouts?: unknown; next?: unknown; logs?: unknown } | null;
+    const d = v.data as { kind?: unknown; coachName?: unknown; workouts?: unknown; next?: unknown; logs?: unknown; extras?: unknown } | null;
     if (typeof d !== 'object' || d === null) return null;
     if (d.kind === 'first-time') return { kind: 'first-time', coachName: typeof d.coachName === 'string' ? d.coachName : null };
     if (d.kind !== 'today' || !Array.isArray(d.workouts)) return null;
@@ -58,6 +59,8 @@ export function parseCachedToday(raw: string | null, today: IsoDate): CachedToda
       workouts: workouts as WorkoutSummary[],
       next: d.next == null ? null : summary(d.next),
       logs: Array.isArray(d.logs) ? d.logs.filter(isLogForDay) : [],
+      // Missing in copies saved before extra workouts showed on Today.
+      extras: Array.isArray(d.extras) ? d.extras.filter(isExtraLog) : [],
     };
   } catch {
     return null;

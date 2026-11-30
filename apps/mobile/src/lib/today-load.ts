@@ -6,13 +6,16 @@ import { within } from './active-log-logic';
 import {
   cacheTodayDetail,
   cacheTodayLogs,
+  fetchExtraLogs,
   fetchLogsForDays,
   readCachedDetail,
   readCachedToday,
+  readCachedTodayExtras,
   readCachedTodayLogs,
   type CachedDetail,
   type LogForDay,
 } from './log-api';
+import type { ExtraLog } from './extra-logs';
 import { isOfflineError } from './network-failure';
 import { isFirstTimeClient, type WorkoutSummary } from './workouts';
 import { fetchAnyWorkout, fetchMyCoachName, fetchNextWorkout, fetchWorkoutDetail, fetchWorkoutsBetween } from './workouts-api';
@@ -30,6 +33,8 @@ export type TodayData =
       workouts: WorkoutSummary[];
       next: WorkoutSummary | null;
       logs: LogForDay[];
+      /** Today's extra workouts (not on the plan: extra-logs.ts), in progress or finished. */
+      extras: ExtraLog[];
       offline: boolean;
       /** The saved copies offline; online the plans arrive later (`plansLater`), so Today never waits on them. */
       plans: Plans;
@@ -69,19 +74,25 @@ const settle = <T,>(p: Promise<T>): Promise<Settled<T>> =>
     (error: unknown) => ({ ok: false as const, error }),
   );
 
+/**
+ * Today's logs of planned workouts and extra workouts, each read on its own: the copy saved on the phone stands in for
+ * whichever can't be read, and whatever was read is saved for next time.
+ */
+async function readTodayLogs(today: IsoDate): Promise<{ logs: LogForDay[]; extras: ExtraLog[] }> {
+  const [l, x] = await Promise.all([settle(fetchLogsForDays(today, today)), settle(fetchExtraLogs(today, today))]);
+  const logs = l.ok ? l.value : await readCachedTodayLogs(today);
+  const extras = x.ok ? x.value : await readCachedTodayExtras(today);
+  if (l.ok || x.ok) void cacheTodayLogs(today, logs, extras).catch(() => undefined);
+  return { logs, extras };
+}
+
 /** `today` is the phone's own date, never the server's. */
 export async function loadToday(today: IsoDate): Promise<TodayData> {
   // One round (build 18): the next workout (needed on a rest day) and today's logs are read alongside today's
   // workouts instead of after them. "Done ✓" is a bonus: Today still shows when the logs can't be read (then the
   // copy saved on the phone is used).
   const nextRead = settle(fetchNextWorkout(today));
-  const logsRead = fetchLogsForDays(today, today).then(
-    (l) => {
-      void cacheTodayLogs(today, l).catch(() => undefined);
-      return l;
-    },
-    () => readCachedTodayLogs(today),
-  );
+  const logsRead = readTodayLogs(today);
   let workouts: WorkoutSummary[];
   let any: WorkoutSummary[];
   try {
@@ -91,8 +102,8 @@ export async function loadToday(today: IsoDate): Promise<TodayData> {
     const cached = await readCachedToday(today);
     if (cached.length === 0) throw e;
     // Today's logs as last read, so a workout finished earlier today keeps its Done ✓ after a restart.
-    const logs = await readCachedTodayLogs(today);
-    return { kind: 'today', workouts: cached.map(summaryOf), next: null, logs, offline: true, plans: plansOf(cached), plansLater: null };
+    const [logs, extras] = await Promise.all([readCachedTodayLogs(today), readCachedTodayExtras(today)]);
+    return { kind: 'today', workouts: cached.map(summaryOf), next: null, logs, extras, offline: true, plans: plansOf(cached), plansLater: null };
   }
   if (workouts.length === 0 && isFirstTimeClient(any)) {
     return { kind: 'first-time', coachName: await fetchMyCoachName() };
@@ -103,8 +114,8 @@ export async function loadToday(today: IsoDate): Promise<TodayData> {
   const nextAnswer = await nextRead;
   if (workouts.length === 0 && !nextAnswer.ok) throw nextAnswer.error;
   const next = workouts.length === 0 && nextAnswer.ok ? nextAnswer.value : null;
-  const logs = await logsRead;
-  return { kind: 'today', workouts, next, logs, offline: false, plans: {}, plansLater };
+  const { logs, extras } = await logsRead;
+  return { kind: 'today', workouts, next, logs, extras, offline: false, plans: {}, plansLater };
 }
 
 /**
