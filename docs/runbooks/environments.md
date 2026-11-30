@@ -20,7 +20,7 @@ projects are kept awake by its keep-alive workflow.
 | GitHub Environment | `production` (branch `main` only; no required reviewer, see "Who approves production") | `staging` (branch `main`) |
 | Deploy | `deploy-production.yml`: manual, started only after the independent approver agent says APPROVE; promotes a commit that passed staging | `deploy-staging.yml`: automatic after green CI on `main` |
 | Seeds (`import-exercises`, `provision-coach`) | never (real coaches are added on the admin site) | `deploy-staging.yml` only |
-| iPhone | `app.caltracker.client`, built with `pnpm --filter mobile env:production`; EAS profile/channel `production` | Debug / simulator builds with `env:staging`; EAS profile/channel `staging` (simulator only) |
+| iPhone | `app.caltracker.client`, built with `pnpm --filter mobile env:production`; EAS profile/channel `production` | Debug builds and Release builds on channel `staging` with `env:staging` (a Release build must use its channel's database); EAS profile/channel `staging` (simulator only) |
 | Email (Resend) | production key | separate staging key, sender "Sovafit Test" |
 | Analytics (PostHog) | project 719335 | off |
 | Passkey RP ID | `sovafit.app` | `test.sovafit.app` |
