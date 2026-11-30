@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -60,7 +60,7 @@ export async function saveScan(input: SaveScanInput): Promise<Outcome<{ warning?
   const supabase = await createServerSupabase();
   const before = await supabase.from('body_measurements').select('attachment_path').eq('id', id).maybeSingle();
   // Without the current printout path, a replaced or cleared file could be left behind unnoticed: stop here.
-  if (before.error) return fail('scan_save_failed', 'action:progress.saveScan');
+  if (before.error) return failFor(before.error, 'scan_save_failed', 'action:progress.saveScan');
   const oldPath = before.data?.attachment_path ?? null;
 
   const p: Record<string, unknown> = { id, workspace_id: workspaceId, client_id: clientId, measured_on: measuredOn, values };
@@ -100,11 +100,11 @@ export async function deleteScan(id: string): Promise<Outcome<{ warning?: string
   if (!isUuid(id)) return fail('scan_invalid', 'action:progress.deleteScan');
   const supabase = await createServerSupabase();
   const row = await supabase.from('body_measurements').select('attachment_path').eq('id', id).maybeSingle();
-  if (row.error) return fail('scan_delete_failed', 'action:progress.deleteScan');
+  if (row.error) return failFor(row.error, 'scan_delete_failed', 'action:progress.deleteScan');
   if (!row.data) return fail('scan_already_gone', 'action:progress.deleteScan');
 
   const { data, error } = await supabase.from('body_measurements').delete().eq('id', id).select('id');
-  if (error) return fail('scan_delete_failed', 'action:progress.deleteScan');
+  if (error) return failFor(error, 'scan_delete_failed', 'action:progress.deleteScan');
   if (data.length === 0) return fail('scan_delete_denied', 'action:progress.deleteScan');
 
   let warning: string | undefined;

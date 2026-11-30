@@ -4,7 +4,7 @@
 -- active (choose_active_clients), at most once per 30 days except right after going over. All off while
 -- billing_enforced = false; comped workspaces never pause.
 begin;
-select plan(57);
+select plan(58);
 
 create or replace function tests.bm_paused(p_ws uuid) returns integer language sql as $$
   select count(*)::integer from public.paused_clients where workspace_id = p_ws;
@@ -113,7 +113,7 @@ select private.billing_rebalance(:'wsa');
 select ok(not private.is_paused(:'wsa', tests.bm_user('bm-a3@t.local')) and private.is_paused(:'wsa', tests.bm_user('bm-a2@t.local')),
   'limit 2 -> 1: the newest joiner, who is the most active, stays active; the less active older client is paused');
 
--- Open invites never pause existing clients (only client members count against the limit when rebalancing).
+-- Open invites never pause existing clients: members come before pending invites (owner decision, 30 Nov).
 select tests.create_user('bm-coach3@t.local', 'BM Coach 3') as coach3 \gset
 select tests.create_workspace('BM Invites', :'coach3') as ws3 \gset
 update public.workspace_billing set status = 'free' where workspace_id = :'ws3';
@@ -153,13 +153,17 @@ select throws_ok(format($$select public.choose_active_clients(%L, array[%L]::uui
 select throws_ok(format($$select public.choose_active_clients(%L, null)$$, :'ws'),
   '22023', null, 'a null list raises 22023');
 
--- First choice is free: keep c2, c3, c8 active.
-select lives_ok(format($$select public.choose_active_clients(%L, array[%L,%L,%L,%L]::uuid[])$$, :'ws',
-  tests.bm_user('bm-c2@t.local'), tests.bm_user('bm-c3@t.local'), tests.bm_user('bm-c8@t.local'), tests.bm_user('bm-c8@t.local')),
+-- First choice is free: keep c2, c3, c4, c5 and c8 active (exactly the limit: step 4 asks for every free seat).
+select throws_ok(format($$select public.choose_active_clients(%L, array[%L,%L,%L]::uuid[])$$, :'ws',
+  tests.bm_user('bm-c2@t.local'), tests.bm_user('bm-c3@t.local'), tests.bm_user('bm-c8@t.local')),
+  '22023', 'active_choice_count', 'fewer than the free seats raises active_choice_count (a rebalance would undo it)');
+select lives_ok(format($$select public.choose_active_clients(%L, array[%L,%L,%L,%L,%L,%L]::uuid[])$$, :'ws',
+  tests.bm_user('bm-c2@t.local'), tests.bm_user('bm-c3@t.local'), tests.bm_user('bm-c8@t.local'), tests.bm_user('bm-c8@t.local'),
+  tests.bm_user('bm-c4@t.local'), tests.bm_user('bm-c5@t.local')),
   'the first choice succeeds (duplicates ignored)');
 reset role;
 select is((select array_agg(user_id order by user_id) from public.paused_clients where workspace_id = :'ws'),
-  (select array_agg(id order by id) from auth.users where email in ('bm-c4@t.local', 'bm-c5@t.local', 'bm-c7@t.local')),
+  (select array_agg(id order by id) from auth.users where email in ('bm-c7@t.local')),
   'everyone not chosen is paused, the chosen are active');
 select is((select active_choice_at from public.workspace_billing where workspace_id = :'ws'), now(), 'active_choice_at is set');
 
@@ -171,10 +175,11 @@ reset role;
 -- After 30 days the coach may choose again.
 update public.workspace_billing set active_choice_at = now() - interval '31 days' where workspace_id = :'ws';
 select tests.act_as(:'coach');
-select lives_ok(format($$select public.choose_active_clients(%L, array[%L,%L]::uuid[])$$, :'ws',
-  tests.bm_user('bm-c4@t.local'), tests.bm_user('bm-c5@t.local')), 'a change after 30 days succeeds');
+select lives_ok(format($$select public.choose_active_clients(%L, array[%L,%L,%L,%L,%L]::uuid[])$$, :'ws',
+  tests.bm_user('bm-c4@t.local'), tests.bm_user('bm-c5@t.local'), tests.bm_user('bm-c7@t.local'),
+  tests.bm_user('bm-c2@t.local'), tests.bm_user('bm-c3@t.local')), 'a change after 30 days succeeds');
 reset role;
-select ok(not private.is_paused(:'ws', tests.bm_user('bm-c4@t.local')) and private.is_paused(:'ws', tests.bm_user('bm-c2@t.local')),
+select ok(not private.is_paused(:'ws', tests.bm_user('bm-c7@t.local')) and private.is_paused(:'ws', tests.bm_user('bm-c8@t.local')),
   'the new choice is applied');
 
 -- Going over again (a client joins paused after the last choice) makes the next choice free.
@@ -184,13 +189,14 @@ select tests.act_as(:'coach');
 select throws_ok(format($$select public.choose_active_clients(%L, array[%L]::uuid[])$$, :'ws', tests.bm_user('bm-c2@t.local')),
   'PT429', 'active_choice_wait', 'still within 30 days with no new pause: wait');
 reset role;
--- Two active (c4, c5): three more fill the limit of 5, then one more joins paused.
+-- Five active (the limit): three more join, all paused (joining is never refused).
 select tests.bm_clients(:'ws', 'bm-fill', 3);
-select is(tests.bm_paused(:'ws'), 4, 'three join active up to the limit (5), paused unchanged');
+select is(tests.bm_paused(:'ws'), 4, 'three more join paused (c8 was already)');
 select tests.add_client(:'ws', tests.create_user('bm-over@t.local', 'BM Over'));
 select ok(private.is_paused(:'ws', tests.bm_user('bm-over@t.local')), 'the next one joins paused');
 select tests.act_as(:'coach');
-select lives_ok(format($$select public.choose_active_clients(%L, array[%L]::uuid[])$$, :'ws', tests.bm_user('bm-over@t.local')),
+select lives_ok(format($$select public.choose_active_clients(%L, array[%L,%L,%L,%L,%L]::uuid[])$$, :'ws', tests.bm_user('bm-over@t.local'),
+  tests.bm_user('bm-c2@t.local'), tests.bm_user('bm-c3@t.local'), tests.bm_user('bm-c4@t.local'), tests.bm_user('bm-c5@t.local')),
   'the first choice after going over again is free');
 reset role;
 
@@ -220,28 +226,32 @@ select tests.create_user('bm-coachv@t.local', 'BM Coach V') as coachv \gset
 select tests.create_workspace('BM Invite Seats', :'coachv') as wsv \gset
 update public.workspace_billing set status = 'free' where workspace_id = :'wsv';
 select tests.bm_clients(:'wsv', 'bm-v', 6);
+-- Two invites already out (written directly, past the seat check). Members come first: the choice is still 5.
+select tests.create_invite(:'wsv', 'bm-vinv1@t.local', 'BM VInv 1', :'coachv', 'bm-tok-vinv1');
+select tests.create_invite(:'wsv', 'bm-vinv2@t.local', 'BM VInv 2', :'coachv', 'bm-tok-vinv2');
 select tests.act_as(:'coachv');
-select public.choose_active_clients(:'wsv', array[tests.bm_user('bm-v1@t.local'), tests.bm_user('bm-v2@t.local'), tests.bm_user('bm-v3@t.local')]);
+select public.choose_active_clients(:'wsv', array[tests.bm_user('bm-v1@t.local'), tests.bm_user('bm-v2@t.local'), tests.bm_user('bm-v3@t.local'),
+  tests.bm_user('bm-v5@t.local'), tests.bm_user('bm-v6@t.local')]);
 reset role;
-select public.reserve_invite_seat(:'wsv', 'bm-vinv1@t.local', 'bm-hash-vinv1', now() + interval '14 days');
-select public.reserve_invite_seat(:'wsv', 'bm-vinv2@t.local', 'bm-hash-vinv2', now() + interval '14 days');
-select is(private.seats_in_use(:'wsv'), 5, 'three active + two open invites = 5 of 5 seats');
-delete from public.workspace_members where workspace_id = :'wsv' and user_id = tests.bm_user('bm-v4@t.local');
-select is(tests.bm_paused(:'wsv'), 2, 'a paused client leaving un-pauses nobody: the free seats are held by invites');
+select is(private.seats_in_use(:'wsv'), 7, 'five active + two open invites = 7 seats (new invites need a free seat)');
+-- An active member leaving: the paused member gets the seat, not the open invites (members first).
+delete from public.workspace_members where workspace_id = :'wsv' and user_id = tests.bm_user('bm-v1@t.local');
+select is(tests.bm_paused(:'wsv'), 0, 'a freed seat goes to the paused member before any open invite');
+-- Invites accepted with no free seat: they join (never refused), paused; nothing is lost.
 update public.client_invites set accepted_at = now() where workspace_id = :'wsv';
 select tests.add_client(:'wsv', tests.create_user('bm-vinv1@t.local', 'BM VInv 1'));
 select tests.add_client(:'wsv', tests.create_user('bm-vinv2@t.local', 'BM VInv 2'));
-select ok(not private.is_paused(:'wsv', tests.bm_user('bm-vinv1@t.local')) and not private.is_paused(:'wsv', tests.bm_user('bm-vinv2@t.local')),
-  'both invitees join active');
-select is(tests.bm_paused(:'wsv'), 2, 'still two paused, five active');
--- An active client leaving with no open invites frees exactly one seat.
-delete from public.workspace_members where workspace_id = :'wsv' and user_id = tests.bm_user('bm-v1@t.local');
-select is(tests.bm_paused(:'wsv'), 1, 'an active client leaving (no open invites) un-pauses one');
+select ok(private.is_paused(:'wsv', tests.bm_user('bm-vinv1@t.local')) and private.is_paused(:'wsv', tests.bm_user('bm-vinv2@t.local')),
+  'both invitees join paused (no free seat)');
+select is(tests.bm_paused(:'wsv'), 2, 'two paused, five active');
+-- An active client leaving frees exactly one seat.
+delete from public.workspace_members where workspace_id = :'wsv' and user_id = tests.bm_user('bm-v2@t.local');
+select is(tests.bm_paused(:'wsv'), 1, 'an active client leaving un-pauses one');
 
 -- No billing row: choose_active_clients refuses instead of treating every choice as free.
 delete from public.workspace_billing where workspace_id = :'wsv';
 select tests.act_as(:'coachv');
-select throws_ok(format($$select public.choose_active_clients(%L, array[%L]::uuid[])$$, :'wsv', tests.bm_user('bm-v2@t.local')),
+select throws_ok(format($$select public.choose_active_clients(%L, array[%L]::uuid[])$$, :'wsv', tests.bm_user('bm-v3@t.local')),
   'P0002', 'workspace has no billing row', 'no workspace_billing row raises P0002');
 reset role;
 

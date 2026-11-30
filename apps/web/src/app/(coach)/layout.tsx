@@ -1,3 +1,4 @@
+import { BillingBanner } from '@/components/billing/billing-banner';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { DiscardToast } from '@/components/forms/discard-toast';
 import { AddedToast } from './assessments/in-person/add-to-client';
@@ -7,7 +8,7 @@ import { NavProgress } from '@/components/nav-progress';
 import { Logo } from '@/components/ui';
 import { coachAvatarUrl } from '@/lib/avatar-url';
 import { requireCoach } from '@/lib/auth';
-import { loadWorkspaceBilling } from '@/lib/billing';
+import { getBilling, loadWorkspaceBilling, renderedAt } from '@/lib/billing';
 import { TrialBanner } from '@/components/trial-banner';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
 import { DraftOwner } from '@/lib/use-page-draft';
@@ -42,12 +43,14 @@ export default async function CoachLayout({ children }: { children: React.ReactN
   const coach = await requireCoach();
   const fullName = `${coach.firstName} ${coach.lastName}`.trim() || coach.email;
   const supabase = createServerSupabase();
-  const [avatarUrl, unread, billing, shareUsage] = await Promise.all([
+  const [avatarUrl, unread, billing, limits, shareUsage] = await Promise.all([
     coachAvatarUrl(),
     // A failed count must not take the whole dashboard down; the sidebar badge refetches by itself in the browser.
     supabase.then((s) => loadUnreadTotal(s, coach.workspaceId, coach.userId)).catch(() => 0),
     // Trial days left (billing step 2); nothing while billing is switched off.
     supabase.then((s) => loadWorkspaceBilling(s, coach.workspaceId)).catch(() => ({ state: { kind: 'none' as const }, status: null })),
+    // Client limits (billing step 4): payment failed / clients paused / subscription ended. Null while not enforced.
+    getBilling(coach.workspaceId),
     // "Share anonymous usage statistics" (Profile). Unreadable = no analytics on this page rather than a guess.
     supabase.then((s) => loadShareUsage(s, coach.userId)).catch(() => false),
   ]);
@@ -102,7 +105,9 @@ export default async function CoachLayout({ children }: { children: React.ReactN
         </div>
       </CoachSidebar>
       <main id="main-content" tabIndex={-1} className={styles.content}>
-        <TrialBanner state={billing.state} />
+        {/* One banner at a time (mockups §3): a limits banner (payment failed, clients paused, subscription ended) wins;
+            otherwise the trial's days left (step 2). */}
+        <BillingBanner billing={limits} now={renderedAt()} fallback={<TrialBanner state={billing.state} />} />
         {children}
       </main>
       {/* "Form discarded · Undo" outlives the form page it was started on. */}

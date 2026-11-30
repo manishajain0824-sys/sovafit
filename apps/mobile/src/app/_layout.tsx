@@ -4,6 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { PausedGate } from '@/components/paused-gate';
 import { UpdateGate } from '@/components/update-gate';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
@@ -106,7 +107,10 @@ export default function RootLayout() {
         {/* A build below app_config.ios_min_build sees only the update screen, signed in or out. */}
         <View style={{ flex: 1 }}>
           <UpdateGate>
-            <RootStack />
+            {/* Coach billing: a client their coach paused sees only the paused screen (server-gated, off by default). */}
+            <PausedGate>
+              <RootStack />
+            </PausedGate>
           </UpdateGate>
           <WelcomeOverlay />
         </View>

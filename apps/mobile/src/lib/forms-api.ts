@@ -1,4 +1,5 @@
 import type { Database, FormAnswer } from '@caltracker/shared';
+import { isPausedRefusal, reportPausedRefusal } from './access';
 import { FormRefusedError, type FormOp } from './form-queue';
 import type { FormRow } from './forms-logic';
 import { isNetworkFailure } from './network-failure';
@@ -68,9 +69,16 @@ export async function fetchForm(formId: string): Promise<FormWithAnswers | null>
   };
 }
 
-/** No signal stays a plain error (the queue retries); any answer from the server is a refusal (dropped). */
-function sendError(error: { code?: string; message: string }): Error {
+/**
+ * No signal stays a plain error (the queue retries); any other answer from the server is a refusal (dropped), except
+ * client_paused (coach billing): the coach paused this account, so the answer waits and is sent once they are active.
+ */
+function sendError(error: { code?: string; message: string; hint?: string }): Error {
   if (isNetworkFailure(error)) return new Error('network');
+  if (isPausedRefusal(error)) {
+    reportPausedRefusal();
+    return new Error('client_paused');
+  }
   return new FormRefusedError(error.code || 'refused');
 }
 

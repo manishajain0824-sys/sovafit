@@ -126,13 +126,19 @@ const Dash = () => (
 /** The wide list's columns (a table with headers from about 720 px of list width; the meta line says it below that). */
 const COLUMNS = ['Client', 'Status', 'Last workout', '4 weeks', 'Plan'];
 
-function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null }: { id: string; name: string; row: DirectoryRow | null; today: IsoDate | null; lookbackDays: number; avatarUrl?: string | null }) {
+function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null, paused = false }: { id: string; name: string; row: DirectoryRow | null; today: IsoDate | null; lookbackDays: number; avatarUrl?: string | null; paused?: boolean }) {
   const plan = row && today ? planLines(row.plan, today) : null;
   const pct = row?.fourWeeks.percent ?? null;
-  const chip = row && today ? directoryChip(row) : null;
+  // A paused client (over the plan's limit, billing step 4) shows "Paused" instead, and no Assign: their training can't
+  // be changed until they are active again.
+  const chip = row && today && !paused ? directoryChip(row) : null;
   const last = row && today ? lastWorkoutText(row, today, lookbackDays) : null;
   const router = useRouter();
-  const chipEl = chip ? (
+  const chipEl = paused ? (
+    <Chip tone="warning" className={styles.rowChip} phSafe>
+      Paused
+    </Chip>
+  ) : chip ? (
     <Chip tone={CHIP_VIEW[chip.kind].tone} className={styles.rowChip}>
       {CHIP_VIEW[chip.kind].text(chip)}
     </Chip>
@@ -299,6 +305,7 @@ export function ClientDirectory({
   initialQuery = '',
   planOptions,
   avatarUrls = {},
+  pausedIds = [],
 }: {
   data: HomeData;
   invites: DirectoryInvite[];
@@ -308,7 +315,10 @@ export function ClientDirectory({
   planOptions: PlanOptions;
   /** Signed thumbnail links to clients' own photos, by client id (no entry: initials). */
   avatarUrls?: Readonly<Record<string, string>>;
+  /** Clients paused because the coach is over their plan's limit (billing step 4; empty while billing is off). */
+  pausedIds?: readonly string[];
 }) {
+  const paused = new Set(pausedIds);
   const today = useBrowserToday();
   const { query: typed, setQuery, debounced: query } = useSearchQuery({ initial: initialQuery, urlParam: 'q' });
   // Filter and sort are kept in the address (?filter=&sort=), so Back from a client, a reload or a shared link keeps them.
@@ -481,7 +491,7 @@ export function ClientDirectory({
       {shownClients.length > 0 ? (
         <RowList aria-label="Clients" columns={COLUMNS} className={styles.clientList}>
           {shownClients.map((c) => (
-            <ClientRow key={c.id} id={c.id} name={c.name} row={c.row} today={today} lookbackDays={lookbackDays} avatarUrl={avatarUrls[c.id] ?? null} />
+            <ClientRow key={c.id} id={c.id} name={c.name} row={c.row} today={today} lookbackDays={lookbackDays} avatarUrl={avatarUrls[c.id] ?? null} paused={paused.has(c.id)} />
           ))}
         </RowList>
       ) : null}

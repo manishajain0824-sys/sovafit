@@ -64,11 +64,19 @@ export function ClientTabs({ clientId }: { clientId: string }) {
   const segment = useSelectedLayoutSegment();
   const { ref, more } = useScrollHints<HTMLElement>();
   // The current tab is always in view, also when it is Documents on a phone.
+  const shownFor = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     // Only the strip scrolls (scrollIntoView could also move the page, e.g. away from a #heading it opened at).
     const strip = ref.current;
     const tab = strip?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!strip || !tab) return;
+    // Once per tab (React runs effects twice in development; the second run must not undo a swipe either).
+    if (shownFor.current === segment) return;
+    const loaded = shownFor.current === undefined;
+    shownFor.current = segment;
+    // The server draws the strip at its start; scrolled already when the page comes to life means the coach swiped it
+    // while the scripts were still loading (a slow phone). Their swipe wins over snapping back to the current tab.
+    if (loaded && strip.scrollLeft > 0) return;
     const left = tab.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft;
     if (left < strip.scrollLeft) strip.scrollLeft = Math.max(0, left - 48);
     else if (left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = left + tab.offsetWidth - strip.clientWidth + 48;

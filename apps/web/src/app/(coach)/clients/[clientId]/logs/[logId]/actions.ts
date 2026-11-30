@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { distanceUnitFor, toKg, toMeters, type Database } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { recomputeAward } from '@/lib/recompute-award';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -39,7 +39,7 @@ export async function deleteComment(id: string): Promise<Outcome> {
   if (!UUID.test(id)) return fail('request_invalid', 'action:logs.deleteComment');
   const supabase = await createServerSupabase();
   const { error } = await supabase.from('workout_log_comments').delete().eq('id', id);
-  if (error) return fail('comment_delete_failed', 'action:logs.deleteComment');
+  if (error) return failFor(error, 'comment_delete_failed', 'action:logs.deleteComment');
   refresh();
   return { ok: true };
 }

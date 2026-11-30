@@ -1,6 +1,8 @@
 // Server calls for the Community tab. RLS decides everything (only an active member of this client's community sees
 // or writes anything, and blocked members' content never comes back); these only shape the rows for the screens.
 import {
+  billingRefusal,
+  CLIENT_PAUSED_MESSAGE,
   errorMessage,
   isRateLimited,
   COMMUNITY_BUCKET,
@@ -17,6 +19,7 @@ import {
   type ReactionRow,
   type ReportReason,
 } from '@caltracker/shared';
+import { reportPausedRefusal } from './access';
 import { POST_SELECT, PREVIEW_COMMENTS, feedQuery } from './community-feed-query';
 import { postErrorMessage } from './community-share';
 import { requireMyId } from './me';
@@ -55,7 +58,11 @@ export class CommunityError extends Error {}
 const OFFLINE = 'You’re offline. Check your connection and try again.';
 const isNetwork = (e: { message?: string } | null) => Boolean(e?.message && /network|fetch|timed? ?out|offline/i.test(e.message));
 /** Throws the message to show: offline, the per-user rate limit (posts, comments, reports), or `fallback`. */
-const fail = (e: { message?: string; code?: string } | null, fallback: string): never => {
+const fail = (e: { message?: string; code?: string; hint?: string } | null, fallback: string): never => {
+  if (billingRefusal(e) === 'client_paused') {
+    reportPausedRefusal();
+    throw new CommunityError(CLIENT_PAUSED_MESSAGE);
+  }
   throw new CommunityError(isNetwork(e) ? OFFLINE : isRateLimited(e) ? errorMessage('rate_limited') : fallback);
 };
 

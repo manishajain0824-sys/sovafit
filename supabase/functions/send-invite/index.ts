@@ -7,6 +7,7 @@ import {
 import { renderInviteEmail } from './email.ts';
 import { upgradeLegacyInvites } from './legacy.ts';
 import { createMailer, type Mailer } from './mailer.ts';
+import { reserveSeat } from './seat.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey, publishableKey } from '../_shared/keys.ts';
 
@@ -279,42 +280,34 @@ export function createHandler(deps: HandlerDeps) {
 
         const token = newToken();
         const now = new Date();
-        const sentAt = now.toISOString();
         const expiresAt = new Date(now.getTime() + 14 * DAY_MS);
         const tokenHash = await sha256Hex(token);
 
-        if (existing) {
-          // Only rotate if nobody else did since we read the row (compare-and-swap on sent_at).
-          // Otherwise a concurrent request already sent a fresh link, and rotating again would kill it.
-          const { data: rotated, error } = await admin
-            .from('client_invites')
-            .update({
-              token_hash: tokenHash,
-              first_name: firstName,
-              last_name: lastName,
-              sent_at: sentAt,
-              expires_at: expiresAt.toISOString(),
-            })
-            .eq('id', existing.id)
-            .eq('sent_at', existing.sent_at)
-            .select('id');
-          if (error) throw error;
-          if (!rotated || rotated.length === 0) {
-            await giveBack();
-            return sentMomentAgo();
+        // Insert, rotate or re-activate through reserve_invite_seat (coach billing step 4): it takes a seat only when one
+        // is free (while billing is enforced), and writes only if the invite is still as read above (compare-and-swap
+        // on sent_at). Otherwise a concurrent request already sent a fresh link, and rotating again would kill it.
+        const reserved = await reserveSeat(admin, {
+          p_ws: workspaceId,
+          p_email: email,
+          p_token_hash: tokenHash,
+          p_expires_at: expiresAt.toISOString(),
+          p_first_name: firstName,
+          p_last_name: lastName,
+          p_created_by: senderId,
+          p_expect_sent_at: existing?.sent_at ?? null,
+        });
+        if (reserved.kind === 'limit') {
+          await giveBack();
+          return { email, status: 'client_limit', message: reserved.message };
+        }
+        if (reserved.kind === 'lost') {
+          await giveBack();
+          // Lost to the client accepting the invite just now (not to another send): say they joined.
+          if (existing) {
+            const { data: now } = await admin.from('client_invites').select('accepted_at').eq('id', existing.id).maybeSingle();
+            if (now?.accepted_at) return { email, status: 'already_member' };
           }
-        } else {
-          const { error } = await admin.from('client_invites').insert({
-            workspace_id: workspaceId,
-            email,
-            first_name: firstName,
-            last_name: lastName,
-            token_hash: tokenHash,
-            sent_at: sentAt,
-            expires_at: expiresAt.toISOString(),
-            created_by: senderId,
-          });
-          if (error) throw error;
+          return sentMomentAgo();
         }
 
         if (isCoachAccount) return { email, status: existing ? 'resent' : 'sent' };

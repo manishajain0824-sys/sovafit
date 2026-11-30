@@ -15,7 +15,7 @@ import {
   type ErrorCode,
   type TaskInput,
 } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -85,7 +85,7 @@ export async function createTasks(clientIds: string[], input: TaskInput, today: 
   const rows = [...new Set(clientIds)].map((client_id) => ({ workspace_id: workspaceId, client_id, ...value }));
   // One insert: all the clients get it, or (one of them removed meanwhile) none do.
   const { error } = await supabase.from('client_tasks').insert(rows);
-  if (error) return fail(refusal(error.code), 'action:tasks.create');
+  if (error) return failFor(error, refusal(error.code), 'action:tasks.create');
   refresh();
   return { ok: true };
 }
@@ -98,7 +98,7 @@ export async function updateTask(taskId: string, input: TaskInput, today: string
   if (!value) return fail('field_format', 'action:tasks.update');
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.from('client_tasks').update(value).eq('id', taskId).eq('workspace_id', workspaceId).select('id');
-  if (error) return fail(refusal(error.code), 'action:tasks.update');
+  if (error) return failFor(error, refusal(error.code), 'action:tasks.update');
   if (data.length === 0) return fail('task_gone', 'action:tasks.update');
   refresh();
   return { ok: true };
@@ -109,7 +109,7 @@ export async function deleteTask(taskId: string): Promise<TaskOutcome> {
   if (!UUID.test(taskId)) return fail('request_invalid', 'action:tasks.delete');
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.from('client_tasks').delete().eq('id', taskId).eq('workspace_id', workspaceId).select('id');
-  if (error) return fail('task_delete_failed', 'action:tasks.delete');
+  if (error) return failFor(error, 'task_delete_failed', 'action:tasks.delete');
   if (data.length === 0) return fail('task_gone', 'action:tasks.delete');
   refresh();
   return { ok: true };
@@ -125,7 +125,7 @@ export async function setTaskDone(taskId: string, done: boolean, today: string):
   if (!UUID.test(taskId) || typeof done !== 'boolean' || !day) return fail('request_invalid', 'action:tasks.done');
   const supabase = await createServerSupabase();
   const read = await supabase.from('client_tasks').select(TASK_SELECT).eq('id', taskId).eq('workspace_id', workspaceId).maybeSingle();
-  if (read.error) return fail('task_save_failed', 'action:tasks.done');
+  if (read.error) return failFor(read.error, 'task_save_failed', 'action:tasks.done');
   if (!read.data) return fail('task_gone', 'action:tasks.done');
   const task = rowToTask(read.data);
   if (done) {
@@ -142,7 +142,7 @@ export async function setTaskDone(taskId: string, done: boolean, today: string):
     let del = supabase.from('client_task_completions').delete().eq('task_id', task.id);
     del = undo.occurredOn === null ? del.is('occurred_on', null) : del.eq('occurred_on', undo.occurredOn);
     const { error } = await del;
-    if (error) return fail(refusal(error.code), 'action:tasks.done');
+    if (error) return failFor(error, refusal(error.code), 'action:tasks.done');
   }
   refresh();
   return { ok: true };

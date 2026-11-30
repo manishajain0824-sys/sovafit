@@ -80,11 +80,14 @@ for (const size of SIZES) {
   });
 }
 
-test('a metric of the coach’s own: added in Customize, logged, charted; a layout for one client only', async ({ page }) => {
+// Two tests, not one: together they ran ~28 s on CI against the 30 s limit, and a slower page tipped them over.
+test('a metric of the coach’s own: added in Customize, logged, charted', async ({ page }) => {
   const c = await newCoach();
   try {
     await signInAs(page, c.email);
-    await page.goto(`/clients/${c.clientId}/metrics?sheet=customize-metrics`);
+    await page.goto(`/clients/${c.clientId}/metrics`);
+    // Opened with a tap, as a coach does: Back then closes it and stays on Metrics.
+    await page.getByRole('button', { name: 'Customize', exact: true }).click();
     await sheet(page).getByRole('button', { name: '+ New metric' }).click();
     const form = sheet(page).getByRole('form', { name: 'New metric' });
     await form.getByLabel('Metric name').fill('Hip');
@@ -94,16 +97,9 @@ test('a metric of the coach’s own: added in Customize, logged, charted; a layo
     await form.getByRole('button', { name: 'Add metric' }).click();
     await expect(sheet(page).getByText('Hip added.')).toBeVisible();
     await expect(sheet(page).getByRole('switch', { name: 'Hip' })).toHaveAttribute('aria-checked', 'true');
-
-    // This client only: hide Weight for Cleo; the default keeps it.
-    await sheet(page).getByRole('switch', { name: 'Use for Cleo only' }).click();
-    await settled(page);
-    await sheet(page).getByRole('switch', { name: 'Weight' }).click();
     await settled(page);
     await page.goBack();
-    await expect.poll(async () => (await cardNames(page)).includes('weight_kg')).toBe(false);
-    const rows = await admin.from('metric_layouts').select('client_id, hidden').eq('workspace_id', c.workspaceId).order('client_id', { nullsFirst: true });
-    expect(rows.data?.map((r) => [r.client_id, r.hidden.includes('weight_kg')])).toEqual([[null, false], [c.clientId, true]]);
+    await expect(sheet(page)).toBeHidden();
 
     // Log a Hip value: it shows last, in its own unit (never converted).
     await page.getByRole('button', { name: '+ Log metric' }).click();
@@ -119,17 +115,42 @@ test('a metric of the coach’s own: added in Customize, logged, charted; a layo
     await expect(hip).toBeVisible();
     expect((await cardNames(page)).at(-1)).toMatch(/^custom:/);
 
-    // Its own page: chart, entries, edit.
+    // Its own page: chart, entries.
     await hip.click();
     await expect(page.getByRole('heading', { name: 'Hip', level: 1 })).toBeVisible();
     await expect(page.getByTestId('metric-entries').getByText('98.5 cm', { exact: true })).toBeVisible();
+  } finally {
+    await deleteCoach(admin, c);
+  }
+});
+
+test('a layout for one client only: Weight hidden for Cleo leaves the default alone, and back to the default shows it again', async ({ page }) => {
+  const c = await newCoach();
+  try {
+    await signInAs(page, c.email);
+    await page.goto(`/clients/${c.clientId}/metrics`);
+    // Opened with a tap, as a coach does: Back then closes it and stays on Metrics.
+    await page.getByRole('button', { name: 'Customize', exact: true }).click();
+    await sheet(page).getByRole('switch', { name: 'Use for Cleo only' }).click();
+    await settled(page);
+    await sheet(page).getByRole('switch', { name: 'Weight' }).click();
+    await settled(page);
+    await page.goBack();
+    await expect(sheet(page)).toBeHidden();
+    await expect.poll(async () => (await cardNames(page)).includes('weight_kg')).toBe(false);
+    const rows = await admin.from('metric_layouts').select('client_id, hidden').eq('workspace_id', c.workspaceId).order('client_id', { nullsFirst: true });
+    // Cleo's own layout hides Weight; the default (none saved yet, or one) doesn't.
+    const layouts = rows.data?.map((r) => [r.client_id, r.hidden.includes('weight_kg')]) ?? [];
+    expect(layouts.filter(([id]) => id !== null)).toEqual([[c.clientId, true]]);
+    expect(layouts.filter(([id, hides]) => id === null && hides)).toEqual([]);
 
     // Back to the default for Cleo: Weight shows again.
-    await page.goto(`/clients/${c.clientId}/metrics?sheet=customize-metrics`);
+    await page.getByRole('button', { name: 'Customize', exact: true }).click();
     await sheet(page).getByRole('switch', { name: 'Use for Cleo only' }).click();
     await expect(sheet(page).getByText('Cleo uses your default layout again.')).toBeVisible();
     await settled(page);
     await page.goBack();
+    await expect(sheet(page)).toBeHidden();
     await expect.poll(() => cardNames(page)).toContain('weight_kg');
   } finally {
     await deleteCoach(admin, c);

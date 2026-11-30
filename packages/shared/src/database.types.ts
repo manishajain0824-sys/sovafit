@@ -132,6 +132,7 @@ export type Database = {
           admin_db_two_step: boolean
           billing_enabled: boolean
           billing_enforced: boolean
+          billing_lock_min_build: number | null
           coach_db_two_step: boolean
           id: boolean
           ios_latest_build: number
@@ -147,6 +148,7 @@ export type Database = {
           admin_db_two_step?: boolean
           billing_enabled?: boolean
           billing_enforced?: boolean
+          billing_lock_min_build?: number | null
           coach_db_two_step?: boolean
           id?: boolean
           ios_latest_build?: number
@@ -162,6 +164,7 @@ export type Database = {
           admin_db_two_step?: boolean
           billing_enabled?: boolean
           billing_enforced?: boolean
+          billing_lock_min_build?: number | null
           coach_db_two_step?: boolean
           id?: boolean
           ios_latest_build?: number
@@ -5192,6 +5195,27 @@ export type Database = {
         Returns: string
       }
       award_inputs: { Args: { p_log_id: string }; Returns: Json }
+      billing_client_activity: {
+        Args: { p_ws: string }
+        Returns: {
+          client_id: string
+          last_active_at: string
+        }[]
+      }
+      billing_enforce_dry_run: {
+        Args: never
+        Returns: {
+          active_clients: number
+          client_limit: number
+          open_invites: number
+          status: Database["public"]["Enums"]["billing_status"]
+          workspace_id: string
+          workspace_name: string
+          would_pause: string[]
+          would_pause_names: string[]
+        }[]
+      }
+      billing_rebalance: { Args: { p_ws: string }; Returns: undefined }
       billing_trial_dispatch: { Args: never; Returns: undefined }
       build_community_card: {
         Args: { p_author_id: string; p_card: Json; p_workspace_id: string }
@@ -5552,6 +5576,8 @@ export type Database = {
       }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
       metric_layout_keys_valid: { Args: { p_keys: string[] }; Returns: boolean }
+      my_access: { Args: never; Returns: Json }
+      my_billing: { Args: { p_ws: string }; Returns: Json }
       my_blocked_people: { Args: never; Returns: string[] }
       my_client_flags: {
         Args: { p_workspace_id: string }
@@ -5571,6 +5597,7 @@ export type Database = {
       }
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
+      my_locked_workspaces: { Args: never; Returns: string[] }
       my_pending_invite: {
         Args: never
         Returns: {
@@ -5687,8 +5714,10 @@ export type Database = {
       }
       reserve_invite_seat: {
         Args: {
+          p_cas?: boolean
           p_created_by?: string
           p_email: string
+          p_expect_sent_at?: string
           p_expires_at: string
           p_first_name?: string
           p_last_name?: string

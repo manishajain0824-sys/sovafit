@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
+import { PausedNotice } from '@/components/billing/paused-notice';
 import { signAvatarThumbs } from '@/lib/avatar-url';
+import { requireCoach } from '@/lib/auth';
+import { getBilling, isClientPaused, longDate } from '@/lib/billing';
 import { getClient } from '@/lib/page-data';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { ClientHeader } from '../client-header';
@@ -17,8 +20,16 @@ export default async function ClientTabsLayout({ children, params }: { children:
   const { clientId } = await params;
   const client = await getClient(clientId);
   if (!client) notFound();
-  // The client's own photo (set in the app), or initials.
-  const avatarUrl = client.avatarPath ? ((await signAvatarThumbs(await createServerSupabase(), [client]))[client.id] ?? null) : null;
+  const { workspaceId } = await requireCoach();
+  const supabase = await createServerSupabase();
+  const [avatarUrl, billing] = await Promise.all([
+    // The client's own photo (set in the app), or initials.
+    client.avatarPath ? signAvatarThumbs(supabase, [client]).then((urls) => urls[client.id] ?? null) : null,
+    // Coach billing step 4: a paused client's page says so (nothing while billing is not enforced). The same request's
+    // coach layout reads it too: one call between them (getBilling).
+    client.removedAt === null ? getBilling(workspaceId) : null,
+  ]);
+  const paused = billing ? await isClientPaused(supabase, workspaceId, client.id, billing) : false;
 
   return (
     <div className={styles.page}>
@@ -27,7 +38,16 @@ export default async function ClientTabsLayout({ children, params }: { children:
         <ClientHeader client={{ id: client.id, name: client.name, firstName: client.firstName, removedAt: client.removedAt, avatarUrl }} />
         <ClientTabs clientId={client.id} />
       </div>
-      <div className={styles.panel}>{children}</div>
+      <div className={styles.panel}>
+        {paused && billing ? (
+          <PausedNotice
+            firstName={client.firstName}
+            nextChoiceOn={!billing.choiceFree && billing.nextChoiceAt ? longDate(billing.nextChoiceAt) : null}
+            lockedOut={billing.clientsLockedOut}
+          />
+        ) : null}
+        {children}
+      </div>
     </div>
   );
 }
