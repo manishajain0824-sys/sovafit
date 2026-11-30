@@ -34,6 +34,7 @@ import {
   stepPlace,
   buildSections,
   finishModel,
+  historyDate,
   historyLines,
   markAll,
   markAllPlan,
@@ -584,6 +585,13 @@ describe('coach-added substitutes', () => {
     log = completeSet(log, ex().sets[0].id, NOW);
     expect(planChanges(log, () => null)).toEqual(['⇄ Did Machine Assisted Pull Up instead of Dumbbell Bench Press']);
     expect(LogSchema.safeParse(log).success).toBe(true);
+  });
+});
+
+describe('historyDate', () => {
+  it('reads "Sun, Nov 29" in the phone\'s time zone', () => {
+    const d = new Date(2026, 10, 29, 18, 30);
+    expect(historyDate(d.toISOString())).toBe('Sun, Nov 29');
   });
 });
 

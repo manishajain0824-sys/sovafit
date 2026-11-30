@@ -1403,6 +1403,15 @@ export function hasTypedValues(ex: LogExerciseDoc): boolean {
   return ex.sets.some((s) => s.actualReps !== null || s.actualWeightKg !== null || s.actualDurationS !== null || s.actualDistanceM !== null);
 }
 
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The day of last time on the history sheet, in the phone's time zone: "Sun, Nov 29". */
+export function historyDate(iso: string): string {
+  const d = new Date(iso);
+  return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+}
+
 /** "Last time" rows for the history sheet: one line per set ("W · 20 lb × 10", "1 · 35 lb × 12"). */
 export function historyLines(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSide'>, sets: readonly LastResultSet[], units: Units): string[] {
   let working = 0;

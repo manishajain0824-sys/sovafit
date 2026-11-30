@@ -198,6 +198,10 @@ env:
     visible:
       id: swap-remove-exercise
     timeout: 5000
+# The note for the coach (the old card menu's first item) moved here: superset cards have no Note chip.
+- assertVisible:
+    id: swap-note
+    text: 'Note for .*'
 - takeScreenshot: ss5-3-swap-sheet-remove
 - tapOn:
     id: picker-close

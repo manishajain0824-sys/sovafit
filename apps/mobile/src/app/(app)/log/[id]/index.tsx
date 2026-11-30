@@ -91,6 +91,7 @@ import {
   finishModel,
   hasTypedValues,
   headerLines,
+  historyDate,
   historyLines,
   markAll,
   markAllPlan,
@@ -132,7 +133,7 @@ import { Divider } from '@/components/ui/divider';
 type Screen = { mode: 'overview' } | { mode: 'start'; section: number } | { mode: 'pages'; section: number; page: number };
 /** Add: after `afterBlockId` ("+ Exercise" on a page), or at the end (null: the overview and section start). */
 type Picker = { mode: 'add'; afterBlockId: string | null } | { mode: 'swap'; ex: LogExerciseDoc };
-type Info = { title: string; lines: string[]; testID: string };
+type Info = { title: string; subtitle?: string; lines: string[]; testID: string };
 
 /** Where each workout was left on this phone, so leaving and coming back (Resume) opens the same place. */
 const lastScreen = new Map<string, Screen>();
@@ -697,9 +698,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const showHistory = (ex: LogExerciseDoc) => {
     const lines = historyLines(ex, last[ex.exerciseId]?.sets ?? [], units);
     const when = last[ex.exerciseId]?.finishedAt;
+    // "Last time" as the title and the exercise as a smaller line under it (a long name wrapped the big title).
     setInfo({
-      title: `Last time · ${ex.exerciseName}`,
-      lines: lines.length > 0 ? [...(when ? [new Date(when).toDateString()] : []), ...lines] : ['First time. Your numbers will show here next time.'],
+      title: 'Last time',
+      subtitle: ex.exerciseName,
+      lines: lines.length > 0 ? [...(when ? [historyDate(when)] : []), ...lines] : ['First time. Your numbers will show here next time.'],
       testID: 'history-sheet',
     });
   };
@@ -788,6 +791,22 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     setSubFor(null);
     setTimeout(() => confirmRemoveExercise(ex), SHEET_CLOSE_MS);
   };
+
+  /**
+   * "Note for Luca" in a superset exercise's Swap sheet: its card has no Note chip (straight pages do), and the old
+   * ··· menu that held it is gone (code review, #93). Null elsewhere.
+   */
+  const noteFromSheet = (ex: LogExerciseDoc): { label: string; onPress: () => void } | null =>
+    blockOf(ex.id)?.kind === 'superset'
+      ? {
+          label: `Note for ${coachName ?? 'your coach'}`,
+          onPress: () => {
+            setPicker(null);
+            setSubFor(null);
+            setTimeout(() => setNoteFor(ex), SHEET_CLOSE_MS);
+          },
+        }
+      : null;
 
   /** + Exercise: the picker, or (the session is full) why not. */
   const addExercise = (afterBlockId: string | null) => {
@@ -895,6 +914,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         onPick={pick}
         onClose={() => setPicker(null)}
         remove={picker?.mode === 'swap' && can.more ? () => removeFromSheet(picker.ex) : null}
+        note={picker?.mode === 'swap' && can.message ? noteFromSheet(picker.ex) : null}
+        excludeId={picker?.mode === 'swap' ? picker.ex.exerciseId : undefined}
       />
       <ExerciseInfoSheet name={infoFor?.name ?? null} detail={infoFor ? details[infoFor.exerciseId] : undefined} onClose={() => setInfoFor(null)} />
       <NoteSheet
@@ -907,7 +928,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         }}
         onClose={() => setNoteFor(null)}
       />
-      <InfoSheet title={info?.title ?? null} lines={info?.lines ?? []} testID={info?.testID ?? 'info-sheet'} onClose={() => setInfo(null)} />
+      <InfoSheet title={info?.title ?? null} subtitle={info?.subtitle} lines={info?.lines ?? []} testID={info?.testID ?? 'info-sheet'} onClose={() => setInfo(null)} />
       <SubstituteSheet
         context={subFor ? subContext(subFor) : null}
         cards={subFor ? substituteCards(subFor, units) : []}
@@ -933,6 +954,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         }}
         onClose={() => setSubFor(null)}
         onRemove={subFor && can.more ? () => removeFromSheet(subFor) : null}
+        note={subFor && can.message ? noteFromSheet(subFor) : null}
       />
       <ActionMenu title={setMenu?.title ?? null} subtitle={setMenu?.subtitle} items={setMenu?.items ?? []} onClose={() => setSetMenu(null)} />
       <KeyboardBar nav={fieldNav} />

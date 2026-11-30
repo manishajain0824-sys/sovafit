@@ -237,8 +237,11 @@ function SingleExercise({
   const can = logControls(readOnly);
   const lastColumn = useShowLastColumn(can.more);
   const layout = useLogLayout();
-  // iPad: the coach's notes and last time in a card (luca-batch-1 item 5); the phone keeps the coach's line on top.
-  const card = layout.tablet ? noteCard({ notes: [{ text: coachNote }, { text: exerciseNotes[ex.logExerciseId] ?? null }], last: ex.lastLine, lastLoaded }) : null;
+  // iPad: the coach's notes in a card (luca-batch-1 item 5); the phone keeps the coach's line on top. No last-time
+  // line in it any more: the Last time chip and the LAST TIME column already show it (design review, #93).
+  const card = layout.tablet
+    ? noteCard({ notes: [{ text: coachNote }, { text: exerciseNotes[ex.logExerciseId] ?? null }], last: ex.lastLine, lastLoaded, showLast: false })
+    : null;
   const cardView = card ? <NoteCard idKey={idKey} coachName={coachName} notes={card.notes} lastTime={card.lastTime} /> : null;
   const info = (
     <>
