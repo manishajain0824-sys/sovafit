@@ -416,21 +416,30 @@ export function RestCard({
   next,
   today,
   onLogAnyway,
+  compact = false,
 }: {
   next: WorkoutSummary | null;
   today: string;
   /** (c) nothing planned: start an unplanned workout. Left out (no button) when the coach doesn't allow it. */
   onLogAnyway?: (() => void) | undefined;
+  /** Under today's extra workouts: no moon and no "Rest day", only "Next: …" or "+ Log a workout anyway". */
+  compact?: boolean;
 }) {
   const { text, space, colors } = useTheme();
   const router = useRouter();
+  // Nothing left to say under an extra workout.
+  if (compact && !next && !onLogAnyway) return null;
   return (
-    <View testID="today-rest" style={[styles.restCard, { padding: space[4.5] + 2, gap: space[2] }]}>
-      <Moon />
-      <Overline color={palette.copperText}>Today</Overline>
-      <Text style={[text('screenTitle'), styles.restTitle]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
-        Rest day
-      </Text>
+    <View testID={compact ? 'today-rest-more' : 'today-rest'} style={[styles.restCard, { padding: space[4.5] + 2, gap: space[2] }]}>
+      {compact ? null : (
+        <>
+          <Moon />
+          <Overline color={palette.copperText}>Today</Overline>
+          <Text style={[text('screenTitle'), styles.restTitle]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+            Rest day
+          </Text>
+        </>
+      )}
       {next ? (
         <>
           <Text testID="today-next" style={[text('body'), styles.ink, styles.bold, styles.restText]}>

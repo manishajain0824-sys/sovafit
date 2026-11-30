@@ -281,6 +281,8 @@ export default function Today() {
   const todayIds = useMemo(() => (data?.kind === 'today' ? data.workouts.map((w) => w.id) : []), [data]);
   const { allowSwap, swaps } = useWorkoutSwap(todayIds, refreshKey);
   const swapStart = useStartWorkout();
+  // Resume on an extra or swapped-in workout: taken over from the server when it isn't this phone's own (as Start is).
+  const resumeLog = (id: string) => void swapStart.resumeLog(id);
   // The sheet's open state: swapping `planned`, or (planned null) the rest day's "Log a workout anyway", which offers
   // the same choices but replaces nothing (no Swapped, an ordinary unplanned log).
   const [sheet, setSheet] = useState<{ planned: WorkoutSummary | null } | null>(null);
@@ -444,11 +446,15 @@ export default function Today() {
         {data?.kind === 'first-time' ? (
           <>
             {/* Only this phone's own extra workouts here: a new client's first ones, finished or going. */}
-            {extras.length > 0 ? (
-              extras.map((x) => <ExtraCard key={x.id} extra={x} onResume={openLog} onView={openSummary} />)
-            ) : (
-              <RestCard next={null} today={today} onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined} />
-            )}
+            {extras.map((x) => (
+              <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} />
+            ))}
+            <RestCard
+              next={null}
+              today={today}
+              compact={extras.length > 0}
+              onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
+            />
             <TodayTiles refreshKey={refreshKey} />
             {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
             <FoodCard refreshKey={refreshKey} />
@@ -465,13 +471,14 @@ export default function Today() {
                     key={card.kind}
                     next={card.kind === 'rest-next' ? data.next : null}
                     today={today}
+                    compact={card.compact === true}
                     onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
                   />
                 );
               }
               if (card.kind === 'extra-done' || card.kind === 'extra-in-progress') {
                 const x = extras.find((e) => e.id === card.id);
-                return x ? <ExtraCard key={x.id} extra={x} onResume={openLog} onView={openSummary} /> : null;
+                return x ? <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} /> : null;
               }
               const w = data.workouts.find((x) => x.id === card.id);
               if (!w) return null;
@@ -495,7 +502,7 @@ export default function Today() {
               }
               const swapped = swaps[w.id];
               if (swapped && !statuses[w.id]) {
-                return <SwappedCard key={w.id} workout={w} swap={swapped} onOpen={openLog} onView={openSummary} />;
+                return <SwappedCard key={w.id} workout={w} swap={swapped} onOpen={resumeLog} onView={openSummary} />;
               }
               return (
                 <WorkoutCard

@@ -21,7 +21,7 @@ export const PAST_NOTHING_LEFT = 'That workout’s exercises aren’t available 
 
 export function useStartWorkout() {
   const router = useRouter();
-  const { log: active, start, startEmpty, startPast: beginPast } = useActiveLog();
+  const { log: active, start, startEmpty, startPast: beginPast, takeOver } = useActiveLog();
   // 'unplanned' or the planned workout's id while it starts.
   const [starting, setStarting] = useState<string | null>(null);
   // The guard itself is a ref: state only updates on the next render, so two quick taps could both get past it.
@@ -151,5 +151,32 @@ export function useStartWorkout() {
     [beginPast, isFree, openLog],
   );
 
-  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast };
+  /**
+   * Resume a log in progress that may not be this phone's own (an extra workout or a swap started on another phone, or
+   * before a reinstall): the phone's own opens at once; any other is taken over from the server first, as Start does
+   * for a planned workout, so the logging screen never says it isn't open on this phone.
+   */
+  const resumeLog = useCallback(
+    async (logId: string) => {
+      if (inProgress?.id === logId) {
+        openLog(logId);
+        return;
+      }
+      if (startingRef.current || !isFree()) return;
+      startingRef.current = true;
+      setStarting(`resume:${logId}`);
+      try {
+        const log = await takeOver();
+        openLog(log.id);
+      } catch {
+        Alert.alert(PAST_FAILED);
+      } finally {
+        startingRef.current = false;
+        setStarting(null);
+      }
+    },
+    [inProgress, isFree, openLog, takeOver],
+  );
+
+  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, resumeLog };
 }

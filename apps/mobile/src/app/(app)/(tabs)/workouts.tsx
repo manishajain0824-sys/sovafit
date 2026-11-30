@@ -93,7 +93,7 @@ export default function Workouts() {
   const { text, space } = useTheme();
   const router = useRouter();
   const { log: active, finished, finishedLog, pending } = useActiveLog();
-  const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast } = useStartWorkout();
+  const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, resumeLog } = useStartWorkout();
   const [today, setToday] = useState<IsoDate>(() => localToday());
   const [weekStart, setWeekStart] = useState<IsoDate>(() => startOfWeek(localToday()));
   // Null: the week's default day (today in this week, else its first workout day).
@@ -270,7 +270,7 @@ export default function Workouts() {
           canStart={canStartSessionOn(w.scheduledOn, today)}
           starting={starting === w.doc.id}
           onStart={() => void startPlanned(w.doc)}
-          onResume={openLog}
+          onResume={(id) => void resumeLog(id)}
           onView={openSummary}
           onPreview={() => openPreview(w.doc.id)}
         />
@@ -278,7 +278,7 @@ export default function Workouts() {
 
       {shown !== null
         ? dayExtras.map((x) => (
-            <ExtraDayCard key={x.id} extra={x} heading={selectedHeading(selected, today)} onResume={openLog} onView={openSummary} />
+            <ExtraDayCard key={x.id} extra={x} heading={selectedHeading(selected, today)} onResume={(id) => void resumeLog(id)} onView={openSummary} />
           ))
         : null}
 
