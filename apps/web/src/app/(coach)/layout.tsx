@@ -8,7 +8,7 @@ import { NavProgress } from '@/components/nav-progress';
 import { Logo } from '@/components/ui';
 import { coachAvatarUrl } from '@/lib/avatar-url';
 import { requireCoach } from '@/lib/auth';
-import { loadBilling, loadWorkspaceBilling, renderedAt } from '@/lib/billing';
+import { getBilling, loadWorkspaceBilling, renderedAt } from '@/lib/billing';
 import { TrialBanner } from '@/components/trial-banner';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
 import { DraftOwner } from '@/lib/use-page-draft';
@@ -50,7 +50,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
     // Trial days left (billing step 2); nothing while billing is switched off.
     supabase.then((s) => loadWorkspaceBilling(s, coach.workspaceId)).catch(() => ({ state: { kind: 'none' as const }, status: null })),
     // Client limits (billing step 4): payment failed / clients paused / subscription ended. Null while not enforced.
-    supabase.then((s) => loadBilling(s, coach.workspaceId)).catch(() => null),
+    getBilling(coach.workspaceId),
     // "Share anonymous usage statistics" (Profile). Unreadable = no analytics on this page rather than a guess.
     supabase.then((s) => loadShareUsage(s, coach.userId)).catch(() => false),
   ]);

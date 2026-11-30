@@ -1,5 +1,7 @@
 import 'server-only';
+import { cache } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createServerSupabase } from '@/lib/supabase/server';
 import { parseBillingState, trialState, type BillingState, type BillingStatus, type Database, type TrialState } from '@caltracker/shared';
 
 // The coach's trial, read as the signed-in coach: app_config is readable by everyone and workspace_billing by the
@@ -34,6 +36,14 @@ export async function loadBilling(supabase: SupabaseClient<Database>, workspaceI
   if (error) return null;
   return parseBillingState(data);
 }
+
+/**
+ * The signed-in coach's limits, read once per request (React's cache()): the coach layout and a client page's layout
+ * both need them and render side by side, so they share one my_billing call. Null on any error, like loadBilling.
+ */
+export const getBilling = cache(async (workspaceId: string): Promise<BillingState | null> => {
+  return loadBilling(await createServerSupabase(), workspaceId).catch(() => null);
+});
 
 /** Paused clients' ids, only while billing is enforced (a pause row means nothing otherwise). */
 export async function loadPausedIds(
