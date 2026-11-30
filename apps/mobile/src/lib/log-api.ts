@@ -19,6 +19,7 @@ import {
 } from '@caltracker/shared';
 import type { WorkoutComment } from './coach-tab';
 import type { SaveLogResult } from './log-sync';
+import { isPausedRefusal, reportPausedRefusal } from './access';
 import { requireMyId } from './me';
 import { supabase } from './supabase';
 
@@ -33,6 +34,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 function failed(what: string, error: { message: string; code?: string; hint?: string }): Error {
   console.warn(`[logs] ${what}: ${error.message}`);
+  // Coach billing: the coach paused this account. Show the paused screen now; the log stays and is sent later.
+  if (isPausedRefusal(error)) reportPausedRefusal();
   return Object.assign(new Error(`${what}: ${error.message}`), { code: error.code, hint: error.hint });
 }
 

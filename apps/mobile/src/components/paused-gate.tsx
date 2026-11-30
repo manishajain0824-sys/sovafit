@@ -1,10 +1,11 @@
+import { usePathname, useRouter } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import { PAUSED_COPY } from '@/lib/access';
 import { useSession } from '@/lib/session';
-import { signOutNow } from '@/lib/sign-out-prompt';
+import { askToSignOut } from '@/lib/sign-out-prompt';
 import { useAccess } from '@/lib/use-access';
 import { welcomeGate } from '@/lib/welcome-gate';
 import { contentMaxWidth, palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
@@ -20,14 +21,19 @@ const MAX_SCALE = 1.6;
 const MARK = 96;
 
 /** Renders the app, or the paused screen when the signed-in client's coach has paused them. */
+/** Screens a paused client can still open: deleting their account (Apple 5.1.1(v)) and the screen after it. */
+const OPEN_WHILE_PAUSED = new Set(['/delete-account', '/account-deleted']);
+
 export function PausedGate({ children }: { children: ReactNode }) {
   const { session } = useSession();
+  const pathname = usePathname();
   const { status, recheck, checking } = useAccess(session?.user.id ?? null);
-  if (session && status === 'paused') return <PausedScreen onCheck={recheck} checking={checking} />;
+  if (session && status === 'paused' && !OPEN_WHILE_PAUSED.has(pathname)) return <PausedScreen onCheck={recheck} checking={checking} />;
   return <>{children}</>;
 }
 
 export function PausedScreen({ onCheck, checking }: { onCheck: () => void; checking: boolean }) {
+  const router = useRouter();
   const { text } = useTheme();
   const insets = useSafeAreaInsets();
   // Today never loads behind this screen: let the welcome step aside now.
@@ -65,13 +71,26 @@ export function PausedScreen({ onCheck, checking }: { onCheck: () => void; check
           </Pressable>
           <Pressable
             testID="paused-gate-sign-out"
-            onPress={() => void signOutNow()}
+            // Asks first and warns about anything not sent yet (askToSignOut), like every Sign out.
+            onPress={() => void askToSignOut()}
             accessibilityRole="button"
             accessibilityLabel={PAUSED_COPY.signOut}
             style={({ pressed }) => [styles.button, styles.secondary, pressed && { opacity: pressedOpacity }]}
           >
             <Text style={[text('button'), styles.secondaryText]} maxFontSizeMultiplier={MAX_SCALE}>
               {PAUSED_COPY.signOut}
+            </Text>
+          </Pressable>
+          {/* Apple 5.1.1(v): deleting the account is always possible. delete-account works while paused (service role). */}
+          <Pressable
+            testID="paused-gate-delete-account"
+            onPress={() => router.push('/delete-account')}
+            accessibilityRole="button"
+            accessibilityLabel={PAUSED_COPY.deleteAccount}
+            style={({ pressed }) => [styles.link, pressed && { opacity: pressedOpacity }]}
+          >
+            <Text style={[text('body'), styles.linkText]} maxFontSizeMultiplier={MAX_SCALE}>
+              {PAUSED_COPY.deleteAccount}
             </Text>
           </Pressable>
         </View>
@@ -101,4 +120,6 @@ const styles = StyleSheet.create({
   primaryText: { color: palette.onPrimary },
   secondary: { borderWidth: 1.5, borderColor: palette.line },
   secondaryText: { color: palette.text },
+  link: { minHeight: tapTarget.min, justifyContent: 'center', paddingHorizontal: space[4] },
+  linkText: { color: palette.error, textDecorationLine: 'underline' },
 });

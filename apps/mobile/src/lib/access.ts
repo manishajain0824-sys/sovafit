@@ -34,11 +34,51 @@ export function nextAccess(previous: AccessStatus, read: AccessStatus | null): A
   return read ?? previous;
 }
 
+/**
+ * The last answer is kept on the phone (`caltracker.access.<userId>`, forgotten on Sign out like every account key), so
+ * a paused client opening the app offline or before my_access answers sees the paused screen, not the app.
+ */
+export const accessKey = (userId: string) => `caltracker.access.${userId}`;
+
+/** A stored answer, or 'active' when there is none or it can't be read. */
+export function parseStoredAccess(value: string | null): AccessStatus {
+  return value === 'paused' || value === 'none' ? value : 'active';
+}
+
+// Any refused write tells the screen at once (a save, a message, a meal or a form answer refused with client_paused):
+// the server has said this account is paused, so the paused screen shows without waiting for the next check.
+const listeners = new Set<() => void>();
+
+/** Called by the send code when the server refuses with client_paused. */
+export function reportPausedRefusal(): void {
+  for (const fn of [...listeners]) {
+    try {
+      fn();
+    } catch {
+      // a listener's failure never stops a send
+    }
+  }
+}
+
+/** Subscribes to reportPausedRefusal; returns the unsubscribe. */
+export function onPausedRefusal(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** True for the server's client_paused refusal (PT429 with message or hint client_paused). */
+export function isPausedRefusal(e: unknown): boolean {
+  if (typeof e !== 'object' || e === null) return false;
+  const { code, message, hint } = e as { code?: unknown; message?: unknown; hint?: unknown };
+  return code === 'PT429' && (message === 'client_paused' || hint === 'client_paused');
+}
+
 /** The paused screen's words (no prices, plans or upgrade wording: Apple). */
 export const PAUSED_COPY = {
   headline: 'Your account is paused',
   body: 'Your coach has paused your account. Please contact your coach to continue.',
-  note: 'Nothing is deleted. Everything will be here when your coach makes your account active again.',
+  note: 'Your history is kept. Everything will be back when your coach makes your account active again.',
   check: 'Check again',
   signOut: 'Sign out',
+  deleteAccount: 'Delete account',
 } as const;

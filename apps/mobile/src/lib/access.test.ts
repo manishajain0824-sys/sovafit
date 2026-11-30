@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
-import { PAUSED_COPY, fetchAccess, nextAccess } from './access';
+import { PAUSED_COPY, accessKey, fetchAccess, isPausedRefusal, nextAccess, onPausedRefusal, parseStoredAccess, reportPausedRefusal } from './access';
 
 const src = (data: unknown, error: unknown = null) => ({ read: () => Promise.resolve({ data, error }) });
 
@@ -42,5 +42,47 @@ describe('PAUSED_COPY', () => {
     expect(PAUSED_COPY.body).toBe(CLIENT_PAUSED_MESSAGE);
     const all = Object.values(PAUSED_COPY).join(' ').toLowerCase();
     for (const word of ['price', 'plan', 'upgrade', 'pay', 'subscription', '$', '₹']) expect(all).not.toContain(word);
+  });
+});
+
+describe('stored answer', () => {
+  it('is kept per account under the app prefix (so Sign out forgets it)', () => {
+    expect(accessKey('u1')).toBe('caltracker.access.u1');
+  });
+  it('reads back paused / none, anything else is active', () => {
+    expect(parseStoredAccess('paused')).toBe('paused');
+    expect(parseStoredAccess('none')).toBe('none');
+    expect(parseStoredAccess(null)).toBe('active');
+    expect(parseStoredAccess('garbage')).toBe('active');
+  });
+});
+
+describe('paused refusals', () => {
+  it('recognises the server refusal by message or hint, and nothing else', () => {
+    expect(isPausedRefusal({ code: 'PT429', message: 'client_paused' })).toBe(true);
+    expect(isPausedRefusal({ code: 'PT429', message: 'save_workout_log: client_paused', hint: 'client_paused' })).toBe(true);
+    expect(isPausedRefusal({ code: 'PT429', message: 'rate_limited' })).toBe(false);
+    expect(isPausedRefusal({ code: '42501', hint: 'not_a_client' })).toBe(false);
+    expect(isPausedRefusal(null)).toBe(false);
+  });
+  it('tells every listener, survives a throwing one, and stops after unsubscribe', () => {
+    const a = vi.fn();
+    const offBad = onPausedRefusal(() => {
+      throw new Error('x');
+    });
+    const off = onPausedRefusal(a);
+    reportPausedRefusal();
+    expect(a).toHaveBeenCalledTimes(1);
+    off();
+    offBad();
+    reportPausedRefusal();
+    expect(a).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PAUSED_COPY (fix wave)', () => {
+  it('offers Delete account and does not claim nothing is deleted', () => {
+    expect(PAUSED_COPY.deleteAccount).toBe('Delete account');
+    expect(PAUSED_COPY.note.toLowerCase()).not.toContain('nothing is deleted');
   });
 });

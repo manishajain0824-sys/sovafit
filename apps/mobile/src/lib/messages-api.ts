@@ -1,6 +1,7 @@
 // Server calls for the Coach tab. RLS limits everything to the signed-in client's own conversation while they are
 // still a client. Writes are the narrow message insert and mark_conversation_read; nothing else.
 import { billingRefusal, CLIENT_PAUSED_MESSAGE, errorMessage, isAlreadyUploaded, isRateLimited, photoPaths, type Database, type Message } from '@caltracker/shared';
+import { reportPausedRefusal } from './access';
 import { isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
@@ -132,8 +133,12 @@ export async function insertMessage(row: NewMessage, me: string): Promise<Messag
   if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
   // The per-user message limit: a tap on Retry in a minute sends it.
   if (isRateLimited(error)) throw new OutboxSendError('refused', errorMessage('rate_limited'));
-  // Coach billing (step 4): the coach paused this account. The message stays here, to send once they are active.
-  if (billingRefusal(error) === 'client_paused') throw new OutboxSendError('refused', CLIENT_PAUSED_MESSAGE);
+  // Coach billing (step 4): the coach paused this account. Never dropped: it waits like a message with no signal and
+  // goes out once the account is active again; the paused screen shows straight away.
+  if (billingRefusal(error) === 'client_paused') {
+    reportPausedRefusal();
+    throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
+  }
   if (error.code === '42501') throw new OutboxSendError('refused', "You can't message your coach any more.");
   throw new OutboxSendError('refused', "Couldn't send. Please try again.");
 }
