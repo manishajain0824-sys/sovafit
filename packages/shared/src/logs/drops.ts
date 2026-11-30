@@ -95,7 +95,7 @@ export function lastTickedSetId(ex: Pick<LogExerciseDoc, 'sets'>): string | null
 }
 
 /** Why "↓ Drop set" can't add a drop now. */
-export type DropBlocked = 'not_weighted' | 'none_ticked' | 'too_light';
+export type DropBlocked = 'not_weighted' | 'none_ticked' | 'no_working_set' | 'too_light';
 
 /** "↓ Drop set" on a single exercise: ready (with where it goes) or disabled with a reason. */
 export type DropButtonState =
@@ -137,7 +137,7 @@ function lastWorkingSetId(ex: Pick<LogExerciseDoc, 'sets'>): string | null {
 export function dropButtonState(ex: LogExerciseDoc, units: Units, lastSets: readonly ResultSet[]): DropButtonState {
   if (!isWeighted(ex)) return { kind: 'blocked', reason: 'not_weighted' };
   const setId = lastWorkingSetId(ex);
-  if (setId === null) return { kind: 'blocked', reason: 'none_ticked' };
+  if (setId === null) return { kind: 'blocked', reason: 'no_working_set' };
   const plan = dropPlan(ex, setId, units, lastSets);
   if (!plan) {
     const base = dropBaseKg(ex, setId, units, lastSets);
@@ -156,6 +156,8 @@ export function dropHint(state: DropButtonState): string {
       return state.zeroWeight ? 'Drop sets need a weight. This set has none (0).' : 'Drop sets need a weight. This exercise has none.';
     case 'none_ticked':
       return 'Tick a set first: the drop goes after it.';
+    case 'no_working_set':
+      return 'Add a set first: the drop goes after your last set.';
     case 'too_light':
       return 'This set is too light to drop from.';
   }
@@ -207,7 +209,10 @@ export function supersetDropState(
   const lastRound = Math.max(0, ...rounds.map((groups) => groups.length));
   const round: number | null = forRound ?? (lastRound > 0 ? lastRound : null);
   const needsTick = forRound !== undefined;
-  if (round === null || !rounds.some((groups) => groups[round - 1])) return { kind: 'blocked', reason: 'none_ticked' };
+  if (round === null || !rounds.some((groups) => groups[round - 1])) {
+    // No working set at all (only warm-ups) for the button; a row's round with no set for its "Add drop set after this".
+    return { kind: 'blocked', reason: forRound === undefined ? 'no_working_set' : 'none_ticked' };
+  }
   const r = round;
   const roundLabel = `round ${r}`;
   const choices = live.map(({ exercise, exerciseIndex }, li): SupersetDropChoice => {
@@ -247,6 +252,8 @@ export function supersetDropHint(state: SupersetDropState): string {
       return 'Drop sets need a weight. These exercises have none.';
     case 'none_ticked':
       return 'Tick a set first: the drop goes after it.';
+    case 'no_working_set':
+      return 'Add a set first: the drop goes after your last set.';
     case 'too_light':
       return 'These sets are too light to drop from.';
   }

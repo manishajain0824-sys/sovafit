@@ -52,6 +52,19 @@ describe('dropButtonState / dropHint (single exercise)', () => {
     expect(dropHint(s)).toBe('Drop set goes after set 3, your last set.');
   });
 
+  it('with only warm-ups it says to add a set (ticking would not help)', () => {
+    const l = fresh();
+    const ex = { ...straight(l), sets: straight(l).sets.slice(0, 1) }; // just the warm-up
+    const s = dropButtonState(ex, 'kg', []);
+    expect(s).toEqual({ kind: 'blocked', reason: 'no_working_set' });
+    expect(dropHint(s)).toBe('Add a set first: the drop goes after your last set.');
+    const b = superset(l);
+    const warmOnly = { ...b, exercises: b.exercises.map((e) => ({ ...e, sets: [{ ...e.sets[0]!, setType: 'warmup' as const }] })) };
+    const ss = supersetDropState(warmOnly, 'kg', () => []);
+    expect(ss).toEqual({ kind: 'blocked', reason: 'no_working_set' });
+    expect(supersetDropHint(ss)).toBe('Add a set first: the drop goes after your last set.');
+  });
+
   it('a drop set row that has no working set after it is not "the last set": it stays the last working set', () => {
     const l = tick(fresh(), [0, 0], 1, 1);
     const s = dropButtonState(straight(l), 'kg', []);
