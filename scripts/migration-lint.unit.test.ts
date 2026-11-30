@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { lintMigration, mustFail, pendingFromDryRun, splitStatements, summaryMarkdown } from './migration-lint';
+import { join } from 'node:path';
+import { dryRunProblem, lintMigration, mustFail, pendingFromDryRun, splitStatements, summaryMarkdown, tablesBefore, tablesCreated } from './migration-lint';
 
 const rules = (sql: string) => lintMigration(sql).map((f) => f.rule);
 
@@ -63,6 +64,49 @@ describe('migration lint: destructive statements', () => {
     expect(rules('alter table t add constraint c check (x is not null);')).toEqual([]);
     // A table created in the same file has no rows yet.
     expect(rules('create table t (id int);\nalter table t add column x int not null;\nalter table t alter column id set not null;')).toEqual([]);
+  });
+});
+
+describe('migration lint: review fixes', () => {
+  it('a function dropped and re-created in the same file is a warning, not a stop', () => {
+    const [f] = lintMigration('drop function public.f(uuid);\ncreate function public.f(uuid, int) returns void language sql as $$ select 1 $$;');
+    expect(f?.severity).toBe('warn');
+    expect(mustFail('production', false, f ? [f] : [])).toBe(false);
+    expect(lintMigration('drop function public.f(uuid);')[0]?.severity).toBe('block');
+  });
+
+  it('flags DROP TYPE / DOMAIN / EXTENSION … CASCADE, not without CASCADE', () => {
+    expect(rules('drop type public.mood cascade;')).toEqual(['drop-cascade']);
+    expect(rules('drop domain if exists email_t cascade;')).toEqual(['drop-cascade']);
+    expect(rules('drop extension pg_trgm cascade;')).toEqual(['drop-cascade']);
+    expect(rules('drop type public.mood;')).toEqual([]);
+  });
+
+  it("keeps E-strings with \\' escapes in sync", () => {
+    expect(rules("select E'it\\'s; drop table x'; select 1;")).toEqual([]);
+    expect(rules("select E'a\\\\'; drop table t;")).toEqual(['drop-table']);
+    expect(rules("select 'it''s'; drop table t;")).toEqual(['drop-table']);
+  });
+
+  it('create table if not exists on a table from an earlier migration does not make its rows new', () => {
+    const sql = 'create table if not exists public.profiles (id uuid);\nupdate public.profiles set x = 1;\nalter table profiles alter column x set not null;';
+    expect(rules(sql)).toEqual([]);
+    expect(lintMigration(sql, 'm.sql', new Set(['profiles'])).map((f) => f.rule)).toEqual(['update-existing-rows', 'set-not-null']);
+    expect(tablesCreated('create table if not exists public."Notes" (id int); create table b (id int);')).toEqual(new Set(['notes', 'b']));
+  });
+
+  it('fails closed on dry-run output it does not understand', () => {
+    expect(dryRunProblem('Remote database is up to date.')).toBeNull();
+    expect(dryRunProblem('Would push these migrations:\n • 20261201000000_x.sql')).toBeNull();
+    expect(dryRunProblem('Connecting to remote database...')).toMatch(/not understood/);
+    expect(dryRunProblem('')).toMatch(/not understood/);
+    expect(dryRunProblem('Skipping 20261201000000_x.sql')).toMatch(/not understood/);
+  });
+
+  it('knows the tables of the earlier repo migrations', () => {
+    const dir = join(__dirname, '..', 'supabase', 'migrations');
+    expect(tablesBefore(dir, '99999999999999_next.sql').has('profiles')).toBe(true);
+    expect(tablesBefore(dir, '00000000000000_first.sql').size).toBe(0);
   });
 });
 

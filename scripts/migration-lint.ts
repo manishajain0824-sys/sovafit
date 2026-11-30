@@ -1,10 +1,10 @@
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Destructive-migration lint, run by the deploy workflow (_deploy.yml) on the migrations `supabase db push --dry-run`
 // says are pending, before they are applied. It flags statements that can lose or rewrite data that already exists:
-// DROP TABLE / COLUMN / SCHEMA / FUNCTION, TRUNCATE, DELETE FROM, UPDATE on a table that existed before this file,
+// DROP TABLE / COLUMN / SCHEMA / FUNCTION, DROP TYPE / DOMAIN / EXTENSION ... CASCADE, TRUNCATE, DELETE FROM, UPDATE on a table that existed before this file,
 // ALTER COLUMN ... TYPE, RENAME, and NOT NULL on an existing column (SET NOT NULL, or ADD COLUMN ... NOT NULL without
 // a DEFAULT). Production fails on any finding unless the run has `allow_destructive=true`; staging only warns.
 //
@@ -26,12 +26,17 @@ export type Rule =
   | 'alter-column-type'
   | 'rename'
   | 'set-not-null'
-  | 'add-not-null-without-default';
+  | 'add-not-null-without-default'
+  | 'drop-cascade';
+
+/** `block` stops a production deploy (unless allow_destructive); `warn` is shown but never stops it. */
+export type Severity = 'block' | 'warn';
 
 export interface Finding {
   file: string;
   line: number;
   rule: Rule;
+  severity: Severity;
   message: string;
   statement: string;
 }
@@ -75,9 +80,16 @@ export function splitStatements(sql: string): Statement[] {
       cur += ' ';
     } else if (c === "'" || c === '"') {
       // Keep the quotes, blank the contents ('' and "" are escaped quotes). Quoted identifiers keep their text.
+      // In an E'…' string a backslash escapes the next character (E'it\'s').
+      const eString = c === "'" && /[eE]/.test(sql.charAt(i - 1)) && !/[A-Za-z0-9_$]/.test(sql.charAt(i - 2));
       let body = '';
       i++;
       while (i < sql.length) {
+        if (eString && sql[i] === '\\') {
+          body += sql.slice(i, i + 2);
+          i += 2;
+          continue;
+        }
         if (sql[i] === c && sql[i + 1] === c) {
           body += c + c;
           i += 2;
@@ -150,17 +162,28 @@ const QUALIFIED = String.raw`((?:"[^"]+"|[a-z_][a-z0-9_$]*)(?:\.(?:"[^"]+"|[a-z_
 const NOT_A_COLUMN = new Set(['constraint', 'default', 'not', 'identity', 'expression']);
 const ADD_NOT_A_COLUMN = new Set(['constraint', 'primary', 'unique', 'foreign', 'check', 'exclude']);
 
-export function lintMigration(sql: string, file = 'migration.sql'): Finding[] {
-  const statements = splitStatements(sql).map((st) => ({ ...st, norm: normalise(st.text) }));
+/** Tables a migration creates (`create table`, with or without `if not exists`). */
+export function tablesCreated(sql: string): Set<string> {
   const created = new Set<string>();
-  for (const st of statements) {
-    for (const m of st.norm.matchAll(new RegExp(String.raw`\bcreate\s+(?:(?:temp|temporary|unlogged)\s+)?table\s+(?:if\s+not\s+exists\s+)?${QUALIFIED}`, 'g'))) {
+  for (const st of splitStatements(sql)) {
+    for (const m of normalise(st.text).matchAll(new RegExp(String.raw`\bcreate\s+(?:(?:temp|temporary|unlogged)\s+)?table\s+(?:if\s+not\s+exists\s+)?${QUALIFIED}`, 'g'))) {
       created.add(tableName(grp(m, 1)));
     }
   }
+  return created;
+}
+
+/**
+ * `existingTables`: tables created by earlier migrations. A table counts as new (no rows yet, so UPDATE / NOT NULL on
+ * it is harmless) only when this file creates it AND no earlier migration did: `create table if not exists` on an
+ * existing table is a no-op, and its rows are real.
+ */
+export function lintMigration(sql: string, file = 'migration.sql', existingTables: ReadonlySet<string> = new Set()): Finding[] {
+  const statements = splitStatements(sql).map((st) => ({ ...st, norm: normalise(st.text) }));
+  const created = new Set([...tablesCreated(sql)].filter((t) => !existingTables.has(t)));
   const findings: Finding[] = [];
-  const flag = (st: Statement, rule: Rule, message: string) =>
-    findings.push({ file, line: st.line, rule, message, statement: st.text.replace(/\s+/g, ' ').slice(0, 200) });
+  const flag = (st: Statement, rule: Rule, message: string, severity: Severity = 'block') =>
+    findings.push({ file, line: st.line, rule, severity, message, statement: st.text.replace(/\s+/g, ' ').slice(0, 200) });
 
   statements.forEach((st, idx) => {
     const s = st.norm;
@@ -176,8 +199,12 @@ export function lintMigration(sql: string, file = 'migration.sql'): Finding[] {
         st,
         'drop-function',
         `DROP ${grp(fn, 1).toUpperCase()} ${name}${recreated ? ' (re-created later in this file: check the new one means the same to old callers)' : ' (callers still running old code will fail)'}.`,
+        // Dropped and re-created in the same file (a signature change): a warning to read, not a stop.
+        recreated ? 'warn' : 'block',
       );
     }
+    const cascade = /\bdrop\s+(type|domain|extension)\b.*\bcascade\b/.exec(s);
+    if (cascade) flag(st, 'drop-cascade', `DROP ${grp(cascade, 1).toUpperCase()} … CASCADE also drops every column, function and object that uses it.`);
     // Not the privilege (`revoke truncate, …`, `grant … truncate on`) or the trigger event (`before truncate on`).
     if (/(?<!\b(?:grant|revoke|before|after|or) )\btruncate\b(?!\s*(?:,|on\b|\)))/.test(s)) flag(st, 'truncate', 'TRUNCATE deletes every row.');
     if (/\bdelete\s+from\b/.test(s)) flag(st, 'delete-from', 'DELETE FROM removes existing rows.');
@@ -215,9 +242,27 @@ export function pendingFromDryRun(output: string): string[] {
   return [...new Set([...output.matchAll(/\b(\d{8,}_[A-Za-z0-9_-]*\.sql)\b/g)].map((m) => grp(m, 1)))];
 }
 
+/** Fail closed: why this dry-run output can't be trusted, or null (same rules as the dry-run step in _deploy.yml). */
+export function dryRunProblem(output: string): string | null {
+  const pending = pendingFromDryRun(output);
+  if (pending.length === 0 && !/Remote database is up to date|No pending migrations/i.test(output)) {
+    return 'The dry run listed no migrations but did not say the database is up to date, so its output was not understood.';
+  }
+  if (pending.length > 0 && !/Would push these migrations/i.test(output)) {
+    return 'The dry run named migration files but not under "Would push these migrations", so its output was not understood.';
+  }
+  return null;
+}
+
+/** Tables created by the migrations in `dir` that sort before `file` (applied before it). */
+export function tablesBefore(dir: string, file: string): Set<string> {
+  const earlier = readdirSync(dir).filter((f) => f.endsWith('.sql') && f < basename(file)).sort();
+  return new Set(earlier.flatMap((f) => [...tablesCreated(readFileSync(join(dir, f), 'utf8'))]));
+}
+
 /** Whether the deploy must stop: production stops on any finding unless allow_destructive; staging never does. */
 export function mustFail(target: string, allowDestructive: boolean, findings: Finding[]): boolean {
-  return target === 'production' && !allowDestructive && findings.length > 0;
+  return target === 'production' && !allowDestructive && findings.some((f) => f.severity === 'block');
 }
 
 export function summaryMarkdown(target: string, allowDestructive: boolean, files: string[], findings: Finding[]): string {
@@ -225,12 +270,14 @@ export function summaryMarkdown(target: string, allowDestructive: boolean, files
   if (files.length === 0) return [...lines, 'No pending migrations.', ''].join('\n');
   lines.push(`Checked ${files.length} pending migration(s): ${files.map((f) => `\`${f}\``).join(', ')}.`, '');
   if (findings.length === 0) return [...lines, 'No destructive statements found.', ''].join('\n');
-  lines.push('| File | Line | Rule | Why | Statement |', '| --- | --- | --- | --- | --- |');
+  lines.push('| File | Line | Severity | Rule | Why | Statement |', '| --- | --- | --- | --- | --- | --- |');
   for (const f of findings) {
-    lines.push(`| \`${f.file}\` | ${f.line} | ${f.rule} | ${f.message.replace(/\|/g, '\\|')} | \`${f.statement.replace(/[|`]/g, ' ')}\` |`);
+    lines.push(`| \`${f.file}\` | ${f.line} | ${f.severity} | ${f.rule} | ${f.message.replace(/\|/g, '\\|')} | \`${f.statement.replace(/[|`]/g, ' ')}\` |`);
   }
   lines.push('');
-  if (mustFail(target, allowDestructive, findings)) {
+  if (!findings.some((f) => f.severity === 'block')) {
+    lines.push('Warnings only: read each statement; none of them stops the deploy.');
+  } else if (mustFail(target, allowDestructive, findings)) {
     lines.push('**Production deploy stopped.** Read every statement above. If losing or rewriting this data is intended (and the backup is fresh), re-run Deploy production with `allow_destructive` ticked.');
   } else if (target === 'production') {
     lines.push('**ESCALATION: `allow_destructive=true`** — these statements run on production in this deploy.');
@@ -251,8 +298,13 @@ function main(argv: string[]): number {
     if (a === '--target') target = argv[++i] ?? '';
     else if (a === '--allow-destructive') allow = argv[++i] === 'true';
     else if (a === '--dry-run-output') {
-      const names = pendingFromDryRun(readFileSync(argv[++i] ?? '', 'utf8'));
-      for (const n of names) {
+      const output = readFileSync(argv[++i] ?? '', 'utf8');
+      const problem = dryRunProblem(output);
+      if (problem) {
+        console.error(`::error::${problem}`);
+        return 1;
+      }
+      for (const n of pendingFromDryRun(output)) {
         const p = join(migrationsDir, n);
         if (!existsSync(p)) {
           console.error(`::error::The dry run lists ${n}, which is not in supabase/migrations.`);
@@ -262,13 +314,16 @@ function main(argv: string[]): number {
       }
     } else files.push(a);
   }
-  const findings = files.flatMap((f) => lintMigration(readFileSync(f, 'utf8'), basename(f)));
-  const level = mustFail(target, allow, findings) || target === 'local' ? 'error' : 'warning';
-  for (const f of findings) console.log(`::${level} file=supabase/migrations/${f.file},line=${f.line}::${f.rule}: ${f.message}`);
+  const findings = files.flatMap((f) => lintMigration(readFileSync(f, 'utf8'), basename(f), tablesBefore(dirname(f), f)));
+  const stops = target === 'local' || mustFail(target, allow, findings);
+  for (const f of findings) {
+    const level = stops && f.severity === 'block' ? 'error' : 'warning';
+    console.log(`::${level} file=supabase/migrations/${f.file},line=${f.line}::${f.rule}: ${f.message}`);
+  }
   const summary = summaryMarkdown(target, allow, files.map((f) => basename(f)), findings);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
   else console.log(summary);
-  if (target === 'local') return findings.length ? 1 : 0;
+  if (target === 'local') return findings.some((f) => f.severity === 'block') ? 1 : 0;
   return mustFail(target, allow, findings) ? 1 : 0;
 }
 

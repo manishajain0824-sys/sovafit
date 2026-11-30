@@ -8,9 +8,9 @@ name: Deploy production
 # docs/runbooks/environments.md.
 #
 # Fail safe: the deploy refuses to run unless PROD_SUPABASE_PROJECT_REF is vfjnnofocxbpnhwpvkva and the URL and keys
-# belong to that project. Before anything changes it also records the live Worker versions (a failed smoke test rolls
-# both back to them), checks the nightly backup is < 26 h old, and refuses pending migrations that the destructive lint
-# flags unless allow_destructive is ticked. allow_unstaged, skip_migrations and allow_destructive are shown as
+# belong to that project. Before anything changes it also records the live Worker versions (a failed or cancelled
+# deploy rolls the changed Workers back to them), refuses pending migrations that the destructive lint flags unless
+# allow_destructive is ticked, and checks the nightly backup is < 26 h old when migrations are pending. allow_unstaged, skip_migrations and allow_destructive are shown as
 # ESCALATION flags at the top of the run summary, before the approval.
 on:
   workflow_dispatch:
