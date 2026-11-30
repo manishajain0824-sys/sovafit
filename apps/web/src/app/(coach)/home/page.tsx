@@ -16,6 +16,7 @@ import { RunAssessment } from '../assessments/run-assessment';
 import { HomeView } from './home-view';
 import { PinnedForms } from './pinned-forms';
 import styles from './home.module.css';
+import { errorSummary } from '@caltracker/shared';
 
 export const metadata: Metadata = { title: 'Home' };
 
@@ -29,19 +30,19 @@ export default async function HomePage() {
     loadFormsToReview(supabase, workspaceId),
     // A failed read is not worth an error page: Home shows without them.
     loadFlagChanges(supabase, workspaceId).catch((e: unknown) => {
-      console.warn(`[home] ${e instanceof Error ? e.message : 'could not load injury updates'}`);
+      console.warn(`[home] could not load injury updates: ${errorSummary(e)}`);
       return [];
     }),
     loadClientAssessments(),
     loadUnlinkedAssessments(),
     // A failed read leaves the card with a Retry line rather than Home an error page.
     loadFormTemplates(supabase, workspaceId).catch((e: unknown) => {
-      console.warn(`[home] ${e instanceof Error ? e.message : 'could not load forms'}`);
+      console.warn(`[home] could not load forms: ${errorSummary(e)}`);
       return null;
     }),
     // Like the injury updates: a failed read leaves the card empty rather than Home an error page.
     loadFormPins(supabase, workspaceId, userId).catch((e: unknown) => {
-      console.warn(`[home] ${e instanceof Error ? e.message : 'could not load pinned forms'}`);
+      console.warn(`[home] could not load pinned forms: ${errorSummary(e)}`);
       return [];
     }),
   ]);

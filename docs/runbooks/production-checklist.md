@@ -31,7 +31,7 @@ How to read this list:
 - [ ] **Delete my account** in the phone Settings (Apple requires this). It erases the client's workouts, meals, photos, messages and stickers. Coaches close accounts by email.
 - [ ] **Privacy policy and terms pages** at `caltracker.app/privacy` and `/terms`, linked from sign-in on web and phone. You review the wording before launch.
 - [ ] **Help & feedback** button on the phone and the website, which opens an email to `support@sovafit.app`.
-- [ ] **Error alerts:** errors from the phone, the website and the server get saved, and you get one email a day when something broke, plus an alert if errors spike.
+- [ ] **Error alerts:** errors from the phone, the website and the server get saved, and you get one email a day when something broke, plus an alert if errors spike. Code done (Workers Logs, PostHog error tracking, uptime check); the email alerts and UptimeRobot need your 5-minute setup in `docs/runbooks/monitoring.md`. Native crash reports (Sentry) come with the next iPhone build.
 - [ ] **Production deploy pipeline:** the same deploy as staging, pointed at production, which can only be started by hand from `main`.
 - [ ] **Phone app built for production:** the TestFlight build points at the production database.
 - [ ] **Library copy tool:** copies Luca's exercises and programs from staging to production. It runs as a dry run first, then applies after your OK.

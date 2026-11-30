@@ -22,6 +22,7 @@ import { loadPlannedNames, swapText, type SwapColumns } from '@/lib/workout-swap
 import { ClientFilter } from './client-filter';
 import { ActivityFeed, type FeedRow } from './activity-feed';
 import styles from './activity.module.css';
+import { errorSummary } from '@caltracker/shared';
 
 export const metadata: Metadata = { title: 'Activity' };
 
@@ -125,7 +126,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     ];
   });
   // A failed count is not worth an error page: fall back to this page's own count.
-  if (waiting.error) console.warn(`[activity] could not count workouts to review: ${waiting.error.message}`);
+  if (waiting.error) console.warn(`[activity] could not count workouts to review: ${errorSummary(waiting.error)}`);
   const toReview = waiting.error ? rows.filter((r) => !r.reviewed).length : waiting.data;
   const hasNext = logs.data.length > PAGE_SIZE;
   const pageHref = (n: number) => {

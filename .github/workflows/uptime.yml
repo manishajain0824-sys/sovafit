@@ -1,0 +1,130 @@
+name: Uptime
+
+# Every 5 minutes: are the coach site, the admin site, the root domain and the production database answering?
+# (docs/runbooks/monitoring.md). A check must fail twice in a row, 90 seconds apart, before it counts as down. Then
+# ONE issue labelled "outage" is opened (GitHub emails the owner); while it stays down the issue's text is updated
+# (edits send no email); on recovery a comment is added and the issue is closed (one more email).
+# GitHub may start scheduled runs late (often 5-15 minutes at busy times) or skip some, so this is backed by an
+# external monitor (UptimeRobot, set up by hand: see the runbook). Uses no third-party actions: curl and the gh CLI
+# that GitHub's runners already have. Public repo, so the minutes are free.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+# Never two checks at once (a slow run would race the next one on the issue); a waiting run is not cancelled.
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      # Production Supabase. The publishable key is public by design (it ships in the website and the app); kept as a
+      # repository variable so rotating it needs no code change. Unset = the database checks are skipped and say so.
+      SUPABASE_URL: https://vfjnnofocxbpnhwpvkva.supabase.co
+      SUPABASE_KEY: ${{ vars.PROD_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - name: Check the sites and the database (twice before calling it down)
+        id: check
+        run: |
+          set -uo pipefail
+          # name|url|kind. site: any 2xx or 3xx (sovafit.app redirects). api: exactly 200, with the public key.
+          checks=(
+            "Coach site|https://coach.sovafit.app/sign-in|site"
+            "Admin site|https://admin.sovafit.app/sign-in|site"
+            "Root domain|https://sovafit.app/|site"
+          )
+          if [ -n "$SUPABASE_KEY" ]; then
+            checks+=(
+              "Database sign-in service|$SUPABASE_URL/auth/v1/health|api"
+              "Database data API|$SUPABASE_URL/rest/v1/app_config?select=*&limit=0|api"
+            )
+          else
+            echo "::warning::PROD_SUPABASE_PUBLISHABLE_KEY is not set: database checks skipped (docs/runbooks/monitoring.md)."
+          fi
+
+          probe() { # url kind -> prints the HTTP code ("000" = no answer); returns 0 when healthy
+            local code
+            if [ "$2" = api ]; then
+              code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -H "apikey: $SUPABASE_KEY" "$1" 2>/dev/null) || true
+            else
+              code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -A 'sovafit-uptime' "$1" 2>/dev/null) || true
+            fi
+            code=${code:-000}
+            echo "$code"
+            if [ "$2" = api ]; then [ "$code" = 200 ]; else [[ "$code" =~ ^[23][0-9][0-9]$ ]]; fi
+          }
+
+          failed=()
+          for c in "${checks[@]}"; do
+            IFS='|' read -r name url kind <<<"$c"
+            if code=$(probe "$url" "$kind"); then
+              echo "OK   $code $name"
+            else
+              echo "FAIL $code $name (first try)"
+              failed+=("$c")
+            fi
+          done
+
+          down=""
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "Something failed; checking again in 90 seconds."
+            sleep 90
+            for c in "${failed[@]}"; do
+              IFS='|' read -r name url kind <<<"$c"
+              if code=$(probe "$url" "$kind"); then
+                echo "OK   $code $name (recovered on the second try)"
+              else
+                echo "DOWN $code $name"
+                # The repo is public: the issue says only which check, its status code and the time (no addresses).
+                down+="- $name: status $code at $(date -u '+%H:%M UTC')"$'\n'
+              fi
+            done
+          fi
+          {
+            echo 'down<<EOF_DOWN'
+            printf '%s' "$down"
+            echo 'EOF_DOWN'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the outage issue
+        if: steps.check.outputs.down != ''
+        env:
+          DOWN: ${{ steps.check.outputs.down }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label create outage --color B60205 --description 'Opened and closed by the Uptime workflow' --force >/dev/null
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+          body=$(printf '%s\n\n%s\n\n%s\n' \
+            "Uptime check: something is down (failed twice, 90 seconds apart). Last checked $now." \
+            "$DOWN" \
+            "What to do: docs/runbooks/monitoring.md (\"When an outage issue opens\"). Latest run: $RUN_URL. This issue closes by itself when everything answers again.")
+          number=$(gh issue list --label outage --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            gh issue create --title "Outage: Sovafit is not answering ($now)" --label outage --body "$body"
+          else
+            # Editing the text sends no email, so a long outage does not flood the inbox.
+            gh issue edit "$number" --body "$body" >/dev/null
+            echo "Updated issue #$number"
+          fi
+
+      - name: Close the outage issue on recovery
+        if: steps.check.outputs.down == ''
+        run: |
+          set -euo pipefail
+          number=$(gh issue list --label outage --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue close "$number" --comment "Recovered: every check answered at $(date -u '+%Y-%m-%d %H:%M UTC'). Closed by the Uptime workflow."
+          fi

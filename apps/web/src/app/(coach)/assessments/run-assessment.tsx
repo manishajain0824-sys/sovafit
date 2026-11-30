@@ -8,6 +8,7 @@ import { loadLibrary, loadTemplates } from '../clients/[clientId]/assessments/lo
 import { loadClientAssessments } from './data';
 import { RunHero, type HeroClient } from './run-hero';
 import styles from './assessments.module.css';
+import { errorSummary } from '@caltracker/shared';
 
 /**
  * "Run an assessment" with its data (AS1, AS2): the box at the top of every Assessments tab and on Home (2026-11-28,
@@ -27,7 +28,7 @@ export async function RunAssessment({ onHome = false }: { onHome?: boolean }) {
     // Next's own signals (redirect to sign-in, notFound, dynamic rendering) must go through untouched.
     unstable_rethrow(e);
     if (!onHome) throw e;
-    console.warn(`[home] ${e instanceof Error ? e.message : 'could not load Run an assessment'}`);
+    console.warn(`[home] could not load Run an assessment: ${errorSummary(e)}`);
     return (
       <section className={cx(styles.hero, styles.heroPlain)} aria-labelledby="run-hero-error-title" data-testid="run-hero">
         <h2 id="run-hero-error-title" className={styles.heroTitle}>

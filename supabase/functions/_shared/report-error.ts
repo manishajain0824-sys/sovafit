@@ -1,3 +1,5 @@
+import { ErrorRateLimiter } from './caltracker/analytics/client-error.ts';
+import { errorSummary } from './caltracker/analytics/error-summary.ts';
 import { buildServerErrorEvent } from './caltracker/analytics/server-error.ts';
 import { applyUsageSharing, fetchUsageSharing } from './caltracker/analytics/usage-sharing.ts';
 import { publishableKey } from './keys.ts';
@@ -71,7 +73,14 @@ async function send(body: unknown, key: string, host: string, fetchImpl: NonNull
   }
 }
 
-function report(req: Request, where: string, error: unknown, hasError: boolean, deps: Deps): void {
+function report(
+  req: Request,
+  where: string,
+  error: unknown,
+  hasError: boolean,
+  deps: Deps,
+  mayCount: () => boolean = () => true,
+): void {
   try {
     const env = deps.env ?? Deno.env;
     const key = env.get('POSTHOG_SERVER_KEY');
@@ -98,7 +107,8 @@ function report(req: Request, where: string, error: unknown, hasError: boolean, 
             }),
           )
         : input;
-      if (!allowed) return;
+      // Counted only once it may be sent: opted-out callers do not use up the budget.
+      if (!allowed || !mayCount()) return;
       const event = buildServerErrorEvent(allowed);
       await send({ api_key: key, ...event }, key, env.get('POSTHOG_HOST') || DEFAULT_HOST, fetchImpl);
     })().catch(() => {});
@@ -110,25 +120,40 @@ function report(req: Request, where: string, error: unknown, hasError: boolean, 
   }
 }
 
+function errorName(error: unknown): string {
+  try {
+    const name: unknown = (error as { constructor?: { name?: unknown } } | null)?.constructor?.name;
+    return typeof name === 'string' ? name.slice(0, 40) : 'Error';
+  } catch {
+    return 'Error';
+  }
+}
+
 /**
  * Wraps a `Deno.serve` handler. A thrown error is reported and answered with the same plain 500 Deno.serve gives
  * today; a response with status >= 500 (outside `ignoreStatus`) is reported and returned unchanged.
+ * Rate limit (per running copy of the function): the same failure at most once a minute, 30 a minute in all, so a
+ * broken function cannot use up PostHog's free monthly quota. Workers-style logs (console.error) are not limited.
  */
 export function withErrorReporting(
   where: string,
   handler: (req: Request) => Promise<Response>,
   deps: Deps = {},
 ): (req: Request) => Promise<Response> {
+  const limiter = new ErrorRateLimiter({ sameEveryMs: 60_000, maxPerWindow: 30, windowMs: 60_000 });
   return async (req) => {
     let res: Response;
     try {
       res = await handler(req);
     } catch (error) {
-      console.error(error);
-      report(req, where, error, true, deps);
+      // Class and code only: the message can quote request data (Supabase keeps function logs).
+      console.error(`${where} failed: ${errorSummary(error)}`);
+      report(req, where, error, true, deps, () => limiter.allow(`throw|${errorName(error)}`, Date.now()));
       return new Response('Internal Server Error', { status: 500 });
     }
-    if (res.status >= 500 && !deps.ignoreStatus?.includes(res.status)) report(req, where, undefined, false, deps);
+    if (res.status >= 500 && !deps.ignoreStatus?.includes(res.status)) {
+      report(req, where, undefined, false, deps, () => limiter.allow(`status|${res.status}`, Date.now()));
+    }
     return res;
   };
 }

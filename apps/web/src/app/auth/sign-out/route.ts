@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { clearSessionStep, sessionClaims } from '@/lib/coach-security/server';
 import { forgetSession } from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { errorSummary } from '@caltracker/shared';
 
 export async function POST() {
   const supabase = await createServerSupabase();
@@ -16,7 +17,7 @@ export async function POST() {
     // One retry; if it still fails the sign-out goes on (the token expires within the hour) and the failure is logged.
     await forgetSession(userId, sessionId)
       .catch(() => forgetSession(userId, sessionId))
-      .catch((e: unknown) => console.error('sign-out: could not forget the two-step session', e instanceof Error ? e.message : e));
+      .catch((e: unknown) => console.error('sign-out: could not forget the two-step session', errorSummary(e)));
   }
   // 'local': end only this browser's session. The default ('global') would also sign the coach out of the
   // mobile/iPad app and every other browser.

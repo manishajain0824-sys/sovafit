@@ -37,3 +37,25 @@ export function otaFailureKinds(state: { checkError?: unknown; downloadError?: u
   if (state.downloadError) kinds.push('download');
   return kinds;
 }
+
+/**
+ * expo-updates' error recovery (docs.expo.dev/eas-update/error-recovery): a FATAL JavaScript error before a downloaded
+ * update's first screen appeared marks that update as failed and rolls back to the last good one; within 10 seconds
+ * after it, expo-updates still looks for a fixed update before crashing. The root ErrorBoundary would catch such a
+ * crash and show the crash screen instead, so a bad update would never be rolled back. So: while a downloaded update
+ * (not the build's own JS) is in its first seconds, a crash is let through (fatal); after that, or on the build's own
+ * JS (nothing to roll back to), the friendly screen is shown. The window counts from when our JS started, a little
+ * before the first render, so it stays inside expo-updates' own 10 seconds.
+ */
+export const UPDATE_RECOVERY_WINDOW_MS = 10_000;
+
+export function shouldLetUpdateRecover(
+  u: { updatesEnabled: boolean; isEmbeddedLaunch: boolean },
+  startedAt: number,
+  now: number,
+  windowMs = UPDATE_RECOVERY_WINDOW_MS,
+): boolean {
+  if (!u.updatesEnabled || u.isEmbeddedLaunch) return false;
+  const elapsed = now - startedAt;
+  return elapsed >= 0 && elapsed < windowMs;
+}

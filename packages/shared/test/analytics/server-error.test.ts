@@ -121,3 +121,14 @@ describe('isServerFailureCode', () => {
     expect(isServerFailureCode('failed')).toBe(false);
   });
 });
+
+describe('where', () => {
+  it('accepts action, render, route and fn places; anything else becomes unknown', () => {
+    for (const where of ['action:assign', 'render:clients/[clientId]', 'route:auth/callback/route', 'fn:send-push']) {
+      expect(buildServerErrorEvent({ code: 'server_error', where }).properties.where).toBe(where);
+    }
+    for (const where of ['page:clients', 'render:luca@example.com', 'render:']) {
+      expect(buildServerErrorEvent({ code: 'server_error', where }).properties.where).toBe('unknown');
+    }
+  });
+});

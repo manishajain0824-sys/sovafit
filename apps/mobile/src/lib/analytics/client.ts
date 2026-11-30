@@ -57,6 +57,9 @@ export function getAnalyticsClient(): PostHog | null {
       personProfiles: 'identified_only',
       captureAppLifecycleEvents: true,
       enableSessionReplay: false,
+      // The SDK's own exception capture copies the error message (it can quote a name or a message): errors go
+      // through src/lib/error-reporting.ts instead, and before-send drops any exception not built there.
+      errorTracking: { autocapture: { uncaughtExceptions: false, unhandledRejections: false, console: false } },
       // Our guard works on the fields it names; the SDK's own event type carries more, passed through untouched.
       // Nothing at all leaves before the person's answer is known, or after they switched sharing off.
       before_send: (event) =>
@@ -110,6 +113,39 @@ export function track(event: EventName, props?: Record<string, unknown>): void {
       // Analytics must never break the app.
     }
   });
+}
+
+/**
+ * Sends an error report built by buildClientErrorProps (src/lib/error-reporting.ts). Same rules as track: waits for
+ * the usage-statistics answer, nothing when it is off.
+ */
+export function captureErrorEvent(props: Record<string, unknown>): void {
+  whenSharing(() => {
+    const ph = getAnalyticsClient();
+    if (!ph) return;
+    try {
+      // Built only from strings, numbers, booleans and arrays/objects of them (client-error.ts): valid JSON.
+      ph.capture('$exception', props as Parameters<PostHog['capture']>[1]);
+    } catch {
+      // ignore
+    }
+  });
+}
+
+/** The person switched usage statistics off (unknown or on = false). */
+export function usageSharingOff(): boolean {
+  return sharing === false;
+}
+
+/** Sends what is queued now (before the app closes on a fatal error). Resolves within `ms`, never rejects. */
+export async function flushAnalytics(ms: number): Promise<void> {
+  const ph = getAnalyticsClient();
+  if (!ph || sharing !== true) return;
+  try {
+    await Promise.race([ph.flush().catch(() => undefined), new Promise((r) => setTimeout(r, ms))]);
+  } catch {
+    // ignore
+  }
 }
 
 let current = '';
