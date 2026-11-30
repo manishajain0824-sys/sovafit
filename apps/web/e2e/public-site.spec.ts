@@ -16,7 +16,7 @@ const PAGES: [path: string, heading: RegExp][] = [
   // Request access while billing is off; coach-signup.spec.ts switches it on briefly, and may run alongside.
   ['/signup', /(Request|Start) your 30.day free trial/],
   ['/contact', /Talk to us/],
-  ['/terms', /^Terms$/],
+  ['/terms', /^Terms of Service$/],
   ['/privacy', /Privacy/],
   ['/refund', /Refund/],
 ];
