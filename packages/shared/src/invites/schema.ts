@@ -28,6 +28,8 @@ export const INVITE_RESULT_STATUSES = [
   'already_member',
   'with_another_coach',
   'is_coach',
+  // Coach billing (step 4): no seat left on the coach's plan (only while billing is enforced). `message` says what to do.
+  'client_limit',
   'error',
 ] as const;
 export type InviteResultStatus = (typeof INVITE_RESULT_STATUSES)[number];

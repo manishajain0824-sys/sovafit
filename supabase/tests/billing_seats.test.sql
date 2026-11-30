@@ -148,25 +148,25 @@ select results_eq(format($$select first_name, last_name, full_name from public.c
   $$values ('Ana', 'Ruiz', 'Ana Ruiz')$$, 'names are stored when given');
 
 -- The lock is on the workspace key (concurrency can't run in pgTAP; pin the lock instead)
-select ok(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)
+select ok(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid, boolean, timestamptz)'::regprocedure)
   ~ 'pg_advisory_xact_lock\(hashtextextended\(''billing_ws:''', 'reserve_invite_seat takes the workspace advisory lock');
 -- Lock order: the invite row (FOR UPDATE) is locked before the workspace advisory lock, the same order as invite
 -- acceptance (invite row -> user -> workspace), so the two can't deadlock.
-select ok(strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)), 'for update')
-  between 1 and strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)), 'pg_advisory_xact_lock') - 1,
+select ok(strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid, boolean, timestamptz)'::regprocedure)), 'for update')
+  between 1 and strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid, boolean, timestamptz)'::regprocedure)), 'pg_advisory_xact_lock') - 1,
   'reserve_invite_seat locks the invite row (FOR UPDATE) before the workspace advisory lock');
 -- Every path, including refreshing an open invite, takes the workspace lock before deciding open vs expired, and
 -- there is one refresh path (no unlocked early return).
-select ok(strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)), 'pg_advisory_xact_lock')
-  between 1 and strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure)), 'expires_at <= now()') - 1
-  and (select count(*) from regexp_matches(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)'::regprocedure),
+select ok(strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid, boolean, timestamptz)'::regprocedure)), 'pg_advisory_xact_lock')
+  between 1 and strpos(lower(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid, boolean, timestamptz)'::regprocedure)), 'expires_at <= now()') - 1
+  and (select count(*) from regexp_matches(pg_get_functiondef('public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid, boolean, timestamptz)'::regprocedure),
        'update public\.client_invites', 'g')) = 1,
   'reserve_invite_seat decides open/expired under the workspace lock, with a single refresh path');
 
 -- Privileges -------------------------------------------------------------------------------------------------------------
-select ok(has_function_privilege('service_role', 'public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)', 'execute'),
+select ok(has_function_privilege('service_role', 'public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid, boolean, timestamptz)', 'execute'),
   'service_role may reserve seats');
-select ok(not has_function_privilege('anon', 'public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid)', 'execute'),
+select ok(not has_function_privilege('anon', 'public.reserve_invite_seat(uuid, text, text, timestamptz, text, text, uuid, boolean, timestamptz)', 'execute'),
   'anon may not reserve seats');
 
 select tests.act_as(:'coach3');
