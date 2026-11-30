@@ -24,6 +24,7 @@ const repoInput = (app: App, target: 'staging' | 'production', over: Partial<Pla
     app,
     worker: want[app].worker,
     config: want[app].config,
+    url: `https://${want[app].host}`,
     scripts: (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts,
     readConfig: (f) => {
       try {
@@ -58,6 +59,22 @@ describe('planProblems on this repo', () => {
     expect(planProblems(repoInput('web', 'staging', { config: 'wrangler.jsonc' }))).toHaveLength(1);
   });
 
+  it('catches a smoke/build URL that points at the other environment', () => {
+    expect(planProblems(repoInput('web', 'production', { url: 'https://test.sovafit.app' }))).toEqual([
+      'web (production): the site checked after the deploy is https://test.sovafit.app, expected https://coach.sovafit.app.',
+    ]);
+    expect(planProblems(repoInput('admin', 'staging', { url: 'https://admin.sovafit.app' }))).toHaveLength(1);
+  });
+
+  it('rejects a config that also claims a host of the other environment', () => {
+    const cfg = (hosts: string[]) => () => JSON.stringify({ name: 'caltracker-web-staging', routes: hosts.map((pattern) => ({ pattern })) });
+    const prod = planProblems(repoInput('web', 'production', { readConfig: cfg(['coach.sovafit.app', 'test.sovafit.app']) }));
+    expect(prod.join('\n')).toContain('also claims the staging host test.sovafit.app');
+    const stagingCfg = () => JSON.stringify({ name: 'sovafit-web-staging', routes: [{ pattern: 'test.sovafit.app' }, { pattern: 'coach.sovafit.app' }] });
+    const staging = planProblems(repoInput('web', 'staging', { readConfig: stagingCfg }));
+    expect(staging.join('\n')).toContain('also claims the production host coach.sovafit.app');
+  });
+
   it('refuses an unknown target and a missing script or config', () => {
     expect(planProblems(repoInput('web', 'production', { target: 'prod' }))).toEqual(["Unknown target 'prod' (staging or production)."]);
     expect(planProblems(repoInput('web', 'production', { scripts: {} })).join('\n')).toContain('no "cf:deploy" script');
@@ -78,10 +95,15 @@ describe('config parsing', () => {
     expect(configOfScript('opennextjs-cloudflare build -c x.jsonc')).toBe('x.jsonc');
   });
 
-  it('reads the Worker name and hosts, ignoring comment lines', () => {
-    const text = '{\n  // "name": "old"\n  "name": "w",\n  "routes": [{ "pattern": "a.sovafit.app" }, { "pattern": "b.sovafit.app" }]\n}';
+  it('reads the top-level Worker name and hosts, ignoring // and /* */ comments', () => {
+    const text =
+      '{\n  /* "name": "block" */\n  "services": [{ "binding": "X", "name": "nested" }],\n  // "name": "old"\n  "name": "w", // trailing "name": "x"\n' +
+      '  "routes": [{ "pattern": "a.sovafit.app" }, { "pattern": "b.sovafit.app" }]\n}';
     expect(workerNameOf(text)).toBe('w');
     expect(hostsOf(text)).toEqual(['a.sovafit.app', 'b.sovafit.app']);
+    expect(workerNameOf('{ "url": "https://x//y", "name": "z" }')).toBe('z');
+    expect(workerNameOf('not json')).toBeUndefined();
+    expect(hostsOf('not json')).toEqual([]);
   });
 });
 
@@ -123,10 +145,16 @@ describe('activeVersionProblem', () => {
 
 describe('buildHeaderProblem', () => {
   const sha = 'c336e2bfd34cffc4eec40591ba99ea76a7dc9c44';
-  it('passes only for the exact commit', () => {
-    expect(buildHeaderProblem(sha, sha)).toBeUndefined();
-    expect(buildHeaderProblem(null, sha)).toMatch(/no X-Sovafit-Build/);
-    expect(buildHeaderProblem('d64ab4fd00000000000000000000000000000000', sha)).toMatch(/serves build d64ab4fd/);
-    expect(buildHeaderProblem(sha, 'c336e2b')).toMatch(/not a full commit sha/);
+  it('passes only for the exact target and commit', () => {
+    expect(buildHeaderProblem(`production:${sha}`, 'production', sha)).toBeUndefined();
+    expect(buildHeaderProblem(null, 'production', sha)).toMatch(/no X-Sovafit-Build/);
+    expect(buildHeaderProblem(`production:d64ab4fd00000000000000000000000000000000`, 'production', sha)).toMatch(/serves build production:d64ab4fd/);
+    expect(buildHeaderProblem(`production:${sha}`, 'production', 'c336e2b')).toMatch(/not a full commit sha/);
+    expect(buildHeaderProblem(`production:${sha}`, 'prod', sha)).toMatch(/Unknown target/);
+  });
+
+  it('fails when the same commit is served by the other environment (staging already has it)', () => {
+    expect(buildHeaderProblem(`staging:${sha}`, 'production', sha)).toMatch(/serves build staging:/);
+    expect(buildHeaderProblem(sha, 'production', sha)).toMatch(/not production:/);
   });
 });

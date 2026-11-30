@@ -11,10 +11,11 @@ import { fileURLToPath } from 'node:url';
 // commit is checked the same way. Node runs it directly (type stripping): node: imports only, erasable syntax only.
 //
 //   node scripts/deploy-target.ts plan --root <checkout> --target production --suffix '' --admin true \
-//     --web-worker caltracker-web-staging --web-config wrangler.jsonc --admin-worker caltracker-admin --admin-config wrangler.jsonc
+//     --web-worker caltracker-web-staging --web-config wrangler.jsonc --web-url https://coach.sovafit.app \
+//     --admin-worker caltracker-admin --admin-config wrangler.jsonc --admin-url https://admin.sovafit.app
 //   node scripts/deploy-target.ts deployed-version --worker <name> --log <deploy log>
 //   node scripts/deploy-target.ts check-active --worker <name> --version <id> --status <wrangler deployments status --json>
-//   node scripts/deploy-target.ts live-build --url <https://host/path> --sha <commit> [--tries 30] [--delay-ms 5000]
+//   node scripts/deploy-target.ts live-build --url <https://host/path> --target <t> --sha <commit> [--tries 30] [--delay-ms 5000]
 
 export type Target = 'staging' | 'production';
 export type App = 'web' | 'admin';
@@ -48,15 +49,63 @@ export function configOfScript(script: string): string {
   return m?.[1] ?? 'wrangler.jsonc';
 }
 
-/** The "name" of a wrangler.jsonc (comments allowed; the first top-level "name" key). */
-export function workerNameOf(configText: string): string | undefined {
-  const withoutComments = configText.replace(/^\s*\/\/.*$/gm, '');
-  return /"name"\s*:\s*"([^"]+)"/.exec(withoutComments)?.[1];
+/** Every host either environment serves. A config for one target must not list a host of the other. */
+const hostsOfTarget = (t: Target) => (t === 'production' ? ['coach.sovafit.app', 'staging.sovafit.app', 'sovafit.app', 'admin.sovafit.app'] : ['test.sovafit.app', 'test-admin.sovafit.app']);
+const isStagingHost = (h: string) => /^test(-[a-z]+)?\.sovafit\.app$/.test(h);
+
+/**
+ * Strips // and /* *\/ comments outside strings, so JSONC parses as JSON (our wrangler files have no trailing commas).
+ * Same as scripts/wrangler-targets.ts; copied because this file must run on its own (see the top).
+ */
+export function stripJsonComments(text: string): string {
+  let out = '';
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      out += c;
+      if (c === '\\') out += text[++i] ?? '';
+      else if (c === '"') inString = false;
+    } else if (c === '"') {
+      inString = true;
+      out += c;
+    } else if (c === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      out += '\n';
+    } else if (c === '/' && text[i + 1] === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i++;
+    } else {
+      out += c;
+    }
+  }
+  return out;
 }
 
-/** The custom-domain hosts in a wrangler.jsonc. */
+interface ParsedConfig {
+  name?: unknown;
+  routes?: { pattern?: unknown }[];
+}
+
+function parseConfig(configText: string): ParsedConfig | undefined {
+  try {
+    const v = JSON.parse(stripJsonComments(configText)) as unknown;
+    return v && typeof v === 'object' ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The top-level "name" of a wrangler.jsonc; undefined when it does not parse or has no name. */
+export function workerNameOf(configText: string): string | undefined {
+  const name = parseConfig(configText)?.name;
+  return typeof name === 'string' ? name : undefined;
+}
+
+/** The route hosts of a wrangler.jsonc (top-level "routes"). */
 export function hostsOf(configText: string): string[] {
-  return [...configText.replace(/^\s*\/\/.*$/gm, '').matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].map((m) => m[1] ?? '');
+  return (parseConfig(configText)?.routes ?? []).map((r) => r.pattern).filter((h): h is string => typeof h === 'string');
 }
 
 export interface PlanInput {
@@ -65,6 +114,8 @@ export interface PlanInput {
   app: App;
   worker: string;
   config: string;
+  /** The public URL the smoke and build checks will test (SITE_URL / ADMIN_URL in _deploy.yml). */
+  url: string;
   /** apps/<app>/package.json "scripts". */
   scripts: Record<string, string>;
   /** Reads apps/<app>/<file>; undefined when it does not exist. */
@@ -81,6 +132,8 @@ export function planProblems(p: PlanInput): string[] {
   if (p.suffix !== want.suffix) say(`script suffix is '${p.suffix}', expected '${want.suffix}'.`);
   if (p.worker !== exp.worker) say(`Worker name is ${p.worker}, expected ${exp.worker}.`);
   if (p.config !== exp.config) say(`wrangler config is ${p.config}, expected ${exp.config}.`);
+  if (p.url !== `https://${exp.host}`) say(`the site checked after the deploy is ${p.url}, expected https://${exp.host}.`);
+  const other: Target = p.target === 'production' ? 'staging' : 'production';
   for (const kind of ['cf:build', 'cf:deploy']) {
     const name = `${kind}${p.suffix}`;
     const script = p.scripts[name];
@@ -97,7 +150,12 @@ export function planProblems(p: PlanInput): string[] {
     }
     const deployed = workerNameOf(text);
     if (deployed !== exp.worker) say(`${used} (used by "${name}") deploys to ${deployed ?? '(no name)'}, expected ${exp.worker}.`);
-    if (!hostsOf(text).includes(exp.host)) say(`${used} (used by "${name}") does not serve ${exp.host}.`);
+    if (parseConfig(text) === undefined) say(`${used} is not valid JSONC.`);
+    const hosts = hostsOf(text);
+    if (!hosts.includes(exp.host)) say(`${used} (used by "${name}") does not serve ${exp.host}.`);
+    for (const h of hosts) {
+      if (hostsOfTarget(other).includes(h) || (p.target === 'production' && isStagingHost(h))) say(`${used} (used by "${name}") also claims the ${other} host ${h}.`);
+    }
   }
   return problems;
 }
@@ -135,11 +193,17 @@ export function activeVersionProblem(statusJson: string, worker: string, version
   return undefined;
 }
 
-/** What is wrong with a live response's X-Sovafit-Build header, for the build of `sha`. */
-export function buildHeaderProblem(header: string | null, sha: string): string | undefined {
+/**
+ * What is wrong with a live response's X-Sovafit-Build header ("<target>:<sha>", baked in at build time), for the
+ * `target` build of `sha`. The target matters: production promotes a commit staging already serves, so a sha alone
+ * would also match test.sovafit.app.
+ */
+export function buildHeaderProblem(header: string | null, target: string, sha: string): string | undefined {
   if (!/^[0-9a-f]{40}$/.test(sha)) return `The expected commit '${sha}' is not a full commit sha.`;
+  if (target !== 'production' && target !== 'staging') return `Unknown target '${target}'.`;
   if (!header) return 'The response has no X-Sovafit-Build header.';
-  if (header.trim() !== sha) return `The site serves build ${header.trim()}, not ${sha}.`;
+  const want = `${target}:${sha}`;
+  if (header.trim() !== want) return `The site serves build ${header.trim()}, not ${want}.`;
   return undefined;
 }
 
@@ -168,14 +232,15 @@ async function main(argv: string[]): Promise<number> {
         const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
         const worker = arg(args, `${app}-worker`);
         const config = arg(args, `${app}-config`);
+        const url = arg(args, `${app}-url`);
         problems.push(
           ...planProblems({
-            target, suffix, app, worker, config,
+            target, suffix, app, worker, config, url,
             scripts: pkg.scripts ?? {},
             readConfig: (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : undefined),
           }),
         );
-        console.log(`${target}: ${app} -> Worker ${worker}, apps/${app}/${config}, "cf:deploy${suffix}"`);
+        console.log(`${target}: ${app} -> Worker ${worker}, apps/${app}/${config}, "cf:deploy${suffix}", ${url}`);
       }
       for (const p of problems) console.error(`::error::${p}`);
       if (problems.length) return fail(`Refusing to deploy: the ${target} target and the Worker configs disagree (see above).`);
@@ -199,6 +264,7 @@ async function main(argv: string[]): Promise<number> {
     }
     case 'live-build': {
       const url = arg(args, 'url');
+      const target = arg(args, 'target');
       const sha = arg(args, 'sha');
       const tries = Number(arg(args, 'tries', '30'));
       const delay = Number(arg(args, 'delay-ms', '5000'));
@@ -208,12 +274,12 @@ async function main(argv: string[]): Promise<number> {
         u.searchParams.set('build-check', `${Date.now()}`);
         try {
           const res = await fetch(u, { redirect: 'manual', headers: { 'cache-control': 'no-cache' } });
-          problem = buildHeaderProblem(res.headers.get('x-sovafit-build'), sha);
+          problem = buildHeaderProblem(res.headers.get('x-sovafit-build'), target, sha);
         } catch (e) {
           problem = `Request failed: ${(e as Error).message}`;
         }
         if (!problem) {
-          console.log(`${url} serves build ${sha}.`);
+          console.log(`${url} serves build ${target}:${sha}.`);
           return 0;
         }
         if (i < tries) await new Promise((r) => setTimeout(r, delay));

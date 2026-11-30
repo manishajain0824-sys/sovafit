@@ -284,8 +284,8 @@ jobs:
           set -euo pipefail
           node .deploy-tools/scripts/deploy-target.ts plan --root . --target "$TARGET" --suffix "$CF_SCRIPT_SUFFIX" \
             --admin "$DEPLOY_ADMIN" \
-            --web-worker "$WEB_WORKER" --web-config "$WEB_WRANGLER_CONFIG" \
-            --admin-worker "$ADMIN_WORKER" --admin-config "$ADMIN_WRANGLER_CONFIG"
+            --web-worker "$WEB_WORKER" --web-config "$WEB_WRANGLER_CONFIG" --web-url "$SITE_URL" \
+            --admin-worker "$ADMIN_WORKER" --admin-config "$ADMIN_WRANGLER_CONFIG" --admin-url "$ADMIN_URL"
           {
             echo "### Deploy target"
             echo
@@ -313,8 +313,8 @@ jobs:
           # 'true'. The deployment id must be new for every deploy (a rerun gets a new attempt number).
           CF_SKEW_PROTECTION: ${{ vars.WEB_SKEW_PROTECTION == 'true' && 'true' || '' }}
           NEXT_DEPLOYMENT_ID: ${{ vars.WEB_SKEW_PROTECTION == 'true' && format('dpl-{0}-{1}-{2}', inputs.target, github.run_id, github.run_attempt) || '' }}
-          # Sent back as the X-Sovafit-Build header (next.config.ts); the smoke step expects this commit on the live site.
-          SOVAFIT_BUILD_SHA: ${{ steps.newest.outputs.head }}
+          # Sent back as the X-Sovafit-Build header (next.config.ts); the smoke step expects <target>:<commit> live.
+          SOVAFIT_BUILD: ${{ format('{0}:{1}', inputs.target, steps.newest.outputs.head) }}
         run: pnpm --filter web "cf:build$CF_SCRIPT_SUFFIX"
 
       # The admin site, built with the public key only. NEXT_PUBLIC_APP_ENV=production hides the STAGING tag.
@@ -327,7 +327,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_URL || secrets.PROD_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_PUBLISHABLE_KEY || secrets.PROD_SUPABASE_PUBLISHABLE_KEY }}
           NEXT_PUBLIC_APP_ENV: ${{ env.APP_ENV }}
-          SOVAFIT_BUILD_SHA: ${{ steps.newest.outputs.head }}
+          SOVAFIT_BUILD: ${{ format('{0}:{1}', inputs.target, steps.newest.outputs.head) }}
         run: |
           if [ "$DEPLOY_ADMIN" != "true" ]; then
             echo "::notice::Staging admin site is off (set the staging Environment variable STAGING_DEPLOY_ADMIN=true to deploy it)."
@@ -357,8 +357,8 @@ jobs:
             node apps/web/scripts/check-worker-cookies.mjs "http://127.0.0.1:$port" / /sign-in /home || status=$?
             # The built Worker must name this commit (X-Sovafit-Build), or the live check after the deploy can't pass.
             # A commit from before the header (a rollback) has nothing to check.
-            if [ "$status" -eq 0 ] && grep -q SOVAFIT_BUILD_SHA "apps/$app/next.config.ts"; then
-              node .deploy-tools/scripts/deploy-target.ts live-build --url "http://127.0.0.1:$port/sign-in" --sha "$BUILD_SHA" --tries 3 --delay-ms 2000 || status=$?
+            if [ "$status" -eq 0 ] && grep -q "process.env.SOVAFIT_BUILD " "apps/$app/next.config.ts"; then
+              node .deploy-tools/scripts/deploy-target.ts live-build --url "http://127.0.0.1:$port/sign-in" --target "$TARGET" --sha "$BUILD_SHA" --tries 3 --delay-ms 2000 || status=$?
             fi
             kill "$pid" 2>/dev/null || true
             pkill -f "wrangler dev --port $port" 2>/dev/null || true
@@ -836,12 +836,12 @@ jobs:
           BUILD_SHA: ${{ steps.newest.outputs.head }}
           DEPLOY_ADMIN: ${{ steps.admin.outputs.deploy }}
         run: |
-          # First: the public hosts serve THIS build (X-Sovafit-Build = the commit), so the tests below can't pass
+          # First: the public hosts serve THIS build (X-Sovafit-Build = <target>:<commit>), so the tests below can't pass
           # against old code still on the host (run 46358063763). Retries while the new version reaches the edge.
           # A commit from before the header (a rollback) has nothing to compare; the version check above still ran.
           live_build() {
-            if grep -q SOVAFIT_BUILD_SHA "$GITHUB_WORKSPACE/apps/$1/next.config.ts"; then
-              node "$GITHUB_WORKSPACE/.deploy-tools/scripts/deploy-target.ts" live-build --url "$2/sign-in" --sha "$BUILD_SHA" --tries 24 --delay-ms 5000
+            if grep -q "process.env.SOVAFIT_BUILD " "$GITHUB_WORKSPACE/apps/$1/next.config.ts"; then
+              node "$GITHUB_WORKSPACE/.deploy-tools/scripts/deploy-target.ts" live-build --url "$2/sign-in" --target "$TARGET" --sha "$BUILD_SHA" --tries 24 --delay-ms 5000
             else
               echo "::notice::apps/$1 at this commit does not send X-Sovafit-Build; $2 is not checked for the build."
             fi

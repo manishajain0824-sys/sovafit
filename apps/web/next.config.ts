@@ -20,9 +20,9 @@ const securityHeaders = [
   { key: 'Permissions-Policy', value: PERMISSIONS_POLICY },
 ];
 
-// The deployed commit, set only by the deploy workflow's build (SOVAFIT_BUILD_SHA): the deploy checks the live site
-// answers with the commit it just built (scripts/deploy-target.ts). Not secret: the repo is public.
-const buildHeaders = process.env.SOVAFIT_BUILD_SHA ? [{ key: 'X-Sovafit-Build', value: process.env.SOVAFIT_BUILD_SHA }] : [];
+// "<target>:<commit>", set only by the deploy workflow's build (SOVAFIT_BUILD): the deploy checks the live site answers
+// with the target and commit it just built (scripts/deploy-target.ts). Not secret: the repo is public.
+const buildHeaders = process.env.SOVAFIT_BUILD ? [{ key: 'X-Sovafit-Build', value: process.env.SOVAFIT_BUILD }] : [];
 
 const nextConfig: NextConfig = {
   // Set by the staging deploy only when skew protection is on (open-next.config.ts): unique per build, so a tab from an
