@@ -290,7 +290,11 @@ jobs:
         run: |
           names=$(pnpm exec wrangler secret list --name "$WEB_WORKER" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s.slice(s.indexOf("[")));console.log(j.map(x=>x.name).join(" "))}catch{console.log("")}})') || names=""
           missing=""
-          for n in TRUSTED_DEVICE_SECRET RECOVERY_CODE_PEPPER TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY; do
+          required="TRUSTED_DEVICE_SECRET RECOVERY_CODE_PEPPER TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY"
+          # The marketing site (docs/runbooks/public-site.md) is served only on the apex sovafit.app, a production-only
+          # route, so only the production Worker needs its hand-set secrets. Deploys never remove them.
+          if [ "$TARGET" = "production" ]; then required="$required MARKETING_PREVIEW_TOKEN SITE_FORM_IP_SALT"; fi
+          for n in $required; do
             case " $names " in *" $n "*) ;; *) missing="$missing $n" ;; esac
           done
           if [ -n "$missing" ]; then
@@ -379,10 +383,17 @@ jobs:
           POSTHOG_SERVER_KEY: ${{ inputs.target == 'production' && secrets.PROD_POSTHOG_KEY || '' }}
           ANALYTICS_INTERNAL_EMAILS: ${{ inputs.target == 'production' && secrets.ANALYTICS_INTERNAL_EMAILS || '' }}
           APPLE_TEAM_ID: ${{ inputs.target == 'production' && secrets.APPLE_TEAM_ID || '' }}
+          # Production only: the marketing site's forms on sovafit.app send through Resend with the same key as the Edge
+          # Functions (docs/runbooks/public-site.md). The gate requires it. MARKETING_PREVIEW_TOKEN and SITE_FORM_IP_SALT
+          # stay hand-set on the Worker; nothing here touches (or removes) them.
+          RESEND_API_KEY: ${{ inputs.target == 'production' && secrets.PROD_RESEND_API_KEY || '' }}
         working-directory: apps/web
         run: |
           printf '%s' "$SUPABASE_SECRET_KEY" | pnpm exec wrangler secret put SUPABASE_SECRET_KEY --name "$WEB_WORKER"
           if [ "$TARGET" = "production" ]; then
+            if [ -n "$RESEND_API_KEY" ]; then
+              printf '%s' "$RESEND_API_KEY" | pnpm exec wrangler secret put RESEND_API_KEY --name "$WEB_WORKER"
+            fi
             if [ -n "$POSTHOG_SERVER_KEY" ]; then
               printf '%s' "$POSTHOG_SERVER_KEY" | pnpm exec wrangler secret put POSTHOG_SERVER_KEY --name "$WEB_WORKER"
             fi

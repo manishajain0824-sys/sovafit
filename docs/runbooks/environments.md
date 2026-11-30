@@ -88,9 +88,17 @@ Legacy names no longer read by any workflow (delete after the cut-over): `STAGIN
 `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID` (their production values move to the `PROD_*` names above).
 
 Hand-set Worker secrets (survive deploys; set once with `wrangler secret put --name <worker>`, piped, never printed):
-web `TRUSTED_DEVICE_SECRET`, `RECOVERY_CODE_PEPPER`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`; admin `TURNSTILE_*`
+web `TRUSTED_DEVICE_SECRET`, `RECOVERY_CODE_PEPPER`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, and on production
+only the marketing site's `MARKETING_PREVIEW_TOKEN`, `SITE_FORM_IP_SALT` (optional `MARKETING_SITE_PUBLIC`,
+`SITE_FORM_FROM_EMAIL`; docs/runbooks/public-site.md); admin `TURNSTILE_*`
 (+ `POSTHOG_PERSONAL_KEY`, `POSTHOG_PROJECT_ID` on production only). Staging gets **new random** values and its own
-Turnstile widget ("Sovafit test": `test.sovafit.app`, `test-admin.sovafit.app`), never production's. The deploy warns
+Turnstile widget ("Sovafit test": `test.sovafit.app`, `test-admin.sovafit.app`), never production's.
+The marketing site is served only on the apex `sovafit.app`, which is a production-only route
+(`scripts/wrangler-targets.ts` refuses it in the staging config), so the staging Worker needs no marketing secrets.
+If it is ever previewed on staging, give the staging Worker its own random `MARKETING_PREVIEW_TOKEN` and
+`SITE_FORM_IP_SALT` and the staging Resend key as `RESEND_API_KEY`, never production's. Deploy production sets the
+production web Worker's `RESEND_API_KEY` from `PROD_RESEND_API_KEY` (the same key as the Edge Functions) and never
+touches the other marketing secrets. The deploy warns
 when the web ones are missing and fails when the admin ones are.
 
 Smoke coach secrets are required on automatic staging runs and on every production run; a manual staging run may go

@@ -29,7 +29,10 @@ Subjects start with `[Website]`. Reply-To is the address the visitor typed, show
 anyone can type anyone's address. Before replying with anything about an account (or setting one up), check the
 person is who they say, e.g. by writing to the address first and waiting for their answer.
 
-## Worker settings (caltracker-web-staging)
+## Worker settings (caltracker-web-staging, the production web Worker)
+
+Production only: the apex `sovafit.app` is not routed to the staging Worker (`sovafit-web-staging`, test.sovafit.app),
+so staging needs none of these (docs/runbooks/environments.md).
 
 Set these once by hand (Cloudflare dashboard → Workers → caltracker-web-staging → Settings → Variables and Secrets, or
 `pnpm exec wrangler secret put NAME --name caltracker-web-staging` from `apps/web`). Do not put them in
@@ -39,14 +42,14 @@ Set these once by hand (Cloudflare dashboard → Workers → caltracker-web-stag
 |---|---|---|
 | `MARKETING_SITE_PUBLIC` | variable or secret | Leave unset (hidden). `true` makes the site public. |
 | `MARKETING_PREVIEW_TOKEN` | secret | A long random string, 24+ characters: `openssl rand -base64 32 \| tr -d '/+='` |
-| `RESEND_API_KEY` | secret | The Resend key (the same one the Edge Functions use). Without it the forms answer "Sending is not working". |
+| `RESEND_API_KEY` | secret | The Resend key (the same one the Edge Functions use). Set by Deploy production from `PROD_RESEND_API_KEY` on every production deploy. Without it the forms answer "Sending is not working". |
 | `SITE_FORM_IP_SALT` | secret | A long random string, 16+ characters (`openssl rand -base64 32`). Without it a production server refuses form sends. Changing it resets the per-visitor counts. |
 | `SITE_FORM_FROM_EMAIL` | optional | Sender; default `Sovafit website <invites@sovafit.app>` (sovafit.app is verified in Resend). |
 
 Already set and reused: `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (add `sovafit.app` to the Turnstile widget's
 hostnames in the Cloudflare dashboard, or the check fails there), `SUPABASE_SECRET_KEY` (the quota call).
 
-The database function ships in `supabase/migrations/20261130030000_site_form_quota.sql` (applied by the staging deploy). Daily totals and limits are
+The database function ships in `supabase/migrations/20261130030000_site_form_quota.sql` (applied to staging on merge, then to production by Deploy production). Daily totals and limits are
 set there; to change them, add a migration that replaces the functions.
 
 ## Preview before launch
