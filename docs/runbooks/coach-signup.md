@@ -33,15 +33,18 @@ Emails: the code, the welcome and the "no code for you" notice come from the web
   trial) instead, and the database stores a decoy sign-up under the same id, so the code step answers the same too
   ("wrong", then locked after 5 tries). Nobody can find out from the form who is a customer. The code and notice
   emails never repeat the name that was typed (the inbox isn't proved yet).
-- Codes are stored as HMAC-SHA-256 keyed with `SIGNUP_CODE_PEPPER` (else the coach site's `RECOVERY_CODE_PEPPER`).
+- Codes are stored as HMAC-SHA-256 keyed with `SIGNUP_CODE_PEPPER` (required in production, 32+ characters).
 - Throwaway email services are refused (`packages/shared/src/billing/disposable-domains.ts`; add domains there).
 - Limits (SQLSTATE PT429): 5 sign-ups per email a day, 5 an hour and 20 a day per visitor (salted address hash,
-  `SITE_FORM_IP_SALT`; an IPv6 visitor counts by its /64), and 60 codes a day in total (Resend's free plan sends 100 a
-  day, invites included). Known emails don't count toward the 60, so they can't close sign-up for others. When the 60
-  are used up the website logs it and reports `signup_busy` to PostHog.
-- In production the website refuses sign-ups without `SITE_FORM_IP_SALT` or a pepper (fails closed, like the forms).
+  `SITE_FORM_IP_SALT`; an IPv6 visitor counts by its /64), and daily totals of 60 code emails and 40 notice emails
+  (Resend's free plan sends 100 a day, invites included). When either total is used up, every sign-up gets the same
+  "busy" answer (so it reveals nothing); the website logs it and reports `signup_busy` to PostHog. A failed send gives
+  the same error whichever email it was.
+- In production the website refuses sign-ups without `SITE_FORM_IP_SALT` or `SIGNUP_CODE_PEPPER` (fails closed).
 - Supabase Auth's own public sign-up stays off; accounts are created by the website's server only after the code.
-  If the last step's answer is lost, the website checks whether it committed before undoing the account.
+  If the last step's answer is lost, the website checks whether it committed before undoing the account; if even that
+  check fails, the account is kept, `signup_complete_unknown` is reported, and the coach is asked to email support
+  (an admin checks `coach_signups` for that email and finishes or removes it).
 
 ## Data kept
 
@@ -62,7 +65,7 @@ sent twice; if it dies after claiming but before sending, that one email is skip
 ## Switching it on (staging first)
 
 1. Worker secrets (coach website): `RESEND_API_KEY`, `SITE_FORM_IP_SALT`, `SUPABASE_SECRET_KEY` (already set for the
-   site forms), and optionally `SIGNUP_CODE_PEPPER` (`openssl rand -base64 32`; without it `RECOVERY_CODE_PEPPER` is used). Turnstile: the sovafit.app hostname must be on the widget (already needed for the site forms).
+   site forms), and `SIGNUP_CODE_PEPPER` (32+ characters: `openssl rand -base64 48`; required, sign-up refuses without it). Turnstile: the sovafit.app hostname must be on the widget (already needed for the site forms).
 2. Trial emails: pick a random secret (`openssl rand -base64 32`) and
    - GitHub secret `BILLING_TRIAL_SECRET` (the staging deploy sets it on the Edge Functions), and
    - Vault, in the SQL editor:

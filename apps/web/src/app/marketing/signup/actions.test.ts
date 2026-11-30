@@ -97,7 +97,7 @@ beforeEach(() => {
   db.checkSignupCode.mockResolvedValue({ ok: true, email: 'maya@example.com', firstName: 'Maya', lastName: 'Torres', businessName: 'Maya Fit' });
   db.createCoachAccount.mockResolvedValue({ ok: true, userId: 'user-1' });
   db.completeSignup.mockResolvedValue({ ok: true, workspaceId: 'ws-1', trialEndsAt: '2026-12-31T00:00:00Z' });
-  db.findCompletedSignup.mockResolvedValue(null);
+  db.findCompletedSignup.mockResolvedValue({ kind: 'none' });
   db.deleteAccount.mockClear();
   salt = 'a-long-enough-salt-value';
   send.mockClear();
@@ -136,11 +136,13 @@ describe('startSignup', () => {
 
   it('production without the visitor salt or the code pepper: refused before the database', async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('RECOVERY_CODE_PEPPER', 'recovery-pepper-0123456789');
+    vi.stubEnv('SIGNUP_CODE_PEPPER', 'signup-pepper-0123456789abcdef-0123');
     salt = null;
     expect(await startSignup(START, details())).toMatchObject({ step: 'details', message: has(/isn’t working/) });
     salt = 'a-long-enough-salt-value';
-    vi.stubEnv('RECOVERY_CODE_PEPPER', '');
+    // RECOVERY_CODE_PEPPER is not enough in production.
+    vi.stubEnv('SIGNUP_CODE_PEPPER', '');
+    vi.stubEnv('RECOVERY_CODE_PEPPER', 'recovery-pepper-0123456789abcdef-0123');
     expect(await startSignup(START, details())).toMatchObject({ step: 'details', message: has(/isn’t working/) });
     expect(calls).not.toContain('startSignupRow');
   });
@@ -189,9 +191,10 @@ describe('startSignup', () => {
     expect((await startSignup(START, details())).message).toMatch(/support@sovafit.app/);
   });
 
-  it('a code that could not be emailed is an error', async () => {
+  it.each(['code', 'exists', 'trial_used'])('%s: a failed send gives the same error (reveals nothing)', async (status) => {
+    db.startSignupRow.mockResolvedValue(status);
     send.mockResolvedValueOnce(false);
-    expect(await startSignup(START, details())).toMatchObject({ step: 'details', message: has(/couldn’t send/i) });
+    expect(await startSignup(START, details())).toMatchObject({ step: 'details', message: 'We couldn’t send your code. Please try again in a minute, or email support@sovafit.app.' });
   });
 });
 
@@ -246,11 +249,24 @@ describe('finishSignup', () => {
 
   it('a lost answer from a sign-up that did commit is a success, and the account is kept', async () => {
     db.completeSignup.mockResolvedValue({ ok: false, reason: 'unavailable' });
-    db.findCompletedSignup.mockResolvedValue({ ok: true, workspaceId: 'ws-1', trialEndsAt: '2026-12-31T00:00:00Z' });
+    db.findCompletedSignup.mockResolvedValue({ kind: 'done', result: { ok: true, workspaceId: 'ws-1', trialEndsAt: '2026-12-31T00:00:00Z' } });
     const err = await finishSignup(AT_CODE, code()).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(Redirect);
     expect(db.findCompletedSignup).toHaveBeenCalledWith('0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', 'user-1');
     expect(db.deleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('a lost answer that can\'t be checked keeps the account and asks the coach to write to support', async () => {
+    db.completeSignup.mockResolvedValue({ ok: false, reason: 'unavailable' });
+    db.findCompletedSignup.mockResolvedValue({ kind: 'unknown' });
+    expect(await finishSignup(AT_CODE, code())).toMatchObject({ step: 'code', message: has(/support@sovafit.app/) });
+    expect(db.deleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('a lost answer that did not commit undoes the account', async () => {
+    db.completeSignup.mockResolvedValue({ ok: false, reason: 'unavailable' });
+    expect((await finishSignup(AT_CODE, code())).message).toMatch(/try again/i);
+    expect(db.deleteAccount).toHaveBeenCalledWith('user-1');
   });
 
   it('another sign-up of the same person finished first: trial_used, and this account is removed', async () => {

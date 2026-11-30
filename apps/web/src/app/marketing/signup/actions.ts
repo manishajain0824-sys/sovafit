@@ -139,7 +139,8 @@ export async function startSignup(prev: SignupState, form: FormData): Promise<Si
   const sent = await sendCoachEmail({ to: d.email, ...mail });
   if (!sent) {
     reportServerError({ code: 'signup_mail_failed', where: WHERE });
-    if (status === 'code') return fail(`We couldn’t send your code. ${TRY_AGAIN}`);
+    // The same answer whichever email it was (code or notice), so a failed send reveals nothing.
+    return fail(`We couldn’t send your code. ${TRY_AGAIN}`);
   }
   return { step: 'code', signupId: id, email: d.email, message: '', field: null, attempt };
 }
@@ -184,7 +185,16 @@ export async function finishSignup(prev: SignupState, form: FormData): Promise<S
   }
   let done = await completeSignup(id, account.userId);
   // The answer may have been lost after the database committed: never undo an account that has its workspace.
-  if (!done.ok && done.reason === 'unavailable') done = (await findCompletedSignup(id, account.userId)) ?? done;
+  if (!done.ok && done.reason === 'unavailable') {
+    const found = await findCompletedSignup(id, account.userId);
+    if (found.kind === 'done') done = found.result;
+    else if (found.kind === 'unknown') {
+      // Can't tell whether it committed: keep the account (deleting could orphan a real workspace). Admins follow up.
+      console.error('[sign-up] completion unknown; account kept for an admin to check');
+      reportServerError({ code: 'signup_complete_unknown', where: WHERE });
+      return fail(`We couldn’t finish creating your account. Email ${SUPPORT_EMAIL} and a person will sort it out.`);
+    }
+  }
   if (!done.ok) {
     await deleteAccount(account.userId);
     if (done.reason === 'trial_used') return fail(`This email already had a free trial. Email ${SUPPORT_EMAIL} and a person will help.`);

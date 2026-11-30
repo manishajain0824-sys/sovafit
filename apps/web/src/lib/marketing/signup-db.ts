@@ -141,17 +141,28 @@ async function trialEnd(workspaceId: string): Promise<string> {
   return billing?.data?.trial_ends_at ?? new Date(Date.now() + 30 * 86_400_000).toISOString();
 }
 
-/** When completeSignup's answer was lost: did it commit after all? (public.signup_result) Null when not, or unknown. */
-export async function findCompletedSignup(id: string, userId: string): Promise<{ ok: true; workspaceId: string; trialEndsAt: string } | null> {
+export type FoundSignup =
+  | { kind: 'done'; result: { ok: true; workspaceId: string; trialEndsAt: string } }
+  /** Definitely did not commit: the account may be undone. */
+  | { kind: 'none' }
+  /** Couldn't ask: keep the account. */
+  | { kind: 'unknown' };
+
+/** When completeSignup's answer was lost: did it commit after all? (public.signup_result) */
+export async function findCompletedSignup(id: string, userId: string): Promise<FoundSignup> {
   const db = siteServiceClient();
-  if (!db) return null;
+  if (!db) return { kind: 'unknown' };
   try {
     const { data, error } = await db.rpc('signup_result', { p_id: id, p_user_id: userId });
-    if (error || typeof data !== 'string') return null;
-    return { ok: true, workspaceId: data, trialEndsAt: await trialEnd(data) };
+    if (error) {
+      logFailure('look up sign-up', error);
+      return { kind: 'unknown' };
+    }
+    if (typeof data !== 'string') return { kind: 'none' };
+    return { kind: 'done', result: { ok: true, workspaceId: data, trialEndsAt: await trialEnd(data) } };
   } catch (e) {
     logFailure('look up sign-up', e);
-    return null;
+    return { kind: 'unknown' };
   }
 }
 

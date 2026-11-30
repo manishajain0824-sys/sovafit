@@ -96,10 +96,15 @@ export function parseSignupCode(v: FormDataEntryValue | null): string | null {
 }
 
 /**
- * The server secret the code hashes are keyed with: SIGNUP_CODE_PEPPER, else the coach site's existing
- * RECOVERY_CODE_PEPPER (Worker secret). Null when neither is set with 16+ characters (production then refuses).
+ * The server secret the code hashes are keyed with. Production: SIGNUP_CODE_PEPPER (Worker secret), 32+ characters,
+ * nothing else. Development: SIGNUP_CODE_PEPPER, else RECOVERY_CODE_PEPPER (16+ characters). Null: none (production
+ * then refuses sign-ups).
  */
 export function signupPepper(env: Record<string, string | undefined> = process.env): string | null {
+  if (env.NODE_ENV === 'production') {
+    const s = env.SIGNUP_CODE_PEPPER?.trim() ?? '';
+    return s.length >= 32 ? s : null;
+  }
   for (const v of [env.SIGNUP_CODE_PEPPER, env.RECOVERY_CODE_PEPPER]) {
     const s = v?.trim() ?? '';
     if (s.length >= 16) return s;

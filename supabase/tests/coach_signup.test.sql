@@ -1,7 +1,7 @@
 -- Coach self sign-up (20261130300000_coach_signup.sql): off while billing_enabled is false; one trial per person and
 -- per business; a 6-digit code (hashed by the website) with 5 tries; the trial workspace. One transaction.
 begin;
-select plan(58);
+select plan(64);
 
 -- ---------- Helpers ----------
 select is(private.normalise_email(' A.B+promo@GoogleMail.com '), 'ab@gmail.com', 'gmail: lower case, dots and +tag removed, googlemail = gmail');
@@ -158,6 +158,22 @@ select is(public.signup_start(gen_random_uuid(), 'someone@else.com', 'S', '', 'M
 select public.signup_start(gen_random_uuid(), 'rl@t.local', 'R', '', 'RL ' || g, 'US', null, 'h', null) from generate_series(1, 5) g;
 select throws_ok($$select public.signup_start(gen_random_uuid(), 'RL@t.local', 'R', '', 'RL 6', 'US', null, 'h', null)$$,
   'PT429', 'signup_limit', 'the 6th start for one email in a day is refused');
+
+-- ---------- Daily totals: "busy" looks the same for new and known emails ----------
+select is((select hits from private.rate_counters where key = 'signup_notice'),
+  (select count(*)::int from public.coach_signups where decoy), 'notices count toward their own total');
+update private.rate_counters set hits = 60 where key = 'signup_all';
+select throws_ok($$select public.signup_start(gen_random_uuid(), 'busy-new@t.local', 'B', '', 'Busy Biz', 'US', null, 'h', null)$$,
+  'PT429', 'signup_busy', 'codes used up: a new person is told it is busy');
+select throws_ok($$select public.signup_start(gen_random_uuid(), 'jo.coach@gmail.com', 'J', '', 'Busy Biz', 'US', null, 'h', null)$$,
+  'PT429', 'signup_busy', 'and so is a known email (no oracle)');
+update private.rate_counters set hits = 0 where key = 'signup_all';
+update private.rate_counters set hits = 40 where key = 'signup_notice';
+select throws_ok($$select public.signup_start(gen_random_uuid(), 'jo.coach@gmail.com', 'J', '', 'Busy Biz', 'US', null, 'h', null)$$,
+  'PT429', 'signup_busy', 'notices used up: a known email is told it is busy');
+select throws_ok($$select public.signup_start(gen_random_uuid(), 'busy-new@t.local', 'B', '', 'Busy Biz', 'US', null, 'h', null)$$,
+  'PT429', 'signup_busy', 'and so is a new person (no oracle)');
+select ok(not has_function_privilege('service_role', 'private.rate_room(text, interval, integer)', 'execute'), 'rate_room is private');
 
 select * from finish();
 rollback;

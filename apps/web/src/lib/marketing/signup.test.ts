@@ -58,7 +58,13 @@ describe('codes', () => {
     expect(a).not.toBe(await signupCodeHash('id-2', '123456', pepper));
     expect(a).not.toBe(await signupCodeHash('id-1', '123456', 'another-pepper-0123456789'));
   });
-  it('takes SIGNUP_CODE_PEPPER, else RECOVERY_CODE_PEPPER (16+ characters)', () => {
+  it('production: only SIGNUP_CODE_PEPPER, 32+ characters', () => {
+    const long = 'signup-pepper-0123456789abcdef-0123';
+    expect(signupPepper({ NODE_ENV: 'production', SIGNUP_CODE_PEPPER: long })).toBe(long);
+    expect(signupPepper({ NODE_ENV: 'production', SIGNUP_CODE_PEPPER: 'signup-pepper-0123456789' })).toBeNull();
+    expect(signupPepper({ NODE_ENV: 'production', RECOVERY_CODE_PEPPER: long })).toBeNull();
+  });
+  it('development: SIGNUP_CODE_PEPPER, else RECOVERY_CODE_PEPPER (16+ characters)', () => {
     expect(signupPepper({ SIGNUP_CODE_PEPPER: 'signup-pepper-0123456789', RECOVERY_CODE_PEPPER: 'recovery-pepper-0123456789' })).toBe('signup-pepper-0123456789');
     expect(signupPepper({ RECOVERY_CODE_PEPPER: 'recovery-pepper-0123456789' })).toBe('recovery-pepper-0123456789');
     expect(signupPepper({ SIGNUP_CODE_PEPPER: 'short' })).toBeNull();

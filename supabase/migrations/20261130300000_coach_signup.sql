@@ -52,8 +52,17 @@ language sql immutable set search_path = '' as $$
   select regexp_replace(lower(coalesce(p, '')), '[[:space:][:punct:]]+', '', 'g');
 $$;
 
-revoke execute on function private.billing_enabled(), private.normalise_email(text), private.business_key(text)
-  from public, anon, authenticated, service_role;
+-- Is there room left in p_key's current window (fewer than p_limit hits)? Looks only; takes nothing.
+create function private.rate_room(p_key text, p_window interval, p_limit integer) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select c.hits < p_limit from private.rate_counters c
+                   where c.key = p_key
+                     and c.window_start = to_timestamp(floor(extract(epoch from now()) / extract(epoch from p_window))
+                                                       * extract(epoch from p_window))), p_limit > 0);
+$$;
+
+revoke execute on function private.billing_enabled(), private.normalise_email(text), private.business_key(text),
+  private.rate_room(text, interval, integer) from public, anon, authenticated, service_role;
 
 -- Tables -----------------------------------------------------------------------------------------------------------
 
@@ -103,8 +112,8 @@ revoke all on table public.trial_claims, public.coach_signups from public, anon,
 -- Returns 'code' (email the code), 'exists' (the email has an account) or 'trial_used' (this person had a trial).
 -- Every outcome stores a row under p_id (a decoy for the last two), so the code step can't tell them apart. A business
 -- name already in use is not a reason to refuse (see signup_complete). Limits (SQLSTATE PT429): signup_limit per
--- email (5 a day) and per visitor (5 an hour, 20 a day); signup_busy when 60 codes went out today (keeping Resend's
--- 100 a day free for invites).
+-- email (5 a day) and per visitor (5 an hour, 20 a day); signup_busy, for every outcome alike, when today's 60 codes or
+-- 40 notices are used up (keeping Resend's 100 a day for invites).
 create function public.signup_start(
   p_id uuid, p_email text, p_first_name text, p_last_name text, p_business text, p_country text, p_timezone text,
   p_code_hash text, p_visitor text
@@ -149,10 +158,15 @@ begin
     v_status := 'trial_used';
   else
     v_status := 'code';
-    -- Only real codes count toward the daily total, so known emails can't use it up and close sign-up for others.
-    if not private.rate_take('signup_all', interval '1 day', 60) then
-      raise exception 'signup_busy' using errcode = 'PT429', detail = 'The daily total of sign-ups is used up.';
-    end if;
+  end if;
+
+  -- Daily totals: 60 code emails (signup_all) and 40 notice emails (signup_notice), so neither can use up Resend's
+  -- allowance and known emails can't close sign-up for new people. "Busy" is decided the same way for every outcome
+  -- (either total full), so it can't tell anyone which kind of email it was; only the matching total is spent.
+  if not private.rate_room('signup_all', interval '1 day', 60) or not private.rate_room('signup_notice', interval '1 day', 40)
+     or not private.rate_take(case when v_status = 'code' then 'signup_all' else 'signup_notice' end, interval '1 day',
+                              case when v_status = 'code' then 60 else 40 end) then
+    raise exception 'signup_busy' using errcode = 'PT429', detail = 'The daily total of sign-up emails is used up.';
   end if;
 
   -- A new code replaces this person's older ones.
