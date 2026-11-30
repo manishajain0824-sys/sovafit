@@ -5,7 +5,7 @@ import { siteServiceClient } from './service';
 // (supabase/migrations/20261130300000_coach_signup.sql). Each returns a plain result and never throws, so the actions
 // (app/marketing/signup/actions.ts) decide what the visitor reads. Nothing here logs an email or a name.
 
-export type StartStatus = 'code' | 'exists' | 'trial_used' | 'business_used' | 'closed' | 'limited' | 'busy' | 'unavailable';
+export type StartStatus = 'code' | 'exists' | 'trial_used' | 'closed' | 'limited' | 'busy' | 'unavailable';
 
 type DbError = { code?: string; message?: string } | null;
 
@@ -62,7 +62,7 @@ export async function startSignupRow(a: {
       logFailure('start', error);
       return 'unavailable';
     }
-    return data === 'code' || data === 'exists' || data === 'trial_used' || data === 'business_used' ? data : 'unavailable';
+    return data === 'code' || data === 'exists' || data === 'trial_used' ? data : 'unavailable';
   } catch (e) {
     logFailure('start', e);
     return 'unavailable';

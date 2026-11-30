@@ -148,7 +148,7 @@ export async function finishSignup(prev: SignupState, form: FormData): Promise<S
   const done = await completeSignup(id, account.userId);
   if (!done.ok) {
     await deleteAccount(account.userId);
-    if (done.reason === 'trial_used') return fail(`This email or business already had a free trial. Email ${SUPPORT_EMAIL} and a person will help.`);
+    if (done.reason === 'trial_used') return fail(`This email already had a free trial. Email ${SUPPORT_EMAIL} and a person will help.`);
     if (done.reason === 'not_verified') return fail('That code has expired. Go back and send a new code.', 'code');
     if (done.reason === 'closed') return fail(CLOSED);
     reportServerError({ code: 'signup_complete_failed', where: WHERE });

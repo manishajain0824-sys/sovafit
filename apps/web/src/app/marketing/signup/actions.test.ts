@@ -147,7 +147,7 @@ describe('startSignup', () => {
     expect(calls).not.toContain('startSignupRow');
   });
 
-  it.each(['exists', 'trial_used', 'business_used'])('%s: emails a notice instead of a code, and answers the same', async (status) => {
+  it.each(['exists', 'trial_used'])('%s: emails a notice instead of a code, and answers the same', async (status) => {
     db.startSignupRow.mockResolvedValue(status);
     const r = await startSignup(START, details());
     expect(r).toMatchObject({ step: 'code', email: 'maya@example.com' });

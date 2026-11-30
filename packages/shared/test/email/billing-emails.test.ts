@@ -28,7 +28,6 @@ describe('billing emails', () => {
     expect(exists.subject).toBe('You already have a Sovafit account');
     expect(exists.text).toContain(url);
     expect(renderSignupNoticeEmail({ firstName: 'A', reason: 'trial_used', signInUrl: url }).text).toMatch(/already had a free trial/);
-    expect(renderSignupNoticeEmail({ firstName: 'A', reason: 'business_used', signInUrl: url }).text).toMatch(/business/);
   });
 
   it('welcome email gives the trial end date in the coach time zone', () => {

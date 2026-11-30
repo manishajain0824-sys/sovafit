@@ -49,7 +49,7 @@ export function renderSignupCodeEmail(p: { firstName: string; code: string }): R
   return { ...r, html: r.html.replace(`<p>${p.code}</p>`, `<p style="font-size:28px;line-height:36px;font-weight:bold;letter-spacing:4px;">${p.code}</p>`) };
 }
 
-export type SignupNoticeReason = 'exists' | 'trial_used' | 'business_used';
+export type SignupNoticeReason = 'exists' | 'trial_used';
 
 /** Sent instead of a code, so the sign-up form never reveals whether an email or business is known. */
 export function renderSignupNoticeEmail(p: { firstName: string; reason: SignupNoticeReason; signInUrl: string }): RenderedEmail {
@@ -63,17 +63,9 @@ export function renderSignupNoticeEmail(p: { firstName: string; reason: SignupNo
       help,
     ]);
   }
-  if (p.reason === 'trial_used') {
-    return render('About your Sovafit sign-up', p.firstName, [
-      'This email address already had a free trial of Sovafit, so we couldn’t start another one.',
-      'If you’d like to keep coaching with Sovafit, sign in to your account, or reply to this email and a person will help.',
-      signIn,
-      help,
-    ]);
-  }
   return render('About your Sovafit sign-up', p.firstName, [
-    'A Sovafit account already exists for a business with this name, so we couldn’t start a new free trial for it.',
-    'If it’s your business, sign in to that account. If it’s a different business with the same name, reply to this email and a person will set you up.',
+    'This email address already had a free trial of Sovafit, so we couldn’t start another one.',
+    'If you’d like to keep coaching with Sovafit, sign in to your account, or reply to this email and a person will help.',
     signIn,
     help,
   ]);

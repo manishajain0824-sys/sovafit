@@ -1,7 +1,7 @@
 -- Coach self sign-up (20261130300000_coach_signup.sql): off while billing_enabled is false; one trial per person and
 -- per business; a 6-digit code (hashed by the website) with 5 tries; the trial workspace. One transaction.
 begin;
-select plan(44);
+select plan(47);
 
 -- ---------- Helpers ----------
 select is(private.normalise_email(' A.B+promo@GoogleMail.com '), 'ab@gmail.com', 'gmail: lower case, dots and +tag removed, googlemail = gmail');
@@ -66,12 +66,12 @@ select is((select public.signup_check_code('11111111-0000-4000-8000-000000000001
 select tests.create_user('Jo.Coach@gmail.com', 'Jo Coach') as jo \gset
 select is(public.signup_start(gen_random_uuid(), 'jocoach+new@googlemail.com', 'Jo', '', 'Jo New Biz', 'US', null, 'h', null), 'exists',
   'an email that already has an account (any spelling) → exists');
--- Existing business name (another spelling) → 'business_used'.
+-- Existing business name (another spelling), another person: allowed (owner decision 30 Nov), flagged at completion.
 select tests.create_workspace('Pump Daddy Coaching', :'jo') as jows \gset
-select is(public.signup_start(gen_random_uuid(), 'other@t.local', 'Other', '', 'pump-daddy coaching', 'US', null, 'h', null), 'business_used',
-  'a business name already in use (any spelling) → business_used');
-select is((select count(*)::int from public.coach_signups where email in ('jocoach+new@googlemail.com', 'other@t.local')), 0,
-  'no code row for exists / business_used');
+select is(public.signup_start('11111111-0000-4000-8000-000000000005', 'other@t.local', 'Other', '', 'pump-daddy coaching', 'US', null, 'hash-5', null),
+  'code', 'a business name already in use by someone else still gets a code');
+select is((select array_agg(email order by email) from public.coach_signups where email in ('jocoach+new@googlemail.com', 'other@t.local')),
+  array['other@t.local'], 'no code row for an existing account; a row for the same-named business');
 
 -- ---------- Codes ----------
 select is((public.signup_check_code('11111111-0000-4000-8000-000000000004', 'wrong') ->> 'reason'), 'wrong', 'a wrong code is wrong');
@@ -104,14 +104,23 @@ select is((select signup_ip_country || '/' || normalised_email || '/' || timezon
   'IN/mayat@gmail.com/Asia/Kolkata', 'country, normalised email and time zone recorded');
 select throws_ok(format($$select public.signup_complete('11111111-0000-4000-8000-000000000004', %L)$$, :'maya'),
   '22023', 'signup_not_verified', 'a sign-up completes once');
+select is((select count(*)::int from public.billing_events where workspace_id = :'ws'), 0, 'a new business name is not flagged');
+
+-- The same-named business: a trial too, with a flag for the admins.
+select is((public.signup_check_code('11111111-0000-4000-8000-000000000005', 'hash-5') ->> 'ok'), 'true', 'the other person''s code is accepted');
+select tests.create_user('other@t.local', 'Other Coach') as other \gset
+select public.signup_complete('11111111-0000-4000-8000-000000000005', :'other') as ows \gset
+select is((select b.status::text || '/' || e.event_type || '/' || (e.payload ->> 'business_key') || '/' || (e.processed_at is not null)::text
+  from public.workspace_billing b join public.billing_events e on e.workspace_id = b.workspace_id where b.workspace_id = :'ows'),
+  'trialing/trial_flag_business_name/pumpdaddycoaching/true', 'it gets the trial, and a business-name flag for the admins');
 
 -- One trial per person, even after the workspace is gone.
 delete from public.workspaces where id = :'ws';
 delete from auth.users where id = :'maya';
 select is(public.signup_start(gen_random_uuid(), 'maya.t@gmail.com', 'Maya', '', 'Brand New Biz', 'US', null, 'h', null), 'trial_used',
   'the same person can''t start a second trial (claim kept after the workspace is deleted)');
-select is(public.signup_start(gen_random_uuid(), 'someone@else.com', 'S', '', 'MAYA  fit', 'US', null, 'h', null), 'business_used',
-  'nor can the same business');
+select is(public.signup_start(gen_random_uuid(), 'someone@else.com', 'S', '', 'MAYA  fit', 'US', null, 'h', null), 'code',
+  'another person may use the same business name (flagged when they finish)');
 
 -- ---------- Rate limits ----------
 select public.signup_start(gen_random_uuid(), 'rl@t.local', 'R', '', 'RL ' || g, 'US', null, 'h', null) from generate_series(1, 5) g;

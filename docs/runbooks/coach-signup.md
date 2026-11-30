@@ -20,11 +20,17 @@ Emails: the code, the welcome and the "no code for you" notice come from the web
 
 ## Abuse protections
 
-- One trial per person and per business: the email is normalised (lower case, `+tag` removed, Gmail dots removed,
-  googlemail = gmail) and the business name reduced to letters and digits. Both are kept in `trial_claims` even when
-  the workspace or account is deleted. Existing accounts and existing workspace names count too.
+- One trial per person: the email is normalised (lower case, `+tag` removed, Gmail dots removed, googlemail = gmail)
+  and kept in `trial_claims` even when the workspace or account is deleted. An email that already has an account
+  counts too.
+- **Privacy policy:** it must say that we keep this normalised email after an account is deleted, only to stop the
+  same person from taking a second free trial (trial-abuse prevention). Add this before billing is switched on.
+- Same business name, different person (owner decision, 30 Nov): allowed, with its own trial. The business name is
+  reduced to letters and digits; when it matches another workspace or trial, a `billing_events` row with
+  `event_type = 'trial_flag_business_name'` is recorded for the admins (`select * from billing_events where event_type =
+  'trial_flag_business_name'`; the admin billing pages can list it).
 - The form always answers "we sent you a code". A known email gets an email saying it already has an account (or had a
-  trial); a known business name gets one saying so. Nobody can find out from the form who is a customer.
+  trial). Nobody can find out from the form who is a customer.
 - Throwaway email services are refused (`packages/shared/src/billing/disposable-domains.ts`; add domains there).
 - Limits (SQLSTATE PT429): 5 sign-ups per email a day, 5 an hour and 20 a day per visitor (salted address hash,
   `SITE_FORM_IP_SALT`), 60 sign-ups a day in total (Resend's free plan sends 100 a day, invites included).

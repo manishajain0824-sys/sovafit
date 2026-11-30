@@ -10,6 +10,12 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-29-coach-billing-design.md` (§2 trial, §4 steps 2-3 and 5, §7 market, §8.1, §8.3 sign-up, §8.4 emails, §15 abuse, §17).
 
+> **Amendment (owner decisions, 30 Nov):** a business name already in use no longer blocks a new person. There is no
+> `business_used` status or notice; `signup_complete` gives the trial and records a `billing_events` row
+> (`trial_flag_business_name`) for the admins, and `trial_claims.business_key` is no longer unique. One trial per
+> person (normalised email) stays. One trial reminder, 3 days before the end. Migrations are renumbered
+> 20261130300000 / 20261130300100 (after #70).
+
 ## Global Constraints
 
 - Every new behaviour is behind `app_config.billing_enabled` (stays false). With it false: the sign-up page renders today's "Request access" form unchanged; the new RPCs refuse (`signup_closed`, SQLSTATE 55000); no trial email is claimed or sent; the coach site shows no banner and `/subscription` is 404.

@@ -4,14 +4,16 @@
 -- Supabase's public sign-up stays off ([auth] enable_signup = false). The website's server (service role) runs the
 -- whole flow (apps/web/src/app/marketing/signup/actions.ts):
 --   1. signup_start      checks, limits, and (for a new person) a pending row holding the hash of a 6-digit code;
---                        the website emails the code, or a notice when the email or business is already known, and
---                        answers the same either way (no account enumeration);
+--                        the website emails the code, or a notice when the email already has an account or had a
+--                        trial, and answers the same either way (no account enumeration);
 --   2. signup_check_code the code (5 tries, 15 minutes);
 --   3. Supabase Auth admin createUser (email confirmed: the code proved the inbox), then
 --   4. signup_complete   trial claim, workspace, owner membership and the billing row: trialing for 30 days, up to
 --                        15 clients (private.client_limit), market from the visitor's country.
--- One trial per person and per business: trial_claims keeps the normalised email and the business key, and outlives
--- the workspace. Existing accounts and existing workspace names count too.
+-- One trial per person: trial_claims keeps the normalised email (and the business key), and outlives the workspace;
+-- an existing account counts too. A business name already used by another workspace or trial does not stop a new
+-- person (owner decision, 30 Nov): the trial starts and a 'trial_flag_business_name' row in billing_events lets the
+-- admins look at it.
 
 create schema if not exists private;
 
@@ -58,10 +60,12 @@ revoke execute on function private.billing_enabled(), private.normalise_email(te
 -- Who has had a trial. Kept when the workspace is deleted, so deleting and signing up again is not a new trial.
 create table public.trial_claims (
   normalised_email text primary key,
-  business_key text not null unique,
+  business_key text not null,
   workspace_id uuid references public.workspaces (id) on delete set null,
   claimed_at timestamptz not null default now()
 );
+-- For the business-name flag (signup_complete): several people may share a business name.
+create index trial_claims_business_idx on public.trial_claims (business_key);
 
 -- Sign-ups in progress. No password: the browser keeps it until the code step.
 create table public.coach_signups (
@@ -94,8 +98,8 @@ revoke all on table public.trial_claims, public.coach_signups from public, anon,
 -- 1. Start ---------------------------------------------------------------------------------------------------------
 -- p_id: chosen by the website (the code hash is bound to it). p_country: CF-IPCountry as sent by Cloudflare (never the
 -- site's ?region= override); IN -> inr, anything else -> usd. p_visitor: the visitor's salted address hash, or null.
--- Returns 'code' (row stored: email the code), 'exists' (the email has an account), 'trial_used' (this person had a
--- trial) or 'business_used' (a workspace or trial with this business name exists). Limits (SQLSTATE PT429):
+-- Returns 'code' (row stored: email the code), 'exists' (the email has an account) or 'trial_used' (this person had a
+-- trial). A business name already in use is not a reason to refuse (see signup_complete). Limits (SQLSTATE PT429):
 -- signup_limit per email (5 a day) and per visitor (5 an hour, 20 a day); signup_busy for all sign-ups (60 a day,
 -- keeping Resend's 100 a day free for invites).
 create function public.signup_start(
@@ -145,10 +149,6 @@ begin
   if exists (select 1 from public.trial_claims c where c.normalised_email = v_norm) then
     return 'trial_used';
   end if;
-  if exists (select 1 from public.trial_claims c where c.business_key = v_key)
-     or exists (select 1 from public.workspaces w where private.business_key(w.name) = v_key) then
-    return 'business_used';
-  end if;
 
   -- A new code replaces this person's older ones.
   update public.coach_signups s set expires_at = now()
@@ -195,13 +195,15 @@ $$;
 -- p_user_id: the account the website just created for the sign-up's email. Returns the new workspace id.
 -- Raises signup_not_verified (22023) unless the code was checked in the last 30 minutes and the sign-up isn't
 -- complete; signup_wrong_account (22023) when the account has another email, a workspace or is an admin;
--- 23505 when this person or business already has a trial (a race with another sign-up).
+-- 23505 when this person already has a trial (a race with another sign-up).
 create function public.signup_complete(p_id uuid, p_user_id uuid) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
   r public.coach_signups%rowtype;
   v_user_email text;
   v_ws uuid;
+  v_key text;
+  v_same_name boolean;
 begin
   if not private.billing_enabled() then
     raise exception 'signup_closed' using errcode = '55000';
@@ -217,9 +219,14 @@ begin
     raise exception 'signup_wrong_account' using errcode = '22023';
   end if;
 
+  v_key := private.business_key(r.business_name);
+  -- Checked before this workspace exists, so it never matches itself.
+  v_same_name := exists (select 1 from public.trial_claims c where c.business_key = v_key)
+    or exists (select 1 from public.workspaces w where private.business_key(w.name) = v_key);
+
   insert into public.workspaces (name) values (r.business_name) returning id into v_ws;
   insert into public.trial_claims (normalised_email, business_key, workspace_id)
-  values (r.normalised_email, private.business_key(r.business_name), v_ws);
+  values (r.normalised_email, v_key, v_ws);
   insert into public.workspace_members (workspace_id, user_id, role) values (v_ws, p_user_id, 'owner');
   -- The billing row comes from the workspaces trigger (private.create_billing_row); this makes it the trial.
   update public.workspace_billing b
@@ -227,6 +234,15 @@ begin
       trial_ends_at = now() + interval '30 days', signup_ip_country = r.country,
       normalised_email = r.normalised_email, timezone = r.timezone
   where b.workspace_id = v_ws;
+  -- Same business name as another workspace or trial, another person: allowed, flagged for the admins. Stored as an
+  -- already-processed billing event (kept with a name snapshot if the workspace goes); the id can't clash with
+  -- Razorpay's (evt_...).
+  if v_same_name then
+    insert into public.billing_events (razorpay_event_id, event_type, payload, workspace_id, workspace_name, processed_at)
+    values ('sovafit:trial_flag_business_name:' || v_ws, 'trial_flag_business_name',
+            jsonb_build_object('business_key', v_key, 'business_name', r.business_name, 'signup_id', r.id),
+            v_ws, r.business_name, now());
+  end if;
   update public.coach_signups s set completed_at = now(), user_id = p_user_id, workspace_id = v_ws where s.id = p_id;
   return v_ws;
 end;
