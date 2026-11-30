@@ -7,6 +7,8 @@ import { NavProgress } from '@/components/nav-progress';
 import { Logo } from '@/components/ui';
 import { coachAvatarUrl } from '@/lib/avatar-url';
 import { requireCoach } from '@/lib/auth';
+import { loadWorkspaceBilling } from '@/lib/billing';
+import { TrialBanner } from '@/components/trial-banner';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
 import { DraftOwner } from '@/lib/use-page-draft';
 import { isInternalEmail, parseInternalEmails } from '@caltracker/shared';
@@ -38,12 +40,13 @@ const NAV_AFTER_LIBRARY: NavItem[] = [
 export default async function CoachLayout({ children }: { children: React.ReactNode }) {
   const coach = await requireCoach();
   const fullName = `${coach.firstName} ${coach.lastName}`.trim() || coach.email;
-  const [avatarUrl, unread] = await Promise.all([
+  const supabase = createServerSupabase();
+  const [avatarUrl, unread, billing] = await Promise.all([
     coachAvatarUrl(),
     // A failed count must not take the whole dashboard down; the sidebar badge refetches by itself in the browser.
-    createServerSupabase()
-      .then((supabase) => loadUnreadTotal(supabase, coach.workspaceId, coach.userId))
-      .catch(() => 0),
+    supabase.then((s) => loadUnreadTotal(s, coach.workspaceId, coach.userId)).catch(() => 0),
+    // Trial days left (billing step 2); nothing while billing is switched off.
+    supabase.then((s) => loadWorkspaceBilling(s, coach.workspaceId)).catch(() => ({ state: { kind: 'none' as const }, status: null })),
   ]);
   // PostHog gets the internal id only. The internal-account list is a server-only secret, so no email reaches the page.
   const person = {
@@ -94,7 +97,10 @@ export default async function CoachLayout({ children }: { children: React.ReactN
           <LegalLinks className={styles.legal} />
         </div>
       </CoachSidebar>
-      <main id="main-content" tabIndex={-1} className={styles.content}>{children}</main>
+      <main id="main-content" tabIndex={-1} className={styles.content}>
+        <TrialBanner state={billing.state} />
+        {children}
+      </main>
       {/* "Form discarded · Undo" outlives the form page it was started on. */}
       <DiscardToast />
       <AddedToast />
