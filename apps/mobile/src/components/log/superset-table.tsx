@@ -15,6 +15,7 @@ import {
   TABLE_LINE_BORDER,
   TABLE_PAD,
   TABLE_TAG,
+  TABLE_TAG_SLOP,
   TABLE_TICK,
   TABLE_TICK_MARGIN,
   columnLabels,
@@ -212,17 +213,17 @@ function Line({
           accessibilityRole="button"
           accessibilityLabel={menu ? `${line.name}. Options` : line.name}
           accessibilityHint={menu ? 'Skip an exercise this round, add a drop set, delete a set or write a note' : undefined}
-          // To the card's left edge (design review: the round's menu needs a 44 pt target).
-          hitSlop={{ top: 4, bottom: 4, left: TABLE_PAD + TABLE_LINE_BORDER, right: TABLE_GAP / 2 }}
+          // Past the card's left edge and up to the first box (design review: the round's menu needs a 44 pt target).
+          hitSlop={TABLE_TAG_SLOP}
           style={({ pressed }) => [styles.tag, { width: TABLE_TAG, minHeight: layout.box }, pressed && { opacity: pressedOpacity }]}
         >
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), line.kind === 'normal' ? styles.ink : styles.soft]}>
             {line.tag}
           </Text>
-          {/* A visible cue that the round number opens its menu, as the row ··· does elsewhere. */}
+          {/* A visible cue that the round number opens its menu: the app's bolder ••• (as on a post's menu). */}
           {menu ? (
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tagMore]}>
-              ···
+              •••
             </Text>
           ) : null}
         </Pressable>

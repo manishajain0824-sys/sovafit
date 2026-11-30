@@ -1,7 +1,7 @@
 import { WorkoutDoc, completeSet, completeSetWith, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { buildPage, buildSections, type SupersetPageModel } from './log-flow-model';
-import { columnLabels, labelFits, tickLine, supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES } from './superset-table';
+import { columnLabels, labelFits, tickLine, supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES, TABLE_TAG, TABLE_TAG_SLOP } from './superset-table';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -211,11 +211,30 @@ describe('tickLine (the round ✓)', () => {
 
   it('"Skip <exercise> this round": the others are ticked, the skipped set stays open with no numbers', () => {
     const base = two();
-    const skip = base.blocks[0].exercises[1].id;
-    const log = tickLine(base, lineOf(base, 0), false, ctx, skip);
+    const skipped = new Set([base.blocks[0].exercises[1].sets[0].id]);
+    const log = tickLine(base, lineOf(base, 0), false, ctx, skipped);
     const [a, b] = sets(log, 0);
     expect(a.completedAt).toBe(NOW);
     expect(b).toMatchObject({ completedAt: null, actualReps: null, actualWeightKg: null });
+  });
+
+  it('a skipped set stays skipped when the round\'s ✓ is tapped again', () => {
+    const base = two();
+    const skipped = new Set([base.blocks[0].exercises[1].sets[0].id]);
+    let log = tickLine(base, lineOf(base, 0), false, ctx, skipped);
+    log = tickLine(log, lineOf(log, 0), false, ctx, skipped);
+    const [a, b] = sets(log, 0);
+    expect(a.completedAt).toBe(NOW);
+    expect(b).toMatchObject({ completedAt: null, actualReps: null, actualWeightKg: null });
+    // Taken off the list (the person typed in it): the ✓ ticks it like any open set.
+    log = tickLine(log, lineOf(log, 0), false, ctx, new Set());
+    expect(sets(log, 0)[1].completedAt).toBe(NOW);
+  });
+});
+
+describe('the round number (its menu)', () => {
+  it('is at least 44 pt wide to tap', () => {
+    expect(TABLE_TAG + TABLE_TAG_SLOP.left + TABLE_TAG_SLOP.right).toBeGreaterThanOrEqual(44);
   });
 });
 
