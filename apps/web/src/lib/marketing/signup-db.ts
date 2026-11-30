@@ -1,6 +1,6 @@
 import 'server-only';
 import { siteServiceClient } from './service';
-import { errorSummary } from '@/lib/error-summary';
+import { errorSummary } from '@caltracker/shared';
 
 // Coach self sign-up's calls to the database and Supabase Auth, as the service role
 // (supabase/migrations/20261130300000_coach_signup.sql). Each returns a plain result and never throws, so the actions

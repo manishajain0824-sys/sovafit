@@ -31,7 +31,7 @@ describe('parseStack', () => {
       ['?', 'https://coach.sovafit.app/_next/static/chunks/webpack.js', 3, 4],
       ['loadClients', 'https://coach.sovafit.app/_next/static/chunks/main.js', 10, 20],
       ['ClientRow', 'https://coach.sovafit.app/_next/static/chunks/app/clients-3f2a.js', 1, 2345],
-      ['fake', '<unknown>', undefined, undefined],
+      ['?', '<unknown>', undefined, undefined],
     ]);
     expect(JSON.stringify(frames)).not.toMatch(PII);
   });
@@ -52,6 +52,24 @@ describe('parseStack', () => {
       ['anonymous', '[native code]', false],
       ['TodayScreen', 'main.jsbundle', true],
     ]);
+  });
+
+  it('finishes fast on pathological input (no polynomial backtracking)', () => {
+    const started = performance.now();
+    const inputs = [
+      `    at ${'a ('.repeat(20_000)}`,
+      `${'@'.repeat(50_000)}:1`,
+      `    at x (${':1'.repeat(30_000)})`,
+      `    at f (https://x.app/${'/'.repeat(50_000)}a.js:1:2)`,
+      Array.from({ length: 5000 }, () => `    at ${' ('.repeat(90)}x:1:2)`).join('\n'),
+    ];
+    for (const input of inputs) parseStack(input);
+    expect(scrubFrameFile(`https://x.app/${'/'.repeat(50_000)}`)).toBe('https://x.app/');
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('skips frame lines over 500 characters', () => {
+    expect(parseStack(`    at f (https://x.app/${'a'.repeat(600)}.js:1:2)\n    at g (https://x.app/b.js:1:2)`).map((f) => f.function)).toEqual(['g']);
   });
 
   it('caps the number of frames and ignores non-strings', () => {

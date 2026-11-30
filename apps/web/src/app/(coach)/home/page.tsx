@@ -16,7 +16,7 @@ import { RunAssessment } from '../assessments/run-assessment';
 import { HomeView } from './home-view';
 import { PinnedForms } from './pinned-forms';
 import styles from './home.module.css';
-import { errorSummary } from '@/lib/error-summary';
+import { errorSummary } from '@caltracker/shared';
 
 export const metadata: Metadata = { title: 'Home' };
 

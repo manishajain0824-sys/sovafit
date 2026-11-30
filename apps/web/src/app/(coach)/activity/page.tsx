@@ -22,7 +22,7 @@ import { loadPlannedNames, swapText, type SwapColumns } from '@/lib/workout-swap
 import { ClientFilter } from './client-filter';
 import { ActivityFeed, type FeedRow } from './activity-feed';
 import styles from './activity.module.css';
-import { errorSummary } from '@/lib/error-summary';
+import { errorSummary } from '@caltracker/shared';
 
 export const metadata: Metadata = { title: 'Activity' };
 

@@ -11,6 +11,7 @@ export {
   sanitizeClientErrorProps,
   scrubFrameFile,
 } from './client-error';
+export { errorSummary } from './error-summary';
 export type { ClientErrorInput, ClientErrorProps, ClientErrorTag, ClientErrorWhere } from './client-error';
 export { ALLOWED_KEYS } from './events';
 export type { AnalyticsProps, EventName, TaskName } from './events';

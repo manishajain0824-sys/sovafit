@@ -22,7 +22,7 @@ import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { MAX_EXERCISE_PHOTOS, isExercisePhotoPath } from '@/lib/corrective-library';
-import { errorSummary } from '@/lib/error-summary';
+import { errorSummary } from '@caltracker/shared';
 
 export type SaveOverrideOutcome = { ok: true } | ActionFailure;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorSummary } from './error-summary';
+import { errorSummary } from '../../src/analytics/error-summary';
 
 describe('errorSummary', () => {
   it('keeps the class, code and status, never the message', () => {

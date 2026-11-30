@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { clearSessionStep, sessionClaims } from '@/lib/coach-security/server';
 import { forgetSession } from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { errorSummary } from '@/lib/error-summary';
+import { errorSummary } from '@caltracker/shared';
 
 export async function POST() {
   const supabase = await createServerSupabase();

@@ -92,7 +92,10 @@ export function scrubFrameFile(raw: string): string {
   const cut = file.search(/[?#&]/);
   if (cut !== -1) file = file.slice(0, cut);
   if (!/^(https?|webpack|app|blob):/.test(file) && !EXTENSION.test(file)) file = file.split('/').pop() ?? '';
-  file = file.replace(UUID, '[id]').replace(/\/{2,}$/, '/');
+  file = file.replace(UUID, '[id]');
+  let end = file.length;
+  while (end > 1 && file[end - 1] === '/' && file[end - 2] === '/') end--;
+  file = file.slice(0, end);
   return FILE_PATTERN.test(file) ? file : '<unknown>';
 }
 
@@ -111,10 +114,50 @@ function frame(fn: string | undefined, file: string, line?: string, col?: string
   return out;
 }
 
-// V8 / Hermes: "    at fn (file:1:2)", "    at file:1:2", "    at fn (address at file:1:2)", "    at fn (native)".
-const V8_LINE = /^\s*at (?:(.+?) \()?(.+?)(?::(\d+))?(?::(\d+))?\)?$/;
-// JavaScriptCore / Firefox: "fn@file:1:2", "@file:1:2", "global code@file:1:2".
-const AT_LINE = /^\s*(.*?)@(.+?)(?::(\d+))?(?::(\d+))?$/;
+/** Frame lines longer than this are skipped (nothing real is that long; keeps parsing linear and cheap). */
+const MAX_LINE = 500;
+/** Stacks are read up to this many characters. */
+const MAX_STACK = 20_000;
+const TRAILING_NUMBER = /:(\d{1,9})$/;
+
+/** `file:line:col` / `file:line` / `file` split from the right (no backtracking regex). */
+function splitLocation(loc: string): { file: string; line?: string | undefined; col?: string | undefined } {
+  const last = TRAILING_NUMBER.exec(loc);
+  if (!last) return { file: loc };
+  const rest = loc.slice(0, last.index);
+  const prev = TRAILING_NUMBER.exec(rest);
+  if (!prev) return { file: rest, line: last[1] };
+  return { file: rest.slice(0, prev.index), line: prev[1], col: last[1] };
+}
+
+type RawFrame = { fn?: string | undefined; file: string; line?: string | undefined; col?: string | undefined };
+
+/** V8 / Hermes: "at fn (file:1:2)", "at file:1:2", "at fn (address at file:1:2)", "at fn (native)". */
+function parseV8Line(line: string): RawFrame | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('at ')) return null;
+  const rest = trimmed.slice(3);
+  const open = rest.lastIndexOf(' (');
+  let fn: string | undefined;
+  let loc = rest;
+  if (open > 0 && rest.endsWith(')')) {
+    fn = rest.slice(0, open);
+    loc = rest.slice(open + 2, -1);
+  }
+  if (fn?.startsWith('async ')) fn = fn.slice(6);
+  else if (fn?.startsWith('new ')) fn = fn.slice(4);
+  return { fn, ...splitLocation(loc) };
+}
+
+/** JavaScriptCore / Firefox: "fn@file:1:2", "@file:1:2", "global code@file:1:2" (must end in a line number). */
+function parseAtLine(line: string): RawFrame | null {
+  const trimmed = line.trim();
+  const at = trimmed.indexOf('@');
+  if (at < 0) return null;
+  const loc = splitLocation(trimmed.slice(at + 1));
+  if (!loc.line) return null;
+  return { fn: trimmed.slice(0, at) || undefined, ...loc };
+}
 
 /**
  * Stack frames, innermost LAST (PostHog's order). Never reads the message: V8 and Hermes put `Name: message` (maybe
@@ -123,15 +166,14 @@ const AT_LINE = /^\s*(.*?)@(.+?)(?::(\d+))?(?::(\d+))?$/;
  */
 export function parseStack(stack: unknown): ClientErrorFrame[] {
   if (typeof stack !== 'string') return [];
-  const lines = stack.split('\n');
-  const v8 = lines.some((l) => /^\s*at /.test(l));
+  const lines = stack.slice(0, MAX_STACK).split('\n').filter((l) => l.length <= MAX_LINE);
+  const v8 = lines.some((l) => l.trim().startsWith('at '));
   const frames: ClientErrorFrame[] = [];
   for (const line of lines) {
-    const m = v8 ? (/^\s*at /.test(line) ? V8_LINE.exec(line) : null) : AT_LINE.exec(line);
-    if (!m || !m[2]) continue;
-    if (!v8 && !m[3]) continue;
-    const file = m[2] === 'native' ? '[native code]' : m[2];
-    frames.push(frame(m[1]?.replace(/^(async|new) /, '') || undefined, file, m[3], m[4]));
+    const raw = v8 ? parseV8Line(line) : parseAtLine(line);
+    if (!raw || !raw.file) continue;
+    const file = raw.file === 'native' ? '[native code]' : raw.file;
+    frames.push(frame(raw.fn, file, raw.line, raw.col));
     if (frames.length >= MAX_FRAMES) break;
   }
   return frames.reverse();

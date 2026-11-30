@@ -1,4 +1,5 @@
 import { ErrorRateLimiter } from './caltracker/analytics/client-error.ts';
+import { errorSummary } from './caltracker/analytics/error-summary.ts';
 import { buildServerErrorEvent } from './caltracker/analytics/server-error.ts';
 import { applyUsageSharing, fetchUsageSharing } from './caltracker/analytics/usage-sharing.ts';
 import { publishableKey } from './keys.ts';
@@ -145,7 +146,8 @@ export function withErrorReporting(
     try {
       res = await handler(req);
     } catch (error) {
-      console.error(error);
+      // Class and code only: the message can quote request data (Supabase keeps function logs).
+      console.error(`${where} failed: ${errorSummary(error)}`);
       report(req, where, error, true, deps, () => limiter.allow(`throw|${errorName(error)}`, Date.now()));
       return new Response('Internal Server Error', { status: 500 });
     }

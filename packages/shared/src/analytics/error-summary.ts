@@ -1,7 +1,7 @@
 /**
  * What a server log line may say about an error: its class and its code / HTTP status, never its message or details
- * (a database message can quote a row's values: names, emails, message text). Server logs are kept by Cloudflare
- * Workers Logs for 3 days (docs/runbooks/monitoring.md). Example: `PostgrestError 23505`, `FunctionsHttpError 500`.
+ * (a database message can quote a row's values: names, emails, message text). Website server logs are kept by
+ * Cloudflare Workers Logs for 3 days, Edge Function logs by Supabase (docs/runbooks/monitoring.md). Example: `PostgrestError 23505`, `FunctionsHttpError 500`.
  */
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 const CODE = /^[A-Za-z0-9_.-]{1,40}$/;

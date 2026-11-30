@@ -6,7 +6,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import { AssessmentsTop } from '../top';
 import { formClientChoices } from './filled/actions';
 import { FormsView } from './forms-view';
-import { errorSummary } from '@/lib/error-summary';
+import { errorSummary } from '@caltracker/shared';
 
 export const metadata: Metadata = { title: 'Forms · Assessments' };
 

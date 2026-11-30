@@ -8,7 +8,7 @@ import { loadLibrary, loadTemplates } from '../clients/[clientId]/assessments/lo
 import { loadClientAssessments } from './data';
 import { RunHero, type HeroClient } from './run-hero';
 import styles from './assessments.module.css';
-import { errorSummary } from '@/lib/error-summary';
+import { errorSummary } from '@caltracker/shared';
 
 /**
  * "Run an assessment" with its data (AS1, AS2): the box at the top of every Assessments tab and on Home (2026-11-28,
