@@ -70,7 +70,7 @@ export function parseBillingState(raw: unknown): BillingState | null {
     clientsLockedOut: r.clients_locked_out === true,
     status: r.status as BillingStatus,
     tier: typeof r.tier === 'string' ? r.tier : 'free',
-    limit: r.limit as number | null,
+    limit: r.limit,
     active: r.active as number,
     paused: r.paused as number,
     openInvites: r.open_invites as number,
