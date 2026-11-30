@@ -52,7 +52,8 @@ export type PageHandlers = {
   onSwap: (ex: ExerciseModel) => void;
   /** "Which one are you doing?": the planned exercise or the coach's substitute. */
   onSubstitute: (ex: ExerciseModel) => void;
-  onMore: (ex: ExerciseModel) => void;
+  /** "Last time": the previous session's sets for this exercise. */
+  onLastTime: (ex: ExerciseModel) => void;
   /** The pick-one switch: choose this option (allowed until one of its sets is ticked). */
   onChoose: (blockId: string, logExerciseId: string) => void;
 };
@@ -263,7 +264,7 @@ function SingleExercise({
         onSwap={can.swap ? () => handlers.onSwap(ex) : null}
         onAddExercise={onAddExercise}
         addExerciseReason={addExerciseReason}
-        onMore={can.more ? () => handlers.onMore(ex) : null}
+        onLastTime={can.history ? () => handlers.onLastTime(ex) : null}
       />
       <SubstituteStrip ex={ex} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} />
       {layout.split ? cardView : null}
@@ -419,7 +420,7 @@ export function OptionPage({ model, ...common }: Common & { model: OptionPageMod
 
 /**
  * A superset (approved Superset boards SS1–SS5, LG1; logger-changes board): "Superset B" with Collapse all / Expand all,
- * the exercises as slim rows (photo, its number on its colour, Last, Swap, ···), then the round cards. Each exercise
+ * the exercises as slim rows (photo, its number on its colour, Last, Swap), then the round cards. Each exercise
  * keeps its colour and number everywhere (the dot, and a stripe down its rows); no A1 / B1 letters. Every round folds into one line with its numbers; on first open only
  * the current round is open, and finishing a round folds it and opens the next. "+ Add round", then Mark all.
  */
@@ -576,8 +577,15 @@ export function SupersetPage({
                     </Text>
                     {ex.lastLine || ex.badges.length > 0 ? (
                       <View style={[styles.rowCentre, styles.wrap, { gap: space[2] }]}>
+                        {/* Tapping "Last: …" opens last time's sheet (the card has no ··· menu any more). */}
                         {ex.lastLine ? (
-                          <Text testID={`last-line-${idKey}`} style={[text('caption'), styles.soft]}>
+                          <Text
+                            testID={`last-line-${idKey}`}
+                            onPress={can.history ? () => handlers.onLastTime(ex) : undefined}
+                            accessibilityRole={can.history ? 'button' : undefined}
+                            accessibilityLabel={can.history ? `${ex.lastLine}. Last time for ${ex.name}` : undefined}
+                            style={[text('caption'), styles.soft, can.history && styles.underline]}
+                          >
                             {ex.lastLine}
                           </Text>
                         ) : null}
@@ -587,19 +595,15 @@ export function SupersetPage({
                     ) : null}
                   </View>
                 </View>
-                {can.swap || can.more ? (
-                  <View style={[styles.rowCentre, { gap: space[2] }]}>
-                    {can.swap ? (
-                      <Tool
-                        title="Swap"
-                        label={ex.substitute !== null && !ex.substitute.locked ? `Substitute available for ${ex.name}` : `Swap ${ex.name}`}
-                        testID={`swap-${idKey}`}
-                        dotted={ex.substitute !== null && !ex.substitute.locked}
-                        onPress={() => handlers.onSwap(ex)}
-                      />
-                    ) : null}
-                    {can.more ? <Tool title="···" label={`More for ${ex.name}`} testID={`more-${idKey}`} onPress={() => handlers.onMore(ex)} /> : null}
-                  </View>
+                {/* Swap only: its sheet also holds Remove exercise (no ··· menu; coach advisor, 30 Nov). */}
+                {can.swap ? (
+                  <Tool
+                    title="Swap"
+                    label={ex.substitute !== null && !ex.substitute.locked ? `Substitute available for ${ex.name}` : `Swap ${ex.name}`}
+                    testID={`swap-${idKey}`}
+                    dotted={ex.substitute !== null && !ex.substitute.locked}
+                    onPress={() => handlers.onSwap(ex)}
+                  />
                 ) : null}
               </View>
               {help ? (
@@ -694,6 +698,7 @@ const styles = StyleSheet.create({
   split: { flexDirection: 'row', alignItems: 'flex-start' },
   noteCard: { backgroundColor: palette.surface },
   soft: { color: palette.text2 },
+  underline: { textDecorationLine: 'underline' },
   note: { backgroundColor: palette.infoBg, color: palette.text, overflow: 'hidden' },
   overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.4 },
   strip: { backgroundColor: palette.tape, color: palette.ink, overflow: 'hidden' },

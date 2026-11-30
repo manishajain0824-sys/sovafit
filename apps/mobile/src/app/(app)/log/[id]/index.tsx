@@ -82,14 +82,10 @@ import { coachFirstName } from '@/lib/workouts-plan';
 import {
   addDropSet,
   addRound,
-  dropPlan,
-  exerciseDropSetId,
-  exerciseMenu,
   setMenu as setMenuOf,
   setRows,
   buildPage,
   buildSections,
-  deleteChoices,
   deletedSetMessage,
   elapsedLabel,
   finishModel,
@@ -242,6 +238,9 @@ export default function LogScreen() {
   );
 }
 
+/** How long a sheet takes to close before an alert can show over the screen (iOS). */
+const SHEET_CLOSE_MS = 400;
+
 /**
  * Where a fresh open lands: straight on the first set to do (Start goes to the first set, approved Today board); the
  * overview is one tap away in the header. An empty workout (unplanned, before its first exercise) opens its add page.
@@ -332,7 +331,6 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const [noteFor, setNoteFor] = useState<LogExerciseDoc | null>(null);
   const [infoFor, setInfoFor] = useState<{ name: string; exerciseId: string } | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
-  const [menuFor, setMenuFor] = useState<LogExerciseDoc | null>(null);
   /**
    * A set's menu (its ··· or a long press: Add drop set, Delete set), "Delete set" → which set, from the ⋯ menu, or a
    * superset's "Drop set for which exercise?".
@@ -370,7 +368,6 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     Keyboard.dismiss();
     setPicker(null);
     setNoteFor(null);
-    setMenuFor(null);
     setSetMenu(null);
     setSubFor(null);
     setFinishOpen(false);
@@ -639,6 +636,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     };
   }, [withPick, op, tick, markDone, docOf, addDropNow, deleteNow]);
 
+  /** Last time's sheet (showHistory below, which reads the latest last results). */
+  const showHistoryRef = useRef<(ex: LogExerciseDoc) => void>(() => undefined);
   const handlers: PageHandlers = useMemo(
     () => ({
       table: tableFor,
@@ -681,9 +680,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         const doc = docOf(ex.logExerciseId);
         if (doc && substituteOf(doc)?.locked === false) setSubFor(doc);
       },
-      onMore: (ex) => {
+      onLastTime: (ex) => {
+        Keyboard.dismiss();
         const doc = docOf(ex.logExerciseId);
-        if (doc) setMenuFor(doc);
+        if (doc) showHistoryRef.current(doc);
       },
       onChoose: (blockId, logExerciseId) => {
         Keyboard.dismiss();
@@ -693,7 +693,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     [tableFor, op, withPick, docOf, addDropNow, addDropsNow],
   );
 
-  /** Last time's sheet for an exercise (from ···): the date and each set. */
+  /** Last time's sheet for an exercise (the Last time chip, or "Last: …" on a superset): the date and each set. */
   const showHistory = (ex: LogExerciseDoc) => {
     const lines = historyLines(ex, last[ex.exerciseId]?.sets ?? [], units);
     const when = last[ex.exerciseId]?.finishedAt;
@@ -703,6 +703,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       testID: 'history-sheet',
     });
   };
+  showHistoryRef.current = showHistory;
 
   /**
    * Mark all (approved LG2 board): ticks straight away, then "4 sets ticked · Undo" for 5 seconds instead of a
@@ -762,49 +763,6 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     setDeleted(null);
   }, [screenKey]);
 
-  const menuItems: MenuItem[] = (() => {
-    const ex = menuFor;
-    if (!ex) return [];
-    // Add drop set follows the last ticked working set, else the outlined one, else the last (exerciseDropSetId).
-    const block = blockOf(ex.id);
-    const dropAfter = block ? exerciseDropSetId(block, ex) : null;
-    const canDrop = dropAfter !== null && dropPlan(ex, dropAfter, units, prefillSets(ex, last, { history, units })) !== null;
-    const deletable = deleteChoices(ex, units, last[ex.exerciseId]?.sets ?? []);
-    // Note for Demo, Last time, How to do it, Add set, Add drop set, Delete set, Remove exercise (approved SS5 board).
-    return exerciseMenu(ex, { coachName, hasLastTime: !!last[ex.exerciseId], deletable: deletable.length > 0, canDrop }).map((m): MenuItem => {
-      switch (m.key) {
-        case 'note':
-          return { title: m.title, testID: 'menu-note', onPress: () => setNoteFor(ex) };
-        case 'history':
-          return { title: m.title, testID: 'menu-history', onPress: () => showHistory(ex) };
-        case 'info':
-          return { title: m.title, testID: 'menu-info', onPress: () => setInfoFor({ name: ex.exerciseName, exerciseId: ex.exerciseId }) };
-        case 'add-set':
-          return { title: m.title, testID: 'menu-add-set', onPress: () => void op((l) => addLogSet(withPick(ex.id)(l), ex.id, randomUUID, nowIso())) };
-        case 'add-drop':
-          return { title: m.title, testID: 'menu-add-drop', onPress: () => dropAfter && addDropNow(ex.id, dropAfter) };
-        case 'delete-set':
-          return {
-            title: m.title,
-            testID: 'menu-delete-a-set',
-            destructive: true,
-            onPress: () =>
-              setSetMenu({
-                title: `Delete which set? · ${ex.exerciseName}`,
-                items: deletable.map((c, i) => ({
-                  title: c.title,
-                  testID: `menu-delete-set-${i}`,
-                  destructive: true,
-                  onPress: () => deleteNow(ex.id, c.setId),
-                })),
-              }),
-          };
-        case 'remove':
-          return { title: m.title, testID: 'menu-remove-exercise', destructive: true, onPress: () => confirmRemoveExercise(ex) };
-      }
-    });
-  })();
-
   const confirmRemoveExercise = (ex: LogExerciseDoc) => {
     const choice = blockOf(ex.id)?.kind === 'choice';
     Alert.alert(`Remove ${ex.exerciseName}?`, choice ? 'The whole pick-one group is removed from this workout.' : 'Its sets are removed from this workout.', [
@@ -819,6 +777,16 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         },
       },
     ]);
+  };
+
+  /**
+   * Remove exercise, from the bottom of its Swap sheet (no ··· menu any more): the sheet closes, then the same question
+   * as before (after the sheet has gone: iOS can't show an alert while a sheet is still closing).
+   */
+  const removeFromSheet = (ex: LogExerciseDoc) => {
+    setPicker(null);
+    setSubFor(null);
+    setTimeout(() => confirmRemoveExercise(ex), SHEET_CLOSE_MS);
   };
 
   /** + Exercise: the picker, or (the session is full) why not. */
@@ -926,6 +894,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         visible={picker !== null}
         onPick={pick}
         onClose={() => setPicker(null)}
+        remove={picker?.mode === 'swap' && can.more ? () => removeFromSheet(picker.ex) : null}
       />
       <ExerciseInfoSheet name={infoFor?.name ?? null} detail={infoFor ? details[infoFor.exerciseId] : undefined} onClose={() => setInfoFor(null)} />
       <NoteSheet
@@ -959,12 +928,12 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Switch', onPress: run },
               ]),
-            400,
+            SHEET_CLOSE_MS,
           );
         }}
         onClose={() => setSubFor(null)}
+        onRemove={subFor && can.more ? () => removeFromSheet(subFor) : null}
       />
-      <ActionMenu title={menuFor?.exerciseName ?? null} items={menuItems} onClose={() => setMenuFor(null)} />
       <ActionMenu title={setMenu?.title ?? null} subtitle={setMenu?.subtitle} items={setMenu?.items ?? []} onClose={() => setSetMenu(null)} />
       <KeyboardBar nav={fieldNav} />
       <FinishSheet

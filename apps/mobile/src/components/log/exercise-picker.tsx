@@ -21,6 +21,7 @@ import type { LoadedExerciseIndex } from '@/lib/exercise-index';
 import { contentMaxWidth, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { track } from '@/lib/analytics/client';
+import { RemoveExerciseButton } from './log-sheets';
 import type { ShownError } from '@/lib/error-shown';
 
 const NO_FILTERS: SearchFilters = { muscles: [], equipment: [], customOnly: false };
@@ -73,6 +74,7 @@ export function ExercisePicker({
   visible,
   onPick,
   onClose,
+  remove = null,
 }: {
   title: string;
   /** Under the title: where an added exercise goes ("For this session only, after Bench Press. …"). */
@@ -80,6 +82,8 @@ export function ExercisePicker({
   visible: boolean;
   onPick: (ex: ExercisePick) => void;
   onClose: () => void;
+  /** Swapping: "Remove exercise" under the list; null hides it. */
+  remove?: (() => void) | null;
 }) {
   const { text, space, radius } = useTheme();
   const [query, setQuery] = useState('');
@@ -154,7 +158,8 @@ export function ExercisePicker({
             testID="exercise-search"
             value={query}
             onChangeText={setQuery}
-            autoFocus
+            // Swapping: no keypad at first, so Remove exercise at the bottom stays in view.
+            autoFocus={!remove}
             autoCorrect={false}
             returnKeyType="search"
             placeholder="Squat, push-up, row…"
@@ -220,6 +225,7 @@ export function ExercisePicker({
               </Pressable>
             )}
           />
+          {remove ? <RemoveExerciseButton onPress={remove} /> : null}
         </View>
       </SafeAreaView>
     </Modal>

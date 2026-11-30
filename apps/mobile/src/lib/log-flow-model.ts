@@ -1034,43 +1034,6 @@ export const addRound = addLogRound;
 export { addDropSet, dropPlan };
 
 /**
- * The set the exercise ··· menu's "Add drop set" follows: the last ticked working set, else the set the outline is
- * on (cursorStep) when it is this exercise's working set or drop, else the exercise's last working set.
- */
-export function exerciseDropSetId(block: LogBlockDoc, ex: LogExerciseDoc): string | null {
-  const ticked = ex.sets
-    .filter((s) => s.setType === 'normal' && s.completedAt !== null)
-    .reduce<LogSetDoc | null>((a, s) => (a === null || Date.parse(s.completedAt!) >= Date.parse(a.completedAt!) ? s : a), null);
-  if (ticked) return ticked.id;
-  // The outline, only on a working set or a drop (a warm-up under it would hide "Add drop set").
-  const cursor = cursorStep(block);
-  if (cursor && cursor.kind !== 'warmup' && block.exercises[cursor.exerciseIndex]?.id === ex.id) return cursor.setId;
-  return [...ex.sets].reverse().find((s) => s.setType === 'normal')?.id ?? null;
-}
-
-export type MenuKey = 'note' | 'history' | 'info' | 'add-set' | 'add-drop' | 'delete-set' | 'remove';
-
-/**
- * An exercise's ··· menu, in order (approved SS5 board): Note for Demo, Last time, How to do it, Add set, Add drop
- * set, Delete set, Remove exercise. Last time only with a last time; Add drop set only when its set can have one
- * (dropPlan); Delete set only when a set may go.
- */
-export function exerciseMenu(
-  ex: LogExerciseDoc,
-  o: { coachName: string | null; hasLastTime: boolean; deletable: boolean; canDrop: boolean },
-): Array<{ key: MenuKey; title: string; destructive?: boolean }> {
-  return [
-    { key: 'note' as const, title: `Note for ${o.coachName ?? 'your coach'}` },
-    ...(o.hasLastTime ? [{ key: 'history' as const, title: 'Last time' }] : []),
-    { key: 'info' as const, title: 'How to do it' },
-    { key: 'add-set' as const, title: 'Add set' },
-    ...(o.canDrop ? [{ key: 'add-drop' as const, title: 'Add drop set' }] : []),
-    ...(o.deletable ? [{ key: 'delete-set' as const, title: 'Delete set', destructive: true }] : []),
-    { key: 'remove' as const, title: 'Remove exercise', destructive: true },
-  ];
-}
-
-/**
  * A set row's menu (its ··· or a long press): Add drop set above Delete set (approved SS3 board). Delete set is always
  * there; on the exercise's last set it is off, with the reason (logger-changes board).
  */

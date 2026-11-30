@@ -6,6 +6,7 @@ import { tapTarget } from '@caltracker/design-tokens';
 import { FEELINGS, type Feeling } from '@caltracker/shared';
 import { Button, TextButton, TextField } from '@/components/ui';
 import { CloseButton, SheetHeader } from '@/components/ui/nav-buttons';
+import { Divider } from '@/components/ui/divider';
 import { sheetDraft, type FinishModel, type SubstituteCard } from '@/lib/log-flow-model';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -43,18 +44,36 @@ export function InfoSheet({
   );
 }
 
+/**
+ * "Remove exercise" at the bottom of the Swap sheets (the library picker and the substitute sheet), set apart by a line
+ * and in red: the exercise ··· menu is gone (coach advisor, 30 Nov), so this is where it lives now. The screen asks to
+ * confirm, as before.
+ */
+export function RemoveExerciseButton({ onPress }: { onPress: () => void }) {
+  const { space } = useTheme();
+  return (
+    <View style={{ paddingTop: space[3] }}>
+      <Divider edge="top" />
+      <TextButton testID="swap-remove-exercise" title="Remove exercise" destructive onPress={onPress} />
+    </View>
+  );
+}
+
 /** "Which one are you doing?": the planned exercise or the coach's substitute. Tapping a card chooses it. */
 export function SubstituteSheet({
   context,
   cards,
   onChoose,
   onClose,
+  onRemove = null,
 }: {
   /** "Resistance Training · Superset 3"; null hides the sheet. */
   context: string | null;
   cards: SubstituteCard[];
   onChoose: (substituteId: string | null) => void;
   onClose: () => void;
+  /** "Remove exercise" at the bottom; null hides it (read only). */
+  onRemove?: (() => void) | null;
 }) {
   const { text, space, radius } = useTheme();
   return (
@@ -92,6 +111,7 @@ export function SubstituteSheet({
             </Pressable>
           ))}
           <Text style={text('caption')}>Your coach will see which one you did.</Text>
+          {onRemove ? <RemoveExerciseButton onPress={onRemove} /> : null}
         </View>
       </SafeAreaView>
     </Modal>
