@@ -3,21 +3,50 @@ import { cx } from '@/components/site/cx';
 import { SiteShell } from '@/components/site/shell';
 import { SiteForm } from '@/components/site/site-form';
 import { loadSite, type SitePageProps } from '@/components/site/site';
+import { SignupForm } from '@/components/site/signup-form';
 import { turnstileSiteKey } from '@/lib/coach-security/turnstile';
+import { billingEnabled } from '@/lib/marketing/signup-db';
 
-export const metadata: Metadata = {
-  title: { absolute: 'Request your Sovafit free trial' },
-  description:
-    'Request your 30-day Sovafit free trial: every feature, up to 15 clients, no card.',
-};
+// While app_config.billing_enabled is false (today): the "Request access" form, which emails support. When it is
+// switched on: self sign-up (billing spec §4 step 2), with the approved mockup's wording.
+
+export async function generateMetadata(): Promise<Metadata> {
+  return (await billingEnabled())
+    ? { title: { absolute: 'Start your Sovafit free trial' }, description: 'Start your 30-day free trial. Every feature, up to 15 clients.' }
+    : {
+        title: { absolute: 'Request your Sovafit free trial' },
+        description: 'Request your 30-day Sovafit free trial: every feature, up to 15 clients, no card.',
+      };
+}
 
 export default async function Page({ searchParams }: SitePageProps) {
-  const site = await loadSite(searchParams);
+  const [site, open] = await Promise.all([loadSite(searchParams), billingEnabled()]);
   const { href } = site;
   return (
     <SiteShell site={site} current="signup">
       <section className={cx('phead plain dark')}>
         <div className={cx('wrap in signgrid')}>
+          {open ? (
+            <>
+              <div className={cx('sg-head')}>
+                <h1 className={cx('h1')}>Start your 30‑day free trial</h1>
+                <p className={cx('lede')}>Every feature, up to 15 clients.</p>
+              </div>
+              <SignupForm
+                siteKey={turnstileSiteKey()}
+                country={site.country}
+                legal={
+                  <p className={cx('legal')}>
+                    By signing up you agree to the{' '}
+                    <a href={href('/terms')}>Terms</a>,{' '}
+                    <a href={href('/privacy')}>Privacy Policy</a> and{' '}
+                    <a href={href('/refund')}>Refund and cancellation policy</a>.
+                  </p>
+                }
+              />
+            </>
+          ) : (
+            <>
           <div className={cx('sg-head')}>
             <h1 className={cx('h1')}>Request your 30‑day free trial</h1>
             <p className={cx('lede')}>
@@ -39,10 +68,12 @@ export default async function Page({ searchParams }: SitePageProps) {
               </p>
             }
           />
+            </>
+          )}
           <div className={cx('sg-cards')}>
             <ul className={cx('pts')} style={{ gridTemplateColumns: '1fr' }}>
               <li className={cx('dk')}>
-                <b>Once your account is ready</b>Build your first program and
+                {open ? <b>Today</b> : <b>Once your account is ready</b>}Build your first program and
                 invite a client to the app.
               </li>
               <li className={cx('dk')}>

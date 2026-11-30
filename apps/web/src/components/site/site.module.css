@@ -940,3 +940,7 @@ a.plan:hover .go{text-decoration:underline;text-underline-offset:4px}
   .frows>.frow:nth-child(3) .vis{max-height:324px}
   .frows>.frow:nth-child(3) .vis::after{height:16px}
 }
+/* Sign-up code step (billing step 2): same card as the details step; the code reads like a code. */
+.formcard .codehead{font-weight:650;font-size:22px;line-height:1.2;letter-spacing:-.012em;margin:0}
+.formcard input.codein{font:600 24px var(--sans);letter-spacing:.3em;text-align:center}
+.formcard .linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--copper-d);text-decoration:underline;cursor:pointer;width:auto}
