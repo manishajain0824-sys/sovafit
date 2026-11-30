@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import styles from '@/components/admin.module.css';
+import { BillingCard } from '@/components/billing-card';
 import { KpiTile } from '@/components/kpi-tile';
 import { LocalTime } from '@/components/local-time';
 import { PageHeader } from '@/components/page-header';
@@ -9,6 +10,7 @@ import { Panel } from '@/components/panel';
 import { requireAdmin } from '@/lib/admin';
 import { UUID } from '@/lib/actions-shared';
 import { fromJson, nameOr, replyTimeLabel, SIGNIN_METHOD_LABEL, type CoachSummary } from '@/lib/admin-data';
+import { loadBillingByWorkspace } from '@/lib/billing-data';
 import { roleAtLeast } from '@/lib/roles';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { ResetTwoStep } from './reset-two-step';
@@ -20,13 +22,32 @@ export default async function CoachPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const supabase = await createServerSupabase();
-  const [summary, coaches] = await Promise.all([supabase.rpc('admin_coach', { p_user_id: id }), supabase.rpc('admin_coaches')]);
+  const [summary, coaches, billing] = await Promise.all([
+    supabase.rpc('admin_coach', { p_user_id: id }),
+    supabase.rpc('admin_coaches'),
+    loadBillingByWorkspace(supabase),
+  ]);
   if (summary.error) {
     if (summary.error.code === 'P0002') notFound();
     throw new Error(`Could not load the coach: ${summary.error.message}`);
   }
   const coach = fromJson<CoachSummary>(summary.data);
-  const workspaces = (coaches.data ?? []).filter((c) => c.user_id === id).map((c) => c.workspace_name);
+  if (coaches.error) throw new Error(`Could not load coaches: ${coaches.error.message}`);
+  const memberships = coaches.data.filter((c) => c.user_id === id);
+  const workspaces = memberships.map((c) => c.workspace_name);
+  // Billing belongs to the workspace: one card per workspace this coach owns or works in.
+  const billingCards = await Promise.all(
+    memberships.map(async (m) => {
+      const [paused, payments] = await Promise.all([
+        supabase.rpc('admin_billing_paused', { p_ws: m.workspace_id }),
+        supabase.rpc('admin_billing_payments', { p_ws: m.workspace_id, p_limit: 20 }),
+      ]);
+      if (paused.error) throw new Error(`Could not load paused clients: ${paused.error.message}`);
+      if (payments.error) throw new Error(`Could not load payments: ${payments.error.message}`);
+      return { workspaceId: m.workspace_id, workspaceName: m.workspace_name, paused: paused.data, payments: payments.data };
+    }),
+  );
+  const now = new Date();
   const programs = coach.programs;
   const twoStep = coach.two_step;
 
@@ -79,6 +100,9 @@ export default async function CoachPage({ params }: { params: Promise<{ id: stri
           <ResetTwoStep userId={id} coachName={nameOr(coach.name)} passkeys={twoStep.passkeys.length} authenticator={twoStep.authenticator} />
         ) : null}
       </Panel>
+      {billingCards.map((c) => (
+        <BillingCard key={c.workspaceId} workspaceName={c.workspaceName} row={billing.get(c.workspaceId)} paused={c.paused} payments={c.payments} now={now} />
+      ))}
       <Panel title="Clients">
         {coach.clients.length === 0 ? (
           <p className={styles.empty}>No clients yet.</p>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agoLabel, appVersionsLabel, sinceLabel, trendLabel, whenLabel } from './format';
+import { agoLabel, appVersionsLabel, plural, sinceLabel, trendLabel, whenLabel } from './format';
 
 const now = new Date('2026-11-09T19:10:00Z');
 
@@ -43,5 +43,13 @@ describe('appVersionsLabel', () => {
     expect(appVersionsLabel([{ version: '1.0.0 (2)', devices: 2 }])).toBe('1.0.0 (2) · 2 phones');
     expect(appVersionsLabel([{ version: '1.0.0', devices: 1 }, { version: '0.9.0', devices: 3 }])).toBe('1.0.0 · 1 phone, 0.9.0 · 3 phones');
     expect(appVersionsLabel([])).toBe('none yet');
+  });
+});
+
+describe('plural', () => {
+  it('uses the given plural form', () => {
+    expect(plural(22, 'coach', 'coaches')).toBe('22 coaches');
+    expect(plural(1, 'coach', 'coaches')).toBe('1 coach');
+    expect(plural(2, 'day')).toBe('2 days');
   });
 });
