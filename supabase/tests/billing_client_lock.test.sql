@@ -74,6 +74,9 @@ select lives_ok(format($$update public.log_sets set actual_reps = 10 where id = 
 
 -- Enforced, but the lock build not set: clients are not locked out; coach log-children guard is on -------------------
 update public.app_config set billing_enforced = true;
+-- Switching enforcement on rebalances every workspace (step 4, task 2): with seats free that un-pauses Pia, so pause
+-- her again by hand.
+insert into public.paused_clients (workspace_id, user_id) values (:'ws', :'pia') on conflict do nothing;
 select tests.act_as(:'pia');
 select is(public.my_access(), '{"status":"active"}'::jsonb, 'enforced, no lock build: a paused client reads active');
 select lives_ok(format($$insert into public.messages (conversation_id, body) values (%L, 'still here')$$, :'pconv'),

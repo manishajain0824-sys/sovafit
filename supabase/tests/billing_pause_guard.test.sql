@@ -76,8 +76,14 @@ begin
   reset role;
 end;
 $$;
+-- Switching enforcement on rebalances every workspace (step 4, 20261130050000): with seats free that un-pauses Pia, so
+-- she is paused again by hand right after.
 create function pg_temp.enforce(p_on boolean) returns void language sql as $$
   update public.app_config set billing_enforced = p_on;
+  insert into public.paused_clients (workspace_id, user_id)
+  select w.id, u.id from public.workspaces w, auth.users u
+  where p_on and w.name = 'PG Guard' and u.email = 'pg-pia@t.local'
+  on conflict do nothing;
 $$;
 
 -- ---------- Structure ----------
