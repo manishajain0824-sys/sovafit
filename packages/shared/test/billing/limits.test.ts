@@ -108,7 +108,7 @@ describe('billingBanner', () => {
       tone: 'info',
       title: "Your subscription has ended. You're on Free (5 clients).",
       body: 'All your data is kept.',
-      action: { label: 'Choose a plan', href: '/settings/subscription' },
+      action: { label: 'Choose a plan', href: '/subscription' },
     });
   });
   it('trial days left only in the last 14 days', () => {
@@ -118,7 +118,7 @@ describe('billingBanner', () => {
       tone: 'info',
       title: '12 days left in your free trial.',
       body: 'Your clients and programs stay whatever you choose.',
-      action: { label: 'Choose a plan', href: '/settings/subscription' },
+      action: { label: 'Choose a plan', href: '/subscription' },
     });
     expect(billingBanner(state({ trialEndsAt: new Date(NOW + 5 * 60 * 1000).toISOString() }), NOW)?.title).toBe(
       'Your free trial ends today.',

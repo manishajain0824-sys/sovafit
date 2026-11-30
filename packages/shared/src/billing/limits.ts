@@ -7,6 +7,8 @@
 // The per-user rate limit uses PT429 too (with `rate_limited`), so isRateLimited (analytics/error-codes) leaves these out.
 // The phone never shows prices, plans or upgrade wording (Apple): only clientPausedMessage reaches it.
 
+import type { BillingStatus } from './trial';
+
 export const BILLING_REFUSALS = ['client_limit', 'client_paused', 'active_choice_wait'] as const;
 export type BillingRefusal = (typeof BILLING_REFUSALS)[number];
 
@@ -34,7 +36,6 @@ export function clientLimitMessage(limit: number | null): string {
 /** The phone's locked screen and refusals (spec §5). No prices, plans or upgrade wording. */
 export const CLIENT_PAUSED_MESSAGE = 'Your coach has paused your account. Please contact your coach to continue.';
 
-import type { BillingStatus } from './trial';
 
 /** public.my_billing(ws), in camelCase. limit null = unlimited. */
 export type BillingState = {
@@ -102,7 +103,7 @@ export type BillingBanner = {
   action: { label: string; href: string };
 };
 
-export const SUBSCRIPTION_HREF = '/settings/subscription';
+export const SUBSCRIPTION_HREF = '/subscription';
 export const CHOOSE_ACTIVE_HREF = '/clients/choose-active';
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The trial banner shows for the trial's last 14 days (mockups §3). */
