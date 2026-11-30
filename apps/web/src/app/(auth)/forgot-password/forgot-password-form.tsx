@@ -19,7 +19,7 @@ export function ForgotPasswordForm({ siteKey }: { siteKey: string | null }) {
   return (
     <form action={action} className={styles.signInForm}>
       <TextField label="Email" name="email" type="email" autoComplete="email" required />
-      {siteKey ? <Turnstile ref={turnstile} siteKey={siteKey} action="forgot_password" onToken={setToken} /> : null}
+      {siteKey ? <Turnstile ref={turnstile} siteKey={siteKey} action="forgot_password" theme="dark" onToken={setToken} /> : null}
       {state.code ? <ErrorText code={state.code} /> : null}
       <Button type="submit" pending={pending} disabled={Boolean(siteKey) && !token} className={styles.submit}>{pending ? 'Sending…' : 'Send link'}</Button>
     </form>

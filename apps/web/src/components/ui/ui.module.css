@@ -199,119 +199,158 @@
 }
 
 /* ---------- Auth shell ---------- */
+/*
+ * Signed-out pages (approved sign-in design D, 2026-11-30): a full-bleed coaching photo and a solid espresso panel
+ * docked on the right. The panel is always dark, whatever the Appearance setting, so the theme roles are re-pointed
+ * here to the app icon's espresso, copper and cream (no green, no pink). Every kit component inside (buttons, fields,
+ * errors) picks them up through var(--ct-*).
+ */
 .authShell {
+  --ct-bg: #1B1410;            /* espresso: the panel */
+  --ct-card: #140E0B;          /* fields, a step darker than the panel */
+  --ct-fill: #3A2B22;
+  --ct-surface: #3A2B22;
+  --ct-text: #F3EDE4;          /* cream */
+  --ct-ink: #F3EDE4;
+  --ct-text2: #C7B5A5;
+  --ct-ink-muted: #C7B5A5;
+  --ct-copper-text: #DDA683;   /* light copper: links */
+  --ct-primary: #B8734F;       /* copper: the passkey button (dark label 5.0 : 1) */
+  --ct-on-primary: #1A100A;
+  --ct-brand: #B8734F;
+  --ct-meter: #B8734F;
+  --ct-logo-mark: #B8734F;
+  --ct-line: #A89280;          /* field and secondary-button borders, >= 3 : 1 on the panel and the fields */
+  --ct-border-strong: #A89280;
+  --ct-divider: rgba(243, 237, 228, 0.16);
+  --ct-border: rgba(243, 237, 228, 0.16);
+  --ct-selected: #F3EDE4;
+  --ct-on-selected: #1B1410;
+  --ct-success: #DDA683;
+  --ct-success-text: #DDA683;
+  --ct-success-bg: #2C211B;    /* notices: a warm tint, not green */
+  --ct-on-success: #1B1410;
+  --ct-warning: #DDA683;
+  --ct-warning-bg: #2C211B;
+  --ct-info: #DDA683;
+  --ct-info-bg: #2C211B;
+  --ct-error: #EBA27E;
+  --ct-error-bg: #3A2420;
+  --ct-on-error: #1B1410;
+  --ct-focus-ring-gap: 0 0 0 var(--ct-focus-ring-offset) #1B1410;
+  color-scheme: dark;
   min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 540px;
   background: var(--ct-bg);
+  color: var(--ct-text);
 }
 
-/* Phone and narrow windows: a soft copper hero band with the logo, then the card (the page's one gradient). */
-.authPanel {
+.authPhoto {
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(120% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
-    linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
-  padding: 28px var(--ct-space-4) 64px;
+  background: #2A1C14;
 }
-.authTagline {
-  margin: var(--ct-space-4) 0 0;
-  max-width: 22ch;
-  font-size: 22px;
-  font-weight: var(--ct-weight-screen-title);
-  letter-spacing: var(--ct-tracking-screen-title);
-  line-height: 1.12;
+.authPhoto img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 34% 50%;
 }
-.authPreview { display: none; }
+/* A soft espresso fade at the foot of the photo. */
+.authPhoto::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 40%;
+  background: linear-gradient(to top, rgba(15, 11, 9, 0.72), rgba(15, 11, 9, 0));
+}
 
-.authMain {
-  flex: 1;
+.authPanel {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  margin-left: -28px;
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  padding: 0 var(--ct-space-4) var(--ct-space-6);
-  margin-top: -40px;
+  flex-direction: column;
+  padding: 40px 64px 24px;
+  border-radius: 28px 0 0 28px;
+  background: var(--ct-bg);
+  box-shadow: -24px 0 60px -30px rgba(0, 0, 0, 0.6);
+}
+.authHeader { display: flex; }
+/* The lockup is 1.9em tall: 42 px. */
+.authLogo { font-size: 22px; }
+.authMid {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  padding: 24px 0 48px;
 }
 .authCard {
-  position: relative;
   width: 100%;
-  max-width: 420px;
+  max-width: 400px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--ct-space-6);
 }
-.authHeading { display: flex; flex-direction: column; gap: var(--ct-space-2); }
-
-@media (min-width: 900px) {
-  .authShell {
-    display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  }
-  .authPanel {
-    display: flex;
-    flex-direction: column;
-    padding: 48px 56px;
-    border-radius: 0;
-    min-height: 100dvh;
-  }
-  .authTagline {
-    margin-top: auto;
-    font-size: clamp(34px, 4.2vw, 60px);
-    line-height: 1.02;
-    letter-spacing: -0.035em;
-  }
-  /*
-   * Decorative tile cluster, drawn on a 560 x 210 design grid. --u is one grid unit
-   * (100cqi / 560 of the preview's own width), so the whole cluster scales evenly and
-   * always fits the panel, from 900 px windows up to wide screens (max 1 px per unit).
-   */
-  .authPreview {
-    display: block;
-    position: relative;
-    container-type: inline-size;
-    width: 100%;
-    max-width: 560px;
-    aspect-ratio: 560 / 210;
-    margin-top: 40px;
-    margin-bottom: auto;
-  }
-  .authPreviewA,
-  .authPreviewB,
-  .authPreviewC {
-    --u: calc(100cqi / 560);
-    position: absolute;
-    width: calc(188 * var(--u));
-    border-radius: calc(20 * var(--u));
-    padding: calc(14 * var(--u)) calc(16 * var(--u));
-    background: var(--ct-card);
-  }
-  .authPreviewA { left: calc(12 * var(--u)); top: calc(34 * var(--u)); transform: rotate(-5deg); }
-  .authPreviewB { left: calc(184 * var(--u)); top: calc(10 * var(--u)); transform: rotate(3deg); background: var(--ct-card); z-index: 1; }
-  .authPreviewC { left: calc(356 * var(--u)); top: calc(58 * var(--u)); transform: rotate(-2deg); }
-  .authBar {
-    display: block;
-    height: calc(8 * var(--u));
-    margin-top: calc(8 * var(--u));
-    border-radius: var(--ct-radius-pill);
-    background: var(--ct-surface);
-    overflow: hidden;
-  }
-
-  .authMain {
-    align-items: center;
-    margin-top: 0;
-    padding: 48px;
-  }
-  .authCard { padding: 40px; }
+.authHeading { display: flex; flex-direction: column; gap: 6px; }
+.authFooter {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ct-space-4);
+  padding-top: var(--ct-space-2);
+  border-top: 1px solid rgba(243, 237, 228, 0.12);
+  color: var(--ct-text2);
 }
-/* Short phones (iPhone SE and smaller, or zoomed text): the hero band shrinks to the logo, so Email, Password and Sign
-   in stay above the on-screen keyboard (UX review C). */
+.authCopy { margin: 0 0 0 auto; font-size: 14px; }
+
+/* Landscape iPad and small laptops: a narrower panel, the photo refocused so the client stays clear of it. */
+@media (max-width: 1199.98px) {
+  .authShell { grid-template-columns: minmax(0, 1fr) 440px; }
+  .authPanel { padding: 32px 32px 18px; }
+  .authPhoto img { object-position: 47% 50%; }
+}
+
+/* iPad portrait: the photo is a band on top and the panel slides up over it, logo and form centred. */
+@media (max-width: 899.98px) {
+  .authShell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .authPhoto { height: 380px; }
+  .authPhoto img { object-position: 30% 42%; }
+  .authPanel {
+    margin: -28px 0 0;
+    padding: 32px 20px 16px;
+    border-radius: 28px 28px 0 0;
+    box-shadow: 0 -20px 50px -30px rgba(0, 0, 0, 0.6);
+  }
+  .authHeader { justify-content: center; }
+  .authMid { justify-items: center; padding: 36px 0; }
+  .authFooter { max-width: none; }
+}
+
+/* Phones: a shorter band, logo and form full width. */
+@media (max-width: 699.98px) {
+  .authPhoto { height: 230px; }
+  .authPhoto img { object-position: 28% 40%; }
+  .authHeader { justify-content: flex-start; }
+  .authMid { justify-items: stretch; padding: 28px 0 20px; }
+  .authCard { max-width: none; }
+}
+
+/* Short phones (iPhone SE and smaller, or zoomed text): the photo band shrinks, so Email, Password and Continue stay
+   above the on-screen keyboard (UX review C). */
 @media (max-width: 899.98px) and (max-height: 739.98px) {
-  .authPanel { padding: var(--ct-space-4) var(--ct-space-4) 52px; }
-  .authTagline { display: none; }
+  .authPhoto { height: 140px; }
+  .authMid { padding: 20px 0 16px; }
   .authCard { gap: var(--ct-space-4); }
 }
+
 
 } /* end @layer ct-ui */
 
@@ -346,14 +385,17 @@
 .revealButton:hover,
 .revealButton[aria-pressed='true'] { color: var(--ct-ink); }
 .revealButton:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }
-/* The greeting under the sign-in title is secondary text, not a brand colour. */
-.authHeading .handNote { color: var(--ct-ink-muted); }
-.authTagline span { display: inline; }
-
-@media (min-width: 900px) {
-  .authTagline span { display: block; }
-  /* Never under 12 px, also when the cluster shrinks on an iPad in landscape. */
-  .authPreview .tileLabel { font-size: max(12px, calc(12 * var(--u))); }
-  .authPreview .tileValue { font-size: calc(26 * var(--u)); margin-top: calc(4 * var(--u)); }
-  .authBar i { display: block; width: 86%; height: 100%; background: var(--ct-meter); }
+/* Signed-out pages: the title is the app font at 28 px (24 px on phones), the greeting plain secondary text. */
+.authHeading .screenTitle {
+  font-family: var(--ct-font-sans), system-ui, sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.authHeading .handNote { color: var(--ct-ink-muted); font-size: var(--ct-size-body); font-weight: var(--ct-weight-body); }
+/* Continue and the other secondary buttons: filled a step lighter than the panel, with the field border. */
+.authPanel .secondary { background: var(--ct-fill); }
+.authPanel .secondary:hover:not([aria-disabled='true']) { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); }
+@media (max-width: 699.98px) {
+  .authHeading .screenTitle { font-size: 24px; }
 }

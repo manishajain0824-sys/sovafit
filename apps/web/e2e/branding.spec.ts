@@ -42,22 +42,29 @@ test('"Forgot password?" on sign-in is a 44 px tap target', async ({ page }) => 
   expect(box!.height).toBeGreaterThanOrEqual(44);
 });
 
-for (const [width, height] of [[1024, 768], [1180, 820], [1280, 800]] as const) {
-  test(`brand panel preview tiles fit inside the panel at ${width}px`, async ({ page }) => {
+// Approved design D (2026-11-30): a coaching photo with a solid espresso panel docked on the right on desktop and a
+// landscape iPad; on iPad portrait and phones the photo is a band on top. The heading stays modest (28 / 24 px).
+for (const [width, height, docked] of [[390, 844, false], [768, 1024, false], [1024, 768, true], [1440, 900, true]] as const) {
+  test(`sign-in photo and panel lay out at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/sign-in');
-    const panel = await page.locator('[data-auth-panel]').boundingBox();
-    expect(panel).not.toBeNull();
-    const tiles = page.locator('[data-preview-tile]');
-    await expect(tiles).toHaveCount(3);
-    for (const tile of await tiles.all()) {
-      const box = await tile.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.x).toBeGreaterThanOrEqual(panel!.x);
-      expect(box!.y).toBeGreaterThanOrEqual(panel!.y);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(panel!.x + panel!.width);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(panel!.y + panel!.height);
+    const photo = (await page.locator('picture img').boundingBox())!;
+    const panel = (await page.locator('[data-auth-panel]').boundingBox())!;
+    expect(await page.locator('picture img').getAttribute('alt')).toBe('');
+    if (docked) {
+      // Side by side: the photo fills the page height, the panel is on the right (tucked 28 px under the photo).
+      expect(panel.x).toBeGreaterThan(width / 3);
+      expect(Math.round(panel.x + panel.width)).toBe(width);
+      expect(photo.height).toBeGreaterThanOrEqual(height - 1);
+    } else {
+      // Stacked: a full-width photo band, then the panel overlapping it by its rounded top.
+      expect(Math.round(photo.width)).toBe(width);
+      expect(panel.y).toBeGreaterThan(photo.y);
+      expect(Math.round(panel.width)).toBe(width);
     }
+    const h1 = await page.getByRole('heading', { name: 'Sign in' }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(h1).toBe(width < 700 ? 24 : 28);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
 
