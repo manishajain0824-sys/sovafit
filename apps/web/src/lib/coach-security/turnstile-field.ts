@@ -4,4 +4,4 @@
 export const TURNSTILE_FIELD = 'cf-turnstile-response';
 
 /** The widget's action per form: a token made for one form is refused by the others. */
-export type TurnstileAction = 'sign_in' | 'forgot_password' | 'site_access' | 'site_contact' | 'site_gym';
+export type TurnstileAction = 'sign_in' | 'forgot_password' | 'site_access' | 'site_contact' | 'site_gym' | 'sign_up' | 'sign_up_code';

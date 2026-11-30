@@ -1,0 +1,5 @@
+/* Subscription placeholder (billing step 2). Colours and sizes only via var(--ct-*). */
+.page { display: flex; flex-direction: column; gap: var(--ct-space-4); max-width: 640px; }
+.summary { margin: 0; font-weight: 600; }
+.note { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
+.note a { color: var(--ct-copper-text); }

@@ -440,3 +440,9 @@ import_map = "./functions/deno.json"
 [functions.admin-coach]
 verify_jwt = true
 import_map = "./functions/deno.json"
+
+# Called only by the pg_cron trial-email job (public.billing_trial_dispatch), which has no JWT and sends the
+# x-billing-secret header instead (checked in the function against BILLING_TRIAL_SECRET). So the gateway check is off.
+[functions.billing-trial]
+verify_jwt = false
+import_map = "./functions/deno.json"
