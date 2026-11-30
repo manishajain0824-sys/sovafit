@@ -22,6 +22,7 @@ import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { MAX_EXERCISE_PHOTOS, isExercisePhotoPath } from '@/lib/corrective-library';
+import { errorSummary } from '@/lib/error-summary';
 
 export type SaveOverrideOutcome = { ok: true } | ActionFailure;
 
@@ -316,7 +317,7 @@ export async function saveOverridePictures(exerciseId: string, pictures: Overrid
   const removed = overrideFilesToRemove(before, next);
   if (removed.length > 0) {
     const gone = await bucket.remove(removed);
-    if (gone.error) console.warn(`[exercises] saveOverridePictures: old files not deleted: ${gone.error.message}`);
+    if (gone.error) console.warn(`[exercises] saveOverridePictures: old files not deleted: ${errorSummary(gone.error)}`);
   }
 
   revalidatePictures(id);
@@ -356,7 +357,7 @@ export async function restoreDefaultPictures(exerciseId: string): Promise<{ ok: 
   if (result.error || result.data.length === 0) return fail('exercise_photo_failed', where);
 
   const gone = await supabase.storage.from(EXERCISE_OVERRIDE_PHOTO_BUCKET).remove(overrideFilesToRemove(before, []));
-  if (gone.error) console.warn(`[exercises] restoreDefaultPictures: files not deleted: ${gone.error.message}`);
+  if (gone.error) console.warn(`[exercises] restoreDefaultPictures: files not deleted: ${errorSummary(gone.error)}`);
   revalidatePictures(id);
   return { ok: true };
 }

@@ -72,7 +72,14 @@ async function send(body: unknown, key: string, host: string, fetchImpl: NonNull
   }
 }
 
-function report(req: Request, where: string, error: unknown, hasError: boolean, deps: Deps): void {
+function report(
+  req: Request,
+  where: string,
+  error: unknown,
+  hasError: boolean,
+  deps: Deps,
+  mayCount: () => boolean = () => true,
+): void {
   try {
     const env = deps.env ?? Deno.env;
     const key = env.get('POSTHOG_SERVER_KEY');
@@ -99,7 +106,8 @@ function report(req: Request, where: string, error: unknown, hasError: boolean, 
             }),
           )
         : input;
-      if (!allowed) return;
+      // Counted only once it may be sent: opted-out callers do not use up the budget.
+      if (!allowed || !mayCount()) return;
       const event = buildServerErrorEvent(allowed);
       await send({ api_key: key, ...event }, key, env.get('POSTHOG_HOST') || DEFAULT_HOST, fetchImpl);
     })().catch(() => {});
@@ -138,11 +146,11 @@ export function withErrorReporting(
       res = await handler(req);
     } catch (error) {
       console.error(error);
-      if (limiter.allow(`throw|${errorName(error)}`, Date.now())) report(req, where, error, true, deps);
+      report(req, where, error, true, deps, () => limiter.allow(`throw|${errorName(error)}`, Date.now()));
       return new Response('Internal Server Error', { status: 500 });
     }
-    if (res.status >= 500 && !deps.ignoreStatus?.includes(res.status) && limiter.allow(`status|${res.status}`, Date.now())) {
-      report(req, where, undefined, false, deps);
+    if (res.status >= 500 && !deps.ignoreStatus?.includes(res.status)) {
+      report(req, where, undefined, false, deps, () => limiter.allow(`status|${res.status}`, Date.now()));
     }
     return res;
   };

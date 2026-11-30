@@ -88,12 +88,12 @@ export async function withUsageSharing(
 export function reportServerError(input: { error?: unknown; code: string; where: string }): void {
   try {
     if (!process.env.POSTHOG_SERVER_KEY) return;
-    if (!limiter.allow(`${input.where}|${input.code}`, Date.now())) return;
     after(async () => {
       try {
         const { accessToken, sessionId } = await currentIds();
         const allowed = await withUsageSharing({ ...input, distinctId: userIdFromToken(accessToken), sessionId }, accessToken);
-        if (allowed) await send(buildServerErrorEvent(allowed));
+        // Counted only once it may be sent: opted-out coaches do not use up the budget.
+        if (allowed && limiter.allow(`${input.where}|${input.code}`, Date.now())) await send(buildServerErrorEvent(allowed));
       } catch {
         // Best effort.
       }
@@ -241,7 +241,6 @@ export async function reportRequestError(
     const kind = ROUTE_KINDS[context.routeType];
     if (!kind || isNextControlFlow(error)) return;
     const where = `${kind}:${scrubRoutePath(context.routePath)}`;
-    if (!limiter.allow(`${where}|${errorName(error)}`, Date.now())) return;
     const accessToken = accessTokenFromCookieHeader(header(request.headers, 'cookie'));
     const pending = (async () => {
       const allowed = await withUsageSharing(
@@ -255,7 +254,7 @@ export async function reportRequestError(
         accessToken,
         opts.fetchImpl,
       );
-      if (allowed) await send(buildServerErrorEvent(allowed), opts);
+      if (allowed && limiter.allow(`${where}|${errorName(error)}`, Date.now())) await send(buildServerErrorEvent(allowed), opts);
     })().catch(() => undefined);
     const waitUntil = requestWaitUntil();
     if (waitUntil) waitUntil(pending);

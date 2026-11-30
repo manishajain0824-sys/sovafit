@@ -87,7 +87,8 @@ jobs:
                 echo "OK   $code $name (recovered on the second try)"
               else
                 echo "DOWN $code $name"
-                down+="- **$name**: answered \`$code\` (\`000\` = no answer within 20 s) at \`${url%%\?*}\`"$'\n'
+                # The repo is public: the issue says only which check, its status code and the time (no addresses).
+                down+="- $name: status $code at $(date -u '+%H:%M UTC')"$'\n'
               fi
             done
           fi

@@ -31,6 +31,10 @@ export default function PrivacyPage() {
           Usage statistics know you only by a random account number, never by your name or email. We don’t record screens or
           sessions in the app or on the coach website.
         </p>
+        <p>
+          When something breaks, we also get a crash report: the kind of error and where in our code it happened, never what
+          was on your screen or anything you typed. It follows the same &ldquo;Share anonymous usage statistics&rdquo; switch.
+        </p>
       </LegalSection>
       <LegalSection title="Who can see it">
         <p>

@@ -68,6 +68,9 @@ Where it comes from in code:
 - iPhone app: `apps/mobile/src/lib/error-reporting.ts` (uncaught errors, fatal errors, promise rejections in release
   builds) and the root `ErrorBoundary` in `apps/mobile/src/app/_layout.tsx`, which shows a friendly "Something went
   wrong" screen with "Try again" and "Restart Sovafit". JavaScript only, so it ships with an over-the-air update.
+  Exception: in the first 10 seconds of a downloaded over-the-air update, a crash is left fatal (reported as
+  `app:fatal`) so expo-updates can mark that update as bad and go back to the last good one
+  (`shouldLetUpdateRecover` in `src/lib/ota-update-logic.ts`); a crash screen there would block that rollback.
   Staging builds have no PostHog key, so they send nothing.
 
 Stacks from the website and the app are minified (no source maps uploaded yet). They still group correctly; to read
@@ -91,9 +94,16 @@ Needs, once: the repository variable `PROD_SUPABASE_PUBLISHABLE_KEY` set to the 
 variables → Actions → Variables → New repository variable. Without it the database checks are skipped with a warning.
 Also make sure GitHub → your profile → Settings → Notifications → "Issues" emails are on for this repo (Watching).
 
-Limits to know: GitHub can start scheduled runs late (5-15 minutes at busy times) or skip some, it stops schedules in
-a repo with no activity for 60 days, and the check runs on GitHub, so it cannot tell you when GitHub itself is down.
-That is why the external monitor below matters.
+The repo is public, so the issue says only which check failed, its status code and the time (no addresses or error
+text).
+
+Limits to know: GitHub can start scheduled runs late (5-15 minutes at busy times) or skip some, and the check runs on
+GitHub, so it cannot tell you when GitHub itself is down. That is why the external monitor below matters.
+
+**Monthly keep-alive:** GitHub switches off scheduled workflows in a public repo after 60 days with no commits (it
+emails a warning first). Any merged pull request resets the clock. Once a month (first Monday is easy to remember):
+GitHub → Actions → Uptime, check that the latest run is minutes old; if it says "This scheduled workflow is disabled",
+press **Enable workflow**. UptimeRobot keeps watching meanwhile.
 
 ### UptimeRobot (outside GitHub): owner setup, 5 minutes, free
 

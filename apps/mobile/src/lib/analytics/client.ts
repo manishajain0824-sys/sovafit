@@ -132,6 +132,11 @@ export function captureErrorEvent(props: Record<string, unknown>): void {
   });
 }
 
+/** The person switched usage statistics off (unknown or on = false). */
+export function usageSharingOff(): boolean {
+  return sharing === false;
+}
+
 /** Sends what is queued now (before the app closes on a fatal error). Resolves within `ms`, never rejects. */
 export async function flushAnalytics(ms: number): Promise<void> {
   const ph = getAnalyticsClient();

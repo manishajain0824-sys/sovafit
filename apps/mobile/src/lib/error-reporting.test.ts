@@ -59,10 +59,13 @@ describe('reportAppError', () => {
     expect(JSON.stringify(props)).not.toMatch(/Luca|luca|example|platform=/);
   });
 
-  it('sends nothing when the person switched usage statistics off', () => {
+  it('sends nothing when the person switched usage statistics off, and does not count it against the limit', () => {
     client.setUsageSharing(false);
     reportAppError(leaky(), 'app:global');
     expect(capture).not.toHaveBeenCalled();
+    client.setUsageSharing(true);
+    reportAppError(leaky(), 'app:global');
+    expect(capture).toHaveBeenCalledOnce();
   });
 
   it('waits for the usage-statistics answer, and drops the report when it is off', () => {

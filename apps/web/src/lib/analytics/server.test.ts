@@ -283,6 +283,16 @@ describe('reportRequestError (onRequestError)', () => {
     expect(sends(fetchImpl)).toHaveLength(2);
   });
 
+  it('an opted-out coach does not use up the rate limit', async () => {
+    const cookie = `sb-x-auth-token=base64-${b64url(JSON.stringify({ access_token: jwt(USER) }))}`;
+    const off = fetchFor([{ share_usage: false }]);
+    await reportRequestError(new Error('x'), request({ cookie }), { routeType: 'render', routePath: '/a/page' }, { key: 'phc_x', fetchImpl: off });
+    expect(sends(off)).toHaveLength(0);
+    const on = fetchFor();
+    await reportRequestError(new Error('x'), request({}), { routeType: 'render', routePath: '/a/page' }, { key: 'phc_x', fetchImpl: on });
+    expect(sends(on)).toHaveLength(1);
+  });
+
   describe('request context waitUntil', () => {
     const KEY = Symbol.for('@next/request-context');
     const g = globalThis as unknown as Record<symbol, unknown>;

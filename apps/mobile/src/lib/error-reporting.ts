@@ -1,7 +1,7 @@
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
 import { ErrorRateLimiter, buildClientErrorProps, clientErrorKey, type ClientErrorWhere } from '@caltracker/shared';
-import { captureErrorEvent, currentScreen, flushAnalytics } from './analytics/client';
+import { captureErrorEvent, currentScreen, flushAnalytics, usageSharingOff } from './analytics/client';
 import { otaProps } from './ota-updates';
 
 /**
@@ -44,6 +44,8 @@ export function errorTags(): Record<string, string | null | undefined> {
 /** Reports one error. Never throws. */
 export function reportAppError(error: unknown, where: AppWhere): void {
   try {
+    // Switched off: nothing is sent, and nothing counts against the rate limit.
+    if (usageSharingOff()) return;
     const props = buildClientErrorProps({ error, where, screen: currentScreen(), tags: errorTags() });
     if (!props || !limiter.allow(clientErrorKey(props), Date.now())) return;
     captureErrorEvent(props);
