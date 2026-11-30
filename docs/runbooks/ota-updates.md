@@ -9,11 +9,16 @@ Expo (EAS Update), and phones download them quietly. Builds are still made on th
   answer: it opens straight away with what it already has (`fallbackToCacheTimeout: 0`). A new update downloads in the
   background and is used from the **next** cold start. When the app comes back to the foreground it checks again, at
   most every 6 hours (`src/lib/ota-updates.ts`). No prompts, no reloads under the person.
-- If a downloaded update crashes while the app is starting, expo-updates marks it bad and goes back to the JS built
-  into the app (or the previous good update). It does not catch a crash later on, which is why updates go to staging
-  first. PostHog's `app_opened` carries `ota_update_id` (`embedded` for the build's own JS) and `ota_channel`, so a
-  problem can be traced to the update that shipped it; such a rollback shows as phones staying on (or going back to)
-  the earlier `ota_update_id`. `ota_update_failed` (`kind`: `check` or `download`, from expo-updates' `useUpdates()`)
+- If a downloaded update crashes before its first screen has drawn (e.g. while the JS loads), expo-updates marks it
+  bad and goes back to the previous good update (or the JS built into the app) in the same launch. Its `app:fatal`
+  report is usually lost: so early, the usage-statistics answer is not loaded yet and the app closes first. A screen
+  that throws after the first screen drew (even one second in) is **not** rolled back (the update already counts as
+  good): the app shows the "Something went wrong" crash screen and reports `app:boundary` with the `ota_update_id`,
+  on every launch, until a fixed update or a rollback is published (fix forward; see "Rolling back" and
+  `docs/runbooks/monitoring.md`). That is why updates go to staging first. PostHog's `app_opened` carries
+  `ota_update_id` (`embedded` for the build's own JS) and `ota_channel`, so a problem can be traced to the update
+  that shipped it; a rollback shows as phones staying on the earlier `ota_update_id`. `ota_update_failed` (`kind`:
+  `check` or `download`, from expo-updates' `useUpdates()`)
   counts failed checks and downloads; the error text stays on the phone.
 - **Channel**: TestFlight builds ask for `production` (build-upload.sh prebuilds with `SOVAFIT_UPDATE_CHANNEL=production`;
   `plugins/with-update-channel.js` writes it into `Expo.plist`). Any other build (`expo run:ios`, a local Release) asks
@@ -79,7 +84,9 @@ updates off and never receive any.
    `.env.local` back afterwards; runs the release env check; bundles with `expo export` and checks the exported
    bundle itself before uploading it (`scripts/update-guards.js`): every Supabase URL in it must be the branch's
    own, a staging bundle must carry the staging key and no PostHog key, a production bundle must not carry the
-   staging key. Only then does it upload that same bundle (`eas update --skip-bundler`).
+   staging key. Only then does it upload that same bundle (`eas update --skip-bundler`, with
+   `EAS_UPDATE_SKIP_ENVIRONMENT_CHECK=1` so eas-cli does not stop to ask for an `--environment`; passing one would
+   make the export ignore `.env.local`).
    `update:production` also requires HEAD to be exactly `origin/main` and asks y/N (`--yes` skips the question).
    Do not run `env:staging` for updates: the script writes the env itself.
 4. On a phone with a **staging** build of the same native code (`expo run:ios --configuration Release` on a device;
@@ -110,7 +117,8 @@ production data or production phones until step 5.
    shows none from this app.
 3. **Crash drill**: commit a change that throws during start-up (e.g. `throw new Error('drill')` at the top of the
    root layout), `update:staging "Drill: crash on launch"`, cold-start twice. expo-updates must mark the update bad
-   and go back to the previous good update. Then roll it back for everyone on staging:
+   and go back to the previous good update. (A throw inside a screen instead shows the crash screen on every launch
+   until fixed: it happens after the first screen drew, so nothing rolls back.) Then roll it back for everyone on staging:
    `npx -y eas-cli@27.11.0 update:rollback <group id> --platform ios --message "Drill: roll back"` (group id from
    `update:list --branch staging`) and revert the commit.
 4. **Guards**: `git checkout` a commit with a native change (or edit `live-fingerprints.json` locally and commit on
@@ -134,8 +142,9 @@ production data or production phones until step 5.
     --runtime-version <fingerprint> --message "Back to the build's own JS"
   ```
 - Re-ship an older good update: `npx -y eas-cli@27.11.0 update:republish --group <good group id> --platform ios --message "…"`.
-Phones pick up a rollback like any update: on the next cold start. A phone running a broken update that crashes on
-launch already falls back to the embedded JS by itself.
+Phones pick up a rollback like any update: on the next cold start. A phone running a broken update falls back by
+itself only when the crash comes before the first screen draws; otherwise it keeps showing the crash screen until the
+rollback or fix is published, then needs two opens (the first downloads it, the next one runs it).
 
 ## Not set up (on purpose)
 - Code signing of updates (optional in Expo; needs a key pair and a certificate in the app). Updates are fetched over
