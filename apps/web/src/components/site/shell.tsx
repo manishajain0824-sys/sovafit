@@ -140,6 +140,10 @@ export function SiteShell({
             <p>Coaching software for personal trainers. © 2026 Sovafit</p>
             <p>support@sovafit.app</p>
           </div>
+          <p className={cx('tm')}>
+            Apple, iPhone and Apple Health are trademarks of Apple Inc. InBody is
+            a trademark of InBody Co., Ltd. YouTube is a trademark of Google LLC.
+          </p>
         </div>
       </footer>
     </div>

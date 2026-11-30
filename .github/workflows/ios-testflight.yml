@@ -1,0 +1,222 @@
+name: iOS TestFlight
+
+# Builds the Sovafit iPhone app (production backend, production update channel) on a GitHub macOS runner, uploads it
+# to TestFlight and releases it to the external "Client" group (export compliance, What to Test, Beta App Review,
+# app_config.ios_latest_build). Replaces the owner's local ~/sovafit-ops/testflight/build-upload.sh + release.mjs with
+# the same steps. Manual only: Actions -> iOS TestFlight -> Run workflow (branch main). See
+# docs/runbooks/ios-cloud-build.md.
+#
+# The repo is public: nothing here uploads an artifact (no .ipa, archive, logs or keys), secrets are set per step
+# (never job-level), the App Store Connect key is written to a 600 file under $RUNNER_TEMP and deleted at the end, and
+# only result lines from the Xcode logs are printed.
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'Build number (must equal ios.buildNumber in apps/mobile/app.json)'
+        type: string
+        required: true
+      what_to_test:
+        description: 'TestFlight "What to Test" text for testers'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# One iOS build at a time. Never cancels a running build; a newer pending run replaces an older pending one.
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+env:
+  # Pinned to the local Mac's Xcode (xcodebuild -version: Xcode 27.2, build 27B52). The xcode-27 image ships 27.2.
+  XCODE_APP: /Applications/Xcode_27.2.app
+  XCODE_VERSION: '27.2'
+  XCODE_BUILD: 27B52
+  # The production Supabase project (plugins/release-env.js refuses any other for a production build).
+  PRODUCTION_SUPABASE_URL: https://vfjnnofocxbpnhwpvkva.supabase.co
+  # Must match teamID in apps/mobile/ios-export/ExportOptions-upload.plist.
+  EXPECTED_TEAM_ID: 88L5M6CC34
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-upload-release:
+    # GitHub-hosted Xcode 27 image (arm64, macOS 27). Free on public repos.
+    runs-on: xcode-27
+    # PROD_* and ASC_* secrets live only in this Environment (deployment branch policy: main only). It has no
+    # required reviewer on purpose: an independent approver agent gates each release before it is run.
+    environment: production
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - name: Check inputs
+        env:
+          REF: ${{ github.ref }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          WHAT_TO_TEST: ${{ inputs.what_to_test }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$REF" = "refs/heads/main" ] || fail "Run this workflow from main."
+          printf '%s' "$BUILD_NUMBER" | grep -Eq '^[0-9]+$' || fail "build_number must be digits only."
+          [ -n "${WHAT_TO_TEST// /}" ] || fail "what_to_test is empty."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Check build number matches app.json
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          want="$(node -p 'require("./apps/mobile/app.json").expo.ios.buildNumber')"
+          [ "$want" = "$BUILD_NUMBER" ] || { echo "::error::build_number $BUILD_NUMBER does not match app.json ios.buildNumber $want. Bump app.json in a PR first."; exit 1; }
+          echo "::notice::Building $(git log --oneline -1) as build $BUILD_NUMBER."
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          v="$(xcodebuild -version)"
+          echo "$v"
+          printf '%s' "$v" | grep -qx "Xcode $XCODE_VERSION" || { echo "::error::Expected Xcode $XCODE_VERSION"; exit 1; }
+          printf '%s' "$v" | grep -qx "Build version $XCODE_BUILD" || { echo "::error::Expected Xcode build $XCODE_BUILD"; exit 1; }
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Read only: proves the App Store Connect key and the Supabase token work before spending an hour building.
+      # The key exists only while this step runs (scripts/ci-asc-key.sh deletes it on exit), so pnpm install,
+      # prebuild, pod install and the Xcode build never have it on disk.
+      - name: Release preflight (dry run)
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_PATH: ${{ runner.temp }}/asc/AuthKey.p8
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          WHAT_TO_TEST: ${{ inputs.what_to_test }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          source scripts/ci-asc-key.sh
+          node scripts/testflight-release.mjs "$BUILD_NUMBER" "$WHAT_TO_TEST" --dry-run
+
+      - name: Write apps/mobile/.env.local (production)
+        env:
+          PUB: ${{ secrets.PROD_SUPABASE_PUBLISHABLE_KEY }}
+          POSTHOG: ${{ secrets.PROD_POSTHOG_KEY }}
+        run: |
+          set -euo pipefail
+          case "$PUB" in sb_publishable_*) ;; *) echo "::error::PROD_SUPABASE_PUBLISHABLE_KEY missing or not a publishable key"; exit 1 ;; esac
+          [ -n "$POSTHOG" ] || echo "::warning::PROD_POSTHOG_KEY is empty: analytics will be off in this build."
+          umask 077
+          printf 'EXPO_PUBLIC_SUPABASE_URL=%s\nEXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=%s\nEXPO_PUBLIC_POSTHOG_KEY=%s\nEXPO_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com\n' \
+            "$PRODUCTION_SUPABASE_URL" "$PUB" "$POSTHOG" > apps/mobile/.env.local
+
+      - name: Expo prebuild (production update channel)
+        working-directory: apps/mobile
+        env:
+          SOVAFIT_UPDATE_CHANNEL: production
+        run: npx expo prebuild --platform ios --clean --no-install > "$RUNNER_TEMP/prebuild.log" 2>&1 || { tail -40 "$RUNNER_TEMP/prebuild.log"; exit 1; }
+
+      # Download cache only (pod sources), so a stale cache can never change what gets built.
+      - name: Cache CocoaPods downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('apps/mobile/ios/Podfile', 'pnpm-lock.yaml') }}
+          restore-keys: pods-${{ runner.os }}-
+
+      - name: pod install
+        working-directory: apps/mobile/ios
+        run: pod install > "$RUNNER_TEMP/pod.log" 2>&1 || { tail -40 "$RUNNER_TEMP/pod.log"; exit 1; }
+
+      - name: Guard update channel, entitlements and build number
+        working-directory: apps/mobile
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          shopt -s nullglob
+          plists=(ios/*/Supporting/Expo.plist); ents=(ios/*/*.entitlements); wss=(ios/*.xcworkspace)
+          [ "${#plists[@]}" -ge 1 ] || fail "Expo.plist not found"
+          if ! grep -A1 "expo-channel-name" "${plists[0]}" | grep -q production; then fail "Update channel is not production in Expo.plist"; fi
+          [ "${#ents[@]}" -ge 1 ] || fail "No entitlements file found"
+          for want in com.apple.developer.healthkit aps-environment "applinks:sovafit.app"; do
+            grep -q "$want" "${ents[@]}" || fail "Entitlements missing HealthKit/push/associated domains ($want)"
+          done
+          [ "${#wss[@]}" -ge 1 ] || fail "No .xcworkspace (pod install failed?)"
+          WS="${wss[0]}"; SCHEME=$(basename "$WS" .xcworkspace)
+          built="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "ios/$SCHEME/Info.plist")"
+          echo "Build number: $built"
+          [ "$built" = "$BUILD_NUMBER" ] || fail "Info.plist CFBundleVersion $built is not $BUILD_NUMBER"
+          { echo "WORKSPACE=$PWD/$WS"; echo "SCHEME=$SCHEME"; } >> "$GITHUB_ENV"
+
+      # Same as the local script: archive unsigned, then the export below signs (automatic, cloud-managed certificate)
+      # and uploads with the App Store Connect API key.
+      - name: Archive
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          [ "$APPLE_TEAM_ID" = "$EXPECTED_TEAM_ID" ] || { echo "::error::APPLE_TEAM_ID does not match the team in ExportOptions-upload.plist"; exit 1; }
+          OUT="$RUNNER_TEMP/build"; mkdir -p "$OUT"
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$OUT/Sovafit.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive > "$OUT/archive.log" 2>&1 || true
+          grep -E "ARCHIVE (SUCCEEDED|FAILED)" "$OUT/archive.log" | tail -1 || true
+          grep -E " error:" "$OUT/archive.log" | head -20 || true
+          [ -d "$OUT/Sovafit.xcarchive" ] || { echo "::error::Archive failed (see errors above)."; exit 1; }
+
+      # The key is written again here, after the build, and deleted when the step ends.
+      - name: Export, sign and upload to App Store Connect
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_PATH: ${{ runner.temp }}/asc/AuthKey.p8
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          source scripts/ci-asc-key.sh
+          OUT="$RUNNER_TEMP/build"
+          xcodebuild -exportArchive -archivePath "$OUT/Sovafit.xcarchive" -exportPath "$OUT/export" \
+            -exportOptionsPlist apps/mobile/ios-export/ExportOptions-upload.plist \
+            -allowProvisioningUpdates -authenticationKeyPath "$ASC_API_KEY_PATH" \
+            -authenticationKeyID "$ASC_API_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$OUT/export.log" 2>&1 || true
+          grep -E "EXPORT (SUCCEEDED|FAILED)|Upload succeeded|rror:" "$OUT/export.log" | tail -20 || true
+          grep -q "EXPORT SUCCEEDED" "$OUT/export.log" || { echo "::error::Export/upload failed (see lines above)."; exit 1; }
+
+      - name: Release to TestFlight testers
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_PATH: ${{ runner.temp }}/asc/AuthKey.p8
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          WHAT_TO_TEST: ${{ inputs.what_to_test }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          source scripts/ci-asc-key.sh
+          node scripts/testflight-release.mjs "$BUILD_NUMBER" "$WHAT_TO_TEST" | tee "$RUNNER_TEMP/release.log"
+          { echo "### TestFlight build $BUILD_NUMBER"; echo '```'; sed -n '/^Summary/,$p' "$RUNNER_TEMP/release.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete key, env file and build output
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP/build" apps/mobile/.env.local
+          echo "Cleaned up."
