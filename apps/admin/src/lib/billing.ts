@@ -73,6 +73,15 @@ export function statusLabel(status: BillingStatus | null): string {
   return status ? STATUS_LABEL[status] : 'No billing row';
 }
 
+/** The line under the plan: the status when it says more than the plan does ("Payment failing", "Paying yearly"), then the market. */
+export function planNote(row: Pick<BillingRow, 'status' | 'tier_code' | 'interval' | 'market'>): string {
+  let status = statusLabel(row.status);
+  if (row.status === 'active' && row.interval) status = `Paying ${row.interval === 'year' ? 'yearly' : 'monthly'}`;
+  const parts = status === planLabel(row) ? [] : [status];
+  parts.push(marketLabel(row.market));
+  return parts.join(' · ');
+}
+
 export function marketLabel(market: BillingMarket | null): string {
   if (market === 'usd') return 'USA (USD)';
   if (market === 'inr') return 'India (INR)';
@@ -81,6 +90,19 @@ export function marketLabel(market: BillingMarket | null): string {
 
 export function limitLabel(limit: number | null): string {
   return limit === null ? 'Unlimited' : String(limit);
+}
+
+/** "4 / 5": seats in use (active clients plus open invites) against the limit. */
+export function seatsLabel(row: Pick<BillingRow, 'seats_in_use' | 'client_limit'>): string {
+  return `${row.seats_in_use} / ${limitLabel(row.client_limit)}`;
+}
+
+/** "1 invite open · 2 paused", or '' when there are neither. */
+export function seatsNote(row: Pick<BillingRow, 'open_invites' | 'paused_clients'>): string {
+  const parts: string[] = [];
+  if (row.open_invites > 0) parts.push(`${row.open_invites} invite${row.open_invites === 1 ? '' : 's'} open`);
+  if (row.paused_clients > 0) parts.push(`${row.paused_clients} paused`);
+  return parts.join(' · ');
 }
 
 /** "$29.50", "₹1,499" (whole amounts drop the decimals). */
@@ -208,6 +230,18 @@ function csvCell(value: string | number | null): string {
   if (typeof value === 'number') return String(value);
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** The same page with one search param set (or removed, when value is null); the others kept. */
+export function withParam(path: string, params: Record<string, string | string[] | undefined>, key: string, value: string | null): string {
+  const next = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (k === key || v === undefined) continue;
+    for (const one of Array.isArray(v) ? v : [v]) next.append(k, one);
+  }
+  if (value !== null) next.set(key, value);
+  const qs = next.toString();
+  return qs ? `${path}?${qs}` : path;
 }
 
 /** RFC 4180 CSV with CRLF line ends. */

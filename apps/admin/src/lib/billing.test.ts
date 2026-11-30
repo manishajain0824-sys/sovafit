@@ -10,8 +10,12 @@ import {
   parseFlag,
   paymentsSummary,
   planLabel,
+  planNote,
+  seatsLabel,
+  seatsNote,
   statusLabel,
   toCsv,
+  withParam,
   type BillingPayment,
   type BillingRow,
 } from './billing';
@@ -202,5 +206,34 @@ describe('toCsv', () => {
   });
   it('numbers are written as they are', () => {
     expect(toCsv(['n'], [[-5]])).toBe('n\r\n-5\r\n');
+  });
+});
+
+describe('seats', () => {
+  it('seats in use against the limit', () => {
+    expect(seatsLabel(row({ seats_in_use: 4, client_limit: 5 }))).toBe('4 / 5');
+    expect(seatsLabel(row({ seats_in_use: 2, client_limit: null }))).toBe('2 / Unlimited');
+  });
+  it('the note names open invites and paused clients, only when there are some', () => {
+    expect(seatsNote(row({ active_clients: 3 }))).toBe('');
+    expect(seatsNote(row({ open_invites: 1, paused_clients: 2 }))).toBe('1 invite open · 2 paused');
+    expect(seatsNote(row({ open_invites: 2 }))).toBe('2 invites open');
+  });
+});
+
+describe('withParam', () => {
+  it('sets or clears one param and keeps the others', () => {
+    expect(withParam('/coaches', { test: '1', flag: 'paused' }, 'flag', 'near_limit')).toBe('/coaches?test=1&flag=near_limit');
+    expect(withParam('/coaches', { test: '1', flag: 'paused' }, 'flag', null)).toBe('/coaches?test=1');
+    expect(withParam('/coaches', { flag: 'paused', x: undefined }, 'flag', null)).toBe('/coaches');
+  });
+});
+
+describe('planNote', () => {
+  it('status only when it adds something, then the market', () => {
+    expect(planNote(row({ status: 'trialing' }))).toBe('USA (USD)');
+    expect(planNote(row({ status: 'past_due', tier_code: 'pro', market: 'inr' }))).toBe('Payment failing · India (INR)');
+    expect(planNote(row({ status: 'active', tier_code: 'solo', interval: 'year' }))).toBe('Paying yearly · USA (USD)');
+    expect(planNote(row({ status: 'lapsed' }))).toBe('Lapsed · USA (USD)');
   });
 });
