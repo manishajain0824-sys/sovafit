@@ -18,7 +18,7 @@
 - One trial per person and per business: normalised email (lowercase, `+tag` stripped, Gmail/Googlemail dots removed) and business key (lowercase letters and digits only) in `trial_claims`, kept after a workspace is deleted. Existing accounts and existing workspace names also count.
 - No account enumeration: the form answers the same "we sent you a code" for a new, existing or trial-used email; the email itself says which.
 - Disposable email domains blocked; Turnstile on both steps; rate limits per email, per visitor (salted hash, as the site forms) and a daily total.
-- Migrations: `20261130100000_coach_signup.sql`, `20261130100100_billing_trial_jobs.sql`. Local DB is shared: every supabase command runs under `flock /tmp/sovafit-localdb.lock`; never `supabase stop`.
+- Migrations: `20261130300000_coach_signup.sql`, `20261130300100_billing_trial_jobs.sql`. Local DB is shared: every supabase command runs under `flock /tmp/sovafit-localdb.lock`; never `supabase stop`.
 - Admin-created coaches unchanged (`admin_create_coach` untouched; its trial_ends_at stays null).
 - No host-specific APIs (CF-IPCountry read as a plain header). TypeScript strict.
 
@@ -48,7 +48,7 @@
 - [ ] Implement; export from index.
 - [ ] Run → PASS. Commit `feat(shared): sign-up and trial helpers and emails`.
 
-### Task 2: Sign-up database (migration 20261130100000_coach_signup.sql)
+### Task 2: Sign-up database (migration 20261130300000_coach_signup.sql)
 
 **Files:** Create migration and `supabase/tests/coach_signup.test.sql`; regenerate `packages/shared/src/database.types.ts`.
 
@@ -63,7 +63,7 @@
 - [ ] Run under the lock: `db reset` then `supabase test db` → new test FAILS.
 - [ ] Write migration. Run → PASS (whole pgTAP suite). Regenerate types. Commit `feat(db): coach self sign-up with a 30-day trial`.
 
-### Task 3: Trial expiry and trial-email jobs (migration 20261130100100_billing_trial_jobs.sql)
+### Task 3: Trial expiry and trial-email jobs (migration 20261130300100_billing_trial_jobs.sql)
 
 **Interfaces (produces):**
 - `private.billing_expire_trials() returns integer`: billing on → `trialing` with `trial_ends_at <= now()` → `free`; returns rows changed; off → 0. pg_cron `billing-expire-trials` hourly.

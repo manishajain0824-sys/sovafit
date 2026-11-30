@@ -1,4 +1,4 @@
--- Trial expiry and the trial emails (20261130100100_billing_trial_jobs.sql). Nothing happens while billing is off.
+-- Trial expiry and the trial emails (20261130300100_billing_trial_jobs.sql). Nothing happens while billing is off.
 begin;
 select plan(20);
 

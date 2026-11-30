@@ -5,7 +5,7 @@ import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey } from '../_shared/keys.ts';
 
 // The trial emails (billing spec §4 step 3, §8.4): "your trial ends soon" (3 days before) and "your trial has ended".
-// Called hourly by pg_cron (public.billing_trial_dispatch, migration 20261130100100_billing_trial_jobs.sql) with the
+// Called hourly by pg_cron (public.billing_trial_dispatch, migration 20261130300100_billing_trial_jobs.sql) with the
 // x-billing-secret header (BILLING_TRIAL_SECRET). The database picks what is due and claims each email once; it
 // returns nothing while app_config.billing_enabled is false, so nothing is sent then. A failed send is unclaimed and
 // retried on the next run.

@@ -2,7 +2,7 @@ import 'server-only';
 import { siteServiceClient } from './service';
 
 // Coach self sign-up's calls to the database and Supabase Auth, as the service role
-// (supabase/migrations/20261130100000_coach_signup.sql). Each returns a plain result and never throws, so the actions
+// (supabase/migrations/20261130300000_coach_signup.sql). Each returns a plain result and never throws, so the actions
 // (app/marketing/signup/actions.ts) decide what the visitor reads. Nothing here logs an email or a name.
 
 export type StartStatus = 'code' | 'exists' | 'trial_used' | 'business_used' | 'closed' | 'limited' | 'busy' | 'unavailable';

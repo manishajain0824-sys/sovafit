@@ -1,0 +1,59 @@
+# Coach self sign-up and the 30-day trial (billing step 2)
+
+Everything here is off until an owner switches billing on (`app_config.billing_enabled`, false today). While it is
+off, sovafit.app/signup is the "Request access" form, nothing below runs and the coach site looks as it always has.
+
+## What a coach sees once it is on
+
+1. sovafit.app/signup: name, business name, email, password, Cloudflare check → "Check your email".
+2. A 6-digit code by email (15 minutes, 5 tries) → "Create my account".
+3. The coach site's sign-in (coach.sovafit.app/sign-in) with the email filled in and "Your account is ready". Session
+   cookies belong to one site, so the coach signs in once here, then does the two-step set-up like every coach.
+4. A trial of 30 days, every feature, up to 15 clients, market (USD or INR) from where they signed up
+   (Cloudflare's `CF-IPCountry`, never the site's `?region=` link). A line at the top of every coach page counts the
+   days; Settings → Subscription (`/subscription`) says paid plans open soon (paying is Step 3).
+5. 3 days before the end: "Your trial ends soon". At the end: the workspace moves to Free (5 clients) and gets
+   "Your trial has ended". Nothing is deleted.
+
+Emails: the code, the welcome and the "no code for you" notice come from the website (`RESEND_API_KEY`,
+`SIGNUP_FROM_EMAIL`, default hello@sovafit.app); the two trial emails come from the `billing-trial` Edge Function.
+
+## Abuse protections
+
+- One trial per person and per business: the email is normalised (lower case, `+tag` removed, Gmail dots removed,
+  googlemail = gmail) and the business name reduced to letters and digits. Both are kept in `trial_claims` even when
+  the workspace or account is deleted. Existing accounts and existing workspace names count too.
+- The form always answers "we sent you a code". A known email gets an email saying it already has an account (or had a
+  trial); a known business name gets one saying so. Nobody can find out from the form who is a customer.
+- Throwaway email services are refused (`packages/shared/src/billing/disposable-domains.ts`; add domains there).
+- Limits (SQLSTATE PT429): 5 sign-ups per email a day, 5 an hour and 20 a day per visitor (salted address hash,
+  `SITE_FORM_IP_SALT`), 60 sign-ups a day in total (Resend's free plan sends 100 a day, invites included).
+- Supabase Auth's own public sign-up stays off; accounts are created by the website's server only after the code.
+
+## Switching it on (staging first)
+
+1. Worker secrets (coach website): `RESEND_API_KEY`, `SITE_FORM_IP_SALT`, `SUPABASE_SECRET_KEY` (already set for the
+   site forms). Turnstile: the sovafit.app hostname must be on the widget (already needed for the site forms).
+2. Trial emails: pick a random secret (`openssl rand -base64 32`) and
+   - GitHub secret `BILLING_TRIAL_SECRET` (the staging deploy sets it on the Edge Functions), and
+   - Vault, in the SQL editor:
+     `select vault.create_secret('<secret>', 'billing_trial_secret');`
+     `select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/billing-trial', 'billing_trial_url');`
+3. `update public.app_config set billing_enabled = true;`
+4. Try it: sign up with a real inbox, check the welcome email, sign in, set up two-step sign-in, see "Free trial: 30
+   days left".
+
+Off again: `update public.app_config set billing_enabled = false;` Sign-up returns to "Request access" at once,
+trial emails stop, the banner disappears. Accounts already made stay.
+
+## Jobs
+
+| pg_cron job | When | What |
+|---|---|---|
+| `billing-expire-trials` | hourly at :05 | trials past their end → Free; unfinished sign-ups older than 7 days deleted |
+| `billing-trial-emails` | hourly at :25 | posts to `billing-trial`, which sends what `claim_trial_emails()` returns |
+
+With billing on but the Vault secrets missing, `billing-trial-emails` fails loudly in `cron.job_run_details`.
+
+Code: `supabase/migrations/20261130300000_coach_signup.sql`, `20261130300100_billing_trial_jobs.sql`,
+`apps/web/src/app/marketing/signup/`, `supabase/functions/billing-trial/`.

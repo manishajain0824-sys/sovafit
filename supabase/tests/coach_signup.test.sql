@@ -1,4 +1,4 @@
--- Coach self sign-up (20261130100000_coach_signup.sql): off while billing_enabled is false; one trial per person and
+-- Coach self sign-up (20261130300000_coach_signup.sql): off while billing_enabled is false; one trial per person and
 -- per business; a 6-digit code (hashed by the website) with 5 tries; the trial workspace. One transaction.
 begin;
 select plan(44);
