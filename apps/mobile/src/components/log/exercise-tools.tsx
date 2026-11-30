@@ -139,10 +139,13 @@ export function AddExerciseTool({
   name,
   unavailable = null,
   icons = true,
+  superset = false,
   onPress,
 }: {
   idKey: string;
   name: string;
+  /** On a superset: it asks "Add to this superset" or "Add after" (VoiceOver hears both). */
+  superset?: boolean;
   unavailable?: string | null;
   /** False on a phone's tools row: "+ Exercise" as words, no icon. */
   icons?: boolean;
@@ -152,7 +155,7 @@ export function AddExerciseTool({
     <Tool
       icon={icons ? 'add' : undefined}
       title={icons ? 'Exercise' : '+ Exercise'}
-      label={`Add an exercise after ${name}`}
+      label={superset ? `Add an exercise to ${name} or after it` : `Add an exercise after ${name}`}
       testID={`add-exercise-${idKey}`}
       unavailable={unavailable}
       onPress={onPress}

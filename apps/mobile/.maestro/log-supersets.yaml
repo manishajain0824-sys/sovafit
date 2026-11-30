@@ -223,6 +223,45 @@ env:
     timeout: 5000
 - takeScreenshot: ss2-2-all-done
 
+# ---- + Exercise on a superset: "Add to this superset" vs "Add after" (coach advisor, 30 Nov) ----
+- scrollUntilVisible:
+    element:
+      id: add-exercise-1
+    direction: UP
+- tapOn:
+    id: add-exercise-1
+- extendedWaitUntil:
+    visible:
+      id: add-into-superset
+    timeout: 5000
+- assertVisible:
+    id: add-after-superset
+- takeScreenshot: ss6-1-add-choice
+- tapOn:
+    id: add-into-superset
+- extendedWaitUntil:
+    visible:
+      id: picker-subtitle
+      text: 'For this session only: joins .* for 5 rounds\. The plan doesn.t change\.'
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: exercise-result-0
+    timeout: 20000
+- tapOn:
+    id: exercise-result-0
+# Same page: the superset gains a third exercise card and column group, with a set in every round.
+- extendedWaitUntil:
+    visible:
+      id: exercise-row-1-2
+    timeout: 5000
+- assertVisible:
+    id: superset-table-1
+- assertVisible:
+    id: badges-1-2
+    text: '.*Added today.*'
+- takeScreenshot: ss6-2-added-into-superset
+
 # ---- The straight page: the substitute, "Instead of …" (LT1) ----
 - runFlow:
     file: helpers/swipe-page.yaml
