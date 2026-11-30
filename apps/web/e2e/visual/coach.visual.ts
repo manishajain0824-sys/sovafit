@@ -9,8 +9,8 @@ type Screen = {
   name: string;
   coach?: 'main' | 'logger';
   path: (ids: VisualIds, viewport: ViewportName) => string;
-  /** Visible once the page has its data. */
-  ready: (page: Page) => Locator;
+  /** Visible once the page has its data and its final layout. */
+  ready: (page: Page, viewport: ViewportName) => Locator;
   /** After the page is ready, before the picture. */
   act?: (page: Page) => Promise<void>;
   viewports: readonly ViewportName[];
@@ -25,7 +25,12 @@ const SCREENS: Screen[] = [
   {
     name: 'calendar-month',
     path: (ids) => `/clients/${ids.clients.ana}/training?view=month&from=2025-11-01`,
-    ready: (p) => p.locator('[data-date="2025-11-28"]').filter({ hasText: 'Lower Body Strength' }),
+    // A narrow calendar switches to dots after hydration (it measures its width), so wait for the layout the picture
+    // shows: the phone's dot button, or the workout card in the cell.
+    ready: (p, viewport) =>
+      viewport === 'iphone'
+        ? p.locator('[data-date="2025-11-28"]').getByRole('button', { name: /: 1 workout$/ })
+        : p.locator('[data-date="2025-11-28"]').filter({ hasText: 'Lower Body Strength' }),
     viewports: ALL_VIEWPORTS,
   },
   { name: 'logger-start', path: (ids) => `/clients/${ids.clients.ana}/log/${ids.loggerWorkoutId}`, ready: (p) => p.getByRole('button', { name: 'Start session' }), viewports: ['iphone', 'ipad-portrait'] },
@@ -59,7 +64,7 @@ for (const screen of SCREENS) {
       await page.setViewportSize(VIEWPORTS[viewport]);
       await useVisualCoach(page.context(), screen.coach ?? 'main');
       await page.goto(screen.path(visualIds(), viewport));
-      await expect(screen.ready(page)).toBeVisible();
+      await expect(screen.ready(page, viewport)).toBeVisible();
       if (screen.act) await screen.act(page);
       await snap(page, screen.name, viewport);
     });
