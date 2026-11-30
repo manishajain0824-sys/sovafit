@@ -48,7 +48,15 @@ export function SignInForm({ siteKey, next }: { siteKey: string | null; next: st
   return (
     <div className={styles.signInForm}>
       <Button type="button" onClick={() => void passkey()} pending={passkeyPending} className={styles.submit}>
-        {passkeyPending ? 'Waiting for passkey…' : 'Sign in with passkey'}
+        {passkeyPending ? 'Waiting for passkey…' : (
+          <>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="7.5" cy="15.5" r="4.5" />
+              <path d="M10.7 12.3 20 3M16 7l3 3M18.5 4.5 21 7" />
+            </svg>
+            Sign in with passkey
+          </>
+        )}
       </Button>
       {passkeyError ? <ErrorText code={passkeyError} /> : null}
       <p className={styles.or} aria-hidden="true"><span>or</span></p>

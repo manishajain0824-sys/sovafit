@@ -114,7 +114,7 @@
   border-top: 1px solid rgba(243, 237, 228, 0.12);
   color: var(--ct-text2);
 }
-.copy { margin: 0 0 0 auto; font-size: 14px; }
+.copy { margin: 0 0 0 auto; font-size: var(--ct-size-caption); }
 
 /* The title is the app font at 28 px (24 px on phones); the greeting plain secondary text. Two classes, so they beat the kit's. */
 .heading .title {
@@ -137,8 +137,9 @@
 
 /* iPad portrait: the photo is a band on top and the panel slides up over it, logo and form centred. */
 @media (max-width: 899.98px) {
-  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .photo { height: 380px; }
+  /* The band is at least 380 px; on a page with little content (an invalid invite) the photo takes the spare height
+     instead of leaving an empty panel. */
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(380px, 1fr) auto; }
   .photo img { object-position: 30% 42%; }
   .panel {
     margin: -28px 0 0;
@@ -147,13 +148,13 @@
     box-shadow: 0 -20px 50px -30px rgba(0, 0, 0, 0.6);
   }
   .header { justify-content: center; }
-  .mid { justify-items: center; padding: 36px 0; }
+  .mid { flex: none; justify-items: center; padding: 36px 0; }
   .footer { max-width: none; }
 }
 
 /* Phones: a shorter band, logo and form full width. */
 @media (max-width: 699.98px) {
-  .photo { height: 230px; }
+  .shell { grid-template-rows: minmax(230px, 1fr) auto; }
   .photo img { object-position: 28% 40%; }
   .header { justify-content: flex-start; }
   .mid { justify-items: stretch; padding: 28px 0 20px; }
@@ -163,7 +164,7 @@
 /* Short phones (iPhone SE and smaller, or zoomed text): the photo band shrinks, so Email, Password and Continue stay
    above the on-screen keyboard (UX review C). */
 @media (max-width: 899.98px) and (max-height: 739.98px) {
-  .photo { height: 140px; }
+  .shell { grid-template-rows: minmax(140px, 1fr) auto; }
   .mid { padding: 20px 0 16px; }
   .card { gap: var(--ct-space-4); }
 }

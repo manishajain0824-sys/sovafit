@@ -47,7 +47,8 @@ export function AuthShell({ title, note, footer, children }: { title: string; no
         </div>
         <footer className={styles.footer}>
           {footer}
-          <p className={styles.copy}>© {new Date().getFullYear()} Sovafit</p>
+          {/* Also rendered by client pages (two-step set-up): the year could differ between server and browser at New Year. */}
+          <p className={styles.copy} suppressHydrationWarning>© {new Date().getFullYear()} Sovafit</p>
         </footer>
       </main>
     </div>
