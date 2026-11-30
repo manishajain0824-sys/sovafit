@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "env:local": "bash scripts/write-local-env.sh",
+    "env:production": "bash scripts/write-production-env.sh",
     "env:staging": "bash scripts/write-staging-env.sh",
     "update:staging": "bash scripts/publish-update.sh staging",
     "update:production": "bash scripts/publish-update.sh production",

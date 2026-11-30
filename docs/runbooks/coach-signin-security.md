@@ -261,7 +261,7 @@ password is not touched; the coach sets two-step up again, starting with the ema
 
 The coach site moved from staging.sovafit.app to coach.sovafit.app (`COACH_HOST`, `LEGACY_SITE_HOST` in
 `packages/shared/src/invites/universal-links.ts`). Everything that builds an absolute address uses the coach host:
-invite emails (`PUBLIC_SITE_URL` on the Edge Functions, set by `deploy-staging.yml`), the email logo (`EMAIL_SITE_URL`,
+invite emails (`PUBLIC_SITE_URL` on the Edge Functions, set by `_deploy.yml`), the email logo (`EMAIL_SITE_URL`,
 `supabase/templates/*.html`), the client app's "Open the coach site" default and the apex redirect.
 
 staging.sovafit.app keeps running on the same Worker: `apps/web/src/proxy.ts` sends every page to the same path and
@@ -271,7 +271,7 @@ only claim staging and the apex, invite emails sent before the cut-over link to 
 for a link that redirects to another host.
 
 Live settings that are not in code, by hand: before the merge, Supabase Auth redirect URLs (add
-`https://coach.sovafit.app/**`, keep staging for 7 days) and Site URL (staging.md, step 2); together with the merge,
+`https://coach.sovafit.app/**`, keep staging for 7 days) and Site URL (environments.md, "One-time project setup", step 2); together with the merge,
 the passkey RP ID `sovafit.app` with origins coach + staging for 7 days (above). Turnstile needs no change: the widget's
 domain is `sovafit.app`, which covers its subdomains, and the site checks the token's hostname against the request's
 host. Session, trusted-device and two-step cookies are per host, so every coach signs in again once on

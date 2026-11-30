@@ -226,7 +226,7 @@ otp_expiry = 3600
 # sender_name = "Admin"
 
 # Invite and recovery links go through the web app's /auth/confirm route, which verifies the token and
-# then sends the user to /set-password. The hosted project needs the same templates (docs/runbooks/staging.md).
+# then sends the user to /set-password. The hosted project needs the same templates (docs/runbooks/environments.md).
 [auth.email.template.invite]
 subject = "You have been invited to Sovafit"
 content_path = "./supabase/templates/invite.html"

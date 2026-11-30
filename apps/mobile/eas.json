@@ -6,11 +6,17 @@
   "build": {
     "production": {
       "channel": "production",
-      "distribution": "store"
+      "distribution": "store",
+      "env": {
+        "SOVAFIT_RELEASE_TARGET": "production"
+      }
     },
     "staging": {
       "channel": "staging",
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "SOVAFIT_RELEASE_TARGET": "staging"
+      }
     }
   },
   "submit": {

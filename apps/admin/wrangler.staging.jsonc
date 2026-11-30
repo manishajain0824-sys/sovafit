@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // STAGING admin Worker (optional; docs/runbooks/environments.md). Deployed by Deploy staging only when the staging
+  // Environment variable STAGING_DEPLOY_ADMIN is 'true'. Production is wrangler.jsonc.
+  "main": ".open-next/worker.js",
+  "name": "sovafit-admin-staging",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "sovafit-admin-staging" }],
+  // One-level name, so it stays inside the *.sovafit.app certificate.
+  "routes": [{ "pattern": "test-admin.sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" }]
+  // No "vars" here on purpose (see wrangler.jsonc).
+}

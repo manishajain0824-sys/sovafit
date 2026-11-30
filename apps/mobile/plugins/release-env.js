@@ -86,7 +86,25 @@ function updateTargetProblems(branch, url, stagingUrl = STAGING_SUPABASE_URL) {
   return { errors, warnings, database };
 }
 
-module.exports = { releaseEnvProblems, updateTargetProblems, classifyDatabase, DB_LABELS, PRODUCTION_SUPABASE_URL, STAGING_SUPABASE_URL };
+/**
+ * Which database a Release (TestFlight / App Store) BUILD may bundle: the same rule as an update for that branch.
+ * `target` is SOVAFIT_RELEASE_TARGET (default `production`, the Sovafit app every client installs; `staging` for
+ * the EAS staging profile). Stops a release built after `env:staging` (or with a stray .env.local) from pointing
+ * real clients at another database (docs/runbooks/environments.md).
+ * @param {{ EXPO_PUBLIC_SUPABASE_URL?: string }} env
+ * @param {string} [target]
+ * @param {string | null} [stagingUrl]
+ * @returns {{ errors: string[], warnings: string[] }}
+ */
+function releaseTargetProblems(env, target = 'production', stagingUrl = STAGING_SUPABASE_URL) {
+  if (target !== 'production' && target !== 'staging') {
+    return { errors: [`SOVAFIT_RELEASE_TARGET must be production or staging (it is ${target}).`], warnings: [] };
+  }
+  const { errors, warnings } = updateTargetProblems(target, env.EXPO_PUBLIC_SUPABASE_URL, stagingUrl);
+  return { errors: errors.map((e) => e.replace(/update/g, 'build')), warnings: warnings.map((w) => w.replace(/UPDATE/g, 'BUILD')) };
+}
+
+module.exports = { releaseEnvProblems, updateTargetProblems, releaseTargetProblems, classifyDatabase, DB_LABELS, PRODUCTION_SUPABASE_URL, STAGING_SUPABASE_URL };
 
 if (require.main === module) {
   const root = process.argv[2] || process.cwd();
@@ -97,8 +115,15 @@ if (require.main === module) {
   const merged = { ...fromFiles };
   for (const k of ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY', 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY']) if (process.env[k]) merged[k] = process.env[k];
   const problems = releaseEnvProblems(merged);
+  // A build (not an update, which checks its branch below): its database must match SOVAFIT_RELEASE_TARGET.
+  if (!process.argv.includes('--update-branch')) {
+    const target = process.env.SOVAFIT_RELEASE_TARGET || 'production';
+    const build = releaseTargetProblems(merged, target);
+    for (const w of build.warnings) console.error(`WARNING: ${w}`);
+    problems.push(...build.errors);
+  }
   if (problems.length) {
-    for (const p of problems) console.error(`error: ${p} Run \`pnpm --filter mobile env:staging\` before archiving.`);
+    for (const p of problems) console.error(`error: ${p} Run \`pnpm --filter mobile env:production\` before archiving.`);
     process.exit(1);
   }
   console.log('Release env OK (https Supabase URL, public key).');
