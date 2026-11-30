@@ -71,7 +71,25 @@ export default async function ChooseActivePage() {
           : ''}
       </p>
 
-      {waitUntil ? (
+      {!billing.isOwner ? (
+        <Card>
+          <p className={styles.lead}>Only the account owner can change who&apos;s active.</p>
+          <ul className={styles.list} aria-label="Clients">
+            {sorted.map((c) => (
+              <li key={c.id} className={styles.row} data-on={c.paused ? undefined : ''}>
+                <span aria-hidden="true" className={styles.avatar}>
+                  {initials(c.name)}
+                </span>
+                <span className={styles.who}>
+                  <span className={styles.name}>{c.name}</span>
+                  <span className={styles.last}>{lastWorkoutLabel(c.lastWorkoutAt, now)}</span>
+                </span>
+                <span className={styles.pausedNow}>{c.paused ? 'Paused' : 'Active'}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : waitUntil ? (
         <Card>
           <p className={styles.lead}>{`You can change who's active again on ${longDate(waitUntil)}. Upgrading makes everyone active straight away.`}</p>
         </Card>

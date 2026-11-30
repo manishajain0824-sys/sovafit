@@ -41,6 +41,10 @@ export type BillingState = {
   enforced: boolean;
   /** Paused clients are locked out of the app and can't be messaged (app_config.billing_lock_min_build reached). */
   clientsLockedOut: boolean;
+  /** app_config.billing_enabled: plans and the Subscription page exist (step 2/3). */
+  enabled: boolean;
+  /** The caller is the workspace owner (only the owner chooses who is active). */
+  isOwner: boolean;
   status: BillingStatus;
   tier: string;
   limit: number | null;
@@ -68,6 +72,8 @@ export function parseBillingState(raw: unknown): BillingState | null {
   return {
     enforced: r.enforced,
     clientsLockedOut: r.clients_locked_out === true,
+    enabled: r.enabled === true,
+    isOwner: r.is_owner === true,
     status: r.status as BillingStatus,
     tier: typeof r.tier === 'string' ? r.tier : 'free',
     limit: r.limit,

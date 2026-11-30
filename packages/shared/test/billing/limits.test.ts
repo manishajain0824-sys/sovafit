@@ -16,6 +16,8 @@ const NOW = Date.parse('2026-12-01T12:00:00Z');
 const state = (over: Partial<BillingState> = {}): BillingState => ({
   enforced: true,
   clientsLockedOut: false,
+  enabled: true,
+  isOwner: true,
   status: 'trialing',
   tier: 'free',
   limit: 15,
@@ -146,7 +148,7 @@ describe('parseBillingState', () => {
   it('reads my_billing', () => {
     expect(parseBillingState({ enforced: true, status: 'free', tier: 'free', limit: 5, active: 5, paused: 2,
       open_invites: 0, seats_in_use: 5, trial_ends_at: null, current_period_end: null, choice_free: false,
-      next_choice_at: '2026-12-29T00:00:00Z' })).toEqual({ enforced: true, clientsLockedOut: false, status: 'free', tier: 'free', limit: 5,
+      next_choice_at: '2026-12-29T00:00:00Z' })).toEqual({ enforced: true, clientsLockedOut: false, enabled: false, isOwner: false, status: 'free', tier: 'free', limit: 5,
       active: 5, paused: 2, openInvites: 0, seatsInUse: 5, trialEndsAt: null, currentPeriodEnd: null, choiceFree: false,
       nextChoiceAt: '2026-12-29T00:00:00Z' });
   });

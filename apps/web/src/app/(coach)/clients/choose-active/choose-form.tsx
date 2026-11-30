@@ -11,7 +11,12 @@ import styles from './choose-active.module.css';
 export type ChooseRow = ChooseClient & { lastLabel: string; initials: string };
 
 /** The list of clients with a tick each (at most `max`), and one button: "Keep N active". */
+/**
+ * Exactly `required` clients must be chosen (min(seats free for clients, clients)): choosing fewer would be undone by
+ * the next rebalance, which gives every free seat to a paused client (choose_active_clients refuses it too).
+ */
 export function ChooseForm({ rows, max, initial, nextChange }: { rows: ChooseRow[]; max: number; initial: string[]; nextChange: string }) {
+  const required = Math.min(max, rows.length);
   const router = useRouter();
   const [chosen, setChosen] = useState<string[]>(initial);
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -34,7 +39,7 @@ export function ChooseForm({ rows, max, initial, nextChange }: { rows: ChooseRow
   return (
     <div className={styles.form}>
       <p className={styles.count} aria-live="polite" data-ph-safe="">
-        <strong>{`${chosen.length} of ${max} chosen`}</strong>
+        <strong>{`${chosen.length} of ${required} chosen`}</strong>
         <span>Sorted by most recent workout</span>
       </p>
       <ul className={styles.list} aria-label="Clients">
@@ -79,7 +84,13 @@ export function ChooseForm({ rows, max, initial, nextChange }: { rows: ChooseRow
         </p>
       ) : null}
       <div className={styles.actions}>
-        <Button onClick={save} pending={pending} phSafe>
+        <Button
+          onClick={save}
+          pending={pending}
+          disabled={chosen.length !== required}
+          disabledReason={chosen.length !== required ? `Choose ${required} ${required === 1 ? 'client' : 'clients'}` : undefined}
+          phSafe
+        >
           {`Keep ${chosen.length} active`}
         </Button>
         <span className={styles.hint}>{`After this, your next change is on ${nextChange}.`}</span>

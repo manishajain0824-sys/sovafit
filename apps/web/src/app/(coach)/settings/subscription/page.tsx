@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { CHOOSE_ACTIVE_HREF, PRICE_TIERS, type BillingState } from '@caltracker/shared';
 import { SeatLine } from '@/components/billing/billing-banner';
 import { PendingInvites } from '@/components/billing/pending-invites';
@@ -37,6 +38,8 @@ export default async function SubscriptionPage() {
   const { workspaceId } = await requireCoach();
   const supabase = await createServerSupabase();
   const [billing, invites] = await Promise.all([loadBilling(supabase, workspaceId), loadOpenInvites(supabase, workspaceId)]);
+  // Not there until plans exist (app_config.billing_enabled, step 2/3).
+  if (!billing?.enabled) notFound();
   const now = renderedAt();
   const limited = billing !== null && billing.enforced && billing.limit !== null;
   const plan = billing ? planLine(billing, now) : null;
