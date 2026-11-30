@@ -1,0 +1,147 @@
+import { WorkoutDoc, completeSet, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
+import { describe, expect, it } from 'vitest';
+import { buildPage, buildSections, type SupersetPageModel } from './log-flow-model';
+import { supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES } from './superset-table';
+
+let n = 0;
+const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+const NOW = '2026-11-30T10:00:00.000Z';
+const LB = 0.45359237;
+
+const set = (setType = 'normal', over: Record<string, unknown> = {}) => ({
+  id: uuid(),
+  setType,
+  targetRepsMin: 10,
+  targetRepsMax: 10,
+  targetWeightKg: 40 * LB,
+  targetDurationS: null,
+  targetDistanceM: null,
+  toFailure: false,
+  restSeconds: 60,
+  note: null,
+  ...over,
+});
+const exercise = (name: string, sets: unknown[], trackingType = 'weight_reps') => ({
+  id: uuid(),
+  exerciseId: uuid(),
+  exerciseName: name,
+  trackingType,
+  note: null,
+  sets,
+});
+
+/** "Thursday – Upper": one superset of made-up exercises. */
+function supersetLog(exercises: unknown[]): WorkoutLogDoc {
+  const doc = WorkoutDoc.parse({
+    id: uuid(),
+    name: 'Thursday – Upper',
+    notes: null,
+    sections: [],
+    blocks: [{ id: uuid(), sectionId: null, kind: 'superset', exercises }],
+  });
+  return startLogFromWorkout(doc, uuid, NOW);
+}
+
+const pageOf = (log: WorkoutLogDoc): SupersetPageModel => {
+  const m = buildPage(log, buildSections(log)[0].pages[0], 'lb', {});
+  if (m.kind !== 'superset') throw new Error('not a superset');
+  return m;
+};
+
+describe('supersetTableLines', () => {
+  it('one line per round, a cell per exercise; an uneven superset leaves the shorter one empty', () => {
+    const log = supersetLog([
+      exercise('Incline Press', [set(), set(), set()]),
+      exercise('Cable Row', [set(), set(), set()]),
+      exercise('Plank', [set('normal', { targetWeightKg: null, targetRepsMin: null, targetRepsMax: null, targetDurationS: 45 }), set('normal', { targetWeightKg: null, targetRepsMin: null, targetRepsMax: null, targetDurationS: 45 })], 'time'),
+    ]);
+    const lines = supersetTableLines(pageOf(log));
+    expect(lines.map((l) => [l.tag, l.name, l.cells.map((c) => c !== null)])).toEqual([
+      ['1', 'Round 1', [true, true, true]],
+      ['2', 'Round 2', [true, true, true]],
+      ['3', 'Round 3', [true, true, false]],
+    ]);
+    expect(lines[0].current).toBe(true);
+    expect(lines[1].faded).toBe(true);
+  });
+
+  it('warm-ups get W lines at the top of round 1 and drops ↓ lines under their round, filling only their exercise', () => {
+    const log = supersetLog([
+      exercise('Incline Press', [set('warmup'), set(), set('drop', { restSeconds: 0 }), set()]),
+      exercise('Cable Row', [set(), set()]),
+    ]);
+    const lines = supersetTableLines(pageOf(log));
+    expect(lines.map((l) => [l.key, l.tag, l.name, l.cells.map((c) => c?.tagKind ?? null)])).toEqual([
+      ['1-warmup-0', 'W', 'Warm-up 1', ['warmup', null]],
+      ['1-normal-0', '1', 'Round 1', ['normal', 'normal']],
+      ['1-drop-0', '↓', 'Round 1 drop set', ['drop', null]],
+      ['2-normal-0', '2', 'Round 2', ['normal', 'normal']],
+    ]);
+  });
+
+  it('a line is done once every set on it is ticked; the outline moves to the next line', () => {
+    let log = supersetLog([exercise('Incline Press', [set(), set()]), exercise('Cable Row', [set(), set()])]);
+    log = completeSet(log, log.blocks[0].exercises[0].sets[0].id, NOW);
+    let lines = supersetTableLines(pageOf(log));
+    expect(lines[0].done).toBe(false);
+    expect(lines[0].ticked).toBe(1);
+    expect(lines[0].current).toBe(true);
+    log = completeSet(log, log.blocks[0].exercises[1].sets[0].id, NOW);
+    lines = supersetTableLines(pageOf(log));
+    expect(lines[0].done).toBe(true);
+    expect(lines[1].current).toBe(true);
+  });
+
+  it('the columns follow each exercise’s tracking type', () => {
+    const log = supersetLog([
+      exercise('Incline Press', [set()]),
+      exercise('Push-up', [set('normal', { targetWeightKg: null })], 'reps'),
+    ]);
+    expect(tableColumns(pageOf(log))).toEqual([
+      { fields: ['weight', 'reps'], headings: ['LB', 'REPS'] },
+      { fields: ['reps'], headings: ['REPS'] },
+    ]);
+  });
+});
+
+describe('supersetTablePlan', () => {
+  const wr = { fields: ['weight', 'reps'] as const };
+  const reps = { fields: ['reps'] as const };
+  // The sets column's width: iPhone SE (375 − 2 × 16), iPhone 17 (402 − 32), iPad upright (720).
+  const SE = 343;
+  const PHONE = 370;
+
+  it('three weight × reps exercises fit an iPhone SE', () => {
+    const plan = supersetTablePlan([wr, wr, wr], SE);
+    expect(plan.kind).toBe('table');
+    if (plan.kind !== 'table') return;
+    // Weight columns get more room than reps; every column can show its planned number at 14 pt or more.
+    expect(plan.widths[0][0]).toBeGreaterThan(plan.widths[0][1]);
+    expect(Math.min(...plan.widths.flat())).toBeGreaterThanOrEqual(31);
+    expect(plan.widths.flat().reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(SE);
+  });
+
+  it('four or more exercises stack round by round', () => {
+    expect(TABLE_MAX_EXERCISES).toBe(3);
+    expect(supersetTablePlan([reps, reps, reps, reps], 720).kind).toBe('stacked');
+  });
+
+  it('stacks when the columns would be too narrow to read (large text, or a narrow window)', () => {
+    expect(supersetTablePlan([wr, wr, wr], PHONE, 1.6).kind).toBe('stacked');
+    expect(supersetTablePlan([wr, wr, wr], 260).kind).toBe('stacked');
+    expect(supersetTablePlan([wr, wr], PHONE, 1.3).kind).toBe('table');
+  });
+
+  it('a single exercise or one without columns is never a table', () => {
+    expect(supersetTablePlan([wr], PHONE).kind).toBe('stacked');
+    expect(supersetTablePlan([wr, { fields: [] }], PHONE).kind).toBe('stacked');
+  });
+});
+
+describe('tableNumberSize', () => {
+  it('the logging size when it fits, smaller for a long number in a narrow column, never under 12 pt', () => {
+    expect(tableNumberSize('40', 60, 24)).toBe(24);
+    expect(tableNumberSize('132.5', 42, 24)).toBe(12);
+    expect(tableNumberSize('135', 46, 24)).toBe(22);
+  });
+});

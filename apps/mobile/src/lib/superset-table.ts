@@ -1,0 +1,155 @@
+// A superset's sets as ONE table (coach advisor's board, 30 Nov; logger-changes board 28 Nov): a column group per
+// exercise (its colour dot and short name over its LB | REPS columns), one line per round with a single ✓ that ticks
+// the round for every exercise. Warm-ups get their own "W" lines at the top of round 1 and drops their own "↓" lines
+// under their round, each filling only the exercises that have one. Pure: the screen draws what these return.
+import type { StepField } from '@caltracker/shared';
+import type { RowModel, SupersetPageModel } from './log-flow-model';
+
+export type TableLineKind = 'warmup' | 'normal' | 'drop';
+
+export type TableLine = {
+  /** Stable while the page is open: `<round>-<kind>-<n>`. */
+  key: string;
+  round: number;
+  kind: TableLineKind;
+  /** The first column: the round's number, "W" or "↓". */
+  tag: string;
+  /** For screen readers: "Round 2", "Warm-up 1", "Round 2 drop set". */
+  name: string;
+  /** One per exercise column, in the page's exercise order; null when that exercise has no set on this line. */
+  cells: Array<RowModel | null>;
+  /** Every set on the line is ticked. */
+  done: boolean;
+  /**
+   * How many of its sets are ticked: a line can be part done when one set was ticked on its own (the coach's site,
+   * the lock-screen card, the stacked layout), so the ✓ shows it and ticks the rest.
+   */
+  ticked: number;
+  /** The set after the last tick is on this line (outlined). */
+  current: boolean;
+  /** A round still to come: fainter suggestions. */
+  faded: boolean;
+  /** "Rest 1:30" under the round's last line, only when the rounds rest differently. */
+  restLine: string | null;
+};
+
+/** The table's lines, round by round: its warm-ups, its working line, then its drops. */
+export function supersetTableLines(model: Pick<SupersetPageModel, 'rounds' | 'exercises'>): TableLine[] {
+  const columnOf = new Map(model.exercises.map((e, i) => [e.exerciseIndex, i]));
+  const lines: TableLine[] = [];
+  for (const round of model.rounds) {
+    const warm: Array<Array<RowModel | null>> = [];
+    const main: Array<RowModel | null> = model.exercises.map(() => null);
+    const drops: Array<Array<RowModel | null>> = [];
+    for (const entry of round.entries) {
+      const col = columnOf.get(entry.exerciseIndex);
+      if (col === undefined) continue;
+      let w = 0;
+      let d = 0;
+      for (const row of entry.rows) {
+        if (row.tagKind === 'warmup') {
+          (warm[w] ??= model.exercises.map(() => null))[col] = row;
+          w += 1;
+        } else if (row.indented) {
+          (drops[d] ??= model.exercises.map(() => null))[col] = row;
+          d += 1;
+        } else {
+          main[col] = row;
+        }
+      }
+    }
+    const before = lines.length;
+    const push = (kind: TableLineKind, n: number, cells: Array<RowModel | null>) => {
+      const rows = cells.filter((c): c is RowModel => c !== null);
+      if (rows.length === 0) return;
+      const tag = kind === 'warmup' ? 'W' : kind === 'drop' ? '↓' : String(round.round);
+      const name =
+        kind === 'warmup'
+          ? `Warm-up ${n + 1}`
+          : kind === 'drop'
+            ? `Round ${round.round} drop set${drops.length > 1 ? ` ${n + 1}` : ''}`
+            : `Round ${round.round}`;
+      lines.push({
+        key: `${round.round}-${kind}-${n}`,
+        round: round.round,
+        kind,
+        tag,
+        name,
+        cells,
+        done: rows.every((r) => r.done),
+        ticked: rows.filter((r) => r.done).length,
+        current: rows.some((r) => r.current),
+        faded: round.kind === 'future',
+        restLine: null,
+      });
+    };
+    warm.forEach((cells, n) => push('warmup', n, cells));
+    push('normal', 0, main);
+    drops.forEach((cells, n) => push('drop', n, cells));
+    if (lines.length > before) lines[lines.length - 1].restLine = round.restLine;
+  }
+  return lines;
+}
+
+/** The exercise columns: each exercise's number fields and their headings ("LB", "REPS"), from any of its rows. */
+export function tableColumns(model: Pick<SupersetPageModel, 'rounds' | 'exercises'>): Array<{ fields: StepField[]; headings: string[] }> {
+  return model.exercises.map((ex) => {
+    for (const r of model.rounds) {
+      const row = r.entries.find((e) => e.exerciseIndex === ex.exerciseIndex)?.rows.find((x) => x.tagKind !== 'warmup' && !x.indented);
+      if (row) return { fields: row.cells.map((c) => c.field), headings: row.cells.map((c) => c.heading) };
+    }
+    return { fields: [], headings: [] };
+  });
+}
+
+/** The most exercises the table holds; more stack round by round as before. */
+export const TABLE_MAX_EXERCISES = 3;
+/** The smallest number the table draws (pt, at the app's text size): below it the columns are too narrow to read. */
+export const TABLE_MIN_FONT = 14;
+/** How many characters each kind of number is planned for ("22.5" / "135", "12", "1:30", "2.5"). */
+const PLANNED_CHARS: Record<StepField, number> = { weight: 4, reps: 3, duration: 4, distance: 4 };
+/** A digit of the bold logging font is about this much of its size wide. */
+const DIGIT_WIDTH = 0.56;
+/** Inside a box: its border and a little air each side. */
+const BOX_PAD = 8;
+/** Fixed parts of a line: the tag (which also opens the line's menu) and the ✓ (pt). */
+export const TABLE_TAG = 26;
+export const TABLE_TICK = 44;
+/** Between two columns of one exercise, and (wider) between two exercises' groups. */
+export const TABLE_GAP = 4;
+export const TABLE_GROUP_GAP = 8;
+/** The table's own padding, each side. */
+export const TABLE_PAD = 4;
+
+export type TablePlan =
+  | { kind: 'table'; widths: number[][] }
+  | { kind: 'stacked' };
+
+/**
+ * Whether the superset fits the one table in `width` pt, and each exercise's column widths. It stacks round by round
+ * instead (today's layout) with more than 3 exercises, or when a column would be too narrow to show its planned
+ * number at TABLE_MIN_FONT (grown with the phone's text size). Decided from the exercises' columns only, never from
+ * what is typed, so typing never swaps the layout (and the keypad) away.
+ */
+export function supersetTablePlan(columns: ReadonlyArray<{ fields: readonly StepField[] }>, width: number, fontScale = 1): TablePlan {
+  if (columns.length < 2 || columns.length > TABLE_MAX_EXERCISES || columns.some((c) => c.fields.length === 0)) return { kind: 'stacked' };
+  const font = TABLE_MIN_FONT * Math.max(1, fontScale);
+  const need = (f: StepField) => PLANNED_CHARS[f] * DIGIT_WIDTH * font + BOX_PAD;
+  const count = columns.reduce((n, c) => n + c.fields.length, 0);
+  const gaps = columns.reduce((n, c) => n + (c.fields.length - 1) * TABLE_GAP, 0) + (columns.length - 1) * TABLE_GROUP_GAP + 2 * TABLE_GAP;
+  const free = width - 2 * TABLE_PAD - TABLE_TAG - TABLE_TICK - gaps;
+  const minimum = columns.reduce((n, c) => n + c.fields.reduce((m, f) => m + need(f), 0), 0);
+  if (count === 0 || free < minimum) return { kind: 'stacked' };
+  // The room left over goes to every column in proportion to what it needs.
+  const k = free / minimum;
+  return { kind: 'table', widths: columns.map((c) => c.fields.map((f) => Math.floor(need(f) * k))) };
+}
+
+/**
+ * The size of one box's number: the logging size when it fits, smaller for a long number in a narrow column ("132.5"),
+ * never under 12 pt.
+ */
+export function tableNumberSize(text: string, columnWidth: number, logSize: number): number {
+  const chars = Math.max(2, text.length);
+  return Math.max(12, Math.min(logSize, Math.floor((columnWidth - BOX_PAD) / (chars * DIGIT_WIDTH))));
+}
