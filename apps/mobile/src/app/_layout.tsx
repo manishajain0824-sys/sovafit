@@ -7,6 +7,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { UpdateGate } from '@/components/update-gate';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
+import { useForegroundUpdateCheck } from '@/lib/ota-updates';
 import { SessionProvider, useSession } from '@/lib/session';
 import { loadAppearance } from '@/theme/use-appearance';
 import { FONT_ASSETS } from '@/theme/fonts';
@@ -81,6 +82,7 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
   const [timedOut, setTimedOut] = useState(false);
   const appearanceApplied = useStoredAppearance();
+  useForegroundUpdateCheck();
   // If loading fails or stalls, carry on with the system font (and the phone's theme) rather than hang on the splash.
   const ready = ((fontsLoaded || fontError !== null) && appearanceApplied) || timedOut;
 
