@@ -70,32 +70,56 @@ updates off and never receive any.
    The update must come from the same native state as the build (same lockfile, same `modules/`, `targets/`,
    `plugins/`), or the fingerprint will not match and nobody gets it.
 2. `pnpm --filter mobile update:staging "Fix the rest timer label"`. The script (`scripts/publish-update.sh`):
-   refuses uncommitted changes anywhere in the repo; writes `.env.local` exactly like `build-upload.sh` (same
-   `EXPO_PUBLIC_*` values, from the Keychain items `caltracker-supabase-staging-publishable-key` and
-   `caltracker-posthog-staging-key`; shell `EXPO_PUBLIC_*` values are dropped) and puts your own `.env.local` back
-   afterwards; runs the release env check; prints the commit and runtime version, which must match the build you
-   test (Expo dashboard → Updates / Fingerprints, or the build's `EXUpdates.bundle/fingerprint`). Staging uses the
-   same backend as TestFlight until the new staging project exists; then its values change in the script.
+   refuses uncommitted changes anywhere in the repo; refuses a runtime version (fingerprint) that no live build on
+   that channel has: the list is `apps/mobile/release/live-fingerprints.json` (add a build's fingerprint when it
+   ships, remove it when nobody runs it); writes `.env.local` for the branch (production: exactly like
+   `build-upload.sh`, from the Keychain items `caltracker-supabase-staging-publishable-key` and
+   `caltracker-posthog-staging-key`; staging: the staging project, `STAGING_SUPABASE_URL` and its publishable key in
+   `plugins/release-env.js`, and no analytics; shell `EXPO_PUBLIC_*` values are dropped) and puts your own
+   `.env.local` back afterwards; runs the release env check; bundles with `expo export` and checks the exported
+   bundle itself before uploading it (`scripts/update-guards.js`): every Supabase URL in it must be the branch's
+   own, a staging bundle must carry the staging key and no PostHog key, a production bundle must not carry the
+   staging key. Only then does it upload that same bundle (`eas update --skip-bundler`).
    `update:production` also requires HEAD to be exactly `origin/main` and asks y/N (`--yes` skips the question).
-   The database follows the branch, not your shell: `update:production` forces `SOVAFIT_RELEASE_TARGET=production`
-   and refuses unless the bundled `EXPO_PUBLIC_SUPABASE_URL` is exactly `https://vfjnnofocxbpnhwpvkva.supabase.co`.
-   `update:staging` prints a loud warning while it still uses that production database; once the separate staging
-   project exists (set `STAGING_SUPABASE_URL` in `plugins/release-env.js` and its values in the script) it refuses
-   the production URL. Do not run `env:staging` for updates: the script writes the env itself.
+   Do not run `env:staging` for updates: the script writes the env itself.
 4. On a phone with a **staging** build of the same native code (`expo run:ios --configuration Release` on a device;
    a Debug build, simulator or device, loads JS from Metro and never receives an OTA update),
    open the app, close it fully, open it again: the second start runs the update. Check the fix.
-5. Promote that exact update to production (same files, no rebuild):
-   ```bash
-   npx -y eas-cli@27.11.0 update:republish --branch staging --destination-branch production --platform ios \
-     --message "Promote: Fix the rest timer label"
-   ```
-   It asks which staging update group to copy; or pass `--group <group id>` from `eas update:list --branch staging`.
-   Staging and production builds of the same code have the same fingerprint, so the copied update matches.
-   Alternatively publish fresh with `pnpm --filter mobile update:production "…"`. For a gradual release add
-   `--rollout-percentage 20` and raise it later (`eas update:edit`).
+5. Publish the same commit to production: `pnpm --filter mobile update:production "Fix the rest timer label"`
+   (from `origin/main`). Never `eas update:republish` a staging update to production: its JS has the staging
+   database baked in, and a republish skips the bundle check. (Gradual 20% rollouts are not in the script yet.)
 6. TestFlight testers get it on their next cold start (or foreground after 6 h + the next cold start). Watch
    PostHog `app_opened` broken down by `ota_update_id`, and `ota_update_failed`.
+
+## Staging drill (practise the whole loop on the staging database)
+Run it before the first real production update, and after any change to the update scripts. Nothing here touches
+production data or production phones until step 5.
+1. **Staging Release app on the simulator** (Release, so it runs OTA updates; Debug loads JS from Metro):
+   ```bash
+   cd apps/mobile
+   pnpm --filter mobile env:staging          # staging project, no analytics
+   npx expo prebuild --platform ios --clean  # no SOVAFIT_UPDATE_CHANNEL: Expo.plist asks for channel "staging"
+   npx expo run:ios --configuration Release  # the Xcode guard refuses unless the env is the staging database
+   ```
+   The build's fingerprint (`npx expo-updates fingerprint:generate --platform ios`) must be in
+   `release/live-fingerprints.json` under `staging`; it equals the production build's for the same commit. Sign in
+   with a staging test account (the staging project has made-up data only).
+2. **Publish to staging**: make a visible JS-only change on a branch, commit it, then
+   `pnpm --filter mobile update:staging "Drill: visible label change"`. Close the app fully, open it, close, open:
+   the second start shows the change. Supabase Dashboard → staging project → Logs shows the requests; production
+   shows none from this app.
+3. **Crash drill**: commit a change that throws during start-up (e.g. `throw new Error('drill')` at the top of the
+   root layout), `update:staging "Drill: crash on launch"`, cold-start twice. expo-updates must mark the update bad
+   and go back to the previous good update. Then roll it back for everyone on staging:
+   `npx -y eas-cli@27.11.0 update:rollback <group id> --platform ios --message "Drill: roll back"` (group id from
+   `update:list --branch staging`) and revert the commit.
+4. **Guards**: `git checkout` a commit with a native change (or edit `live-fingerprints.json` locally and commit on
+   a throwaway branch) and confirm `update:staging` stops with "would reach nobody" before bundling.
+5. **Promote**: merge the change, then `pnpm --filter mobile update:production "<what changed>"` from that commit
+   on `origin/main`. It rebuilds the same JS with the production values and passes the production bundle check.
+   **Do not** use `eas update:republish --branch staging --destination-branch production`: since staging has its own
+   database, a staging update carries the staging URL and key baked into its JS (`EXPO_PUBLIC_*`), and republishing
+   copies it unchanged (no bundle check runs), so production phones would sign in to the staging database.
 
 ## Rolling back
 - Undo the latest update on a branch (republishes the one before it; with none before, phones go back to the

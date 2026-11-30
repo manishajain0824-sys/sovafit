@@ -36,9 +36,10 @@ export default tseslint.config(
     ...tseslint.configs.disableTypeChecked,
   },
   {
-    // Expo config plugins (and apple-targets target configs) are plain CommonJS that Node loads with require().
-    files: ['apps/mobile/plugins/**/*.js', 'apps/mobile/targets/**/*.js'],
-    languageOptions: { sourceType: 'commonjs', globals: { module: 'writable', require: 'readonly' } },
+    // Expo config plugins (and apple-targets target configs, and the release scripts' Node helpers) are plain
+    // CommonJS that Node loads with require().
+    files: ['apps/mobile/plugins/**/*.js', 'apps/mobile/targets/**/*.js', 'apps/mobile/scripts/**/*.js'],
+    languageOptions: { sourceType: 'commonjs', globals: { module: 'writable', require: 'readonly', __dirname: 'readonly' } },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {
