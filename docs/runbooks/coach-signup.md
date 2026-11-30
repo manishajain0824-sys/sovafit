@@ -67,7 +67,7 @@ sent twice; if it dies after claiming but before sending, that one email is skip
 1. Worker secrets (coach website): `RESEND_API_KEY`, `SITE_FORM_IP_SALT`, `SUPABASE_SECRET_KEY` (already set for the
    site forms), and `SIGNUP_CODE_PEPPER` (32+ characters: `openssl rand -base64 48`; required, sign-up refuses without it). Turnstile: the sovafit.app hostname must be on the widget (already needed for the site forms).
 2. Trial emails: pick a random secret (`openssl rand -base64 32`) and
-   - GitHub secret `BILLING_TRIAL_SECRET` (the staging deploy sets it on the Edge Functions), and
+   - GitHub secret `STAGING_BILLING_TRIAL_SECRET` (or `PROD_BILLING_TRIAL_SECRET`; the deploy workflow sets it on the Edge Functions), and
    - Vault, in the SQL editor:
      `select vault.create_secret('<secret>', 'billing_trial_secret');`
      `select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/billing-trial', 'billing_trial_url');`
