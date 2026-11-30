@@ -156,6 +156,7 @@
 .foot nav{display:flex;flex-wrap:wrap;gap:10px 24px}
 .foot nav a{color:var(--on);text-decoration:none}
 .foot nav a:hover{text-decoration:underline;text-underline-offset:4px}
+.foot .tm{margin-top:12px;font-size:12.5px;line-height:1.5;color:var(--on-2);opacity:.8}
 .foot .base{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;margin-top:28px;padding-top:20px;border-top:1px solid rgba(243,237,228,.12);font-size:14px}
 
 /* ───── device frames and app screens, lifted from the live mockups ───── */
@@ -526,6 +527,7 @@
 .frow{display:grid;gap:32px;align-items:center}
 .frow .t .h3{font-size:22px}
 .frow .t p{margin-top:8px;color:var(--ink-2);max-width:30em}
+.frow .t .disc{margin-top:12px;font-size:14px}
 .dark .frow .t p{color:var(--on-2)}
 .vis{border-radius:24px;padding:24px 16px;display:flex;justify-content:center;align-items:center;gap:16px;background:var(--pine);
   background-image:radial-gradient(500px 300px at 100% 100%,rgba(184,115,79,.2),transparent 70%),radial-gradient(400px 300px at 0% 0%,rgba(29,85,68,.9),transparent 70%)}
