@@ -1,14 +1,15 @@
 // "Choose who stays active" (coach billing step 4, mockups §7): pure helpers for the page, unit-tested.
 
-export type ChooseClient = { id: string; name: string; lastWorkoutAt: string | null; joinedAt: string; paused: boolean };
+/** lastActiveAt: the latest workout activity, meal or message (billing_client_activity, the order the database uses). */
+export type ChooseClient = { id: string; name: string; lastActiveAt: string | null; joinedAt: string; paused: boolean };
 
-/** Most recent workout first (none last), then the most recently joined: the order the database keeps people active in. */
-export function byRecentWorkout(clients: readonly ChooseClient[]): ChooseClient[] {
+/** Most recent activity first (none last), then the earliest joined: the order the database keeps people active in. */
+export function byRecentActivity(clients: readonly ChooseClient[]): ChooseClient[] {
   return [...clients].sort((a, b) => {
-    const la = a.lastWorkoutAt ? Date.parse(a.lastWorkoutAt) : -Infinity;
-    const lb = b.lastWorkoutAt ? Date.parse(b.lastWorkoutAt) : -Infinity;
+    const la = a.lastActiveAt ? Date.parse(a.lastActiveAt) : -Infinity;
+    const lb = b.lastActiveAt ? Date.parse(b.lastActiveAt) : -Infinity;
     if (la !== lb) return lb - la;
-    return Date.parse(b.joinedAt) - Date.parse(a.joinedAt) || a.id.localeCompare(b.id);
+    return Date.parse(a.joinedAt) - Date.parse(b.joinedAt) || a.id.localeCompare(b.id);
   });
 }
 
@@ -29,12 +30,12 @@ export function toggleChoice(chosen: readonly string[], id: string, max: number)
 const DAY_MS = 24 * 60 * 60 * 1000;
 const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-/** "Last workout today" / "yesterday" / "27 Nov" / "No workouts yet", by UTC calendar day. */
-export function lastWorkoutLabel(iso: string | null, now: number): string {
-  if (!iso) return 'No workouts yet';
+/** "Last active today" / "yesterday" / "27 Nov" / "No activity yet", by UTC calendar day. */
+export function lastActiveLabel(iso: string | null, now: number): string {
+  if (!iso) return 'No activity yet';
   const day = (t: number) => Math.floor(t / DAY_MS);
   const diff = day(now) - day(Date.parse(iso));
-  if (diff <= 0) return 'Last workout today';
-  if (diff === 1) return 'Last workout yesterday';
-  return `Last workout ${shortDate.format(new Date(iso))}`;
+  if (diff <= 0) return 'Last active today';
+  if (diff === 1) return 'Last active yesterday';
+  return `Last active ${shortDate.format(new Date(iso))}`;
 }

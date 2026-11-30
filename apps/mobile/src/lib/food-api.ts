@@ -2,6 +2,9 @@
 // client of the workspace; writes are their own meals only (the coach sets targets on the web).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MEAL_PHOTO_BUCKET, isAlreadyUploaded, type CoachMeal, type Database, type HistoryMeal, type IsoDate, type MacroTargets } from '@caltracker/shared';
+import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
+import { isPausedRefusal, reportPausedRefusal } from './access';
+import { confirmPaused } from './access-check';
 import { fetchCoachMeals } from './coach-meals-api';
 import { HISTORY_COLUMNS, toHistoryMeal } from './coach-meals-map';
 import { foodCachePrefix } from './device-cache-keys';
@@ -131,6 +134,13 @@ async function upload(path: string, uri: string, contentType: string): Promise<v
   // A repeat finds the file already there: each photo has its own name, so that is this same photo.
   if (error && !isAlreadyUploaded(error)) {
     if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+    // Coach billing: the coach paused this account. The photo waits like no signal (never dropped).
+    if (isPausedRefusal(error)) {
+      reportPausedRefusal();
+      throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
+    }
+    // Storage refuses a paused client's upload without saying why: ask, and wait (auto-send) if that is the reason.
+    if (await confirmPaused()) throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
     throw new OutboxSendError('photo', "Couldn't upload the photo. Please try again.");
   }
 }

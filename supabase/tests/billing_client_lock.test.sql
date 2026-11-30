@@ -4,7 +4,7 @@
 -- not final for the phone) and my_access() says 'paused'; a coach can't message a paused client; and the coach pause
 -- guard also covers the log's blocks, exercises and sets. With either switch off nothing changes.
 begin;
-select plan(75);
+select plan(78);
 
 -- Sets only the JWT claims (stays postgres): triggers see auth.uid() without table privileges getting in the way.
 create or replace function tests.cl_claims(p_uid uuid) returns void language sql as $$
@@ -316,6 +316,29 @@ select tests.act_as(:'p2');
 select ok(tests.cl_visible(:'ws2') @> array['workouts:1', 'meals:1', 'messages:1']::text[], 'lock off: reads come back');
 select is(public.is_client_in(:'ws2', :'p2'), true, 'lock off: is_client_in says yes again');
 reset role;
+
+-- Joining paused with a form kept for the invite (review of the fix wave): claim_invites runs under the joining
+-- client's JWT; the membership insert pauses them, then attaching the form updates client_forms. The lock-out guard
+-- lets that system write through, so they become a member (and see the paused screen) instead of the claim failing.
+select tests.create_user('cl3-coach@t.local', 'CL3 Coach') as c3 \gset
+select tests.create_workspace('CL3 Join', :'c3') as ws3 \gset
+update public.workspace_billing set status = 'free', client_limit_override = 1 where workspace_id = :'ws3';
+select tests.add_client(:'ws3', tests.create_user('cl3-first@t.local', 'CL3 First'));
+select tests.create_user('cl3-june@t.local', 'June Join') as june3 \gset
+select tests.create_invite(:'ws3', 'cl3-june@t.local', 'June Join', :'c3', 'cl3-june-token') as inv3 \gset
+select id as tpl3 from public.form_templates where workspace_id = :'ws3' and ready_made limit 1 \gset
+select tests.act_as(:'c3');
+insert into public.client_forms (workspace_id, filled_by, person_name, template_id) values (:'ws3', 'coach', 'June Join', :'tpl3')
+returning id as f3 \gset
+update public.client_forms set pending_invite_id = :'inv3' where id = :'f3';
+reset role;
+update public.app_config set billing_lock_min_build = 30, ios_min_build = 30;
+select tests.act_as(:'june3');
+select lives_ok('select * from public.claim_invites()', 'lock on: a client who joins over the limit still joins (form attached)');
+select is(public.my_access(), '{"status":"paused"}'::jsonb, 'they joined paused and see the paused screen');
+reset role;
+select is((select client_id from public.client_forms where id = :'f3'), :'june3'::uuid, 'the form kept for the invite is theirs');
+update public.app_config set billing_lock_min_build = null;
 
 select * from finish();
 rollback;

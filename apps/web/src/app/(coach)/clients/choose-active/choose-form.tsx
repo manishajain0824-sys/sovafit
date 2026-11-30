@@ -40,7 +40,7 @@ export function ChooseForm({ rows, max, initial, nextChange }: { rows: ChooseRow
     <div className={styles.form}>
       <p className={styles.count} aria-live="polite" data-ph-safe="">
         <strong>{`${chosen.length} of ${required} chosen`}</strong>
-        <span>Sorted by most recent workout</span>
+        <span>Sorted by most recent activity</span>
       </p>
       <ul className={styles.list} aria-label="Clients">
         {rows.map((r) => {

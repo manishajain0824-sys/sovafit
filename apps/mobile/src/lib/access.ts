@@ -66,11 +66,15 @@ export function onPausedRefusal(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-/** True for the server's client_paused refusal (PT429 with message or hint client_paused). */
+/**
+ * True for the server's client_paused refusal: PT429 with message or hint client_paused, or a Storage refusal (an
+ * upload or download of a paused client), which carries only the database's message text.
+ */
 export function isPausedRefusal(e: unknown): boolean {
   if (typeof e !== 'object' || e === null) return false;
   const { code, message, hint } = e as { code?: unknown; message?: unknown; hint?: unknown };
-  return code === 'PT429' && (message === 'client_paused' || hint === 'client_paused');
+  if (code === 'PT429' && (message === 'client_paused' || hint === 'client_paused')) return true;
+  return typeof message === 'string' && /\bclient_paused\b/.test(message);
 }
 
 /** The paused screen's words (no prices, plans or upgrade wording: Apple). */

@@ -113,14 +113,16 @@ select private.billing_rebalance(:'wsa');
 select ok(not private.is_paused(:'wsa', tests.bm_user('bm-a3@t.local')) and private.is_paused(:'wsa', tests.bm_user('bm-a2@t.local')),
   'limit 2 -> 1: the newest joiner, who is the most active, stays active; the less active older client is paused');
 
--- Open invites never pause existing clients (only client members count against the limit when rebalancing).
+-- Open invites hold their seats (step 4 review: the automatic result uses the same target as the coach's choice, the
+-- limit less open invites). Five clients joining a Free workspace whose two invites are still open: the last two
+-- to join are paused, the invites keep their seats.
 select tests.create_user('bm-coach3@t.local', 'BM Coach 3') as coach3 \gset
 select tests.create_workspace('BM Invites', :'coach3') as ws3 \gset
 update public.workspace_billing set status = 'free' where workspace_id = :'ws3';
 select tests.create_invite(:'ws3', 'bm-inv1@t.local', 'Inv One', :'coach3', 'bm-tok-inv1');
 select tests.create_invite(:'ws3', 'bm-inv2@t.local', 'Inv Two', :'coach3', 'bm-tok-inv2');
 select tests.bm_clients(:'ws3', 'bm-i', 5);
-select is(tests.bm_paused(:'ws3'), 0, 'five clients + two open invites on a free workspace: nobody paused');
+select is(tests.bm_paused(:'ws3'), 2, 'five clients + two open invites on a free workspace: two paused (5 - 2 = 3 active)');
 
 -- Comped workspaces never pause.
 select tests.create_user('bm-coachc@t.local', 'BM Coach C') as coachc \gset

@@ -1,7 +1,8 @@
 // Server calls for the Coach tab. RLS limits everything to the signed-in client's own conversation while they are
 // still a client. Writes are the narrow message insert and mark_conversation_read; nothing else.
 import { billingRefusal, CLIENT_PAUSED_MESSAGE, errorMessage, isAlreadyUploaded, isRateLimited, photoPaths, type Database, type Message } from '@caltracker/shared';
-import { reportPausedRefusal } from './access';
+import { isPausedRefusal, reportPausedRefusal } from './access';
+import { confirmPaused } from './access-check';
 import { isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
@@ -106,6 +107,13 @@ async function uploadPhoto(path: string, uri: string, contentType: string): Prom
   if (error && !isAlreadyUploaded(error)) {
     // No signal keeps the message "Sending…" (it goes out when the phone reconnects); anything else needs a tap on Retry.
     if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+    // Coach billing: the coach paused this account. The photo waits like no signal (never dropped).
+    if (isPausedRefusal(error)) {
+      reportPausedRefusal();
+      throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
+    }
+    // Storage refuses a paused client's upload without saying why: ask, and wait (auto-send) if that is the reason.
+    if (await confirmPaused()) throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
     throw new OutboxSendError('photo', "Couldn't upload the photo. Please try again.");
   }
 }

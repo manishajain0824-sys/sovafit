@@ -65,6 +65,10 @@ describe('paused refusals', () => {
     expect(isPausedRefusal({ code: '42501', hint: 'not_a_client' })).toBe(false);
     expect(isPausedRefusal(null)).toBe(false);
   });
+  it('recognises a Storage refusal (only the message text comes through)', () => {
+    expect(isPausedRefusal({ statusCode: '400', message: 'client_paused' })).toBe(true);
+    expect(isPausedRefusal({ statusCode: '403', message: 'new row violates row-level security policy' })).toBe(false);
+  });
   it('tells every listener, survives a throwing one, and stops after unsubscribe', () => {
     const a = vi.fn();
     const offBad = onPausedRefusal(() => {

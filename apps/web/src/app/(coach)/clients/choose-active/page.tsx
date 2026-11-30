@@ -3,7 +3,7 @@ import { formatFullName, localToday, SUBSCRIPTION_HREF } from '@caltracker/share
 import { ButtonLink, Card, PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { loadBilling, loadPausedIds, longDate, renderedAt } from '@/lib/billing';
-import { byRecentWorkout, initialChoice, lastWorkoutLabel } from '@/lib/choose-active';
+import { byRecentActivity, initialChoice, lastActiveLabel } from '@/lib/choose-active';
 import { loadHomeData } from '@/lib/coach-home';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { initials } from '../avatar';
@@ -32,17 +32,20 @@ export default async function ChooseActivePage() {
     );
   }
 
-  const [home, pausedIds] = await Promise.all([
+  const [home, pausedIds, activity] = await Promise.all([
     loadHomeData(supabase, workspaceId, localToday('UTC'), LOOKBACK_DAYS),
     loadPausedIds(supabase, workspaceId, billing),
+    // The same "last active" the automatic choice ranks by (workouts, meals, messages).
+    supabase.rpc('billing_client_activity', { p_ws: workspaceId }),
   ]);
+  const lastActive = new Map((activity.data ?? []).map((a) => [a.client_id, a.last_active_at]));
   const paused = new Set(pausedIds);
   const now = renderedAt();
-  const sorted = byRecentWorkout(
+  const sorted = byRecentActivity(
     home.clients.map((c) => ({
       id: c.id,
       name: formatFullName({ firstName: c.firstName, lastName: c.lastName }) || 'Client',
-      lastWorkoutAt: c.lastFinishedAt,
+      lastActiveAt: lastActive.get(c.id) ?? c.lastFinishedAt,
       joinedAt: c.joinedAt,
       paused: paused.has(c.id),
     })),
@@ -71,7 +74,13 @@ export default async function ChooseActivePage() {
           : ''}
       </p>
 
-      {!billing.isOwner ? (
+      {max === 0 ? (
+        <Card>
+          <p className={styles.lead}>
+            {`Your ${billing.openInvites} pending ${billing.openInvites === 1 ? 'invite uses' : 'invites use'} every seat on your plan. Cancel a pending invite or upgrade, then choose who stays active.`}
+          </p>
+        </Card>
+      ) : !billing.isOwner ? (
         <Card>
           <p className={styles.lead}>Only the account owner can change who&apos;s active.</p>
           <ul className={styles.list} aria-label="Clients">
@@ -82,7 +91,7 @@ export default async function ChooseActivePage() {
                 </span>
                 <span className={styles.who}>
                   <span className={styles.name}>{c.name}</span>
-                  <span className={styles.last}>{lastWorkoutLabel(c.lastWorkoutAt, now)}</span>
+                  <span className={styles.last}>{lastActiveLabel(c.lastActiveAt, now)}</span>
                 </span>
                 <span className={styles.pausedNow}>{c.paused ? 'Paused' : 'Active'}</span>
               </li>
@@ -95,7 +104,7 @@ export default async function ChooseActivePage() {
         </Card>
       ) : (
         <ChooseForm
-          rows={sorted.map((c) => ({ ...c, lastLabel: lastWorkoutLabel(c.lastWorkoutAt, now), initials: initials(c.name) }))}
+          rows={sorted.map((c) => ({ ...c, lastLabel: lastActiveLabel(c.lastActiveAt, now), initials: initials(c.name) }))}
           max={max}
           initial={initialChoice(sorted, max)}
           nextChange={nextChange}

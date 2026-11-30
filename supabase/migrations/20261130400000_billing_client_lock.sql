@@ -32,6 +32,10 @@ set local lock_timeout = '5s';
 
 create schema if not exists private;
 
+-- The guards, my_locked_workspaces and my_access look a client's pause up by user_id (the primary key starts with
+-- workspace_id), and deleting a user cascades on it.
+create index paused_clients_user_id_idx on public.paused_clients (user_id);
+
 alter table public.app_config add column billing_lock_min_build int check (billing_lock_min_build > 0);
 comment on column public.app_config.billing_lock_min_build is
   'First iOS build that shows the paused (locked) screen. Paused clients are refused only while billing_enforced and '
@@ -72,6 +76,14 @@ begin
     return coalesce(new, old);
   end if;
   if auth.uid() is null or coalesce(auth.jwt() ->> 'role', '') = 'service_role' then
+    return coalesce(new, old);
+  end if;
+  -- The system writing on the client's behalf while they join (claim_invites / accept_invite_for attach the forms and
+  -- in-person assessments kept with the invite; Live Sync and friends set system_write). A client who joins paused
+  -- must still become a member, or the whole claim would roll back and every retry fail.
+  if coalesce(current_setting('caltracker.form_attach', true), '') = 'on'
+     or coalesce(current_setting('caltracker.assessment_attach', true), '') = 'on'
+     or coalesce(current_setting('caltracker.system_write', true), '') = 'on' then
     return coalesce(new, old);
   end if;
   if private.caller_paused() then

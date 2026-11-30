@@ -3,7 +3,7 @@
 -- open invites, Live Sync skips paused clients, trial_ends_at is set when billing is switched on, and my_billing gives
 -- a coach their numbers. Nothing changes while billing_enforced = false.
 begin;
-select plan(67);
+select plan(76);
 
 create or replace function tests.rb_paused(p_ws uuid) returns integer language sql as $$
   select count(*)::integer from public.paused_clients where workspace_id = p_ws;
@@ -247,6 +247,51 @@ select is(tests.rb_paused(:'wsm'), 0, 'dry run changed nothing');
 -- my_billing tells the website whether billing is enabled (the Subscription page is hidden until then).
 select tests.act_as(:'own');
 select is((public.my_billing(:'wso') ->> 'enabled')::boolean, true, 'my_billing: enabled (switched on earlier in this file)');
+reset role;
+
+-- Second review: the same target for the automatic result and the choice; invites using every seat.
+update public.app_config set billing_enforced = true;
+select tests.create_user('rb-t@t.local', 'RB Target') as tc \gset
+select tests.create_workspace('RB Target WS', :'tc') as wst \gset
+update public.workspace_billing set status = 'comped' where workspace_id = :'wst';
+select tests.rb_clients(:'wst', 'rb-t', 4);
+select tests.create_invite(:'wst', 'rb-tinv1@t.local', 'T Inv 1', :'tc', 'rb-tok-t1');
+update public.workspace_billing set status = 'free', client_limit_override = 4 where workspace_id = :'wst';
+select is(tests.rb_paused(:'wst'), 1, 'limit 4, 4 clients, 1 open invite: 3 active, the invite holds the 4th seat');
+select tests.act_as(:'tc');
+select lives_ok(format($$select public.choose_active_clients(%L, array[%L, %L, %L]::uuid[])$$, :'wst',
+  tests.rb_user('rb-t1@t.local'), tests.rb_user('rb-t2@t.local'), tests.rb_user('rb-t3@t.local')),
+  'the coach can choose exactly the same number (3)');
+reset role;
+select private.billing_rebalance(:'wst');
+select is(tests.rb_paused(:'wst'), 1, 'a rebalance leaves the choice as it is');
+select tests.create_invite(:'wst', 'rb-tinv2@t.local', 'T Inv 2', :'tc', 'rb-tok-t2');
+select tests.create_invite(:'wst', 'rb-tinv3@t.local', 'T Inv 3', :'tc', 'rb-tok-t3');
+select tests.create_invite(:'wst', 'rb-tinv4@t.local', 'T Inv 4', :'tc', 'rb-tok-t4');
+update public.workspace_billing set active_choice_at = null where workspace_id = :'wst';
+select tests.act_as(:'tc');
+select throws_ok(format($$select public.choose_active_clients(%L, array[]::uuid[])$$, :'wst'), 'PT429', 'client_limit',
+  'invites using every seat: the choice is refused with "cancel an invite or upgrade", never a silent pause of everyone');
+select ok(public.my_billing(:'wst') is not null, 'my_billing still answers');
+select is((select count(*)::int from public.billing_client_activity(:'wst')), 4, 'billing_client_activity: one row per client for the coach');
+reset role;
+select tests.act_as(tests.rb_user('rb-t1@t.local'));
+select is((select count(*)::int from public.billing_client_activity(:'wst')), 0, 'billing_client_activity: nothing for a client');
+reset role;
+
+-- Dry run: a workspace with no billing row counts as Free (5), and leftover pause rows are accounted for.
+select tests.create_user('rb-nb@t.local', 'RB No Billing') as nbc \gset
+select tests.create_workspace('RB No Billing WS', :'nbc') as wsnb \gset
+update public.app_config set billing_enforced = false;
+select tests.rb_clients(:'wsnb', 'rb-nb', 6);
+delete from public.workspace_billing where workspace_id = :'wsnb';
+insert into public.paused_clients (workspace_id, user_id) values (:'wsnb', tests.rb_user('rb-nb1@t.local'));
+select tests.rb_user('rb-nb1@t.local') as nb1 \gset
+set local role service_role;
+select is((select client_limit from public.billing_enforce_dry_run() where workspace_id = :'wsnb'), 5,
+  'dry run: no billing row counts as Free (5)');
+select is((select would_pause from public.billing_enforce_dry_run() where workspace_id = :'wsnb'), array[:'nb1'::uuid],
+  'dry run: 6 clients, 1 already paused: that one stays paused and nobody else is');
 reset role;
 
 select * from finish();
