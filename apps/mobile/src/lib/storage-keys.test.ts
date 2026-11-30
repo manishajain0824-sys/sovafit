@@ -31,6 +31,8 @@ const files = sourceFiles(SRC).map((path) => ({ path: relative(SRC, path), text:
  */
 const KNOWN_NAMES = new Set([
   'caltracker.',
+  // Billing step 4: the last my_access answer per account (forgotten on Sign out, like every account key).
+  'caltracker.access.',
   'caltracker.today.',
   'caltracker.album.',
   'caltracker.ladderAwards.',
@@ -73,6 +75,7 @@ const KNOWN_NAMES = new Set([
  * encrypted session store, whose keys supabase signOut removes). Add it here once you've checked that.
  */
 const KNOWN_WRITERS = new Set([
+  'lib/use-access.ts',
   'components/today/push-card.tsx',
   'theme/appearance.ts',
   'lib/form-queue.ts',
