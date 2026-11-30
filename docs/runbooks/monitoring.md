@@ -68,21 +68,20 @@ Where it comes from in code:
 - iPhone app: `apps/mobile/src/lib/error-reporting.ts` (uncaught errors, fatal errors, promise rejections in release
   builds) and the root `ErrorBoundary` in `apps/mobile/src/app/_layout.tsx`, which shows a friendly "Something went
   wrong" screen with "Try again" and "Restart Sovafit". JavaScript only, so it ships with an over-the-air update.
-  Exception: in the first 10 seconds of a downloaded over-the-air update, the boundary re-throws instead of showing
-  the crash screen (`shouldLetUpdateRecover` in `src/lib/ota-update-logic.ts`), so the app closes. What really
-  happens then (staging drill, `~/sovafit-ops/reviews/ota-staging-rehearsal.md`, 2026-11-30):
-  - **No report is sent.** A re-thrown render error goes from React straight to React Native's exception handler
-    (fatal) and never reaches our global handler, so there is no `app:fatal` event. A crash while the JS is still
-    loading (before any screen) does reach the global handler and calls `reportAppError('app:fatal')`, but in those
-    first moments the usage-statistics answer is not known yet, so the event only waits in memory and is lost when
-    the app closes. Count on seeing nothing in PostHog for a crash on launch.
-  - **A crash after the first screen drew does not roll back.** expo-updates marks an update good as soon as its
-    first screen appears. After that a crash only makes it wait up to 5 seconds for a newer update, then the app
-    closes, and every launch crashes the same way until a fixed update is published (fix forward or
-    `eas update:rollback`, `docs/runbooks/ota-updates.md`). The crashing launch downloads the fix; the launch after
-    runs it. Almost every screen crash is in this group (the loading spinner or sign-in screen has already drawn).
-  - **Only a crash before the first screen rolls back**: expo-updates marks that update as failed and starts the
-    previous good update (or the build's own JS) in the same launch, and does not use the failed one again.
+  The boundary always shows that screen and reports `app:boundary` (with `ota_update_id`), also in a downloaded
+  over-the-air update's first seconds. What a crash in a new update does (staging drill,
+  `~/sovafit-ops/reviews/ota-staging-rehearsal.md`, 2026-11-30; expo-updates marks an update good as soon as its
+  first screen draws):
+  - **After the first screen drew** (almost every screen crash: the spinner or sign-in screen is already up): no
+    rollback. The crash screen and an `app:boundary` report, on every launch, until a fixed update or
+    `eas update:rollback` is published (fix forward, `docs/runbooks/ota-updates.md`). Phones need two opens: the
+    first downloads the fix, the next runs it. (#87 re-threw these to force a rollback; the drill showed that only
+    caused a silent crash on every launch, so it was removed.)
+  - **Before the first screen** (e.g. a throw while the JS loads): expo-updates marks the update failed and starts
+    the previous update (or the build's own JS) in the same launch, and never uses the failed one again. The global
+    handler calls `reportAppError('app:fatal')`, but the usage-statistics answer is not loaded yet, so the event only
+    waits in memory and is lost when the app closes. Expect nothing in PostHog for these; watch `app_opened` by
+    `ota_update_id` instead.
   Staging builds have no PostHog key, so they send nothing.
 
 Stacks from the website and the app are minified (no source maps uploaded yet). They still group correctly; to read

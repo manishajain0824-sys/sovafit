@@ -1,30 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   FOREGROUND_CHECK_INTERVAL_MS,
-  UPDATE_RECOVERY_WINDOW_MS,
   otaAnalyticsProps,
   otaFailureKinds,
   shouldCheckOnForeground,
-  shouldLetUpdateRecover,
 } from './ota-update-logic';
-
-describe('shouldLetUpdateRecover (crash during a downloaded update launch goes fatal so expo-updates rolls back)', () => {
-  const downloaded = { updatesEnabled: true, isEmbeddedLaunch: false };
-  it('lets a crash in the first seconds of a downloaded update through', () => {
-    expect(shouldLetUpdateRecover(downloaded, 1000, 1000)).toBe(true);
-    expect(shouldLetUpdateRecover(downloaded, 1000, 1000 + UPDATE_RECOVERY_WINDOW_MS - 1)).toBe(true);
-  });
-  it('shows the crash screen after the window', () => {
-    expect(shouldLetUpdateRecover(downloaded, 1000, 1000 + UPDATE_RECOVERY_WINDOW_MS)).toBe(false);
-  });
-  it("shows the crash screen on the build's own JS, or with updates off (nothing to roll back to)", () => {
-    expect(shouldLetUpdateRecover({ updatesEnabled: true, isEmbeddedLaunch: true }, 1000, 1000)).toBe(false);
-    expect(shouldLetUpdateRecover({ updatesEnabled: false, isEmbeddedLaunch: false }, 1000, 1000)).toBe(false);
-  });
-  it('treats a clock that moved backwards as outside the window', () => {
-    expect(shouldLetUpdateRecover(downloaded, 5000, 1000)).toBe(false);
-  });
-});
 
 describe('shouldCheckOnForeground', () => {
   const now = 1_000_000_000_000;
