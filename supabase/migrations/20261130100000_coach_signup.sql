@@ -1,0 +1,238 @@
+-- Coach billing, step 2: coach self sign-up with a 30-day trial (spec §4 step 2, §7, §8.1, §8.3, §15).
+-- Inactive while app_config.billing_enabled = false: every function here refuses with signup_closed (55000).
+--
+-- Supabase's public sign-up stays off ([auth] enable_signup = false). The website's server (service role) runs the
+-- whole flow (apps/web/src/app/marketing/signup/actions.ts):
+--   1. signup_start      checks, limits, and (for a new person) a pending row holding the hash of a 6-digit code;
+--                        the website emails the code, or a notice when the email or business is already known, and
+--                        answers the same either way (no account enumeration);
+--   2. signup_check_code the code (5 tries, 15 minutes);
+--   3. Supabase Auth admin createUser (email confirmed: the code proved the inbox), then
+--   4. signup_complete   trial claim, workspace, owner membership and the billing row: trialing for 30 days, up to
+--                        15 clients (private.client_limit), market from the visitor's country.
+-- One trial per person and per business: trial_claims keeps the normalised email and the business key, and outlives
+-- the workspace. Existing accounts and existing workspace names count too.
+
+create schema if not exists private;
+
+-- Helpers ----------------------------------------------------------------------------------------------------------
+
+create function private.billing_enabled() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select c.billing_enabled from public.app_config c limit 1), false);
+$$;
+
+-- "A.B+promo@GoogleMail.com" -> "ab@gmail.com": lower case, +tag dropped; for Gmail also the dots, googlemail = gmail.
+create function private.normalise_email(p text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare
+  v text := lower(btrim(coalesce(p, '')));
+  v_at integer := length(v) - position('@' in reverse(v)) + 1;
+  v_local text;
+  v_domain text;
+begin
+  if position('@' in v) = 0 then
+    return v;
+  end if;
+  v_local := regexp_replace(left(v, v_at - 1), '\+.*$', '');
+  v_domain := substr(v, v_at + 1);
+  if v_domain in ('gmail.com', 'googlemail.com') then
+    v_local := replace(v_local, '.', '');
+    v_domain := 'gmail.com';
+  end if;
+  return v_local || '@' || v_domain;
+end;
+$$;
+
+-- "Fit-Co  Studio!" -> "fitcostudio": lower case without spaces or punctuation.
+create function private.business_key(p text) returns text
+language sql immutable set search_path = '' as $$
+  select regexp_replace(lower(coalesce(p, '')), '[[:space:][:punct:]]+', '', 'g');
+$$;
+
+revoke execute on function private.billing_enabled(), private.normalise_email(text), private.business_key(text)
+  from public, anon, authenticated, service_role;
+
+-- Tables -----------------------------------------------------------------------------------------------------------
+
+-- Who has had a trial. Kept when the workspace is deleted, so deleting and signing up again is not a new trial.
+create table public.trial_claims (
+  normalised_email text primary key,
+  business_key text not null unique,
+  workspace_id uuid references public.workspaces (id) on delete set null,
+  claimed_at timestamptz not null default now()
+);
+
+-- Sign-ups in progress. No password: the browser keeps it until the code step.
+create table public.coach_signups (
+  id uuid primary key,
+  email text not null,
+  normalised_email text not null,
+  first_name text not null,
+  last_name text not null default '',
+  business_name text not null,
+  market public.billing_market not null,
+  country text,
+  timezone text,
+  code_hash text not null,
+  attempts integer not null default 0 check (attempts >= 0),
+  expires_at timestamptz not null,
+  verified_at timestamptz,
+  completed_at timestamptz,
+  user_id uuid references auth.users (id) on delete set null,
+  workspace_id uuid references public.workspaces (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index coach_signups_open_idx on public.coach_signups (normalised_email) where completed_at is null;
+create index coach_signups_created_idx on public.coach_signups (created_at);
+
+alter table public.trial_claims enable row level security;
+alter table public.coach_signups enable row level security;
+-- Read and written only by the security definer functions below.
+revoke all on table public.trial_claims, public.coach_signups from public, anon, authenticated, service_role;
+
+-- 1. Start ---------------------------------------------------------------------------------------------------------
+-- p_id: chosen by the website (the code hash is bound to it). p_country: CF-IPCountry as sent by Cloudflare (never the
+-- site's ?region= override); IN -> inr, anything else -> usd. p_visitor: the visitor's salted address hash, or null.
+-- Returns 'code' (row stored: email the code), 'exists' (the email has an account), 'trial_used' (this person had a
+-- trial) or 'business_used' (a workspace or trial with this business name exists). Limits (SQLSTATE PT429):
+-- signup_limit per email (5 a day) and per visitor (5 an hour, 20 a day); signup_busy for all sign-ups (60 a day,
+-- keeping Resend's 100 a day free for invites).
+create function public.signup_start(
+  p_id uuid, p_email text, p_first_name text, p_last_name text, p_business text, p_country text, p_timezone text,
+  p_code_hash text, p_visitor text
+) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_norm text := private.normalise_email(p_email);
+  v_first text := btrim(coalesce(p_first_name, ''));
+  v_last text := btrim(coalesce(p_last_name, ''));
+  v_business text := btrim(coalesce(p_business, ''));
+  v_key text := private.business_key(p_business);
+  v_country text := upper(btrim(coalesce(p_country, '')));
+  v_tz text := nullif(btrim(coalesce(p_timezone, '')), '');
+  v_visitor text := nullif(btrim(coalesce(p_visitor, '')), '');
+begin
+  if not private.billing_enabled() then
+    raise exception 'signup_closed' using errcode = '55000';
+  end if;
+  if p_id is null or coalesce(p_code_hash, '') = '' or v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(v_email) > 254
+     or v_first = '' or length(v_first) > 100 or length(v_last) > 100
+     or v_business = '' or length(v_business) > 80 or v_key = '' then
+    raise exception 'name, business (1 to 80 characters), email and code are required' using errcode = '22023';
+  end if;
+  if v_country !~ '^[A-Z]{2}$' then
+    v_country := null;
+  end if;
+  if length(v_tz) > 64 then
+    v_tz := null;
+  end if;
+
+  -- One exception undoes every hit already taken in this call.
+  if not private.rate_take('signup_email:' || encode(pg_catalog.sha256(convert_to(v_norm, 'UTF8')), 'hex'), interval '1 day', 5)
+     or (v_visitor is not null and not private.rate_take(private.site_form_key('signup_ip_h', v_visitor), interval '1 hour', 5))
+     or (v_visitor is not null and not private.rate_take(private.site_form_key('signup_ip_d', v_visitor), interval '1 day', 20)) then
+    raise exception 'signup_limit' using errcode = 'PT429', detail = 'Too many sign-up attempts from here today.';
+  end if;
+  if not private.rate_take('signup_all', interval '1 day', 60) then
+    raise exception 'signup_busy' using errcode = 'PT429', detail = 'The daily total of sign-ups is used up.';
+  end if;
+
+  if exists (select 1 from auth.users u where private.normalise_email(u.email) = v_norm) then
+    return 'exists';
+  end if;
+  if exists (select 1 from public.trial_claims c where c.normalised_email = v_norm) then
+    return 'trial_used';
+  end if;
+  if exists (select 1 from public.trial_claims c where c.business_key = v_key)
+     or exists (select 1 from public.workspaces w where private.business_key(w.name) = v_key) then
+    return 'business_used';
+  end if;
+
+  -- A new code replaces this person's older ones.
+  update public.coach_signups s set expires_at = now()
+  where s.normalised_email = v_norm and s.completed_at is null and s.expires_at > now();
+
+  insert into public.coach_signups (id, email, normalised_email, first_name, last_name, business_name, market, country,
+                                    timezone, code_hash, expires_at)
+  values (p_id, v_email, v_norm, v_first, v_last, v_business,
+          case when v_country = 'IN' then 'inr'::public.billing_market else 'usd'::public.billing_market end,
+          v_country, v_tz, p_code_hash, now() + interval '15 minutes');
+  return 'code';
+end;
+$$;
+
+-- 2. Check the code ------------------------------------------------------------------------------------------------
+-- Returns { ok: true, email, first_name, last_name, business_name } or { ok: false, reason: 'wrong' | 'expired' }.
+-- Not an exception, so a wrong try is counted. The 5th wrong try ends the sign-up. A right code may be checked again
+-- (the website retries if creating the account failed) until it expires.
+create function public.signup_check_code(p_id uuid, p_code_hash text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  r public.coach_signups%rowtype;
+begin
+  if not private.billing_enabled() then
+    raise exception 'signup_closed' using errcode = '55000';
+  end if;
+  select * into r from public.coach_signups s where s.id = p_id for update;
+  if not found or r.completed_at is not null or r.expires_at <= now() or r.attempts >= 5 then
+    return jsonb_build_object('ok', false, 'reason', 'expired');
+  end if;
+  if r.code_hash <> coalesce(p_code_hash, '') then
+    update public.coach_signups s set attempts = s.attempts + 1,
+      expires_at = case when s.attempts + 1 >= 5 then now() else s.expires_at end
+    where s.id = p_id;
+    return jsonb_build_object('ok', false, 'reason', 'wrong');
+  end if;
+  update public.coach_signups s set verified_at = now() where s.id = p_id;
+  return jsonb_build_object('ok', true, 'email', r.email, 'first_name', r.first_name, 'last_name', r.last_name,
+    'business_name', r.business_name);
+end;
+$$;
+
+-- 3. Complete ------------------------------------------------------------------------------------------------------
+-- p_user_id: the account the website just created for the sign-up's email. Returns the new workspace id.
+-- Raises signup_not_verified (22023) unless the code was checked in the last 30 minutes and the sign-up isn't
+-- complete; signup_wrong_account (22023) when the account has another email, a workspace or is an admin;
+-- 23505 when this person or business already has a trial (a race with another sign-up).
+create function public.signup_complete(p_id uuid, p_user_id uuid) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  r public.coach_signups%rowtype;
+  v_user_email text;
+  v_ws uuid;
+begin
+  if not private.billing_enabled() then
+    raise exception 'signup_closed' using errcode = '55000';
+  end if;
+  select * into r from public.coach_signups s where s.id = p_id for update;
+  if not found or r.completed_at is not null or r.verified_at is null or r.verified_at < now() - interval '30 minutes' then
+    raise exception 'signup_not_verified' using errcode = '22023';
+  end if;
+  select lower(u.email::text) into v_user_email from auth.users u where u.id = p_user_id;
+  if v_user_email is distinct from r.email
+     or exists (select 1 from public.workspace_members m where m.user_id = p_user_id)
+     or exists (select 1 from public.admin_users a where a.user_id = p_user_id) then
+    raise exception 'signup_wrong_account' using errcode = '22023';
+  end if;
+
+  insert into public.workspaces (name) values (r.business_name) returning id into v_ws;
+  insert into public.trial_claims (normalised_email, business_key, workspace_id)
+  values (r.normalised_email, private.business_key(r.business_name), v_ws);
+  insert into public.workspace_members (workspace_id, user_id, role) values (v_ws, p_user_id, 'owner');
+  -- The billing row comes from the workspaces trigger (private.create_billing_row); this makes it the trial.
+  update public.workspace_billing b
+  set market = r.market, status = 'trialing', tier_code = 'free', price_book = 1,
+      trial_ends_at = now() + interval '30 days', signup_ip_country = r.country,
+      normalised_email = r.normalised_email, timezone = r.timezone
+  where b.workspace_id = v_ws;
+  update public.coach_signups s set completed_at = now(), user_id = p_user_id, workspace_id = v_ws where s.id = p_id;
+  return v_ws;
+end;
+$$;
+
+revoke execute on function public.signup_start(uuid, text, text, text, text, text, text, text, text),
+  public.signup_check_code(uuid, text), public.signup_complete(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.signup_start(uuid, text, text, text, text, text, text, text, text),
+  public.signup_check_code(uuid, text), public.signup_complete(uuid, uuid) to service_role;

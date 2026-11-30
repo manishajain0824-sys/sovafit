@@ -1,0 +1,122 @@
+-- Coach self sign-up (20261130100000_coach_signup.sql): off while billing_enabled is false; one trial per person and
+-- per business; a 6-digit code (hashed by the website) with 5 tries; the trial workspace. One transaction.
+begin;
+select plan(44);
+
+-- ---------- Helpers ----------
+select is(private.normalise_email(' A.B+promo@GoogleMail.com '), 'ab@gmail.com', 'gmail: lower case, dots and +tag removed, googlemail = gmail');
+select is(private.normalise_email('First.Last+x@Example.com'), 'first.last@example.com', 'other domains: lower case and +tag removed, dots kept');
+select is(private.normalise_email('nobody'), 'nobody', 'not an address: just lower-cased');
+select is(private.business_key('  Fit-Co  Studio! '), 'fitcostudio', 'business key: letters and digits only');
+select is(private.business_key('Café Fit 2'), 'caféfit2', 'business key keeps accented letters');
+
+-- ---------- Who can call it ----------
+select ok(not has_function_privilege('anon', 'public.signup_start(uuid, text, text, text, text, text, text, text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.signup_start(uuid, text, text, text, text, text, text, text, text)', 'execute')
+  and has_function_privilege('service_role', 'public.signup_start(uuid, text, text, text, text, text, text, text, text)', 'execute'),
+  'only the website server (service role) can start a sign-up');
+select ok(not has_function_privilege('authenticated', 'public.signup_check_code(uuid, text)', 'execute')
+  and has_function_privilege('service_role', 'public.signup_check_code(uuid, text)', 'execute'), 'only the service role checks codes');
+select ok(not has_function_privilege('authenticated', 'public.signup_complete(uuid, uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.signup_complete(uuid, uuid)', 'execute'), 'only the service role completes');
+select ok(not has_table_privilege('authenticated', 'public.coach_signups', 'select')
+  and not has_table_privilege('anon', 'public.coach_signups', 'select')
+  and not has_table_privilege('authenticated', 'public.trial_claims', 'select'), 'nobody signed in can read sign-ups or trial claims');
+select ok((select relrowsecurity from pg_class where oid = 'public.coach_signups'::regclass)
+  and (select relrowsecurity from pg_class where oid = 'public.trial_claims'::regclass), 'RLS is on for both tables');
+select ok(not has_function_privilege('service_role', 'private.normalise_email(text)', 'execute'), 'helpers are private');
+
+-- ---------- Billing off: everything refuses ----------
+update public.app_config set billing_enabled = false;
+select throws_ok($$select public.signup_start(gen_random_uuid(), 'off@t.local', 'Off', '', 'Off Fit', 'US', null, 'h', null)$$,
+  '55000', 'signup_closed', 'billing off: sign-up is closed');
+select throws_ok($$select public.signup_check_code(gen_random_uuid(), 'h')$$, '55000', 'signup_closed', 'billing off: no code checks');
+select throws_ok($$select public.signup_complete(gen_random_uuid(), gen_random_uuid())$$, '55000', 'signup_closed', 'billing off: no completing');
+select is((select count(*)::int from public.coach_signups), 0, 'billing off: nothing stored');
+
+-- ---------- Billing on ----------
+update public.app_config set billing_enabled = true;
+
+select throws_ok($$select public.signup_start(gen_random_uuid(), 'x@t.local', 'X', '', '', 'US', null, 'h', null)$$,
+  '22023', null, 'a business name is required');
+select throws_ok($$select public.signup_start(gen_random_uuid(), 'x@t.local', 'X', '', repeat('b', 81), 'US', null, 'h', null)$$,
+  '22023', null, 'business names over 80 characters are refused (workspace name limit)');
+
+-- New person, India: a pending row with the inr market.
+select public.signup_start('11111111-0000-4000-8000-000000000001', 'Maya.T+trial@GMail.com', 'Maya', 'T', 'Maya Fit', 'in', 'Asia/Kolkata', 'hash-1', 'v1') as st \gset
+select is(:'st'::text, 'code', 'a new person gets a code');
+select is((select market::text from public.coach_signups where id = '11111111-0000-4000-8000-000000000001'), 'inr', 'IN → inr');
+select is((select normalised_email from public.coach_signups where id = '11111111-0000-4000-8000-000000000001'), 'mayat@gmail.com', 'normalised email stored');
+select ok((select expires_at between now() + interval '14 minutes' and now() + interval '16 minutes' from public.coach_signups
+  where id = '11111111-0000-4000-8000-000000000001'), 'the code works for 15 minutes');
+
+-- Market for other countries.
+select public.signup_start('11111111-0000-4000-8000-000000000002', 'us@t.local', 'Sam', '', 'Sam Fit', 'US', null, 'hash-2', null);
+select public.signup_start('11111111-0000-4000-8000-000000000003', 'nowhere@t.local', 'Ana', '', 'Ana Fit', null, null, 'hash-3', null);
+select is((select array_agg(market::text order by id) from public.coach_signups
+  where id in ('11111111-0000-4000-8000-000000000002', '11111111-0000-4000-8000-000000000003')), array['usd', 'usd'],
+  'US → usd; no country → usd');
+
+-- A second start for the same person replaces the first code.
+select public.signup_start('11111111-0000-4000-8000-000000000004', 'mayat@gmail.com', 'Maya', 'T', 'Maya Fit', 'IN', 'Asia/Kolkata', 'hash-4', null);
+select is((select public.signup_check_code('11111111-0000-4000-8000-000000000001', 'hash-1') ->> 'reason'), 'expired',
+  'an older code stops working when a new one is sent');
+
+-- Existing account (another spelling) → 'exists'; nothing stored.
+select tests.create_user('Jo.Coach@gmail.com', 'Jo Coach') as jo \gset
+select is(public.signup_start(gen_random_uuid(), 'jocoach+new@googlemail.com', 'Jo', '', 'Jo New Biz', 'US', null, 'h', null), 'exists',
+  'an email that already has an account (any spelling) → exists');
+-- Existing business name (another spelling) → 'business_used'.
+select tests.create_workspace('Pump Daddy Coaching', :'jo') as jows \gset
+select is(public.signup_start(gen_random_uuid(), 'other@t.local', 'Other', '', 'pump-daddy coaching', 'US', null, 'h', null), 'business_used',
+  'a business name already in use (any spelling) → business_used');
+select is((select count(*)::int from public.coach_signups where email in ('jocoach+new@googlemail.com', 'other@t.local')), 0,
+  'no code row for exists / business_used');
+
+-- ---------- Codes ----------
+select is((public.signup_check_code('11111111-0000-4000-8000-000000000004', 'wrong') ->> 'reason'), 'wrong', 'a wrong code is wrong');
+select is((public.signup_check_code(gen_random_uuid(), 'hash-4') ->> 'reason'), 'expired', 'an unknown sign-up is expired');
+select public.signup_check_code('11111111-0000-4000-8000-000000000002', 'w') from generate_series(1, 5);
+select is((public.signup_check_code('11111111-0000-4000-8000-000000000002', 'hash-2') ->> 'reason'), 'expired',
+  'after 5 wrong codes even the right one is refused');
+update public.coach_signups set expires_at = now() - interval '1 second' where id = '11111111-0000-4000-8000-000000000003';
+select is((public.signup_check_code('11111111-0000-4000-8000-000000000003', 'hash-3') ->> 'reason'), 'expired', 'an expired code is refused');
+select throws_ok($$select public.signup_complete('11111111-0000-4000-8000-000000000004', gen_random_uuid())$$,
+  '22023', 'signup_not_verified', 'completing before the code is checked is refused');
+
+select public.signup_check_code('11111111-0000-4000-8000-000000000004', 'hash-4') as ok \gset
+select is((:'ok'::jsonb) ->> 'ok', 'true', 'the right code is accepted');
+select is((:'ok'::jsonb) ->> 'business_name', 'Maya Fit', 'and returns the details to create the account with');
+
+-- ---------- Complete ----------
+select throws_ok(format($$select public.signup_complete('11111111-0000-4000-8000-000000000004', %L)$$, :'jo'),
+  '22023', null, 'an account with another email can''t take the sign-up');
+select tests.create_user('mayat@gmail.com', 'Maya T') as maya \gset
+select public.signup_complete('11111111-0000-4000-8000-000000000004', :'maya') as ws \gset
+select is((select name from public.workspaces where id = :'ws'), 'Maya Fit', 'the workspace has the business name');
+select is((select role::text from public.workspace_members where workspace_id = :'ws' and user_id = :'maya'), 'owner', 'the coach owns it');
+select is((select status::text || '/' || market::text || '/' || tier_code::text from public.workspace_billing where workspace_id = :'ws'),
+  'trialing/inr/free', 'billing: trialing, India, no paid tier');
+select ok((select trial_ends_at between now() + interval '30 days' - interval '1 minute' and now() + interval '30 days'
+  from public.workspace_billing where workspace_id = :'ws'), 'the trial ends in 30 days');
+select is(private.client_limit(:'ws'), 15, 'the trial allows 15 clients');
+select is((select signup_ip_country || '/' || normalised_email || '/' || timezone from public.workspace_billing where workspace_id = :'ws'),
+  'IN/mayat@gmail.com/Asia/Kolkata', 'country, normalised email and time zone recorded');
+select throws_ok(format($$select public.signup_complete('11111111-0000-4000-8000-000000000004', %L)$$, :'maya'),
+  '22023', 'signup_not_verified', 'a sign-up completes once');
+
+-- One trial per person, even after the workspace is gone.
+delete from public.workspaces where id = :'ws';
+delete from auth.users where id = :'maya';
+select is(public.signup_start(gen_random_uuid(), 'maya.t@gmail.com', 'Maya', '', 'Brand New Biz', 'US', null, 'h', null), 'trial_used',
+  'the same person can''t start a second trial (claim kept after the workspace is deleted)');
+select is(public.signup_start(gen_random_uuid(), 'someone@else.com', 'S', '', 'MAYA  fit', 'US', null, 'h', null), 'business_used',
+  'nor can the same business');
+
+-- ---------- Rate limits ----------
+select public.signup_start(gen_random_uuid(), 'rl@t.local', 'R', '', 'RL ' || g, 'US', null, 'h', null) from generate_series(1, 5) g;
+select throws_ok($$select public.signup_start(gen_random_uuid(), 'RL@t.local', 'R', '', 'RL 6', 'US', null, 'h', null)$$,
+  'PT429', 'signup_limit', 'the 6th start for one email in a day is refused');
+
+select * from finish();
+rollback;
