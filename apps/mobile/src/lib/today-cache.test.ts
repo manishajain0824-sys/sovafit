@@ -12,13 +12,21 @@ import { cacheTodayData, parseCachedToday, readCachedTodayData, serializeToday, 
 const DAY = '2026-11-29';
 const w = { id: 'w1', name: 'Legs', scheduledOn: DAY, exerciseCount: 5, programName: 'Block A', programDay: { week: 1, day: 2 } };
 const log = { id: 'l1', workoutId: 'w1', scheduledOn: DAY, status: 'completed', name: 'Legs', startedAt: 'a', finishedAt: 'b', lastActivityAt: 'b' };
-const data: CachedTodayData = { kind: 'today', workouts: [w], next: null, logs: [log as never] };
+const extra = { id: 'x1', name: 'Morning run', status: 'completed' as const, startedAt: 'a', finishedAt: 'b', lastActivityAt: 'b' };
+const data: CachedTodayData = { kind: 'today', workouts: [w], next: null, logs: [log as never], extras: [extra] };
 
 describe('Today’s saved list (build 18: drawn at launch, then refreshed)', () => {
   it('round-trips today’s list and the first-time welcome', () => {
     expect(parseCachedToday(serializeToday(DAY, data), DAY)).toEqual(data);
     const first: CachedTodayData = { kind: 'first-time', coachName: 'Luca' };
     expect(parseCachedToday(serializeToday(DAY, first), DAY)).toEqual(first);
+  });
+
+  it('reads a copy saved before extra workouts showed as having none, and drops unreadable ones', () => {
+    const old = JSON.stringify({ v: 1, date: DAY, data: { kind: 'today', workouts: [w], next: null, logs: [] } });
+    expect(parseCachedToday(old, DAY)).toMatchObject({ kind: 'today', extras: [] });
+    const junk = serializeToday(DAY, { ...data, extras: [{ id: 2 } as never, extra] });
+    expect(parseCachedToday(junk, DAY)).toMatchObject({ extras: [extra] });
   });
 
   it('is saved per user under the Today prefix (forgotten on Sign out)', () => {
@@ -52,6 +60,7 @@ describe('Today’s saved list (build 18: drawn at launch, then refreshed)', () 
       workouts: [{ id: 'w1', name: 'Legs', scheduledOn: DAY, exerciseCount: 0, programName: null, programDay: null }],
       next: { id: 'n', name: 'Next', scheduledOn: '2026-11-30', exerciseCount: 0, programName: null, programDay: null },
       logs: [],
+      extras: [],
     });
   });
 });

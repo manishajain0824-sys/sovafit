@@ -11,6 +11,8 @@ const { api, log } = vi.hoisted(() => ({
   },
   log: {
     fetchLogsForDays: vi.fn(),
+    fetchExtraLogs: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
+    readCachedTodayExtras: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
     cacheTodayLogs: vi.fn(() => Promise.resolve()),
     readCachedTodayLogs: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
     cacheTodayDetail: vi.fn(() => Promise.resolve()),
@@ -26,6 +28,7 @@ import { afterLoadFailure, createLoadTickets, loadToday, workoutToStart } from '
 const DAY = '2026-11-29';
 const summary = (id: string) => ({ id, name: `W ${id}`, scheduledOn: DAY, exerciseCount: 3, programName: null });
 const logRow = { id: 'l1', workoutId: 'w1', scheduledOn: DAY, status: 'completed', name: 'W w1', startedAt: 'a', finishedAt: 'b', lastActivityAt: 'b' };
+const extraRow = { id: 'x1', name: 'Morning run', status: 'completed', startedAt: 'a', finishedAt: 'b', lastActivityAt: 'b' };
 const doc = (id: string) => ({ id, name: `W ${id}`, blocks: [] }) as unknown as WorkoutDoc;
 
 /** A promise the test resolves by hand, to see which reads start before others answer. */
@@ -44,6 +47,8 @@ beforeEach(() => {
   api.fetchWorkoutDetail.mockResolvedValue(null);
   api.fetchMyCoachName.mockResolvedValue('Luca');
   log.readCachedTodayLogs.mockResolvedValue([]);
+  log.fetchExtraLogs.mockResolvedValue([]);
+  log.readCachedTodayExtras.mockResolvedValue([]);
   log.readCachedToday.mockResolvedValue([]);
   log.readCachedDetail.mockResolvedValue(null);
 });
@@ -73,7 +78,41 @@ describe('loadToday: one round to the server (build 18)', () => {
     log.fetchLogsForDays.mockResolvedValue([logRow]);
     const data = await loadToday(DAY);
     expect(data).toMatchObject({ kind: 'today', workouts: [summary('w1')], next: null, logs: [logRow] });
-    expect(log.cacheTodayLogs).toHaveBeenCalledWith(DAY, [logRow]);
+    expect(log.cacheTodayLogs).toHaveBeenCalledWith(DAY, [logRow], []);
+  });
+
+  it('a rest day with an extra workout logged: it comes with today’s logs and is saved for offline', async () => {
+    api.fetchWorkoutsBetween.mockResolvedValue([]);
+    api.fetchAnyWorkout.mockResolvedValue([summary('w0')]);
+    api.fetchNextWorkout.mockResolvedValue(null);
+    log.fetchLogsForDays.mockResolvedValue([]);
+    log.fetchExtraLogs.mockResolvedValue([extraRow]);
+    const data = await loadToday(DAY);
+    expect(log.fetchExtraLogs).toHaveBeenCalledWith(DAY, DAY);
+    expect(data).toMatchObject({ kind: 'today', workouts: [], logs: [], extras: [extraRow] });
+    expect(log.cacheTodayLogs).toHaveBeenCalledWith(DAY, [], [extraRow]);
+  });
+
+  it('a new client (no workouts yet) who logged an extra workout today sees it, not the welcome', async () => {
+    api.fetchWorkoutsBetween.mockResolvedValue([]);
+    api.fetchAnyWorkout.mockResolvedValue([]);
+    api.fetchNextWorkout.mockResolvedValue(null);
+    log.fetchLogsForDays.mockResolvedValue([]);
+    log.fetchExtraLogs.mockResolvedValue([extraRow]);
+    await expect(loadToday(DAY)).resolves.toMatchObject({ kind: 'today', workouts: [], next: null, extras: [extraRow] });
+    log.fetchExtraLogs.mockResolvedValue([]);
+    await expect(loadToday(DAY)).resolves.toEqual({ kind: 'first-time', coachName: 'Luca' });
+  });
+
+  it('extra workouts that can’t be read fall back to the saved copy, without losing the logs read', async () => {
+    api.fetchWorkoutsBetween.mockResolvedValue([summary('w1')]);
+    api.fetchAnyWorkout.mockResolvedValue([summary('w1')]);
+    api.fetchNextWorkout.mockResolvedValue(null);
+    log.fetchLogsForDays.mockResolvedValue([logRow]);
+    log.fetchExtraLogs.mockRejectedValue(new Error('offline'));
+    log.readCachedTodayExtras.mockResolvedValue([extraRow]);
+    await expect(loadToday(DAY)).resolves.toMatchObject({ logs: [logRow], extras: [extraRow] });
+    expect(log.cacheTodayLogs).toHaveBeenCalledWith(DAY, [logRow], [extraRow]);
   });
 
   it('a failed next-workout read fails Today only on a rest day (as before)', async () => {
