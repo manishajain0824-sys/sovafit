@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { coachOrigin, newSignupCode, parseSignup, parseSignupCode, signupCodeHash } from './signup';
+
+// Typed asymmetric matchers (expect.string* return any).
+const has = (re: RegExp): string => expect.stringMatching(re) as string;
+const hasText = (s: string): string => expect.stringContaining(s) as string;
+
+const form = (over: Record<string, string> = {}) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries({ name: 'Maya  Torres Lee', business: 'Maya Fit', email: ' Maya@Example.com ', password: 'correct horse', timezone: 'Asia/Kolkata', ...over })) f.set(k, v);
+  return f;
+};
+
+describe('parseSignup', () => {
+  it('splits the name, lower-cases the email and keeps the password as typed', () => {
+    expect(parseSignup(form())).toEqual({
+      ok: true,
+      data: { firstName: 'Maya', lastName: 'Torres Lee', business: 'Maya Fit', email: 'maya@example.com', password: 'correct horse', timezone: 'Asia/Kolkata' },
+    });
+  });
+  it('asks for each missing field', () => {
+    expect(parseSignup(form({ name: ' ' }))).toMatchObject({ ok: false, field: 'name' });
+    expect(parseSignup(form({ business: '' }))).toMatchObject({ ok: false, field: 'business' });
+    expect(parseSignup(form({ business: 'x'.repeat(81) }))).toMatchObject({ ok: false, field: 'business' });
+    expect(parseSignup(form({ business: '!!!' }))).toMatchObject({ ok: false, field: 'business' });
+    expect(parseSignup(form({ email: 'nope' }))).toMatchObject({ ok: false, field: 'email' });
+  });
+  it('needs a password of 10 to 72 characters', () => {
+    expect(parseSignup(form({ password: 'short' }))).toMatchObject({ ok: false, field: 'password', message: hasText('10') });
+    expect(parseSignup(form({ password: 'x'.repeat(73) }))).toMatchObject({ ok: false, field: 'password' });
+  });
+  it('refuses throwaway email services', () => {
+    expect(parseSignup(form({ email: 'a@mailinator.com' }))).toMatchObject({ ok: false, field: 'email', message: has(/temporary/i) });
+  });
+  it('drops an unknown time zone', () => {
+    expect(parseSignup(form({ timezone: 'Mars/Base' }))).toMatchObject({ ok: true, data: { timezone: null } });
+  });
+  it('flags the honeypot', () => {
+    expect(parseSignup(form({ website: 'http://spam' }))).toEqual({ ok: false, field: null, message: 'honeypot' });
+  });
+});
+
+describe('codes', () => {
+  it('makes 6-digit codes', () => {
+    for (let i = 0; i < 50; i++) expect(newSignupCode()).toMatch(/^\d{6}$/);
+  });
+  it('accepts a typed code with spaces, refuses anything else', () => {
+    expect(parseSignupCode(' 123 456 ')).toBe('123456');
+    expect(parseSignupCode('12345')).toBeNull();
+    expect(parseSignupCode('abcdef')).toBeNull();
+    expect(parseSignupCode(null)).toBeNull();
+  });
+  it('hashes the code bound to the sign-up id', async () => {
+    const a = await signupCodeHash('id-1', '123456');
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(a).toBe(await signupCodeHash('id-1', '123456'));
+    expect(a).not.toBe(await signupCodeHash('id-2', '123456'));
+  });
+});
+
+describe('coachOrigin', () => {
+  it('sends the root domain to the coach site, and local hosts to localhost', () => {
+    expect(coachOrigin('sovafit.app')).toBe('https://coach.sovafit.app');
+    expect(coachOrigin('127.0.0.1:3000')).toBe('http://localhost:3000');
+    expect(coachOrigin('localhost:3100')).toBe('http://localhost:3100');
+    expect(coachOrigin(null)).toBe('https://coach.sovafit.app');
+    expect(coachOrigin('evil.example')).toBe('https://coach.sovafit.app');
+  });
+});

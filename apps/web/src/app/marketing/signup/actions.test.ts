@@ -1,0 +1,229 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Coach self sign-up actions: the order of checks and what reaches the database, Supabase Auth and the mailer, with
+// every outside call mocked. The database half is supabase/tests/coach_signup.test.sql.
+const calls: string[] = [];
+let requestHeaders = new Headers();
+let previewCookie: string | undefined;
+vi.mock('next/headers', () => ({
+  headers: () => Promise.resolve(requestHeaders),
+  cookies: () => Promise.resolve({ get: () => (previewCookie ? { value: previewCookie } : undefined) }),
+}));
+class Redirect extends Error {
+  constructor(public url: string) {
+    super('NEXT_REDIRECT');
+  }
+}
+vi.mock('next/navigation', () => ({
+  redirect: (url: string) => {
+    throw new Redirect(url);
+  },
+}));
+
+const human = vi.fn<(...a: unknown[]) => Promise<boolean>>(() => Promise.resolve(true));
+vi.mock('@/lib/coach-security/turnstile', () => ({
+  TURNSTILE_FIELD: 'cf-turnstile-response',
+  hostnameOf: (h: string | null) => h?.replace(/:\d+$/, '') ?? null,
+  verifyTurnstile: (...a: unknown[]) => {
+    calls.push('turnstile');
+    return human(...a);
+  },
+}));
+
+const db = vi.hoisted(() => ({
+  billingEnabled: vi.fn<() => Promise<boolean>>(),
+  startSignupRow: vi.fn<(...a: unknown[]) => Promise<string>>(),
+  checkSignupCode: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
+  createCoachAccount: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
+  deleteAccount: vi.fn<(...a: unknown[]) => Promise<void>>(() => Promise.resolve()),
+  completeSignup: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
+}));
+vi.mock('@/lib/marketing/signup-db', () =>
+  Object.fromEntries(
+    Object.entries(db).map(([k, fn]) => [
+      k,
+      (...a: unknown[]) => {
+        calls.push(k);
+        return (fn as (...x: unknown[]) => unknown)(...a);
+      },
+    ]),
+  ),
+);
+vi.mock('@/lib/marketing/quota', () => ({
+  visitorSalt: () => 'a-long-enough-salt-value',
+  visitorHash: (ip: string | null) => Promise.resolve(ip ? `hash(${ip})` : null),
+}));
+
+const mailed: { to: string; subject: string; text: string }[] = [];
+const send = vi.fn<(m: { to: string; subject: string; text: string }) => Promise<boolean>>((m) => {
+  mailed.push(m);
+  return Promise.resolve(true);
+});
+vi.mock('@/lib/marketing/mailer', () => ({
+  sendCoachEmail: (m: { to: string; subject: string; text: string }) => {
+    calls.push('mail');
+    return send(m);
+  },
+}));
+vi.mock('@/lib/analytics/server', () => ({ reportServerError: () => {} }));
+
+import { finishSignup, startSignup, type SignupState } from './actions';
+
+// A typed asymmetric matcher (expect.stringMatching returns any).
+const has = (re: RegExp): string => expect.stringMatching(re) as string;
+
+const TOKEN = 'preview-token-0123456789abcdef';
+const START: SignupState = { step: 'details', signupId: '', email: '', message: '', field: null, attempt: 0 };
+const fd = (o: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(o)) f.set(k, v);
+  return f;
+};
+const details = (extra: Record<string, string> = {}) =>
+  fd({ name: 'Maya Torres', business: 'Maya Fit', email: 'Maya@Example.com', password: 'correct horse battery', timezone: 'Asia/Kolkata', 'cf-turnstile-response': 't', ...extra });
+
+beforeEach(() => {
+  calls.length = 0;
+  mailed.length = 0;
+  vi.unstubAllEnvs();
+  vi.stubEnv('MARKETING_PREVIEW_TOKEN', TOKEN);
+  previewCookie = TOKEN;
+  requestHeaders = new Headers({ host: 'sovafit.app', 'cf-connecting-ip': '203.0.113.7', 'cf-ipcountry': 'US' });
+  human.mockResolvedValue(true);
+  db.billingEnabled.mockResolvedValue(true);
+  db.startSignupRow.mockResolvedValue('code');
+  db.checkSignupCode.mockResolvedValue({ ok: true, email: 'maya@example.com', firstName: 'Maya', lastName: 'Torres', businessName: 'Maya Fit' });
+  db.createCoachAccount.mockResolvedValue({ ok: true, userId: 'user-1' });
+  db.completeSignup.mockResolvedValue({ ok: true, workspaceId: 'ws-1', trialEndsAt: '2026-12-31T00:00:00Z' });
+  db.deleteAccount.mockClear();
+  send.mockClear();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+describe('startSignup', () => {
+  it('billing off: refused before anything else runs', async () => {
+    db.billingEnabled.mockResolvedValue(false);
+    const r = await startSignup(START, details());
+    expect(r).toMatchObject({ step: 'details', message: has(/not open/) });
+    expect(calls).toEqual(['billingEnabled']);
+  });
+
+  it('a hidden site takes no sign-ups', async () => {
+    previewCookie = undefined;
+    const r = await startSignup(START, details());
+    expect(r.step).toBe('details');
+    expect(calls).toEqual(['billingEnabled']);
+  });
+
+  it('checks fields, then Turnstile, then the database, then emails the code', async () => {
+    const r = await startSignup(START, details());
+    expect(calls).toEqual(['billingEnabled', 'turnstile', 'startSignupRow', 'mail']);
+    expect(r).toMatchObject({ step: 'code', email: 'maya@example.com', attempt: 1 });
+    expect(r.signupId).toMatch(/^[0-9a-f-]{36}$/);
+    const args = db.startSignupRow.mock.calls[0]![0] as Record<string, unknown>;
+    expect(args).toMatchObject({ id: r.signupId, email: 'maya@example.com', firstName: 'Maya', lastName: 'Torres', business: 'Maya Fit', country: 'US', timezone: 'Asia/Kolkata', visitor: 'hash(203.0.113.7)' });
+    expect(args.codeHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(args)).not.toContain('correct horse');
+    expect(mailed[0]!.to).toBe('maya@example.com');
+    expect(mailed[0]!.subject).toMatch(/^\d{6} is your Sovafit code$/);
+  });
+
+  it('the ?region= override never changes the market: the country is Cloudflare\'s', async () => {
+    requestHeaders = new Headers({ host: 'sovafit.app', 'cf-ipcountry': 'US', referer: 'https://sovafit.app/signup?region=in' });
+    await startSignup(START, details({ region: 'in', country: 'India' }));
+    expect(db.startSignupRow.mock.calls[0]![0]).toMatchObject({ country: 'US' });
+  });
+
+  it('a field error stops before Turnstile', async () => {
+    const r = await startSignup(START, details({ email: 'x@mailinator.com' }));
+    expect(r).toMatchObject({ step: 'details', field: 'email' });
+    expect(calls).toEqual(['billingEnabled']);
+  });
+
+  it('a failed security check stops before the database', async () => {
+    human.mockResolvedValue(false);
+    const r = await startSignup(START, details());
+    expect(r).toMatchObject({ step: 'details', message: has(/security check/) });
+    expect(calls).not.toContain('startSignupRow');
+  });
+
+  it.each(['exists', 'trial_used', 'business_used'])('%s: emails a notice instead of a code, and answers the same', async (status) => {
+    db.startSignupRow.mockResolvedValue(status);
+    const r = await startSignup(START, details());
+    expect(r).toMatchObject({ step: 'code', email: 'maya@example.com' });
+    expect(mailed[0]!.subject).not.toMatch(/code/);
+    expect(mailed[0]!.text).toContain('https://coach.sovafit.app/sign-in');
+  });
+
+  it('limits are explained', async () => {
+    db.startSignupRow.mockResolvedValue('limited');
+    expect((await startSignup(START, details())).message).toMatch(/Too many/);
+    db.startSignupRow.mockResolvedValue('busy');
+    expect((await startSignup(START, details())).message).toMatch(/support@sovafit.app/);
+  });
+
+  it('a code that could not be emailed is an error', async () => {
+    send.mockResolvedValueOnce(false);
+    expect(await startSignup(START, details())).toMatchObject({ step: 'details', message: has(/couldn’t send/i) });
+  });
+});
+
+describe('finishSignup', () => {
+  const code = (extra: Record<string, string> = {}) =>
+    fd({ signupId: '0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', email: 'maya@example.com', code: '123 456', password: 'correct horse battery', 'cf-turnstile-response': 't', ...extra });
+  const AT_CODE: SignupState = { ...START, step: 'code', signupId: '0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', email: 'maya@example.com' };
+
+  it('checks the code, creates the account, completes, welcomes, then sends the coach to sign in', async () => {
+    const err = await finishSignup(AT_CODE, code()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Redirect);
+    expect((err as Redirect).url).toBe('https://coach.sovafit.app/sign-in?email=maya%40example.com&welcome=1');
+    expect(calls).toEqual(['billingEnabled', 'turnstile', 'checkSignupCode', 'createCoachAccount', 'completeSignup', 'mail']);
+    expect(db.createCoachAccount.mock.calls[0]![0]).toEqual({ email: 'maya@example.com', password: 'correct horse battery', firstName: 'Maya', lastName: 'Torres' });
+    expect(mailed[0]!.subject).toBe('Welcome to Sovafit');
+  });
+
+  it('locally the coach site is localhost on the same port', async () => {
+    requestHeaders = new Headers({ host: '127.0.0.1:3000' });
+    vi.stubEnv('MARKETING_DEV_HOST', '127.0.0.1');
+    const err = (await finishSignup(AT_CODE, code()).catch((e: unknown) => e)) as Redirect;
+    expect(err.url).toBe('http://localhost:3000/sign-in?email=maya%40example.com&welcome=1');
+  });
+
+  it('billing off: refused', async () => {
+    db.billingEnabled.mockResolvedValue(false);
+    expect(await finishSignup(AT_CODE, code())).toMatchObject({ step: 'code', message: has(/not open/) });
+    expect(calls).toEqual(['billingEnabled']);
+  });
+
+  it('a malformed code never reaches the database', async () => {
+    expect(await finishSignup(AT_CODE, code({ code: '12' }))).toMatchObject({ field: 'code' });
+    expect(calls).not.toContain('checkSignupCode');
+  });
+
+  it('a wrong or expired code says so', async () => {
+    db.checkSignupCode.mockResolvedValue({ ok: false, reason: 'wrong' });
+    expect(await finishSignup(AT_CODE, code())).toMatchObject({ step: 'code', field: 'code', message: has(/isn’t right/) });
+    db.checkSignupCode.mockResolvedValue({ ok: false, reason: 'expired' });
+    expect(await finishSignup(AT_CODE, code())).toMatchObject({ step: 'code', message: has(/new code/) });
+    expect(calls).not.toContain('createCoachAccount');
+  });
+
+  it('the account is removed again when the workspace step fails, so the email can retry', async () => {
+    db.completeSignup.mockResolvedValue({ ok: false, reason: 'unavailable' });
+    const r = await finishSignup(AT_CODE, code());
+    expect(r).toMatchObject({ step: 'code', message: has(/try again/i) });
+    expect(db.deleteAccount).toHaveBeenCalledWith('user-1');
+    expect(mailed).toHaveLength(0);
+  });
+
+  it('an email that got an account meanwhile is sent to sign in', async () => {
+    db.createCoachAccount.mockResolvedValue({ ok: false, reason: 'exists' });
+    expect((await finishSignup(AT_CODE, code())).message).toMatch(/already has an account/);
+    expect(calls).not.toContain('completeSignup');
+  });
+
+  it('a weak password returns to the details step', async () => {
+    expect(await finishSignup(AT_CODE, code({ password: 'short' }))).toMatchObject({ step: 'details', field: 'password' });
+    expect(calls).not.toContain('checkSignupCode');
+  });
+});

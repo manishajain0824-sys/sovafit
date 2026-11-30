@@ -1,31 +1,15 @@
 import 'server-only';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { secretSupabaseKey, type Database } from '@caltracker/shared';
+import { siteServiceClient as service } from './service';
 import type { SiteFormKind } from './site-form';
 
 // The public site's form limits (supabase/migrations/20261130030000_site_form_quota.sql): per visitor, per email and
 // daily totals (request access 40, contact + gym 30), so the forms can't flood support or spend the Resend allowance.
 // The second place the coach website uses the secret key (the first is lib/coach-security/store.ts); it only ever
-// calls take_/give_back_site_form_quota, which the service role alone may run.
+// calls take_/give_back_site_form_quota, which the service role alone may run (client: service.ts, shared with
+// coach sign-up).
 //
 // The visitor's address never leaves this server as is: it is sent as an HMAC-SHA-256 keyed with SITE_FORM_IP_SALT
 // (Worker secret), so the database's counters can't be matched back to an address without the salt.
-
-let cached: SupabaseClient<Database> | null = null;
-
-function service(): SupabaseClient<Database> | null {
-  if (cached) return cached;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!url) return null;
-  try {
-    cached = createClient<Database>(url, secretSupabaseKey(process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY), {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-  } catch {
-    return null;
-  }
-  return cached;
-}
 
 /** SITE_FORM_IP_SALT when set and long enough (16+ characters), else null. */
 export function visitorSalt(env: Record<string, string | undefined> = process.env): string | null {

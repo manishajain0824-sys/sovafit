@@ -1,0 +1,157 @@
+import 'server-only';
+import { siteServiceClient } from './service';
+
+// Coach self sign-up's calls to the database and Supabase Auth, as the service role
+// (supabase/migrations/20261130100000_coach_signup.sql). Each returns a plain result and never throws, so the actions
+// (app/marketing/signup/actions.ts) decide what the visitor reads. Nothing here logs an email or a name.
+
+export type StartStatus = 'code' | 'exists' | 'trial_used' | 'business_used' | 'closed' | 'limited' | 'busy' | 'unavailable';
+
+type DbError = { code?: string; message?: string } | null;
+
+function logFailure(step: string, error: unknown) {
+  const e = error as DbError;
+  console.error(`[sign-up] ${step} failed: ${e?.code ?? ''} ${e?.message ?? String(error)}`.trim());
+}
+
+/** app_config.billing_enabled; false when it can't be read (fail closed). */
+export async function billingEnabled(): Promise<boolean> {
+  const db = siteServiceClient();
+  if (!db) return false;
+  try {
+    const { data, error } = await db.from('app_config').select('billing_enabled').limit(1).maybeSingle();
+    if (error) {
+      logFailure('read billing switch', error);
+      return false;
+    }
+    return data?.billing_enabled === true;
+  } catch (e) {
+    logFailure('read billing switch', e);
+    return false;
+  }
+}
+
+export async function startSignupRow(a: {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  business: string;
+  country: string | null;
+  timezone: string | null;
+  codeHash: string;
+  visitor: string | null;
+}): Promise<StartStatus> {
+  const db = siteServiceClient();
+  if (!db) return 'unavailable';
+  try {
+    const { data, error } = await db.rpc('signup_start', {
+      p_id: a.id,
+      p_email: a.email,
+      p_first_name: a.firstName,
+      p_last_name: a.lastName,
+      p_business: a.business,
+      p_country: a.country ?? '',
+      p_timezone: a.timezone ?? '',
+      p_code_hash: a.codeHash,
+      p_visitor: a.visitor ?? '',
+    });
+    if (error) {
+      if (error.code === '55000') return 'closed';
+      if (error.code === 'PT429') return error.message === 'signup_busy' ? 'busy' : 'limited';
+      logFailure('start', error);
+      return 'unavailable';
+    }
+    return data === 'code' || data === 'exists' || data === 'trial_used' || data === 'business_used' ? data : 'unavailable';
+  } catch (e) {
+    logFailure('start', e);
+    return 'unavailable';
+  }
+}
+
+export type CheckResult =
+  | { ok: true; email: string; firstName: string; lastName: string; businessName: string }
+  | { ok: false; reason: 'wrong' | 'expired' | 'closed' | 'unavailable' };
+
+export async function checkSignupCode(id: string, codeHash: string): Promise<CheckResult> {
+  const db = siteServiceClient();
+  if (!db) return { ok: false, reason: 'unavailable' };
+  try {
+    const { data, error } = await db.rpc('signup_check_code', { p_id: id, p_code_hash: codeHash });
+    if (error) {
+      if (error.code === '55000') return { ok: false, reason: 'closed' };
+      logFailure('check code', error);
+      return { ok: false, reason: 'unavailable' };
+    }
+    const r = (data ?? {}) as Record<string, unknown>;
+    const text = (v: unknown) => (typeof v === 'string' ? v : '');
+    if (r.ok === true && typeof r.email === 'string') {
+      return { ok: true, email: r.email, firstName: text(r.first_name), lastName: text(r.last_name), businessName: text(r.business_name) };
+    }
+    return { ok: false, reason: r.reason === 'wrong' ? 'wrong' : 'expired' };
+  } catch (e) {
+    logFailure('check code', e);
+    return { ok: false, reason: 'unavailable' };
+  }
+}
+
+export type CreateAccountResult = { ok: true; userId: string } | { ok: false; reason: 'exists' | 'weak_password' | 'unavailable' };
+
+/** The account, with the email already confirmed: the code proved the inbox. Public sign-up stays off in Auth. */
+export async function createCoachAccount(a: { email: string; password: string; firstName: string; lastName: string }): Promise<CreateAccountResult> {
+  const db = siteServiceClient();
+  if (!db) return { ok: false, reason: 'unavailable' };
+  try {
+    const { data, error } = await db.auth.admin.createUser({
+      email: a.email,
+      password: a.password,
+      email_confirm: true,
+      user_metadata: { first_name: a.firstName, last_name: a.lastName },
+    });
+    if (error || !data.user) {
+      if (error?.code === 'email_exists' || error?.code === 'user_already_exists') return { ok: false, reason: 'exists' };
+      if (error?.code === 'weak_password') return { ok: false, reason: 'weak_password' };
+      logFailure('create account', error);
+      return { ok: false, reason: 'unavailable' };
+    }
+    return { ok: true, userId: data.user.id };
+  } catch (e) {
+    logFailure('create account', e);
+    return { ok: false, reason: 'unavailable' };
+  }
+}
+
+/** Undoes createCoachAccount when the workspace step failed, so the same email can try again. */
+export async function deleteAccount(userId: string): Promise<void> {
+  try {
+    const { error } = (await siteServiceClient()?.auth.admin.deleteUser(userId)) ?? { error: null };
+    if (error) logFailure('undo account', error);
+  } catch (e) {
+    logFailure('undo account', e);
+  }
+}
+
+export type CompleteResult =
+  | { ok: true; workspaceId: string; trialEndsAt: string }
+  | { ok: false; reason: 'not_verified' | 'trial_used' | 'closed' | 'unavailable' };
+
+export async function completeSignup(id: string, userId: string): Promise<CompleteResult> {
+  const db = siteServiceClient();
+  if (!db) return { ok: false, reason: 'unavailable' };
+  try {
+    const { data, error } = await db.rpc('signup_complete', { p_id: id, p_user_id: userId });
+    if (error || typeof data !== 'string') {
+      if (error?.code === '55000') return { ok: false, reason: 'closed' };
+      if (error?.code === '23505') return { ok: false, reason: 'trial_used' };
+      if (error?.message === 'signup_not_verified') return { ok: false, reason: 'not_verified' };
+      logFailure('complete', error);
+      return { ok: false, reason: 'unavailable' };
+    }
+    const billing = await db.from('workspace_billing').select('trial_ends_at').eq('workspace_id', data).maybeSingle();
+    const trialEndsAt = billing.data?.trial_ends_at ?? new Date(Date.now() + 30 * 86_400_000).toISOString();
+    return { ok: true, workspaceId: data, trialEndsAt };
+  } catch (e) {
+    logFailure('complete', e);
+    return { ok: false, reason: 'unavailable' };
+  }
+}

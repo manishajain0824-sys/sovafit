@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DEFAULT_FROM, mailEnv, sendToSupport } from './mailer';
+import { COACH_FROM, DEFAULT_FROM, coachMailEnv, mailEnv, sendCoachEmail, sendToSupport } from './mailer';
 
 const mail = { subject: '[Website] Website message: Dana', text: 'Hello', replyTo: 'dana@example.com' };
 
@@ -41,5 +41,27 @@ describe('sendToSupport', () => {
     expect(await sendToSupport(mail, { apiKey: undefined, from: DEFAULT_FROM, production: true }, fetchImpl)).toBe(false);
     expect(await sendToSupport(mail, { apiKey: undefined, from: DEFAULT_FROM, production: false }, fetchImpl)).toBe(true);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('sendCoachEmail', () => {
+  const coachMail = { to: 'maya@example.com', subject: '123456 is your Sovafit code', html: '<p>123456</p>', text: '123456' };
+
+  it('posts html and text to the coach from the hello@ sender', async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(new Response('{}', { status: 200 })));
+    expect(await sendCoachEmail(coachMail, coachMailEnv({ RESEND_API_KEY: 'key', NODE_ENV: 'production' }), fetchImpl)).toBe(true);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.resend.com/emails');
+    expect(JSON.parse(init.body as string)).toEqual({ from: COACH_FROM, to: ['maya@example.com'], subject: coachMail.subject, html: coachMail.html, text: '123456' });
+  });
+
+  it('without a key: Mailpit in development, refused in production', async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(new Response('{"ID":"x"}', { status: 200 })));
+    expect(await sendCoachEmail(coachMail, coachMailEnv({ MAIL_CATCHER_URL: 'http://127.0.0.1:54324' }), fetchImpl)).toBe(true);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://127.0.0.1:54324/api/v1/send');
+    expect(JSON.parse(init.body as string)).toMatchObject({ To: [{ Email: 'maya@example.com' }], Subject: coachMail.subject, Text: '123456', HTML: coachMail.html });
+    expect(await sendCoachEmail(coachMail, coachMailEnv({ NODE_ENV: 'production', MAIL_CATCHER_URL: 'http://x' }), fetchImpl)).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
