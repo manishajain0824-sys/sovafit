@@ -28,6 +28,16 @@ describe('fetchUsageSharing', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('drops any number of trailing slashes from the project URL', async () => {
+    const fetchImpl = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(Response.json([])));
+    await fetchUsageSharing({ ...base, supabaseUrl: 'https://db.example.co///', fetchImpl });
+    await fetchUsageSharing({ ...base, supabaseUrl: 'https://db.example.co', fetchImpl });
+    expect(fetchImpl.mock.calls.map((c) => c[0])).toEqual([
+      'https://db.example.co/rest/v1/privacy_prefs?select=share_usage&limit=1',
+      'https://db.example.co/rest/v1/privacy_prefs?select=share_usage&limit=1',
+    ]);
+  });
+
   it('no row: on', async () => {
     await expect(fetchUsageSharing({ ...base, fetchImpl: () => Promise.resolve(Response.json([])) })).resolves.toBe('on');
   });

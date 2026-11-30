@@ -29,12 +29,19 @@ export type UsageSharingLookup = {
   timeoutMs?: number;
 };
 
+/** `https://x.co//` -> `https://x.co` (a plain loop: no regex backtracking on long input). */
+function withoutTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === '/') end--;
+  return url.slice(0, end);
+}
+
 /** Reads the caller's switch through PostgREST with their own token. Never throws; anything wrong = 'unknown'. */
 export async function fetchUsageSharing(opts: UsageSharingLookup): Promise<UsageSharing> {
   try {
     if (!opts.supabaseUrl || !opts.apiKey || !opts.accessToken) return 'unknown';
     const fetchImpl = opts.fetchImpl ?? ((url: string, init?: RequestInit) => fetch(url, init));
-    const res = await fetchImpl(`${opts.supabaseUrl.replace(/\/+$/, '')}/rest/v1/privacy_prefs?select=share_usage&limit=1`, {
+    const res = await fetchImpl(`${withoutTrailingSlashes(opts.supabaseUrl)}/rest/v1/privacy_prefs?select=share_usage&limit=1`, {
       method: 'GET',
       headers: { apikey: opts.apiKey, Authorization: `Bearer ${opts.accessToken}`, Accept: 'application/json' },
       signal: AbortSignal.timeout(opts.timeoutMs ?? 2000),
