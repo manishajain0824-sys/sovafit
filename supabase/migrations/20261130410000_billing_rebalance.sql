@@ -12,9 +12,9 @@
 -- 5. app_config AFTER UPDATE: when billing_enabled or billing_enforced is first turned on, trialing workspaces with no
 --    trial end get now() + 30 days (null would mean 15 clients forever, must-do 6); when billing_enforced is turned
 --    on, every workspace is rebalanced once (must-do 5). Workspaces created while billing is on start a 30-day trial.
--- 6. choose_active_clients: at most limit - open invites while enforced (must-do 3: otherwise seats exceed the limit,
---    the invitee joins paused and that resets the 30-day wait). It now takes the billing row lock before the workspace
---    lock, the same order as (2), so the two can't deadlock.
+-- 6. choose_active_clients: only the owner; exactly min(limit, clients) are chosen (members first: open invites don't
+--    reduce it, owner decision 30 Nov). It takes the billing row lock before the workspace lock, the same order as (2),
+--    so the two can't deadlock.
 -- 7. live_sync_program skips a paused client's assignments while enforced (must-do 1): a coach's library or program
 --    edit must not fail because one of the assigned clients is paused.
 -- 8. public.my_billing(ws): what a coach of the workspace may see about its billing (M1), for the coach website.
@@ -41,9 +41,11 @@ $$;
 revoke execute on function private.client_last_activity(uuid, uuid) from public, anon, authenticated, service_role;
 
 -- 0. As 20261130000500, except that an unlimited workspace (comped) un-pauses everyone (becoming comped is an
---    upgrade); clients are ranked by private.client_last_activity (workouts, meals, messages); and the target is the
---    limit less the seats open invites hold (the same target as choose_active_clients), so an automatic result and a
---    coach's choice look alike and neither is undone by the other.
+--    upgrade); clients are ranked by private.client_last_activity (workouts, meals, messages); and members always come
+--    before pending invites (owner decision, 30 Nov): pausing keeps up to the limit of members active whatever invites
+--    are open, and a freed seat goes to a paused member before any invite (un-pausing counts members only). An invite
+--    accepted with no free seat joins paused (never refused, nothing lost). New invites still need a free seat
+--    (reserve_invite_seat counts members and open invites), so the seat line keeps showing invites.
 create or replace function private.billing_rebalance(p_ws uuid, p_joined uuid default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -74,10 +76,8 @@ begin
   where m.workspace_id = p_ws and m.role = 'client'
     and not exists (select 1 from public.paused_clients p where p.workspace_id = m.workspace_id and p.user_id = m.user_id);
 
-  -- Active clients the plan has room for: the limit less the seats open invites hold (the same target
-  -- choose_active_clients asks the coach to fill), never below 0.
-  v_target := greatest(0, v_limit - (select count(*)::integer from public.client_invites i
-                                     where i.workspace_id = p_ws and i.accepted_at is null and i.expires_at > now()));
+  -- Members first: up to the limit of them stay active, whatever invites are open.
+  v_target := v_limit;
 
   if v_active > v_target then
     insert into public.paused_clients (workspace_id, user_id)
@@ -91,7 +91,8 @@ begin
     limit v_active - v_target
     on conflict do nothing;
   elsif p_joined is null then
-    v_free := greatest(0, v_limit - private.seats_in_use(p_ws));
+    -- Members first: a free seat goes to a paused member, even if an open invite would want it.
+    v_free := greatest(0, v_limit - v_active);
     if v_free = 0 then
       return;
     end if;
@@ -232,15 +233,14 @@ $$;
 
 -- 6 ------------------------------------------------------------------------------------------------------------------
 -- As 20261130000500, plus: only the workspace owner may choose (staff can't; M3, 29 Nov); while enforced, exactly
--- min(limit - open invites, number of clients) are chosen: open invites already hold a seat, and choosing fewer would
--- be undone by the next rebalance, which hands every free seat to a paused client. The billing row is locked before the
--- workspace lock.
+-- min(limit, number of clients) are chosen: members come before open invites (owner decision, 30 Nov), and choosing
+-- fewer would be undone by the next rebalance, which hands every free seat to a paused member. The billing row is
+-- locked before the workspace lock.
 create or replace function public.choose_active_clients(p_ws uuid, p_active uuid[]) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   v_ids uuid[];
   v_limit integer;
-  v_open integer;
   v_choice_at timestamptz;
   v_has_row boolean;
 begin
@@ -277,18 +277,6 @@ begin
     return;
   end if;
 
-  select count(*)::integer into v_open from public.client_invites i
-  where i.workspace_id = p_ws and i.accepted_at is null and i.expires_at > now();
-  if v_limit - v_open <= 0 then
-    raise exception 'client_limit' using errcode = 'PT429',
-      detail = format('Your %s pending invites use every seat on a plan with %s clients. Cancel a pending invite or '
-                      'upgrade, then choose who stays active.', v_open, v_limit);
-  end if;
-  if cardinality(v_ids) > greatest(0, v_limit - v_open) then
-    raise exception 'client_limit' using errcode = 'PT429',
-      detail = format('This workspace can have at most %s active clients and open invites; %s invites are open. '
-                      'Cancel an invite or choose fewer clients.', v_limit, v_open);
-  end if;
 
   if v_has_row is null then
     raise exception 'workspace has no billing row' using errcode = 'P0002';
@@ -298,10 +286,10 @@ begin
     raise exception 'active_choice_wait' using errcode = 'PT429',
       detail = format('The active clients can be changed again after %s.', v_choice_at + interval '30 days');
   end if;
-  if cardinality(v_ids) < least(greatest(0, v_limit - v_open),
+  if cardinality(v_ids) < least(v_limit,
        (select count(*)::integer from public.workspace_members m where m.workspace_id = p_ws and m.role = 'client')) then
     raise exception 'active_choice_count' using errcode = '22023',
-      detail = format('Choose %s clients to keep active.', least(greatest(0, v_limit - v_open),
+      detail = format('Choose %s clients to keep active.', least(v_limit,
         (select count(*)::integer from public.workspace_members m where m.workspace_id = p_ws and m.role = 'client')));
   end if;
 
@@ -528,13 +516,13 @@ grant execute on function public.billing_client_activity(uuid) to authenticated;
 -- Who would be paused if billing_enforced were switched on now (and what each workspace's limit would be). Changes
 -- nothing. Same rules as the switch-on: a trialing workspace without a trial end counts as a fresh 15-client trial;
 -- comped workspaces never pause; the clients with the least recent activity (private.client_last_activity) go first;
--- open invites hold seats; pause rows left from before stay paused unless a seat is free.
+-- members come before open invites; pause rows left from before stay paused unless a seat is free.
 -- Service role only (the admin SQL editor or a script): it names clients of every workspace.
 create function public.billing_enforce_dry_run()
 returns table (workspace_id uuid, workspace_name text, status public.billing_status, client_limit integer,
   active_clients integer, open_invites integer, would_pause uuid[], would_pause_names text[])
 language sql stable security definer set search_path = '' as $$
-  -- The same rules as billing_rebalance: target = limit - open invites (never below 0); pause rows already there stay,
+  -- The same rules as billing_rebalance: members first (target = the limit, open invites ignored); pause rows already there stay,
   -- except that free seats go back to the most recently active of them; a workspace with no billing row counts as Free
   -- (client_limit 5); comped (unlimited) pauses nobody.
   with ws as (
@@ -553,7 +541,7 @@ language sql stable security definer set search_path = '' as $$
     left join auth.users u on u.id = m.user_id
     where m.role = 'client'
   ), ranked as (
-    select mb.*, ws.lim, greatest(0, ws.lim - ws.open) as target,
+    select mb.*, ws.lim, ws.lim as target,
       count(*) filter (where not mb.paused_now) over (partition by mb.workspace_id) as active_now,
       -- Active clients in the order they stay active (most recent activity, then the earliest joined).
       row_number() over (partition by mb.workspace_id, mb.paused_now

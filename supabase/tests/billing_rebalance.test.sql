@@ -3,7 +3,7 @@
 -- open invites, Live Sync skips paused clients, trial_ends_at is set when billing is switched on, and my_billing gives
 -- a coach their numbers. Nothing changes while billing_enforced = false.
 begin;
-select plan(76);
+select plan(75);
 
 create or replace function tests.rb_paused(p_ws uuid) returns integer language sql as $$
   select count(*)::integer from public.paused_clients where workspace_id = p_ws;
@@ -110,38 +110,35 @@ update public.workspace_billing set updated_at = now() where workspace_id = :'ws
 select is(tests.rb_paused(:'ws'), 2, 'an update that changes no limit input changes nothing');
 
 -- Invites (must-do 7) ---------------------------------------------------------------------------------------------------
--- Raise the limit to 7 with an open invite: one seat is the invite's, so one client stays paused.
+-- Members come before pending invites (owner decision, 30 Nov): an open invite never keeps a member paused.
 select tests.create_invite(:'ws', 'rb-inv1@t.local', 'Inv One', :'coach', 'rb-tok1') as inv1 \gset
 update public.workspace_billing set client_limit_override = 7 where workspace_id = :'ws';
-select is(tests.rb_paused(:'ws'), 1, 'limit 7 with one open invite: 6 active, 1 paused (the invite holds a seat)');
+select is(tests.rb_paused(:'ws'), 0, 'limit 7, 7 clients and an open invite: every member is active (members first)');
 delete from public.client_invites where id = :'inv1';
-select is(tests.rb_paused(:'ws'), 0, 'cancelling the invite frees its seat for the paused client');
+select is(tests.rb_paused(:'ws'), 0, 'cancelling the invite changes nobody');
 update public.workspace_billing set client_limit_override = 6 where workspace_id = :'ws';
 select tests.create_invite(:'ws', 'rb-inv2@t.local', 'Inv Two', :'coach', 'rb-tok2') as inv2 \gset
 select is(tests.rb_paused(:'ws'), 1, 'limit 6: one paused');
-update public.workspace_billing set client_limit_override = 7 where workspace_id = :'ws';
-select is(tests.rb_paused(:'ws'), 1, 'limit 7 with an open invite: still one paused');
-update public.client_invites set expires_at = now() - interval '1 minute', sent_at = now() - interval '14 days' where id = :'inv2';
-select is(tests.rb_paused(:'ws'), 1, 'an invite expiring is noticed by the hourly job, not at once');
 select ok(private.billing_rebalance_all() >= 1, 'the hourly job runs over the workspaces');
-select is(tests.rb_paused(:'ws'), 0, 'after the hourly job, the expired invite''s seat went to the paused client');
+select is(tests.rb_paused(:'ws'), 1, 'the open invite does not push out another member');
+update public.workspace_billing set client_limit_override = 7 where workspace_id = :'ws';
+select is(tests.rb_paused(:'ws'), 0, 'limit 7: the paused member gets the seat before the open invite');
 
--- choose_active_clients counts open invites (must-do 3) -----------------------------------------------------------------
+-- choose_active_clients: open invites don't reduce the choice (members first) ------------------------------------------
 update public.workspace_billing set client_limit_override = 5 where workspace_id = :'ws';
 select tests.create_invite(:'ws', 'rb-inv3@t.local', 'Inv Three', :'coach', 'rb-tok3') as inv3 \gset
 select tests.act_as(:'coach');
-select throws_ok(format($$select public.choose_active_clients(%L, array[%L, %L, %L, %L, %L]::uuid[])$$, :'ws',
+select throws_ok(format($$select public.choose_active_clients(%L, array[%L, %L, %L, %L]::uuid[])$$, :'ws',
   tests.rb_user('rb-c1@t.local'), tests.rb_user('rb-c2@t.local'), tests.rb_user('rb-c3@t.local'),
-  tests.rb_user('rb-c4@t.local'), tests.rb_user('rb-c5@t.local')), 'PT429', 'client_limit',
-  'limit 5 with one open invite: choosing 5 is refused');
-select lives_ok(format($$select public.choose_active_clients(%L, array[%L, %L, %L, %L]::uuid[])$$, :'ws',
+  tests.rb_user('rb-c4@t.local')), '22023', 'active_choice_count', 'limit 5 with an open invite: choosing 4 is refused (choose 5)');
+select lives_ok(format($$select public.choose_active_clients(%L, array[%L, %L, %L, %L, %L]::uuid[])$$, :'ws',
   tests.rb_user('rb-c1@t.local'), tests.rb_user('rb-c2@t.local'), tests.rb_user('rb-c3@t.local'),
-  tests.rb_user('rb-c4@t.local')), 'limit 5 with one open invite: choosing 4 works');
-select is(tests.rb_paused(:'ws'), 3, 'the other 3 are paused');
+  tests.rb_user('rb-c4@t.local'), tests.rb_user('rb-c5@t.local')), 'limit 5 with an open invite: choosing 5 works');
+select is(tests.rb_paused(:'ws'), 2, 'the other 2 are paused');
 select is((public.my_billing(:'ws') ->> 'choice_free')::boolean, false, 'my_billing: the next change has a wait');
 select ok((public.my_billing(:'ws') ->> 'next_choice_at')::timestamptz > now() + interval '29 days',
   'my_billing: the next change is in 30 days');
-select is((public.my_billing(:'ws') ->> 'seats_in_use')::int, 5, 'my_billing: 4 active + 1 invite = 5 seats');
+select is((public.my_billing(:'ws') ->> 'seats_in_use')::int, 7, 'my_billing: the seat line still counts invites (5 active + 2 open invites)');
 reset role;
 
 -- Live Sync skips a paused client (must-do 1) ----------------------------------------------------------------------------
@@ -257,21 +254,21 @@ update public.workspace_billing set status = 'comped' where workspace_id = :'wst
 select tests.rb_clients(:'wst', 'rb-t', 4);
 select tests.create_invite(:'wst', 'rb-tinv1@t.local', 'T Inv 1', :'tc', 'rb-tok-t1');
 update public.workspace_billing set status = 'free', client_limit_override = 4 where workspace_id = :'wst';
-select is(tests.rb_paused(:'wst'), 1, 'limit 4, 4 clients, 1 open invite: 3 active, the invite holds the 4th seat');
+select is(tests.rb_paused(:'wst'), 0, 'limit 4, 4 clients, 1 open invite: all 4 members active (members first)');
 select tests.act_as(:'tc');
-select lives_ok(format($$select public.choose_active_clients(%L, array[%L, %L, %L]::uuid[])$$, :'wst',
-  tests.rb_user('rb-t1@t.local'), tests.rb_user('rb-t2@t.local'), tests.rb_user('rb-t3@t.local')),
-  'the coach can choose exactly the same number (3)');
+select lives_ok(format($$select public.choose_active_clients(%L, array[%L, %L, %L, %L]::uuid[])$$, :'wst',
+  tests.rb_user('rb-t1@t.local'), tests.rb_user('rb-t2@t.local'), tests.rb_user('rb-t3@t.local'), tests.rb_user('rb-t4@t.local')),
+  'the coach chooses all four (the same as the automatic result)');
 reset role;
 select private.billing_rebalance(:'wst');
-select is(tests.rb_paused(:'wst'), 1, 'a rebalance leaves the choice as it is');
+select is(tests.rb_paused(:'wst'), 0, 'a rebalance leaves the choice as it is');
 select tests.create_invite(:'wst', 'rb-tinv2@t.local', 'T Inv 2', :'tc', 'rb-tok-t2');
 select tests.create_invite(:'wst', 'rb-tinv3@t.local', 'T Inv 3', :'tc', 'rb-tok-t3');
 select tests.create_invite(:'wst', 'rb-tinv4@t.local', 'T Inv 4', :'tc', 'rb-tok-t4');
 update public.workspace_billing set active_choice_at = null where workspace_id = :'wst';
 select tests.act_as(:'tc');
-select throws_ok(format($$select public.choose_active_clients(%L, array[]::uuid[])$$, :'wst'), 'PT429', 'client_limit',
-  'invites using every seat: the choice is refused with "cancel an invite or upgrade", never a silent pause of everyone');
+select throws_ok(format($$select public.choose_active_clients(%L, array[]::uuid[])$$, :'wst'), '22023', 'active_choice_count',
+  'invites using every seat don''t matter: choosing nobody is refused, never a silent pause of everyone');
 select ok(public.my_billing(:'wst') is not null, 'my_billing still answers');
 select is((select count(*)::int from public.billing_client_activity(:'wst')), 4, 'billing_client_activity: one row per client for the coach');
 reset role;

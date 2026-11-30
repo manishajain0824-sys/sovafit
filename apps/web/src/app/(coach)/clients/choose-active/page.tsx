@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { formatFullName, localToday, SUBSCRIPTION_HREF } from '@caltracker/shared';
-import { ButtonLink, Card, PageHeader } from '@/components/ui';
+import { ButtonLink, Card, ErrorText, PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { loadBilling, loadPausedIds, longDate, renderedAt } from '@/lib/billing';
 import { byRecentActivity, initialChoice, lastActiveLabel } from '@/lib/choose-active';
@@ -38,6 +38,7 @@ export default async function ChooseActivePage() {
     // The same "last active" the automatic choice ranks by (workouts, meals, messages).
     supabase.rpc('billing_client_activity', { p_ws: workspaceId }),
   ]);
+  // A failed read shows a message below instead of a list in the wrong order.
   const lastActive = new Map((activity.data ?? []).map((a) => [a.client_id, a.last_active_at]));
   const paused = new Set(pausedIds);
   const now = renderedAt();
@@ -50,8 +51,8 @@ export default async function ChooseActivePage() {
       paused: paused.has(c.id),
     })),
   );
-  // Open invites already hold seats (choose_active_clients refuses more than this).
-  const max = Math.max(0, billing.limit - billing.openInvites);
+  // Members come before pending invites (owner decision, 30 Nov): the plan's limit, whatever invites are open.
+  const max = billing.limit;
   const total = sorted.length;
   const waitUntil = !billing.choiceFree && billing.nextChoiceAt ? billing.nextChoiceAt : null;
   const nextChange = longDate(new Date(now + 30 * DAY_MS).toISOString());
@@ -70,16 +71,12 @@ export default async function ChooseActivePage() {
       <p className={styles.lead}>
         {`Your plan has ${billing.limit} active ${billing.limit === 1 ? 'client' : 'clients'}. You have ${total}.`}
         {billing.openInvites > 0
-          ? ` ${billing.openInvites} pending ${billing.openInvites === 1 ? 'invite holds a seat' : 'invites hold seats'}, so you can keep ${max} active. Cancel an invite to keep one more.`
+          ? ` Your clients come first: anyone who accepts one of your ${billing.openInvites} pending ${billing.openInvites === 1 ? 'invite' : 'invites'} while the plan is full joins paused.`
           : ''}
       </p>
 
-      {max === 0 ? (
-        <Card>
-          <p className={styles.lead}>
-            {`Your ${billing.openInvites} pending ${billing.openInvites === 1 ? 'invite uses' : 'invites use'} every seat on your plan. Cancel a pending invite or upgrade, then choose who stays active.`}
-          </p>
-        </Card>
+      {activity.error ? (
+        <ErrorText code="choose_active_load_failed" />
       ) : !billing.isOwner ? (
         <Card>
           <p className={styles.lead}>Only the account owner can change who&apos;s active.</p>

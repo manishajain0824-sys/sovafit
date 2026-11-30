@@ -349,6 +349,7 @@ export const ERROR_CODES = {
   client_paused: 'This client is paused. Make them active, or upgrade, to change their training or message them.',
   active_choice_wait: 'You can change who is active once every 30 days. See Subscription for the next date.',
   choose_active_failed: "Couldn't save who's active. Please try again.",
+  choose_active_load_failed: "Couldn't load your clients' recent activity. Reload the page to try again.",
   // Delete account asked for a fresh sign-in (delete-account 403 reauth_required).
   delete_reauth_required: 'For your security, enter your password again to delete your account.',
   delete_reauth_failed: 'That password didn’t work. Try again.',
