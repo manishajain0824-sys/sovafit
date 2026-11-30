@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
+import { PAUSED_COPY, fetchAccess, nextAccess } from './access';
+
+const src = (data: unknown, error: unknown = null) => ({ read: () => Promise.resolve({ data, error }) });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('fetchAccess', () => {
+  it('reads my_access()', async () => {
+    expect(await fetchAccess(src({ status: 'paused' }))).toBe('paused');
+    expect(await fetchAccess(src({ status: 'active' }))).toBe('active');
+    expect(await fetchAccess(src({ status: 'none' }))).toBe('none');
+  });
+  it('is null on an error, a strange answer or a throw', async () => {
+    expect(await fetchAccess(src(null, { message: 'offline' }))).toBeNull();
+    expect(await fetchAccess(src({ status: 'locked' }))).toBeNull();
+    expect(await fetchAccess(src('paused'))).toBeNull();
+    expect(await fetchAccess({ read: () => Promise.reject(new Error('down')) })).toBeNull();
+  });
+  it('gives up after the timeout', async () => {
+    vi.useFakeTimers();
+    const p = fetchAccess({ read: () => new Promise(() => undefined) }, 100);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await p).toBeNull();
+  });
+});
+
+describe('nextAccess', () => {
+  it('a failed read never locks anyone out, and never unlocks a paused account either', () => {
+    expect(nextAccess('active', null)).toBe('active');
+    expect(nextAccess('paused', null)).toBe('paused');
+    expect(nextAccess('paused', 'active')).toBe('active');
+    expect(nextAccess('active', 'paused')).toBe('paused');
+  });
+});
+
+describe('PAUSED_COPY', () => {
+  it('uses the agreed sentence and never mentions prices, plans or upgrading (Apple)', () => {
+    expect(PAUSED_COPY.body).toBe(CLIENT_PAUSED_MESSAGE);
+    const all = Object.values(PAUSED_COPY).join(' ').toLowerCase();
+    for (const word of ['price', 'plan', 'upgrade', 'pay', 'subscription', '$', '₹']) expect(all).not.toContain(word);
+  });
+});
