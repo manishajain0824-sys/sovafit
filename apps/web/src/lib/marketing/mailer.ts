@@ -32,6 +32,15 @@ export function coachMailEnv(env: Record<string, string | undefined> = process.e
   };
 }
 
+function isLoopbackUrl(url: string): boolean {
+  try {
+    const h = new URL(url).hostname;
+    return h === '127.0.0.1' || h === 'localhost';
+  } catch {
+    return false;
+  }
+}
+
 /** One email to a coach (sign-up). True when Resend (or, in development, Mailpit) took it. Never logs the content. */
 export async function sendCoachEmail(
   mail: { to: string; subject: string; html: string; text: string },
@@ -49,7 +58,9 @@ export async function sendCoachEmail(
       if (!res.ok) console.error(`[sign-up] Resend refused the email: HTTP ${res.status}`);
       return res.ok;
     }
-    if (env.production) return false;
+    // A production build may use a catcher only on this machine (the CI e2e run): a real server can't reach loopback,
+    // so production without a Resend key still fails closed.
+    if (env.production && !(env.catcherUrl && isLoopbackUrl(env.catcherUrl))) return false;
     if (!env.catcherUrl) {
       console.info(`[sign-up] RESEND_API_KEY and MAIL_CATCHER_URL not set; would email: ${mail.subject}`);
       return true;

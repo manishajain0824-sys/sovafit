@@ -62,6 +62,15 @@ describe('sendCoachEmail', () => {
     expect(url).toBe('http://127.0.0.1:54324/api/v1/send');
     expect(JSON.parse(init.body as string)).toMatchObject({ To: [{ Email: 'maya@example.com' }], Subject: coachMail.subject, Text: '123456', HTML: coachMail.html });
     expect(await sendCoachEmail(coachMail, coachMailEnv({ NODE_ENV: 'production', MAIL_CATCHER_URL: 'http://x' }), fetchImpl)).toBe(false);
+    expect(await sendCoachEmail(coachMail, coachMailEnv({ NODE_ENV: 'production', MAIL_CATCHER_URL: 'http://mail.example.com:54324' }), fetchImpl)).toBe(false);
+    expect(await sendCoachEmail(coachMail, coachMailEnv({ NODE_ENV: 'production' }), fetchImpl)).toBe(false);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('a production build (the CI e2e run) may use a catcher on this machine only (loopback)', async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(new Response('{"ID":"x"}', { status: 200 })));
+    expect(await sendCoachEmail(coachMail, coachMailEnv({ NODE_ENV: 'production', MAIL_CATCHER_URL: 'http://127.0.0.1:54324' }), fetchImpl)).toBe(true);
+    expect(await sendCoachEmail(coachMail, coachMailEnv({ NODE_ENV: 'production', MAIL_CATCHER_URL: 'http://localhost:54324/' }), fetchImpl)).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });

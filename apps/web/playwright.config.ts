@@ -31,7 +31,16 @@ export default defineConfig({
       url: `${baseURL}/sign-in`,
       // The public site's tests (e2e/public-site.spec.ts) use 127.0.0.1 as the root domain, with this preview token.
       // Coach sign-up emails (code, welcome) go to local Supabase's Mailpit (lib/marketing/mailer.ts).
-      env: { MARKETING_DEV_HOST: '127.0.0.1', MARKETING_PREVIEW_TOKEN: 'e2e-preview-token-0123456789abcdef', MAIL_CATCHER_URL: process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324' },
+      // CI runs a production build, where sign-up fails closed without a code pepper and a visitor salt: these are fake,
+      // public, test-only values (never real secrets). The catcher is accepted in production only on loopback
+      // (lib/marketing/mailer.ts).
+      env: {
+        MARKETING_DEV_HOST: '127.0.0.1',
+        MARKETING_PREVIEW_TOKEN: 'e2e-preview-token-0123456789abcdef',
+        MAIL_CATCHER_URL: process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324',
+        SIGNUP_CODE_PEPPER: 'e2e-only-fake-signup-pepper-not-a-secret-0123',
+        SITE_FORM_IP_SALT: 'e2e-only-fake-salt-not-a-secret',
+      },
       reuseExistingServer: !isCI,
       timeout: 180_000,
     },

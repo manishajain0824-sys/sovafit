@@ -1,3 +1,7 @@
+import { mkdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomInt, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { MAILPIT_URL, WEB_URL, serviceClient } from './helpers';
 
@@ -11,6 +15,30 @@ const SITE = `http://127.0.0.1:${port}`;
 const E2E_PREVIEW_TOKEN = process.env.E2E_PREVIEW_TOKEN ?? 'e2e-preview-token-0123456789abcdef';
 
 test.describe.configure({ mode: 'serial' });
+
+// app_config.billing_enabled is one switch for the whole database: runs of this file on other workers (--repeat-each,
+// retries) must not flip it under each other. A directory is created atomically, so it works as a lock across
+// workers; one older than 5 minutes is left over from a killed run and is taken over.
+const SWITCH_LOCK = join(tmpdir(), 'sovafit-e2e-billing-switch.lock');
+// eslint-disable-next-line no-empty-pattern -- Playwright needs the destructured fixtures argument before testInfo
+test.beforeAll(async ({}, testInfo) => {
+  // Waiting for another run of this file can take a couple of minutes.
+  testInfo.setTimeout(300_000);
+  for (;;) {
+    try {
+      mkdirSync(SWITCH_LOCK);
+      return;
+    } catch {
+      try {
+        if (Date.now() - statSync(SWITCH_LOCK).mtimeMs > 5 * 60_000) rmSync(SWITCH_LOCK, { recursive: true, force: true });
+      } catch {
+        // Released meanwhile: try again.
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+});
+test.afterAll(() => rmSync(SWITCH_LOCK, { recursive: true, force: true }));
 
 async function preview(page: Page) {
   await page.goto(`${SITE}/?preview=${E2E_PREVIEW_TOKEN}`);
@@ -63,10 +91,16 @@ test('billing off: the sign-up page is today\'s Request access form', async ({ p
 
 test('billing on: sign up, code, sign in, two-step set-up; a second sign-up gets a notice', async ({ page }) => {
   test.setTimeout(120_000);
-  const stamp = Date.now();
+  // Unique per run, also for runs that start in the same millisecond on two workers.
+  const stamp = `${Date.now()}-${randomUUID().slice(0, 8)}`;
   const email = `e2e-signup-${stamp}@t.local`;
   const business = `E2E Signup ${stamp}`;
   const admin = serviceClient();
+  // Its own visitor (a documentation-range address; Cloudflare sets this header in real use), so repeated runs don't
+  // hit the per-visitor sign-up limit (5 an hour) that a production build applies.
+  // Only on requests to the site itself: Cloudflare's Turnstile requests must stay untouched.
+  const visitor = `198.51.100.${randomInt(1, 255)}`;
+  await page.route(`${SITE}/**`, (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': visitor } }));
   await setBilling(true);
   try {
     await preview(page);
