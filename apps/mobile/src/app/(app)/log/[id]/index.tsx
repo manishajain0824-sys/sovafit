@@ -364,6 +364,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const [lastLoadedKey, setLastLoadedKey] = useState<string | null>(null);
   const [history, setHistory] = useState<ProgressionHistory>({});
   const lastTick = useRef<LastDone>(null);
+  // Superset table sets skipped from a round menu this session: the round's ✓ leaves them open until typed in.
+  const skippedSets = useRef<Set<string>>(new Set());
   // The coach took over while something was open: close what edits (photos, info and history may stay open).
   useEffect(() => {
     if (!readOnly) return;
@@ -596,7 +598,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       if (known) return known;
       const pickFirst = withPick(exId);
       const made: TableHandlers = {
-        onType: (row: RowModel, patch) => void op((l) => updateActual(pickFirst(l), row.setId, patch)),
+        onType: (row: RowModel, patch) => {
+          skippedSets.current.delete(row.setId);
+          void op((l) => updateActual(pickFirst(l), row.setId, patch));
+        },
         onTick: (row) => {
           const now = Date.now();
           if (ignoreTick(lastTick.current, row.setId, now)) return;
@@ -704,7 +709,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           if (canRef.current.tick) void op((l) => tickLine(l, sets, true, ctx()));
           return;
         }
-        void markDone((l) => tickLine(l, sets, false, ctx())).then((ticked) => ticked && tapHaptic());
+        void markDone((l) => tickLine(l, sets, false, ctx(), skippedSets.current)).then((ticked) => ticked && tapHaptic());
       },
       // The line's menu: each exercise's Add drop set and Delete set (off on its last set, saying why).
       onLineMenu: (title, entries) => {
@@ -718,14 +723,15 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             ? []
             : entries
                 .filter(({ row }) => !row.done)
-                .map(({ ex }) => ({
+                .map(({ ex, row }) => ({
                   title: `Skip ${ex.name} this round`,
                   testID: `menu-line-skip-${ex.exerciseIndex}`,
                   leading: <ExerciseDot index={ex.exerciseIndex} accessible={false} />,
-                  onPress: () =>
-                    void markDone((l) => tickLine(l, sets, false, { last: lastRef.current, progression: progressionRef.current, nowIso: nowIso() }, ex.logExerciseId)).then(
-                      (ticked) => ticked && tapHaptic(),
-                    ),
+                  onPress: () => {
+                    skippedSets.current.add(row.setId);
+                    const ctx = { last: lastRef.current, progression: progressionRef.current, nowIso: nowIso() };
+                    void markDone((l) => tickLine(l, sets, false, ctx, skippedSets.current)).then((ticked) => ticked && tapHaptic());
+                  },
                 }));
         // "Note for Luca": the superset cards have no Note chip, so the round menu offers it too (which exercise next).
         const noteFor = (ex: (typeof entries)[number]['ex']) => {

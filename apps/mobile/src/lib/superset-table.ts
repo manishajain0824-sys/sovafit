@@ -125,6 +125,11 @@ export const TABLE_GAP = 4;
 export const TABLE_GROUP_GAP = 8;
 /** The table's own padding, each side. */
 export const TABLE_PAD = 4;
+/**
+ * The round number's extra touch area (it opens the round's menu): left to the card's edge and 4 pt past it into the
+ * page's margin, right across the gap to the first box, so the target is at least 44 pt wide without drawing it wider.
+ */
+export const TABLE_TAG_SLOP = { top: 4, bottom: 4, left: TABLE_PAD + TABLE_LINE_BORDER + 4, right: TABLE_GAP } as const;
 
 export type TablePlan =
   | { kind: 'table'; widths: number[][] }
@@ -192,13 +197,20 @@ export type TickContext = { last: LastResults; progression: Progression; nowIso:
 /**
  * The round ✓ on a table line, as one edit: `done` (the line is ticked) unticks every set on it, keeping their
  * numbers; otherwise every open set is ticked with what its boxes show. A set ticked meanwhile (the lock screen, the
- * coach's site) is left as it is (completeSetWith never overwrites a ticked set). `skip` (a round menu's "Skip <exercise>
- * this round") leaves that exercise's set open: it is recorded as not done, never with made-up numbers.
+ * coach's site) is left as it is (completeSetWith never overwrites a ticked set). `skipped` (set ids from a round
+ * menu's "Skip <exercise> this round", now or earlier) stay open: recorded as not done, never with made-up numbers, also
+ * when the round's ✓ is tapped again. Only typing in a skipped set's box takes it off the list (the screen does that).
  */
-export function tickLine(log: WorkoutLogDoc, sets: readonly LineSet[], done: boolean, ctx: TickContext, skip?: string): WorkoutLogDoc {
+export function tickLine(
+  log: WorkoutLogDoc,
+  sets: readonly LineSet[],
+  done: boolean,
+  ctx: TickContext,
+  skipped: ReadonlySet<string> = new Set(),
+): WorkoutLogDoc {
   if (done) return sets.reduce((acc, s) => uncompleteSet(acc, s.setId, ctx.nowIso), log);
   return sets
-    .filter((s) => s.logExerciseId !== skip)
+    .filter((s) => !skipped.has(s.setId))
     .reduce((acc, s) => {
       const doc = acc.blocks.flatMap((b) => b.exercises).find((x) => x.id === s.logExerciseId);
       const set = doc?.sets.find((x) => x.id === s.setId);
