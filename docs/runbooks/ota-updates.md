@@ -101,6 +101,9 @@ updates off and never receive any.
 ## Staging drill (practise the whole loop on the staging database)
 Run it before the first real production update, and after any change to the update scripts. Nothing here touches
 production data or production phones until step 5.
+Without Xcode on the Mac, steps 1-3 run in the cloud: the **iOS Simulator (staging)** workflow builds the staging
+Release app, and `drill: crash-a` publishes a crashing update to `staging`, opens the app three times on each
+simulator, uploads the evidence and fixes forward (`docs/runbooks/ios-sim-cloud.md`).
 1. **Staging Release app on the simulator** (Release, so it runs OTA updates; Debug loads JS from Metro):
    ```bash
    cd apps/mobile
