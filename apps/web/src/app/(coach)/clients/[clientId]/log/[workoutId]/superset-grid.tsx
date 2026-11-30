@@ -124,7 +124,9 @@ export function SupersetGrid({
   const allSets = block.exercises.flatMap((e) => e.sets);
   const { root, focusNext } = useFocusNewDrop<HTMLDivElement>(allSets);
   const drop = supersetDropState(block, units, lastSetsOf);
-  const [picker, setPicker] = useState<number | null>(null);
+  // The drop picker: from "↓ Drop set" (the last round, ticked or not: owner, 30 Nov) or a row's "Add drop set after
+  // this" (that round, ticked sets only).
+  const [picker, setPicker] = useState<{ round: number; button: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ row: GridRow; removed: RemovedSets[] } | null>(null);
   // Wider than its box (4 exercises on an iPad held upright, a phone): the grid scrolls sideways in its own box, and
   // then rows don't swipe (a sideways swipe scrolls the grid; Delete is in each row's ···).
@@ -268,7 +270,7 @@ export function SupersetGrid({
                     dropReason={dropHere && dropHere.kind !== 'ready' ? supersetDropHint(dropHere) : null}
                     deleteLabel={row.kind === 'drop' ? 'Delete drop set' : row.kind === 'warmup' ? 'Delete warm-up' : 'Delete round'}
                     onTick={() => tickRow(row)}
-                    onAddDrop={() => row.round !== null && setPicker(row.round)}
+                    onAddDrop={() => row.round !== null && setPicker({ round: row.round, button: false })}
                     onDelete={() => requestDelete(row)}
                   />
                 );
@@ -280,14 +282,14 @@ export function SupersetGrid({
           hintId={hintId}
           hint={supersetDropHint(drop)}
           canDrop={drop.kind === 'ready'}
-          onDrop={() => drop.kind === 'ready' && setPicker(drop.round)}
+          onDrop={() => drop.kind === 'ready' && setPicker({ round: drop.round, button: true })}
           addLabel="+ Add round"
           onAdd={() => edit((l) => addLogRound(l, block.id, uuid, nowIso()))}
         />
       </section>
       {picker !== null ? (
         <DropPicker
-          state={supersetDropState(block, units, lastSetsOf, picker)}
+          state={supersetDropState(block, units, lastSetsOf, picker.button ? undefined : picker.round)}
           columns={columns}
           units={units}
           onPick={addDrops}

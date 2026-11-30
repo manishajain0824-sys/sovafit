@@ -1057,9 +1057,9 @@ export const LAST_SET_REASON = 'An exercise keeps at least 1 set. To drop the ex
 export type DropButton = { kind: 'ready'; afterSetId: string; hint: string } | { kind: 'off'; reason: string };
 
 /**
- * The visible "↓ Drop set" beside "+ Add set" (shared dropButtonState): the drop goes after the last set you ticked
- * (and its drops). Off, with its reason, until a working set is ticked, for an exercise with no weight, and when 75%
- * is under one plate step.
+ * The visible "↓ Drop set" beside "+ Add set" (shared dropButtonState): the drop goes after the exercise's last set
+ * (and its drops), ticked or not (owner, 30 Nov). Off, with its reason, for an exercise with no weight and when 75% is
+ * under one plate step.
  */
 export function dropButton(ex: LogExerciseDoc, units: Units, lastSets: readonly LastResultSet[]): DropButton {
   const state = dropButtonState(ex, units, lastSets);
@@ -1096,8 +1096,9 @@ export type SupersetDrop =
     };
 
 /**
- * "↓ Drop set" beside "+ Add round" (shared supersetDropState): which exercise of the last round you ticked takes the
- * drop. One not ticked in that round is greyed with its reason; "Both / All exercises" only when all of them can.
+ * "↓ Drop set" beside "+ Add round" (shared supersetDropState): which exercise of the last round takes the drop
+ * (owner, 30 Nov: always the last round, ticked or not). One with no set in it is greyed with its reason; "Both / All
+ * exercises" only when all of them can.
  */
 export function supersetDrop(block: LogBlockDoc, units: Units, lastOf: (ex: LogExerciseDoc) => readonly LastResultSet[]): SupersetDrop {
   // Keyed by the log exercise: the same exercise can sit in a superset twice.
