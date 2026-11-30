@@ -25,7 +25,7 @@ export async function loadWorkspaceBilling(supabase: SupabaseClient<Database>, w
 }
 
 // Coach billing step 4: what the coach website reads about the workspace's limits (public.my_billing,
-// 20261130410000_billing_rebalance.sql). Everything here is a no-op while billing is not enforced: the banner, the
+// 20261130610000_billing_rebalance.sql). Everything here is a no-op while billing is not enforced: the banner, the
 // seat line, the paused labels and the invite block all check `enforced` (billing/limits.ts).
 
 /** The workspace's billing state, or null when it can't be read (the site then behaves as if billing were off). */

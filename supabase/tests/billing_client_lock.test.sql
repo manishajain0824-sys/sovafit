@@ -1,4 +1,4 @@
--- Coach billing step 4, task 1 (20261130400000_billing_client_lock.sql): a paused client is locked out.
+-- Coach billing step 4, task 1 (20261130600000_billing_client_lock.sql): a paused client is locked out.
 -- While billing is enforced AND every phone in use understands the locked screen (app_config.billing_lock_min_build
 -- set and ios_min_build >= it), the server refuses a paused client's writes of coaching data (PT429 client_paused,
 -- not final for the phone) and my_access() says 'paused'; a coach can't message a paused client; and the coach pause

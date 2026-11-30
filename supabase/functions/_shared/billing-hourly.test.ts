@@ -1,4 +1,4 @@
-// The hourly billing job (private.billing_rebalance_hourly, 20261130410000_billing_rebalance.sql) commits after each
+// The hourly billing job (private.billing_rebalance_hourly, 20261130610000_billing_rebalance.sql) commits after each
 // workspace, which pgTAP can't run (every pgTAP file is one transaction, and COMMIT inside it fails). This test CALLs it
 // for real, outside any transaction, with billing enforced, and checks it completes and rebalances. Needs
 // SUPABASE_DB_URL (CI and the local test script set it from `supabase status`); skipped without it.

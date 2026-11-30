@@ -481,7 +481,7 @@ begin
     -- Only the owner can choose who is active (choose_active_clients); staff see the choice read-only.
     'is_owner', exists (select 1 from public.workspace_members m
                         where m.workspace_id = p_ws and m.user_id = (select auth.uid()) and m.role = 'owner'),
-    -- Paused clients are locked out of the app (and can't be messaged) only once this is on (20261130400000).
+    -- Paused clients are locked out of the app (and can't be messaged) only once this is on (20261130600000).
     'clients_locked_out', private.client_lock_on(),
     'status', b.status,
     'tier', b.tier_code,

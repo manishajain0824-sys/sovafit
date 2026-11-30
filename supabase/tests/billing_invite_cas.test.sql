@@ -1,4 +1,4 @@
--- Coach billing step 4, task 3 (20261130420000_reserve_invite_seat_cas.sql): send-invite's compare-and-swap through
+-- Coach billing step 4, task 3 (20261130620000_reserve_invite_seat_cas.sql): send-invite's compare-and-swap through
 -- reserve_invite_seat (must-do 2), and "resend while the client accepts" (must-do 10) in both orders: a resend never
 -- re-opens an invite the client just accepted, and an accept after a resend still works.
 begin;

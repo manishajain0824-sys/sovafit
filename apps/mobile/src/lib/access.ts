@@ -1,4 +1,4 @@
-// Coach billing step 4: is this client paused by their coach? (public.my_access(), 20261130400000_billing_client_lock.sql)
+// Coach billing step 4: is this client paused by their coach? (public.my_access(), 20261130600000_billing_client_lock.sql)
 // A paused client is locked out (spec §5): the app shows only the paused screen (components/paused-gate.tsx). Pure, so
 // it's unit-tested; use-access.ts reads it at launch and on every return to the foreground.
 // The server only says 'paused' once app_config.billing_lock_min_build is reached, i.e. once every phone in use has
