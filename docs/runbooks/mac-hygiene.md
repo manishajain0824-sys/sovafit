@@ -5,7 +5,8 @@ usable.
 
 - `scripts/mac-hygiene.sh` (run at session start and after merges; `--dry-run` only lists): removes worktrees whose
   PR is merged or closed **and** that have no uncommitted or untracked changes (`git worktree remove --force`). It
-  skips locked worktrees and any worktree whose git-ignored `.env*` files are not identical copies of the main
+  skips locked worktrees and any worktree whose git-ignored `.env*` files (also inside ignored folders) are not
+  identical copies of the main
   checkout's (the `.worktreeinclude` copy of `supabase/functions/.env` is fine), printing why. It prunes stale
   worktree entries, deletes Xcode DerivedData folders older than 2 days and prints
   free disk. It never touches the main checkout, the worktree it runs from, or worktrees without a PR.

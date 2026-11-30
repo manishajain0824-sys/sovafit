@@ -13,10 +13,16 @@ dry=false
 here=$(git rev-parse --show-toplevel)
 main=$(git worktree list --porcelain | awk '/^worktree /{print substr($0, 10); exit}')
 
-# Ignored env files in a worktree that are not an identical copy of the main checkout's.
+# Ignored env files in a worktree (also inside ignored folders) that are not an identical copy of the main
+# checkout's file at the same path.
 own_env_files() {
-  git -C "$1" ls-files --others --ignored --exclude-standard --directory | { grep -E '(^|/)\.env[^/]*$' || true; } |
-    while read -r f; do cmp -s "$1/$f" "$main/$f" || echo "$f"; done
+  local entry f
+  git -C "$1" status --porcelain=v1 -z --ignored --untracked-files=all |
+    while IFS= read -r -d '' entry; do
+      f=${entry#!! }
+      [ "$f" != "$entry" ] || continue
+      case "${f##*/}" in .env*) cmp -s "$1/$f" "$main/$f" || echo "$f" ;; esac
+    done
 }
 
 # One line per worktree: path, branch, locked (1/0).

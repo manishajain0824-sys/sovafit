@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Merges pull requests one at a time, each tested on top of the one before (docs/runbooks/review-records.md).
 #   scripts/merge-train.sh 101 102 103
-# For each PR, in order: bring the branch up to date with main, wait for every check on the new head, require the
-# `review-record` status to be green, squash-merge exactly that head, then wait for CI on main's merge commit to pass
-# before starting the next. Stops at the first failure; PRs after it are left untouched.
+# For each PR, in order: if it is behind main, update the branch and STOP (the new head needs its own scoped review
+# record; run the train again from that PR once it is posted). Otherwise wait for every check on the head, require
+# the `review-record` status to be green, squash-merge exactly that head, then wait for CI on main's merge commit
+# to pass before starting the next. Stops at the first failure; PRs after it are left untouched.
 set -euo pipefail
 
 [ $# -gt 0 ] || { echo "usage: $0 <pr-number>..." >&2; exit 2; }
@@ -23,8 +24,7 @@ wait_checks() {
   done
   sleep "$POLL"
   gh pr checks "$pr" --repo "$REPO" --watch --interval "$POLL" > /dev/null \
-    || die "#$pr: a check failed on ${head:0:7} (gh pr checks $pr). review-record red after an update means main
-touched the PR's files: post a scoped re-review record for $head, then run the train again."
+    || die "#$pr: a check failed on ${head:0:7} (gh pr checks $pr)"
 }
 
 wait_main_ci() {
@@ -40,7 +40,9 @@ wait_main_ci() {
     || die "CI on main failed for ${sha:0:7} (gh run view $run). Fix main before merging more."
 }
 
+i=0
 for pr in "$@"; do
+  i=$((i + 1))
   [ "$(gh pr view "$pr" --repo "$REPO" --json state --jq .state)" = OPEN ] || die "#$pr is not open"
   head=$(head_of "$pr")
   base=$(gh api "repos/$REPO/pulls/$pr" --jq .base.ref)
@@ -53,7 +55,7 @@ for pr in "$@"; do
       n=$((n + 1)); [ "$n" -le 30 ] || die "#$pr: head did not move after update"
       sleep 2
     done
-    head=$(head_of "$pr")
+    die "#$pr updated to $(head_of "$pr"). Get a scoped review record for that sha, then run: $0 ${*:$i}"
   fi
 
   say "#$pr head ${head:0:7}: waiting for checks"

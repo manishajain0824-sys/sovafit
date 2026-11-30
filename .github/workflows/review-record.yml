@@ -4,13 +4,11 @@ name: Review record
 # when a comment by someone with write, maintain or admin permission holds a line
 #   Review-Record: sha=<40-hex> reviewer=<model> scope=<full|scoped|security> verdict=<approve|fix-first>
 # and:
-#   - the newest record that "covers" the head says verdict=approve. A record covers the head when its sha IS the
-#     head, or when the PR's own changes are byte-identical at both commits: the same changed files, each with the
-#     same status and the same blob (compare main...<reviewed> against main...<head>). Updating the branch from
-#     main keeps a record valid only if main did not touch any of the PR's files;
+#   - the newest record for the exact head sha says verdict=approve (any new commit, including an update from
+#     main, needs a new record);
 #   - if the PR touches a risky path, some record with scope=full or scope=security and verdict=approve names the
 #     head or one of its ancestors (fix rounds after it can then be approved with scope=scoped).
-# Anything that cannot be verified (an API error, a diff over 300 files) fails closed.
+# Anything that cannot be verified (an API error) fails closed.
 #
 # pull_request_target and issue_comment both run THIS file as it is on main, so a PR cannot edit the check that
 # judges it. Nothing from the PR is checked out or run: the job only reads PR metadata and comments through the API.
@@ -22,10 +20,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: review-record-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
-
 jobs:
   evaluate:
     # Comments: only those that hold (or, before an edit, held) a record.
@@ -33,6 +27,11 @@ jobs:
       github.event_name == 'pull_request_target'
       || (github.event.issue.pull_request && (contains(github.event.comment.body, 'Review-Record:')
           || contains(github.event.changes.body.from, 'Review-Record:')))
+    # Job level, so skipped comment runs never touch it. Never cancel: runs for a PR queue, and each one re-reads
+    # every record, so the last to finish is always the newest state (a newer queued run replaces an older one).
+    concurrency:
+      group: review-record-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -47,9 +46,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          pr_json=$(gh api "repos/$REPO/pulls/$PR")
-          head=$(jq -r .head.sha <<<"$pr_json")
-          base=$(jq -r .base.ref <<<"$pr_json")
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
           report() {
             echo "review-record: $1: $2"
             gh api -X POST "repos/$REPO/statuses/$head" -f state="$1" -f context=review-record \
@@ -82,29 +79,18 @@ jobs:
             esac
           }
 
-          # The PR's own changes at a commit: changed file, status and blob, sorted. Empty when unknown.
-          fingerprint() {
-            gh api "repos/$REPO/compare/$base...$1" \
-              --jq 'if (.files | length) >= 300 then empty else .files[] | "\(.filename) \(.status) \(.sha) \(.previous_filename // "-")" end' \
-              2>/dev/null | sort || true
-          }
-          head_print=$(fingerprint "$head")
-          [ -n "$head_print" ] || unverified "the PR diff at ${head:0:7}"
-
           latest="" security_ok=""
           while read -r login _ sha reviewer scope verdict; do
             can_write "$login" || continue
             sha=${sha#sha=} scope=${scope#scope=} verdict=${verdict#verdict=}
-            if [ "$sha" = "$head" ] || [ "$(fingerprint "$sha")" = "$head_print" ]; then
-              latest="$verdict by ${reviewer#reviewer=} ($scope) on ${sha:0:7}"
-            fi
+            [ "$sha" != "$head" ] || latest="$verdict by ${reviewer#reviewer=} ($scope) on ${sha:0:7}"
             if [ "$verdict" = approve ] && { [ "$scope" = full ] || [ "$scope" = security ]; }; then
               status=$(gh api "repos/$REPO/compare/$sha...$head" --jq .status 2>/dev/null || echo none)
               case "$status" in ahead | identical) security_ok=yes ;; esac
             fi
           done <<<"$records"
 
-          [ -n "$latest" ] || { report failure "No Review-Record covers head ${head:0:7}"; exit 0; }
+          [ -n "$latest" ] || { report failure "No Review-Record for head ${head:0:7}"; exit 0; }
           case "$latest" in
             approve*) ;;
             *) report failure "Newest record: $latest"; exit 0 ;;
