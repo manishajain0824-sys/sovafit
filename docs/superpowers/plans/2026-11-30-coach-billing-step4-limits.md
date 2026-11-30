@@ -7,11 +7,12 @@ Spec: `docs/superpowers/specs/2026-11-29-coach-billing-design.md` (§5, §6, §1
 `app_config.billing_lock_min_build` (null = off), so a paused client is only refused once every phone in use
 understands the locked screen (must-do 11). Each task proves with tests that nothing changes while the switches are off.
 
-Rules: TDD (pgTAP / vitest / deno test first, watch it fail, then build). Migrations after main's latest
-(`20261130030000`). Every local Supabase command runs under `flock /tmp/sovafit-localdb.lock` (shared database), and
+Rules: TDD (pgTAP / vitest / deno test first, watch it fail, then build). Migrations from `20261130400000` up
+(the admin billing PR and Step 2 take the slots before it). Every local Supabase command runs under
+`lockf -k /tmp/sovafit-localdb.lock` (shared database), and
 `db reset` + `test db` run in one locked command so another agent's reset can't land in between. Commit per task.
 
-## Task 1: client lock-out and the remaining coach guards (migration `20261130040000_billing_client_lock.sql`)
+## Task 1: client lock-out and the remaining coach guards (migration `20261130400000_billing_client_lock.sql`)
 
 - `app_config.billing_lock_min_build int` (null = off) and `private.client_lock_on()`: billing enforced and
   `ios_min_build >= billing_lock_min_build`.
@@ -27,7 +28,7 @@ Rules: TDD (pgTAP / vitest / deno test first, watch it fail, then build). Migrat
 - Tests: off = no change (lock column null, enforced false, or build below); on = refusals; coaches, active clients,
   service role unaffected; `my_access` shape.
 
-## Task 2: rebalancing on every limit change (migration `20261130050000_billing_rebalance.sql`)
+## Task 2: rebalancing on every limit change (migration `20261130410000_billing_rebalance.sql`)
 
 - `public.billing_rebalance(ws)` (service role only): the wrapper Step 3's `billing_apply` calls (must-do 4).
 - AFTER UPDATE trigger on `workspace_billing` when a limit input changes (status, tier, override, trial end, period
@@ -45,7 +46,7 @@ Rules: TDD (pgTAP / vitest / deno test first, watch it fail, then build). Migrat
   whether the next choice is free, enforced flag (M1: coaches read billing through this, not raw columns).
 - Tests: each trigger is a no-op while off; caps; lock order; live sync skip; my_billing for coach / not for others.
 
-## Task 3: send-invite reserves seats (migration `20261130060000_reserve_invite_seat_cas.sql` + edge function)
+## Task 3: send-invite reserves seats (migration `20261130420000_reserve_invite_seat_cas.sql` + edge function)
 
 - `reserve_invite_seat` gains `p_expect_sent_at` / `p_cas`: rotates an existing invite only when its `sent_at` is
   unchanged, and returns null when another send won (must-do 2; keeps the double-click guard).

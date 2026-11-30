@@ -76,7 +76,7 @@ begin
   reset role;
 end;
 $$;
--- Switching enforcement on rebalances every workspace (step 4, 20261130050000): with seats free that un-pauses Pia, so
+-- Switching enforcement on rebalances every workspace (step 4, 20261130410000): with seats free that un-pauses Pia, so
 -- she is paused again by hand right after.
 create function pg_temp.enforce(p_on boolean) returns void language sql as $$
   update public.app_config set billing_enforced = p_on;

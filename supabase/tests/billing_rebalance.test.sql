@@ -1,4 +1,4 @@
--- Coach billing step 4, task 2 (20261130050000_billing_rebalance.sql): the active/paused split follows every limit
+-- Coach billing step 4, task 2 (20261130410000_billing_rebalance.sql): the active/paused split follows every limit
 -- change (billing row updates, cancelled and expired invites, switching enforcement on), choose_active_clients counts
 -- open invites, Live Sync skips paused clients, trial_ends_at is set when billing is switched on, and my_billing gives
 -- a coach their numbers. Nothing changes while billing_enforced = false.

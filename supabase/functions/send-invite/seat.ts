@@ -1,6 +1,6 @@
 import { clientLimitMessage, limitFromDetail } from '@caltracker/shared';
 
-// Writes an invite through public.reserve_invite_seat (20261130060000): insert, rotate or re-activate in one place,
+// Writes an invite through public.reserve_invite_seat (20261130420000): insert, rotate or re-activate in one place,
 // with the workspace's seat check (only while billing is enforced) and send-invite's compare-and-swap on sent_at.
 
 export type ReserveArgs = {

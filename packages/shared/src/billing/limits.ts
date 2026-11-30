@@ -1,6 +1,6 @@
 // Coach billing step 4: client limits and paused clients, as the coach website and the phone see them
 // (spec docs/superpowers/specs/2026-11-29-coach-billing-design.md §5, §6; mockups §3, §6, §7).
-// The database refuses with SQLSTATE PT429 and one of three keywords as the message (20261130000300..060000):
+// The database refuses with SQLSTATE PT429 and one of three keywords as the message (20261130000300..20261130420000):
 //   client_limit        an invite or a choice of active clients would go over the limit;
 //   client_paused       a coach writing a paused client's training, or a paused client (locked out) writing anything;
 //   active_choice_wait  the active clients were changed less than 30 days ago.
