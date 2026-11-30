@@ -115,6 +115,10 @@ const BOX_PAD = 8;
 /** Fixed parts of a line: the tag (which also opens the line's menu) and the ✓ (pt). */
 export const TABLE_TAG = 26;
 export const TABLE_TICK = 44;
+/** The line's own border each side (it outlines the current round) and the room right of the ✓, so the ✓ sits as far
+ * from the line's right edge as the round number does from its left (design review). */
+export const TABLE_LINE_BORDER = 2;
+export const TABLE_TICK_MARGIN = 4;
 /** Between two columns of one exercise, and (wider) between two exercises' groups. */
 export const TABLE_GAP = 4;
 export const TABLE_GROUP_GAP = 8;
@@ -137,12 +141,28 @@ export function supersetTablePlan(columns: ReadonlyArray<{ fields: readonly Step
   const need = (f: StepField) => PLANNED_CHARS[f] * DIGIT_WIDTH * font + BOX_PAD;
   const count = columns.reduce((n, c) => n + c.fields.length, 0);
   const gaps = columns.reduce((n, c) => n + (c.fields.length - 1) * TABLE_GAP, 0) + (columns.length - 1) * TABLE_GROUP_GAP + 2 * TABLE_GAP;
-  const free = width - 2 * TABLE_PAD - TABLE_TAG - TABLE_TICK - gaps;
+  const free = width - 2 * TABLE_PAD - 2 * TABLE_LINE_BORDER - TABLE_TAG - TABLE_TICK - TABLE_TICK_MARGIN - gaps;
   const minimum = columns.reduce((n, c) => n + c.fields.reduce((m, f) => m + need(f), 0), 0);
   if (count === 0 || free < minimum) return { kind: 'stacked' };
   // The room left over goes to every column in proportion to what it needs.
   const k = free / minimum;
   return { kind: 'table', widths: columns.map((c) => c.fields.map((f) => Math.floor(need(f) * k))) };
+}
+
+/** A detail after the name ("- Medium Grip", "(Cable)"): left off the short label over its columns. */
+const TRAILING_DETAIL = /\s*[-–(].*$/;
+
+/**
+ * The short label over each exercise's columns on a phone (design review): the telling word, its last one ("Cable
+ * Crossover" → "Crossover", "Kettlebell Upright Row" → "Row", "Dumbbell Bicep Curl" → "Curl"), never the equipment
+ * cut short ("Dumb…"). Anything after " - " or "(" is left off ("Barbell Bench Press - Medium Grip" → "Press"). When
+ * two exercises would read the same, both keep their last two words ("Bicep Curl", "Hammer Curl").
+ */
+export function columnLabels(names: readonly string[]): string[] {
+  const words = names.map((n) => n.replace(TRAILING_DETAIL, '').trim().split(/\s+/).filter(Boolean));
+  const last = (w: string[], k: number) => (w.length === 0 ? '' : w.slice(-k).join(' '));
+  const one = words.map((w) => last(w, 1));
+  return words.map((w, i) => (one.filter((x) => x.toLowerCase() === one[i].toLowerCase()).length > 1 ? last(w, 2) : one[i]));
 }
 
 /**

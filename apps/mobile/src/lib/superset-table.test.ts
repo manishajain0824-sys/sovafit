@@ -1,7 +1,7 @@
 import { WorkoutDoc, completeSet, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { buildPage, buildSections, type SupersetPageModel } from './log-flow-model';
-import { supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES } from './superset-table';
+import { columnLabels, supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES } from './superset-table';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -143,5 +143,15 @@ describe('tableNumberSize', () => {
     expect(tableNumberSize('40', 60, 24)).toBe(24);
     expect(tableNumberSize('132.5', 42, 24)).toBe(12);
     expect(tableNumberSize('135', 46, 24)).toBe(22);
+  });
+});
+
+describe('columnLabels', () => {
+  it('shows the telling word, never the equipment cut short', () => {
+    expect(columnLabels(['Cable Crossover', 'Kettlebell Upright Row', 'Dumbbell Bicep Curl'])).toEqual(['Crossover', 'Row', 'Curl']);
+    expect(columnLabels(['Barbell Bench Press - Medium Grip', 'Plank'])).toEqual(['Press', 'Plank']);
+  });
+  it('keeps two words when two exercises would read the same', () => {
+    expect(columnLabels(['Dumbbell Bicep Curl', 'Hammer Curl', 'Plank'])).toEqual(['Bicep Curl', 'Hammer Curl', 'Plank']);
   });
 });
