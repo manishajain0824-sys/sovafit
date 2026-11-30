@@ -15,13 +15,14 @@ import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog, todayLogChange } from '@/lib/coach-watch';
 import { useTodayLogsLive } from '@/lib/today-live';
-import { CommunityPeek, FoodCard, RestCard, SwappedCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { CommunityPeek, ExtraCard, FoodCard, RestCard, SwappedCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
 import { finishedIsLoaded, workoutStatuses } from '@/lib/active-log-logic';
+import { extrasForDays } from '@/lib/extra-logs';
 import { readCachedToday, type CachedDetail } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
@@ -55,7 +56,8 @@ export default function Today() {
   const { text, device } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
-  const { log: active, pending, banner, dismissBanner, start, finished, forgetFinished, syncStatus, heldByOther, refreshFromServer } = useActiveLog();
+  const { log: active, pending, banner, dismissBanner, start, finished, finishedLog, forgetFinished, syncStatus, heldByOther, refreshFromServer } =
+    useActiveLog();
   // Bumped by pull to refresh: each card below reloads itself (they also reload whenever Today comes into view).
   const [refreshKey, setRefreshKey] = useState(0);
   const [today, setToday] = useState<IsoDate>(() => localToday());
@@ -126,7 +128,7 @@ export default function Today() {
         void cacheTodayData(
           uid,
           day,
-          next.kind === 'first-time' ? next : { kind: 'today', workouts: next.workouts, next: next.next, logs: next.logs },
+          next.kind === 'first-time' ? next : { kind: 'today', workouts: next.workouts, next: next.next, logs: next.logs, extras: next.extras },
         );
       }
       if (!latest.isCurrent(ticket)) return;
@@ -249,7 +251,7 @@ export default function Today() {
     useCallback(
       (row) => {
         const { data: d, coachLog: card, inProgress: here } = liveRef.current;
-        const act = todayLogChange(row, d?.kind === 'today' ? d.logs : [], userIdRef.current, card?.id ?? null);
+        const act = todayLogChange(row, d?.kind === 'today' ? [...d.logs, ...d.extras] : [], userIdRef.current, card?.id ?? null);
         if (act === 'card') setCardVersion((v) => v + 1);
         if (act !== 'reload') return;
         void load();
@@ -269,10 +271,18 @@ export default function Today() {
     () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, pending),
     [data, active, finished, pending],
   );
+  // Workouts logged today that aren't on the plan: the server's, with this phone's own copies over them, so one just
+  // finished shows Done at once, without signal too. The rest day shows only when there are none.
+  const extras = useMemo(
+    () => extrasForDays(data?.kind === 'today' ? data.extras : [], { log: active, pending, finishedLog }, today, today),
+    [data, active, pending, finishedLog, today],
+  );
   // Swap today's workout: the coach's switch, and which of today's workouts were swapped (the planned one stays).
   const todayIds = useMemo(() => (data?.kind === 'today' ? data.workouts.map((w) => w.id) : []), [data]);
   const { allowSwap, swaps } = useWorkoutSwap(todayIds, refreshKey);
   const swapStart = useStartWorkout();
+  // Resume on an extra or swapped-in workout: taken over from the server when it isn't this phone's own (as Start is).
+  const resumeLog = (id: string) => void swapStart.resumeLog(id);
   // The sheet's open state: swapping `planned`, or (planned null) the rest day's "Log a workout anyway", which offers
   // the same choices but replaces nothing (no Swapped, an ordinary unplanned log).
   const [sheet, setSheet] = useState<{ planned: WorkoutSummary | null } | null>(null);
@@ -309,9 +319,15 @@ export default function Today() {
   const cards = useMemo(
     () =>
       data?.kind === 'today'
-        ? todayCards({ workoutIds: data.workouts.map((w) => w.id), statuses, coachWorkoutId: coachLog?.workoutId ?? null, hasNext: data.next !== null })
+        ? todayCards({
+            workoutIds: data.workouts.map((w) => w.id),
+            statuses,
+            coachWorkoutId: coachLog?.workoutId ?? null,
+            hasNext: data.next !== null,
+            extras,
+          })
         : [],
-    [data, statuses, coachLog],
+    [data, statuses, coachLog, extras],
   );
 
   const openLog = useCallback(
@@ -399,7 +415,9 @@ export default function Today() {
         ) : null}
 
         {/* A workout going that isn't one of today's cards (an unplanned one, another day's): the card says it otherwise. */}
-        {inProgress && !(data?.kind === 'today' && data.workouts.some((w) => w.id === inProgress.workoutId)) ? (
+        {inProgress &&
+        !(data?.kind === 'today' && data.workouts.some((w) => w.id === inProgress.workoutId)) &&
+        !(data !== null && extras.some((x) => x.id === inProgress.id)) ? (
           <ResumeBanner name={inProgress.name} onPress={() => openLog(inProgress.id)} />
         ) : null}
 
@@ -427,7 +445,16 @@ export default function Today() {
         {/* A new client with nothing planned yet: the rest day (TD3, state c) and the tiles, like any day with no plan. */}
         {data?.kind === 'first-time' ? (
           <>
-            <RestCard next={null} today={today} onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined} />
+            {/* Only this phone's own extra workouts here: a new client's first ones, finished or going. */}
+            {extras.map((x) => (
+              <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} />
+            ))}
+            <RestCard
+              next={null}
+              today={today}
+              compact={extras.length > 0}
+              onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
+            />
             <TodayTiles refreshKey={refreshKey} />
             {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
             <FoodCard refreshKey={refreshKey} />
@@ -444,9 +471,14 @@ export default function Today() {
                     key={card.kind}
                     next={card.kind === 'rest-next' ? data.next : null}
                     today={today}
+                    compact={card.compact === true}
                     onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
                   />
                 );
+              }
+              if (card.kind === 'extra-done' || card.kind === 'extra-in-progress') {
+                const x = extras.find((e) => e.id === card.id);
+                return x ? <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} /> : null;
               }
               const w = data.workouts.find((x) => x.id === card.id);
               if (!w) return null;
@@ -470,7 +502,7 @@ export default function Today() {
               }
               const swapped = swaps[w.id];
               if (swapped && !statuses[w.id]) {
-                return <SwappedCard key={w.id} workout={w} swap={swapped} onOpen={openLog} onView={openSummary} />;
+                return <SwappedCard key={w.id} workout={w} swap={swapped} onOpen={resumeLog} onView={openSummary} />;
               }
               return (
                 <WorkoutCard
@@ -482,7 +514,7 @@ export default function Today() {
                   starting={starting === w.id}
                   onStart={() => void startWorkout(w)}
                   onView={openSummary}
-                  upNext={i === cards.length - 1 ? upNext : null}
+                  upNext={i === data.workouts.length - 1 ? upNext : null}
                   onSwap={
                     swapButtonVisible({ allowSwap, scheduledOn: w.scheduledOn, today, status: statuses[w.id] ?? null, swapped: !!swapped })
                       ? () => openSwap(w)

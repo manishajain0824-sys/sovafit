@@ -4,6 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   LOG_STATUSES,
+  addDays,
   LOG_TREE_SELECT,
   WorkoutDoc,
   logRowToDoc,
@@ -18,6 +19,7 @@ import {
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import type { WorkoutComment } from './coach-tab';
+import { extrasForDays, isExtraLog, type ExtraLog } from './extra-logs';
 import type { SaveLogResult } from './log-sync';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { requireMyId } from './me';
@@ -239,11 +241,60 @@ export async function fetchLogsForDays(from: IsoDate, to: IsoDate): Promise<LogF
   return out;
 }
 
+/**
+ * The client's extra workouts (no planned workout, none replaced: extra-logs.ts) on the days from `from` to `to` in the
+ * phone's time zone, in progress or finished, oldest first. fetchLogsForDays can't see them: they have no planned day.
+ */
+export async function fetchExtraLogs(from: IsoDate, to: IsoDate): Promise<ExtraLog[]> {
+  // A day either side covers every time zone; extrasForDays keeps the phone's own days. Plain dates (midnight in the
+  // database's zone, UTC): a time's colons would need quoting inside or().
+  const lo = addDays(from, -1);
+  const hi = addDays(to, 2);
+  const { data, error } = await supabase
+    .from('workout_logs')
+    .select('id, name, status, started_at, finished_at, last_activity_at, logged_by')
+    .eq('client_id', await myId())
+    .is('workout_id', null)
+    .is('replaces_workout_id', null)
+    .in('status', ['in_progress', 'completed'])
+    .or(`and(finished_at.gte.${lo},finished_at.lt.${hi}),and(finished_at.is.null,started_at.gte.${lo},started_at.lt.${hi})`);
+  if (error) throw failed('extra logs', error);
+  const rows = data.flatMap((r): ExtraLog[] =>
+    r.status === 'in_progress' || r.status === 'completed'
+      ? [{
+          id: r.id,
+          name: r.name,
+          status: r.status,
+          startedAt: r.started_at,
+          finishedAt: r.finished_at,
+          lastActivityAt: r.last_activity_at,
+          loggedBy: r.logged_by,
+        }]
+      : [],
+  );
+  return extrasForDays(rows, { log: null }, from, to);
+}
+
 const todayLogsKey = (userId: string) => `caltracker.todayLogs.${userId}`;
 
-/** Keeps today's logs (from fetchLogsForDays) on the phone, so Today offline still shows Done ✓ and Resume. */
-export async function cacheTodayLogs(today: IsoDate, logs: LogForDay[]): Promise<void> {
-  await AsyncStorage.setItem(todayLogsKey(await myId()), JSON.stringify({ date: today, logs }));
+/**
+ * Keeps today's logs (from fetchLogsForDays) and extra workouts (fetchExtraLogs) on the phone, so Today offline still
+ * shows Done ✓ and Resume.
+ */
+export async function cacheTodayLogs(today: IsoDate, logs: LogForDay[], extras: ExtraLog[] = []): Promise<void> {
+  await AsyncStorage.setItem(todayLogsKey(await myId()), JSON.stringify({ date: today, logs, extras }));
+}
+
+/** Today's cached extra workouts, or none when they are from another day or unreadable. */
+export async function readCachedTodayExtras(today: IsoDate): Promise<ExtraLog[]> {
+  try {
+    const raw = await AsyncStorage.getItem(todayLogsKey(await myId()));
+    if (raw === null) return [];
+    const value = JSON.parse(raw) as { date?: unknown; extras?: unknown };
+    return value.date === today && Array.isArray(value.extras) ? value.extras.filter(isExtraLog) : [];
+  } catch {
+    return []; // a cache miss is never worth failing the screen over
+  }
 }
 
 /** Today's cached logs, or none when they are from another day or unreadable. */

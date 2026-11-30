@@ -116,6 +116,13 @@ export type ActiveLog = {
   startPast: (source: WorkoutLogDoc, replacesWorkoutId: string | null, usable: ExerciseUsable) => Promise<WorkoutLogDoc>;
   /** The workout in progress, read from the phone, or null. */
   resume: () => Promise<WorkoutLogDoc | null>;
+  /**
+   * Resume for a log in progress that isn't this phone's own (started on another phone, before a reinstall or a
+   * sign-out): the same take-over as Start on a planned workout (the server's in-progress log is adopted, or the coach's
+   * opened read only). Never starts a new one: rejects when nothing is in progress any more (finished elsewhere, or no
+   * signal). Answers with whichever log is in progress, which the caller opens.
+   */
+  takeOver: () => Promise<WorkoutLogDoc>;
   /** One edit with an op from @caltracker/shared. Refused once the stored log is no longer in progress. */
   op: (fn: (log: WorkoutLogDoc) => WorkoutLogDoc) => Promise<void>;
   /**
@@ -620,6 +627,15 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     getTaskTracker().start('log_workout', variant);
     return begin(source);
   }, [begin]);
+  const takeOver = useCallback(
+    () =>
+      begin({
+        build: () => {
+          throw new Error('Nothing in progress to resume');
+        },
+      }),
+    [begin],
+  );
   const dismissBanner = useCallback(() => setBanner(null), []);
   const refreshFromServer = useCallback(async () => {
     const me = current.current;
@@ -699,6 +715,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       startEmpty,
       startPast,
       resume,
+      takeOver,
       op,
       tick,
       done,
@@ -726,6 +743,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       startEmpty,
       startPast,
       resume,
+      takeOver,
       op,
       tick,
       done,

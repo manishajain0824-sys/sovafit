@@ -54,6 +54,7 @@ import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
 import { SwapIcon } from '@/components/ui/icons';
 import { swappedLine, type SwapLog } from '@/lib/workout-swap-logic';
+import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
 export { HERO_RADIUS } from '@/components/ui/hero';
@@ -213,7 +214,8 @@ function DoneRow({
   onView,
   upNext,
 }: {
-  workout: WorkoutSummary;
+  /** The planned workout, or (an extra one) the log itself: its id is only for the test ids. */
+  workout: Pick<WorkoutSummary, 'id' | 'name'>;
   logId: string;
   durationS: number;
   onView: (logId: string) => void;
@@ -368,25 +370,76 @@ export function SwappedCard({
   );
 }
 
+/**
+ * A workout logged today that isn't on the plan (a rest day's "Log a workout anyway", Workouts' "+ Log a workout not on
+ * the plan"): done, the same row as a planned one ("Run done · … · View log ›"); still going, the quiet card with
+ * Resume. It takes the rest day's place, so a client never thinks the workout was lost.
+ */
+export function ExtraCard({
+  extra,
+  onResume,
+  onView,
+}: {
+  extra: ExtraLog;
+  /** Carries on with it. */
+  onResume: (logId: string) => void;
+  /** Opens its summary. */
+  onView: (logId: string) => void;
+}) {
+  const { text, space, radius } = useTheme();
+  if (extra.status === 'completed') {
+    return <DoneRow workout={{ id: extra.id, name: extra.name }} logId={extra.id} durationS={extraDurationS(extra)} onView={onView} upNext={null} />;
+  }
+  return (
+    <View testID={`today-extra-${extra.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }]}>
+      <View style={[styles.swappedChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
+        <Text style={[text('caption'), styles.ink, styles.bold]}>In progress</Text>
+      </View>
+      <Text style={[text('sectionHeading'), styles.cardTitle]} numberOfLines={2}>
+        {extra.name}
+      </Text>
+      <Text style={[text('body'), styles.muted]}>Not on your plan</Text>
+      <Pressable
+        testID={`today-extra-resume-${extra.id}`}
+        onPress={() => onResume(extra.id)}
+        accessibilityRole="button"
+        accessibilityLabel={`Resume ${extra.name}`}
+        style={({ pressed }) => [styles.smallButton, { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
+      >
+        <Text style={text('sectionHeading')}>Resume ›</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function RestCard({
   next,
   today,
   onLogAnyway,
+  compact = false,
 }: {
   next: WorkoutSummary | null;
   today: string;
   /** (c) nothing planned: start an unplanned workout. Left out (no button) when the coach doesn't allow it. */
   onLogAnyway?: (() => void) | undefined;
+  /** Under today's extra workouts: no moon and no "Rest day", only "Next: …" or "+ Log a workout anyway". */
+  compact?: boolean;
 }) {
   const { text, space, colors } = useTheme();
   const router = useRouter();
+  // Nothing left to say under an extra workout.
+  if (compact && !next && !onLogAnyway) return null;
   return (
-    <View testID="today-rest" style={[styles.restCard, { padding: space[4.5] + 2, gap: space[2] }]}>
-      <Moon />
-      <Overline color={palette.copperText}>Today</Overline>
-      <Text style={[text('screenTitle'), styles.restTitle]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
-        Rest day
-      </Text>
+    <View testID={compact ? 'today-rest-more' : 'today-rest'} style={[styles.restCard, { padding: space[4.5] + 2, gap: space[2] }]}>
+      {compact ? null : (
+        <>
+          <Moon />
+          <Overline color={palette.copperText}>Today</Overline>
+          <Text style={[text('screenTitle'), styles.restTitle]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+            Rest day
+          </Text>
+        </>
+      )}
       {next ? (
         <>
           <Text testID="today-next" style={[text('body'), styles.ink, styles.bold, styles.restText]}>

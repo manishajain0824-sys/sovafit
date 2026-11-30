@@ -267,8 +267,12 @@ export type TodayCard =
   | { kind: 'in-progress'; id: string }
   | { kind: 'done'; id: string }
   | { kind: 'coach'; id: string }
-  | { kind: 'rest-next' }
-  | { kind: 'rest-none' };
+  /** `compact`: under today's extra workouts, only the rest day's "Next: …" or "+ Log a workout anyway" (no "Rest day"). */
+  | { kind: 'rest-next'; compact?: true }
+  | { kind: 'rest-none'; compact?: true }
+  /** An extra workout logged today (not on the plan): done, or still going. */
+  | { kind: 'extra-done'; id: string }
+  | { kind: 'extra-in-progress'; id: string };
 
 export function todayCards(s: {
   workoutIds: readonly string[];
@@ -277,15 +281,28 @@ export function todayCards(s: {
   coachWorkoutId: string | null;
   /** A planned workout is coming after today. */
   hasNext: boolean;
+  /**
+   * Today's extra workouts (extra-logs.ts), oldest first: a card each after the planned ones. The rest day shows only
+   * when nothing at all was logged today; with extra workouts its "Next: …" or "+ Log a workout anyway" stays under them
+   * (compact), so another one can still be started from Today.
+   */
+  extras?: readonly { id: string; status: 'in_progress' | 'completed' }[];
 }): TodayCard[] {
-  if (s.workoutIds.length === 0) return [s.hasNext ? { kind: 'rest-next' } : { kind: 'rest-none' }];
-  return s.workoutIds.map((id): TodayCard => {
+  const extras = (s.extras ?? []).map(
+    (x): TodayCard => (x.status === 'completed' ? { kind: 'extra-done', id: x.id } : { kind: 'extra-in-progress', id: x.id }),
+  );
+  if (s.workoutIds.length === 0) {
+    if (extras.length === 0) return [s.hasNext ? { kind: 'rest-next' } : { kind: 'rest-none' }];
+    return [...extras, s.hasNext ? { kind: 'rest-next', compact: true } : { kind: 'rest-none', compact: true }];
+  }
+  const planned = s.workoutIds.map((id): TodayCard => {
     if (s.coachWorkoutId === id) return { kind: 'coach', id };
     const status = s.statuses[id]?.kind;
     if (status === 'done') return { kind: 'done', id };
     if (status === 'in_progress') return { kind: 'in-progress', id };
     return { kind: 'start', id };
   });
+  return [...planned, ...extras];
 }
 
 /** "Upper Body · Wednesday" after the rest day's "Next:" (nextUpDay words the day). */
