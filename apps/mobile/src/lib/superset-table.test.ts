@@ -163,4 +163,12 @@ describe('columnLabels', () => {
   it('keeps two words when two exercises would read the same', () => {
     expect(columnLabels(['Dumbbell Bicep Curl', 'Hammer Curl', 'Plank'])).toEqual(['Bicep Curl', 'Hammer Curl', 'Plank']);
   });
+  it('widens until the labels differ, else shows the full name', () => {
+    expect(columnLabels(['Seated Cable Row', 'Standing Cable Row'])).toEqual(['Seated Cable Row', 'Standing Cable Row']);
+    expect(columnLabels(['Seated Cable Row', 'Standing Cable Row', 'Plank'])).toEqual(['Seated Cable Row', 'Standing Cable Row', 'Plank']);
+    expect(columnLabels(['Bench Press - Wide', 'Bench Press - Close'])).toEqual(['Bench Press - Wide', 'Bench Press - Close']);
+  });
+  it('a dash after a space starts the detail even with no space after it', () => {
+    expect(columnLabels(['Dumbbell Tricep Extension -Pronated Grip', 'Plank'])).toEqual(['Extension', 'Plank']);
+  });
 });

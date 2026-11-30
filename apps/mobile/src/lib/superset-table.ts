@@ -150,22 +150,27 @@ export function supersetTablePlan(columns: ReadonlyArray<{ fields: readonly Step
 }
 
 /**
- * A detail after the name (" - Medium Grip", " – Wide", "(Cable)"): left off the short label over its columns. Only a
- * spaced dash starts one, so a hyphen inside a name stays ("T-Bar Row", "Chin-Up", "EZ-Bar Curl").
+ * A detail after the name (" - Medium Grip", " -Pronated Grip", " – Wide", "(Cable)"): left off the short label over its
+ * columns. Only a dash after a space starts one, so a hyphen inside a name stays ("T-Bar Row", "Chin-Up", "EZ-Bar Curl").
  */
-const TRAILING_DETAIL = /\s+[-–—]\s.*$|\s*\(.*$/;
+const TRAILING_DETAIL = /\s+[-–—].*$|\s*\(.*$/;
 
 /**
  * The short label over each exercise's columns on a phone (design review): the telling word, its last one ("Cable
  * Crossover" → "Crossover", "Kettlebell Upright Row" → "Row", "Dumbbell Bicep Curl" → "Curl"), never the equipment
  * cut short ("Dumb…"). Anything after " - " or "(" is left off ("Barbell Bench Press - Medium Grip" → "Press"). When
- * two exercises would read the same, both keep their last two words ("Bicep Curl", "Hammer Curl").
+ * two exercises would read the same, each takes one more word until they differ ("Bicep Curl", "Hammer Curl";
+ * "Seated Cable Row", "Standing Cable Row"), and the full name when nothing shorter tells them apart.
  */
 export function columnLabels(names: readonly string[]): string[] {
   const words = names.map((n) => n.replace(TRAILING_DETAIL, '').trim().split(/\s+/).filter(Boolean));
-  const last = (w: string[], k: number) => (w.length === 0 ? '' : w.slice(-k).join(' '));
-  const one = words.map((w) => last(w, 1));
-  return words.map((w, i) => (one.filter((x) => x.toLowerCase() === one[i].toLowerCase()).length > 1 ? last(w, 2) : one[i]));
+  const last = (w: string[], k: number) => w.slice(-k).join(' ').toLowerCase();
+  return words.map((w, i) => {
+    const clash = (k: number) => words.some((o, j) => j !== i && last(o, k) === last(w, k));
+    let k = 1;
+    while (k < w.length && clash(k)) k += 1;
+    return clash(k) ? names[i].trim() : w.slice(-k).join(' ');
+  });
 }
 
 /**
