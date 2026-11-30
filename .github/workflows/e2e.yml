@@ -174,9 +174,79 @@ jobs:
         if: always()
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
 
-  # Passes when every web shard and the admin e2e job passed, and merges the shard reports into one HTML report.
+  # Visual (screenshot) regression tests of the coach site, the public site and the admin site: one runner with its own
+  # Supabase stack. The browser is the official Playwright Docker image (scripts/visual-tests.sh), the same one that
+  # made the committed baselines, so the pictures match pixel for pixel. Runbook: docs/runbooks/visual-tests.md.
+  visual:
+    name: visual regression
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SUPABASE_DB_CONTAINER: supabase_db_fitness-tracker-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.67.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Use the CI project id and ports (never the developers' stacks)
+        run: bash scripts/ci-isolate-supabase.sh
+      - name: Keep the CI Supabase ports out of the outgoing-connection range
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
+      - name: Remove a CI stack left over from a cancelled run
+        run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
+      - name: Start Supabase and seed demo users
+        run: |
+          supabase start -x studio,imgproxy,vector,logflare,supavisor
+          supabase db reset
+          bash scripts/reload-auth-templates.sh
+      - name: Write web and admin env
+        run: |
+          bash apps/web/scripts/write-local-env.sh
+          bash apps/admin/scripts/write-local-env.sh
+      - run: pnpm install --frozen-lockfile
+      - name: Restore the Next.js build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/src/**', 'apps/web/public/**', 'apps/web/next.config.ts', 'packages/*/src/**') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - run: pnpm --filter web build
+      - run: pnpm --filter admin build
+      - name: Visual regression tests
+        run: pnpm test:visual
+        env:
+          CI: 'true'
+          E2E_WORKERS: '4'
+      # Only the pictures (expected, actual, diff) of failed comparisons and the page outline of a test that failed before
+      # its picture (error-context.md): made-up test data, no traces or cookies.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: visual-diffs
+          if-no-files-found: ignore
+          path: |
+            apps/web/test-results-visual/**/*.png
+            apps/web/test-results-visual/**/error-context.md
+            apps/admin/test-results-visual/**/*.png
+            apps/admin/test-results-visual/**/error-context.md
+          retention-days: 7
+      - name: Stop the CI Supabase stack
+        if: always()
+        run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
+
+  # Passes when every web shard, the admin e2e job and the visual job passed, and merges the shard reports into one
+  # HTML report.
   e2e:
-    needs: [e2e-shard, admin-e2e]
+    needs: [e2e-shard, admin-e2e, visual]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
@@ -214,4 +284,9 @@ jobs:
         if: needs.admin-e2e.result != 'success'
         run: |
           echo "::error::The admin e2e job did not pass (${{ needs.admin-e2e.result }}). See the admin-blob-report artifact."
+          exit 1
+      - name: Fail unless the visual regression job passed
+        if: needs.visual.result != 'success'
+        run: |
+          echo "::error::The visual regression job did not pass (${{ needs.visual.result }}). Download the visual-diffs artifact and follow docs/runbooks/visual-tests.md."
           exit 1
