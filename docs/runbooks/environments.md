@@ -30,8 +30,10 @@ a name or host with production, or if production's routes change.
 
 ## Pipelines
 
-- `.github/workflows/_deploy.yml`: the shared steps (gate, build, cookie check, link, migrations, function secrets,
-  functions, Worker secrets, web, admin, smoke, mark the commit). Called by:
+- `.github/workflows/_deploy.yml`: the shared steps (escalation flags, gate, build, cookie check, link, record the live
+  Worker versions, backup check (production), migration dry run + destructive lint, migrations, function secrets,
+  functions, Worker secrets, web, admin, smoke, automatic Worker rollback on a failed smoke test, mark the commit). See
+  "Deploy safety checks" below. Called by:
 - `.github/workflows/deploy-staging.yml`: target `staging`, after CI passes on a push to `main` (or Run workflow from
   `main`). Also the seed job.
 - `.github/workflows/deploy-production.yml`: target `production`, Run workflow only. A first job (no secrets) picks the
@@ -77,6 +79,7 @@ them.
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (+ optional `CF_WORKERS_SCRIPTS_API_TOKEN`) | same names | same Cloudflare account; repository-level is fine |
 | Apple Team ID | `APPLE_TEAM_ID` | not used | production AASA only |
 | Internal analytics emails | `ANALYTICS_INTERNAL_EMAILS` (optional) | not used | |
+| Backup status (read-only) | `BACKUP_STATUS_TOKEN` (optional, recommended) | not used | lets the deploy read `sovafit-backup`'s Actions runs; see "Backup freshness check" |
 
 | Variable (not secret) | Where | Meaning |
 |---|---|---|
@@ -121,6 +124,64 @@ for the same reason.
 Roll back production: re-run Deploy production with the previous good `sha`; if that commit's migrations are older
 than production's, tick `skip_migrations` (code only; forward-fix the database with a new migration). Cloudflare ->
 Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments also has one-click rollback.
+
+## Deploy safety checks
+
+All in `_deploy.yml`, in this order; the first five happen before anything changes.
+
+1. **Escalation flags.** `allow_unstaged`, `skip_migrations` and `allow_destructive` are printed at the top of the run
+   summary as **ESCALATION** (plus a warning annotation each). Deploy production shows them in its first job too, so
+   they are on the page before anyone presses Approve. Each one needs the owner's explicit yes.
+2. **Rollback targets.** After the gate and checkout: the commit being deployed, the last commit marked
+   `deploy/<target>` on `main`, and the version now live on the web and admin Workers (`wrangler deployments status
+   --json`) go to the summary (with the `wrangler rollback` commands) and to the artifact `rollback-targets-<target>`
+   (`rollback-targets.json`, kept 90 days). "No deployments yet" and "can't read" are told apart; production stops on
+   either.
+3. **Migration dry run (unless `skip_migrations`).** `supabase db push --include-all --dry-run` lists the pending
+   migrations in the summary. It fails closed: no files listed without "Remote database is up to date", or files
+   listed without "Would push these migrations", stops the deploy.
+4. **Destructive lint (unless `skip_migrations`).** `scripts/migration-lint.ts` checks the pending files for DROP
+   TABLE / COLUMN / SCHEMA / FUNCTION, DROP TYPE / DOMAIN / EXTENSION … CASCADE, TRUNCATE, DELETE FROM, UPDATE of a
+   table that existed before the migration, ALTER COLUMN … TYPE, RENAME, and NOT NULL on an existing column (SET NOT
+   NULL, or ADD COLUMN … NOT NULL without a DEFAULT). A table only counts as new if this file creates it and no earlier
+   migration did (`create table if not exists` on an old table does not make its rows new). Function bodies, comments
+   and strings (E'…' included) are ignored; DO blocks are checked. A function dropped and re-created in the same file
+   is a **warning** (read it; it never stops a deploy). Every other finding **stops production** unless Deploy
+   production is run with `allow_destructive` ticked (owner decision, after reading each statement and checking the
+   backup); staging only warns. Run it locally on a file:
+   `pnpm --filter @caltracker/scripts exec tsx migration-lint.ts ../supabase/migrations/<file>.sql`.
+5. **Backup freshness (production, only when migrations are pending).** The newest successful `nightly-backup` run in
+   `sovafit-backup` must have started less than 26 h ago, or the deploy stops: run nightly-backup by hand there, wait
+   for it to pass, re-run the deploy. Without `BACKUP_STATUS_TOKEN` it warns and carries on; with the token set, any
+   failure to read stops the deploy (see below).
+6. **Automatic rollback.** If the run fails or is cancelled after a Worker changed (its secrets step or deploy step
+   ran, smoke test included), each changed Worker still differing from step 2 is rolled back
+   (`wrangler rollback <version> --yes`) and the run fails with a "Deploy failed, Workers rolled back" error.
+   **Exception:** if migrations were applied with `allow_destructive` ticked, nothing is rolled back (the old code may
+   not work on the new schema); the run fails and the summary has the commands for a person to decide.
+   `wrangler rollback` (4.157) takes the version id as its argument and is non-interactive in CI (its prompts take the
+   fallback "yes"). It does **not** restore old Worker secret values: the old version runs with the current secrets.
+   **Never rolled back automatically:** database migrations, Edge Functions and Edge Function secrets. The summary
+   lists the applied migrations, the manual steps (check the old code works on the new schema, fix forward with a new
+   migration, `skip_migrations` for code-only re-deploys meanwhile, restore from `sovafit-backup` only if data was
+   damaged), and the commands to redeploy the Edge Functions of the last good commit:
+   `git switch --detach <last good sha> && pnpm install --frozen-lockfile && SUPABASE_ACCESS_TOKEN=… pnpm functions:deploy --project-ref <ref>`
+   (or re-run the deploy with that `sha` and `skip_migrations`).
+
+### Backup freshness check
+
+`github.token` can only read this repo, and `sovafit-backup` is private, so the check needs its own read-only token.
+Until it exists every production run with pending migrations shows "Backup freshness NOT checked" and the approver
+checks by hand (`gh run list -R manishajain0824-sys/sovafit-backup --workflow nightly-backup.yml -L 3`). Once it is
+set, an expired or under-scoped token stops the deploy instead of being skipped. To grant access (owner, once; renew
+before it expires):
+
+1. GitHub -> Settings -> Developer settings -> Personal access tokens -> **Fine-grained tokens** -> Generate new token.
+   Resource owner `manishajain0824-sys`; Repository access: **Only select repositories** -> `sovafit-backup`;
+   Permissions -> Repository -> **Actions: Read-only** (Metadata: Read-only is added by itself). Nothing else.
+2. In this repo: Settings -> Environments -> `production` -> Add environment secret `BACKUP_STATUS_TOKEN` = that token.
+3. The next Deploy production summary with pending migrations shows "Backup: latest successful `nightly-backup` run
+   started …".
 
 ## History
 Before 29 Nov 2026 `deploy-staging.yml` deployed every merge straight to the only project (`vfjnnofocxbpnhwpvkva`)
@@ -335,6 +396,8 @@ Invite and reset links are valid for 1 hour (`otp_expiry`) and work once. Ways b
 
 `pnpm functions:check` syncs the shared code and type-checks every Edge Function's `index.ts` with Deno (`pnpm functions:test` runs the tests). Run it before `pnpm functions:deploy`.
 
+Both deploy and check **every** directory in `supabase/functions` except `_`-prefixed shared code (`_shared`) and test-only directories (`scripts/edge-functions.ts`, via `scripts/functions.sh`), so a new function needs no list edit. A function directory without an `index.ts` or without a `[functions.<name>]` section in `supabase/config.toml` (verify_jwt, import_map) fails the deploy instead of being skipped; `pnpm check` runs the same check.
+
 Invite sending limits: the dashboard sends 20 invites per call, one call after another (a CSV can hold 200 rows). The function stops after 120 s and reports the rows it did not reach as "Not sent yet — use Resend" without changing them. A Resend click within 2 minutes of the last send changes nothing and sends no email (the earlier link still works); after 2 minutes it sends a new link and the old one stops working.
 
 ## Seed (staging only)
@@ -352,7 +415,8 @@ These use `STAGING_SUPABASE_SECRET_KEY`. The values are passed as environment va
 - Production, fastest: Cloudflare dashboard -> Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments -> roll back in one click (or `wrangler rollback --name caltracker-web-staging`). Use this first, especially for commits from before the split.
 - Production, by commit: re-run Deploy production with the previous good `sha` (tick `skip_migrations` if its migrations are behind production's). A commit from before the split has no `deploy/staging` status, so it also needs `allow_unstaged`; the Worker-config check is skipped for it and its own `wrangler.jsonc` is used.
 - Staging: revert the bad commit in a pull request and merge it (once CI is green it redeploys the previous behaviour), or roll back `sovafit-web-staging` in the Cloudflare dashboard.
-- Database: forward-fix only. Never edit or delete an applied migration; add a new migration that undoes or corrects the change.
+- Automatic: a deploy that fails or is cancelled after a Worker changed rolls the changed Workers back to the versions recorded before that deploy, except after destructive migrations with `allow_destructive` (see "Deploy safety checks"). Edge Functions and secrets stay on the new commit; the summary has the commands to redeploy the last good commit's functions. The run summary and the `rollback-targets-<target>` artifact have the version ids for a rollback by hand.
+- Database: forward-fix only (never rolled back automatically). Never edit or delete an applied migration; add a new migration that undoes or corrects the change.
 
 ## If the Cloudflare proxy session refresh fails
 
