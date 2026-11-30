@@ -12,7 +12,8 @@ and runs the same steps.
 2. GitHub -> Actions -> **iOS TestFlight** -> **Run workflow** (branch `main`):
    - `build_number`: the number now in `app.json` (the run stops if they differ).
    - `what_to_test`: the text testers see in TestFlight.
-3. Approve the run when GitHub asks (it uses the `production` Environment).
+3. The run uses the `production` Environment (main branch only). It has no required reviewer on purpose: the
+   independent approver agent checks each release before the run is started.
 4. Wait about 30-90 minutes. The run summary lists what was done. Testers in the **Client** group get the build once
    Beta App Review approves it.
 
@@ -25,9 +26,12 @@ already succeeded, App Store Connect refuses a second upload of the same build n
 1. Checks the inputs (from `main`, digits only, matches `app.json`), checks out the commit.
 2. Selects Xcode 27.2 (build 27B52, the same as the owner's Mac) on the `xcode-27` runner image and fails if it
    differs. Node from `.nvmrc`, `pnpm install --frozen-lockfile`.
-3. Writes the App Store Connect key to `$RUNNER_TEMP/asc/AuthKey_<id>.p8` (mode 600).
-4. **Preflight (dry run, read only):** `scripts/testflight-release.mjs --dry-run` proves the App Store Connect key and
+3. **Preflight (dry run, read only):** `scripts/testflight-release.mjs --dry-run` proves the App Store Connect key and
    the Supabase token work before the hour-long build.
+4. The App Store Connect key is on disk only inside the steps that use it (preflight, export/upload, release):
+   `scripts/ci-asc-key.sh` writes it to `$RUNNER_TEMP/asc/AuthKey.p8` (mode 600) and deletes it when the step ends.
+   `pnpm install`, prebuild, `pod install` and the Xcode build never have it, so a compromised npm package, pod or
+   build script cannot read it.
 5. Writes `apps/mobile/.env.local`: production Supabase URL, `PROD_SUPABASE_PUBLISHABLE_KEY`, `PROD_POSTHOG_KEY`,
    PostHog host (same four lines as the local script).
 6. `SOVAFIT_UPDATE_CHANNEL=production npx expo prebuild --platform ios --clean --no-install`, then `pod install`.
@@ -43,8 +47,8 @@ already succeeded, App Store Connect refuses a second upload of the same build n
    Review, raises `app_config.ios_latest_build` (never `ios_min_build`; see environments.md for the minimum build).
 10. Always: deletes the key file, `.env.local` and the build output.
 
-Caches: the CocoaPods download cache and Xcode derived data (keyed on Xcode build, lockfile, `app.json`). Neither
-holds a secret (the bundled Supabase and PostHog keys are the public ones that ship in the app).
+Cache: only the CocoaPods download cache (pod sources). Xcode derived data is not cached, so no built app or JS
+bundle is ever stored in the (repo-readable) Actions cache.
 
 One build at a time (`concurrency: ios-testflight`, never cancels a running build). Note: if a third run is started
 while one runs and another waits, GitHub cancels the waiting one.
@@ -72,7 +76,7 @@ gh secret set ASC_ISSUER_ID --env production --repo manishajain0824-sys/sovafit 
 ```
 
 Or GitHub -> repo Settings -> Environments -> `production` -> Environment secrets -> Add secret. Never add them as
-repository secrets: only the `production` Environment (owner approval) may see them.
+repository secrets: only the `production` Environment (main branch only) may see them.
 
 To rotate: create a new Admin key in App Store Connect (Users and Access -> Integrations -> App Store Connect API),
 update the three secrets, revoke the old key.
@@ -83,7 +87,9 @@ update the three secrets, revoke the old key.
   lines are printed.
 - Secrets are given to the single step that needs them; `pnpm install` and the Xcode build never see the
   App Store Connect key ID, issuer or Supabase token. GitHub masks every secret value in the log.
-- The key file is mode 600 under `$RUNNER_TEMP` and deleted at the end (the runner is also thrown away).
+- The key file is mode 600 under `$RUNNER_TEMP`, exists only during the preflight, export and release steps, and is
+  deleted after each (plus an `always()` cleanup step; the runner is also thrown away). Its path is passed per step,
+  never through `$GITHUB_ENV`.
 
 ## Running the release step locally
 
