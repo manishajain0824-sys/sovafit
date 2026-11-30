@@ -12,12 +12,11 @@ import styles from './sign-in.module.css';
  * SEC1: "Sign in with passkey" first (it skips both the password and the code), then email + password with the
  * Cloudflare check. The passkey goes straight to Supabase from the browser; the server then runs the method check.
  */
-export function SignInForm({ siteKey, next, initialEmail = '' }: { siteKey: string | null; next: string; initialEmail?: string }) {
+export function SignInForm({ siteKey, next }: { siteKey: string | null; next: string }) {
   const [state, action, pending] = useActionState<SignInState, FormData>(signIn, { code: null, attempt: 0 });
   // Controlled, because React resets a form's uncontrolled fields after its action runs: a wrong password would
-  // otherwise wipe the email too. The password is left uncontrolled so it does clear. A new coach arrives from
-  // sign-up with their email filled in (?email=).
-  const [email, setEmail] = useState(initialEmail);
+  // otherwise wipe the email too. The password is left uncontrolled so it does clear.
+  const [email, setEmail] = useState('');
   const [passkeyError, setPasskeyError] = useState<ErrorCode | null>(null);
   const [passkeyPending, setPasskeyPending] = useState(false);
   const [token, setToken] = useState('');

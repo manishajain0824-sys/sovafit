@@ -85,6 +85,8 @@ create table public.coach_signups (
   completed_at timestamptz,
   user_id uuid references auth.users (id) on delete cascade,
   workspace_id uuid references public.workspaces (id) on delete set null,
+  -- A stand-in for an email that already has an account or had a trial (see signup_start): it never verifies.
+  decoy boolean not null default false,
   created_at timestamptz not null default now()
 );
 create index coach_signups_open_idx on public.coach_signups (normalised_email) where completed_at is null;
@@ -98,10 +100,11 @@ revoke all on table public.trial_claims, public.coach_signups from public, anon,
 -- 1. Start ---------------------------------------------------------------------------------------------------------
 -- p_id: chosen by the website (the code hash is bound to it). p_country: CF-IPCountry as sent by Cloudflare (never the
 -- site's ?region= override); IN -> inr, anything else -> usd. p_visitor: the visitor's salted address hash, or null.
--- Returns 'code' (row stored: email the code), 'exists' (the email has an account) or 'trial_used' (this person had a
--- trial). A business name already in use is not a reason to refuse (see signup_complete). Limits (SQLSTATE PT429):
--- signup_limit per email (5 a day) and per visitor (5 an hour, 20 a day); signup_busy for all sign-ups (60 a day,
--- keeping Resend's 100 a day free for invites).
+-- Returns 'code' (email the code), 'exists' (the email has an account) or 'trial_used' (this person had a trial).
+-- Every outcome stores a row under p_id (a decoy for the last two), so the code step can't tell them apart. A business
+-- name already in use is not a reason to refuse (see signup_complete). Limits (SQLSTATE PT429): signup_limit per
+-- email (5 a day) and per visitor (5 an hour, 20 a day); signup_busy when 60 codes went out today (keeping Resend's
+-- 100 a day free for invites).
 create function public.signup_start(
   p_id uuid, p_email text, p_first_name text, p_last_name text, p_business text, p_country text, p_timezone text,
   p_code_hash text, p_visitor text
@@ -117,6 +120,7 @@ declare
   v_country text := upper(btrim(coalesce(p_country, '')));
   v_tz text := nullif(btrim(coalesce(p_timezone, '')), '');
   v_visitor text := nullif(btrim(coalesce(p_visitor, '')), '');
+  v_status text;
 begin
   if not private.billing_enabled() then
     raise exception 'signup_closed' using errcode = '55000';
@@ -139,27 +143,32 @@ begin
      or (v_visitor is not null and not private.rate_take(private.site_form_key('signup_ip_d', v_visitor), interval '1 day', 20)) then
     raise exception 'signup_limit' using errcode = 'PT429', detail = 'Too many sign-up attempts from here today.';
   end if;
-  if not private.rate_take('signup_all', interval '1 day', 60) then
-    raise exception 'signup_busy' using errcode = 'PT429', detail = 'The daily total of sign-ups is used up.';
-  end if;
-
   if exists (select 1 from auth.users u where private.normalise_email(u.email) = v_norm) then
-    return 'exists';
-  end if;
-  if exists (select 1 from public.trial_claims c where c.normalised_email = v_norm) then
-    return 'trial_used';
+    v_status := 'exists';
+  elsif exists (select 1 from public.trial_claims c where c.normalised_email = v_norm) then
+    v_status := 'trial_used';
+  else
+    v_status := 'code';
+    -- Only real codes count toward the daily total, so known emails can't use it up and close sign-up for others.
+    if not private.rate_take('signup_all', interval '1 day', 60) then
+      raise exception 'signup_busy' using errcode = 'PT429', detail = 'The daily total of sign-ups is used up.';
+    end if;
   end if;
 
   -- A new code replaces this person's older ones.
   update public.coach_signups s set expires_at = now()
   where s.normalised_email = v_norm and s.completed_at is null and s.expires_at > now();
 
+  -- Known emails get a decoy row: its hash matches no code, so the code step answers exactly as for a real sign-up
+  -- ('wrong', then 'expired' after 5 tries) and can't tell anyone the email is known.
   insert into public.coach_signups (id, email, normalised_email, first_name, last_name, business_name, market, country,
-                                    timezone, code_hash, expires_at)
+                                    timezone, code_hash, expires_at, decoy)
   values (p_id, v_email, v_norm, v_first, v_last, v_business,
           case when v_country = 'IN' then 'inr'::public.billing_market else 'usd'::public.billing_market end,
-          v_country, v_tz, p_code_hash, now() + interval '15 minutes');
-  return 'code';
+          v_country, v_tz,
+          case when v_status = 'code' then p_code_hash else 'decoy:' || gen_random_uuid()::text end,
+          now() + interval '15 minutes', v_status <> 'code');
+  return v_status;
 end;
 $$;
 
@@ -179,7 +188,7 @@ begin
   if not found or r.completed_at is not null or r.expires_at <= now() or r.attempts >= 5 then
     return jsonb_build_object('ok', false, 'reason', 'expired');
   end if;
-  if r.code_hash <> coalesce(p_code_hash, '') then
+  if r.decoy or r.code_hash <> coalesce(p_code_hash, '') then
     update public.coach_signups s set attempts = s.attempts + 1,
       expires_at = case when s.attempts + 1 >= 5 then now() else s.expires_at end
     where s.id = p_id;
@@ -195,7 +204,7 @@ $$;
 -- p_user_id: the account the website just created for the sign-up's email. Returns the new workspace id.
 -- Raises signup_not_verified (22023) unless the code was checked in the last 30 minutes and the sign-up isn't
 -- complete; signup_wrong_account (22023) when the account has another email, a workspace or is an admin;
--- 23505 when this person already has a trial (a race with another sign-up).
+-- trial_used (23505) when this person already has a trial (a race with another sign-up of the same inbox).
 create function public.signup_complete(p_id uuid, p_user_id uuid) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -225,8 +234,13 @@ begin
     or exists (select 1 from public.workspaces w where private.business_key(w.name) = v_key);
 
   insert into public.workspaces (name) values (r.business_name) returning id into v_ws;
-  insert into public.trial_claims (normalised_email, business_key, workspace_id)
-  values (r.normalised_email, v_key, v_ws);
+  begin
+    insert into public.trial_claims (normalised_email, business_key, workspace_id)
+    values (r.normalised_email, v_key, v_ws);
+  exception when unique_violation then
+    -- Another sign-up of the same person (another spelling of the inbox) finished first. The whole call is undone.
+    raise exception 'trial_used' using errcode = '23505';
+  end;
   insert into public.workspace_members (workspace_id, user_id, role) values (v_ws, p_user_id, 'owner');
   -- The billing row comes from the workspaces trigger (private.create_billing_row); this makes it the trial.
   update public.workspace_billing b
@@ -248,7 +262,18 @@ begin
 end;
 $$;
 
+-- 4. Did it finish? -------------------------------------------------------------------------------------------------
+-- The workspace a completed sign-up made for this account, or null. When signup_complete's answer was lost (network),
+-- the website asks this before undoing the account, so a committed sign-up is never left without its coach.
+create function public.signup_result(p_id uuid, p_user_id uuid) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select s.workspace_id from public.coach_signups s
+  where s.id = p_id and s.user_id = p_user_id and s.completed_at is not null;
+$$;
+
 revoke execute on function public.signup_start(uuid, text, text, text, text, text, text, text, text),
-  public.signup_check_code(uuid, text), public.signup_complete(uuid, uuid) from public, anon, authenticated;
+  public.signup_check_code(uuid, text), public.signup_complete(uuid, uuid), public.signup_result(uuid, uuid)
+  from public, anon, authenticated;
 grant execute on function public.signup_start(uuid, text, text, text, text, text, text, text, text),
-  public.signup_check_code(uuid, text), public.signup_complete(uuid, uuid) to service_role;
+  public.signup_check_code(uuid, text), public.signup_complete(uuid, uuid), public.signup_result(uuid, uuid)
+  to service_role;

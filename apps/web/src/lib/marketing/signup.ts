@@ -95,10 +95,27 @@ export function parseSignupCode(v: FormDataEntryValue | null): string | null {
   return /^\d{6}$/.test(code) ? code : null;
 }
 
-/** What the database stores and compares: SHA-256 of the code bound to this sign-up. */
-export async function signupCodeHash(signupId: string, code: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`sovafit-signup:${signupId}:${code}`));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+/**
+ * The server secret the code hashes are keyed with: SIGNUP_CODE_PEPPER, else the coach site's existing
+ * RECOVERY_CODE_PEPPER (Worker secret). Null when neither is set with 16+ characters (production then refuses).
+ */
+export function signupPepper(env: Record<string, string | undefined> = process.env): string | null {
+  for (const v of [env.SIGNUP_CODE_PEPPER, env.RECOVERY_CODE_PEPPER]) {
+    const s = v?.trim() ?? '';
+    if (s.length >= 16) return s;
+  }
+  return null;
+}
+
+/**
+ * What the database stores and compares: HMAC-SHA-256 (keyed with the pepper) of the code bound to this sign-up, so
+ * the 6-digit codes can't be tried offline from a copy of the table.
+ */
+export async function signupCodeHash(signupId: string, code: string, pepper: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', key, enc.encode(`sovafit-signup:${signupId}:${code}`));
+  return Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /**

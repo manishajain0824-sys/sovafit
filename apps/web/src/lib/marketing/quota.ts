@@ -18,11 +18,28 @@ export function visitorSalt(env: Record<string, string | undefined> = process.en
 }
 
 /** The visitor's address as a salted hash (hex), or null without an address. Web Crypto: works on any host. */
+/**
+ * What counts as one visitor: an IPv4 address, or an IPv6 /64 (one home, office or phone network gets a whole /64,
+ * so counting single IPv6 addresses would let one visitor rotate through billions). Anything else as typed.
+ */
+export function visitorBucket(ip: string): string {
+  const v = ip.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
+  if (mapped) return mapped[1]!;
+  if (!v.includes(':') || !/^[0-9a-f:]+$/.test(v) || (v.match(/::/g)?.length ?? 0) > 1) return v;
+  const [head = '', tail] = v.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail === undefined ? [] : tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  if (groups.length !== 8) return v;
+  return `${groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':')}::/64`;
+}
+
 export async function visitorHash(ip: string | null, salt: string): Promise<string | null> {
   if (!ip) return null;
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(salt), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const mac = await crypto.subtle.sign('HMAC', key, enc.encode(ip.trim().toLowerCase()));
+  const mac = await crypto.subtle.sign('HMAC', key, enc.encode(visitorBucket(ip)));
   return Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coachOrigin, newSignupCode, parseSignup, parseSignupCode, signupCodeHash } from './signup';
+import { coachOrigin, newSignupCode, parseSignup, parseSignupCode, signupCodeHash, signupPepper } from './signup';
 
 // Typed asymmetric matchers (expect.string* return any).
 const has = (re: RegExp): string => expect.stringMatching(re) as string;
@@ -50,11 +50,19 @@ describe('codes', () => {
     expect(parseSignupCode('abcdef')).toBeNull();
     expect(parseSignupCode(null)).toBeNull();
   });
-  it('hashes the code bound to the sign-up id', async () => {
-    const a = await signupCodeHash('id-1', '123456');
+  it('hashes the code with a server secret, bound to the sign-up id', async () => {
+    const pepper = 'pepper-0123456789abcdef';
+    const a = await signupCodeHash('id-1', '123456', pepper);
     expect(a).toMatch(/^[0-9a-f]{64}$/);
-    expect(a).toBe(await signupCodeHash('id-1', '123456'));
-    expect(a).not.toBe(await signupCodeHash('id-2', '123456'));
+    expect(a).toBe(await signupCodeHash('id-1', '123456', pepper));
+    expect(a).not.toBe(await signupCodeHash('id-2', '123456', pepper));
+    expect(a).not.toBe(await signupCodeHash('id-1', '123456', 'another-pepper-0123456789'));
+  });
+  it('takes SIGNUP_CODE_PEPPER, else RECOVERY_CODE_PEPPER (16+ characters)', () => {
+    expect(signupPepper({ SIGNUP_CODE_PEPPER: 'signup-pepper-0123456789', RECOVERY_CODE_PEPPER: 'recovery-pepper-0123456789' })).toBe('signup-pepper-0123456789');
+    expect(signupPepper({ RECOVERY_CODE_PEPPER: 'recovery-pepper-0123456789' })).toBe('recovery-pepper-0123456789');
+    expect(signupPepper({ SIGNUP_CODE_PEPPER: 'short' })).toBeNull();
+    expect(signupPepper({})).toBeNull();
   });
 });
 

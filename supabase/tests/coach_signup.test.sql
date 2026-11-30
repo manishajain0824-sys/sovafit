@@ -1,7 +1,7 @@
 -- Coach self sign-up (20261130300000_coach_signup.sql): off while billing_enabled is false; one trial per person and
 -- per business; a 6-digit code (hashed by the website) with 5 tries; the trial workspace. One transaction.
 begin;
-select plan(47);
+select plan(58);
 
 -- ---------- Helpers ----------
 select is(private.normalise_email(' A.B+promo@GoogleMail.com '), 'ab@gmail.com', 'gmail: lower case, dots and +tag removed, googlemail = gmail');
@@ -62,16 +62,33 @@ select public.signup_start('11111111-0000-4000-8000-000000000004', 'mayat@gmail.
 select is((select public.signup_check_code('11111111-0000-4000-8000-000000000001', 'hash-1') ->> 'reason'), 'expired',
   'an older code stops working when a new one is sent');
 
--- Existing account (another spelling) → 'exists'; nothing stored.
+-- Existing account (another spelling) → 'exists', with a decoy row under the same id.
 select tests.create_user('Jo.Coach@gmail.com', 'Jo Coach') as jo \gset
-select is(public.signup_start(gen_random_uuid(), 'jocoach+new@googlemail.com', 'Jo', '', 'Jo New Biz', 'US', null, 'h', null), 'exists',
+select is(public.signup_start('11111111-0000-4000-8000-000000000006', 'jocoach+new@googlemail.com', 'Jo', '', 'Jo New Biz', 'US', null, 'hash-6', null), 'exists',
   'an email that already has an account (any spelling) → exists');
 -- Existing business name (another spelling), another person: allowed (owner decision 30 Nov), flagged at completion.
 select tests.create_workspace('Pump Daddy Coaching', :'jo') as jows \gset
 select is(public.signup_start('11111111-0000-4000-8000-000000000005', 'other@t.local', 'Other', '', 'pump-daddy coaching', 'US', null, 'hash-5', null),
   'code', 'a business name already in use by someone else still gets a code');
-select is((select array_agg(email order by email) from public.coach_signups where email in ('jocoach+new@googlemail.com', 'other@t.local')),
-  array['other@t.local'], 'no code row for an existing account; a row for the same-named business');
+select is((select array_agg(email || ':' || decoy order by email) from public.coach_signups where email in ('jocoach+new@googlemail.com', 'other@t.local')),
+  array['jocoach+new@googlemail.com:true', 'other@t.local:false'], 'a decoy row for the existing account; a real row for the same-named business');
+select is((select code_hash <> 'hash-6' from public.coach_signups where id = '11111111-0000-4000-8000-000000000006'), true,
+  'the decoy does not keep the hash it was given');
+
+-- ---------- The code step can't tell a decoy from a real sign-up ----------
+select public.signup_start('11111111-0000-4000-8000-000000000007', 'twin@t.local', 'Twin', '', 'Twin Fit', 'US', null, 'hash-7', null);
+select is(
+  (select array_agg(public.signup_check_code('11111111-0000-4000-8000-000000000006', 'guess-' || g) ->> 'reason' order by g) from generate_series(1, 6) g),
+  (select array_agg(public.signup_check_code('11111111-0000-4000-8000-000000000007', 'guess-' || g) ->> 'reason' order by g) from generate_series(1, 6) g),
+  'decoy and real rows answer the same: wrong ×5, then expired');
+select is((select array_agg(public.signup_check_code('11111111-0000-4000-8000-000000000006', 'guess') ->> 'reason')),
+  array['expired'], 'and the decoy stays locked');
+select is((public.signup_check_code('11111111-0000-4000-8000-000000000006', 'hash-6') ->> 'ok'), 'false',
+  'a decoy never verifies, even with the hash it was started with');
+
+-- ---------- The daily total counts real codes only ----------
+select is((select hits from private.rate_counters where key = 'signup_all'),
+  (select count(*)::int from public.coach_signups where not decoy), 'known emails (decoys) do not use up the daily total');
 
 -- ---------- Codes ----------
 select is((public.signup_check_code('11111111-0000-4000-8000-000000000004', 'wrong') ->> 'reason'), 'wrong', 'a wrong code is wrong');
@@ -113,6 +130,21 @@ select public.signup_complete('11111111-0000-4000-8000-000000000005', :'other') 
 select is((select b.status::text || '/' || e.event_type || '/' || (e.payload ->> 'business_key') || '/' || (e.processed_at is not null)::text
   from public.workspace_billing b join public.billing_events e on e.workspace_id = b.workspace_id where b.workspace_id = :'ows'),
   'trialing/trial_flag_business_name/pumpdaddycoaching/true', 'it gets the trial, and a business-name flag for the admins');
+select is(public.signup_result('11111111-0000-4000-8000-000000000005', :'other'), :'ows'::uuid, 'signup_result finds the finished sign-up');
+select is(public.signup_result('11111111-0000-4000-8000-000000000005', :'jo'), null, 'but not for another account');
+select is(public.signup_result('11111111-0000-4000-8000-000000000007', :'other'), null, 'nor for an unfinished one');
+
+-- ---------- Race: two spellings of one inbox both get to the last step; one wins, the other gets trial_used ----------
+select public.signup_start('11111111-0000-4000-8000-000000000008', 'race.one@gmail.com', 'R', '', 'Race Biz 1', 'US', null, 'hash-8', null);
+select public.signup_check_code('11111111-0000-4000-8000-000000000008', 'hash-8');
+select public.signup_start('11111111-0000-4000-8000-000000000009', 'raceone@gmail.com', 'R', '', 'Race Biz 2', 'US', null, 'hash-9', null);
+select public.signup_check_code('11111111-0000-4000-8000-000000000009', 'hash-9');
+select tests.create_user('race.one@gmail.com', 'Race One') as r1 \gset
+select tests.create_user('raceone@gmail.com', 'Race Two') as r2 \gset
+select lives_ok(format($$select public.signup_complete('11111111-0000-4000-8000-000000000008', %L)$$, :'r1'), 'the first to finish gets the trial');
+select throws_ok(format($$select public.signup_complete('11111111-0000-4000-8000-000000000009', %L)$$, :'r2'),
+  '23505', 'trial_used', 'the second gets a clean trial_used');
+select is((select count(*)::int from public.workspaces where name = 'Race Biz 2'), 0, 'and leaves no workspace behind');
 
 -- One trial per person, even after the workspace is gone.
 delete from public.workspaces where id = :'ws';

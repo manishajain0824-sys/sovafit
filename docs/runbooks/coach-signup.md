@@ -7,7 +7,7 @@ off, sovafit.app/signup is the "Request access" form, nothing below runs and the
 
 1. sovafit.app/signup: name, business name, email, password, Cloudflare check → "Check your email".
 2. A 6-digit code by email (15 minutes, 5 tries) → "Create my account".
-3. The coach site's sign-in (coach.sovafit.app/sign-in) with the email filled in and "Your account is ready". Session
+3. The coach site's sign-in (coach.sovafit.app/sign-in) with "Your account is ready" (the email is typed again; it is never put in the address). Session
    cookies belong to one site, so the coach signs in once here, then does the two-step set-up like every coach.
 4. A trial of 30 days, every feature, up to 15 clients, market (USD or INR) from where they signed up
    (Cloudflare's `CF-IPCountry`, never the site's `?region=` link). A line at the top of every coach page counts the
@@ -30,16 +30,39 @@ Emails: the code, the welcome and the "no code for you" notice come from the web
   `event_type = 'trial_flag_business_name'` is recorded for the admins (`select * from billing_events where event_type =
   'trial_flag_business_name'`; the admin billing pages can list it).
 - The form always answers "we sent you a code". A known email gets an email saying it already has an account (or had a
-  trial). Nobody can find out from the form who is a customer.
+  trial) instead, and the database stores a decoy sign-up under the same id, so the code step answers the same too
+  ("wrong", then locked after 5 tries). Nobody can find out from the form who is a customer. The code and notice
+  emails never repeat the name that was typed (the inbox isn't proved yet).
+- Codes are stored as HMAC-SHA-256 keyed with `SIGNUP_CODE_PEPPER` (else the coach site's `RECOVERY_CODE_PEPPER`).
 - Throwaway email services are refused (`packages/shared/src/billing/disposable-domains.ts`; add domains there).
 - Limits (SQLSTATE PT429): 5 sign-ups per email a day, 5 an hour and 20 a day per visitor (salted address hash,
-  `SITE_FORM_IP_SALT`), 60 sign-ups a day in total (Resend's free plan sends 100 a day, invites included).
+  `SITE_FORM_IP_SALT`; an IPv6 visitor counts by its /64), and 60 codes a day in total (Resend's free plan sends 100 a
+  day, invites included). Known emails don't count toward the 60, so they can't close sign-up for others. When the 60
+  are used up the website logs it and reports `signup_busy` to PostHog.
+- In production the website refuses sign-ups without `SITE_FORM_IP_SALT` or a pepper (fails closed, like the forms).
 - Supabase Auth's own public sign-up stays off; accounts are created by the website's server only after the code.
+  If the last step's answer is lost, the website checks whether it committed before undoing the account.
+
+## Data kept
+
+| What | Kept | Why |
+|---|---|---|
+| `coach_signups` (email, name, business, country, time zone, code hash) | unfinished: deleted after 7 days by `billing-expire-trials`; finished: until the account is deleted (cascade) | the sign-up in progress; which account it made |
+| `trial_claims` (normalised email, business key) | for good, also after the account or workspace is deleted | one trial per person (privacy policy must say so, above) |
+| `billing_email_log` | with the workspace | each trial email goes once |
+
+Admin-created coaches (admin site "Add coach") get no `trial_claims` row: their trial is set by the admins (it starts
+at launch), and the same email can't self-sign-up anyway because it already has an account. This is intended; an
+admin who deletes such a coach and wants to block a later self sign-up must add the claim by hand.
+
+Trial emails are sent **at most once** per trial end date: the database claims each before sending, and a failed send
+is handed back for the next hourly run. If the function dies between a successful send and its reply, the email is not
+sent twice; if it dies after claiming but before sending, that one email is skipped (acceptable for reminders).
 
 ## Switching it on (staging first)
 
 1. Worker secrets (coach website): `RESEND_API_KEY`, `SITE_FORM_IP_SALT`, `SUPABASE_SECRET_KEY` (already set for the
-   site forms). Turnstile: the sovafit.app hostname must be on the widget (already needed for the site forms).
+   site forms), and optionally `SIGNUP_CODE_PEPPER` (`openssl rand -base64 32`; without it `RECOVERY_CODE_PEPPER` is used). Turnstile: the sovafit.app hostname must be on the widget (already needed for the site forms).
 2. Trial emails: pick a random secret (`openssl rand -base64 32`) and
    - GitHub secret `BILLING_TRIAL_SECRET` (the staging deploy sets it on the Edge Functions), and
    - Vault, in the SQL editor:

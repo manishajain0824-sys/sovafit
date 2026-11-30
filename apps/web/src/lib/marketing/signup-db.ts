@@ -135,6 +135,26 @@ export type CompleteResult =
   | { ok: true; workspaceId: string; trialEndsAt: string }
   | { ok: false; reason: 'not_verified' | 'trial_used' | 'closed' | 'unavailable' };
 
+/** A trial's end date for a workspace; a 30-day estimate if it can't be read (only used in the welcome email). */
+async function trialEnd(workspaceId: string): Promise<string> {
+  const billing = await siteServiceClient()?.from('workspace_billing').select('trial_ends_at').eq('workspace_id', workspaceId).maybeSingle();
+  return billing?.data?.trial_ends_at ?? new Date(Date.now() + 30 * 86_400_000).toISOString();
+}
+
+/** When completeSignup's answer was lost: did it commit after all? (public.signup_result) Null when not, or unknown. */
+export async function findCompletedSignup(id: string, userId: string): Promise<{ ok: true; workspaceId: string; trialEndsAt: string } | null> {
+  const db = siteServiceClient();
+  if (!db) return null;
+  try {
+    const { data, error } = await db.rpc('signup_result', { p_id: id, p_user_id: userId });
+    if (error || typeof data !== 'string') return null;
+    return { ok: true, workspaceId: data, trialEndsAt: await trialEnd(data) };
+  } catch (e) {
+    logFailure('look up sign-up', e);
+    return null;
+  }
+}
+
 export async function completeSignup(id: string, userId: string): Promise<CompleteResult> {
   const db = siteServiceClient();
   if (!db) return { ok: false, reason: 'unavailable' };
@@ -147,9 +167,7 @@ export async function completeSignup(id: string, userId: string): Promise<Comple
       logFailure('complete', error);
       return { ok: false, reason: 'unavailable' };
     }
-    const billing = await db.from('workspace_billing').select('trial_ends_at').eq('workspace_id', data).maybeSingle();
-    const trialEndsAt = billing.data?.trial_ends_at ?? new Date(Date.now() + 30 * 86_400_000).toISOString();
-    return { ok: true, workspaceId: data, trialEndsAt };
+    return { ok: true, workspaceId: data, trialEndsAt: await trialEnd(data) };
   } catch (e) {
     logFailure('complete', e);
     return { ok: false, reason: 'unavailable' };

@@ -88,10 +88,10 @@ test('billing on: sign up, code, sign in, two-step set-up; a second sign-up gets
     await expect(codeForm.locator('input[name="cf-turnstile-response"]').last()).not.toHaveValue('', { timeout: 30_000 });
     await codeForm.getByRole('button', { name: 'Create my account' }).click();
 
-    // On the coach site (another host: its own cookies), email filled in.
-    await page.waitForURL(`${WEB_URL}/sign-in?**`, { timeout: 30_000 });
+    // On the coach site (another host: its own cookies); the email is not in the address.
+    await page.waitForURL(`${WEB_URL}/sign-in?welcome=1`, { timeout: 30_000 });
     await expect(page.getByText('Your account is ready.')).toBeVisible();
-    await expect(page.getByLabel('Email')).toHaveValue(email);
+    await page.getByLabel('Email').fill(email);
     await mailText(email, 'Welcome to Sovafit', since);
 
     const { data: ws } = await admin.from('workspaces').select('id').eq('name', business).single();

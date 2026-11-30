@@ -1977,6 +1977,7 @@ export type Database = {
           completed_at: string | null
           country: string | null
           created_at: string
+          decoy: boolean
           email: string
           expires_at: string
           first_name: string
@@ -1996,6 +1997,7 @@ export type Database = {
           completed_at?: string | null
           country?: string | null
           created_at?: string
+          decoy?: boolean
           email: string
           expires_at: string
           first_name: string
@@ -2015,6 +2017,7 @@ export type Database = {
           completed_at?: string | null
           country?: string | null
           created_at?: string
+          decoy?: boolean
           email?: string
           expires_at?: string
           first_name?: string
@@ -5807,6 +5810,10 @@ export type Database = {
         Returns: Json
       }
       signup_complete: {
+        Args: { p_id: string; p_user_id: string }
+        Returns: string
+      }
+      signup_result: {
         Args: { p_id: string; p_user_id: string }
         Returns: string
       }

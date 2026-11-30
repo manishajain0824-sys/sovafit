@@ -8,26 +8,28 @@ import {
 } from '../../src/email/billing-emails';
 
 describe('billing emails', () => {
-  it('code email carries the code in text and html', () => {
-    const m = renderSignupCodeEmail({ firstName: 'Maya', code: '123456' });
+  it('code email carries the code in text and html, and no typed name (the inbox is not verified yet)', () => {
+    const m = renderSignupCodeEmail({ code: '123456' });
     expect(m.subject).toBe('123456 is your Sovafit code');
     expect(m.text).toContain('123456');
     expect(m.html).toContain('123456');
     expect(m.text).toContain('15 minutes');
+    expect(m.text).toContain('\nHi,\n');
   });
 
   it('escapes names in html', () => {
-    const m = renderSignupCodeEmail({ firstName: '<script>x</script>', code: '000111' });
+    const m = renderTrialEndedEmail({ firstName: '<script>x</script>', subscriptionUrl: 'https://x' });
     expect(m.html).not.toContain('<script>');
     expect(m.html).toContain('&lt;script&gt;');
   });
 
-  it('notice emails say why there is no code, with the sign-in link', () => {
+  it('notice emails say why there is no code, with the sign-in link, and no typed name', () => {
     const url = 'https://coach.sovafit.app/sign-in';
-    const exists = renderSignupNoticeEmail({ firstName: '', reason: 'exists', signInUrl: url });
+    const exists = renderSignupNoticeEmail({ reason: 'exists', signInUrl: url });
     expect(exists.subject).toBe('You already have a Sovafit account');
     expect(exists.text).toContain(url);
-    expect(renderSignupNoticeEmail({ firstName: 'A', reason: 'trial_used', signInUrl: url }).text).toMatch(/already had a free trial/);
+    expect(exists.text).toContain('\nHi,\n');
+    expect(renderSignupNoticeEmail({ reason: 'trial_used', signInUrl: url }).text).toMatch(/already had a free trial/);
   });
 
   it('welcome email gives the trial end date in the coach time zone', () => {

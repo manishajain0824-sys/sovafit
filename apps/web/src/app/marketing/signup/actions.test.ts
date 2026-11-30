@@ -37,6 +37,7 @@ const db = vi.hoisted(() => ({
   createCoachAccount: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
   deleteAccount: vi.fn<(...a: unknown[]) => Promise<void>>(() => Promise.resolve()),
   completeSignup: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
+  findCompletedSignup: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
 }));
 vi.mock('@/lib/marketing/signup-db', () =>
   Object.fromEntries(
@@ -49,8 +50,9 @@ vi.mock('@/lib/marketing/signup-db', () =>
     ]),
   ),
 );
+let salt: string | null = 'a-long-enough-salt-value';
 vi.mock('@/lib/marketing/quota', () => ({
-  visitorSalt: () => 'a-long-enough-salt-value',
+  visitorSalt: () => salt,
   visitorHash: (ip: string | null) => Promise.resolve(ip ? `hash(${ip})` : null),
 }));
 
@@ -95,7 +97,9 @@ beforeEach(() => {
   db.checkSignupCode.mockResolvedValue({ ok: true, email: 'maya@example.com', firstName: 'Maya', lastName: 'Torres', businessName: 'Maya Fit' });
   db.createCoachAccount.mockResolvedValue({ ok: true, userId: 'user-1' });
   db.completeSignup.mockResolvedValue({ ok: true, workspaceId: 'ws-1', trialEndsAt: '2026-12-31T00:00:00Z' });
+  db.findCompletedSignup.mockResolvedValue(null);
   db.deleteAccount.mockClear();
+  salt = 'a-long-enough-salt-value';
   send.mockClear();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -126,6 +130,28 @@ describe('startSignup', () => {
     expect(JSON.stringify(args)).not.toContain('correct horse');
     expect(mailed[0]!.to).toBe('maya@example.com');
     expect(mailed[0]!.subject).toMatch(/^\d{6} is your Sovafit code$/);
+    // The inbox isn't proved yet: the email never repeats the typed name.
+    expect(mailed[0]!.text).not.toContain('Maya');
+  });
+
+  it('production without the visitor salt or the code pepper: refused before the database', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('RECOVERY_CODE_PEPPER', 'recovery-pepper-0123456789');
+    salt = null;
+    expect(await startSignup(START, details())).toMatchObject({ step: 'details', message: has(/isn’t working/) });
+    salt = 'a-long-enough-salt-value';
+    vi.stubEnv('RECOVERY_CODE_PEPPER', '');
+    expect(await startSignup(START, details())).toMatchObject({ step: 'details', message: has(/isn’t working/) });
+    expect(calls).not.toContain('startSignupRow');
+  });
+
+  it('the code hash is keyed with the server pepper', async () => {
+    vi.stubEnv('SIGNUP_CODE_PEPPER', 'pepper-one-0123456789');
+    await startSignup(START, details());
+    const one = (db.startSignupRow.mock.calls[0]![0] as { id: string; codeHash: string });
+    const code = /\d{6}/.exec(mailed[0]!.subject)![0];
+    const { signupCodeHash } = await import('@/lib/marketing/signup');
+    expect(one.codeHash).toBe(await signupCodeHash(one.id, code, 'pepper-one-0123456789'));
   });
 
   it('the ?region= override never changes the market: the country is Cloudflare\'s', async () => {
@@ -152,6 +178,7 @@ describe('startSignup', () => {
     const r = await startSignup(START, details());
     expect(r).toMatchObject({ step: 'code', email: 'maya@example.com' });
     expect(mailed[0]!.subject).not.toMatch(/code/);
+    expect(mailed[0]!.text).not.toContain('Maya');
     expect(mailed[0]!.text).toContain('https://coach.sovafit.app/sign-in');
   });
 
@@ -176,7 +203,8 @@ describe('finishSignup', () => {
   it('checks the code, creates the account, completes, welcomes, then sends the coach to sign in', async () => {
     const err = await finishSignup(AT_CODE, code()).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(Redirect);
-    expect((err as Redirect).url).toBe('https://coach.sovafit.app/sign-in?email=maya%40example.com&welcome=1');
+    // No email in the address.
+    expect((err as Redirect).url).toBe('https://coach.sovafit.app/sign-in?welcome=1');
     expect(calls).toEqual(['billingEnabled', 'turnstile', 'checkSignupCode', 'createCoachAccount', 'completeSignup', 'mail']);
     expect(db.createCoachAccount.mock.calls[0]![0]).toEqual({ email: 'maya@example.com', password: 'correct horse battery', firstName: 'Maya', lastName: 'Torres' });
     expect(mailed[0]!.subject).toBe('Welcome to Sovafit');
@@ -186,7 +214,7 @@ describe('finishSignup', () => {
     requestHeaders = new Headers({ host: '127.0.0.1:3000' });
     vi.stubEnv('MARKETING_DEV_HOST', '127.0.0.1');
     const err = (await finishSignup(AT_CODE, code()).catch((e: unknown) => e)) as Redirect;
-    expect(err.url).toBe('http://localhost:3000/sign-in?email=maya%40example.com&welcome=1');
+    expect(err.url).toBe('http://localhost:3000/sign-in?welcome=1');
   });
 
   it('billing off: refused', async () => {
@@ -214,6 +242,22 @@ describe('finishSignup', () => {
     expect(r).toMatchObject({ step: 'code', message: has(/try again/i) });
     expect(db.deleteAccount).toHaveBeenCalledWith('user-1');
     expect(mailed).toHaveLength(0);
+  });
+
+  it('a lost answer from a sign-up that did commit is a success, and the account is kept', async () => {
+    db.completeSignup.mockResolvedValue({ ok: false, reason: 'unavailable' });
+    db.findCompletedSignup.mockResolvedValue({ ok: true, workspaceId: 'ws-1', trialEndsAt: '2026-12-31T00:00:00Z' });
+    const err = await finishSignup(AT_CODE, code()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Redirect);
+    expect(db.findCompletedSignup).toHaveBeenCalledWith('0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', 'user-1');
+    expect(db.deleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('another sign-up of the same person finished first: trial_used, and this account is removed', async () => {
+    db.completeSignup.mockResolvedValue({ ok: false, reason: 'trial_used' });
+    expect((await finishSignup(AT_CODE, code())).message).toMatch(/already had a free trial/);
+    expect(db.findCompletedSignup).not.toHaveBeenCalled();
+    expect(db.deleteAccount).toHaveBeenCalledWith('user-1');
   });
 
   it('an email that got an account meanwhile is sent to sign in', async () => {

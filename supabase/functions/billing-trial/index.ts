@@ -25,10 +25,14 @@ type Due = { workspace_id: string; kind: string; about: string; email: string; f
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-function sameSecret(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
+/** Compares SHA-256 digests (always 32 bytes) in constant time, so neither the content nor the length leaks. */
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
+  const da = new Uint8Array(x);
+  const db = new Uint8Array(y);
   let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < da.length; i++) diff |= da[i]! ^ db[i]!;
   return diff === 0;
 }
 
@@ -37,7 +41,7 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, mailer, coachS
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     const secret = req.headers.get('x-billing-secret');
-    if (!cronSecret || secret === null || !sameSecret(secret, cronSecret)) return json({ error: 'Unauthorized' }, 401);
+    if (!cronSecret || secret === null || !(await sameSecret(secret, cronSecret))) return json({ error: 'Unauthorized' }, 401);
 
     const { data, error } = await admin.rpc('claim_trial_emails');
     if (error) {

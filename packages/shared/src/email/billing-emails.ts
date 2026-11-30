@@ -39,8 +39,9 @@ function render(subject: string, firstName: string, paras: Para[]): RenderedEmai
   return { subject, html, text };
 }
 
-export function renderSignupCodeEmail(p: { firstName: string; code: string }): RenderedEmail {
-  const r = render(`${p.code} is your Sovafit code`, p.firstName, [
+// The code and notice emails go to an address nobody has proved yet, so they never repeat a name the visitor typed.
+export function renderSignupCodeEmail(p: { code: string }): RenderedEmail {
+  const r = render(`${p.code} is your Sovafit code`, '', [
     'Enter this code on the sign-up page to finish creating your Sovafit account:',
     p.code,
     'The code works for 15 minutes. If you didn’t ask for it, ignore this email: no account is made without it.',
@@ -52,18 +53,18 @@ export function renderSignupCodeEmail(p: { firstName: string; code: string }): R
 export type SignupNoticeReason = 'exists' | 'trial_used';
 
 /** Sent instead of a code, so the sign-up form never reveals whether an email or business is known. */
-export function renderSignupNoticeEmail(p: { firstName: string; reason: SignupNoticeReason; signInUrl: string }): RenderedEmail {
+export function renderSignupNoticeEmail(p: { reason: SignupNoticeReason; signInUrl: string }): RenderedEmail {
   const signIn = { link: p.signInUrl, label: 'Sign in to Sovafit' };
   const help = 'If this wasn’t you, ignore this email. Questions: reply to support@sovafit.app.';
   if (p.reason === 'exists') {
-    return render('You already have a Sovafit account', p.firstName, [
+    return render('You already have a Sovafit account', '', [
       'Someone, probably you, tried to sign up to Sovafit with this email address. It already has an account, so no new one was made.',
       signIn,
       'Forgot your password? Use “Forgot password?” on the sign-in page.',
       help,
     ]);
   }
-  return render('About your Sovafit sign-up', p.firstName, [
+  return render('About your Sovafit sign-up', '', [
     'This email address already had a free trial of Sovafit, so we couldn’t start another one.',
     'If you’d like to keep coaching with Sovafit, sign in to your account, or reply to this email and a person will help.',
     signIn,
