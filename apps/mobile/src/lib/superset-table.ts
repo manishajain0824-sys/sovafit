@@ -207,3 +207,16 @@ export function tickLine(log: WorkoutLogDoc, sets: readonly LineSet[], done: boo
       return completeSetWith(acc, s.setId, values, ctx.nowIso);
     }, log);
 }
+
+/** About how wide a character of the column labels' bold caption is (pt, at the app's text size). */
+const LABEL_CHAR = 7.4;
+/** The number dot and its gap before the label. */
+const LABEL_DOT = 28;
+
+/**
+ * Whether an exercise's label fits over its columns beside its number dot. When it doesn't, only the dot shows (it
+ * matches the card above), never a word cut short like "Crosso…" (design review).
+ */
+export function labelFits(label: string, groupWidth: number, fontScale = 1): boolean {
+  return label.length * LABEL_CHAR * Math.max(1, fontScale) <= groupWidth - LABEL_DOT;
+}

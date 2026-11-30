@@ -1,7 +1,7 @@
 import { WorkoutDoc, completeSet, completeSetWith, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { buildPage, buildSections, type SupersetPageModel } from './log-flow-model';
-import { columnLabels, tickLine, supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES } from './superset-table';
+import { columnLabels, labelFits, tickLine, supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES } from './superset-table';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -216,5 +216,14 @@ describe('tickLine (the round ✓)', () => {
     const [a, b] = sets(log, 0);
     expect(a.completedAt).toBe(NOW);
     expect(b).toMatchObject({ completedAt: null, actualReps: null, actualWeightKg: null });
+  });
+});
+
+describe('labelFits', () => {
+  it('a word that fits shows beside the dot; one that would be cut leaves the dot alone', () => {
+    expect(labelFits('Row', 74)).toBe(true);
+    expect(labelFits('Crossover', 74)).toBe(false);
+    expect(labelFits('Crossover', 140)).toBe(true);
+    expect(labelFits('Row', 50, 2)).toBe(false);
   });
 });
