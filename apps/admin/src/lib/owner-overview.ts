@@ -85,6 +85,3 @@ export function productHealthItems(h: OwnerOverview['health'], now: Date, agoTex
   // They only appear past a threshold (up on last week or over 50), so leaving them out hides nothing most weeks.
   return items;
 }
-
-/** The Coaches "Clients / limit" cell's muted part (no plans yet, so no limit). */
-export const NO_PLAN = 'no plan yet';

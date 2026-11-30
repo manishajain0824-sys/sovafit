@@ -355,6 +355,15 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </li>
                 <li>
                   <span className={cx('ic')}>
+                    <InjuryIcon />
+                  </span>
+                  <p>
+                    <b>Injuries and limitations</b>
+                    <span>On a body map, with a reminder as you plan</span>
+                  </p>
+                </li>
+                <li>
+                  <span className={cx('ic')}>
                     <svg
                       viewBox="0 0 24 24"
                       fill="none"
@@ -433,6 +442,25 @@ export default async function Page({ searchParams }: SitePageProps) {
                   <p>
                     <b>Community</b>
                     <span>A private group for your clients</span>
+                  </p>
+                </li>
+                <li>
+                  <span className={cx('ic')}>
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M2.5 12h2M19.5 12h2M6.5 8v8M17.5 8v8M4.5 9.5v5M19.5 9.5v5M6.5 12h11" />
+                    </svg>
+                  </span>
+                  <p>
+                    <b>Exercise library</b>
+                    <span>Add your own, with YouTube how-tos</span>
                   </p>
                 </li>
               </ul>
@@ -541,6 +569,15 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </li>
                 <li>
                   <span className={cx('ic')}>
+                    <InjuryIcon />
+                  </span>
+                  <p>
+                    <b>Tell you what hurts</b>
+                    <span>Add an injury from the app, so you know</span>
+                  </p>
+                </li>
+                <li>
+                  <span className={cx('ic')}>
                     <svg
                       viewBox="0 0 24 24"
                       fill="none"
@@ -599,6 +636,26 @@ export default async function Page({ searchParams }: SitePageProps) {
                   <p>
                     <b>Community</b>
                     <span>Share wins with the group</span>
+                  </p>
+                </li>
+                <li>
+                  <span className={cx('ic')}>
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M7 18.5h10.5a4 4 0 00.6-7.95A6 6 0 006.6 9.1 4.7 4.7 0 007 18.5z" />
+                      <path d="M3 3l18 18" />
+                    </svg>
+                  </span>
+                  <p>
+                    <b>Works offline</b>
+                    <span>Sets save and sync once back online</span>
                   </p>
                 </li>
               </ul>
@@ -797,5 +854,23 @@ export default async function Page({ searchParams }: SitePageProps) {
         </div>
       </section>
     </SiteShell>
+  );
+}
+
+/** Injuries and limitations: a plaster. */
+function InjuryIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2.8" y="8" width="18.4" height="8" rx="4" transform="rotate(-45 12 12)" />
+      <path d="M10 10h.01M14 10h.01M10 14h.01M14 14h.01" />
+    </svg>
   );
 }
