@@ -46,6 +46,8 @@ export type ColorToken =
   | 'onBrand'
   | 'brandDot'
   | 'logoMark'
+  /** Behind a QR code (and its quiet zone): white in both themes, or a scanner can't read it on a dark page. */
+  | 'qrLight'
   // Superset exercises, by their place in the superset (approved logger board, 2026-11-28): blue, orange, teal,
   // olive/yellow. Always shown with the exercise's number, never colour alone. No pink (PO rule).
   | 'exercise1'
@@ -168,6 +170,7 @@ const light: Roles = {
   onBrand: '#171717',
   brandDot: '#F3E9DE',
   logoMark: '#8E5030', // the Sova owl in the logo: deep copper on light
+  qrLight: '#FFFFFF',
   exercise1: '#173E73', // blue
   exercise2: '#A85B00', // orange (white numeral 5.0 : 1)
   exercise3: '#007A80', // teal
@@ -218,6 +221,7 @@ const dark: Roles = {
   onBrand: '#171717',
   brandDot: '#F3E9DE',
   logoMark: '#B8734F', // brand copper on dark (the dark lockup: copper owl, ivory wordmark)
+  qrLight: '#FFFFFF',
   exercise1: '#4E98E6', // blue
   exercise2: '#DB8A34', // orange
   exercise3: '#5EEAD4', // teal

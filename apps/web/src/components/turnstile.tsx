@@ -22,8 +22,9 @@ declare global {
 export type TurnstileHandle = { reset: () => void };
 
 
-/** `appearance`: 'interaction-only' shows the widget only when Cloudflare needs a tap (the public site's short forms). */
-export function Turnstile({ siteKey, action, onToken, ref, appearance = 'always' }: { siteKey: string; action: TurnstileAction; onToken?: (token: string) => void; ref?: Ref<TurnstileHandle>; appearance?: 'always' | 'interaction-only' }) {
+/** `appearance`: 'interaction-only' shows the widget only when Cloudflare needs a tap (the public site's short forms).
+ *  `theme`: 'dark' on the espresso signed-out pages (AuthShell), 'light' on the cream public site. */
+export function Turnstile({ siteKey, action, onToken, ref, appearance = 'always', theme = 'light' }: { siteKey: string; action: TurnstileAction; onToken?: (token: string) => void; ref?: Ref<TurnstileHandle>; appearance?: 'always' | 'interaction-only'; theme?: 'light' | 'dark' }) {
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const [token, setToken] = useState('');
@@ -44,7 +45,7 @@ export function Turnstile({ siteKey, action, onToken, ref, appearance = 'always'
       sitekey: siteKey,
       action,
       size: 'flexible',
-      theme: 'light',
+      theme,
       appearance,
       callback: (t: string) => update(t),
       'expired-callback': () => update(''),
@@ -54,7 +55,7 @@ export function Turnstile({ siteKey, action, onToken, ref, appearance = 'always'
       if (widget.current) window.turnstile?.remove(widget.current);
       widget.current = null;
     };
-  }, [ready, siteKey, action, update, appearance]);
+  }, [ready, siteKey, action, update, appearance, theme]);
 
   useImperativeHandle(ref, () => ({
     reset: () => {
