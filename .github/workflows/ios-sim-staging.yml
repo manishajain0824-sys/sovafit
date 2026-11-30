@@ -1,0 +1,354 @@
+name: iOS Simulator (staging)
+
+# Builds the iPhone app for the iOS Simulator in Release, on update channel STAGING and pointed at the STAGING
+# Supabase project (the same build as the local OTA rehearsal, ~/sovafit-ops/reviews/ota-staging-rehearsal.md), on a
+# GitHub macOS runner, then runs a Maestro flow on one or more simulators and uploads screenshots, video and logs.
+# For testing on iPhone/iPad simulators without Xcode on the owner's Mac. Runbook: docs/runbooks/ios-sim-cloud.md.
+#
+# Run: Actions -> iOS Simulator (staging) -> Run workflow, or
+#   gh workflow run ios-sim-staging.yml --ref <branch> -f devices="iPhone SE (3rd generation),iPhone 17" -f flow=cloud/launch.yaml
+# Inputs: devices (comma-separated simulator names, one runner each), flow (file or folder under
+# apps/mobile/.maestro), drill (none | crash-a).
+#
+# Never production: the build gets the public staging values from plugins/release-env.js (no secrets), prebuild runs
+# without SOVAFIT_UPDATE_CHANNEL (so Expo.plist asks for `staging`), the Xcode release guard refuses any other
+# database for a staging build, and the "Guard" step fails the job if the built app contains the production Supabase
+# URL or project ref or asks for channel `production`.
+#
+# OTA crash drill A (drill: crash-a; runs from main only, needs the EXPO_TOKEN secret in the `staging` Environment):
+#   1. build: the staging Release app from this commit (embedded JS = main).
+#   2. drill-publish: commits a throw in the sign-in screen locally (never pushed) and publishes it to EAS branch
+#      `staging` with scripts/publish-update.sh (all its guards: clean tree, fingerprint listed for staging, staging
+#      database only). Its fingerprint must equal the built app's.
+#   3. simulate: flow cloud/ota-open-twice.yaml on every device: fresh install, three cold starts with screenshots;
+#      artifacts hold the video, the app's device log (expo-updates + JS errors), the expo-updates DB and crash reports.
+#   4. drill-restore (always, once step 2 published): fixes forward by publishing the unmodified commit to `staging`,
+#      so staging ends healthy. To prove recovery, run again with drill none and flow cloud/ota-open-twice.yaml.
+#
+# The repo is public, so artifacts are public: the app artifact holds only public staging values; the evidence
+# artifacts show staging (made-up) data, and the test account's email/password are scrubbed from every text file.
+on:
+  # TEMPORARY (removed before review): proves the workflow builds before it exists on main.
+  push:
+    branches: [chore/ios-sim-cloud]
+  workflow_dispatch:
+    inputs:
+      devices:
+        description: 'Simulators, comma-separated (e.g. iPhone SE (3rd generation),iPhone 17,iPad Air 11-inch (M3))'
+        type: string
+        default: 'iPhone 17'
+      flow:
+        description: 'Maestro flow file or folder under apps/mobile/.maestro (ignored for drill crash-a)'
+        type: string
+        default: 'cloud/launch.yaml'
+      drill:
+        description: 'OTA drill: none, or crash-a (publishes a crashing update to channel staging; main only)'
+        type: choice
+        options: [none, crash-a]
+        default: none
+  workflow_call:
+    inputs:
+      devices:
+        type: string
+        default: 'iPhone 17'
+      flow:
+        type: string
+        default: 'cloud/launch.yaml'
+      drill:
+        type: string
+        default: none
+
+permissions:
+  contents: read
+
+# Drills share the one staging channel, so only one at a time; plain runs never wait for each other.
+concurrency:
+  group: ios-sim-staging-${{ (inputs.drill == 'crash-a') && 'drill' || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  XCODE_APP: /Applications/Xcode_27.2.app
+  MAESTRO_VERSION: 2.12.1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      devices: ${{ steps.check.outputs.devices }}
+      flow: ${{ steps.check.outputs.flow }}
+      drill: ${{ steps.check.outputs.drill }}
+    steps:
+      - name: Check inputs
+        id: check
+        env:
+          DEVICES: ${{ inputs.devices || (github.event_name == 'push' && 'iPhone SE (3rd generation),iPhone 17,iPad Air 11-inch (M3)') || 'iPhone 17' }}
+          FLOW: ${{ inputs.flow || 'cloud/launch.yaml' }}
+          DRILL: ${{ inputs.drill || 'none' }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          case "$DRILL" in
+            none) ;;
+            crash-a)
+              [ "$REF" = "refs/heads/main" ] || fail "Drills publish to channel staging and run from main only."
+              FLOW=cloud/ota-open-twice.yaml ;;
+            *) fail "drill must be none or crash-a." ;;
+          esac
+          printf '%s' "$FLOW" | grep -Eq '^[A-Za-z0-9_./-]+$' || fail "flow may hold only letters, digits, _ . / -"
+          case "$FLOW" in /*|*..*) fail "flow must be a path under apps/mobile/.maestro." ;; esac
+          devices="$(DEVICES="$DEVICES" node -e '
+            const d = process.env.DEVICES.split(",").map((s) => s.trim()).filter(Boolean);
+            if (!d.length || d.length > 5 || d.some((n) => !/^[A-Za-z0-9 ().-]+$/.test(n))) process.exit(1);
+            console.log(JSON.stringify([...new Set(d)]));')" || fail "devices: 1-5 comma-separated simulator names."
+          { echo "devices=$devices"; echo "flow=$FLOW"; echo "drill=$DRILL"; } >> "$GITHUB_OUTPUT"
+          echo "::notice::Devices $devices, flow $FLOW, drill $DRILL"
+
+  build:
+    needs: setup
+    runs-on: xcode-27
+    timeout-minutes: 120
+    outputs:
+      fingerprint: ${{ steps.fp.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP/Contents/Developer" && xcodebuild -version
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Fingerprint (runtime version)
+        id: fp
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          fp="$(npx expo-updates runtimeversion:resolve --platform ios 2>/dev/null | node -e 'console.log(JSON.parse(require("fs").readFileSync(0)).runtimeVersion)')"
+          printf '%s' "$fp" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::Could not compute the fingerprint"; exit 1; }
+          echo "fingerprint=$fp" >> "$GITHUB_OUTPUT"
+          echo "::notice::Fingerprint $fp"
+
+      # Staging only: public values from plugins/release-env.js, no analytics. No SOVAFIT_UPDATE_CHANNEL, so the
+      # build asks for channel `staging`.
+      - name: Write staging env and prebuild
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          bash scripts/write-staging-env.sh
+          env -u SOVAFIT_UPDATE_CHANNEL -u SOVAFIT_RELEASE_TARGET npx expo prebuild --platform ios --clean --no-install > "$RUNNER_TEMP/prebuild.log" 2>&1 || { tail -40 "$RUNNER_TEMP/prebuild.log"; exit 1; }
+          grep -A1 expo-channel-name ios/*/Supporting/Expo.plist | grep -q '<string>staging</string>' || { echo "::error::Expo.plist does not ask for channel staging"; exit 1; }
+
+      # Download cache only (pod sources), so a stale cache can never change what gets built.
+      - name: Cache CocoaPods downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ steps.fp.outputs.fingerprint }}
+          restore-keys: pods-${{ runner.os }}-
+      # Compiler cache keyed on the native fingerprint. ccache hashes the compiler inputs (not file times like
+      # DerivedData, which a fresh checkout invalidates anyway), so a stale entry is a miss, never a wrong object.
+      - name: Cache ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.ccache-sovafit
+          key: ios-sim-ccache-${{ steps.fp.outputs.fingerprint }}
+          restore-keys: ios-sim-ccache-
+
+      - name: pod install (with ccache)
+        working-directory: apps/mobile/ios
+        env:
+          USE_CCACHE: '1'
+        run: |
+          set -euo pipefail
+          command -v ccache >/dev/null || brew install --quiet ccache
+          pod install > "$RUNNER_TEMP/pod.log" 2>&1 || { tail -40 "$RUNNER_TEMP/pod.log"; exit 1; }
+
+      - name: Build (Release, iOS Simulator)
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          export CCACHE_DIR="$HOME/.ccache-sovafit"
+          ccache -M 3G >/dev/null; ccache -z >/dev/null
+          start=$(date +%s)
+          xcodebuild -workspace ios/Sovafit.xcworkspace -scheme Sovafit -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > "$RUNNER_TEMP/build.log" 2>&1 || true
+          grep -E '(^| )error:|\*\* BUILD' "$RUNNER_TEMP/build.log" | head -30 || true
+          echo "Build took $(( $(date +%s) - start )) s"; ccache -s | head -12 || true
+          [ -d build/dd/Build/Products/Release-iphonesimulator/Sovafit.app ] || { tail -60 "$RUNNER_TEMP/build.log"; echo "::error::Build failed"; exit 1; }
+
+      # The production guard: the job fails if the built app could reach production in any way.
+      - name: Guard (staging only, never production)
+        working-directory: apps/mobile
+        env:
+          FP: ${{ steps.fp.outputs.fingerprint }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          APP=build/dd/Build/Products/Release-iphonesimulator/Sovafit.app
+          PROD_URL="$(node -p 'require("./plugins/release-env.js").PRODUCTION_SUPABASE_URL')"
+          PROD_REF="$(printf '%s' "$PROD_URL" | sed -E 's#https://([a-z]+)\..*#\1#')"
+          [ -n "$PROD_REF" ] && [ "$PROD_REF" != "$PROD_URL" ] || fail "Could not read the production project ref"
+          ch="$(/usr/libexec/PlistBuddy -c 'Print :EXUpdatesRequestHeaders:expo-channel-name' "$APP/Expo.plist")"
+          [ "$ch" = staging ] || fail "The built app asks for update channel '$ch', not staging"
+          if grep -rqaF "$PROD_REF" "$APP"; then fail "The built app contains the production Supabase project ($PROD_REF)"; fi
+          [ -f "$APP/main.jsbundle" ] || fail "No embedded main.jsbundle (not a Release build?)"
+          node -e '
+            const g = require("./scripts/update-guards.js");
+            const p = g.bundleProblems("staging", require("fs").readFileSync(process.argv[1], "latin1"));
+            for (const e of p) console.error("::error::" + e.replace("exported", "embedded"));
+            process.exit(p.length ? 1 : 0);' "$APP/main.jsbundle"
+          built="$(cat "$APP/EXUpdates.bundle/fingerprint" 2>/dev/null || true)"
+          [ "$built" = "$FP" ] || echo "::warning::Built fingerprint '$built' differs from the checkout's $FP (OTA updates for $FP will not reach it)"
+          echo "Guard OK: channel staging, staging database only, fingerprint $built."
+          tar -czf "$RUNNER_TEMP/Sovafit-sim.tgz" -C "$(dirname "$APP")" Sovafit.app
+          rm -f .env.local
+
+      # Tarred (keeps the executable bit). Public staging values only; kept one day.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sovafit-sim-app
+          path: ${{ runner.temp }}/Sovafit-sim.tgz
+          retention-days: 1
+          if-no-files-found: error
+
+  drill-publish:
+    needs: [setup, build]
+    if: needs.setup.outputs.drill == 'crash-a'
+    runs-on: xcode-27
+    # Branch policy: main only. EXPO_TOKEN must be an Environment (or repo) secret; the workflow never creates one.
+    environment: staging
+    timeout-minutes: 30
+    steps:
+      - name: Check EXPO_TOKEN
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: '[ -n "$EXPO_TOKEN" ] || { echo "::error::EXPO_TOKEN secret is missing (staging Environment). Add it, then re-run."; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Commit the drill crash locally (never pushed)
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          f='src/app/(auth)/sign-in.tsx'
+          F="$f" node -e '
+            const fs = require("fs"); const f = process.env.F; const s = fs.readFileSync(f, "utf8");
+            const at = "export default function SignIn() {\n";
+            if (!s.includes(at)) { console.error("sign-in.tsx changed: update the drill patch"); process.exit(1); }
+            fs.writeFileSync(f, s.replace(at, at + "  console.error(\"[ota-drill] A: sign-in throws\");\n  if (Date.now() > 0) throw new Error(\"OTA crash drill A (staging only)\");\n"));'
+          git -c user.name="ios-sim-staging" -c user.email="ci@invalid" commit -qam "drill: OTA crash drill A (staging only, not pushed)"
+      - name: Publish the drill update to channel staging
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          BUILT_FP: ${{ needs.build.outputs.fingerprint }}
+          EAS_UPDATE_SKIP_ENVIRONMENT_CHECK: '1'
+        run: |
+          set -euo pipefail
+          fp="$(npx expo-updates runtimeversion:resolve --platform ios 2>/dev/null | node -e 'console.log(JSON.parse(require("fs").readFileSync(0)).runtimeVersion)')"
+          [ "$fp" = "$BUILT_FP" ] || { echo "::error::Fingerprint here ($fp) is not the built app's ($BUILT_FP)"; exit 1; }
+          # The branch is fixed to staging here; publish-update.sh also checks the bundle talks only to staging.
+          bash scripts/publish-update.sh staging "OTA crash drill A (run $GITHUB_RUN_ID)" < /dev/null
+
+  simulate:
+    needs: [setup, build, drill-publish]
+    if: always() && needs.build.result == 'success' && (needs.drill-publish.result == 'success' || needs.drill-publish.result == 'skipped')
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJSON(needs.setup.outputs.devices) }}
+    steps:
+      - name: Artifact name
+        env:
+          MATRIX_DEVICE: ${{ matrix.device }}
+        run: echo "SAFE_NAME=$(printf '%s' "$MATRIX_DEVICE" | tr -c 'A-Za-z0-9-' '-')" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP/Contents/Developer" && xcodebuild -version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sovafit-sim-app
+          path: ${{ runner.temp }}/app
+      - name: Unpack and re-check the app (staging only)
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/app/Sovafit-sim.tgz" -C "$RUNNER_TEMP/app"
+          APP="$RUNNER_TEMP/app/Sovafit.app"
+          PROD_REF="$(node -p 'require("./apps/mobile/plugins/release-env.js").PRODUCTION_SUPABASE_URL' | sed -E 's#https://([a-z]+)\..*#\1#')"
+          if grep -rqaF "$PROD_REF" "$APP"; then echo "::error::The app contains the production Supabase project"; exit 1; fi
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :EXUpdatesRequestHeaders:expo-channel-name' "$APP/Expo.plist")" = staging ] || { echo "::error::Not channel staging"; exit 1; }
+          echo "APP=$APP" >> "$GITHUB_ENV"
+      - name: Install Maestro
+        run: |
+          set -euo pipefail
+          curl -fsSL https://get.maestro.mobile.dev | MAESTRO_VERSION="$MAESTRO_VERSION" bash > /dev/null
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Run the flow
+        env:
+          DEVICE: ${{ matrix.device }}
+          FLOW: ${{ needs.setup.outputs.flow }}
+          # Optional client test account for sign-in flows (cloud/sign-in.yaml). Not set yet: see the runbook.
+          MAESTRO_EMAIL: ${{ secrets.STAGING_MOBILE_CLIENT_EMAIL }}
+          MAESTRO_PASSWORD: ${{ secrets.STAGING_MOBILE_CLIENT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_arm64:-${JAVA_HOME_21_arm64:-${JAVA_HOME:-}}}"
+          if [ -z "$JAVA_HOME" ] || [ ! -x "$JAVA_HOME/bin/java" ]; then
+            brew install --quiet openjdk@17
+            JAVA_HOME="$(brew --prefix openjdk@17)"; export JAVA_HOME
+          fi
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash apps/mobile/scripts/ci-sim-run.sh "$DEVICE" "$APP" "$FLOW" "$RUNNER_TEMP/out"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sim-${{ env.SAFE_NAME }}
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+          if-no-files-found: warn
+
+  drill-restore:
+    needs: [setup, drill-publish, simulate]
+    if: always() && needs.drill-publish.result == 'success'
+    runs-on: xcode-27
+    environment: staging
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Fix forward (what recovered the rehearsal): the unmodified commit becomes the newest staging update.
+      - name: Publish the unmodified commit to channel staging
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_UPDATE_SKIP_ENVIRONMENT_CHECK: '1'
+        run: bash scripts/publish-update.sh staging "OTA crash drill A - fix forward (run $GITHUB_RUN_ID)" < /dev/null

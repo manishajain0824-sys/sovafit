@@ -1,0 +1,15 @@
+# Cloud simulator smoke (.github/workflows/ios-sim-staging.yml): a fresh install of the staging Release app starts,
+# talks to nothing it shouldn't, and shows the sign-in form. Needs no account.
+appId: app.caltracker.client
+name: launch
+---
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 60000
+- takeScreenshot: launch-sign-in
+- assertVisible:
+    id: password-input
