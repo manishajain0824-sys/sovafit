@@ -105,7 +105,8 @@ export async function loadToday(today: IsoDate): Promise<TodayData> {
     const [logs, extras] = await Promise.all([readCachedTodayLogs(today), readCachedTodayExtras(today)]);
     return { kind: 'today', workouts: cached.map(summaryOf), next: null, logs, extras, offline: true, plans: plansOf(cached), plansLater: null };
   }
-  if (workouts.length === 0 && isFirstTimeClient(any)) {
+  // The first-time welcome, unless a workout not on the plan was logged today: then Today shows it (not "Rest day").
+  if (workouts.length === 0 && isFirstTimeClient(any) && (await logsRead).extras.length === 0) {
     return { kind: 'first-time', coachName: await fetchMyCoachName() };
   }
   // Read alongside the rest but never waited for: the cards show the exercise count until the plans arrive.

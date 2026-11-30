@@ -93,6 +93,17 @@ describe('loadToday: one round to the server (build 18)', () => {
     expect(log.cacheTodayLogs).toHaveBeenCalledWith(DAY, [], [extraRow]);
   });
 
+  it('a new client (no workouts yet) who logged an extra workout today sees it, not the welcome', async () => {
+    api.fetchWorkoutsBetween.mockResolvedValue([]);
+    api.fetchAnyWorkout.mockResolvedValue([]);
+    api.fetchNextWorkout.mockResolvedValue(null);
+    log.fetchLogsForDays.mockResolvedValue([]);
+    log.fetchExtraLogs.mockResolvedValue([extraRow]);
+    await expect(loadToday(DAY)).resolves.toMatchObject({ kind: 'today', workouts: [], next: null, extras: [extraRow] });
+    log.fetchExtraLogs.mockResolvedValue([]);
+    await expect(loadToday(DAY)).resolves.toEqual({ kind: 'first-time', coachName: 'Luca' });
+  });
+
   it('extra workouts that can’t be read fall back to the saved copy, without losing the logs read', async () => {
     api.fetchWorkoutsBetween.mockResolvedValue([summary('w1')]);
     api.fetchAnyWorkout.mockResolvedValue([summary('w1')]);
