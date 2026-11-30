@@ -1,10 +1,14 @@
 import { buildServerErrorEvent } from './caltracker/analytics/server-error.ts';
+import { applyUsageSharing, fetchUsageSharing } from './caltracker/analytics/usage-sharing.ts';
+import { publishableKey } from './keys.ts';
 
 /**
  * Reports Edge Function failures to PostHog as `$exception` (code `server_error`, `where: fn:<name>`), without
  * delaying the response: the send is handed to `EdgeRuntime.waitUntil` when there is one.
  * Privacy: only builder fields leave (no message, stack, request body or headers). The user id comes from the
  * bearer JWT's `sub`, decoded but NOT verified: attribution only, it grants nothing. No key = no-op.
+ * Usage statistics switch (public.privacy_prefs): for a signed-in caller the switch is read first, with their own
+ * token (RLS); off = nothing is sent, unreadable = sent without their id or session.
  */
 
 type Env = { get(key: string): string | undefined };
@@ -32,14 +36,25 @@ function base64UrlDecode(value: string): string {
   );
 }
 
-function userIdFromAuth(header: string | null): string | null {
+function bearerToken(header: string | null): string | null {
+  return header?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? null;
+}
+
+function userIdFromToken(token: string | null): string | null {
   try {
-    const match = header?.match(/^Bearer\s+(\S+)$/i);
-    if (!match) return null;
-    const sub: unknown = (JSON.parse(base64UrlDecode(match[1].split('.')[1] ?? '')) as { sub?: unknown }).sub;
+    if (!token) return null;
+    const sub: unknown = (JSON.parse(base64UrlDecode(token.split('.')[1] ?? '')) as { sub?: unknown }).sub;
     return typeof sub === 'string' ? sub : null;
   } catch {
     return null;
+  }
+}
+
+function safePublishableKey(env: Env): string | undefined {
+  try {
+    return publishableKey(env);
+  } catch {
+    return undefined;
   }
 }
 
@@ -61,15 +76,32 @@ function report(req: Request, where: string, error: unknown, hasError: boolean, 
     const env = deps.env ?? Deno.env;
     const key = env.get('POSTHOG_SERVER_KEY');
     if (!key) return;
-    const event = buildServerErrorEvent({
+    const token = deps.anonymous ? null : bearerToken(req.headers.get('authorization'));
+    const distinctId = userIdFromToken(token);
+    const input = {
       ...(hasError ? { error } : {}),
       code: 'server_error',
       where,
-      distinctId: deps.anonymous ? null : userIdFromAuth(req.headers.get('authorization')),
+      distinctId,
       sessionId: req.headers.get('x-posthog-session-id'),
-    });
+    };
     const fetchImpl = deps.fetch ?? ((url, init) => fetch(url, init));
-    const pending = send({ api_key: key, ...event }, key, env.get('POSTHOG_HOST') || DEFAULT_HOST, fetchImpl);
+    const pending = (async () => {
+      const allowed = distinctId
+        ? applyUsageSharing(
+            input,
+            await fetchUsageSharing({
+              supabaseUrl: env.get('SUPABASE_URL'),
+              apiKey: safePublishableKey(env),
+              accessToken: token,
+              fetchImpl,
+            }),
+          )
+        : input;
+      if (!allowed) return;
+      const event = buildServerErrorEvent(allowed);
+      await send({ api_key: key, ...event }, key, env.get('POSTHOG_HOST') || DEFAULT_HOST, fetchImpl);
+    })().catch(() => {});
     const waitUntil = 'waitUntil' in deps ? deps.waitUntil : runtimeWaitUntil();
     if (waitUntil) waitUntil(pending);
     else pending.catch(() => {});

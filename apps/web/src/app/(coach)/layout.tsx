@@ -19,6 +19,7 @@ import { loadUnreadTotal } from './messages/data';
 import { MessagesNavLink } from './messages-nav-link';
 import { NavLink } from './nav-link';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { loadShareUsage } from '@/lib/privacy-prefs';
 import styles from './coach.module.css';
 
 // `tab`: on an iPhone the tab bar has it, so the More sheet leaves it out.
@@ -41,18 +42,21 @@ export default async function CoachLayout({ children }: { children: React.ReactN
   const coach = await requireCoach();
   const fullName = `${coach.firstName} ${coach.lastName}`.trim() || coach.email;
   const supabase = createServerSupabase();
-  const [avatarUrl, unread, billing] = await Promise.all([
+  const [avatarUrl, unread, billing, shareUsage] = await Promise.all([
     coachAvatarUrl(),
     // A failed count must not take the whole dashboard down; the sidebar badge refetches by itself in the browser.
     supabase.then((s) => loadUnreadTotal(s, coach.workspaceId, coach.userId)).catch(() => 0),
     // Trial days left (billing step 2); nothing while billing is switched off.
     supabase.then((s) => loadWorkspaceBilling(s, coach.workspaceId)).catch(() => ({ state: { kind: 'none' as const }, status: null })),
+    // "Share anonymous usage statistics" (Profile). Unreadable = no analytics on this page rather than a guess.
+    supabase.then((s) => loadShareUsage(s, coach.userId)).catch(() => false),
   ]);
   // PostHog gets the internal id only. The internal-account list is a server-only secret, so no email reaches the page.
   const person = {
     id: coach.userId,
     workspaceId: coach.workspaceId,
     internal: isInternalEmail(coach.email, parseInternalEmails(process.env.ANALYTICS_INTERNAL_EMAILS)),
+    shareUsage,
   };
   return (
     <AnalyticsProvider person={person}>

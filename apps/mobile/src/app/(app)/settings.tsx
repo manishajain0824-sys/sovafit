@@ -24,6 +24,7 @@ import { useCachedLoad } from '@/lib/use-cached-load';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { usePush } from '@/lib/use-push';
 import { useSaveUnits, useUnits } from '@/lib/use-units';
+import { useShareUsage } from '@/lib/usage-sharing';
 import type { ShownError } from '@/lib/error-shown';
 import { palette, pressedOpacity, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -100,6 +101,10 @@ export default function SettingsScreen() {
       <SettingsGroup title="Account">
         <SettingsRow testID="settings-units" label="Units" accessory={<UnitsSwitch />} />
         <SettingsRow testID="settings-privacy-delete" label="Privacy & delete account" onPress={() => router.push('/privacy')} />
+      </SettingsGroup>
+
+      <SettingsGroup title="Privacy">
+        <ShareUsageSwitch />
       </SettingsGroup>
 
       {lockCardNative.isSupported() ? (
@@ -184,6 +189,39 @@ function LockCardSwitch() {
         onToggle={() => void set(!on)}
         last
       />
+    </View>
+  );
+}
+
+const SHARE_USAGE_LABEL = 'Share anonymous usage statistics';
+const SHARE_USAGE_NOTE = 'Which screens and buttons get used, never your workouts, meals or messages. Applies on all your devices.';
+
+/**
+ * "Share anonymous usage statistics" (privacy policy: consent can be withdrawn at any time). On until switched off;
+ * saved to the account, so it follows the person to their other devices. Off stops analytics on this phone at once.
+ */
+function ShareUsageSwitch() {
+  const { space } = useTheme();
+  const { on, set } = useShareUsage();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<ShownError | null>(null);
+  if (on === null) return null;
+  const toggle = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await set(!on);
+    } catch {
+      setError({ code: 'save_failed' });
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <View style={{ paddingHorizontal: space[3], paddingBottom: error ? space[2] : 0 }}>
+      <SwitchRow testID="settings-share-usage" label={SHARE_USAGE_LABEL} note={SHARE_USAGE_NOTE} on={on} disabled={saving} onToggle={() => void toggle()} last />
+      {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
     </View>
   );
 }

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { beforeSend } from '../../src/analytics/before-send';
 
+/** Every event (recordings aside) asks PostHog not to look up a location from the IP address. */
+const G = { $geoip_disable: true } as const;
+
 describe('beforeSend (web)', () => {
   it('scrubs secrets out of URLs', () => {
     const out = beforeSend({
@@ -34,7 +37,7 @@ describe('beforeSend (web)', () => {
 
   it('drops page titles, which can contain client names', () => {
     const out = beforeSend({ event: '$pageview', properties: { title: 'Maya Patel · Clients', $title: 'x', $prev_pageview_pathname: '/invite/abc' } });
-    expect(out?.properties).toEqual({ $prev_pageview_pathname: '/invite/[token]' });
+    expect(out?.properties).toEqual({ $prev_pageview_pathname: '/invite/[token]', ...G });
   });
 
   it('strips text and attributes from the elements chain except ph-label', () => {
@@ -47,14 +50,14 @@ describe('beforeSend (web)', () => {
 
   it('sanitizes custom event properties but keeps PostHog $ properties', () => {
     const out = beforeSend({ event: 'task_completed', properties: { task: 'build_program', note: 'secret', $lib: 'web' } });
-    expect(out?.properties).toEqual({ task: 'build_program', $lib: 'web' });
+    expect(out?.properties).toEqual({ task: 'build_program', $lib: 'web', ...G });
   });
 
   it('keeps the routing fields PostHog needs', () => {
     const out = beforeSend({ event: 'task_started', properties: { token: 'phc', distinct_id: 'u1', task: 'log_meal' } });
-    expect(out?.properties).toEqual({ token: 'phc', distinct_id: 'u1', task: 'log_meal' });
+    expect(out?.properties).toEqual({ token: 'phc', distinct_id: 'u1', task: 'log_meal', ...G });
     const pv = beforeSend({ event: '$pageview', properties: { token: 'phc', distinct_id: 'u1' } });
-    expect(pv?.properties).toEqual({ token: 'phc', distinct_id: 'u1' });
+    expect(pv?.properties).toEqual({ token: 'phc', distinct_id: 'u1', ...G });
   });
 
   it('sanitizes $set person properties away from custom events', () => {
@@ -113,9 +116,9 @@ describe('beforeSend (nested values)', () => {
     expect(beforeSend({ event: '$web_vitals', properties: {} })).toBeNull();
   });
   it('keeps the click label on autocaptured clicks only', () => {
-    expect(beforeSend({ event: '$autocapture', properties: { label: 'nav_clients' } })?.properties).toEqual({ label: 'nav_clients' });
-    expect(beforeSend({ event: '$rageclick', properties: { label: 'assign_save' } })?.properties).toEqual({ label: 'assign_save' });
-    expect(beforeSend({ event: '$pageview', properties: { label: 'x' } })?.properties).toEqual({});
+    expect(beforeSend({ event: '$autocapture', properties: { label: 'nav_clients' } })?.properties).toEqual({ label: 'nav_clients', ...G });
+    expect(beforeSend({ event: '$rageclick', properties: { label: 'assign_save' } })?.properties).toEqual({ label: 'assign_save', ...G });
+    expect(beforeSend({ event: '$pageview', properties: { label: 'x' } })?.properties).toEqual(G);
   });
 });
 
@@ -135,9 +138,9 @@ describe('beforeSend (phone labels)', () => {
 
 describe('beforeSend (label pattern)', () => {
   it('drops click labels that do not follow area_action', () => {
-    expect(beforeSend({ event: '$autocapture', properties: { label: 'Save button' } })?.properties).toEqual({});
-    expect(beforeSend({ event: '$autocapture', properties: { label: 'client_[id]' } })?.properties).toEqual({});
-    expect(beforeSend({ event: '$autocapture', properties: { label: 'assign_save' } })?.properties).toEqual({ label: 'assign_save' });
+    expect(beforeSend({ event: '$autocapture', properties: { label: 'Save button' } })?.properties).toEqual(G);
+    expect(beforeSend({ event: '$autocapture', properties: { label: 'client_[id]' } })?.properties).toEqual(G);
+    expect(beforeSend({ event: '$autocapture', properties: { label: 'assign_save' } })?.properties).toEqual({ label: 'assign_save', ...G });
   });
   it('removes ph-label from elements when it does not match', () => {
     const out = beforeSend({
@@ -185,5 +188,20 @@ describe('beforeSend (phone label copied into tag_name)', () => {
   it('blanks a bad tag in the elements chain', () => {
     const out = beforeSend({ event: '$autocapture', properties: { $elements_chain: 'client Luca:nth-child="1";client-Luca:attr__ph-label="client-Luca";log_add_set:attr__ph-label="log_add_set";button.btn:nth-child="2"' } });
     expect(out?.properties.$elements_chain).toBe(':nth-child="1";:;log_add_set:attr__ph-label="log_add_set";button.btn:nth-child="2"');
+  });
+});
+
+describe('beforeSend (IP address)', () => {
+  it('never sends an IP address and turns off GeoIP for every event', () => {
+    for (const event of ['$pageview', '$autocapture', '$screen', 'app_opened', '$identify']) {
+      const properties: Record<string, unknown> = { $ip: '203.0.113.7', $lib: 'web' };
+      const out = beforeSend({ event, properties });
+      expect(out?.properties.$ip).toBeUndefined();
+      expect(out?.properties.$geoip_disable).toBe(true);
+    }
+  });
+
+  it('leaves recordings untouched', () => {
+    expect(beforeSend({ event: '$snapshot', properties: { $session_id: 's' } })?.properties).toEqual({ $session_id: 's' });
   });
 });

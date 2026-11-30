@@ -18,6 +18,14 @@ import {
 
 let client: PostHog | null = null;
 let identifiedAs: string | null = null;
+/**
+ * "Share anonymous usage statistics" (Profile; public.privacy_prefs, see ../usage-sharing.ts). Off: PostHog is opted
+ * out (the SDK keeps that on the phone across launches, so nothing goes out at the next start either) and nothing
+ * below sends anything.
+ */
+let sharing = true;
+/** The signed-in person, kept so switching sharing back on names them again. */
+let lastPerson: AnalyticsPerson | null = null;
 
 /** Who is signed in. Only the id and workspace id reach PostHog; the email is read here just for the internal flag. */
 export interface AnalyticsPerson {
@@ -53,7 +61,24 @@ export function getAnalyticsClient(): PostHog | null {
   return client;
 }
 
+/** Whether the signed-in person shares usage statistics. Off stops PostHog at once; on starts it again. */
+export function setUsageSharing(on: boolean): void {
+  sharing = on;
+  if (!on) tracker.clear();
+  const ph = getAnalyticsClient();
+  if (!ph) return;
+  try {
+    if (!on && !ph.optedOut) void ph.optOut().catch(() => undefined);
+    if (on && ph.optedOut) void ph.optIn().catch(() => undefined);
+  } catch {
+    // ignore
+  }
+  if (!on) identifiedAs = null;
+  else if (lastPerson) identifyPerson(lastPerson);
+}
+
 export function track(event: EventName, props?: Record<string, unknown>): void {
+  if (!sharing) return;
   const ph = getAnalyticsClient();
   if (!ph) return;
   try {
@@ -72,6 +97,7 @@ export function currentScreen(): string {
 
 export function screen(name: string): void {
   current = name;
+  if (!sharing) return;
   const ph = getAnalyticsClient();
   if (!ph) return;
   try {
@@ -82,10 +108,11 @@ export function screen(name: string): void {
 }
 
 export function identifyPerson(person: AnalyticsPerson): void {
+  lastPerson = person;
   const ph = getAnalyticsClient();
   // Again when the coach workspace arrives (it loads after the session), so the person gets it.
   const key = `${person.id}:${person.workspaceId ?? ''}`;
-  if (!ph || identifiedAs === key) return;
+  if (!ph || !sharing || identifiedAs === key) return;
   try {
     ph.identify(person.id, {
       role: 'client',
@@ -110,6 +137,9 @@ export function getTaskTracker(): TaskTracker {
 export function resetAnalytics(): void {
   tracker.clear();
   identifiedAs = null;
+  lastPerson = null;
+  // The next person's own switch is applied when they sign in (reset also clears the SDK's opt-out).
+  sharing = true;
   const ph = getAnalyticsClient();
   if (!ph) return;
   try {

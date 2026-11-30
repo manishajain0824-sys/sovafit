@@ -13,7 +13,11 @@ export interface OutgoingEvent {
 
 const URL_KEY = /(url|pathname|referrer|screen_name)$/i;
 const ROUTING_KEYS = new Set(['token', 'distinct_id']);
-const DROPPED_KEYS = ['title', '$title', '$el_text'];
+// `$ip`: the browser and phone SDKs never set it today, but it must never be sent if one starts to (privacy policy:
+// no IP-derived data; the PostHog project also has "Discard client IP data" on, docs/runbooks/analytics.md).
+const DROPPED_KEYS = ['title', '$title', '$el_text', '$ip'];
+/** Recordings pass through untouched (rrweb masks them in the browser); every other event asks PostHog for no GeoIP. */
+const UNTOUCHED_EVENTS = new Set(['$snapshot']);
 /** PostHog events we never send: they can carry raw URLs or error text. */
 const DROPPED_EVENTS = /^\$(exception|web_vitals)/;
 /** Click events where the button's own `label` (set via data-ph-capture-attribute-label) is kept. */
@@ -144,6 +148,8 @@ export function beforeSend<E extends OutgoingEvent>(input: E): E | null {
     else if (URL_KEY.test(key) && typeof value === 'string') props[key] = scrubUrl(value);
     else props[key] = value;
   }
+  // PostHog would otherwise look up the city and country of the request's IP address.
+  if (!UNTOUCHED_EVENTS.has(input.event)) props.$geoip_disable = true;
   const out = { ...input, properties: props };
   if (custom) {
     delete out.$set;

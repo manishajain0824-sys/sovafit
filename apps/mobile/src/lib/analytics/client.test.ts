@@ -91,3 +91,70 @@ describe('identifyPerson (phone)', () => {
     expect(unset?.$unset).toEqual(expect.arrayContaining(['name', 'email', 'workspace_name']));
   });
 });
+
+describe('usage statistics switch (phone)', () => {
+  function mockOptable() {
+    const capture = vi.fn();
+    const identify = vi.fn();
+    const screen = vi.fn(() => Promise.resolve());
+    const state = { optedOut: false };
+    const optOut = vi.fn(() => {
+      state.optedOut = true;
+      return Promise.resolve();
+    });
+    const optIn = vi.fn(() => {
+      state.optedOut = false;
+      return Promise.resolve();
+    });
+    vi.doMock('posthog-react-native', () => ({
+      default: class {
+        capture = capture;
+        identify = identify;
+        screen = screen;
+        reset = vi.fn();
+        optOut = optOut;
+        optIn = optIn;
+        get optedOut() {
+          return state.optedOut;
+        }
+      },
+    }));
+    return { capture, identify, screen, optOut, optIn };
+  }
+
+  it('off: opts the SDK out (kept across launches) and sends nothing', async () => {
+    vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test');
+    const ph = mockOptable();
+    const { identifyPerson, screen, setUsageSharing, track } = await import('./client');
+    setUsageSharing(false);
+    expect(ph.optOut).toHaveBeenCalledOnce();
+    track('app_opened');
+    screen('today');
+    identifyPerson({ id: 'u1', email: 'a@example.com', workspaceId: 'w1' });
+    expect(ph.capture).not.toHaveBeenCalled();
+    expect(ph.screen).not.toHaveBeenCalled();
+    expect(ph.identify).not.toHaveBeenCalled();
+  });
+
+  it('back on: opts in and names the person again', async () => {
+    vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test');
+    const ph = mockOptable();
+    const { identifyPerson, setUsageSharing, track } = await import('./client');
+    setUsageSharing(false);
+    identifyPerson({ id: 'u1', email: 'a@example.com', workspaceId: 'w1' });
+    setUsageSharing(true);
+    expect(ph.optIn).toHaveBeenCalledOnce();
+    expect(ph.identify).toHaveBeenCalledOnce();
+    track('app_opened');
+    expect(ph.capture.mock.calls.map((c: unknown[]) => c[0])).toContain('app_opened');
+  });
+
+  it('on when already on does not touch the SDK', async () => {
+    vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test');
+    const ph = mockOptable();
+    const { setUsageSharing } = await import('./client');
+    setUsageSharing(true);
+    expect(ph.optIn).not.toHaveBeenCalled();
+    expect(ph.optOut).not.toHaveBeenCalled();
+  });
+});

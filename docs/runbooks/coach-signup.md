@@ -21,7 +21,7 @@ Emails: the code, the welcome and the "no code for you" notice come from the web
 ## Abuse protections
 
 - One trial per person: the email is normalised (lower case, `+tag` removed, Gmail dots removed, googlemail = gmail)
-  and kept in `trial_claims` even when the workspace or account is deleted. An email that already has an account
+  and kept in `trial_claims` for 3 years, also when the workspace or account is deleted. An email that already has an account
   counts too.
 - **Privacy policy:** it must say that we keep this normalised email after an account is deleted, only to stop the
   same person from taking a second free trial (trial-abuse prevention). Add this before billing is switched on.
@@ -50,8 +50,8 @@ Emails: the code, the welcome and the "no code for you" notice come from the web
 
 | What | Kept | Why |
 |---|---|---|
-| `coach_signups` (email, name, business, country, time zone, code hash) | unfinished: deleted after 7 days by `billing-expire-trials`; finished: until the account is deleted (cascade) | the sign-up in progress; which account it made |
-| `trial_claims` (normalised email, business key) | for good, also after the account or workspace is deleted | one trial per person (privacy policy must say so, above) |
+| `coach_signups` (email, name, business, country, time zone, code hash) | unfinished (abandoned, expired, decoys): deleted 7 days after they started; finished: until the account is deleted (cascade), at most 3 years after completion. Daily `privacy-retention` job, also while billing is off | the sign-up in progress; which account it made |
+| `trial_claims` (normalised email, business key) | 3 years after the claim (daily `privacy-retention` job), also after the account or workspace is deleted | one trial per person (privacy policy says so, above) |
 | `billing_email_log` | with the workspace | each trial email goes once |
 
 Admin-created coaches (admin site "Add coach") get no `trial_claims` row: their trial is set by the admins (it starts
@@ -84,8 +84,10 @@ trial emails stop, the banner disappears. Accounts already made stay.
 |---|---|---|
 | `billing-expire-trials` | hourly at :05 | trials past their end → Free; unfinished sign-ups older than 7 days deleted |
 | `billing-trial-emails` | hourly at :25 | posts to `billing-trial`, which sends what `claim_trial_emails()` returns |
+| `privacy-retention` | daily at 03:15 UTC, billing on or off | trial claims older than 3 years, unfinished sign-ups older than 7 days and finished sign-ups older than 3 years deleted (`private.privacy_retention()` returns the counts) |
 
 With billing on but the Vault secrets missing, `billing-trial-emails` fails loudly in `cron.job_run_details`.
 
 Code: `supabase/migrations/20261130300000_coach_signup.sql`, `20261130300100_billing_trial_jobs.sql`,
+`20261130500100_trial_record_retention.sql`,
 `apps/web/src/app/marketing/signup/`, `supabase/functions/billing-trial/`.
