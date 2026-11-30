@@ -98,17 +98,26 @@ const SECTIONS: LegalSection[] = [
             answer your clients’ requests about their data (we help: clients can see and delete their own data in the app,
             and we answer requests sent to us);
           </li>
-          <li>make sure any staff you add to your space follow these terms; you are responsible for what they do.</li>
+          <li>make sure any staff you add to your space follow these terms; you are responsible for what they do;</li>
+          <li>not invite anyone under 18: Sovafit isn’t built for children;</li>
+          <li>
+            remember that private notes are hidden in the client’s app but are still your client’s personal data: write
+            them as if your client could ask for a copy, because they can.
+          </li>
         </ul>
         <h3>For coaches’ client data, we agree to:</h3>
         <ul>
-          <li>use it only to provide Sovafit to you and your clients, as described in the Privacy Policy;</li>
+          <li>
+            process it only on your instructions as set out in these terms, to provide Sovafit to you and your clients, as
+            described in the Privacy Policy;
+          </li>
           <li>keep it secure and let only Sovafit staff who need it see it, to fix problems, with key actions logged;</li>
           <li>
             use only the service providers listed in the Privacy Policy, and update that list before adding a new one;
           </li>
           <li>tell you without undue delay if a security breach affects your clients’ data;</li>
-          <li>help you respond to your clients’ requests, and delete the data as the Privacy Policy describes.</li>
+          <li>help you respond to your clients’ requests, and delete the data as the Privacy Policy describes;</li>
+          <li>give you a copy of your clients’ data in a common format if you ask before your account closes.</li>
         </ul>
         <p>
           <b>Please note:</b> if a client deletes their Sovafit account, everything about them is erased, including the
@@ -142,7 +151,8 @@ const SECTIONS: LegalSection[] = [
           </li>
         </ul>
         <p>
-          Every plan has every feature. Yearly plans cost 10 times the monthly price (two months free). The prices on our{' '}
+          Every coach plan includes every coaching feature; plans differ by client limit. Yearly plans cost 10 times the
+          monthly price (two months free). We may change the Free plan’s terms with 30 days’ notice. The prices on our{' '}
           <a href="/pricing">pricing page</a> at the time you pay are the ones that apply.
         </p>
         <h3>Rupees or dollars</h3>
@@ -374,7 +384,8 @@ const SECTIONS: LegalSection[] = [
       <p>
         These terms are governed by the laws of India. If something goes wrong, please contact us first (section 17): most
         problems are solved quickly that way. Otherwise the courts at <Who field="courtsCity" />, India decide disputes, but you keep
-        any right you have as a consumer to bring a claim where you live.
+        any right you have as a consumer to bring a claim where you live. If you are a business outside India, you agree
+        to these courts.
       </p>
     ),
   },
@@ -421,6 +432,11 @@ const SECTIONS: LegalSection[] = [
           <Who field="grievanceOfficer" />, Sovafit, <Who field="address" />, email <Mail />.
         </p>
         <p>We acknowledge every complaint within 48 hours and resolve it within 30 days.</p>
+        <p>
+          Complaints about content in messages or the community: we acknowledge within 24 hours and resolve within 15 days.
+          If a post shows someone’s private or intimate images without consent, we remove it within 24 hours of being
+          told.
+        </p>
       </>
     ),
   },

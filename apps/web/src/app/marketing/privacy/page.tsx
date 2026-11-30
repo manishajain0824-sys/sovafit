@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { LegalDoc, Mail, Who, type LegalSection } from '@/components/site/legal-doc';
+import { LegalDoc, Mail, Ph, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
@@ -64,8 +64,8 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <b>What your coach records about you:</b> injuries and limitations, assessments (for example posture, movement
-            tests and muscles to work on), private coach notes, documents your coach uploads, and sessions your coach logs
-            for you.
+            tests and muscles to work on), private coach notes, tasks your coach sets you, documents your coach uploads,
+            and sessions your coach logs for you.
           </li>
           <li>
             <b>Forms:</b> your answers to forms your coach sends. These may include health questions your coach asks.
@@ -97,7 +97,8 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Billing:</b> your plan and its status, your Razorpay customer and subscription numbers, and for each payment
             the amount, currency, fees, tax, payment method, card network, last four digits and issuing country of the card,
-            or your UPI ID. Razorpay holds your full card details; we never see them.
+            or your UPI ID, and any referral or promo code you used. Razorpay holds your full card details; we never see
+            them.
           </li>
           <li>
             <b>Your content:</b> workouts, programs, exercises and photos, forms, meal ideas, notes and messages.
@@ -144,8 +145,10 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li>Your coach sees these values next to the ones you log yourself.</li>
           <li>
-            We never use Apple Health data for advertising or marketing, never sell it, never send it to our usage
-            statistics, and never share it with anyone except your coach.
+            We never use Apple Health data for advertising or marketing, never sell it and never send it to our usage
+            statistics. Only you and your coach (and staff in your coach’s space) can see it. It is stored by the
+            providers that store all Sovafit data (section 6), including our encrypted backups, and Sovafit staff see it
+            only to fix a problem you ask us about.
           </li>
           <li>We never write anything to Apple Health.</li>
           <li>
@@ -186,8 +189,8 @@ const SECTIONS: LegalSection[] = [
           </li>
         </ul>
         <p>
-          We ask for your consent when you create an account and when you turn on optional features such as Apple Health
-          and notifications. Some uses are allowed by law without separate consent, such as keeping tax records or using
+          When you join, we show you this policy, and optional features such as Apple Health and notifications ask for
+          your permission first. Some uses are allowed by law without separate consent, such as keeping tax records or using
           information you give us for the purpose you gave it. You can withdraw consent at any time (section 10); some
           features stop working without the data they need.
         </p>
@@ -237,7 +240,8 @@ const SECTIONS: LegalSection[] = [
             <b>Resend</b> (United States): sends our emails.
           </li>
           <li>
-            <b>Zoho</b>: our support mailbox (support@sovafit.app), including messages from our website forms.
+            <b>Zoho</b> (<Ph>[country: confirm in Zoho admin, likely United States]</Ph>): our support mailbox
+            (support@sovafit.app), including messages from our website forms.
           </li>
           <li>
             <b>PostHog</b> (United States): usage statistics.
@@ -253,6 +257,12 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <b>GitHub</b> (United States): stores our encrypted backups, which only we can open.
+          </li>
+          <li>
+            <b>YouTube</b> (Google, United States): plays exercise videos a coach links to. On the coach website videos
+            load from YouTube’s privacy-enhanced domain; in messages, the app and website show a YouTube preview picture
+            and open YouTube when you tap it. YouTube sees your IP address and, if you play a video, may store data in your
+            browser or app under Google’s privacy policy.
           </li>
         </ul>
         <p>We will update this list before we start using a new provider that processes your data.</p>
@@ -302,7 +312,8 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Backups:</b> encrypted copies of the database and files, made every night. Nightly copies are kept for 30
             days, and one copy a month is kept for 12 months, so a deleted account can remain in a backup for up to 12
-            months. One extra backup made by hand in November 2026 will be deleted after 12 months. Backups are used only
+            months. One extra encrypted backup made by hand in November 2026 is kept offline by us and will be deleted by
+            28 November 2027. Backups are used only
             to recover from a disaster; if we ever restore one, we erase again any account that had been deleted.
           </li>
           <li>
@@ -317,12 +328,16 @@ const SECTIONS: LegalSection[] = [
             Kept for 3 years.
           </li>
           <li>
-            <b>Payment records:</b> as long as Indian tax and accounting law requires (currently up to 8 years), even after
-            an account is deleted.
+            <b>Payment records:</b> as long as Indian tax and accounting law requires{' '}
+            <Ph>[period: pending CA, about 6 to 8 years]</Ph>, even after an account is deleted.
           </li>
           <li>
             <b>Notifications waiting to be sent:</b> 30 days. <b>Scrambled connection codes</b> used for limits: about 2
             days. <b>Server logs</b> at our providers: a few days.
+          </li>
+          <li>
+            <b>If your coach closes their space:</b> a short record (your name, the space’s name and dates) so we can tell
+            you, kept until you delete your account.
           </li>
           <li>
             <b>Staff action log:</b> kept as a record. After an account is deleted it holds only that account’s random
@@ -386,7 +401,11 @@ const SECTIONS: LegalSection[] = [
           <b>In India</b>, if you are not happy with our answer, you can complain to the Data Protection Board of India.{' '}
           <b>In the United States</b>, we don’t sell or share personal data for targeted advertising, so there is nothing
           to opt out of. If your state gives you privacy rights, use the same email address, and if we refuse a request you
-          can ask us to look at it again.
+          can ask us to look at it again.{' '}
+          <Ph>[MHMDA decision pending owner: a “Consumer health data” section for Washington, Nevada and similar state laws, or limiting US availability]</Ph>
+        </p>
+        <p>
+          You can ask for this policy in any of the languages listed in the Eighth Schedule to the Constitution of India.
         </p>
       </>
     ),
@@ -404,7 +423,8 @@ const SECTIONS: LegalSection[] = [
         <p>
           No system is perfectly secure. If a breach affects your personal data, we will tell you without undue delay, with
           what happened, what it means for you and what we are doing. We will also report it to the Data Protection Board of
-          India and to CERT-In as Indian law requires, and tell affected coaches so they can inform their clients.
+          India and to CERT-In as Indian law requires, and, where US law requires, to affected people and regulators in
+          the United States. We also tell affected coaches so they can inform their clients.
         </p>
       </>
     ),
@@ -437,6 +457,10 @@ const SECTIONS: LegalSection[] = [
         <li>
           <b>iPhone app:</b> your sign-in is kept in the iPhone’s secure storage.
         </li>
+        <li>
+          <b>YouTube:</b> exercise videos and message previews load from YouTube (section 6). If you play a video, YouTube
+          may store data in your browser or app.
+        </li>
       </ul>
     ),
   },
@@ -445,7 +469,8 @@ const SECTIONS: LegalSection[] = [
     title: '15. Children',
     body: (
       <p>
-        Sovafit is for people aged 18 and over. We don’t knowingly collect data from anyone younger. If you think a child is using Sovafit, email <Mail /> and we
+        Sovafit is for people aged 18 and over. Coaches agree not to invite anyone under 18. We don’t knowingly collect
+        data from anyone younger. If you think a child is using Sovafit, email <Mail /> and we
         will delete the account.
       </p>
     ),
