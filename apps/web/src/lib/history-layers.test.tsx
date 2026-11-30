@@ -472,6 +472,55 @@ describe('review fixes', () => {
     expect(window.location.pathname + window.location.search).toBe('/workouts/w1');
     expect(seq()).toBe(base);
   });
+
+  it('the page changing its address under a pop-up in it (replaceParam): the page\'s entry gets it, so Back lands there', async () => {
+    window.history.replaceState({ ...(window.history.state as object), __NA: true }, '', '/workouts/w1');
+    pushLayer(() => undefined, { address: { param: 'sheet', id: 'move-w1' } });
+    // The router writes the address it knows, with the new choice and without the ?sheet=.
+    window.history.replaceState({ __NA: true, tab: 'notes' }, '', '/workouts/w1?tab=notes');
+    await settle(200);
+    expect(window.location.pathname + window.location.search).toBe('/workouts/w1?tab=notes&sheet=move-w1');
+    const router = vi.fn();
+    window.addEventListener('popstate', router);
+    await userBack();
+    window.removeEventListener('popstate', router);
+    // Hidden from the router, which already has this address.
+    expect(router).not.toHaveBeenCalled();
+    expect(window.location.pathname + window.location.search).toBe('/workouts/w1?tab=notes');
+    expect((window.history.state as { tab?: string }).tab).toBe('notes');
+    expect(seq()).toBe(base);
+  });
+
+  it('a pop-up closed while the page\'s new address is written under it stays closed (its ?sheet= goes)', async () => {
+    const layer = pushLayer(() => undefined, { address: { param: 'sheet', id: 'invite-a' } });
+    window.history.replaceState({ __NA: true }, '', '/workouts/w1?tab=notes');
+    // Escape at once, while the write is stepping back under it.
+    await act(() => layer.release());
+    await settle(200);
+    expect(window.location.pathname + window.location.search).toBe('/workouts/w1?tab=notes');
+    expect(seq()).toBe(base);
+  });
+
+  it('a pop-up in the address opened over another one: Back lands on the first with its own ?sheet=', async () => {
+    pushLayer(() => undefined, { address: { param: 'sheet', id: 'invite-a' } });
+    pushLayer(() => undefined, { address: { param: 'sheet', id: 'plan-a' } });
+    expect(new URL(window.location.href).searchParams.get('sheet')).toBe('plan-a');
+    await userBack();
+    expect(new URL(window.location.href).searchParams.get('sheet')).toBe('invite-a');
+    await userBack();
+    expect(new URL(window.location.href).searchParams.get('sheet')).toBeNull();
+    expect(seq()).toBe(base);
+  });
+
+  it('a router write naming another pop-up (a leftover ?sheet= from a reload) gets the open one\'s id', async () => {
+    pushLayer(() => undefined, { address: { param: 'sheet', id: 'move-w1' } });
+    window.history.replaceState({ __NA: true }, '', '/workouts/w1?sheet=delete-w9');
+    await settle();
+    expect(window.location.pathname + window.location.search).toBe('/workouts/w1?sheet=move-w1');
+    await userBack();
+    expect(window.location.pathname + window.location.search).toBe('/workouts/w1');
+    expect(seq()).toBe(base);
+  });
 });
 
 describe('links inside a layer', () => {

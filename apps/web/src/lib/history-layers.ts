@@ -195,12 +195,28 @@ function withoutClosed(url: string | URL | null | undefined): string | URL | nul
 /** The page a deferred push will land on: a write asked meanwhile belongs to that page. */
 let pendingPushPath: string | null = null;
 
-/** Next.js's own part of the current entry's history state (`__NA` and its tree), empty before it has written one. */
+/**
+ * The keys of Next.js's own part of a history entry's state: `__NA` (the app router can handle the entry) and its tree.
+ * Its history patch passes a write that carries them straight through. Internal to Next, so a unit test reads them
+ * from the installed Next (history-layers-next.test.ts): an upgrade that renames them fails there.
+ */
+export const NEXT_HISTORY_KEYS = ['__NA', '__PRIVATE_NEXTJS_INTERNALS_TREE'] as const;
+
+/** Next.js's own part of the current entry's history state, empty before it has written one. */
 function routerState(): Record<string, unknown> {
   const state = window.history.state as Record<string, unknown> | null;
   const own: Record<string, unknown> = {};
-  for (const key of ['__NA', '__PRIVATE_NEXTJS_INTERNALS_TREE']) if (state?.[key] !== undefined) own[key] = state[key];
+  for (const key of NEXT_HISTORY_KEYS) if (state?.[key] !== undefined) own[key] = state[key];
   return own;
+}
+
+/** The pop-up in the address that is open now (the top-most pushed one), if any. */
+function openAddress(): { param: string; id: string } | undefined {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const e = stack[i]!;
+    if (e.pushed && e.address) return e.address;
+  }
+  return undefined;
 }
 
 /**
@@ -208,12 +224,22 @@ function routerState(): Record<string, unknown> {
  * know the `?sheet=<id>` (rawPush kept it out), so it is put back, or the address would show the pop-up as closed.
  */
 function withOpen(url: string | URL | null | undefined): string | URL | null | undefined {
-  if (url == null || !topIsCurrent()) return url;
-  const open = [...stack].reverse().find((e) => e.pushed && e.address);
-  if (!open?.address) return url;
+  const open = openAddress();
+  if (url == null || !open || !topIsCurrent()) return url;
   const u = new URL(String(url), window.location.href);
-  if (u.pathname !== window.location.pathname || u.searchParams.has(open.address.param)) return url;
-  u.searchParams.set(open.address.param, open.address.id);
+  // Its own id, not just any: a leftover ?sheet= (a reload) names another pop-up.
+  if (u.pathname !== window.location.pathname || u.searchParams.get(open.param) === open.id) return url;
+  u.searchParams.set(open.param, open.id);
+  return `${u.pathname}${u.search}${u.hash}`;
+}
+
+/** `url` without the open pop-up's `?sheet=<id>`: the page's own address, for the page's entry under the layers. */
+function withoutOpen(url: string | URL | null | undefined): string | URL | null | undefined {
+  const open = openAddress();
+  if (url == null || !open) return url;
+  const u = new URL(String(url), window.location.href);
+  if (u.searchParams.get(open.param) !== open.id) return url;
+  u.searchParams.delete(open.param);
   return `${u.pathname}${u.search}${u.hash}`;
 }
 
@@ -239,13 +265,14 @@ function rawPush(entry: Entry) {
     const { param, id } = entry.address;
     closedAddresses.delete(param);
     // A leftover ?sheet= (a shared link, a reload while open): off this entry first, so Back lands on the plain page.
-    if (new URL(window.location.href).searchParams.has(param)) {
+    // Not the ?sheet= of a pop-up still open under this one: Back lands on that pop-up, with its address.
+    const under = stack.some((e) => e !== entry && e.pushed && e.address?.param === param);
+    if (!under && new URL(window.location.href).searchParams.has(param)) {
       const plain = withParam(window.location.href, param, null);
       // Without the router's state, so the router takes the plain address too (it loaded the page with the
       // ?sheet=, and never hears the closing step that lands here).
       const state = { ...(window.history.state as Record<string, unknown> | null) };
-      delete state.__NA;
-      delete state.__PRIVATE_NEXTJS_INTERNALS_TREE;
+      for (const key of NEXT_HISTORY_KEYS) delete state[key];
       write(() => window.history.replaceState(state, '', plain));
     }
     url = withParam(window.location.href, param, id);
@@ -680,17 +707,19 @@ export function installHistoryLayers() {
       const next: Record<string, unknown> = { ...base, [SEQ]: typeof cur[SEQ] === 'number' ? cur[SEQ] : nextSeq() };
       const target = url != null ? new URL(String(url), window.location.href).href : window.location.href;
       const ours = stack.filter((s) => s.pushed);
-      if (target !== window.location.href && ours.length > 0 && topIsCurrent() && ours.every((s) => !s.address)) {
+      if (target !== window.location.href && ours.length > 0 && topIsCurrent()) {
         // The page changed its own address (a search, a tab, a save) while layers or the guard are on top: write it
-        // on the page's entry, then put ours back on top of it.
+        // on the page's entry, then put ours back on top of it. Also under a pop-up in the address: written on its
+        // entry only, Back (hidden from the router, which has the new address) would land on the old one.
         // A different page (router.replace after a delete): the layers don't come back on top of it.
         const leaving = new URL(target).pathname !== window.location.pathname;
         if (leaving) for (const g of guards) if (g.active) g.bypassed = true;
+        const pageUrl = withoutOpen(url);
         void rewriteUnder(
           ours,
           () => {
             const c = h.state && typeof h.state === 'object' ? (h.state as Record<string, unknown>) : {};
-            innerReplace.call(h, { ...base, [SEQ]: typeof c[SEQ] === 'number' ? c[SEQ] : nextSeq() }, unused, url);
+            innerReplace.call(h, { ...base, [SEQ]: typeof c[SEQ] === 'number' ? c[SEQ] : nextSeq() }, unused, pageUrl);
             currentSeq = seqOf(h.state);
           },
           { keep: !leaving },
@@ -755,6 +784,8 @@ async function rewriteUnder(entries: Entry[], apply: () => void, { keep = true }
             continue;
           }
         }
+        // Closed while it was off (release() during the step back): it stays off.
+        if (e.closing) continue;
         rawPush(e);
       }
     },
@@ -774,6 +805,8 @@ export function pushLayer(onBack: () => BackResult, options: { address?: { param
     release: () => {
       if (!stack.includes(entry)) {
         if (armed?.entry === entry) armed.released = true;
+        // Taken off for a moment by rewriteUnder: it isn't put back.
+        entry.closing = true;
         return Promise.resolve();
       }
       entry.closing = true;
