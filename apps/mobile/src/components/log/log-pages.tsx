@@ -604,7 +604,12 @@ export function SupersetPage({
                         ) : null}
                         {/* The chip only: its one-line explanation shows once on the page, below. */}
                         <ExerciseBadges badges={ex.badges} help={null} testID={`badges-${idKey}`} />
-                        {plan.kind === 'table' ? <Badge testID={`tracking-${idKey}`} label={ex.trackingLabel} tone="surface" /> : null}
+                        {/* The tracking type, as a quiet caption (a pill made each card a line taller on an iPhone SE). */}
+                        {plan.kind === 'table' ? (
+                          <Text testID={`tracking-${idKey}`} style={[text('caption'), styles.soft]}>
+                            {ex.trackingLabel}
+                          </Text>
+                        ) : null}
                       </View>
                     ) : null}
                   </View>
