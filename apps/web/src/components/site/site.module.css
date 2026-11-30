@@ -898,3 +898,44 @@ a.plan:hover .go{text-decoration:underline;text-underline-offset:4px}
 .ph .hd>span:last-child{display:block}
 /* Accessibility: copper-l on the highlighted plan (pine-3) is 4.05:1; this lighter copper reaches 4.98:1 (WCAG AA). */
 .plan.pop .go{color:#E8BC9E}
+
+/* Limitations & injuries (features page): the client page's tab with the body map card, in the app's light colours
+   (packages/design-tokens: mapSkin, mapOutline, mapRegion, warning, selected). */
+.site .main>.ttl{margin-top:0}
+.site .lim{display:grid;background:var(--a-card);border-radius:16px;padding:12px 14px 4px}
+.site .limh{display:flex;justify-content:space-between;align-items:center}
+.site .limh b{font-size:13px}
+.site .limh span{font-size:11px;font-weight:700;border:1.2px solid var(--a-line);border-radius:999px;padding:4px 10px}
+.site .figs{display:flex;justify-content:center;gap:10px;padding:8px 0 6px}
+.site .fig{width:60px;height:auto;display:block;overflow:visible}
+.fhead,.fskin{fill:#EADCCD}
+.fhead{stroke:#857A71;stroke-width:1.4}
+.fedge{fill:none;stroke:#857A71;stroke-width:2.8}
+.freg path{fill:#D6C3B0;stroke:var(--a-bg);stroke-width:1.6;stroke-linejoin:round}
+.fring{fill:rgba(130,85,28,.35);stroke:#82551C;stroke-width:2.6;stroke-dasharray:5 3}
+.fdot{fill:#171717;stroke:var(--a-bg);stroke-width:3}
+.fpin text{fill:var(--a-bg);font:800 20px var(--disp)}
+.site .lim ol{margin:0;padding:0;list-style:none}
+.site .lim li{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid var(--a-div);font-size:10.5px}
+.site .lim li>i{flex:none;width:18px;height:18px;border-radius:50%;background:#171717;color:var(--a-bg);display:grid;place-items:center;font:800 9.5px var(--disp);font-style:normal}
+.site .lim li>div{flex:1;min-width:0}
+.site .lim li p{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:0}
+.site .lim li b{font-size:11.5px;font-weight:800}
+.site .lim li em{font-style:normal;font-size:9.5px;font-weight:800;border-radius:999px;padding:1px 8px;background:var(--a-fill)}
+.site .lim li em.inj{background:#171717;color:var(--a-bg)}
+.site .lim li small{font-size:10px;color:var(--a-text2)}
+.site .lim li span{display:block;margin-top:2px}
+.site .lim li u{flex:none;text-decoration:none;font-size:10.5px;font-weight:700;border:1.2px solid var(--a-line);border-radius:999px;padding:4px 10px}
+/* Wider frames: the figures beside the list, so the flags show without a tall picture. */
+@container (min-width:420px){
+  .site .lim{grid-template-columns:auto 1fr;column-gap:16px;padding-bottom:12px}
+  .site .limh{grid-column:1/-1}
+  .site .lim ol{align-self:start;margin-top:8px}
+  .site .lim li u{display:none}
+}
+/* Phone: the picture ends under the second flag. Wider: it ends at the figures' feet, level with the text. */
+@media (max-width:959px){.frows>.frow:nth-child(3) .vis{max-height:none}}
+@media (min-width:960px){
+  .frows>.frow:nth-child(3) .vis{max-height:324px}
+  .frows>.frow:nth-child(3) .vis::after{height:16px}
+}
