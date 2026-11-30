@@ -151,6 +151,15 @@ describe('columnLabels', () => {
     expect(columnLabels(['Cable Crossover', 'Kettlebell Upright Row', 'Dumbbell Bicep Curl'])).toEqual(['Crossover', 'Row', 'Curl']);
     expect(columnLabels(['Barbell Bench Press - Medium Grip', 'Plank'])).toEqual(['Press', 'Plank']);
   });
+  it('leaves off a detail after a spaced dash or a bracket', () => {
+    expect(columnLabels(['Lat Pulldown (Cable)', 'Bench Press – Wide Grip', 'Seated Row — Neutral'])).toEqual(['Pulldown', 'Press', 'Row']);
+    expect(columnLabels(['Face Pull(Rope)', 'Plank'])).toEqual(['Pull', 'Plank']);
+  });
+  it('keeps a hyphen inside a name', () => {
+    expect(columnLabels(['T-Bar Row', 'Chin-Up', 'EZ-Bar Curl'])).toEqual(['Row', 'Chin-Up', 'Curl']);
+    expect(columnLabels(['Half-Kneeling Landmine Press', 'Push-Up'])).toEqual(['Press', 'Push-Up']);
+    expect(columnLabels(['T-Bar Row - Wide Grip', 'Chin-Up (Assisted)'])).toEqual(['Row', 'Chin-Up']);
+  });
   it('keeps two words when two exercises would read the same', () => {
     expect(columnLabels(['Dumbbell Bicep Curl', 'Hammer Curl', 'Plank'])).toEqual(['Bicep Curl', 'Hammer Curl', 'Plank']);
   });

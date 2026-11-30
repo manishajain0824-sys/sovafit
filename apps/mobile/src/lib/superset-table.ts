@@ -149,8 +149,11 @@ export function supersetTablePlan(columns: ReadonlyArray<{ fields: readonly Step
   return { kind: 'table', widths: columns.map((c) => c.fields.map((f) => Math.floor(need(f) * k))) };
 }
 
-/** A detail after the name ("- Medium Grip", "(Cable)"): left off the short label over its columns. */
-const TRAILING_DETAIL = /\s*[-–(].*$/;
+/**
+ * A detail after the name (" - Medium Grip", " – Wide", "(Cable)"): left off the short label over its columns. Only a
+ * spaced dash starts one, so a hyphen inside a name stays ("T-Bar Row", "Chin-Up", "EZ-Bar Curl").
+ */
+const TRAILING_DETAIL = /\s+[-–—]\s.*$|\s*\(.*$/;
 
 /**
  * The short label over each exercise's columns on a phone (design review): the telling word, its last one ("Cable
