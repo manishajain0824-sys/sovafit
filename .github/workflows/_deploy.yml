@@ -583,7 +583,13 @@ jobs:
           # person write on this project only, and the numeric project id).
           POSTHOG_PERSONAL_API_KEY: ${{ inputs.target == 'production' && secrets.PROD_POSTHOG_PERSONAL_API_KEY || '' }}
           POSTHOG_PROJECT_ID: ${{ inputs.target == 'production' && secrets.PROD_POSTHOG_PROJECT_ID || '' }}
+          # billing-trial (trial emails): the same value as that project's Vault secret billing_trial_secret
+          # (docs/runbooks/coach-signup.md). Only needed once billing is switched on; unset leaves any earlier value alone.
+          BILLING_TRIAL_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_BILLING_TRIAL_SECRET || secrets.PROD_BILLING_TRIAL_SECRET }}
         run: |
+          if [ -n "$BILLING_TRIAL_SECRET" ]; then
+            supabase secrets set --project-ref "$REF" "BILLING_TRIAL_SECRET=$BILLING_TRIAL_SECRET"
+          fi
           supabase secrets set --project-ref "$REF" \
             "PUBLIC_SITE_URL=$SITE_URL" \
             "RESEND_API_KEY=$RESEND_API_KEY" \
@@ -726,7 +732,10 @@ jobs:
           STAGING_URL: ${{ env.SITE_URL }}
           STAGING_SMOKE_COACH_EMAIL: ${{ inputs.target == 'staging' && secrets.STAGING_SMOKE_COACH_EMAIL || secrets.PROD_SMOKE_COACH_EMAIL }}
           STAGING_SMOKE_COACH_PASSWORD: ${{ inputs.target == 'staging' && secrets.STAGING_SMOKE_COACH_PASSWORD || secrets.PROD_SMOKE_COACH_PASSWORD }}
-          STAGING_SMOKE_COACH_TOTP_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_SMOKE_COACH_TOTP_SECRET || secrets.PROD_SMOKE_COACH_TOTP_SECRET }}
+          # Production falls back to the repo-level STAGING_SMOKE_COACH_TOTP_SECRET (it holds the production smoke coach's
+          # authenticator secret from before the split) until PROD_SMOKE_COACH_TOTP_SECRET is set. Remove the fallback when
+          # the repo-level STAGING_* smoke secrets are deleted (prod-staging cut-over step 5).
+          STAGING_SMOKE_COACH_TOTP_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_SMOKE_COACH_TOTP_SECRET || (secrets.PROD_SMOKE_COACH_TOTP_SECRET || secrets.STAGING_SMOKE_COACH_TOTP_SECRET) }}
           # Public values (the same ones built into the web app): the smoke coach's password goes straight to Supabase
           # Auth, because Turnstile on the website's form never passes an automated browser. See smoke.spec.ts.
           STAGING_SUPABASE_URL: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_URL || secrets.PROD_SUPABASE_URL }}

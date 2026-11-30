@@ -44,12 +44,15 @@ beak; the letters O and A are the eyes, so the face reads S-O-V-A. Where strokes
 
 - **Geometry lives in one place:** `packages/design-tokens/src/logo.ts`, in the round-4 1254-unit canvas: the full owl
   (`LOGO_MARK`: brows, S + shield centre line, swash, O ring, A, and the masks that make the over/under gaps), the
-  tiny owl (`LOGO_TINY_MARK`, below 48 px: no letters or brows, heavier strokes, dot eyes, a small beak), the
+  tiny owl (`LOGO_TINY_MARK`, below 20 px: no letters or brows, heavier strokes, dot eyes, a small beak), the
   hand-pixelled 16 / 32 px favicons (`LOGO_FAVICON_PIXELS`), the wordmark and both lockups (`LOGO_LOCKUP.full` /
   `.small`: owl 90 units tall, optically centred on the word with its point 14 below the baseline, 22 units before
   the wordmark). The web, admin and mobile `Logo` components and `scripts/generate-logo.ts` read it.
-- **Sizes:** lockups under 48 px tall use the tiny owl (web/admin header `md`, 36 px; mobile `md`, 36 pt); the sign-in
-  size (`lg`, ~65 px / 64 pt) uses the full owl. The collapsed coach sidebar shows the tiny owl alone.
+- **Sizes (PO 2026-11-29, "use the iPhone app logo everywhere possible"):** the full S-O-V-A owl wherever the logo is
+  drawn 20 px / pt tall or more (`LOGO_SMALL_BELOW`): web/admin header `md` (36 px), sign-in `lg` (~65 px), mobile `md`
+  / `lg`, the collapsed coach sidebar (~32 px), the marketing nav and footer, the email logo; browser tabs use the app
+  icon itself (SVG and 32 px). The tiny owl remains only where the letters turn to mush: the 16 px favicon
+  (hand-pixelled), the Android notification icon and the 16–18 pt lock-screen card.
 - **Colours:** token `logoMark` is deep copper `#8E5030` on light and brand copper `#B8734F` on dark (the dark lockup is
   a copper owl with the ivory wordmark). Single-colour capable: `tone="mono"` (web, admin) / `color` (mobile).
 - **App icon:** the shiny copper owl on a near-black tile ("shiny-luca", matched to Luca's render; the pattern and bevel

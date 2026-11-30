@@ -1,31 +1,15 @@
 import 'server-only';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { secretSupabaseKey, type Database } from '@caltracker/shared';
+import { siteServiceClient as service } from './service';
 import type { SiteFormKind } from './site-form';
 
 // The public site's form limits (supabase/migrations/20261130030000_site_form_quota.sql): per visitor, per email and
 // daily totals (request access 40, contact + gym 30), so the forms can't flood support or spend the Resend allowance.
 // The second place the coach website uses the secret key (the first is lib/coach-security/store.ts); it only ever
-// calls take_/give_back_site_form_quota, which the service role alone may run.
+// calls take_/give_back_site_form_quota, which the service role alone may run (client: service.ts, shared with
+// coach sign-up).
 //
 // The visitor's address never leaves this server as is: it is sent as an HMAC-SHA-256 keyed with SITE_FORM_IP_SALT
 // (Worker secret), so the database's counters can't be matched back to an address without the salt.
-
-let cached: SupabaseClient<Database> | null = null;
-
-function service(): SupabaseClient<Database> | null {
-  if (cached) return cached;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!url) return null;
-  try {
-    cached = createClient<Database>(url, secretSupabaseKey(process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY), {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-  } catch {
-    return null;
-  }
-  return cached;
-}
 
 /** SITE_FORM_IP_SALT when set and long enough (16+ characters), else null. */
 export function visitorSalt(env: Record<string, string | undefined> = process.env): string | null {
@@ -34,11 +18,28 @@ export function visitorSalt(env: Record<string, string | undefined> = process.en
 }
 
 /** The visitor's address as a salted hash (hex), or null without an address. Web Crypto: works on any host. */
+/**
+ * What counts as one visitor: an IPv4 address, or an IPv6 /64 (one home, office or phone network gets a whole /64,
+ * so counting single IPv6 addresses would let one visitor rotate through billions). Anything else as typed.
+ */
+export function visitorBucket(ip: string): string {
+  const v = ip.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
+  if (mapped) return mapped[1]!;
+  if (!v.includes(':') || !/^[0-9a-f:]+$/.test(v) || (v.match(/::/g)?.length ?? 0) > 1) return v;
+  const [head = '', tail] = v.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail === undefined ? [] : tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  if (groups.length !== 8) return v;
+  return `${groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':')}::/64`;
+}
+
 export async function visitorHash(ip: string | null, salt: string): Promise<string | null> {
   if (!ip) return null;
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(salt), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const mac = await crypto.subtle.sign('HMAC', key, enc.encode(ip.trim().toLowerCase()));
+  const mac = await crypto.subtle.sign('HMAC', key, enc.encode(visitorBucket(ip)));
   return Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 

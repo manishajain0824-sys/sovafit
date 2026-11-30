@@ -47,7 +47,8 @@
 /* nav */
 .nav{position:absolute;z-index:5;top:0;left:0;right:0}
 .nav .wrap{display:flex;align-items:center;gap:16px;height:68px}
-.logo svg{height:28px;width:auto;display:block}
+/* 32 px (36 on wide screens): the full S-O-V-A owl inside is drawn ~28-32 px tall, where its O, V and A stay crisp. */
+.logo svg{height:32px;width:auto;display:block}
 .nav .links{display:none;gap:28px;margin-left:24px}
 .nav .links a,.nav .login{color:var(--on);text-decoration:none;font-weight:500;font-size:15px}
 .nav .links a:hover,.nav .login:hover{text-decoration:underline;text-underline-offset:5px}
@@ -155,6 +156,7 @@
 .foot nav{display:flex;flex-wrap:wrap;gap:10px 24px}
 .foot nav a{color:var(--on);text-decoration:none}
 .foot nav a:hover{text-decoration:underline;text-underline-offset:4px}
+.foot .tm{margin-top:12px;font-size:12.5px;line-height:1.5;color:var(--on-2);opacity:.8}
 .foot .base{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;margin-top:28px;padding-top:20px;border-top:1px solid rgba(243,237,228,.12);font-size:14px}
 
 /* ───── device frames and app screens, lifted from the live mockups ───── */
@@ -349,7 +351,7 @@
   .nav .login{display:inline;margin-left:auto}
   .nav .wrap>.btn{margin-left:0}
   .menu{display:none}
-  .logo svg{height:30px}
+  .logo svg{height:36px}
   .hero .in{padding-top:120px}
   .trio{height:520px}
   .trio .s1{--s:1.05}
@@ -525,6 +527,7 @@
 .frow{display:grid;gap:32px;align-items:center}
 .frow .t .h3{font-size:22px}
 .frow .t p{margin-top:8px;color:var(--ink-2);max-width:30em}
+.frow .t .disc{margin-top:12px;font-size:14px}
 .dark .frow .t p{color:var(--on-2)}
 .vis{border-radius:24px;padding:24px 16px;display:flex;justify-content:center;align-items:center;gap:16px;background:var(--pine);
   background-image:radial-gradient(500px 300px at 100% 100%,rgba(184,115,79,.2),transparent 70%),radial-gradient(400px 300px at 0% 0%,rgba(29,85,68,.9),transparent 70%)}
@@ -939,3 +942,7 @@ a.plan:hover .go{text-decoration:underline;text-underline-offset:4px}
   .frows>.frow:nth-child(3) .vis{max-height:324px}
   .frows>.frow:nth-child(3) .vis::after{height:16px}
 }
+/* Sign-up code step (billing step 2): same card as the details step; the code reads like a code. */
+.formcard .codehead{font-weight:650;font-size:22px;line-height:1.2;letter-spacing:-.012em;margin:0}
+.formcard input.codein{font:600 24px var(--sans);letter-spacing:.3em;text-align:center}
+.formcard .linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--copper-d);text-decoration:underline;cursor:pointer;width:auto}

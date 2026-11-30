@@ -756,6 +756,35 @@ export type Database = {
           },
         ]
       }
+      billing_email_log: {
+        Row: {
+          about: string
+          kind: string
+          sent_at: string
+          workspace_id: string
+        }
+        Insert: {
+          about: string
+          kind: string
+          sent_at?: string
+          workspace_id: string
+        }
+        Update: {
+          about?: string
+          kind?: string
+          sent_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_email_log_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       billing_events: {
         Row: {
           attempts: number
@@ -1939,6 +1968,77 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      coach_signups: {
+        Row: {
+          attempts: number
+          business_name: string
+          code_hash: string
+          completed_at: string | null
+          country: string | null
+          created_at: string
+          decoy: boolean
+          email: string
+          expires_at: string
+          first_name: string
+          id: string
+          last_name: string
+          market: Database["public"]["Enums"]["billing_market"]
+          normalised_email: string
+          timezone: string | null
+          user_id: string | null
+          verified_at: string | null
+          workspace_id: string | null
+        }
+        Insert: {
+          attempts?: number
+          business_name: string
+          code_hash: string
+          completed_at?: string | null
+          country?: string | null
+          created_at?: string
+          decoy?: boolean
+          email: string
+          expires_at: string
+          first_name: string
+          id: string
+          last_name?: string
+          market: Database["public"]["Enums"]["billing_market"]
+          normalised_email: string
+          timezone?: string | null
+          user_id?: string | null
+          verified_at?: string | null
+          workspace_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          business_name?: string
+          code_hash?: string
+          completed_at?: string | null
+          country?: string | null
+          created_at?: string
+          decoy?: boolean
+          email?: string
+          expires_at?: string
+          first_name?: string
+          id?: string
+          last_name?: string
+          market?: Database["public"]["Enums"]["billing_market"]
+          normalised_email?: string
+          timezone?: string | null
+          user_id?: string | null
+          verified_at?: string | null
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_signups_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       coach_trusted_devices: {
         Row: {
@@ -4070,6 +4170,35 @@ export type Database = {
           },
         ]
       }
+      trial_claims: {
+        Row: {
+          business_key: string
+          claimed_at: string
+          normalised_email: string
+          workspace_id: string | null
+        }
+        Insert: {
+          business_key: string
+          claimed_at?: string
+          normalised_email: string
+          workspace_id?: string | null
+        }
+        Update: {
+          business_key?: string
+          claimed_at?: string
+          normalised_email?: string
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trial_claims_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workout_blocks: {
         Row: {
           client_id: string | null
@@ -5045,6 +5174,7 @@ export type Database = {
         Returns: string
       }
       award_inputs: { Args: { p_log_id: string }; Returns: Json }
+      billing_trial_dispatch: { Args: never; Returns: undefined }
       build_community_card: {
         Args: { p_author_id: string; p_card: Json; p_workspace_id: string }
         Returns: Json
@@ -5118,6 +5248,17 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      claim_trial_emails: {
+        Args: never
+        Returns: {
+          about: string
+          email: string
+          first_name: string
+          kind: string
+          timezone: string
+          workspace_id: string
+        }[]
       }
       client_today: {
         Args: { p_client: string; p_workspace: string }
@@ -5664,6 +5805,32 @@ export type Database = {
         Returns: number
       }
       shares_workspace_with: { Args: { other: string }; Returns: boolean }
+      signup_check_code: {
+        Args: { p_code_hash: string; p_id: string }
+        Returns: Json
+      }
+      signup_complete: {
+        Args: { p_id: string; p_user_id: string }
+        Returns: string
+      }
+      signup_result: {
+        Args: { p_id: string; p_user_id: string }
+        Returns: string
+      }
+      signup_start: {
+        Args: {
+          p_business: string
+          p_code_hash: string
+          p_country: string
+          p_email: string
+          p_first_name: string
+          p_id: string
+          p_last_name: string
+          p_timezone: string
+          p_visitor: string
+        }
+        Returns: string
+      }
       split_full_name: { Args: { name: string }; Returns: string[] }
       start_assessment: {
         Args: {
@@ -5715,6 +5882,10 @@ export type Database = {
       unassign_program: {
         Args: { p_assignment_id: string; p_from_date: string }
         Returns: number
+      }
+      unclaim_trial_email: {
+        Args: { p_about: string; p_kind: string; p_workspace: string }
+        Returns: undefined
       }
       unregister_push_device: { Args: { p_token: string }; Returns: undefined }
       untouched_library_copies: { Args: { p_ids: string[] }; Returns: string[] }

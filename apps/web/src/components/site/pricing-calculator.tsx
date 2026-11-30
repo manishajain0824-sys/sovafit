@@ -56,6 +56,8 @@ export function calculate(
   n: number,
   yearly: boolean,
   market: BillingMarket,
+  /** Only once Sovafit is GST-registered (SITE_GST_REGISTERED). */
+  gstIncluded = false,
 ): CalculatorResult {
   const tier = tierForClients(n);
   if (!tier) {
@@ -74,7 +76,7 @@ export function calculate(
   const base = tier.monthlyMinor[market];
   const shown = formatPrice(yearly ? base * YEARLY_MONTHS : base, market);
   const unit = base === 0 ? '' : yearly ? 'a year' : 'a month';
-  const gst = market === 'inr' ? ', incl. GST' : '';
+  const gst = market === 'inr' && gstIncluded ? ', incl. GST' : '';
   const last = tier === PRICE_TIERS[PRICE_TIERS.length - 1];
   return {
     plan: tier.name,
@@ -93,10 +95,12 @@ export function calculate(
 
 export function PricingCalculator({
   market,
+  gstIncluded,
   signupHref,
   contactHref,
 }: {
   market: BillingMarket;
+  gstIncluded: boolean;
   signupHref: string;
   contactHref: string;
 }) {
@@ -104,7 +108,7 @@ export function PricingCalculator({
   const [yearly, setYearly] = useState(false);
   const [live, setLive] = useState('');
   const [barOn, setBarOn] = useState(false);
-  const r = calculate(n, yearly, market);
+  const r = calculate(n, yearly, market, gstIncluded);
   const announce = useRef(false);
 
   const set = (v: number, speak: boolean) => {

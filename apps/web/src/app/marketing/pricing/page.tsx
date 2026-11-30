@@ -8,20 +8,29 @@ import { marketFor } from '@/lib/marketing/region';
 export const metadata: Metadata = {
   title: { absolute: 'Sovafit pricing' },
   description:
-    'Every feature in every plan. Priced by how many active clients you coach, free for up to 5.',
+    'Every coaching feature on every plan. Priced by how many active clients you coach, free for up to 5.',
 };
 
 export default async function Page({ searchParams }: SitePageProps) {
   const site = await loadSite(searchParams);
-  const { region, href } = site;
+  const { region, href, claims } = site;
+  // Payment lines only once coaches can actually pay (SITE_CHECKOUT_LIVE). The last line is the owner's choice.
+  const trust = [
+    ...(!claims.checkoutLive
+      ? ['Paid plans open soon. Start free today.']
+      : region === 'in'
+        ? ['Card or UPI AutoPay, handled by Razorpay', 'Change plans from Settings']
+        : ['Pay by card. Cancel any time from Settings.']),
+    'Nothing is deleted if you change plans',
+  ];
   return (
     <SiteShell site={site} current="pricing">
       <section className={cx('phead plain')}>
         <div className={cx('wrap in')}>
           <h1 className={cx('h1')}>Pay for the clients you coach</h1>
           <p className={cx('lede')}>
-            Every feature in every plan. Priced by how many active clients you
-            coach, and your clients get the iPhone app free.
+            Every coaching feature on every plan. Priced by how many active
+            clients you coach, and your clients get the iPhone app free.
           </p>
           <div className={cx('cta')} data-herocta="">
             <a className={cx('btn')} href={href('/signup')}>
@@ -42,9 +51,9 @@ export default async function Page({ searchParams }: SitePageProps) {
               No card needed
             </small>
           </div>
-          {region === 'us' && (
-            <ul className={cx('trust')}>
-              <li>
+          <ul className={cx('trust')}>
+            {trust.map((line) => (
+              <li key={line}>
                 <svg
                   viewBox="0 0 24 24"
                   fill="none"
@@ -56,76 +65,17 @@ export default async function Page({ searchParams }: SitePageProps) {
                 >
                   <path d="M5 12.5l4.5 4.5L19 7.5" />
                 </svg>
-                Pay by card. Cancel any time from Settings.
+                {line}
               </li>
-              <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-                Nothing is deleted if you change plans
-              </li>
-            </ul>
-          )}{' '}
-          {region === 'in' && (
-            <ul className={cx('trust')}>
-              <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-                Secure card or UPI AutoPay payments
-              </li>
-              <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-                Change plans from Settings
-              </li>
-              <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-                Nothing is deleted if you change plans
-              </li>
-            </ul>
-          )}
+            ))}
+          </ul>
         </div>
       </section>
       <section className={cx('sec')}>
         <div className={cx('wrap')}>
           <PricingCalculator
             market={marketFor(region)}
+            gstIncluded={claims.gstRegistered}
             signupHref={href('/signup')}
             contactHref={href('/contact')}
           />
@@ -180,7 +130,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             </div>
             <div className={cx('trow')} role="row" data-row="pro">
               <span className={cx('nm')} role="cell">
-                Pro<small>Most coaches</small>
+                Pro
               </span>
               <span className={cx('cl')} role="cell">
                 up to 30
@@ -216,7 +166,9 @@ export default async function Page({ searchParams }: SitePageProps) {
               More than 50 clients? <a href={href('/contact')}>Contact us</a>{' '}
               and we will set up a plan.
             </span>
-            {region === 'in' && <span>All prices include GST.</span>}
+            {region === 'in' && claims.gstRegistered && (
+              <span>All prices include GST.</span>
+            )}
           </div>
         </div>
       </section>
@@ -279,8 +231,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                   <path d="M16 4.8a3.5 3.5 0 010 6.4M18.5 14.8c1.7.8 2.7 2.5 3 5.2" />
                 </svg>
               </span>
-              <b>For your clients</b>The iPhone app is free, and nothing is ever
-              deleted.
+              <b>For your clients</b>The iPhone app is free, and changing plans
+              never deletes their history.
             </li>
           </ul>
         </div>
@@ -623,10 +575,17 @@ export default async function Page({ searchParams }: SitePageProps) {
                     <path d="M12 5v14M5 12h14" />
                   </svg>
                 </summary>
-                <p>
-                  Yes. Upgrades start right away. Downgrades and cancellations
-                  take effect at the end of the period you have paid for.
-                </p>
+                {claims.checkoutLive ? (
+                  <p>
+                    Yes. Upgrades start right away. Downgrades and cancellations
+                    take effect at the end of the period you have paid for.
+                  </p>
+                ) : (
+                  <p>
+                    Yes. Paid plans aren’t open yet, so there is nothing to
+                    cancel: the trial and the Free plan need no card.
+                  </p>
+                )}
               </details>
               <details>
                 <summary>
@@ -660,13 +619,17 @@ export default async function Page({ searchParams }: SitePageProps) {
                     <path d="M12 5v14M5 12h14" />
                   </svg>
                 </summary>
-                {region === 'us' && (
-                  <p>By card. Payments are processed securely.</p>
-                )}
-                {region === 'in' && (
+                {!claims.checkoutLive ? (
                   <p>
-                    By card or UPI AutoPay. Payments are processed securely, and
-                    every price includes GST.
+                    Paid plans open soon. Until then, start free: the trial and
+                    the Free plan need no card.
+                  </p>
+                ) : (
+                  <p>
+                    {region === 'in' ? 'By card or UPI AutoPay.' : 'By card.'}{' '}
+                    Payments are handled by Razorpay. We never see your full
+                    card number.
+                    {region === 'in' && claims.gstRegistered && ' Every price includes GST.'}
                   </p>
                 )}
               </details>

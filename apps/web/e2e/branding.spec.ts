@@ -285,7 +285,7 @@ test('the browser tab and home-screen icons are the Sovafit owl, served without 
   const html = await (await request.get('/sign-in')).text();
   const icons = [...html.matchAll(/<link rel="icon" href="([^"]+)"/g)].map((m) => m[1]!);
   const apple = /<link rel="apple-touch-icon" href="([^"]+)"/.exec(html)?.[1];
-  // favicon.ico (16 + 32), the tiny owl as SVG, and the hand-pixelled 16 / 32 px PNGs (scripts/generate-logo.ts).
+  // favicon.ico (16 + 32), the app icon as SVG and at 32 px, and the hand-pixelled 16 px PNG (scripts/generate-logo.ts).
   expect(icons.length, 'favicon links').toBeGreaterThanOrEqual(4);
   expect(apple, 'apple-touch-icon link').toBeTruthy();
   for (const href of icons) {
@@ -296,7 +296,10 @@ test('the browser tab and home-screen icons are the Sovafit owl, served without 
   expect(svgHref, 'svg favicon').toBeTruthy();
   const svg = await request.get(svgHref!, { maxRedirects: 0 });
   expect(svg.headers()['content-type']).toContain('image/svg+xml');
-  expect(await svg.text()).toContain('#B8734F'); // the copper owl on obsidian (PO, 2026-11-28)
+  // The iPhone app icon itself: the shiny owl with its O eye (the full S-O-V-A mark; PO, 2026-11-29).
+  const svgText = await svg.text();
+  expect(svgText).toContain('filter="url(#bevelL)"');
+  expect(svgText).toContain('<circle cx="455" cy="600" r="69"');
   const png = await request.get(apple!, { maxRedirects: 0 });
   expect(png.status()).toBe(200);
   expect(png.headers()['content-type']).toContain('image/png');

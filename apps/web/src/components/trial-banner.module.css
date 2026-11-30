@@ -1,0 +1,31 @@
+/* One calm line above the page: the fill colour, not a warning colour (the trial is good news). */
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ct-space-2) var(--ct-space-4);
+  margin-bottom: var(--ct-space-4);
+  padding: var(--ct-space-3) var(--ct-space-4);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+  color: var(--ct-text);
+  font-size: var(--ct-size-caption);
+  font-weight: 600;
+}
+
+.ended {
+  background: var(--ct-warning-bg);
+}
+
+.link {
+  color: var(--ct-copper-text);
+  font-weight: var(--ct-weight-button);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link:focus-visible {
+  outline: var(--ct-focus-ring-width) solid var(--ct-text);
+  outline-offset: var(--ct-focus-ring-offset);
+}

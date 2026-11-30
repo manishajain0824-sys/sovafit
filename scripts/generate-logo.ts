@@ -121,6 +121,13 @@ const shinyOwl = (transform: string) =>
 /** The main app icon: the shiny copper owl on its near-black tile (full square; iOS rounds it). */
 export const shinyIconSvg = () => svgDoc(SHINY_BG + shinyOwl(SHINY));
 
+/** The app icon with iOS-like rounded corners drawn in (browser tabs, which don't round icons themselves). */
+export const roundedShinyIconSvg = () =>
+  svgDoc(
+    `<clipPath id="tileR"><rect width="${TILE}" height="${TILE}" rx="${TILE_RADIUS.toFixed(1)}"/></clipPath>` +
+      `<g clip-path="url(#tileR)">${SHINY_BG}${shinyOwl(SHINY)}</g>`,
+  );
+
 /** A flat owl on an optional square tile. */
 const flatIconSvg = (fg: string, bg: string | null, transform = STANDARD) =>
   svgDoc((bg ? `<rect width="${TILE}" height="${TILE}" fill="${bg}"/>` : '') + `<g transform="${transform}">${logoMarkSvg({ fill: fg })}</g>`);
@@ -226,18 +233,20 @@ export const OUTPUTS: Output[] = [
     svg: () => lockupSvg('full', DEEP, OBSIDIAN),
     background: WHITE,
   },
-  // Browser tabs: the hand-pixelled owl at 16 and 32 px (Next serves app/icon1.png, icon2.png).
+  // Browser tabs (Next serves app/icon1.png, icon2.png): the app icon itself at 32 px (PO 2026-11-29: the iPhone app
+  // logo everywhere; its S-O-V-A face still reads at 32). At 16 px the letters are mush, so 16 stays the hand-pixelled
+  // tiny owl on the same obsidian tile.
   ...['apps/web/src/app', 'apps/admin/src/app'].flatMap((dir) => [
     { path: `${dir}/icon1.png`, size: 16, svg: () => pixelFaviconSvg(16) },
-    { path: `${dir}/icon2.png`, size: 32, svg: () => pixelFaviconSvg(32) },
+    { path: `${dir}/icon2.png`, size: 32, svg: roundedShinyIconSvg },
   ]),
 ];
 
 /** SVG files written as they are. */
 export const SVG_OUTPUTS: { path: string; svg: () => string }[] = [
-  // Browser tabs at other sizes (Next serves app/icon.svg): the tiny owl on its rounded tile.
-  { path: 'apps/web/src/app/icon.svg', svg: () => tinyIconSvg(COPPER, OBSIDIAN) },
-  { path: 'apps/admin/src/app/icon.svg', svg: () => tinyIconSvg(COPPER, OBSIDIAN) },
+  // Browser tabs at other sizes (Next serves app/icon.svg): the app icon, corners rounded.
+  { path: 'apps/web/src/app/icon.svg', svg: roundedShinyIconSvg },
+  { path: 'apps/admin/src/app/icon.svg', svg: roundedShinyIconSvg },
   // Master files (design-tokens/assets): the app icon, the flat / light / one-colour marks, the lockups.
   { path: 'packages/design-tokens/assets/logo-mark.svg', svg: shinyIconSvg },
   { path: 'packages/design-tokens/assets/logo-mark-flat.svg', svg: () => flatIconSvg(COPPER, OBSIDIAN) },
@@ -289,10 +298,11 @@ async function main() {
     writeFileSync(join(root, path), svg());
     console.log(`wrote ${path}`);
   }
-  // favicon.ico (16 + 32, the hand-pixelled owl) for browsers and tools that only ask for /favicon.ico
-  const ico = icoFromPngs(
-    await Promise.all(([16, 32] as const).map(async (size) => ({ size, data: await renderPng(pixelFaviconSvg(size), size) }))),
-  );
+  // favicon.ico for browsers and tools that only ask for /favicon.ico: 16 = the hand-pixelled tiny owl, 32 = the app icon
+  const ico = icoFromPngs([
+    { size: 16, data: await renderPng(pixelFaviconSvg(16), 16) },
+    { size: 32, data: await renderPng(roundedShinyIconSvg(), 32) },
+  ]);
   for (const dir of ['apps/web/src/app', 'apps/admin/src/app']) {
     writeFileSync(join(root, dir, 'favicon.ico'), ico);
     console.log(`wrote ${dir}/favicon.ico`);

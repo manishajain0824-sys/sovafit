@@ -982,3 +982,14 @@ export {
   tierForClients,
 } from './billing/price-book';
 export type { BillingMarket, GymPlan, PriceTier, TierCode } from './billing/price-book';
+export { isDisposableEmail } from './billing/disposable-domains';
+export { trialState } from './billing/trial';
+export type { BillingStatus, TrialState } from './billing/trial';
+export {
+  renderSignupCodeEmail,
+  renderSignupNoticeEmail,
+  renderTrialEndedEmail,
+  renderTrialEndingEmail,
+  renderWelcomeEmail,
+} from './email/billing-emails';
+export type { RenderedEmail, SignupNoticeReason } from './email/billing-emails';

@@ -1,0 +1,5 @@
+# actionlint's built-in label list predates GitHub's separate Xcode images. `xcode-27` is a GitHub-hosted image
+# (actions/runner-images: images/macos/xcode-27-arm64-Readme.md), used by .github/workflows/ios-testflight.yml.
+self-hosted-runner:
+  labels:
+    - xcode-27

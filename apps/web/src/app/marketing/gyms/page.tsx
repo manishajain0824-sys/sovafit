@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default async function Page({ searchParams }: SitePageProps) {
   const site = await loadSite(searchParams);
-  const { region, href } = site;
+  const { region, href, claims } = site;
   return (
     <SiteShell site={site} current="gyms">
       <section className={cx('phead plain')}>
@@ -92,8 +92,8 @@ export default async function Page({ searchParams }: SitePageProps) {
           <div className={cx('head')}>
             <h2 className={cx('h2')}>Planned prices</h2>
             <p className={cx('sub')}>
-              Every feature in every plan, with seats for your trainers and room
-              for your members.
+              Every coaching feature, plus seats for your trainers and room for
+              your members.
             </p>
           </div>
           <div className={cx('plans gplans')}>
@@ -133,8 +133,10 @@ export default async function Page({ searchParams }: SitePageProps) {
           </div>
           <div className={cx('pfoot')}>
             <p>
-              {region === 'in' && <span>All prices include GST.</span>}Prices
-              are planned and may change before launch.
+              {region === 'in' && claims.gstRegistered && (
+                <span>All prices include GST. </span>
+              )}
+              Prices are planned and may change before launch.
             </p>
           </div>
         </div>
