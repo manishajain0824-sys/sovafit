@@ -3,7 +3,7 @@
 -- open invites, Live Sync skips paused clients, trial_ends_at is set when billing is switched on, and my_billing gives
 -- a coach their numbers. Nothing changes while billing_enforced = false.
 begin;
-select plan(49);
+select plan(67);
 
 create or replace function tests.rb_paused(p_ws uuid) returns integer language sql as $$
   select count(*)::integer from public.paused_clients where workspace_id = p_ws;
@@ -174,6 +174,80 @@ select is((select count(*)::int from public.workouts where client_id = :'lsa' an
   'the active client gets the new day');
 select is((select count(*)::int from public.workouts where client_id = :'lsp' and source_workout_id = :'lslib2'), 0,
   'the paused client''s program is left as it was');
+
+-- Fix wave (review of PR #72) ---------------------------------------------------------------------------------------------
+select is((select command from cron.job where jobname = 'billing-rebalance'), 'call private.billing_rebalance_hourly()',
+  'the hourly job is the per-workspace procedure (commits after each workspace)');
+select ok(not has_function_privilege('authenticated', 'public.billing_enforce_dry_run()', 'execute')
+  and has_function_privilege('service_role', 'public.billing_enforce_dry_run()', 'execute'), 'dry run: service role only');
+
+-- Owner only, and exactly min(limit - open invites, clients).
+select tests.create_user('rb-o@t.local', 'RB Owner') as own \gset
+select tests.create_user('rb-st@t.local', 'RB Staff') as stf \gset
+select tests.create_workspace('RB Owner WS', :'own') as wso \gset
+insert into public.workspace_members (workspace_id, user_id, role) values (:'wso', :'stf', 'staff');
+update public.workspace_billing set status = 'free' where workspace_id = :'wso';
+select tests.rb_clients(:'wso', 'rb-x', 7);
+select is(tests.rb_paused(:'wso'), 2, 'seven clients on Free: two paused');
+select tests.act_as(:'stf');
+select throws_ok(format($$select public.choose_active_clients(%L, array[%L, %L, %L, %L, %L]::uuid[])$$, :'wso',
+  tests.rb_user('rb-x1@t.local'), tests.rb_user('rb-x2@t.local'), tests.rb_user('rb-x3@t.local'),
+  tests.rb_user('rb-x4@t.local'), tests.rb_user('rb-x5@t.local')), '42501', null, 'staff can''t choose who is active');
+select is((public.my_billing(:'wso') ->> 'is_owner')::boolean, false, 'my_billing: staff are not the owner');
+select tests.act_as(:'own');
+select is((public.my_billing(:'wso') ->> 'is_owner')::boolean, true, 'my_billing: the owner is');
+select throws_ok(format($$select public.choose_active_clients(%L, array[%L, %L, %L]::uuid[])$$, :'wso',
+  tests.rb_user('rb-x1@t.local'), tests.rb_user('rb-x2@t.local'), tests.rb_user('rb-x3@t.local')),
+  '22023', 'active_choice_count', 'choosing fewer than the free seats is refused (the next rebalance would undo it)');
+select lives_ok(format($$select public.choose_active_clients(%L, array[%L, %L, %L, %L, %L]::uuid[])$$, :'wso',
+  tests.rb_user('rb-x1@t.local'), tests.rb_user('rb-x2@t.local'), tests.rb_user('rb-x3@t.local'),
+  tests.rb_user('rb-x4@t.local'), tests.rb_user('rb-x5@t.local')), 'the owner chooses exactly five');
+reset role;
+select ok(private.is_paused(:'wso', tests.rb_user('rb-x6@t.local')) and private.is_paused(:'wso', tests.rb_user('rb-x7@t.local'))
+  and tests.rb_paused(:'wso') = 2, 'the two not chosen are paused');
+select is(private.billing_rebalance_all() > 0, true, 'an hourly-style rebalance runs');
+select ok(private.is_paused(:'wso', tests.rb_user('rb-x6@t.local')) and tests.rb_paused(:'wso') = 2,
+  'and leaves the choice as it was');
+
+-- Ranking by any activity: a meal or a message counts, not only workouts.
+select tests.create_user('rb-m@t.local', 'RB Meal coach') as mc \gset
+select tests.create_workspace('RB Meals', :'mc') as wsm \gset
+update public.workspace_billing set status = 'comped' where workspace_id = :'wsm';
+select tests.rb_clients(:'wsm', 'rb-m', 3);
+update public.workspace_members set created_at = now() - interval '1 day' where user_id = tests.rb_user('rb-m3@t.local');
+update public.workspace_members set created_at = now() - interval '30 days' where user_id in (tests.rb_user('rb-m1@t.local'), tests.rb_user('rb-m2@t.local'));
+insert into public.meals (workspace_id, client_id, eaten_on, calories) values (:'wsm', tests.rb_user('rb-m1@t.local'), current_date, 500);
+insert into public.workout_logs (workspace_id, client_id, name, status, started_at, last_activity_at, finished_at)
+values (:'wsm', tests.rb_user('rb-m2@t.local'), 'Old', 'completed', now() - interval '20 days', now() - interval '20 days', now() - interval '20 days');
+set local role service_role;
+select is((select would_pause_names from public.billing_enforce_dry_run() where workspace_id = :'wsm'), '{}'::text[],
+  'dry run: comped would pause nobody');
+reset role;
+update public.workspace_billing set status = 'free', client_limit_override = 2 where workspace_id = :'wsm';
+-- (that update rebalanced: billing is enforced in this file by now)
+select ok(private.is_paused(:'wsm', tests.rb_user('rb-m3@t.local')) and tests.rb_paused(:'wsm') = 1,
+  'limit 2: the client with no activity at all is paused; a meal today counts as activity');
+delete from public.paused_clients where workspace_id = :'wsm';
+update public.workspace_billing set client_limit_override = 1 where workspace_id = :'wsm';
+select ok(not private.is_paused(:'wsm', tests.rb_user('rb-m1@t.local')) and tests.rb_paused(:'wsm') = 2,
+  'limit 1: the client whose last sign of life is a meal today stays active over an older workout');
+
+-- Dry run: who WOULD be paused, without changing anything.
+update public.app_config set billing_enforced = false;
+delete from public.paused_clients where workspace_id = :'wsm';
+update public.workspace_billing set client_limit_override = 2 where workspace_id = :'wsm';
+select tests.rb_user('rb-m3@t.local') as m3 \gset
+set local role service_role;
+select is((select would_pause from public.billing_enforce_dry_run() where workspace_id = :'wsm'),
+  array[:'m3'::uuid], 'dry run: names the client who would be paused (least recent activity)');
+select is((select client_limit from public.billing_enforce_dry_run() where workspace_id = :'wsm'), 2, 'dry run: the limit');
+reset role;
+select is(tests.rb_paused(:'wsm'), 0, 'dry run changed nothing');
+
+-- my_billing tells the website whether billing is enabled (the Subscription page is hidden until then).
+select tests.act_as(:'own');
+select is((public.my_billing(:'wso') ->> 'enabled')::boolean, true, 'my_billing: enabled (switched on earlier in this file)');
+reset role;
 
 select * from finish();
 rollback;

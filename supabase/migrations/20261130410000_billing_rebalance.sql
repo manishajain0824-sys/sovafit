@@ -18,6 +18,11 @@
 -- 7. live_sync_program skips a paused client's assignments while enforced (must-do 1): a coach's library or program
 --    edit must not fail because one of the assigned clients is paused.
 -- 8. public.my_billing(ws): what a coach of the workspace may see about its billing (M1), for the coach website.
+-- 9. private.client_last_activity(ws, client): the latest of a client's workout activity, meals and messages. The
+--    automatic choice ("the most recently active stay active") ranks by it, not by workouts alone.
+-- 10. public.billing_enforce_dry_run() (service role): per workspace, who WOULD be paused if billing_enforced were
+--    switched on now. Changes nothing. See docs/runbooks/billing-switch-on.md.
+-- 11. The hourly job is a procedure that commits after each workspace, so a run never holds every workspace's lock.
 --
 -- Lock order, everywhere: invite row -> billing row -> per-user lock -> workspace advisory lock (taken last).
 
@@ -25,7 +30,18 @@ set local lock_timeout = '5s';
 
 create schema if not exists private;
 
--- 0. As 20261130000500, except that an unlimited workspace (comped) un-pauses everyone: becoming comped is an upgrade.
+-- 9. The latest sign of life from a client in a workspace: workout activity, a meal logged, a message sent.
+create function private.client_last_activity(p_ws uuid, p_client uuid) returns timestamptz
+language sql stable security definer set search_path = '' as $$
+  select greatest(
+    (select max(l.last_activity_at) from public.workout_logs l where l.workspace_id = p_ws and l.client_id = p_client),
+    (select max(f.created_at) from public.meals f where f.workspace_id = p_ws and f.client_id = p_client),
+    (select max(x.created_at) from public.messages x where x.workspace_id = p_ws and x.sender_id = p_client));
+$$;
+revoke execute on function private.client_last_activity(uuid, uuid) from public, anon, authenticated, service_role;
+
+-- 0. As 20261130000500, except that an unlimited workspace (comped) un-pauses everyone (becoming comped is an
+--    upgrade), and clients are ranked by private.client_last_activity (workouts, meals, messages).
 create or replace function private.billing_rebalance(p_ws uuid, p_joined uuid default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -62,8 +78,7 @@ begin
     where m.workspace_id = p_ws and m.role = 'client'
       and not exists (select 1 from public.paused_clients p where p.workspace_id = m.workspace_id and p.user_id = m.user_id)
     order by (m.user_id = p_joined) desc nulls last,
-             (select max(l.last_activity_at) from public.workout_logs l
-              where l.workspace_id = m.workspace_id and l.client_id = m.user_id) asc nulls first,
+             private.client_last_activity(m.workspace_id, m.user_id) asc nulls first,
              m.created_at desc nulls last, m.user_id desc
     limit v_active - v_limit
     on conflict do nothing;
@@ -78,8 +93,7 @@ begin
       from public.workspace_members m
       join public.paused_clients pc on pc.workspace_id = m.workspace_id and pc.user_id = m.user_id
       where m.workspace_id = p_ws and m.role = 'client'
-      order by (select max(l.last_activity_at) from public.workout_logs l
-                where l.workspace_id = m.workspace_id and l.client_id = m.user_id) desc nulls last,
+      order by private.client_last_activity(m.workspace_id, m.user_id) desc nulls last,
                m.created_at desc nulls last, m.user_id
       limit v_free
     ) pick
@@ -147,13 +161,36 @@ begin
 end;
 $$;
 
-select cron.schedule('billing-rebalance', '23 * * * *', 'select private.billing_rebalance_all()');
+-- The hourly job: the same walk, committing after each workspace (a procedure can; a function can't), so each
+-- workspace's lock is held only while that workspace is rebalanced. Called by pg_cron only (never inside a transaction).
+create procedure private.billing_rebalance_hourly()
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_ws uuid;
+begin
+  if not private.billing_enforced() then
+    return;
+  end if;
+  for v_ws in select w.id from public.workspaces w order by w.id loop
+    perform private.billing_rebalance(v_ws);
+    commit;
+  end loop;
+end;
+$$;
+revoke execute on procedure private.billing_rebalance_hourly() from public, anon, authenticated, service_role;
+
+select cron.schedule('billing-rebalance', '23 * * * *', 'call private.billing_rebalance_hourly()');
 
 -- 5 ------------------------------------------------------------------------------------------------------------------
 create function private.billing_switches_changed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if (new.billing_enabled and not old.billing_enabled) or (new.billing_enforced and not old.billing_enforced) then
+    -- Rows locked in workspace id order, the same order billing_rebalance_all takes workspace locks in.
+    perform 1 from public.workspace_billing b
+    where b.status = 'trialing' and b.trial_ends_at is null
+    order by b.workspace_id
+    for update;
     update public.workspace_billing b set trial_ends_at = now() + interval '30 days'
     where b.status = 'trialing' and b.trial_ends_at is null;
   end if;
@@ -181,8 +218,10 @@ end;
 $$;
 
 -- 6 ------------------------------------------------------------------------------------------------------------------
--- As 20261130000500, plus: while enforced, at most limit - open invites (open invites already hold a seat); the
--- billing row is locked before the workspace lock. Staff can choose as well as the owner (M3: owner to confirm).
+-- As 20261130000500, plus: only the workspace owner may choose (staff can't; M3, 29 Nov); while enforced, exactly
+-- min(limit - open invites, number of clients) are chosen: open invites already hold a seat, and choosing fewer would
+-- be undone by the next rebalance, which hands every free seat to a paused client. The billing row is locked before the
+-- workspace lock.
 create or replace function public.choose_active_clients(p_ws uuid, p_active uuid[]) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -194,6 +233,10 @@ declare
 begin
   if p_ws is null or not public.is_coach_of(p_ws) then
     raise exception 'not a coach of this workspace' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.workspace_members m
+                 where m.workspace_id = p_ws and m.user_id = (select auth.uid()) and m.role = 'owner') then
+    raise exception 'only the account owner can choose who is active' using errcode = '42501';
   end if;
   if p_active is null then
     raise exception 'a list of client ids is required' using errcode = '22023';
@@ -236,6 +279,12 @@ begin
      and not exists (select 1 from public.paused_clients p where p.workspace_id = p_ws and p.paused_at > v_choice_at) then
     raise exception 'active_choice_wait' using errcode = 'PT429',
       detail = format('The active clients can be changed again after %s.', v_choice_at + interval '30 days');
+  end if;
+  if cardinality(v_ids) < least(greatest(0, v_limit - v_open),
+       (select count(*)::integer from public.workspace_members m where m.workspace_id = p_ws and m.role = 'client')) then
+    raise exception 'active_choice_count' using errcode = '22023',
+      detail = format('Choose %s clients to keep active.', least(greatest(0, v_limit - v_open),
+        (select count(*)::integer from public.workspace_members m where m.workspace_id = p_ws and m.role = 'client')));
   end if;
 
   update public.workspace_billing b set active_choice_at = now(), updated_at = now() where b.workspace_id = p_ws;
@@ -422,6 +471,10 @@ begin
     or exists (select 1 from public.paused_clients p where p.workspace_id = p_ws and p.paused_at > b.active_choice_at);
   return jsonb_build_object(
     'enforced', private.billing_enforced(),
+    'enabled', coalesce((select c.billing_enabled from public.app_config c limit 1), false),
+    -- Only the owner can choose who is active (choose_active_clients); staff see the choice read-only.
+    'is_owner', exists (select 1 from public.workspace_members m
+                        where m.workspace_id = p_ws and m.user_id = (select auth.uid()) and m.role = 'owner'),
     -- Paused clients are locked out of the app (and can't be messaged) only once this is on (20261130400000).
     'clients_locked_out', private.client_lock_on(),
     'status', b.status,
@@ -440,6 +493,43 @@ begin
     'next_choice_at', case when v_free then null else b.active_choice_at + interval '30 days' end);
 end;
 $$;
+
+
+-- 10 -----------------------------------------------------------------------------------------------------------------
+-- Who would be paused if billing_enforced were switched on now (and what each workspace's limit would be). Changes
+-- nothing. Same rules as the switch-on: a trialing workspace without a trial end counts as a fresh 15-client trial;
+-- comped workspaces never pause; the clients with the least recent activity (private.client_last_activity) go first.
+-- Service role only (the admin SQL editor or a script): it names clients of every workspace.
+create function public.billing_enforce_dry_run()
+returns table (workspace_id uuid, workspace_name text, status public.billing_status, client_limit integer,
+  active_clients integer, open_invites integer, would_pause uuid[], would_pause_names text[])
+language sql stable security definer set search_path = '' as $$
+  with ws as (
+    select w.id, w.name, b.status, private.client_limit(w.id) as lim
+    from public.workspaces w join public.workspace_billing b on b.workspace_id = w.id
+  ), ranked as (
+    select m.workspace_id, m.user_id, coalesce(nullif(p.full_name, ''), u.email::text, 'Client') as name,
+      row_number() over (partition by m.workspace_id
+        order by private.client_last_activity(m.workspace_id, m.user_id) desc nulls last, m.created_at asc, m.user_id)
+        as keep_rank
+    from public.workspace_members m
+    left join public.profiles p on p.id = m.user_id
+    left join auth.users u on u.id = m.user_id
+    where m.role = 'client'
+  )
+  select ws.id, ws.name, ws.status, ws.lim,
+    (select count(*)::integer from ranked r where r.workspace_id = ws.id),
+    (select count(*)::integer from public.client_invites i
+     where i.workspace_id = ws.id and i.accepted_at is null and i.expires_at > now()),
+    coalesce((select array_agg(r.user_id order by r.keep_rank) from ranked r
+              where r.workspace_id = ws.id and ws.lim is not null and r.keep_rank > ws.lim), '{}'::uuid[]),
+    coalesce((select array_agg(r.name order by r.keep_rank) from ranked r
+              where r.workspace_id = ws.id and ws.lim is not null and r.keep_rank > ws.lim), '{}'::text[])
+  from ws
+  order by ws.name, ws.id;
+$$;
+revoke execute on function public.billing_enforce_dry_run() from public, anon, authenticated;
+grant execute on function public.billing_enforce_dry_run() to service_role;
 
 revoke execute on function private.billing_limit_changed(), private.billing_invite_gone(), private.billing_rebalance_all(),
   private.billing_switches_changed(), private.create_billing_row() from public, anon, authenticated, service_role;

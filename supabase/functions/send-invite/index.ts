@@ -302,6 +302,11 @@ export function createHandler(deps: HandlerDeps) {
         }
         if (reserved.kind === 'lost') {
           await giveBack();
+          // Lost to the client accepting the invite just now (not to another send): say they joined.
+          if (existing) {
+            const { data: now } = await admin.from('client_invites').select('accepted_at').eq('id', existing.id).maybeSingle();
+            if (now?.accepted_at) return { email, status: 'already_member' };
+          }
           return sentMomentAgo();
         }
 

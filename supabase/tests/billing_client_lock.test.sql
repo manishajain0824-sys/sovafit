@@ -4,7 +4,7 @@
 -- not final for the phone) and my_access() says 'paused'; a coach can't message a paused client; and the coach pause
 -- guard also covers the log's blocks, exercises and sets. With either switch off nothing changes.
 begin;
-select plan(45);
+select plan(75);
 
 -- Sets only the JWT claims (stays postgres): triggers see auth.uid() without table privileges getting in the way.
 create or replace function tests.cl_claims(p_uid uuid) returns void language sql as $$
@@ -47,9 +47,7 @@ select is((select billing_lock_min_build from public.app_config), null, 'the cli
 select is(
   (select array_agg(c.relname::text order by c.relname::text collate "C") from pg_trigger t join pg_class c on c.oid = t.tgrelid
    where t.tgname = 'billing_client_lock' and not t.tgisinternal),
-  array['body_measurements', 'body_metrics', 'client_flags', 'client_form_answers', 'client_task_completions',
-        'community_comments', 'community_posts', 'community_reactions', 'log_blocks', 'log_exercises', 'log_sets',
-        'meals', 'messages', 'workout_log_comments', 'workout_logs']::text[] collate "C",
+  array['body_measurements', 'body_metrics', 'client_flags', 'client_form_answers', 'client_forms', 'client_settings', 'client_task_completions', 'community_blocks', 'community_comments', 'community_posts', 'community_reactions', 'community_reports', 'conversation_reads', 'conversations', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'notification_prefs', 'profiles', 'workout_log_comments', 'workout_logs']::text[] collate "C",
   'the lock-out guard is on every table a client writes coaching data to');
 select ok(not has_function_privilege('authenticated', 'private.client_lock_on()', 'execute'), 'client_lock_on is private');
 select ok(has_function_privilege('authenticated', 'public.my_access()', 'execute')
@@ -181,6 +179,143 @@ select tests.act_as(:'coach');
 reset role;
 select lives_ok(format($$update public.log_sets set actual_reps = 4 where id = %L$$, :'pset'),
   'billing not enforced: the coach edits a paused client''s logged set');
+
+-- Fix wave (review of PR #72) ---------------------------------------------------------------------------------------------
+-- Fresh fixtures: everything off while they are made.
+update public.app_config set billing_enforced = false, billing_lock_min_build = null;
+select tests.create_user('cl2-coach@t.local', 'CL2 Coach') as c2 \gset
+select tests.create_user('cl2-staff@t.local', 'CL2 Staff') as st2 \gset
+select tests.create_user('cl2-pia@t.local', 'Pia Two') as p2 \gset
+select tests.create_user('cl2-ada@t.local', 'Ada Two') as a2 \gset
+select tests.create_workspace('CL2 Reads', :'c2') as ws2 \gset
+insert into public.workspace_members (workspace_id, user_id, role) values (:'ws2', :'st2', 'staff');
+select tests.add_client(:'ws2', :'p2');
+select tests.add_client(:'ws2', :'a2');
+update public.workspace_billing set status = 'comped' where workspace_id = :'ws2';
+select tests.create_workout(:'ws2', 'P2 workout', :'p2', current_date) as p2w \gset
+select tests.create_workout(:'ws2', 'A2 workout', :'a2', current_date) as a2w \gset
+select tests.create_log(:'ws2', :'p2') as p2log \gset
+insert into public.meals (workspace_id, client_id, eaten_on, calories) values (:'ws2', :'p2', current_date, 400);
+insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role)
+  values (:'ws2', :'p2', 'weight_kg', 70, current_date, 'manual', 'client');
+insert into public.client_tasks (workspace_id, client_id, title) values (:'ws2', :'p2', 'Walk');
+insert into public.nutrition_targets (workspace_id, client_id, calories) values (:'ws2', :'p2', 2100);
+select tests.act_as(:'c2');
+select public.get_or_create_conversation(:'p2') as p2conv \gset
+insert into public.messages (conversation_id, body) values (:'p2conv', 'Hi Pia');
+insert into public.client_forms (workspace_id, client_id, template_id)
+  select :'ws2', :'p2', t.id from public.form_templates t where t.workspace_id = :'ws2' and t.ready_made limit 1;
+reset role;
+
+-- Every row the caller can see in a public table or view with a workspace_id, for one workspace ('table:count').
+-- A refused read (client_paused raised by a policy) counts as nothing visible.
+create or replace function tests.cl_visible(p_ws uuid) returns text[] language plpgsql as $$
+declare
+  t text;
+  n integer;
+  found text[] := '{}';
+begin
+  for t in
+    select c.relname::text from pg_class c
+    join pg_namespace ns on ns.oid = c.relnamespace
+    join pg_attribute a on a.attrelid = c.oid and a.attname = 'workspace_id' and not a.attisdropped
+    where ns.nspname = 'public' and c.relkind in ('r', 'v') and has_table_privilege('authenticated', c.oid, 'select')
+    order by 1
+  loop
+    begin
+      execute format('select count(*) from public.%I where workspace_id = $1', t) into n using p_ws;
+    exception when others then
+      n := 0;
+    end;
+    if n > 0 then
+      found := found || (t || ':' || n);
+    end if;
+  end loop;
+  return found;
+end;
+$$;
+
+-- Off: Pia reads her coaching data as today.
+select tests.act_as(:'p2');
+select ok(tests.cl_visible(:'ws2') @> array['workouts:1', 'workout_logs:1', 'meals:1', 'messages:1', 'conversations:1',
+  'body_metrics:1', 'client_tasks:1', 'nutrition_targets:1']::text[], 'off: a paused client reads their coaching data');
+reset role;
+insert into public.paused_clients (workspace_id, user_id) values (:'ws2', :'p2');
+select tests.act_as(:'p2');
+select ok(tests.cl_visible(:'ws2') @> array['workouts:1', 'meals:1', 'messages:1']::text[],
+  'off: a pause row alone (billing not enforced) changes no read');
+select is(public.my_locked_workspaces(), '{}'::uuid[], 'off: no locked workspaces');
+reset role;
+
+-- On: enforced + lock build reached. Pia is comped-workspace-paused by hand (comped never rebalances her back).
+update public.app_config set billing_enforced = true, billing_lock_min_build = 30, ios_min_build = 30;
+insert into public.paused_clients (workspace_id, user_id) values (:'ws2', :'p2') on conflict do nothing;
+update public.workspace_billing set status = 'free', client_limit_override = 1 where workspace_id = :'ws2';
+insert into public.paused_clients (workspace_id, user_id) values (:'ws2', :'p2') on conflict do nothing;
+delete from public.paused_clients where workspace_id = :'ws2' and user_id = :'a2';
+select tests.act_as(:'p2');
+select is(public.my_locked_workspaces(), array[:'ws2'::uuid], 'on: the paused client''s workspace is locked');
+select is(array(select x from unnest(tests.cl_visible(:'ws2')) x where x not in ('workspace_members:1', 'community_members:1')), '{}'::text[],
+  'on: a locked-out client reads nothing of their coaching data (only their own membership rows)');
+select is((select count(*)::int from public.profiles where id = :'c2'), 0, 'on: not even their coach''s profile');
+select is((select count(*)::int from public.profiles where id = :'p2'), 1, 'on: their own profile stays readable');
+select is((select count(*)::int from public.get_my_coach()), 0, 'on: get_my_coach answers nothing');
+select is((select count(*)::int from public.get_my_coach_profile()), 0, 'on: get_my_coach_profile answers nothing');
+select is((select count(*)::int from public.recent_exercises_for_client()), 0, 'on: recent_exercises_for_client answers nothing');
+select throws_ok(format($$select public.is_client_in(%L, %L)$$, :'ws2', :'p2'), 'PT429', 'client_paused',
+  'on: is_client_in for themselves refuses with the retryable client_paused (never "not a client")');
+select throws_ok(format($$select public.can_access_meal_photo(%L, false)$$,
+  :'ws2' || '/' || :'p2' || '/' || gen_random_uuid() || '-' || gen_random_uuid() || '.webp'), 'PT429', 'client_paused',
+  'on: storage (meal photos) refuses');
+select is(public.can_post_to_conversation(:'p2conv'), false, 'on: can''t post a message (or upload its photo)');
+select is(public.is_member_of(:'ws2'), false, 'on: is_member_of says no');
+select is(public.my_access(), '{"status":"paused"}'::jsonb, 'on: my_access still answers (the paused screen needs it)');
+reset role;
+-- New write guards.
+select tests.cl_claims(:'p2');
+select throws_ok(format($$update public.profiles set avatar_path = null where id = %L$$, :'p2'), 'PT429', 'client_paused',
+  'on: profile edits refused');
+select throws_ok(format($$insert into public.notification_prefs (user_id) values (%L)$$, :'p2'), 'PT429', 'client_paused',
+  'on: notification settings refused');
+select throws_ok(format($$update public.client_forms set progress = 1 where client_id = %L$$, :'p2'), 'PT429', 'client_paused',
+  'on: form progress refused') ;
+select throws_ok(format($$insert into public.conversation_reads (conversation_id, user_id, last_read_at) values (%L, %L, now())$$,
+  :'p2conv', :'p2'), 'PT429', 'client_paused', 'on: read marks refused');
+reset role;
+
+-- An active client, the coach and staff are unaffected.
+select tests.act_as(:'a2');
+select ok(tests.cl_visible(:'ws2') @> array['workouts:1']::text[], 'on: an active client still reads their data');
+select is(public.my_locked_workspaces(), '{}'::uuid[], 'on: an active client has no locked workspace');
+select tests.act_as(:'c2');
+select ok(tests.cl_visible(:'ws2') @> array['workouts:2', 'meals:1', 'messages:1']::text[],
+  'on: the coach still reads everything, the paused client''s history included');
+select tests.act_as(:'st2');
+select ok(tests.cl_visible(:'ws2') @> array['workouts:2']::text[], 'on: staff still read everything');
+reset role;
+
+-- Coach writes to a paused client's record: flags, body metrics, log comments.
+select tests.act_as(:'c2');
+reset role;
+select throws_ok(format($$insert into public.client_flags (workspace_id, client_id, type, region, side) values (%L, %L, 'injury', null, 'centre')$$,
+  :'ws2', :'p2'), 'PT429', 'client_paused', 'enforced: a coach can''t add a flag to a paused client');
+select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role) values (%L, %L, 'weight_kg', 71, current_date, 'manual', 'coach')$$,
+  :'ws2', :'p2'), 'PT429', 'client_paused', 'enforced: a coach can''t add a body metric for a paused client');
+select throws_ok(format($$insert into public.workout_log_comments (log_id, body) values (%L, 'Nice')$$, :'p2log'),
+  'PT429', 'client_paused', 'enforced: a coach can''t comment on a paused client''s workout');
+
+-- Pushes are not queued for a locked-out client.
+select set_config('request.jwt.claims', '', true);
+insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'p2', :'ws2', 'daily_reminder', 'x'), (:'a2', :'ws2', 'daily_reminder', 'x');
+select is((select count(*)::int from public.push_outbox where user_id = :'p2' and group_key = 'x'), 0, 'on: no push queued for a locked-out client');
+select is((select count(*)::int from public.push_outbox where user_id = :'a2' and group_key = 'x'), 1, 'on: an active client still gets pushes');
+
+-- Lock off again: everything back.
+update public.app_config set billing_lock_min_build = null;
+select tests.act_as(:'p2');
+select ok(tests.cl_visible(:'ws2') @> array['workouts:1', 'meals:1', 'messages:1']::text[], 'lock off: reads come back');
+select is(public.is_client_in(:'ws2', :'p2'), true, 'lock off: is_client_in says yes again');
+reset role;
 
 select * from finish();
 rollback;

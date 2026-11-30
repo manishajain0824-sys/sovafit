@@ -52,6 +52,7 @@ select is(
     'is_coach_anywhere',           -- yes/no about the caller
     'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
     'my_access',                   -- the caller's own pause status as a client (active / paused / none)
+    'my_locked_workspaces',        -- the caller's own locked-out workspaces (billing step 4); used by the set helpers
     'my_pending_invite',           -- the invite to the caller's own email (read only); nothing for coaches
     'my_removal',                  -- the caller's own removal (a past client)
     'recent_exercises_for_client', -- the caller's own logs
