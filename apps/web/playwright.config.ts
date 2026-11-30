@@ -30,7 +30,8 @@ export default defineConfig({
       command: isCI ? `pnpm exec next start -p ${port}` : `pnpm exec next dev -p ${port}`,
       url: `${baseURL}/sign-in`,
       // The public site's tests (e2e/public-site.spec.ts) use 127.0.0.1 as the root domain, with this preview token.
-      env: { MARKETING_DEV_HOST: '127.0.0.1', MARKETING_PREVIEW_TOKEN: 'e2e-preview-token-0123456789abcdef' },
+      // Coach sign-up emails (code, welcome) go to local Supabase's Mailpit (lib/marketing/mailer.ts).
+      env: { MARKETING_DEV_HOST: '127.0.0.1', MARKETING_PREVIEW_TOKEN: 'e2e-preview-token-0123456789abcdef', MAIL_CATCHER_URL: process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324' },
       reuseExistingServer: !isCI,
       timeout: 180_000,
     },

@@ -13,7 +13,8 @@ const PAGES: [path: string, heading: RegExp][] = [
   ['/pricing', /Pay for the clients you coach/],
   ['/features', /What you and your clients get/],
   ['/gyms', /Gym plans are coming soon/],
-  ['/signup', /Request your 30.day free trial/],
+  // Request access while billing is off; coach-signup.spec.ts switches it on briefly, and may run alongside.
+  ['/signup', /(Request|Start) your 30.day free trial/],
   ['/contact', /Talk to us/],
   ['/terms', /^Terms$/],
   ['/privacy', /Privacy/],
