@@ -68,9 +68,20 @@ Where it comes from in code:
 - iPhone app: `apps/mobile/src/lib/error-reporting.ts` (uncaught errors, fatal errors, promise rejections in release
   builds) and the root `ErrorBoundary` in `apps/mobile/src/app/_layout.tsx`, which shows a friendly "Something went
   wrong" screen with "Try again" and "Restart Sovafit". JavaScript only, so it ships with an over-the-air update.
-  Exception: in the first 10 seconds of a downloaded over-the-air update, a crash is left fatal (reported as
-  `app:fatal`) so expo-updates can mark that update as bad and go back to the last good one
-  (`shouldLetUpdateRecover` in `src/lib/ota-update-logic.ts`); a crash screen there would block that rollback.
+  The boundary always shows that screen and reports `app:boundary` (with `ota_update_id`), also in a downloaded
+  over-the-air update's first seconds. What a crash in a new update does (staging drill,
+  `~/sovafit-ops/reviews/ota-staging-rehearsal.md`, 2026-11-30; expo-updates marks an update good as soon as its
+  first screen draws):
+  - **After the first screen drew** (almost every screen crash: the spinner or sign-in screen is already up): no
+    rollback. The crash screen and an `app:boundary` report, on every launch, until a fixed update or
+    `eas update:rollback` is published (fix forward, `docs/runbooks/ota-updates.md`). Phones need two opens: the
+    first downloads the fix, the next runs it. (#87 re-threw these to force a rollback; the drill showed that only
+    caused a silent crash on every launch, so it was removed.)
+  - **Before the first screen** (e.g. a throw while the JS loads): expo-updates marks the update failed and starts
+    the previous update (or the build's own JS) in the same launch, and never uses the failed one again. The global
+    handler calls `reportAppError('app:fatal')`, but the usage-statistics answer is not loaded yet, so the event only
+    waits in memory and is lost when the app closes. Expect nothing in PostHog for these; watch `app_opened` by
+    `ota_update_id` instead.
   Staging builds have no PostHog key, so they send nothing.
 
 Stacks from the website and the app are minified (no source maps uploaded yet). They still group correctly; to read
