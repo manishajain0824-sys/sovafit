@@ -194,7 +194,7 @@ export function lintMigration(sql: string, file = 'migration.sql', existingTable
       const name = grp(fn, 2).replace(/"/g, '');
       const recreated = statements
         .slice(idx + 1)
-        .some((later) => new RegExp(String.raw`^create\s+(?:or\s+replace\s+)?${grp(fn, 1)}\s+"?${name.replace(/[.$]/g, '\\$&')}"?\s*\(`).test(later.norm));
+        .some((later) => new RegExp(String.raw`^create\s+(?:or\s+replace\s+)?${grp(fn, 1)}\s+"?${escapeRegExp(name)}"?\s*\(`).test(later.norm));
       flag(
         st,
         'drop-function',
@@ -265,6 +265,16 @@ export function mustFail(target: string, allowDestructive: boolean, findings: Fi
   return target === 'production' && !allowDestructive && findings.some((f) => f.severity === 'block');
 }
 
+/** Escapes every RegExp metacharacter (backslash included) so a name matches literally. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+}
+
+/** Escapes backslashes first, then pipes, so a message can't break out of its Markdown table cell. */
+function escapeTableCell(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+}
+
 export function summaryMarkdown(target: string, allowDestructive: boolean, files: string[], findings: Finding[]): string {
   const lines = ['### Destructive-migration lint', ''];
   if (files.length === 0) return [...lines, 'No pending migrations.', ''].join('\n');
@@ -272,7 +282,7 @@ export function summaryMarkdown(target: string, allowDestructive: boolean, files
   if (findings.length === 0) return [...lines, 'No destructive statements found.', ''].join('\n');
   lines.push('| File | Line | Severity | Rule | Why | Statement |', '| --- | --- | --- | --- | --- | --- |');
   for (const f of findings) {
-    lines.push(`| \`${f.file}\` | ${f.line} | ${f.severity} | ${f.rule} | ${f.message.replace(/\|/g, '\\|')} | \`${f.statement.replace(/[|`]/g, ' ')}\` |`);
+    lines.push(`| \`${f.file}\` | ${f.line} | ${f.severity} | ${f.rule} | ${escapeTableCell(f.message)} | \`${f.statement.replace(/[|`]/g, ' ')}\` |`);
   }
   lines.push('');
   if (!findings.some((f) => f.severity === 'block')) {

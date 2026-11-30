@@ -13,6 +13,11 @@ describe('migration lint: destructive statements', () => {
     expect(rules('drop procedure p();')).toEqual(['drop-function']);
   });
 
+  it('matches a re-created function name literally (regex metacharacters escaped)', () => {
+    const [f] = lintMigration('drop function public."f*x"(uuid);\ncreate function public.fffx(uuid) returns void language sql as $$ select 1 $$;');
+    expect(f?.message).not.toMatch(/re-created later/);
+  });
+
   it('says when a dropped function is re-created in the same file (still flagged)', () => {
     const [f] = lintMigration('drop function public.f(uuid);\ncreate or replace function public.f(uuid, int) returns void language sql as $$ select 1 $$;');
     expect(f?.rule).toBe('drop-function');
@@ -168,5 +173,11 @@ Finished supabase db push.`;
     expect(summaryMarkdown('production', false, ['a.sql'], finding)).toMatch(/Production deploy stopped/);
     expect(summaryMarkdown('production', true, ['a.sql'], finding)).toMatch(/ESCALATION/);
     expect(summaryMarkdown('staging', false, ['a.sql'], finding)).toMatch(/Warning only/);
+  });
+
+  it('escapes backslashes and pipes in the Why cell so a message stays in its table cell', () => {
+    const [f] = finding;
+    const md = summaryMarkdown('staging', false, ['a.sql'], [{ ...f!, message: String.raw`a\|b|c` }]);
+    expect(md).toContain(String.raw`a\\\|b\|c`);
   });
 });
