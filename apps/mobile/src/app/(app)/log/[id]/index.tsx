@@ -36,6 +36,7 @@ import {
   removeLogExercise,
   removeLogSets,
   resolveSetValues,
+  uncompleteSet,
   MAX_LOG_SETS,
   restoreFits,
   restoreLogSets,
@@ -690,8 +691,52 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         Keyboard.dismiss();
         void op((l) => pickingFirst(l, blockId, logExerciseId, nowIso()));
       },
+      // The superset table's ✓: one edit for the whole line, so the round is ticked (or unticked) at once.
+      onTickLine: (entries, done) => {
+        const key = entries.map((e) => e.row.setId).join(',');
+        const now = Date.now();
+        if (ignoreTick(lastTick.current, key, now)) return;
+        lastTick.current = { setId: key, at: now };
+        Keyboard.dismiss();
+        if (done) {
+          if (canRef.current.tick) void op((l) => entries.reduce((acc, e) => uncompleteSet(acc, e.row.setId, nowIso()), l));
+          return;
+        }
+        void markDone((l) =>
+          entries
+            .filter((e) => !e.row.done)
+            .reduce((acc, e) => {
+              const doc = acc.blocks.flatMap((b) => b.exercises).find((x) => x.id === e.ex.logExerciseId);
+              if (!doc) return acc;
+              const values = resolveSetValues(doc, e.row.setId, prefillSets(doc, lastRef.current, progressionRef.current), progressionRef.current.units);
+              return completeSetWith(acc, e.row.setId, values, nowIso());
+            }, l),
+        ).then((ticked) => ticked && tapHaptic());
+      },
+      // The line's menu: each exercise's Add drop set and Delete set (off on its last set, saying why).
+      onLineMenu: (title, entries) => {
+        Keyboard.dismiss();
+        tapHaptic();
+        const items: MenuItem[] = entries.flatMap(({ ex, row }) =>
+          setMenuOf(row).map((m) => {
+            const leading = <ExerciseDot index={ex.exerciseIndex} dim={m.disabled} accessible={false} />;
+            return m.key === 'add-drop'
+              ? { title: `${m.title} · ${ex.name}`, testID: `menu-line-drop-${ex.exerciseIndex}`, leading, onPress: () => addDropNow(ex.logExerciseId, row.setId) }
+              : {
+                  title: `${m.title} · ${ex.name}`,
+                  testID: `menu-line-delete-${ex.exerciseIndex}`,
+                  leading,
+                  destructive: true,
+                  disabled: m.disabled,
+                  detail: m.reason,
+                  onPress: () => deleteNow(ex.logExerciseId, row.setId),
+                };
+          }),
+        );
+        if (items.length > 0) setSetMenu({ title, items });
+      },
     }),
-    [tableFor, op, withPick, docOf, addDropNow, addDropsNow],
+    [tableFor, op, withPick, docOf, addDropNow, addDropsNow, markDone, deleteNow],
   );
 
   /** Last time's sheet for an exercise (the Last time chip, or "Last: …" on a superset): the date and each set. */
