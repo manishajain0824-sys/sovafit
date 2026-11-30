@@ -1,7 +1,7 @@
 name: CI
 
 # Policy (docs/runbooks/ci.md): every pull request and every push to main runs the full suite (check, db, the
-# 4 web e2e shards and admin e2e), except docs-only changes (docs/**, *.md), which skip db and e2e. The repo is
+# 8 web e2e shards and admin e2e), except docs-only changes (docs/**, *.md), which skip db and e2e. The repo is
 # public, so Actions minutes are free. Deploy staging waits for this workflow on main.
 on:
   pull_request:
