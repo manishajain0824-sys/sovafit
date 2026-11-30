@@ -1,0 +1,152 @@
+// Coach billing step 4: client limits and paused clients, as the coach website and the phone see them
+// (spec docs/superpowers/specs/2026-11-29-coach-billing-design.md §5, §6; mockups §3, §6, §7).
+// The database refuses with SQLSTATE PT429 and one of three keywords as the message (20261130000300..060000):
+//   client_limit        an invite or a choice of active clients would go over the limit;
+//   client_paused       a coach writing a paused client's training, or a paused client (locked out) writing anything;
+//   active_choice_wait  the active clients were changed less than 30 days ago.
+// The per-user rate limit uses PT429 too (with `rate_limited`), so isRateLimited (analytics/error-codes) leaves these out.
+// The phone never shows prices, plans or upgrade wording (Apple): only clientPausedMessage reaches it.
+
+export const BILLING_REFUSALS = ['client_limit', 'client_paused', 'active_choice_wait'] as const;
+export type BillingRefusal = (typeof BILLING_REFUSALS)[number];
+
+type DbError = { code?: string | null; message?: string | null; hint?: string | null; details?: string | null };
+
+/** Which billing refusal a database error is, or null. */
+export function billingRefusal(error: DbError | null | undefined): BillingRefusal | null {
+  if (!error || error.code !== 'PT429') return null;
+  const hit = BILLING_REFUSALS.find((k) => k === error.message || k === error.hint);
+  return hit ?? null;
+}
+
+/** The limit in a client_limit refusal's detail ("… at most 15 active clients …"), or null. */
+export function limitFromDetail(detail: string | null | undefined): number | null {
+  const m = /at most (\d+)/.exec(detail ?? '');
+  return m ? Number(m[1]) : null;
+}
+
+/** Coach website: an invite refused at the limit (spec §6). */
+export function clientLimitMessage(limit: number | null): string {
+  const lead = limit === null ? "You've reached your plan's client limit." : `Your plan allows ${limit} clients.`;
+  return `${lead} Upgrade, remove a client or cancel an invite to free a seat.`;
+}
+
+/** The phone's locked screen and refusals (spec §5). No prices, plans or upgrade wording. */
+export const CLIENT_PAUSED_MESSAGE = 'Your coach has paused your account. Please contact your coach to continue.';
+
+import type { BillingStatus } from './trial';
+
+/** public.my_billing(ws), in camelCase. limit null = unlimited. */
+export type BillingState = {
+  enforced: boolean;
+  status: BillingStatus;
+  tier: string;
+  limit: number | null;
+  active: number;
+  paused: number;
+  openInvites: number;
+  seatsInUse: number;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  choiceFree: boolean;
+  nextChoiceAt: string | null;
+};
+
+const STATUSES: readonly BillingStatus[] = ['trialing', 'free', 'active', 'past_due', 'lapsed', 'cancelled', 'comped'];
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+/** Reads my_billing's JSON; null when it isn't the expected shape (then the site behaves as if billing were off). */
+export function parseBillingState(raw: unknown): BillingState | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.enforced !== 'boolean' || !STATUSES.includes(r.status as BillingStatus)) return null;
+  if (!(r.limit === null || isCount(r.limit))) return null;
+  if (![r.active, r.paused, r.open_invites, r.seats_in_use].every(isCount)) return null;
+  return {
+    enforced: r.enforced,
+    status: r.status as BillingStatus,
+    tier: typeof r.tier === 'string' ? r.tier : 'free',
+    limit: r.limit as number | null,
+    active: r.active as number,
+    paused: r.paused as number,
+    openInvites: r.open_invites as number,
+    seatsInUse: r.seats_in_use as number,
+    trialEndsAt: strOrNull(r.trial_ends_at),
+    currentPeriodEnd: strOrNull(r.current_period_end),
+    choiceFree: r.choice_free !== false,
+    nextChoiceAt: strOrNull(r.next_choice_at),
+  };
+}
+
+/** Seats still free, or null when nothing is limited (billing not enforced, or unlimited). */
+export function seatsLeft(s: BillingState | null): number | null {
+  if (!s || !s.enforced || s.limit === null) return null;
+  return Math.max(0, s.limit - s.seatsInUse);
+}
+
+export type BillingBanner = {
+  kind: 'payment_failed' | 'paused' | 'lapsed' | 'trial';
+  tone: 'warning' | 'info';
+  title: string;
+  body: string;
+  action: { label: string; href: string };
+};
+
+export const SUBSCRIPTION_HREF = '/settings/subscription';
+export const CHOOSE_ACTIVE_HREF = '/clients/choose-active';
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The trial banner shows for the trial's last 14 days (mockups §3). */
+export const TRIAL_BANNER_DAYS = 14;
+
+/**
+ * The one banner the coach website shows, most urgent first: payment failed, clients paused, subscription ended, trial
+ * days left. Null while billing is not enforced, for unlimited (comped) workspaces, or when nothing applies.
+ */
+export function billingBanner(s: BillingState | null, now: number): BillingBanner | null {
+  if (!s || !s.enforced || s.limit === null) return null;
+  if (s.status === 'past_due') {
+    return {
+      kind: 'payment_failed',
+      tone: 'warning',
+      title: "Your payment didn't go through.",
+      body: "We'll try again soon. Nothing has changed for you or your clients.",
+      action: { label: 'Update payment', href: SUBSCRIPTION_HREF },
+    };
+  }
+  if (s.paused > 0) {
+    return {
+      kind: 'paused',
+      tone: 'warning',
+      title: s.paused === 1 ? '1 client is paused.' : `${s.paused} clients are paused.`,
+      body: "They can't use the app until they're active again. Nothing is deleted.",
+      action: { label: "Upgrade or choose who's active", href: CHOOSE_ACTIVE_HREF },
+    };
+  }
+  const ended = s.status === 'lapsed'
+    || (s.status === 'cancelled' && (!s.currentPeriodEnd || Date.parse(s.currentPeriodEnd) <= now));
+  if (ended) {
+    return {
+      kind: 'lapsed',
+      tone: 'info',
+      title: `Your subscription has ended. You're on Free (${s.limit} clients).`,
+      body: 'All your data is kept.',
+      action: { label: 'Choose a plan', href: SUBSCRIPTION_HREF },
+    };
+  }
+  if (s.status === 'trialing' && s.trialEndsAt) {
+    const left = Date.parse(s.trialEndsAt) - now;
+    if (Number.isNaN(left) || left <= 0 || left > TRIAL_BANNER_DAYS * DAY_MS) return null;
+    const days = Math.ceil(left / DAY_MS);
+    return {
+      kind: 'trial',
+      tone: 'info',
+      title: left < DAY_MS && new Date(now).getUTCDate() === new Date(now + left).getUTCDate()
+        ? 'Your free trial ends today.'
+        : `${days} ${days === 1 ? 'day' : 'days'} left in your free trial.`,
+      body: 'Your clients and programs stay whatever you choose.',
+      action: { label: 'Choose a plan', href: SUBSCRIPTION_HREF },
+    };
+  }
+  return null;
+}

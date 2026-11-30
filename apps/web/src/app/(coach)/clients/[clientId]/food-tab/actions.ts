@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { MacroKey } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { parseTargetsForm } from './week';
@@ -31,7 +31,7 @@ export async function saveTargets(clientId: string, input: Partial<Record<MacroK
     p_carbs_g: carbs as number,
     p_fat_g: fat as number,
   });
-  if (error) return fail(error.code === '42501' ? 'targets_client_removed' : 'targets_save_failed', 'action:food.saveTargets');
+  if (error) return failFor(error, error.code === '42501' ? 'targets_client_removed' : 'targets_save_failed', 'action:food.saveTargets');
   revalidatePath('/clients/[clientId]/food', 'page');
   return { ok: true };
 }

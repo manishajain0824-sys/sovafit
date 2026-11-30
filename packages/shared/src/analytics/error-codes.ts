@@ -344,6 +344,10 @@ export const ERROR_CODES = {
   invite_old_link_failed: "Sent to the new email, but the old invite couldn't be cancelled, so its link may still work. Cancel it from the list.",
   // Per-user limits on messages, community posts, comments and reports (Postgres PT429 / P0429 / rate_limited).
   rate_limited: "You're going a bit fast. Try again in a minute.",
+  // Coach billing (step 4): PT429 client_limit / client_paused / active_choice_wait (billing/limits.ts).
+  client_limit: "You've reached your plan's client limit. Upgrade, remove a client or cancel an invite to free a seat.",
+  client_paused: "This client is paused, so their training can't be changed. Make them active or upgrade to edit it.",
+  active_choice_wait: 'You can change who is active once every 30 days. See Subscription for the next date.',
   // Delete account asked for a fresh sign-in (delete-account 403 reauth_required).
   delete_reauth_required: 'For your security, enter your password again to delete your account.',
   delete_reauth_failed: 'That password didn’t work. Try again.',
@@ -380,5 +384,7 @@ export const LABEL_PATTERN = /^[a-z]+(_[a-z0-9]+)+$/;
  */
 export function isRateLimited(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
   if (!error) return false;
+  // Billing refusals share PT429 but are not "going too fast" (billing/limits.ts).
+  if (error.code === 'PT429' && /^(client_limit|client_paused|active_choice_wait)$/.test(error.message ?? '')) return false;
   return error.code === 'PT429' || error.code === 'P0429' || /\brate_limited\b/.test(error.message ?? '');
 }

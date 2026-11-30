@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { codeForMessage, validateGoal, validateNote, type ErrorCode } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -25,7 +25,7 @@ export async function addNote(clientId: string, body: string): Promise<RecordOut
   if (!checked.ok) return fail(codeForMessage(checked.error, 'field_format'), 'action:overview.addNote');
   const supabase = await createServerSupabase();
   const { error } = await supabase.from('client_notes').insert({ workspace_id: workspaceId, client_id: clientId, body: checked.value });
-  if (error) return fail(refusal(error.code), 'action:overview.addNote');
+  if (error) return failFor(error, refusal(error.code), 'action:overview.addNote');
   refresh();
   return { ok: true };
 }
@@ -37,7 +37,7 @@ export async function updateNote(noteId: string, body: string): Promise<RecordOu
   if (!checked.ok) return fail(codeForMessage(checked.error, 'field_format'), 'action:overview.updateNote');
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.from('client_notes').update({ body: checked.value }).eq('id', noteId).eq('workspace_id', workspaceId).select('id');
-  if (error) return fail(refusal(error.code), 'action:overview.updateNote');
+  if (error) return failFor(error, refusal(error.code), 'action:overview.updateNote');
   if (data.length === 0) return fail('note_gone', 'action:overview.updateNote');
   refresh();
   return { ok: true };
@@ -48,7 +48,7 @@ export async function deleteNote(noteId: string): Promise<RecordOutcome> {
   if (!UUID.test(noteId)) return fail('request_invalid', 'action:overview.deleteNote');
   const supabase = await createServerSupabase();
   const { error } = await supabase.from('client_notes').delete().eq('id', noteId).eq('workspace_id', workspaceId);
-  if (error) return fail('note_delete_failed', 'action:overview.deleteNote');
+  if (error) return failFor(error, 'note_delete_failed', 'action:overview.deleteNote');
   refresh();
   return { ok: true };
 }
@@ -68,9 +68,9 @@ export async function saveGoal(clientId: string, goal: string, targetDate: strin
   if (!result.error && result.data.length === 0) {
     const inserted = await supabase.from('client_goals').insert({ workspace_id: workspaceId, client_id: clientId, ...row });
     if (inserted.error?.code === '23505') result = await update();
-    else if (inserted.error) return fail(refusal(inserted.error.code), 'action:overview.saveGoal');
+    else if (inserted.error) return failFor(inserted.error, refusal(inserted.error.code), 'action:overview.saveGoal');
   }
-  if (result.error) return fail(refusal(result.error.code), 'action:overview.saveGoal');
+  if (result.error) return failFor(result.error, refusal(result.error.code), 'action:overview.saveGoal');
   refresh();
   return { ok: true };
 }
@@ -80,7 +80,7 @@ export async function clearGoal(clientId: string): Promise<RecordOutcome> {
   if (!UUID.test(clientId)) return fail('request_invalid', 'action:overview.clearGoal');
   const supabase = await createServerSupabase();
   const { error } = await supabase.from('client_goals').delete().eq('workspace_id', workspaceId).eq('client_id', clientId);
-  if (error) return fail('goal_remove_failed', 'action:overview.clearGoal');
+  if (error) return failFor(error, 'goal_remove_failed', 'action:overview.clearGoal');
   refresh();
   return { ok: true };
 }

@@ -45,4 +45,10 @@ describe('failFor', () => {
   it('keeps the given code for any other error', () => {
     expect(failFor({ code: '23503', message: 'fk' }, 'comment_save_failed', 'action:community.addComment')).toEqual({ ok: false, code: 'comment_save_failed' });
   });
+  it('turns the billing refusals into their own codes, not "going a bit fast" (billing step 4)', () => {
+    expect(failFor({ code: 'PT429', message: 'client_paused' }, 'assign_save_failed', 'action:assign.assignProgram')).toEqual({ ok: false, code: 'client_paused' });
+    expect(failFor({ code: 'PT429', message: 'client_limit' }, 'server_error', 'action:x')).toEqual({ ok: false, code: 'client_limit' });
+    expect(failFor({ code: 'PT429', message: 'active_choice_wait' }, 'server_error', 'action:x')).toEqual({ ok: false, code: 'active_choice_wait' });
+    expect(reportServerError).not.toHaveBeenCalled();
+  });
 });

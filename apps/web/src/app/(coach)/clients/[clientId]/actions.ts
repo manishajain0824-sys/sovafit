@@ -12,7 +12,7 @@ import {
   scheduleDateError,
 } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { assignOne, dateCode, scheduleOne, todayError, type Outcome } from '@/lib/assign';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -282,7 +282,7 @@ export async function saveToLibrary(input: { workoutId: string; name?: string })
   }
 
   const library = await supabase.from('workouts').select('name').eq('workspace_id', workspaceId).is('client_id', null);
-  if (library.error) return fail('library_save_failed', 'action:clients.saveToLibrary');
+  if (library.error) return failFor(library.error, 'library_save_failed', 'action:clients.saveToLibrary');
   const names = library.data.map((w) => w.name);
   if (libraryNameTaken(name, names)) {
     const profile = await supabase.from('profiles').select('first_name').eq('id', row.client_id).maybeSingle();

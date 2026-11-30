@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { addDays, localToday, openFlagsNewestFirst, validateFlag, type ClientFlag, type FlagInput, type IsoDate } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { loadClientFlags } from '@/lib/client-flag-rows';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -45,7 +45,7 @@ export async function addFlag(clientId: string | null, input: FlagInput, today: 
   if (!checked.ok) return fail('field_format', 'action:flags.add');
   const supabase = await createServerSupabase();
   const { error } = await supabase.from('client_flags').insert({ workspace_id: workspaceId, ...owner, ...checked.value });
-  if (error) return fail(refusal(error.code), 'action:flags.add');
+  if (error) return failFor(error, refusal(error.code), 'action:flags.add');
   refresh();
   if (clientId === null) revalidatePath('/assessments', 'layout');
   return { ok: true };
@@ -59,7 +59,7 @@ export async function setFlagResolved(flagId: string, resolved: boolean, today: 
   const supabase = await createServerSupabase();
   const row = resolved ? { status: 'resolved', resolved_on: day } : { status: 'open', resolved_on: null };
   const { data, error } = await supabase.from('client_flags').update(row).eq('id', flagId).eq('workspace_id', workspaceId).select('id');
-  if (error) return fail(refusal(error.code), 'action:flags.resolve');
+  if (error) return failFor(error, refusal(error.code), 'action:flags.resolve');
   if (data.length === 0) return fail('note_gone', 'action:flags.resolve');
   refresh();
   revalidatePath('/assessments', 'layout');

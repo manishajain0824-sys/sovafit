@@ -13,7 +13,7 @@ import {
   type ErrorCode,
   type IsoDate,
 } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { dateCode, todayError } from '@/lib/assign';
 import { sendInChunks } from '@/lib/invite-chunks';
 import { requireCoach } from '@/lib/auth';
@@ -181,7 +181,7 @@ export async function cancelInvite(inviteId: string): Promise<SimpleOutcome> {
     .eq('workspace_id', workspaceId)
     .is('accepted_at', null)
     .select('id');
-  if (error) return fail('invite_cancel_failed', 'action:clients.cancelInvite');
+  if (error) return failFor(error, 'invite_cancel_failed', 'action:clients.cancelInvite');
   // Nothing deleted: they accepted a moment ago (or it was already cancelled), so the link can't be stopped here.
   // Don't refresh the page yet: the row (and the dialog showing this message) would vanish. The dialog refreshes
   // the page when it is closed.

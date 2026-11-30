@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { FORM_NAME_MAX, formCopyName, emptyForm, parseFormDoc } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -28,7 +28,7 @@ export async function createForm(copyOf?: string): Promise<{ ok: true; id: strin
   if (copyOf !== undefined) {
     if (!isUuid(copyOf)) return fail('form_invalid', 'action:forms.create');
     const { data, error } = await supabase.from('form_templates').select('name, doc').eq('workspace_id', workspaceId).eq('id', copyOf).maybeSingle();
-    if (error) return fail('form_save_failed', 'action:forms.create');
+    if (error) return failFor(error, 'form_save_failed', 'action:forms.create');
     if (!data) return fail('form_not_found', 'action:forms.create');
     name = formCopyName(data.name);
     doc = data.doc;
@@ -38,7 +38,7 @@ export async function createForm(copyOf?: string): Promise<{ ok: true; id: strin
     .insert({ workspace_id: workspaceId, name, doc: doc as never })
     .select('id')
     .single();
-  if (error) return fail('form_save_failed', 'action:forms.create');
+  if (error) return failFor(error, 'form_save_failed', 'action:forms.create');
   revalidatePath('/assessments/forms');
   return { ok: true, id: data.id };
 }
@@ -78,7 +78,7 @@ export async function deleteForm(id: string): Promise<{ ok: true } | ActionFailu
   if (!isUuid(id)) return fail('form_invalid', 'action:forms.delete');
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.from('form_templates').delete().eq('id', id).eq('workspace_id', workspaceId).select('id');
-  if (error) return fail('form_delete_failed', 'action:forms.delete');
+  if (error) return failFor(error, 'form_delete_failed', 'action:forms.delete');
   if (data.length === 0) return fail('form_not_found', 'action:forms.delete');
   revalidatePath('/assessments/forms');
   return { ok: true };
