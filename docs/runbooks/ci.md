@@ -20,7 +20,8 @@ reusable).
 - Test locally first (`pnpm check`, `supabase test db`, the relevant `pnpm test:e2e` specs).
 - Keep PRs small and focused; merge to staging when reviewed and green.
 - A flake: rerun only the failed job (`gh run rerun <run id> --failed`) and log the flaky test in the backlog.
-- A newer push cancels the run still in progress for that branch (concurrency).
+- A newer push cancels the run still in progress for that PR (concurrency). Runs on `main` are never cancelled:
+  each merge commit is tested on its own.
 - User-facing releases (TestFlight builds, coach announcements) are batched; code merges are not.
 
 ## Security properties (keep them)

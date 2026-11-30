@@ -17,8 +17,8 @@ projects are kept awake by its keep-alive workflow.
 | Admin | https://admin.sovafit.app | https://test-admin.sovafit.app (optional, `STAGING_DEPLOY_ADMIN=true`) |
 | Web Worker | `caltracker-web-staging` (keeps its old name), `apps/web/wrangler.jsonc` | `sovafit-web-staging`, `apps/web/wrangler.staging.jsonc` |
 | Admin Worker | `caltracker-admin`, `apps/admin/wrangler.jsonc` | `sovafit-admin-staging`, `apps/admin/wrangler.staging.jsonc` |
-| GitHub Environment | `production` (required reviewer: owner; branch `main`) | `staging` (branch `main`) |
-| Deploy | `deploy-production.yml`: manual, owner approves, promotes a commit that passed staging | `deploy-staging.yml`: automatic after green CI on `main` |
+| GitHub Environment | `production` (branch `main` only; no required reviewer, see "Who approves production") | `staging` (branch `main`) |
+| Deploy | `deploy-production.yml`: manual, started only after the independent approver agent says APPROVE; promotes a commit that passed staging | `deploy-staging.yml`: automatic after green CI on `main` |
 | Seeds (`import-exercises`, `provision-coach`) | never (real coaches are added on the admin site) | `deploy-staging.yml` only |
 | iPhone | `app.caltracker.client`, built with `pnpm --filter mobile env:production`; EAS profile/channel `production` | Debug / simulator builds with `env:staging`; EAS profile/channel `staging` (simulator only) |
 | Email (Resend) | production key | separate staging key, sender "Sovafit Test" |
@@ -39,7 +39,17 @@ a name or host with production, or if production's routes change.
 - `.github/workflows/deploy-production.yml`: target `production`, Run workflow only. A first job (no secrets) picks the
   commit (default: the newest on `main` with the commit status `deploy/staging = success`) and refuses one that is not
   on `main` or has not passed staging (input `allow_unstaged` overrides that, for the very first run or an emergency).
-  Then the deploy job waits in the `production` Environment until the owner presses **Approve**.
+  Then the deploy job runs in the `production` Environment (secrets, `main` only).
+
+### Who approves production
+
+The `production` Environment has **no required reviewer** on purpose (owner's decision, 30 Nov). Before each
+Deploy production run, a fresh, independent AI approver agent gets the release inputs (commit range, CI on the
+exact sha, review records, migration SQL, switches, rollback versions) and answers APPROVE, BLOCK or
+ESCALATE-TO-OWNER. The run is started only on APPROVE. The owner is asked first, with a short plain summary,
+whenever a release involves money (billing, paid services), deleting or rewriting stored data, anything that can
+lock users or coaches out, security or legal changes, or any escalation flag below (`allow_unstaged`,
+`skip_migrations`, `allow_destructive`). GitHub does not enforce this approval yet (audit 2026-11-30, fix 4).
 
 Every deploy job starts with a **fail-safe gate**, before checkout:
 - production refuses unless `PROD_SUPABASE_PROJECT_REF` is `vfjnnofocxbpnhwpvkva`, the URL is that project's, and the
@@ -55,7 +65,7 @@ in a later release). Never rename or drop something the currently deployed produ
 
 Inside a job each secret is set only on the steps that use it, never at job level, so `pnpm install` and the builds
 never see the Supabase management token, the database password or the secret key. The repo is public: Environment
-secrets never reach fork PRs, `workflow_dispatch` needs write access, and production also needs the owner's approval.
+secrets never reach fork PRs, `workflow_dispatch` needs write access, and production is only started after the approver agent's APPROVE.
 
 ## Secrets (names only)
 
@@ -131,7 +141,7 @@ All in `_deploy.yml`, in this order; the first five happen before anything chang
 
 1. **Escalation flags.** `allow_unstaged`, `skip_migrations` and `allow_destructive` are printed at the top of the run
    summary as **ESCALATION** (plus a warning annotation each). Deploy production shows them in its first job too, so
-   they are on the page before anyone presses Approve. Each one needs the owner's explicit yes.
+   they are on the run page from the start. Each one needs the owner's explicit yes before the run is started.
 2. **Rollback targets.** After the gate and checkout: the commit being deployed, the last commit marked
    `deploy/<target>` on `main`, and the version now live on the web and admin Workers (`wrangler deployments status
    --json`) go to the summary (with the `wrangler rollback` commands) and to the artifact `rollback-targets-<target>`

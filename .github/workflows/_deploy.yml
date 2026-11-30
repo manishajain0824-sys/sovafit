@@ -5,7 +5,7 @@ name: Deploy (shared steps)
 # target `production` when the owner promotes a commit that already passed staging. Same steps for both, so the two
 # can't drift.
 #
-#                 staging (automatic)                    production (owner approves)
+#                 staging (automatic)                    production (approver agent, then manual run)
 #   Supabase      new free project, NEVER the prod ref   vfjnnofocxbpnhwpvkva ONLY
 #   Web Worker    sovafit-web-staging (test.)            caltracker-web-staging (coach., staging., apex; legacy name)
 #   Admin Worker  sovafit-admin-staging (test-admin.)    caltracker-admin (admin.)
@@ -73,7 +73,8 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # `production` has the owner as required reviewer: the run waits here until approved.
+    # `production` has no required reviewer on purpose: the independent approver agent checks the release before
+    # the run is started (docs/runbooks/environments.md, "Who approves production").
     environment: ${{ inputs.target }}
     permissions:
       contents: read
