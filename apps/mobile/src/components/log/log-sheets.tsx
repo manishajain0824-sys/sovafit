@@ -6,6 +6,7 @@ import { tapTarget } from '@caltracker/design-tokens';
 import { FEELINGS, type Feeling } from '@caltracker/shared';
 import { Button, TextButton, TextField } from '@/components/ui';
 import { CloseButton, SheetHeader } from '@/components/ui/nav-buttons';
+import { Divider } from '@/components/ui/divider';
 import { sheetDraft, type FinishModel, type SubstituteCard } from '@/lib/log-flow-model';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -15,12 +16,15 @@ const NOTE_MAX = 1900;
 /** A sheet from the bottom with a title and some lines. The grey ×, or tapping outside, closes it. */
 export function InfoSheet({
   title,
+  subtitle,
   lines,
   testID,
   onClose,
 }: {
   /** Null hides it. */
   title: string | null;
+  /** A smaller line under the title (the exercise on the Last time sheet). */
+  subtitle?: string;
   lines: string[];
   testID: string;
   onClose: () => void;
@@ -32,6 +36,11 @@ export function InfoSheet({
       <SafeAreaView edges={['bottom']} style={[styles.sheet, { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
         <View testID={testID} style={[styles.column, { gap: space[3], padding: space[4.5] }]}>
           <SheetHeader title={title ?? ''} closeTestID={`${testID}-ok`} onClose={onClose} />
+          {subtitle ? (
+            <Text testID={`${testID}-subtitle`} style={[text('sectionHeading'), styles.soft]}>
+              {subtitle}
+            </Text>
+          ) : null}
           {lines.map((l, i) => (
             <Text key={i} style={text('body')}>
               {l}
@@ -43,18 +52,41 @@ export function InfoSheet({
   );
 }
 
+/**
+ * "Remove exercise" at the bottom of the Swap sheets (the library picker and the substitute sheet), set apart by a line
+ * and in red: the exercise ··· menu is gone (coach advisor, 30 Nov), so this is where it lives now. The screen asks to
+ * confirm, as before.
+ */
+export function RemoveExerciseButton({ onPress, note = null }: { onPress: () => void; note?: { label: string; onPress: () => void } | null }) {
+  const { space } = useTheme();
+  return (
+    <View style={{ paddingTop: space[3] }}>
+      <Divider edge="top" />
+      {/* A superset exercise's note lives here too (its card has no Note chip). */}
+      {note ? <TextButton testID="swap-note" title={note.label} onPress={note.onPress} /> : null}
+      <TextButton testID="swap-remove-exercise" title="Remove exercise" destructive onPress={onPress} />
+    </View>
+  );
+}
+
 /** "Which one are you doing?": the planned exercise or the coach's substitute. Tapping a card chooses it. */
 export function SubstituteSheet({
   context,
   cards,
   onChoose,
   onClose,
+  onRemove = null,
+  note = null,
 }: {
   /** "Resistance Training · Superset 3"; null hides the sheet. */
   context: string | null;
   cards: SubstituteCard[];
   onChoose: (substituteId: string | null) => void;
   onClose: () => void;
+  /** "Remove exercise" at the bottom; null hides it (read only). */
+  onRemove?: (() => void) | null;
+  /** "Note for Luca" above Remove (a superset exercise); null hides it. */
+  note?: { label: string; onPress: () => void } | null;
 }) {
   const { text, space, radius } = useTheme();
   return (
@@ -92,6 +124,7 @@ export function SubstituteSheet({
             </Pressable>
           ))}
           <Text style={text('caption')}>Your coach will see which one you did.</Text>
+          {onRemove ? <RemoveExerciseButton onPress={onRemove} note={note} /> : null}
         </View>
       </SafeAreaView>
     </Modal>
@@ -212,6 +245,7 @@ export function FinishSheet({
 }
 
 const styles = StyleSheet.create({
+  soft: { color: palette.text2 },
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   backdrop: { flex: 1, backgroundColor: palette.text2 },

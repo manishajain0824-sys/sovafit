@@ -21,6 +21,7 @@ import type { LoadedExerciseIndex } from '@/lib/exercise-index';
 import { contentMaxWidth, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { track } from '@/lib/analytics/client';
+import { RemoveExerciseButton } from './log-sheets';
 import type { ShownError } from '@/lib/error-shown';
 
 const NO_FILTERS: SearchFilters = { muscles: [], equipment: [], customOnly: false };
@@ -73,6 +74,9 @@ export function ExercisePicker({
   visible,
   onPick,
   onClose,
+  remove = null,
+  note = null,
+  excludeId,
 }: {
   title: string;
   /** Under the title: where an added exercise goes ("For this session only, after Bench Press. …"). */
@@ -80,6 +84,12 @@ export function ExercisePicker({
   visible: boolean;
   onPick: (ex: ExercisePick) => void;
   onClose: () => void;
+  /** Swapping: "Remove exercise" under the list; null hides it. */
+  remove?: (() => void) | null;
+  /** Swapping a superset exercise: "Note for Luca" above Remove; null hides it. */
+  note?: { label: string; onPress: () => void } | null;
+  /** Swapping: the exercise being swapped, left out of the list. */
+  excludeId?: string;
 }) {
   const { text, space, radius } = useTheme();
   const [query, setQuery] = useState('');
@@ -119,8 +129,8 @@ export function ExercisePicker({
   const index = data?.index ?? null;
   const boosts = useMemo(() => ({ favourites: NO_FAVOURITES, recent }), [recent]);
   const hits = useMemo(
-    () => (index ? searchExercises(index, query, filters, boosts).slice(0, MAX_SHOWN) : []),
-    [index, query, filters, boosts],
+    () => (index ? searchExercises(index, query, filters, boosts).filter((h) => h.row.id !== excludeId).slice(0, MAX_SHOWN) : []),
+    [index, query, filters, boosts, excludeId],
   );
   // A search that finds nothing tells us which exercises to add or rename. Wait until typing settles.
   const noHits = index !== null && hits.length === 0;
@@ -154,7 +164,8 @@ export function ExercisePicker({
             testID="exercise-search"
             value={query}
             onChangeText={setQuery}
-            autoFocus
+            // Swapping: no keypad at first, so Remove exercise at the bottom stays in view.
+            autoFocus={!remove}
             autoCorrect={false}
             returnKeyType="search"
             placeholder="Squat, push-up, row…"
@@ -220,6 +231,7 @@ export function ExercisePicker({
               </Pressable>
             )}
           />
+          {remove ? <RemoveExerciseButton onPress={remove} note={note} /> : null}
         </View>
       </SafeAreaView>
     </Modal>

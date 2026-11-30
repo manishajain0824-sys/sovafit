@@ -34,6 +34,7 @@ import {
   stepPlace,
   buildSections,
   finishModel,
+  historyDate,
   historyLines,
   markAll,
   markAllPlan,
@@ -55,10 +56,8 @@ import {
   supersetRounds,
   typedPatch,
   dropPlan,
-  exerciseDropSetId,
   addDropSet,
   addRound,
-  exerciseMenu,
   isRoundOpen,
   anyRoundOpen,
   foldAfterRoundChange,
@@ -586,6 +585,13 @@ describe('coach-added substitutes', () => {
     log = completeSet(log, ex().sets[0].id, NOW);
     expect(planChanges(log, () => null)).toEqual(['⇄ Did Machine Assisted Pull Up instead of Dumbbell Bench Press']);
     expect(LogSchema.safeParse(log).success).toBe(true);
+  });
+});
+
+describe('historyDate', () => {
+  it('reads "Sun, Nov 29" in the phone\'s time zone', () => {
+    const d = new Date(2026, 10, 29, 18, 30);
+    expect(historyDate(d.toISOString())).toBe('Sun, Nov 29');
   });
 });
 
@@ -1174,47 +1180,10 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     expect(dropPlan(ex, a(log, 1), 'lb', [])).not.toBeNull();
   });
 
-  it('the exercise ··· "Add drop set" follows the last ticked set, else the outlined one, else the last', () => {
-    let log = mockLog();
-    const block = () => log.blocks[1];
-    // Nothing ticked: the outline is on A1's first set.
-    expect(exerciseDropSetId(block(), block().exercises[0])).toBe(a(log, 0));
-    // A2 is not under the outline: its last working set.
-    expect(exerciseDropSetId(block(), block().exercises[1])).toBe(b(log, 2));
-    log = tickAt(log, a(log, 0), 45, 12, 1);
-    log = tickAt(log, a(log, 1), 55, 10, 3);
-    log = tickAt(log, b(log, 0), 15, 12, 2);
-    expect(exerciseDropSetId(block(), block().exercises[0])).toBe(a(log, 1));
-    expect(exerciseDropSetId(block(), block().exercises[1])).toBe(b(log, 0));
-  });
-
-  it('a warm-up under the outline does not hide "Add drop set": it falls through to the last working set', () => {
-    const log = mockLog();
-    const push = log.blocks[2];
-    // Cable Tricep Pushdown: W, a working set, two drops. Nothing ticked: the outline is on the warm-up.
-    expect(exerciseDropSetId(push, push.exercises[0])).toBe(push.exercises[0].sets[1].id);
-    expect(dropPlan(push.exercises[0], push.exercises[0].sets[1].id, 'lb', [])).not.toBeNull();
-  });
-
-  it('the menus: the exercise ··· in the approved order, the set ··· with Add drop set above Delete set', () => {
+  it('the set ··· menu: Add drop set above Delete set', () => {
     const log = mockLog();
     const bench = log.blocks[1].exercises[0];
-    expect(exerciseMenu(bench, { coachName: 'Demo', hasLastTime: true, deletable: true, canDrop: true }).map((m) => m.title)).toEqual([
-      'Note for Demo',
-      'Last time',
-      'How to do it',
-      'Add set',
-      'Add drop set',
-      'Delete set',
-      'Remove exercise',
-    ]);
     const arms = log.blocks[0].exercises[0];
-    expect(exerciseMenu(arms, { coachName: null, hasLastTime: false, deletable: false, canDrop: false }).map((m) => m.title)).toEqual([
-      'Note for your coach',
-      'How to do it',
-      'Add set',
-      'Remove exercise',
-    ]);
     const rows = setRows(bench, 'lb', []);
     expect(setMenu(rows[0]).map((m) => m.title)).toEqual(['Add drop set', 'Delete set']);
     // The only set: Delete set stays in the menu, off, saying why (logger-changes board).
