@@ -1,7 +1,7 @@
 -- Admin billing reads (20261130200000_admin_billing_reads.sql): limits and seats from private.client_limit /
 -- private.seats_in_use, paused clients, billing events (and the audited export), payments.
 begin;
-select plan(24);
+select plan(32);
 
 select tests.create_user('ab-owner@t.local', 'Ola Owner') as owner \gset
 select tests.create_user('ab-nobody@t.local', 'No Body') as nobody \gset
@@ -31,12 +31,15 @@ insert into public.billing_payments (razorpay_payment_id, workspace_id, workspac
 values ('ab-pay-1', :'ws', 'AB Ann Fit', 149900, 'INR', 'captured', now());
 
 -- Access ---------------------------------------------------------------------------------------------------------------
-select ok(not has_function_privilege('anon', 'public.admin_billing_coaches()', 'execute'), 'anon cannot read billing');
-select ok(not has_function_privilege('anon', 'public.admin_billing_events_export(uuid, text)', 'execute'), 'anon cannot export');
+select ok(not has_function_privilege('anon', f, 'execute'), 'anon cannot call ' || f)
+from unnest(array['public.admin_billing_coaches()', 'public.admin_billing_paused(uuid)',
+  'public.admin_billing_events(uuid, text, integer, boolean)', 'public.admin_billing_event_types()',
+  'public.admin_billing_events_export(uuid, text, boolean)', 'public.admin_billing_payments(uuid, integer)']) f;
 select tests.act_as_aal(:'nobody', 'aal2');
 select throws_ok('select * from public.admin_billing_coaches()', '42501', 'admin: not authorised', 'a non-admin is refused');
 select throws_ok(format('select * from public.admin_billing_paused(%L)', :'ws'), '42501', 'admin: not authorised', 'non-admin: paused');
 select throws_ok('select * from public.admin_billing_events()', '42501', 'admin: not authorised', 'non-admin: events');
+select throws_ok('select * from public.admin_billing_event_types()', '42501', 'admin: not authorised', 'non-admin: event types');
 select throws_ok('select * from public.admin_billing_events_export()', '42501', 'admin: not authorised', 'non-admin: export');
 select throws_ok('select * from public.admin_billing_payments()', '42501', 'admin: not authorised', 'non-admin: payments');
 reset role;
@@ -94,8 +97,18 @@ select results_eq(format('select razorpay_event_id from public.admin_billing_eve
   $$values ('ab-ev-2'), ('ab-ev-1')$$, 'export returns the same rows');
 reset role;
 select results_eq(format('select action, details from public.admin_audit_log where admin_id = %L', :'owner'),
-  format('values (%L, %L::jsonb)', 'export_billing_log', json_build_object('workspace_id', :'ws', 'event_type', null, 'rows', 2)),
+  format('values (%L, %L::jsonb)', 'export_billing_log', json_build_object('workspace_id', :'ws', 'event_type', null, 'show_test', false, 'rows', 2)),
   'the export writes one audit row');
+
+-- Test workspaces' events only with Show test accounts --------------------------------------------------------------
+update public.workspaces set is_test = true where id = :'ws_b';
+select tests.act_as_aal(:'owner', 'aal2');
+select is((select count(*)::integer from public.admin_billing_events(null, 'subscription.activated') where razorpay_event_id = 'ab-ev-3'), 0,
+  'a test workspace''s events are hidden by default');
+select is((select count(*)::integer from public.admin_billing_events(null, 'subscription.activated', 200, true) where razorpay_event_id = 'ab-ev-3'), 1,
+  'and shown with p_show_test');
+select is((select count(*)::integer from public.admin_billing_events_export(:'ws_b')), 0, 'the export hides them too');
+reset role;
 
 -- Payments -------------------------------------------------------------------------------------------------------------
 select tests.act_as_aal(:'owner', 'aal2');

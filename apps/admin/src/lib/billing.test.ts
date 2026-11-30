@@ -193,6 +193,10 @@ describe('paymentsSummary', () => {
       pay({ paid_at: inDays(-40), created_at: inDays(-40) }),
     ], now)).toEqual({ received: [{ currency: 'INR', minor: 149900 }, { currency: 'USD', minor: 6800 }], payments: 3, failed: 1 });
   });
+  it('counts test workspaces when Show test accounts is on', () => {
+    expect(paymentsSummary([pay({}), pay({ is_test: true })], now, true).payments).toBe(2);
+    expect(paymentsSummary([pay({}), pay({ is_test: true })], now, false).payments).toBe(1);
+  });
 });
 
 describe('toCsv', () => {
@@ -203,6 +207,9 @@ describe('toCsv', () => {
   });
   it('stops spreadsheet formulas', () => {
     expect(toCsv(['v'], [['=SUM(A1)'], ['+1'], ['-2'], ['@x'], ['\tx']])).toBe("v\r\n'=SUM(A1)\r\n'+1\r\n'-2\r\n'@x\r\n'\tx\r\n");
+  });
+  it('stops formulas hidden behind spaces, and | or % at the start', () => {
+    expect(toCsv(['v'], [[' =1'], ['  @x'], ['|cmd'], ['%0A'], ['ok =1']])).toBe("v\r\n' =1\r\n'  @x\r\n'|cmd\r\n'%0A\r\nok =1\r\n");
   });
   it('numbers are written as they are', () => {
     expect(toCsv(['n'], [[-5]])).toBe('n\r\n-5\r\n');

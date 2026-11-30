@@ -61,7 +61,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   // Billing counts are per workspace, test workspaces only with the switch on.
   const billingRows = [...billing.values()].filter((b) => showTest || !b.is_test);
   const counts = billingCounts(billingRows, now);
-  const money = paymentsSummary(payments.data, now);
+  const money = paymentsSummary(payments.data, now, showTest);
   const seatCell = (workspaceId: string, clients: number) => {
     const b = billing.get(workspaceId);
     return b ? `${seatsLabel(b)} · ${planLabel(b)}` : String(clients);
@@ -162,7 +162,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           <Stat label="Over limit" value={counts.overLimit} note="more seats than allowed" />
           <Stat label="Paused clients" value={counts.pausedClients} note="in total" />
         </div>
-        <Link href="/coaches?flag=near_limit" className={styles.rowLink}>See coaches near their limit</Link>
+        <Link href={showTest ? '/coaches?flag=near_limit&test=1' : '/coaches?flag=near_limit'} className={styles.rowLink}>See coaches near their limit</Link>
       </Panel>
 
       <Panel title="Revenue · after payments go live">

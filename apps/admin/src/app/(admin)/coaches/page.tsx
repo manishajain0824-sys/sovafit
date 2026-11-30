@@ -14,6 +14,7 @@ import { nameOr } from '@/lib/admin-data';
 import { coachHealth, coachWeekLabel } from '@/lib/coach-health';
 import { billingFlags, parseFlag, planLabel, planNote, seatsLabel, seatsNote, withParam } from '@/lib/billing';
 import { loadBillingByWorkspace } from '@/lib/billing-data';
+import { plural } from '@/lib/format';
 import { showTestAccounts, testToggleHref } from '@/lib/owner-overview';
 import { loadPeople } from '@/lib/people';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -21,8 +22,6 @@ import { AddCoachForm } from './add-coach-form';
 import { DeleteCoachButton } from './delete-coach';
 
 export const metadata: Metadata = { title: 'Coaches' };
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export default async function CoachesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requireAdmin();
@@ -47,7 +46,7 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Coaches" subtitle={`${plural(count, 'coach')}${flag ? ' with this flag' : ''} · seats are active clients plus open invites`}>
+      <PageHeader title="Coaches" subtitle={`${plural(count, 'coach', 'coaches')}${flag ? ' with this flag' : ''} · seats are active clients plus open invites`}>
         <div className={styles.headerTools}>
           <TestToggle on={showTest} href={testToggleHref('/coaches', sp, showTest)} />
           <PeopleSearch people={people} />

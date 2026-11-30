@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { auditActions, createUser, lit, seedClient, seedCoach, signInAdmin, sql, tag, type Coach } from './helpers';
 
@@ -99,22 +100,42 @@ test('billing log lists events newest first, filters by type and downloads an au
   await expect(rows.nth(0)).toContainText(`e2e.${t}.activated`);
 
   expect(auditActions({ adminId: admin.id })).toEqual([]);
-  const href = await page.getByRole('link', { name: 'Download CSV' }).getAttribute('href');
-  const res = await page.request.get(href!);
-  expect(res.status()).toBe(200);
-  expect(res.headers()['content-type']).toContain('text/csv');
-  expect(res.headers()['content-disposition']).toMatch(/attachment; filename="billing-log-\d{4}-\d{2}-\d{2}\.csv"/);
-  const lines = (await res.text()).trim().split('\r\n');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download CSV' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^billing-log-\d{4}-\d{2}-\d{2}\.csv$/);
+  const lines = readFileSync(await download.path(), 'utf8').trim().split('\r\n');
   expect(lines[0]).toBe('received_at,event_type,workspace,result,attempts,error,processed_at,razorpay_event_id');
   expect(lines).toHaveLength(2);
   expect(lines[1]).toContain(`e2e.${t}.activated`);
   expect(auditActions({ adminId: admin.id })).toEqual(['export_billing_log']);
+
+  // Another site can't make a signed-in admin's browser export (it would write audit rows).
+  const cross = await page.request.post('/billing/export', { headers: { origin: 'https://evil.example' }, form: { ws: coach.workspaceId }, maxRedirects: 0 });
+  expect(cross.status()).toBe(403);
+  const get = await page.request.get('/billing/export', { maxRedirects: 0 });
+  expect(get.status()).toBe(405);
+  expect(auditActions({ adminId: admin.id })).toEqual(['export_billing_log']);
 });
 
-test('billing log export refuses anyone signed out', async ({ request }) => {
-  const res = await request.get('/billing/export', { maxRedirects: 0 });
-  expect(res.status()).toBeGreaterThanOrEqual(300);
-  expect(res.status()).toBeLessThan(400);
+test('billing log hides test workspaces unless Show test accounts is on', async ({ page }) => {
+  const t = tag();
+  const coach = await seedCoach('Tia', `Testy${t}`, `Testy Gym ${t}`);
+  sql(`update public.workspaces set is_test = true where id = ${lit(coach.workspaceId)}`);
+  sql(`insert into public.billing_events (razorpay_event_id, event_type, payload, workspace_id, workspace_name)
+       values ('ev-${t}-t', 'e2e.${t}.test', '{}', ${lit(coach.workspaceId)}, 'Testy Gym ${t}')`);
+  const admin = await createUser({ role: 'readonly', enrolled: true });
+  await signInAdmin(page, admin);
+  await page.goto('/billing');
+  await expect(page.getByRole('row').filter({ hasText: `e2e.${t}.test` })).toHaveCount(0);
+  await expect(page.getByLabel('Coach').locator('option', { hasText: `Testy Gym ${t}` })).toHaveCount(0);
+  await page.getByRole('switch', { name: 'Show test accounts' }).click();
+  await expect(page).toHaveURL(/test=1/);
+  await expect(page.getByRole('row').filter({ hasText: `e2e.${t}.test` })).toHaveCount(1);
+});
+
+test('billing log export sends anyone signed out to sign in', async ({ request, baseURL }) => {
+  const res = await request.post('/billing/export', { headers: { origin: baseURL! }, maxRedirects: 0 });
+  expect(res.status()).toBe(307);
+  expect(res.headers().location).toContain('/sign-in');
 });
 
 test('overview shows plan counts and the revenue placeholder', async ({ page }) => {

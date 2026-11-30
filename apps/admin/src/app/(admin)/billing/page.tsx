@@ -4,10 +4,12 @@ import styles from '@/components/admin.module.css';
 import { LocalTime } from '@/components/local-time';
 import { PageHeader } from '@/components/page-header';
 import { Pill } from '@/components/pill';
-import { Button, ButtonLink } from '@/components/ui';
+import { TestToggle } from '@/components/test-toggle';
+import { Button } from '@/components/ui';
 import { requireAdmin } from '@/lib/admin';
 import { UUID } from '@/lib/actions-shared';
 import { eventResult } from '@/lib/billing';
+import { showTestAccounts, testToggleHref } from '@/lib/owner-overview';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Billing log' };
@@ -21,9 +23,10 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
   const wsParam = one(sp.ws);
   const ws = wsParam && UUID.test(wsParam) ? wsParam : null;
   const type = one(sp.type);
+  const showTest = showTestAccounts(sp.test);
   const supabase = await createServerSupabase();
   const [events, types, coaches] = await Promise.all([
-    supabase.rpc('admin_billing_events', { ...(ws ? { p_ws: ws } : {}), ...(type ? { p_type: type } : {}), p_limit: 200 }),
+    supabase.rpc('admin_billing_events', { ...(ws ? { p_ws: ws } : {}), ...(type ? { p_type: type } : {}), p_limit: 200, p_show_test: showTest }),
     supabase.rpc('admin_billing_event_types'),
     supabase.rpc('admin_coaches'),
   ]);
@@ -39,33 +42,43 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
       workspaces.set(c.workspace_id, { name: c.workspace_name, ownerId: c.role === 'owner' ? c.user_id : known?.ownerId ?? null, isTest: c.is_test });
     }
   }
-  const options = [...workspaces].sort((a, b) => a[1].name.localeCompare(b[1].name));
-  const exportParams = new URLSearchParams();
-  if (ws) exportParams.set('ws', ws);
-  if (type) exportParams.set('type', type);
-  const exportHref = `/billing/export${exportParams.size ? `?${exportParams}` : ''}`;
+  // Test workspaces only with "Show test accounts" on (the selected one always stays listed).
+  const options = [...workspaces].filter(([id, w]) => showTest || !w.isTest || id === ws).sort((a, b) => a[1].name.localeCompare(b[1].name));
 
   return (
     <>
-      <PageHeader title="Billing log" subtitle="Payment events from Razorpay, newest first. Empty until payments go live." />
-      <form method="get" action="/billing" className={styles.filterForm}>
-        <label className={styles.filterField}>
-          Coach
-          <select name="ws" defaultValue={ws ?? ''} className={styles.filterSelect}>
-            <option value="">All coaches</option>
-            {options.map(([id, w]) => <option key={id} value={id}>{w.name}{w.isTest ? ' (test)' : ''}</option>)}
-          </select>
-        </label>
-        <label className={styles.filterField}>
-          Type
-          <select name="type" defaultValue={type ?? ''} className={styles.filterSelect}>
-            <option value="">All types</option>
-            {types.data.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </label>
-        <Button type="submit" variant="secondary">Show</Button>
-        <ButtonLink href={exportHref} variant="secondary" prefetch={false}>Download CSV</ButtonLink>
-      </form>
+      <PageHeader title="Billing log" subtitle="Payment events from Razorpay, newest first. Empty until payments go live.">
+        <div className={styles.headerTools}>
+          <TestToggle on={showTest} href={testToggleHref('/billing', sp, showTest)} />
+        </div>
+      </PageHeader>
+      <div className={styles.filterForm}>
+        <form method="get" action="/billing" className={styles.filterForm}>
+          {showTest ? <input type="hidden" name="test" value="1" /> : null}
+          <label className={styles.filterField}>
+            Coach
+            <select name="ws" defaultValue={ws ?? ''} className={styles.filterSelect}>
+              <option value="">All coaches</option>
+              {options.map(([id, w]) => <option key={id} value={id}>{w.name}{w.isTest ? ' (test)' : ''}</option>)}
+            </select>
+          </label>
+          <label className={styles.filterField}>
+            Type
+            <select name="type" defaultValue={type ?? ''} className={styles.filterSelect}>
+              <option value="">All types</option>
+              {types.data.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
+          <Button type="submit" variant="secondary">Show</Button>
+        </form>
+        {/* A POST (it writes an audit row), with the filters shown above. */}
+        <form method="post" action="/billing/export">
+          {ws ? <input type="hidden" name="ws" value={ws} /> : null}
+          {type ? <input type="hidden" name="type" value={type} /> : null}
+          {showTest ? <input type="hidden" name="test" value="1" /> : null}
+          <Button type="submit" variant="secondary">Download CSV</Button>
+        </form>
+      </div>
 
       <div className={styles.panel}>
         {events.data.length === 0 ? (

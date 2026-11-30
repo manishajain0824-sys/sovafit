@@ -4780,7 +4780,12 @@ export type Database = {
       }
       admin_billing_event_types: { Args: never; Returns: string[] }
       admin_billing_events: {
-        Args: { p_limit?: number; p_type?: string; p_ws?: string }
+        Args: {
+          p_limit?: number
+          p_show_test?: boolean
+          p_type?: string
+          p_ws?: string
+        }
         Returns: {
           attempts: number
           error: string
@@ -4795,7 +4800,7 @@ export type Database = {
         }[]
       }
       admin_billing_events_export: {
-        Args: { p_type?: string; p_ws?: string }
+        Args: { p_show_test?: boolean; p_type?: string; p_ws?: string }
         Returns: {
           attempts: number
           error: string

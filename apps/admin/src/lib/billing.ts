@@ -207,12 +207,12 @@ export type BillingPayment = {
 };
 
 /**
- * Last 30 days, test workspaces left out: money received (captured) per currency, how many payments, how many failed.
+ * Last 30 days, test workspaces left out unless Show test accounts is on: money received (captured) per currency, how many payments, how many failed.
  * (MRR, fees and GST come with payments going live.)
  */
-export function paymentsSummary(rows: readonly BillingPayment[], now: Date) {
+export function paymentsSummary(rows: readonly BillingPayment[], now: Date, showTest = false) {
   const since = now.getTime() - 30 * DAY_MS;
-  const recent = rows.filter((p) => !p.is_test && Date.parse(p.paid_at ?? p.created_at) >= since);
+  const recent = rows.filter((p) => (showTest || !p.is_test) && Date.parse(p.paid_at ?? p.created_at) >= since);
   const received = new Map<string, number>();
   for (const p of recent) {
     if (p.status === 'captured') received.set(p.currency, (received.get(p.currency) ?? 0) + p.amount_minor);
@@ -224,11 +224,12 @@ export function paymentsSummary(rows: readonly BillingPayment[], now: Date) {
   };
 }
 
-/** One CSV cell: quoted when needed; text a spreadsheet would run as a formula gets a leading '. */
+/** One CSV cell: quoted when needed; text a spreadsheet could run as a formula gets a leading '. */
 function csvCell(value: string | number | null): string {
   if (value === null) return '';
   if (typeof value === 'number') return String(value);
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  // Leading = + - @ (also after spaces), | or %, tab or CR could make a spreadsheet run the cell.
+  const safe = /^(\s*[=+\-@]|[|%\t\r])/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

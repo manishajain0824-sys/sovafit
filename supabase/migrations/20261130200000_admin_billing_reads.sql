@@ -50,8 +50,9 @@ begin
 end;
 $$;
 
--- Billing log rows, newest first. p_ws / p_type null = all. Shared by the page and the export.
-create function private.admin_billing_event_rows(p_ws uuid, p_type text, p_limit integer)
+-- Billing log rows, newest first. p_ws / p_type null = all; test workspaces' events only when p_show_test (events whose
+-- workspace was deleted are always shown). Shared by the page and the export.
+create function private.admin_billing_event_rows(p_ws uuid, p_type text, p_limit integer, p_show_test boolean)
 returns table (id uuid, received_at timestamptz, event_type text, workspace_id uuid, workspace_name text,
   processed_at timestamptz, error text, attempts integer, next_retry_at timestamptz, razorpay_event_id text)
 language sql stable security definer set search_path = '' as $$
@@ -60,18 +61,21 @@ language sql stable security definer set search_path = '' as $$
   from public.billing_events e
   left join public.workspaces w on w.id = e.workspace_id
   where (p_ws is null or e.workspace_id = p_ws) and (p_type is null or e.event_type = p_type)
+    and (p_show_test or not coalesce(w.is_test, false))
   order by e.received_at desc, e.id
   limit p_limit;
 $$;
-revoke execute on function private.admin_billing_event_rows(uuid, text, integer) from public, anon, authenticated;
+revoke execute on function private.admin_billing_event_rows(uuid, text, integer, boolean) from public, anon, authenticated;
 
-create function public.admin_billing_events(p_ws uuid default null, p_type text default null, p_limit integer default 200)
+create function public.admin_billing_events(p_ws uuid default null, p_type text default null, p_limit integer default 200,
+  p_show_test boolean default false)
 returns table (id uuid, received_at timestamptz, event_type text, workspace_id uuid, workspace_name text,
   processed_at timestamptz, error text, attempts integer, next_retry_at timestamptz, razorpay_event_id text)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform private.admin_require('readonly');
-  return query select * from private.admin_billing_event_rows(p_ws, p_type, least(greatest(coalesce(p_limit, 200), 1), 1000));
+  return query select * from private.admin_billing_event_rows(p_ws, p_type,
+    least(greatest(coalesce(p_limit, 200), 1), 1000), coalesce(p_show_test, false));
 end;
 $$;
 
@@ -86,7 +90,8 @@ end;
 $$;
 
 -- The CSV download: the same rows (up to 10,000), and one audit row saying what was exported.
-create function public.admin_billing_events_export(p_ws uuid default null, p_type text default null)
+create function public.admin_billing_events_export(p_ws uuid default null, p_type text default null,
+  p_show_test boolean default false)
 returns table (id uuid, received_at timestamptz, event_type text, workspace_id uuid, workspace_name text,
   processed_at timestamptz, error text, attempts integer, next_retry_at timestamptz, razorpay_event_id text)
 language plpgsql security definer set search_path = '' as $$
@@ -94,10 +99,10 @@ declare
   v_rows integer;
 begin
   perform private.admin_require('readonly');
-  return query select * from private.admin_billing_event_rows(p_ws, p_type, 10000);
+  return query select * from private.admin_billing_event_rows(p_ws, p_type, 10000, coalesce(p_show_test, false));
   get diagnostics v_rows = row_count;
   perform private.admin_audit('export_billing_log', null,
-    jsonb_build_object('workspace_id', p_ws, 'event_type', p_type, 'rows', v_rows));
+    jsonb_build_object('workspace_id', p_ws, 'event_type', p_type, 'show_test', coalesce(p_show_test, false), 'rows', v_rows));
 end;
 $$;
 
@@ -121,10 +126,10 @@ end;
 $$;
 
 revoke execute on function public.admin_billing_coaches(), public.admin_billing_paused(uuid),
-  public.admin_billing_events(uuid, text, integer), public.admin_billing_event_types(),
-  public.admin_billing_events_export(uuid, text), public.admin_billing_payments(uuid, integer)
+  public.admin_billing_events(uuid, text, integer, boolean), public.admin_billing_event_types(),
+  public.admin_billing_events_export(uuid, text, boolean), public.admin_billing_payments(uuid, integer)
   from public, anon, authenticated;
 grant execute on function public.admin_billing_coaches(), public.admin_billing_paused(uuid),
-  public.admin_billing_events(uuid, text, integer), public.admin_billing_event_types(),
-  public.admin_billing_events_export(uuid, text), public.admin_billing_payments(uuid, integer)
+  public.admin_billing_events(uuid, text, integer, boolean), public.admin_billing_event_types(),
+  public.admin_billing_events_export(uuid, text, boolean), public.admin_billing_payments(uuid, integer)
   to authenticated;
