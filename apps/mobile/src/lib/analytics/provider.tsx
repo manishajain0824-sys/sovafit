@@ -6,6 +6,7 @@ import { PostHogProvider } from 'posthog-react-native';
 import { RageTapDetector, scrubUrl } from '@caltracker/shared';
 import { useSession } from '@/lib/session';
 import { otaProps } from '@/lib/ota-updates';
+import { watchUsageSharing } from '@/lib/usage-sharing';
 import { getAnalyticsClient, getTaskTracker, identifyPerson, resetAnalytics, screen, track } from './client';
 import { routeTaskSteps } from './route-tasks';
 import { isTap } from './tap-filter';
@@ -35,12 +36,12 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
       return;
     }
     signedInAs.current = user.id;
-    identifyPerson({
-      id: user.id,
-      email: user.email ?? '',
-      workspaceId: workspace?.workspaceId ?? null,
-    });
+    // Held until their usage-statistics answer is applied (watchUsageSharing), then named; switched off = never.
+    identifyPerson({ id: user.id, email: user.email ?? '', workspaceId: workspace?.workspaceId ?? null });
   }, [user, workspace]);
+
+  // "Share anonymous usage statistics": nothing is sent until the signed-in person's answer is known.
+  useEffect(() => watchUsageSharing(), []);
 
   useEffect(() => {
     const name = scrubUrl(pathname);

@@ -8,7 +8,10 @@ name: Deploy production
 # docs/runbooks/environments.md.
 #
 # Fail safe: the deploy refuses to run unless PROD_SUPABASE_PROJECT_REF is vfjnnofocxbpnhwpvkva and the URL and keys
-# belong to that project.
+# belong to that project. Before anything changes it also records the live Worker versions (a failed or cancelled
+# deploy rolls the changed Workers back to them), refuses pending migrations that the destructive lint flags unless
+# allow_destructive is ticked, and checks the nightly backup is < 26 h old when migrations are pending. allow_unstaged, skip_migrations and allow_destructive are shown as
+# ESCALATION flags at the top of the run summary, before the approval.
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +26,10 @@ on:
         default: false
       skip_migrations:
         description: 'Skip supabase db push (rolling back to an older commit whose migrations are behind production)'
+        type: boolean
+        default: false
+      allow_destructive:
+        description: 'Apply migrations the destructive-migration lint flags (DROP, DELETE, UPDATE of existing rows, type change, rename, NOT NULL). Owner decision only'
         type: boolean
         default: false
 
@@ -52,9 +59,29 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           INPUT_SHA: ${{ inputs.sha }}
           ALLOW_UNSTAGED: ${{ inputs.allow_unstaged }}
+          SKIP_MIGRATIONS: ${{ inputs.skip_migrations }}
+          ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
+          # First, so whoever is asked to approve sees them on the run page (also if a check below fails).
+          flags=()
+          [ "$ALLOW_UNSTAGED" != "true" ] || flags+=("allow_unstaged=true: promote a commit that has NOT passed Deploy staging.")
+          [ "$SKIP_MIGRATIONS" != "true" ] || flags+=("skip_migrations=true: supabase db push is skipped (code-only deploy).")
+          [ "$ALLOW_DESTRUCTIVE" != "true" ] || flags+=("allow_destructive=true: migrations that drop, delete or rewrite existing data may run.")
+          {
+            echo "## Deploy production: inputs"
+            echo
+            if [ "${#flags[@]}" -gt 0 ]; then
+              echo "> [!CAUTION]"
+              echo "> **ESCALATION flags set on this run.** Approve only with the owner's explicit yes to each:"
+              for f in "${flags[@]}"; do echo "> - **ESCALATION** \`${f%%:*}\`:${f#*:}"; done
+            else
+              echo "No escalation flags: \`allow_unstaged\`, \`skip_migrations\` and \`allow_destructive\` are all false."
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for f in "${flags[@]}"; do echo "::warning title=ESCALATION::$f"; done
           [ "$REF" = "refs/heads/main" ] || fail "Run this workflow from main."
           # One production deploy at a time, without GitHub cancelling anything: refuse while another run is active.
           others="$(gh api "repos/$REPO/actions/workflows/deploy-production.yml/runs?per_page=50" \
@@ -98,4 +125,6 @@ jobs:
       newest_only: false
       strict_smoke: true
       skip_migrations: ${{ inputs.skip_migrations }}
+      allow_destructive: ${{ inputs.allow_destructive }}
+      allow_unstaged: ${{ inputs.allow_unstaged }}
     secrets: inherit

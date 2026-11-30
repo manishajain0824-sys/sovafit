@@ -3,7 +3,16 @@
 import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { scrubUrl, slowFirstLoad } from '@caltracker/shared';
-import { buildingProgramId, getTaskTracker, identifyPerson, initAnalytics, resetAnalytics, track, type AnalyticsPerson } from './client';
+import {
+  buildingProgramId,
+  getTaskTracker,
+  identifyPerson,
+  initAnalytics,
+  resetAnalytics,
+  setUsageSharing,
+  track,
+  type AnalyticsPerson,
+} from './client';
 import { watchAlerts } from './alert-code';
 import { buildProgramLeft, navTarget, slowNavMs } from './nav-rules';
 
@@ -13,6 +22,8 @@ export function AnalyticsProvider({ person, children }: { person: AnalyticsPerso
   const navStartedAt = useRef<{ path: string; at: number } | null>(null);
 
   useEffect(() => {
+    // Before init: a coach who switched usage statistics off never starts PostHog.
+    setUsageSharing(person.shareUsage);
     initAnalytics();
     identifyPerson(person);
   }, [person]);

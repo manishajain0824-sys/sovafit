@@ -5,11 +5,13 @@ import { requireCoach } from '@/lib/auth';
 import { loadSecurityRow } from '@/lib/coach-security/server';
 import { recoveryCodesLeft } from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { loadShareUsage } from '@/lib/privacy-prefs';
 import { cookies } from 'next/headers';
 import { THEME_COOKIE, appearanceFromCookie } from '@/lib/theme';
 import { AppearanceCard } from './appearance-card';
 import { AvatarPicker } from './avatar-picker';
 import { PasswordForm } from './password-form';
+import { PrivacyCard } from './privacy-card';
 import { SecurityCard, type SecurityCardData } from './security-card';
 import { ProfileForm } from './profile-form';
 import { SignOut } from './sign-out';
@@ -46,7 +48,11 @@ async function loadSecurityCard(userId: string, email: string): Promise<Security
 
 export default async function ProfilePage() {
   const coach = await requireCoach();
-  const [avatarUrl, security] = await Promise.all([coachAvatarUrl(), loadSecurityCard(coach.userId, coach.email)]);
+  const [avatarUrl, security, shareUsage] = await Promise.all([
+    coachAvatarUrl(),
+    loadSecurityCard(coach.userId, coach.email),
+    createServerSupabase().then((s) => loadShareUsage(s, coach.userId)),
+  ]);
   const fullName = `${coach.firstName} ${coach.lastName}`.trim() || coach.email;
   const appearance = appearanceFromCookie((await cookies()).get(THEME_COOKIE)?.value);
 
@@ -84,6 +90,8 @@ export default async function ProfilePage() {
       </Card>
 
       <SecurityCard data={security} />
+
+      <PrivacyCard initialShareUsage={shareUsage} />
 
       <div className={styles.signOutRow}>
         <SignOut />

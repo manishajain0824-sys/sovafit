@@ -16,3 +16,5 @@ export { beforeSend } from './before-send';
 export type { OutgoingEvent } from './before-send';
 export { ERROR_CODES, LABEL_PATTERN, codeForMessage, errorMessage, isErrorCode, isRateLimited } from './error-codes';
 export type { ErrorCode } from './error-codes';
+export { applyUsageSharing, fetchUsageSharing, usageSharingFromRows } from './usage-sharing';
+export type { UsageSharing, UsageSharingLookup } from './usage-sharing';
