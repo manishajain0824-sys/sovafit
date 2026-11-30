@@ -7,6 +7,13 @@ describe('check-worker-cookies problemWith', () => {
   it('fails a redirect to another host (run 46379780193: everything 301ed to the coach site)', () => {
     expect(problemWith(base, '/', 301, 'https://coach.sovafit.app/')).toMatch(/another host/);
     expect(problemWith(base, '/home', 308, 'https://coach.sovafit.app/home')).toMatch(/another host/);
+    expect(problemWith(base, '/home', 302, '//otherhost.example/x')).toMatch(/another host \(otherhost\.example\)/);
+  });
+
+  it('fails a redirect with no Location or a malformed one, without throwing', () => {
+    expect(problemWith(base, '/home', 302, null)).toMatch(/no Location/);
+    expect(problemWith(base, '/', 301, '')).toMatch(/no Location/);
+    expect(problemWith(base, '/home', 302, 'http://[bad')).toMatch(/malformed Location/);
   });
 
   it('keeps same-host redirects ok, relative or absolute', () => {

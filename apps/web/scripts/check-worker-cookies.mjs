@@ -27,8 +27,14 @@ import { pathToFileURL } from 'node:url';
  */
 export function problemWith(base, path, status, location) {
   if (status >= 500) return `server error ${status}`;
-  if (status >= 300 && status < 400 && location) {
-    const to = new URL(location, new URL(path, base));
+  if (status >= 300 && status < 400) {
+    if (!location) return `redirect ${status} with no Location`;
+    let to;
+    try {
+      to = new URL(location, new URL(path, base));
+    } catch {
+      return `redirect ${status} with a malformed Location (${location})`;
+    }
     if (to.host !== new URL(base).host) return `redirects to another host (${to.host}): the app was not reached`;
   }
   if (path === '/sign-in' && status !== 200) return `/sign-in answered ${status}, not 200`;
