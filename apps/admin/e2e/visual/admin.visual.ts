@@ -38,6 +38,9 @@ async function snap(page: Page, name: string, viewport: ViewportName, mask: Loca
   await page.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all(Array.from(document.images).filter((img) => !img.complete).map((img) => new Promise((r) => { img.onload = r; img.onerror = r; })));
+    // Sign-up dates and "last active" come from the real clock (accounts made during the run). A mask hides them but
+    // their width still moves the table's columns and line wraps: give every one the same fixed text first.
+    for (const t of Array.from(document.querySelectorAll('time'))) t.textContent = '1 Jan 2025';
   });
   await expect(page).toHaveScreenshot(`${name}-${viewport}.png`, {
     fullPage: true,

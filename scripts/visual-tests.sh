@@ -14,7 +14,16 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
 version="$(node -p "require('./apps/web/package.json').devDependencies['@playwright/test']")"
-image="mcr.microsoft.com/playwright:v${version}-noble"
+# The image is pinned by its linux/amd64 digest, so a re-pushed tag can never change the pixels. Upgrading Playwright:
+# `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<new>-noble`, copy the linux/amd64 digest here with
+# the new version, then re-make the baselines (docs/runbooks/visual-tests.md).
+pinned_version="1.64.1"
+pinned_digest="sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0"
+if [[ "$version" != "$pinned_version" ]]; then
+  echo "@playwright/test is $version but scripts/visual-tests.sh pins the browser image of $pinned_version: update pinned_version and pinned_digest." >&2
+  exit 1
+fi
+image="mcr.microsoft.com/playwright:v${version}-noble@${pinned_digest}"
 port="${VISUAL_BROWSER_PORT:-3333}"
 name="sovafit-visual-browser-${port}"
 

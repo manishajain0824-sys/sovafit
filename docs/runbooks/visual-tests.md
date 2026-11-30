@@ -22,7 +22,7 @@ Baselines live next to the specs in `e2e/visual/__screenshots__/`.
 ## How they stay the same from run to run
 
 - **One browser everywhere.** The browser always runs inside the official Playwright Docker image
-  (`mcr.microsoft.com/playwright:v<version>-noble`, the exact `@playwright/test` version of `apps/web/package.json`,
+  (`mcr.microsoft.com/playwright:v<version>-noble`, pinned by digest, the exact `@playwright/test` version of `apps/web/package.json`,
   as `linux/amd64`). `scripts/visual-tests.sh` starts it; the tests connect to it, and its `localhost` traffic comes
   back to your machine. A Mac, a Linux laptop and CI therefore render the same pixels. The configs refuse to run
   without it, so nobody can commit pictures drawn by macOS.
@@ -34,11 +34,13 @@ Baselines live next to the specs in `e2e/visual/__screenshots__/`.
 - **A frozen browser clock.** The browser believes it is Wednesday 19 November 2025, 10:00 UTC, and the seeded data
   is around that date. The server keeps the real time (sign-in security compares times with the database's), so the
   data is a year back on purpose: the server's own "last 14 days" style windows never reach it, whatever today is,
-  and those parts always show the same quiet state. Sign-in screens keep the real clock: the Cloudflare check never
+  and those parts always show the same quiet state (Home's "Today" and the Clients list's recent activity stay empty;
+  seeding around the real date instead would move the calendar and weekday layout every day). Sign-in screens keep the real clock: the Cloudflare check never
   passes with the browser a year behind (they show no dates).
 - **Stillness.** Animations and the text caret are off, reduced motion is on, and each picture waits for fonts, images
   and network quiet. Anything that changes by itself is masked (a pink box in the picture): the Cloudflare check,
-  every `<time>`, the footer's "© year", the QR code and its secret, and admin table cells that count days.
+  every `<time>` (on the admin site also given fixed text first, so real sign-up dates can't move the table's
+  columns), the footer's "© year", the QR code and its secret, and admin table cells that count days.
 - **Tolerance.** A picture passes when at most 1% of its pixels differ (`maxDiffPixelRatio: 0.01`).
 
 ## Running them
@@ -86,6 +88,8 @@ A new screen: add it to the spec, run the update for it, check the new picture a
 
 ## Upgrading Playwright
 
-The Docker image follows `@playwright/test` in `apps/web/package.json`. A new Chromium can move anti-aliasing a
-little: after the upgrade, run `VISUAL_RESET_DB=1 pnpm test:visual:update`, check the pictures and commit them with the
+The Docker image is pinned by its linux/amd64 digest in `scripts/visual-tests.sh` (`pinned_version`,
+`pinned_digest`); the script stops when `@playwright/test` in `apps/web/package.json` no longer matches. After the
+upgrade, look up the new digest with `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<new>-noble`
+(the linux/amd64 line), put both in the script, then run `VISUAL_RESET_DB=1 pnpm test:visual:update`, check the pictures and commit them with the
 upgrade.
