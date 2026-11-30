@@ -81,3 +81,22 @@ it('keeps clear of both the stuck client bar on top and the phone tab bar at the
   tabBar!.getBoundingClientRect = rect(0, 0);
   expect(shouldOpenUp(button, menu)).toBe(false);
 });
+
+it('keeps inside a scrolling box around it (the month grid), which would clip a menu flipped above its top', () => {
+  // A 720 px window. The month grid scrolls sideways (overflow-x: auto, so it also clips top and bottom) and starts
+  // at 430 px; a workout in its first row has its ⋯ at 470. 206 px free below, 462 above the button in the window,
+  // but only 32 above it inside the grid: a menu flipped up would be cut off by the grid's top, so it stays below.
+  document.body.innerHTML = '<div style="overflow-x: auto"><button></button><ul></ul></div>';
+  const scroll = document.querySelector('div')!;
+  const button = document.querySelector('button')!;
+  const menu = document.querySelector('ul')!;
+  const rect = (top: number, height: number) => () => ({ top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  Object.defineProperty(window, 'innerHeight', { value: 720, configurable: true });
+  scroll.getBoundingClientRect = rect(430, 600);
+  menu.getBoundingClientRect = rect(0, 260);
+  button.getBoundingClientRect = rect(470, 44);
+  expect(shouldOpenUp(button, menu)).toBe(false);
+  // Without the clipping box the same button flips up (more room above in the window).
+  scroll.style.overflowX = 'visible';
+  expect(shouldOpenUp(button, menu)).toBe(true);
+});
