@@ -79,7 +79,7 @@ create table public.coach_signups (
   expires_at timestamptz not null,
   verified_at timestamptz,
   completed_at timestamptz,
-  user_id uuid references auth.users (id) on delete set null,
+  user_id uuid references auth.users (id) on delete cascade,
   workspace_id uuid references public.workspaces (id) on delete set null,
   created_at timestamptz not null default now()
 );
