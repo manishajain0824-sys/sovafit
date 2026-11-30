@@ -12,6 +12,7 @@ it('the history state keys history-layers copies are the ones the installed Next
   const copy = /function copyNextJsInternalHistoryState\(data\) \{([\s\S]*?)\n\}/.exec(source)?.[1];
   expect(copy, 'copyNextJsInternalHistoryState not found in next/dist/client/components/app-router.js').toBeDefined();
   for (const key of NEXT_HISTORY_KEYS) expect(copy).toContain(`currentState?.${key}`);
-  // Its pushState/replaceState patch passes a write carrying __NA straight through (no "restore").
+  // Its pushState and replaceState patches pass a write carrying __NA straight through (no "restore").
   expect(source).toMatch(/if \(data\?\.__NA \|\| data\?\._N\) \{\s*return originalPushState\(data, _unused, url\);/);
+  expect(source).toMatch(/if \(data\?\.__NA \|\| data\?\._N\) \{\s*return originalReplaceState\(data, _unused, url\);/);
 });
