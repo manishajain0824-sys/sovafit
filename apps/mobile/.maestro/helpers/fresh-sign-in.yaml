@@ -1,0 +1,15 @@
+# Fresh install (app data cleared, notifications allowed up front), then sign in and wait for Today. The first
+# launch of a Debug build loads its JS from Metro, so the sign-in form gets a longer wait than sign-in.yaml's.
+# Inputs (env): EMAIL, PASSWORD.
+appId: app.caltracker.client
+---
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 60000
+- runFlow:
+    file: sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
