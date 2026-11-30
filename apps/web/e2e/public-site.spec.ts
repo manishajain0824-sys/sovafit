@@ -91,10 +91,14 @@ test('forms: request access, contact and gym plans have labelled fields; Log in 
   await expect(page.getByRole('link', { name: 'Log in' }).first()).toHaveAttribute('href', 'https://coach.sovafit.app/sign-in');
 });
 
-test('no serious accessibility problems on any page', async ({ page }) => {
-  await preview(page);
-  for (const [path] of PAGES) {
-    await page.goto(`${SITE}${path}`);
-    expect(await seriousA11y(page), path).toEqual([]);
+// One test per page: an axe pass takes 4-5 s on a CI runner, so all nine pages in one test ran past its 30 s budget.
+test.describe('no serious accessibility problems', () => {
+  for (const [path, heading] of PAGES) {
+    test(`on ${path}`, async ({ page }) => {
+      await preview(page);
+      await page.goto(`${SITE}${path}`);
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      expect(await seriousA11y(page), path).toEqual([]);
+    });
   }
 });

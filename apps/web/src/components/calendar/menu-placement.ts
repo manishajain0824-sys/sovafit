@@ -41,9 +41,34 @@ function overlayEdges(doc: Document, top: number, bottom: number): { top: number
 }
 
 /**
+ * Boxes around `el` that clip it (overflow other than visible, such as the month grid's sideways scroll: overflow-x
+ * auto also clips top and bottom). Narrows `top`/`bottom` to the part all of them leave visible, so a menu isn't
+ * flipped above (or opened below) the edge of a box that would cut it off. An absolutely placed menu is clipped only by
+ * its containing block (offsetParent) and the boxes around that, so the walk starts there. A fixed menu is placed
+ * against the window, out of every scrolling box, so none of them clip it.
+ */
+function clippingEdges(el: HTMLElement, top: number, bottom: number): { top: number; bottom: number } {
+  const doc = el.ownerDocument;
+  const win = doc.defaultView;
+  if (win?.getComputedStyle(el).position === 'fixed') return { top, bottom };
+  const start = el.offsetParent instanceof HTMLElement ? el.offsetParent : el.parentElement;
+  for (let p = start; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
+    const style = win?.getComputedStyle(p);
+    // The shorthand too: browsers expand it into both axes, jsdom (the unit tests) doesn't.
+    const values = [style?.overflowX, style?.overflowY, ...(style?.overflow ?? '').split(' ')];
+    if (values.every((v) => !v || v === 'visible')) continue;
+    const r = p.getBoundingClientRect();
+    top = Math.max(top, r.top);
+    bottom = Math.min(bottom, r.bottom);
+  }
+  return { top, bottom };
+}
+
+/**
  * For an open menu under `button`: true when it should flip above the button to stay on screen. Uses the visual
  * viewport (the part of the page left on screen when Safari's bars or the keyboard cover some of it) and keeps clear
- * of the home indicator, a stuck bar on top, and the phone's tab bar or a toast at the bottom.
+ * of the home indicator, a stuck bar on top, the phone's tab bar or a toast at the bottom, and the edges of a
+ * scrolling box around the menu (the month grid), which would cut it off.
  */
 export function shouldOpenUp(button: HTMLElement, menu: HTMLElement): boolean {
   const doc = button.ownerDocument;
@@ -53,7 +78,8 @@ export function shouldOpenUp(button: HTMLElement, menu: HTMLElement): boolean {
   const top = vv ? vv.offsetTop : 0;
   const height = vv ? vv.height : win.innerHeight;
   const b = button.getBoundingClientRect();
-  const edges = overlayEdges(doc, top, top + height - measure(doc.body, 'env(safe-area-inset-bottom, 0px)'));
+  const screen = overlayEdges(doc, top, top + height - measure(doc.body, 'env(safe-area-inset-bottom, 0px)'));
+  const edges = clippingEdges(menu, screen.top, screen.bottom);
   return menuOpensUp({
     buttonTop: b.top,
     buttonBottom: b.bottom,
