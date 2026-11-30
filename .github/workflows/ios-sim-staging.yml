@@ -28,9 +28,6 @@ name: iOS Simulator (staging)
 # The repo is public, so artifacts are public: the app artifact holds only public staging values; the evidence
 # artifacts show staging (made-up) data, and the test account's email/password are scrubbed from every text file.
 on:
-  # TEMPORARY (removed before review): proves the workflow builds before it exists on main.
-  push:
-    branches: [chore/ios-sim-cloud]
   workflow_dispatch:
     inputs:
       devices:
@@ -85,7 +82,7 @@ jobs:
       - name: Check inputs
         id: check
         env:
-          DEVICES: ${{ inputs.devices || (github.event_name == 'push' && 'iPhone SE (3rd generation),iPhone 17,iPad Air 11-inch (M3)') || 'iPhone 17' }}
+          DEVICES: ${{ inputs.devices || 'iPhone 17' }}
           FLOW: ${{ inputs.flow || 'cloud/launch.yaml' }}
           DRILL: ${{ inputs.drill || 'none' }}
           REF: ${{ github.ref }}
