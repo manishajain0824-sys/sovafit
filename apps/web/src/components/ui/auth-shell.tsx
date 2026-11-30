@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { HandNote } from './hand-note';
+import { cx } from './cx';
 import { Logo } from './logo';
-import styles from './ui.module.css';
+import styles from './auth-shell.module.css';
+import ui from './ui.module.css';
 
 /*
  * The coaching photo behind the signed-out pages: a coach guiding a client's push-up, graded warm to the app icon's
@@ -21,31 +23,31 @@ const PHOTO_SIZES = '(min-width: 1200px) calc(100vw - 512px), (min-width: 900px)
  */
 export function AuthShell({ title, note, footer, children }: { title: string; note?: string; footer?: ReactNode; children: ReactNode }) {
   return (
-    <div className={styles.authShell}>
+    <div className={styles.shell}>
       {/* Decorative: the page makes sense without it. */}
-      <div className={styles.authPhoto}>
+      <div className={styles.photo}>
         <picture>
           <source type="image/avif" srcSet={srcSet('avif')} sizes={PHOTO_SIZES} />
           <source type="image/webp" srcSet={srcSet('webp')} sizes={PHOTO_SIZES} />
           <img src={`${PHOTO}-1600.jpg`} srcSet={srcSet('jpg')} sizes={PHOTO_SIZES} alt="" width={1600} height={1067} fetchPriority="high" decoding="async" />
         </picture>
       </div>
-      <main className={styles.authPanel} data-auth-panel="">
-        <header className={styles.authHeader}>
-          <Logo tone="metal" className={styles.authLogo} />
+      <main className={cx(styles.panel, ui.authScope)} data-auth-panel="">
+        <header className={styles.header}>
+          <Logo tone="metal" className={styles.logo} />
         </header>
-        <div className={styles.authMid}>
-          <div className={styles.authCard}>
-            <div className={styles.authHeading}>
-              <h1 className={styles.screenTitle}>{title}</h1>
-              {note ? <HandNote>{note}</HandNote> : null}
+        <div className={styles.mid}>
+          <div className={styles.card}>
+            <div className={styles.heading}>
+              <h1 className={cx(ui.screenTitle, styles.title)}>{title}</h1>
+              {note ? <HandNote className={styles.note}>{note}</HandNote> : null}
             </div>
             {children}
           </div>
         </div>
-        <footer className={styles.authFooter}>
+        <footer className={styles.footer}>
           {footer}
-          <p className={styles.authCopy}>© {new Date().getFullYear()} Sovafit</p>
+          <p className={styles.copy}>© {new Date().getFullYear()} Sovafit</p>
         </footer>
       </main>
     </div>

@@ -10,7 +10,10 @@ const PENDING_RESTYLE: string[] = [];
 // The public site (sovafit.app) is not the coach app: it has one fixed palette from the approved mockup, defined once
 // at the top of its stylesheet (pine, copper, cream, plus the drawn app screens' colours), and is never themed.
 // Every rule in it is scoped to its wrapper, so it can't reach a coach page.
-const OWN_PALETTE = ['components/site/site.module.css'];
+// The signed-out pages (AuthShell: sign-in, forgot password, two-step) are always the approved espresso design, whatever
+// the coach's Appearance, so they also keep one fixed palette (the app icon's espresso, copper, cream), scoped to the
+// shell's wrapper.
+const OWN_PALETTE = ['components/site/site.module.css', 'components/ui/auth-shell.module.css'];
 
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|rgba?\(/;
 const srcDir = fileURLToPath(new URL('.', import.meta.url));
