@@ -342,7 +342,13 @@ jobs:
           # person write on this project only, and the numeric project id).
           POSTHOG_PERSONAL_API_KEY: ${{ inputs.target == 'production' && secrets.PROD_POSTHOG_PERSONAL_API_KEY || '' }}
           POSTHOG_PROJECT_ID: ${{ inputs.target == 'production' && secrets.PROD_POSTHOG_PROJECT_ID || '' }}
+          # billing-trial (trial emails): the same value as that project's Vault secret billing_trial_secret
+          # (docs/runbooks/coach-signup.md). Only needed once billing is switched on; unset leaves any earlier value alone.
+          BILLING_TRIAL_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_BILLING_TRIAL_SECRET || secrets.PROD_BILLING_TRIAL_SECRET }}
         run: |
+          if [ -n "$BILLING_TRIAL_SECRET" ]; then
+            supabase secrets set --project-ref "$REF" "BILLING_TRIAL_SECRET=$BILLING_TRIAL_SECRET"
+          fi
           supabase secrets set --project-ref "$REF" \
             "PUBLIC_SITE_URL=$SITE_URL" \
             "RESEND_API_KEY=$RESEND_API_KEY" \
