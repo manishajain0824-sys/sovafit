@@ -3,7 +3,7 @@
 -- open invites, Live Sync skips paused clients, trial_ends_at is set when billing is switched on, and my_billing gives
 -- a coach their numbers. Nothing changes while billing_enforced = false.
 begin;
-select plan(48);
+select plan(49);
 
 create or replace function tests.rb_paused(p_ws uuid) returns integer language sql as $$
   select count(*)::integer from public.paused_clients where workspace_id = p_ws;
@@ -66,6 +66,7 @@ select is(tests.rb_paused(:'ws'), 0, 'off: billing_rebalance pauses nobody');
 -- my_billing while off.
 select tests.act_as(:'coach');
 select is((public.my_billing(:'ws') ->> 'enforced')::boolean, false, 'my_billing says billing is not enforced');
+select is((public.my_billing(:'ws') ->> 'clients_locked_out')::boolean, false, 'my_billing says paused clients are not locked out');
 select is((public.my_billing(:'ws') ->> 'active')::int, 7, 'my_billing: 7 active clients');
 select is((public.my_billing(:'ws') ->> 'limit')::int, 5, 'my_billing: free limit 5');
 select is((public.my_billing(:'ws') ->> 'choice_free')::boolean, true, 'my_billing: the first choice is free');

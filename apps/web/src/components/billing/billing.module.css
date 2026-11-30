@@ -1,0 +1,90 @@
+/* Coach billing step 4: the one banner at the top of every coach page, the seat line, and the paused notice.
+   Tints and words only (never colour alone); cards keep no borders and no shadows (UI rules §2). */
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ct-space-3) var(--ct-space-4);
+  margin: 0 0 var(--ct-space-6);
+  padding: var(--ct-space-3) var(--ct-space-4);
+  border-radius: var(--ct-radius-input);
+  color: var(--ct-text);
+}
+.banner[data-tone='warning'] { background: var(--ct-warning-bg); }
+.banner[data-tone='info'] { background: var(--ct-info-bg); }
+
+.bannerText {
+  flex: 1 1 280px;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ct-size-body);
+  line-height: 1.4;
+}
+.bannerText strong { font-weight: var(--ct-weight-section-heading); }
+.bannerBody { color: var(--ct-text2); }
+
+.seatLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ct-space-1) var(--ct-space-3);
+  margin: 0;
+  color: var(--ct-text2);
+  font-size: var(--ct-size-caption);
+}
+.seatLine strong { color: var(--ct-text); font-weight: var(--ct-weight-section-heading); }
+
+.meter {
+  position: relative;
+  height: 8px;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-fill);
+  overflow: hidden;
+}
+.meterFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--ct-meter);
+}
+.meterFill[data-full=''] { background: var(--ct-warning); }
+
+.notice {
+  display: grid;
+  gap: var(--ct-space-3);
+  margin: 0 0 var(--ct-space-4);
+  padding: var(--ct-space-4);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-warning-bg);
+  color: var(--ct-text);
+}
+.notice p { margin: 0; line-height: 1.45; max-width: 70ch; }
+.noticeActions { display: flex; flex-wrap: wrap; gap: var(--ct-space-3); }
+
+@media (max-width: 599.98px) {
+  .banner { margin-bottom: var(--ct-space-4); }
+  .banner > a { flex: 1 1 100%; }
+}
+
+.seats { display: grid; gap: var(--ct-space-2); }
+
+.inviteList { display: grid; gap: var(--ct-space-3); margin: 0; padding: 0; list-style: none; }
+.inviteList:focus { outline: none; }
+.inviteRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ct-space-2) var(--ct-space-3);
+  padding-top: var(--ct-space-3);
+  border-top: 1px solid var(--ct-divider);
+}
+.inviteText { display: grid; min-width: 0; }
+.inviteEmail { overflow-wrap: anywhere; font-weight: var(--ct-weight-section-heading); }
+.inviteDate { color: var(--ct-text2); font-size: var(--ct-size-caption); }
+
+.page { display: grid; gap: var(--ct-space-6); max-width: 760px; }
+.section { display: grid; gap: var(--ct-space-3); }
+.sectionTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.muted { margin: 0; color: var(--ct-text2); line-height: 1.45; }

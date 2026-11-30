@@ -43,6 +43,8 @@ type Props = {
   theirReadAt: string | null;
   /** A past client: history only, nothing is marked read and nothing can be sent. */
   readOnly: boolean;
+  /** Coach billing step 4: the client is paused (locked out), so messaging is paused too. Replaces the composer. */
+  pausedNote?: string | undefined;
   /** Shown inside another page (no header, fixed height). */
   embedded?: boolean;
   /** Text to start the reply box with (e.g. "About your Lunch on Tue 3 Nov (12:15 pm): " from the Food tab). */
@@ -151,7 +153,7 @@ function Bubble({
   );
 }
 
-export function Conversation({ conversationId, workspaceId, me, clientId, clientName, rows, theirReadAt: initialRead, readOnly, embedded = false, initialBody }: Props) {
+export function Conversation({ conversationId, workspaceId, me, clientId, clientName, rows, theirReadAt: initialRead, readOnly, embedded = false, initialBody, pausedNote }: Props) {
   const supabase = useBrowserSupabase();
   const timeZone = useTimeZone();
   const [now, refreshNow] = useNow();
@@ -425,7 +427,11 @@ export function Conversation({ conversationId, workspaceId, me, clientId, client
           body
         )}
       </div>
-      {readOnly || !conversationId ? (
+      {pausedNote && !readOnly ? (
+        <p className={styles.readOnlyNote} data-paused-note="" data-ph-safe="">
+          {pausedNote}
+        </p>
+      ) : readOnly || !conversationId ? (
         <p className={styles.readOnlyNote}>
           {readOnly ? "This client has been removed, so you can read the history but can't send new messages." : 'This conversation is not available.'}
         </p>

@@ -405,3 +405,13 @@
     mask-image: linear-gradient(to right, black calc(100% - var(--ct-space-10)), transparent);
   }
 }
+
+/* Coach billing step 4: "5 active · 3 paused  Change who's active" under the title. */
+.pausedLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ct-space-2) var(--ct-space-3);
+  margin: 0 0 var(--ct-space-4);
+  color: var(--ct-text2);
+}

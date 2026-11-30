@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import { COMPLETION_WINDOW_DAYS, formatFullName, localToday, type InvitePlan } from '@caltracker/shared';
 import { PageHeader, RowList } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
+import { loadBilling, loadOpenInvites, loadPausedIds } from '@/lib/billing';
+import { CHOOSE_ACTIVE_HREF, seatsLeft } from '@caltracker/shared';
+import { ButtonLink } from '@/components/ui';
 import { loadUnlinkedForms } from '@/lib/forms';
 import { loadUnlinkedAssessments } from '../assessments/data';
 import { loadHomeData } from '@/lib/coach-home';
@@ -77,7 +80,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const utcToday = localToday('UTC');
 
   // A fixed number of workspace-scoped reads (never one per client), all in parallel.
-  const [data, invites, past, library, programs, pickerHistory, savedForms, savedAssessments] = await Promise.all([
+  const [data, invites, past, library, programs, pickerHistory, savedForms, savedAssessments, billing] = await Promise.all([
     // Current clients with 4 weeks back and 2 months ahead of planned workouts, their programs and last workouts.
     loadHomeData(supabase, workspaceId, utcToday, LAST_WORKOUT_LOOKBACK_DAYS, {
       backDays: COMPLETION_WINDOW_DAYS,
@@ -101,6 +104,13 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     loadUnlinkedForms(supabase, workspaceId),
     // …and finished in-person assessments (AS5: the same hint offers both).
     loadUnlinkedAssessments(),
+    // Coach billing step 4: seats and paused clients (nothing changes while billing is not enforced).
+    loadBilling(supabase, workspaceId),
+  ]);
+  const left = seatsLeft(billing);
+  const [pausedIds, openInvites] = await Promise.all([
+    loadPausedIds(supabase, workspaceId, billing),
+    left === 0 ? loadOpenInvites(supabase, workspaceId) : Promise.resolve([]),
   ]);
   if (past.error) throw new Error(`Could not load past clients: ${past.error.message}`);
   if (invites.error) throw new Error(`Could not load invites: ${invites.error.message}`);
@@ -144,9 +154,19 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                 .map((a) => ({ id: a.id, name: 'Initial assessment', personName: a.personName, createdAt: a.assessedOn, kind: 'assessment' as const })),
               ...savedForms.map((f) => ({ id: f.id, name: f.name, personName: f.personName, createdAt: f.createdAt, kind: 'form' as const })),
             ]}
+            seats={{ left, limit: billing?.limit ?? null, active: billing?.active ?? 0, invites: openInvites }}
           />
         }
       />
+
+      {pausedIds.length > 0 && billing ? (
+        <p className={styles.pausedLine} data-ph-safe="">
+          {`${billing.active} active · ${billing.paused} paused`}{' '}
+          <ButtonLink href={CHOOSE_ACTIVE_HREF} variant="quiet" size="compact" phSafe>
+            Change who&apos;s active
+          </ButtonLink>
+        </p>
+      ) : null}
 
       <ClientDirectory
         data={data}
@@ -155,6 +175,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         initialQuery={initialQuery}
         avatarUrls={avatarUrls}
         planOptions={{ library: library.data, programs: programs.data, hints: pickerHints(pickerHistory, library.data) }}
+        pausedIds={pausedIds}
       />
 
       {past.data.length > 0 ? (

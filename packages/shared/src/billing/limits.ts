@@ -39,6 +39,8 @@ import type { BillingStatus } from './trial';
 /** public.my_billing(ws), in camelCase. limit null = unlimited. */
 export type BillingState = {
   enforced: boolean;
+  /** Paused clients are locked out of the app and can't be messaged (app_config.billing_lock_min_build reached). */
+  clientsLockedOut: boolean;
   status: BillingStatus;
   tier: string;
   limit: number | null;
@@ -65,6 +67,7 @@ export function parseBillingState(raw: unknown): BillingState | null {
   if (![r.active, r.paused, r.open_invites, r.seats_in_use].every(isCount)) return null;
   return {
     enforced: r.enforced,
+    clientsLockedOut: r.clients_locked_out === true,
     status: r.status as BillingStatus,
     tier: typeof r.tier === 'string' ? r.tier : 'free',
     limit: r.limit as number | null,

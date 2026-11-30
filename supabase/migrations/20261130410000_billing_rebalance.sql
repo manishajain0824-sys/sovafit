@@ -422,6 +422,8 @@ begin
     or exists (select 1 from public.paused_clients p where p.workspace_id = p_ws and p.paused_at > b.active_choice_at);
   return jsonb_build_object(
     'enforced', private.billing_enforced(),
+    -- Paused clients are locked out of the app (and can't be messaged) only once this is on (20261130400000).
+    'clients_locked_out', private.client_lock_on(),
     'status', b.status,
     'tier', b.tier_code,
     'interval', b.interval,

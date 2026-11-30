@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
+import { PausedNotice } from '@/components/billing/paused-notice';
 import { signAvatarThumbs } from '@/lib/avatar-url';
+import { requireCoach } from '@/lib/auth';
+import { isClientPaused, loadBilling, longDate } from '@/lib/billing';
 import { getClient } from '@/lib/page-data';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { ClientHeader } from '../client-header';
@@ -19,6 +22,11 @@ export default async function ClientTabsLayout({ children, params }: { children:
   if (!client) notFound();
   // The client's own photo (set in the app), or initials.
   const avatarUrl = client.avatarPath ? ((await signAvatarThumbs(await createServerSupabase(), [client]))[client.id] ?? null) : null;
+  // Coach billing step 4: a paused client's page says so (nothing while billing is not enforced).
+  const { workspaceId } = await requireCoach();
+  const supabase = await createServerSupabase();
+  const billing = client.removedAt === null ? await loadBilling(supabase, workspaceId) : null;
+  const paused = billing ? await isClientPaused(supabase, workspaceId, client.id, billing) : false;
 
   return (
     <div className={styles.page}>
@@ -27,7 +35,16 @@ export default async function ClientTabsLayout({ children, params }: { children:
         <ClientHeader client={{ id: client.id, name: client.name, firstName: client.firstName, removedAt: client.removedAt, avatarUrl }} />
         <ClientTabs clientId={client.id} />
       </div>
-      <div className={styles.panel}>{children}</div>
+      <div className={styles.panel}>
+        {paused && billing ? (
+          <PausedNotice
+            firstName={client.firstName}
+            nextChoiceOn={!billing.choiceFree && billing.nextChoiceAt ? longDate(billing.nextChoiceAt) : null}
+            lockedOut={billing.clientsLockedOut}
+          />
+        ) : null}
+        {children}
+      </div>
     </div>
   );
 }
