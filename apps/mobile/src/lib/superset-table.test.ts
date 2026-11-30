@@ -1,7 +1,7 @@
-import { WorkoutDoc, completeSet, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
+import { WorkoutDoc, completeSet, completeSetWith, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { buildPage, buildSections, type SupersetPageModel } from './log-flow-model';
-import { columnLabels, supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES } from './superset-table';
+import { columnLabels, tickLine, supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES } from './superset-table';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -170,5 +170,51 @@ describe('columnLabels', () => {
   });
   it('a dash after a space starts the detail even with no space after it', () => {
     expect(columnLabels(['Dumbbell Tricep Extension -Pronated Grip', 'Plank'])).toEqual(['Extension', 'Plank']);
+  });
+});
+
+describe('tickLine (the round ✓)', () => {
+  const ctx = { last: {}, progression: { history: {}, units: 'lb' as const }, nowIso: NOW };
+  const two = () => supersetLog([exercise('Incline Press', [set(), set()]), exercise('Cable Row', [set(), set()])]);
+  const lineOf = (log: WorkoutLogDoc, r: number) =>
+    log.blocks[0].exercises.map((e) => ({ logExerciseId: e.id, setId: e.sets[r].id }));
+  const sets = (log: WorkoutLogDoc, r: number) => log.blocks[0].exercises.map((e) => e.sets[r]);
+
+  it('ticks every open set of the round with the numbers its boxes show', () => {
+    const base = two();
+    const log = tickLine(base, lineOf(base, 0), false, ctx);
+    const [a, b] = sets(log, 0);
+    expect(a.completedAt).toBe(NOW);
+    expect(b.completedAt).toBe(NOW);
+    expect(a.actualReps).toBe(10);
+    expect(Math.round(a.actualWeightKg! / LB)).toBe(40);
+  });
+
+  it('a part-ticked round: fills only the open set, never overwrites the one ticked meanwhile', () => {
+    let log = two();
+    const first = log.blocks[0].exercises[0];
+    log = completeSetWith(log, first.sets[0].id, { reps: 6, weightKg: 30 * LB, durationS: null, distanceM: null }, '2026-11-30T09:00:00.000Z');
+    log = tickLine(log, lineOf(log, 0), false, ctx);
+    const [a, b] = sets(log, 0);
+    expect(a.actualReps).toBe(6);
+    expect(a.completedAt).toBe('2026-11-30T09:00:00.000Z');
+    expect(b.completedAt).toBe(NOW);
+  });
+
+  it('unticks every set of a done round, keeping the numbers', () => {
+    const base = two();
+    let log = tickLine(base, lineOf(base, 0), false, ctx);
+    log = tickLine(log, lineOf(log, 0), true, ctx);
+    expect(sets(log, 0).map((s) => s.completedAt)).toEqual([null, null]);
+    expect(sets(log, 0)[0].actualReps).toBe(10);
+  });
+
+  it('"Skip <exercise> this round": the others are ticked, the skipped set stays open with no numbers', () => {
+    const base = two();
+    const skip = base.blocks[0].exercises[1].id;
+    const log = tickLine(base, lineOf(base, 0), false, ctx, skip);
+    const [a, b] = sets(log, 0);
+    expect(a.completedAt).toBe(NOW);
+    expect(b).toMatchObject({ completedAt: null, actualReps: null, actualWeightKg: null });
   });
 });

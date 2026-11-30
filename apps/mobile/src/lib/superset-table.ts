@@ -2,8 +2,9 @@
 // exercise (its colour dot and short name over its LB | REPS columns), one line per round with a single ✓ that ticks
 // the round for every exercise. Warm-ups get their own "W" lines at the top of round 1 and drops their own "↓" lines
 // under their round, each filling only the exercises that have one. Pure: the screen draws what these return.
-import type { StepField } from '@caltracker/shared';
-import type { RowModel, SupersetPageModel } from './log-flow-model';
+import { completeSetWith, resolveSetValues, uncompleteSet, type StepField, type WorkoutLogDoc } from '@caltracker/shared';
+import type { LastResults } from './log-api';
+import { prefillSets, type Progression, type RowModel, type SupersetPageModel } from './log-flow-model';
 
 export type TableLineKind = 'warmup' | 'normal' | 'drop';
 
@@ -113,7 +114,7 @@ const DIGIT_WIDTH = 0.56;
 /** Inside a box: its border and a little air each side. */
 const BOX_PAD = 8;
 /** Fixed parts of a line: the tag (which also opens the line's menu) and the ✓ (pt). */
-export const TABLE_TAG = 26;
+export const TABLE_TAG = 32;
 export const TABLE_TICK = 44;
 /** The line's own border each side (it outlines the current round) and the room right of the ✓, so the ✓ sits as far
  * from the line's right edge as the round number does from its left (design review). */
@@ -180,4 +181,29 @@ export function columnLabels(names: readonly string[]): string[] {
 export function tableNumberSize(text: string, columnWidth: number, logSize: number): number {
   const chars = Math.max(2, text.length);
   return Math.max(12, Math.min(logSize, Math.floor((columnWidth - BOX_PAD) / (chars * DIGIT_WIDTH))));
+}
+
+/** One set on a table line: its exercise (log id) and the set. */
+export type LineSet = { logExerciseId: string; setId: string };
+
+/** What a line's ✓ needs to fill an open set with the numbers its boxes show (the logger's own pre-fill). */
+export type TickContext = { last: LastResults; progression: Progression; nowIso: string };
+
+/**
+ * The round ✓ on a table line, as one edit: `done` (the line is ticked) unticks every set on it, keeping their
+ * numbers; otherwise every open set is ticked with what its boxes show. A set ticked meanwhile (the lock screen, the
+ * coach's site) is left as it is (completeSetWith never overwrites a ticked set). `skip` (a round menu's "Skip <exercise>
+ * this round") leaves that exercise's set open: it is recorded as not done, never with made-up numbers.
+ */
+export function tickLine(log: WorkoutLogDoc, sets: readonly LineSet[], done: boolean, ctx: TickContext, skip?: string): WorkoutLogDoc {
+  if (done) return sets.reduce((acc, s) => uncompleteSet(acc, s.setId, ctx.nowIso), log);
+  return sets
+    .filter((s) => s.logExerciseId !== skip)
+    .reduce((acc, s) => {
+      const doc = acc.blocks.flatMap((b) => b.exercises).find((x) => x.id === s.logExerciseId);
+      const set = doc?.sets.find((x) => x.id === s.setId);
+      if (!doc || !set || set.completedAt !== null) return acc;
+      const values = resolveSetValues(doc, s.setId, prefillSets(doc, ctx.last, ctx.progression), ctx.progression.units);
+      return completeSetWith(acc, s.setId, values, ctx.nowIso);
+    }, log);
 }

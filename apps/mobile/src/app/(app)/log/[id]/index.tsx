@@ -36,7 +36,6 @@ import {
   removeLogExercise,
   removeLogSets,
   resolveSetValues,
-  uncompleteSet,
   MAX_LOG_SETS,
   restoreFits,
   restoreLogSets,
@@ -75,6 +74,7 @@ import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
 import { LogLayoutProvider, useLogLayout } from '@/lib/log-layout';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
 import { ignoreTick, type LastDone } from '@/lib/done-guard';
+import { tickLine } from '@/lib/superset-table';
 import { readCachedDetail, type LastResults } from '@/lib/log-api';
 import { lastResultsFor, progressionFor } from '@/lib/prefill-cache';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
@@ -698,25 +698,65 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         if (ignoreTick(lastTick.current, key, now)) return;
         lastTick.current = { setId: key, at: now };
         Keyboard.dismiss();
+        const sets = entries.map((e) => ({ logExerciseId: e.ex.logExerciseId, setId: e.row.setId }));
+        const ctx = () => ({ last: lastRef.current, progression: progressionRef.current, nowIso: nowIso() });
         if (done) {
-          if (canRef.current.tick) void op((l) => entries.reduce((acc, e) => uncompleteSet(acc, e.row.setId, nowIso()), l));
+          if (canRef.current.tick) void op((l) => tickLine(l, sets, true, ctx()));
           return;
         }
-        void markDone((l) =>
-          entries
-            .filter((e) => !e.row.done)
-            .reduce((acc, e) => {
-              const doc = acc.blocks.flatMap((b) => b.exercises).find((x) => x.id === e.ex.logExerciseId);
-              if (!doc) return acc;
-              const values = resolveSetValues(doc, e.row.setId, prefillSets(doc, lastRef.current, progressionRef.current), progressionRef.current.units);
-              return completeSetWith(acc, e.row.setId, values, nowIso());
-            }, l),
-        ).then((ticked) => ticked && tapHaptic());
+        void markDone((l) => tickLine(l, sets, false, ctx())).then((ticked) => ticked && tapHaptic());
       },
       // The line's menu: each exercise's Add drop set and Delete set (off on its last set, saying why).
       onLineMenu: (title, entries) => {
         Keyboard.dismiss();
         tapHaptic();
+        const sets = entries.map((e) => ({ logExerciseId: e.ex.logExerciseId, setId: e.row.setId }));
+        // "Skip <exercise> this round" (design review): the others are ticked, its set stays open, recorded as not
+        // done (never with made-up numbers). Only while the round has another exercise to tick.
+        const skips: MenuItem[] =
+          entries.length < 2
+            ? []
+            : entries
+                .filter(({ row }) => !row.done)
+                .map(({ ex }) => ({
+                  title: `Skip ${ex.name} this round`,
+                  testID: `menu-line-skip-${ex.exerciseIndex}`,
+                  leading: <ExerciseDot index={ex.exerciseIndex} accessible={false} />,
+                  onPress: () =>
+                    void markDone((l) => tickLine(l, sets, false, { last: lastRef.current, progression: progressionRef.current, nowIso: nowIso() }, ex.logExerciseId)).then(
+                      (ticked) => ticked && tapHaptic(),
+                    ),
+                }));
+        // "Note for Luca": the superset cards have no Note chip, so the round menu offers it too (which exercise next).
+        const noteFor = (ex: (typeof entries)[number]['ex']) => {
+          const doc = docOf(ex.logExerciseId);
+          if (doc) setTimeout(() => setNoteFor(doc), SHEET_CLOSE_MS);
+        };
+        const noteTitle = `Note for ${coachName ?? 'your coach'}`;
+        const note: MenuItem[] = !canRef.current.message
+          ? []
+          : [
+              {
+                title: entries.length === 1 ? `${noteTitle} · ${entries[0].ex.name}` : `${noteTitle}…`,
+                testID: 'menu-line-note',
+                onPress: () => {
+                  if (entries.length === 1) return noteFor(entries[0].ex);
+                  setTimeout(
+                    () =>
+                      setSetMenu({
+                        title: `${noteTitle} about…`,
+                        items: entries.map(({ ex }) => ({
+                          title: ex.name,
+                          testID: `menu-note-${ex.exerciseIndex}`,
+                          leading: <ExerciseDot index={ex.exerciseIndex} accessible={false} />,
+                          onPress: () => noteFor(ex),
+                        })),
+                      }),
+                    SHEET_CLOSE_MS,
+                  );
+                },
+              },
+            ];
         const items: MenuItem[] = entries.flatMap(({ ex, row }) =>
           setMenuOf(row).map((m) => {
             const leading = <ExerciseDot index={ex.exerciseIndex} dim={m.disabled} accessible={false} />;
@@ -733,10 +773,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
                 };
           }),
         );
-        if (items.length > 0) setSetMenu({ title, items });
+        const all = [...skips, ...items, ...note];
+        if (all.length > 0) setSetMenu({ title, items: all });
       },
     }),
-    [tableFor, op, withPick, docOf, addDropNow, addDropsNow, markDone, deleteNow],
+    [tableFor, op, withPick, docOf, addDropNow, addDropsNow, markDone, deleteNow, coachName],
   );
 
   /** Last time's sheet for an exercise (the Last time chip, or "Last: …" on a superset): the date and each set. */
