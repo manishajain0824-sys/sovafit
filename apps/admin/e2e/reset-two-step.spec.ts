@@ -56,8 +56,11 @@ for (const viewport of [{ width: 1280, height: 860 }, { width: 820, height: 1180
     expect(auditActions({ targetId: coach.id })).toEqual(['reset_two_step']);
 
     await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Audit log' }).click();
-    const row = page.getByRole('row', { name: /Reset a coach’s two-step sign-in/ }).first();
-    await expect(row).toContainText(`Leo Brand${t}`);
+    await expect(page).toHaveURL(/\/audit$/);
+    // This test's own row (its coach's unique name): the other viewport's run writes the same action at the same time,
+    // so the newest "Reset" row may be theirs.
+    const row = page.getByRole('row', { name: /Reset a coach’s two-step sign-in/ }).filter({ hasText: `Leo Brand${t}` });
+    await expect(row).toHaveCount(1);
   });
 }
 

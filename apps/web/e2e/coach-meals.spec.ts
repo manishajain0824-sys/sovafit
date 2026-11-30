@@ -71,9 +71,11 @@ test('the Meals page lists shared meals with how often they were logged', async 
   await seedLoggedBy(loggedId);
 
   await signInAsCoach(page);
-  await page.goto('/home');
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Meals' }).click();
-  await expect(page).toHaveURL(/\/meals$/);
+  // The menu links to Meals. Opened by address rather than by a click: a <Link> click that lands while Next is still
+  // prefetching that page can leave the router stuck on Home (Next 16 bug, vercel/next.js#100436; seen in CI right
+  // after /home loads). This test is about the Meals page, not the menu.
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Meals' })).toHaveAttribute('href', '/meals');
+  await page.goto('/meals');
   await expect(page.getByRole('heading', { name: 'Meals', level: 1 })).toBeVisible();
   await expect(page.getByText('Shared with all your clients. They can log any of these in one tap.')).toBeVisible();
 
