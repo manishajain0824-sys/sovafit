@@ -96,9 +96,9 @@ select is(
       and t.tgfoid = 'private.billing_pause_guard()'::regprocedure
       -- BEFORE (2) | ROW (1) | INSERT (4) | UPDATE (16), and nothing else
       and t.tgtype = (1 | 2 | 4 | 16)),
-  array['assessments', 'client_forms', 'client_tasks', 'nutrition_targets', 'program_assignments',
-    'workout_blocks', 'workout_exercises', 'workout_logs', 'workout_sets', 'workouts'],
-  'a BEFORE INSERT OR UPDATE row trigger billing_pause_guard on exactly the ten guarded tables');
+  array['assessments', 'client_forms', 'client_tasks', 'log_blocks', 'log_exercises', 'log_sets', 'nutrition_targets',
+    'program_assignments', 'workout_blocks', 'workout_exercises', 'workout_logs', 'workout_sets', 'workouts'],
+  'a BEFORE INSERT OR UPDATE row trigger billing_pause_guard on exactly the thirteen guarded tables (log children: step 4)');
 select is((select count(*)::int from pg_trigger t
   where t.tgrelid in ('public.messages'::regclass, 'public.client_notes'::regclass, 'public.client_goals'::regclass)
     and t.tgfoid = 'private.billing_pause_guard()'::regprocedure), 0, 'messages, notes and goals are not guarded');
