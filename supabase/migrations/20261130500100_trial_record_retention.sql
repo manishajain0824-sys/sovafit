@@ -8,6 +8,10 @@
 
 create schema if not exists private;
 
+-- The daily deletes find old rows without reading the whole table (coach_signups.created_at is indexed already).
+create index trial_claims_claimed_at_idx on public.trial_claims (claimed_at);
+create index coach_signups_completed_idx on public.coach_signups (completed_at) where completed_at is not null;
+
 -- Runs from pg_cron as the migration owner. Returns how many rows of each kind it deleted.
 create function private.privacy_retention()
 returns table (trial_claims integer, unfinished_signups integer, finished_signups integer)
@@ -19,6 +23,8 @@ declare
 begin
   delete from public.trial_claims c where c.claimed_at < now() - interval '3 years';
   get diagnostics v_claims = row_count;
+  -- Same rule as billing_expire_trials (20261130300100, left as reviewed), which only runs while billing is on; this
+  -- copy makes it hold with billing off too. Both deleting the same rows is harmless.
   delete from public.coach_signups s where s.completed_at is null and s.created_at < now() - interval '7 days';
   get diagnostics v_unfinished = row_count;
   delete from public.coach_signups s where s.completed_at is not null and s.completed_at < now() - interval '3 years';

@@ -2,10 +2,10 @@
 // The rules are in usage-sharing-logic.ts.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
-import { setUsageSharing } from './analytics/client';
+import { holdUsageSharing, setUsageSharing } from './analytics/client';
 import { useSession } from './session';
 import { supabase } from './supabase';
-import { formatShareUsage, parseShareUsage, shareUsageKey, syncUsageSharing } from './usage-sharing-logic';
+import { createSignInWatcher, formatShareUsage, parseShareUsage, shareUsageKey, syncUsageSharing } from './usage-sharing-logic';
 
 async function fetchShareUsage(userId: string): Promise<boolean> {
   const { data, error } = await supabase.from('privacy_prefs').select('share_usage').eq('user_id', userId).maybeSingle();
@@ -31,6 +31,20 @@ export function applyUsageSharingFor(userId: string): Promise<boolean | null> {
       tell(userId, on);
     },
   });
+}
+
+/**
+ * Started once by the analytics provider. Supabase calls this before React sees the new session, so a newly signed-in
+ * person's screens can't send anything before their answer is applied (analytics start held at launch, too).
+ */
+export function watchUsageSharing(): () => void {
+  const onUser = createSignInWatcher({
+    hold: holdUsageSharing,
+    signedOut: () => setUsageSharing(true),
+    sync: (userId) => void applyUsageSharingFor(userId),
+  });
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => onUser(session?.user.id ?? null));
+  return () => data.subscription.unsubscribe();
 }
 
 /**

@@ -25,7 +25,8 @@ describe('track (phone)', () => {
     vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', '');
     const capture = vi.fn();
     const ctor = mockPostHog(capture);
-    const { track } = await import('./client');
+    const { track, setUsageSharing } = await import('./client');
+    setUsageSharing(true);
     track('app_opened');
     expect(ctor).not.toHaveBeenCalled();
     expect(capture).not.toHaveBeenCalled();
@@ -36,7 +37,8 @@ describe('track (phone)', () => {
     mockPostHog(() => {
       throw new Error('boom');
     });
-    const { track } = await import('./client');
+    const { track, setUsageSharing } = await import('./client');
+    setUsageSharing(true);
     expect(() => track('app_opened')).not.toThrow();
   });
 
@@ -44,7 +46,8 @@ describe('track (phone)', () => {
     vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test');
     const capture = vi.fn();
     const ctor = mockPostHog(capture);
-    const { track } = await import('./client');
+    const { track, setUsageSharing } = await import('./client');
+    setUsageSharing(true);
     track('task_completed', { task: 'log_meal', calories: 500 });
     expect(capture).toHaveBeenCalledWith('task_completed', { task: 'log_meal' });
     expect(ctor.mock.calls[0]?.[1]).toMatchObject({ enableSessionReplay: false });
@@ -54,7 +57,8 @@ describe('track (phone)', () => {
     vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test');
     const capture = vi.fn();
     mockPostHog(capture);
-    const { getTaskTracker, resetAnalytics } = await import('./client');
+    const { getTaskTracker, resetAnalytics, setUsageSharing } = await import('./client');
+    setUsageSharing(true);
     getTaskTracker().start('log_workout');
     resetAnalytics();
     getTaskTracker().complete('log_workout');
@@ -67,7 +71,8 @@ describe('identifyPerson (phone)', () => {
     vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test');
     const identify = vi.fn();
     vi.doMock('posthog-react-native', () => ({ default: class { capture = vi.fn(); identify = identify; reset = vi.fn(); } }));
-    const { identifyPerson } = await import('./client');
+    const { identifyPerson, setUsageSharing } = await import('./client');
+    setUsageSharing(true);
     const base = { id: 'u1', email: 'a@example.com' };
     identifyPerson({ ...base, workspaceId: null });
     identifyPerson({ ...base, workspaceId: null });
@@ -83,7 +88,8 @@ describe('identifyPerson (phone)', () => {
     const identify = vi.fn();
     const capture = vi.fn();
     vi.doMock('posthog-react-native', () => ({ default: class { capture = capture; identify = identify; reset = vi.fn(); } }));
-    const { identifyPerson } = await import('./client');
+    const { identifyPerson, setUsageSharing } = await import('./client');
+    setUsageSharing(true);
     identifyPerson({ id: 'u1', email: 'owner+smoke@example.com', workspaceId: 'w1' });
     expect(identify).toHaveBeenCalledWith('u1', { role: 'client', workspace_id: 'w1', internal: true });
     expect(JSON.stringify(identify.mock.calls)).not.toContain('example.com');
@@ -147,6 +153,42 @@ describe('usage statistics switch (phone)', () => {
     expect(ph.identify).toHaveBeenCalledOnce();
     track('app_opened');
     expect(ph.capture.mock.calls.map((c: unknown[]) => c[0])).toContain('app_opened');
+  });
+
+  it('before the answer: our events wait, the SDK\'s own are dropped; on sends what waited', async () => {
+    vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test');
+    const ctor = vi.fn();
+    const capture = vi.fn();
+    vi.doMock('posthog-react-native', () => ({
+      default: class {
+        constructor(...a: unknown[]) {
+          ctor(...a);
+        }
+        capture = capture;
+        screen = vi.fn(() => Promise.resolve());
+        identify = vi.fn();
+        reset = vi.fn();
+        optedOut = false;
+      },
+    }));
+    const { getAnalyticsClient, holdUsageSharing, setUsageSharing, track } = await import('./client');
+    getAnalyticsClient();
+    const beforeSendFn = (ctor.mock.calls[0]?.[1] as { before_send: (e: unknown) => unknown }).before_send;
+    const sdkEvent = { event: '$autocapture', properties: {} };
+    expect(beforeSendFn(sdkEvent)).toBeNull();
+    track('app_opened');
+    expect(capture).not.toHaveBeenCalled();
+    setUsageSharing(true);
+    expect(capture.mock.calls.map((c: unknown[]) => c[0])).toEqual(['app_opened']);
+    expect(beforeSendFn(sdkEvent)).not.toBeNull();
+
+    // Someone else signs in: held again, and their "off" drops what waited.
+    holdUsageSharing();
+    track('app_opened');
+    expect(beforeSendFn(sdkEvent)).toBeNull();
+    setUsageSharing(false);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(beforeSendFn(sdkEvent)).toBeNull();
   });
 
   it('on when already on does not touch the SDK', async () => {

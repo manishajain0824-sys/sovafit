@@ -21,6 +21,34 @@ export type UsageSharingDeps = {
   apply: (on: boolean) => void;
 };
 
+export type SignInWatchDeps = {
+  /** Nothing leaves the phone until the answer is applied. */
+  hold: () => void;
+  /** Signed out: there is no account to ask, so anonymous use is counted as before. */
+  signedOut: () => void;
+  /** Reads and applies this person's answer (syncUsageSharing). */
+  sync: (userId: string) => void;
+};
+
+/**
+ * Fed with the signed-in user id on every auth event (launch, sign-in, token refresh, sign-out). Holds analytics the
+ * moment a different person appears, before any screen can raise an event, then reads their answer. Repeats for the
+ * same person (token refreshes) do nothing.
+ */
+export function createSignInWatcher(deps: SignInWatchDeps): (userId: string | null) => void {
+  let current: string | null | undefined;
+  return (userId) => {
+    if (userId === current) return;
+    current = userId;
+    if (userId === null) {
+      deps.signedOut();
+      return;
+    }
+    deps.hold();
+    deps.sync(userId);
+  };
+}
+
 /**
  * Sign-in / launch: the phone's copy first (instant), then the account's answer, which wins and is saved. Offline with
  * no copy: nothing changes (PostHog keeps its own opt-out from an earlier switch-off on this phone). Never throws.

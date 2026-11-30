@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { formatShareUsage, parseShareUsage, shareUsageKey, syncUsageSharing, type UsageSharingDeps } from './usage-sharing-logic';
+import {
+  createSignInWatcher,
+  formatShareUsage,
+  parseShareUsage,
+  shareUsageKey,
+  syncUsageSharing,
+  type UsageSharingDeps,
+} from './usage-sharing-logic';
 import { keysToForget } from './device-cache-keys';
 
 const source = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
@@ -81,6 +88,46 @@ describe('syncUsageSharing', () => {
   });
 });
 
+describe('createSignInWatcher', () => {
+  function watch() {
+    const calls: string[] = [];
+    const onUser = createSignInWatcher({
+      hold: () => calls.push('hold'),
+      signedOut: () => calls.push('signed-out'),
+      sync: (id) => calls.push(`sync:${id}`),
+    });
+    return { calls, onUser };
+  }
+
+  it('holds analytics before reading a newly signed-in person\'s answer', () => {
+    const { calls, onUser } = watch();
+    onUser('u1');
+    expect(calls).toEqual(['hold', 'sync:u1']);
+  });
+
+  it('sign-out, then someone else signs in: held again until their own answer', () => {
+    const { calls, onUser } = watch();
+    onUser('u1');
+    onUser(null);
+    onUser('u2');
+    expect(calls).toEqual(['hold', 'sync:u1', 'signed-out', 'hold', 'sync:u2']);
+  });
+
+  it('token refreshes for the same person change nothing', () => {
+    const { calls, onUser } = watch();
+    onUser('u1');
+    onUser('u1');
+    onUser('u1');
+    expect(calls).toEqual(['hold', 'sync:u1']);
+  });
+
+  it('launch while signed out: counted as before (no account to ask)', () => {
+    const { calls, onUser } = watch();
+    onUser(null);
+    expect(calls).toEqual(['signed-out']);
+  });
+});
+
 // No component renderer runs under vitest here, so these check the screens wire the tested pieces in.
 describe('wiring', () => {
   it('Profile has the switch, in its own Privacy group', () => {
@@ -91,8 +138,10 @@ describe('wiring', () => {
     expect(settings).toContain('useShareUsage()');
   });
 
-  it('analytics read the switch at sign-in before naming the person', () => {
-    const provider = source('lib/analytics/provider.tsx');
-    expect(provider).toMatch(/applyUsageSharingFor\(user\.id\)\.finally\(\(\) => \{\s*if \(alive\) identifyPerson\(person\);/);
+  it('analytics watch sign-ins, holding events until the answer is applied', () => {
+    expect(source('lib/analytics/provider.tsx')).toContain('useEffect(() => watchUsageSharing(), []);');
+    const wiring = source('lib/usage-sharing.ts');
+    expect(wiring).toContain('supabase.auth.onAuthStateChange(');
+    expect(wiring).toContain('hold: holdUsageSharing');
   });
 });

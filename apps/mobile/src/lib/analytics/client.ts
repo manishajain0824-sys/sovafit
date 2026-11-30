@@ -19,11 +19,16 @@ import {
 let client: PostHog | null = null;
 let identifiedAs: string | null = null;
 /**
- * "Share anonymous usage statistics" (Profile; public.privacy_prefs, see ../usage-sharing.ts). Off: PostHog is opted
- * out (the SDK keeps that on the phone across launches, so nothing goes out at the next start either) and nothing
- * below sends anything.
+ * "Share anonymous usage statistics" (Profile; public.privacy_prefs, see ../usage-sharing.ts).
+ * - null: waiting for the signed-in person's answer (every launch and sign-in, until it is read): nothing leaves the
+ *   phone; our own events wait in a short queue and the SDK's own (taps, app lifecycle) are dropped.
+ * - false: PostHog is opted out (kept by the SDK across launches) and nothing is sent.
+ * - true: as before. Also when nobody is signed in (no account to ask).
  */
-let sharing = true;
+let sharing: boolean | null = null;
+/** Our events raised while waiting for the answer: sent once it is "on", dropped when "off". */
+const waiting: (() => void)[] = [];
+const MAX_WAITING = 50;
 /** The signed-in person, kept so switching sharing back on names them again. */
 let lastPerson: AnalyticsPerson | null = null;
 
@@ -53,7 +58,9 @@ export function getAnalyticsClient(): PostHog | null {
       captureAppLifecycleEvents: true,
       enableSessionReplay: false,
       // Our guard works on the fields it names; the SDK's own event type carries more, passed through untouched.
-      before_send: (event) => beforeSend(event as unknown as OutgoingEvent) as unknown as typeof event,
+      // Nothing at all leaves before the person's answer is known, or after they switched sharing off.
+      before_send: (event) =>
+        sharing === true && event ? (beforeSend(event as unknown as OutgoingEvent) as unknown as typeof event) : null,
     });
   } catch {
     client = null;
@@ -61,10 +68,19 @@ export function getAnalyticsClient(): PostHog | null {
   return client;
 }
 
-/** Whether the signed-in person shares usage statistics. Off stops PostHog at once; on starts it again. */
+/** A new person signed in (or the app started): hold everything until their answer is applied. */
+export function holdUsageSharing(): void {
+  sharing = null;
+}
+
+/** The person's answer: off stops PostHog at once; on starts it, names them and sends what waited. */
 export function setUsageSharing(on: boolean): void {
   sharing = on;
-  if (!on) tracker.clear();
+  const queued = waiting.splice(0);
+  if (!on) {
+    tracker.clear();
+    identifiedAs = null;
+  }
   const ph = getAnalyticsClient();
   if (!ph) return;
   try {
@@ -73,19 +89,27 @@ export function setUsageSharing(on: boolean): void {
   } catch {
     // ignore
   }
-  if (!on) identifiedAs = null;
-  else if (lastPerson) identifyPerson(lastPerson);
+  if (!on) return;
+  if (lastPerson) identifyPerson(lastPerson);
+  for (const send of queued) send();
+}
+
+/** Sends now when sharing is on, waits while the answer is unknown, drops when off. */
+function whenSharing(send: () => void): void {
+  if (sharing === true) send();
+  else if (sharing === null && waiting.length < MAX_WAITING) waiting.push(send);
 }
 
 export function track(event: EventName, props?: Record<string, unknown>): void {
-  if (!sharing) return;
-  const ph = getAnalyticsClient();
-  if (!ph) return;
-  try {
-    ph.capture(event, sanitize(event, props));
-  } catch {
-    // Analytics must never break the app.
-  }
+  whenSharing(() => {
+    const ph = getAnalyticsClient();
+    if (!ph) return;
+    try {
+      ph.capture(event, sanitize(event, props));
+    } catch {
+      // Analytics must never break the app.
+    }
+  });
 }
 
 let current = '';
@@ -97,14 +121,15 @@ export function currentScreen(): string {
 
 export function screen(name: string): void {
   current = name;
-  if (!sharing) return;
-  const ph = getAnalyticsClient();
-  if (!ph) return;
-  try {
-    void ph.screen(name).catch(() => undefined);
-  } catch {
-    // ignore
-  }
+  whenSharing(() => {
+    const ph = getAnalyticsClient();
+    if (!ph) return;
+    try {
+      void ph.screen(name).catch(() => undefined);
+    } catch {
+      // ignore
+    }
+  });
 }
 
 export function identifyPerson(person: AnalyticsPerson): void {
@@ -112,7 +137,7 @@ export function identifyPerson(person: AnalyticsPerson): void {
   const ph = getAnalyticsClient();
   // Again when the coach workspace arrives (it loads after the session), so the person gets it.
   const key = `${person.id}:${person.workspaceId ?? ''}`;
-  if (!ph || !sharing || identifiedAs === key) return;
+  if (!ph || sharing !== true || identifiedAs === key) return;
   try {
     ph.identify(person.id, {
       role: 'client',
@@ -138,8 +163,9 @@ export function resetAnalytics(): void {
   tracker.clear();
   identifiedAs = null;
   lastPerson = null;
-  // The next person's own switch is applied when they sign in (reset also clears the SDK's opt-out).
-  sharing = true;
+  waiting.length = 0;
+  // Who is next (nobody, or another account) is decided by the sign-in watcher (usage-sharing.ts); reset also
+  // clears the SDK's opt-out.
   const ph = getAnalyticsClient();
   if (!ph) return;
   try {

@@ -6,7 +6,7 @@ import { PostHogProvider } from 'posthog-react-native';
 import { RageTapDetector, scrubUrl } from '@caltracker/shared';
 import { useSession } from '@/lib/session';
 import { otaProps } from '@/lib/ota-updates';
-import { applyUsageSharingFor } from '@/lib/usage-sharing';
+import { watchUsageSharing } from '@/lib/usage-sharing';
 import { getAnalyticsClient, getTaskTracker, identifyPerson, resetAnalytics, screen, track } from './client';
 import { routeTaskSteps } from './route-tasks';
 import { isTap } from './tap-filter';
@@ -26,8 +26,6 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
   const recent = useRef<string[]>([]);
   const rage = useRef(new RageTapDetector());
   const signedInAs = useRef<string | null>(null);
-  /** Whose usage-statistics switch has been read this launch. */
-  const sharingReadFor = useRef<string | null>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const user = session?.user ?? null;
@@ -35,25 +33,15 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
     if (!user) {
       if (signedInAs.current) resetAnalytics();
       signedInAs.current = null;
-      sharingReadFor.current = null;
       return;
     }
     signedInAs.current = user.id;
-    const person = { id: user.id, email: user.email ?? '', workspaceId: workspace?.workspaceId ?? null };
-    if (sharingReadFor.current === user.id) {
-      identifyPerson(person);
-      return;
-    }
-    // "Share anonymous usage statistics": applied before the person is named (switched off = never named).
-    sharingReadFor.current = user.id;
-    let alive = true;
-    void applyUsageSharingFor(user.id).finally(() => {
-      if (alive) identifyPerson(person);
-    });
-    return () => {
-      alive = false;
-    };
+    // Held until their usage-statistics answer is applied (watchUsageSharing), then named; switched off = never.
+    identifyPerson({ id: user.id, email: user.email ?? '', workspaceId: workspace?.workspaceId ?? null });
   }, [user, workspace]);
+
+  // "Share anonymous usage statistics": nothing is sent until the signed-in person's answer is known.
+  useEffect(() => watchUsageSharing(), []);
 
   useEffect(() => {
     const name = scrubUrl(pathname);

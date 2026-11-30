@@ -18,7 +18,7 @@ no row = on; only the person sees or changes their row, through `set_share_usage
 device:
 - Website: a coach who switched it off never starts PostHog; switching off on the page stops it at once
   (`opt_out_capturing`, remembered by the browser). Code: `apps/web/src/lib/analytics/client.ts`.
-- iPhone: read at every sign-in and launch (the phone's copy first, then the account's) and applied with the SDK's
+- iPhone: read at every sign-in and launch (the phone's copy first, then the account's); nothing is sent until it is known, then applied with the SDK's
   `optOut()`, which the SDK keeps across launches. JavaScript only, ships by OTA. Code: `apps/mobile/src/lib/usage-sharing*.ts`.
 - Server error events (website server actions, Edge Functions) read the switch with the person's own token first:
   off = nothing is sent; unreadable (network, expired session) = sent without their id or session.
