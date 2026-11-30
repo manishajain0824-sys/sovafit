@@ -3,26 +3,35 @@ import { View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import {
   LOGO_LOCKUP,
+  LOGO_MARK,
   LOGO_SMALL_BELOW,
   LOGO_TINY_MARK,
   logoLockupSvg,
+  logoMarkSvg,
   logoTinyMarkSvg,
   logoUid,
 } from '@caltracker/design-tokens';
 import { useTheme } from '@/theme/use-theme';
 
-/** Height of the lockup: md (headers) draws the tiny owl, lg (sign-in, welcome) the full owl with its O-V-A face. */
+/** Height of the lockup: md (headers) and lg (sign-in, welcome). Both draw the full owl with its O-V-A face, as on the
+ *  app icon (PO 2026-11-29: the same logo everywhere); only a logo under LOGO_SMALL_BELOW (20 pt) uses the tiny owl. */
 const HEIGHT = { md: 36, lg: 64 } as const;
 
 type Tone = 'brand' | 'mono';
 
-/** The Sova owl alone (the tiny cut, for small sizes), in the theme's logo copper; `mono` uses the text colour. */
+/** The Sova owl alone (the app icon's full S-O-V-A mark; the tiny cut only under 20 pt), in the theme's logo copper;
+ *  `mono` uses the text colour. */
 export function LogoMark({ size, tone = 'brand' }: { size: number; tone?: Tone }) {
   const { colors } = useTheme();
+  const uid = logoUid(useId());
   const fill = tone === 'mono' ? colors.text : colors.logoMark;
+  const tiny = size < LOGO_SMALL_BELOW;
   const xml = useMemo(
-    () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_TINY_MARK.viewBox}">${logoTinyMarkSvg(fill)}</svg>`,
-    [fill],
+    () =>
+      tiny
+        ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_TINY_MARK.viewBox}">${logoTinyMarkSvg(fill)}</svg>`
+        : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_MARK.viewBox}">${logoMarkSvg({ fill, uid })}</svg>`,
+    [fill, tiny, uid],
   );
   return <SvgXml xml={xml} width={size} height={size} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
 }

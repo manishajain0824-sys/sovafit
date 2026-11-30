@@ -47,7 +47,8 @@
 /* nav */
 .nav{position:absolute;z-index:5;top:0;left:0;right:0}
 .nav .wrap{display:flex;align-items:center;gap:16px;height:68px}
-.logo svg{height:28px;width:auto;display:block}
+/* 32 px (36 on wide screens): the full S-O-V-A owl inside is drawn ~28-32 px tall, where its O, V and A stay crisp. */
+.logo svg{height:32px;width:auto;display:block}
 .nav .links{display:none;gap:28px;margin-left:24px}
 .nav .links a,.nav .login{color:var(--on);text-decoration:none;font-weight:500;font-size:15px}
 .nav .links a:hover,.nav .login:hover{text-decoration:underline;text-underline-offset:5px}
@@ -349,7 +350,7 @@
   .nav .login{display:inline;margin-left:auto}
   .nav .wrap>.btn{margin-left:0}
   .menu{display:none}
-  .logo svg{height:30px}
+  .logo svg{height:36px}
   .hero .in{padding-top:120px}
   .trio{height:520px}
   .trio .s1{--s:1.05}
