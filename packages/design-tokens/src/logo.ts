@@ -8,9 +8,11 @@
  * paths come from the round-4 build (sovafit-ops logo-concepts, round-4 folder, src/geometry.py), in its 1254-unit canvas.
  *
  * Two cuts:
- * - the full mark (LOGO_MARK), for anything drawn 48 px tall or more;
- * - the tiny mark (LOGO_TINY_MARK), below that: no letters, brows or over/under, heavier strokes, dot eyes and a small
- *   beak, so it still reads as the owl at 16–40 px. At 16 and 32 px the favicons are hand-pixelled (LOGO_FAVICON_PIXELS).
+ * - the full mark (LOGO_MARK), the iPhone app icon's S-O-V-A owl: used everywhere the logo is drawn 20 px tall or more
+ *   (PO 2026-11-29, "use the iPhone app logo everywhere possible"; its O, V and A stay readable down to ~20 px);
+ * - the tiny mark (LOGO_TINY_MARK), only below that, where the letters turn to mush: no letters, brows or over/under,
+ *   heavier strokes, dot eyes and a small beak (the Android notification icon, the 16–18 pt lock-screen card). The
+ *   16 px favicon is hand-pixelled from it (LOGO_FAVICON_PIXELS[16]); the 32 px favicon is the app icon itself.
  *
  * Single-colour: every part is drawn in one paint (`currentColor` in the components), so any one colour works.
  */
@@ -44,7 +46,7 @@ export const LOGO_MARK = {
   a: 'M798.5 458 L888.5 686 L841.2 686 L834.88 670 L762.12 670 L755.8 686 L708.5 686 Z M798.5 577.84 L823.04 640 L773.96 640 Z',
 } as const;
 
-/** The tiny owl (below ~48 px): the same S + shield centre line at a heavier stroke, solid tufts, dot eyes, a beak. */
+/** The tiny owl (below 20 px): the same S + shield centre line at a heavier stroke, solid tufts, dot eyes, a beak. */
 export const LOGO_TINY_MARK = {
   box: [267.5, 161, 986, 1041.33] as const,
   viewBox: '257.5 151 738.5 900.33',
@@ -247,16 +249,16 @@ function lockupLayout(box: readonly [number, number, number, number]) {
 }
 
 /**
- * The lockups (owl + wordmark), sized by height. `full` uses the full owl (48 px tall and up); `small` the tiny owl
- * (headers, anything under 48 px tall). Components keep the width from `width : height`.
+ * The lockups (owl + wordmark), sized by height. `full` uses the full owl (20 px tall and up: every header, sign-in
+ * page and email); `small` the tiny owl (only under 20 px tall). Components keep the width from `width : height`.
  */
 export const LOGO_LOCKUP = {
   full: lockupLayout(LOGO_MARK.box),
   small: lockupLayout(LOGO_TINY_MARK.box),
 } as const;
 
-/** Lockups below this height (px / pt) use the tiny owl. */
-export const LOGO_SMALL_BELOW = 48;
+/** Logos drawn below this height (px / pt) use the tiny owl; at this height and up, the full S-O-V-A owl. */
+export const LOGO_SMALL_BELOW = 20;
 
 /** The lockup as an SVG fragment (no <svg> wrapper) in its viewBox. */
 export function logoLockupSvg({ cut, mark, word, uid = 'L' }: { cut: 'full' | 'small'; mark: string; word: string; uid?: string }): string {

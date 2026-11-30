@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import type { AdminRole } from '@/lib/roles';
+import { Logo } from '@/components/ui/logo';
 import styles from './admin-shell.module.css';
 
 const LINKS = [
@@ -23,7 +24,8 @@ export function AdminShell({ name, role, staging, children }: { name: string; ro
     <div className={styles.shell}>
       <nav aria-label="Admin" className={styles.nav}>
         <span className={styles.brand}>
-          Sovafit
+          {/* The same S-O-V-A owl + wordmark as the app icon and the coach site (it reads as "Sovafit"). */}
+          <Logo />
           {staging ? <span className={styles.staging}>STAGING</span> : null}
         </span>
         <span className={styles.role}>ADMIN · {role.toUpperCase()}</span>
