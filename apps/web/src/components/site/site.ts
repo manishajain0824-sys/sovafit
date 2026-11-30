@@ -1,6 +1,7 @@
 import 'server-only';
 import { headers } from 'next/headers';
 import { COACH_HOST, GYM_PLANS, PRICE_TIERS, YEARLY_MONTHS, formatPrice } from '@caltracker/shared';
+import { siteClaims, type SiteClaims } from '@/lib/marketing/claims';
 import { siteEnv } from '@/lib/marketing/gate';
 import { countryName, marketFor, regionFor, regionOverride, siteHref, type Region } from '@/lib/marketing/region';
 
@@ -16,6 +17,8 @@ export type Site = {
   /** The visitor's country name from Cloudflare (sign-up form), or null. */
   country: string | null;
   isPublic: boolean;
+  /** Claims gated on facts that aren't true yet (GST registration, a working checkout). */
+  claims: SiteClaims;
 };
 
 export async function loadSite(searchParams: SitePageProps['searchParams']): Promise<Site> {
@@ -29,6 +32,7 @@ export async function loadSite(searchParams: SitePageProps['searchParams']): Pro
     // An override shows that country, so the owner sees what a visitor there sees.
     country: override ? (override === 'in' ? 'India' : 'United States') : countryName(cf),
     isPublic: siteEnv().isPublic,
+    claims: siteClaims(),
   };
 }
 

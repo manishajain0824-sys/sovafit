@@ -157,6 +157,13 @@ jobs:
       - name: Use the CI project id and ports (never the developers' stacks)
         if: env.RUN == 'true'
         run: bash scripts/ci-isolate-supabase.sh
+      # Linux gives outgoing connections local ports 32768-60999, which covers the CI stack's 545xx. Now and then one
+      # (a Docker image pull, say) still holds 54522 when Supabase starts, and `supabase start` fails with "failed to
+      # bind host port 0.0.0.0:54522/tcp: address already in use" (see e2e.yml). Reserved ports are never
+      # handed out that way, but can still be bound on purpose.
+      - name: Keep the CI Supabase ports out of the outgoing-connection range
+        if: env.RUN == 'true'
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         if: env.RUN == 'true'
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
