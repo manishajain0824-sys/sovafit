@@ -61,6 +61,9 @@ const worker = {
     // Every answer from here names its build, like Next.js's pages (next.config.ts): a check after a deploy can tell
     // this version from the one it replaced, which still serves some requests for a few seconds.
     if (publicEnv.build && !answer.headers.has('x-sovafit-build')) answer.headers.set('X-Sovafit-Build', publicEnv.build);
+    // Marks an answer as worker.ts's own (never Next.js's, whose /api/vouch route answers the same JSON): the pre-deploy
+    // route check (scripts/check-worker-routes.mjs) needs to tell them apart. Not secret: says only which layer answered.
+    answer.headers.set('X-Sovafit-Router', 'worker');
     return answer;
   },
 };

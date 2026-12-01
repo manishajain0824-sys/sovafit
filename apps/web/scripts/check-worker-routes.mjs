@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 //
 //   node apps/web/scripts/check-worker-routes.mjs http://127.0.0.1:8799 [--build <target:sha>]
 //
-// No secrets and no database: the session cookie is a placeholder, which /api/vouch refuses (401) before any call.
+// No secrets and no database: the session cookie is a placeholder, so /api/vouch refuses it before any Supabase call.
 
 const PLACEHOLDER = 'sb-route-check-auth-token=placeholder';
 
@@ -20,30 +20,35 @@ export function checks(base) {
       name: 'POST /api/vouch (signed out)',
       path: '/api/vouch',
       init: { method: 'POST', headers: { origin, 'sec-fetch-site': 'same-origin', cookie: PLACEHOLDER } },
-      status: 401,
-      json: { ok: false, error: 'signed_out' },
+      // 401 with the Worker's secrets; without them (CI's `wrangler dev` has none) the handler refuses first with
+      // 503, and an Origin the Worker sees differently (--local-upstream) with 403. Any of these is worker.ts's own
+      // refusal; Next.js's proxy would answer 307 to /sign-in instead.
+      status: [401, 403, 503],
+      json: [{ ok: false, error: 'signed_out' }, { ok: false, error: 'forbidden' }, { ok: false, error: 'unavailable' }],
     },
     {
       name: 'POST /api/vouch from another site',
       path: '/api/vouch',
       init: { method: 'POST', headers: { origin: 'https://another.example', cookie: PLACEHOLDER } },
-      status: 403,
-      json: { ok: false, error: 'forbidden' },
+      status: [403],
+      json: [{ ok: false, error: 'forbidden' }],
     },
-    { name: 'GET /api/vouch', path: '/api/vouch', init: { method: 'GET' }, status: 405, json: { ok: false, error: 'method' } },
-    { name: 'shell /activity (session cookie)', path: '/activity', init: { headers: { cookie: PLACEHOLDER } }, status: 200, html: true },
-    { name: 'shell /activity (no cookie)', path: '/activity', init: {}, status: 307, location: '/sign-in' },
+    { name: 'GET /api/vouch', path: '/api/vouch', init: { method: 'GET' }, status: [405], json: [{ ok: false, error: 'method' }] },
+    { name: 'shell /activity (session cookie)', path: '/activity', init: { headers: { cookie: PLACEHOLDER } }, status: [200], html: true },
+    { name: 'shell /activity (no cookie)', path: '/activity', init: {}, status: [307], location: '/sign-in' },
   ];
 }
 
 /**
- * What is wrong with one answer, or null.
- * @param {{ status: number, json?: unknown, html?: boolean, location?: string }} want
- * @param {{ status: number, body: string, location: string | null, build: string | null }} got
+ * What is wrong with one answer, or null. Every answer must carry worker.ts's own marker (X-Sovafit-Router: worker)
+ * and, when given, this build's X-Sovafit-Build.
+ * @param {{ status: number[], json?: unknown[], html?: boolean, location?: string }} want
+ * @param {{ status: number, body: string, location: string | null, build: string | null, router: string | null }} got
  * @param {string | undefined} build
  */
 export function problemWith(want, got, build) {
-  if (got.status !== want.status) return `answered ${got.status}, expected ${want.status}${got.location ? ` (-> ${got.location})` : ''}`;
+  if (got.router !== 'worker') return `not answered by worker.ts (${got.status}${got.location ? ` -> ${got.location}` : ''}, no X-Sovafit-Router)`;
+  if (!want.status.includes(got.status)) return `answered ${got.status}, expected ${want.status.join(' or ')}${got.location ? ` (-> ${got.location})` : ''}`;
   if (want.json !== undefined) {
     let body;
     try {
@@ -51,7 +56,7 @@ export function problemWith(want, got, build) {
     } catch {
       return 'not JSON';
     }
-    if (JSON.stringify(body) !== JSON.stringify(want.json)) return `body ${got.body.slice(0, 80)}`;
+    if (!want.json.some((j) => JSON.stringify(j) === JSON.stringify(body))) return `body ${got.body.slice(0, 80)}`;
   }
   if (want.html && !got.body.startsWith('<!DOCTYPE html>')) return 'not the built HTML page';
   if (want.location && (!got.location || new URL(got.location, 'http://x').pathname !== want.location)) return `redirects to ${got.location}`;
@@ -70,7 +75,7 @@ async function main() {
   let failed = false;
   for (const c of checks(base)) {
     const res = await fetch(new URL(c.path, base), { ...c.init, redirect: 'manual' });
-    const got = { status: res.status, body: await res.text(), location: res.headers.get('location'), build: res.headers.get('x-sovafit-build') };
+    const got = { status: res.status, body: await res.text(), location: res.headers.get('location'), build: res.headers.get('x-sovafit-build'), router: res.headers.get('x-sovafit-router') };
     const problem = problemWith(c, got, build);
     if (problem) failed = true;
     console.log(`${problem ? 'FAIL' : 'ok  '} ${c.name}: ${res.status}${problem ? ` (${problem})` : ''}`);
