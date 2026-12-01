@@ -47,7 +47,18 @@ const RESUME_CHECK_MS = 1000;
  * Renders nothing visible; `data-live` ("connecting", "live" or "offline") lets tests wait until the page is
  * listening. Runs only in the browser: on the server it is just the empty span.
  */
-export function LiveRefresh({ on, renderedAt, maxWaitMs }: { on: LiveSource[]; renderedAt?: number | undefined; maxWaitMs?: number | undefined }) {
+export function LiveRefresh({
+  on,
+  renderedAt,
+  maxWaitMs,
+  onRefresh,
+}: {
+  on: LiveSource[];
+  renderedAt?: number | undefined;
+  maxWaitMs?: number | undefined;
+  /** Instead of router.refresh(): a page that reads its data in the browser (a coach shell page) reloads it itself. */
+  onRefresh?: (() => void) | undefined;
+}) {
   const router = useRouter();
   const [state, setState] = useState<'connecting' | 'live' | 'offline'>('connecting');
   // Bumped to build a new channel after the old one closed for good.
@@ -55,12 +66,16 @@ export function LiveRefresh({ on, renderedAt, maxWaitMs }: { on: LiveSource[]; r
   const failures = useRef(0);
   const scheduler = useRef<RefreshScheduler | null>(null);
   const firstRender = useRef(renderedAt);
+  const refreshRef = useRef(onRefresh);
+  useEffect(() => {
+    refreshRef.current = onRefresh;
+  }, [onRefresh]);
   const key = JSON.stringify(on);
 
   // One scheduler for the component's life, so a rebuilt channel still knows it dropped (and refreshes on rejoin).
   useEffect(() => {
     const s = createRefreshScheduler({
-      refresh: () => router.refresh(),
+      refresh: () => (refreshRef.current ? refreshRef.current() : router.refresh()),
       isVisible: () => document.visibilityState === 'visible',
       isPaused: dialogOpen,
       renderedAt: firstRender.current,

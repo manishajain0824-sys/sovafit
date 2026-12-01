@@ -5,7 +5,7 @@ import { useState, useTransition } from 'react';
 import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, TextAreaField } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
-import { LocalDateTime } from '@/app/(coach)/activity/local-date-time';
+import { LocalDateTime } from '@/app/(coach-shell)/activity/local-date-time';
 import { addComment, deleteComment } from './actions';
 import styles from './log.module.css';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';

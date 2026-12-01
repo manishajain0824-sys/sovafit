@@ -2,40 +2,11 @@ import 'server-only';
 import { cache } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { parseBillingState, trialState, type BillingState, type BillingStatus, type Database, type TrialState } from '@caltracker/shared';
+import type { BillingState, Database } from '@caltracker/shared';
 
-// The coach's trial, read as the signed-in coach: app_config is readable by everyone and workspace_billing by the
-// workspace's coaches (RLS). Billing off, no row or an error: nothing to show (the coach site looks as it always has).
-
-export type WorkspaceBilling = { state: TrialState; status: BillingStatus | null };
-
-export async function loadWorkspaceBilling(supabase: SupabaseClient<Database>, workspaceId: string, now = new Date()): Promise<WorkspaceBilling> {
-  try {
-    const [config, billing] = await Promise.all([
-      supabase.from('app_config').select('billing_enabled').limit(1).maybeSingle(),
-      supabase.from('workspace_billing').select('status, trial_ends_at').eq('workspace_id', workspaceId).maybeSingle(),
-    ]);
-    const billingEnabled = config.data?.billing_enabled === true;
-    const status = billing.data?.status ?? null;
-    return {
-      state: trialState({ billingEnabled, status, trialEndsAt: billing.data?.trial_ends_at ?? null }, now),
-      status: billingEnabled ? status : null,
-    };
-  } catch {
-    return { state: { kind: 'none' }, status: null };
-  }
-}
-
-// Coach billing step 4: what the coach website reads about the workspace's limits (public.my_billing,
-// 20261130610000_billing_rebalance.sql). Everything here is a no-op while billing is not enforced: the banner, the
-// seat line, the paused labels and the invite block all check `enforced` (billing/limits.ts).
-
-/** The workspace's billing state, or null when it can't be read (the site then behaves as if billing were off). */
-export async function loadBilling(supabase: SupabaseClient<Database>, workspaceId: string): Promise<BillingState | null> {
-  const { data, error } = await supabase.rpc('my_billing', { p_ws: workspaceId });
-  if (error) return null;
-  return parseBillingState(data);
-}
+// The trial and limit reads live in billing-read.ts (no `server-only`: the coach shell pages read them in the browser).
+export { loadBilling, loadWorkspaceBilling, type WorkspaceBilling } from './billing-read';
+import { loadBilling } from './billing-read';
 
 /**
  * The signed-in coach's limits, read once per request (React's cache()): the coach layout and a client page's layout

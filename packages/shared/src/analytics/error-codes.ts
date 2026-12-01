@@ -41,6 +41,7 @@ export const ERROR_CODES = {
   set_password_link_needed: 'To set a new password, use "Forgot password?" for a fresh email link, or change it from your Profile.',
   two_step_last_method: 'Keep at least one way to sign in: add a passkey or the authenticator app first.',
   sign_in_timeout: 'Signing in is taking too long. Check your connection and try again.',
+  coach_gate_unavailable: "We couldn't check your sign-in. Check your connection and try again.",
   otp_expired: 'This link has expired. Ask for a new one.',
   session_expired: 'You were signed out. Please sign in again.',
   permission_denied: "You don't have access to this.",

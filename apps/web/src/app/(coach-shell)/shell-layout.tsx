@@ -1,0 +1,84 @@
+'use client';
+
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Button, ErrorText } from '@/components/ui';
+import { NO_CHROME_DATA, loadChromeData, type ChromeData } from '@/lib/coach-gate/chrome-data';
+import type { GateCoach } from '@/lib/coach-gate/gate';
+import { CoachProvider, useCoachGate } from '@/lib/coach-gate/use-coach';
+import { createBrowserSupabase } from '@/lib/supabase/client';
+import { CoachChrome } from '../(coach)/coach-chrome';
+import { ListSkeleton, ShellFrame } from './shell-skeleton';
+import styles from './shell.module.css';
+
+/**
+ * The coach layout for shell pages, in the browser: the gate first (lib/coach-gate: signed in, a coach, a session the
+ * database accepts, else away to sign-in, /not-a-coach or /security), then the same frame as every other coach page
+ * (CoachChrome) with the page inside. The page itself only renders once the gate has let the coach through.
+ */
+export function ShellLayout({ children }: { children: ReactNode }) {
+  const gate = useCoachGate();
+  if (gate.kind === 'checking') {
+    return (
+      <ShellFrame>
+        <ListSkeleton />
+      </ShellFrame>
+    );
+  }
+  if (gate.kind === 'error') {
+    return (
+      <ShellFrame>
+        <div className={styles.problem}>
+          <ErrorText code="coach_gate_unavailable" />
+          <Button variant="secondary" onClick={gate.retry} phSafe>
+            Try again
+          </Button>
+        </div>
+      </ShellFrame>
+    );
+  }
+  return (
+    <CoachProvider value={gate.coach}>
+      <ShellChrome coach={gate.coach}>{children}</ShellChrome>
+    </CoachProvider>
+  );
+}
+
+function ShellChrome({ coach, children }: { coach: GateCoach; children: ReactNode }) {
+  const supabase = useMemo(() => createBrowserSupabase(), []);
+  const [data, setData] = useState<ChromeData | null>(null);
+  // Fixed for the page's life, like the server's render time.
+  const [now] = useState(() => Date.now());
+  useEffect(() => {
+    let active = true;
+    void loadChromeData(supabase, coach).then(
+      (d) => active && setData(d),
+      () => active && setData(NO_CHROME_DATA),
+    );
+    return () => {
+      active = false;
+    };
+  }, [supabase, coach]);
+  const shown = data ?? NO_CHROME_DATA;
+  // PostHog starts only once the switch and the internal flag are known (null holds it back).
+  const person = useMemo(
+    () => (data ? { id: coach.userId, workspaceId: coach.workspaceId, internal: data.internal, shareUsage: data.shareUsage } : null),
+    [data, coach.userId, coach.workspaceId],
+  );
+  const fullName = `${coach.firstName} ${coach.lastName}`.trim() || coach.email;
+  return (
+    <CoachChrome
+      userId={coach.userId}
+      workspaceId={coach.workspaceId}
+      workspaceName={coach.workspaceName}
+      fullName={fullName}
+      avatarUrl={shown.avatarUrl}
+      unread={0}
+      trial={shown.trial}
+      limits={shown.limits}
+      now={now}
+      person={person}
+    >
+      {children}
+    </CoachChrome>
+  );
+}

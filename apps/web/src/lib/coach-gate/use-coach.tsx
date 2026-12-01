@@ -1,0 +1,91 @@
+'use client';
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createBrowserSupabase } from '@/lib/supabase/client';
+import { HEARTBEAT_MS, heartbeat, runGate, type GateCoach, type GateResult, type VouchAnswer } from './gate';
+
+/** Asks the Worker's /api/vouch (src/worker/vouch.ts) to apply the sign-in rule and vouch for this session. */
+export async function askVouch(): Promise<VouchAnswer> {
+  const res = await fetch('/api/vouch', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+  let body: VouchAnswer['body'] = null;
+  try {
+    body = (await res.json()) as VouchAnswer['body'];
+  } catch {
+    // Not JSON (an outage page): the status decides.
+  }
+  return { status: res.status, body };
+}
+
+const here = () => `${window.location.pathname}${window.location.search}`;
+
+/** Leaves the page for `to` with a full load: the next page is server-rendered (sign-in, /security …). */
+function leave(to: string) {
+  window.location.replace(to);
+}
+
+export type CoachGateState = { kind: 'checking' } | { kind: 'error'; retry: () => void } | { kind: 'ready'; coach: GateCoach };
+
+/**
+ * The browser's coach gate (gate.ts) for the shell pages: 'checking' first, then the coach, or it leaves for sign-in,
+ * /not-a-coach or /security. While the page stays open, a heartbeat keeps the session's vouch from running out (every
+ * 5 minutes and whenever the tab comes back into view), and sends the coach away the moment the rule fails (signed
+ * out elsewhere, "Sign out everywhere", the trusted-device cookie ran out).
+ */
+export function useCoachGate(): CoachGateState {
+  const supabase = useMemo(() => createBrowserSupabase(), []);
+  const [result, setResult] = useState<GateResult | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setResult(null);
+    setAttempt((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void runGate(supabase, askVouch, here()).then((r) => {
+      if (!active) return;
+      if (r.kind === 'redirect') leave(r.to);
+      else setResult(r);
+    });
+    return () => {
+      active = false;
+    };
+  }, [supabase, attempt]);
+
+  const sessionId = result?.kind === 'ready' ? result.coach.sessionId : null;
+  useEffect(() => {
+    if (!sessionId) return;
+    let busy = false;
+    const beat = () => {
+      if (busy || document.visibilityState !== 'visible') return;
+      busy = true;
+      void heartbeat(supabase, sessionId, askVouch, here()).then((r) => {
+        busy = false;
+        if (r.kind === 'redirect') leave(r.to);
+      });
+    };
+    const timer = setInterval(beat, HEARTBEAT_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') beat();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [supabase, sessionId]);
+
+  if (!result) return { kind: 'checking' };
+  if (result.kind === 'ready') return { kind: 'ready', coach: result.coach };
+  return { kind: 'error', retry };
+}
+
+const CoachContext = createContext<GateCoach | null>(null);
+export const CoachProvider = CoachContext.Provider;
+
+/** The signed-in coach on a shell page (only rendered once the gate let them through). */
+export function useCoach(): GateCoach {
+  const coach = useContext(CoachContext);
+  if (!coach) throw new Error('useCoach: outside the coach shell layout');
+  return coach;
+}

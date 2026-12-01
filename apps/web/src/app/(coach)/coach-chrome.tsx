@@ -1,0 +1,117 @@
+import { Suspense, type ReactNode } from 'react';
+import type { BillingState, TrialState } from '@caltracker/shared';
+import { BillingBanner } from '@/components/billing/billing-banner';
+import { CoachAvatar } from '@/components/coach-avatar';
+import { DiscardToast } from '@/components/forms/discard-toast';
+import { LegalLinks } from '@/components/legal-links';
+import { NavProgress } from '@/components/nav-progress';
+import { TrialBanner } from '@/components/trial-banner';
+import { Logo } from '@/components/ui';
+import { AnalyticsProvider } from '@/lib/analytics/provider';
+import type { AnalyticsPerson } from '@/lib/analytics/client';
+import { DraftOwner } from '@/lib/use-page-draft';
+import { AddedToast } from './assessments/in-person/add-to-client';
+import { CoachSidebar } from './coach-sidebar';
+import { LibraryNavItem } from './library-menu';
+import { MessagesNavLink } from './messages-nav-link';
+import type { NavIconName } from './nav-icons';
+import { NavLink } from './nav-link';
+import styles from './coach.module.css';
+
+// The coach site's frame (menu, banners, toasts) around every coach page. No directive and no data reads: the server
+// layout (./layout.tsx) renders it with what it read on the server, and the shell pages' browser layout
+// (app/(coach-shell)/shell-layout.tsx) with what it read in the browser, so both look exactly the same.
+
+// `tab`: on an iPhone the tab bar has it, so the More sheet leaves it out.
+// `firstInMore`: also the first tile of the iPhone's More sheet (Assessments, AS1), so it is listed twice: first for the
+// sheet, and in its sidebar place (below Community) for iPad and desktop. `rail`: a shorter label for the iPad rail.
+type NavItem = { href: string; label: string; icon: NavIconName; tab?: boolean; firstInMore?: boolean; rail?: string };
+const NAV_BEFORE_LIBRARY: NavItem[] = [
+  { href: '/home', label: 'Home', icon: 'home', tab: true },
+  { href: '/clients', label: 'Clients', icon: 'clients', tab: true },
+];
+const NAV_AFTER_LIBRARY: NavItem[] = [
+  { href: '/meals', label: 'Meals', icon: 'meals' },
+  { href: '/activity', label: 'Activity', icon: 'activity' },
+  { href: '/community', label: 'Community', icon: 'community' },
+  // Run an assessment (also for someone not in the app yet), with Corrective and Forms (AS1).
+  { href: '/assessments', label: 'Assessments', icon: 'assessments', firstInMore: true, rail: 'Assess\u00ADments' },
+];
+
+export type CoachChromeProps = {
+  userId: string;
+  workspaceId: string;
+  workspaceName: string;
+  fullName: string;
+  avatarUrl: string | null;
+  /** Unread messages for the menu badge (the sidebar refetches it in the browser). */
+  unread: number;
+  /** Trial days left (billing step 2); { kind: 'none' } while billing is off. */
+  trial: TrialState;
+  /** Client limits (billing step 4); null while not enforced or unreadable. */
+  limits: BillingState | null;
+  /** When the page was rendered (ms), for the limits banner's dates. */
+  now: number;
+  /** PostHog's view of the coach (null: not known yet, nothing starts). */
+  person: AnalyticsPerson | null;
+  children: ReactNode;
+};
+
+export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avatarUrl, unread, trial, limits, now, person, children }: CoachChromeProps) {
+  return (
+    <AnalyticsProvider person={person}>
+    {/* Unsaved page drafts (lib/page-draft.ts) belong to this coach only. */}
+    <DraftOwner userId={userId}>
+    {/* No session recordings on the coach site: its pages show client data, and there is no consent banner yet.
+        (The recording gate component is kept for later but must not be mounted; a unit test checks that.) */}
+    <div className={styles.shell}>
+      {/* useSearchParams needs a Suspense boundary; the bar renders nothing until a link is tapped. */}
+      <Suspense fallback={null}>
+        <NavProgress />
+      </Suspense>
+      {/* First thing a keyboard user reaches: jumps past the menu to the page itself. */}
+      <a href="#main-content" className={styles.skipLink} data-ph-safe="">
+        Skip to content
+      </a>
+      <CoachSidebar userId={userId} workspaceId={workspaceId} initialUnread={unread}>
+        <div className={styles.brand}>
+          <Logo className={styles.logoFull} />
+          <Logo variant="mark" className={styles.logoMark} />
+          <p className={styles.workspace}>{workspaceName}</p>
+        </div>
+        <nav aria-label="Main" className={styles.nav}>
+          {NAV_BEFORE_LIBRARY.map(({ tab, ...item }) => (
+            <NavLink key={item.href} {...item} className={tab ? styles.inTabBar : undefined} />
+          ))}
+          {/* Workouts, Exercises and Programs sit behind one Library item (an iPhone has it as a tab). */}
+          <LibraryNavItem className={styles.inTabBar} />
+          {/* Same order as the phone tab bar: Messages straight after Library (UI rules §8). */}
+          <MessagesNavLink className={styles.inTabBar} />
+          {NAV_AFTER_LIBRARY.filter((i) => i.firstInMore).map((item) => (
+            <NavLink key={`more-${item.href}`} href={item.href} label={item.label} icon={item.icon} className={styles.onlyInMore} />
+          ))}
+          {NAV_AFTER_LIBRARY.map(({ tab, firstInMore, ...item }) => (
+            <NavLink key={item.href} {...item} className={tab ? styles.inTabBar : firstInMore ? styles.notInMore : undefined} />
+          ))}
+        </nav>
+        <div className={styles.bottom}>
+          {/* Sign out is on the Profile page (it asks first). */}
+          <NavLink href="/help" label="Help" icon="help" />
+          <NavLink href="/profile" label="Profile" leading={<CoachAvatar url={avatarUrl} name={fullName} seed={userId} />} />
+          <LegalLinks className={styles.legal} />
+        </div>
+      </CoachSidebar>
+      <main id="main-content" tabIndex={-1} className={styles.content}>
+        {/* One banner at a time (mockups §3): a limits banner (payment failed, clients paused, subscription ended) wins;
+            otherwise the trial's days left (step 2). */}
+        <BillingBanner billing={limits} now={now} fallback={<TrialBanner state={trial} />} />
+        {children}
+      </main>
+      {/* "Form discarded · Undo" outlives the form page it was started on. */}
+      <DiscardToast />
+      <AddedToast />
+    </div>
+    </DraftOwner>
+    </AnalyticsProvider>
+  );
+}

@@ -4,7 +4,7 @@ import type { ErrorCode } from '@caltracker/shared';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { logSetCount, setProgressText, type Units, type WorkoutLogDoc } from '@caltracker/shared';
-import { LocalDateTime } from '@/app/(coach)/activity/local-date-time';
+import { LocalDateTime } from '@/app/(coach-shell)/activity/local-date-time';
 import { Button, Card, ErrorText } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
 import { PlannedVsActual } from '../../logs/[logId]/planned-vs-actual';
