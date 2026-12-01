@@ -31,9 +31,15 @@ export function turnstileEnv(): TurnstileEnv {
   };
 }
 
-/** The site key for the widget, or null when Turnstile is not configured (development without keys). */
+/**
+ * The site key for the widget, or null when Turnstile is not configured (development without keys). A site key is
+ * public by design (every sign-in page shows it). The deploy build bakes in each target's own key
+ * (NEXT_PUBLIC_TURNSTILE_SITE_KEY, .github/workflows/_deploy.yml), so the prebuilt sign-in pages carry it
+ * (src/lib/static-pages.ts); the TURNSTILE_SITE_KEY Worker var is the fallback (local, CI). Verification still uses
+ * TURNSTILE_SECRET_KEY on the server, unchanged.
+ */
 export function turnstileSiteKey(): string | null {
-  return process.env.TURNSTILE_SITE_KEY || null;
+  return process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || process.env.TURNSTILE_SITE_KEY || null;
 }
 
 export type TurnstileExpect = {

@@ -5,6 +5,7 @@ import {
   diffDays,
   isoWeekday,
   localDateOf,
+  zonedParts,
   localToday,
   monthGrid,
   programDayToDate,
@@ -111,5 +112,27 @@ describe('IsoDateSchema', () => {
       expect(r.success).toBe(false);
       expect(r.error?.issues.map((i) => i.message)).toEqual(['Use the format YYYY-MM-DD.']);
     }
+  });
+});
+
+describe('zonedParts in UTC (no Intl: the web server renders every page in UTC)', () => {
+  const intl = (instant: string | number | Date, timeZone: string) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+      hourCycle: 'h23', numberingSystem: 'latn',
+    }).formatToParts(instant instanceof Date ? instant : new Date(instant));
+    const get = (t: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+    return { year: get('year'), month: get('month'), day: get('day'), hour: get('hour') % 24, minute: get('minute'), second: get('second') };
+  };
+  const instants: Array<string | number | Date> = [
+    '2026-12-01T00:00:00Z', '2026-12-31T23:59:59.999Z', '2024-02-29T12:30:45Z', '2026-03-29T01:00:00+02:00',
+    '2026-07-04T18:05:09.123-07:00', 0, 1767225599000, new Date('2030-01-01T00:00:00Z'), '2026-11-01',
+  ];
+  it.each(['UTC', 'Etc/UTC'])('matches Intl for %s', (tz) => {
+    for (const i of instants) expect(zonedParts(i, tz)).toEqual(intl(i, tz));
+    expect(localDateOf('2026-12-31T23:59:59Z', tz)).toBe('2026-12-31');
+  });
+  it('an invalid instant still throws, as Intl does', () => {
+    expect(() => zonedParts('not a date', 'UTC')).toThrow(RangeError);
   });
 });
