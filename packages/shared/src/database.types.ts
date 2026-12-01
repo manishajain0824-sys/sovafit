@@ -5162,6 +5162,7 @@ export type Database = {
         Returns: string
       }
       admin_view_as_snapshot: { Args: { p_user_id: string }; Returns: Json }
+      analytics_internal: { Args: never; Returns: boolean }
       apply_award: { Args: { p_log_id: string; p_result: Json }; Returns: Json }
       assessment_attaching: { Args: never; Returns: boolean }
       assessment_write_allowed: { Args: never; Returns: boolean }
@@ -5702,6 +5703,10 @@ export type Database = {
       rename_invite: {
         Args: { p_first_name: string; p_invite_id: string; p_last_name: string }
         Returns: undefined
+      }
+      replace_analytics_internal_hashes: {
+        Args: { p_hashes: string[] }
+        Returns: number
       }
       report_community_content: {
         Args: {
