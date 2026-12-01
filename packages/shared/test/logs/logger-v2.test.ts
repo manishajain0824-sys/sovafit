@@ -4,6 +4,7 @@ import {
   addedWeightBox,
   bodyweightDropPlan,
   currentRound,
+  fillAddedWeights,
   fillFromPast,
   formatBodyweightLoad,
   formatBodyweightSet,
@@ -12,6 +13,7 @@ import {
   loggerDropButton,
   loggerNextLabel,
   loggerRowCanDrop,
+  loggerSetValues,
   loggerStops,
   loggerStrip,
   nextStop,
@@ -24,6 +26,7 @@ import {
 } from '../../src/logs/logger-v2';
 import type { ResultSet } from '../../src/logs/format';
 import { completeSet, completeSetWith, updateActual } from '../../src/logs/ops';
+import { resolveSetValues } from '../../src/logs/prefill';
 import type { LogExerciseDoc, WorkoutLogDoc } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
 import { toKg } from '../../src/units/units';
@@ -152,6 +155,49 @@ describe('drop set rules', () => {
   });
 });
 
+describe('added weight pre-fills like a weight (bodyweight)', () => {
+  it('from the plan, else carried forward from an earlier set, else last time', () => {
+    const b = bodyweight();
+    // Plan: set 1 planned at +10 lb.
+    const planned: WorkoutLogDoc = {
+      ...b,
+      blocks: [
+        { ...b.blocks[0]!, exercises: [{ ...ex0(b), sets: ex0(b).sets.map((s, i) => (i === 1 ? { ...s, target: { ...s.target, weightKg: toKg(10, 'lb') } } : s)) }] },
+        b.blocks[1]!,
+      ],
+    };
+    expect(loggerSetValues(ex0(planned), setId(planned, 0, 0, 1), [], 'lb').weightKg).toBeCloseTo(toKg(10, 'lb'));
+    // Typed +25 on set 1 carries to set 2.
+    const typed = updateActual(b, setId(b, 0, 0, 1), { actualWeightKg: toKg(25, 'lb') });
+    expect(loggerSetValues(ex0(typed), setId(typed, 0, 0, 2), [], 'lb').weightKg).toBeCloseTo(toKg(25, 'lb'));
+    // Nothing typed or planned: last time's matching set.
+    const last = [r('warmup', null, 10), r('normal', toKg(20, 'lb'), 8)];
+    expect(loggerSetValues(ex0(b), setId(b, 0, 0, 1), last, 'lb').weightKg).toBeCloseTo(toKg(20, 'lb'));
+    // Bodyweight last time (0 or none): none.
+    expect(loggerSetValues(ex0(b), setId(b, 0, 0, 1), [r('normal', 0, 8)], 'lb').weightKg).toBeNull();
+  });
+  it('a loaded lift: exactly the shared pre-fill', () => {
+    const l = fresh();
+    expect(loggerSetValues(ex0(l), setId(l, 0, 0, 1), [], 'kg')).toEqual(resolveSetValues(ex0(l), setId(l, 0, 0, 1), [], 'kg'));
+  });
+  it('fillAddedWeights gives bulk-ticked bodyweight sets their pre-fill, leaving typed and other sets alone', () => {
+    const b = bodyweight();
+    let l = updateActual(b, setId(b, 0, 0, 1), { actualWeightKg: toKg(25, 'lb') });
+    const ids = ex0(l).sets.map((s) => s.id);
+    for (const id of ids) l = completeSet(l, id, T(2));
+    const out = fillAddedWeights(l, ids, () => [], 'lb');
+    expect(ex0(out).sets.map((s) => (s.actualWeightKg === null ? null : Math.round(s.actualWeightKg * 100)))).toEqual([
+      null,
+      Math.round(toKg(25, 'lb') * 100),
+      Math.round(toKg(25, 'lb') * 100),
+      Math.round(toKg(25, 'lb') * 100),
+    ]);
+    // A loaded lift is never touched.
+    const f = fresh();
+    expect(fillAddedWeights(f, [setId(f, 0, 0, 1)], () => [], 'lb')).toBe(f);
+  });
+});
+
 describe('progress: one bar for the whole workout', () => {
   it('counts every set of the workout, not only the page', () => {
     let l = fresh();
@@ -199,10 +245,14 @@ describe('the exercise strip and Next', () => {
     const strip = loggerStrip(l, ORDER, { blockIndex: 1, exerciseIndex: 1 });
     expect(strip.next).toMatchObject({ exerciseIndex: 0, nextRound: true });
   });
-  it('exercise 1 of a superset has no left tab (no wrap round to the last)', () => {
+  it('exercise 1 of a superset shows the previous page (never a wrap to its own last exercise)', () => {
     const l = fresh();
-    expect(prevStop(l, ORDER, { blockIndex: 1, exerciseIndex: 0 })).toBeNull();
+    expect(prevStop(l, ORDER, { blockIndex: 1, exerciseIndex: 0 })).toEqual({ blockIndex: 0, exerciseIndex: 0 });
     expect(prevStop(l, ORDER, { blockIndex: 1, exerciseIndex: 1 })).toEqual({ blockIndex: 1, exerciseIndex: 0 });
+    expect(loggerStrip(l, ORDER, { blockIndex: 1, exerciseIndex: 0 }).prev).toMatchObject({ blockIndex: 0, name: 'Bench press', number: null });
+  });
+  it('the workout’s first exercise has no left tab, a superset’s included', () => {
+    expect(prevStop(fresh(), [1, 0], { blockIndex: 1, exerciseIndex: 0 })).toBeNull();
   });
   it('in the last round, the last exercise goes on (here: Finish workout)', () => {
     let l = fresh();

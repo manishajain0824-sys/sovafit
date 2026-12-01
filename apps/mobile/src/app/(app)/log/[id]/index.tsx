@@ -31,8 +31,10 @@ import {
   canAddLogExercise,
   addLogExercise,
   addLoggerDrop,
+  fillAddedWeights,
   fillFromPast,
   isBodyweightLoad,
+  loggerSetValues,
   targetFieldsFor,
   addLogSet,
   chooseSubstitute,
@@ -519,6 +521,15 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     [],
   );
 
+  /** Logger v2, after a bulk tick: bodyweight sets saved without their added weight take its pre-fill. Off: as is. */
+  const withAddedWeights = useCallback(
+    (before: WorkoutLogDoc, after: WorkoutLogDoc): WorkoutLogDoc =>
+      v2Ref.current && after !== before
+        ? fillAddedWeights(after, newlyTicked(before, after), (doc) => prefillSets(doc, lastRef.current, progressionRef.current), progressionRef.current.units)
+        : after,
+    [],
+  );
+
   /**
    * Add drop set: a ↓ Drop row after the set, its weight at 75% of the set above (rounded down to the plate step),
    * and the cursor in its reps.
@@ -638,7 +649,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             const picked = pickFirst(l);
             const doc = picked.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
             if (!doc) return l;
-            return completeSetWith(picked, row.setId, resolveSetValues(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current), progressionRef.current.units), nowIso());
+            // Logger v2: a bodyweight exercise's added weight pre-fills too (loggerSetValues; the same as resolveSetValues
+            // for every other exercise).
+            const values = v2Ref.current ? loggerSetValues : resolveSetValues;
+            return completeSetWith(picked, row.setId, values(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current), progressionRef.current.units), nowIso());
           }).then((ticked) => ticked && tapHaptic());
         },
         onDelete: (row) => deleteNow(exId, row.setId),
@@ -893,7 +907,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     }
     const edit: { before: WorkoutLogDoc | null; after: WorkoutLogDoc | null } = { before: null, after: null };
     void markDone((l) => {
-      const after = markAll(pickOf ? withPick(pickOf)(l) : l, logExerciseIds, lastRef.current, nowIso(), progressionRef.current);
+      const after = withAddedWeights(l, markAll(pickOf ? withPick(pickOf)(l) : l, logExerciseIds, lastRef.current, nowIso(), progressionRef.current));
       edit.before = l;
       edit.after = after;
       return after;
@@ -1062,8 +1076,13 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const goNext = (at: FlowPlace) => {
     const action = nextAction(log, sections, at);
     const move = () => (action.kind === 'finish' ? setFinishOpen(true) : setScreen({ mode: 'pages', ...action.to }));
+    if (action.kind === 'finish') return move();
+    confirmLeave(at, move);
+  };
+  /** Leaving a page with Next: asks first when it has sets not ticked (Tick all / Skip them / Cancel), then moves. */
+  const confirmLeave = (at: FlowPlace, move: () => void) => {
     const page = sections[at.section]?.pages[at.page];
-    const open = page && action.kind === 'next' ? openSetsOnPage(log, page) : { count: 0, logExerciseIds: [] };
+    const open = page ? openSetsOnPage(log, page) : { count: 0, logExerciseIds: [] };
     if (open.count === 0) return move();
     const pickOf = page?.kind === 'option' ? (open.logExerciseIds[0] ?? null) : null;
     Alert.alert(notTickedTitle(open.count), 'Tick them with the numbers shown, or skip them for today.', [
@@ -1072,7 +1091,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       {
         text: 'Tick all',
         onPress: () =>
-          void markDone((l) => markAll(pickOf ? withPick(pickOf)(l) : l, open.logExerciseIds, lastRef.current, nowIso(), progressionRef.current)).then((ticked) => {
+          void markDone((l) => withAddedWeights(l, markAll(pickOf ? withPick(pickOf)(l) : l, open.logExerciseIds, lastRef.current, nowIso(), progressionRef.current))).then((ticked) => {
             if (ticked) tapHaptic();
             move();
           }),
@@ -1308,6 +1327,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             exerciseNotes={exerciseNotes}
             lastLoaded={lastLoadedKey !== null && lastLoadedKey === exerciseKey}
             onPlace={(to) => setScreen({ mode: 'pages', ...to })}
+            onNextPage={confirmLeave}
             onSections={() => setScreen({ mode: 'overview' })}
             onClose={askLeave}
             onMarkAll={markAllNow}

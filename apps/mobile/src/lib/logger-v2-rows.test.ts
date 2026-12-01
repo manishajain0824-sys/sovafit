@@ -75,6 +75,15 @@ describe('setsCard', () => {
     l = updateActual(l, ex(l).sets[0].id, { actualWeightKg: toKg(25, 'lb'), actualReps: 8 });
     expect(setsCard(ex(l), 'lb', []).rows.map((r) => r.canDrop)).toEqual([true, true]);
   });
+  it('the +LB box pre-fills like a weight: carried forward from an earlier set, else last time', () => {
+    let l = logWith('Push-Up', 'reps', [set('normal', null), set('normal', null)]);
+    const last = [{ setType: 'normal' as const, actualReps: 10, actualWeightKg: toKg(20, 'lb'), actualDurationS: null, actualDistanceM: null }];
+    expect(setsCard(ex(l), 'lb', last).rows.map((r) => r.cells[0].placeholder)).toEqual(['20', '20']);
+    l = updateActual(l, ex(l).sets[0].id, { actualWeightKg: toKg(25, 'lb') });
+    const card = setsCard(ex(l), 'lb', []);
+    expect(card.rows[1].cells[0].placeholder).toBe('25');
+    expect(card.rows[1].values.weightKg).toBeCloseTo(toKg(25, 'lb'));
+  });
   it('a timed exercise: TIME, no drops', () => {
     const l = logWith('Plank', 'time', [{ ...set('normal', null), targetRepsMin: null, targetRepsMax: null, targetDurationS: 60 }]);
     const card = setsCard(ex(l), 'lb', []);
