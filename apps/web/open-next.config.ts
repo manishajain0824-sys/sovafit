@@ -1,7 +1,10 @@
 import { defineCloudflareConfig } from '@opennextjs/cloudflare';
+import staticAssetsIncrementalCache from '@opennextjs/cloudflare/overrides/incremental-cache/static-assets-incremental-cache';
 
-// No incremental cache override: every page is dynamic (auth-gated), so nothing needs ISR storage.
-const config = defineCloudflareConfig();
+// Read-only cache in the Worker's static files ($0, no KV/R2): the only build-time pages are the public legal pages
+// (app/(legal), force-static), and none revalidates. Without it Next.js re-renders them on every request it serves
+// (in-app navigation; worker.ts serves plain page loads itself).
+const config = defineCloudflareConfig({ incrementalCache: staticAssetsIncrementalCache });
 
 // Skew protection (docs/runbooks/environments.md, "Keep open tabs working across deploys"): a tab opened before a deploy
 // keeps talking to the version it was loaded from (its saves, page changes and script files), instead of failing with

@@ -4,7 +4,23 @@ import { loadEachExerciseIds } from '@/lib/weight-each';
 import { logPageTitle } from '@/lib/page-titles';
 import { ParentBackLink } from '@/components/back-link';
 import { notFound } from 'next/navigation';
-import { awardHasPrs, completedSetCount, formatLogDuration, formatLogVolume, isLoggedByCoach, isPlannedLog, logDurationS, logVolumeKg } from '@caltracker/shared';
+import {
+  WORKOUT_TREE_SELECT,
+  awardHasPrs,
+  completedSetCount,
+  formatLogDuration,
+  formatLogVolume,
+  isChanged,
+  isLoggedByCoach,
+  isPlannedLog,
+  linkedPlanExerciseIds,
+  logDurationS,
+  logVolumeKg,
+  planChanges,
+  planChangesLine,
+  workoutRowToDoc,
+  type WorkoutTreeRow,
+} from '@caltracker/shared';
 import { LocalDateTime } from '@/app/(coach)/activity/local-date-time';
 import { LocalDate } from '@/app/(coach)/workouts/local-date';
 import { ButtonLink, Chip } from '@/components/ui';
@@ -61,12 +77,32 @@ export default async function LogPage({
   }
 
   const swappedIds = [...new Set(log.blocks.flatMap((b) => b.exercises.flatMap((e) => (e.swappedFromExerciseId ? [e.swappedFromExerciseId] : []))))];
-  const [comments, swapped, award, eachIds] = await Promise.all([
+  // The plan it followed, for the "Changed" tag (swapped, added or removed exercises), by link only (as followedPlan on
+  // the phone): its planned workout, else the one its exercises link to (a coach's workout the client started from
+  // "From your coach"). No link: no tag. Never worth an error page.
+  const readPlan = async (): Promise<{ data: unknown }> => {
+    if (log.status !== 'completed') return { data: null };
+    let workoutId = log.workoutId;
+    const link = linkedPlanExerciseIds(log)[0];
+    if (!workoutId && link) {
+      const { data } = await supabase.from('workout_exercises').select('workout_id').eq('id', link).eq('workspace_id', workspaceId).maybeSingle();
+      workoutId = data?.workout_id ?? null;
+    }
+    if (!workoutId) return { data: null };
+    const { data } = await supabase.from('workouts').select(WORKOUT_TREE_SELECT).eq('id', workoutId).eq('workspace_id', workspaceId).maybeSingle();
+    return { data };
+  };
+  const planRead = readPlan();
+  const [comments, swapped, award, eachIds, plan] = await Promise.all([
     supabase.from('workout_log_comments').select('id, body, created_at, author_id').eq('log_id', log.id).order('created_at').order('id'),
     swappedIds.length ? supabase.from('exercises').select('id, name').in('id', swappedIds) : Promise.resolve({ data: [], error: null }),
     supabase.from('awards').select('result').eq('log_id', log.id).maybeSingle(),
     loadEachExerciseIds(supabase, log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))),
+    planRead,
   ]);
+  // The select string is a plain constant, so supabase-js cannot infer its shape; WorkoutTreeRow describes it.
+  const changes = plan.data ? planChanges(workoutRowToDoc(plan.data as unknown as WorkoutTreeRow), log) : null;
+  const changedLine = changes && isChanged(changes) ? planChangesLine(changes) : null;
   if (award.error) throw new Error(`Could not load awards: ${award.error.message}`);
   if (comments.error) throw new Error(`Could not load comments: ${comments.error.message}`);
   if (swapped.error) throw new Error(`Could not load exercises: ${swapped.error.message}`);
@@ -116,6 +152,11 @@ export default async function LogPage({
           {log.autoFinished ? <Chip tone="warning">Auto-finished</Chip> : null}
           {byCoach ? <Chip tone="info">Logged by coach</Chip> : null}
           {isPlannedLog(log) ? null : <Chip>Unplanned</Chip>}
+          {changedLine ? (
+            <Chip tone="warning" wrap>
+              Changed · {changedLine}
+            </Chip>
+          ) : null}
           {correctedAt ? (
             <Chip tone="info">
               Edited by coach · <LocalDate iso={correctedAt} />

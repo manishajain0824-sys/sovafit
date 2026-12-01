@@ -815,9 +815,24 @@ jobs:
           echo >> "$GITHUB_STEP_SUMMARY"
 
       # Smoke test the live site, in this job: a second job in `production` would need a second approval.
-      # --with-deps installs system packages with apt, which only exists on Linux runners.
+      - name: Restore Playwright browsers
+        if: steps.newest.outputs.go == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      # --with-deps installs system packages with apt (this job runs on Linux). With the browser cached this only
+      # installs the system packages.
       - if: steps.newest.outputs.go == 'true'
-        run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+        run: |
+          # apt mirrors on the runners sometimes fail to serve a package (apt exit 100), so refresh the
+          # package lists and retry a few times before failing the job.
+          for attempt in 1 2 3; do
+            sudo apt-get update && pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Playwright install attempt $attempt of 3 failed"
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          exit 1
         working-directory: apps/web
       # The `::error::` / `::warning::` lines below are only printed when a check here fails; GitHub also shows this
       # script's source in the log, so seeing the text there does not mean it fired (look for an annotation).
