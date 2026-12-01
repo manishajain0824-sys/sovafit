@@ -61,9 +61,13 @@ export function FlagsCard({
     const body = bodyRef.current;
     if (!body) return;
     const ctx = document.createElement('canvas').getContext('2d');
-    const family = getComputedStyle(body).fontFamily;
-    const widest = ctx ? Math.max(0, ...keyPins.map((p) => measureLabel(p, family, ctx))) : 0;
-    const update = () => setLayout(calloutLayoutFor(body.clientWidth, widest));
+    const update = () => {
+      // The labels' real font (the key and the callouts share the caption token, which is larger on a phone).
+      const probe = body.querySelector('[data-testid="flag-key"] li') ?? body;
+      const style = getComputedStyle(probe);
+      const widest = ctx ? Math.max(0, ...keyPins.map((p) => measureLabel(p, style.fontFamily, parseFloat(style.fontSize) || 16, ctx))) : 0;
+      setLayout(calloutLayoutFor(body.clientWidth, widest));
+    };
     update();
     const watch = new ResizeObserver(update);
     watch.observe(body);

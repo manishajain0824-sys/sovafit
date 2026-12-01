@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIGURE_AREAS, calloutLayout, flagLabel, flagLabelText, separatePins, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
+import { FIGURE_AREAS, calloutLayout, flagLabel, flagLabelText, mergeColocatedPins, separatePins, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
 
 // The body map's tap targets and pins, shared by the coach website and the client app (moved from
 // apps/web/src/components/body-map/state.ts so both draw and hit-test the same way).
@@ -173,6 +173,47 @@ describe('callout labels beside the figure', () => {
     expect(clearOfPins(free.callouts, pins, opts.ring)).toBe(true);
   });
 
+  it('draws flags on the same spot as one pin ("2,3"), never pushing one off the knee', () => {
+    const flags = [
+      { id: 's', region: 'shoulders', side: 'R', type: 'pain' },
+      { id: 'b', region: 'knee', side: 'both', type: 'pain' },
+      { id: 'l', region: 'knee', side: 'L', type: 'injury' },
+    ] as const;
+    for (const view of ['front', 'back'] as const) {
+      const { drawn, members } = mergeColocatedPins(flagPins(flags, view));
+      const knee = drawn.find((p) => p.label === '2,3')!;
+      expect(knee).toBeDefined();
+      expect(knee.title).toBe('2. Both knees · Pain; 3. Left knee · Injury');
+      expect(members.get(knee.key)!.map((m) => m.group)).toEqual(['b', 'l']);
+      // Three pins on the map: the shoulder, the right knee (2) and the left knee (2,3).
+      expect(drawn.map((p) => p.label).sort()).toEqual(['1', '2', '2,3']);
+    }
+  });
+
+  it('keeps every nudged pin on its own body part (the real figure)', () => {
+    const flags = [
+      { id: 's', region: 'shoulders', side: 'R', type: 'pain' },
+      { id: 'n', region: 'neck', side: 'centre', type: 'injury' },
+      { id: 'b', region: 'knee', side: 'both', type: 'pain' },
+      { id: 'l', region: 'knee', side: 'L', type: 'injury' },
+      { id: 'g', region: 'glute_medius', side: 'both', type: 'limitation' },
+      { id: 'w', region: 'wrist', side: 'L', type: 'pain' },
+      { id: 'lb', region: 'lower_back', side: 'centre', type: 'limitation' },
+    ] as const;
+    for (const view of ['front', 'back'] as const) {
+      const { drawn } = mergeColocatedPins(flagPins(flags, view));
+      const spread = separatePins(drawn, 49, { view });
+      spread.forEach((p, i) => {
+        // On its body part, or (a middle pin on the drawing's seam, as the neck) never moved.
+        const hit = hitTarget(view, p, { areas: true });
+        if (hit?.id !== p.on!.region) expect(Math.hypot(p.x - drawn[i]!.x, p.y - drawn[i]!.y), `${view} ${p.label}`).toBeLessThan(0.1);
+      });
+    }
+    // The neck and shoulder keep at least the room asked for.
+    const pair = separatePins(mergeColocatedPins(flagPins(flags.slice(0, 2), 'front')).drawn, 49, { view: 'front' });
+    expect(Math.hypot(pair[0]!.x - pair[1]!.x, pair[0]!.y - pair[1]!.y)).toBeGreaterThanOrEqual(48.9);
+  });
+
   it('skips flags labelled on the other view', () => {
     expect(calloutLayout([pin('a', 60, 100), pin('b', 140, 100)], { ...opts, skip: new Set(['a']) }).callouts.map((c) => c.key)).toEqual(['b']);
   });
@@ -219,7 +260,7 @@ describe('callout labels beside the figure', () => {
     expect(separatePins([pin('a', 79, 293), pin('b', 121, 293)], 50).map((p) => p.x)).toEqual([75, 125]);
     expect(separatePins([pin('a', 50, 50), pin('b', 50, 50)], 20).map((p) => p.y)).toEqual([40, 60]);
     // Never further than maxShift from its place (a wrist pin stays on the arm).
-    const crowded = separatePins([pin('a', 30, 200), pin('b', 30, 205), pin('c', 30, 210)], 50, 20);
+    const crowded = separatePins([pin('a', 30, 200), pin('b', 30, 205), pin('c', 30, 210)], 50, { maxShift: 20 });
     expect(crowded.every((p, i) => Math.hypot(p.x - 30, p.y - [200, 205, 210][i]!) <= 20.01)).toBe(true);
   });
 });

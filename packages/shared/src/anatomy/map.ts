@@ -44,6 +44,8 @@ export type MapPin = {
   short?: FlagLabel;
   /** The flag it belongs to: a Both flag has a pin on each side, and gets one label. */
   group?: string;
+  /** The body part and side it marks (flagPins), so a nudged pin can stay on it. */
+  on?: { region: BodyRegionId; side: RegionSide };
 };
 
 /**
@@ -55,7 +57,15 @@ export function flagPins(flags: readonly (Pick<ClientFlag, 'id' | 'region' | 'si
     if (f.region === null) return [];
     const name = f.type ? flagTitle({ region: f.region, side: f.side, type: f.type }) : null;
     const title = name && f.type ? { title: `${i + 1}. ${name}`, name, short: flagLabel(f.region, f.side, f.type) } : {};
-    return pinPoints(f.region, f.side, view).map((p, j) => ({ key: `${f.id}-${j}`, label: String(i + 1), x: p.x, y: p.y, group: f.id, ...title }));
+    return pinPoints(f.region, f.side, view).map((p, j) => ({
+      key: `${f.id}-${j}`,
+      label: String(i + 1),
+      x: p.x,
+      y: p.y,
+      group: f.id,
+      on: { region: f.region!, side: pinSide(f.region!, f.side, view, p.x) },
+      ...title,
+    }));
   });
 }
 
@@ -170,14 +180,53 @@ export function hitTarget(view: BodyView, point: Point, { areas = false, toleran
   return (best as { target: MapTarget } | null)?.target ?? null;
 }
 
+/** The client's side a pin at x marks (the front view mirrors): for a one-piece region, none. */
+function pinSide(region: BodyRegionId, side: ClientFlag['side'], view: BodyView, x: number): RegionSide {
+  if (bodyRegion(region)?.sides === 'none') return 'none';
+  if (side === 'L' || side === 'R') return side;
+  const left = viewerLeftSide(view);
+  return x < FIGURE_WIDTH / 2 ? left : left === 'L' ? 'R' : 'L';
+}
+
+/**
+ * Pins of different flags on the same spot (a Both knees pain and a left knee injury) drawn as one pin, "2,3": a pin
+ * never moves off its body part to make room. `members` are the flags' own pins, at the shared pin's place.
+ */
+export function mergeColocatedPins(pins: readonly MapPin[], within = 1): { drawn: MapPin[]; members: Map<string, MapPin[]> } {
+  const drawn: MapPin[] = [];
+  const members = new Map<string, MapPin[]>();
+  for (const p of pins) {
+    const at = drawn.find((d) => Math.hypot(d.x - p.x, d.y - p.y) < within);
+    if (!at) {
+      drawn.push({ ...p });
+      members.set(p.key, [p]);
+      continue;
+    }
+    const list = members.get(at.key)!;
+    list.push(p);
+    at.label = list.map((m) => m.label).join(',');
+    const titles = list.flatMap((m) => (m.title ? [m.title] : []));
+    if (titles.length) at.title = titles.join('; ');
+  }
+  return { drawn, members };
+}
+
 /**
  * Pins nudged apart so no two sit closer than `minDistance` (drawing units): the neck and a shoulder, say, would
- * otherwise overlap. Pairs move apart mostly up and down (along the limbs, so a wrist pin stays on the arm), each pin at
- * most `maxShift` from its place, a few rounds. Order and labels stay as they are.
+ * otherwise overlap. Pairs move apart mostly up and down (along the limbs), each pin at most `maxShift` from its place,
+ * and never off its body part: with a view, a pin whose new place is not on its region (shared hitTarget) stays where
+ * it was. Merge pins on the same spot first (mergeColocatedPins). Order and labels stay as they are.
  */
-export function separatePins(pins: readonly MapPin[], minDistance: number, maxShift = minDistance * 0.6): MapPin[] {
+export function separatePins(pins: readonly MapPin[], minDistance: number, { maxShift = minDistance * 0.6, view }: { maxShift?: number; view?: BodyView } = {}): MapPin[] {
   const out = pins.map((p) => ({ ...p }));
   const home = pins.map((p) => ({ x: p.x, y: p.y }));
+  const onRegion = (p: MapPin, at: Point) => {
+    if (!view || !p.on) return true;
+    const hit = hitTarget(view, at, { areas: true });
+    return hit !== null && hit.id === p.on.region && (hit.side === p.on.side || hit.side === 'none' || p.on.side === 'none');
+  };
+  // A pin whose own place isn't a hit (an edge case of the drawing) never moves.
+  const frozen = out.map((p) => !onRegion(p, p));
   for (let round = 0; round < 40; round++) {
     let moved = false;
     for (let i = 0; i < out.length; i++) {
@@ -193,21 +242,19 @@ export function separatePins(pins: readonly MapPin[], minDistance: number, maxSh
         else if (Math.abs(dy) < 0.01) dx = Math.sign(dx);
         const n = Math.hypot(dx, dy);
         const push = (minDistance - d) / 2;
-        a.x -= (dx / n) * push;
-        a.y -= (dy / n) * push;
-        b.x += (dx / n) * push;
-        b.y += (dy / n) * push;
-        moved = true;
+        for (const [k, pin, dir] of [[i, a, -1], [j, b, 1]] as const) {
+          if (frozen[k]) continue;
+          const h = home[k]!;
+          let next = { x: pin.x + dir * (dx / n) * push, y: pin.y + dir * (dy / n) * push };
+          const off = Math.hypot(next.x - h.x, next.y - h.y);
+          if (off > maxShift) next = { x: h.x + ((next.x - h.x) / off) * maxShift, y: h.y + ((next.y - h.y) / off) * maxShift };
+          if (!onRegion(pin, next) || Math.hypot(next.x - pin.x, next.y - pin.y) < 0.05) continue;
+          pin.x = next.x;
+          pin.y = next.y;
+          moved = true;
+        }
       }
     }
-    out.forEach((p, i) => {
-      const h = home[i]!;
-      const off = Math.hypot(p.x - h.x, p.y - h.y);
-      if (off > maxShift) {
-        p.x = h.x + ((p.x - h.x) / off) * maxShift;
-        p.y = h.y + ((p.y - h.y) / off) * maxShift;
-      }
-    });
     if (!moved) break;
   }
   return out.map((p) => ({ ...p, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }));

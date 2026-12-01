@@ -260,12 +260,17 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       {selectedOutlines}
       <g aria-hidden="true" className={styles.pins}>
         {pins.map((p) => (
-          <circle key={`ring-${p.key}`} cx={p.x} cy={p.y} r={ring * k} strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${2 * k}`} className={styles.pinRing} />
+          <circle key={`ring-${p.key}`} cx={p.x} cy={p.y} r={Math.max(ring, pillWidth(p.label) / 2 + 3) * k} strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${2 * k}`} className={styles.pinRing} />
         ))}
         {pins.map((p) => (
           <g key={`pin-${p.key}`} data-pin={p.label} className={p.title && !interactive && !tappable ? styles.pinTitled : undefined}>
             {p.title ? <title>{p.title}</title> : null}
-            <circle cx={p.x} cy={p.y} r={dot * k} strokeWidth={(compactPins ? 1.6 : 2) * k} className={styles.pinDot} />
+            {/* Flags on one spot share a pin ("2,3"): a pill wide enough for the numbers. */}
+            {p.label.includes(',') ? (
+              <rect x={p.x - (pillWidth(p.label) / 2) * k} y={p.y - dot * k} width={pillWidth(p.label) * k} height={dot * 2 * k} rx={dot * k} strokeWidth={(compactPins ? 1.6 : 2) * k} className={styles.pinDot} />
+            ) : (
+              <circle cx={p.x} cy={p.y} r={dot * k} strokeWidth={(compactPins ? 1.6 : 2) * k} className={styles.pinDot} />
+            )}
             <text x={p.x} y={p.y + 4.2 * k} textAnchor="middle" fontSize={12 * k} className={styles.pinText}>
               {p.label}
             </text>
@@ -324,6 +329,11 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       />
     </div>
   );
+}
+
+/** A shared pin's width in px ("2,3"): 7.5 px a digit, 4 a comma, 11 to spare; a single number fits the round dot. */
+function pillWidth(label: string): number {
+  return label.includes(',') ? [...label].reduce((w, c) => w + (c === ',' ? 4 : 7.5), 11) : 0;
 }
 
 /** The map's key: the three marked states, each with its swatch (same cues as the map). */

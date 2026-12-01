@@ -15,7 +15,7 @@ export {
 } from './muscles';
 export type { BodyAreaId, BodyRegion, BodyRegionId, BodySide, BodyView, MuscleId } from './muscles';
 // The coach site's labelled flag map (map.ts).
-export { calloutLayout, flagLabel, flagLabelText, flagMapLabels, separatePins } from './map';
+export { calloutLayout, flagLabel, flagLabelText, flagMapLabels, mergeColocatedPins, separatePins } from './map';
 export type { Callout, CalloutOptions, FlagLabel } from './map';
 export {
   FIGURE_AREAS,

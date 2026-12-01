@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { FIGURE_HEIGHT, FIGURE_WIDTH, calloutLayout, separatePins, type BodyView, type Callout, type MapPin } from '@caltracker/shared';
+import { FIGURE_HEIGHT, FIGURE_WIDTH, calloutLayout, mergeColocatedPins, separatePins, type BodyView, type Callout, type MapPin } from '@caltracker/shared';
 import { BodyMap, type BodyMapProps } from '@/components/body-map/body-map';
 import styles from './flags.module.css';
 
@@ -37,7 +37,10 @@ export function FlagCalloutMap({
   /** Where this figure's labels go when the two figures sit side by side (all outside: front left, back right). */
   outward: 'left' | 'right';
 } & Omit<BodyMapProps, 'view' | 'pins' | 'size'>) {
-  const spread = separatePins(pins, u(PIN_ROOM_PX));
+  // Flags on the same spot share one pin ("2,3"); the rest are nudged apart, never off their body part.
+  const { drawn, members } = mergeColocatedPins(pins);
+  const spread = separatePins(drawn, u(PIN_ROOM_PX), { view });
+  const labelPins = spread.flatMap((d) => (members.get(d.key) ?? [d]).map((m) => ({ ...m, x: d.x, y: d.y })));
   const options = {
     labelHeight: u(LABEL_H_PX),
     gap: u(LABEL_GAP_PX),
@@ -48,8 +51,8 @@ export function FlagCalloutMap({
   };
   // Two layouts, and the card's width picks one (flags.module.css): labels either side of one figure a row, or all
   // outside when the front and back sit side by side.
-  const beside = calloutLayout(spread, options);
-  const outside = calloutLayout(spread, { ...options, only: outward });
+  const beside = calloutLayout(labelPins, options);
+  const outside = calloutLayout(labelPins, { ...options, only: outward });
   const vars = {
     '--callout-fig': `${FIGURE_PX}px`,
     '--callout-lead': `${LEAD_PX}px`,
@@ -122,10 +125,13 @@ export function calloutLayoutFor(bodyWidth: number, widest: number): 'key' | 'be
   return 'key';
 }
 
-/** A label's width on screen ("1 R shoulder · Pain"), measured with the page's own font. */
-export function measureLabel(pin: MapPin, family: string, ctx: CanvasRenderingContext2D): number {
+/**
+ * A label's width on screen ("1 R shoulder · Pain"), measured in the font the labels really use (`size` in px: the
+ * caption token, 12 px on a laptop and 13 px on a phone).
+ */
+export function measureLabel(pin: MapPin, family: string, size: number, ctx: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>): number {
   const w = (text: string, weight: number) => {
-    ctx.font = `${weight} 12px ${family}`;
+    ctx.font = `${weight} ${size}px ${family}`;
     return ctx.measureText(text).width;
   };
   const l = pin.short;

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { flagPins, type ClientFlag } from '@caltracker/shared';
-import { FlagCalloutMap, calloutLayoutFor } from './flag-callout-map';
+import { FlagCalloutMap, calloutLayoutFor, measureLabel } from './flag-callout-map';
 
 const flag = (id: string, region: ClientFlag['region'], side: ClientFlag['side'], type: ClientFlag['type']): ClientFlag => ({
   id, region, side, type, since: '2026-11-20', note: '', status: 'open', resolvedOn: null, createdAt: '2026-11-20T10:00:00Z',
@@ -61,5 +61,32 @@ describe('calloutLayoutFor: labels beside the figures only when every one fits w
     expect(calloutLayoutFor(612, 140)).toBe('outside');
     expect(calloutLayoutFor(320, 90)).toBe('key');
     expect(calloutLayoutFor(900, 0)).toBe('key');
+  });
+});
+
+describe('flags on one spot, and labels measured in the real font', () => {
+  it('draws a Both knees pain and a left knee injury as one pin "2,3" on the knee, with both labels', () => {
+    const pins = flagPins([flag('s', 'shoulders', 'R', 'pain'), flag('b', 'knee', 'both', 'pain'), flag('l', 'knee', 'L', 'injury')], 'front');
+    const html = renderToStaticMarkup(<FlagCalloutMap outward="left" view="front" pins={pins} label="Front" />);
+    // One shared pin, a pill.
+    expect(html).toMatch(/<g data-pin="2,3"[^>]*><title>2\. Both knees · Pain; 3\. Left knee · Injury<\/title><rect x="[\d.]+" y="[\d.]+"/);
+    // Its ring stays on the left knee (front view: the viewer's right; the knee is a circle of 8 at 121, 293).
+    const ring = /<circle cx="([\d.]+)" cy="([\d.]+)" r="3\d\.[^"]*"/.exec(html)!;
+    expect(Math.hypot(Number(ring[1]) - 121, Number(ring[2]) - 293)).toBeLessThanOrEqual(8);
+    expect(labels(html)).toEqual(['1. Right shoulder · Pain', '2. Both knees · Pain', '3. Left knee · Injury']);
+  });
+
+  it('measures at the size the labels really use, so a phone\'s 13 px text can tip the card to the key', () => {
+    const pin = flagPins([flag('lb', 'lower_back', 'centre', 'limitation')], 'back')[0]!;
+    // A stand-in canvas: width = characters × half the font size.
+    const ctx = { font: '', measureText(t: string) { return { width: t.length * parseFloat(/(\d+)px/.exec(this.font)![1]!) * 0.5 } as TextMetrics; } };
+    const at12 = measureLabel(pin, 'Inter', 12, ctx);
+    const at13 = measureLabel(pin, 'Inter', 13, ctx);
+    expect(at13).toBeGreaterThan(at12);
+    expect(ctx.font).toBe('600 13px Inter');
+    // Room for the 12 px label beside the figures, not for the 13 px one.
+    const width = 2 * (at12 + 4 + 14) + 110;
+    expect(calloutLayoutFor(width, at12)).toBe('beside');
+    expect(calloutLayoutFor(width, at13)).toBe('key');
   });
 });
