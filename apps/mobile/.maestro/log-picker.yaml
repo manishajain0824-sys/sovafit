@@ -1,0 +1,59 @@
+# The past-workout picker (approved mock-up, 2026-11-30). The client does today's "E2E Log" exactly as planned; then
+# Workouts → Log a workout lists it under "From your coach" (Coach …, 1 exercise, This week's plan) and, because it
+# was done as written, not under "Repeat what you did". Tapping it starts a fresh copy of the coach's plan.
+# Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- extendedWaitUntil:
+    visible: 'E2E Log'
+    timeout: 20000
+# Done exactly as planned: every set ticked, nothing swapped, added or removed.
+- runFlow: helpers/log-squat-3x8.yaml
+- runFlow: helpers/finish-from-sheet.yaml
+- tapOn:
+    id: summary-done
+- tapOn:
+    id: tab-workouts
+- scrollUntilVisible:
+    element:
+      id: log-unplanned
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: log-unplanned
+- extendedWaitUntil:
+    visible:
+      id: picker-coach-header
+    timeout: 15000
+- assertVisible:
+    id: swap-build-own
+- assertVisible:
+    id: 'picker-coach-.*'
+    text: 'E2E Log.*1 exercise.*This week’s plan'
+# Done as written, so it is offered only under the coach.
+- assertNotVisible:
+    id: picker-repeat-header
+- assertNotVisible:
+    id: 'picker-changed-.*'
+# Starting it logs a fresh copy of the plan.
+- tapOn:
+    id: 'picker-coach-.*'
+    text: 'E2E Log.*'
+- extendedWaitUntil:
+    visible: 'Barbell Squat'
+    timeout: 15000
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, unchecked'

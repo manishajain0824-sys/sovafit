@@ -5,7 +5,6 @@
 import {
   awardPrEvents,
   exerciseSessions,
-  isPlannedLog,
   localDay,
   strengthExercises,
   strengthSeriesAll,
@@ -81,7 +80,10 @@ export function buildHub(input: {
     .filter((l) => l.status === 'completed' && l.finishedAt)
     .map((l): FinishedLite => ({
       day: localDay(l.finishedAt!, timeZone),
-      planned: l.workoutId !== null || isPlannedLog(l),
+      // Planned only when logged against a planned workout (which then shows done). An unplanned log that links to a
+      // plan's exercises (a coach's workout started from "From your coach", or a log whose plan was deleted) marks no
+      // planned day done, so it counts as a day the client added: either way they trained that day.
+      planned: l.workoutId !== null,
       at: l.finishedAt!,
       logId: l.id,
       awarded: awarded.has(l.id),

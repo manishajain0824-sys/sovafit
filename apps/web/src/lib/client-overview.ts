@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isClientAdded, resolvedPlanLinks } from './plan-links';
 import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, metricDailyEntries, readAllPages, toMetricEntries } from '@caltracker/shared';
 import type { ClientFlag, ClientTask, FlagChange, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
 import { FLAG_COLUMNS, rowToFlag } from './client-flag-rows';
@@ -81,8 +82,8 @@ export async function loadClientOverview(
           .gte('scheduled_on', addDays(utcToday, -31))
           .lte('scheduled_on', addDays(utcToday, 15))
           .order('scheduled_on'),
-        // Workouts the client added themselves (as on the calendar: no planned workout, and none of its exercises came
-        // from a plan that was deleted since).
+        // Workouts the client added themselves (as on the calendar: no planned workout, and no plan links, or links to a
+        // plan that still exists: a coach copy from the phone; see plan-links.ts).
         supabase
           .from('workout_logs')
           .select('id, finished_at, log_blocks(log_exercises(planned_workout_exercise_id))')
@@ -212,6 +213,7 @@ export async function loadClientOverview(
   ] as const) {
     if (r.error) throw new Error(`Could not load ${what}: ${r.error.message}`);
   }
+  const resolved = await resolvedPlanLinks(supabase, workspaceId, unplanned.data ?? []);
 
   const stickerName = new Map(STICKERS.map((s) => [s.key, s.name]));
   // One value per day per metric (an entered value beats an Apple Health import of the same day: metricDailyEntries).
@@ -275,9 +277,7 @@ export async function loadClientOverview(
           ]
         : [],
     ),
-    addedFinishedAt: (unplanned.data ?? []).flatMap((l) =>
-      l.finished_at && l.log_blocks.every((b) => b.log_exercises.every((e) => e.planned_workout_exercise_id === null)) ? [l.finished_at] : [],
-    ),
+    addedFinishedAt: (unplanned.data ?? []).flatMap((l) => (l.finished_at && isClientAdded(l, resolved) ? [l.finished_at] : [])),
     highlights: {
       stickers: recentStickers.count ?? 0,
       volumeKg: Number(stats.data?.lifetime_volume_kg ?? 0),

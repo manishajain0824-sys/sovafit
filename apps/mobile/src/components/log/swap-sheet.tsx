@@ -1,44 +1,55 @@
 // "Swap today's workout" (approved swap mockup, 2026-11-29): Build my own (a blank workout, named first, in the same
-// sheet: no sheet opens another) or Do a past workout (the client's finished workouts, newest first, a repeat shown
-// once with "Last done …"). The planned workout stays on today as "Swapped". Without a planned workout (a rest day's
-// "Log a workout anyway", Workouts' "+ Log a workout not on the plan") it is "Log a workout": the same two choices,
-// logged as an extra workout with nothing swapped.
+// sheet: no sheet opens another) or one done before. The planned workout stays on today as "Swapped". Without a
+// planned workout (a rest day's "Log a workout anyway", Workouts' "+ Log a workout not on the plan") it is "Log a
+// workout": the same choices, logged as an extra workout with nothing swapped.
+// Past-workout picker (approved mock-up, 2026-11-30): the choices come in two groups. "From your coach": the coach's
+// planned workouts as written (this week up to today and the two before), started as a fresh copy. "Repeat what you did": the
+// client's own, dated, tagged "Changed" when they differed from the plan; a Changed row opens to say how, then offers
+// "Do my version" or "Coach's version". A workout done exactly as planned shows only under the coach.
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { tapTarget } from '@caltracker/design-tokens';
-import { lastDoneLabel, pastWorkoutChoices, type PastWorkout } from '@caltracker/shared';
+import { borderWidth, tapTarget } from '@caltracker/design-tokens';
+import { didItLabel, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';
 import { Button, ErrorText } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
 import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { fetchPastWorkouts } from '@/lib/workout-swap-api';
+import { fetchPickerData, type PickerData } from '@/lib/workout-swap-api';
 import { swapSheetCopy } from '@/lib/workout-swap-logic';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { changedTint, contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { DEFAULT_UNPLANNED_NAME, NameForm, nameDirty } from './name-sheet';
 
-const PAST_FAILED = 'Couldn’t load your past workouts. Check your connection and try again.';
+const PAST_FAILED = 'Couldn’t load your workouts. Check your connection and try again.';
 
-type Past = { state: 'loading' } | { state: 'error' } | { state: 'ready'; rows: PastWorkout[] };
+type Past = { state: 'loading' } | { state: 'error' } | ({ state: 'ready' } & PickerData);
 
 export function SwapSheet({
   visible,
   plannedName,
+  plannedId,
   starting,
   onBuild,
   onPast,
+  onCoachPlan,
   onClose,
 }: {
   visible: boolean;
   /** Today's planned workout being swapped, or null when nothing is planned (Log a workout: no swap). */
   plannedName: string | null;
-  /** 'unplanned' while a built workout starts, `past:<logId>` while a past one does (useStartWorkout's starting). */
+  /** That planned workout's id (left out of "From your coach"), or null. */
+  plannedId: string | null;
+  /**
+   * 'unplanned' while a built workout starts, `past:<logId>` while a past one does, `coach:<workoutId>` while a coach's
+   * one does (useStartWorkout's starting).
+   */
   starting: string | null;
   onBuild: (name: string) => void;
   onPast: (logId: string) => void;
+  onCoachPlan: (plan: WorkoutDoc) => void;
   onClose: () => void;
 }) {
   const { text, space, radius, colors } = useTheme();
@@ -46,30 +57,33 @@ export function SwapSheet({
   const [draft, setDraft] = useState(DEFAULT_UNPLANNED_NAME);
   const [past, setPast] = useState<Past>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
     setStep('choose');
     setDraft(DEFAULT_UNPLANNED_NAME);
+    setOpenId(null);
   }, [visible]);
 
   useEffect(() => {
     if (!visible) return;
     let alive = true;
     setPast({ state: 'loading' });
-    void fetchPastWorkouts().then(
-      (rows) => alive && setPast({ state: 'ready', rows: pastWorkoutChoices(rows) }),
+    void fetchPickerData(plannedId).then(
+      (data) => alive && setPast({ state: 'ready', ...data }),
       () => alive && setPast({ state: 'error' }),
     );
     return () => {
       alive = false;
     };
-  }, [visible, attempt]);
+  }, [visible, attempt, plannedId]);
 
   const dirty = step === 'name' && nameDirty(draft);
   const close = () => closeAsking(dirty, onClose);
   const now = new Date().toISOString();
   const copy = swapSheetCopy(plannedName);
+  const rowPadding = { borderRadius: radius.input, paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] };
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={close}>
@@ -106,47 +120,186 @@ export function SwapSheet({
               <ChevronIcon size={18} />
             </Pressable>
 
-            <Text style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
-              Do a past workout
-            </Text>
-            {past.state === 'loading' ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading past workouts" /> : null}
+            {past.state === 'loading' ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading workouts" /> : null}
             {past.state === 'error' ? (
               <View style={{ gap: space[2] }}>
                 <ErrorText code="swap_past_load_failed">{PAST_FAILED}</ErrorText>
                 <Button variant="secondary" title="Try again" onPress={() => setAttempt((a) => a + 1)} />
               </View>
             ) : null}
-            {past.state === 'ready' && past.rows.length === 0 ? (
+            {past.state === 'ready' && past.coach.length === 0 && past.repeat.length === 0 ? (
               <Text testID="swap-past-empty" style={[text('body'), styles.muted]}>
-                No finished workouts yet. Build your own instead.
+                No workouts yet. Build your own instead.
+              </Text>
+            ) : null}
+            {past.state === 'ready' && past.coach.length > 0 ? (
+              <Text testID="picker-coach-header" style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
+                From your coach
               </Text>
             ) : null}
             {past.state === 'ready'
-              ? past.rows.map((p) => {
-                  const when = lastDoneLabel(p.finishedAt, now);
-                  const busy = starting === `past:${p.logId}`;
+              ? past.coach.map((c) => {
+                  const busy = starting === `coach:${c.plan.id}`;
+                  const coach = past.coachFirstName ? `Coach ${past.coachFirstName}` : 'Your coach';
+                  const count = `${c.exerciseCount} ${c.exerciseCount === 1 ? 'exercise' : 'exercises'}`;
                   return (
                     <Pressable
-                      key={p.logId}
-                      testID={`swap-past-${p.logId}`}
-                      onPress={() => onPast(p.logId)}
+                      key={c.plan.id}
+                      testID={`picker-coach-${c.plan.id}`}
+                      onPress={() => onCoachPlan(c.plan)}
                       disabled={starting !== null}
                       accessibilityRole="button"
-                      accessibilityLabel={`${p.name}, ${when}`}
-                      accessibilityHint="Starts this workout with your own weights"
+                      accessibilityLabel={`${c.plan.name}, ${coach}, ${count}, ${c.when}`}
+                      accessibilityHint="Starts your coach’s workout as written"
                       accessibilityState={{ busy, disabled: starting !== null }}
-                      style={({ pressed }) => [
-                        styles.past,
-                        styles.row,
-                        { borderRadius: radius.input, paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] },
-                        pressed && styles.pressed,
-                      ]}
+                      style={({ pressed }) => [styles.past, styles.row, rowPadding, pressed && styles.pressed]}
                     >
-                      <Text style={[text('body'), styles.bold, styles.flex]} numberOfLines={2}>
-                        {p.name}
-                      </Text>
-                      {busy ? <ActivityIndicator color={palette.ink} /> : <Text style={[text('caption'), styles.muted]}>{when}</Text>}
+                      <View style={[styles.flex, { gap: 2 }]}>
+                        <Text style={[text('body'), styles.bold]} numberOfLines={2}>
+                          {c.plan.name}
+                        </Text>
+                        <View style={[styles.row, { gap: 6 }]}>
+                          {past.coachFirstName ? (
+                            <View style={styles.avatar} accessible={false} importantForAccessibility="no-hide-descendants">
+                              <Text style={styles.avatarText} maxFontSizeMultiplier={1.3} accessibilityElementsHidden>
+                                {past.coachFirstName.charAt(0).toUpperCase()}
+                              </Text>
+                            </View>
+                          ) : null}
+                          <Text style={[text('caption'), styles.muted, styles.flex]} numberOfLines={1}>
+                            {coach} · {count}
+                          </Text>
+                        </View>
+                      </View>
+                      {busy ? <ActivityIndicator color={palette.ink} /> : <Text style={[text('caption'), styles.muted]}>{c.when}</Text>}
                     </Pressable>
+                  );
+                })
+              : null}
+            {past.state === 'ready' && past.repeat.length > 0 ? (
+              <Text testID="picker-repeat-header" style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
+                Repeat what you did
+              </Text>
+            ) : null}
+            {past.state === 'ready'
+              ? past.repeat.map((p) => {
+                  const when = didItLabel(p.finishedAt, now);
+                  const busy = starting === `past:${p.logId}`;
+                  const changed = p.changes !== null && p.plan !== null;
+                  const open = changed && openId === p.logId;
+                  const head = (
+                    <>
+                      <View style={[styles.flex, { gap: 2 }]}>
+                        <View style={[styles.row, styles.wrap, { gap: space[2] }]}>
+                          <Text style={[text('body'), styles.bold, styles.shrink]} numberOfLines={2}>
+                            {p.name}
+                          </Text>
+                          {changed ? (
+                            <Text testID={`picker-changed-${p.logId}`} style={styles.changed} maxFontSizeMultiplier={1.3}>
+                              Changed
+                            </Text>
+                          ) : null}
+                        </View>
+                        <Text style={[text('caption'), styles.muted]}>{when}</Text>
+                      </View>
+                      {busy ? <ActivityIndicator color={palette.ink} /> : changed ? <ChevronIcon size={18} direction={open ? 'up' : 'down'} /> : null}
+                    </>
+                  );
+                  if (!changed) {
+                    return (
+                      <Pressable
+                        key={p.logId}
+                        testID={`swap-past-${p.logId}`}
+                        onPress={() => onPast(p.logId)}
+                        disabled={starting !== null}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${p.name}, ${when}`}
+                        accessibilityHint="Starts this workout with your own weights"
+                        accessibilityState={{ busy, disabled: starting !== null }}
+                        style={({ pressed }) => [styles.past, styles.row, rowPadding, pressed && styles.pressed]}
+                      >
+                        {head}
+                      </Pressable>
+                    );
+                  }
+                  const line = planChangesLine(p.changes!);
+                  return (
+                    <View key={p.logId} style={[styles.past, rowPadding, styles.openRow, open && styles.openRowOn, { gap: space[2.5] }]}>
+                      <Pressable
+                        testID={`swap-past-${p.logId}`}
+                        onPress={() => setOpenId(open ? null : p.logId)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${p.name}, changed from your coach’s plan, ${when}`}
+                        accessibilityHint={open ? 'Hides what changed' : 'Shows what changed'}
+                        accessibilityState={{ expanded: open, busy }}
+                        style={({ pressed }) => [styles.row, { gap: space[2] }, pressed && styles.pressed]}
+                      >
+                        {head}
+                      </Pressable>
+                      {open ? (
+                        <>
+                          <Text
+                            testID={`picker-diff-${p.logId}`}
+                            accessibilityLabel={line}
+                            style={[text('caption'), styles.diff, { borderRadius: radius.input, padding: space[2] }]}
+                          >
+                            {planChangesParts(p.changes!).map((part, i) => (
+                              <Text key={i}>
+                                {i > 0 ? ' · ' : ''}
+                                <Text style={styles.bold}>{part.strong}</Text>
+                                {part.text}
+                              </Text>
+                            ))}
+                          </Text>
+                          {/* Two equal pills on one line (device review: the shared Button wrapped one label on iPhone 17 and
+                              both on SE): 12 pt side padding as in the mock-up, the label shrinking a little rather than wrapping. */}
+                          <View style={[styles.row, { gap: space[2] }]}>
+                            {(
+                              [
+                                { id: `picker-mine-${p.logId}`, title: 'Do my version', primary: true, on: () => onPast(p.logId), busy },
+                                {
+                                  id: `picker-coach-version-${p.logId}`,
+                                  title: 'Coach’s version',
+                                  primary: false,
+                                  on: () => onCoachPlan(p.plan!),
+                                  busy: starting === `coach:${p.plan!.id}`,
+                                },
+                              ] as const
+                            ).map((b) => (
+                              <Pressable
+                                key={b.id}
+                                testID={b.id}
+                                onPress={b.on}
+                                disabled={starting !== null}
+                                accessibilityRole="button"
+                                accessibilityLabel={b.title}
+                                accessibilityState={{ busy: b.busy, disabled: starting !== null }}
+                                style={({ pressed }) => [
+                                  styles.choice,
+                                  { borderRadius: radius.pill },
+                                  b.primary ? styles.choicePrimary : styles.choiceSecondary,
+                                  starting !== null && !b.busy && styles.choiceOff,
+                                  pressed && styles.pressed,
+                                ]}
+                              >
+                                {b.busy ? (
+                                  <ActivityIndicator color={b.primary ? palette.onPrimary : palette.ink} />
+                                ) : (
+                                  <Text
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.85}
+                                    style={[text('button'), styles.choiceLabel, { color: b.primary ? palette.onPrimary : palette.text }]}
+                                  >
+                                    {b.title}
+                                  </Text>
+                                )}
+                              </Pressable>
+                            ))}
+                          </View>
+                        </>
+                      ) : null}
+                    </View>
                   );
                 })
               : null}
@@ -169,4 +322,30 @@ const styles = StyleSheet.create({
   option: { minHeight: 64, backgroundColor: palette.card },
   optionIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
   past: { minHeight: tapTarget.min + 8, backgroundColor: palette.card },
+  wrap: { flexWrap: 'wrap' },
+  shrink: { flexShrink: 1 },
+  // The border is always drawn (clear when shut), so opening the row doesn't shift it.
+  openRow: { flexDirection: 'column', alignItems: 'stretch', borderWidth: 1.5, borderColor: 'transparent' },
+  openRowOn: { borderColor: palette.primary },
+  // The small, calm Changed tag (mock-up: 11 pt / 800 in warm brown on its tint; the tint a step lighter in dark).
+  changed: {
+    fontSize: 11,
+    lineHeight: 15,
+    letterSpacing: 0.3,
+    fontFamily: fontFamilyFor('sans', 800),
+    color: palette.warning,
+    backgroundColor: changedTint,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  choice: { flex: 1, minHeight: tapTarget.min, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  choicePrimary: { backgroundColor: palette.primary },
+  choiceSecondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
+  choiceOff: { opacity: 0.7 },
+  choiceLabel: { textAlign: 'center' },
+  diff: { backgroundColor: palette.warningBg, color: palette.text },
+  avatar: { width: 16, height: 16, borderRadius: 8, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 9, lineHeight: 11, fontFamily: fontFamilyFor('sans', 800), color: palette.onPrimary },
 });
