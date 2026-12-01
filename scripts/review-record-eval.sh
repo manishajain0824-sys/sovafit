@@ -2,23 +2,26 @@
 # Decides the `review-record` status for a PR head (docs/runbooks/review-records.md). Called by
 # .github/workflows/review-record.yml from a checkout of main, with the PR head and base branch fetched as git
 # objects only: nothing from the PR is checked out or run. Everything here reads commits and trees as data.
-#   scripts/review-record-eval.sh <head-sha> <base-ref> <records-file>
-# <base-ref>: the PR's base branch as fetched (e.g. refs/remotes/origin/main).
+#   scripts/review-record-eval.sh <head-sha> <pr-base-branch> <records-file>
+# <pr-base-branch>: the PR's base branch name from the API. Anything but `main` fails: every check below (the carry,
+#   the risky paths) is made against main ($MAIN_REF, default refs/remotes/origin/main, fetched by the caller), never
+#   against a branch the PR author can pick. The workflow re-runs on a base change (pull_request_target `edited`).
 # <records-file>: one "<sha> <scope> <verdict> <reviewer>" per line, in comment order, from writers only.
 # Prints "<success|failure> <description>". Exits non-zero only on bad input; the caller treats that as failure.
 #
 # Rules:
 #   1. The newest record for the head says verdict=approve. If the head has no record, its approval can be CARRIED
-#      from its first parent when the head is a pure update from the base branch: a two-parent merge whose second
-#      parent is on the base branch, whose tree is exactly what re-merging the two parents gives (no hand edits,
+#      from its first parent when the head is a pure update from main: a two-parent merge whose second
+#      parent is on main, whose tree is exactly what re-merging the two parents gives (no hand edits,
 #      no conflicts), and whose risky paths are a subset of the first parent's. This repeats up to MAX_CARRY times
 #      (a branch updated twice). Any commit on the way that has a record decides: fix-first stays fix-first.
 #   2. If the PR touches a risky path, some approve record with scope=full or scope=security names the head or one
 #      of its ancestors.
 set -euo pipefail
 
-[ $# -eq 3 ] || { echo "usage: $0 <head-sha> <base-ref> <records-file>" >&2; exit 2; }
-head=$1 base=$2 records=$3
+[ $# -eq 3 ] || { echo "usage: $0 <head-sha> <pr-base-branch> <records-file>" >&2; exit 2; }
+head=$1 pr_base=$2 records=$3
+base=${MAIN_REF:-refs/remotes/origin/main}
 MAX_CARRY=${MAX_CARRY:-5}
 RISKY_RE='^(supabase/migrations/|\.github/|supabase/functions/|apps/web/src/app/security)|auth|billing'
 EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
@@ -28,26 +31,27 @@ EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 g() { git -c attr.tree="$EMPTY_TREE" -c core.attributesFile=/dev/null "$@"; }
 
 [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "bad head sha" >&2; exit 2; }
+[ "$pr_base" = main ] || { echo "failure PR base is $pr_base, not main: checked again when it targets main"; exit 0; }
 g cat-file -e "$head^{commit}" 2> /dev/null || { echo "failure Could not verify: head ${head:0:7} not fetched"; exit 0; }
-g rev-parse --verify --quiet "$base^{commit}" > /dev/null || { echo "failure Could not verify: base $base not fetched"; exit 0; }
+g rev-parse --verify --quiet "$base^{commit}" > /dev/null || { echo "failure Could not verify: main not fetched"; exit 0; }
 
 # Newest record for a sha, as "<verdict> by <reviewer> (<scope>) on <sha7>", or empty.
 newest() { awk -v s="$1" '$1 == s { v = $3 " by " $4 " (" $2 ") on " substr(s, 1, 7) } END { print v }' "$records"; }
 
-# Risky paths a commit's PR diff touches (three-dot against the base branch, like the PR's file list), sorted.
+# Risky paths a commit's PR diff touches (three-dot against main, like the PR's file list), sorted.
 risky_of() {
   local mb
   mb=$(g merge-base "$base" "$1") || return 1
   g diff --no-renames --name-only "$mb" "$1" | { grep -iE "$RISKY_RE" || true; } | sort -u
 }
 
-# Succeeds (printing nothing) when $1 is a pure update of its first parent from the base branch; otherwise prints why.
+# Succeeds (printing nothing) when $1 is a pure update of its first parent from main; otherwise prints why.
 clean_update() {
   local c=$1 parents p1 p2 tree want new old
   read -r -a parents <<< "$(g rev-list --no-walk --parents "$c")"
   [ "${#parents[@]}" -eq 3 ] || { echo "not a two-parent merge"; return 1; }
   p1=${parents[1]} p2=${parents[2]}
-  g merge-base --is-ancestor "$p2" "$base" 2> /dev/null || { echo "second parent ${p2:0:7} is not on the base branch"; return 1; }
+  g merge-base --is-ancestor "$p2" "$base" 2> /dev/null || { echo "second parent ${p2:0:7} is not on main"; return 1; }
   tree=$(g merge-tree --write-tree --no-messages "$p1" "$p2" 2> /dev/null) || { echo "re-merge conflicts"; return 1; }
   want=$(g rev-parse "$c^{tree}")
   [ "$tree" = "$want" ] || { echo "merge has hand edits"; return 1; }
@@ -77,7 +81,7 @@ case "$latest" in
   *) echo "failure Newest record: $latest"; exit 0 ;;
 esac
 
-risky=$(risky_of "$head") || { echo "failure Could not verify: no merge base with $base"; exit 0; }
+risky=$(risky_of "$head") || { echo "failure Could not verify: no merge base with main"; exit 0; }
 risky=${risky%%$'\n'*}
 if [ -n "$risky" ]; then
   ok=""

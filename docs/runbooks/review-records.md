@@ -36,7 +36,7 @@ when **all** of these hold (`scripts/review-record-eval.sh`, tested by `scripts/
 
 - the head is a merge commit with exactly two parents, and the newest record on the **first parent** (the old
   head) says `verdict=approve`;
-- the **second parent** is on the PR's base branch (an ancestor of its current tip);
+- the PR targets `main`, and the **second parent** is on `main` (an ancestor of its current tip);
 - re-merging the two parents (`git merge-tree --write-tree`, with `.gitattributes` ignored) gives **exactly** the
   head's tree: no conflict resolution, no hand edits;
 - the head's risky paths are a subset of the ones the approved head already touched.
@@ -44,6 +44,13 @@ when **all** of these hold (`scripts/review-record-eval.sh`, tested by `scripts/
 It walks back up to five updates in a row. A record on any commit on the way decides (a `fix-first` is not
 skipped over), and the risky-path rule (2) still applies. Anything else fails closed and needs a new record, as
 before. The status then reads "Carried over N clean update(s) from main: approve by ...".
+
+A clean textual merge can still clash in meaning with what `main` gained (say, a renamed function the PR still
+calls). The check does not catch that; CI on the updated head does, and the train waits for it before merging.
+
+**Base must be `main`.** Every rule is checked against `main`, never against the PR's own base branch, which the
+author can change. A PR into any other branch (a stacked PR) gets `review-record` failure until it is retargeted to
+`main`. Changing the base re-runs the check (`pull_request_target` `edited`, base changes only).
 
 Only comments by people with write, maintain or admin permission count (checked with the collaborator permission
 API; the repo is public, so anyone can comment). Editing or deleting a record re-runs the check. Anything the check

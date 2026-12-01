@@ -50,11 +50,11 @@ const onPr = (files: Record<string, string>) => {
   git('checkout', '-q', 'pr');
   return commit(files, 'pr');
 };
-const run = (head: string, records: string[]) => {
+const run = (head: string, records: string[], prBase = 'main') => {
   writeFileSync(join(dir, '.records'), records.map((r) => `${r}\n`).join(''));
-  return execFileSync('bash', [script, head, 'refs/heads/main', join(dir, '.records')], {
+  return execFileSync('bash', [script, head, prBase, join(dir, '.records')], {
     cwd: dir,
-    env,
+    env: { ...env, MAIN_REF: 'refs/heads/main' },
     encoding: 'utf8',
   }).trim();
 };
@@ -129,7 +129,36 @@ describe('review-record-eval.sh', () => {
     commit({ 'd.txt': 'd\n' }, 'side');
     git('checkout', '-q', 'pr');
     git('merge', '-q', '--no-edit', '--no-ff', 'side');
-    expect(run(git('rev-parse', 'HEAD'), [rec(approved)])).toMatch(/not on the base branch/);
+    expect(run(git('rev-parse', 'HEAD'), [rec(approved)])).toMatch(/not on main/);
+  });
+
+  it('fails any PR whose base is not main, so a base swap cannot carry in another branch', () => {
+    const approved = onPr({ 'c.txt': 'c\n' });
+    git('checkout', '-q', '-b', 'foo', 'main');
+    commit({ 'supabase/migrations/9_evil.sql': 'drop table x;\n' }, 'unreviewed');
+    git('checkout', '-q', 'pr');
+    git('merge', '-q', '--no-edit', '--no-ff', 'foo');
+    const merged = git('rev-parse', 'HEAD');
+    // Against main (where the check always looks) the second parent is not on main.
+    expect(run(merged, [rec(approved)])).toMatch(/^failure .*not on main/);
+    // With the PR retargeted at foo, nothing is evaluated at all, and the exact head's own record does not help.
+    expect(run(merged, [rec(approved)], 'foo')).toMatch(/^failure PR base is foo, not main/);
+    expect(run(merged, [rec(merged)], 'foo')).toMatch(/^failure PR base is foo, not main/);
+  });
+
+  it('does not carry an octopus merge (more than two parents)', () => {
+    const approved = onPr({ 'c.txt': 'c\n' });
+    const sides = ['s1', 's2'].map((name) => {
+      git('checkout', '-q', '-b', name, 'main');
+      return commit({ [`${name}.txt`]: `${name}\n` }, name);
+    });
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--no-edit', '--no-ff', 's1', 's2'); // both extra parents are on main
+    git('checkout', '-q', 'pr');
+    git('merge', '-q', '--no-edit', '--no-ff', ...sides);
+    const octopus = git('rev-parse', 'HEAD');
+    expect(git('rev-list', '--no-walk', '--parents', octopus).split(' ')).toHaveLength(4);
+    expect(run(octopus, [rec(approved)])).toMatch(/^failure .*not a two-parent merge/);
   });
 
   it('does not carry an ordinary commit on top of an approved head', () => {

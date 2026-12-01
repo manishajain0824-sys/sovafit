@@ -58,6 +58,7 @@ for pr in "$@"; do
   [ "$(gh pr view "$pr" --repo "$REPO" --json state --jq .state)" = OPEN ] || die "#$pr is not open"
   head=$(head_of "$pr")
   base=$(gh api "repos/$REPO/pulls/$pr" --jq .base.ref)
+  [ "$base" = main ] || die "#$pr targets $base, not main (review-record only passes PRs into main)"
   behind=$(gh api "repos/$REPO/compare/$base...$head" --jq .behind_by)
   if [ "$behind" != 0 ]; then
     say "#$pr is $behind commit(s) behind $base: updating"

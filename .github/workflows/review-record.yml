@@ -18,7 +18,8 @@ name: Review record
 # config cannot come from a fetch, and the checkout keeps no credentials.
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+    # edited: only a base-branch change re-runs it (see the job's if), since the verdict depends on the base.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   issue_comment:
     types: [created, edited, deleted]
 
@@ -28,7 +29,7 @@ jobs:
   evaluate:
     # Comments: only those that hold (or, before an edit, held) a record.
     if: >-
-      github.event_name == 'pull_request_target'
+      (github.event_name == 'pull_request_target' && (github.event.action != 'edited' || github.event.changes.base))
       || (github.event.issue.pull_request && (contains(github.event.comment.body, 'Review-Record:')
           || contains(github.event.changes.body.from, 'Review-Record:')))
     # Job level, so skipped comment runs never touch it. Never cancel: runs for a PR queue, and each one re-reads
@@ -67,13 +68,14 @@ jobs:
           }
           unverified() { report failure "Could not verify: $1"; exit 0; }
 
-          # The PR's commits and its base branch, as objects only. The token goes in a one-off header through the
+          # The PR's commits and main, as objects only. Everything is judged against main, never the PR's own base
+          # (a PR author can retarget that); a PR into another branch fails until it targets main. The token goes in a one-off header through the
           # environment, so it is never stored in .git/config or shown in a process list.
           base=$(gh api "repos/$REPO/pulls/$PR" --jq .base.ref) || unverified "PR base"
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader \
             GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
             git fetch --quiet --no-tags origin \
-            "+refs/heads/$base:refs/remotes/base" "+refs/pull/$PR/head:refs/remotes/pr" \
+            "+refs/heads/main:refs/remotes/origin/main" "+refs/pull/$PR/head:refs/remotes/pr" \
             || unverified "fetch of the PR commits"
           git cat-file -e "$head^{commit}" 2> /dev/null || unverified "head ${head:0:7} not fetched (pushed mid-run?)"
 
@@ -106,5 +108,5 @@ jobs:
             done <<<"$records"
           fi
 
-          result=$(bash scripts/review-record-eval.sh "$head" refs/remotes/base "$file") || unverified "evaluation error"
+          result=$(bash scripts/review-record-eval.sh "$head" "$base" "$file") || unverified "evaluation error"
           case "${result%% *}" in success | failure) report "${result%% *}" "${result#* }" ;; *) unverified "evaluation output" ;; esac
