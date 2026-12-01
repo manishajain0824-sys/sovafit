@@ -53,6 +53,7 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
+      actions: read # the CI check below reads this commit's CI runs
     steps:
       - name: Check inputs
         env:
@@ -65,6 +66,24 @@ jobs:
           [ "$REF" = "refs/heads/main" ] || fail "Run this workflow from main."
           printf '%s' "$BUILD_NUMBER" | grep -Eq '^[0-9]+$' || fail "build_number must be digits only."
           [ -n "${WHAT_TO_TEST// /}" ] || fail "what_to_test is empty."
+
+      # Never build a commit whose tests are not passing (audit before-launch item 32): the newest CI run for this
+      # exact commit on a push to main must have finished green. CI runs the full suite on every push to main.
+      - name: Check CI passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          run="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&per_page=20" \
+            --jq '.workflow_runs | sort_by(.run_number) | last | if . == null then "none" else "\(.status) \(.conclusion) \(.html_url)" end')"
+          read -r status conclusion url <<<"$run"
+          [ "$status" != "none" ] || fail "No CI run on main for $SHA. Wait for CI to start, or run the build from a commit that passed."
+          [ "$status" = "completed" ] || fail "CI for $SHA is still $status ($url). Wait for it to pass, then run this again."
+          [ "$conclusion" = "success" ] || fail "CI for $SHA ended '$conclusion' ($url). Fix main first; never ship a build whose tests are failing."
+          echo "::notice::CI passed on $SHA ($url)."
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
