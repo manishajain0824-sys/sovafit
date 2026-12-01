@@ -62,6 +62,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.notificationPrefs.',
   'caltracker.community.reported.',
   'caltracker.progressHub.',
+  // Logger v2's preview switch (dev / staging builds only): forgotten on Sign out, then simply off.
+  'caltracker.loggerV2Preview',
   // Phone-wide settings (kept).
   'caltracker.appearance',
   'caltracker.newStickers',
@@ -76,6 +78,7 @@ const KNOWN_NAMES = new Set([
  * encrypted session store, whose keys supabase signOut removes). Add it here once you've checked that.
  */
 const KNOWN_WRITERS = new Set([
+  'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
   'components/today/push-card.tsx',
   'theme/appearance.ts',

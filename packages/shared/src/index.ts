@@ -428,7 +428,7 @@ export {
 export { stepSetValue } from './logs/steppers';
 export type { StepField } from './logs/steppers';
 export type { ResultSet, WeightOpts } from './logs/format';
-export { EMPTY_VALUES, lastTimeFor, resolveSetValues, valuesToPatch } from './logs/prefill';
+export { EMPTY_VALUES, lastTimeFor, resolveSetValues, resolveWeightKg, valuesToPatch } from './logs/prefill';
 export type { SetValues } from './logs/prefill';
 export {
   AUTO_FINISH_IDLE_MS,
@@ -1027,3 +1027,29 @@ export {
   seatsLeft,
 } from './billing/limits';
 export type { BillingBanner, BillingRefusal, BillingState } from './billing/limits';
+export {
+  addLoggerDrop,
+  addedWeightBox,
+  bodyweightDropPlan,
+  currentRound,
+  fillAddedWeights,
+  fillFromPast,
+  formatBodyweightLoad,
+  formatBodyweightSet,
+  hasAddedWeight,
+  isBodyweightLoad,
+  loggerDropButton,
+  loggerNextLabel,
+  loggerRowCanDrop,
+  loggerSetValues,
+  loggerStops,
+  loggerStrip,
+  nextStop,
+  pastSummary,
+  prevStop,
+  progressContext,
+  settleStop,
+  topSetTrend,
+  workoutSetProgress,
+} from './logs/logger-v2';
+export type { PastRow, PastSummary, Stop, StripTab } from './logs/logger-v2';

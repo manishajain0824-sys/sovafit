@@ -14,6 +14,7 @@ import { coachFirstName } from '@/lib/coach-tab';
 import { HELP_LEGAL_ROWS } from '@/lib/help-legal';
 import { NOTIFICATION_GROUPS, groupState, groupTitle, notificationsPaused } from '@/lib/notification-settings-logic';
 import { lockCardNative } from '@/lib/lock-card-native';
+import { canPreviewLoggerV2, setLoggerV2Preview, thisBuild, useLoggerV2Preview } from '@/lib/logger-v2-flag';
 import { useLockCardPref } from '@/lib/lock-card-pref';
 import { appRelease, openHelpLegal } from '@/lib/open-help-legal';
 import { useSession } from '@/lib/session';
@@ -149,6 +150,13 @@ export default function SettingsScreen() {
         ))}
       </SettingsGroup>
 
+      {/* Hidden in production: a development or staging build only (logger-v2-flag.ts). */}
+      {canPreviewLoggerV2(thisBuild()) ? (
+        <SettingsGroup title="Preview">
+          <LoggerV2PreviewSwitch />
+        </SettingsGroup>
+      ) : null}
+
       <SettingsGroup title="Help">
         {help ? <SettingsRow testID="settings-help" label="Help & contact" onPress={() => void openHelpLegal(help)} /> : null}
         <SettingsRow testID="settings-legal" label="Terms & privacy policy" onPress={openLegal} />
@@ -187,6 +195,24 @@ function LockCardSwitch() {
         note={allowed ? 'Log sets from the lock screen during a workout' : 'Live Activities are off for Sovafit in iPhone Settings'}
         on={on}
         onToggle={() => void set(!on)}
+        last
+      />
+    </View>
+  );
+}
+
+/** "New logger (preview)": the logger v2 design on this phone, in a development or staging build only. */
+function LoggerV2PreviewSwitch() {
+  const { space } = useTheme();
+  const on = useLoggerV2Preview();
+  return (
+    <View style={{ paddingHorizontal: space[3] }}>
+      <SwitchRow
+        testID="settings-logger-v2"
+        label="New logger (preview)"
+        note="Luis's layout for logging workouts. Test builds only; reopen the workout to see it."
+        on={on}
+        onToggle={() => void setLoggerV2Preview(!on)}
         last
       />
     </View>

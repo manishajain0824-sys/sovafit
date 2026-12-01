@@ -1,0 +1,129 @@
+# Logger v2 (Luis's direction, behind the switch) on "E2E Log" (Barbell Squat 3 × 8 @ 60 kg, one exercise):
+#   the strip with no tabs (nothing before or after), the five labelled icon buttons, the Sets card's one-size
+#   headings and no Last time column, ticking (sage row, round ✓) and the bar counting the whole workout, a half swipe
+#   for a red Delete that needs a tap (Undo brings it back), the row's ••• still there, and "Finish workout" on the
+#   last exercise. Needs a development or staging build (the preview switch). WRITTEN, NOT RUN YET (30 Nov: the
+#   simulator was busy with a release).
+# Run via `pnpm --filter mobile e2e .maestro/logger-v2-straight.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow: helpers/logger-v2-on.yaml
+- runFlow:
+    file: helpers/logger-v2-start.yaml
+    env: { NAME: 'E2E Log' }
+
+# ---- The strip: one exercise, so no tabs ----
+- assertVisible:
+    id: strip-current-name
+    text: 'Barbell Squat'
+- assertNotVisible:
+    id: strip-prev
+- assertNotVisible:
+    id: strip-next
+# ---- Labelled icon buttons ----
+- assertVisible: 'How to'
+- assertVisible: 'Swap'
+- assertVisible: 'Last time'
+- assertVisible: 'Note'
+- assertVisible: '+ Exercise'
+# ---- The Sets card ----
+- assertVisible:
+    id: sets-card-0-0
+- assertVisible: 'SET'
+- assertVisible: 'LB'
+- assertVisible: 'REPS'
+- assertNotVisible: 'LAST TIME'
+- assertVisible:
+    id: set-more-0-0-0
+- assertVisible:
+    id: progress-count
+    text: '0 of 3 sets'
+- assertVisible:
+    id: progress-context
+    text: 'Exercise 1 of 1'
+# Nothing ticked: no Finish yet.
+- assertNotVisible:
+    id: page-done
+- takeScreenshot: v2-straight-1-start
+
+# ---- Tick set 1: the whole-workout bar moves ----
+- tapOn:
+    id: tick-0-0-0
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+- assertVisible:
+    id: progress-count
+    text: '1 of 3 sets'
+- assertVisible:
+    id: page-done
+    text: 'Finish workout'
+- takeScreenshot: v2-straight-2-ticked
+
+# ---- Half swipe on set 3: a red Delete that needs a tap; Undo puts it back ----
+- swipe:
+    from:
+      id: swipe-0-0-2
+    direction: LEFT
+- extendedWaitUntil:
+    visible:
+      id: swipe-delete-0-0-2
+    timeout: 5000
+# Not deleted by the swipe alone.
+- assertVisible:
+    id: set-0-0-2
+- takeScreenshot: v2-straight-3-swiped
+- tapOn:
+    id: swipe-delete-0-0-2
+- extendedWaitUntil:
+    visible:
+      id: delete-toast
+    timeout: 5000
+- assertNotVisible:
+    id: set-0-0-2
+- assertVisible:
+    id: progress-count
+    text: '1 of 2 sets'
+- tapOn:
+    id: delete-undo
+- extendedWaitUntil:
+    visible:
+      id: set-0-0-2
+    timeout: 5000
+
+# ---- The row's ••• still opens the set menu ----
+- tapOn:
+    id: set-more-0-0-1
+- extendedWaitUntil:
+    visible:
+      id: menu-delete-set
+    timeout: 5000
+- assertVisible:
+    id: menu-row-add-drop
+- tapOn: 'Cancel'
+
+# ---- Drop set: shown (a loaded lift), never greyed ----
+- assertVisible:
+    id: drop-0-0
+- assertVisible:
+    id: add-set-0-0
+
+# ---- Finish workout opens the finish sheet ----
+- tapOn:
+    id: page-done
+- extendedWaitUntil:
+    visible:
+      id: finish-sheet
+    timeout: 5000
