@@ -49,6 +49,11 @@ export type CalendarItem = {
   preview?: WorkoutPreview;
   /** Its finished log was logged by the coach (an in-person session), not by the client. */
   loggedByCoach?: boolean;
+  /**
+   * Its finished log swapped, added or removed exercises compared with the plan: the one-line summary ("Push-up
+   * instead of Dumbbell Bench Press · +1 exercise", planChangesLine), shown as a "Changed" tag. Absent when it didn't.
+   */
+  changes?: string;
   /** Has an unfinished log. Today (or later) it shows "In progress"; a past day stays Missed (the existing rule). */
   inProgress?: boolean;
   /** From a program assignment: whether its program has Live Sync on, and this copy was edited or started. */
@@ -742,6 +747,11 @@ function DayItem({
         <Link href={logHref(item.logId)} className={styles.doneNote} aria-label={`Done: view the ${item.name} log`} {...keepPress}>
           <span aria-hidden="true" className={styles.doneTick}>✓</span> Done
         </Link>
+      ) : null}
+      {item.logId && item.changes ? (
+        <span className={styles.changedNote} title={item.changes}>
+          Changed<span className={styles.srOnly}>: {item.changes}</span>
+        </span>
       ) : null}
       {item.logId && item.loggedByCoach ? <span className={styles.coachNote}>Logged by coach</span> : null}
       {!item.logId && item.swapped ? <span className={styles.coachNote}>Swapped by client</span> : null}

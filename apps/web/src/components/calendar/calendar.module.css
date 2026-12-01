@@ -581,6 +581,17 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   line-height: 1.3;
 }
 .previewMore { font-weight: var(--ct-weight-section-heading); }
+/* Changed: the client's log differed from the plan (swapped, added or removed exercises); the summary is its title. */
+.changedNote {
+  display: inline-block;
+  margin: 0 var(--ct-space-2) var(--ct-space-1);
+  padding: 2px var(--ct-space-2);
+  border-radius: var(--ct-radius-pill);
+  font-size: var(--ct-size-caption);
+  font-weight: 800;
+  color: var(--ct-warning);
+  background: var(--ct-warning-bg);
+}
 .coachNote { display: block; padding: 0 var(--ct-space-2) var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-ink); }
 /* One line, cut with "…" (the full line is in its title; screen readers hear every exercise). */
 .previewSummary { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ct-ink-muted); }
