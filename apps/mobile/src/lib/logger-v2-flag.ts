@@ -2,8 +2,8 @@
 //
 // OFF in production. LOGGER_V2_ENABLED turns it on for everyone (a later OTA once the owner has tried it). Until
 // then a hidden "New logger (preview)" switch on Profile turns it on for this phone only, and only in a development
-// build or a build on the staging channel; production phones never see the switch, and its saved value is ignored
-// there. With it off, the current logger draws exactly as before.
+// build or an explicit staging build (canPreviewLoggerV2); every other build never sees the switch, and its saved
+// value is ignored there. With it off, the current logger draws exactly as before.
 //
 // Why not a remote switch in app_config: the app's app_config switches are server columns read by the phone
 // (use-new-stickers.ts), so a new one needs a migration, and this work ships without a schema change. A local
@@ -18,11 +18,29 @@ export const LOGGER_V2_ENABLED = false;
 /** Where this phone's preview switch is saved (a phone-only preference; Sign out forgets it). */
 export const LOGGER_V2_PREVIEW_KEY = 'caltracker.loggerV2Preview';
 
-export type BuildKind = { dev: boolean; channel: string | null };
+/**
+ * The staging Supabase project's URL (public; the same value as plugins/release-env.js's STAGING_SUPABASE_URL, which a
+ * unit test checks). Only a bundle pointed at it counts as a staging build.
+ */
+export const STAGING_SUPABASE_URL = 'https://ebyatnchismchxdlgjnl.supabase.co';
 
-/** The preview switch shows only in a development build or a staging one; never in production. */
+export type BuildKind = {
+  dev: boolean;
+  /** The update channel the build asks for; null when unset or unreadable. */
+  channel: string | null;
+  /** The bundle talks to the staging Supabase project. */
+  stagingBackend: boolean;
+};
+
+/**
+ * The preview switch shows ONLY in a development build (__DEV__) or an explicit staging build: the staging channel AND
+ * the staging database. A build prebuilt without SOVAFIT_UPDATE_CHANNEL also reports "staging"
+ * (plugins/with-update-channel.js), and TestFlight builds are made locally (build-upload.sh), so the channel alone
+ * isn't trusted: a release build bundling the production database never shows it. Unset or unknown means hidden.
+ */
 export function canPreviewLoggerV2(build: BuildKind): boolean {
-  return build.dev || build.channel === 'staging';
+  if (build.dev) return true;
+  return build.channel === 'staging' && build.stagingBackend;
 }
 
 /** Whether the new logger draws: on for everyone, or the preview switch on a build that allows it. */
@@ -30,15 +48,17 @@ export function loggerV2On(enabled: boolean, build: BuildKind, preview: boolean)
   return enabled || (canPreviewLoggerV2(build) && preview);
 }
 
-/** This build: development (__DEV__) or its update channel ("staging", "production"; null when unknown). */
+/** This build: development (__DEV__), its update channel, and whether it bundles the staging database. */
 export function thisBuild(): BuildKind {
   let channel: string | null;
   try {
-    channel = Updates.channel ?? null;
+    channel = typeof Updates.channel === 'string' && Updates.channel !== '' ? Updates.channel : null;
   } catch {
     channel = null;
   }
-  return { dev: typeof __DEV__ !== 'undefined' && __DEV__, channel };
+  // Static access, so Expo inlines it at bundle time.
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL as string | undefined;
+  return { dev: typeof __DEV__ !== 'undefined' && __DEV__, channel, stagingBackend: url === STAGING_SUPABASE_URL };
 }
 
 let preview: boolean | null = null;
