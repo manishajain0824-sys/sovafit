@@ -6,7 +6,8 @@ import { otaAnalyticsProps, otaFailureKinds, shouldCheckOnForeground } from './o
 
 // Over-the-air updates (docs/runbooks/ota-updates.md). expo-updates itself checks on every cold start, starts from
 // what the phone already has and downloads a new update in the background for the next start; if a new update
-// crashes on launch it goes back to the previous one (or the build's own JS). This adds a quiet foreground check, at
+// crashes before its first screen draws it goes back to the previous one (or the build's own JS), while a crash after
+// that shows the crash screen until a fixed update arrives (fix forward). This adds a quiet foreground check, at
 // most every 6 hours, so people who keep the app open for days still get the update on their next start, and reports
 // failed checks/downloads. No prompts, no forced reloads.
 
