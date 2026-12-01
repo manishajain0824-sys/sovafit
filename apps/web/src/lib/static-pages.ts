@@ -13,6 +13,19 @@ import { THEME_COOKIE, WEB_DEFAULT_APPEARANCE, appearanceFromCookie, themeChrome
 /** The paths served from the build. Keep in step with STATIC_PAGES in scripts/static-pages.mjs (a test checks). */
 export const STATIC_PAGES: readonly string[] = ['/privacy', '/terms'];
 
+/**
+ * Pages that stay dynamic in Next.js but whose signed-out, no-query render is the same for everyone except the CSP
+ * nonce: scripts/static-pages.mjs renders each once at build time (`next start`, no cookies) and keeps the HTML and
+ * headers with the nonce swapped for NONCE_PLACEHOLDER; worker.ts puts a fresh nonce back on every request. (These
+ * copies carry the nonce on their scripts as Next.js intends; Next.js on the Worker currently leaves it off.) Anyone
+ * with a Supabase session cookie, a query (?error, ?next, ?welcome), or on the root domain or the old host goes to
+ * Next.js and the proxy as before (session refresh, redirects, notices). Keep in step with the script (a test checks).
+ */
+export const SNAPSHOT_PAGES: readonly string[] = ['/sign-in', '/forgot-password'];
+export const NONCE_PLACEHOLDER = '__SOVAFIT_CSP_NONCE__';
+/** The old coach address (LEGACY_SITE_HOST): proxy.ts redirects everything there to the coach site. */
+const LEGACY_HOST = 'staging.sovafit.app';
+
 /** Where scripts/static-pages.mjs writes them. Files under cdn-cgi/ are reachable only through the ASSETS binding. */
 export const STATIC_PAGES_DIR = 'cdn-cgi/_sovafit_static';
 
@@ -35,21 +48,31 @@ export const STATIC_PAGE_HEADERS: [string, string][] = [
 export function staticPageAsset(request: Request, env: Record<string, unknown>): string | null {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
   const url = new URL(request.url);
-  if (!STATIC_PAGES.includes(url.pathname)) return null;
+  const legal = STATIC_PAGES.includes(url.pathname);
+  const snapshot = SNAPSHOT_PAGES.includes(url.pathname);
+  if (!legal && !snapshot) return null;
   const h = request.headers;
   if (h.has('rsc') || h.has('next-router-prefetch') || h.has('next-action') || h.has('x-deployment-id')) return null;
   if (url.searchParams.has('_rsc') || url.searchParams.has('dpl')) return null;
+  const hostname = (h.get('host')?.replace(/:\d+$/, '') || url.hostname).replace(/\.$/, '').toLowerCase();
   const site = decideSite(
-    {
-      hostname: h.get('host')?.replace(/:\d+$/, '') || url.hostname,
-      pathname: url.pathname,
-      search: url.searchParams,
-      previewCookie: cookieValue(h.get('cookie'), 'sovafit_site_preview'),
-    },
+    { hostname, pathname: url.pathname, search: url.searchParams, previewCookie: cookieValue(h.get('cookie'), 'sovafit_site_preview') },
     siteEnv(stringVars(env)),
   );
-  if (site.kind !== 'not-site' && site.kind !== 'legacy-legal') return null;
+  if (legal) return site.kind === 'not-site' || site.kind === 'legacy-legal' ? `${STATIC_PAGES_DIR}${url.pathname}.json` : null;
+  // Snapshots: only the plain signed-out page on the coach site (or staging's), exactly what the build rendered.
+  if (site.kind !== 'not-site' || hostname === LEGACY_HOST || url.search !== '' || hasSupabaseSession(h.get('cookie'))) return null;
   return `${STATIC_PAGES_DIR}${url.pathname}.json`;
+}
+
+/** Any Supabase auth cookie (sb-<project>-auth-token, split into .0, .1… when long): the proxy must refresh it. */
+export function hasSupabaseSession(header: string | null): boolean {
+  return header !== null && header.split(';').some((part) => part.trim().startsWith('sb-'));
+}
+
+/** A fresh nonce, as makeNonce (packages/shared/src/auth/csp.ts) makes it for the proxy. */
+export function freshNonce(): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
 }
 
 /** The built page's HTML with this browser's saved appearance, as the root layout writes it; null if it can't be. */
@@ -72,11 +95,12 @@ export function chromeMeta(appearance: Parameters<typeof themeChrome>[0]): strin
 }
 
 /** The full response for a built page (HEAD: no body). */
-export function staticPageResponse(page: StaticPage, request: Request): Response | null {
-  const html = withAppearance(page.html, request.headers.get('cookie'));
-  if (html === null) return null;
+export function staticPageResponse(page: StaticPage, request: Request, nonce: string = freshNonce()): Response | null {
+  const themed = withAppearance(page.html, request.headers.get('cookie'));
+  if (themed === null) return null;
+  const html = themed.replaceAll(NONCE_PLACEHOLDER, nonce);
   const headers = new Headers(STATIC_PAGE_HEADERS);
-  for (const [k, v] of page.headers) headers.set(k, v);
+  for (const [k, v] of page.headers) headers.set(k, v.replaceAll(NONCE_PLACEHOLDER, nonce));
   return new Response(request.method === 'HEAD' ? null : html, { status: 200, headers });
 }
 
