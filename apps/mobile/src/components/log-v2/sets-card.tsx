@@ -3,7 +3,7 @@
 // being worked on outlined. A half swipe left on a row shows a red Delete that needs a tap (the current logger's
 // swipe, built-in PanResponder + Animated); the row's "•••" stays as the visible way to the same actions.
 import { memo, useContext, useEffect, useRef, type ComponentRef } from 'react';
-import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle, type AccessibilityActionEvent } from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { Units } from '@caltracker/shared';
 import { TrashIcon } from '@/components/ui/icons';
@@ -11,6 +11,7 @@ import { Cell, FieldNavContext, useRowSwipe, type TableHandlers } from '@/compon
 import type { RowModel } from '@/lib/log-flow-model';
 import type { SetsCardModel } from '@/lib/logger-v2-rows';
 import { useLogLayout } from '@/lib/log-layout';
+import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -39,6 +40,8 @@ type RowProps = {
 function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers }: RowProps) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
+  const { width, height } = useWindowDimensions();
+  const compact = isCompact(width, height);
   const id = `${idKey}-${row.setIndex}`;
   const editable = !readOnly;
   const deletable = editable && row.deletable;
@@ -88,7 +91,7 @@ function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers
             onAccessibilityAction={onAction}
             style={[
               styles.row,
-              { gap: space[2], paddingVertical: space[1], paddingHorizontal: space[1], borderRadius: radius.input },
+              { gap: compact ? 6 : space[2], paddingVertical: compact ? 2 : space[1], paddingHorizontal: space[1], borderRadius: radius.input },
               row.done ? styles.rowDone : styles.rowOpen,
               outlined && styles.rowNow,
             ]}
@@ -194,7 +197,7 @@ export const SetRow = memo(
 );
 
 /** "↓ Drop set" / "+ Add set": outlined pills, side by side (Add set alone when no drop can be added). */
-function CardButton({ testID, title, icon, onPress }: { testID: string; title: string; icon: string; onPress: () => void }) {
+function CardButton({ testID, title, icon, compact, onPress }: { testID: string; title: string; icon: string; compact: boolean; onPress: () => void }) {
   const { logText: text, radius } = useTheme();
   return (
     <Pressable
@@ -202,7 +205,7 @@ function CardButton({ testID, title, icon, onPress }: { testID: string; title: s
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
-      style={({ pressed }) => [styles.cardButton, { borderRadius: radius.pill, gap: 6 }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.cardButton, compact && styles.cardButtonCompact, { borderRadius: radius.pill, gap: 6 }, pressed && styles.pressed]}
     >
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} importantForAccessibility="no" style={[text('body'), styles.cardButtonText]}>
         {icon}
@@ -245,9 +248,13 @@ export function SetsCard({
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
+  const { width, height } = useWindowDimensions();
+  // iPhone SE: tighter padding and gaps, so 3 sets and the buttons fit without scrolling (logger-v2-layout.ts).
+  const compact = isCompact(width, height);
+  const gap = compact ? space[1] : space[2];
   return (
-    <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: space[3], gap: space[2] }]}>
-      <View style={[styles.header, { gap: space[2] }]}>
+    <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3], gap }]}>
+      <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
           Sets
         </Text>
@@ -282,7 +289,7 @@ export function SetsCard({
         <View style={{ width: layout.box }} />
         <View style={styles.more} />
       </View>
-      <View style={{ gap: space[1] }}>
+      <View style={{ gap: compact ? 2 : space[1] }}>
         {model.rows.map((row, i) => (
           <SetRow
             key={row.setId}
@@ -298,9 +305,9 @@ export function SetsCard({
         ))}
       </View>
       {drop || onAddSet ? (
-        <View style={[styles.buttons, { gap: space[2], marginTop: space[1] }]}>
-          {drop ? <CardButton testID={`drop-${idKey}`} title="Drop set" icon="↓" onPress={drop} /> : null}
-          {onAddSet ? <CardButton testID={`add-set-${idKey}`} title="Add set" icon="+" onPress={onAddSet} /> : null}
+        <View style={[styles.buttons, { gap: space[2], marginTop: compact ? 2 : space[1] }]}>
+          {drop ? <CardButton testID={`drop-${idKey}`} title="Drop set" icon="↓" compact={compact} onPress={drop} /> : null}
+          {onAddSet ? <CardButton testID={`add-set-${idKey}`} title="Add set" icon="+" compact={compact} onPress={onAddSet} /> : null}
         </View>
       ) : null}
     </View>
@@ -312,6 +319,7 @@ const styles = StyleSheet.create({
   // raised card, 30 Nov).
   card: { backgroundColor: palette.card },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min - 8 },
+  headerCompact: { minHeight: 28 },
   title: { color: palette.text },
   pill: { backgroundColor: palette.successBg, paddingHorizontal: 10, paddingVertical: 3 },
   pillText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
@@ -346,6 +354,8 @@ const styles = StyleSheet.create({
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
   },
+  // Compact: still a 40 pt target, with hitSlop-free spacing kept by the row's gap.
+  cardButtonCompact: { minHeight: 40 },
   cardButtonText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   flex: { flex: 1 },
   pressed: { opacity: pressedOpacity },

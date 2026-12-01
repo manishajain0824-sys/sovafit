@@ -1,16 +1,16 @@
 // Logger v2 (behind LOGGER_V2_ENABLED): the compact exercise strip at the top (Luis's direction, owner-approved
 // mock-up). The current exercise is one card; the previous and next peek in from the screen's edges as small tabs. A
-// sideways swipe moves between them, but only on the strip itself (built-in PanResponder): the set rows below keep
-// their own half swipe, and a touch starting at the screen's left edge is left alone (the system's edge gesture).
-import { useMemo, useRef } from 'react';
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+// sideways swipe moves between them, but only on the strip itself: a native paging ScrollView (built in), so a real
+// swipe pages it; the set rows below keep their own half swipe. VoiceOver: the card is adjustable (swipe up / down).
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import type { StripTab } from '@caltracker/shared';
 import { ChevronIcon } from '@/components/ui/icons';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
-import { useReduceMotion } from '@/components/ui/button';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
+import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -19,14 +19,11 @@ import { useTheme } from '@/theme/use-theme';
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
 const TAB_WIDTH = 72;
 const CARD_HEIGHT = 76;
+const CARD_HEIGHT_COMPACT = 64;
 const TAB_HEIGHT = 62;
-/** A swipe this far (or a quick flick) moves to the next or previous exercise. */
-const SWIPE_DISTANCE = 56;
-/** Touches starting this close to the screen's left edge belong to the system. */
-const EDGE_GUARD = 24;
-const SWIPE_START = 10;
+const TAB_HEIGHT_COMPACT = 54;
 
-function Tab({ tab, side, onPress }: { tab: StripTab | null; side: 'left' | 'right'; onPress: () => void }) {
+function Tab({ tab, side, flush, compact, onPress }: { tab: StripTab | null; side: 'left' | 'right'; flush: boolean; compact: boolean; onPress: () => void }) {
   const { logText: text, space } = useTheme();
   if (!tab) return <View style={styles.tabSpace} />;
   const left = side === 'left';
@@ -44,7 +41,8 @@ function Tab({ tab, side, onPress }: { tab: StripTab | null; side: 'left' | 'rig
       accessibilityLabel={`${left ? 'Previous' : 'Next'} exercise: ${tab.name}${tab.nextRound ? ', next round' : ''}${tab.doneThisRound ? ', done this round' : ''}`}
       style={({ pressed }) => [
         styles.tab,
-        left ? styles.tabLeft : styles.tabRight,
+        compact && styles.tabCompact,
+        flush ? (left ? styles.tabLeft : styles.tabRight) : styles.tabWhole,
         { paddingHorizontal: space[2], gap: 3 },
         pressed && { opacity: pressedOpacity },
       ]}
@@ -59,6 +57,21 @@ function Tab({ tab, side, onPress }: { tab: StripTab | null; side: 'left' | 'rig
         {tab.name}
       </Text>
     </Pressable>
+  );
+}
+
+/** A neighbour's card while the strip is being swiped: where the current card sits, with that exercise's name. */
+function PeekCard({ tab, width, height }: { tab: StripTab; width: number; height: number }) {
+  const { logText: text, space, radius } = useTheme();
+  return (
+    <View style={{ width, height, paddingHorizontal: TAB_WIDTH + space[2], justifyContent: 'center' }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <View style={[styles.card, { height, borderRadius: radius.button, gap: space[2.5], paddingHorizontal: space[2.5] }, styles.peek]}>
+        {tab.number !== null ? <ExerciseDot index={tab.number - 1} accessible={false} sized={{ dot: 20, numeral: 11 }} /> : null}
+        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.name]}>
+          {tab.name}
+        </Text>
+      </View>
+    </View>
   );
 }
 
@@ -82,55 +95,50 @@ export function ExerciseStrip({
   onCurrent: () => void;
 }) {
   const { logText: text, space, radius } = useTheme();
-  const reduceMotion = useReduceMotion();
-  const x = useRef(new Animated.Value(0)).current;
-  const live = useRef({ prev, next, onPrev, onNext });
-  live.current = { prev, next, onPrev, onNext };
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_e, g) => g.x0 > EDGE_GUARD && Math.abs(g.dx) > SWIPE_START && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-        onPanResponderMove: (_e, g) => {
-          const can = g.dx < 0 ? live.current.next : live.current.prev;
-          // No exercise that way: a little give, then it springs back.
-          x.setValue(can ? g.dx : g.dx / 4);
-        },
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderRelease: (_e, g) => {
-          const goNext = (g.dx < -SWIPE_DISTANCE || g.vx < -0.6) && live.current.next !== null;
-          const goPrev = (g.dx > SWIPE_DISTANCE || g.vx > 0.6) && live.current.prev !== null;
-          if (goNext) live.current.onNext();
-          else if (goPrev) live.current.onPrev();
-          if (reduceMotion) x.setValue(0);
-          else Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 18 }).start();
-        },
-        onPanResponderTerminate: () => x.setValue(0),
-      }),
-    [x, reduceMotion],
-  );
-  return (
-    <View
-      testID="exercise-strip"
-      {...pan.panHandlers}
-      accessibilityActions={[
-        ...(next ? [{ name: 'increment', label: 'Next exercise' }] : []),
-        ...(prev ? [{ name: 'decrement', label: 'Previous exercise' }] : []),
-      ]}
-      onAccessibilityAction={(e) => {
-        if (e.nativeEvent.actionName === 'increment' && next) onNext();
-        if (e.nativeEvent.actionName === 'decrement' && prev) onPrev();
-      }}
-      style={[styles.strip, { gap: space[2], marginTop: space[3] }]}
-    >
-      <Tab tab={prev} side="left" onPress={onPrev} />
-      <Animated.View style={[styles.flex, { transform: [{ translateX: x }] }]}>
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // iPhone SE: a shorter strip (the mock-up's SE sizes), so the sets below fit without scrolling.
+  const compact = isCompact(windowWidth, windowHeight);
+  const cardHeight = compact ? CARD_HEIGHT_COMPACT : CARD_HEIGHT;
+  const [width, setWidth] = useState(0);
+  // On a phone the tabs sit flush with the screen's edges; in a narrower centred column (iPad) they are whole pills.
+  const flush = width >= windowWidth - 1;
+  // A native paging ScrollView (built in): [previous] [current] [next]. A real swipe pages it (and automation's swipe
+  // too); landing on a neighbour moves there, then the strip re-centres on the new current exercise.
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const at = prev ? 1 : 0;
+  const key = `${current.blockIndex}:${current.exerciseIndex}:${prev ? 1 : 0}:${next ? 1 : 0}`;
+  useEffect(() => {
+    if (width > 0) list.current?.scrollTo({ x: at * width, animated: false });
+  }, [key, width, at]);
+  const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (width <= 0) return;
+    const i = Math.round(e.nativeEvent.contentOffset.x / width);
+    if (i < at && prev) onPrev();
+    else if (i > at && next) onNext();
+  };
+  const strip = (
+    <View style={[styles.strip, { width, height: cardHeight, gap: space[2] }]}>
+      <Tab tab={prev} side="left" flush={flush} compact={compact} onPress={onPrev} />
+      <View style={styles.flex}>
         <Pressable
           testID="strip-current"
           onPress={onCurrent}
-          accessibilityRole="button"
+          // VoiceOver: swipe up / down for the next / previous exercise (adjustable), double tap for How to.
+          accessibilityRole="adjustable"
           accessibilityLabel={`${current.number !== null ? `Exercise ${current.number}, ` : ''}${current.name}`}
-          accessibilityHint="How to do it"
-          style={({ pressed }) => [styles.card, { borderRadius: radius.button, gap: space[2.5], paddingHorizontal: space[2.5] }, pressed && { opacity: pressedOpacity }]}
+          accessibilityHint="Swipe up or down to change exercise. Double tap for how to do it."
+          accessibilityActions={[
+            { name: 'increment', label: 'Next exercise' },
+            { name: 'decrement', label: 'Previous exercise' },
+            { name: 'activate', label: 'How to' },
+          ]}
+          onAccessibilityAction={(e) => {
+            const name = e.nativeEvent.actionName;
+            if (name === 'increment' && next) onNext();
+            else if (name === 'decrement' && prev) onPrev();
+            else if (name === 'activate') onCurrent();
+          }}
+          style={({ pressed }) => [styles.card, { height: cardHeight, borderRadius: radius.button, gap: space[2.5], paddingHorizontal: space[2.5] }, pressed && { opacity: pressedOpacity }]}
         >
           <View>
             <ExerciseThumb name={current.name} detail={detail} testID="strip-thumb" />
@@ -144,14 +152,37 @@ export function ExerciseStrip({
             {current.name}
           </Text>
         </Pressable>
-      </Animated.View>
-      <Tab tab={next} side="right" onPress={onNext} />
+      </View>
+      <Tab tab={next} side="right" flush={flush} compact={compact} onPress={onNext} />
+    </View>
+  );
+  return (
+    <View testID="exercise-strip" style={{ marginTop: compact ? space[2] : space[3] }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width > 0 ? (
+        <ScrollView
+          ref={list}
+          testID="exercise-strip-pager"
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          scrollEnabled={prev !== null || next !== null}
+          contentOffset={{ x: at * width, y: 0 }}
+          onMomentumScrollEnd={onEnd}
+          keyboardShouldPersistTaps="handled"
+        >
+          {prev ? <PeekCard tab={prev} width={width} height={cardHeight} /> : null}
+          {strip}
+          {next ? <PeekCard tab={next} width={width} height={cardHeight} /> : null}
+        </ScrollView>
+      ) : (
+        <View style={{ height: cardHeight }} />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  strip: { flexDirection: 'row', alignItems: 'center', height: CARD_HEIGHT },
+  strip: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   tabSpace: { width: TAB_WIDTH },
   tab: {
@@ -164,6 +195,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   // Flush with the screen's edges: only the inner corners are round.
+  tabCompact: { height: TAB_HEIGHT_COMPACT },
+  tabWhole: { borderRadius: 14 },
+  peek: { opacity: 0.6 },
   tabLeft: { borderLeftWidth: 0, borderTopRightRadius: 14, borderBottomRightRadius: 14 },
   tabRight: { borderRightWidth: 0, borderTopLeftRadius: 14, borderBottomLeftRadius: 14 },
   tabTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -172,7 +206,6 @@ const styles = StyleSheet.create({
   right: { textAlign: 'right' },
   ok: { color: palette.successText, fontFamily: fontFamilyFor('sans', 800) },
   card: {
-    height: CARD_HEIGHT,
     minHeight: tapTarget.min,
     flexDirection: 'row',
     alignItems: 'center',
