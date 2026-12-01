@@ -1,9 +1,10 @@
 // Logger v2 (behind LOGGER_V2_ENABLED): one calm row of labelled round icon buttons under the strip (owner-approved
 // mock-up): How to (?), Swap (⇄), Last time (⟲), Note and + Exercise. Every icon has its word under it, so nothing
 // is icon-only and nothing hides behind a "•••" menu.
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { borderWidth } from '@caltracker/design-tokens';
+import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -11,6 +12,8 @@ import { useTheme } from '@/theme/use-theme';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
 const RING = 44;
+/** iPhone SE (the mock-up's SE size). */
+const RING_COMPACT = 40;
 
 type IconName = 'help' | 'swap' | 'history' | 'note' | 'exercise';
 
@@ -41,6 +44,7 @@ function IconButton({
   label,
   dotted,
   unavailable,
+  compact,
   onPress,
 }: {
   testID: string;
@@ -51,9 +55,11 @@ function IconButton({
   dotted?: boolean;
   /** Why it can't be used now: dimmed, announced with the reason; a tap still runs onPress (to say why). */
   unavailable?: string | null;
+  compact: boolean;
   onPress: () => void;
 }) {
   const { logText: text, colors } = useTheme();
+  const ring = compact ? RING_COMPACT : RING;
   return (
     <Pressable
       testID={testID}
@@ -64,7 +70,7 @@ function IconButton({
       accessibilityHint={unavailable ?? undefined}
       style={({ pressed }) => [styles.button, unavailable ? styles.unavailable : null, pressed && { opacity: pressedOpacity }]}
     >
-      <View style={[styles.ring, dotted && styles.dotted]}>
+      <View style={[styles.ring, { width: ring, height: ring, borderRadius: ring / 2 }, dotted && styles.dotted]}>
         <Icon name={icon} color={colors.text} />
       </View>
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.word]}>
@@ -102,14 +108,16 @@ export function IconBar({
   addExerciseReason: string | null;
 }) {
   const { space } = useTheme();
+  const { width, height } = useWindowDimensions();
+  const compact = isCompact(width, height);
   return (
-    <View testID="icon-bar" style={[styles.bar, { marginTop: space[3], paddingHorizontal: space[2] }]}>
-      <IconButton testID="tool-howto" icon="help" title="How to" label={`How to do ${name}`} onPress={onHowTo} />
-      {onSwap ? <IconButton testID="tool-swap" icon="swap" title="Swap" label={`Swap ${name}`} dotted={swapDotted} onPress={onSwap} /> : null}
-      <IconButton testID="tool-last-time" icon="history" title="Last time" label={`Last time for ${name}`} onPress={onLastTime} />
-      {onNote ? <IconButton testID="tool-note" icon="note" title="Note" label={`Note on ${name}`} onPress={onNote} /> : null}
+    <View testID="icon-bar" style={[styles.bar, { marginTop: compact ? space[2] : space[3], paddingHorizontal: space[2] }]}>
+      <IconButton testID="tool-howto" compact={compact} icon="help" title="How to" label={`How to do ${name}`} onPress={onHowTo} />
+      {onSwap ? <IconButton testID="tool-swap" compact={compact} icon="swap" title="Swap" label={`Swap ${name}`} dotted={swapDotted} onPress={onSwap} /> : null}
+      <IconButton testID="tool-last-time" compact={compact} icon="history" title="Last time" label={`Last time for ${name}`} onPress={onLastTime} />
+      {onNote ? <IconButton testID="tool-note" compact={compact} icon="note" title="Note" label={`Note on ${name}`} onPress={onNote} /> : null}
       {onAddExercise ? (
-        <IconButton testID="tool-add-exercise" icon="exercise" title="+ Exercise" label={addExerciseTitle} unavailable={addExerciseReason} onPress={onAddExercise} />
+        <IconButton testID="tool-add-exercise" compact={compact} icon="exercise" title="+ Exercise" label={addExerciseTitle} unavailable={addExerciseReason} onPress={onAddExercise} />
       ) : null}
     </View>
   );
@@ -119,9 +127,6 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', justifyContent: 'space-between' },
   button: { minWidth: 60, alignItems: 'center', gap: 4 },
   ring: {
-    width: RING,
-    height: RING,
-    borderRadius: RING / 2,
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
     alignItems: 'center',

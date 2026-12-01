@@ -1,9 +1,10 @@
 // Logger v2 (behind LOGGER_V2_ENABLED): the one progress cue at the bottom, for the WHOLE workout ("7 of 21 sets ·
 // Superset A · Round 2 of 3"), with the copper Next button under it ("Next: …", or "Finish workout" on the last
 // exercise). Replaces the current logger's dots, round dashes and pills.
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Divider } from '@/components/ui/divider';
 import { useLogLayout } from '@/lib/log-layout';
+import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -33,9 +34,11 @@ export function ProgressFooter({
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
+  const { width, height } = useWindowDimensions();
+  const compact = isCompact(width, height);
   const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
   return (
-    <View testID="progress-footer" style={[styles.footer, { paddingHorizontal: layout.gutter, paddingTop: space[3], paddingBottom: bottomInset + space[2] }]}>
+    <View testID="progress-footer" style={[styles.footer, { paddingHorizontal: layout.gutter, paddingTop: compact ? space[2] : space[3], paddingBottom: bottomInset + space[2] }]}>
       <Divider edge="top" />
       <View style={[styles.column, { maxWidth: layout.maxWidth }]}>
         <View
@@ -63,7 +66,7 @@ export function ProgressFooter({
             ph-label={nextLabel === 'Finish workout' ? 'log_finish_workout' : undefined}
             onPress={onNext}
             accessibilityRole="button"
-            style={({ pressed }) => [styles.next, { minHeight: layout.box, borderRadius: radius.pill, marginTop: space[3], paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [styles.next, { minHeight: layout.box, borderRadius: radius.pill, marginTop: compact ? space[2] : space[3], paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
           >
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('button'), styles.onPrimary]}>
               {nextLabel}
