@@ -30,6 +30,7 @@ import {
   SUPERSET_FULL,
   canAddLogExercise,
   addLogExercise,
+  addLoggerDrop,
   addLogSet,
   chooseSubstitute,
   completeSetWith,
@@ -126,6 +127,8 @@ import {
 } from '@/lib/log-flow-model';
 import { tapHaptic } from '@/lib/log-notifications';
 import { useActiveLog } from '@/lib/use-active-log';
+import { useLoggerV2 } from '@/lib/logger-v2-flag';
+import { LoggerV2Pages } from '@/components/log-v2/logger-v2-pages';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useUnits } from '@/lib/use-units';
@@ -307,6 +310,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     [tickAll],
   );
   const recentSetId = useMemo(() => (readOnly ? latestTickedSetId(log) : null), [readOnly, log]);
+  // The new logger (Luis's direction) when its switch is on (lib/logger-v2-flag.ts); off, everything below is as before.
+  const v2 = useLoggerV2();
+  const v2Ref = useRef(v2);
+  v2Ref.current = v2;
   const coachName = coachFirstName(useCoachProfile()?.name);
   const planNote = usePlanNote(log.workoutId);
   // The coach's note on each exercise of the plan, by the log's exercise (the iPad note card).
@@ -517,7 +524,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         const picked = withPick(exId)(l);
         const doc = picked.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
         if (!doc) return l;
-        return addDropSet(picked, exId, setId, dropId, progressionRef.current.units, prefillSets(doc, lastRef.current, progressionRef.current), nowIso());
+        // Logger v2: a bodyweight exercise's drop works from its added weight (shared addLoggerDrop; the same as
+        // addDropSet for every other exercise).
+        const add = v2Ref.current ? addLoggerDrop : addDropSet;
+        return add(picked, exId, setId, dropId, progressionRef.current.units, prefillSets(doc, lastRef.current, progressionRef.current), nowIso());
       });
     },
     [fieldNav, op, withPick],
@@ -1183,6 +1193,65 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const nextSection = stepPlace(sections, { section: sectionIndex, page: section.pages.length - 1 }, 1);
   const action = nextAction(log, sections, here);
   const firstAt = sections.findIndex((x) => x.pages.length > 0);
+  const undoToast = (
+    // One bar (one live region) for both: a set delete's Undo, else Mark all's.
+    <UndoToast
+      id={deleted ? -deleted.id : (undo?.id ?? 0)}
+      message={deleted ? deleted.message : (undo?.message ?? null)}
+      onUndo={deleted ? undoDeleteNow : undoMarkAllNow}
+      onHide={() => {
+        if (deleted) {
+          setDeleted((d) => (d?.id === deleted.id ? null : d));
+          return;
+        }
+        undoRef.current = null;
+        setUndo(null);
+      }}
+      durationMs={deleted ? DELETE_UNDO_MS : undefined}
+      focusUndo={deleted !== null}
+      paused={keyboardUp}
+      testID={deleted ? 'delete-toast' : 'mark-all-toast'}
+      undoTestID={deleted ? 'delete-undo' : 'mark-all-undo'}
+    />
+  );
+  if (v2) {
+    return (
+      <FieldNavContext.Provider value={fieldNav}>
+        <View style={styles.fill}>
+          <LoggerV2Pages
+            log={log}
+            sections={sections}
+            here={here}
+            units={units}
+            last={last}
+            history={history}
+            details={details}
+            handlers={handlers}
+            readOnly={readOnly}
+            recentSetId={recentSetId}
+            title={headerLines(log, sections, here).title}
+            coachName={coachName}
+            coachNote={planNote.workout}
+            exerciseNotes={exerciseNotes}
+            lastLoaded={lastLoadedKey !== null && lastLoadedKey === exerciseKey}
+            onPlace={(to) => setScreen({ mode: 'pages', ...to })}
+            onSections={() => setScreen({ mode: 'overview' })}
+            onClose={askLeave}
+            onMarkAll={markAllNow}
+            onFinish={() => setFinishOpen(true)}
+            onAddExercise={can.addExercise ? (afterBlockId) => addExercise(afterBlockId) : null}
+            addExerciseReason={(blockId) => (canAddLogExercise(log) || canAddToSuperset(log, blockId) ? null : ADD_EXERCISE_LIMIT)}
+            showInfo={setInfo}
+            toast={undoToast}
+            toastOpen={undo !== null || deleted !== null}
+            Scroll={PageScroll}
+          />
+          {pill}
+          {sheets}
+        </View>
+      </FieldNavContext.Provider>
+    );
+  }
   return (
     <FieldNavContext.Provider value={fieldNav}>
       <View style={styles.fill}>
@@ -1219,27 +1288,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onNext={(page) => goNext({ section: sectionIndex, page })}
           toastOpen={undo !== null || deleted !== null}
           onAddExercise={can.addExercise ? (afterBlockId) => addExercise(afterBlockId) : null}
-          toast={
-            // One bar (one live region) for both: a set delete's Undo, else Mark all's.
-            <UndoToast
-              id={deleted ? -deleted.id : (undo?.id ?? 0)}
-              message={deleted ? deleted.message : (undo?.message ?? null)}
-              onUndo={deleted ? undoDeleteNow : undoMarkAllNow}
-              onHide={() => {
-                if (deleted) {
-                  setDeleted((d) => (d?.id === deleted.id ? null : d));
-                  return;
-                }
-                undoRef.current = null;
-                setUndo(null);
-              }}
-              durationMs={deleted ? DELETE_UNDO_MS : undefined}
-              focusUndo={deleted !== null}
-              paused={keyboardUp}
-              testID={deleted ? 'delete-toast' : 'mark-all-toast'}
-              undoTestID={deleted ? 'delete-undo' : 'mark-all-undo'}
-            />
-          }
+          toast={undoToast}
         />
         {pill}
         {sheets}
