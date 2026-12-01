@@ -3,3 +3,9 @@ export const STATIC_PAGES: string[];
 export function everyPageHeaders(manifest: {
   headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
 }): [string, string][];
+export const SNAPSHOT_PAGES: string[];
+export const NONCE_PLACEHOLDER: string;
+export function snapshotOf(
+  res: { status: number; headers: [string, string][]; html: string },
+  siteKey: string,
+): { html: string; headers: [string, string][] };

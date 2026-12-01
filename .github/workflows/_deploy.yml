@@ -308,6 +308,11 @@ jobs:
           # Staging has no analytics: its events would land in production's PostHog project.
           NEXT_PUBLIC_POSTHOG_KEY: ${{ inputs.target == 'production' && secrets.PROD_POSTHOG_KEY || '' }}
           NEXT_PUBLIC_POSTHOG_HOST: https://us.i.posthog.com
+          # Each target's Cloudflare Turnstile SITE key: public by design (every sign-in page shows it), the same value
+          # as that Worker's TURNSTILE_SITE_KEY. Baked in so the sign-in pages can be prebuilt (apps/web/src/lib/
+          # static-pages.ts, CPU per request on the Workers free plan). The secret key stays a Worker secret.
+          # Changing the widget means changing both this and the Worker var.
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ inputs.target == 'production' && '0x4AAAAAAGWe4YMwfw0Hm8NZ' || '0x4AAAAAAGZPkld9p264nsTC' }}
           # NEXT_PUBLIC_SESSION_REPLAY is deliberately not set: coach-site recordings are off (they show client data)
           # until there is a consent banner. Security batch, 2026-11-21.
           # Skew protection (docs/runbooks/environments.md): only when the repository variable WEB_SKEW_PROTECTION is
