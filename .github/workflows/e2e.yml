@@ -53,10 +53,9 @@ jobs:
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
-      - name: Start Supabase and seed demo users
+      - name: Start Supabase (applies migrations and seed.sql) and reload auth templates
         run: |
           supabase start -x studio,imgproxy,vector,logflare,supavisor
-          supabase db reset
           bash scripts/reload-auth-templates.sh
       - name: Write Edge Function env (invite emails go to the local mail catcher)
         run: |
@@ -133,10 +132,9 @@ jobs:
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
-      - name: Start Supabase and seed demo users
+      - name: Start Supabase (applies migrations and seed.sql) and reload auth templates
         run: |
           supabase start -x studio,imgproxy,vector,logflare,supavisor
-          supabase db reset
           bash scripts/reload-auth-templates.sh
       - name: Write Edge Function env (invite emails go to the local mail catcher)
         run: |
@@ -204,10 +202,9 @@ jobs:
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
-      - name: Start Supabase and seed demo users
+      - name: Start Supabase (applies migrations and seed.sql) and reload auth templates
         run: |
           supabase start -x studio,imgproxy,vector,logflare,supavisor
-          supabase db reset
           bash scripts/reload-auth-templates.sh
       - name: Write web and admin env
         run: |
