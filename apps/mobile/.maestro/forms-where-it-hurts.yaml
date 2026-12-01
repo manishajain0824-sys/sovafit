@@ -1,7 +1,8 @@
 # "Show us where" in the intake (Luis, Nov 2026). Coach "Luca Bravo" sends client "Vera Kim" the ready-made "Initial
 # client interview". In Health & Lifestyle a Yes to "Any pain or limits right now?" shows the written "Where?" and,
 # under it, the body figure → a tap on the front of the right knee opens the add sheet (side Right, Pain, a note) →
-# Save → the step lists "1. Right knee · Pain" (read back from the server) → the form sends as before. A second run of
+# Save → the step lists "1. Right knee · Pain" (read back from the server) → a second tap on the knee opens that flag
+# instead of adding another → the form sends as before. A second run of
 # the step shows Skip folding it away. Written for the next simulator pass; not run yet.
 # Run via `pnpm --filter mobile e2e .maestro/forms-where-it-hurts.yaml`.
 appId: app.caltracker.client
@@ -179,6 +180,17 @@ env:
     visible: '1. Right knee · Pain'
     timeout: 10000
 - takeScreenshot: intake-where-3-saved
+# The same knee again opens that flag to change (Mark healed shows), never a second "Right knee · Pain".
+- tapOn:
+    id: where-figure
+    point: '31%,70%'
+- extendedWaitUntil:
+    visible:
+      id: flag-heal
+    timeout: 5000
+- tapOn:
+    id: flag-sheet-close
+- assertNotVisible: '2. Right knee · Pain'
 - tapOn:
     id: where-skip
 - assertVisible: '.*1 spot on your body map for Luca.*'
