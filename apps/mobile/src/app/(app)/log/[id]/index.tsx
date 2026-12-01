@@ -920,8 +920,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             title: 'Add to this superset',
             testID: 'add-into-superset',
             disabled: !into,
-            // A 4th exercise no longer fits the one table: say the page will show round by round (design review).
-            detail: !into ? SUPERSET_FULL : block.exercises.length >= 3 ? 'Every round; with 4 the sets show round by round' : 'Done back to back with the others, every round',
+            detail: !into ? SUPERSET_FULL : 'Done back to back with the others, every round',
             onPress: () => setPicker({ mode: 'into', intoBlockId: block.id }),
           },
           {

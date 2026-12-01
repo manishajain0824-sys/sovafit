@@ -110,7 +110,12 @@ export function weekStrip(
     const mine = workouts.filter((w) => w.scheduledOn === date);
     const extra = extras.filter((x) => x.day === date);
     const hasWorkout = mine.length > 0 || extra.length > 0;
-    const done = hasWorkout && mine.every((w) => statuses[w.id]?.kind === 'done') && extra.every((x) => x.status === 'completed');
+    // Planned workouts decide a planned day: once they're all done it keeps its ✓ while an extra one is still going
+    // (Fable review of #99). A day with only extras is done once every extra is finished.
+    const done =
+      hasWorkout &&
+      mine.every((w) => statuses[w.id]?.kind === 'done') &&
+      (mine.length > 0 || extra.every((x) => x.status === 'completed'));
     const isToday = date === today;
     const label = [formatDayLabel(date), hasWorkout ? 'workout' : 'rest day', done ? 'done' : null, isToday ? 'today' : null]
       .filter(Boolean)

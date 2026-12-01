@@ -526,7 +526,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               <h3 className={cx('h3')}>Log a workout</h3>
               <p>
                 Every set has its weight and reps, with last time’s numbers as a
-                guide. Rest timers run between sets.
+                guide.
               </p>
               <ul className={cx('ticks')}>
                 <li>
@@ -569,7 +569,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                   >
                     <path d="M5 12.5l4.5 4.5L19 7.5" />
                   </svg>
-                  Rest timer between sets
+                  Note, Swap, + Exercise and Last time in one row
                 </li>
               </ul>
             </article>

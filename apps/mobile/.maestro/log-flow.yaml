@@ -98,26 +98,47 @@ env:
 - assertVisible:
     id: pages-sections
     text: 'Superset A · Round 1 of 2 ▾'
-# The title is just "Superset A", the rest said once beside it; the sets are one table, a line per round.
+# The title is just "Superset A", the rest said once beside it; the current round is a card, the next one faded.
 - assertVisible:
-    id: superset-table-1
+    id: round-heading-1-1
+    text: 'Round 1 of 2'
+# Only the current round is open (LG1): round 2 waits folded.
+- assertVisible:
+    id: round-heading-1-2
+    text: 'Round 2'
 - assertVisible:
     id: exercise-name-1-0
     text: 'Pullups'
 - assertVisible:
     id: superset-intro-1
     text: 'Back to back, then rest 1:00'
-# One ✓ ticks round 1 for both exercises; the header moves to round 2.
 - tapOn:
-    id: line-tick-1-1-normal-0
+    id: tick-1-0-0
+- tapOn:
+    id: tick-1-1-0
+# Round 1 is done: it folds into one line with its numbers.
 - extendedWaitUntil:
     visible:
-      id: pages-sections
-      text: 'Superset A · Round 2 of 2 ▾'
+      id: round-1-1
+      text: 'Round 1, done.*Show its sets.'
+    timeout: 5000
+- assertNotVisible:
+    id: tick-1-0-0
+# Tap it to open (its sets are grey and still editable), tap again to fold.
+- tapOn:
+    id: round-1-1
+- assertVisible:
+    id: tick-1-0-0
+    text: 'checkbox, checked'
+- tapOn:
+    id: round-1-1
+- extendedWaitUntil:
+    notVisible:
+      id: tick-1-0-0
     timeout: 5000
 - assertVisible:
-    id: line-tick-1-1-normal-0
-    text: 'checkbox, checked'
+    id: round-heading-1-2
+    text: 'Round 2 of 2'
 - assertVisible:
     id: superset-heading-1
     text: 'Superset A'
