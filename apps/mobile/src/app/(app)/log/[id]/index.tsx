@@ -134,6 +134,7 @@ import {
 import { tapHaptic } from '@/lib/log-notifications';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useLoggerV2 } from '@/lib/logger-v2-flag';
+import { offsetAfterKeyboard } from '@/lib/logger-v2-scroll';
 import { LoggerV2Pages } from '@/components/log-v2/logger-v2-pages';
 import { LastTimeSheet } from '@/components/log-v2/last-time-sheet';
 import { fetchPastSessions } from '@/lib/past-sessions-api';
@@ -1708,7 +1709,18 @@ function SectionPages({
  * automaticallyAdjustKeyboardInsets: that scrolled the box above the keypad first and the bar's scroll came after (two
  * jumps, and taps landing on the row that slid under the finger).
  */
-function PageScroll({ page, children, style, ...props }: { page: number; children: ReactNode } & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>) {
+function PageScroll({
+  page,
+  children,
+  style,
+  restoreAfterKeyboard = false,
+  ...props
+}: {
+  page: number;
+  children: ReactNode;
+  /** Logger v2: once the keypad closes, go back to where the page was before it came up (offsetAfterKeyboard). */
+  restoreAfterKeyboard?: boolean;
+} & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>) {
   const nav = useContext(FieldNavContext);
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const frame = useRef<ComponentRef<typeof View>>(null);
@@ -1736,10 +1748,21 @@ function PageScroll({ page, children, style, ...props }: { page: number; childre
       }),
     [nav, page],
   );
+  // Logger v2: where the page was when the keypad came up.
+  const beforeKeyboard = useRef<number | null>(null);
+  useEffect(() => {
+    if (restoreAfterKeyboard && keyboardTop !== null && beforeKeyboard.current === null) beforeKeyboard.current = offset.current;
+  }, [keyboardTop, restoreAfterKeyboard]);
   // The keypad went: glide back if the page was scrolled into the room it had made (no jump, no blank band).
   useEffect(() => {
     if (keyboardTop !== null) return;
     const max = Math.max(0, sizes.current.content - sizes.current.view);
+    if (restoreAfterKeyboard) {
+      const to = offsetAfterKeyboard(beforeKeyboard.current, offset.current, max);
+      beforeKeyboard.current = null;
+      if (to !== null) ref.current?.scrollTo({ y: to, animated: true });
+      return;
+    }
     if (offset.current > max) ref.current?.scrollTo({ y: max, animated: true });
   }, [keyboardTop]);
   return (
