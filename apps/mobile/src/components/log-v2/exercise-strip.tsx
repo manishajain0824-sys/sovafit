@@ -11,7 +11,7 @@ import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { useLogLayout } from '@/lib/log-layout';
-import { isCompact } from '@/lib/logger-v2-layout';
+import { isCompact, stripSizes, type StripSizes } from '@/lib/logger-v2-layout';
 import { stripLanding, stripOffset, stripStartWidth } from '@/lib/strip-logic';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -19,15 +19,10 @@ import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
-const TAB_WIDTH = 72;
-const CARD_HEIGHT = 76;
-const CARD_HEIGHT_COMPACT = 64;
-const TAB_HEIGHT = 62;
-const TAB_HEIGHT_COMPACT = 54;
 
-function Tab({ tab, side, flush, compact, onPress }: { tab: StripTab | null; side: 'left' | 'right'; flush: boolean; compact: boolean; onPress: () => void }) {
+function Tab({ tab, side, flush, sizes, onPress }: { tab: StripTab | null; side: 'left' | 'right'; flush: boolean; sizes: StripSizes; onPress: () => void }) {
   const { logText: text, space } = useTheme();
-  if (!tab) return <View style={styles.tabSpace} />;
+  if (!tab) return <View style={{ width: sizes.tabWidth }} />;
   const left = side === 'left';
   const dot = tab.number !== null ? <ExerciseDot index={tab.number - 1} accessible={false} sized={{ dot: 17, numeral: 10 }} /> : null;
   const done = tab.doneThisRound ? (
@@ -43,7 +38,7 @@ function Tab({ tab, side, flush, compact, onPress }: { tab: StripTab | null; sid
       accessibilityLabel={`${left ? 'Previous' : 'Next'} exercise: ${tab.name}${tab.nextRound ? ', next round' : ''}${tab.doneThisRound ? ', done this round' : ''}`}
       style={({ pressed }) => [
         styles.tab,
-        compact && styles.tabCompact,
+        { width: sizes.tabWidth, height: sizes.tab },
         flush ? (left ? styles.tabLeft : styles.tabRight) : styles.tabWhole,
         { paddingHorizontal: space[2], gap: 3 },
         pressed && { opacity: pressedOpacity },
@@ -63,13 +58,13 @@ function Tab({ tab, side, flush, compact, onPress }: { tab: StripTab | null; sid
 }
 
 /** A neighbour's card while the strip is being swiped: where the current card sits, with that exercise's name. */
-function PeekCard({ tab, width, height }: { tab: StripTab; width: number; height: number }) {
+function PeekCard({ tab, width, height, sizes }: { tab: StripTab; width: number; height: number; sizes: StripSizes }) {
   const { logText: text, space, radius } = useTheme();
   return (
-    <View style={{ width, height, paddingHorizontal: TAB_WIDTH + space[2], justifyContent: 'center' }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+    <View style={{ width, height, paddingHorizontal: sizes.tabWidth + space[2], justifyContent: 'center' }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       <View style={[styles.card, { height, borderRadius: radius.button, gap: space[2.5], paddingHorizontal: space[2.5] }, styles.peek]}>
         {tab.number !== null ? <ExerciseDot index={tab.number - 1} accessible={false} sized={{ dot: 20, numeral: 11 }} /> : null}
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.name]}>
+        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.name, { fontSize: sizes.name, lineHeight: sizes.nameLine }]}>
           {tab.name}
         </Text>
       </View>
@@ -100,7 +95,8 @@ export function ExerciseStrip({
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   // iPhone SE: a shorter strip (the mock-up's SE sizes), so the sets below fit without scrolling.
   const compact = isCompact(windowWidth, windowHeight);
-  const cardHeight = compact ? CARD_HEIGHT_COMPACT : CARD_HEIGHT;
+  const sizes = stripSizes(windowWidth, windowHeight);
+  const cardHeight = sizes.card;
   const layout = useLogLayout();
   // Drawn at once from the window (capped to the column); onLayout corrects it. Starting at 0 left the strip blank on
   // the first open after Start on iPhone 17 and iPad (Fable device review, round 2).
@@ -123,7 +119,7 @@ export function ExerciseStrip({
   };
   const strip = (
     <View style={[styles.strip, { width, height: cardHeight, gap: space[2] }]}>
-      <Tab tab={prev} side="left" flush={flush} compact={compact} onPress={onPrev} />
+      <Tab tab={prev} side="left" flush={flush} sizes={sizes} onPress={onPrev} />
       <View style={styles.flex}>
         <Pressable
           testID="strip-current"
@@ -146,19 +142,24 @@ export function ExerciseStrip({
           style={({ pressed }) => [styles.card, { height: cardHeight, borderRadius: radius.button, gap: space[2.5], paddingHorizontal: space[2.5] }, pressed && { opacity: pressedOpacity }]}
         >
           <View>
-            <ExerciseThumb name={current.name} detail={detail} testID="strip-thumb" />
+            <ExerciseThumb name={current.name} detail={detail} testID="strip-thumb" size={sizes.thumb} />
             {current.number !== null ? (
               <View style={styles.thumbDot}>
                 <ExerciseDot index={current.number - 1} accessible={false} sized={{ dot: 20, numeral: 11 }} />
               </View>
             ) : null}
           </View>
-          <Text testID="strip-current-name" maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.name]}>
+          <Text
+            testID="strip-current-name"
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            numberOfLines={2}
+            style={[text('body'), styles.name, { fontSize: sizes.name, lineHeight: sizes.nameLine }]}
+          >
             {current.name}
           </Text>
         </Pressable>
       </View>
-      <Tab tab={next} side="right" flush={flush} compact={compact} onPress={onNext} />
+      <Tab tab={next} side="right" flush={flush} sizes={sizes} onPress={onNext} />
     </View>
   );
   return (
@@ -187,9 +188,9 @@ export function ExerciseStrip({
           onMomentumScrollEnd={onEnd}
           keyboardShouldPersistTaps="handled"
         >
-          {prev ? <PeekCard tab={prev} width={width} height={cardHeight} /> : null}
+          {prev ? <PeekCard tab={prev} width={width} height={cardHeight} sizes={sizes} /> : null}
           {strip}
-          {next ? <PeekCard tab={next} width={width} height={cardHeight} /> : null}
+          {next ? <PeekCard tab={next} width={width} height={cardHeight} sizes={sizes} /> : null}
         </ScrollView>
       ) : (
         <View style={{ height: cardHeight }} />
@@ -201,10 +202,7 @@ export function ExerciseStrip({
 const styles = StyleSheet.create({
   strip: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
-  tabSpace: { width: TAB_WIDTH },
   tab: {
-    width: TAB_WIDTH,
-    height: TAB_HEIGHT,
     justifyContent: 'center',
     backgroundColor: palette.card,
     borderWidth: 1,
@@ -212,7 +210,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   // Flush with the screen's edges: only the inner corners are round.
-  tabCompact: { height: TAB_HEIGHT_COMPACT },
   tabWhole: { borderRadius: 14 },
   peek: { opacity: 0.6 },
   tabLeft: { borderLeftWidth: 0, borderTopRightRadius: 14, borderBottomRightRadius: 14 },

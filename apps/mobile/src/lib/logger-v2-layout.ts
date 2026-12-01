@@ -19,3 +19,19 @@ export function loggerV2Layout(base: LogLayout, width: number, height: number): 
   if (!isCompact(width, height)) return out;
   return { ...out, box: tapTarget.min, number: 20, gutter: 12 };
 }
+
+/** The exercise strip's sizes: the current exercise's card, its photo and name, and the neighbour tabs beside it. */
+export type StripSizes = { card: number; thumb: number; name: number; nameLine: number; tab: number; tabWidth: number };
+
+/**
+ * A taller, more prominent current-exercise card (Luis, mock-up screen a: "make the current exercise card bigger, use
+ * the empty space at the bottom"). It grows into the spare room under the Sets card, measured on device in the round-3
+ * review: about 31 pt on iPhone SE and 44 pt on iPhone 17 with a 3-set exercise and Drop set / Add set. So the SE card
+ * grows by 16 pt (15 pt still spare, nothing scrolls) and a regular phone's by 24; an iPad, with room to spare, more.
+ * The tabs keep about the same share of the card's height, the name grows by one or two points (moderate type).
+ */
+export function stripSizes(width: number, height: number): StripSizes {
+  if (isCompact(width, height)) return { card: 80, thumb: 48, name: 18, nameLine: 22, tab: 66, tabWidth: 72 };
+  if (width >= 600) return { card: 112, thumb: 68, name: 21, nameLine: 26, tab: 92, tabWidth: 84 };
+  return { card: 100, thumb: 60, name: 19, nameLine: 23, tab: 82, tabWidth: 72 };
+}
