@@ -20,7 +20,7 @@ import {
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { clockTyping, type ActualPatch, type StepField, type Units } from '@caltracker/shared';
 import { ChevronIcon, TrashIcon } from '@/components/ui/icons';
-import { invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
+import { cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
 import { revealDelta } from '@/lib/keyboard-reveal';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
@@ -442,7 +442,7 @@ export function Cell({
   const suggestion = draft === '' && !row.done && NUMERIC.test(cell.placeholder) ? cell.placeholder : null;
   const label = `${who}${SPOKEN[cell.field]}${cell.field === 'reps' ? '' : ` in ${cell.unit}`}`;
   // Read only, a set still to come shows the plan in grey (approved LG5 board), never "–" when there is one.
-  const shown = draft || (row.done ? '' : cell.placeholder) || '–';
+  const shown = draft || cellPlaceholder(cell, row.done) || '–';
   // A straight page's weight unit is in its column header ("LB EACH" / "LB", build 13; unitAt 'none'). A superset row
   // has no header, so its weight box carries "lb" / "kg" like the reps box carries "reps" (owner, 30 Nov), except
   // while the box has no number at all ("–"). VoiceOver hears the unit either way (label above).
@@ -475,7 +475,7 @@ export function Cell({
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       accessibilityLabel={label}
       accessibilityHint={invalid ?? (readOnly ? READ_ONLY_HINT : (WORD_HINTS[cell.placeholder.replace(/kg|lb/, 'unit')] ?? undefined))}
-      placeholder={row.done ? '' : cell.placeholder || '–'}
+      placeholder={cellPlaceholder(cell, row.done) || (row.done ? '' : '–')}
       placeholderTextColor={faded ? palette.borderStrong : plannedText}
       onFocus={() => {
         setFocused(true);

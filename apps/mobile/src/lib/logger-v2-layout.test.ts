@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { logLayoutFor } from './log-layout-logic';
-import { COMPACT_HEIGHT, V2_MAX_WIDTH, isCompact, loggerV2Layout } from './logger-v2-layout';
+import { COMPACT_HEIGHT, V2_MAX_WIDTH, IPAD_STRIP_SCALE, isCompact, loggerV2Layout, stripSizes } from './logger-v2-layout';
 
 describe('loggerV2Layout', () => {
   it('iPhone SE is compact: 44 pt boxes, 20 pt numbers, a 12 pt gutter', () => {
@@ -25,5 +25,35 @@ describe('loggerV2Layout', () => {
   });
   it('a short window that is wide (iPad split view) is not compact', () => {
     expect(isCompact(700, COMPACT_HEIGHT - 1)).toBe(false);
+  });
+});
+
+describe('stripSizes (a bigger current-exercise card, Luis; the approved mock-up)', () => {
+  it('iPhone 17-class phones: a 112 pt card, a 74 pt photo and an 18 pt name', () => {
+    expect(stripSizes(402, 874)).toMatchObject({ card: 112, thumb: 74, name: 18, tab: 86, tabWidth: 72 });
+  });
+  it('iPhone SE: an 84 pt card (20 pt taller, inside the ~31 pt measured spare, leaving 8 or more)', () => {
+    const s = stripSizes(375, 667);
+    expect(s).toMatchObject({ card: 84, thumb: 60, tab: 68, tabWidth: 68 });
+    expect(31 - (s.card - 64)).toBeGreaterThanOrEqual(8);
+  });
+  it('an iPad scales the phone in proportion, with moderate type', () => {
+    const phone = stripSizes(402, 874);
+    const ipad = stripSizes(820, 1180);
+    for (const k of ['card', 'thumb', 'tab', 'tabWidth'] as const) expect(ipad[k] / phone[k]).toBeCloseTo(IPAD_STRIP_SCALE, 1);
+    expect(ipad.name).toBeLessThanOrEqual(21);
+  });
+  it('the photo and the name fit inside the card everywhere', () => {
+    for (const [w, h] of [
+      [375, 667],
+      [402, 874],
+      [820, 1180],
+      [1366, 1024],
+    ] as const) {
+      const s = stripSizes(w, h);
+      expect(s.thumb).toBeLessThan(s.card);
+      expect(s.nameLine * s.nameLines).toBeLessThanOrEqual(s.card - 16);
+      expect(s.tab).toBeLessThan(s.card);
+    }
   });
 });
