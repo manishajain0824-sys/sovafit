@@ -36,7 +36,7 @@ import { AddExerciseTool } from './exercise-tools';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
-import { dropsSuffix, summaryFit, summarySizes, type SummarySizes } from '@/lib/round-summary-fit';
+import { summaryFit, summarySizes, type SummarySizes } from '@/lib/round-summary-fit';
 import { supersetPagePlan, supersetTableLines, tableColumns } from '@/lib/superset-table';
 import { SupersetSetsTable, type LineEntry } from './superset-table';
 import { Divider } from '@/components/ui/divider';
@@ -701,10 +701,10 @@ export function SupersetPage({
 
 /**
  * A folded round's numbers, on one line that never wraps (owner, 30 Nov; the approved stacked-v3 mock-up), at the
- * biggest size that fits (summaryFit: 20 pt dots, 15 pt bold values; three or more items step down to 90%, 85%, 80%,
- * 75%; else the first parts, "…" and the drops count, which never goes). Drops show as one count at the end
- * ("· +2 drops"), never as a list. The label and chevron beside it keep their room. The round's button reads every
- * part, drops included, to VoiceOver, so this is hidden from it.
+ * biggest size that fits (summaryFit: 20 pt dots, 15 pt bold values; any count steps down to 90%, 85%, 80%,
+ * then compact 75% and 70% with "220×10" and "+3↓"; else the first parts, "…" and the drops count, which never
+ * goes). Drops show as one count at the end ("· +2 drops"), never as a list. The label and chevron beside it keep their
+ * room. The round's button reads every part, drops included, to VoiceOver, so this is hidden from it.
  */
 function FoldedSummary({ round }: { round: RoundModel }) {
   const { fontScale } = useWindowDimensions();
@@ -727,9 +727,13 @@ function FoldedSummary({ round }: { round: RoundModel }) {
       </View>
     );
   }
-  const texts = round.parts.map((part) => part.main);
-  const drops = dropsSuffix(round.parts.reduce((n, part) => n + part.drops, 0));
-  const { sizes: s, shown, suffix, ellipsis } = summaryFit(texts, width, fontScale, drops);
+  const drops = round.parts.reduce((n, part) => n + part.drops, 0);
+  const { sizes: s, texts, shown, suffix, ellipsis } = summaryFit(
+    round.parts.map((part) => part.main),
+    width,
+    fontScale,
+    drops,
+  );
   const parts = round.parts.slice(0, shown);
   return (
     <View style={[line, { columnGap: s.partGap }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...hidden}>
@@ -747,9 +751,9 @@ function FoldedSummary({ round }: { round: RoundModel }) {
         </Text>
       ) : null}
       {/* The drops count always shows (its room is kept first); values are cut before it. */}
-      {suffix && drops ? (
+      {suffix ? (
         <Text allowFontScaling={false} numberOfLines={1} style={valueStyle(s)}>
-          {drops}
+          {suffix}
         </Text>
       ) : null}
     </View>
