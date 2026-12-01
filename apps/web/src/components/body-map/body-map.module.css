@@ -37,7 +37,7 @@
 .pinRing { fill: color-mix(in srgb, var(--ct-warning) 35%, transparent); stroke: var(--ct-warning); }
 .pinDot { fill: var(--ct-ink); stroke: var(--ct-bg); }
 .pinText { fill: var(--ct-bg); font-weight: 800; font-family: inherit; }
-.sides { fill: var(--ct-ink-muted); font-size: 15px; font-weight: 800; font-family: inherit; }
+.sides { fill: var(--ct-ink-muted); font-weight: 800; font-family: inherit; }
 
 .legend { display: flex; flex-wrap: wrap; gap: var(--ct-space-1) var(--ct-space-3); margin: 0; padding: 0; list-style: none; font-size: var(--ct-size-caption); font-weight: 700; }
 .legend li { display: inline-flex; align-items: center; gap: var(--ct-space-1); }

@@ -269,6 +269,8 @@ test('flags the client pinned in the intake show on the Overview body map with t
   }
 
   await signInAsCoach(page);
+  // An iPad in portrait: the Overview's card is narrow (numbered pins and a key).
+  await page.setViewportSize({ width: 768, height: 1000 });
   await page.goto(`/clients/${clientId}`);
   const card = page.getByTestId('flags-card');
   // Newest first: the knee is 1, the shoulder 2; the front map names both, and the list matches its numbers.
@@ -279,6 +281,8 @@ test('flags the client pinned in the intake show on the Overview body map with t
   const rows = card.getByRole('list', { name: 'Open flags, newest first' }).getByRole('listitem');
   await expect(rows.first()).toContainText('Left knee');
   await expect(rows.nth(1)).toContainText('Right shoulder');
+  // A narrow card (this window): the same short labels in a key under the figures.
+  await expect(card.getByTestId('flag-key')).toHaveText(/1L knee· Pain.*2R shoulder· Pain/);
   // A mouse over a pin shows its label.
   const pin = card.locator('[data-view="front"] [data-pin="2"] circle').first();
   const box = (await pin.boundingBox())!;
@@ -290,8 +294,11 @@ test('flags the client pinned in the intake show on the Overview body map with t
   await page.setViewportSize({ width: 1440, height: 1000 });
   for (const path of [`/clients/${clientId}`, `/clients/${clientId}/limitations`]) {
     await page.goto(path);
-    const labels = page.getByTestId('flags-card').getByTestId('flag-callout');
-    await expect(labels.filter({ hasText: 'Right shoulder · Pain' }).first()).toBeVisible();
-    await expect(labels.filter({ hasText: 'Left knee · Pain' }).first()).toBeVisible();
+    // "2 R shoulder · Pain", with the whole name as its tooltip.
+    // The card draws two label layouts and its width shows one.
+    const labels = page.getByTestId('flags-card').getByTestId('flag-callout').filter({ visible: true });
+    await expect(labels.and(page.locator('[title="2. Right shoulder · Pain"]'))).toBeVisible();
+    await expect(labels.and(page.locator('[title="2. Right shoulder · Pain"]'))).toHaveText('2R shoulder· Pain');
+    await expect(labels.and(page.locator('[title="1. Left knee · Pain"]'))).toBeVisible();
   }
 });

@@ -8,45 +8,55 @@
 /* The small front and back figures side by side, centred. */
 .maps { display: flex; justify-content: center; gap: var(--ct-space-2); padding-block: var(--ct-space-1); }
 
-/* Labels beside the figure (FlagCalloutMap sets the sizes as --callout-* variables): hidden on a narrow card, where the
-   numbered pins and the list under them do the job. From 330 px a labelled figure fills a row; from 900 px the front
-   and back sit side by side (narrower, side by side would cut the names short). */
+/* Labels beside the figures (FlagCalloutMap sets the sizes as --callout-* variables), by the card's width:
+   - under 400 px: the figures side by side with numbered pins, and the same short labels in a key under them;
+   - 400–599 px: one figure a row, its labels either side ("beside");
+   - 600 px and up: the front and back side by side, every label outside them ("outside"), so nothing is left blank. */
 .calloutMap { position: relative; flex: none; }
-.leaders, .callout { display: none; }
-@container flags-card (min-width: 330px) {
+.calloutLayer { display: none; }
+.cardBody { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
+.figures { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
+.key {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px var(--ct-space-3);
+  margin: 0; padding: 0; list-style: none;
+}
+.keyItem { display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: var(--ct-size-caption); line-height: 18px; color: var(--ct-ink-muted); white-space: nowrap; }
+.leaders { position: absolute; top: 0; pointer-events: none; overflow: visible; }
+.callout { position: absolute; display: flex; align-items: center; gap: 4px; height: var(--callout-label-h); }
+@container flags-card (min-width: 400px) {
+  .figures:has(.calloutMap[data-callouts]) .key { display: none; }
   .maps:has(.calloutMap[data-callouts]) { flex-direction: column; align-items: stretch; gap: var(--ct-space-4); }
-  .calloutMap[data-callouts] { flex: none; width: 100%; min-width: 0; height: var(--callout-h); }
+  .calloutMap[data-callouts] { width: 100%; min-width: 0; height: var(--callout-h); }
   .calloutMap[data-callouts] .calloutFigure { position: absolute; top: 0; left: calc(50% - var(--callout-fig) / 2); }
-  .calloutMap[data-callouts] .leaders {
-    display: block; position: absolute; top: 0; height: var(--callout-h);
-    left: calc(50% - var(--callout-fig) / 2 - var(--callout-lead)); width: calc(var(--callout-fig) + 2 * var(--callout-lead));
-    pointer-events: none; overflow: visible;
-  }
-  .calloutMap[data-callouts] .callout {
-    display: flex; align-items: center; gap: 5px; position: absolute; height: var(--callout-label-h);
-    max-width: calc(50% - var(--callout-fig) / 2 - var(--callout-lead) - 4px);
-  }
-  .callout[data-side='left'] { right: calc(50% + var(--callout-fig) / 2 + var(--callout-lead) + 4px); flex-direction: row-reverse; }
-  .callout[data-side='right'] { left: calc(50% + var(--callout-fig) / 2 + var(--callout-lead) + 4px); }
+  .calloutMap[data-callouts] [data-mode='beside'] { display: block; }
+  [data-mode='beside'] .leaders { height: var(--callout-h); left: calc(50% - var(--callout-fig) / 2 - var(--callout-lead)); width: calc(var(--callout-fig) + 2 * var(--callout-lead)); }
+  [data-mode='beside'] .callout { max-width: calc(50% - var(--callout-fig) / 2 - var(--callout-lead) - 4px); }
+  [data-mode='beside'] .callout[data-side='left'] { right: calc(50% + var(--callout-fig) / 2 + var(--callout-lead) + 4px); }
+  [data-mode='beside'] .callout[data-side='right'] { left: calc(50% + var(--callout-fig) / 2 + var(--callout-lead) + 4px); }
   /* The labels already say what the hover tip would. */
   .calloutMap[data-callouts] [data-testid='pin-tip'] { display: none; }
 }
-@container flags-card (min-width: 900px) {
-  .maps:has(.calloutMap[data-callouts]) { flex-direction: row; }
-  .maps:has(.calloutMap[data-callouts]) .calloutMap { flex: 1 1 0; width: auto; }
+@container flags-card (min-width: 600px) {
+  .maps:has(.calloutMap[data-callouts]) { flex-direction: row; gap: var(--ct-space-2); }
+  .calloutMap[data-callouts] { flex: 1 1 0; width: auto; height: var(--callout-h-out); }
+  .calloutMap[data-callouts] [data-mode='beside'] { display: none; }
+  .calloutMap[data-callouts] [data-mode='outside'] { display: block; }
+  /* The front keeps to the right of its half, its labels to its left; the back mirrors it. */
+  .calloutMap[data-outward='left'] .calloutFigure { left: calc(100% - var(--callout-fig) - var(--callout-lead)); }
+  .calloutMap[data-outward='right'] .calloutFigure { left: var(--callout-lead); }
+  [data-mode='outside'] .leaders { height: var(--callout-h-out); width: calc(var(--callout-fig) + 2 * var(--callout-lead)); }
+  [data-outward='left'] [data-mode='outside'] .leaders { left: calc(100% - var(--callout-fig) - 2 * var(--callout-lead)); }
+  [data-outward='right'] [data-mode='outside'] .leaders { left: 0; }
+  [data-mode='outside'] .callout { max-width: calc(100% - var(--callout-fig) - 2 * var(--callout-lead) - 4px); }
+  [data-outward='left'] [data-mode='outside'] .callout { right: calc(var(--callout-fig) + 2 * var(--callout-lead) + 4px); }
+  [data-outward='right'] [data-mode='outside'] .callout { left: calc(var(--callout-fig) + 2 * var(--callout-lead) + 4px); }
 }
 .leader { fill: none; stroke: var(--ct-ink-muted); stroke-width: 1; opacity: 0.55; }
 .callout { font-size: var(--ct-size-caption); line-height: var(--callout-label-h); color: var(--ct-ink-muted); white-space: nowrap; }
-.calloutNumber { display: none; flex: none; font-weight: 800; color: var(--ct-ink); }
-.calloutName { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.calloutFull { display: none; }
-/* A tight card: the name without its side, and no number (the leader shows which pin; the tooltip has both). */
-/* Room for the whole name and its number ("1 Right shoulder · Pain") from a 460 px card. */
-@container flags-card (min-width: 460px) {
-  .calloutFull { display: block; }
-  .calloutShort { display: none; }
-  .callout .calloutNumber { display: inline; }
-}
+.calloutNumber { flex: none; font-weight: 800; color: var(--ct-ink); }
+.calloutSide { flex: none; font-weight: 700; color: var(--ct-ink); }
+.calloutPart { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.calloutType { flex: none; font-weight: 600; }
 
 /* ---------- The list ---------- */
 .list { display: flex; flex-direction: column; min-width: 0; }

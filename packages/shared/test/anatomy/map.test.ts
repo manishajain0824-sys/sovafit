@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIGURE_AREAS, calloutLayout, separatePins, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
+import { FIGURE_AREAS, calloutLayout, flagLabel, flagLabelText, separatePins, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
 
 // The body map's tap targets and pins, shared by the coach website and the client app (moved from
 // apps/web/src/components/body-map/state.ts so both draw and hit-test the same way).
@@ -44,11 +44,12 @@ describe('flag pins', () => {
     const front = flagPins(flags, 'front');
     expect(front.map((p) => p.title)).toEqual(['1. Right shoulder · Pain', '2. Left knee · Pain']);
     expect(front[0]!.name).toBe('Right shoulder · Pain');
-    // Without the side, for a tight label: the pin's place shows it.
-    expect(front.map((p) => p.short)).toEqual(['Shoulder · Pain', 'Knee · Pain']);
-    expect(flagPins([{ id: 'k', region: 'knee', side: 'both', type: 'pain' }], 'front')[0]!.short).toBe('Knees · Pain');
-    expect(flagPins([{ id: 'n', region: 'neck', side: 'centre', type: 'injury' }], 'front')[0]!.short).toBe('Neck · Injury');
-    expect(flagPins([f('x', 'knee', 'L')], 'front')[0]!.title).toBeUndefined();
+    // The short label keeps the side as a letter and the type; only the body part may be cut.
+    expect(front.map((p) => flagLabelText(p.short!))).toEqual(['R shoulder · Pain', 'L knee · Pain']);
+    expect(front[0]!.short).toEqual({ side: 'R', part: 'shoulder', type: 'Pain' });
+    expect(flagLabelText(flagLabel('knee', 'both', 'pain'))).toBe('Knees · Pain');
+    expect(flagLabelText(flagLabel('neck', 'centre', 'injury'))).toBe('Neck · Injury');
+    expect(flagLabelText(flagLabel('tfl', 'L', 'limitation'))).toBe('L TFL · Limitation');
     // Labels once per flag on the view, even with a pin on each side.
     expect(flagMapLabels(flags, 'back')).toEqual(['1. Right shoulder · Pain', '2. Left knee · Pain', '3. Both glute medius · Limitation']);
     expect(flagMapLabels(flags, 'front')).toEqual(['1. Right shoulder · Pain', '2. Left knee · Pain']);
@@ -132,6 +133,16 @@ describe('callout labels beside the figure', () => {
     expect(both.callouts[0]!.key).toBe('k');
   });
 
+  it('puts every label on one side when asked (two figures side by side), a Both flag from its nearer pin', () => {
+    const { callouts } = calloutLayout([pin('a', 140, 100), pin('k-0', 79, 293, 'k'), pin('k-1', 121, 293, 'k')], { ...opts, only: 'left' });
+    expect(callouts.map((c) => [c.key, c.side])).toEqual([
+      ['a', 'left'],
+      ['k', 'left'],
+    ]);
+    expect(callouts[1]!.pin.key).toBe('k-0');
+    expect(noCrossing(callouts.map((c) => c.route))).toBe(true);
+  });
+
   it('skips flags labelled on the other view', () => {
     expect(calloutLayout([pin('a', 60, 100), pin('b', 140, 100)], { ...opts, skip: new Set(['a']) }).callouts.map((c) => c.key)).toEqual(['b']);
   });
@@ -167,12 +178,19 @@ describe('callout labels beside the figure', () => {
     expect(callouts.find((c) => c.key === 'neck')!.side).toBe('right');
   });
 
-  it('nudges overlapping pins apart (neck and shoulder) and leaves distant ones alone', () => {
-    const out = separatePins([pin('n', 96, 60), pin('s', 80, 72), pin('k', 79, 293)], 54);
+  it('nudges overlapping pins apart (neck and shoulder), mostly along the limb, and leaves distant ones alone', () => {
+    const out = separatePins([pin('n', 96, 60), pin('s', 80, 72), pin('k', 79, 293)], 50);
     const [n, s, k] = out;
-    expect(Math.hypot(n!.x - s!.x, n!.y - s!.y)).toBeGreaterThanOrEqual(53.9);
+    expect(Math.hypot(n!.x - s!.x, n!.y - s!.y)).toBeGreaterThanOrEqual(49.9);
+    // More up and down than sideways.
+    expect(Math.abs(s!.y - 72)).toBeGreaterThan(Math.abs(s!.x - 80));
     expect(k).toMatchObject({ x: 79, y: 293 });
-    expect(separatePins([pin('a', 50, 50), pin('b', 50, 50)], 20).map((p) => p.x)).toEqual([40, 60]);
+    // Level pins part sideways; the same point parts up and down.
+    expect(separatePins([pin('a', 79, 293), pin('b', 121, 293)], 50).map((p) => p.x)).toEqual([75, 125]);
+    expect(separatePins([pin('a', 50, 50), pin('b', 50, 50)], 20).map((p) => p.y)).toEqual([40, 60]);
+    // Never further than maxShift from its place (a wrist pin stays on the arm).
+    const crowded = separatePins([pin('a', 30, 200), pin('b', 30, 205), pin('c', 30, 210)], 50, 20);
+    expect(crowded.every((p, i) => Math.hypot(p.x - 30, p.y - [200, 205, 210][i]!) <= 20.01)).toBe(true);
   });
 });
 

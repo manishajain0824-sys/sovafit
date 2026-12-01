@@ -40,8 +40,8 @@ export type MapPin = {
   y: number;
   title?: string;
   name?: string;
-  /** The same without the side, for a tight label ("Shoulder · Pain"): the pin's place on the figure shows the side. */
-  short?: string;
+  /** The label beside the figure, in parts ("R" "shoulder" "Pain"), so a tight one shortens the body part only. */
+  short?: FlagLabel;
   /** The flag it belongs to: a Both flag has a pin on each side, and gets one label. */
   group?: string;
 };
@@ -54,21 +54,32 @@ export function flagPins(flags: readonly (Pick<ClientFlag, 'id' | 'region' | 'si
   return flags.flatMap((f, i) => {
     if (f.region === null) return [];
     const name = f.type ? flagTitle({ region: f.region, side: f.side, type: f.type }) : null;
-    const title = name && f.type ? { title: `${i + 1}. ${name}`, name, short: `${shortPlace(f.region, f.side)} · ${FLAG_TYPE_LABELS[f.type]}` } : {};
+    const title = name && f.type ? { title: `${i + 1}. ${name}`, name, short: flagLabel(f.region, f.side, f.type) } : {};
     return pinPoints(f.region, f.side, view).map((p, j) => ({ key: `${f.id}-${j}`, label: String(i + 1), x: p.x, y: p.y, group: f.id, ...title }));
   });
 }
 
-/** A body part without its side: "Shoulder", "Knees" (both), "Neck". */
-function shortPlace(id: BodyRegionId, side: ClientFlag['side']): string {
+/**
+ * A flag's short label, "R shoulder · Pain", "L knee · Pain", "Knees · Pain" (both), "Neck · Injury" (centre): the side
+ * stays as a letter (the front view mirrors the back, so where the label sits can't say it), the body part may be cut
+ * short, the type never.
+ */
+export type FlagLabel = { side: 'L' | 'R' | null; part: string; type: string };
+
+export function flagLabel(id: BodyRegionId, side: ClientFlag['side'], type: ClientFlag['type']): FlagLabel {
   const r = bodyRegion(id);
-  if (!r) return id;
-  if (side === 'both') {
-    const both = r.plural ?? r.name;
-    return both.charAt(0).toUpperCase() + both.slice(1);
-  }
-  return side === 'centre' ? r.name : (r.singular ?? r.name);
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const typeWord = FLAG_TYPE_LABELS[type];
+  if (!r) return { side: null, part: id, type: typeWord };
+  if (side === 'both') return { side: null, part: cap(r.plural ?? r.name), type: typeWord };
+  if (side === 'centre') return { side: null, part: r.name, type: typeWord };
+  // "shoulder", "knee", but "TFL" stays as it is.
+  const part = r.singular ?? r.name;
+  return { side, part: /^[A-Z]{2,}/.test(part) ? part : part.charAt(0).toLowerCase() + part.slice(1), type: typeWord };
 }
+
+/** The short label as one line: "R shoulder · Pain". */
+export const flagLabelText = (l: FlagLabel) => `${l.side ? `${l.side} ` : ''}${l.part} · ${l.type}`;
 
 /** The flags with a pin on one view, as their titles ("1. Right shoulder · Pain"), once each: the map's labels. */
 export function flagMapLabels(flags: readonly (Pick<ClientFlag, 'id' | 'region' | 'side'> & { type: ClientFlag['type'] })[], view: BodyView): string[] {
@@ -161,36 +172,42 @@ export function hitTarget(view: BodyView, point: Point, { areas = false, toleran
 
 /**
  * Pins nudged apart so no two sit closer than `minDistance` (drawing units): the neck and a shoulder, say, would
- * otherwise overlap. Each overlapping pair moves apart along the line between them, a few rounds; the figure's width
- * bounds them. Order and labels stay as they are.
+ * otherwise overlap. Pairs move apart mostly up and down (along the limbs, so a wrist pin stays on the arm), each pin at
+ * most `maxShift` from its place, a few rounds. Order and labels stay as they are.
  */
-export function separatePins(pins: readonly MapPin[], minDistance: number): MapPin[] {
+export function separatePins(pins: readonly MapPin[], minDistance: number, maxShift = minDistance * 0.6): MapPin[] {
   const out = pins.map((p) => ({ ...p }));
-  for (let round = 0; round < 24; round++) {
+  const home = pins.map((p) => ({ x: p.x, y: p.y }));
+  for (let round = 0; round < 40; round++) {
     let moved = false;
     for (let i = 0; i < out.length; i++) {
       for (let j = i + 1; j < out.length; j++) {
         const a = out[i]!;
         const b = out[j]!;
-        let dx = b.x - a.x;
-        let dy = b.y - a.y;
-        let d = Math.hypot(dx, dy);
+        const d = Math.hypot(b.x - a.x, b.y - a.y);
         if (d >= minDistance - 0.01) continue;
-        if (d < 0.01) {
-          // The same point: side by side.
-          dx = 1;
-          dy = 0;
-          d = 1;
-        }
-        const push = (minDistance - Math.hypot(b.x - a.x, b.y - a.y)) / 2;
-        a.x -= (dx / d) * push;
-        a.y -= (dy / d) * push;
-        b.x += (dx / d) * push;
-        b.y += (dy / d) * push;
+        // Along the limb: half weight sideways. Level pins (both knees) still part sideways.
+        let dx = (b.x - a.x) * 0.5;
+        let dy = b.y - a.y;
+        if (Math.abs(dy) < 0.01 && Math.abs(dx) < 0.01) dy = 1;
+        else if (Math.abs(dy) < 0.01) dx = Math.sign(dx);
+        const n = Math.hypot(dx, dy);
+        const push = (minDistance - d) / 2;
+        a.x -= (dx / n) * push;
+        a.y -= (dy / n) * push;
+        b.x += (dx / n) * push;
+        b.y += (dy / n) * push;
         moved = true;
       }
     }
-    for (const p of out) p.x = Math.min(FIGURE_WIDTH - 8, Math.max(8, p.x));
+    out.forEach((p, i) => {
+      const h = home[i]!;
+      const off = Math.hypot(p.x - h.x, p.y - h.y);
+      if (off > maxShift) {
+        p.x = h.x + ((p.x - h.x) / off) * maxShift;
+        p.y = h.y + ((p.y - h.y) / off) * maxShift;
+      }
+    });
     if (!moved) break;
   }
   return out.map((p) => ({ ...p, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }));
@@ -211,6 +228,8 @@ export type CalloutOptions = {
   lead: number;
   /** Flags (pin groups) labelled elsewhere (the other view): numbered pins only here. */
   skip?: ReadonlySet<string>;
+  /** Every label on one side (two figures side by side, labels outside them), else each on its best side. */
+  only?: 'left' | 'right';
 };
 
 /**
@@ -235,11 +254,12 @@ export function calloutLayout(pins: readonly MapPin[], o: CalloutOptions): { cal
   for (const group of ordered) {
     const options = group.flatMap((p) => {
       const natural: 'left' | 'right' | null = p.x < mid - 0.5 ? 'left' : p.x > mid + 0.5 ? 'right' : null;
-      return (['left', 'right'] as const).map((side) => ({
+      return (o.only ? [o.only] : (['left', 'right'] as const)).map((side) => ({
         p,
         side,
-        // Lower is better: a blocked way out, then the far side, then a busier side.
-        cost: (blocked(p, side) ? 100 : 0) + (natural && natural !== side ? 10 : 0) + sides[side].length,
+        // Lower is better: a blocked way out, then the far side, then a busier side, then a longer way out.
+        cost:
+          (blocked(p, side) ? 100 : 0) + (natural && natural !== side ? 10 : 0) + sides[side].length + (side === 'left' ? p.x : FIGURE_WIDTH - p.x) / 1000,
       }));
     });
     const best = options.sort((a, b) => a.cost - b.cost)[0]!;

@@ -53,6 +53,8 @@ export type BodyMapProps = {
   areas?: boolean;
   /** The L / R letters under the feet. */
   showSides?: boolean;
+  /** Smaller pins (a 12 px ring), for maps with several flags close together (the flags card). */
+  compactPins?: boolean;
   /** Width on screen: small (cards, ~110), medium (~170), large (pickers, up to 260 and full width on a phone). */
   size?: 'small' | 'medium' | 'large';
   /** Extra words linked to each region's name (e.g. how pins are numbered). */
@@ -74,7 +76,7 @@ export function parseRegionKey(key: string): { id: BodyRegionId; side: RegionSid
  * stop and the arrow keys move the choice top to bottom), or tap (onTap: the whole figure is one button). It scales
  * with its box, so a phone can pinch-zoom it.
  */
-export function BodyMap({ view, label, states, pins = [], selected = null, onSelect, onTap, areas = false, showSides = true, size = 'medium', describedBy, className }: BodyMapProps) {
+export function BodyMap({ view, label, states, pins = [], selected = null, onSelect, onTap, areas = false, showSides = true, compactPins = false, size = 'medium', describedBy, className }: BodyMapProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const hatchId = `bm${uid}h`;
   const clipId = `bm${uid}c`;
@@ -93,6 +95,9 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
   // Pins keep the same size on screen whatever the figure's size (drawing units per screen pixel).
   // Never below 1, so the number stays at least 12 px for the text-size rule.
   const k = Math.max(1, FIGURE_WIDTH / SIZE_PX[size]);
+  // A pin's ring and dot on screen (px): compact pins leave room between close flags.
+  const ring = compactPins ? 12 : 15;
+  const dot = compactPins ? 8.5 : 9;
 
   const indexOf = (id: string, side: RegionSide) => targets.findIndex((t) => t.id === id && t.side === side);
 
@@ -255,12 +260,12 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       {selectedOutlines}
       <g aria-hidden="true" className={styles.pins}>
         {pins.map((p) => (
-          <circle key={`ring-${p.key}`} cx={p.x} cy={p.y} r={15 * k} strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${2 * k}`} className={styles.pinRing} />
+          <circle key={`ring-${p.key}`} cx={p.x} cy={p.y} r={ring * k} strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${2 * k}`} className={styles.pinRing} />
         ))}
         {pins.map((p) => (
           <g key={`pin-${p.key}`} data-pin={p.label} className={p.title && !interactive && !tappable ? styles.pinTitled : undefined}>
             {p.title ? <title>{p.title}</title> : null}
-            <circle cx={p.x} cy={p.y} r={9 * k} strokeWidth={2 * k} className={styles.pinDot} />
+            <circle cx={p.x} cy={p.y} r={dot * k} strokeWidth={(compactPins ? 1.6 : 2) * k} className={styles.pinDot} />
             <text x={p.x} y={p.y + 4.2 * k} textAnchor="middle" fontSize={12 * k} className={styles.pinText}>
               {p.label}
             </text>
@@ -268,7 +273,8 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
         ))}
       </g>
       {showSides ? (
-        <g aria-hidden="true" className={styles.sides}>
+        /* At least 12 px on screen on a small map too. */
+        <g aria-hidden="true" className={styles.sides} fontSize={Math.max(15, 12 * k)}>
           <text x="20" y="412">{left}</text>
           <text x="170" y="412">{left === 'L' ? 'R' : 'L'}</text>
         </g>
@@ -283,8 +289,8 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
     const unit = FIGURE_WIDTH / box.width;
     const x = (clientX - box.left) * unit;
     const y = (clientY - box.top) * unit;
-    const hit = pins.find((p) => p.title && Math.hypot(p.x - x, p.y - y) <= 15 * k);
-    return hit?.title ? { text: hit.title, x: hit.x / unit, y: (hit.y - 15 * k) / unit } : null;
+    const hit = pins.find((p) => p.title && Math.hypot(p.x - x, p.y - y) <= ring * k);
+    return hit?.title ? { text: hit.title, x: hit.x / unit, y: (hit.y - ring * k) / unit } : null;
   }
   // Tap mode: a clear button over the figure (so the drawing's letters and pin numbers are not part of its name). A
   // pointer tap looks up the body part under the finger; the keyboard (detail 0) names none. The pins' titles describe

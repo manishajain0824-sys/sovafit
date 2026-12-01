@@ -7,7 +7,7 @@ import { flagPins, type RegionSide } from '@/components/body-map/state';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import { markFlagsSeen, setFlagResolved } from '@/app/(coach)/clients/[clientId]/flags-actions';
-import { FlagCalloutMap } from './flag-callout-map';
+import { FlagCalloutMap, FlagLabelWords } from './flag-callout-map';
 import { FlagList } from './flag-list';
 import { FlagSheet, type FlagStart } from './flag-sheet';
 import styles from './flags.module.css';
@@ -44,6 +44,10 @@ export function FlagsCard({
   const mapNoteId = useId();
   const open = openFlagsNewestFirst(flags);
   const frontFlags = new Set(flagPins(open, 'front').flatMap((p) => (p.group ? [p.group] : [])));
+  // One labelled pin per flag, in list order, for the narrow card's key.
+  const keyPins = [...flagPins(open, 'front'), ...flagPins(open, 'back')]
+    .filter((p, i, all) => p.short && all.findIndex((q) => q.group === p.group) === i)
+    .sort((a, b) => Number(a.label) - Number(b.label));
   const firstName = clientName.trim().split(/\s+/)[0] || 'Client';
   // The client added or changed a flag (the iPhone app): showing the card is the coach seeing it, so it leaves Home ›
   // Needs attention (like opening a submitted form).
@@ -86,13 +90,16 @@ export function FlagsCard({
           </Button>
         )}
       </div>
+      <div className={styles.cardBody}>
+      <div className={styles.figures}>
       <div className={styles.maps}>
         {(['front', 'back'] as const).map((view) => (
           <FlagCalloutMap
             key={view}
             view={view}
             // Each flag is labelled once: on the front when it shows there, else on the back.
-            {...(view === 'back' ? { skip: frontFlags } : {})}
+            skip={view === 'back' ? frontFlags : undefined}
+            outward={view === 'front' ? 'left' : 'right'}
             label={readOnly ? (view === 'front' ? 'Front of body' : 'Back of body') : view === 'front' ? 'Flag a body part on the front' : 'Flag a body part on the back'}
             pins={flagPins(open, view)}
             describedBy={readOnly ? undefined : mapNoteId}
@@ -100,12 +107,24 @@ export function FlagsCard({
           />
         ))}
       </div>
+      {/* A narrow card has no room beside the figures: the same short labels go in a key under them. */}
+      {keyPins.length > 0 ? (
+        <ol className={styles.key} aria-hidden="true" data-testid="flag-key">
+          {keyPins.map((p) => (
+            <li key={p.key} className={styles.keyItem} title={p.title}>
+              <FlagLabelWords pin={p} />
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      </div>
       {readOnly ? null : (
         <p id={mapNoteId} className={styles.srOnly} data-ph-safe="">
           Opens New flag. Numbers on the map match the list.
         </p>
       )}
       <FlagList flags={flags} clientFirstName={firstName} readOnly={readOnly} busyId={busyId} onResolve={(f) => setResolved(f, true)} onReopen={(f) => setResolved(f, false)} />
+      </div>
       {error ? <ErrorText code={error} /> : null}
       <div role="status" className={styles.status}>
         {status ? (

@@ -14,6 +14,9 @@ export {
   regionSides,
 } from './muscles';
 export type { BodyAreaId, BodyRegion, BodyRegionId, BodySide, BodyView, MuscleId } from './muscles';
+// The coach site's labelled flag map (map.ts).
+export { calloutLayout, flagLabel, flagLabelText, flagMapLabels, separatePins } from './map';
+export type { Callout, CalloutOptions, FlagLabel } from './map';
 export {
   FIGURE_AREAS,
   FIGURE_HEAD,
@@ -44,7 +47,7 @@ export {
   validateFlag,
 } from './flags';
 export type { ClientFlag, FlagCheck, FlagInput, FlagSide, FlagType } from './flags';
-export { calloutLayout, flagMapLabels, flagNumbersOn, flagPins, hitTarget, separatePins, mapTargets, regionKey } from './map';
-export type { Callout, CalloutOptions, MapPin, MapTarget, RegionSide } from './map';
+export { flagNumbersOn, flagPins, hitTarget, mapTargets, regionKey } from './map';
+export type { MapPin, MapTarget, RegionSide } from './map';
 export { MY_FLAG_SIDE_LABELS, flagAddedBy, flagChangeNotice, flagTitle, myFlagSides, validateMyFlag } from './client-flags';
 export type { FlagChange, MyFlag } from './client-flags';
