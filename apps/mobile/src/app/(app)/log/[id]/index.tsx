@@ -1336,7 +1336,9 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             addExerciseReason={(blockId) => (canAddLogExercise(log) || canAddToSuperset(log, blockId) ? null : ADD_EXERCISE_LIMIT)}
             showInfo={setInfo}
             toast={
-              filled && !deleted ? (
+              // One bar at a time, and nothing hides a pending Undo: "sets filled" waits until a set delete's or Mark
+              // all's Undo bar has gone, then shows (its own timer starts then).
+              filled && !deleted && !undo ? (
                 <UndoToast
                   id={1_000_000 + filled.id}
                   message={filled.message}
