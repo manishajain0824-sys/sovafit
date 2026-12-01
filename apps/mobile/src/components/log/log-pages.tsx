@@ -36,6 +36,7 @@ import { AddExerciseTool } from './exercise-tools';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
+import { compactTimes, summaryFit, summarySizes } from '@/lib/round-summary-fit';
 import { supersetPagePlan, supersetTableLines, tableColumns } from '@/lib/superset-table';
 import { SupersetSetsTable, type LineEntry } from './superset-table';
 import { Divider } from '@/components/ui/divider';
@@ -498,30 +499,8 @@ export function SupersetPage({
         {round.restLine}
       </Text>
     ) : null;
-  /** The folded line's numbers: "(1) 90 × 8  (2) 90 × 12", or "1 of 3 done · next (1) ↓ Drop". */
-  const summaryOf = (round: RoundModel) => {
-    const tag = (i: number) => <ExerciseDot index={i} accessible={false} />;
-    if (round.progress) {
-      const p = round.progress;
-      return (
-        <View style={[styles.rowCentre, styles.flex, styles.wrap, { gap: 6 }]}>
-          <Text style={[text('caption'), styles.soft]}>{`${p.done} of ${p.total} done · next`}</Text>
-          {tag(p.next.exerciseIndex)}
-          {p.next.tag ? <Text style={[text('caption'), styles.soft]}>{p.next.tag}</Text> : null}
-        </View>
-      );
-    }
-    return (
-      <View style={[styles.rowCentre, styles.flex, styles.wrap, { columnGap: 6, rowGap: 2 }]}>
-        {round.parts.map((part) => (
-          <View key={part.exerciseIndex} style={[styles.rowCentre, { gap: 4 }]}>
-            {tag(part.exerciseIndex)}
-            <Text style={[text('caption'), styles.soft]}>{part.text}</Text>
-          </View>
-        ))}
-      </View>
-    );
-  };
+  /** The folded line's numbers on ONE line: "① 90 × 8  ② 90 × 12", or "1 of 3 done · next ①" (FoldedSummary). */
+  const summaryOf = (round: RoundModel) => <FoldedSummary round={round} />;
   const nameOf = (i: number) => model.exercises[i]?.name ?? '';
   const spoken = (round: RoundModel) =>
     round.progress
@@ -720,6 +699,55 @@ export function SupersetPage({
   return <PageColumns layout={layout} gap={space[3]} info={info} sets={rounds} />;
 }
 
+/**
+ * A folded round's numbers, on one line that never wraps (owner, 30 Nov), at the biggest size that fits (summaryFit:
+ * full size; with 3+ exercises 90%, then 80%; else the first parts and "…"). The label and chevron beside it keep their
+ * room. The round's button reads every part to VoiceOver, so this is hidden from it.
+ */
+function FoldedSummary({ round }: { round: RoundModel }) {
+  const { logText: text } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  const caption = text('caption');
+  const base = caption.fontSize ?? 13;
+  const line = [styles.rowCentre, styles.flex, styles.oneLine];
+  const hidden = { importantForAccessibility: 'no-hide-descendants' as const, accessibilityElementsHidden: true };
+  if (round.progress) {
+    const p = round.progress;
+    const s = summarySizes(1, base, fontScale);
+    const soft = [caption, styles.soft, { fontSize: s.value }];
+    return (
+      <View style={[line, { gap: s.dotGap }]} {...hidden}>
+        <Text allowFontScaling={false} numberOfLines={1} style={[soft, styles.shrink]}>{`${p.done} of ${p.total} done · next`}</Text>
+        <ExerciseDot index={p.next.exerciseIndex} sized={s} accessible={false} />
+        {p.next.tag ? <Text allowFontScaling={false} numberOfLines={1} style={soft}>{p.next.tag}</Text> : null}
+      </View>
+    );
+  }
+  // "45×10", tight like the owner's mock-up, so three parts fit a phone on one line.
+  const texts = round.parts.map((part) => compactTimes(part.text));
+  const { sizes: s, shown, ellipsis } = summaryFit(texts, width, base, fontScale);
+  const soft = [caption, styles.soft, { fontSize: s.value }];
+  const parts = round.parts.slice(0, shown);
+  return (
+    <View style={[line, { columnGap: s.partGap }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...hidden}>
+      {parts.map((part, i) => (
+        <View key={part.exerciseIndex} style={[styles.rowCentre, { gap: s.dotGap }, i === parts.length - 1 && styles.shrink]}>
+          <ExerciseDot index={part.exerciseIndex} sized={s} accessible={false} />
+          <Text allowFontScaling={false} numberOfLines={1} style={[soft, styles.shrink]}>
+            {texts[i]}
+          </Text>
+        </View>
+      ))}
+      {ellipsis ? (
+        <Text allowFontScaling={false} style={soft}>
+          …
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 /** Above this text size a superset's exercise row puts Swap and ··· on a line of their own. */
 const STACK_ABOVE_SCALE = 1.3;
 
@@ -750,6 +778,9 @@ const styles = StyleSheet.create({
   segmentOff: { opacity: 0.4 },
   segmentText: { color: palette.ink, textAlign: 'center', fontSize: 15 },
   wrap: { flexWrap: 'wrap' },
+  // One line that clips rather than wraps; it gives way before the label and chevron do.
+  oneLine: { flexWrap: 'nowrap', overflow: 'hidden', minWidth: 0, flexShrink: 1 },
+  shrink: { flexShrink: 1, minWidth: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   slimRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' },
   slimName: { fontSize: 16 },
