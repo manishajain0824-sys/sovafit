@@ -1049,6 +1049,7 @@ export {
   prevStop,
   progressContext,
   settleStop,
+  tickedSetStop,
   topSetTrend,
   workoutSetProgress,
 } from './logs/logger-v2';
