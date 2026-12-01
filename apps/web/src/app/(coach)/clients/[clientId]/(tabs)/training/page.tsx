@@ -32,6 +32,7 @@ import { loadClientStrength } from '@/lib/client-strength';
 import { LiveRefresh } from '@/components/live-refresh';
 import { loadPickerHistory, pickerHints } from '@/lib/picker-hints';
 import { renderTime } from '@/lib/live-refresh';
+import { isClientAdded, resolvedPlanLinks } from '@/lib/plan-links';
 import { loadPlannedNames, swapText } from '@/lib/workout-swaps';
 import styles from '@/components/calendar/calendar.module.css';
 
@@ -278,10 +279,14 @@ export default async function ClientPage({
   }
   for (const e of [...entries, ...nearbyEntries]) if (!e.logId && swappedIds.has(e.id)) e.swapped = true;
   // A log whose planned workout was deleted since also has no workout_id, but its exercises still point at the plan:
-  // that one was planned, not added by the client, so it stays off the calendar with the workout the coach deleted.
+  // that one was planned, not added by the client, so it stays off the calendar with the workout the coach deleted. A
+  // coach's workout the client started from the phone's "From your coach" also points at its plan, but that plan still
+  // exists, so it shows here as a workout the client added (isClientAdded). It never marks the planned workout done:
+  // done is matched by workout_id only.
+  const resolved = await resolvedPlanLinks(supabase, workspaceId, [...unplanned.data, ...recentOwn.data]);
   const toClientLogs = (rows: typeof unplanned.data): ClientLogEntry[] =>
     rows.flatMap((l) => {
-      if (!l.finished_at || !l.log_blocks.every((b) => b.log_exercises.every((e) => e.planned_workout_exercise_id === null))) return [];
+      if (!l.finished_at || !isClientAdded(l, resolved)) return [];
       const swap = swapText(l, plannedNames);
       return [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at), ...(swap ? { swap } : {}) }];
     });

@@ -1,6 +1,15 @@
 // Swap today's workout (mockup approved 2026-11-29): when the Swap button and "+ Log a workout not on the plan" show,
 // and which of today's planned workouts have been swapped. Pure (no React, storage or network), so it is unit tested.
-import { swapLogEmpty, swapLogFromPast, type ExerciseUsable, type LogStatus, type LogSwap, type WorkoutLogDoc } from '@caltracker/shared';
+import {
+  logFromCoachPlan,
+  swapLogEmpty,
+  swapLogFromPast,
+  type ExerciseUsable,
+  type LogStatus,
+  type LogSwap,
+  type WorkoutDoc,
+  type WorkoutLogDoc,
+} from '@caltracker/shared';
 import type { LogSource, WorkoutStatus } from './active-log-logic';
 
 /**
@@ -70,7 +79,7 @@ export function swapSheetIntro(plannedName: string): string {
  */
 export function swapSheetCopy(plannedName: string | null): { title: string; intro: string; back: string } {
   return plannedName === null
-    ? { title: 'Log a workout', intro: 'Build your own as you go, or do one you’ve done before. Your coach can see what you did.', back: 'Back to choices' }
+    ? { title: 'Log a workout', intro: 'Start one from your coach or repeat one you did. Your coach can see what you did.', back: 'Back to choices' }
     : { title: 'Swap today’s workout', intro: swapSheetIntro(plannedName), back: 'Back to swap choices' };
 }
 
@@ -93,6 +102,17 @@ export function pastStart(
   return {
     source: { build: (makeId, at) => swapLogFromPast(past, replacesWorkoutId, makeId, at, usable) },
     variant: replacesWorkoutId === null ? 'repeat_past' : 'swap_past',
+  };
+}
+
+/**
+ * Same for "From your coach" / "Coach’s version": the coach's `plan` as written, done today, instead of `replacesWorkoutId`
+ * (Swap) or, with null, as an extra.
+ */
+export function coachPlanStart(plan: WorkoutDoc, replacesWorkoutId: string | null): { source: LogSource; variant: 'coach_plan' | 'swap_coach_plan' } {
+  return {
+    source: { build: (makeId, at) => logFromCoachPlan(plan, replacesWorkoutId, makeId, at) },
+    variant: replacesWorkoutId === null ? 'coach_plan' : 'swap_coach_plan',
   };
 }
 

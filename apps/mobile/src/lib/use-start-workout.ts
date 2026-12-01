@@ -21,7 +21,7 @@ export const PAST_NOTHING_LEFT = 'That workout’s exercises aren’t available 
 
 export function useStartWorkout() {
   const router = useRouter();
-  const { log: active, start, startEmpty, startPast: beginPast, takeOver } = useActiveLog();
+  const { log: active, start, startEmpty, startPast: beginPast, startCoachPlan: beginCoachPlan, takeOver } = useActiveLog();
   // 'unplanned' or the planned workout's id while it starts.
   const [starting, setStarting] = useState<string | null>(null);
   // The guard itself is a ref: state only updates on the next render, so two quick taps could both get past it.
@@ -152,6 +152,32 @@ export function useStartWorkout() {
   );
 
   /**
+   * "From your coach" (or a Changed row's "Coach’s version"): the coach's planned workout `plan` as written, done today
+   * instead of `replacesWorkoutId` (Swap), or with null as an extra workout. The planned workout keeps its own day.
+   * True when it started (the sheet can close).
+   */
+  const startCoachPlan = useCallback(
+    async (plan: WorkoutDoc, replacesWorkoutId: string | null): Promise<boolean> => {
+      if (startingRef.current) return false;
+      if (!isFree()) return false;
+      startingRef.current = true;
+      setStarting(`coach:${plan.id}`);
+      try {
+        const log = await beginCoachPlan(plan, replacesWorkoutId);
+        openLog(log.id);
+        return true;
+      } catch {
+        Alert.alert(START_FAILED);
+        return false;
+      } finally {
+        startingRef.current = false;
+        setStarting(null);
+      }
+    },
+    [beginCoachPlan, isFree, openLog],
+  );
+
+  /**
    * Resume a log in progress that may not be this phone's own (an extra workout or a swap started on another phone, or
    * before a reinstall): the phone's own opens at once; any other is taken over from the server first, as Start does
    * for a planned workout, so the logging screen never says it isn't open on this phone.
@@ -181,5 +207,5 @@ export function useStartWorkout() {
     [inProgress, isFree, openLog, openSummary, takeOver],
   );
 
-  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, resumeLog };
+  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, resumeLog };
 }
