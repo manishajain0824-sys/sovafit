@@ -22,7 +22,7 @@ import { vouchConfig } from './src/worker/vouch-config';
 type Env = { ASSETS: { fetch(input: string): Promise<Response> } } & Record<string, unknown>;
 type OpenNextWorker = { fetch(request: Request, env: Env, ctx: unknown): Promise<Response> };
 
-const publicEnv = builtPublicEnv as { supabaseUrl: string; supabasePublicKey: string };
+const publicEnv = builtPublicEnv as { supabaseUrl: string; supabasePublicKey: string; build?: string };
 
 let openNext: Promise<OpenNextWorker> | null = null;
 /** OpenNext's Worker, evaluated on the first request that needs it (then kept for this isolate's life). */
@@ -56,7 +56,12 @@ async function fast(request: Request, env: Env): Promise<Response | null> {
 
 const worker = {
   async fetch(request: Request, env: Env, ctx: unknown): Promise<Response> {
-    return (await fast(request, env)) ?? (await loadOpenNext()).fetch(request, env, ctx);
+    const answer = await fast(request, env);
+    if (!answer) return (await loadOpenNext()).fetch(request, env, ctx);
+    // Every answer from here names its build, like Next.js's pages (next.config.ts): a check after a deploy can tell
+    // this version from the one it replaced, which still serves some requests for a few seconds.
+    if (publicEnv.build && !answer.headers.has('x-sovafit-build')) answer.headers.set('X-Sovafit-Build', publicEnv.build);
+    return answer;
   },
 };
 
