@@ -197,7 +197,7 @@ export const SetRow = memo(
 );
 
 /** "↓ Drop set" / "+ Add set": outlined pills, side by side (Add set alone when no drop can be added). */
-function CardButton({ testID, title, icon, compact, onPress }: { testID: string; title: string; icon: string; compact: boolean; onPress: () => void }) {
+function CardButton({ testID, title, icon, onPress }: { testID: string; title: string; icon: string; onPress: () => void }) {
   const { logText: text, radius } = useTheme();
   return (
     <Pressable
@@ -205,7 +205,7 @@ function CardButton({ testID, title, icon, compact, onPress }: { testID: string;
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
-      style={({ pressed }) => [styles.cardButton, compact && styles.cardButtonCompact, { borderRadius: radius.pill, gap: 6 }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.cardButton, { borderRadius: radius.pill, gap: 6 }, pressed && styles.pressed]}
     >
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} importantForAccessibility="no" style={[text('body'), styles.cardButtonText]}>
         {icon}
@@ -306,8 +306,8 @@ export function SetsCard({
       </View>
       {drop || onAddSet ? (
         <View style={[styles.buttons, { gap: space[2], marginTop: compact ? 2 : space[1] }]}>
-          {drop ? <CardButton testID={`drop-${idKey}`} title="Drop set" icon="↓" compact={compact} onPress={drop} /> : null}
-          {onAddSet ? <CardButton testID={`add-set-${idKey}`} title="Add set" icon="+" compact={compact} onPress={onAddSet} /> : null}
+          {drop ? <CardButton testID={`drop-${idKey}`} title="Drop set" icon="↓" onPress={drop} /> : null}
+          {onAddSet ? <CardButton testID={`add-set-${idKey}`} title="Add set" icon="+" onPress={onAddSet} /> : null}
         </View>
       ) : null}
     </View>
@@ -354,8 +354,6 @@ const styles = StyleSheet.create({
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
   },
-  // Compact: still a 40 pt target, with hitSlop-free spacing kept by the row's gap.
-  cardButtonCompact: { minHeight: 40 },
   cardButtonText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   flex: { flex: 1 },
   pressed: { opacity: pressedOpacity },
