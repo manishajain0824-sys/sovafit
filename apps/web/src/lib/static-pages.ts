@@ -26,6 +26,14 @@ export const NONCE_PLACEHOLDER = '__SOVAFIT_CSP_NONCE__';
 /** The old coach address (LEGACY_SITE_HOST): proxy.ts redirects everything there to the coach site. */
 const LEGACY_HOST = 'staging.sovafit.app';
 
+/**
+ * Signed-in coach pages built as an empty shell (app/(coach-shell): no session, no data, `force-static`): the page
+ * loads, then the browser checks the session (lib/coach-gate) and reads its data with the coach's own token, which the
+ * database's row-level security and two-step check (coach_secure_sessions) limit. Keep in step with SHELL_PAGES in
+ * scripts/static-pages.mjs (a test checks).
+ */
+export const SHELL_PAGES: readonly string[] = ['/activity'];
+
 /** Where scripts/static-pages.mjs writes them. Files under cdn-cgi/ are reachable only through the ASSETS binding. */
 export const STATIC_PAGES_DIR = 'cdn-cgi/_sovafit_static';
 
@@ -63,6 +71,37 @@ export function staticPageAsset(request: Request, env: Record<string, unknown>):
   // Snapshots: only the plain signed-out page on the coach site (or staging's), exactly what the build rendered.
   if (site.kind !== 'not-site' || hostname === LEGACY_HOST || url.search !== '' || hasSupabaseSession(h.get('cookie'))) return null;
   return `${STATIC_PAGES_DIR}${url.pathname}.json`;
+}
+
+/** A request Next.js must answer itself: a client-side navigation, prefetch, server action or another deploy's tab. */
+function nextOnly(request: Request, url: URL): boolean {
+  const h = request.headers;
+  if (h.has('rsc') || h.has('next-router-prefetch') || h.has('next-action') || h.has('x-deployment-id')) return true;
+  return url.searchParams.has('_rsc') || url.searchParams.has('dpl');
+}
+
+export type ShellAnswer = { asset: string } | { redirect: string };
+
+/**
+ * A coach shell page (SHELL_PAGES) for a plain page load on the coach site, or null when Next.js must answer (as
+ * before). The proxy's own first step is kept: a visitor without any Supabase session cookie goes straight to sign-in
+ * (`hasSession`). Every other check happens in the browser (lib/coach-gate) and, for the data, in the database.
+ * Never on the old address (staging.sovafit.app redirects every coach page) or the root domain (the public site).
+ */
+export function shellPageAsset(request: Request, env: Record<string, unknown>, hasSession: boolean): ShellAnswer | null {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  const url = new URL(request.url);
+  if (!SHELL_PAGES.includes(url.pathname) || nextOnly(request, url)) return null;
+  const h = request.headers;
+  const hostname = (h.get('host')?.replace(/:\d+$/, '') || url.hostname).replace(/\.$/, '').toLowerCase();
+  if (hostname === LEGACY_HOST) return null;
+  const site = decideSite(
+    { hostname, pathname: url.pathname, search: url.searchParams, previewCookie: cookieValue(h.get('cookie'), 'sovafit_site_preview') },
+    siteEnv(stringVars(env)),
+  );
+  if (site.kind !== 'not-site') return null;
+  if (!hasSession) return { redirect: new URL('/sign-in', url).toString() };
+  return { asset: `${STATIC_PAGES_DIR}${url.pathname}.json` };
 }
 
 /** Any Supabase auth cookie (sb-<project>-auth-token, split into .0, .1… when long): the proxy must refresh it. */

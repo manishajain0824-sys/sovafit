@@ -21,7 +21,7 @@ import {
   workoutRowToDoc,
   type WorkoutTreeRow,
 } from '@caltracker/shared';
-import { LocalDateTime } from '@/app/(coach)/activity/local-date-time';
+import { LocalDateTime } from '@/app/(coach-shell)/activity/local-date-time';
 import { LocalDate } from '@/app/(coach)/workouts/local-date';
 import { ButtonLink, Chip } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';

@@ -693,6 +693,9 @@ jobs:
           # /.well-known/apple-app-site-association (staging serves 404 there: no app claims test.sovafit.app yet).
           POSTHOG_SERVER_KEY: ${{ inputs.target == 'production' && secrets.PROD_POSTHOG_KEY || '' }}
           ANALYTICS_INTERNAL_EMAILS: ${{ inputs.target == 'production' && secrets.ANALYTICS_INTERNAL_EMAILS || '' }}
+          # The same list as hashes in the database (20261201100000_analytics_internal_flag.sql), for coach pages filled
+          # in the browser (public.analytics_internal()).
+          SUPABASE_URL: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_URL || secrets.PROD_SUPABASE_URL }}
           APPLE_TEAM_ID: ${{ inputs.target == 'production' && secrets.APPLE_TEAM_ID || '' }}
           # Production only: the marketing site's forms on sovafit.app send through Resend with the same key as the Edge
           # Functions (docs/runbooks/public-site.md). The gate requires it. MARKETING_PREVIEW_TOKEN and SITE_FORM_IP_SALT
@@ -739,6 +742,20 @@ jobs:
             fi
             if [ -n "$ANALYTICS_INTERNAL_EMAILS" ]; then
               put ANALYTICS_INTERNAL_EMAILS "$ANALYTICS_INTERNAL_EMAILS"
+              # SHA-256 of each trimmed, lower-cased address (never the addresses), replacing the database's list.
+              # shellcheck disable=SC2016 # JavaScript template literals, not shell expansions
+              node -e '
+                const { createHash } = require("node:crypto");
+                const hashes = [...new Set(process.env.ANALYTICS_INTERNAL_EMAILS.split(",").map((e) => e.trim().toLowerCase())
+                  .filter((e) => /^[^@\s]+@[^@\s]+$/.test(e)).map((e) => createHash("sha256").update(e).digest("hex")))];
+                fetch(`${process.env.SUPABASE_URL}/rest/v1/rpc/replace_analytics_internal_hashes`, {
+                  method: "POST",
+                  headers: { apikey: process.env.SUPABASE_SECRET_KEY, "Content-Type": "application/json",
+                    ...(process.env.SUPABASE_SECRET_KEY.startsWith("sb_") ? {} : { Authorization: `Bearer ${process.env.SUPABASE_SECRET_KEY}` }) },
+                  body: JSON.stringify({ p_hashes: hashes }),
+                }).then((r) => { if (!r.ok) { console.log(`::warning::Could not update the internal analytics list (${r.status}).`); } },
+                  () => console.log("::warning::Could not reach the database to update the internal analytics list."));
+              '
             fi
             if [ -n "$APPLE_TEAM_ID" ]; then
               put APPLE_TEAM_ID "$APPLE_TEAM_ID"
@@ -876,6 +893,20 @@ jobs:
           check "$WEB_WORKER" "$WEB_VERSION"
           if [ "$DEPLOY_ADMIN" = "true" ]; then check "$ADMIN_WORKER" "$ADMIN_VERSION"; fi
           echo >> "$GITHUB_STEP_SUMMARY"
+
+      # Workers free plan (10 ms of CPU per request): the routes worker.ts answers without Next.js (the coach shell page,
+      # /api/vouch) must stay at or under 8 ms. Staging only, before the smoke test so its first requests are the first
+      # this version serves. 4 requests (plus a few HEADs while the version reaches the edge); fails above budget
+      # (apps/web/scripts/cpu-gate.mjs). Warns instead when the token can't read Workers Observability.
+      - name: CPU gate (pages served without Next.js)
+        if: steps.newest.outputs.go == 'true' && inputs.target == 'staging'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WEB_VERSION: ${{ steps.webdeploy.outputs.version }}
+          BUILD_SHA: ${{ steps.newest.outputs.head }}
+        working-directory: apps/web
+        run: node scripts/cpu-gate.mjs --url "$SITE_URL" --worker "$WEB_WORKER" --version "$WEB_VERSION" --build "$TARGET:$BUILD_SHA"
 
       # Smoke test the live site, in this job: a second job in `production` would need a second approval.
       - name: Restore Playwright browsers

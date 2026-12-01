@@ -4,15 +4,19 @@ import {
   STATIC_PAGES as BUILT,
   SNAPSHOT_PAGES as BUILT_SNAPSHOTS,
   NONCE_PLACEHOLDER as BUILT_PLACEHOLDER,
+  SHELL_PAGES as BUILT_SHELLS,
   everyPageHeaders,
+  publicEnv,
   snapshotOf,
 } from '../../scripts/static-pages.mjs';
 import {
   NONCE_PLACEHOLDER,
+  SHELL_PAGES,
   SNAPSHOT_PAGES,
   STATIC_PAGES,
   chromeMeta,
   hasSupabaseSession,
+  shellPageAsset,
   staticPageAsset,
   staticPageResponse,
   withAppearance,
@@ -50,6 +54,47 @@ describe('staticPageAsset: which requests skip Next.js', () => {
   });
   it('the build script copies the same pages', () => {
     expect(BUILT).toEqual(STATIC_PAGES);
+  });
+});
+
+describe('shellPageAsset: coach shell pages (no Next.js, the browser checks the session)', () => {
+  const asset = { asset: 'cdn-cgi/_sovafit_static/activity.json' };
+  it('a plain page load of /activity with a session cookie, on the coach and test hosts (any query)', () => {
+    expect(shellPageAsset(get('https://coach.sovafit.app/activity'), {}, true)).toEqual(asset);
+    expect(shellPageAsset(get('https://test.sovafit.app/activity?client=x&page=2'), {}, true)).toEqual(asset);
+    expect(shellPageAsset(get('https://coach.sovafit.app/activity', {}, 'HEAD'), {}, true)).toEqual(asset);
+  });
+  it('no session cookie at all: straight to sign-in, as the proxy does', () => {
+    expect(shellPageAsset(get('https://coach.sovafit.app/activity?page=2'), {}, false)).toEqual({ redirect: 'https://coach.sovafit.app/sign-in' });
+  });
+  it('the old address and the root domain keep their own behaviour (redirects, public site): Next.js', () => {
+    expect(shellPageAsset(get('https://staging.sovafit.app/activity'), {}, true)).toBeNull();
+    expect(shellPageAsset(get('https://STAGING.sovafit.app./activity'), {}, true)).toBeNull();
+    expect(shellPageAsset(get('https://sovafit.app/activity'), {}, true)).toBeNull();
+    expect(shellPageAsset(get('https://sovafit.app/activity'), { MARKETING_PREVIEW_TOKEN: TOKEN }, false)).toBeNull();
+  });
+  it('navigations, prefetches, actions, other deploys\' tabs and other pages: Next.js', () => {
+    expect(shellPageAsset(get('https://coach.sovafit.app/activity', { rsc: '1' }), {}, true)).toBeNull();
+    expect(shellPageAsset(get('https://coach.sovafit.app/activity', { 'next-router-prefetch': '1' }), {}, true)).toBeNull();
+    expect(shellPageAsset(get('https://coach.sovafit.app/activity?_rsc=1'), {}, true)).toBeNull();
+    expect(shellPageAsset(get('https://coach.sovafit.app/activity', { 'x-deployment-id': 'd' }), {}, true)).toBeNull();
+    expect(shellPageAsset(get('https://coach.sovafit.app/activity', {}, 'POST'), {}, true)).toBeNull();
+    expect(shellPageAsset(get('https://coach.sovafit.app/activity/'), {}, true)).toBeNull();
+    expect(shellPageAsset(get('https://coach.sovafit.app/home'), {}, true)).toBeNull();
+  });
+  it('the build script copies the same shells', () => {
+    expect(BUILT_SHELLS).toEqual(SHELL_PAGES);
+  });
+});
+
+describe('publicEnv: the build\'s public Supabase settings for worker.ts', () => {
+  it('takes them from the environment', () => {
+    expect(publicEnv('/nonexistent', { NEXT_PUBLIC_SUPABASE_URL: 'https://p.supabase.co', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_1' }))
+      .toEqual({ supabaseUrl: 'https://p.supabase.co', supabasePublicKey: 'sb_publishable_1' });
+  });
+  it('fails the build without them, or with a secret key', () => {
+    expect(() => publicEnv('/nonexistent', {})).toThrow(/NEXT_PUBLIC_SUPABASE_URL/);
+    expect(() => publicEnv('/nonexistent', { NEXT_PUBLIC_SUPABASE_URL: 'https://p.supabase.co', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_1' })).toThrow(/secret/);
   });
 });
 

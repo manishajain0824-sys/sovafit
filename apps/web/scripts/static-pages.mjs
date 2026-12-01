@@ -9,11 +9,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // `force-static` in app/(legal)/layout.tsx) into the Worker's static files, with the headers next.config.ts sends on
 // every page (security headers, X-Sovafit-Build), for worker.ts to serve without loading Next.js
 // (src/lib/static-pages.ts). Fails the build if a page or the headers are missing, so a deploy never ships half of it.
+// The same for the coach shell pages (SHELL_PAGES: app/(coach-shell), built empty and filled in the browser). It also
+// writes .open-next/sovafit-public-env.mjs: the build's public Supabase URL and key (NEXT_PUBLIC_*, inlined into the
+// pages at build time and never Worker variables), for worker.ts's own /api/vouch handler.
 
 /** Keep in step with STATIC_PAGES in src/lib/static-pages.ts (a test checks). */
 export const STATIC_PAGES = ['/privacy', '/terms'];
 /** Keep in step with SNAPSHOT_PAGES in src/lib/static-pages.ts (a test checks). */
 export const SNAPSHOT_PAGES = ['/sign-in', '/forgot-password'];
+/** Keep in step with SHELL_PAGES in src/lib/static-pages.ts (a test checks). */
+export const SHELL_PAGES = ['/activity'];
 export const NONCE_PLACEHOLDER = '__SOVAFIT_CSP_NONCE__';
 const OUT_DIR = 'cdn-cgi/_sovafit_static';
 /** Per response, not per page: never copied into a snapshot. */
@@ -44,6 +49,35 @@ export function snapshotOf(res, siteKey) {
     k.toLowerCase() === 'vary' ? [k, v.split(/,\s*/).filter((x) => x.toLowerCase() !== 'accept-encoding').join(', ')] : [k, swap(v)],
   );
   return { html: swap(res.html), headers: out };
+}
+
+/**
+ * NEXT_PUBLIC_* from the environment, else from the .env files `next build` read (local builds), in Next's order.
+ * @param {string} appDir
+ * @param {Record<string, string | undefined>} env
+ */
+export function publicEnv(appDir, env = process.env) {
+  /** @type {Record<string, string>} */
+  const files = {};
+  for (const name of ['.env', '.env.production', '.env.local', '.env.production.local']) {
+    let text;
+    try {
+      text = readFileSync(resolve(appDir, name), 'utf8');
+    } catch {
+      continue;
+    }
+    for (const line of text.split('\n')) {
+      const m = line.match(/^\s*(NEXT_PUBLIC_SUPABASE_[A-Z_]+)\s*=\s*(.*?)\s*$/);
+      if (m) files[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    }
+  }
+  const pick = (/** @type {string} */ name) => env[name] || files[name] || '';
+  const supabaseUrl = pick('NEXT_PUBLIC_SUPABASE_URL');
+  const supabasePublicKey = pick('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY') || pick('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+  if (!/^https?:\/\//.test(supabaseUrl)) throw new Error('NEXT_PUBLIC_SUPABASE_URL is not set for the build');
+  if (!supabasePublicKey) throw new Error('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or _ANON_KEY) is not set for the build');
+  if (/^sb_secret_/.test(supabasePublicKey)) throw new Error('A secret key was given as the public Supabase key');
+  return { supabaseUrl, supabasePublicKey };
 }
 
 /**
@@ -110,7 +144,7 @@ async function snapshots(appDir) {
 async function main(appDir) {
   const next = resolve(appDir, '.next');
   const headers = everyPageHeaders(JSON.parse(readFileSync(resolve(next, 'routes-manifest.json'), 'utf8')));
-  for (const path of STATIC_PAGES) {
+  for (const path of [...STATIC_PAGES, ...SHELL_PAGES]) {
     const html = readFileSync(resolve(next, 'server/app', `${path.slice(1)}.html`), 'utf8');
     if (!html.startsWith('<!DOCTYPE html>')) throw new Error(`${path}: not a built HTML page`);
     const out = resolve(appDir, '.open-next/assets', OUT_DIR, `${path.slice(1)}.json`);
@@ -118,6 +152,9 @@ async function main(appDir) {
     writeFileSync(out, JSON.stringify({ html, headers }));
     console.log(`static page ${path}: ${html.length} bytes -> .open-next/assets/${OUT_DIR}${path}.json`);
   }
+  const envOut = resolve(appDir, '.open-next/sovafit-public-env.mjs');
+  writeFileSync(envOut, `export default ${JSON.stringify(publicEnv(appDir))};\n`);
+  console.log('public env -> .open-next/sovafit-public-env.mjs');
   await snapshots(appDir);
 }
 
