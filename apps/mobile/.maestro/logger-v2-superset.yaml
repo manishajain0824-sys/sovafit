@@ -1,0 +1,108 @@
+# Logger v2 on "E2E Upper Body", Superset A (Hanging Leg Raise + Toe Touchers, 3 × 12 reps, bodyweight):
+#   one exercise at a time; exercise 1 has no left tab; after the last exercise Next loops back to exercise 1 for the
+#   next round; the bar counts the WHOLE workout with "Superset A · Round n of 3"; the optional +LB column with a faint
+#   BW; no Drop set while every set is BW, and it appears once a set has added weight ("+25"); a sideways swipe on the
+#   strip moves between exercises. Needs a development or staging build. WRITTEN, NOT RUN YET.
+# Run via `pnpm --filter mobile e2e .maestro/logger-v2-superset.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today-supersets, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow: helpers/logger-v2-on.yaml
+- runFlow:
+    file: helpers/logger-v2-start.yaml
+    env: { NAME: 'E2E Upper Body' }
+
+# ---- Exercise 1 of Superset A: no left tab, Toe Touchers peeking in on the right ----
+- assertVisible:
+    id: strip-current-name
+    text: 'Hanging Leg Raise'
+- assertNotVisible:
+    id: strip-prev
+- assertVisible:
+    id: strip-next
+- assertVisible:
+    id: progress-context
+    text: 'Superset A · Round 1 of 3'
+# The whole workout (every superset and exercise), not just this superset's 6 sets.
+- assertVisible:
+    id: progress-count
+    text: '0 of (1[0-9]|[2-9][0-9]) sets'
+- assertVisible:
+    id: page-done
+    text: 'Next: Toe Touchers'
+
+# ---- Bodyweight: +LB with a faint BW, and no Drop set while all is BW ----
+- assertVisible: '+LB'
+- assertVisible:
+    id: actual-weight-0-0-0
+- assertNotVisible:
+    id: drop-0-0
+- takeScreenshot: v2-ss-1-bw
+- tapOn:
+    id: box-actual-weight-0-0-0
+- inputText: '25'
+- tapOn:
+    id: tick-0-0-0
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+# The box shows 25 with a "+" drawn before it (bodyweight + 25 lb).
+- assertVisible:
+    id: actual-weight-0-0-0
+    text: '25'
+# Added weight: Drop set appears.
+- assertVisible:
+    id: drop-0-0
+- takeScreenshot: v2-ss-2-added-weight
+
+# ---- Next: exercise 2, then it loops back to exercise 1 for round 2 ----
+- tapOn:
+    id: page-done
+- assertVisible:
+    id: strip-current-name
+    text: 'Toe Touchers'
+- assertVisible:
+    id: strip-prev
+- tapOn:
+    id: tick-0-1-0
+- assertVisible:
+    id: page-done
+    text: 'Next: Hanging Leg Raise'
+- tapOn:
+    id: page-done
+- assertVisible:
+    id: strip-current-name
+    text: 'Hanging Leg Raise'
+- assertVisible:
+    id: progress-context
+    text: 'Superset A · Round 2 of 3'
+- assertNotVisible:
+    id: strip-prev
+- takeScreenshot: v2-ss-3-round-2
+
+# ---- A swipe on the strip moves to the next exercise ----
+- swipe:
+    from:
+      id: strip-current
+    direction: LEFT
+- assertVisible:
+    id: strip-current-name
+    text: 'Toe Touchers'
+- swipe:
+    from:
+      id: strip-current
+    direction: RIGHT
+- assertVisible:
+    id: strip-current-name
+    text: 'Hanging Leg Raise'
