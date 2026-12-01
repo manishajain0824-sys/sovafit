@@ -4,6 +4,8 @@ import { compactValue, dropsSuffix, partWidth, summaryFit, summarySizes, SUMMARY
 // The folded line's room for its parts, measured on the staging build (reviews/pr104/final2): between "Round 2" and
 // the chevron, about 175 pt on an iPhone SE and 203 pt on an iPhone 17.
 const SE = 175;
+// The current round's line is narrower (its card's padding): about 172 pt on an iPhone SE (reviews/pr120).
+const SE_CURRENT = 172;
 const PHONE = 203;
 const THREE = ['44 × 10', '66 × 10', '220 × 10'];
 
@@ -50,6 +52,16 @@ describe('summaryFit: a folded round, one line, the biggest size that fits', () 
     expect(fit.texts).toEqual(['44×10', '66×10', '220×10']);
     expect(fit.sizes.dot).toBeGreaterThanOrEqual(SUMMARY_MIN_DOT);
     expect(fit.sizes.value).toBeGreaterThanOrEqual(10.5);
+  });
+
+  it('iPhone SE, the current round: 225×10 185×10 220×10 and +3↓, every value whole (device check of #120)', () => {
+    const fit = summaryFit(['225 × 10', '185 × 10', '220 × 10'], SE_CURRENT, 1, 3);
+    strict(fit, 3);
+    expect(fit.texts).toEqual(['225×10', '185×10', '220×10']);
+    expect(fit.suffix).toBe('+3↓');
+    expect(fit.sizes.dot).toBeGreaterThanOrEqual(SUMMARY_MIN_DOT);
+    // The same values without drops never take the extra step.
+    expect(summaryFit(['225 × 10', '185 × 10', '220 × 10'], SE_CURRENT).sizes.value).toBeGreaterThanOrEqual(10.5);
   });
 
   it('iPhone 17, three exercises and their drops: every value and the count, on one line', () => {

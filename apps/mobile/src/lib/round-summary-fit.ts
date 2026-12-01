@@ -1,8 +1,8 @@
 // A folded superset round's one line ("Round 2  ① 45 × 10  ② 70 × 12  ③ 25 × 12 · +2 drops  ⌄", owner, 30 Nov; the
 // approved stacked-v3 mock-up): numbered dots in the exercise colours, on one line that never wraps, at the BIGGEST size
 // that fits, whatever the count: full size whenever it fits (two exercises, on most phones), else 90%, 85%, 80%; then,
-// compact, 75% and 70% ("220×10", drops as "+3↓", dots never under 14 pt), so three exercises and their
-// drops fit an iPhone SE whole. Still too wide: the drops count keeps its room first, then the first parts whole, then
+// compact, 75% and 70% ("220×10", drops as "+3↓", dots never under 14 pt); three exercises with drops one step more
+// (64%, tightest gaps), so they fit an iPhone SE's current round whole. Still too wide: the drops count keeps its room first, then the first parts whole, then
 // "…" (the count always shows; the round's label and chevron are never squeezed; VoiceOver hears every part, drops
 // included, from the round's button). Pure: log-pages.tsx draws it.
 
@@ -17,6 +17,12 @@ export const SUMMARY_STEPS = [
   { scale: 0.75, compact: true },
   { scale: 0.7, compact: true },
 ] as const;
+/**
+ * One more step for three or more exercises AND a drop count only (the current round on an iPhone SE, device check of
+ * #120): 9.5 pt values, 14 pt dots, 1 pt dot → value and 3 pt between parts, so "225×10 185×10 220×10 +3↓" fits whole.
+ */
+export const SUMMARY_TIGHT_STEP = { scale: 0.64, compact: true, tight: true } as const;
+type Step = { scale: number; compact: boolean; tight?: boolean };
 /** The smallest numbered dot (pt). */
 export const SUMMARY_MIN_DOT = 14;
 /** Dynamic Type grows the line up to this much, no further (as the badges). */
@@ -33,8 +39,11 @@ const ems = (text: string) => [...text].reduce((n, c) => n + (NARROW[c] ?? (c >=
 
 export type SummarySizes = { dot: number; numeral: number; value: number; dotGap: number; partGap: number };
 
-/** The sizes at a step (1 … 0.7) and the phone's text size (capped); a compact step has the tightest gaps (2 / 4 pt). */
-export function summarySizes(step: number, fontScale = 1, compact = false): SummarySizes {
+/**
+ * The sizes at a step (1 … 0.64) and the phone's text size (capped); a compact step has tight gaps (2 / 4 pt), the
+ * tight step the tightest (1 / 3 pt).
+ */
+export function summarySizes(step: number, fontScale = 1, compact = false, tight = false): SummarySizes {
   const k = step * Math.min(Math.max(1, fontScale), SUMMARY_MAX_FONT_SCALE);
   const r = (n: number) => Math.round(n * k * 2) / 2;
   return {
@@ -42,8 +51,8 @@ export function summarySizes(step: number, fontScale = 1, compact = false): Summ
     numeral: Math.max(9, r(SUMMARY_FULL.numeral)),
     value: r(SUMMARY_FULL.value),
     // The gaps tighten faster than the type (step²), and to their least on a compact step.
-    dotGap: compact ? 2 : Math.round(SUMMARY_FULL.dotGap * step * step),
-    partGap: compact ? 4 : Math.round(SUMMARY_FULL.partGap * step * step),
+    dotGap: tight ? 1 : compact ? 2 : Math.round(SUMMARY_FULL.dotGap * step * step),
+    partGap: tight ? 3 : compact ? 4 : Math.round(SUMMARY_FULL.partGap * step * step),
   };
 }
 
@@ -78,13 +87,14 @@ export type SummaryFit = { sizes: SummarySizes; texts: string[]; shown: number; 
  * everything (the line clips). At least one part shows (cut short by the line itself if even that is too wide).
  */
 export function summaryFit(values: readonly string[], width: number, fontScale = 1, drops = 0): SummaryFit {
-  const at = (step: (typeof SUMMARY_STEPS)[number]) => ({
-    sizes: summarySizes(step.scale, fontScale, step.compact),
+  const at = (step: Step) => ({
+    sizes: summarySizes(step.scale, fontScale, step.compact, step.tight),
     texts: step.compact ? values.map(compactValue) : [...values],
     suffix: dropsSuffix(drops, step.compact),
   });
-  // Every count takes the biggest step that fits: full size whenever it fits, smaller only when needed.
-  const steps = SUMMARY_STEPS;
+  // Every count takes the biggest step that fits: full size whenever it fits, smaller only when needed. Three or more
+  // exercises with a drop count may go one step further (SUMMARY_TIGHT_STEP).
+  const steps: readonly Step[] = values.length >= 3 && drops > 0 ? [...SUMMARY_STEPS, SUMMARY_TIGHT_STEP] : SUMMARY_STEPS;
   if (width <= 0 || values.length === 0) return { ...at(steps[0]), shown: values.length, ellipsis: false };
   for (const step of steps) {
     const line = at(step);
