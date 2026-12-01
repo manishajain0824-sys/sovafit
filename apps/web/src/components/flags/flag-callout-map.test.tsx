@@ -15,7 +15,7 @@ describe('FlagCalloutMap', () => {
     const html = renderToStaticMarkup(<FlagCalloutMap outward="left" view="front" pins={pins} label="Front of body" />);
     // Front view: the client's right is on the viewer's left.
     // "1 R shoulder · Pain": number, side letter, body part (the only part that may shorten), type.
-    expect(html).toMatch(/data-side="left"[^>]*title="1\. Right shoulder · Pain"[^>]*><b[^>]*>1<\/b><span[^>]*>R<\/span><span[^>]*>shoulder<\/span><span[^>]*>· Pain<\/span>/);
+    expect(html).toMatch(/data-side="left"[^>]*title="1\. Right shoulder · Pain"[^>]*><b[^>]*>1<\/b><span[^>]*>R<\/span> <span[^>]*>shoulder<\/span><span[^>]*>· Pain<\/span>/);
     expect(html).toMatch(/data-side="right"[^>]*title="2\. Left knee · Pain"/);
     // Two layouts (beside, outside), two leaders each.
     expect(html.match(/<polyline/g)).toHaveLength(4);

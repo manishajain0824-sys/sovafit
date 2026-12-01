@@ -115,7 +115,8 @@ export function FlagLabelWords({ pin }: { pin: MapPin }) {
   return (
     <>
       <b className={styles.calloutNumber}>{pin.label}</b>
-      {l.side ? <span className={styles.calloutSide}>{l.side}</span> : null}
+      {/* The space reads "R shoulder" in the text (copy, tests); a flex row draws its gap, not the space. */}
+      {l.side ? <span className={styles.calloutSide}>{l.side}</span> : null}{' '}
       <span className={styles.calloutPart}>{l.part}</span>
       <span className={styles.calloutType}>· {l.type}</span>
     </>
