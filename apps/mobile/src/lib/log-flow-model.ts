@@ -1077,7 +1077,7 @@ export type DropChoice = {
   /** The set in that round the drop follows (its working set), or null when it can't take one. */
   afterSetId: string | null;
   name: string;
-  /** "60 → 45 lb" when it can take one, else why not ("tick its round 3 set first"). */
+  /** "60 → 45 lb" when it can take one, else why not ("no round 3 set"). */
   detail: string;
   enabled: boolean;
 };
