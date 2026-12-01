@@ -6,7 +6,8 @@ Two separate setups. **Production** is what Luis and his clients use. **Staging*
 only: every merge lands there first, and the owner promotes the same commit to production. Both are on the Supabase
 **free** plan (owner decision, 29 Nov 2026): production stays the current project, staging is a new free project in
 its own free organization. Backups: the private `sovafit-backup` repo (nightly encrypted dump + Storage); both
-projects are kept awake by its keep-alive workflow.
+production is kept awake by its keep-alive workflow (and by Uptime here); staging by `.github/workflows/staging-keepalive.yml`
+(one read a day).
 
 | | Production | Staging |
 |---|---|---|

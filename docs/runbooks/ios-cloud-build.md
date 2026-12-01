@@ -23,7 +23,8 @@ already succeeded, App Store Connect refuses a second upload of the same build n
 
 ## What the workflow does
 
-1. Checks the inputs (from `main`, digits only, matches `app.json`), checks out the commit.
+1. Checks the inputs (from `main`, digits only, matches `app.json`) and that CI finished green on a push of this
+   exact commit (it stops if CI is missing, still running or failed), then checks out the commit.
 2. Selects Xcode 27.2 (build 27B52, the same as the owner's Mac) on the `xcode-27` runner image and fails if it
    differs. Node from `.nvmrc`, `pnpm install --frozen-lockfile`.
 3. **Preflight (dry run, read only):** `scripts/testflight-release.mjs --dry-run` proves the App Store Connect key and
