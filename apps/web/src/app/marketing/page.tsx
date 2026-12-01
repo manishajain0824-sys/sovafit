@@ -236,8 +236,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </li>
                 <li>
                   <span>
-                    <b>Log every set.</b> Weight, reps and rest, with the
-                    previous session alongside.
+                    <b>Log every set.</b> Weight and reps, with the previous
+                    session alongside.
                   </span>
                 </li>
                 <li>
