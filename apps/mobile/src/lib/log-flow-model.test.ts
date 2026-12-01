@@ -611,7 +611,12 @@ describe('coach-added substitutes', () => {
 describe('historyDate', () => {
   it('reads "Sun, Nov 29" in the phone\'s time zone', () => {
     const d = new Date(2026, 10, 29, 18, 30);
-    expect(historyDate(d.toISOString())).toBe('Sun, Nov 29');
+    expect(historyDate(d.toISOString(), new Date(2026, 11, 1))).toBe('Sun, Nov 29');
+  });
+
+  it('adds the year when it was another year', () => {
+    const d = new Date(2025, 10, 29, 18, 30);
+    expect(historyDate(d.toISOString(), new Date(2026, 11, 1))).toBe('Sat, Nov 29, 2025');
   });
 });
 

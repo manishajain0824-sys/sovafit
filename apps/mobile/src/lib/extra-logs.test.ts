@@ -144,6 +144,12 @@ describe('the Workouts week strip with extra workouts', () => {
     expect(days[2]).toMatchObject({ hasWorkout: false, done: false });
   });
 
+  it('a planned day keeps its ✓ while an extra workout is still going', () => {
+    const done = { w1: { kind: 'done' as const, logId: 'l', durationS: 60 } };
+    const days = weekStrip(MON, MON, MON, [{ id: 'w1', scheduledOn: MON }], done, [{ day: MON, status: 'in_progress' }]);
+    expect(days[0]).toMatchObject({ hasWorkout: true, done: true });
+  });
+
   it('a planned workout not done stays open whatever else was logged that day', () => {
     const days = weekStrip(MON, MON, MON, [{ id: 'w1', scheduledOn: MON }], {}, [{ day: MON, status: 'completed' }]);
     expect(days[0]).toMatchObject({ hasWorkout: true, done: false });
