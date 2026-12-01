@@ -19,6 +19,7 @@ import {
   summaryHeadline,
   effortLine,
   unfinishedLines,
+  changesHeading,
   foregroundCheck,
   formatTimeOfDay,
   parseActualInput,
@@ -293,6 +294,15 @@ describe('summary lines (approved Summary board)', () => {
     const started = completeSet(withAdded, fly.sets[0].id, NOW);
     expect(unfinishedLines(started)).toEqual(['Cable Fly: 1 of 3 sets']);
     expect(summaryHeadline(started, 'kg')).toContain('2 of 4 sets · 2 skipped');
+  });
+
+  it('heads the changes box by whether there was a plan', () => {
+    const planned = '00000000-0000-4000-8000-000000000900';
+    expect(changesHeading({ workoutId: planned }, 0)).toBe('Changes from the plan');
+    expect(changesHeading({ workoutId: planned }, 2)).toBe('Changes from the plan');
+    // Not on the plan (or a swap): nothing was planned, so only skipped sets, or plain "Changes" with a swap in it.
+    expect(changesHeading({ workoutId: null }, 0)).toBe('Sets you skipped');
+    expect(changesHeading({ workoutId: null }, 1)).toBe('Changes');
   });
 
   it('repeats what the client told the coach', () => {
