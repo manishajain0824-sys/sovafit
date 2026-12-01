@@ -18,9 +18,34 @@ export async function askVouch(): Promise<VouchAnswer> {
 
 const here = () => `${window.location.pathname}${window.location.search}`;
 
-/** Leaves the page for `to` with a full load: the next page is server-rendered (sign-in, /security …). */
-function leave(to: string) {
+const BOUNCE_KEY = 'ct-coach-gate-security-bounce';
+const BOUNCE_MS = 60_000;
+
+/**
+ * Leaves the page for `to` with a full load: the next page is server-rendered (sign-in, /security …). False when it
+ * would be a second trip to /security within a minute: /security passed the session and sent it back, yet /api/vouch
+ * still refuses it (the two disagree, say over a duplicated cookie). Then the page shows "Try again" instead of looping.
+ */
+function leave(to: string): boolean {
+  if (to.startsWith('/security')) {
+    try {
+      const last = Number(window.sessionStorage.getItem(BOUNCE_KEY) ?? 0);
+      if (Date.now() - last < BOUNCE_MS) return false;
+      window.sessionStorage.setItem(BOUNCE_KEY, String(Date.now()));
+    } catch {
+      // No storage (private mode): no guard, as before.
+    }
+  }
   window.location.replace(to);
+  return true;
+}
+
+function clearBounce() {
+  try {
+    window.sessionStorage.removeItem(BOUNCE_KEY);
+  } catch {
+    // nothing to clear
+  }
 }
 
 export type CoachGateState = { kind: 'checking' } | { kind: 'error'; retry: () => void } | { kind: 'ready'; coach: GateCoach };
@@ -44,8 +69,12 @@ export function useCoachGate(): CoachGateState {
     let active = true;
     void runGate(supabase, askVouch, here()).then((r) => {
       if (!active) return;
-      if (r.kind === 'redirect') leave(r.to);
-      else setResult(r);
+      if (r.kind === 'redirect') {
+        if (!leave(r.to)) setResult({ kind: 'error' });
+        return;
+      }
+      if (r.kind === 'ready') clearBounce();
+      setResult(r);
     });
     return () => {
       active = false;

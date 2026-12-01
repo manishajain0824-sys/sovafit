@@ -32,7 +32,7 @@ function fakeSupabase(f: Fake) {
     return b;
   };
   return {
-    auth: { getClaims: () => Promise.resolve(f.claims ? { data: { claims: f.claims }, error: null } : { data: null, error: new Error('no session') }) },
+    auth: { getSession: () => Promise.resolve({ data: { session: null }, error: null }), getClaims: () => Promise.resolve(f.claims ? { data: { claims: f.claims }, error: null } : { data: null, error: new Error('no session') }) },
     from: builder,
     rpc: () => Promise.resolve(result('rpc', f.sessionOk)),
   } as unknown as SupabaseClient<Database>;
@@ -119,7 +119,9 @@ describe('heartbeat', () => {
 
 describe('afterVouch / securityPath', () => {
   it('maps every refusal', () => {
-    expect(afterVouch({ status: 403, body: { error: 'forbidden' } }, '/activity')).toEqual({ kind: 'redirect', to: '/security?next=%2Factivity' });
+    expect(afterVouch({ status: 403, body: { error: 'not_secure' } }, '/activity')).toEqual({ kind: 'redirect', to: '/security?next=%2Factivity' });
+    // Cross-site refusal: /security can't fix it, so no redirect (it would loop).
+    expect(afterVouch({ status: 403, body: { error: 'forbidden' } }, '/activity')).toEqual({ kind: 'error' });
     expect(afterVouch({ status: 500, body: null }, '/activity')).toEqual({ kind: 'error' });
     expect(securityPath('/home')).toBe('/security');
   });

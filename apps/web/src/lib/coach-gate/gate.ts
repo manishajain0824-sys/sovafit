@@ -40,6 +40,8 @@ export function afterVouch(answer: VouchAnswer, next: string): GateResult | { ki
   if (answer.status === 200 && answer.body?.ok && typeof answer.body.expiresAt === 'string') return { kind: 'vouched', expiresAt: answer.body.expiresAt };
   if (answer.status === 401) return { kind: 'redirect', to: '/sign-in' };
   if (answer.status === 403 && answer.body?.error === 'not_a_coach') return { kind: 'redirect', to: '/not-a-coach' };
+  // Refused as cross-site: /security couldn't fix that (its rule would pass and send the coach straight back).
+  if (answer.status === 403 && answer.body?.error === 'forbidden') return { kind: 'error' };
   // Not secure (or refused for any other reason): /security applies the rule on the server and picks the set-up, the
   // code step, the method check or the signed-out page, then comes back here.
   if (answer.status === 403) return { kind: 'redirect', to: securityPath(next) };
@@ -142,6 +144,8 @@ export async function heartbeat(
   nowMs = Date.now(),
 ): Promise<{ kind: 'ok'; vouchedUntil: string } | { kind: 'redirect'; to: string } | { kind: 'error' }> {
   try {
+    // A token that ran out while the tab sat idle is refreshed (and its cookie rewritten) before /api/vouch reads it.
+    await supabase.auth.getSession();
     const state = await loadVouchState(supabase, sessionId);
     if (state.ok && state.expires_at && Date.parse(state.expires_at) > nowMs + HEARTBEAT_AHEAD_MS) return { kind: 'ok', vouchedUntil: state.expires_at };
     const answer = afterVouch(await vouch(), next);

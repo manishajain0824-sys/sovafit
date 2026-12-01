@@ -20,7 +20,7 @@ vi.mock('@/lib/supabase/client', () => ({
       maybeSingle: () => Promise.resolve({ data: null, error: null }),
     };
     return {
-      auth: { getClaims: () => Promise.resolve(state.claims ? { data: { claims: state.claims }, error: null } : { data: null, error: new Error('none') }) },
+      auth: { getSession: () => Promise.resolve({ data: { session: null } }), getClaims: () => Promise.resolve(state.claims ? { data: { claims: state.claims }, error: null } : { data: null, error: new Error('none') }) },
       from: () => b,
       rpc: () => Promise.resolve({ data: state.sessionOk, error: null }),
     };
@@ -45,6 +45,7 @@ const flush = () => act(() => new Promise<void>((r) => setTimeout(r, 0)));
 
 beforeEach(() => {
   seen = [];
+  window.sessionStorage.clear();
   replace.mockReset();
   fetchMock.mockClear();
   vi.stubGlobal('fetch', fetchMock);
@@ -75,6 +76,20 @@ describe('useCoachGate', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/vouch', expect.objectContaining({ method: 'POST', credentials: 'same-origin' }));
     expect(replace).toHaveBeenCalledWith('/security?next=%2Factivity%3Fpage%3D2');
     expect(container.textContent).toBe('checking');
+  });
+  it('a second trip to /security within a minute shows "Try again" instead of looping', async () => {
+    state.claims = { sub: 'u1', session_id: 's1' };
+    state.vouchStatus = 403;
+    state.vouchBody = { ok: false, error: 'not_secure' };
+    act(() => root.render(createElement(Probe)));
+    await flush();
+    expect(replace).toHaveBeenCalledTimes(1);
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => root.render(createElement(Probe)));
+    await flush();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toBe('error');
   });
   it('vouched: the coach, and no redirect', async () => {
     state.claims = { sub: 'u1', session_id: 's1' };

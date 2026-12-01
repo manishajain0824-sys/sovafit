@@ -749,9 +749,11 @@ jobs:
                   .filter((e) => /^[^@\s]+@[^@\s]+$/.test(e)).map((e) => createHash("sha256").update(e).digest("hex")))];
                 fetch(`${process.env.SUPABASE_URL}/rest/v1/rpc/replace_analytics_internal_hashes`, {
                   method: "POST",
-                  headers: { apikey: process.env.SUPABASE_SECRET_KEY, "Content-Type": "application/json" },
+                  headers: { apikey: process.env.SUPABASE_SECRET_KEY, "Content-Type": "application/json",
+                    ...(process.env.SUPABASE_SECRET_KEY.startsWith("sb_") ? {} : { Authorization: `Bearer ${process.env.SUPABASE_SECRET_KEY}` }) },
                   body: JSON.stringify({ p_hashes: hashes }),
-                }).then((r) => { if (!r.ok) { console.log(`::warning::Could not update the internal analytics list (${r.status}).`); } });
+                }).then((r) => { if (!r.ok) { console.log(`::warning::Could not update the internal analytics list (${r.status}).`); } },
+                  () => console.log("::warning::Could not reach the database to update the internal analytics list."));
               '
             fi
             if [ -n "$APPLE_TEAM_ID" ]; then
