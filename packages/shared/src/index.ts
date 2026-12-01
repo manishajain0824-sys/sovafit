@@ -1011,3 +1011,27 @@ export {
   seatsLeft,
 } from './billing/limits';
 export type { BillingBanner, BillingRefusal, BillingState } from './billing/limits';
+export {
+  addLoggerDrop,
+  addedWeightBox,
+  bodyweightDropPlan,
+  currentRound,
+  fillFromPast,
+  formatBodyweightLoad,
+  formatBodyweightSet,
+  hasAddedWeight,
+  isBodyweightLoad,
+  loggerDropButton,
+  loggerNextLabel,
+  loggerRowCanDrop,
+  loggerStops,
+  loggerStrip,
+  nextStop,
+  pastSummary,
+  prevStop,
+  progressContext,
+  settleStop,
+  topSetTrend,
+  workoutSetProgress,
+} from './logs/logger-v2';
+export type { PastRow, PastSummary, Stop, StripTab } from './logs/logger-v2';
