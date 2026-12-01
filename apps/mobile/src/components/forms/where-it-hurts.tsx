@@ -5,6 +5,7 @@ import { BodyFigure } from '@/components/flags/body-figure';
 import { FlagSheet, type FlagStart } from '@/components/flags/flag-sheet';
 import { Segmented } from '@/components/progress/parts';
 import { TextButton } from '@/components/ui';
+import { ChevronIcon } from '@/components/ui/icons';
 import { useSession } from '@/lib/session';
 import { useMyFlags } from '@/lib/use-progress-data';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -84,8 +85,14 @@ export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null
       {open.length > 0 ? (
         <View style={[styles.wrap, { gap: space[2] }]} testID="where-flags">
           {open.map((f, i) => {
-            const chip = [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }];
-            const words = <Text style={[text('caption'), styles.chipText]} numberOfLines={1}>{`${i + 1}. ${flagTitle(f)}`}</Text>;
+            // Every chip the same: 32 pt, one line (a long name ends in "…"), text centred; the client's own (tappable)
+            // ones add a chevron and reach 44 pt through hitSlop.
+            const chip = [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], gap: space[1] }];
+            const words = (
+              <Text style={[text('caption'), styles.chipText]} numberOfLines={1} ellipsizeMode="tail">
+                {`${i + 1}. ${flagTitle(f)}`}
+              </Text>
+            );
             return f.addedByMe ? (
               <Pressable
                 key={f.id}
@@ -96,9 +103,11 @@ export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null
                   setStatus(null);
                   setSheet({ start: null, editing: f });
                 }}
-                style={({ pressed }) => [...chip, styles.tapChip, pressed && { opacity: pressedOpacity }]}
+                hitSlop={6}
+                style={({ pressed }) => [...chip, pressed && { opacity: pressedOpacity }]}
               >
                 {words}
+                <ChevronIcon direction="right" size={14} />
               </Pressable>
             ) : (
               <View key={f.id} style={chip}>
@@ -130,8 +139,16 @@ const styles = StyleSheet.create({
   card: { backgroundColor: palette.card },
   muted: { color: palette.text2 },
   centre: { alignItems: 'center' },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap' },
-  chip: { maxWidth: '100%', backgroundColor: palette.fill, paddingVertical: 4 },
-  tapChip: { minHeight: 44, justifyContent: 'center' },
-  chipText: { color: palette.text },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  // A hairline edge: the fill alone is faint against the card in dark mode.
+  chip: {
+    height: 32,
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: palette.fill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.line,
+  },
+  chipText: { color: palette.text, flexShrink: 1 },
 });

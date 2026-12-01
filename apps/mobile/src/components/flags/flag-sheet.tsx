@@ -126,6 +126,12 @@ export function FlagSheet({
     if (!checked.ok) return setError(checked.error);
     const v = checked.value;
     const input = { region: v.region!, side: v.side, type: v.type, since: v.since, note: v.note };
+    if (editing && !dirty) {
+      // Opened and saved with nothing changed: save nothing, and don't say the coach is told.
+      onSaved('No changes.');
+      onClose();
+      return;
+    }
     const plan = editing ? ({ kind: 'update', id: editing.id } as const) : planMyFlagSave(existing, input);
     if (plan.kind === 'same') {
       // Already on the map as it is: nothing to save, and the coach gets no second notice.
