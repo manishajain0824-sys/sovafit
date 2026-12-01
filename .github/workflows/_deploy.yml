@@ -695,19 +695,48 @@ jobs:
           RESEND_API_KEY: ${{ inputs.target == 'production' && secrets.PROD_RESEND_API_KEY || '' }}
         working-directory: apps/web
         run: |
-          printf '%s' "$SUPABASE_SECRET_KEY" | pnpm exec wrangler secret put SUPABASE_SECRET_KEY --name "$WEB_WORKER"
+          set -eo pipefail
+          # `wrangler secret put` refuses ("the latest version of your Worker isn't currently deployed") after a failed
+          # run rolled the Worker back: the live version is then older than the newest upload. In that case each secret
+          # goes on a new, undeployed version instead (`wrangler versions secret put`), and the deploy step below uploads
+          # this run's build on top of it, so the new code still gets every secret. Live traffic never moves to the failed
+          # run's code (safe for production). Otherwise the secrets are set (and go live) exactly as before.
+          # shellcheck disable=SC2016 # JavaScript, not shell expansions
+          secret_mode() {
+            local live latest
+            live="$(pnpm exec wrangler deployments status --name "$1" --json 2>/dev/null | node -e '
+              let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try { const d = JSON.parse(s.slice(s.indexOf("{")));
+                  console.log([...(d.versions ?? [])].sort((a, b) => b.percentage - a.percentage)[0]?.version_id ?? "");
+                } catch { console.log(""); }
+              });')"
+            latest="$(pnpm exec wrangler versions list --name "$1" --json 2>/dev/null | node -e '
+              let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try { const v = JSON.parse(s.slice(s.indexOf("[")));
+                  const t = (x) => Date.parse(x?.metadata?.created_on ?? "") || 0;
+                  console.log([...v].sort((a, b) => t(b) - t(a))[0]?.id ?? "");
+                } catch { console.log(""); }
+              });')"
+            if [ -n "$live" ] && [ -n "$latest" ] && [ "$live" != "$latest" ]; then
+              echo "::notice::$1 serves $live but its newest upload is $latest (an earlier run rolled back): secrets go on a new undeployed version; this run's deploy carries them." >&2
+              echo "versions"
+            fi
+          }
+          mode="$(secret_mode "$WEB_WORKER")"
+          put() { printf '%s' "$2" | pnpm exec wrangler ${mode:+"$mode"} secret put "$1" --name "$WEB_WORKER"; }
+          put SUPABASE_SECRET_KEY "$SUPABASE_SECRET_KEY"
           if [ "$TARGET" = "production" ]; then
             if [ -n "$RESEND_API_KEY" ]; then
-              printf '%s' "$RESEND_API_KEY" | pnpm exec wrangler secret put RESEND_API_KEY --name "$WEB_WORKER"
+              put RESEND_API_KEY "$RESEND_API_KEY"
             fi
             if [ -n "$POSTHOG_SERVER_KEY" ]; then
-              printf '%s' "$POSTHOG_SERVER_KEY" | pnpm exec wrangler secret put POSTHOG_SERVER_KEY --name "$WEB_WORKER"
+              put POSTHOG_SERVER_KEY "$POSTHOG_SERVER_KEY"
             fi
             if [ -n "$ANALYTICS_INTERNAL_EMAILS" ]; then
-              printf '%s' "$ANALYTICS_INTERNAL_EMAILS" | pnpm exec wrangler secret put ANALYTICS_INTERNAL_EMAILS --name "$WEB_WORKER"
+              put ANALYTICS_INTERNAL_EMAILS "$ANALYTICS_INTERNAL_EMAILS"
             fi
             if [ -n "$APPLE_TEAM_ID" ]; then
-              printf '%s' "$APPLE_TEAM_ID" | pnpm exec wrangler secret put APPLE_TEAM_ID --name "$WEB_WORKER"
+              put APPLE_TEAM_ID "$APPLE_TEAM_ID"
             else
               echo "::warning::APPLE_TEAM_ID is not set: invite links won't open the iPhone app as universal links."
             fi
@@ -764,7 +793,36 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SUPABASE_SECRET_KEY: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_SECRET_KEY || secrets.PROD_SUPABASE_SECRET_KEY }}
         working-directory: apps/admin
-        run: printf '%s' "$SUPABASE_SECRET_KEY" | pnpm exec wrangler secret put SUPABASE_SECRET_KEY --name "$ADMIN_WORKER"
+        run: |
+          set -eo pipefail
+          # `wrangler secret put` refuses ("the latest version of your Worker isn't currently deployed") after a failed
+          # run rolled the Worker back: the live version is then older than the newest upload. In that case each secret
+          # goes on a new, undeployed version instead (`wrangler versions secret put`), and the deploy step below uploads
+          # this run's build on top of it, so the new code still gets every secret. Live traffic never moves to the failed
+          # run's code (safe for production). Otherwise the secrets are set (and go live) exactly as before.
+          # shellcheck disable=SC2016 # JavaScript, not shell expansions
+          secret_mode() {
+            local live latest
+            live="$(pnpm exec wrangler deployments status --name "$1" --json 2>/dev/null | node -e '
+              let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try { const d = JSON.parse(s.slice(s.indexOf("{")));
+                  console.log([...(d.versions ?? [])].sort((a, b) => b.percentage - a.percentage)[0]?.version_id ?? "");
+                } catch { console.log(""); }
+              });')"
+            latest="$(pnpm exec wrangler versions list --name "$1" --json 2>/dev/null | node -e '
+              let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try { const v = JSON.parse(s.slice(s.indexOf("[")));
+                  const t = (x) => Date.parse(x?.metadata?.created_on ?? "") || 0;
+                  console.log([...v].sort((a, b) => t(b) - t(a))[0]?.id ?? "");
+                } catch { console.log(""); }
+              });')"
+            if [ -n "$live" ] && [ -n "$latest" ] && [ "$live" != "$latest" ]; then
+              echo "::notice::$1 serves $live but its newest upload is $latest (an earlier run rolled back): secrets go on a new undeployed version; this run's deploy carries them." >&2
+              echo "versions"
+            fi
+          }
+          mode="$(secret_mode "$ADMIN_WORKER")"
+          printf '%s' "$SUPABASE_SECRET_KEY" | pnpm exec wrangler ${mode:+"$mode"} secret put SUPABASE_SECRET_KEY --name "$ADMIN_WORKER"
 
       - name: Deploy admin site to Cloudflare Workers
         id: admindeploy
