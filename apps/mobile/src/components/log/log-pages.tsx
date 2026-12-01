@@ -36,7 +36,7 @@ import { AddExerciseTool } from './exercise-tools';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
-import { supersetTableLines, supersetTablePlan, tableColumns } from '@/lib/superset-table';
+import { supersetPagePlan, supersetTableLines, tableColumns } from '@/lib/superset-table';
 import { SupersetSetsTable, type LineEntry } from './superset-table';
 import { Divider } from '@/components/ui/divider';
 
@@ -428,9 +428,8 @@ export function OptionPage({ model, ...common }: Common & { model: OptionPageMod
 }
 
 /**
- * A superset. Up to 3 exercises that fit the width (supersetTablePlan): the exercises as coloured cards, then ONE
- * "Sets" table, a column group per exercise and one line per round with a single ✓ (coach advisor's board, 30 Nov).
- * Otherwise, as before (approved Superset boards SS1–SS5, LG1; logger-changes board): "Superset B" with Collapse all / Expand all,
+ * A superset, always as stacked rounds (owner decision, 30 Nov: the one "Sets" table was too crowded; it stays behind
+ * SUPERSET_TABLE_ENABLED, off, see supersetPagePlan). As before (approved Superset boards SS1–SS5, LG1; logger-changes board): "Superset B" with Collapse all / Expand all,
  * the exercises as slim rows (photo, its number on its colour, Last, Swap), then the round cards. Each exercise
  * keeps its colour and number everywhere (the dot, and a stripe down its rows); no A1 / B1 letters. Every round folds into one line with its numbers; on first open only
  * the current round is open, and finishing a round folds it and opens the next. "+ Add round", then Mark all.
@@ -467,7 +466,7 @@ export function SupersetPage({
   const stacked = fontScale > STACK_ABOVE_SCALE;
   const layout = useLogLayout();
   const columns = tableColumns(model);
-  const plan = supersetTablePlan(columns, layout.columns.right, fontScale);
+  const plan = supersetPagePlan(columns, layout.columns.right, fontScale);
   let order = 0;
   const rowsOf = (round: RoundModel, faded: boolean) =>
     round.entries.map((entry) => {

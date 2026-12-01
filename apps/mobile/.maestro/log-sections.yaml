@@ -62,7 +62,8 @@ env:
       text: 'Superset A'
     timeout: 20000
 - assertVisible:
-    id: superset-table-0
+    id: round-heading-0-1
+    text: 'Round 1 of 3'
 - assertVisible:
     id: pages-title
     text: 'E2E Sections · Upper.*'
@@ -73,14 +74,15 @@ env:
 - runFlow:
     file: helpers/mark-all.yaml
     env: { PAGE: '0' }
-# Every round's line is ticked. Round 3 is Pullups alone: Pushups has only two sets, so its columns stay empty.
+# Done rounds fold into one line each; round 3 (the last) stays open. Round 3 is Pullups alone: Pushups has only two
+# sets.
 - scrollUntilVisible:
     element:
-      id: line-tick-0-3-normal-0
+      id: tick-0-0-2
       text: 'checkbox, checked'
     direction: DOWN
 - assertNotVisible:
-    id: actual-reps-0-1-2
+    id: tick-0-1-2
 # The section's last page: Next goes straight to the next section's first page (no start page).
 - assertVisible:
     id: page-done
