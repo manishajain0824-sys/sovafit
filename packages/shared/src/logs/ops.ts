@@ -3,7 +3,8 @@ import { targetFieldsFor } from '../workouts/targets';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
 import { stepSetValue, type StepField } from './steppers';
-import { isChoiceLocked, isUnpickedSet } from './flow';
+import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
+import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
 import { canReopen } from './summary';
 import type { Units } from '../units/units';
 import { LOG_NOTES_MAX } from './finish-note';
@@ -437,6 +438,73 @@ export function addLogExercise(
   };
   const blocks = at >= 0 ? [...log.blocks.slice(0, at + 1), block, ...log.blocks.slice(at + 1)] : [...log.blocks, block];
   return touch(log, blocks, nowIso);
+}
+
+/** Why "Add to this superset" is off once the superset is full. */
+export const SUPERSET_FULL = `A superset holds at most ${MAX_SUPERSET_EXERCISES} exercises.`;
+
+/** The block can take one more exercise mid-workout: a superset with fewer than MAX_SUPERSET_EXERCISES. */
+export function canAddToSuperset(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): boolean {
+  const block = log.blocks.find((b) => b.id === blockId);
+  return block?.kind === 'superset' && block.exercises.length < MAX_SUPERSET_EXERCISES;
+}
+
+/**
+ * "Add to this superset": a library exercise joins the superset for this session only, as its last exercise, with
+ * one open working set per round so it lines up with the others (round n is each exercise's n-th working set).
+ * Each set copies, from the exercise that was last, that round's rest (the builder keeps the round rest on the last
+ * exercise) and its reps or time target when the new exercise counts the same thing; weights start empty. Refused
+ * (same object back) for a block that isn't a superset, or a full one (canAddToSuperset).
+ */
+export function addLogExerciseToSuperset(
+  log: WorkoutLogDoc,
+  ex: ExercisePick,
+  blockId: string,
+  makeId: () => string,
+  nowIso: string,
+): WorkoutLogDoc {
+  if (!canAddToSuperset(log, blockId)) return log;
+  const block = log.blocks.find((b) => b.id === blockId)!;
+  const lastIndex = block.exercises.length - 1;
+  const last = block.exercises[lastIndex]!;
+  const rounds = supersetRoundSets(block);
+  const { reps, duration } = usedFields(ex.trackingType);
+  const from = usedFields(last.trackingType);
+  const sets: LogSetDoc[] = Array.from({ length: Math.max(1, blockRoundCount(block)) }, (_, r) => {
+    const idx = rounds[r]?.entries.find((e) => e.exerciseIndex === lastIndex)?.setIndexes.find((i) => last.sets[i]?.setType === 'normal');
+    // No set of the last exercise in this round (an uneven superset): its last working set's rest, so the round
+    // keeps resting as before (roundRestSeconds' fallback no longer applies once the new exercise fills the round).
+    const lastWorking = [...last.sets].reverse().find((s) => s.setType === 'normal')?.target ?? null;
+    const src = idx !== undefined ? last.sets[idx]!.target : lastWorking;
+    return {
+      id: makeId(),
+      setType: 'normal',
+      target: {
+        ...emptyTarget(src?.restSeconds ?? null),
+        repsMin: reps && from.reps ? (src?.repsMin ?? null) : null,
+        repsMax: reps && from.reps ? (src?.repsMax ?? null) : null,
+        durationS: duration && from.duration ? (src?.durationS ?? null) : null,
+      },
+      actualReps: null,
+      actualWeightKg: null,
+      actualDurationS: null,
+      actualDistanceM: null,
+      completedAt: null,
+    };
+  });
+  const added: LogExerciseDoc = {
+    id: makeId(),
+    exerciseId: ex.id,
+    exerciseName: ex.name,
+    trackingType: ex.trackingType,
+    plannedWorkoutExerciseId: null,
+    swappedFromExerciseId: null,
+    note: null,
+    substituteId: null,
+    substituteOptions: [],
+    sets: sets.slice(0, MAX_SETS),
+  };
+  return touch(log, log.blocks.map((b) => (b.id === blockId ? { ...b, exercises: [...b.exercises, added] } : b)), nowIso);
 }
 
 export function removeLogExercise(log: WorkoutLogDoc, logExerciseId: string, nowIso: string): WorkoutLogDoc {
