@@ -50,7 +50,7 @@ const HEADER_MAX_SCALE = logMaxFontScale(1.6);
 const KEYBOARD_ROOM = 56;
 
 /** A page's scroll view that makes room for the keypad (the current logger's PageScroll, passed in). */
-export type PageScrollComponent = ComponentType<{ page: number; children: ReactNode } & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>>;
+export type PageScrollComponent = ComponentType<{ page: number; children: ReactNode; restoreAfterKeyboard?: boolean } & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>>;
 
 /** "12 min in", updated every half minute. */
 function useElapsed(startedAt: string): string {
@@ -242,6 +242,7 @@ export function LoggerV2Pages({
         </View>
         <Scroll
           page={here.page}
+          restoreAfterKeyboard
           testID={`page-${here.page}`}
           style={styles.fill}
           contentContainerStyle={[styles.pageContent, { paddingHorizontal: layout.gutter, paddingBottom: space[6] + KEYBOARD_ROOM + toastRoom }]}
