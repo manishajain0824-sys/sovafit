@@ -365,6 +365,10 @@ jobs:
             for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 2; done
             status=0
             node apps/web/scripts/check-worker-cookies.mjs "http://127.0.0.1:$port" / /sign-in /home || status=$?
+            # The routes worker.ts answers itself (POST /api/vouch, the coach shell page) reach worker.ts, not Next.js.
+            if [ "$status" -eq 0 ] && [ "$app" = "web" ] && [ -f apps/web/scripts/check-worker-routes.mjs ]; then
+              node apps/web/scripts/check-worker-routes.mjs "http://127.0.0.1:$port" --build "$TARGET:$BUILD_SHA" || status=$?
+            fi
             # The built Worker must name this commit (X-Sovafit-Build), or the live check after the deploy can't pass.
             # A commit from before the header (a rollback) has nothing to check.
             if [ "$status" -eq 0 ] && grep -q "process.env.SOVAFIT_BUILD " "apps/$app/next.config.ts"; then

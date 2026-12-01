@@ -7,7 +7,7 @@
 //   node scripts/cpu-gate.mjs --url https://test.sovafit.app --worker sovafit-web-staging [--version <id>] [--build staging:<sha>]
 //   env: CLOUDFLARE_API_TOKEN (Workers Observability: Read, or Workers Scripts: Read), CLOUDFLARE_ACCOUNT_ID
 //
-// Tiny traffic on purpose (6 requests at most, plus up to 8 HEADs of /privacy while the new version reaches the edge).
+// Tiny traffic on purpose (4 requests, a few more while the previous version drains, plus up to 8 HEADs of /privacy while the new version reaches the edge).
 // No secrets are sent: the shell is requested with a placeholder session cookie (the Worker only checks one exists; the
 // page itself checks the session in the browser) and /api/vouch with the same placeholder (Supabase Auth refuses it,
 // which still runs the handler's parsing, cookie reading and Auth round trip). Exit codes: 0 pass (or telemetry not
@@ -43,6 +43,17 @@ export const PROBES = [
     expect: 401,
   },
 ];
+
+/**
+ * Was this answer served by the build being checked? Right after a deploy the version it replaced still answers some
+ * requests for a few seconds (staging run 46767582496: /activity came from the new version, the next request from the
+ * old one, which had no /api/vouch). Without an expected build, every answer counts.
+ * @param {string | null} header X-Sovafit-Build of the answer
+ * @param {string | undefined} build
+ */
+export function servedBy(header, build) {
+  return !build || header === build;
+}
 
 /**
  * CPU time and path of each Worker invocation in an Observability query answer. Field names differ between the
@@ -123,8 +134,20 @@ async function main() {
   for (const round of ['cold', 'warm']) {
     for (const p of PROBES) {
       const init = typeof p.init === 'function' ? p.init(origin) : p.init;
-      const res = await fetch(`${base}${p.path}`, { ...init, redirect: 'manual' });
-      await res.arrayBuffer();
+      const build = typeof args.build === 'string' ? args.build : undefined;
+      let res;
+      // An answer from the previous version (still draining) says nothing about this one: ask again, a few times.
+      for (let i = 0; ; i++) {
+        res = await fetch(`${base}${p.path}`, { ...init, redirect: 'manual' });
+        await res.arrayBuffer();
+        if (servedBy(res.headers.get('x-sovafit-build'), build) || i === 5) break;
+        console.log(`${p.name} (${round}): answered by another build (${res.headers.get('x-sovafit-build') ?? 'none'}), asking again`);
+        await sleep(3000);
+      }
+      if (!servedBy(res.headers.get('x-sovafit-build'), build)) {
+        console.log(`::error::${p.name} (${round}) is still answered by another build than ${build} (HTTP ${res.status}): worker.ts of this build did not answer it.`);
+        process.exit(1);
+      }
       if (res.status !== p.expect) {
         console.log(`::error::${p.name} (${round}) answered ${res.status}, expected ${p.expect}: worker.ts did not answer it.`);
         process.exit(1);

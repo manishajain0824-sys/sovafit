@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROBES, invocations, parseArgs, verdict } from './cpu-gate.mjs';
+import { PROBES, invocations, parseArgs, servedBy, verdict } from './cpu-gate.mjs';
 
 describe('cpu-gate', () => {
   it('reads CPU time and path from Workers Observability events', () => {
@@ -30,5 +30,11 @@ describe('cpu-gate', () => {
   it('measures the shell page and /api/vouch, and parses its flags', () => {
     expect(PROBES.map((p) => p.path)).toEqual(['/activity', '/api/vouch']);
     expect(parseArgs(['--url', 'https://x', '--strict', '--worker', 'w'])).toEqual({ url: 'https://x', strict: true, worker: 'w' });
+  });
+  it('only counts answers from the build being checked (the previous version drains for a few seconds)', () => {
+    expect(servedBy('staging:abc', 'staging:abc')).toBe(true);
+    expect(servedBy('staging:old', 'staging:abc')).toBe(false);
+    expect(servedBy(null, 'staging:abc')).toBe(false);
+    expect(servedBy(null, undefined)).toBe(true);
   });
 });

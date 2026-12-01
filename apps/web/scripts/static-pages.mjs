@@ -153,7 +153,8 @@ async function main(appDir) {
     console.log(`static page ${path}: ${html.length} bytes -> .open-next/assets/${OUT_DIR}${path}.json`);
   }
   const envOut = resolve(appDir, '.open-next/sovafit-public-env.mjs');
-  writeFileSync(envOut, `export default ${JSON.stringify(publicEnv(appDir))};\n`);
+  // build: <target>:<commit> (SOVAFIT_BUILD, as next.config.ts sends it): worker.ts's own answers carry it too.
+  writeFileSync(envOut, `export default ${JSON.stringify({ ...publicEnv(appDir), build: process.env.SOVAFIT_BUILD ?? '' })};\n`);
   console.log('public env -> .open-next/sovafit-public-env.mjs');
   await snapshots(appDir);
 }
