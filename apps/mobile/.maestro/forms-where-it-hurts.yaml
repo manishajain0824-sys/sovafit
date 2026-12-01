@@ -188,8 +188,12 @@ env:
     visible:
       id: flag-heal
     timeout: 5000
+# Saving it unchanged saves nothing and says so (not "Luca is told").
 - tapOn:
-    id: flag-sheet-close
+    id: flag-save
+- extendedWaitUntil:
+    visible: 'No changes.'
+    timeout: 5000
 - assertNotVisible: '2. Right knee · Pain'
 - tapOn:
     id: where-skip
