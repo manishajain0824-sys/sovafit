@@ -284,4 +284,14 @@ test('flags the client pinned in the intake show on the Overview body map with t
   const box = (await pin.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await expect(card.getByTestId('pin-tip')).toHaveText('2. Right shoulder · Pain');
+
+  // Wide enough (a 1440 px laptop), the labels show beside the figure at a glance: on the Overview and on her
+  // Limitations & injuries tab, the same card.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const path of [`/clients/${clientId}`, `/clients/${clientId}/limitations`]) {
+    await page.goto(path);
+    const labels = page.getByTestId('flags-card').getByTestId('flag-callout');
+    await expect(labels.filter({ hasText: 'Right shoulder · Pain' }).first()).toBeVisible();
+    await expect(labels.filter({ hasText: 'Left knee · Pain' }).first()).toBeVisible();
+  }
 });

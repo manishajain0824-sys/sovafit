@@ -1,20 +1,20 @@
 'use client';
 
 import { useEffect, useId, useState, useTransition } from 'react';
-import { flagPlace, openFlagsNewestFirst, type ClientFlag, type ErrorCode, type IsoDate } from '@caltracker/shared';
+import { flagPlace, openFlagsNewestFirst, type BodyRegionId, type ClientFlag, type ErrorCode, type IsoDate } from '@caltracker/shared';
 import { Button, Card, ErrorText } from '@/components/ui';
-import { BodyMap } from '@/components/body-map/body-map';
-import { flagPins } from '@/components/body-map/state';
+import { flagPins, type RegionSide } from '@/components/body-map/state';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import { markFlagsSeen, setFlagResolved } from '@/app/(coach)/clients/[clientId]/flags-actions';
+import { FlagCalloutMap } from './flag-callout-map';
 import { FlagList } from './flag-list';
 import { FlagSheet, type FlagStart } from './flag-sheet';
 import styles from './flags.module.css';
 
 /**
  * The "Limitations & injuries" card (boards AS9, AS1): a small front and back body map with the open flags as numbered
- * pins, the flag list (Resolve, a collapsed Resolved), and "+ Flag". Tapping a body part opens "New flag" for it.
+ * pins (labelled beside the figure when the card is wide enough: FlagCalloutMap), the flag list (Resolve, a collapsed Resolved), and "+ Flag". Tapping a body part opens "New flag" for it.
  * The same card goes on the Overview and on the Limitations & injuries tab. `id="limitations"` is the anchor the
  * builder's reminder links to.
  */
@@ -87,14 +87,13 @@ export function FlagsCard({
       </div>
       <div className={styles.maps}>
         {(['front', 'back'] as const).map((view) => (
-          <BodyMap
+          <FlagCalloutMap
             key={view}
             view={view}
-            size="small"
             label={readOnly ? (view === 'front' ? 'Front of body' : 'Back of body') : view === 'front' ? 'Flag a body part on the front' : 'Flag a body part on the back'}
             pins={flagPins(open, view)}
             describedBy={readOnly ? undefined : mapNoteId}
-            {...(readOnly ? {} : { onTap: (hit) => openSheet(hit ? { region: hit.id, side: hit.side } : null) })}
+            {...(readOnly ? {} : { onTap: (hit: { id: BodyRegionId; side: RegionSide } | null) => openSheet(hit ? { region: hit.id, side: hit.side } : null) })}
           />
         ))}
       </div>

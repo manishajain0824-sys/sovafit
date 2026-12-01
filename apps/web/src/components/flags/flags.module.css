@@ -8,6 +8,30 @@
 /* The small front and back figures side by side, centred. */
 .maps { display: flex; justify-content: center; gap: var(--ct-space-2); padding-block: var(--ct-space-1); }
 
+/* Labels beside the figure (FlagCalloutMap; keep its px constants in step): hidden on a narrow card, where the numbered
+   pins and the list under them do the job. 330 px: one labelled figure (100 + 6 + 110 + 6 + 100 px) a row; 680 px: two. */
+.calloutMap { position: relative; flex: none; }
+.leaders, .callout { display: none; }
+@container flags-card (min-width: 330px) {
+  .maps:has(.calloutMap[data-callouts]) { flex-direction: column; align-items: center; gap: var(--ct-space-3); }
+  .calloutMap[data-callouts] { width: 322px; height: var(--callout-h); }
+  .calloutMap[data-callouts] .calloutFigure { position: absolute; top: 0; left: 106px; }
+  .calloutMap[data-callouts] .leaders { display: block; position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .calloutMap[data-callouts] .callout { display: flex; align-items: center; position: absolute; width: 100px; height: 34px; }
+  .callout[data-side='left'] { left: 0; justify-content: flex-end; text-align: right; }
+  .callout[data-side='right'] { right: 0; justify-content: flex-start; text-align: left; }
+}
+@container flags-card (min-width: 680px) {
+  .maps:has(.calloutMap[data-callouts]) { flex-direction: row; justify-content: center; align-items: flex-start; }
+}
+.leader { fill: none; stroke: var(--ct-ink-muted); stroke-width: 1; }
+.calloutText {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: var(--ct-size-caption); font-weight: 700; line-height: 1.25; color: var(--ct-ink);
+}
+.calloutNumber { font-weight: 800; }
+.calloutType { white-space: nowrap; }
+
 /* ---------- The list ---------- */
 .list { display: flex; flex-direction: column; min-width: 0; }
 .rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }

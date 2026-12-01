@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIGURE_AREAS, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
+import { FIGURE_AREAS, calloutLayout, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
 
 // The body map's tap targets and pins, shared by the coach website and the client app (moved from
 // apps/web/src/components/body-map/state.ts so both draw and hit-test the same way).
@@ -43,6 +43,7 @@ describe('flag pins', () => {
     ] as const;
     const front = flagPins(flags, 'front');
     expect(front.map((p) => p.title)).toEqual(['1. Right shoulder · Pain', '2. Left knee · Pain']);
+    expect(front[0]!.name).toBe('Right shoulder · Pain');
     expect(flagPins([f('x', 'knee', 'L')], 'front')[0]!.title).toBeUndefined();
     // Labels once per flag on the view, even with a pin on each side.
     expect(flagMapLabels(flags, 'back')).toEqual(['1. Right shoulder · Pain', '2. Left knee · Pain', '3. Both glute medius · Limitation']);
@@ -103,5 +104,41 @@ describe('hitTarget: what a tap lands on (figure units, 200 x 420)', () => {
   it('a tap far from the body finds nothing', () => {
     expect(hitTarget('front', { x: 2, y: 2 }, { areas: true, tolerance: 20 })).toBeNull();
     expect(hitTarget('front', { x: 180, y: 300 }, { areas: true, tolerance: 10 })).toBeNull();
+  });
+});
+
+describe('callout labels beside the figure', () => {
+  const pin = (key: string, x: number, y: number) => ({ key, label: key, x, y, title: `${key}. T`, name: 'T' });
+  const opts = { labelHeight: 40, gap: 8, height: 420 };
+
+  it('puts each label on its pin’s side, at its pin’s height when there is room; untitled pins get none', () => {
+    const { callouts, height } = calloutLayout([pin('1', 60, 100), pin('2', 140, 300), { key: 'x', label: '3', x: 50, y: 50 }], opts);
+    expect(callouts.map((c) => [c.key, c.side, c.y])).toEqual([
+      ['1', 'left', 100],
+      ['2', 'right', 300],
+    ]);
+    expect(height).toBe(420);
+  });
+
+  it('spreads close labels apart in pin order, so they never overlap and the lines never cross', () => {
+    const { callouts } = calloutLayout([pin('b', 60, 105), pin('a', 60, 100), pin('c', 60, 110)], opts);
+    expect(callouts.map((c) => c.key)).toEqual(['a', 'b', 'c']);
+    expect(callouts.map((c) => c.y)).toEqual([100, 148, 196]);
+  });
+
+  it('keeps labels inside the figure at the bottom, and grows only when too many', () => {
+    const low = calloutLayout([pin('a', 60, 400), pin('b', 60, 410)], opts);
+    expect(low.callouts.map((c) => c.y)).toEqual([352, 400]);
+    expect(low.height).toBe(420);
+    const many = calloutLayout(Array.from({ length: 10 }, (_, i) => pin(String(i), 60, 200)), opts);
+    expect(many.callouts[0]!.y).toBe(20);
+    expect(many.height).toBe(20 + 9 * 48 + 20);
+  });
+
+  it('sends a centre pin to the side with fewer labels', () => {
+    const { callouts } = calloutLayout([pin('a', 60, 100), pin('n', 100, 60)], opts);
+    expect(callouts.find((c) => c.key === 'n')!.side).toBe('left');
+    const two = calloutLayout([pin('a', 60, 50), pin('n', 100, 60)], opts);
+    expect(two.callouts.find((c) => c.key === 'n')!.side).toBe('right');
   });
 });
