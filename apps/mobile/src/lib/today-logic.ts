@@ -102,10 +102,14 @@ export function welcome(firstName: string | null): string {
   return name ? `Welcome, ${name}` : 'Welcome';
 }
 
-/** "17 of 19 sets · 2 new bests" on the done row (the bests only once known, and only when there are some). */
-export function doneLine(sets: string | null, newBests: number | null, duration: string): string {
+/**
+ * "17 of 19 sets · 2 new bests" on the done row (the bests only once known, and only when there are some). With
+ * `withTime` (an extra workout, not on the plan) the time follows the sets, "3 of 3 sets · 40 min", as on the Workouts
+ * card, so two extras with the same name on one day can be told apart (Fable review of #99).
+ */
+export function doneLine(sets: string | null, newBests: number | null, duration: string, withTime = false): string {
   const bests = newBests && newBests > 0 ? `${newBests} new ${newBests === 1 ? 'best' : 'bests'}` : null;
-  return [sets ?? duration, bests].filter(Boolean).join(' · ');
+  return [sets ?? duration, withTime && sets ? duration : null, bests].filter(Boolean).join(' · ');
 }
 
 /** "Week 2 · Day 1" for a program workout; null for a one-off. */
@@ -305,9 +309,12 @@ export function todayCards(s: {
   return [...planned, ...extras];
 }
 
-/** "Upper Body · Wednesday" after the rest day's "Next:" (nextUpDay words the day). */
+/**
+ * "Upper Body · Wednesday" after the rest day's "Next:" (nextUpDay words the day). A no-break space after the dot keeps
+ * it with the day, so a line that wraps on a small phone breaks before the dot, never leaving it hanging at the end.
+ */
 export function restNextText(name: string, date: IsoDate, today: IsoDate): string {
-  return `${name} · ${nextUpDay(date, today)}`;
+  return `${name} ·\u00A0${nextUpDay(date, today)}`;
 }
 
 /** The workout card's facts: "5 exercises" and, once the plan is read, "18 sets" (no time estimate, build 13). */

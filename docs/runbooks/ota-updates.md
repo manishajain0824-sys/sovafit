@@ -115,8 +115,8 @@ production data or production phones until step 5.
    `pnpm --filter mobile update:staging "Drill: visible label change"`. Close the app fully, open it, close, open:
    the second start shows the change. Supabase Dashboard → staging project → Logs shows the requests; production
    shows none from this app.
-3. **Crash drill**: commit a change that throws during start-up (e.g. `throw new Error('drill')` at the top of the
-   root layout), `update:staging "Drill: crash on launch"`, cold-start twice. expo-updates must mark the update bad
+3. **Crash drill**: commit a change that throws while the JS loads, before the first screen draws (e.g.
+   `throw new Error('drill')` at module scope of the root layout file, outside any component), `update:staging "Drill: crash on launch"`, cold-start twice. expo-updates must mark the update bad
    and go back to the previous good update. (A throw inside a screen instead shows the crash screen on every launch
    until fixed: it happens after the first screen drew, so nothing rolls back.) Then roll it back for everyone on staging:
    `npx -y eas-cli@27.11.0 update:rollback <group id> --platform ios --message "Drill: roll back"` (group id from

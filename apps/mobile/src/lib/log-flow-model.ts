@@ -1077,7 +1077,7 @@ export type DropChoice = {
   /** The set in that round the drop follows (its working set), or null when it can't take one. */
   afterSetId: string | null;
   name: string;
-  /** "60 → 45 lb" when it can take one, else why not ("tick its round 3 set first"). */
+  /** "60 → 45 lb" when it can take one, else why not ("no round 3 set"). */
   detail: string;
   enabled: boolean;
 };
@@ -1416,10 +1416,14 @@ export function hasTypedValues(ex: LogExerciseDoc): boolean {
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** The day of last time on the history sheet, in the phone's time zone: "Sun, Nov 29". */
-export function historyDate(iso: string): string {
+/**
+ * The day of last time on the history sheet, in the phone's time zone: "Sun, Nov 29", with the year when it isn't this
+ * year ("Sat, Nov 29, 2025"), so a client back after a break doesn't read an old session as recent (#93 review).
+ */
+export function historyDate(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
-  return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  const day = `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  return d.getFullYear() === now.getFullYear() ? day : `${day}, ${d.getFullYear()}`;
 }
 
 /** "Last time" rows for the history sheet: one line per set ("W · 20 lb × 10", "1 · 35 lb × 12"). */

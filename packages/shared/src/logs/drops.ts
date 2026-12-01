@@ -192,8 +192,8 @@ export type SupersetDropState =
 /**
  * "↓ Drop set" in a superset (owner's decision, 30 Nov: option 2): the drop goes after the LAST round, ticked or not;
  * every exercise with a set (and a weight) in it can take one. With `forRound` (a row's "Add drop set after this"),
- * that round, and only exercises whose set in it is ticked. The others are greyed with their reason. "All exercises"
- * only when all can.
+ * that round, ticked or not, as a set row's "Add drop set" on the phone (review of #98). The others are greyed with
+ * their reason. "All exercises" only when all can.
  */
 export function supersetDropState(
   block: LogBlockDoc,
@@ -208,10 +208,9 @@ export function supersetDropState(
   const rounds = live.map(({ exercise }) => workingGroups(exercise.sets));
   const lastRound = Math.max(0, ...rounds.map((groups) => groups.length));
   const round: number | null = forRound ?? (lastRound > 0 ? lastRound : null);
-  const needsTick = forRound !== undefined;
   if (round === null || !rounds.some((groups) => groups[round - 1])) {
-    // No working set at all (only warm-ups) for the button; a row's round with no set for its "Add drop set after this".
-    return { kind: 'blocked', reason: forRound === undefined ? 'no_working_set' : 'none_ticked' };
+    // No working set at all (only warm-ups), or a round with no set in it.
+    return { kind: 'blocked', reason: 'no_working_set' };
   }
   const r = round;
   const roundLabel = `round ${r}`;
@@ -220,7 +219,6 @@ export function supersetDropState(
     const g = rounds[li]![r - 1];
     if (!isWeighted(exercise)) return { ...base, setId: null, plan: null, reason: 'no weight to drop' };
     if (!g) return { ...base, setId: null, plan: null, reason: `no ${roundLabel} set` };
-    if (needsTick && g.set.completedAt === null) return { ...base, setId: null, plan: null, reason: `tick its ${roundLabel} set first` };
     const lastSets = lastSetsOf(exercise.exerciseId, exercise.id);
     const plan = dropPlan(exercise, g.set.id, units, lastSets);
     if (!plan) {
@@ -230,8 +228,7 @@ export function supersetDropState(
     return { ...base, setId: g.set.id, plan, reason: null };
   });
   if (!choices.some((c) => c.reason === null)) {
-    // Nothing can take a drop in that round: nothing ticked there yet, no weight, or every set too light.
-    if (choices.some((c) => c.reason?.startsWith('tick'))) return { kind: 'blocked', reason: 'none_ticked' };
+    // Nothing can take a drop in that round: no weight, or every set too light.
     return { kind: 'blocked', reason: choices.every((c) => c.reason === 'no weight to drop') ? 'not_weighted' : 'too_light' };
   }
   return { kind: 'ready', round: r, roundLabel, choices, all: choices.length > 1 && choices.every((c) => c.reason === null) };
