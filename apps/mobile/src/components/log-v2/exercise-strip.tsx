@@ -10,7 +10,9 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
+import { useLogLayout } from '@/lib/log-layout';
 import { isCompact } from '@/lib/logger-v2-layout';
+import { stripLanding, stripOffset, stripStartWidth } from '@/lib/strip-logic';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -99,22 +101,25 @@ export function ExerciseStrip({
   // iPhone SE: a shorter strip (the mock-up's SE sizes), so the sets below fit without scrolling.
   const compact = isCompact(windowWidth, windowHeight);
   const cardHeight = compact ? CARD_HEIGHT_COMPACT : CARD_HEIGHT;
-  const [width, setWidth] = useState(0);
+  const layout = useLogLayout();
+  // Drawn at once from the window (capped to the column); onLayout corrects it. Starting at 0 left the strip blank on
+  // the first open after Start on iPhone 17 and iPad (Fable device review, round 2).
+  const [width, setWidth] = useState(() => stripStartWidth(windowWidth, layout.maxWidth));
   // On a phone the tabs sit flush with the screen's edges; in a narrower centred column (iPad) they are whole pills.
   const flush = width >= windowWidth - 1;
   // A native paging ScrollView (built in): [previous] [current] [next]. A real swipe pages it (and automation's swipe
   // too); landing on a neighbour moves there, then the strip re-centres on the new current exercise.
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
-  const at = prev ? 1 : 0;
+  const offset = stripOffset(width, prev !== null);
   const key = `${current.blockIndex}:${current.exerciseIndex}:${prev ? 1 : 0}:${next ? 1 : 0}`;
+  const recentre = () => list.current?.scrollTo({ x: offset, animated: false });
   useEffect(() => {
-    if (width > 0) list.current?.scrollTo({ x: at * width, animated: false });
-  }, [key, width, at]);
+    if (width > 0) list.current?.scrollTo({ x: offset, animated: false });
+  }, [key, width, offset]);
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (width <= 0) return;
-    const i = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (i < at && prev) onPrev();
-    else if (i > at && next) onNext();
+    const way = stripLanding(e.nativeEvent.contentOffset.x, width, prev !== null, next !== null);
+    if (way < 0) onPrev();
+    else if (way > 0) onNext();
   };
   const strip = (
     <View style={[styles.strip, { width, height: cardHeight, gap: space[2] }]}>
@@ -157,16 +162,28 @@ export function ExerciseStrip({
     </View>
   );
   return (
-    <View testID="exercise-strip" style={{ marginTop: compact ? space[2] : space[3] }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View
+      testID="exercise-strip"
+      style={{ marginTop: compact ? space[2] : space[3], height: cardHeight }}
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        if (w > 0 && Math.abs(w - width) > 0.5) setWidth(w);
+      }}
+    >
       {width > 0 ? (
         <ScrollView
+          // A new width (first layout, rotation) remounts the pager, so its starting offset is right from the start.
+          key={Math.round(width)}
           ref={list}
           testID="exercise-strip-pager"
+          style={{ height: cardHeight }}
+          onLayout={recentre}
+          onContentSizeChange={recentre}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           scrollEnabled={prev !== null || next !== null}
-          contentOffset={{ x: at * width, y: 0 }}
+          contentOffset={{ x: offset, y: 0 }}
           onMomentumScrollEnd={onEnd}
           keyboardShouldPersistTaps="handled"
         >
