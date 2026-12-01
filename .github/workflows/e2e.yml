@@ -73,9 +73,17 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      # --with-deps installs system packages with apt, which only exists on Linux runners. With the browser cached
+      # --with-deps installs system packages with apt (these jobs run on Linux). With the browser cached
       # this only installs the system packages.
-      - run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      - run: |
+          # apt mirrors on the runners sometimes fail to serve a package (apt exit 100), so refresh the
+          # package lists and retry a few times before failing the job.
+          for attempt in 1 2 3; do
+            sudo apt-get update && pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Playwright install attempt $attempt of 3 failed"
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          exit 1
         working-directory: apps/web
       - name: Restore the Next.js build cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -152,7 +160,15 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      - run: |
+          # apt mirrors on the runners sometimes fail to serve a package (apt exit 100), so refresh the
+          # package lists and retry a few times before failing the job.
+          for attempt in 1 2 3; do
+            sudo apt-get update && pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Playwright install attempt $attempt of 3 failed"
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          exit 1
         working-directory: apps/admin
       # The only build: Playwright's CI web server just runs `next start` on it.
       - run: pnpm --filter admin build
