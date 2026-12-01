@@ -9,10 +9,10 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { tapTarget } from '@caltracker/design-tokens';
+import { borderWidth, colors, tapTarget } from '@caltracker/design-tokens';
+import { dynamicColor } from '@/theme/dynamic-color';
 import { didItLabel, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';
 import { Button, ErrorText } from '@/components/ui';
-import { Badge } from '@/components/ui/badge';
 import { ChevronIcon } from '@/components/ui/icons';
 import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
@@ -23,6 +23,9 @@ import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { DEFAULT_UNPLANNED_NAME, NameForm, nameDirty } from './name-sheet';
+
+/** The Changed tag's tint: the warning tint, lifted a step in dark so it reads on the dark card. */
+const changedTint = dynamicColor(colors.light.warningBg, '#4A3A2C');
 
 const PAST_FAILED = 'Couldn’t load your workouts. Check your connection and try again.';
 
@@ -195,7 +198,11 @@ export function SwapSheet({
                           <Text style={[text('body'), styles.bold, styles.shrink]} numberOfLines={2}>
                             {p.name}
                           </Text>
-                          {changed ? <Badge label="Changed" tone="tape" testID={`picker-changed-${p.logId}`} /> : null}
+                          {changed ? (
+                            <Text testID={`picker-changed-${p.logId}`} style={styles.changed} maxFontSizeMultiplier={1.3}>
+                              Changed
+                            </Text>
+                          ) : null}
                         </View>
                         <Text style={[text('caption'), styles.muted]}>{when}</Text>
                       </View>
@@ -221,7 +228,7 @@ export function SwapSheet({
                   }
                   const line = planChangesLine(p.changes!);
                   return (
-                    <View key={p.logId} style={[styles.past, rowPadding, open && styles.openRow, { gap: space[2.5] }]}>
+                    <View key={p.logId} style={[styles.past, rowPadding, styles.openRow, open && styles.openRowOn, { gap: space[2.5] }]}>
                       <Pressable
                         testID={`swap-past-${p.logId}`}
                         onPress={() => setOpenId(open ? null : p.logId)}
@@ -248,26 +255,51 @@ export function SwapSheet({
                               </Text>
                             ))}
                           </Text>
+                          {/* Two equal pills on one line (device review: the shared Button wrapped one label on iPhone 17 and
+                              both on SE): 12 pt side padding as in the mock-up, the label shrinking a little rather than wrapping. */}
                           <View style={[styles.row, { gap: space[2] }]}>
-                            <View style={styles.flex}>
-                              <Button
-                                testID={`picker-mine-${p.logId}`}
-                                title="Do my version"
-                                busy={busy}
+                            {(
+                              [
+                                { id: `picker-mine-${p.logId}`, title: 'Do my version', primary: true, on: () => onPast(p.logId), busy },
+                                {
+                                  id: `picker-coach-version-${p.logId}`,
+                                  title: 'Coach’s version',
+                                  primary: false,
+                                  on: () => onCoachPlan(p.plan!),
+                                  busy: starting === `coach:${p.plan!.id}`,
+                                },
+                              ] as const
+                            ).map((b) => (
+                              <Pressable
+                                key={b.id}
+                                testID={b.id}
+                                onPress={b.on}
                                 disabled={starting !== null}
-                                onPress={() => onPast(p.logId)}
-                              />
-                            </View>
-                            <View style={styles.flex}>
-                              <Button
-                                testID={`picker-coach-version-${p.logId}`}
-                                variant="secondary"
-                                title="Coach’s version"
-                                busy={starting === `coach:${p.plan!.id}`}
-                                disabled={starting !== null}
-                                onPress={() => onCoachPlan(p.plan!)}
-                              />
-                            </View>
+                                accessibilityRole="button"
+                                accessibilityLabel={b.title}
+                                accessibilityState={{ busy: b.busy, disabled: starting !== null }}
+                                style={({ pressed }) => [
+                                  styles.choice,
+                                  { borderRadius: radius.pill },
+                                  b.primary ? styles.choicePrimary : styles.choiceSecondary,
+                                  starting !== null && !b.busy && styles.choiceOff,
+                                  pressed && styles.pressed,
+                                ]}
+                              >
+                                {b.busy ? (
+                                  <ActivityIndicator color={b.primary ? palette.onPrimary : palette.ink} />
+                                ) : (
+                                  <Text
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.85}
+                                    style={[text('button'), styles.choiceLabel, { color: b.primary ? palette.onPrimary : palette.text }]}
+                                  >
+                                    {b.title}
+                                  </Text>
+                                )}
+                              </Pressable>
+                            ))}
                           </View>
                         </>
                       ) : null}
@@ -296,7 +328,27 @@ const styles = StyleSheet.create({
   past: { minHeight: tapTarget.min + 8, backgroundColor: palette.card },
   wrap: { flexWrap: 'wrap' },
   shrink: { flexShrink: 1 },
-  openRow: { flexDirection: 'column', alignItems: 'stretch', borderWidth: 1.5, borderColor: palette.primary },
+  // The border is always drawn (clear when shut), so opening the row doesn't shift it.
+  openRow: { flexDirection: 'column', alignItems: 'stretch', borderWidth: 1.5, borderColor: 'transparent' },
+  openRowOn: { borderColor: palette.primary },
+  // The small, calm Changed tag (mock-up: 11 pt / 800 in warm brown on its tint; the tint a step lighter in dark).
+  changed: {
+    fontSize: 11,
+    lineHeight: 15,
+    letterSpacing: 0.3,
+    fontFamily: fontFamilyFor('sans', 800),
+    color: palette.warning,
+    backgroundColor: changedTint,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  choice: { flex: 1, minHeight: tapTarget.min, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  choicePrimary: { backgroundColor: palette.primary },
+  choiceSecondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
+  choiceOff: { opacity: 0.7 },
+  choiceLabel: { textAlign: 'center' },
   diff: { backgroundColor: palette.warningBg, color: palette.text },
   avatar: { width: 16, height: 16, borderRadius: 8, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontSize: 9, lineHeight: 11, fontFamily: fontFamilyFor('sans', 800), color: palette.onPrimary },
