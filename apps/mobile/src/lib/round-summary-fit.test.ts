@@ -29,17 +29,22 @@ describe('summaryFit: a folded round, one line, the biggest size that fits', () 
     expect(fit.sizes.dot).toBeGreaterThanOrEqual(17);
   });
 
-  it('three exercises on an iPhone SE go no smaller than 80% before anything is cut', () => {
+  it('three exercises at typical values fit an iPhone SE whole, stepping down no further than 75%', () => {
     const fit = summaryFit(['45 × 10', '70 × 12', '25 × 12'], SE);
-    expect(fit.sizes.dot).toBeGreaterThanOrEqual(16);
-    if (fit.ellipsis) expect(fit.sizes).toEqual(summarySizes(0.8));
+    expect(fit).toMatchObject({ shown: 3, ellipsis: false });
+    expect(fit.sizes.dot).toBeGreaterThanOrEqual(15);
   });
 
-  it('still too wide at 80%: the first parts whole, then "…", never wrapping', () => {
+  it('two exercises fit at full size on an iPhone 17 and an SE', () => {
+    expect(summaryFit(['45 × 10', '70 × 12'], PHONE)).toMatchObject({ sizes: summarySizes(1), shown: 2, ellipsis: false });
+    expect(summaryFit(['45 × 10', '70 × 12'], SE)).toMatchObject({ sizes: summarySizes(1), shown: 2, ellipsis: false });
+  });
+
+  it('still too wide at 75%: the first parts whole, then "…", never wrapping', () => {
     const texts = ['132.5 × 10', '132.5 × 10', '132.5 × 10'];
     const fit = summaryFit(texts, SE);
     expect(fit.ellipsis).toBe(true);
-    expect(fit.sizes).toEqual(summarySizes(0.8));
+    expect(fit.sizes).toEqual(summarySizes(0.75));
     expect(fit.shown).toBeLessThan(3);
     const used = fit.shown * partWidth('132.5 × 10', fit.sizes) + (fit.shown - 1) * fit.sizes.partGap;
     expect(used).toBeLessThanOrEqual(SE);
@@ -53,8 +58,17 @@ describe('summaryFit: a folded round, one line, the biggest size that fits', () 
     const two = summaryFit(['45 × 10', '70 × 12'], PHONE, 1, '· +2 drops');
     expect(two).toMatchObject({ shown: 2, suffix: true, ellipsis: false });
     expect(two.sizes.dot).toBeGreaterThanOrEqual(16);
-    // On an iPhone SE, if the count doesn't fit even at 80%, both exercises still show whole, then "…".
-    expect(summaryFit(['45 × 10', '70 × 12'], SE, 1, '· +1 drop')).toMatchObject({ shown: 2 });
+    // On an iPhone SE, two exercises and their drop count step down slightly and all show.
+    expect(summaryFit(['45 × 10', '70 × 12'], SE, 1, '· +1 drop')).toMatchObject({ shown: 2, suffix: true, ellipsis: false });
+    expect(summaryFit(['45 × 10', '70 × 12'], SE, 1, '· +2 drops')).toMatchObject({ shown: 2, suffix: true, ellipsis: false });
+  });
+
+  it('the drop count never goes: when the line overflows, values are cut before it', () => {
+    const fit = summaryFit(['132.5 × 10', '132.5 × 10', '132.5 × 10'], SE, 1, '· +3 drops');
+    expect(fit).toMatchObject({ suffix: true, ellipsis: true });
+    expect(fit.shown).toBeLessThan(3);
+    // Two exercises with big values on an SE: the count still shows.
+    expect(summaryFit(['132.5 × 10', '132.5 × 10'], SE, 1, '· +2 drops')).toMatchObject({ suffix: true });
     // It takes room: a line that fits whole without it may need to step down with it.
     const without = summaryFit(['45 × 10', '70 × 12', '25 × 12'], PHONE);
     const withDrops = summaryFit(['45 × 10', '70 × 12', '25 × 12'], PHONE, 1, '· +2 drops');

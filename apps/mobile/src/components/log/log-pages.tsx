@@ -701,10 +701,10 @@ export function SupersetPage({
 
 /**
  * A folded round's numbers, on one line that never wraps (owner, 30 Nov; the approved stacked-v3 mock-up), at the
- * biggest size that fits (summaryFit: 20 pt dots, 15 pt bold values; three or more items step down to 90%, 85%, 80%;
- * else the first parts and "…"). Drops show as one count at the end ("· +2 drops"), never as a list. The label and
- * chevron beside it keep their room. The round's button reads every part, drops included, to VoiceOver, so this is
- * hidden from it.
+ * biggest size that fits (summaryFit: 20 pt dots, 15 pt bold values; three or more items step down to 90%, 85%, 80%,
+ * 75%; else the first parts, "…" and the drops count, which never goes). Drops show as one count at the end
+ * ("· +2 drops"), never as a list. The label and chevron beside it keep their room. The round's button reads every
+ * part, drops included, to VoiceOver, so this is hidden from it.
  */
 function FoldedSummary({ round }: { round: RoundModel }) {
   const { fontScale } = useWindowDimensions();
@@ -741,14 +741,15 @@ function FoldedSummary({ round }: { round: RoundModel }) {
           </Text>
         </View>
       ))}
-      {suffix && drops ? (
-        <Text allowFontScaling={false} numberOfLines={1} style={[valueStyle(s), styles.shrink]}>
-          {drops}
-        </Text>
-      ) : null}
       {ellipsis ? (
         <Text allowFontScaling={false} style={valueStyle(s)}>
           …
+        </Text>
+      ) : null}
+      {/* The drops count always shows (its room is kept first); values are cut before it. */}
+      {suffix && drops ? (
+        <Text allowFontScaling={false} numberOfLines={1} style={valueStyle(s)}>
+          {drops}
         </Text>
       ) : null}
     </View>

@@ -1,13 +1,14 @@
-// A folded superset round's one line ("Round 2  ① 45 × 10  ② 70 × 12  ③ 25 × 12 · +2 drops  ⌄", owner, 30 Nov; the approved
-// stacked-v3 mock-up): numbered dots in the exercise colours, on one line that never wraps, at the BIGGEST size that
-// fits. Two exercises: always full size, on every iPhone. Three or more items (the drops count is one): 90%, 85%, then 80%, only when needed. Still too
-// wide: the first parts whole, then "…" (the round's label and chevron are never squeezed; VoiceOver hears every part,
-// drops included, from the round's button). Pure: log-pages.tsx draws it.
+// A folded superset round's one line ("Round 2  ① 45 × 10  ② 70 × 12  ③ 25 × 12 · +2 drops  ⌄", owner, 30 Nov; the
+// approved stacked-v3 mock-up): numbered dots in the exercise colours, on one line that never wraps, at the BIGGEST size
+// that fits. Two exercises: always full size, on every iPhone. Three or more items (the drops count is one) step down
+// to 90%, 85%, 80%, then 75% (an iPhone SE), only when needed. Still too wide: the drops count keeps its room first,
+// then the first parts whole, then "…" (the count always shows; the round's label and chevron are never squeezed;
+// VoiceOver hears every part, drops included, from the round's button). Pure: log-pages.tsx draws it.
 
 /** Full size (pt, the mock-up): the dot, its numeral, the value (bold), dot → value, and between two parts. */
 export const SUMMARY_FULL = { dot: 20, numeral: 12, value: 15, dotGap: 5, partGap: 11 } as const;
 /** The sizes it may step down to with three or more exercises. */
-export const SUMMARY_STEPS = [1, 0.9, 0.85, 0.8] as const;
+export const SUMMARY_STEPS = [1, 0.9, 0.85, 0.8, 0.75] as const;
 /** Dynamic Type grows the line up to this much, no further (as the badges). */
 export const SUMMARY_MAX_FONT_SCALE = 1.3;
 /**
@@ -29,8 +30,9 @@ export function summarySizes(step: number, fontScale = 1): SummarySizes {
     dot: r(SUMMARY_FULL.dot),
     numeral: r(SUMMARY_FULL.numeral),
     value: r(SUMMARY_FULL.value),
-    dotGap: Math.round(SUMMARY_FULL.dotGap * step),
-    partGap: Math.round(SUMMARY_FULL.partGap * step),
+    // The gaps tighten faster than the type (step²): at 75% they are about half, so three parts fit an iPhone SE.
+    dotGap: Math.round(SUMMARY_FULL.dotGap * step * step),
+    partGap: Math.round(SUMMARY_FULL.partGap * step * step),
   };
 }
 
@@ -61,15 +63,18 @@ export type SummaryFit = { sizes: SummarySizes; shown: number; suffix: boolean; 
 export function summaryFit(texts: readonly string[], width: number, fontScale = 1, suffix: string | null = null): SummaryFit {
   // The drops suffix counts as an item: two exercises with drops may step down like three.
   const steps = texts.length + (suffix ? 1 : 0) >= 3 ? SUMMARY_STEPS : SUMMARY_STEPS.slice(0, 1);
+  const hasSuffix = suffix !== null;
   const full = summarySizes(1, fontScale);
-  if (width <= 0 || texts.length === 0) return { sizes: full, shown: texts.length, suffix: suffix !== null, ellipsis: false };
+  if (width <= 0 || texts.length === 0) return { sizes: full, shown: texts.length, suffix: hasSuffix, ellipsis: false };
   for (const step of steps) {
     const sizes = summarySizes(step, fontScale);
-    if (lineWidth(texts, suffix, sizes) <= width) return { sizes, shown: texts.length, suffix: suffix !== null, ellipsis: false };
+    if (lineWidth(texts, suffix, sizes) <= width) return { sizes, shown: texts.length, suffix: hasSuffix, ellipsis: false };
   }
+  // Still too wide: the drops count keeps its room first (it never goes), then as many whole parts as fit, then "…".
   const sizes = summarySizes(steps[steps.length - 1], fontScale);
+  const kept = suffix ? sizes.partGap + textWidth(suffix, sizes) : 0;
   const more = sizes.partGap + sizes.value; // the gap and the "…"
   let shown = 0;
-  while (shown < texts.length && lineWidth(texts.slice(0, shown + 1), null, sizes) + more <= width) shown += 1;
-  return { sizes, shown: Math.max(1, shown), suffix: false, ellipsis: true };
+  while (shown < texts.length && lineWidth(texts.slice(0, shown + 1), null, sizes) + more + kept <= width) shown += 1;
+  return { sizes, shown: Math.max(1, shown), suffix: hasSuffix, ellipsis: true };
 }
