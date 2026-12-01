@@ -289,16 +289,16 @@ test('flags the client pinned in the intake show on the Overview body map with t
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await expect(card.getByTestId('pin-tip')).toHaveText('2. Right shoulder · Pain');
 
-  // Wide enough (a 1440 px laptop), the labels show beside the figure at a glance: on the Overview and on her
-  // Limitations & injuries tab, the same card.
+  // A 1440 px laptop: every label shows whole, beside the figures where it fits (the Limitations tab), else in the
+  // key under them (the Overview's narrower card); never cut short.
   await page.setViewportSize({ width: 1440, height: 1000 });
   for (const path of [`/clients/${clientId}`, `/clients/${clientId}/limitations`]) {
     await page.goto(path);
-    // "2 R shoulder · Pain", with the whole name as its tooltip.
-    // The card draws two label layouts and its width shows one.
-    const labels = page.getByTestId('flags-card').getByTestId('flag-callout').filter({ visible: true });
-    await expect(labels.and(page.locator('[title="2. Right shoulder · Pain"]'))).toBeVisible();
-    await expect(labels.and(page.locator('[title="2. Right shoulder · Pain"]'))).toHaveText('2R shoulder· Pain');
-    await expect(labels.and(page.locator('[title="1. Left knee · Pain"]'))).toBeVisible();
+    const flagsCard = page.getByTestId('flags-card');
+    const shown = flagsCard.locator('[data-testid="flag-callout"], [data-testid="flag-key"] li').filter({ visible: true });
+    await expect(shown.and(page.locator('[title="2. Right shoulder · Pain"]'))).toHaveText('2R shoulder· Pain');
+    await expect(shown.and(page.locator('[title="1. Left knee · Pain"]'))).toBeVisible();
+    const cut = await flagsCard.locator('[class*="calloutPart"]').evaluateAll((els) => els.filter((e) => e.getClientRects().length > 0 && e.scrollWidth > e.clientWidth + 1).length);
+    expect(cut).toBe(0);
   }
 });

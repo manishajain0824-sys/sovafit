@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useId, useState, useTransition } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { flagPlace, openFlagsNewestFirst, type BodyRegionId, type ClientFlag, type ErrorCode, type IsoDate } from '@caltracker/shared';
 import { Button, Card, ErrorText } from '@/components/ui';
 import { flagPins, type RegionSide } from '@/components/body-map/state';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import { markFlagsSeen, setFlagResolved } from '@/app/(coach)/clients/[clientId]/flags-actions';
-import { FlagCalloutMap, FlagLabelWords } from './flag-callout-map';
+import { FlagCalloutMap, FlagLabelWords, calloutLayoutFor, measureLabel } from './flag-callout-map';
 import { FlagList } from './flag-list';
 import { FlagSheet, type FlagStart } from './flag-sheet';
 import styles from './flags.module.css';
@@ -44,6 +44,9 @@ export function FlagsCard({
   const mapNoteId = useId();
   const open = openFlagsNewestFirst(flags);
   const frontFlags = new Set(flagPins(open, 'front').flatMap((p) => (p.group ? [p.group] : [])));
+  // Labels beside the figures only where every one fits whole: measure them against the card (the key otherwise).
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<'key' | 'beside' | 'outside'>('key');
   // One labelled pin per flag, in list order, for the narrow card's key.
   const keyPins = [...flagPins(open, 'front'), ...flagPins(open, 'back')]
     .filter((p, i, all) => p.short && all.findIndex((q) => q.group === p.group) === i)
@@ -53,6 +56,21 @@ export function FlagsCard({
   // Needs attention (like opening a submitted form).
   // (A person not linked yet, clientId null, has no app to change flags from.)
   const unseen = !readOnly && clientId !== null && flags.some((f) => f.clientChange && !f.coachSeen);
+  const labelsKey = keyPins.map((p) => p.title).join('|');
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const ctx = document.createElement('canvas').getContext('2d');
+    const family = getComputedStyle(body).fontFamily;
+    const widest = ctx ? Math.max(0, ...keyPins.map((p) => measureLabel(p, family, ctx))) : 0;
+    const update = () => setLayout(calloutLayoutFor(body.clientWidth, widest));
+    update();
+    const watch = new ResizeObserver(update);
+    watch.observe(body);
+    return () => watch.disconnect();
+    // keyPins is rebuilt every render; its labels are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [labelsKey]);
   useEffect(() => {
     if (unseen && clientId !== null) void markFlagsSeen(clientId).catch(() => {});
   }, [unseen, clientId]);
@@ -90,7 +108,7 @@ export function FlagsCard({
           </Button>
         )}
       </div>
-      <div className={styles.cardBody}>
+      <div ref={bodyRef} className={styles.cardBody} data-layout={layout}>
       <div className={styles.figures}>
       <div className={styles.maps}>
         {(['front', 'back'] as const).map((view) => (

@@ -143,6 +143,36 @@ describe('callout labels beside the figure', () => {
     expect(noCrossing(callouts.map((c) => c.route))).toBe(true);
   });
 
+  it('routes every leader clear of other pins: both knees plus a shoulder, all labels on one side', () => {
+    // Front view, labels all on the left (two figures side by side): both knees (one flag), a single right knee pain
+    // at the same height would block, a shoulder above.
+    const pins = [pin('s', 62, 82), pin('k-0', 79, 293, 'k'), pin('k-1', 121, 293, 'k'), pin('w', 160, 200)];
+    const { callouts } = calloutLayout(pins, { ...opts, only: 'left' });
+    expect(callouts.map((c) => c.key).sort()).toEqual(['k', 's', 'w']);
+    // The Both flag leaves from its nearer pin, so it never crosses its own other pin.
+    expect(callouts.find((c) => c.key === 'k')!.pin.key).toBe('k-0');
+    expect(clearOfPins(callouts, pins, opts.ring)).toBe(true);
+    expect(noCrossing(callouts.map((c) => c.route))).toBe(true);
+  });
+
+  it('elbows above or below a pin in the way, for a both-sides flag and two flags at one height', () => {
+    // Labels on the left: L knee (viewer right) has R knee (another flag) level with it in the way.
+    const pins = [pin('r', 79, 293), pin('l', 121, 293), pin('g-0', 80, 200, 'g'), pin('g-1', 120, 200, 'g')];
+    const { callouts } = calloutLayout(pins, { ...opts, only: 'left' });
+    const l = callouts.find((c) => c.key === 'l')!;
+    // Up or down out of its ring first, then level past the other knee.
+    expect(l.route[0]!.x).toBe(121);
+    expect(Math.abs(l.route[1]!.y - 293)).toBeGreaterThanOrEqual(opts.ring + 2);
+    expect(clearOfPins(callouts, pins, opts.ring)).toBe(true);
+    expect(noCrossing(callouts.map((c) => c.route))).toBe(true);
+    // With both sides free, same-height pins go to opposite sides, straight out.
+    const free = calloutLayout(pins, opts);
+    expect(free.callouts.find((c) => c.key === 'r')!.side).toBe('left');
+    expect(free.callouts.find((c) => c.key === 'l')!.side).toBe('right');
+    expect(free.callouts.find((c) => c.key === 'l')!.route).toHaveLength(2);
+    expect(clearOfPins(free.callouts, pins, opts.ring)).toBe(true);
+  });
+
   it('skips flags labelled on the other view', () => {
     expect(calloutLayout([pin('a', 60, 100), pin('b', 140, 100)], { ...opts, skip: new Set(['a']) }).callouts.map((c) => c.key)).toEqual(['b']);
   });
@@ -167,7 +197,7 @@ describe('callout labels beside the figure', () => {
     const low = calloutLayout([pin('a', 60, 400), pin('b', 60, 410)], opts);
     expect(low.callouts.map((c) => c.y)).toEqual([352, 400]);
     expect(noCrossing(low.callouts.map((c) => c.route))).toBe(true);
-    const many = calloutLayout(Array.from({ length: 10 }, (_, i) => pin(String(i), 60, 200)), opts);
+    const many = calloutLayout(Array.from({ length: 10 }, (_, i) => pin(String(i), 60, 200)), { ...opts, only: 'left' });
     expect(many.callouts[0]!.y).toBe(20);
     expect(many.height).toBe(20 + 9 * 48 + 20);
   });
@@ -203,4 +233,16 @@ function noCrossing(routes: { x: number; y: number }[][]): boolean {
   };
   for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) for (const a of segs[i]!) for (const b of segs[j]!) if (cross(a, b)) return false;
   return true;
+}
+
+/** Whether every leader keeps clear of every other pin's ring (its own pin aside). */
+function clearOfPins(callouts: { pin: { key: string }; route: { x: number; y: number }[] }[], pins: { key: string; x: number; y: number }[], ring: number): boolean {
+  const dist = (p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const l = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    const t = l === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l));
+    return Math.hypot(p.x - (a.x + t * (b.x - a.x)), p.y - (a.y + t * (b.y - a.y)));
+  };
+  return callouts.every((c) =>
+    pins.every((q) => q.key === c.pin.key || c.route.slice(1).every((b, i) => dist(q, c.route[i]!, b) >= ring)),
+  );
 }

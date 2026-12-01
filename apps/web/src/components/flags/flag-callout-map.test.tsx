@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { flagPins, type ClientFlag } from '@caltracker/shared';
-import { FlagCalloutMap } from './flag-callout-map';
+import { FlagCalloutMap, calloutLayoutFor } from './flag-callout-map';
 
 const flag = (id: string, region: ClientFlag['region'], side: ClientFlag['side'], type: ClientFlag['type']): ClientFlag => ({
   id, region, side, type, since: '2026-11-20', note: '', status: 'open', resolvedOn: null, createdAt: '2026-11-20T10:00:00Z',
@@ -50,5 +50,16 @@ describe('FlagCalloutMap', () => {
     const html = renderToStaticMarkup(<FlagCalloutMap outward="left" view="back" pins={[]} label="Back of body" />);
     expect(html).not.toContain('data-callouts');
     expect(html).not.toContain('flag-callout');
+  });
+});
+
+describe('calloutLayoutFor: labels beside the figures only when every one fits whole', () => {
+  it('uses the key when the widest label would be cut, and side by side when there is room', () => {
+    // "3 Lower back · Limitation" is about 140 px: a 406 px card body (the 438 px Limitations card) can't fit it beside.
+    expect(calloutLayoutFor(406, 140)).toBe('key');
+    expect(calloutLayoutFor(406, 110)).toBe('beside');
+    expect(calloutLayoutFor(612, 140)).toBe('outside');
+    expect(calloutLayoutFor(320, 90)).toBe('key');
+    expect(calloutLayoutFor(900, 0)).toBe('key');
   });
 });

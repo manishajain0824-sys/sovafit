@@ -6,8 +6,8 @@ import { BodyMap, type BodyMapProps } from '@/components/body-map/body-map';
 import styles from './flags.module.css';
 
 /** The one source for the sizes (CSS reads them as variables): the small figure, the leaders' room, a label's line. */
-const FIGURE_PX = 110;
-const LEAD_PX = 14;
+export const FIGURE_PX = 110;
+export const LEAD_PX = 14;
 const LABEL_H_PX = 18;
 const LABEL_GAP_PX = 5;
 /** The compact pin's amber ring on screen (body-map.tsx, compactPins), and the least room between two pins. */
@@ -107,4 +107,28 @@ export function FlagLabelWords({ pin }: { pin: MapPin }) {
       <span className={styles.calloutType}>· {l.type}</span>
     </>
   );
+}
+
+/**
+ * Which layout shows every label whole in a card body this wide (FlagsCard; see flags.module.css): "outside" (front and
+ * back side by side, labels outside) when it fits, else "beside" (one figure a row), else the "key" under the figures.
+ * `widest` is the widest label in px.
+ */
+export function calloutLayoutFor(bodyWidth: number, widest: number): 'key' | 'beside' | 'outside' {
+  const GAP = 8;
+  if (widest <= 0) return 'key';
+  if (bodyWidth >= 2 * (widest + 4 + 2 * LEAD_PX + FIGURE_PX) + GAP) return 'outside';
+  if (bodyWidth >= 2 * (widest + 4 + LEAD_PX) + FIGURE_PX) return 'beside';
+  return 'key';
+}
+
+/** A label's width on screen ("1 R shoulder · Pain"), measured with the page's own font. */
+export function measureLabel(pin: MapPin, family: string, ctx: CanvasRenderingContext2D): number {
+  const w = (text: string, weight: number) => {
+    ctx.font = `${weight} 12px ${family}`;
+    return ctx.measureText(text).width;
+  };
+  const l = pin.short;
+  if (!l) return w(pin.name ?? '', 600);
+  return w(pin.label, 800) + 4 + (l.side ? w(l.side, 700) + 4 : 0) + w(l.part, 600) + 4 + w(`· ${l.type}`, 600) + 2;
 }

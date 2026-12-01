@@ -8,10 +8,12 @@
 /* The small front and back figures side by side, centred. */
 .maps { display: flex; justify-content: center; gap: var(--ct-space-2); padding-block: var(--ct-space-1); }
 
-/* Labels beside the figures (FlagCalloutMap sets the sizes as --callout-* variables), by the card's width:
-   - under 400 px: the figures side by side with numbered pins, and the same short labels in a key under them;
-   - 400–599 px: one figure a row, its labels either side ("beside");
-   - 600 px and up: the front and back side by side, every label outside them ("outside"), so nothing is left blank. */
+/* Labels beside the figures (FlagCalloutMap sets the sizes as --callout-* variables). FlagsCard measures the labels
+   against the card and sets data-layout on .cardBody, so a label is never cut short:
+   - key (the default, and whenever a whole label wouldn't fit beside): the figures side by side with numbered pins,
+     and the same labels in a key under them;
+   - beside: one figure a row, its labels either side;
+   - outside: the front and back side by side, every label outside them, so nothing is left blank. */
 .calloutMap { position: relative; flex: none; }
 .calloutLayer { display: none; }
 .cardBody { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
@@ -23,24 +25,24 @@
 .keyItem { display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: var(--ct-size-caption); line-height: 18px; color: var(--ct-ink-muted); white-space: nowrap; }
 .leaders { position: absolute; top: 0; pointer-events: none; overflow: visible; }
 .callout { position: absolute; display: flex; align-items: center; gap: 4px; height: var(--callout-label-h); }
-@container flags-card (min-width: 400px) {
-  .figures:has(.calloutMap[data-callouts]) .key { display: none; }
-  .maps:has(.calloutMap[data-callouts]) { flex-direction: column; align-items: stretch; gap: var(--ct-space-4); }
-  .calloutMap[data-callouts] { width: 100%; min-width: 0; height: var(--callout-h); }
-  .calloutMap[data-callouts] .calloutFigure { position: absolute; top: 0; left: calc(50% - var(--callout-fig) / 2); }
-  .calloutMap[data-callouts] [data-mode='beside'] { display: block; }
+.cardBody:is([data-layout='beside'], [data-layout='outside']) {
+  .key { display: none; }
+  .maps { flex-direction: column; align-items: stretch; gap: var(--ct-space-4); }
+  .calloutMap { width: 100%; min-width: 0; height: var(--callout-h); }
+  .calloutMap .calloutFigure { position: absolute; top: 0; left: calc(50% - var(--callout-fig) / 2); }
+  .calloutMap [data-mode='beside'] { display: block; }
   [data-mode='beside'] .leaders { height: var(--callout-h); left: calc(50% - var(--callout-fig) / 2 - var(--callout-lead)); width: calc(var(--callout-fig) + 2 * var(--callout-lead)); }
   [data-mode='beside'] .callout { max-width: calc(50% - var(--callout-fig) / 2 - var(--callout-lead) - 4px); }
   [data-mode='beside'] .callout[data-side='left'] { right: calc(50% + var(--callout-fig) / 2 + var(--callout-lead) + 4px); }
   [data-mode='beside'] .callout[data-side='right'] { left: calc(50% + var(--callout-fig) / 2 + var(--callout-lead) + 4px); }
   /* The labels already say what the hover tip would. */
-  .calloutMap[data-callouts] [data-testid='pin-tip'] { display: none; }
+  .calloutMap [data-testid='pin-tip'] { display: none; }
 }
-@container flags-card (min-width: 600px) {
-  .maps:has(.calloutMap[data-callouts]) { flex-direction: row; gap: var(--ct-space-2); }
-  .calloutMap[data-callouts] { flex: 1 1 0; width: auto; height: var(--callout-h-out); }
-  .calloutMap[data-callouts] [data-mode='beside'] { display: none; }
-  .calloutMap[data-callouts] [data-mode='outside'] { display: block; }
+.cardBody[data-layout='outside'] {
+  .maps { flex-direction: row; gap: var(--ct-space-2); }
+  .calloutMap { flex: 1 1 0; width: auto; height: var(--callout-h-out); }
+  .calloutMap [data-mode='beside'] { display: none; }
+  .calloutMap [data-mode='outside'] { display: block; }
   /* The front keeps to the right of its half, its labels to its left; the back mirrors it. */
   .calloutMap[data-outward='left'] .calloutFigure { left: calc(100% - var(--callout-fig) - var(--callout-lead)); }
   .calloutMap[data-outward='right'] .calloutFigure { left: var(--callout-lead); }

@@ -235,50 +235,68 @@ export type CalloutOptions = {
 /**
  * Where the always-visible flag labels go (Luis, Nov 2026), in drawing units (the figure is FIGURE_WIDTH wide; labels
  * end at -lead on the left and start at FIGURE_WIDTH + lead on the right).
- * - One label per flag: a Both flag labels the pin on the side with fewer labels.
- * - Each label goes to its pin's side unless the way out passes another pin's ring and the other way is clear.
- * - Labels on a side stack in their pins' order, at least labelHeight + gap apart, inside the figure's height while
+ * - One label per flag: a Both flag labels the pin on the side with fewer labels (or the nearer one, with `only`).
+ * - A leader never passes through another pin: it leaves level from its pin when the way out is clear, else it first
+ *   steps up or down to the nearest clear height (an elbow above or below the pins in the way). Each label takes the
+ *   side where its way out is clear (and nearest), unless `only` sets the side.
+ * - Labels on a side stack in their leaders' order, at least labelHeight + gap apart, inside the figure's height while
  *   they fit (`height` grows when they don't).
- * - Leaders go out level from the pin's ring; a label moved off its pin's height turns in its own lane in the lead
- *   (higher labels outer when pushed down, lower ones outer when pushed up), so the leaders never cross.
+ * - A label moved off its leader's height turns in its own lane in the lead (higher labels outer when pushed down,
+ *   lower ones outer when pushed up), so the leaders don't cross.
  */
 export function calloutLayout(pins: readonly MapPin[], o: CalloutOptions): { callouts: Callout[]; height: number } {
   const named = pins.filter((p) => p.name && !(p.group && o.skip?.has(p.group)));
   const groups = new Map<string, MapPin[]>();
   for (const p of named) groups.set(p.group ?? p.key, [...(groups.get(p.group ?? p.key) ?? []), p]);
   const mid = FIGURE_WIDTH / 2;
-  const blocked = (p: MapPin, side: 'left' | 'right') =>
-    pins.some((q) => q !== p && Math.abs(q.y - p.y) < o.ring * 2 && (side === 'left' ? q.x < p.x - 0.5 : q.x > p.x + 0.5));
-  const sides: Record<'left' | 'right', MapPin[]> = { left: [], right: [] };
+  const clearance = o.ring + 2;
+  // The way out at height y from x to the figure's edge on a side, clear of every other pin's ring.
+  const wayClear = (p: MapPin, side: 'left' | 'right', y: number) =>
+    !pins.some((q) => q !== p && Math.abs(q.y - y) < clearance && (side === 'left' ? q.x < p.x + clearance : q.x > p.x - clearance) && Math.abs(q.x - p.x) > 0.5);
+  // The step up or down from the pin to y, clear of other pins.
+  const hopClear = (p: MapPin, y: number) =>
+    !pins.some((q) => q !== p && Math.abs(q.x - p.x) < clearance && q.y > Math.min(p.y, y) - clearance && q.y < Math.max(p.y, y) + clearance);
+  /** The height the leader leaves at: the pin's own when clear, else the nearest clear one above or below. */
+  const exitY = (p: MapPin, side: 'left' | 'right'): number | null => {
+    if (wayClear(p, side, p.y)) return p.y;
+    for (let d = 1; d <= o.ring * 5; d += 1) {
+      for (const y of [p.y - d, p.y + d]) if (y > 0 && y < o.height && wayClear(p, side, y) && hopClear(p, y)) return y;
+    }
+    return null;
+  };
+  const sides: Record<'left' | 'right', { pin: MapPin; exit: number }[]> = { left: [], right: [] };
   const ordered = [...groups.values()].sort((a, b) => Math.min(...a.map((p) => p.y)) - Math.min(...b.map((p) => p.y)));
   for (const group of ordered) {
     const options = group.flatMap((p) => {
       const natural: 'left' | 'right' | null = p.x < mid - 0.5 ? 'left' : p.x > mid + 0.5 ? 'right' : null;
-      return (o.only ? [o.only] : (['left', 'right'] as const)).map((side) => ({
-        p,
-        side,
-        // Lower is better: a blocked way out, then the far side, then a busier side, then a longer way out.
-        cost:
-          (blocked(p, side) ? 100 : 0) + (natural && natural !== side ? 10 : 0) + sides[side].length + (side === 'left' ? p.x : FIGURE_WIDTH - p.x) / 1000,
-      }));
+      return (o.only ? [o.only] : (['left', 'right'] as const)).map((side) => {
+        const exit = exitY(p, side);
+        // Lower is better: no clear way at all, an elbow, the far side, a busier side, a longer way out.
+        const cost =
+          (exit === null ? 100 : Math.abs(exit - p.y) > 0.5 ? 5 + Math.abs(exit - p.y) / 10 : 0) +
+          (natural && natural !== side ? 4 : 0) +
+          sides[side].length +
+          (side === 'left' ? p.x : FIGURE_WIDTH - p.x) / 1000;
+        return { p, side, exit: exit ?? p.y, cost };
+      });
     });
     const best = options.sort((a, b) => a.cost - b.cost)[0]!;
-    sides[best.side].push(best.p);
+    sides[best.side].push({ pin: best.p, exit: best.exit });
   }
   const step = o.labelHeight + o.gap;
   const half = o.labelHeight / 2;
   let total = o.height;
   const callouts: Callout[] = [];
   for (const side of ['left', 'right'] as const) {
-    const list = sides[side].sort((a, b) => a.y - b.y || a.x - b.x);
-    const ys = list.map((p) => p.y);
+    const list = sides[side].sort((a, b) => a.exit - b.exit || a.pin.x - b.pin.x);
+    const ys = list.map((l) => l.exit);
     for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i]!, i === 0 ? half : ys[i - 1]! + step);
     for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i]!, i === ys.length - 1 ? o.height - half : ys[i + 1]! - step);
     for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i]!, i === 0 ? half : ys[i - 1]! + step);
     if (ys.length) total = Math.max(total, ys[ys.length - 1]! + half);
     // Lanes in the lead: 0 is outermost (next to the labels).
-    const down = list.map((_, i) => i).filter((i) => ys[i]! > list[i]!.y + 0.5);
-    const up = list.map((_, i) => i).filter((i) => ys[i]! < list[i]!.y - 0.5).reverse();
+    const down = list.map((_, i) => i).filter((i) => ys[i]! > list[i]!.exit + 0.5);
+    const up = list.map((_, i) => i).filter((i) => ys[i]! < list[i]!.exit - 0.5).reverse();
     const lanes = new Map<number, number>();
     down.forEach((i, n) => lanes.set(i, n));
     up.forEach((i, n) => lanes.set(i, n));
@@ -286,16 +304,20 @@ export function calloutLayout(pins: readonly MapPin[], o: CalloutOptions): { cal
     const sign = side === 'left' ? -1 : 1;
     const edge = side === 'left' ? 0 : FIGURE_WIDTH;
     const labelX = edge + sign * o.lead;
-    list.forEach((pin, i) => {
+    list.forEach(({ pin, exit }, i) => {
       const y = ys[i]!;
-      const start = { x: pin.x + sign * o.ring, y: pin.y };
+      // Out of the ring level with the pin, or (an elbow) up or down out of it to the clear height first.
+      const hop = Math.abs(exit - pin.y) > 0.5;
+      const lead: Point[] = hop
+        ? [{ x: pin.x, y: pin.y + Math.sign(exit - pin.y) * o.ring }, { x: pin.x, y: exit }]
+        : [{ x: pin.x + sign * o.ring, y: pin.y }];
       const lane = lanes.get(i);
       let route: Point[];
-      if (lane === undefined) route = [start, { x: labelX, y: pin.y }];
+      if (lane === undefined) route = [...lead, { x: labelX, y: exit }];
       else {
         // Outer lanes sit near the labels, inner ones near the figure, all inside the lead.
         const laneX = edge + sign * (o.lead * (0.8 - (0.6 * lane) / count));
-        route = [start, { x: laneX, y: pin.y }, { x: laneX, y }, { x: labelX, y }];
+        route = [...lead, { x: laneX, y: exit }, { x: laneX, y }, { x: labelX, y }];
       }
       callouts.push({ key: pin.group ?? pin.key, pin, side, y, route });
     });
