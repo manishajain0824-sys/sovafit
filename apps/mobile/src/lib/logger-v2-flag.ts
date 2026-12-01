@@ -20,10 +20,27 @@ export const LOGGER_V2_ENABLED = true;
 export const LOGGER_V2_PREVIEW_KEY = 'caltracker.loggerV2Preview';
 
 /**
- * The staging Supabase project's URL (public; the same value as plugins/release-env.js's STAGING_SUPABASE_URL, which a
- * unit test checks). Only a bundle pointed at it counts as a staging build.
+ * FNV-1a (32-bit) of the staging Supabase project's URL, as 8 hex digits. The URL itself must never appear in this
+ * file: every bundle carries this code, and the over-the-air guard (scripts/update-guards.js) rightly refuses a
+ * production bundle that contains the staging URL anywhere. A unit test checks this matches
+ * plugins/release-env.js's STAGING_SUPABASE_URL (and differs from the production URL's).
  */
-export const STAGING_SUPABASE_URL = 'https://ebyatnchismchxdlgjnl.supabase.co';
+export const STAGING_SUPABASE_URL_FNV1A = '3c68a775';
+
+/** FNV-1a (32-bit) of a string's UTF-16 code units, as 8 lowercase hex digits. Only for telling builds apart. */
+export function fnv1a32(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+/** Whether `url` (the bundle's Supabase URL) is the staging project's. */
+export function isStagingSupabaseUrl(url: string | undefined): boolean {
+  return typeof url === 'string' && url !== '' && fnv1a32(url) === STAGING_SUPABASE_URL_FNV1A;
+}
 
 export type BuildKind = {
   dev: boolean;
@@ -62,7 +79,7 @@ export function thisBuild(): BuildKind {
   }
   // Static access, so Expo inlines it at bundle time.
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL as string | undefined;
-  return { dev: typeof __DEV__ !== 'undefined' && __DEV__, channel, stagingBackend: url === STAGING_SUPABASE_URL };
+  return { dev: typeof __DEV__ !== 'undefined' && __DEV__, channel, stagingBackend: isStagingSupabaseUrl(url) };
 }
 
 /** This phone's saved preview choice: undefined until read, null when nothing is saved. */
