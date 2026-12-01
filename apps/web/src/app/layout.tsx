@@ -10,6 +10,8 @@ const sans = Bricolage_Grotesque({ subsets: ['latin'], weight: ['500', '700', '8
 // Screen titles and big numbers only (UI rules §1.10).
 const serif = Playfair_Display({ subsets: ['latin'], weight: '700', variable: '--ct-font-serif' });
 const hand = Caveat({ subsets: ['latin'], weight: '700', variable: '--ct-font-hand' });
+// The design tokens as CSS, built once per Worker instead of on every page (CPU per request: Workers free plan).
+const TOKENS_CSS = toThemedCssVariables();
 
 // Pages name themselves ("Home", "Maya Patel · Clients"); the template adds the product name to every tab.
 export const metadata: Metadata = { title: { template: '%s · Sovafit', default: 'Sovafit' }, description: 'Coach dashboard',
@@ -32,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" data-theme={appearance} className={`${sans.variable} ${serif.variable} ${hand.variable}`}>
       <head>
-        <style id="ct-tokens">{toThemedCssVariables()}</style>
+        <style id="ct-tokens">{TOKENS_CSS}</style>
       </head>
       <body>
         {/* A tab open across a deploy reloads once if it needs code the new deploy no longer has. */}
