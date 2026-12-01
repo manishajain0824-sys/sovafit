@@ -137,7 +137,7 @@ import { useLoggerV2 } from '@/lib/logger-v2-flag';
 import { LoggerV2Pages } from '@/components/log-v2/logger-v2-pages';
 import { LastTimeSheet } from '@/components/log-v2/last-time-sheet';
 import { fetchPastSessions } from '@/lib/past-sessions-api';
-import { sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
+import { PAST_SESSIONS, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useUnits } from '@/lib/use-units';
@@ -836,7 +836,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   };
   // Logger v2: the redesigned Last time sheet for an exercise that logs reps (the others keep the sheet above). It
   // opens at once on last_results (the copy above) and swaps in the last few sessions when they arrive.
-  const [lastSheet, setLastSheet] = useState<{ ex: LogExerciseDoc; fetched: PastSession[] | null } | null>(null);
+  const [lastSheet, setLastSheet] = useState<{ ex: LogExerciseDoc; fetched: PastSession[] | null; note?: string } | null>(null);
   const showLastTime = (ex: LogExerciseDoc) => {
     if (!v2 || !(targetFieldsFor(ex.trackingType).includes('reps') || isBodyweightLoad(ex))) return showHistory(ex);
     setLastSheet({ ex, fetched: null });
@@ -853,6 +853,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const [filled, setFilled] = useState<{ id: number; message: string; before: Array<{ setId: string; patch: ActualPatch }> } | null>(null);
   const filledSeq = useRef(0);
   const fillNumbers = (ex: LogExerciseDoc, sets: PastSession['sets']) => {
+    // Nothing would change: say so quietly on the sheet itself (no second sheet over it), and keep it open.
+    if (fillFromPast(log, ex.id, sets).filledSetIds.length === 0) {
+      setLastSheet((cur) => (cur ? { ...cur, note: 'Nothing to fill: every set is ticked already, or already has these numbers.' } : cur));
+      return;
+    }
     setLastSheet(null);
     let before: Array<{ setId: string; patch: ActualPatch }> = [];
     void op((l) => {
@@ -864,10 +869,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       });
       return r.filledSetIds.length > 0 ? r.log : l;
     }).then(() => {
-      if (before.length === 0) {
-        setInfo({ title: 'Nothing to fill', lines: ['Every set is ticked already, or already has these numbers.'], testID: 'use-numbers-info' });
-        return;
-      }
+      // Changed meanwhile (a tick from the lock screen): nothing was filled, nothing to undo.
+      if (before.length === 0) return;
       tapHaptic();
       filledSeq.current += 1;
       setFilled({ id: filledSeq.current, message: `${before.length} ${before.length === 1 ? 'set' : 'sets'} filled from last time`, before });
@@ -1181,9 +1184,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           exerciseName={lastSheet.ex.exerciseName}
           bodyweight={isBodyweightLoad(lastSheet.ex)}
           units={units}
-          pages={sheetPages(lastSheet.ex, sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]), units, coachName)}
+          pages={sheetPages(lastSheet.ex, sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]), units, coachName, new Date(), lastSheet.fetched !== null && lastSheet.fetched.length > 0 && lastSheet.fetched.length < PAST_SESSIONS)}
           loading={lastSheet.fetched === null}
           canUse={!readOnly && lastSheet.ex.sets.some((x) => x.completedAt === null)}
+          note={lastSheet.note ?? null}
           onUse={(i) => {
             const sessions = sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]);
             const chosen = sessions[i];

@@ -19,6 +19,8 @@ const BEST_COLUMN = 64;
 
 function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: SheetPage; exerciseName: string; bodyweight: boolean; units: Units; width: number }) {
   const { logText: text, space, radius } = useTheme();
+  // A "top set" among one set says nothing.
+  const showBest = page.summary.rows.filter((r) => r.tag !== 'W').length > 1;
   const loadHeading = bodyweight ? `+${units.toUpperCase()}` : units.toUpperCase();
   return (
     <View style={{ width, gap: space[3] }}>
@@ -36,8 +38,8 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
           <View
             key={i}
             accessible
-            accessibilityLabel={`${r.tag === '↓' ? 'Drop set' : r.tag === 'W' ? 'Warm-up' : `Set ${r.tag}`}: ${r.load === '–' ? '' : `${r.load} ${bodyweight ? '' : units}, `}${r.reps} reps${r.best ? ', top set' : ''}`}
-            style={[styles.row, styles.setRow, { borderRadius: radius.input }, r.best && styles.best]}
+            accessibilityLabel={`${r.tag === '↓' ? 'Drop set' : r.tag === 'W' ? 'Warm-up' : `Set ${r.tag}`}: ${r.load === '–' ? '' : `${r.load} ${bodyweight ? '' : units}, `}${r.reps} reps${showBest && r.best ? ', top set' : ''}`}
+            style={[styles.row, styles.setRow, { borderRadius: radius.input }, showBest && r.best && styles.best]}
           >
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.cell, styles.setCol]}>
               {r.tag}
@@ -49,7 +51,7 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
               {r.reps}
             </Text>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.bestText, styles.bestCol]}>
-              {r.best ? 'TOP SET' : ''}
+              {showBest && r.best ? 'TOP SET' : ''}
             </Text>
           </View>
         ))}
@@ -92,6 +94,7 @@ export function LastTimeSheet({
   pages,
   loading,
   canUse,
+  note,
   onUse,
   onClose,
 }: {
@@ -105,6 +108,8 @@ export function LastTimeSheet({
   loading: boolean;
   /** "Use these numbers" shows (not read only, and something is still open to fill). */
   canUse: boolean;
+  /** A quiet line under the button ("Nothing to fill: …"); null for none. */
+  note: string | null;
   /** Fills today's open sets from the session on screen (index into pages). */
   onUse: (index: number) => void;
   onClose: () => void;
@@ -169,6 +174,11 @@ export function LastTimeSheet({
                   </Text>
                 </Pressable>
               ) : null}
+              {note ? (
+                <Text testID="last-time-note" accessibilityLiveRegion="polite" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft, styles.centre]}>
+                  {note}
+                </Text>
+              ) : null}
             </>
           )}
         </View>
@@ -179,12 +189,14 @@ export function LastTimeSheet({
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: palette.scrim },
-  sheet: { backgroundColor: palette.bg },
+  // A hairline edge: in Dark the sheet is the same colour as the dimmed page and its top edge vanished (Fable review).
+  sheet: { backgroundColor: palette.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.divider },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   handle: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: palette.divider },
   head: { flexDirection: 'row', alignItems: 'flex-start' },
   title: { color: palette.text },
   soft: { color: palette.text2 },
+  centre: { textAlign: 'center' },
   strong: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   up: { color: palette.successText, fontFamily: fontFamilyFor('sans', 700) },
   flex: { flex: 1 },
