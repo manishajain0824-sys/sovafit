@@ -88,6 +88,7 @@ export function LoggerV2Pages({
   exerciseNotes,
   lastLoaded,
   onPlace,
+  onNextPage,
   onSections,
   onClose,
   onMarkAll,
@@ -119,6 +120,11 @@ export function LoggerV2Pages({
   lastLoaded: boolean;
   /** Go to another page (a different exercise block). */
   onPlace: (to: FlowPlace) => void;
+  /**
+   * Next onto another page: asks first when this page has sets not ticked, exactly as the current logger's Next does
+   * (Tick all / Skip them / Cancel), then runs `move`. A swipe or a tab tap moves without asking, as a page swipe does.
+   */
+  onNextPage: (from: FlowPlace, move: () => void) => void;
   onSections: () => void;
   onClose: () => void;
   onMarkAll: (logExerciseIds: string[], pickOf: string | null) => void;
@@ -306,7 +312,11 @@ export function LoggerV2Pages({
             context={progressContext(log, blockOrder, blockIndex, letter)}
             fraction={progress.fraction}
             nextLabel={showNext ? nextLabel : null}
-            onNext={() => (next ? go(next) : onFinish())}
+            onNext={() => {
+              if (!next) return onFinish();
+              if (next.blockIndex === blockIndex) return go(next);
+              onNextPage(here, () => go(next));
+            }}
             bottomInset={insets.bottom}
           />
         </View>
