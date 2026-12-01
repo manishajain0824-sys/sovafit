@@ -308,6 +308,7 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
           check(clearSubstitute(log, e.id, uuid, T1), 'clearSubstitute');
         }
         check(ops.pickChoice(log, b.id, null, T1), 'pickChoice');
+        check(ops.addLogExerciseToSuperset(log, ROW, b.id, uuid, T1), 'addLogExerciseToSuperset');
       }
       check(ops.addLogExercise(log, ROW, uuid, T1), 'addLogExercise');
       check(ops.discardLog(log, T1), 'discardLog');
@@ -319,6 +320,7 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
   it('the test above exercises every log op (ops.ts and substitutes.ts)', () => {
     const readers = new Set([
       'dropParentId',
+      'canAddToSuperset',
       'activeSwap',
       'substituteChoices',
       'otherSubstituteOptions',

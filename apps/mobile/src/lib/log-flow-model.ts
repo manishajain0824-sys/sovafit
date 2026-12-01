@@ -7,7 +7,6 @@
 //   * a pick-one group is one page per option (logging an option picks it).
 // Every rule (pre-fill, pick-one, rounds, drops, counting) comes from @caltracker/shared; this file only lays it out.
 import {
-  trackingTypeLabel,
   addedLabel,
   isAddedExercise,
   targetFieldsFor,
@@ -662,8 +661,6 @@ export type ExerciseModel = {
   /** The coach's "Each side" and "Tempo 3-1-1-0" badges under the name (shared exerciseBadges), and their help line. */
   badges: string[];
   badgeHelp: string | null;
-  /** "Weight & reps": the badge on a superset's exercise card. */
-  trackingLabel: string;
 };
 
 /** Auto progression for the pre-fill: the client's recent sessions (empty when off) and their units. */
@@ -872,7 +869,6 @@ function exerciseModel(
     progression: progressionLine(ex, last, progression),
     badges: added ? [added, ...badges] : badges,
     badgeHelp,
-    trackingLabel: trackingTypeLabel(ex.trackingType),
   };
 }
 
@@ -1216,11 +1212,20 @@ export function markAll(
       const set = ex?.sets.find((s) => s.id === setId);
       if (!ex || !set || set.completedAt !== null) continue;
       const values = resolveSetValues(ex, setId, prefillSets(ex, last, progression), progression?.units);
-      if (isEmpty(values)) continue;
+      if (isEmpty(values) || waitsForWeight(next, ex, values)) continue;
       next = completeSetWith(next, setId, values, nowIso);
     }
   }
   return next;
+}
+
+/**
+ * An exercise added this session (+ Exercise, e.g. into a superset) whose set has no weight to save: nothing typed
+ * and no last time or plan to pre-fill it. A round ✓ or Mark all leaves such a set open (not done) rather than ticking
+ * reps with no weight that the client never gave (code review, #96).
+ */
+export function waitsForWeight(log: WorkoutLogDoc, ex: LogExerciseDoc, values: SetValues): boolean {
+  return isAddedExercise(log, ex) && targetFieldsFor(ex.trackingType).includes('weight') && values.weightKg === null;
 }
 
 /** The sets an edit ticked: open in `before`, ticked in `after`. */

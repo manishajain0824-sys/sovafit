@@ -179,6 +179,14 @@ export class FieldNav {
       });
     });
   }
+  /**
+   * Scrolls a page so a rect (window y and height) ends above `bottom` (the pinned Next button), when it doesn't
+   * already: the superset table's current round on open.
+   */
+  revealRect(page: number, y: number, h: number, bottom: number): void {
+    const scroller = this.scrollers.get(page);
+    if (scroller && y + h > bottom) scroller.scrollBy(y + h - bottom);
+  }
   /** The first box of the next set on the same page (the row after the focused one), if any. */
   private nextRow(here: Field): Field | null {
     let best: Field | null = null;
@@ -362,7 +370,7 @@ const WORD_HINTS: Record<string, string> = {
 /** A pre-fill that is a number the box can hold ("60", "1:30"), not a word hint like "max". */
 const NUMERIC = /^[\d.,:]+$/;
 
-function Cell({
+export function Cell({
   cell,
   row,
   who,
@@ -375,6 +383,7 @@ function Cell({
   readOnly,
   nav,
   onType,
+  fontSize,
 }: {
   cell: CellModel;
   row: RowModel;
@@ -392,6 +401,8 @@ function Cell({
   /** Its page and place on the page, for ‹ › on the keyboard bar. */
   nav: { page: number; order: number } | null;
   onType: (patch: ActualPatch) => void;
+  /** The superset table: the number's size, worked out from its column's width (tableNumberSize), and a slimmer box. */
+  fontSize?: (shown: string) => number;
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
@@ -438,7 +449,7 @@ function Cell({
   const below = unitAt === 'below' && showUnit;
   const boxStyle = [
     styles.input,
-    { minHeight: layout.box, borderRadius: radius.input, paddingHorizontal: space[1] },
+    { minHeight: layout.box, borderRadius: radius.input, paddingHorizontal: fontSize ? 2 : space[1] },
     row.done && styles.inputDone,
     readOnly && styles.inputReadOnly,
     focused && styles.inputFocused,
@@ -505,7 +516,7 @@ function Cell({
       style={[
         text('sectionHeading'),
         styles.number,
-        { fontSize: boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number },
+        { fontSize: fontSize ? fontSize(draft || cell.placeholder) : boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number },
         styles.inputInner,
         { minHeight: layout.box - 2 * borderWidth.secondaryButton, textAlign: inside ? 'right' : 'center' },
       ]}
