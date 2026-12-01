@@ -31,6 +31,9 @@ import {
   canAddLogExercise,
   addLogExercise,
   addLoggerDrop,
+  fillFromPast,
+  isBodyweightLoad,
+  targetFieldsFor,
   addLogSet,
   chooseSubstitute,
   completeSetWith,
@@ -53,6 +56,7 @@ import {
   type ExercisePick,
   type Feeling,
   type LogExerciseDoc,
+  type ActualPatch,
   type Units,
   type WorkoutDoc,
   type WorkoutLogDoc,
@@ -129,6 +133,9 @@ import { tapHaptic } from '@/lib/log-notifications';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useLoggerV2 } from '@/lib/logger-v2-flag';
 import { LoggerV2Pages } from '@/components/log-v2/logger-v2-pages';
+import { LastTimeSheet } from '@/components/log-v2/last-time-sheet';
+import { fetchPastSessions } from '@/lib/past-sessions-api';
+import { sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useUnits } from '@/lib/use-units';
@@ -813,7 +820,56 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       testID: 'history-sheet',
     });
   };
-  showHistoryRef.current = showHistory;
+  // Logger v2: the redesigned Last time sheet for an exercise that logs reps (the others keep the sheet above). It
+  // opens at once on last_results (the copy above) and swaps in the last few sessions when they arrive.
+  const [lastSheet, setLastSheet] = useState<{ ex: LogExerciseDoc; fetched: PastSession[] | null } | null>(null);
+  const showLastTime = (ex: LogExerciseDoc) => {
+    if (!v2 || !(targetFieldsFor(ex.trackingType).includes('reps') || isBodyweightLoad(ex))) return showHistory(ex);
+    setLastSheet({ ex, fetched: null });
+    fetchPastSessions(ex.exerciseId, log.id)
+      .then((fetched) => setLastSheet((cur) => (cur && cur.ex.id === ex.id ? { ...cur, fetched } : cur)))
+      .catch(() => setLastSheet((cur) => (cur && cur.ex.id === ex.id ? { ...cur, fetched: [] } : cur)));
+  };
+  showHistoryRef.current = showLastTime;
+
+  /**
+   * "Use these numbers" (owner-approved rule, shared fillFromPast): today's open sets take that session's numbers in
+   * order; ticked sets never change. "Numbers filled · Undo" puts the earlier numbers back on sets still open.
+   */
+  const [filled, setFilled] = useState<{ id: number; message: string; before: Array<{ setId: string; patch: ActualPatch }> } | null>(null);
+  const filledSeq = useRef(0);
+  const fillNumbers = (ex: LogExerciseDoc, sets: PastSession['sets']) => {
+    setLastSheet(null);
+    let before: Array<{ setId: string; patch: ActualPatch }> = [];
+    void op((l) => {
+      const doc = l.blocks.flatMap((b) => b.exercises).find((e) => e.id === ex.id);
+      const r = fillFromPast(withPick(ex.id)(l), ex.id, sets);
+      before = r.filledSetIds.flatMap((setId) => {
+        const s = doc?.sets.find((x) => x.id === setId);
+        return s ? [{ setId, patch: { actualReps: s.actualReps, actualWeightKg: s.actualWeightKg, actualDurationS: s.actualDurationS, actualDistanceM: s.actualDistanceM } }] : [];
+      });
+      return r.filledSetIds.length > 0 ? r.log : l;
+    }).then(() => {
+      if (before.length === 0) {
+        setInfo({ title: 'Nothing to fill', lines: ['Every set is ticked already, or already has these numbers.'], testID: 'use-numbers-info' });
+        return;
+      }
+      tapHaptic();
+      filledSeq.current += 1;
+      setFilled({ id: filledSeq.current, message: `${before.length} ${before.length === 1 ? 'set' : 'sets'} filled from last time`, before });
+    });
+  };
+  const undoFilled = () => {
+    const f = filled;
+    setFilled(null);
+    if (!f || !canRef.current.type) return;
+    void op((l) =>
+      f.before.reduce((acc, b) => {
+        const open = acc.blocks.some((bl) => bl.exercises.some((e) => e.sets.some((s) => s.id === b.setId && s.completedAt === null)));
+        return open ? updateActual(acc, b.setId, b.patch) : acc;
+      }, l),
+    );
+  };
 
   /**
    * Mark all (approved LG2 board): ticks straight away, then "4 sets ticked · Undo" for 5 seconds instead of a
@@ -1100,6 +1156,23 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         onRemove={subFor && can.more ? () => removeFromSheet(subFor) : null}
         note={subFor && can.message ? noteFromSheet(subFor) : null}
       />
+      {lastSheet ? (
+        <LastTimeSheet
+          visible
+          exerciseName={lastSheet.ex.exerciseName}
+          bodyweight={isBodyweightLoad(lastSheet.ex)}
+          units={units}
+          pages={sheetPages(lastSheet.ex, sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]), units, coachName)}
+          loading={lastSheet.fetched === null}
+          canUse={!readOnly && lastSheet.ex.sets.some((x) => x.completedAt === null)}
+          onUse={(i) => {
+            const sessions = sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]);
+            const chosen = sessions[i];
+            if (chosen) fillNumbers(lastSheet.ex, chosen.sets);
+          }}
+          onClose={() => setLastSheet(null)}
+        />
+      ) : null}
       <ActionMenu title={setMenu?.title ?? null} subtitle={setMenu?.subtitle} items={setMenu?.items ?? []} onClose={() => setSetMenu(null)} />
       <KeyboardBar nav={fieldNav} />
       <FinishSheet
@@ -1242,8 +1315,23 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             onAddExercise={can.addExercise ? (afterBlockId) => addExercise(afterBlockId) : null}
             addExerciseReason={(blockId) => (canAddLogExercise(log) || canAddToSuperset(log, blockId) ? null : ADD_EXERCISE_LIMIT)}
             showInfo={setInfo}
-            toast={undoToast}
-            toastOpen={undo !== null || deleted !== null}
+            toast={
+              filled && !deleted ? (
+                <UndoToast
+                  id={1_000_000 + filled.id}
+                  message={filled.message}
+                  onUndo={undoFilled}
+                  onHide={() => setFilled((f) => (f?.id === filled.id ? null : f))}
+                  durationMs={DELETE_UNDO_MS}
+                  paused={keyboardUp}
+                  testID="filled-toast"
+                  undoTestID="filled-undo"
+                />
+              ) : (
+                undoToast
+              )
+            }
+            toastOpen={undo !== null || deleted !== null || filled !== null}
             Scroll={PageScroll}
           />
           {pill}
