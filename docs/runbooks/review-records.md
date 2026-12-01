@@ -21,18 +21,45 @@ start the comment line exactly as above; anything else in the comment is ignored
 
 `.github/workflows/review-record.yml` sets the commit status **`review-record`** on the PR head. It is green when:
 
-1. the newest record for the **exact head sha** says `verdict=approve`. Any new commit, including an update
-   from `main`, needs a new record (a `scope=scoped` review of what changed is enough);
+1. the newest record for the **exact head sha** says `verdict=approve`. Any new commit needs a new record (a
+   `scope=scoped` review of what changed is enough), with one exception: a **clean update from `main` carries the
+   approval forward** (see below);
 2. if the PR touches a risky path (`supabase/migrations/`, `.github/`, `supabase/functions/`,
    `apps/web/src/app/security`, or any path containing `auth` or `billing`), some record with `scope=full` or
    `scope=security` and `verdict=approve` names the head or one of its ancestors. A fix round after that can be
    approved with `scope=scoped` on the new head.
 
+### Carry-forward after an update from `main`
+
+When the head has no record of its own, the check looks at it as an update and carries its first parent's approval
+when **all** of these hold (`scripts/review-record-eval.sh`, tested by `scripts/review-record-eval.unit.test.ts`):
+
+- the head is a merge commit with exactly two parents, and the newest record on the **first parent** (the old
+  head) says `verdict=approve`;
+- the PR targets `main`, and the **second parent** is on `main` (an ancestor of its current tip);
+- re-merging the two parents (`git merge-tree --write-tree`, with `.gitattributes` ignored) gives **exactly** the
+  head's tree: no conflict resolution, no hand edits;
+- the head's risky paths are a subset of the ones the approved head already touched.
+
+It walks back up to five updates in a row. A record on any commit on the way decides (a `fix-first` is not
+skipped over), and the risky-path rule (2) still applies. Anything else fails closed and needs a new record, as
+before. The status then reads "Carried over N clean update(s) from main: approve by ...".
+
+A clean textual merge can still clash in meaning with what `main` gained (say, a renamed function the PR still
+calls). The check does not catch that; CI on the updated head does, and the train waits for it before merging.
+
+**Base must be `main`.** Every rule is checked against `main`, never against the PR's own base branch, which the
+author can change. A PR into any other branch (a stacked PR) gets `review-record` failure until it is retargeted to
+`main`. Changing the base re-runs the check (`pull_request_target` `edited`, base changes only).
+
 Only comments by people with write, maintain or admin permission count (checked with the collaborator permission
 API; the repo is public, so anyone can comment). Editing or deleting a record re-runs the check. Anything the check
-cannot verify (an API error) fails closed. Runs for a PR queue and are never cancelled. The workflow runs from `main`
-(`pull_request_target` / `issue_comment`), never runs PR code, and has only `pull-requests: read` and
-`statuses: write`, with no secrets beyond `GITHUB_TOKEN`.
+cannot verify (an API or fetch error) fails closed. Runs for a PR queue and are never cancelled. The workflow runs
+from `main` (`pull_request_target` / `issue_comment`) and checks out only `main`'s copy of the script. It never
+checks out or runs PR code: the PR's commits are fetched as git objects and only read (`merge-base`, `diff`,
+`merge-tree --write-tree`, which writes trees to the object store, never the working tree). It has only
+`contents: read`, `pull-requests: read` and `statuses: write`, with no secrets beyond `GITHUB_TOKEN`, which is
+not stored in the checkout.
 
 Fix rounds: reviewer says `fix-first` on `aaa...`; implementer pushes `bbb...`; reviewer checks the fix and posts
 `sha=bbb... scope=scoped verdict=approve`. The check turns green.
@@ -53,9 +80,10 @@ gh api -X PUT $R --input ruleset.json
 ## Merge train
 
 `scripts/merge-train.sh 101 102 103` merges the PRs in that order. If a PR is behind `main`, it updates the
-branch and **stops**: the new head needs a scoped re-review record (the reviewer checks what the update brought
-in, including any conflict resolution), then run the train again from that PR (the script prints the command).
-For a PR that is up to date it waits for every check on the head, requires `review-record` to be green,
+branch and waits for `review-record` on the new head. A clean update carries the approval forward (above), so the
+train **continues**. If it does not carry (a conflict, a hand edit, a new risky path), the train **stops**: the
+new head needs a scoped re-review record (the reviewer checks what the update brought in, including any conflict
+resolution), then run the train again from that PR (the script prints the command). For each PR it then waits for every check on the head, requires `review-record` to be green,
 squash-merges exactly that head (`--match-head-commit`), then waits for CI on `main`'s merge commit to pass before
 the next. It stops at the first failure and leaves the rest untouched, and it refuses a PR with no changes or a
 merge that left no (or an empty) merge commit. Never merge by hand while a train is running.
