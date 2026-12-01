@@ -8,7 +8,7 @@
 //   Sets card (one exercise at a time; in a superset, the exercise on the strip)
 //   footer: one bar for the whole workout, then Next / Finish workout
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
+import { Keyboard, LayoutAnimation, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   completedSetCount,
@@ -20,6 +20,7 @@ import {
   nextStop,
   progressContext,
   settleStop,
+  tickedSetStop,
   workoutSetProgress,
   type ProgressionHistory,
   type Stop,
@@ -157,6 +158,26 @@ export function LoggerV2Pages({
   const [picked, setPicked] = useState<Stop>(() => openingStop(log, blockIndex));
   const wanted = picked.blockIndex === blockIndex ? picked : openingStop(log, blockIndex);
   const at = settleStop(log, blockOrder, wanted) ?? wanted;
+
+  // Watching the coach log (read only, recentSetId is his latest tick): when a tick lands on another exercise of this
+  // page (the next one of a superset round), the strip follows it, eased, and never while a box is being typed in: it
+  // waits for the keyboard to close.
+  const atRef = useRef(at);
+  atRef.current = at;
+  const followed = useRef(recentSetId);
+  useEffect(() => {
+    if (recentSetId === followed.current) return;
+    const move = () => {
+      followed.current = recentSetId;
+      const to = tickedSetStop(log, blockIndex, recentSetId);
+      if (!to || (to.blockIndex === atRef.current.blockIndex && to.exerciseIndex === atRef.current.exerciseIndex)) return;
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setPicked(to);
+    };
+    if (!Keyboard.isVisible()) return move();
+    const sub = Keyboard.addListener('keyboardDidHide', move);
+    return () => sub.remove();
+  }, [recentSetId, log, blockIndex]);
 
   // One swiped row open at a time; no pager to hold (the strip is the only sideways move).
   const openRow = useRef<{ current: () => void } | null>(null);

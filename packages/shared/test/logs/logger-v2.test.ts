@@ -21,6 +21,7 @@ import {
   prevStop,
   progressContext,
   settleStop,
+  tickedSetStop,
   topSetTrend,
   workoutSetProgress,
 } from '../../src/logs/logger-v2';
@@ -237,6 +238,17 @@ describe('the exercise strip and Next', () => {
     expect(strip.prev).toBeNull();
     expect(strip.next).toMatchObject({ blockIndex: 1, exerciseIndex: 0, number: 1, nextRound: false });
     expect(strip.current).toMatchObject({ name: 'Bench press', number: null });
+  });
+  it('following a tick made elsewhere: the exercise on this page that holds the set, else stay put', () => {
+    const l = tick(fresh(), 1, 1, 0);
+    // The coach ticks exercise 2's set of round 1 while the client's strip is on exercise 1.
+    expect(tickedSetStop(l, 1, setId(l, 1, 1, 0))).toEqual({ blockIndex: 1, exerciseIndex: 1 });
+    expect(tickedSetStop(l, 1, setId(l, 1, 0, 1))).toEqual({ blockIndex: 1, exerciseIndex: 0 });
+    // A set on another page, a missing set, or none: no move.
+    expect(tickedSetStop(l, 1, setId(l, 0, 0, 1))).toBeNull();
+    expect(tickedSetStop(l, 1, 'gone')).toBeNull();
+    expect(tickedSetStop(l, 1, null)).toBeNull();
+    expect(tickedSetStop(l, 0, setId(l, 0, 0, 1))).toEqual({ blockIndex: 0, exerciseIndex: 0 });
   });
   it('a superset goes one exercise at a time, then loops back to exercise 1 for the next round', () => {
     const l = fresh();
