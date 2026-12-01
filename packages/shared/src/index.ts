@@ -358,6 +358,21 @@ export {
   withUsableExercises,
 } from './logs/workout-swap';
 export type { ExerciseUsable, PastWorkout } from './logs/workout-swap';
+export {
+  COACH_CHOICE_WEEKS,
+  coachChoiceRange,
+  coachChoiceWhen,
+  didItLabel,
+  followedPlan,
+  isChanged,
+  logFromCoachPlan,
+  planChanges,
+  planChangesLine,
+  planChangesParts,
+  planExerciseCount,
+  workoutPickerGroups,
+} from './logs/workout-picker';
+export type { CoachChoice, LogShape, PastLogInput, PlanChanges, PlanShape, PlannedChoiceInput, RepeatChoice } from './logs/workout-picker';
 export { canStartSessionOn, coachSessionState, completeAllOpenSets, completeAllSets, isLoggedByCoach, loggerKind } from './logs/coach-session';
 export { logReviewByLog } from './logs/review';
 export type { LogReview } from './logs/review';

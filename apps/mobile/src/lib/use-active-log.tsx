@@ -50,7 +50,7 @@ import {
   type FinishedNote,
   type LogSource,
 } from './active-log-logic';
-import { blankStart, pastStart } from './workout-swap-logic';
+import { blankStart, coachPlanStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
 import { registerDevice } from './push';
@@ -114,6 +114,8 @@ export type ActiveLog = {
    * workout), or with null as an ordinary unplanned log (Log a workout: nothing replaced or marked Swapped).
    */
   startPast: (source: WorkoutLogDoc, replacesWorkoutId: string | null, usable: ExerciseUsable) => Promise<WorkoutLogDoc>;
+  /** Same, for a coach's planned workout as written (From your coach), done today: its own day keeps it as it was. */
+  startCoachPlan: (plan: WorkoutDoc, replacesWorkoutId: string | null) => Promise<WorkoutLogDoc>;
   /** The workout in progress, read from the phone, or null. */
   resume: () => Promise<WorkoutLogDoc | null>;
   /**
@@ -627,6 +629,11 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     getTaskTracker().start('log_workout', variant);
     return begin(source);
   }, [begin]);
+  const startCoachPlan = useCallback((plan: WorkoutDoc, replacesWorkoutId: string | null) => {
+    const { source, variant } = coachPlanStart(plan, replacesWorkoutId);
+    getTaskTracker().start('log_workout', variant);
+    return begin(source);
+  }, [begin]);
   const takeOver = useCallback(
     () =>
       begin({
@@ -714,6 +721,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       start,
       startEmpty,
       startPast,
+      startCoachPlan,
       resume,
       takeOver,
       op,
@@ -742,6 +750,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       start,
       startEmpty,
       startPast,
+      startCoachPlan,
       resume,
       takeOver,
       op,

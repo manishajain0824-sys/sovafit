@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
-import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate } from '@caltracker/shared';
+import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
@@ -93,7 +93,7 @@ export default function Workouts() {
   const { text, space } = useTheme();
   const router = useRouter();
   const { log: active, finished, finishedLog, pending } = useActiveLog();
-  const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, resumeLog } = useStartWorkout();
+  const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, resumeLog } = useStartWorkout();
   const [today, setToday] = useState<IsoDate>(() => localToday());
   const [weekStart, setWeekStart] = useState<IsoDate>(() => startOfWeek(localToday()));
   // Null: the week's default day (today in this week, else its first workout day).
@@ -194,6 +194,9 @@ export default function Workouts() {
   }
   async function doPast(logId: string) {
     if (sheet && (await startPast(logId, sheet.planned?.doc.id ?? null))) setSheet(null);
+  }
+  async function doCoachPlan(plan: WorkoutDoc) {
+    if (sheet && (await startCoachPlan(plan, sheet.planned?.doc.id ?? null))) setSheet(null);
   }
 
   return (
@@ -308,7 +311,9 @@ export default function Workouts() {
         plannedName={sheet?.planned?.doc.name ?? null}
         starting={starting}
         onBuild={(name) => void buildOwn(name)}
+        plannedId={sheet?.planned?.doc.id ?? null}
         onPast={(logId) => void doPast(logId)}
+        onCoachPlan={(plan) => void doCoachPlan(plan)}
         onClose={() => setSheet(null)}
       />
     </Screen>

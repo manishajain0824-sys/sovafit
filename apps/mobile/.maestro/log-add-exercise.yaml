@@ -24,7 +24,7 @@ env:
     timeout: 10000
 - tapOn:
     id: log-unplanned
-# The "Log a workout" sheet: Build my own (named here) or Do a past workout.
+# The "Log a workout" sheet: Build my own (named here), From your coach or Repeat what you did.
 - tapOn:
     id: swap-build-own
 - assertVisible:

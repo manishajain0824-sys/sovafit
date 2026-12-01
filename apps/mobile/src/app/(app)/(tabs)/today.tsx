@@ -2,7 +2,7 @@ import { useSurpriseReveal } from '@/lib/use-surprise';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
-import { localToday, logSetCount, type IsoDate } from '@caltracker/shared';
+import { localToday, logSetCount, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap } from '@/lib/use-workout-swap';
@@ -295,6 +295,9 @@ export default function Today() {
   async function doPast(logId: string) {
     if (sheet && (await swapStart.startPast(logId, sheet.planned?.id ?? null))) setSheet(null);
   }
+  async function doCoachPlan(plan: WorkoutDoc) {
+    if (sheet && (await swapStart.startCoachPlan(plan, sheet.planned?.id ?? null))) setSheet(null);
+  }
 
   // "Up next" in the done card: once every one of today's workouts is done, read the next planned one. Best effort
   // and never waited for (a failed read just leaves the line out); not offline, nor while a workout is going.
@@ -556,7 +559,9 @@ export default function Today() {
         plannedName={sheet?.planned?.name ?? null}
         starting={swapStart.starting}
         onBuild={(name) => void buildOwn(name)}
+        plannedId={sheet?.planned?.id ?? null}
         onPast={(logId) => void doPast(logId)}
+        onCoachPlan={(plan) => void doCoachPlan(plan)}
         onClose={() => setSheet(null)}
       />
     </Screen>

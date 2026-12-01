@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { canSwapFromPast, emptyLog, swapLogEmpty, swapLogFromPast, type WorkoutLogDoc } from '@caltracker/shared';
+import { WorkoutDoc, canSwapFromPast, emptyLog, swapLogEmpty, swapLogFromPast, type WorkoutLogDoc } from '@caltracker/shared';
 import { startOrResume } from './active-log-logic';
 import {
+  coachPlanStart,
   allowSwapFrom,
   logUnplannedVisible,
   parseCachedAllowSwap,
@@ -206,5 +207,29 @@ describe('rest day: "Log a workout anyway" offers the swap choices without swapp
     const swap = pastStart(past, PLANNED, () => true);
     expect(swap.variant).toBe('swap_past');
     expect(startOrResume(null, swap.source, makeId, NOW).swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'past' });
+  });
+});
+
+describe('coachPlanStart (From your coach)', () => {
+  const plan = WorkoutDoc.parse({
+    id: makeId(),
+    name: 'Full Body A',
+    notes: null,
+    blocks: [{ id: makeId(), kind: 'straight', exercises: [{ id: makeId(), exerciseId: makeId(), exerciseName: 'Squat', trackingType: 'weight_reps', note: null, sets: [{ id: makeId(), setType: 'normal', targetRepsMin: 8, targetRepsMax: 8, targetWeightKg: 60, targetDurationS: null, targetDistanceM: null, toFailure: false, restSeconds: 90, note: null }] }] }],
+  });
+
+  it('starts the plan as written as an extra workout, its day untouched', () => {
+    const start = coachPlanStart(plan, null);
+    expect(start.variant).toBe('coach_plan');
+    const log = startOrResume(null, start.source, makeId, NOW);
+    expect(log).toMatchObject({ workoutId: null, name: 'Full Body A' });
+    expect(log.swap).toBeUndefined();
+    expect(log.blocks[0].exercises[0].plannedWorkoutExerciseId).toBe(plan.blocks[0].exercises[0].id);
+  });
+
+  it('swaps today’s planned workout as a past workout', () => {
+    const start = coachPlanStart(plan, PLANNED);
+    expect(start.variant).toBe('swap_coach_plan');
+    expect(startOrResume(null, start.source, makeId, NOW).swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'past' });
   });
 });
