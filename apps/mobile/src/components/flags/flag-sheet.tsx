@@ -11,9 +11,11 @@ import {
   addDays,
   defaultFlagSide,
   flagPlace,
+  flagTitle,
   formatShortDate,
   localToday,
   myFlagSides,
+  planMyFlagSave,
   validateMyFlag,
   type BodyRegionId,
   type FlagSide,
@@ -51,6 +53,7 @@ export function FlagSheet({
   coachFirstName,
   start,
   editing,
+  existing = [],
   onClose,
   onSaved,
 }: {
@@ -59,6 +62,8 @@ export function FlagSheet({
   coachFirstName: string | null;
   start: FlagStart;
   editing: MyFlag | null;
+  /** The client's flags, so a new one that matches an open one changes or keeps it instead of adding a second. */
+  existing?: readonly MyFlag[];
   onClose: () => void;
   /** After any change; the words are for the status line ("Right knee saved. Luca is told."). */
   onSaved: (message: string) => void;
@@ -120,9 +125,20 @@ export function FlagSheet({
     const checked = validateMyFlag({ region, side, type, since, note }, localToday());
     if (!checked.ok) return setError(checked.error);
     const v = checked.value;
+    const input = { region: v.region!, side: v.side, type: v.type, since: v.since, note: v.note };
+    const plan = editing ? ({ kind: 'update', id: editing.id } as const) : planMyFlagSave(existing, input);
+    if (plan.kind === 'same') {
+      // Already on the map as it is: nothing to save, and the coach gets no second notice.
+      onSaved(`${flagTitle(plan.flag)} is already on your map.`);
+      onClose();
+      return;
+    }
+    const match = plan.kind === 'update' && !editing ? existing.find((f) => f.id === plan.id) : undefined;
+    // Reusing an open flag keeps its date unless the new one is earlier, and its words unless there are new ones.
+    const merged = match ? { ...input, since: input.since < match.since ? input.since : match.since, note: input.note || match.clientNote } : input;
     void run(
       'save',
-      () => saveMyFlag(workspaceId, { region: v.region!, side: v.side, type: v.type, since: v.since, note: v.note }, editing?.id).then(() => undefined),
+      () => saveMyFlag(workspaceId, merged, plan.kind === 'update' ? plan.id : undefined).then(() => undefined),
       `${flagPlace(v)} saved. ${coachFirstName ?? 'Your coach'} is told.`,
     );
   }

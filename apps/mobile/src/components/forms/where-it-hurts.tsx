@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { flagPins, flagTitle, openFlagsNewestFirst, type BodyView } from '@caltracker/shared';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { flagAddedBy, flagPins, flagTitle, openFlagAt, openFlagsNewestFirst, type BodyView, type MyFlag } from '@caltracker/shared';
 import { BodyFigure } from '@/components/flags/body-figure';
 import { FlagSheet, type FlagStart } from '@/components/flags/flag-sheet';
 import { Segmented } from '@/components/progress/parts';
 import { TextButton } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { useMyFlags } from '@/lib/use-progress-data';
-import { palette } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const VIEWS = [
@@ -25,12 +25,13 @@ export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null
   const { text, space, radius } = useTheme();
   const { workspace } = useSession();
   const [view, setView] = useState<BodyView>('front');
-  const [sheet, setSheet] = useState<FlagStart | 'list' | null>(null);
+  const [sheet, setSheet] = useState<{ start: FlagStart; editing: MyFlag | null } | null>(null);
   const [skipped, setSkipped] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const flags = useMyFlags(reload);
-  const open = openFlagsNewestFirst(flags.data ?? []);
+  const all = flags.data ?? [];
+  const open = openFlagsNewestFirst(all);
   const coach = coachFirstName ?? 'your coach';
 
   if (skipped) {
@@ -52,7 +53,7 @@ export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null
         <Text style={text('sectionHeading')} accessibilityRole="header">
           Show us where
         </Text>
-        <Text style={[text('body'), styles.muted]}>{`Tap the spot on the body. ${coachFirstName ?? 'Your coach'} sees it on your body map. Optional.`}</Text>
+        <Text style={[text('body'), styles.muted]}>{`Tap the spot on the body. ${coachFirstName ?? 'Your coach'} sees it on your body map. Optional, and needs a connection.`}</Text>
       </View>
       <Segmented options={VIEWS} value={view} onChange={setView} label="Body side" testIDPrefix="where-view" />
       <View style={styles.centre}>
@@ -63,10 +64,15 @@ export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null
           numbered
           pins={flagPins(open, view)}
           label={view === 'front' ? 'Front of body' : 'Back of body'}
-          hint="Adds an injury where you tap"
+          hint="Adds a flag where you tap, or opens the one already there"
           onTap={(hit) => {
             setStatus(null);
-            setSheet(hit ? { region: hit.id, side: hit.side } : 'list');
+            if (!hit) return setSheet({ start: null, editing: null });
+            // A spot already on the map opens that flag (or says so, for the coach's), never a second one.
+            const there = openFlagAt(open, hit.id, hit.side);
+            if (there?.addedByMe) return setSheet({ start: null, editing: there });
+            if (there) return setStatus(`${flagTitle(there)} is already on your map (${flagAddedBy(there, coachFirstName)}).`);
+            setSheet({ start: { region: hit.id, side: hit.side }, editing: null });
           }}
         />
       </View>
@@ -77,11 +83,29 @@ export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null
       ) : null}
       {open.length > 0 ? (
         <View style={[styles.wrap, { gap: space[2] }]} testID="where-flags">
-          {open.map((f, i) => (
-            <View key={f.id} style={[styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }]}>
-              <Text style={[text('caption'), styles.chipText]} numberOfLines={1}>{`${i + 1}. ${flagTitle(f)}`}</Text>
-            </View>
-          ))}
+          {open.map((f, i) => {
+            const chip = [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }];
+            const words = <Text style={[text('caption'), styles.chipText]} numberOfLines={1}>{`${i + 1}. ${flagTitle(f)}`}</Text>;
+            return f.addedByMe ? (
+              <Pressable
+                key={f.id}
+                testID={`where-flag-${f.id}`}
+                accessibilityRole="button"
+                accessibilityHint="Opens it to change, heal or delete"
+                onPress={() => {
+                  setStatus(null);
+                  setSheet({ start: null, editing: f });
+                }}
+                style={({ pressed }) => [...chip, styles.tapChip, pressed && { opacity: pressedOpacity }]}
+              >
+                {words}
+              </Pressable>
+            ) : (
+              <View key={f.id} style={chip}>
+                {words}
+              </View>
+            );
+          })}
         </View>
       ) : null}
       <TextButton testID="where-skip" title={open.length > 0 ? 'Done' : 'Skip'} align="start" onPress={() => setSkipped(true)} />
@@ -89,8 +113,9 @@ export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null
         visible={sheet !== null}
         workspaceId={workspace?.workspaceId ?? null}
         coachFirstName={coachFirstName}
-        start={sheet === 'list' ? null : sheet}
-        editing={null}
+        start={sheet?.start ?? null}
+        editing={sheet?.editing ?? null}
+        existing={all}
         onClose={() => setSheet(null)}
         onSaved={(message) => {
           setStatus(message);
@@ -107,5 +132,6 @@ const styles = StyleSheet.create({
   centre: { alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { maxWidth: '100%', backgroundColor: palette.fill, paddingVertical: 4 },
+  tapChip: { minHeight: 44, justifyContent: 'center' },
   chipText: { color: palette.text },
 });
