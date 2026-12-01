@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Merges pull requests one at a time, each tested on top of the one before (docs/runbooks/review-records.md).
 #   scripts/merge-train.sh 101 102 103
-# For each PR, in order: if it is behind main, update the branch and STOP (the new head needs its own scoped review
-# record; run the train again from that PR once it is posted). Otherwise wait for every check on the head, require
-# the `review-record` status to be green, squash-merge exactly that head, then wait for CI on main's merge commit
-# to pass before starting the next. Stops at the first failure; PRs after it are left untouched.
+# For each PR, in order: if it is behind main, update the branch (a merge of main). Then wait for every check on the
+# head, require the `review-record` status to be green, squash-merge exactly that head, then wait for CI on main's
+# merge commit to pass before starting the next. After an update, review-record stays green only if the approval
+# carried forward (a clean update with no hand edits); otherwise the train STOPS so the new head can get a scoped
+# re-review, and prints the command to resume. Stops at the first failure; PRs after it are left untouched.
 set -euo pipefail
 
 [ $# -gt 0 ] || { echo "usage: $0 <pr-number>..." >&2; exit 2; }
@@ -25,6 +26,17 @@ wait_checks() {
   sleep "$POLL"
   gh pr checks "$pr" --repo "$REPO" --watch --interval "$POLL" > /dev/null \
     || die "#$pr: a check failed on ${head:0:7} (gh pr checks $pr)"
+}
+
+# The review-record status on a head, waiting (up to ~10 minutes) for the workflow to post it.
+record_of() {
+  local head=$1 state n=0
+  while :; do
+    state=$(gh api "repos/$REPO/commits/$head/status" \
+      --jq '[.statuses[] | select(.context == "review-record")][0].state // "missing"')
+    [ "$state" = missing ] && [ "$n" -lt 30 ] || { echo "$state"; return; }
+    n=$((n + 1)); sleep "$POLL"
+  done
 }
 
 wait_main_ci() {
@@ -55,7 +67,11 @@ for pr in "$@"; do
       n=$((n + 1)); [ "$n" -le 30 ] || die "#$pr: head did not move after update"
       sleep 2
     done
-    die "#$pr updated to $(head_of "$pr"). Get a scoped review record for that sha, then run: $0 ${*:$i}"
+    head=$(head_of "$pr")
+    say "#$pr updated to ${head:0:7}: checking that the approval carried forward"
+    record=$(record_of "$head")
+    [ "$record" = success ] || die "#$pr updated to $head and the approval did not carry ($record: a hand edit, \
+a conflict or a new risky path). Get a scoped review record for that sha, then run: $0 ${*:$i}"
   fi
 
   say "#$pr head ${head:0:7}: waiting for checks"
