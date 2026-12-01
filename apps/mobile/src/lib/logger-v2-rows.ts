@@ -1,7 +1,7 @@
 // The new logger's Sets card rows (logger v2, behind LOGGER_V2_ENABLED). Built from the same rows the current logger
 // draws (setRows), so typing, ticking, pre-fill and deleting stay exactly the shared rules; only what the card shows
 // changes. Pure: the components only draw it.
-import { isBodyweightLoad, kgToInput, loggerRowCanDrop, type LogExerciseDoc, type Units } from '@caltracker/shared';
+import { isBodyweightLoad, kgToInput, loggerRowCanDrop, loggerSetValues, type LogExerciseDoc, type Units } from '@caltracker/shared';
 import type { LastResultSet } from './log-api';
 import { setRows, type CellModel, type RowModel } from './log-flow-model';
 
@@ -18,12 +18,17 @@ export type SetsCardModel = {
   bodyweight: boolean;
 };
 
-/** The added-weight box: "+LB" heading, its number without the "+" (drawn beside it), faint "BW" when empty. */
-function addedWeightCell(ex: LogExerciseDoc, setIndex: number, units: Units, base?: CellModel): CellModel {
-  const kg = ex.sets[setIndex].actualWeightKg;
+/**
+ * The added-weight box: "+LB" heading, its number without the "+" (drawn beside it). Empty, it shows the pre-fill the
+ * way a weight box does (the client's earlier set, the plan, then last time: loggerSetValues), else a faint "BW". A
+ * ticked set shows only what was saved.
+ */
+function addedWeightCell(ex: LogExerciseDoc, setIndex: number, units: Units, lastSets: readonly LastResultSet[]): CellModel {
+  const set = ex.sets[setIndex];
+  const kg = set.actualWeightKg;
   const value = kg !== null && kg > 0 ? String(kgToInput(kg, units)) : '';
-  // A pre-fill that is a number (last time's added weight) stays; a word hint ("+ lb") becomes BW.
-  const placeholder = base && /^[\d.,]+$/.test(base.placeholder) ? base.placeholder : BW_PLACEHOLDER;
+  const pre = set.completedAt === null ? loggerSetValues(ex, set.id, lastSets, units).weightKg : null;
+  const placeholder = pre !== null && pre > 0 ? String(kgToInput(pre, units)) : BW_PLACEHOLDER;
   return { field: 'weight', heading: `+${units.toUpperCase()}`, unit: units, value, placeholder, prefix: '+' };
 }
 
@@ -39,13 +44,15 @@ export function setsCard(ex: LogExerciseDoc, units: Units, lastSets: readonly La
     let cells = short;
     if (bodyweight) {
       const at = short.findIndex((c) => c.field === 'weight');
-      cells = at >= 0 ? short.map((c, i) => (i === at ? addedWeightCell(ex, row.setIndex, units, c) : c)) : [addedWeightCell(ex, row.setIndex, units), ...short];
+      cells = at >= 0 ? short.map((c, i) => (i === at ? addedWeightCell(ex, row.setIndex, units, lastSets) : c)) : [addedWeightCell(ex, row.setIndex, units, lastSets), ...short];
     }
     return {
       ...row,
       tag: row.tagKind === 'drop' ? '↓' : row.tag,
       cells,
       last: null,
+      // What ✓ saves: with a bodyweight exercise's added-weight pre-fill.
+      values: loggerSetValues(ex, row.setId, lastSets, units),
       canDrop: loggerRowCanDrop(ex, row.setId, units, lastSets),
     };
   });
