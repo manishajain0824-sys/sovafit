@@ -743,6 +743,7 @@ jobs:
             if [ -n "$ANALYTICS_INTERNAL_EMAILS" ]; then
               put ANALYTICS_INTERNAL_EMAILS "$ANALYTICS_INTERNAL_EMAILS"
               # SHA-256 of each trimmed, lower-cased address (never the addresses), replacing the database's list.
+              # shellcheck disable=SC2016 # JavaScript template literals, not shell expansions
               node -e '
                 const { createHash } = require("node:crypto");
                 const hashes = [...new Set(process.env.ANALYTICS_INTERNAL_EMAILS.split(",").map((e) => e.trim().toLowerCase())
