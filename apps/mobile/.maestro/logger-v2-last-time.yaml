@@ -65,10 +65,11 @@ env:
 # ---- Use these numbers: open sets filled in order, the ticked set 1 untouched; Undo puts them back ----
 - tapOn:
     id: last-time-use
+# The "sets filled" bar waits until Mark all's Undo bar (still up from Superset A) has gone.
 - extendedWaitUntil:
     visible:
       id: filled-toast
-    timeout: 5000
+    timeout: 15000
 - assertVisible:
     id: tick-1-0-0
     text: 'checkbox, checked'
