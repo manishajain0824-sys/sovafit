@@ -48,6 +48,10 @@ const nextConfig: NextConfig = {
       { source: '/corrective/:path*', destination: '/assessments/corrective/:path*', permanent: true },
       { source: '/forms', destination: '/assessments/forms', permanent: true },
       { source: '/forms/:path*', destination: '/assessments/forms/:path*', permanent: true },
+      // A client's Forms tab briefly linked to /clients/<id>/assessments/forms (a 404: "forms" was read as an
+      // assessment id). Bookmarks and shared links from then land on the tab.
+      { source: '/clients/:clientId/assessments/forms', destination: '/clients/:clientId/forms', permanent: true },
+      { source: '/clients/:clientId/assessments/forms/:path*', destination: '/clients/:clientId/forms/:path*', permanent: true },
     ]);
   },
   headers() {

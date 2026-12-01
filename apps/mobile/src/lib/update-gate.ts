@@ -12,12 +12,27 @@ export type UpdateConfigSource = { read: () => PromiseLike<{ data: unknown; erro
 /** A slow network must never hold the app: past this the check gives up and lets the user in. */
 export const CONFIG_TIMEOUT_MS = 8000;
 
-/** The minimal update screen (build 13): the app icon, a headline, one line and one button. */
+/** The minimal update screen (build 13): the app icon, a headline, one line and one button (updateStore names it). */
 export const UPDATE_GATE_COPY = {
   headline: 'Update Sovafit',
   body: 'A new version is ready.',
-  button: 'Update in TestFlight',
 } as const;
+
+export type UpdateStore = 'TestFlight' | 'the App Store';
+
+/**
+ * Where app_config.ios_update_url sends people, so the button names the right place once the app is on the App Store
+ * (App Review rejects TestFlight wording in a store build). Only testflight.apple.com links say TestFlight.
+ */
+export function updateStore(url: string): UpdateStore {
+  // A pattern, not new URL(): React Native's URL has no hostname getter.
+  return /^https?:\/\/testflight\.apple\.com(?:[/:?#]|$)/i.test(url.trim()) ? 'TestFlight' : 'the App Store';
+}
+
+/** The update button's label for a config's update link. */
+export function updateButtonLabel(url: string): string {
+  return `Update in ${updateStore(url)}`;
+}
 
 /** expo-application's nativeBuildVersion ("3") as a number, or null when it's missing or not a whole number. */
 export function parseBuild(build: string | null | undefined): number | null {

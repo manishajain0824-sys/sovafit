@@ -31,7 +31,6 @@ export function ScreenIndex1({ region }: { region: Region }) {
           <div className={cx('th')} />
           <div>
             <b>Hack Squat</b>
-            <span>Rest 1:30</span>
             <span>
               Last: {region === 'us' && <span>180 lb</span>}
               {region === 'in' && <span>80 kg</span>} × 10
@@ -91,11 +90,7 @@ export function ScreenIndex1({ region }: { region: Region }) {
           <span>+ Add set</span>
         </div>
         <div className={cx('all')}>Mark all</div>
-        <div className={cx('rest')}>
-          <span>Rest</span>
-          <b>1:12</b>
-          <span>Skip</span>
-        </div>
+        <div className={cx('next')}>Next: Leg Press</div>
       </div>
     </div>
   );
@@ -524,7 +519,6 @@ export function ScreenIndex5({ region }: { region: Region }) {
           <div className={cx('th')} />
           <div>
             <b>Hack Squat</b>
-            <span>Rest 1:30</span>
             <span>
               Last: {region === 'us' && <span>180 lb</span>}
               {region === 'in' && <span>80 kg</span>} × 10
@@ -584,11 +578,7 @@ export function ScreenIndex5({ region }: { region: Region }) {
           <span>+ Add set</span>
         </div>
         <div className={cx('all')}>Mark all</div>
-        <div className={cx('rest')}>
-          <span>Rest</span>
-          <b>1:12</b>
-          <span>Skip</span>
-        </div>
+        <div className={cx('next')}>Next: Leg Press</div>
       </div>
     </div>
   );

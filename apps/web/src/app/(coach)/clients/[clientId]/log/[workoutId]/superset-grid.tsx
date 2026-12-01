@@ -125,7 +125,7 @@ export function SupersetGrid({
   const { root, focusNext } = useFocusNewDrop<HTMLDivElement>(allSets);
   const drop = supersetDropState(block, units, lastSetsOf);
   // The drop picker: from "↓ Drop set" (the last round, ticked or not: owner, 30 Nov) or a row's "Add drop set after
-  // this" (that round, ticked sets only).
+  // this" (that round, ticked or not, as on the phone).
   const [picker, setPicker] = useState<{ round: number; button: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ row: GridRow; removed: RemovedSets[] } | null>(null);
   // Wider than its box (4 exercises on an iPad held upright, a phone): the grid scrolls sideways in its own box, and

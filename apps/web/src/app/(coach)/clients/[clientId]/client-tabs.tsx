@@ -15,7 +15,7 @@ export const CLIENT_TABS = [
   { segment: 'food', path: '/food', label: 'Food' },
   { segment: 'documents', path: '/documents', label: 'Documents', short: 'Docs' },
   // Questionnaires sent to the client and their answers (QN5, QN8).
-  { segment: 'forms', path: '/assessments/forms', label: 'Forms' },
+  { segment: 'forms', path: '/forms', label: 'Forms' },
 ] as const;
 
 type More = { before: boolean; after: boolean };

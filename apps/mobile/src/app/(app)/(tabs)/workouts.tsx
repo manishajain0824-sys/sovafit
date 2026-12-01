@@ -176,6 +176,10 @@ export default function Workouts() {
   const selected = strip.find((d) => d.selected)?.date ?? weekStart;
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
   const dayExtras = extras.filter((x) => extraLogDay(x) === selected);
+  const resumeOnCard =
+    inProgress !== null &&
+    shown !== null &&
+    (dayWorkouts.some((w) => w.doc.id === inProgress.workoutId) || dayExtras.some((x) => x.id === inProgress.id));
   const dayExerciseIds = useMemo(
     () => dayWorkouts.flatMap((w) => w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))),
     [dayWorkouts],
@@ -210,7 +214,8 @@ export default function Workouts() {
         <HistoryButton onPress={() => router.push('/history')} />
       </View>
 
-      {inProgress ? <ResumeBanner name={inProgress.name} onPress={() => openLog(inProgress.id)} /> : null}
+      {/* Not when the selected day's own card already offers Resume for it (as Today does): one Resume, not two. */}
+      {inProgress && !resumeOnCard ? <ResumeBanner name={inProgress.name} onPress={() => openLog(inProgress.id)} /> : null}
 
       <View style={{ gap: space[2.5] }}>
         <View style={styles.row}>
@@ -528,7 +533,8 @@ function ExtraDayCard({
           <Text style={[text('caption'), styles.ink, styles.bold]}>Not on the plan</Text>
         </View>
       </View>
-      <Text style={text('screenTitle')}>{extra.name}</Text>
+      {/* One step below the planned card's title: stacked extras don't repeat the large title, and read as extras. */}
+      <Text style={text('sectionHeading')}>{extra.name}</Text>
       {done ? (
         <Text testID={`extra-done-${extra.id}`} style={[text('sectionHeading'), styles.done]}>
           {`Done ✓ · ${formatLogDuration(extraDurationS(extra))}`}

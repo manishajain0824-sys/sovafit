@@ -712,9 +712,10 @@ export type RoundModel = {
   entries: Array<{ exerciseIndex: number; rows: RowModel[] }>;
   /**
    * The folded line's numbers, exercise by exercise (LG1 board, numbered: "(1) 90 × 8  (2) 90 × 12"): what was done
-   * or typed, else the plan. A drop adds " +↓ 45 × 8".
+   * or typed, else the plan. A drop adds " +↓ 45 × 8" (`text`, for VoiceOver); `main` leaves the drops out and
+   * `drops` counts them, for the folded line.
    */
-  parts: Array<{ exerciseIndex: number; label: string; text: string }>;
+  parts: Array<{ exerciseIndex: number; label: string; text: string; main: string; drops: number }>;
   /** A round partly done: "1 of 3 done · next (1) ↓ Drop" on its folded line; null otherwise. */
   progress: { done: number; total: number; next: { exerciseIndex: number; label: string; tag: string | null } } | null;
   /** "Rest 1:30", only when the rounds rest differently (else the page's intro says it once). */
@@ -918,13 +919,12 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
       const labelOf = (i: number) => exercises[i]?.label ?? '';
       const parts = rows.map((e) => {
         const ex = block.exercises[e.exerciseIndex];
-        const text = e.rows
-          .map((r) => {
-            const short = rowShort(r, ex.trackingType, units, ex.sets[r.setIndex]);
-            return r.tagKind === 'drop' ? ` +↓ ${short}` : short;
-          })
-          .join('');
-        return { exerciseIndex: e.exerciseIndex, label: labelOf(e.exerciseIndex), text };
+        const shorts = e.rows.map((r) => ({ drop: r.tagKind === 'drop', short: rowShort(r, ex.trackingType, units, ex.sets[r.setIndex]) }));
+        const text = shorts.map((x) => (x.drop ? ` +↓ ${x.short}` : x.short)).join('');
+        // The folded line shows the main numbers only, and the round's drops as one count at its end (owner, 30 Nov).
+        const main = shorts.filter((x) => !x.drop).map((x) => x.short).join(' ');
+        const drops = shorts.filter((x) => x.drop).length;
+        return { exerciseIndex: e.exerciseIndex, label: labelOf(e.exerciseIndex), text, main, drops };
       });
       const firstOpen = rows.flatMap((e) => e.rows.map((r) => ({ e, r }))).find((x) => !x.r.done);
       const doneCount = all.length - left;
@@ -1079,7 +1079,7 @@ export type DropChoice = {
   /** The set in that round the drop follows (its working set), or null when it can't take one. */
   afterSetId: string | null;
   name: string;
-  /** "60 → 45 lb" when it can take one, else why not ("tick its round 3 set first"). */
+  /** "60 → 45 lb" when it can take one, else why not ("no round 3 set"). */
   detail: string;
   enabled: boolean;
 };
@@ -1418,10 +1418,14 @@ export function hasTypedValues(ex: LogExerciseDoc): boolean {
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** The day of last time on the history sheet, in the phone's time zone: "Sun, Nov 29". */
-export function historyDate(iso: string): string {
+/**
+ * The day of last time on the history sheet, in the phone's time zone: "Sun, Nov 29", with the year when it isn't this
+ * year ("Sat, Nov 29, 2025"), so a client back after a break doesn't read an old session as recent (#93 review).
+ */
+export function historyDate(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
-  return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  const day = `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  return d.getFullYear() === now.getFullYear() ? day : `${day}, ${d.getFullYear()}`;
 }
 
 /** "Last time" rows for the history sheet: one line per set ("W · 20 lb × 10", "1 · 35 lb × 12"). */

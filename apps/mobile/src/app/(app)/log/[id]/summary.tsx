@@ -11,7 +11,7 @@ import { SHARE_NOT_READY, prShareCard, shareHref, workoutShareCard } from '@/lib
 import { ActionMenu } from '@/components/log/action-menu';
 import { useSaveCard } from '@/lib/use-save-card';
 import { milestoneLine, summaryHero, summaryStickers } from '@/lib/awards-logic';
-import { effortLine, formatCommentTime, summaryHeadline, unfinishedLines } from '@/lib/active-log-logic';
+import { changesHeading, effortLine, formatCommentTime, summaryHeadline, unfinishedLines } from '@/lib/active-log-logic';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
@@ -175,7 +175,8 @@ export default function SummaryScreen() {
     );
   }
 
-  const changes = [...planChanges(log, (exerciseId) => names[exerciseId]?.name ?? null), ...unfinishedLines(log)];
+  const planned = planChanges(log, (exerciseId) => names[exerciseId]?.name ?? null);
+  const changes = [...planned, ...unfinishedLines(log)];
   const best = sessionBestRows(log, history, units, timeZone());
   const said = effortLine(log.notes, coachFirst);
   // What can be shared: the workout and, when it set any, its PRs. Both need the award on the server (the database
@@ -238,7 +239,7 @@ export default function SummaryScreen() {
       {changes.length > 0 ? (
         <View testID="summary-changes" style={[styles.grey, { borderRadius: radius.input + 2, padding: space[3], gap: 2 }]}>
           <Text style={text('sectionHeading')} accessibilityRole="header">
-            Changes from the plan
+            {changesHeading(log, planned.length)}
           </Text>
           <Text style={text('body')}>{changes.join(' · ')}</Text>
         </View>

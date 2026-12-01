@@ -214,8 +214,7 @@
 .s-log .more{display:flex;justify-content:space-around;padding:12px 16px 0;font-size:10px;font-weight:700}
 .s-log .more span:first-child{color:var(--a-line)}
 .s-log .all{margin:12px 10px 0;border:1.1px solid var(--a-line);border-radius:999px;text-align:center;font-size:10.5px;font-weight:700;padding:8px}
-.s-log .rest{margin:12px 10px 0;background:var(--a-text);color:var(--a-bg);border-radius:14px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;font-size:10px}
-.s-log .rest b{font-size:16px}
+.s-log .next{margin:12px 10px 0;background:var(--a-primary);color:#fff;border-radius:999px;text-align:center;font-size:10.5px;font-weight:700;padding:9px}
 /* swap sheet */
 .s-swap .under{padding:6px 12px;opacity:.45}
 .s-swap .under .ttl{font-size:21px}
