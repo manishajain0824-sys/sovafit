@@ -458,6 +458,15 @@ export type CellModel = {
   prefix?: string;
 };
 
+/**
+ * The faint text in an empty box. A ticked row shows none (only what was saved), except logger v2's added weight
+ * (`prefix`): a ticked bodyweight set with no added weight (empty or 0, e.g. ticked before a swap to a bodyweight
+ * exercise) reads "BW", never a blank box.
+ */
+export function cellPlaceholder(cell: Pick<CellModel, 'placeholder' | 'prefix'>, done: boolean): string {
+  return done && cell.prefix === undefined ? '' : cell.placeholder;
+}
+
 export type RowTag = 'normal' | 'warmup' | 'drop' | 'failure';
 
 export type RowModel = {
