@@ -11,6 +11,7 @@ export function ExerciseDot({
   dim = false,
   style,
   accessible = true,
+  sized,
 }: {
   /** The exercise's place in the superset (0 = the first). */
   index: number;
@@ -20,9 +21,11 @@ export function ExerciseDot({
   style?: StyleProp<ViewStyle>;
   /** False inside a row whose controls already name the exercise (set rows, folded rounds, menus). */
   accessible?: boolean;
+  /** A set size (the folded round line, summaryFit): the dot's diameter and its numeral, already scaled for the text size. */
+  sized?: { dot: number; numeral: number };
 }) {
   const { fontScale } = useWindowDimensions();
-  const size = Math.max(EXERCISE_DOT_SIZE, badgeMetrics(fontScale).height);
+  const size = sized ? sized.dot : Math.max(EXERCISE_DOT_SIZE, badgeMetrics(fontScale).height);
   const mark = exerciseMark(index);
   return (
     <View
@@ -34,7 +37,11 @@ export function ExerciseDot({
       accessibilityElementsHidden={!accessible}
       style={[styles.dot, { width: size, height: size, borderRadius: size / 2, backgroundColor: palette[mark.token] }, dim && styles.dim, style]}
     >
-      <Text maxFontSizeMultiplier={BADGE_MAX_FONT_SCALE} style={[styles.number, { color: palette.onExercise }]}>
+      <Text
+        allowFontScaling={!sized}
+        maxFontSizeMultiplier={BADGE_MAX_FONT_SCALE}
+        style={[styles.number, sized && { fontSize: sized.numeral, lineHeight: sized.numeral + 2 }, { color: palette.onExercise }]}
+      >
         {mark.number}
       </Text>
     </View>
