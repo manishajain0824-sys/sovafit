@@ -1,7 +1,7 @@
 import { FIGURE_AREAS, FIGURE_MUSCLES, FIGURE_WIDTH, pinPoints, regionOnView, viewerLeftSide } from './figure';
 import { BODY_AREAS, MUSCLE_GROUPS, bodyRegion, type BodyAreaId, type BodyRegionId, type BodySide, type BodyView, type MuscleId } from './muscles';
 import { flagTitle } from './client-flags';
-import type { ClientFlag } from './flags';
+import { FLAG_TYPE_LABELS, type ClientFlag } from './flags';
 
 /**
  * The body map's tap targets and flag pins, shared by the coach website (apps/web/src/components/body-map) and the
@@ -33,7 +33,18 @@ export function mapTargets(view: BodyView, withAreas: boolean): MapTarget[] {
 }
 
 /** `title`: what the pin is, "1. Right shoulder · Pain" (when the flag's type is known), for hover and screen readers. */
-export type MapPin = { key: string; label: string; x: number; y: number; title?: string; name?: string };
+export type MapPin = {
+  key: string;
+  label: string;
+  x: number;
+  y: number;
+  title?: string;
+  name?: string;
+  /** The same without the side, for a tight label ("Shoulder · Pain"): the pin's place on the figure shows the side. */
+  short?: string;
+  /** The flag it belongs to: a Both flag has a pin on each side, and gets one label. */
+  group?: string;
+};
 
 /**
  * Numbered pins for flags on one view: flag n (1-based, in the order given) on each point of its region and side.
@@ -43,9 +54,20 @@ export function flagPins(flags: readonly (Pick<ClientFlag, 'id' | 'region' | 'si
   return flags.flatMap((f, i) => {
     if (f.region === null) return [];
     const name = f.type ? flagTitle({ region: f.region, side: f.side, type: f.type }) : null;
-    const title = name ? { title: `${i + 1}. ${name}`, name } : {};
-    return pinPoints(f.region, f.side, view).map((p, j) => ({ key: `${f.id}-${j}`, label: String(i + 1), x: p.x, y: p.y, ...title }));
+    const title = name && f.type ? { title: `${i + 1}. ${name}`, name, short: `${shortPlace(f.region, f.side)} · ${FLAG_TYPE_LABELS[f.type]}` } : {};
+    return pinPoints(f.region, f.side, view).map((p, j) => ({ key: `${f.id}-${j}`, label: String(i + 1), x: p.x, y: p.y, group: f.id, ...title }));
   });
+}
+
+/** A body part without its side: "Shoulder", "Knees" (both), "Neck". */
+function shortPlace(id: BodyRegionId, side: ClientFlag['side']): string {
+  const r = bodyRegion(id);
+  if (!r) return id;
+  if (side === 'both') {
+    const both = r.plural ?? r.name;
+    return both.charAt(0).toUpperCase() + both.slice(1);
+  }
+  return side === 'centre' ? r.name : (r.singular ?? r.name);
 }
 
 /** The flags with a pin on one view, as their titles ("1. Right shoulder · Pain"), once each: the map's labels. */
@@ -137,35 +159,126 @@ export function hitTarget(view: BodyView, point: Point, { areas = false, toleran
   return (best as { target: MapTarget } | null)?.target ?? null;
 }
 
-/** A callout label beside the figure: which pin, which side of the figure, and its centre line (drawing units). */
-export type Callout = { key: string; pin: MapPin; side: 'left' | 'right'; y: number };
+/**
+ * Pins nudged apart so no two sit closer than `minDistance` (drawing units): the neck and a shoulder, say, would
+ * otherwise overlap. Each overlapping pair moves apart along the line between them, a few rounds; the figure's width
+ * bounds them. Order and labels stay as they are.
+ */
+export function separatePins(pins: readonly MapPin[], minDistance: number): MapPin[] {
+  const out = pins.map((p) => ({ ...p }));
+  for (let round = 0; round < 24; round++) {
+    let moved = false;
+    for (let i = 0; i < out.length; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        const a = out[i]!;
+        const b = out[j]!;
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let d = Math.hypot(dx, dy);
+        if (d >= minDistance - 0.01) continue;
+        if (d < 0.01) {
+          // The same point: side by side.
+          dx = 1;
+          dy = 0;
+          d = 1;
+        }
+        const push = (minDistance - Math.hypot(b.x - a.x, b.y - a.y)) / 2;
+        a.x -= (dx / d) * push;
+        a.y -= (dy / d) * push;
+        b.x += (dx / d) * push;
+        b.y += (dy / d) * push;
+        moved = true;
+      }
+    }
+    for (const p of out) p.x = Math.min(FIGURE_WIDTH - 8, Math.max(8, p.x));
+    if (!moved) break;
+  }
+  return out.map((p) => ({ ...p, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }));
+}
+
+/** A callout label beside the figure: its flag's pin, the side, the label's centre line and the leader's points. */
+export type Callout = { key: string; pin: MapPin; side: 'left' | 'right'; y: number; route: Point[] };
+
+export type CalloutOptions = {
+  /** One label's height and the least space between two (drawing units). */
+  labelHeight: number;
+  gap: number;
+  /** The figure's height: labels stay inside it while they fit. */
+  height: number;
+  /** A pin's ring: leaders start at its edge and keep clear of other rings. */
+  ring: number;
+  /** Room between the figure's edge and the labels, where the leaders turn. */
+  lead: number;
+  /** Flags (pin groups) labelled elsewhere (the other view): numbered pins only here. */
+  skip?: ReadonlySet<string>;
+};
 
 /**
- * Where the always-visible flag labels go (Luis, Nov 2026): each named pin gets a label outside the figure on the
- * viewer's side it sits on (a centre pin goes to the side with fewer), as near its pin's height as it can be. Labels on
- * a side keep their pins' top-to-bottom order and never overlap, so the leader lines never cross. All in drawing units
- * (the figure is FIGURE_WIDTH wide); `height` grows past the figure when there are too many labels to fit.
+ * Where the always-visible flag labels go (Luis, Nov 2026), in drawing units (the figure is FIGURE_WIDTH wide; labels
+ * end at -lead on the left and start at FIGURE_WIDTH + lead on the right).
+ * - One label per flag: a Both flag labels the pin on the side with fewer labels.
+ * - Each label goes to its pin's side unless the way out passes another pin's ring and the other way is clear.
+ * - Labels on a side stack in their pins' order, at least labelHeight + gap apart, inside the figure's height while
+ *   they fit (`height` grows when they don't).
+ * - Leaders go out level from the pin's ring; a label moved off its pin's height turns in its own lane in the lead
+ *   (higher labels outer when pushed down, lower ones outer when pushed up), so the leaders never cross.
  */
-export function calloutLayout(pins: readonly MapPin[], { labelHeight, gap, height }: { labelHeight: number; gap: number; height: number }): { callouts: Callout[]; height: number } {
-  const sides: Record<'left' | 'right', MapPin[]> = { left: [], right: [] };
+export function calloutLayout(pins: readonly MapPin[], o: CalloutOptions): { callouts: Callout[]; height: number } {
+  const named = pins.filter((p) => p.name && !(p.group && o.skip?.has(p.group)));
+  const groups = new Map<string, MapPin[]>();
+  for (const p of named) groups.set(p.group ?? p.key, [...(groups.get(p.group ?? p.key) ?? []), p]);
   const mid = FIGURE_WIDTH / 2;
-  for (const p of [...pins].filter((p) => p.name).sort((a, b) => a.y - b.y || a.x - b.x)) {
-    const side = p.x < mid ? 'left' : p.x > mid ? 'right' : sides.left.length <= sides.right.length ? 'left' : 'right';
-    sides[side].push(p);
+  const blocked = (p: MapPin, side: 'left' | 'right') =>
+    pins.some((q) => q !== p && Math.abs(q.y - p.y) < o.ring * 2 && (side === 'left' ? q.x < p.x - 0.5 : q.x > p.x + 0.5));
+  const sides: Record<'left' | 'right', MapPin[]> = { left: [], right: [] };
+  const ordered = [...groups.values()].sort((a, b) => Math.min(...a.map((p) => p.y)) - Math.min(...b.map((p) => p.y)));
+  for (const group of ordered) {
+    const options = group.flatMap((p) => {
+      const natural: 'left' | 'right' | null = p.x < mid - 0.5 ? 'left' : p.x > mid + 0.5 ? 'right' : null;
+      return (['left', 'right'] as const).map((side) => ({
+        p,
+        side,
+        // Lower is better: a blocked way out, then the far side, then a busier side.
+        cost: (blocked(p, side) ? 100 : 0) + (natural && natural !== side ? 10 : 0) + sides[side].length,
+      }));
+    });
+    const best = options.sort((a, b) => a.cost - b.cost)[0]!;
+    sides[best.side].push(best.p);
   }
-  const step = labelHeight + gap;
-  const half = labelHeight / 2;
-  let total = height;
+  const step = o.labelHeight + o.gap;
+  const half = o.labelHeight / 2;
+  let total = o.height;
   const callouts: Callout[] = [];
   for (const side of ['left', 'right'] as const) {
-    const list = sides[side];
+    const list = sides[side].sort((a, b) => a.y - b.y || a.x - b.x);
     const ys = list.map((p) => p.y);
-    // Down: each label at least a step below the one above. Up: back inside the figure's height where there is room.
     for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i]!, i === 0 ? half : ys[i - 1]! + step);
-    for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i]!, i === ys.length - 1 ? height - half : ys[i + 1]! - step);
+    for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i]!, i === ys.length - 1 ? o.height - half : ys[i + 1]! - step);
     for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i]!, i === 0 ? half : ys[i - 1]! + step);
     if (ys.length) total = Math.max(total, ys[ys.length - 1]! + half);
-    list.forEach((pin, i) => callouts.push({ key: pin.key, pin, side, y: ys[i]! }));
+    // Lanes in the lead: 0 is outermost (next to the labels).
+    const down = list.map((_, i) => i).filter((i) => ys[i]! > list[i]!.y + 0.5);
+    const up = list.map((_, i) => i).filter((i) => ys[i]! < list[i]!.y - 0.5).reverse();
+    const lanes = new Map<number, number>();
+    down.forEach((i, n) => lanes.set(i, n));
+    up.forEach((i, n) => lanes.set(i, n));
+    const count = Math.max(down.length, up.length, 1);
+    const sign = side === 'left' ? -1 : 1;
+    const edge = side === 'left' ? 0 : FIGURE_WIDTH;
+    const labelX = edge + sign * o.lead;
+    list.forEach((pin, i) => {
+      const y = ys[i]!;
+      const start = { x: pin.x + sign * o.ring, y: pin.y };
+      const lane = lanes.get(i);
+      let route: Point[];
+      if (lane === undefined) route = [start, { x: labelX, y: pin.y }];
+      else {
+        // Outer lanes sit near the labels, inner ones near the figure, all inside the lead.
+        const laneX = edge + sign * (o.lead * (0.8 - (0.6 * lane) / count));
+        route = [start, { x: laneX, y: pin.y }, { x: laneX, y }, { x: labelX, y }];
+      }
+      callouts.push({ key: pin.group ?? pin.key, pin, side, y, route });
+    });
   }
   return { callouts, height: total };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIGURE_AREAS, calloutLayout, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
+import { FIGURE_AREAS, calloutLayout, separatePins, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
 
 // The body map's tap targets and pins, shared by the coach website and the client app (moved from
 // apps/web/src/components/body-map/state.ts so both draw and hit-test the same way).
@@ -44,6 +44,10 @@ describe('flag pins', () => {
     const front = flagPins(flags, 'front');
     expect(front.map((p) => p.title)).toEqual(['1. Right shoulder · Pain', '2. Left knee · Pain']);
     expect(front[0]!.name).toBe('Right shoulder · Pain');
+    // Without the side, for a tight label: the pin's place shows it.
+    expect(front.map((p) => p.short)).toEqual(['Shoulder · Pain', 'Knee · Pain']);
+    expect(flagPins([{ id: 'k', region: 'knee', side: 'both', type: 'pain' }], 'front')[0]!.short).toBe('Knees · Pain');
+    expect(flagPins([{ id: 'n', region: 'neck', side: 'centre', type: 'injury' }], 'front')[0]!.short).toBe('Neck · Injury');
     expect(flagPins([f('x', 'knee', 'L')], 'front')[0]!.title).toBeUndefined();
     // Labels once per flag on the view, even with a pin on each side.
     expect(flagMapLabels(flags, 'back')).toEqual(['1. Right shoulder · Pain', '2. Left knee · Pain', '3. Both glute medius · Limitation']);
@@ -108,37 +112,77 @@ describe('hitTarget: what a tap lands on (figure units, 200 x 420)', () => {
 });
 
 describe('callout labels beside the figure', () => {
-  const pin = (key: string, x: number, y: number) => ({ key, label: key, x, y, title: `${key}. T`, name: 'T' });
-  const opts = { labelHeight: 40, gap: 8, height: 420 };
+  const pin = (key: string, x: number, y: number, group = key) => ({ key, label: key, x, y, title: `${key}. T`, name: 'T', group });
+  const opts = { labelHeight: 40, gap: 8, height: 420, ring: 15, lead: 40 };
 
-  it('puts each label on its pin’s side, at its pin’s height when there is room; untitled pins get none', () => {
+  it('puts each label on its pin\u2019s side, level with it when there is room; untitled pins get none', () => {
     const { callouts, height } = calloutLayout([pin('1', 60, 100), pin('2', 140, 300), { key: 'x', label: '3', x: 50, y: 50 }], opts);
     expect(callouts.map((c) => [c.key, c.side, c.y])).toEqual([
       ['1', 'left', 100],
       ['2', 'right', 300],
     ]);
+    // Straight out from the ring's edge to the label.
+    expect(callouts[0]!.route).toEqual([{ x: 45, y: 100 }, { x: -40, y: 100 }]);
     expect(height).toBe(420);
   });
 
-  it('spreads close labels apart in pin order, so they never overlap and the lines never cross', () => {
-    const { callouts } = calloutLayout([pin('b', 60, 105), pin('a', 60, 100), pin('c', 60, 110)], opts);
+  it('labels a Both flag once, not on each side', () => {
+    const both = calloutLayout([pin('k-0', 79, 293, 'k'), pin('k-1', 121, 293, 'k')], opts);
+    expect(both.callouts).toHaveLength(1);
+    expect(both.callouts[0]!.key).toBe('k');
+  });
+
+  it('skips flags labelled on the other view', () => {
+    expect(calloutLayout([pin('a', 60, 100), pin('b', 140, 100)], { ...opts, skip: new Set(['a']) }).callouts.map((c) => c.key)).toEqual(['b']);
+  });
+
+  it('stacks close labels in pin order with room between, and routes each in its own lane so lines never cross', () => {
+    const { callouts } = calloutLayout([pin('b', 60, 105), pin('a', 60, 100), pin('c', 60, 160)], opts);
     expect(callouts.map((c) => c.key)).toEqual(['a', 'b', 'c']);
     expect(callouts.map((c) => c.y)).toEqual([100, 148, 196]);
+    // a is level (straight); b and c turn in lanes: the higher one outer (nearer the labels).
+    expect(callouts[0]!.route).toHaveLength(2);
+    const laneB = callouts[1]!.route[1]!.x;
+    const laneC = callouts[2]!.route[1]!.x;
+    expect(laneB).toBeLessThan(laneC);
+    expect(laneB).toBeGreaterThan(-40);
+    expect(laneC).toBeLessThan(0);
+    // Horizontal first: out level from the pin, then down, then across to the label.
+    expect(callouts[1]!.route.map((p) => p.y)).toEqual([105, 105, 148, 148]);
+    expect(noCrossing(callouts.map((c) => c.route))).toBe(true);
   });
 
   it('keeps labels inside the figure at the bottom, and grows only when too many', () => {
     const low = calloutLayout([pin('a', 60, 400), pin('b', 60, 410)], opts);
     expect(low.callouts.map((c) => c.y)).toEqual([352, 400]);
-    expect(low.height).toBe(420);
+    expect(noCrossing(low.callouts.map((c) => c.route))).toBe(true);
     const many = calloutLayout(Array.from({ length: 10 }, (_, i) => pin(String(i), 60, 200)), opts);
     expect(many.callouts[0]!.y).toBe(20);
     expect(many.height).toBe(20 + 9 * 48 + 20);
   });
 
-  it('sends a centre pin to the side with fewer labels', () => {
-    const { callouts } = calloutLayout([pin('a', 60, 100), pin('n', 100, 60)], opts);
-    expect(callouts.find((c) => c.key === 'n')!.side).toBe('left');
-    const two = calloutLayout([pin('a', 60, 50), pin('n', 100, 60)], opts);
-    expect(two.callouts.find((c) => c.key === 'n')!.side).toBe('right');
+  it('sends a pin the other way when its way out would graze another pin (the neck past a shoulder)', () => {
+    const { callouts } = calloutLayout([pin('shoulder', 62, 82), pin('neck', 96, 70)], opts);
+    expect(callouts.find((c) => c.key === 'shoulder')!.side).toBe('left');
+    expect(callouts.find((c) => c.key === 'neck')!.side).toBe('right');
+  });
+
+  it('nudges overlapping pins apart (neck and shoulder) and leaves distant ones alone', () => {
+    const out = separatePins([pin('n', 96, 60), pin('s', 80, 72), pin('k', 79, 293)], 54);
+    const [n, s, k] = out;
+    expect(Math.hypot(n!.x - s!.x, n!.y - s!.y)).toBeGreaterThanOrEqual(53.9);
+    expect(k).toMatchObject({ x: 79, y: 293 });
+    expect(separatePins([pin('a', 50, 50), pin('b', 50, 50)], 20).map((p) => p.x)).toEqual([40, 60]);
   });
 });
+
+/** Whether any two orthogonal routes' segments cross (shared end points aside). */
+function noCrossing(routes: { x: number; y: number }[][]): boolean {
+  const segs = routes.map((r) => r.slice(1).map((p, i) => [r[i]!, p] as const));
+  const cross = (a: readonly [{ x: number; y: number }, { x: number; y: number }], b: typeof a) => {
+    const d = (p: { x: number; y: number }, q: { x: number; y: number }, r: { x: number; y: number }) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    return d(a[0], a[1], b[0]) * d(a[0], a[1], b[1]) < 0 && d(b[0], b[1], a[0]) * d(b[0], b[1], a[1]) < 0;
+  };
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) for (const a of segs[i]!) for (const b of segs[j]!) if (cross(a, b)) return false;
+  return true;
+}

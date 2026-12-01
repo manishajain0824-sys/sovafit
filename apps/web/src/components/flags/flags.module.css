@@ -8,29 +8,45 @@
 /* The small front and back figures side by side, centred. */
 .maps { display: flex; justify-content: center; gap: var(--ct-space-2); padding-block: var(--ct-space-1); }
 
-/* Labels beside the figure (FlagCalloutMap; keep its px constants in step): hidden on a narrow card, where the numbered
-   pins and the list under them do the job. 330 px: one labelled figure (100 + 6 + 110 + 6 + 100 px) a row; 680 px: two. */
+/* Labels beside the figure (FlagCalloutMap sets the sizes as --callout-* variables): hidden on a narrow card, where the
+   numbered pins and the list under them do the job. From 330 px a labelled figure fills a row; from 900 px the front
+   and back sit side by side (narrower, side by side would cut the names short). */
 .calloutMap { position: relative; flex: none; }
 .leaders, .callout { display: none; }
 @container flags-card (min-width: 330px) {
-  .maps:has(.calloutMap[data-callouts]) { flex-direction: column; align-items: center; gap: var(--ct-space-3); }
-  .calloutMap[data-callouts] { width: 322px; height: var(--callout-h); }
-  .calloutMap[data-callouts] .calloutFigure { position: absolute; top: 0; left: 106px; }
-  .calloutMap[data-callouts] .leaders { display: block; position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-  .calloutMap[data-callouts] .callout { display: flex; align-items: center; position: absolute; width: 100px; height: 34px; }
-  .callout[data-side='left'] { left: 0; justify-content: flex-end; text-align: right; }
-  .callout[data-side='right'] { right: 0; justify-content: flex-start; text-align: left; }
+  .maps:has(.calloutMap[data-callouts]) { flex-direction: column; align-items: stretch; gap: var(--ct-space-4); }
+  .calloutMap[data-callouts] { flex: none; width: 100%; min-width: 0; height: var(--callout-h); }
+  .calloutMap[data-callouts] .calloutFigure { position: absolute; top: 0; left: calc(50% - var(--callout-fig) / 2); }
+  .calloutMap[data-callouts] .leaders {
+    display: block; position: absolute; top: 0; height: var(--callout-h);
+    left: calc(50% - var(--callout-fig) / 2 - var(--callout-lead)); width: calc(var(--callout-fig) + 2 * var(--callout-lead));
+    pointer-events: none; overflow: visible;
+  }
+  .calloutMap[data-callouts] .callout {
+    display: flex; align-items: center; gap: 5px; position: absolute; height: var(--callout-label-h);
+    max-width: calc(50% - var(--callout-fig) / 2 - var(--callout-lead) - 4px);
+  }
+  .callout[data-side='left'] { right: calc(50% + var(--callout-fig) / 2 + var(--callout-lead) + 4px); flex-direction: row-reverse; }
+  .callout[data-side='right'] { left: calc(50% + var(--callout-fig) / 2 + var(--callout-lead) + 4px); }
+  /* The labels already say what the hover tip would. */
+  .calloutMap[data-callouts] [data-testid='pin-tip'] { display: none; }
 }
-@container flags-card (min-width: 680px) {
-  .maps:has(.calloutMap[data-callouts]) { flex-direction: row; justify-content: center; align-items: flex-start; }
+@container flags-card (min-width: 900px) {
+  .maps:has(.calloutMap[data-callouts]) { flex-direction: row; }
+  .maps:has(.calloutMap[data-callouts]) .calloutMap { flex: 1 1 0; width: auto; }
 }
-.leader { fill: none; stroke: var(--ct-ink-muted); stroke-width: 1; }
-.calloutText {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  font-size: var(--ct-size-caption); font-weight: 700; line-height: 1.25; color: var(--ct-ink);
+.leader { fill: none; stroke: var(--ct-ink-muted); stroke-width: 1; opacity: 0.55; }
+.callout { font-size: var(--ct-size-caption); line-height: var(--callout-label-h); color: var(--ct-ink-muted); white-space: nowrap; }
+.calloutNumber { display: none; flex: none; font-weight: 800; color: var(--ct-ink); }
+.calloutName { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.calloutFull { display: none; }
+/* A tight card: the name without its side, and no number (the leader shows which pin; the tooltip has both). */
+/* Room for the whole name and its number ("1 Right shoulder · Pain") from a 460 px card. */
+@container flags-card (min-width: 460px) {
+  .calloutFull { display: block; }
+  .calloutShort { display: none; }
+  .callout .calloutNumber { display: inline; }
 }
-.calloutNumber { font-weight: 800; }
-.calloutType { white-space: nowrap; }
 
 /* ---------- The list ---------- */
 .list { display: flex; flex-direction: column; min-width: 0; }
@@ -40,10 +56,11 @@
   display: flex;
   align-items: center;
   gap: var(--ct-space-2-5);
-  min-height: 60px;
-  padding-block: var(--ct-space-2);
-  border-top: 1px solid var(--ct-divider);
+  min-height: 56px;
+  padding-block: var(--ct-space-1);
 }
+/* One quiet rule above the list, none between rows (Fable, 30 Nov: fewer borders). */
+.list { border-top: 1px solid var(--ct-divider); padding-top: var(--ct-space-1); }
 .number {
   flex: none;
   display: flex;
@@ -59,7 +76,7 @@
 }
 .rowText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .rowHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); }
-.place { font-weight: 800; }
+.place { font-weight: 700; }
 .note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rowButton { flex: none; }
 .rowResolved .place { color: var(--ct-ink-muted); }

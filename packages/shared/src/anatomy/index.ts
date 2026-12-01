@@ -44,7 +44,7 @@ export {
   validateFlag,
 } from './flags';
 export type { ClientFlag, FlagCheck, FlagInput, FlagSide, FlagType } from './flags';
-export { calloutLayout, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, regionKey } from './map';
-export type { Callout, MapPin, MapTarget, RegionSide } from './map';
+export { calloutLayout, flagMapLabels, flagNumbersOn, flagPins, hitTarget, separatePins, mapTargets, regionKey } from './map';
+export type { Callout, CalloutOptions, MapPin, MapTarget, RegionSide } from './map';
 export { MY_FLAG_SIDE_LABELS, flagAddedBy, flagChangeNotice, flagTitle, myFlagSides, validateMyFlag } from './client-flags';
 export type { FlagChange, MyFlag } from './client-flags';

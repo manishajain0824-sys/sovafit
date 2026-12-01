@@ -43,6 +43,7 @@ export function FlagsCard({
   const [, startSave] = useTransition();
   const mapNoteId = useId();
   const open = openFlagsNewestFirst(flags);
+  const frontFlags = new Set(flagPins(open, 'front').flatMap((p) => (p.group ? [p.group] : [])));
   const firstName = clientName.trim().split(/\s+/)[0] || 'Client';
   // The client added or changed a flag (the iPhone app): showing the card is the coach seeing it, so it leaves Home ›
   // Needs attention (like opening a submitted form).
@@ -90,6 +91,8 @@ export function FlagsCard({
           <FlagCalloutMap
             key={view}
             view={view}
+            // Each flag is labelled once: on the front when it shows there, else on the back.
+            {...(view === 'back' ? { skip: frontFlags } : {})}
             label={readOnly ? (view === 'front' ? 'Front of body' : 'Back of body') : view === 'front' ? 'Flag a body part on the front' : 'Flag a body part on the back'}
             pins={flagPins(open, view)}
             describedBy={readOnly ? undefined : mapNoteId}
