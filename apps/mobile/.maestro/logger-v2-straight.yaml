@@ -2,7 +2,7 @@
 #   the strip with no tabs (nothing before or after), the five labelled icon buttons, the Sets card's one-size
 #   headings and no Last time column, ticking (sage row, round ✓) and the bar counting the whole workout, a half swipe
 #   for a red Delete that needs a tap (Undo brings it back), the row's ••• still there, and "Finish workout" on the
-#   last exercise. On by default now (no switch needed). WRITTEN, NOT RUN YET (30 Nov: the
+#   last exercise. Needs a development or staging build (the preview switch, off by default). WRITTEN, NOT RUN YET (30 Nov: the
 #   simulator was busy with a release).
 # Run via `pnpm --filter mobile e2e .maestro/logger-v2-straight.yaml`.
 appId: app.caltracker.client
@@ -19,6 +19,7 @@ env:
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow: helpers/logger-v2-on.yaml
 - runFlow:
     file: helpers/logger-v2-start.yaml
     env: { NAME: 'E2E Log' }

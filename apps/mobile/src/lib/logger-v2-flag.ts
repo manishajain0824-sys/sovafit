@@ -1,10 +1,11 @@
 // The switch for the new client logger (logger v2, Luis's direction, owner-approved mock-up 30 Nov 2026).
 //
-// ON for everyone (owner, 1 Dec 2026): LOGGER_V2_ENABLED is the default for every build. Production builds always draw
-// it: they never see the switch below, and any saved value is ignored there, so nobody can be left on the old logger.
-// A development or explicit staging build (canPreviewLoggerV2) keeps the "New logger (preview)" switch on Profile,
-// which starts at the default and can be turned off on that phone to compare with the classic logger. The classic
-// logger's code stays: setting LOGGER_V2_ENABLED back to false in an over-the-air update brings it back for everyone.
+// OFF in production, always (owner, 1 Dec 2026: v2's navigation is being redesigned, phones went back to the classic
+// logger). A production build never draws logger v2, whatever LOGGER_V2_ENABLED says or this phone saved: it never
+// sees the switch below, and loggerV2On() returns false for any build that may not preview. A development or explicit
+// staging build (canPreviewLoggerV2) keeps the "New logger (preview)" switch on Profile, which starts at
+// LOGGER_V2_ENABLED (off) and can be turned on for that phone. Turning v2 on for everyone again is a code change to
+// loggerV2On(), not just this constant.
 //
 // Why not a remote switch in app_config: the app's app_config switches are server columns read by the phone
 // (use-new-stickers.ts), so a new one needs a migration, and this work ships without a schema change. A local
@@ -13,8 +14,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Updates from 'expo-updates';
 import { useEffect, useState } from 'react';
 
-/** The new logger for everyone. false (in an over-the-air update) brings back the classic logger. */
-export const LOGGER_V2_ENABLED = true;
+/** The preview switch's starting value on a development or staging build. Production ignores it (always classic). */
+export const LOGGER_V2_ENABLED = false;
 
 /** Where this phone's preview switch is saved (a phone-only preference; Sign out forgets it). */
 export const LOGGER_V2_PREVIEW_KEY = 'caltracker.loggerV2Preview';
@@ -62,11 +63,13 @@ export function canPreviewLoggerV2(build: BuildKind): boolean {
 }
 
 /**
- * Whether the new logger draws: the preview switch's saved choice on a build that allows it, else the default
- * (`enabled`). `preview` is null while nothing is saved on this phone.
+ * Whether the new logger draws. Never on a build that may not preview (production is always the classic logger). On a
+ * development or staging build: the preview switch's saved choice, else the default (`enabled`). `preview` is null
+ * while nothing is saved on this phone.
  */
 export function loggerV2On(enabled: boolean, build: BuildKind, preview: boolean | null): boolean {
-  return canPreviewLoggerV2(build) && preview !== null ? preview : enabled;
+  if (!canPreviewLoggerV2(build)) return false;
+  return preview ?? enabled;
 }
 
 /** This build: development (__DEV__), its update channel, and whether it bundles the staging database. */
@@ -102,7 +105,7 @@ export async function setLoggerV2Preview(on: boolean): Promise<void> {
   preview = on;
   listeners.forEach((l) => l(on));
   try {
-    // Saved both ways: off has to be remembered too now that the default is on.
+    // Saved both ways, so a choice survives a change of the default.
     await AsyncStorage.setItem(LOGGER_V2_PREVIEW_KEY, on ? '1' : '0');
   } catch {
     // Only a preview: not saved, it is simply back at the default after a restart.
