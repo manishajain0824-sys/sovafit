@@ -277,6 +277,12 @@ describe('the exercise strip and Next', () => {
     expect(strip.prev).toMatchObject({ exerciseIndex: 0, doneThisRound: true });
     expect(strip.current.doneThisRound).toBe(false);
   });
+  it('the loop-forward tab never shows ✓ (its round has not started)', () => {
+    // Round 1: exercise 1 ticked, on exercise 2; the right tab loops to exercise 1 for round 2.
+    const l = tick(fresh(), 1, 0, 0);
+    const strip = loggerStrip(l, ORDER, { blockIndex: 1, exerciseIndex: 1 });
+    expect(strip.next).toMatchObject({ exerciseIndex: 0, nextRound: true, doneThisRound: false });
+  });
   it('the label names the next exercise', () => {
     expect(loggerNextLabel(fresh(), ORDER, { blockIndex: 0, exerciseIndex: 0 })).toBe('Next: Bench press');
   });

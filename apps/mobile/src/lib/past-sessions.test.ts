@@ -99,12 +99,29 @@ describe('sheetPages', () => {
   });
   it('each page compares its top set with the session before it', () => {
     const pages = sheetPages({ trackingType: 'weight_reps', exerciseName: 'Barbell Squat' }, [s('2026-11-29T12:00:00', 135, { myNote: 'Tight', coachNotes: ['Good depth'] }), s('2026-11-22T12:00:00', 130)], 'lb', 'Luis', now);
-    expect(pages[0]).toMatchObject({ title: 'Last time', trend: { text: 'Top set ↑ 5 lb vs 22 Nov', dir: 'up' } });
+    expect(pages[0]).toMatchObject({ title: 'Last time', trend: { text: 'Top set ↑ 5 lb vs Sun 22 Nov', dir: 'up' } });
     expect(pages[0].notes).toEqual([
       { who: 'You', text: 'Tight' },
       { who: 'Luis (coach)', text: 'Good depth' },
     ]);
     expect(pages[1]).toMatchObject({ title: '2 sessions ago', trend: null, notes: [] });
+  });
+  it('a second session the same day is skipped: compared with the previous DIFFERENT day', () => {
+    const ex = { trackingType: 'weight_reps' as const, exerciseName: 'Barbell Squat' };
+    const pages = sheetPages(ex, [s('2026-11-30T18:00:00', 135), s('2026-11-30T09:00:00', 135), s('2026-11-26T12:00:00', 125)], 'lb', null, now);
+    expect(pages[0].trend).toEqual({ text: 'Top set ↑ 10 lb vs Thu 26 Nov', dir: 'up' });
+    expect(pages[1].trend).toEqual({ text: 'Top set ↑ 10 lb vs Thu 26 Nov', dir: 'up' });
+    // Never "vs 30 Nov" on a 30 Nov session.
+    expect(pages.map((p) => p.trend?.text ?? '').some((t) => t.includes('30 Nov'))).toBe(false);
+  });
+  it('no earlier day: "First time logged" only when the list holds every session; else no trend', () => {
+    const ex = { trackingType: 'weight_reps' as const, exerciseName: 'Barbell Squat' };
+    const two = [s('2026-11-30T18:00:00', 135), s('2026-11-30T09:00:00', 130)];
+    expect(sheetPages(ex, two, 'lb', null, now, true).map((p) => p.trend)).toEqual([
+      { text: 'First time logged', dir: 'same' },
+      { text: 'First time logged', dir: 'same' },
+    ]);
+    expect(sheetPages(ex, two, 'lb', null, now, false).map((p) => p.trend)).toEqual([null, null]);
   });
   it('bodyweight sessions read BW / BW +20', () => {
     const pages = sheetPages({ trackingType: 'reps', exerciseName: 'Pull-up' }, [s('2026-11-29T12:00:00', 20)], 'lb', null, now);

@@ -110,23 +110,47 @@ export type SheetPage = {
   sets: LastResultSet[];
 };
 
-/** One page per session, newest first. Each compares its best set with the session after it in the list (the one before in time). */
+/** The phone's calendar day of a time ("2026-11-30"). */
+const dayOf = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+/** "Thu 26 Nov": the day the trend compares with, never just a date that could be read as the same day. */
+export function compareLabel(iso: string, now: Date = new Date()): string {
+  return `${DAYS[new Date(iso).getDay()]} ${shortDate(iso, now)}`;
+}
+
+/**
+ * One page per session, newest first. Each compares its best set with the previous session on a DIFFERENT day (a
+ * second session the same day is skipped, so it never reads as compared with itself): "Top set ↑ 5 lb vs Thu 26 Nov".
+ * A session with no earlier day to compare says "First time logged" when the list holds every session there is
+ * (`complete`); otherwise (an older one may exist past the list, or only the offline copy is here) no trend.
+ */
 export function sheetPages(
   ex: Pick<LogExerciseDoc, 'trackingType' | 'exerciseName'>,
   sessions: readonly PastSession[],
   units: Units,
   coachName: string | null,
   now: Date = new Date(),
+  /** The list holds every session there is (fetched, and fewer than PAST_SESSIONS): only then "First time logged". */
+  complete = false,
 ): SheetPage[] {
   const summaries = sessions.map((s) => pastSummary(ex, s.sets, units));
   return sessions.map((s, i) => {
-    const before = sessions[i + 1];
-    const t = topSetTrend(summaries[i], summaries[i + 1] ?? null, units);
+    const j = sessions.findIndex((o, k) => k > i && dayOf(o.finishedAt) !== dayOf(s.finishedAt));
+    let trend: SheetPage['trend'] = null;
+    if (j >= 0) {
+      const t = topSetTrend(summaries[i], summaries[j], units);
+      trend = t ? { ...t, text: `${t.text} vs ${compareLabel(sessions[j].finishedAt, now)}` } : null;
+    } else if (complete) {
+      trend = { text: 'First time logged', dir: 'same' };
+    }
     return {
       title: sessionTitle(i),
       when: sessionWhen(s, now),
       summary: summaries[i],
-      trend: t && before ? { ...t, text: `${t.text} vs ${shortDate(before.finishedAt, now)}` } : null,
+      trend,
       notes: [
         ...(s.myNote ? [{ who: 'You', text: s.myNote }] : []),
         ...s.coachNotes.map((text) => ({ who: coachName ? `${coachName} (coach)` : 'Your coach', text })),
