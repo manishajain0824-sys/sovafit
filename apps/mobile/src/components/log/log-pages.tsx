@@ -36,7 +36,7 @@ import { AddExerciseTool } from './exercise-tools';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
-import { compactTimes, summaryFit, summarySizes } from '@/lib/round-summary-fit';
+import { dropsSuffix, summaryFit, summarySizes, type SummarySizes } from '@/lib/round-summary-fit';
 import { supersetPagePlan, supersetTableLines, tableColumns } from '@/lib/superset-table';
 import { SupersetSetsTable, type LineEntry } from './superset-table';
 import { Divider } from '@/components/ui/divider';
@@ -700,48 +700,56 @@ export function SupersetPage({
 }
 
 /**
- * A folded round's numbers, on one line that never wraps (owner, 30 Nov), at the biggest size that fits (summaryFit:
- * full size; with 3+ exercises 90%, then 80%; else the first parts and "…"). The label and chevron beside it keep their
- * room. The round's button reads every part to VoiceOver, so this is hidden from it.
+ * A folded round's numbers, on one line that never wraps (owner, 30 Nov; the approved stacked-v3 mock-up), at the
+ * biggest size that fits (summaryFit: 20 pt dots, 15 pt bold values; three or more items step down to 90%, 85%, 80%,
+ * 75%; else the first parts, "…" and the drops count, which never goes). Drops show as one count at the end
+ * ("· +2 drops"), never as a list. The label and chevron beside it keep their room. The round's button reads every
+ * part, drops included, to VoiceOver, so this is hidden from it.
  */
 function FoldedSummary({ round }: { round: RoundModel }) {
-  const { logText: text } = useTheme();
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
-  const caption = text('caption');
-  const base = caption.fontSize ?? 13;
   const line = [styles.rowCentre, styles.flex, styles.oneLine];
   const hidden = { importantForAccessibility: 'no-hide-descendants' as const, accessibilityElementsHidden: true };
+  const valueStyle = (s: SummarySizes) => [styles.summaryValue, { fontSize: s.value, lineHeight: Math.round(s.value * 1.25) }];
   if (round.progress) {
     const p = round.progress;
-    const s = summarySizes(1, base, fontScale);
-    const soft = [caption, styles.soft, { fontSize: s.value }];
+    const s = summarySizes(1, fontScale);
     return (
       <View style={[line, { gap: s.dotGap }]} {...hidden}>
-        <Text allowFontScaling={false} numberOfLines={1} style={[soft, styles.shrink]}>{`${p.done} of ${p.total} done · next`}</Text>
+        <Text allowFontScaling={false} numberOfLines={1} style={[valueStyle(s), styles.shrink]}>{`${p.done} of ${p.total} done · next`}</Text>
         <ExerciseDot index={p.next.exerciseIndex} sized={s} accessible={false} />
-        {p.next.tag ? <Text allowFontScaling={false} numberOfLines={1} style={soft}>{p.next.tag}</Text> : null}
+        {p.next.tag ? (
+          <Text allowFontScaling={false} numberOfLines={1} style={valueStyle(s)}>
+            {p.next.tag}
+          </Text>
+        ) : null}
       </View>
     );
   }
-  // "45×10", tight like the owner's mock-up, so three parts fit a phone on one line.
-  const texts = round.parts.map((part) => compactTimes(part.text));
-  const { sizes: s, shown, ellipsis } = summaryFit(texts, width, base, fontScale);
-  const soft = [caption, styles.soft, { fontSize: s.value }];
+  const texts = round.parts.map((part) => part.main);
+  const drops = dropsSuffix(round.parts.reduce((n, part) => n + part.drops, 0));
+  const { sizes: s, shown, suffix, ellipsis } = summaryFit(texts, width, fontScale, drops);
   const parts = round.parts.slice(0, shown);
   return (
     <View style={[line, { columnGap: s.partGap }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...hidden}>
       {parts.map((part, i) => (
         <View key={part.exerciseIndex} style={[styles.rowCentre, { gap: s.dotGap }, i === parts.length - 1 && styles.shrink]}>
           <ExerciseDot index={part.exerciseIndex} sized={s} accessible={false} />
-          <Text allowFontScaling={false} numberOfLines={1} style={[soft, styles.shrink]}>
+          <Text allowFontScaling={false} numberOfLines={1} style={[valueStyle(s), styles.shrink]}>
             {texts[i]}
           </Text>
         </View>
       ))}
       {ellipsis ? (
-        <Text allowFontScaling={false} style={soft}>
+        <Text allowFontScaling={false} style={valueStyle(s)}>
           …
+        </Text>
+      ) : null}
+      {/* The drops count always shows (its room is kept first); values are cut before it. */}
+      {suffix && drops ? (
+        <Text allowFontScaling={false} numberOfLines={1} style={valueStyle(s)}>
+          {drops}
         </Text>
       ) : null}
     </View>
@@ -781,6 +789,8 @@ const styles = StyleSheet.create({
   // One line that clips rather than wraps; it gives way before the label and chevron do.
   oneLine: { flexWrap: 'nowrap', overflow: 'hidden', minWidth: 0, flexShrink: 1 },
   shrink: { flexShrink: 1, minWidth: 0 },
+  // The folded line's values: bold, in the secondary colour (the mock-up); Bricolage has no 600, so 700.
+  summaryValue: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   slimRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' },
   slimName: { fontSize: 16 },
