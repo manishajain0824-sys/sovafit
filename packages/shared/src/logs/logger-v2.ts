@@ -216,7 +216,10 @@ export type StripTab = Stop & {
   name: string;
   /** Its place in a superset (1, 2, 3: its colour number); null elsewhere. */
   number: number | null;
-  /** In a superset: this exercise's sets of the round being worked on are all ticked (the tab's small ✓). */
+  /**
+   * In a superset: this exercise's sets of the round being worked on are all ticked (the tab's small ✓). Always false
+   * on a tab that loops forward to the next round.
+   */
   doneThisRound: boolean;
   /** The next tab loops back to exercise 1 for the superset's next round. */
   nextRound: boolean;
@@ -302,7 +305,8 @@ function tabOf(log: WorkoutLogDoc, s: Stop, nextRound = false): StripTab {
   const block = log.blocks[s.blockIndex]!;
   const superset = block.kind === 'superset';
   let doneThisRound = false;
-  if (superset) {
+  // A tab that loops forward to the next round is about that round, which hasn't started: never ✓.
+  if (superset && !nextRound) {
     const round = currentRound(block);
     const entry = supersetRoundSets(block)
       .find((r) => r.round === round)
