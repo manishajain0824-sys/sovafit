@@ -238,9 +238,9 @@ test.describe('superset: colour + number, one grid', () => {
       await expect(picker).toHaveCount(0);
       await expect(grid.locator('tbody th')).toHaveText(['1', '2', '3', 'D']);
 
-      // Round 2's "Add drop set after this": nothing ticked there, so it is unavailable with the reason.
+      // Round 2's "Add drop set after this": nothing ticked there, and it is still offered (as on the phone).
       const r2 = await rowMenu(page, 'round 2');
-      await expect(r2.getByRole('menuitem', { name: /Add drop set after this/ })).toHaveAttribute('aria-disabled', 'true');
+      await expect(r2.getByRole('menuitem', { name: /Add drop set after this/ })).not.toHaveAttribute('aria-disabled', 'true');
       // An unticked round goes at once, with Undo.
       await r2.getByRole('menuitem', { name: 'Delete round' }).click();
       await expect(page.getByRole('alertdialog')).toHaveCount(0);
