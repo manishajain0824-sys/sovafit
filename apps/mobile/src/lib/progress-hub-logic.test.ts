@@ -89,6 +89,23 @@ describe('buildHub', () => {
   });
 });
 
+describe('buildHub: a coach copy from "From your coach"', () => {
+  it('counts an unplanned log that links to a plan as a day the client added (Consistency keeps it)', () => {
+    const h = buildHub({
+      logs: [log('copy', '2026-11-05T10:00:00.000Z', null, true)],
+      muscles: {},
+      workouts: [],
+      assignments: [],
+      records: [],
+      awardPrs: [],
+      userId: 'u1',
+      timeZone: 'UTC',
+    });
+    expect(h.finished.map((f) => [f.logId, f.planned])).toEqual([['copy', false]]);
+    expect(addedDays(h)).toEqual(['2026-11-05']);
+  });
+});
+
 describe('updatingRetryDelay', () => {
   it('asks again quickly at first, then once a minute', () => {
     expect([0, 1, 2, 5, 40].map(updatingRetryDelay)).toEqual([3000, 5000, 10_000, 60_000, 60_000]);

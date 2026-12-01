@@ -29,6 +29,8 @@ import { allowSwapFrom, parseCachedAllowSwap, usableFrom, type ServerSwapLog } f
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How many finished workouts to read for "Repeat what you did" (repeats are shown once, so fewer show). */
 const PAST_READ = 60;
+/** How many plan-exercise ids one request looks up. */
+const LINK_BATCH = 100;
 
 // The user id from supabase-js's auth events (me.ts): no extra session read per request.
 const myId = (): Promise<string | null> => myUserId();
@@ -203,20 +205,27 @@ export async function fetchPickerData(excludeId: string | null): Promise<PickerD
   const newest = new Set(pastWorkoutChoices(rows.map((p) => ({ logId: p.logId, name: p.log.name, finishedAt: p.finishedAt })), rows.length).map((n) => n.logId));
   const heads = rows.filter((p) => newest.has(p.logId));
   const ownIds = heads.flatMap((p) => (p.log.workoutId && !plans.has(p.log.workoutId) ? [p.log.workoutId] : []));
-  // One link per log is enough to find its plan.
-  const links = heads.flatMap((p) => {
-    if (p.log.workoutId) return [];
-    const link = linkedPlanExerciseIds(p.log).find((id) => !known.has(id) && UUID.test(id));
-    return link ? [link] : [];
-  });
+  // Every link (not just the first): the coach may have removed some of the plan's exercises since.
+  const links = heads.flatMap((p) =>
+    p.log.workoutId || linkedPlanExerciseIds(p.log).some((id) => known.has(id)) ? [] : linkedPlanExerciseIds(p.log).filter((id) => UUID.test(id)),
+  );
   const [usable, linkedPlans] = await Promise.all([
     fetchUsableExercises(rows.flatMap((r) => r.exerciseIds)),
     (async () => {
-      let linkedIds: string[] = [];
+      const linkedIds: string[] = [];
       if (links.length > 0) {
-        const { data, error } = await supabase.from('workout_exercises').select('workout_id').eq('client_id', me).eq('workspace_id', ws).in('id', [...new Set(links)]);
-        if (error) throw new Error(`plan links: ${error.message}`);
-        linkedIds = data.map((r) => r.workout_id);
+        const ids = [...new Set(links)];
+        // In batches, so no request URL grows too long.
+        for (let i = 0; i < ids.length; i += LINK_BATCH) {
+          const { data, error } = await supabase
+            .from('workout_exercises')
+            .select('workout_id')
+            .eq('client_id', me)
+            .eq('workspace_id', ws)
+            .in('id', ids.slice(i, i + LINK_BATCH));
+          if (error) throw new Error(`plan links: ${error.message}`);
+          linkedIds.push(...data.map((r) => r.workout_id));
+        }
       }
       return plannedByIds(me, ws, [...ownIds, ...linkedIds]);
     })(),

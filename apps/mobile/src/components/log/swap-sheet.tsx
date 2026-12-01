@@ -3,7 +3,7 @@
 // planned workout (a rest day's "Log a workout anyway", Workouts' "+ Log a workout not on the plan") it is "Log a
 // workout": the same choices, logged as an extra workout with nothing swapped.
 // Past-workout picker (approved mock-up, 2026-11-30): the choices come in two groups. "From your coach": the coach's
-// planned workouts as written (this week and the two before), started as a fresh copy. "Repeat what you did": the
+// planned workouts as written (this week up to today and the two before), started as a fresh copy. "Repeat what you did": the
 // client's own, dated, tagged "Changed" when they differed from the plan; a Changed row opens to say how, then offers
 // "Do my version" or "Coach's version". A workout done exactly as planned shows only under the coach.
 import { useEffect, useState } from 'react';

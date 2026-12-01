@@ -1,5 +1,5 @@
 // The "Log a workout" / "Swap today's workout" picker (approved mock-up, 2026-11-30): "From your coach" lists the coach's
-// planned workouts as written (this week and the two before), "Repeat what you did" the client's own finished workouts,
+// planned workouts as written (this week up to today and the two before), "Repeat what you did" the client's own finished workouts,
 // each dated and tagged "Changed" when it differed from the plan it followed. A workout done exactly as planned is
 // offered only under the coach. Pure functions, shared by the phone (the sheet) and the coach website (the tag).
 import { addDays, diffDays, localDateOf, startOfWeek, type IsoDate } from '../dates/dates';
@@ -9,13 +9,16 @@ import type { WorkoutLogDoc } from './schema';
 import { startLogFromWorkout } from './start';
 import { PAST_WORKOUT_CHOICES, pastWorkoutChoices } from './workout-swap';
 
-/** How many weeks "From your coach" covers: this week and the two before it. */
+/** How many weeks "From your coach" covers: this week up to today and the two before it. */
 export const COACH_CHOICE_WEEKS = 3;
 
-/** The days "From your coach" reads: Monday two weeks before this week's, to this week's Sunday. */
+/**
+ * The days "From your coach" reads: Monday two weeks before this week's, to today. Never a later day: Live Sync rebuilds
+ * future program days (new exercise ids), which would break a copy's links to its plan.
+ */
 export function coachChoiceRange(today: IsoDate): { from: IsoDate; to: IsoDate } {
   const monday = startOfWeek(today);
-  return { from: addDays(monday, -7 * (COACH_CHOICE_WEEKS - 1)), to: addDays(monday, 6) };
+  return { from: addDays(monday, -7 * (COACH_CHOICE_WEEKS - 1)), to: today };
 }
 
 /** What a plan comparison reads of a planned workout (a WorkoutDoc has it). */
@@ -212,7 +215,7 @@ function sameExercises(a: Pick<PlanShape, 'blocks'>, b: Pick<PlanShape, 'blocks'
 }
 
 /**
- * The picker's two groups. "From your coach": the planned workouts in `planned` (coachChoiceRange's days; `excludeId`,
+ * The picker's two groups. "From your coach": the planned workouts in `planned` (coachChoiceRange's days, up to today; `excludeId`,
  * today's workout being swapped, left out), one per name (the latest), this week's first, each week in day order.
  * "Repeat what you did": the client's finished workouts, newest first, one per name (pastWorkoutChoices), each with how
  * it differed from the plan it followed (followedPlan, by link only). One done exactly as planned is left out when that

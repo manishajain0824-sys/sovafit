@@ -111,8 +111,8 @@ describe('planChanges', () => {
 });
 
 describe('dates and labels', () => {
-  it('covers this week and the two before it, Monday to Sunday', () => {
-    expect(coachChoiceRange(TODAY)).toEqual({ from: '2026-11-16', to: '2026-12-06' });
+  it('covers this week up to today and the two weeks before it, never a later day', () => {
+    expect(coachChoiceRange(TODAY)).toEqual({ from: '2026-11-16', to: TODAY });
   });
 
   it('says which week a plan is from', () => {
@@ -148,6 +148,14 @@ describe('workoutPickerGroups', () => {
       ['Lower B', 'Last week’s plan', 3],
     ]);
     expect(coach[0]!.plan.id).toBe(fullA.id);
+  });
+
+  it('never offers a later day this week (Live Sync may rebuild it and break a copy’s links)', () => {
+    const thursday = { doc: named(fixtureWorkout(), 'Upper Thursday'), scheduledOn: '2026-12-03' };
+    const today = { doc: named(fixtureWorkout(), 'Today’s'), scheduledOn: TODAY };
+    const { coach } = workoutPickerGroups({ planned: [...planned, thursday, today], past: [], plans, today: TODAY });
+    expect(coach.map((c) => c.plan.name)).toContain('Today’s');
+    expect(coach.map((c) => c.plan.name)).not.toContain('Upper Thursday');
   });
 
   it('leaves out today’s workout being swapped', () => {
