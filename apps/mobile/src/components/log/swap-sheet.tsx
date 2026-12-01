@@ -9,8 +9,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { borderWidth, colors, tapTarget } from '@caltracker/design-tokens';
-import { dynamicColor } from '@/theme/dynamic-color';
+import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { didItLabel, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';
 import { Button, ErrorText } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
@@ -19,13 +18,10 @@ import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, type PickerData } from '@/lib/workout-swap-api';
 import { swapSheetCopy } from '@/lib/workout-swap-logic';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { changedTint, contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { DEFAULT_UNPLANNED_NAME, NameForm, nameDirty } from './name-sheet';
-
-/** The Changed tag's tint: the warning tint, lifted a step in dark so it reads on the dark card. */
-const changedTint = dynamicColor(colors.light.warningBg, '#4A3A2C');
 
 const PAST_FAILED = 'Couldn’t load your workouts. Check your connection and try again.';
 

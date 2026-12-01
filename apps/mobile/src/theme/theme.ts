@@ -155,3 +155,6 @@ export const revealGlows = {
   halo: [['#5EEAD4', 0.42, 0], ['#9CBAD0', 0.3, 0.38], ['#9CBAD0', 0, 0.68]],
   goldGlow: [['#E0B25A', 0.55, 0], ['#A67A26', 0.28, 0.45], ['#A67A26', 0, 0.7]],
 } as const satisfies Record<string, readonly (readonly [string, number, number])[]>;
+
+/** The past-workout picker's small "Changed" tag tint: the warning tint, a step lighter in dark so it reads on the card. */
+export const changedTint = dynamicColor(colors.light.warningBg, '#4A3A2C');
