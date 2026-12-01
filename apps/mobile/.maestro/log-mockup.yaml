@@ -62,19 +62,19 @@ env:
       text: 'Superset A'
     timeout: 10000
 - assertVisible:
-    id: superset-table-0
+    id: round-heading-0-1
+    text: 'Round 1 of 4'
 - tapOn:
-    id: line-tick-0-1-normal-0
+    id: tick-0-0-0
 - takeScreenshot: mock-05-superset-1
-# Round 4 is the press's only: the curls' columns stay empty there.
 - assertNotVisible:
-    id: actual-weight-0-1-3
+    id: tick-0-1-3
 - runFlow:
     file: helpers/mark-all.yaml
     env: { PAGE: '0' }
 - scrollUntilVisible:
     element:
-      id: line-tick-0-4-normal-0
+      id: tick-0-0-3
       text: 'checkbox, checked'
     direction: DOWN
 - tapOn:
@@ -87,7 +87,8 @@ env:
       text: 'Superset B'
     timeout: 10000
 - assertVisible:
-    id: superset-table-1
+    id: round-heading-1-1
+    text: 'Round 1 of 2'
 - assertVisible:
     id: swap-1-0
     text: 'Substitute available for Wide-Grip Lat Pulldown'
@@ -117,7 +118,7 @@ env:
 - assertVisible:
     id: substitute-switch-1-0
 - tapOn:
-    id: line-tick-1-1-normal-0
+    id: tick-1-0-0
 - assertNotVisible:
     id: substitute-switch-1-0
 - takeScreenshot: mock-08-substitute-logged

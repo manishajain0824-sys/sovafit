@@ -243,6 +243,16 @@ export function unfinishedLines(log: WorkoutLogDoc): string[] {
   return out;
 }
 
+/**
+ * The heading over the summary's changes box. A planned workout: "Changes from the plan". One with no planned workout
+ * (an extra one, or a swap) has no plan to change: "Sets you skipped" when the box only lists unfinished sets, else
+ * "Changes" (Fable review of #99).
+ */
+export function changesHeading(log: Pick<WorkoutLogDoc, 'workoutId'>, planChangeCount: number): string {
+  if (log.workoutId !== null) return 'Changes from the plan';
+  return planChangeCount > 0 ? 'Changes' : 'Sets you skipped';
+}
+
 export type ReopenFrom = { kind: 'local' } | { kind: 'fetch' } | { kind: 'blocked'; name: string };
 
 /**

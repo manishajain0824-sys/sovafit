@@ -442,9 +442,10 @@ export function Cell({
   const label = `${who}${SPOKEN[cell.field]}${cell.field === 'reps' ? '' : ` in ${cell.unit}`}`;
   // Read only, a set still to come shows the plan in grey (approved LG5 board), never "–" when there is one.
   const shown = draft || (row.done ? '' : cell.placeholder) || '–';
-  // The weight's unit is in the column header ("LB EACH" / "LB", build 13), so its boxes show bare numbers; VoiceOver
-  // still hears the unit (label above).
-  const showUnit = cell.field !== 'weight';
+  // A straight page's weight unit is in its column header ("LB EACH" / "LB", build 13; unitAt 'none'). A superset row
+  // has no header, so its weight box carries "lb" / "kg" like the reps box carries "reps" (owner, 30 Nov), except
+  // while the box has no number at all ("–"). VoiceOver hears the unit either way (label above).
+  const showUnit = cell.field !== 'weight' || shown !== '–';
   const inside = unitAt === 'inside' && showUnit;
   const below = unitAt === 'below' && showUnit;
   const boxStyle = [

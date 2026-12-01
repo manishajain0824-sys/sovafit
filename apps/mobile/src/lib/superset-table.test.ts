@@ -1,7 +1,7 @@
 import { WorkoutDoc, addLogExerciseToSuperset, completeSet, completeSetWith, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { buildPage, buildSections, type SupersetPageModel } from './log-flow-model';
-import { columnLabels, labelFits, tickLine, supersetTableLines, supersetTablePlan, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES, TABLE_TAG, TABLE_TAG_SLOP } from './superset-table';
+import { columnLabels, labelFits, tickLine, supersetPagePlan, supersetTableLines, supersetTablePlan, SUPERSET_TABLE_ENABLED, tableColumns, tableNumberSize, TABLE_MAX_EXERCISES, TABLE_TAG, TABLE_TAG_SLOP } from './superset-table';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -101,6 +101,20 @@ describe('supersetTableLines', () => {
       { fields: ['weight', 'reps'], headings: ['LB', 'REPS'] },
       { fields: ['reps'], headings: ['REPS'] },
     ]);
+  });
+});
+
+describe('supersetPagePlan (owner: supersets always stack)', () => {
+  const wr = { fields: ['weight', 'reps'] as const };
+
+  it('the table is switched off: two or three exercises stack round by round, on a phone or an iPad', () => {
+    expect(SUPERSET_TABLE_ENABLED).toBe(false);
+    expect(supersetPagePlan([wr, wr], 343).kind).toBe('stacked');
+    expect(supersetPagePlan([wr, wr, wr], 720).kind).toBe('stacked');
+  });
+
+  it('switched back on, it follows supersetTablePlan', () => {
+    expect(supersetPagePlan([wr, wr], 370, 1, true).kind).toBe('table');
   });
 });
 

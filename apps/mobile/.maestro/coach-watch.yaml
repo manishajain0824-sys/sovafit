@@ -84,10 +84,10 @@ env:
 - runScript:
     file: helpers/call.js
     env: { ACTION: coach-tick, EMAIL: '${EMAIL}', NAME: '2' }
-# (One set of the round is ticked: the Sets table's line stays open until the whole round is.)
 - extendedWaitUntil:
     visible:
-      id: superset-table-2
+      id: tick-2-0-0
+      text: 'checkbox, checked'
     timeout: 15000
 - assertVisible: 'Superset A'
 - takeScreenshot: b10-lg5-3-watch-follows-superset
