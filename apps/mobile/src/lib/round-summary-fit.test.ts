@@ -31,6 +31,14 @@ describe('summaryFit: a folded round, one line, the biggest size that fits', () 
     }
   });
 
+  it('iPhone SE, two exercises with large values: both whole, stepping down only as needed', () => {
+    const fit = summaryFit(['225 × 10', '185 × 10'], SE);
+    strict(fit, 2);
+    expect(fit.sizes.value).toBeLessThan(15);
+    // On an iPhone 17 the same pair stays full size.
+    expect(summaryFit(['225 × 10', '185 × 10'], PHONE).sizes).toEqual(summarySizes(1));
+  });
+
   it('iPhone SE, three exercises: every value whole on one line', () => {
     strict(summaryFit(THREE, SE), 3);
   });

@@ -1,14 +1,14 @@
 // A folded superset round's one line ("Round 2  ① 45 × 10  ② 70 × 12  ③ 25 × 12 · +2 drops  ⌄", owner, 30 Nov; the
 // approved stacked-v3 mock-up): numbered dots in the exercise colours, on one line that never wraps, at the BIGGEST size
-// that fits. Two exercises (no drops): always full size. Three or more items (the drops count is one) step down to 90%,
-// 85%, 80%; then, compact, 75% and 70% ("220×10", drops as "+3↓", dots never under 14 pt), so three exercises and their
+// that fits, whatever the count: full size whenever it fits (two exercises, on most phones), else 90%, 85%, 80%; then,
+// compact, 75% and 70% ("220×10", drops as "+3↓", dots never under 14 pt), so three exercises and their
 // drops fit an iPhone SE whole. Still too wide: the drops count keeps its room first, then the first parts whole, then
 // "…" (the count always shows; the round's label and chevron are never squeezed; VoiceOver hears every part, drops
 // included, from the round's button). Pure: log-pages.tsx draws it.
 
 /** Full size (pt, the mock-up): the dot, its numeral, the value (bold), dot → value, and between two parts. */
 export const SUMMARY_FULL = { dot: 20, numeral: 12, value: 15, dotGap: 5, partGap: 11 } as const;
-/** The steps it may take with three or more items; the compact ones drop the spaces around × and shorten the drops. */
+/** The steps it may take, biggest first; the compact ones drop the spaces around × and shorten the drops. */
 export const SUMMARY_STEPS = [
   { scale: 1, compact: false },
   { scale: 0.9, compact: false },
@@ -83,8 +83,8 @@ export function summaryFit(values: readonly string[], width: number, fontScale =
     texts: step.compact ? values.map(compactValue) : [...values],
     suffix: dropsSuffix(drops, step.compact),
   });
-  // The drops count is an item: two exercises with drops may step down like three. Two alone stay full size.
-  const steps = values.length + (drops > 0 ? 1 : 0) >= 3 ? SUMMARY_STEPS : SUMMARY_STEPS.slice(0, 1);
+  // Every count takes the biggest step that fits: full size whenever it fits, smaller only when needed.
+  const steps = SUMMARY_STEPS;
   if (width <= 0 || values.length === 0) return { ...at(steps[0]), shown: values.length, ellipsis: false };
   for (const step of steps) {
     const line = at(step);

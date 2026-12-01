@@ -701,7 +701,7 @@ export function SupersetPage({
 
 /**
  * A folded round's numbers, on one line that never wraps (owner, 30 Nov; the approved stacked-v3 mock-up), at the
- * biggest size that fits (summaryFit: 20 pt dots, 15 pt bold values; three or more items step down to 90%, 85%, 80%,
+ * biggest size that fits (summaryFit: 20 pt dots, 15 pt bold values; any count steps down to 90%, 85%, 80%,
  * then compact 75% and 70% with "220×10" and "+3↓"; else the first parts, "…" and the drops count, which never
  * goes). Drops show as one count at the end ("· +2 drops"), never as a list. The label and chevron beside it keep their
  * room. The round's button reads every part, drops included, to VoiceOver, so this is hidden from it.
