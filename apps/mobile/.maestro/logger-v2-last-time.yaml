@@ -1,0 +1,80 @@
+# Logger v2's Last time sheet on "E2E Upper Body", Superset B's Dumbbell Bench Press (last time 55 lb × 10, seeded by
+# the helper): the small title with the date, the sets in the card style with the top set, and "Use these numbers"
+# filling today's open sets in order (ticked sets never change) with an Undo. Superset A is cleared with Mark all
+# first. Needs a development or staging build. WRITTEN, NOT RUN YET.
+# Run via `pnpm --filter mobile e2e .maestro/logger-v2-last-time.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today-supersets, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow: helpers/logger-v2-on.yaml
+- runFlow:
+    file: helpers/logger-v2-start.yaml
+    env: { NAME: 'E2E Upper Body' }
+
+# ---- Superset A done with Mark all (each exercise on its own), then on to Superset B ----
+- tapOn:
+    id: mark-all-0-0
+- tapOn:
+    id: strip-next
+- tapOn:
+    id: mark-all-0-1
+- assertVisible:
+    id: page-done
+    text: 'Next: Dumbbell Bench Press'
+- tapOn:
+    id: page-done
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Dumbbell Bench Press'
+    timeout: 5000
+- assertVisible:
+    id: progress-context
+    text: 'Superset B · Round 1 of 4'
+- assertVisible:
+    id: sets-pill-1-0
+    text: 'Each side'
+
+# ---- Tick set 1, then open Last time ----
+- tapOn:
+    id: tick-1-0-0
+- tapOn:
+    id: tool-last-time
+- extendedWaitUntil:
+    visible:
+      id: last-time-sheet
+    timeout: 5000
+- assertVisible:
+    id: last-time-title
+    text: 'Last time'
+- assertVisible: 'TOP SET'
+- assertVisible: '55'
+- takeScreenshot: v2-lt-1-sheet
+
+# ---- Use these numbers: open sets filled in order, the ticked set 1 untouched; Undo puts them back ----
+- tapOn:
+    id: last-time-use
+# The "sets filled" bar waits until Mark all's Undo bar (still up from Superset A) has gone.
+- extendedWaitUntil:
+    visible:
+      id: filled-toast
+    timeout: 15000
+- assertVisible:
+    id: tick-1-0-0
+    text: 'checkbox, checked'
+- takeScreenshot: v2-lt-2-filled
+- tapOn:
+    id: filled-undo
+- assertNotVisible:
+    id: filled-toast

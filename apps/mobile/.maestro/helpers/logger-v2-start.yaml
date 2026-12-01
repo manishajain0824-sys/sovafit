@@ -1,0 +1,16 @@
+# Logger v2: from Today, Start opens the new layout (strip, icon bar, Sets card, whole-workout bar). Unlike the current
+# logger, Next shows from the start (only "Finish workout" waits for a tick). Inputs (env): NAME (the workout on Today).
+appId: app.caltracker.client
+---
+- extendedWaitUntil:
+    visible: '${NAME}'
+    timeout: 20000
+- tapOn: 'Start workout'
+- extendedWaitUntil:
+    visible:
+      id: exercise-strip
+    timeout: 20000
+- assertVisible:
+    id: icon-bar
+- assertVisible:
+    id: progress-footer

@@ -1,0 +1,130 @@
+import { toKg } from '@caltracker/shared';
+import { describe, expect, it } from 'vitest';
+import { parsePastSessions, sessionTitle, sessionWhen, sessionsToShow, sheetPages, shortDate, type PastSession } from './past-sessions';
+
+const LOG = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const set = (position: number, set_type: string, w: number | string | null, reps: number | null, done = true) => ({
+  position,
+  set_type,
+  actual_reps: reps,
+  actual_weight_kg: w,
+  actual_duration_s: null,
+  actual_distance_m: null,
+  completed_at: done ? '2026-11-29T10:00:00Z' : null,
+});
+
+const row = (id: number, finished: string, sets: unknown[], extra: Record<string, unknown> = {}) => ({
+  id: LOG(id),
+  name: 'Full Body A',
+  finished_at: finished,
+  notes: null,
+  log_blocks: [{ position: 0, log_exercises: [{ position: 0, exercise_id: 'x', note: null, log_sets: sets }] }],
+  ...extra,
+});
+
+describe('parsePastSessions', () => {
+  it('done sets only, in position order, numbers read from strings', () => {
+    const [s] = parsePastSessions([row(1, '2026-11-29T11:00:00Z', [set(2, 'drop', '45.5', 10), set(0, 'normal', 60, 8), set(1, 'normal', 60, 7, false)])]);
+    expect(s.sets.map((x) => [x.setType, x.actualWeightKg, x.actualReps])).toEqual([
+      ['normal', 60, 8],
+      ['drop', 45.5, 10],
+    ]);
+    expect(s).toMatchObject({ logId: LOG(1), workoutName: 'Full Body A', myNote: null, coachNotes: [] });
+  });
+  it("notes: the client's exercise note first, else their workout note (without the feeling line); the coach's comments", () => {
+    const withEx = row(1, '2026-11-29T11:00:00Z', [set(0, 'normal', 60, 8)], {
+      notes: 'Feeling: great\nGood day',
+      log_blocks: [{ position: 0, log_exercises: [{ position: 0, note: 'Left knee tight on set 3.', log_sets: [set(0, 'normal', 60, 8)] }] }],
+    });
+    const plain = row(2, '2026-11-22T11:00:00Z', [set(0, 'normal', 60, 8)], { notes: 'Just a note' });
+    const out = parsePastSessions([withEx, plain], [
+      { logId: LOG(1), body: 'Good depth.' },
+      { logId: LOG(3), body: 'Not this log' },
+    ]);
+    expect(out[0]).toMatchObject({ myNote: 'Left knee tight on set 3.', coachNotes: ['Good depth.'] });
+    expect(out[1]).toMatchObject({ myNote: 'Just a note', coachNotes: [] });
+  });
+  it('an exercise done twice in one workout reads as one session, in page order', () => {
+    const r = row(1, '2026-11-29T11:00:00Z', [], {
+      log_blocks: [
+        { position: 3, log_exercises: [{ position: 0, log_sets: [set(0, 'normal', 50, 12)] }] },
+        { position: 1, log_exercises: [{ position: 0, log_sets: [set(0, 'normal', 60, 8)] }] },
+      ],
+    });
+    expect(parsePastSessions([r])[0].sets.map((x) => x.actualWeightKg)).toEqual([60, 50]);
+  });
+  it('skips what it can’t read, and sessions with no done set', () => {
+    expect(parsePastSessions(null)).toEqual([]);
+    expect(parsePastSessions([{ id: LOG(1) }, 'junk', row(2, '2026-11-29T11:00:00Z', [set(0, 'normal', 60, 8, false)])])).toEqual([]);
+    expect(parsePastSessions([row(3, '2026-11-29T11:00:00Z', [set(0, 'bogus', 1, 1), set(1, 'normal', 1, 1)])])[0].sets).toHaveLength(1);
+  });
+});
+
+describe('sessionsToShow', () => {
+  const last = { finishedAt: '2026-11-29T11:00:00Z', sets: [{ setType: 'normal' as const, actualReps: 8, actualWeightKg: 60, actualDurationS: null, actualDistanceM: null }] };
+  it('before the fetch (or when it fails or finds none): the logger’s own last time', () => {
+    expect(sessionsToShow(null, last)).toEqual([{ logId: null, finishedAt: last.finishedAt, workoutName: null, sets: last.sets, myNote: null, coachNotes: [] }]);
+    expect(sessionsToShow([], last)).toHaveLength(1);
+    expect(sessionsToShow(null, undefined)).toEqual([]);
+  });
+  it('the fetched sessions once they arrive, at most 5', () => {
+    const s: PastSession = { logId: LOG(1), finishedAt: last.finishedAt, workoutName: 'A', sets: last.sets, myNote: null, coachNotes: [] };
+    expect(sessionsToShow(Array.from({ length: 7 }, () => s), last)).toHaveLength(5);
+  });
+});
+
+describe('wording', () => {
+  const now = new Date('2026-11-30T12:00:00');
+  it('titles and dates', () => {
+    expect(sessionTitle(0)).toBe('Last time');
+    expect(sessionTitle(1)).toBe('2 sessions ago');
+    expect(shortDate('2026-11-29T12:00:00', now)).toBe('29 Nov');
+    expect(shortDate('2025-11-29T12:00:00', now)).toBe('29 Nov 2025');
+    expect(sessionWhen({ finishedAt: '2026-11-29T12:00:00', workoutName: 'Full Body A' }, now)).toBe('Sun 29 Nov · Full Body A');
+    expect(sessionWhen({ finishedAt: '2026-11-29T12:00:00', workoutName: null }, now)).toBe('Sun 29 Nov');
+  });
+});
+
+describe('sheetPages', () => {
+  const now = new Date('2026-11-30T12:00:00');
+  const lb = (n: number) => toKg(n, 'lb');
+  const s = (finishedAt: string, top: number, notes: Partial<PastSession> = {}): PastSession => ({
+    logId: null,
+    finishedAt,
+    workoutName: 'Lower',
+    sets: [{ setType: 'normal', actualReps: 6, actualWeightKg: lb(top), actualDurationS: null, actualDistanceM: null }],
+    myNote: null,
+    coachNotes: [],
+    ...notes,
+  });
+  it('each page compares its top set with the session before it', () => {
+    const pages = sheetPages({ trackingType: 'weight_reps', exerciseName: 'Barbell Squat' }, [s('2026-11-29T12:00:00', 135, { myNote: 'Tight', coachNotes: ['Good depth'] }), s('2026-11-22T12:00:00', 130)], 'lb', 'Luis', now);
+    expect(pages[0]).toMatchObject({ title: 'Last time', trend: { text: 'Top set ↑ 5 lb vs Sun 22 Nov', dir: 'up' } });
+    expect(pages[0].notes).toEqual([
+      { who: 'You', text: 'Tight' },
+      { who: 'Luis (coach)', text: 'Good depth' },
+    ]);
+    expect(pages[1]).toMatchObject({ title: '2 sessions ago', trend: null, notes: [] });
+  });
+  it('a second session the same day is skipped: compared with the previous DIFFERENT day', () => {
+    const ex = { trackingType: 'weight_reps' as const, exerciseName: 'Barbell Squat' };
+    const pages = sheetPages(ex, [s('2026-11-30T18:00:00', 135), s('2026-11-30T09:00:00', 135), s('2026-11-26T12:00:00', 125)], 'lb', null, now);
+    expect(pages[0].trend).toEqual({ text: 'Top set ↑ 10 lb vs Thu 26 Nov', dir: 'up' });
+    expect(pages[1].trend).toEqual({ text: 'Top set ↑ 10 lb vs Thu 26 Nov', dir: 'up' });
+    // Never "vs 30 Nov" on a 30 Nov session.
+    expect(pages.map((p) => p.trend?.text ?? '').some((t) => t.includes('30 Nov'))).toBe(false);
+  });
+  it('no earlier day: "First time logged" only when the list holds every session; else no trend', () => {
+    const ex = { trackingType: 'weight_reps' as const, exerciseName: 'Barbell Squat' };
+    const two = [s('2026-11-30T18:00:00', 135), s('2026-11-30T09:00:00', 130)];
+    expect(sheetPages(ex, two, 'lb', null, now, true).map((p) => p.trend)).toEqual([
+      { text: 'First time logged', dir: 'same' },
+      { text: 'First time logged', dir: 'same' },
+    ]);
+    expect(sheetPages(ex, two, 'lb', null, now, false).map((p) => p.trend)).toEqual([null, null]);
+  });
+  it('bodyweight sessions read BW / BW +20', () => {
+    const pages = sheetPages({ trackingType: 'reps', exerciseName: 'Pull-up' }, [s('2026-11-29T12:00:00', 20)], 'lb', null, now);
+    expect(pages[0].summary.rows[0]).toMatchObject({ load: 'BW +20', reps: '6', best: true });
+  });
+});

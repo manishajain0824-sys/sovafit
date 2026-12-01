@@ -365,6 +365,7 @@ export type TableHandlers = {
 const WORD_HINTS: Record<string, string> = {
   max: 'As many reps as you can, to failure.',
   '+ unit': 'Weight added to your body, optional.',
+  BW: 'Bodyweight. Type a number to add weight, optional.',
 };
 
 /** A pre-fill that is a number the box can hold ("60", "1:30"), not a word hint like "max". */
@@ -447,6 +448,8 @@ export function Cell({
   // while the box has no number at all ("–"). VoiceOver hears the unit either way (label above).
   const showUnit = cell.field !== 'weight' || shown !== '–';
   const inside = unitAt === 'inside' && showUnit;
+  // Logger v2's added weight: "+" before a number (never before the faint "BW").
+  const withPrefix = cell.prefix !== undefined && NUMERIC.test(shown);
   const below = unitAt === 'below' && showUnit;
   const boxStyle = [
     styles.input,
@@ -541,7 +544,13 @@ export function Cell({
         onPress={() => input.current?.focus()}
         style={[boxStyle, styles.boxRow]}
       >
-        <View style={inside ? { width: numberBoxWidth({ value: shown, unit: cell.unit, weight: cell.field === 'weight' }, boxWidth, layout.number) } : styles.fill}>
+        {withPrefix ? (
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} importantForAccessibility="no" accessibilityElementsHidden style={[text('sectionHeading'), styles.number, { fontSize: layout.number }, draft === '' && { color: plannedText }]}>
+            {cell.prefix}
+          </Text>
+        ) : null}
+        {/* With a "+" before it the number hugs its text, so "+25" stays together in the middle of the box. */}
+        <View style={inside ? { width: numberBoxWidth({ value: shown, unit: cell.unit, weight: cell.field === 'weight' }, boxWidth, layout.number) } : withPrefix ? undefined : styles.fill}>
           {field}
         </View>
         {inside ? (
@@ -834,7 +843,7 @@ function SetRowLineView({
  * The row's swipe (built-in PanResponder + Animated, no new native module): left reveals "Delete set"; past half way
  * (or a quick flick) it stays open, else it slides back. A row that can't be deleted gives a little, then springs back.
  */
-function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void) {
+export function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void) {
   const host = useContext(RowSwipeContext);
   const reduceMotion = useReduceMotion();
   const x = useRef(new Animated.Value(0)).current;
