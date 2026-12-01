@@ -9,3 +9,5 @@ export function snapshotOf(
   res: { status: number; headers: [string, string][]; html: string },
   siteKey: string,
 ): { html: string; headers: [string, string][] };
+export const SHELL_PAGES: string[];
+export function publicEnv(appDir: string, env?: Record<string, string | undefined>): { supabaseUrl: string; supabasePublicKey: string };
