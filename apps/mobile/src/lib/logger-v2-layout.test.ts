@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { logLayoutFor } from './log-layout-logic';
-import { COMPACT_HEIGHT, V2_MAX_WIDTH, isCompact, loggerV2Layout, stripSizes } from './logger-v2-layout';
+import { COMPACT_HEIGHT, V2_MAX_WIDTH, IPAD_STRIP_SCALE, isCompact, loggerV2Layout, stripSizes } from './logger-v2-layout';
 
 describe('loggerV2Layout', () => {
   it('iPhone SE is compact: 44 pt boxes, 20 pt numbers, a 12 pt gutter', () => {
@@ -28,33 +28,32 @@ describe('loggerV2Layout', () => {
   });
 });
 
-describe('stripSizes (a bigger current-exercise card, Luis)', () => {
-  // Spare room under the Sets card with 3 sets + Drop set / Add set (round-3 device review): SE ~31 pt, iPhone 17 ~44 pt.
-  const OLD = { se: 64, phone: 76 };
-  it('iPhone SE grows by no more than 16 pt, so 3 sets + Drop / Add still fit without scrolling', () => {
+describe('stripSizes (a bigger current-exercise card, Luis; the approved mock-up)', () => {
+  it('iPhone 17-class phones: a 112 pt card, a 74 pt photo and an 18 pt name', () => {
+    expect(stripSizes(402, 874)).toMatchObject({ card: 112, thumb: 74, name: 18, tab: 86, tabWidth: 72 });
+  });
+  it('iPhone SE: an 84 pt card (20 pt taller, inside the ~31 pt measured spare, leaving 8 or more)', () => {
     const s = stripSizes(375, 667);
-    expect(s.card - OLD.se).toBeGreaterThan(0);
-    expect(s.card - OLD.se).toBeLessThanOrEqual(16);
+    expect(s).toMatchObject({ card: 84, thumb: 60, tab: 68, tabWidth: 68 });
+    expect(31 - (s.card - 64)).toBeGreaterThanOrEqual(8);
   });
-  it('a regular phone grows by no more than 24 pt (of its ~44 pt spare)', () => {
-    const s = stripSizes(402, 874);
-    expect(s.card - OLD.phone).toBeGreaterThan(0);
-    expect(s.card - OLD.phone).toBeLessThanOrEqual(24);
+  it('an iPad scales the phone in proportion, with moderate type', () => {
+    const phone = stripSizes(402, 874);
+    const ipad = stripSizes(820, 1180);
+    for (const k of ['card', 'thumb', 'tab', 'tabWidth'] as const) expect(ipad[k] / phone[k]).toBeCloseTo(IPAD_STRIP_SCALE, 1);
+    expect(ipad.name).toBeLessThanOrEqual(21);
   });
-  it('an iPad is larger again, the photo fits the card and the type stays moderate', () => {
+  it('the photo and the name fit inside the card everywhere', () => {
     for (const [w, h] of [
       [375, 667],
       [402, 874],
       [820, 1180],
+      [1366, 1024],
     ] as const) {
       const s = stripSizes(w, h);
-      expect(s.thumb).toBeLessThanOrEqual(s.card - 24);
-      expect(s.name).toBeLessThanOrEqual(21);
-      expect(s.nameLine * 2).toBeLessThanOrEqual(s.card - 16);
-      // The tabs keep about the same share of the card (the old strip: 0.82 to 0.84).
-      expect(s.tab / s.card).toBeGreaterThan(0.78);
-      expect(s.tab / s.card).toBeLessThan(0.86);
+      expect(s.thumb).toBeLessThan(s.card);
+      expect(s.nameLine * s.nameLines).toBeLessThanOrEqual(s.card - 16);
+      expect(s.tab).toBeLessThan(s.card);
     }
-    expect(stripSizes(820, 1180).card).toBeGreaterThan(stripSizes(402, 874).card);
   });
 });

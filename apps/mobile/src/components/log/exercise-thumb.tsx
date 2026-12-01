@@ -28,13 +28,15 @@ export function ExerciseThumb({
   testID,
   onPress,
   size,
+  rounded,
 }: {
   name: string;
   detail: ExerciseDetail | undefined;
   testID: string;
   onPress?: () => void;
-  /** A larger square than the usual 40 pt (logger v2's current-exercise card). */
+  /** A larger square than the usual 40 pt (logger v2's current-exercise card), with its corner radius. */
   size?: number;
+  rounded?: number;
 }) {
   const { radius } = useTheme();
   const first = detail?.imagePaths[0];
@@ -57,7 +59,7 @@ export function ExerciseThumb({
         testID={testID}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[styles.thumb, { borderRadius: radius.input }, size !== undefined && { width: size, height: size }]}
+        style={[styles.thumb, { borderRadius: radius.input }, size !== undefined && { width: size, height: size }, rounded !== undefined && { borderRadius: rounded }]}
       >
         {photo}
       </View>
@@ -74,7 +76,7 @@ export function ExerciseThumb({
       accessibilityElementsHidden
       importantForAccessibility="no"
       hitSlop={space[1]}
-      style={({ pressed }) => [styles.thumb, { borderRadius: radius.input }, size !== undefined && { width: size, height: size }, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.thumb, { borderRadius: radius.input }, size !== undefined && { width: size, height: size }, rounded !== undefined && { borderRadius: rounded }, pressed && { opacity: pressedOpacity }]}
     >
       {photo}
     </Pressable>

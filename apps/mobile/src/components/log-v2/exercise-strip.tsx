@@ -59,12 +59,12 @@ function Tab({ tab, side, flush, sizes, onPress }: { tab: StripTab | null; side:
 
 /** A neighbour's card while the strip is being swiped: where the current card sits, with that exercise's name. */
 function PeekCard({ tab, width, height, sizes }: { tab: StripTab; width: number; height: number; sizes: StripSizes }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, radius } = useTheme();
   return (
-    <View style={{ width, height, paddingHorizontal: sizes.tabWidth + space[2], justifyContent: 'center' }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <View style={[styles.card, { height, borderRadius: radius.button, gap: space[2.5], paddingHorizontal: space[2.5] }, styles.peek]}>
+    <View style={{ width, height, paddingHorizontal: sizes.tabWidth + sizes.gap, justifyContent: 'center' }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <View style={[styles.card, { height, borderRadius: radius.button, gap: sizes.pad, paddingHorizontal: sizes.pad }, styles.peek]}>
         {tab.number !== null ? <ExerciseDot index={tab.number - 1} accessible={false} sized={{ dot: 20, numeral: 11 }} /> : null}
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.name, { fontSize: sizes.name, lineHeight: sizes.nameLine }]}>
+        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={sizes.nameLines} style={[text('body'), styles.name, { fontSize: sizes.name, lineHeight: sizes.nameLine }]}>
           {tab.name}
         </Text>
       </View>
@@ -118,7 +118,7 @@ export function ExerciseStrip({
     else if (way > 0) onNext();
   };
   const strip = (
-    <View style={[styles.strip, { width, height: cardHeight, gap: space[2] }]}>
+    <View style={[styles.strip, { width, height: cardHeight, gap: sizes.gap }]}>
       <Tab tab={prev} side="left" flush={flush} sizes={sizes} onPress={onPrev} />
       <View style={styles.flex}>
         <Pressable
@@ -139,10 +139,10 @@ export function ExerciseStrip({
             else if (name === 'decrement' && prev) onPrev();
             else if (name === 'activate') onCurrent();
           }}
-          style={({ pressed }) => [styles.card, { height: cardHeight, borderRadius: radius.button, gap: space[2.5], paddingHorizontal: space[2.5] }, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.card, { height: cardHeight, borderRadius: radius.button, gap: sizes.pad, paddingHorizontal: sizes.pad }, pressed && { opacity: pressedOpacity }]}
         >
           <View>
-            <ExerciseThumb name={current.name} detail={detail} testID="strip-thumb" size={sizes.thumb} />
+            <ExerciseThumb name={current.name} detail={detail} testID="strip-thumb" size={sizes.thumb} rounded={sizes.thumbRadius} />
             {current.number !== null ? (
               <View style={styles.thumbDot}>
                 <ExerciseDot index={current.number - 1} accessible={false} sized={{ dot: 20, numeral: 11 }} />
@@ -152,7 +152,7 @@ export function ExerciseStrip({
           <Text
             testID="strip-current-name"
             maxFontSizeMultiplier={MAX_FONT_SCALE}
-            numberOfLines={2}
+            numberOfLines={sizes.nameLines}
             style={[text('body'), styles.name, { fontSize: sizes.name, lineHeight: sizes.nameLine }]}
           >
             {current.name}
