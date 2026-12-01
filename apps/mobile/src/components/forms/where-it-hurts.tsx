@@ -1,0 +1,111 @@
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { flagPins, flagTitle, openFlagsNewestFirst, type BodyView } from '@caltracker/shared';
+import { BodyFigure } from '@/components/flags/body-figure';
+import { FlagSheet, type FlagStart } from '@/components/flags/flag-sheet';
+import { Segmented } from '@/components/progress/parts';
+import { TextButton } from '@/components/ui';
+import { useSession } from '@/lib/session';
+import { useMyFlags } from '@/lib/use-progress-data';
+import { palette } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+
+const VIEWS = [
+  { key: 'front', label: 'Front' },
+  { key: 'back', label: 'Back' },
+] as const;
+
+/**
+ * "Show us where" (Luis, Nov 2026): under a Yes to the form's pain question (shared whereItHurtsAfter), the body figure
+ * from You › Injuries & limitations. A tap opens the same add sheet (side, Pain / Injury / Limitation, an optional
+ * note), which saves a normal injury flag through save_my_client_flag, so the coach sees it on the client's body map.
+ * Optional: Skip folds it away. Nothing goes into the form's answers; the written follow-ups stay as they are.
+ */
+export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null }) {
+  const { text, space, radius } = useTheme();
+  const { workspace } = useSession();
+  const [view, setView] = useState<BodyView>('front');
+  const [sheet, setSheet] = useState<FlagStart | 'list' | null>(null);
+  const [skipped, setSkipped] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const flags = useMyFlags(reload);
+  const open = openFlagsNewestFirst(flags.data ?? []);
+  const coach = coachFirstName ?? 'your coach';
+
+  if (skipped) {
+    return (
+      <View testID="where-skipped" style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[1] }]}>
+        <Text style={[text('body'), styles.muted]}>
+          {open.length > 0
+            ? `${open.length === 1 ? '1 spot' : `${open.length} spots`} on your body map for ${coach}. Change them any time under You › Injuries & limitations.`
+            : 'You can add them any time under You › Injuries & limitations.'}
+        </Text>
+        <TextButton testID="where-show" title="Show us where" align="start" onPress={() => setSkipped(false)} />
+      </View>
+    );
+  }
+
+  return (
+    <View testID="where-it-hurts" style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[3] }]}>
+      <View style={{ gap: space[1] }}>
+        <Text style={text('sectionHeading')} accessibilityRole="header">
+          Show us where
+        </Text>
+        <Text style={[text('body'), styles.muted]}>{`Tap the spot on the body. ${coachFirstName ?? 'Your coach'} sees it on your body map. Optional.`}</Text>
+      </View>
+      <Segmented options={VIEWS} value={view} onChange={setView} label="Body side" testIDPrefix="where-view" />
+      <View style={styles.centre}>
+        <BodyFigure
+          testID="where-figure"
+          view={view}
+          width={160}
+          numbered
+          pins={flagPins(open, view)}
+          label={view === 'front' ? 'Front of body' : 'Back of body'}
+          hint="Adds an injury where you tap"
+          onTap={(hit) => {
+            setStatus(null);
+            setSheet(hit ? { region: hit.id, side: hit.side } : 'list');
+          }}
+        />
+      </View>
+      {status ? (
+        <Text style={text('body')} accessibilityLiveRegion="polite" testID="where-status">
+          {status}
+        </Text>
+      ) : null}
+      {open.length > 0 ? (
+        <View style={[styles.wrap, { gap: space[2] }]} testID="where-flags">
+          {open.map((f, i) => (
+            <View key={f.id} style={[styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }]}>
+              <Text style={[text('caption'), styles.chipText]} numberOfLines={1}>{`${i + 1}. ${flagTitle(f)}`}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <TextButton testID="where-skip" title={open.length > 0 ? 'Done' : 'Skip'} align="start" onPress={() => setSkipped(true)} />
+      <FlagSheet
+        visible={sheet !== null}
+        workspaceId={workspace?.workspaceId ?? null}
+        coachFirstName={coachFirstName}
+        start={sheet === 'list' ? null : sheet}
+        editing={null}
+        onClose={() => setSheet(null)}
+        onSaved={(message) => {
+          setStatus(message);
+          setReload((n) => n + 1);
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { backgroundColor: palette.card },
+  muted: { color: palette.text2 },
+  centre: { alignItems: 'center' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap' },
+  chip: { maxWidth: '100%', backgroundColor: palette.fill, paddingVertical: 4 },
+  chipText: { color: palette.text },
+});

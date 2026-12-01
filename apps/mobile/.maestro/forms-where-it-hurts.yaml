@@ -1,0 +1,204 @@
+# "Show us where" in the intake (Luis, Nov 2026). Coach "Luca Bravo" sends client "Vera Kim" the ready-made "Initial
+# client interview". In Health & Lifestyle a Yes to "Any pain or limits right now?" shows the written "Where?" and,
+# under it, the body figure → a tap on the front of the right knee opens the add sheet (side Right, Pain, a note) →
+# Save → the step lists "1. Right knee · Pain" (read back from the server) → the form sends as before. A second run of
+# the step shows Skip folding it away. Written for the next simulator pass; not run yet.
+# Run via `pnpm --filter mobile e2e .maestro/forms-where-it-hurts.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: vera.e2e@x.com
+  PASSWORD: e2e-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-form, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- extendedWaitUntil:
+    visible:
+      id: today-form
+    timeout: 20000
+- tapOn:
+    id: today-form
+- extendedWaitUntil:
+    visible:
+      id: form-intro
+    timeout: 10000
+- tapOn:
+    id: form-start
+# ---- Sections 1–3: the required answers only ----
+- extendedWaitUntil:
+    visible: 'Section 1 of 4'
+    timeout: 5000
+- tapOn:
+    id: chip-main_goal-get_stronger
+- tapOn:
+    id: text-in_months
+- inputText: Squat my bodyweight
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: square-importance-8
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: square-importance-8
+- scrollUntilVisible:
+    element:
+      id: square-confidence-6
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: square-confidence-6
+- tapOn:
+    id: form-next
+- extendedWaitUntil:
+    visible: 'Section 2 of 4'
+    timeout: 5000
+- tapOn:
+    id: chip-gym_experience-under_1_year
+- scrollUntilVisible:
+    element:
+      id: chip-recent_training-1_2_days_a_week
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: chip-recent_training-1_2_days_a_week
+- tapOn:
+    id: form-next
+- extendedWaitUntil:
+    visible: 'Section 3 of 4'
+    timeout: 5000
+- tapOn:
+    id: square-days-3
+- tapOn:
+    id: chip-want_from_coach-a_plan
+- scrollUntilVisible:
+    element:
+      id: chip-coaching_style-balanced
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: chip-coaching_style-balanced
+- tapOn:
+    id: form-next
+# ---- Section 4: no step until the pain question is Yes ----
+- extendedWaitUntil:
+    visible: 'Section 4 of 4'
+    timeout: 5000
+- tapOn:
+    id: chip-work_activity-mixed
+- scrollUntilVisible:
+    element:
+      id: yesno-medical-no
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: yesno-medical-no
+- scrollUntilVisible:
+    element:
+      id: yesno-medication-no
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: yesno-medication-no
+- scrollUntilVisible:
+    element:
+      id: yesno-surgeries-no
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: yesno-surgeries-no
+- scrollUntilVisible:
+    element:
+      id: yesno-pain-no
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: yesno-pain-no
+- assertNotVisible:
+    id: where-it-hurts
+- tapOn:
+    id: yesno-pain-yes
+# The written follow-up stays.
+- scrollUntilVisible:
+    element:
+      id: chip-pain_where-knee
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: chip-pain_where-knee
+# ---- "Show us where": Skip folds it away, "Show us where" brings it back ----
+- scrollUntilVisible:
+    element:
+      id: where-skip
+    direction: DOWN
+    centerElement: true
+- assertVisible: 'Show us where'
+- tapOn:
+    id: where-skip
+- assertVisible:
+    id: where-skipped
+- tapOn:
+    id: where-show
+- scrollUntilVisible:
+    element:
+      id: where-figure
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: intake-where-1-figure
+# The front view: the client's right knee is on the viewer's left (the knee joint sits at 31% across, 70% down).
+- tapOn:
+    id: where-figure
+    point: '31%,70%'
+- extendedWaitUntil:
+    visible:
+      id: flag-sheet-title
+    timeout: 5000
+- assertVisible: 'Right knee'
+- tapOn:
+    id: flag-type-pain
+- tapOn:
+    id: flag-note
+- inputText: Hurts going down stairs
+- tapOn:
+    id: flag-sheet-title
+- takeScreenshot: intake-where-2-sheet
+- tapOn:
+    id: flag-save
+- extendedWaitUntil:
+    visible:
+      id: where-status
+    timeout: 10000
+- assertVisible: 'Right knee saved. Luca is told.'
+- extendedWaitUntil:
+    visible: '1. Right knee · Pain'
+    timeout: 10000
+- takeScreenshot: intake-where-3-saved
+- tapOn:
+    id: where-skip
+- assertVisible: '.*1 spot on your body map for Luca.*'
+# ---- The form still sends as before ----
+- tapOn:
+    id: form-next
+- extendedWaitUntil:
+    visible:
+      id: form-review
+    timeout: 5000
+- tapOn:
+    id: form-send
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 10000
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: form-status, EMAIL: '${EMAIL}' }
+- assertTrue: ${output.call.startsWith('submitted 4 ')}
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-form, EMAIL: '${EMAIL}' }
