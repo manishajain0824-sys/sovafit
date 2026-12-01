@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   UPDATE_GATE_COPY,
+  updateButtonLabel,
+  updateStore,
   checkForUpdate,
   fetchUpdateConfig,
   parseBuild,
@@ -70,7 +72,18 @@ describe('screen copy', () => {
     expect(UPDATE_GATE_COPY).toEqual({
       headline: 'Update Sovafit',
       body: 'A new version is ready.',
-      button: 'Update in TestFlight',
     });
+  });
+  it('names TestFlight only for a TestFlight link', () => {
+    expect(updateButtonLabel('https://testflight.apple.com/join/abc')).toBe('Update in TestFlight');
+    expect(updateButtonLabel('https://TestFlight.apple.com/join/abc')).toBe('Update in TestFlight');
+    expect(updateButtonLabel('https://apps.apple.com/app/sovafit/id123')).toBe('Update in the App Store');
+    expect(updateButtonLabel('itms-apps://apps.apple.com/app/id123')).toBe('Update in the App Store');
+    expect(updateButtonLabel('https://testflight.apple.com.evil.test/join/abc')).toBe('Update in the App Store');
+    expect(updateButtonLabel('not a url')).toBe('Update in the App Store');
+  });
+  it('names the place in the fallback alert too', () => {
+    expect(updateStore('https://testflight.apple.com/join/abc')).toBe('TestFlight');
+    expect(updateStore('https://apps.apple.com/app/id123')).toBe('the App Store');
   });
 });
