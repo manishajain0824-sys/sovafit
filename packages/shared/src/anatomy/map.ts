@@ -1,5 +1,6 @@
 import { FIGURE_AREAS, FIGURE_MUSCLES, FIGURE_WIDTH, pinPoints, regionOnView, viewerLeftSide } from './figure';
 import { BODY_AREAS, MUSCLE_GROUPS, bodyRegion, type BodyAreaId, type BodyRegionId, type BodySide, type BodyView, type MuscleId } from './muscles';
+import { flagTitle } from './client-flags';
 import type { ClientFlag } from './flags';
 
 /**
@@ -31,16 +32,24 @@ export function mapTargets(view: BodyView, withAreas: boolean): MapTarget[] {
   return out;
 }
 
-export type MapPin = { key: string; label: string; x: number; y: number };
+/** `title`: what the pin is, "1. Right shoulder · Pain" (when the flag's type is known), for hover and screen readers. */
+export type MapPin = { key: string; label: string; x: number; y: number; title?: string };
 
 /**
  * Numbered pins for flags on one view: flag n (1-based, in the order given) on each point of its region and side.
- * General flags (no region) and regions not on this view get none.
+ * General flags (no region) and regions not on this view get none. Flags with a type also get a title.
  */
-export function flagPins(flags: readonly Pick<ClientFlag, 'id' | 'region' | 'side'>[], view: BodyView): MapPin[] {
-  return flags.flatMap((f, i) =>
-    f.region === null ? [] : pinPoints(f.region, f.side, view).map((p, j) => ({ key: `${f.id}-${j}`, label: String(i + 1), x: p.x, y: p.y })),
-  );
+export function flagPins(flags: readonly (Pick<ClientFlag, 'id' | 'region' | 'side'> & { type?: ClientFlag['type'] })[], view: BodyView): MapPin[] {
+  return flags.flatMap((f, i) => {
+    if (f.region === null) return [];
+    const title = f.type ? { title: `${i + 1}. ${flagTitle({ region: f.region, side: f.side, type: f.type })}` } : {};
+    return pinPoints(f.region, f.side, view).map((p, j) => ({ key: `${f.id}-${j}`, label: String(i + 1), x: p.x, y: p.y, ...title }));
+  });
+}
+
+/** The flags with a pin on one view, as their titles ("1. Right shoulder · Pain"), once each: the map's labels. */
+export function flagMapLabels(flags: readonly (Pick<ClientFlag, 'id' | 'region' | 'side'> & { type: ClientFlag['type'] })[], view: BodyView): string[] {
+  return [...new Set(flagPins(flags, view).flatMap((p) => (p.title ? [p.title] : [])))];
 }
 
 /** Which flag numbers sit on a region and side (for its accessible name). */

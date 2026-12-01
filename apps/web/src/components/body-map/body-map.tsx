@@ -32,7 +32,10 @@ export type BodyMapProps = {
   label: string;
   /** Per region and side: over / under / normal (unmarked when left out). */
   states?: RegionStates;
-  /** Numbered markers (flags), with an amber dashed ring as the second cue. Use flagPins() to place them. */
+  /**
+   * Numbered markers (flags), with an amber dashed ring as the second cue. Use flagPins() to place them. Pins with a
+   * title ("1. Right shoulder · Pain") label the map: a hover tip on the pin and the words for screen readers.
+   */
   pins?: readonly MapPin[];
   /** Outlined in ink: the region being picked. 'both' outlines both sides. */
   selected?: { id: BodyRegionId; side: RegionSide | 'both' | 'centre' } | null;
@@ -80,6 +83,9 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
   const targets = interactive ? mapTargets(view, areas) : [];
   const selectedIndex = selected ? targets.findIndex((t) => t.id === selected.id && (t.side === 'none' || selected.side === t.side || selected.side === 'both' || selected.side === 'centre')) : -1;
   const [focused, setActive] = useState<number | null>(null);
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const pinTitles = [...new Set(pins.flatMap((p) => (p.title ? [p.title] : [])))];
+  const pinsId = `bm${uid}p`;
   const active = focused ?? (selectedIndex >= 0 ? selectedIndex : 0);
   const svgRef = useRef<SVGSVGElement>(null);
   const left = viewerLeftSide(view);
@@ -205,7 +211,7 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       viewBox={`0 0 ${FIGURE_WIDTH} ${FIGURE_HEIGHT}`}
       className={cx(styles.map, styles[size], (interactive || tappable) && styles.interactive, !tappable && className)}
       role={interactive ? 'radiogroup' : tappable ? undefined : 'img'}
-      aria-label={tappable ? undefined : label}
+      aria-label={tappable ? undefined : !interactive && pinTitles.length > 0 ? `${label}: ${pinTitles.join(', ')}` : label}
       aria-hidden={tappable ? true : undefined}
       data-view={view}
     >
@@ -252,7 +258,8 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
           <circle key={`ring-${p.key}`} cx={p.x} cy={p.y} r={15 * k} strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${2 * k}`} className={styles.pinRing} />
         ))}
         {pins.map((p) => (
-          <g key={`pin-${p.key}`} data-pin={p.label}>
+          <g key={`pin-${p.key}`} data-pin={p.label} className={p.title && !interactive && !tappable ? styles.pinTitled : undefined}>
+            {p.title ? <title>{p.title}</title> : null}
             <circle cx={p.x} cy={p.y} r={9 * k} strokeWidth={2 * k} className={styles.pinDot} />
             <text x={p.x} y={p.y + 4.2 * k} textAnchor="middle" fontSize={12 * k} className={styles.pinText}>
               {p.label}
@@ -269,16 +276,40 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
     </svg>
   );
   if (!tappable) return svg;
+  /** The pin under a mouse pointer (within its ring), for the hover tip: its title and where it sits on screen. */
+  function pinAt(clientX: number, clientY: number): { text: string; x: number; y: number } | null {
+    const box = svgRef.current?.getBoundingClientRect();
+    if (!box || box.width === 0) return null;
+    const unit = FIGURE_WIDTH / box.width;
+    const x = (clientX - box.left) * unit;
+    const y = (clientY - box.top) * unit;
+    const hit = pins.find((p) => p.title && Math.hypot(p.x - x, p.y - y) <= 15 * k);
+    return hit?.title ? { text: hit.title, x: hit.x / unit, y: (hit.y - 15 * k) / unit } : null;
+  }
   // Tap mode: a clear button over the figure (so the drawing's letters and pin numbers are not part of its name). A
-  // pointer tap looks up the body part under the finger; the keyboard (detail 0) names none.
+  // pointer tap looks up the body part under the finger; the keyboard (detail 0) names none. The pins' titles describe
+  // the button, and a mouse over a pin shows its title as a tip.
+  const describedByAll = [describedBy, pinTitles.length > 0 ? pinsId : undefined].filter(Boolean).join(' ') || undefined;
   return (
     <div className={cx(styles.tapWrap, className)} data-view={view}>
       {svg}
+      {pinTitles.length > 0 ? (
+        <span id={pinsId} className={styles.srOnly}>
+          {`Flags here: ${pinTitles.join(', ')}.`}
+        </span>
+      ) : null}
+      {tip ? (
+        <span className={styles.pinTip} style={{ left: tip.x, top: tip.y }} aria-hidden="true" data-testid="pin-tip">
+          {tip.text}
+        </span>
+      ) : null}
       <button
         type="button"
         className={styles.tapButton}
         aria-label={label}
-        aria-describedby={describedBy}
+        aria-describedby={describedByAll}
+        onMouseMove={pinTitles.length > 0 ? (e) => setTip(pinAt(e.clientX, e.clientY)) : undefined}
+        onMouseLeave={() => setTip(null)}
         onClick={(e) => {
           const under = e.detail === 0 ? [] : document.elementsFromPoint(e.clientX, e.clientY);
           const key = under.find((el) => svgRef.current?.contains(el) && el.hasAttribute('data-region'))?.getAttribute('data-region');

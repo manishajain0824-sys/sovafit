@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIGURE_AREAS, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
+import { FIGURE_AREAS, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
 
 // The body map's tap targets and pins, shared by the coach website and the client app (moved from
 // apps/web/src/components/body-map/state.ts so both draw and hit-test the same way).
@@ -33,6 +33,20 @@ describe('flag pins', () => {
     expect(front[1]).toMatchObject({ x: 121, y: 293 });
     expect(flagPins([f('c', 'glute_medius', 'both')], 'back')).toHaveLength(2);
     expect(flagPins([f('c', 'glute_medius', 'both')], 'front')).toHaveLength(0);
+  });
+
+  it('titles each pin with the flag ("1. Right shoulder · Pain") when its type is known', () => {
+    const flags = [
+      { id: 'a', region: 'shoulders', side: 'R', type: 'pain' },
+      { id: 'b', region: 'knee', side: 'L', type: 'pain' },
+      { id: 'c', region: 'glute_medius', side: 'both', type: 'limitation' },
+    ] as const;
+    const front = flagPins(flags, 'front');
+    expect(front.map((p) => p.title)).toEqual(['1. Right shoulder · Pain', '2. Left knee · Pain']);
+    expect(flagPins([f('x', 'knee', 'L')], 'front')[0]!.title).toBeUndefined();
+    // Labels once per flag on the view, even with a pin on each side.
+    expect(flagMapLabels(flags, 'back')).toEqual(['1. Right shoulder · Pain', '2. Left knee · Pain', '3. Both glute medius · Limitation']);
+    expect(flagMapLabels(flags, 'front')).toEqual(['1. Right shoulder · Pain', '2. Left knee · Pain']);
   });
 
   it('finds the flags on a region side', () => {

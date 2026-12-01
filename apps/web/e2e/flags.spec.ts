@@ -246,3 +246,42 @@ test('the New flag map is a radio group: arrow keys pick the next body part, as 
   await expect(card.getByRole('list', { name: 'Open flags, newest first' })).toContainText('Left glute medius');
   await expect(page.getByRole('button', { name: /^Injury: Left glute medius injury$/ })).toBeVisible();
 });
+
+test('flags the client pinned in the intake show on the Overview body map with their labels', async ({ page }) => {
+  const tag = unique();
+  const workspaceId = await demoWorkspace(admin);
+  const email = `intake-map-${tag}@example.com`;
+  const user = await admin.auth.admin.createUser({ email, password: 'client-password-123', email_confirm: true, user_metadata: { first_name: 'Ines', last_name: `Map ${tag}` } });
+  if (user.error) throw user.error;
+  const clientId = user.data.user.id;
+  cleanup.push(() => admin.auth.admin.deleteUser(clientId));
+  const member = await admin.from('workspace_members').insert({ workspace_id: workspaceId, user_id: clientId, role: 'client' });
+  if (member.error) throw member.error;
+  // The intake's "Show us where" saves through the same call as the You tab: a right shoulder, then a left knee.
+  const phone = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  const signedIn = await phone.auth.signInWithPassword({ email, password: 'client-password-123' });
+  if (signedIn.error) throw signedIn.error;
+  for (const region of ['shoulders', 'knee'] as const) {
+    const added = await phone.rpc('save_my_client_flag', {
+      p_workspace_id: workspaceId, p_region: region, p_side: region === 'shoulders' ? 'R' : 'L', p_type: 'pain', p_since: '2026-11-20', p_note: '',
+    });
+    if (added.error) throw added.error;
+  }
+
+  await signInAsCoach(page);
+  await page.goto(`/clients/${clientId}`);
+  const card = page.getByTestId('flags-card');
+  // Newest first: the knee is 1, the shoulder 2; the front map names both, and the list matches its numbers.
+  const front = card.getByRole('button', { name: 'Flag a body part on the front' });
+  await expect(front).toHaveAccessibleDescription(/Flags here: 1\. Left knee · Pain, 2\. Right shoulder · Pain\./);
+  await expect(card.locator('[data-view="front"] [data-pin="1"] title')).toHaveText('1. Left knee · Pain');
+  await expect(card.locator('[data-view="front"] [data-pin="2"] title')).toHaveText('2. Right shoulder · Pain');
+  const rows = card.getByRole('list', { name: 'Open flags, newest first' }).getByRole('listitem');
+  await expect(rows.first()).toContainText('Left knee');
+  await expect(rows.nth(1)).toContainText('Right shoulder');
+  // A mouse over a pin shows its label.
+  const pin = card.locator('[data-view="front"] [data-pin="2"] circle').first();
+  const box = (await pin.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(card.getByTestId('pin-tip')).toHaveText('2. Right shoulder · Pain');
+});
