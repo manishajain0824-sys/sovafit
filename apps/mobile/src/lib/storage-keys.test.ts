@@ -62,7 +62,7 @@ const KNOWN_NAMES = new Set([
   'caltracker.notificationPrefs.',
   'caltracker.community.reported.',
   'caltracker.progressHub.',
-  // Logger v2's preview switch (dev / staging builds only): forgotten on Sign out, then back at the default (on).
+  // Logger v2's preview switch (dev / staging builds only): forgotten on Sign out, then back at the default (off).
   'caltracker.loggerV2Preview',
   // Phone-wide settings (kept).
   'caltracker.appearance',

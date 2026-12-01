@@ -8,33 +8,34 @@ const { LOGGER_V2_ENABLED, STAGING_SUPABASE_URL_FNV1A, canPreviewLoggerV2, fnv1a
 const releaseEnv = require('../../plugins/release-env.js') as { STAGING_SUPABASE_URL: string; PRODUCTION_SUPABASE_URL: string };
 
 describe('logger v2 switch', () => {
-  it('ships ON for everyone', () => {
-    expect(LOGGER_V2_ENABLED).toBe(true);
+  it('ships OFF (the preview switch starts off on development and staging builds)', () => {
+    expect(LOGGER_V2_ENABLED).toBe(false);
   });
-  it('production always draws the new logger, whatever this phone saved', () => {
+  it('production = classic: a production build never draws logger v2, whatever the default or this phone saved', () => {
     const prod = { dev: false, channel: 'production', stagingBackend: false };
-    for (const saved of [null, true, false]) expect(loggerV2On(LOGGER_V2_ENABLED, prod, saved)).toBe(true);
+    expect(canPreviewLoggerV2(prod)).toBe(false);
+    for (const enabled of [false, true])
+      for (const saved of [null, true, false]) expect(loggerV2On(enabled, prod, saved)).toBe(false);
   });
-  it('a build that may not preview ignores a saved "off" (nobody is stuck on the classic logger)', () => {
+  it('every build that may not preview draws the classic logger, even with the default flipped on', () => {
     for (const build of [
       { dev: false, channel: null, stagingBackend: false },
+      { dev: false, channel: null, stagingBackend: true },
       { dev: false, channel: 'staging', stagingBackend: false },
       { dev: false, channel: 'beta', stagingBackend: true },
     ])
-      expect(loggerV2On(true, build, false)).toBe(true);
+      for (const saved of [null, true, false]) expect(loggerV2On(true, build, saved)).toBe(false);
   });
-  it('a staging or development build follows the default until the switch is used, then the switch', () => {
+  it('a staging or development build follows the default (off) until the switch is used, then the switch', () => {
     for (const build of [
       { dev: false, channel: 'staging', stagingBackend: true },
       { dev: true, channel: null, stagingBackend: false },
     ]) {
-      expect(loggerV2On(true, build, null)).toBe(true);
+      expect(loggerV2On(LOGGER_V2_ENABLED, build, null)).toBe(false);
+      expect(loggerV2On(LOGGER_V2_ENABLED, build, true)).toBe(true);
+      expect(loggerV2On(LOGGER_V2_ENABLED, build, false)).toBe(false);
       expect(loggerV2On(true, build, false)).toBe(false);
-      expect(loggerV2On(false, build, true)).toBe(true);
     }
-  });
-  it('switched back off for everyone (a rollback update), production draws the classic logger', () => {
-    expect(loggerV2On(false, { dev: false, channel: 'production', stagingBackend: false }, null)).toBe(false);
   });
   it('the staging URL hash matches the release guard’s staging URL, and not the production one', () => {
     expect(fnv1a32(releaseEnv.STAGING_SUPABASE_URL)).toBe(STAGING_SUPABASE_URL_FNV1A);
@@ -83,8 +84,5 @@ describe('logger v2 switch', () => {
     const dev = { dev: true, channel: null, stagingBackend: false };
     expect(canPreviewLoggerV2(dev)).toBe(true);
     expect(loggerV2On(false, dev, true)).toBe(true);
-  });
-  it('turned on for everyone, it draws whatever the build', () => {
-    expect(loggerV2On(true, { dev: false, channel: 'production', stagingBackend: false }, false)).toBe(true);
   });
 });

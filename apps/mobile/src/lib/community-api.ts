@@ -194,13 +194,6 @@ export async function loadLatestPosts(communityId: string, limit: number): Promi
   return ((data ?? []) as unknown as PostRow[]).map(toFeedPost);
 }
 
-/** Active members of the community (coaches included); null when it can't be read right now. */
-export async function memberCount(communityId: string): Promise<number | null> {
-  // Clients can't list the other members (only their own row and the coaches'), so the count comes from a function.
-  const { data, error } = await supabase.rpc('community_member_count', { p_community_id: communityId });
-  return error || typeof data !== 'number' ? null : data;
-}
-
 /** My own name and photo path, for the "share a win" box. */
 export async function myProfile(): Promise<{ name: string; avatarPath: string | null } | null> {
   const { data, error } = await supabase.from('profiles').select('first_name, last_name, avatar_path').eq('id', await myId()).maybeSingle();

@@ -1,7 +1,7 @@
 # Logger v2's Last time sheet on "E2E Upper Body", Superset B's Dumbbell Bench Press (last time 55 lb × 10, seeded by
 # the helper): the small title with the date, the sets in the card style with the top set, and "Use these numbers"
 # filling today's open sets in order (ticked sets never change) with an Undo. Superset A is cleared with Mark all
-# first. On by default now (no switch needed). WRITTEN, NOT RUN YET.
+# first. Needs a development or staging build (the preview switch, off by default). WRITTEN, NOT RUN YET.
 # Run via `pnpm --filter mobile e2e .maestro/logger-v2-last-time.yaml`.
 appId: app.caltracker.client
 env:
@@ -17,6 +17,7 @@ env:
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow: helpers/logger-v2-on.yaml
 - runFlow:
     file: helpers/logger-v2-start.yaml
     env: { NAME: 'E2E Upper Body' }

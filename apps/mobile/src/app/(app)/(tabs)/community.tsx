@@ -8,7 +8,7 @@ import { PostItem, type PostContext } from '@/components/community/post-item';
 import { usePostMedia } from '@/components/community/use-post-media';
 import { Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { CountBadge } from '@/components/ui/count-badge';
-import { loadFeed, memberCount, myProfile, namesOf, type FeedPost } from '@/lib/community-api';
+import { loadFeed, myProfile, namesOf, type FeedPost } from '@/lib/community-api';
 import { cacheFeed, readCachedFeed } from '@/lib/community-cache';
 import { useLive } from '@/lib/community-live';
 import { useCommunity } from '@/lib/use-community';
@@ -36,15 +36,13 @@ export default function CommunityScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [filter, setFilter] = useState<FeedFilter>('all');
-  const [members, setMembers] = useState<number | null>(null);
   const [profile, setProfile] = useState<{ name: string; avatarPath: string | null } | null>(null);
   const [coachNames, setCoachNames] = useState<Record<string, string>>({});
 
-  // The member count and my photo are extras (the feed shows without them), fetched on arrival and pull to refresh
-  // only, not on every live change.
+  // My photo is an extra (the feed shows without it), fetched on arrival and pull to refresh only, not on every live
+  // change. The header shows no member count, so it isn't fetched.
   const loadExtras = useCallback(() => {
     if (!community) return;
-    void memberCount(community.id).then((n) => n !== null && setMembers(n));
     void myProfile()
       .then((p) => p && setProfile(p))
       .catch(() => undefined);
@@ -143,7 +141,7 @@ export default function CommunityScreen() {
     : null;
 
   const badge = badgeLabel(unread);
-  const subtitle = communitySubtitle(workspace?.workspaceName ?? null, members);
+  const subtitle = communitySubtitle(workspace?.workspaceName ?? null);
   const filters: { key: FeedFilter; label: string }[] = [
     { key: 'all', label: 'All' },
     { key: 'coach', label: coachFilterLabel([...coaches].map((id) => coachNames[id] ?? '')) },
