@@ -8,7 +8,7 @@
 //   Sets card (one exercise at a time; in a superset, the exercise on the strip)
 //   footer: one bar for the whole workout, then Next / Finish workout
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View, type ScrollViewProps } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   completedSetCount,
@@ -33,7 +33,8 @@ import { Divider } from '@/components/ui/divider';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import type { LastResults } from '@/lib/log-api';
 import { buildPage, elapsedLabel, prefillSets, type ExerciseModel, type FlowPlace, type FlowSection } from '@/lib/log-flow-model';
-import { useLogLayout } from '@/lib/log-layout';
+import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
+import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
 import { setsCard } from '@/lib/logger-v2-rows';
 import { supersetLetters } from '@/lib/workouts';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -139,7 +140,11 @@ export function LoggerV2Pages({
   Scroll: PageScrollComponent;
 }) {
   const { logText, text, space } = useTheme();
-  const layout = useLogLayout();
+  // The new logger's sizes: compact on iPhone SE, one centred column of at most 560 pt on iPad (logger-v2-layout.ts),
+  // passed down to the rows and boxes.
+  const base = useLogLayout();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const layout = useMemo(() => loggerV2Layout(base, windowWidth, windowHeight), [base, windowWidth, windowHeight]);
   const insets = useSafeAreaInsets();
   const elapsed = useElapsed(log.startedAt);
   const [footerHeight, setFooterHeight] = useState(0);
@@ -202,6 +207,7 @@ export function LoggerV2Pages({
   const idKey = `${here.page}-${at.exerciseIndex}`;
 
   return (
+    <LogLayoutOverride layout={layout}>
     <RowSwipeContext.Provider value={swipeHost}>
       <View style={styles.fill}>
         <View style={[styles.header, { paddingTop: insets.top + space[1], paddingHorizontal: space[3], paddingBottom: space[2], gap: space[2] }]}>
@@ -282,7 +288,7 @@ export function LoggerV2Pages({
                     </Text>
                   </View>
                 ) : null}
-                <View style={{ marginTop: space[3] }}>
+                <View style={{ marginTop: isCompact(windowWidth, windowHeight) ? space[2] : space[3] }}>
                   <SetsCard
                     model={card}
                     idKey={idKey}
@@ -322,6 +328,7 @@ export function LoggerV2Pages({
         </View>
       </View>
     </RowSwipeContext.Provider>
+    </LogLayoutOverride>
   );
 }
 
