@@ -201,7 +201,7 @@ function LockCardSwitch() {
   );
 }
 
-/** "New logger (preview)": the logger v2 design on this phone, in a development or staging build only. */
+/** "New logger (preview)": on by default; off brings back the classic logger on this phone (development or staging build only). */
 function LoggerV2PreviewSwitch() {
   const { space } = useTheme();
   const on = useLoggerV2Preview();
@@ -210,7 +210,7 @@ function LoggerV2PreviewSwitch() {
       <SwitchRow
         testID="settings-logger-v2"
         label="New logger (preview)"
-        note="Luis's layout for logging workouts. Test builds only; reopen the workout to see it."
+        note="Luis's layout for logging workouts, on for everyone. Turn off to compare with the classic logger (test builds only); reopen the workout to see it."
         on={on}
         onToggle={() => void setLoggerV2Preview(!on)}
         last
