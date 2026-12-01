@@ -24,6 +24,10 @@ import { tapTarget } from '@caltracker/design-tokens';
 import {
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
+  addLogExerciseToSuperset,
+  addToSupersetLine,
+  canAddToSuperset,
+  SUPERSET_FULL,
   canAddLogExercise,
   addLogExercise,
   addLogSet,
@@ -74,6 +78,7 @@ import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
 import { LogLayoutProvider, useLogLayout } from '@/lib/log-layout';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
 import { ignoreTick, type LastDone } from '@/lib/done-guard';
+import { tickLine } from '@/lib/superset-table';
 import { readCachedDetail, type LastResults } from '@/lib/log-api';
 import { lastResultsFor, progressionFor } from '@/lib/prefill-cache';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
@@ -132,7 +137,8 @@ import { Divider } from '@/components/ui/divider';
 
 type Screen = { mode: 'overview' } | { mode: 'start'; section: number } | { mode: 'pages'; section: number; page: number };
 /** Add: after `afterBlockId` ("+ Exercise" on a page), or at the end (null: the overview and section start). */
-type Picker = { mode: 'add'; afterBlockId: string | null } | { mode: 'swap'; ex: LogExerciseDoc };
+/** + Exercise: after a page (`afterBlockId`), or into a superset (`intoBlockId`); or Swap. */
+type Picker = { mode: 'add'; afterBlockId: string | null } | { mode: 'into'; intoBlockId: string } | { mode: 'swap'; ex: LogExerciseDoc };
 type Info = { title: string; subtitle?: string; lines: string[]; testID: string };
 
 /** Where each workout was left on this phone, so leaving and coming back (Resume) opens the same place. */
@@ -363,6 +369,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const [lastLoadedKey, setLastLoadedKey] = useState<string | null>(null);
   const [history, setHistory] = useState<ProgressionHistory>({});
   const lastTick = useRef<LastDone>(null);
+  // Superset table sets skipped from a round menu this session: the round's ✓ leaves them open until typed in.
+  const skippedSets = useRef<Set<string>>(new Set());
   // The coach took over while something was open: close what edits (photos, info and history may stay open).
   useEffect(() => {
     if (!readOnly) return;
@@ -595,7 +603,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       if (known) return known;
       const pickFirst = withPick(exId);
       const made: TableHandlers = {
-        onType: (row: RowModel, patch) => void op((l) => updateActual(pickFirst(l), row.setId, patch)),
+        onType: (row: RowModel, patch) => {
+          skippedSets.current.delete(row.setId);
+          void op((l) => updateActual(pickFirst(l), row.setId, patch));
+        },
         onTick: (row) => {
           const now = Date.now();
           if (ignoreTick(lastTick.current, row.setId, now)) return;
@@ -690,8 +701,94 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         Keyboard.dismiss();
         void op((l) => pickingFirst(l, blockId, logExerciseId, nowIso()));
       },
+      // The superset table's ✓: one edit for the whole line, so the round is ticked (or unticked) at once.
+      onTickLine: (entries, done) => {
+        const key = entries.map((e) => e.row.setId).join(',');
+        const now = Date.now();
+        if (ignoreTick(lastTick.current, key, now)) return;
+        lastTick.current = { setId: key, at: now };
+        Keyboard.dismiss();
+        const sets = entries.map((e) => ({ logExerciseId: e.ex.logExerciseId, setId: e.row.setId }));
+        const ctx = () => ({ last: lastRef.current, progression: progressionRef.current, nowIso: nowIso() });
+        if (done) {
+          if (canRef.current.tick) void op((l) => tickLine(l, sets, true, ctx()));
+          return;
+        }
+        void markDone((l) => tickLine(l, sets, false, ctx(), skippedSets.current)).then((ticked) => ticked && tapHaptic());
+      },
+      // The line's menu: each exercise's Add drop set and Delete set (off on its last set, saying why).
+      onLineMenu: (title, entries) => {
+        Keyboard.dismiss();
+        tapHaptic();
+        const sets = entries.map((e) => ({ logExerciseId: e.ex.logExerciseId, setId: e.row.setId }));
+        // "Skip <exercise> this round" (design review): the others are ticked, its set stays open, recorded as not
+        // done (never with made-up numbers). Only while the round has another exercise to tick.
+        const skips: MenuItem[] =
+          entries.length < 2
+            ? []
+            : entries
+                .filter(({ row }) => !row.done)
+                .map(({ ex, row }) => ({
+                  title: `Skip ${ex.name} this round`,
+                  testID: `menu-line-skip-${ex.exerciseIndex}`,
+                  leading: <ExerciseDot index={ex.exerciseIndex} accessible={false} />,
+                  onPress: () => {
+                    skippedSets.current.add(row.setId);
+                    const ctx = { last: lastRef.current, progression: progressionRef.current, nowIso: nowIso() };
+                    void markDone((l) => tickLine(l, sets, false, ctx, skippedSets.current)).then((ticked) => ticked && tapHaptic());
+                  },
+                }));
+        // "Note for Luca": the superset cards have no Note chip, so the round menu offers it too (which exercise next).
+        const noteFor = (ex: (typeof entries)[number]['ex']) => {
+          const doc = docOf(ex.logExerciseId);
+          if (doc) setTimeout(() => setNoteFor(doc), SHEET_CLOSE_MS);
+        };
+        const noteTitle = `Note for ${coachName ?? 'your coach'}`;
+        const note: MenuItem[] = !canRef.current.message
+          ? []
+          : [
+              {
+                title: entries.length === 1 ? `${noteTitle} · ${entries[0].ex.name}` : `${noteTitle}…`,
+                testID: 'menu-line-note',
+                onPress: () => {
+                  if (entries.length === 1) return noteFor(entries[0].ex);
+                  setTimeout(
+                    () =>
+                      setSetMenu({
+                        title: `${noteTitle} about…`,
+                        items: entries.map(({ ex }) => ({
+                          title: ex.name,
+                          testID: `menu-note-${ex.exerciseIndex}`,
+                          leading: <ExerciseDot index={ex.exerciseIndex} accessible={false} />,
+                          onPress: () => noteFor(ex),
+                        })),
+                      }),
+                    SHEET_CLOSE_MS,
+                  );
+                },
+              },
+            ];
+        const items: MenuItem[] = entries.flatMap(({ ex, row }) =>
+          setMenuOf(row).map((m) => {
+            const leading = <ExerciseDot index={ex.exerciseIndex} dim={m.disabled} accessible={false} />;
+            return m.key === 'add-drop'
+              ? { title: `${m.title} · ${ex.name}`, testID: `menu-line-drop-${ex.exerciseIndex}`, leading, onPress: () => addDropNow(ex.logExerciseId, row.setId) }
+              : {
+                  title: `${m.title} · ${ex.name}`,
+                  testID: `menu-line-delete-${ex.exerciseIndex}`,
+                  leading,
+                  destructive: true,
+                  disabled: m.disabled,
+                  detail: m.reason,
+                  onPress: () => deleteNow(ex.logExerciseId, row.setId),
+                };
+          }),
+        );
+        const all = [...skips, ...items, ...note];
+        if (all.length > 0) setSetMenu({ title, items: all });
+      },
     }),
-    [tableFor, op, withPick, docOf, addDropNow, addDropsNow],
+    [tableFor, op, withPick, docOf, addDropNow, addDropsNow, markDone, deleteNow, coachName],
   );
 
   /** Last time's sheet for an exercise (the Last time chip, or "Last: …" on a superset): the date and each set. */
@@ -811,6 +908,33 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   /** + Exercise: the picker, or (the session is full) why not. */
   const addExercise = (afterBlockId: string | null) => {
     Keyboard.dismiss();
+    const block = afterBlockId ? log.blocks.find((b) => b.id === afterBlockId) : undefined;
+    // On a superset: into it, or after it as its own page (coach advisor, 30 Nov). Each says why when it can't.
+    if (block?.kind === 'superset') {
+      const into = canAddToSuperset(log, block.id);
+      const after = canAddLogExercise(log);
+      setSetMenu({
+        title: 'Add an exercise',
+        items: [
+          {
+            title: 'Add to this superset',
+            testID: 'add-into-superset',
+            disabled: !into,
+            // A 4th exercise no longer fits the one table: say the page will show round by round (design review).
+            detail: !into ? SUPERSET_FULL : block.exercises.length >= 3 ? 'Every round; with 4 the sets show round by round' : 'Done back to back with the others, every round',
+            onPress: () => setPicker({ mode: 'into', intoBlockId: block.id }),
+          },
+          {
+            title: 'Add after this superset',
+            testID: 'add-after-superset',
+            disabled: !after,
+            detail: after ? 'Its own page, next' : ADD_EXERCISE_LIMIT,
+            onPress: () => setPicker({ mode: 'add', afterBlockId: block.id }),
+          },
+        ],
+      });
+      return;
+    }
     if (canAddLogExercise(log)) return setPicker({ mode: 'add', afterBlockId });
     setInfo({ title: 'Can’t add another exercise', lines: [ADD_EXERCISE_LIMIT], testID: 'add-limit-info' });
   };
@@ -822,6 +946,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       // The swapped exercise's deleted set belongs to the old one: its Undo goes.
       setDeleted(null);
       void op((l) => swapLogExercise(l, p.ex.id, choice, nowIso()));
+      return;
+    }
+    if (p?.mode === 'into') {
+      // Joins the superset on this page: the page stays, its table gains a column group.
+      void op((l) => addLogExerciseToSuperset(l, choice, p.intoBlockId, randomUUID, nowIso()));
       return;
     }
     const after = p?.mode === 'add' ? p.afterBlockId : null;
@@ -908,8 +1037,14 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const sheets = (
     <WindowInsets>
       <ExercisePicker
-        title={picker?.mode === 'swap' ? `Swap ${picker.ex.exerciseName}` : 'Add an exercise'}
-        subtitle={picker?.mode === 'add' ? (addExerciseLine(log, picker.afterBlockId) ?? undefined) : undefined}
+        title={picker?.mode === 'swap' ? `Swap ${picker.ex.exerciseName}` : picker?.mode === 'into' ? 'Add to this superset' : 'Add an exercise'}
+        subtitle={
+          picker?.mode === 'add'
+            ? (addExerciseLine(log, picker.afterBlockId) ?? undefined)
+            : picker?.mode === 'into'
+              ? (addToSupersetLine(log, picker.intoBlockId) ?? undefined)
+              : undefined
+        }
         visible={picker !== null}
         onPick={pick}
         onClose={() => setPicker(null)}
@@ -1338,7 +1473,9 @@ function SectionPages({
             handlers,
             // + Exercise: right after this page's exercise (after the whole superset), this session only.
             onAddExercise: onAddExercise ? () => onAddExercise(log.blocks[item.blockIndex]?.id ?? null) : null,
-            addExerciseReason: canAddLogExercise(log) ? null : ADD_EXERCISE_LIMIT,
+            // A superset can still take one into it once the session is full (and the other way round).
+            addExerciseReason:
+              canAddLogExercise(log) || canAddToSuperset(log, log.blocks[item.blockIndex]?.id ?? '') ? null : ADD_EXERCISE_LIMIT,
             headingRef: refFor[i] ?? null,
             readOnly,
             recentSetId,

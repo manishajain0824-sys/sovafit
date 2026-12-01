@@ -5,6 +5,7 @@ import {
   completeSet,
   completeSetWith,
   addLogExercise,
+  addLogExerciseToSuperset,
   emptyLog,
   logVolumeKg,
   pickChoice,
@@ -472,6 +473,25 @@ describe('markAll', () => {
     expect(markAll(log, [opt.id], {}, NOW)).toBe(log);
     log = completeSetWith(log, log.blocks[0].exercises[0].sets[0].id, values, NOW);
     expect(markAll(log, [log.blocks[0].exercises[0].id], {}, NOW)).toBe(log);
+  });
+});
+
+describe('markAll and an exercise added into a superset', () => {
+  it('leaves the added exercise\'s sets open while it has no weight; ticks them once one is typed', () => {
+    let log = mockLog();
+    const block = () => log.blocks[1];
+    log = addLogExerciseToSuperset(log, { id: uuid(), name: 'Cable Fly', trackingType: 'weight_reps' }, block().id, uuid, NOW);
+    const fly = () => block().exercises[2];
+    const ids = block().exercises.map((e) => e.id);
+    const plan = markAllPlan(log, ids, {});
+    expect(plan.skip).toBe(fly().sets.length);
+    let done = markAll(log, ids, {}, NOW);
+    expect(done.blocks[1].exercises[2].sets.every((s) => s.completedAt === null)).toBe(true);
+    expect(done.blocks[1].exercises[0].sets.every((s) => s.completedAt !== null)).toBe(true);
+    // With a weight typed in its first set, Mark all carries it forward and ticks them.
+    log = updateActual(log, fly().sets[0].id, { actualWeightKg: 20 * LB });
+    done = markAll(log, [fly().id], {}, NOW);
+    expect(done.blocks[1].exercises[2].sets.every((s) => s.completedAt !== null)).toBe(true);
   });
 });
 
