@@ -161,8 +161,8 @@ export function SwapSheet({
                         </Text>
                         <View style={[styles.row, { gap: 6 }]}>
                           {past.coachFirstName ? (
-                            <View style={styles.avatar}>
-                              <Text style={styles.avatarText} maxFontSizeMultiplier={1.3}>
+                            <View style={styles.avatar} accessible={false} importantForAccessibility="no-hide-descendants">
+                              <Text style={styles.avatarText} maxFontSizeMultiplier={1.3} accessibilityElementsHidden>
                                 {past.coachFirstName.charAt(0).toUpperCase()}
                               </Text>
                             </View>

@@ -184,20 +184,40 @@ export function didItLabel(finishedAt: string, now: string | Date, timeZone?: st
 }
 
 /**
- * The plan a log followed: its own planned workout, else the coach's workout of the same name (a coach's workout started
- * from this picker, or a repeat of a past workout, keeps no plan link of its own). Null when none is known.
+ * The plan a log followed, by its links only, never by name: its own planned workout (workoutId), else the planned
+ * workout its exercises were copied from (plannedWorkoutExerciseId: a coach's workout started from this picker keeps
+ * them), found among `plans`. Null when it has no link that resolves (built their own, a repeat of a past workout, or a
+ * plan not read): such a log is never compared with anything.
  */
-export function followedPlan<P extends PlanShape>(log: LogShape, plans: ReadonlyMap<string, P>, byName: ReadonlyMap<string, P>): P | null {
+export function followedPlan<P extends PlanShape>(log: LogShape, plans: ReadonlyMap<string, P>): P | null {
   const own = log.workoutId === null ? undefined : plans.get(log.workoutId);
-  return own ?? byName.get(nameKey(log.name)) ?? null;
+  if (own) return own;
+  const linked = new Set(log.blocks.flatMap((b) => b.exercises.flatMap((e) => (e.plannedWorkoutExerciseId ? [e.plannedWorkoutExerciseId] : []))));
+  if (linked.size === 0) return null;
+  for (const p of plans.values()) {
+    if (p.blocks.some((b) => b.exercises.some((e) => linked.has(e.id)))) return p;
+  }
+  return null;
+}
+
+/** The plan-exercise ids a log links to (plannedWorkoutExerciseId), for reading the plans followedPlan needs. */
+export function linkedPlanExerciseIds(log: Pick<LogShape, 'blocks'>): string[] {
+  return [...new Set(log.blocks.flatMap((b) => b.exercises.flatMap((e) => (e.plannedWorkoutExerciseId ? [e.plannedWorkoutExerciseId] : []))))];
+}
+
+/** True when two plans list the same exercises in the same order (names, sets and targets aside). */
+function sameExercises(a: Pick<PlanShape, 'blocks'>, b: Pick<PlanShape, 'blocks'>): boolean {
+  const ids = (p: Pick<PlanShape, 'blocks'>) => p.blocks.flatMap((x) => [x.kind, ...x.exercises.map((e) => e.exerciseId)]).join(',');
+  return ids(a) === ids(b);
 }
 
 /**
  * The picker's two groups. "From your coach": the planned workouts in `planned` (coachChoiceRange's days; `excludeId`,
  * today's workout being swapped, left out), one per name (the latest), this week's first, each week in day order.
  * "Repeat what you did": the client's finished workouts, newest first, one per name (pastWorkoutChoices), each with how
- * it differed from the plan it followed (followedPlan); one done exactly as planned is left out when the coach's list has a workout
- * of that name. `plans` holds every planned workout read (the logs' own ones too), by id.
+ * it differed from the plan it followed (followedPlan, by link only). One done exactly as planned is left out when that
+ * plan is offered under the coach: the same planned workout, or the coach's offered one of its name with the very same
+ * exercises (another week's copy of it). `plans` holds every planned workout read (the logs' own ones too), by id.
  */
 export function workoutPickerGroups<P extends PlanShape>(input: {
   planned: ReadonlyArray<PlannedChoiceInput<P>>;
@@ -229,7 +249,13 @@ export function workoutPickerGroups<P extends PlanShape>(input: {
       exerciseCount: planExerciseCount(w.doc),
       when: coachChoiceWhen(w.scheduledOn, thisMonday),
     }));
-  const byName = new Map(coach.map((c) => [nameKey(c.plan.name), c.plan]));
+  const offered = new Map(coach.map((c) => [c.plan.id, c.plan]));
+  const offeredByName = new Map(coach.map((c) => [nameKey(c.plan.name), c.plan]));
+  const isOffered = (plan: P) => {
+    if (offered.has(plan.id)) return true;
+    const twin = offeredByName.get(nameKey(plan.name));
+    return twin !== undefined && sameExercises(twin, plan);
+  };
 
   const byLog = new Map(input.past.map((p) => [p.logId, p]));
   const newest = pastWorkoutChoices(
@@ -239,10 +265,10 @@ export function workoutPickerGroups<P extends PlanShape>(input: {
   const repeat: Array<RepeatChoice<P>> = [];
   for (const row of newest) {
     const log = byLog.get(row.logId)!.log;
-    const plan = followedPlan(log, input.plans, byName);
+    const plan = followedPlan(log, input.plans);
     const changes = plan ? planChanges(plan, log) : null;
     const changed = changes !== null && isChanged(changes);
-    if (plan && !changed && byName.has(nameKey(row.name))) continue;
+    if (plan && !changed && isOffered(plan)) continue;
     repeat.push({ ...row, plan, changes: changed ? changes : null });
     if (repeat.length >= (input.limit ?? PAST_WORKOUT_CHOICES)) break;
   }
@@ -250,18 +276,14 @@ export function workoutPickerGroups<P extends PlanShape>(input: {
 }
 
 /**
- * "From your coach" / "Coach’s version": a new log of `plan` as the coach wrote it, done today. Like a repeat of a past
- * workout it is unplanned: no planned workout (that one stays on its own day) and no links to the plan's exercises, so
- * the coach's calendar lists it as a workout the client added (the website hides an unplanned log that still points at
- * a plan, taking it for one whose plan was deleted). With `replacesWorkoutId` it is done instead of today's planned
- * workout (Swap today's workout, as a past workout: kind 'past'); with null it is an extra workout, nothing swapped.
+ * "From your coach" / "Coach’s version": a new log of `plan` as the coach wrote it, done today. It is unplanned (no
+ * workoutId: the planned workout stays on its own day, never marked done by it) but keeps the plan's exercise links
+ * (plannedWorkoutExerciseId, a hint with no foreign key), so followedPlan finds the exact plan later, through renames
+ * and same-name workouts, and the logger shows the plan's targets. The coach website lists it as a workout the client
+ * added while its links still resolve. With `replacesWorkoutId` it is done instead of today's planned workout (Swap
+ * today's workout, as a past workout: kind 'past'); with null it is an extra workout, nothing swapped.
  */
 export function logFromCoachPlan(plan: WorkoutDoc, replacesWorkoutId: string | null, makeId: () => string, nowIso: string): WorkoutLogDoc {
-  const started = startLogFromWorkout(plan, makeId, nowIso);
-  const log: WorkoutLogDoc = {
-    ...started,
-    workoutId: null,
-    blocks: started.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, plannedWorkoutExerciseId: null })) })),
-  };
+  const log: WorkoutLogDoc = { ...startLogFromWorkout(plan, makeId, nowIso), workoutId: null };
   return replacesWorkoutId === null ? log : { ...log, swap: { replacesWorkoutId, kind: 'past' } };
 }

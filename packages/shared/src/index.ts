@@ -365,6 +365,7 @@ export {
   didItLabel,
   followedPlan,
   isChanged,
+  linkedPlanExerciseIds,
   logFromCoachPlan,
   planChanges,
   planChangesLine,

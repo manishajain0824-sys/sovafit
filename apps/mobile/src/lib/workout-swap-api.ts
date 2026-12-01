@@ -6,6 +6,7 @@ import {
   LOG_STATUSES,
   WORKOUT_TREE_SELECT,
   coachChoiceRange,
+  linkedPlanExerciseIds,
   localToday,
   pastWorkoutChoices,
   splitFullName,
@@ -158,8 +159,8 @@ async function plannedByIds(me: string, ws: string, ids: readonly string[]): Pro
 /**
  * Everything the "Log a workout" sheet shows (workoutPickerGroups): the coach's planned workouts of this week and the
  * two before (coachChoiceRange), and the client's finished workouts with their current coach, newest first, each with
- * the plan it followed (followedPlan) to tell whether it changed. A
- * workout none of whose exercises can still be logged is left out. `excludeId`: today's workout being swapped.
+ * the plan it followed (followedPlan: its own planned workout, or the one a coach copy's exercises link to) to tell
+ * whether it changed. A workout none of whose exercises can still be logged is left out. `excludeId`: today's workout being swapped.
  */
 export async function fetchPickerData(excludeId: string | null): Promise<PickerData> {
   const me = await myId();
@@ -194,14 +195,34 @@ export async function fetchPickerData(excludeId: string | null): Promise<PickerD
   const windowRows = windowRes.data as unknown as WorkoutTreeRow[];
   const planned = windowRows.map((r) => ({ doc: workoutRowToDoc(r), scheduledOn: r.scheduled_on ?? '' }));
   const rows = (logsRes.data as unknown as LogShapeRow[]).flatMap((r) => (r.finished_at ? [toPastLog({ ...r, finished_at: r.finished_at })] : []));
-  const usable = await fetchUsableExercises(rows.flatMap((r) => r.exerciseIds));
-  const past = withUsableExercises(rows, usable);
-
-  // The planned workouts the newest of each name were logged against, when not already read (followedPlan).
+  // The plans the newest of each name followed (followedPlan, by link only), when not already read: a planned log's own
+  // workout, or the workout a coach copy's exercises link to (workout_exercises.id → workout_id). Read alongside the
+  // usable-exercise check; a log the check later drops just has its plan read for nothing.
   const plans = new Map(planned.map((w) => [w.doc.id, w.doc]));
-  const newest = new Set(pastWorkoutChoices(past.map((p) => ({ logId: p.logId, name: p.log.name, finishedAt: p.finishedAt })), past.length).map((n) => n.logId));
-  const ownIds = past.flatMap((p) => (newest.has(p.logId) && p.log.workoutId && !plans.has(p.log.workoutId) ? [p.log.workoutId] : []));
-  for (const doc of await plannedByIds(me, ws, ownIds)) plans.set(doc.id, doc);
+  const known = new Set(planned.flatMap((w) => w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.id))));
+  const newest = new Set(pastWorkoutChoices(rows.map((p) => ({ logId: p.logId, name: p.log.name, finishedAt: p.finishedAt })), rows.length).map((n) => n.logId));
+  const heads = rows.filter((p) => newest.has(p.logId));
+  const ownIds = heads.flatMap((p) => (p.log.workoutId && !plans.has(p.log.workoutId) ? [p.log.workoutId] : []));
+  // One link per log is enough to find its plan.
+  const links = heads.flatMap((p) => {
+    if (p.log.workoutId) return [];
+    const link = linkedPlanExerciseIds(p.log).find((id) => !known.has(id) && UUID.test(id));
+    return link ? [link] : [];
+  });
+  const [usable, linkedPlans] = await Promise.all([
+    fetchUsableExercises(rows.flatMap((r) => r.exerciseIds)),
+    (async () => {
+      let linkedIds: string[] = [];
+      if (links.length > 0) {
+        const { data, error } = await supabase.from('workout_exercises').select('workout_id').eq('client_id', me).eq('workspace_id', ws).in('id', [...new Set(links)]);
+        if (error) throw new Error(`plan links: ${error.message}`);
+        linkedIds = data.map((r) => r.workout_id);
+      }
+      return plannedByIds(me, ws, [...ownIds, ...linkedIds]);
+    })(),
+  ]);
+  const past = withUsableExercises(rows, usable);
+  for (const doc of linkedPlans) plans.set(doc.id, doc);
 
   const groups = workoutPickerGroups({ planned, past, plans, today, excludeId });
   return { coachFirstName: coachName ? splitFullName(coachName).firstName || null : null, ...groups };

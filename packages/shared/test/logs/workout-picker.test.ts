@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { addLogExercise, completeSet, finishLog, pickChoice, swapLogExercise } from '../../src/logs/ops';
 import type { WorkoutLogDoc } from '../../src/logs/schema';
-import { startLogFromWorkout } from '../../src/logs/start';
+import { emptyLog, startLogFromWorkout } from '../../src/logs/start';
 import {
   coachChoiceRange,
   coachChoiceWhen,
   didItLabel,
   isChanged,
+  linkedPlanExerciseIds,
   logFromCoachPlan,
   planChanges,
   planChangesLine,
@@ -170,7 +171,7 @@ describe('workoutPickerGroups', () => {
     expect(repeat[0]!.changes?.swaps).toEqual([{ done: 'Push-up', planned: 'Dumbbell Bench Press' }]);
   });
 
-  it('keeps the newest of a name, and compares a coach copy with the coach’s workout of its name', () => {
+  it('keeps the newest of a name; a coach copy done as written is offered only under the coach', () => {
     const copy = doAll(logFromCoachPlan(lowerB, null, uuid, AT));
     expect(copy.workoutId).toBeNull();
     let older = startLogFromWorkout(lowerB, uuid, AT);
@@ -184,32 +185,61 @@ describe('workoutPickerGroups', () => {
     expect(repeat).toEqual([]);
   });
 
-  it('keeps a workout the client built, untagged, and one whose plan is outside the window', () => {
-    const unlinked = doAll(logFromCoachPlan(named(fixtureWorkout(), 'Hotel gym'), null, uuid, AT));
+  it('compares a copy of last week’s same-name workout with last week’s, not this week’s', () => {
+    // oldA (23 Nov) and fullA (30 Nov) are both "Full Body A" with different exercises.
+    const copy = doAll(logFromCoachPlan(oldA, null, uuid, AT));
+    const { repeat } = workoutPickerGroups({ planned, past: [past(copy, AT)], plans, today: TODAY });
+    // Done exactly as last week's plan: no Changed tag (by name it would have been compared with fullA and tagged).
+    expect(repeat.map((r) => [r.name, r.plan?.id, r.changes])).toEqual([['Full Body A', oldA.id, null]]);
+  });
+
+  it('keeps the tag through a coach rename', () => {
+    let log = logFromCoachPlan(lowerB, null, uuid, AT);
+    log = swapLogExercise(log, exAt(log, 0, 0).id, { id: uuid(), name: 'Push-up', trackingType: 'reps' }, AT);
+    const renamed = { ...lowerB, name: 'Legs Day' };
+    const renamedPlans = new Map(plans).set(lowerB.id, renamed);
+    const renamedPlanned = planned.map((w) => (w.doc.id === lowerB.id ? { ...w, doc: renamed } : w));
+    const { repeat } = workoutPickerGroups({ planned: renamedPlanned, past: [past(doAll(log), AT)], plans: renamedPlans, today: TODAY });
+    expect(repeat).toHaveLength(1);
+    expect(repeat[0]!.name).toBe('Lower B');
+    expect(repeat[0]!.plan?.id).toBe(lowerB.id);
+    expect(repeat[0]!.changes?.swaps).toHaveLength(1);
+  });
+
+  it('never compares a workout the client built with a coach workout of the same name', () => {
+    let own = emptyLog('Full Body A', uuid, AT);
+    own = addLogExercise(own, { id: uuid(), name: 'Rowing', trackingType: 'time' }, uuid, AT);
+    const { repeat } = workoutPickerGroups({ planned, past: [past(doAll(own), AT)], plans, today: TODAY });
+    expect(repeat.map((r) => [r.name, r.plan, r.changes])).toEqual([['Full Body A', null, null]]);
+  });
+
+  it('tags a copy whose plan is older than 3 weeks (found by its links), and keeps it under Repeat when unchanged', () => {
     const tooOld = planned[3]!.doc;
-    const oldLog = doAll(startLogFromWorkout(tooOld, uuid, AT));
-    const { repeat } = workoutPickerGroups({
-      planned,
-      past: [past(unlinked, '2026-11-29T10:00:00Z'), past(oldLog, '2026-11-15T10:00:00Z')],
-      plans,
-      today: TODAY,
-    });
-    expect(repeat.map((r) => [r.name, r.changes, r.plan?.id ?? null])).toEqual([
-      ['Hotel gym', null, null],
-      ['Too old', null, tooOld.id],
-    ]);
+    let changed = logFromCoachPlan(tooOld, null, uuid, AT);
+    changed = addLogExercise(changed, { id: uuid(), name: 'Plank', trackingType: 'time' }, uuid, AT);
+    const { repeat } = workoutPickerGroups({ planned, past: [past(doAll(changed), AT)], plans, today: TODAY });
+    expect(repeat.map((r) => [r.plan?.id, r.changes?.added])).toEqual([[tooOld.id, 1]]);
+    const same = workoutPickerGroups({ planned, past: [past(doAll(logFromCoachPlan(tooOld, null, uuid, AT)), AT)], plans, today: TODAY });
+    expect(same.repeat.map((r) => [r.name, r.changes])).toEqual([['Too old', null]]);
+  });
+
+  it('has no tag when the log’s links don’t resolve to a plan that was read', () => {
+    const copy = doAll(logFromCoachPlan(lowerB, null, uuid, AT));
+    const { repeat } = workoutPickerGroups({ planned: [], past: [past(copy, AT)], plans: new Map<string, WorkoutDoc>(), today: TODAY });
+    expect(repeat.map((r) => [r.plan, r.changes])).toEqual([[null, null]]);
   });
 });
 
 describe('logFromCoachPlan', () => {
-  it('copies the plan as written, unplanned, with no plan links', () => {
+  it('copies the plan as written, unplanned, keeping its exercise links', () => {
     const p = plan();
     const log = logFromCoachPlan(p, null, uuid, AT);
     expect(log.workoutId).toBeNull();
     expect(log.swap).toBeUndefined();
     expect(log.name).toBe('Full Body A');
     expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))).toEqual(p.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)));
-    expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.plannedWorkoutExerciseId)).every((id) => id === null)).toBe(true);
+    expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.plannedWorkoutExerciseId))).toEqual(p.blocks.flatMap((b) => b.exercises.map((e) => e.id)));
+    expect(linkedPlanExerciseIds(log)).toEqual(p.blocks.flatMap((b) => b.exercises.map((e) => e.id)));
   });
 
   it('swaps today’s planned workout as a past workout', () => {
