@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { FIGURE_HEIGHT, FIGURE_WIDTH, calloutLayout, mergeColocatedPins, separatePins, type BodyView, type Callout, type MapPin } from '@caltracker/shared';
+import { FIGURE_HEIGHT, FIGURE_WIDTH, calloutLayout, flagCalloutPins, type BodyView, type Callout, type MapPin } from '@caltracker/shared';
 import { BodyMap, type BodyMapProps } from '@/components/body-map/body-map';
 import styles from './flags.module.css';
 
@@ -37,17 +37,17 @@ export function FlagCalloutMap({
   /** Where this figure's labels go when the two figures sit side by side (all outside: front left, back right). */
   outward: 'left' | 'right';
 } & Omit<BodyMapProps, 'view' | 'pins' | 'size'>) {
-  // Flags on the same spot share one pin ("2,3"); the rest are nudged apart, never off their body part.
-  const { drawn, members } = mergeColocatedPins(pins);
-  const spread = separatePins(drawn, u(PIN_ROOM_PX), { view });
-  const labelPins = spread.flatMap((d) => (members.get(d.key) ?? [d]).map((m) => ({ ...m, x: d.x, y: d.y })));
+  // Flags on the same spot share one pin ("2,3") and one label with a line each; the rest are nudged apart, never off
+  // their body part. Every leader ends at the pin showing its number.
+  const { drawn: spread, labels: labelPins } = flagCalloutPins(pins, view, u(PIN_ROOM_PX), skip);
   const options = {
     labelHeight: u(LABEL_H_PX),
     gap: u(LABEL_GAP_PX),
     height: FIGURE_HEIGHT,
     ring: u(RING_PX),
     lead: u(LEAD_PX),
-    ...(skip ? { skip } : {}),
+    // Leaders keep clear of every pin, the unlabelled ones (a Both flag's other side) too.
+    obstacles: spread,
   };
   // Two layouts, and the card's width picks one (flags.module.css): labels either side of one figure a row, or all
   // outside when the front and back sit side by side.
@@ -89,9 +89,19 @@ function Layer({ mode, layout: { callouts, height } }: { mode: 'beside' | 'outsi
           data-testid="flag-callout"
           title={c.pin.title}
           aria-hidden="true"
-          style={{ top: Math.round(c.y * SCALE - LABEL_H_PX / 2) }}
+          style={{ top: Math.round(c.y * SCALE - (LABEL_H_PX * (c.pin.lines?.length || 1)) / 2) }}
+          data-lines={c.pin.lines ? c.pin.lines.length : undefined}
         >
-          <FlagLabelWords pin={c.pin} />
+          {c.pin.lines ? (
+            // A shared pin: a line per flag, one leader.
+            c.pin.lines.map((m) => (
+              <span key={m.key} className={styles.calloutLine}>
+                <FlagLabelWords pin={m} />
+              </span>
+            ))
+          ) : (
+            <FlagLabelWords pin={c.pin} />
+          )}
         </span>
       ))}
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIGURE_AREAS, calloutLayout, flagLabel, flagLabelText, mergeColocatedPins, separatePins, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
+import { FIGURE_AREAS, calloutLayout, flagCalloutPins, flagLabel, flagLabelText, mergeColocatedPins, separatePins, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
 
 // The body map's tap targets and pins, shared by the coach website and the client app (moved from
 // apps/web/src/components/body-map/state.ts so both draw and hit-test the same way).
@@ -212,6 +212,48 @@ describe('callout labels beside the figure', () => {
     // The neck and shoulder keep at least the room asked for.
     const pair = separatePins(mergeColocatedPins(flagPins(flags.slice(0, 2), 'front')).drawn, 49, { view: 'front' });
     expect(Math.hypot(pair[0]!.x - pair[1]!.x, pair[0]!.y - pair[1]!.y)).toBeGreaterThanOrEqual(48.9);
+  });
+
+  it('every leader ends at the pin that shows its number; a shared pin gets one label with a line per flag', () => {
+    const flags = [
+      { id: 's', region: 'shoulders', side: 'R', type: 'pain' },
+      { id: 'b', region: 'knee', side: 'both', type: 'pain' },
+      { id: 'l', region: 'knee', side: 'L', type: 'injury' },
+      { id: 'n', region: 'neck', side: 'centre', type: 'injury' },
+    ] as const;
+    for (const view of ['front', 'back'] as const) {
+      const { drawn, labels } = flagCalloutPins(flagPins(flags, view), view, 49);
+      const shared = labels.find((l) => l.lines);
+      expect(shared!.lines!.map((m) => m.label)).toEqual(['2', '3']);
+      // Both knees and the left knee are labelled once, at "2,3"; the right knee's plain "2" has no label of its own.
+      expect(labels.filter((l) => l.group === 'b' || l.group === 'l')).toEqual([]);
+      for (const only of [undefined, 'left', 'right'] as const) {
+        const { callouts } = calloutLayout(labels, { ...opts, ring: 21.8, obstacles: drawn, ...(only ? { only } : {}) });
+        expect(callouts).toHaveLength(3);
+        // Clear of every drawn pin, the unlabelled right knee "2" too.
+        expect(clearOfPins(callouts.map((c) => ({ ...c, pin: drawn.find((d) => d.x === c.pin.x && d.y === c.pin.y)! })), drawn, 21.8), `${view} ${only}`).toBe(true);
+        for (const c of callouts) {
+          const numbers = (c.pin.lines ?? [c.pin]).map((m) => m.label);
+          // The drawn pin carrying exactly those numbers...
+          const pinOf = drawn.find((d) => d.label === numbers.join(','))!;
+          expect(pinOf, `${view} ${numbers.join(',')}`).toBeDefined();
+          // ...is where the leader starts: on its ring, out level or straight up or down.
+          const [start] = c.route;
+          expect(Math.hypot(start!.x - pinOf.x, start!.y - pinOf.y)).toBeCloseTo(21.8, 1);
+        }
+      }
+    }
+    // Skipped on this view (labelled on the other): a shared pin with all its flags skipped has no label.
+    expect(flagCalloutPins(flagPins(flags, 'back'), 'back', 49, new Set(['b', 'l'])).labels.some((l) => l.lines)).toBe(false);
+  });
+
+  it('stacks a shared pin\'s taller label without overlapping its neighbours', () => {
+    const two = { ...pin('m', 60, 100), lines: [pin('a', 60, 100), pin('b', 60, 100)] };
+    const { callouts } = calloutLayout([pin('x', 60, 90), two, pin('y', 60, 110)], { ...opts, only: 'left' });
+    const [x, m, y] = callouts;
+    // Heights 40, 80, 40 with gaps of 8: centres at least 60 + 8 apart.
+    expect(m!.y - x!.y).toBeGreaterThanOrEqual(68);
+    expect(y!.y - m!.y).toBeGreaterThanOrEqual(68);
   });
 
   it('skips flags labelled on the other view', () => {

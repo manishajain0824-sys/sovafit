@@ -44,6 +44,8 @@ export type MapPin = {
   short?: FlagLabel;
   /** The flag it belongs to: a Both flag has a pin on each side, and gets one label. */
   group?: string;
+  /** A shared pin's flags ("2,3"): one label for the pin, a line per flag. */
+  lines?: readonly MapPin[];
   /** The body part and side it marks (flagPins), so a nudged pin can stay on it. */
   on?: { region: BodyRegionId; side: RegionSide };
 };
@@ -277,6 +279,8 @@ export type CalloutOptions = {
   skip?: ReadonlySet<string>;
   /** Every label on one side (two figures side by side, labels outside them), else each on its best side. */
   only?: 'left' | 'right';
+  /** Every pin drawn on the figure, labelled or not: leaders keep clear of them all (default: the pins given). */
+  obstacles?: readonly MapPin[];
 };
 
 /**
@@ -297,12 +301,13 @@ export function calloutLayout(pins: readonly MapPin[], o: CalloutOptions): { cal
   for (const p of named) groups.set(p.group ?? p.key, [...(groups.get(p.group ?? p.key) ?? []), p]);
   const mid = FIGURE_WIDTH / 2;
   const clearance = o.ring + 2;
+  const others = o.obstacles ?? pins;
   // The way out at height y from x to the figure's edge on a side, clear of every other pin's ring.
   const wayClear = (p: MapPin, side: 'left' | 'right', y: number) =>
-    !pins.some((q) => q !== p && Math.abs(q.y - y) < clearance && (side === 'left' ? q.x < p.x + clearance : q.x > p.x - clearance) && Math.abs(q.x - p.x) > 0.5);
+    !others.some((q) => q !== p && Math.abs(q.y - y) < clearance && (side === 'left' ? q.x < p.x + clearance : q.x > p.x - clearance) && Math.abs(q.x - p.x) > 0.5);
   // The step up or down from the pin to y, clear of other pins.
   const hopClear = (p: MapPin, y: number) =>
-    !pins.some((q) => q !== p && Math.abs(q.x - p.x) < clearance && q.y > Math.min(p.y, y) - clearance && q.y < Math.max(p.y, y) + clearance);
+    !others.some((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y) > 0.5 && Math.abs(q.x - p.x) < clearance && q.y > Math.min(p.y, y) - clearance && q.y < Math.max(p.y, y) + clearance);
   /** The height the leader leaves at: the pin's own when clear, else the nearest clear one above or below. */
   const exitY = (p: MapPin, side: 'left' | 'right'): number | null => {
     if (wayClear(p, side, p.y)) return p.y;
@@ -330,17 +335,18 @@ export function calloutLayout(pins: readonly MapPin[], o: CalloutOptions): { cal
     const best = options.sort((a, b) => a.cost - b.cost)[0]!;
     sides[best.side].push({ pin: best.p, exit: best.exit });
   }
-  const step = o.labelHeight + o.gap;
-  const half = o.labelHeight / 2;
   let total = o.height;
   const callouts: Callout[] = [];
   for (const side of ['left', 'right'] as const) {
     const list = sides[side].sort((a, b) => a.exit - b.exit || a.pin.x - b.pin.x);
+    // A shared pin's label has a line per flag, so it is taller.
+    const halves = list.map((l) => (o.labelHeight * (l.pin.lines?.length || 1)) / 2);
+    const step = (i: number) => halves[i - 1]! + halves[i]! + o.gap;
     const ys = list.map((l) => l.exit);
-    for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i]!, i === 0 ? half : ys[i - 1]! + step);
-    for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i]!, i === ys.length - 1 ? o.height - half : ys[i + 1]! - step);
-    for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i]!, i === 0 ? half : ys[i - 1]! + step);
-    if (ys.length) total = Math.max(total, ys[ys.length - 1]! + half);
+    for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i]!, i === 0 ? halves[0]! : ys[i - 1]! + step(i));
+    for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i]!, i === ys.length - 1 ? o.height - halves[i]! : ys[i + 1]! - step(i + 1));
+    for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i]!, i === 0 ? halves[0]! : ys[i - 1]! + step(i));
+    if (ys.length) total = Math.max(total, ys[ys.length - 1]! + halves[ys.length - 1]!);
     // Lanes in the lead: 0 is outermost (next to the labels).
     const down = list.map((_, i) => i).filter((i) => ys[i]! > list[i]!.exit + 0.5);
     const up = list.map((_, i) => i).filter((i) => ys[i]! < list[i]!.exit - 0.5).reverse();
@@ -370,4 +376,29 @@ export function calloutLayout(pins: readonly MapPin[], o: CalloutOptions): { cal
     });
   }
   return { callouts, height: total };
+}
+
+/**
+ * The label units for a figure's pins (the coach site's labelled map): pins on one spot drawn as one ("2,3"), nudged
+ * apart on their body parts, then one label per drawn shared pin (a line per flag) and one per other flag. A flag on
+ * a shared pin is labelled only there, so every leader ends at the pin showing its number. Flags in `skip` (labelled
+ * on the other view) get none; a shared pin is skipped when all its flags are.
+ */
+export function flagCalloutPins(pins: readonly MapPin[], view: BodyView, minDistance: number, skip?: ReadonlySet<string>): { drawn: MapPin[]; labels: MapPin[] } {
+  const { drawn: merged, members } = mergeColocatedPins(pins);
+  const drawn = separatePins(merged, minDistance, { view });
+  const shared = drawn.filter((d) => (members.get(d.key)?.length ?? 0) > 1);
+  const onShared = new Set(shared.flatMap((d) => members.get(d.key)!.map((m) => m.group ?? m.key)));
+  const labels: MapPin[] = [];
+  for (const d of drawn) {
+    const list = members.get(d.key) ?? [d];
+    if (list.length > 1) {
+      const shown = list.filter((m) => !(m.group && skip?.has(m.group)));
+      if (shown.length === 0) continue;
+      labels.push({ ...d, group: `pin:${d.key}`, name: shown.map((m) => m.name ?? '').join('; '), lines: shown });
+    } else if (!onShared.has(d.group ?? d.key) && !(d.group && skip?.has(d.group))) {
+      labels.push(d);
+    }
+  }
+  return { drawn, labels };
 }

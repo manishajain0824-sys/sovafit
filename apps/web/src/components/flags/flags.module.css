@@ -56,6 +56,10 @@
 .leader { fill: none; stroke: var(--ct-ink-muted); stroke-width: 1; opacity: 0.55; }
 .callout { font-size: var(--ct-size-caption); line-height: var(--callout-label-h); color: var(--ct-ink-muted); white-space: nowrap; }
 .calloutNumber { flex: none; font-weight: 800; color: var(--ct-ink); }
+/* A shared pin's label: a line per flag, stacked. */
+.callout[data-lines] { flex-direction: column; align-items: stretch; height: auto; }
+.callout[data-side='left'][data-lines] { align-items: flex-end; }
+.calloutLine { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--callout-label-h); }
 .calloutSide { flex: none; font-weight: 700; color: var(--ct-ink); }
 .calloutPart { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .calloutType { flex: none; font-weight: 600; }

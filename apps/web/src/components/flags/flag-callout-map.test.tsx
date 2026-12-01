@@ -73,7 +73,11 @@ describe('flags on one spot, and labels measured in the real font', () => {
     // Its ring stays on the left knee (front view: the viewer's right; the knee is a circle of 8 at 121, 293).
     const ring = /<circle cx="([\d.]+)" cy="([\d.]+)" r="3\d\.[^"]*"/.exec(html)!;
     expect(Math.hypot(Number(ring[1]) - 121, Number(ring[2]) - 293)).toBeLessThanOrEqual(8);
-    expect(labels(html)).toEqual(['1. Right shoulder · Pain', '2. Both knees · Pain', '3. Left knee · Injury']);
+    // One label for the shared pin, a line per flag, and one leader for it.
+    expect(labels(html)).toEqual(['1. Right shoulder · Pain', '2. Both knees · Pain; 3. Left knee · Injury']);
+    expect(html).toMatch(/data-lines="2"><span[^>]*><b[^>]*>2<\/b>(?:(?!data-testid).)*<b[^>]*>3<\/b>/);
+    const beside = html.split('data-mode="outside"')[0] ?? '';
+    expect(beside.match(/<polyline/g)).toHaveLength(2);
   });
 
   it('measures at the size the labels really use, so a phone\'s 13 px text can tip the card to the key', () => {
