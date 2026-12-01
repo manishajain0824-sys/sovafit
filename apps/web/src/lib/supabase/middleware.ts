@@ -13,7 +13,7 @@ export function skipsSecurityCheck(path: string): boolean {
   return (
     path === '/sign-in' || path === '/forgot-password' || path === '/set-password' || path === '/not-a-coach' ||
     path === '/security' || path.startsWith('/security/') || path.startsWith('/auth/') || path.startsWith('/invite/') ||
-    path === '/csp-report'
+    path === '/csp-report' || path === '/api/vouch'
   );
 }
 

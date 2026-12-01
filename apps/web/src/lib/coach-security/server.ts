@@ -1,9 +1,20 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { decide, lastAuthAt, routeFor, type AmrEntry, type SecurityFacts, type Verdict } from './rule';
+import { decide, lastAuthAt, routeFor, type SecurityFacts, type Verdict } from './rule';
+import {
+  SECURITY_ROW_SELECT,
+  buildFacts,
+  proofExpiry,
+  readSecurityCookiesWith,
+  vouchIsFresh,
+  type SecurityCookies,
+  type SecurityRow,
+  type SecureVia,
+  type SessionClaims,
+} from './facts';
 import { usableSecret } from './signing';
-import { vouchForSession, type SecureVia } from './store';
+import { vouchForSession } from './store';
 import {
   FRESH_PROOF_COOKIE,
   FRESH_PROOF_SECONDS,
@@ -13,15 +24,14 @@ import {
   SESSION_STEP_SECONDS,
   TRUSTED_DEVICE_COOKIE,
   TRUSTED_DEVICE_SECONDS,
-  readSessionStep,
-  readTrustedDevice,
   securityCookieOptions,
   sessionStepToken,
   trustedDeviceToken,
-  type SessionStep,
   type SessionStepKind,
-  type TrustedDevice,
 } from './tokens';
+
+// The pure parts live in facts.ts (shared with the Worker's /api/vouch, src/worker/vouch.ts); re-exported for callers.
+export { buildFacts, proofExpiry, sessionClaims, type SecurityCookies, type SecurityRow, type SessionClaims } from './facts';
 
 // Glue between the pure rule and Next.js: reads the JWT claims, the two signed cookies and the coach's own
 // coach_security row (RLS), and writes the cookies. Used by the proxy, requireCoach and the /security pages.
@@ -39,73 +49,15 @@ export function recoveryPepper(): string {
   return s;
 }
 
-type Claims = { sub?: unknown; session_id?: unknown; aal?: unknown; amr?: unknown };
-
-export type SessionClaims = { userId: string; sessionId: string | null; aal: string | null; amr: AmrEntry[] };
-
-/** The parts of the verified JWT the rule needs. */
-export function sessionClaims(claims: Claims): SessionClaims | null {
-  if (typeof claims.sub !== 'string' || !claims.sub) return null;
-  // A bare-string amr entry has no time: it gets 0 ("long ago"), so it can never outlast a sign-out-everywhere.
-  const amr: AmrEntry[] = Array.isArray(claims.amr)
-    ? claims.amr.flatMap((e: unknown): AmrEntry[] => {
-        if (typeof e === 'string') return [{ method: e, timestamp: 0 }];
-        if (e && typeof e === 'object' && typeof (e as AmrEntry).method === 'string' && typeof (e as AmrEntry).timestamp === 'number') {
-          return [{ method: (e as AmrEntry).method, timestamp: (e as AmrEntry).timestamp }];
-        }
-        return [];
-      })
-    : [];
-  return {
-    userId: claims.sub,
-    sessionId: typeof claims.session_id === 'string' ? claims.session_id : null,
-    aal: typeof claims.aal === 'string' ? claims.aal : null,
-    amr,
-  };
+export function readSecurityCookies(get: (name: string) => string | undefined): Promise<SecurityCookies> {
+  return readSecurityCookiesWith(cookieSecret(), get);
 }
-
-export type SecurityCookies = { trustedDevice: TrustedDevice | null; sessionStep: SessionStep | null };
-
-export async function readSecurityCookies(get: (name: string) => string | undefined): Promise<SecurityCookies> {
-  const secret = cookieSecret();
-  if (!secret) return { trustedDevice: null, sessionStep: null };
-  const [trustedDevice, sessionStep] = await Promise.all([
-    readTrustedDevice(secret, get(TRUSTED_DEVICE_COOKIE)),
-    readSessionStep(secret, get(SESSION_STEP_COOKIE)),
-  ]);
-  return { trustedDevice, sessionStep };
-}
-
-export type SecurityRow = {
-  device_epoch: number;
-  epoch_at: string | null;
-  epoch_keep_session: string | null;
-  codes_generated_at: string | null;
-  totp_factor_id: string | null;
-};
 
 /** The coach's own coach_security row through RLS (null = no row yet = epoch 0, set-up unfinished). */
 export async function loadSecurityRow(supabase: SupabaseClient<Database>, userId: string): Promise<SecurityRow | null> {
-  const { data, error } = await supabase
-    .from('coach_security')
-    .select('device_epoch, epoch_at, epoch_keep_session, codes_generated_at, totp_factor_id')
-    .eq('user_id', userId)
-    .maybeSingle();
+  const { data, error } = await supabase.from('coach_security').select(SECURITY_ROW_SELECT).eq('user_id', userId).maybeSingle();
   if (error) throw new Error(`Could not load sign-in security: ${error.message}`);
   return data;
-}
-
-export function buildFacts(claims: SessionClaims, row: SecurityRow | null, cookies: SecurityCookies): SecurityFacts {
-  return {
-    ...claims,
-    deviceEpoch: row?.device_epoch ?? 0,
-    epochAt: row?.epoch_at ? Date.parse(row.epoch_at) / 1000 : null,
-    epochKeepSession: row?.epoch_keep_session ?? null,
-    codesSaved: Boolean(row?.codes_generated_at),
-    trustedDevice: cookies.trustedDevice,
-    sessionStep: cookies.sessionStep,
-    nowSeconds: Math.floor(Date.now() / 1000),
-  };
 }
 
 /**
@@ -200,12 +152,6 @@ export async function loadVouch(supabase: SupabaseClient<Database>, sessionId: s
   return { expires_at: row.data?.expires_at ?? null, ok: ok.data === true };
 }
 
-/** When the proof behind a secure verdict runs out: the trusted-device cookie, else the session-step cookie. */
-export function proofExpiry(facts: SecurityFacts, via: SecureVia): Date {
-  const exp = via === 'trusted_device' ? facts.trustedDevice?.exp : facts.sessionStep?.exp;
-  return new Date((exp ?? facts.nowSeconds + SESSION_STEP_SECONDS) * 1000);
-}
-
 /**
  * The website's rule passed for this session: vouch for it so the same token reaches the coach's data in the database.
  * `expiresAt`: when the proof (cookie) behind it runs out.
@@ -231,7 +177,7 @@ export async function ensureVouched(
   existing: VouchState | null,
 ): Promise<void> {
   if (state.verdict.kind !== 'secure') return;
-  if (existing?.ok && existing.expires_at && Date.parse(existing.expires_at) > Date.now() + 5 * 60_000) return;
+  if (vouchIsFresh(existing)) return;
   const via = state.verdict.via;
   await vouch(claims, via, proofExpiry(state.facts, via));
 }
