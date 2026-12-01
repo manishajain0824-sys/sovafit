@@ -32,6 +32,7 @@ import { loadClientStrength } from '@/lib/client-strength';
 import { LiveRefresh } from '@/components/live-refresh';
 import { loadPickerHistory, pickerHints } from '@/lib/picker-hints';
 import { renderTime } from '@/lib/live-refresh';
+import { changesFromPlan, type PlanChangeLogRow } from '@/lib/plan-changes';
 import { isClientAdded, resolvedPlanLinks } from '@/lib/plan-links';
 import { loadPlannedNames, swapText } from '@/lib/workout-swaps';
 import styles from '@/components/calendar/calendar.module.css';
@@ -55,11 +56,14 @@ const secondsBetween = (from: string, to: string) => Math.max(0, Math.floor((Dat
 // its shape; CalendarRow describes it.
 const CALENDAR_SELECT =
   `${WORKOUT_TREE_SELECT}, customised_at, program_assignments(program_name, programs(live_sync)), ` +
-  'done_logs:workout_logs(id, started_at, finished_at, logged_by), started_logs:workout_logs(id), live_logs:workout_logs(id)';
+  'done_logs:workout_logs(id, name, started_at, finished_at, logged_by, ' +
+  'log_blocks(position, log_exercises(position, exercise_id, planned_workout_exercise_id, ' +
+  'exercises!log_exercises_exercise_id_fkey(name), log_sets(completed_at)))), ' +
+  'started_logs:workout_logs(id), live_logs:workout_logs(id)';
 type CalendarRow = WorkoutTreeRow & {
   customised_at: string | null;
   program_assignments: { program_name: string; programs: { live_sync: boolean } | null } | null;
-  done_logs: { id: string; started_at: string; finished_at: string | null; logged_by: string | null }[];
+  done_logs: ({ id: string; name: string; started_at: string; finished_at: string | null; logged_by: string | null } & PlanChangeLogRow)[];
   started_logs: { id: string }[];
   live_logs: { id: string }[];
 };
@@ -228,6 +232,8 @@ export default async function ClientPage({
   const toEntries = (rows: CalendarRow[]): CalendarEntry[] => rows.flatMap((w) => {
     if (!w.scheduled_on) return [];
     const log = w.done_logs[0];
+    const doc = workoutRowToDoc(w);
+    const changes = log ? changesFromPlan(doc, log) : null;
     return [
       {
         id: w.id,
@@ -237,8 +243,9 @@ export default async function ClientPage({
         logId: log?.id ?? null,
         ...(log?.finished_at ? { finishedAt: log.finished_at, durationS: secondsBetween(log.started_at, log.finished_at) } : {}),
         loggedByCoach: log ? isLoggedByCoach({ loggedBy: log.logged_by, clientId: client.id }) : false,
+        ...(changes ? { changes } : {}),
         ...(!log && w.live_logs.length > 0 ? { inProgress: true } : {}),
-        preview: workoutPreview(workoutRowToDoc(w), units),
+        preview: workoutPreview(doc, units),
         ...(w.program_assignments
           ? {
               liveSync: {
