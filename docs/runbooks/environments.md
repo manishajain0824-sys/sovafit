@@ -342,7 +342,8 @@ Good to know before turning it on:
 
 The phone reads one row, `public.app_config`, at launch and each time it comes back to the foreground. A phone whose
 build number is below `ios_min_build` shows only the "Let's get you up to date" screen (signed in or out, no way to
-dismiss it) with an **Open TestFlight** button to `ios_update_url`. `ios_latest_build` is shown on that screen as
+dismiss it) with an **Update in TestFlight** button to `ios_update_url`
+(it says **Update in the App Store** for any link that is not testflight.apple.com). `ios_latest_build` is shown on that screen as
 "Newest (N)". If the phone can't read the row (offline, error), it never blocks.
 
 1. Upload the build and wait until TestFlight shows it **approved** (Beta App Review) and available to the external
