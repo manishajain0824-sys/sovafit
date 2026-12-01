@@ -412,7 +412,7 @@ export {
 export { stepSetValue } from './logs/steppers';
 export type { StepField } from './logs/steppers';
 export type { ResultSet, WeightOpts } from './logs/format';
-export { EMPTY_VALUES, lastTimeFor, resolveSetValues, valuesToPatch } from './logs/prefill';
+export { EMPTY_VALUES, lastTimeFor, resolveSetValues, resolveWeightKg, valuesToPatch } from './logs/prefill';
 export type { SetValues } from './logs/prefill';
 export {
   AUTO_FINISH_IDLE_MS,
@@ -1016,6 +1016,7 @@ export {
   addedWeightBox,
   bodyweightDropPlan,
   currentRound,
+  fillAddedWeights,
   fillFromPast,
   formatBodyweightLoad,
   formatBodyweightSet,
@@ -1024,6 +1025,7 @@ export {
   loggerDropButton,
   loggerNextLabel,
   loggerRowCanDrop,
+  loggerSetValues,
   loggerStops,
   loggerStrip,
   nextStop,

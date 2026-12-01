@@ -137,6 +137,19 @@ export function resolveSetValues(
   return out;
 }
 
+/**
+ * The weight rules 1–7 for one set whatever the exercise tracks (logger v2: the optional added weight of a bodyweight
+ * exercise pre-fills the way a weight does: the client's own, carried forward, the plan's, then last time's). Rounded
+ * like resolveSetValues with `units`. Null for an unknown set or nothing to go on.
+ */
+export function resolveWeightKg(ex: Pick<LogExerciseDoc, 'sets'>, setId: string, lastTime: readonly ResultSet[], units?: Units): number | null {
+  const index = ex.sets.findIndex((s) => s.id === setId);
+  if (index < 0) return null;
+  const w = resolveField(ex.sets, index, 'weightKg', lastTime);
+  if (units && w !== null && ex.sets[index]!.actualWeightKg === null) return prefillWeightKg(w, units);
+  return w;
+}
+
 export function valuesToPatch(v: SetValues): ActualPatch {
   return {
     actualReps: v.reps,

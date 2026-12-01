@@ -10,7 +10,7 @@ import { addDropSet, dropButtonState, dropPlan } from './drops';
 import { blockRoundCount, cursorStep, liveExercises, needsPick, supersetRoundSets } from './flow';
 import type { ResultSet } from './format';
 import { addLogDrop, updateActual, type ActualPatch } from './ops';
-import { resolveSetValues } from './prefill';
+import { resolveSetValues, resolveWeightKg, type SetValues } from './prefill';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
 import { completedSetCount, openSetCount } from './summary';
 
@@ -56,6 +56,45 @@ export function formatBodyweightSet(set: Pick<ResultSet, 'actualWeightKg' | 'act
 
 /** Any set of the exercise carries added weight (above 0). */
 export const hasAddedWeight = (ex: Pick<LogExerciseDoc, 'sets'>): boolean => ex.sets.some((s) => s.actualWeightKg !== null && s.actualWeightKg > 0);
+
+/**
+ * What ✓ saves on the new logger: the shared pre-fill, plus a bodyweight exercise's added weight, pre-filled the way
+ * weights are (the client's own, carried forward, the plan's, then last time's; 0 reads as none). For every other
+ * exercise it is exactly resolveSetValues.
+ */
+export function loggerSetValues(ex: LogExerciseDoc, setId: string, lastTime: readonly ResultSet[], units?: Units): SetValues {
+  const v = resolveSetValues(ex, setId, lastTime, units);
+  if (v.weightKg !== null || !isBodyweightLoad(ex)) return v;
+  const w = resolveWeightKg(ex, setId, lastTime, units);
+  return { ...v, weightKg: w !== null && w > 0 ? w : null };
+}
+
+/**
+ * After a bulk tick (Mark all, Tick all) on the new logger: each of these sets of a bodyweight exercise that was saved
+ * without its added weight takes its pre-fill (loggerSetValues), in set order, so it matches what the box showed.
+ */
+export function fillAddedWeights(
+  log: WorkoutLogDoc,
+  setIds: readonly string[],
+  lastFor: (ex: LogExerciseDoc) => readonly ResultSet[],
+  units: Units,
+): WorkoutLogDoc {
+  const wanted = new Set(setIds);
+  let out = log;
+  for (const block of log.blocks) {
+    for (const ex of block.exercises) {
+      if (!isBodyweightLoad(ex) || toTrackingType(ex.trackingType) !== 'reps') continue;
+      for (const set of ex.sets) {
+        if (!wanted.has(set.id) || set.actualWeightKg !== null) continue;
+        const now = out.blocks.flatMap((b) => b.exercises).find((e) => e.id === ex.id);
+        if (!now) continue;
+        const w = loggerSetValues(now, set.id, lastFor(now), units).weightKg;
+        if (w !== null) out = updateActual(out, set.id, { actualWeightKg: w });
+      }
+    }
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Drop sets: shown only when one can be added
@@ -235,14 +274,15 @@ export function nextStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: 
 }
 
 /**
- * Where a swipe right on the strip goes. In a superset, the exercise before; exercise 1 has no left tab (no wrap
- * round to the last one; owner's decision). Elsewhere, the previous page's last exercise.
+ * Where a swipe right on the strip goes. In a superset, the exercise before; from exercise 1, the previous page of the
+ * workout (its last exercise), never a wrap round to the superset's own last exercise (owner's decision). Elsewhere,
+ * the previous page's last exercise. Null on the workout's first exercise.
  */
 export function prevStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
   const block = log.blocks[at.blockIndex];
   const own = stopsOf(log, at.blockIndex);
   const i = own.findIndex((s) => sameStop(s, at));
-  if (block && block.kind === 'superset') return i > 0 ? own[i - 1]! : null;
+  if (block && block.kind === 'superset' && i > 0) return own[i - 1]!;
   const page = blockOrder.indexOf(at.blockIndex);
   for (let p = page - 1; p >= 0; p -= 1) {
     const stops = stopsOf(log, blockOrder[p]!);
