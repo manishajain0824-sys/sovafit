@@ -454,6 +454,8 @@ export type CellModel = {
   value: string;
   /** What ✓ would save (the pre-fill), shown greyed in an empty box. */
   placeholder: string;
+  /** Drawn before a number in the box ("+" for weight added to the body, logger v2); none on the current logger. */
+  prefix?: string;
 };
 
 export type RowTag = 'normal' | 'warmup' | 'drop' | 'failure';
