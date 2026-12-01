@@ -224,7 +224,7 @@ describe('coachPlanStart (From your coach)', () => {
     const log = startOrResume(null, start.source, makeId, NOW);
     expect(log).toMatchObject({ workoutId: null, name: 'Full Body A' });
     expect(log.swap).toBeUndefined();
-    expect(log.blocks[0].exercises[0].plannedWorkoutExerciseId).toBe(plan.blocks[0].exercises[0].id);
+    expect(log.blocks[0].exercises[0]).toMatchObject({ exerciseId: plan.blocks[0].exercises[0].exerciseId, plannedWorkoutExerciseId: null });
   });
 
   it('swaps today’s planned workout as a past workout', () => {

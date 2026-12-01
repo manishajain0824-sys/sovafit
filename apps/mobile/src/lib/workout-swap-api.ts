@@ -158,7 +158,7 @@ async function plannedByIds(me: string, ws: string, ids: readonly string[]): Pro
 /**
  * Everything the "Log a workout" sheet shows (workoutPickerGroups): the coach's planned workouts of this week and the
  * two before (coachChoiceRange), and the client's finished workouts with their current coach, newest first, each with
- * the plan it followed (its own planned workout, or the one a coach copy came from) to tell whether it changed. A
+ * the plan it followed (followedPlan) to tell whether it changed. A
  * workout none of whose exercises can still be logged is left out. `excludeId`: today's workout being swapped.
  */
 export async function fetchPickerData(excludeId: string | null): Promise<PickerData> {
@@ -197,25 +197,11 @@ export async function fetchPickerData(excludeId: string | null): Promise<PickerD
   const usable = await fetchUsableExercises(rows.flatMap((r) => r.exerciseIds));
   const past = withUsableExercises(rows, usable);
 
-  // The plans the newest of each name followed, when not already read: a planned log's own workout, or (a coach copy
-  // started from this sheet, no workout of its own) the workout its first linked exercise belongs to.
+  // The planned workouts the newest of each name were logged against, when not already read (followedPlan).
   const plans = new Map(planned.map((w) => [w.doc.id, w.doc]));
-  const newest = pastWorkoutChoices(past.map((p) => ({ logId: p.logId, name: p.log.name, finishedAt: p.finishedAt })), past.length);
-  const newestLogs = past.filter((p) => newest.some((n) => n.logId === p.logId));
-  const ownIds = newestLogs.flatMap((p) => (p.log.workoutId && !plans.has(p.log.workoutId) ? [p.log.workoutId] : []));
-  const knownExercises = new Set(planned.flatMap((w) => w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.id))));
-  const links = newestLogs.flatMap((p) => {
-    if (p.log.workoutId) return [];
-    const link = p.log.blocks.flatMap((b) => b.exercises).find((e) => e.plannedWorkoutExerciseId)?.plannedWorkoutExerciseId;
-    return link && !knownExercises.has(link) && UUID.test(link) ? [link] : [];
-  });
-  let linkedIds: string[] = [];
-  if (links.length > 0) {
-    const { data, error } = await supabase.from('workout_exercises').select('workout_id').eq('client_id', me).in('id', [...new Set(links)]);
-    if (error) throw new Error(`plan links: ${error.message}`);
-    linkedIds = data.map((r) => r.workout_id);
-  }
-  for (const doc of await plannedByIds(me, ws, [...ownIds, ...linkedIds])) plans.set(doc.id, doc);
+  const newest = new Set(pastWorkoutChoices(past.map((p) => ({ logId: p.logId, name: p.log.name, finishedAt: p.finishedAt })), past.length).map((n) => n.logId));
+  const ownIds = past.flatMap((p) => (newest.has(p.logId) && p.log.workoutId && !plans.has(p.log.workoutId) ? [p.log.workoutId] : []));
+  for (const doc of await plannedByIds(me, ws, ownIds)) plans.set(doc.id, doc);
 
   const groups = workoutPickerGroups({ planned, past, plans, today, excludeId });
   return { coachFirstName: coachName ? splitFullName(coachName).firstName || null : null, ...groups };

@@ -170,7 +170,7 @@ describe('workoutPickerGroups', () => {
     expect(repeat[0]!.changes?.swaps).toEqual([{ done: 'Push-up', planned: 'Dumbbell Bench Press' }]);
   });
 
-  it('keeps the newest of a name, and compares a coach copy by its plan links', () => {
+  it('keeps the newest of a name, and compares a coach copy with the coach’s workout of its name', () => {
     const copy = doAll(logFromCoachPlan(lowerB, null, uuid, AT));
     expect(copy.workoutId).toBeNull();
     let older = startLogFromWorkout(lowerB, uuid, AT);
@@ -185,8 +185,7 @@ describe('workoutPickerGroups', () => {
   });
 
   it('keeps a workout the client built, untagged, and one whose plan is outside the window', () => {
-    const own = { ...doAll(logFromCoachPlan(named(fixtureWorkout(), 'Hotel gym'), null, uuid, AT)) };
-    const unlinked = { ...own, blocks: own.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, plannedWorkoutExerciseId: null })) })) };
+    const unlinked = doAll(logFromCoachPlan(named(fixtureWorkout(), 'Hotel gym'), null, uuid, AT));
     const tooOld = planned[3]!.doc;
     const oldLog = doAll(startLogFromWorkout(tooOld, uuid, AT));
     const { repeat } = workoutPickerGroups({
@@ -203,13 +202,14 @@ describe('workoutPickerGroups', () => {
 });
 
 describe('logFromCoachPlan', () => {
-  it('copies the plan as written, unplanned, keeping exercise links', () => {
+  it('copies the plan as written, unplanned, with no plan links', () => {
     const p = plan();
     const log = logFromCoachPlan(p, null, uuid, AT);
     expect(log.workoutId).toBeNull();
     expect(log.swap).toBeUndefined();
     expect(log.name).toBe('Full Body A');
-    expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.plannedWorkoutExerciseId))).toEqual(p.blocks.flatMap((b) => b.exercises.map((e) => e.id)));
+    expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))).toEqual(p.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)));
+    expect(log.blocks.flatMap((b) => b.exercises.map((e) => e.plannedWorkoutExerciseId)).every((id) => id === null)).toBe(true);
   });
 
   it('swaps today’s planned workout as a past workout', () => {
