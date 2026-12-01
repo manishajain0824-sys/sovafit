@@ -213,6 +213,7 @@ function DoneRow({
   durationS,
   onView,
   upNext,
+  withTime = false,
 }: {
   /** The planned workout, or (an extra one) the log itself: its id is only for the test ids. */
   workout: Pick<WorkoutSummary, 'id' | 'name'>;
@@ -220,6 +221,8 @@ function DoneRow({
   durationS: number;
   onView: (logId: string) => void;
   upNext: UpNext | null;
+  /** An extra workout: the time beside the sets ("3 of 3 sets · 40 min"), as on the Workouts card. */
+  withTime?: boolean;
 }) {
   const { text, space } = useTheme();
   const { finishedLog, pending } = useActiveLog();
@@ -236,7 +239,7 @@ function DoneRow({
   }, [logId, local]);
   const log = local ?? remote;
   const counts = log ? logSetCount(log) : null;
-  const line = doneLine(counts ? setProgressText(counts.done, { min: counts.total.min, max: counts.total.min }) : null, bests, formatLogDuration(durationS));
+  const line = doneLine(counts ? setProgressText(counts.done, { min: counts.total.min, max: counts.total.min }) : null, bests, formatLogDuration(durationS), withTime);
   const summary = (
     <Pressable
       testID={`today-done-${workout.id}`}
@@ -388,7 +391,7 @@ export function ExtraCard({
 }) {
   const { text, space, radius } = useTheme();
   if (extra.status === 'completed') {
-    return <DoneRow workout={{ id: extra.id, name: extra.name }} logId={extra.id} durationS={extraDurationS(extra)} onView={onView} upNext={null} />;
+    return <DoneRow workout={{ id: extra.id, name: extra.name }} logId={extra.id} durationS={extraDurationS(extra)} onView={onView} upNext={null} withTime />;
   }
   return (
     <View testID={`today-extra-${extra.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }]}>
@@ -398,7 +401,7 @@ export function ExtraCard({
       <Text style={[text('sectionHeading'), styles.cardTitle]} numberOfLines={2}>
         {extra.name}
       </Text>
-      <Text style={[text('body'), styles.muted]}>Not on your plan</Text>
+      <Text style={[text('body'), styles.muted]}>Not on the plan</Text>
       <Pressable
         testID={`today-extra-resume-${extra.id}`}
         onPress={() => onResume(extra.id)}
@@ -429,8 +432,9 @@ export function RestCard({
   const router = useRouter();
   // Nothing left to say under an extra workout.
   if (compact && !next && !onLogAnyway) return null;
+  // Compact: the same inset as the extra workout's card above it, so the two left edges line up.
   return (
-    <View testID={compact ? 'today-rest-more' : 'today-rest'} style={[styles.restCard, { padding: space[4.5] + 2, gap: space[2] }]}>
+    <View testID={compact ? 'today-rest-more' : 'today-rest'} style={[styles.restCard, { padding: compact ? space[4.5] : space[4.5] + 2, gap: space[2] }]}>
       {compact ? null : (
         <>
           <Moon />

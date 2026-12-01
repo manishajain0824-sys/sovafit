@@ -8,7 +8,7 @@ import { canSwapFromPast, type WorkoutDoc } from '@caltracker/shared';
 import { within } from './active-log-logic';
 import { fetchLog } from './log-api';
 import { fetchUsableExercises } from './workout-swap-api';
-import { useActiveLog } from './use-active-log';
+import { NothingToResume, useActiveLog } from './use-active-log';
 import { fetchWorkoutDetail } from './workouts-api';
 
 /** How long Start waits for the server before using the copy on screen. */
@@ -168,14 +168,17 @@ export function useStartWorkout() {
       try {
         const log = await takeOver();
         openLog(log.id);
-      } catch {
-        Alert.alert(PAST_FAILED);
+      } catch (e) {
+        // Forgotten, so finished just now by the take-over (code review of #99): its summary, not "Couldn't open".
+        if (e instanceof NothingToResume && e.finishedId === logId) openSummary(logId);
+        // Else no signal, or it ended elsewhere (the two look the same here): the card refreshes on the next load.
+        else Alert.alert(PAST_FAILED);
       } finally {
         startingRef.current = false;
         setStarting(null);
       }
     },
-    [inProgress, isFree, openLog, takeOver],
+    [inProgress, isFree, openLog, openSummary, takeOver],
   );
 
   return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, resumeLog };
