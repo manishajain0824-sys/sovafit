@@ -156,6 +156,22 @@ export function supersetTablePlan(columns: ReadonlyArray<{ fields: readonly Step
 }
 
 /**
+ * The one-table superset layout is OFF (owner decision, 30 Nov: the table is too crowded). Every superset shows the
+ * stacked rounds, one card per round with a row per exercise. The table code stays behind this switch.
+ */
+export const SUPERSET_TABLE_ENABLED = false;
+
+/** The superset page's layout: the stacked rounds while SUPERSET_TABLE_ENABLED is off, else supersetTablePlan. */
+export function supersetPagePlan(
+  columns: ReadonlyArray<{ fields: readonly StepField[] }>,
+  width: number,
+  fontScale = 1,
+  enabled = SUPERSET_TABLE_ENABLED,
+): TablePlan {
+  return enabled ? supersetTablePlan(columns, width, fontScale) : { kind: 'stacked' };
+}
+
+/**
  * A detail after the name (" - Medium Grip", " -Pronated Grip", " – Wide", "(Cable)"): left off the short label over its
  * columns. Only a dash after a space starts one, so a hyphen inside a name stays ("T-Bar Row", "Chin-Up", "EZ-Bar Curl").
  */

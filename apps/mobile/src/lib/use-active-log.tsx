@@ -71,6 +71,17 @@ export const REOPEN_REFUSED = 'This workout can’t be changed any more.';
 export const REOPEN_WAITING = 'Your last workout hasn’t uploaded yet. Connect to the internet, then try again.';
 export const finishOtherFirst = (name: string) => `Finish or discard ${name} first.`;
 
+/**
+ * takeOver found nothing in progress to resume. `finishedId`: the forgotten workout it just finished for the client
+ * (the shared auto-finish rules), when that is why; null when it was finished or discarded elsewhere.
+ */
+export class NothingToResume extends Error {
+  constructor(readonly finishedId: string | null) {
+    super('Nothing in progress to resume');
+    this.name = 'NothingToResume';
+  }
+}
+
 /** Wait for the server this long at most before starting without its answer. */
 const REMOTE_CHECK_MS = 4000;
 const UPLOAD_BEFORE_START_MS = 8000;
@@ -120,7 +131,8 @@ export type ActiveLog = {
    * Resume for a log in progress that isn't this phone's own (started on another phone, before a reinstall or a
    * sign-out): the same take-over as Start on a planned workout (the server's in-progress log is adopted, or the coach's
    * opened read only). Never starts a new one: rejects when nothing is in progress any more (finished elsewhere, or no
-   * signal). Answers with whichever log is in progress, which the caller opens.
+   * signal; NothingToResume when the server answered and nothing is going). Answers with whichever log is in progress,
+   * which the caller opens.
    */
   takeOver: () => Promise<WorkoutLogDoc>;
   /** One edit with an op from @caltracker/shared. Refused once the stored log is no longer in progress. */
@@ -213,6 +225,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const [banner, setBanner] = useState<string | null>(null);
   const [finished, setFinished] = useState<FinishedNote | null>(null);
   const [finishedLog, setFinishedLog] = useState<WorkoutLogDoc | null>(null);
+  // The last log that stopped being in progress here (ended), so takeOver can say it just finished the one asked for.
+  const endedRef = useRef<string | null>(null);
   const setLog = useCallback((next: WorkoutLogDoc | null) => {
     shown.current = next;
     setLogState(next);
@@ -226,6 +240,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const ended = useCallback(
     (l: WorkoutLogDoc) => {
       clearNotifications();
+      endedRef.current = l.id;
       const note = finishedFrom(l);
       if (note) setFinished(note);
       if (l.status === 'completed') setFinishedLog(l);
@@ -627,15 +642,20 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     getTaskTracker().start('log_workout', variant);
     return begin(source);
   }, [begin]);
-  const takeOver = useCallback(
-    () =>
-      begin({
+  const takeOver = useCallback(async () => {
+    const before = endedRef.current;
+    try {
+      return await begin({
         build: () => {
-          throw new Error('Nothing in progress to resume');
+          throw new NothingToResume(null);
         },
-      }),
-    [begin],
-  );
+      });
+    } catch (e) {
+      // Nothing to resume because the take-over itself just finished the forgotten workout: say which one.
+      if (e instanceof NothingToResume && endedRef.current !== before) throw new NothingToResume(endedRef.current);
+      throw e;
+    }
+  }, [begin]);
   const dismissBanner = useCallback(() => setBanner(null), []);
   const refreshFromServer = useCallback(async () => {
     const me = current.current;

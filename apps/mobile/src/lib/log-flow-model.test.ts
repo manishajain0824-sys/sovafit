@@ -611,7 +611,12 @@ describe('coach-added substitutes', () => {
 describe('historyDate', () => {
   it('reads "Sun, Nov 29" in the phone\'s time zone', () => {
     const d = new Date(2026, 10, 29, 18, 30);
-    expect(historyDate(d.toISOString())).toBe('Sun, Nov 29');
+    expect(historyDate(d.toISOString(), new Date(2026, 11, 1))).toBe('Sun, Nov 29');
+  });
+
+  it('adds the year when it was another year', () => {
+    const d = new Date(2025, 10, 29, 18, 30);
+    expect(historyDate(d.toISOString(), new Date(2026, 11, 1))).toBe('Sat, Nov 29, 2025');
   });
 });
 
@@ -1045,6 +1050,11 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
       ['1', '45 × 12'],
       ['2', '15 × 12'],
     ]);
+    // The folded line's main numbers and drop count (no drops here).
+    expect(m.rounds[0].parts.map((p) => [p.main, p.drops])).toEqual([
+      ['45 × 12', 0],
+      ['15 × 12', 0],
+    ]);
     expect(m.rounds[0].progress).toBeNull();
     // A round to come shows the plan.
     expect(m.rounds[2].parts.map((p) => p.label)).toEqual(['1', '2']);
@@ -1069,6 +1079,11 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     const round3 = supersetRounds(block)[2];
     expect(roundSummary(block, round3.entries, 'lb')).toBe('60 × 6 +↓ 45 × 8 · 20 × 12');
     expect(superset(log).rounds[2]).toMatchObject({ kind: 'done', summary: '60 × 6 +↓ 45 × 8 · 20 × 12' });
+    // The folded line: main numbers only, the drop as a count (VoiceOver keeps it in `text`).
+    expect(superset(log).rounds[2].parts.map((p) => [p.main, p.drops, p.text])).toEqual([
+      ['60 × 6', 1, '60 × 6 +↓ 45 × 8'],
+      ['20 × 12', 0, '20 × 12'],
+    ]);
   });
 
   it('+ Add round tops every exercise up to the longest, then adds one each', () => {
