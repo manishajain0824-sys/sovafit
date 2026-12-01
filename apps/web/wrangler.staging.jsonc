@@ -3,7 +3,8 @@
   // STAGING web Worker (docs/runbooks/environments.md). Deployed by Deploy staging (`pnpm cf:deploy:staging`) against
   // the separate staging Supabase project. Production is wrangler.jsonc; scripts/check-wrangler-targets.mjs fails the
   // deploy if the two ever share a Worker name or a host.
-  "main": ".open-next/worker.js",
+  // worker.ts: OpenNext's .open-next/worker.js plus the prebuilt legal pages (src/lib/static-pages.ts).
+  "main": "worker.ts",
   "name": "sovafit-web-staging",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],

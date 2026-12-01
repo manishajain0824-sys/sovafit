@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { TERMS_LAST_UPDATED } from '../last-updated';
 import { LegalHeading, LegalSection, SupportEmail } from '../legal-page';
 import styles from '../legal.module.css';
@@ -53,7 +52,7 @@ export default function TermsPage() {
       <LegalSection title="Deleting your account">
         <p>
           Clients can delete their account in the app at any time: Settings → Delete account. Coaches can close their account by
-          emailing <SupportEmail />. See the <Link href="/privacy">privacy policy</Link> for what is erased.
+          emailing <SupportEmail />. See the <a href="/privacy">privacy policy</a> for what is erased.
         </p>
       </LegalSection>
       <LegalSection title="The service is provided as is">

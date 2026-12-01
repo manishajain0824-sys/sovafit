@@ -3,7 +3,8 @@
   // PRODUCTION web Worker, despite its name (kept so the custom domains and hand-set secrets stay attached; renaming is
   // its own task). Deployed by Deploy production. Staging is wrangler.staging.jsonc (sovafit-web-staging,
   // test.sovafit.app). docs/runbooks/environments.md.
-  "main": ".open-next/worker.js",
+  // worker.ts: OpenNext's .open-next/worker.js plus the prebuilt legal pages (src/lib/static-pages.ts).
+  "main": "worker.ts",
   "name": "caltracker-web-staging",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
