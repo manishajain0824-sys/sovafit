@@ -252,15 +252,16 @@ export function settleStop(log: WorkoutLogDoc, blockOrder: readonly number[], at
 
 /**
  * Following someone else's tick (the coach logging while the client watches): the stop of the exercise that holds
- * `setId`, when it is one of this page's stops (`blockIndex`); null when the set is elsewhere or gone, so the strip
- * stays put.
+ * `setId`, on whichever page it is (`blockOrder`: the pages' blocks); null when the set is gone or on no page, so the
+ * strip stays put.
  */
-export function tickedSetStop(log: WorkoutLogDoc, blockIndex: number, setId: string | null): Stop | null {
+export function tickedSetStop(log: WorkoutLogDoc, blockOrder: readonly number[], setId: string | null): Stop | null {
   if (!setId) return null;
-  const block = log.blocks[blockIndex];
-  const exerciseIndex = block?.exercises.findIndex((e) => e.sets.some((x) => x.id === setId)) ?? -1;
-  if (exerciseIndex < 0) return null;
-  return stopsOf(log, blockIndex).find((s) => s.exerciseIndex === exerciseIndex) ?? null;
+  for (const blockIndex of blockOrder) {
+    const exerciseIndex = log.blocks[blockIndex]?.exercises.findIndex((e) => e.sets.some((x) => x.id === setId)) ?? -1;
+    if (exerciseIndex >= 0) return stopsOf(log, blockIndex).find((s) => s.exerciseIndex === exerciseIndex) ?? null;
+  }
+  return null;
 }
 
 /** The superset still has a round after the one being worked on. */

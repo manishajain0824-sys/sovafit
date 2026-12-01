@@ -159,17 +159,25 @@ export function LoggerV2Pages({
   const wanted = picked.blockIndex === blockIndex ? picked : openingStop(log, blockIndex);
   const at = settleStop(log, blockOrder, wanted) ?? wanted;
 
-  // Watching the coach log (read only, recentSetId is his latest tick): when a tick lands on another exercise of this
-  // page (the next one of a superset round), the strip follows it, eased, and never while a box is being typed in: it
-  // waits for the keyboard to close.
+  // Watching the coach log (read only, recentSetId is his latest tick): the strip follows each tick to its exercise,
+  // eased, and never while a box is being typed in (it waits for the keyboard to close). A tick on another page goes
+  // to that page too (as the current logger does); the tick counts as followed only once its page is the one shown,
+  // so the strip then lands on the ticked exercise, not the page's opening one.
   const atRef = useRef(at);
   atRef.current = at;
   const followed = useRef(recentSetId);
   useEffect(() => {
     if (recentSetId === followed.current) return;
     const move = () => {
+      const to = tickedSetStop(log, blockOrder, recentSetId);
+      if (to && to.blockIndex !== blockIndex) {
+        setPicked(to);
+        for (let s = 0; s < sections.length; s += 1) {
+          const p = sections[s].pages.findIndex((x) => x.blockIndex === to.blockIndex);
+          if (p >= 0) return onPlace({ section: s, page: p });
+        }
+      }
       followed.current = recentSetId;
-      const to = tickedSetStop(log, blockIndex, recentSetId);
       if (!to || (to.blockIndex === atRef.current.blockIndex && to.exerciseIndex === atRef.current.exerciseIndex)) return;
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setPicked(to);
@@ -177,7 +185,8 @@ export function LoggerV2Pages({
     if (!Keyboard.isVisible()) return move();
     const sub = Keyboard.addListener('keyboardDidHide', move);
     return () => sub.remove();
-  }, [recentSetId, log, blockIndex]);
+    // onPlace and sections are read when a tick arrives, not followed.
+  }, [recentSetId, log, blockIndex, blockOrder]);
 
   // One swiped row open at a time; no pager to hold (the strip is the only sideways move).
   const openRow = useRef<{ current: () => void } | null>(null);
