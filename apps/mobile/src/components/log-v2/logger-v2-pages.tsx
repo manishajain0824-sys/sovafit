@@ -211,14 +211,16 @@ export function LoggerV2Pages({
   };
   const goRef = useRef(go);
   goRef.current = go;
-  // A sideways swipe anywhere on the step's body moves exactly one step (lib/logger-v2-swipe.ts), never a block. Set
-  // rows claim theirs first (Delete, by capture); the strip / single header keep their own pager.
+  // A sideways swipe on the step's body moves exactly one step (lib/logger-v2-swipe.ts), never a block. The handler
+  // wraps the page's vertical ScrollView and claims early in the capture phase, so the ScrollView can't keep a slightly
+  // diagonal swipe; it never claims while a finger is on a set row (rowHeld), and keeps the swipe once it has it.
   const stepsRef = useRef<{ prev: Stop | null; next: Stop | null }>({ prev: null, next: null });
+  const rowHeld = useRef(false);
   const bodySwipe = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_e, g) => claimsSwipe(g.dx, g.dy),
-        onPanResponderTerminationRequest: () => true,
+        onMoveShouldSetPanResponderCapture: (_e, g) => claimsSwipe(g.dx, g.dy, rowHeld.current),
+        onPanResponderTerminationRequest: () => false,
         onPanResponderRelease: (_e, g) => {
           const way = swipeStep(g.dx, g.dy, g.vx);
           const { prev, next } = stepsRef.current;
@@ -274,12 +276,19 @@ export function LoggerV2Pages({
   const openRow = useRef<{ current: () => void } | null>(null);
   const swipeHost = useMemo<RowSwipeHost>(
     () => ({
-      lockPager: () => undefined,
+      // A finger down on a set row: the body swipe stays out of it (the row's own swipe).
+      lockPager: (locked) => {
+        rowHeld.current = locked;
+      },
       opened: (close) => {
         if (openRow.current && openRow.current !== close) openRow.current.current();
         openRow.current = close;
       },
-      pageBack: () => undefined,
+      // A rightward swipe on a closed row: one step back, as a body swipe would be.
+      pageBack: () => {
+        const { prev } = stepsRef.current;
+        if (prev) goRef.current(prev, -1);
+      },
     }),
     [],
   );
@@ -432,6 +441,26 @@ export function LoggerV2Pages({
                 />
               </View>
             ) : null}
+            {/* A single exercise's header sits above the body swipe (its own native pager would otherwise move a second step). */}
+            {!superset && model.kind !== 'option' && ex ? (
+              <View style={[styles.column, { maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter }]}>
+                <ClassicHeader
+                  stepKey={key}
+                  name={ex.name}
+                  detail={details[doc.exerciseId]}
+                  restLine={ex.restLine}
+                  lastLine={ex.lastLine}
+                  prevName={prevName}
+                  nextName={nextName}
+                  onPrev={() => go(prev, -1)}
+                  onNext={() => go(next, 1)}
+                  onHowTo={() => handlers.onInfo(ex)}
+                  onMore={onMore}
+                />
+              </View>
+            ) : null}
+            {/* The body swipe wraps the page's vertical scroll, so it can take a sideways swipe before the scroll does. */}
+            <View testID="step-body" style={styles.fill} {...bodySwipe.panHandlers}>
             <Scroll
               page={here.page}
               restoreAfterKeyboard
@@ -439,7 +468,7 @@ export function LoggerV2Pages({
               style={styles.fill}
               contentContainerStyle={[styles.pageContent, { paddingHorizontal: layout.gutter, paddingBottom: space[6] + KEYBOARD_ROOM + toastRoom }]}
             >
-              <View testID="step-body" style={[styles.column, { maxWidth: layout.maxWidth }]} {...bodySwipe.panHandlers}>
+              <View style={[styles.column, { maxWidth: layout.maxWidth }]}>
                 {model.kind === 'option' ? (
                   <OptionPage
                     model={model}
@@ -460,21 +489,6 @@ export function LoggerV2Pages({
                   />
                 ) : ex && table ? (
                   <>
-                    {superset ? null : (
-                      <ClassicHeader
-                        stepKey={key}
-                        name={ex.name}
-                        detail={details[doc.exerciseId]}
-                        restLine={ex.restLine}
-                        lastLine={ex.lastLine}
-                        prevName={prevName}
-                        nextName={nextName}
-                        onPrev={() => go(prev, -1)}
-                        onNext={() => go(next, 1)}
-                        onHowTo={() => handlers.onInfo(ex)}
-                        onMore={onMore}
-                      />
-                    )}
                     {note ? (
                       <View testID="coach-note" style={[styles.note, { marginTop: space[3], padding: space[3], borderRadius: 14 }]}>
                         <Text maxFontSizeMultiplier={1.4} style={[text('caption'), styles.noteWho]}>
@@ -505,6 +519,7 @@ export function LoggerV2Pages({
                 ) : null}
               </View>
             </Scroll>
+            </View>
           </Animated.View>
           <View pointerEvents="box-none" style={[styles.toast, { bottom: footerHeight + space[2], paddingHorizontal: layout.gutter }]}>
             <View pointerEvents="box-none" style={[styles.column, { maxWidth: layout.maxWidth }]} onLayout={(e) => setToastHeight(e.nativeEvent.layout.height)}>
