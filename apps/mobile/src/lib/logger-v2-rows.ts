@@ -1,4 +1,4 @@
-// The new logger's Sets card rows (logger v2, behind LOGGER_V2_ENABLED). Built from the same rows the current logger
+// The new logger's Sets card rows (logger v2; who sees it: lib/logger-v2-flag.ts). Built from the same rows the current logger
 // draws (setRows), so typing, ticking, pre-fill and deleting stay exactly the shared rules; only what the card shows
 // changes. Pure: the components only draw it.
 import { isBodyweightLoad, kgToInput, loggerRowCanDrop, loggerSetValues, type LogExerciseDoc, weightUnitOf, type UnitsLike } from '@caltracker/shared';

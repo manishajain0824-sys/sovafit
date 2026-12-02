@@ -1,4 +1,4 @@
-// Logger v2's Last time sheet (behind LOGGER_V2_ENABLED): an exercise's last few sessions, read from the client's own
+// Logger v2's Last time sheet (who sees it: lib/logger-v2-flag.ts): an exercise's last few sessions, read from the client's own
 // finished logs (RLS: their own only), each shown in the Sets card style with its best set, total, trend and notes.
 // Pure: the query is in past-sessions-api.ts, the sheet only draws this.
 import { pastSummary, readFinishNotes, topSetTrend, type LogExerciseDoc, type PastSummary, type SetType, weightUnitOf, type UnitsLike } from '@caltracker/shared';

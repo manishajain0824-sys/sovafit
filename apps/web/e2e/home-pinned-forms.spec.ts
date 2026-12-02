@@ -7,7 +7,8 @@ import type { Size } from './ui-audit-allowlist';
 // Pinned forms on Home (2026-11-28; mockup docs/design/mockups/home-pinned-forms.html) at iPhone (390), iPad (820) and
 // desktop (1280): the empty card, Edit → "Pinned forms on Home" (search, switches, reorder with the keyboard and by
 // dragging), Back closes the sheet, ⋯ Move down and Unpin with Undo, Pin to Home from Assessments › Forms, and Fill in →
-// "Who is it for?" → the in-person fill-in screen. "Run an assessment" sits above it.
+// "Who is it for?" → the in-person fill-in screen. Each pinned form has an outlined "Fill in" (2026-12-02; never copper):
+// full width under the row on phones, compact at the row's end from 600 px. It opens the same "Who is it for?". "Run an assessment" sits above it.
 // Pins are the demo coach's own, so the tests of this file run one after another (serial) and start from no pins.
 
 test.describe.configure({ mode: 'serial' });
@@ -203,7 +204,23 @@ for (const { size, width, use } of SIZES) {
 
       await page.goto('/home');
       await expect(cardNames(page)).toHaveText([name]);
-      // The whole row starts it, like its Fill in button.
+      // An outlined "Fill in" (never copper), at every size, opens "Who is it for?": full width under the form on a
+      // phone, compact at the row's end (before ⋯) from 600 px. Only one of the two is shown.
+      const fillIn = card(page).getByRole('button', { name: `Fill in ${name}` });
+      await expect(fillIn).toHaveCount(1);
+      await expect(fillIn).toBeVisible();
+      await expect(fillIn).toHaveText('Fill in');
+      await expect(fillIn).toHaveAttribute('data-testid', size === 'phone' ? 'pinned-form-fill-in-below' : 'pinned-form-fill-in-row');
+      const [btn, rowBox] = [await fillIn.boundingBox(), await card(page).getByTestId('pinned-form-row').boundingBox()];
+      if (size === 'phone') expect(btn!.width).toBeGreaterThan(rowBox!.width * 0.9);
+      else expect(btn!.width).toBeLessThan(rowBox!.width / 2);
+      await fillIn.click();
+      const whoFromButton = page.getByRole('dialog', { name: 'Who is it for?' });
+      await expect(whoFromButton).toBeVisible();
+      await whoFromButton.getByRole('button', { name: 'Cancel' }).click();
+      await expect(whoFromButton).toBeHidden();
+      await audit(page, size);
+      // The whole row starts it too.
       await card(page).getByRole('button', { name: `${name}: fill in` }).click();
       const who = page.getByRole('dialog', { name: 'Who is it for?' });
       await expect(who).toBeVisible();
@@ -254,6 +271,34 @@ test.describe('Forms tab Undo and a save that fails', () => {
     await expect(sheet.getByRole('alert')).toBeVisible();
     await expect(sheet.getByRole('switch', { name: z })).toHaveAttribute('aria-checked', 'false');
     expect(await pinnedNames()).toEqual([]);
+  });
+});
+
+test.describe('Desktop (1280) with 5 pins', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('Fill in sits at each row\'s end, rows stay one line tall, and Today stays in view', async ({ page }) => {
+    const tag = unique().slice(-6);
+    const names = [1, 2, 3, 4, 5].map((n) => `Pin D${n} ${tag}`);
+    const ids: string[] = [];
+    for (const n of names) ids.push(await newForm(n));
+    const ins = await admin.from('form_pins').insert(ids.map((template_id, position) => ({ coach_id: coachId, workspace_id: workspaceId, template_id, position })));
+    if (ins.error) throw ins.error;
+    await signInAsCoach(page);
+    await page.goto('/home');
+    await expect(cardNames(page)).toHaveText(names);
+    for (const n of names) {
+      const row = card(page).getByTestId('pinned-form-row').filter({ hasText: n });
+      const fillIn = row.getByRole('button', { name: `Fill in ${n}` });
+      await expect(fillIn).toHaveCount(1);
+      await expect(fillIn).toHaveAttribute('data-testid', 'pinned-form-fill-in-row');
+      const [r, b, m] = [await row.boundingBox(), await fillIn.boundingBox(), await row.getByRole('button', { name: `More for ${n}` }).boundingBox()];
+      expect(r!.height).toBeLessThan(80);
+      expect(b!.x + b!.width).toBeLessThanOrEqual(m!.x);
+    }
+    await expect(page.getByRole('heading', { name: /^Today/ })).toBeInViewport();
+    await card(page).getByRole('button', { name: `Fill in ${names[2]}` }).click();
+    await expect(page.getByRole('dialog', { name: 'Who is it for?' })).toBeVisible();
   });
 });
 
