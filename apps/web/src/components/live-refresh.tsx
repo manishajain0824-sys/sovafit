@@ -1,11 +1,11 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 import { createRefreshScheduler, rejoinDelayMs, type RefreshScheduler } from '@/lib/live-refresh';
 import { historySettling } from '@/lib/history-layers';
 import { createBrowserSupabase } from '@/lib/supabase/client';
+import { usePageRefresh } from '@/lib/page-refresh';
 
 /** Tables the coach's pages listen to (each must be in the supabase_realtime publication, see the migrations). */
 export type LiveTable =
@@ -59,7 +59,8 @@ export function LiveRefresh({
   /** Instead of router.refresh(): a page that reads its data in the browser (a coach shell page) reloads it itself. */
   onRefresh?: (() => void) | undefined;
 }) {
-  const router = useRouter();
+  // router.refresh(), or a shell page's own reload (lib/page-refresh.tsx).
+  const pageRefresh = usePageRefresh();
   const [state, setState] = useState<'connecting' | 'live' | 'offline'>('connecting');
   // Bumped to build a new channel after the old one closed for good.
   const [attempt, setAttempt] = useState(0);
@@ -75,7 +76,7 @@ export function LiveRefresh({
   // One scheduler for the component's life, so a rebuilt channel still knows it dropped (and refreshes on rejoin).
   useEffect(() => {
     const s = createRefreshScheduler({
-      refresh: () => (refreshRef.current ? refreshRef.current() : router.refresh()),
+      refresh: () => (refreshRef.current ? refreshRef.current() : pageRefresh()),
       isVisible: () => document.visibilityState === 'visible',
       isPaused: dialogOpen,
       renderedAt: firstRender.current,
@@ -96,7 +97,7 @@ export function LiveRefresh({
       s.dispose();
       scheduler.current = null;
     };
-  }, [router, maxWaitMs]);
+  }, [pageRefresh, maxWaitMs]);
 
   useEffect(() => {
     let active = true;

@@ -6,7 +6,8 @@ import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, TextAreaField } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
 import { LocalDateTime } from '@/app/(coach-shell)/activity/local-date-time';
-import { addComment, deleteComment } from './actions';
+import { useAfterAction } from '@/lib/page-refresh';
+import { addComment, deleteComment } from '@/app/(coach)/clients/[clientId]/logs/[logId]/actions';
 import styles from './log.module.css';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 
@@ -17,6 +18,7 @@ export function Comments({ logId, comments }: { logId: string; comments: Comment
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
   const completeReview = useAnalyticsTask('review_workout');
+  const afterAction = useAfterAction();
 
   function run(action: () => ReturnType<typeof addComment>, onOk?: () => void) {
     setError(null);
@@ -26,6 +28,8 @@ export function Comments({ logId, comments }: { logId: string; comments: Comment
         if (!outcome.ok) setError(outcome.code);
         else {
           completeReview();
+          // Busy until the comment list on screen has it (a shell page reads it again), then clear the box.
+          await afterAction();
           onOk?.();
         }
       } catch (e) {

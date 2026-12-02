@@ -1,5 +1,5 @@
 import { parseClock, type WorkoutLogDoc } from '@caltracker/shared';
-import type { SetCorrection } from './actions';
+import type { SetCorrection } from '@/app/(coach)/clients/[clientId]/logs/[logId]/actions';
 import type { Drafts } from './planned-vs-actual';
 
 const LABELS = { reps: 'Reps', weight: 'Weight', time: 'Time', distance: 'Distance' } as const;
