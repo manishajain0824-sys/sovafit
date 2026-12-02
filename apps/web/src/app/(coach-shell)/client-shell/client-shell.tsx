@@ -11,7 +11,10 @@ import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
 import styles from '@/app/(coach)/clients/[clientId]/client-page.module.css';
 import { TIME_ZONE_COOKIE, validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import { longDate } from '@/lib/billing-read';
+import { ClientPageRefreshProvider } from '@/lib/client-page-refresh';
+import { moveInPlace, noteRouterRefresh } from '@/lib/client-shell-nav';
 import { clientShellRoute, type ClientShellRoute } from '@/lib/client-shell-paths';
+import { cookieValue } from '@/lib/cookie-value';
 import { useCoach } from '@/lib/coach-gate/use-coach';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ClientPageSkeleton, PanelSkeleton, swipedTabs } from './client-skeleton';
@@ -40,57 +43,17 @@ import { oldLinkTarget, shellTitle } from './old-links';
 
 /**
  * A plain click on a link to one of this page's own addresses opens it in place (Next.js's Link sees the click was
- * handled and leaves it). The tabs replace the history entry, as their links ask (data-shell-replace).
+ * handled and leaves it). The tabs replace the history entry, as their links ask (data-shell-replace). Another tab
+ * starts at the top; new days or a new week on the same tab stay where the coach is (scroll={false}).
  */
 function openInPlace(e: MouseEvent<HTMLElement>) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const a = (e.target as Element | null)?.closest?.('a[href]');
   if (!(a instanceof HTMLAnchorElement) || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
-  const url = new URL(a.href, window.location.href);
-  if (url.origin !== window.location.origin || !clientShellRoute(url.pathname)) return;
-  e.preventDefault();
-  const to = `${url.pathname}${url.search}${url.hash}`;
-  const otherTab = url.pathname !== window.location.pathname;
-  if (a.hasAttribute('data-shell-replace')) window.history.replaceState(null, '', to);
-  else window.history.pushState(null, '', to);
-  // Another tab starts at the top; new days or a new week on the same tab stay where the coach is (scroll={false}).
-  if (otherTab && !url.hash) window.scrollTo(0, 0);
-  else if (!otherTab) holdScroll();
+  if (moveInPlace(a.href, { replace: a.hasAttribute('data-shell-replace') })) e.preventDefault();
 }
 
-/**
- * Keeps the page where it is after an in-place change of days or week. Next.js's router can still hold a "scroll to
- * the top" from a save made just before (a server action that revalidated) and applies it on the next history change,
- * which would throw the coach back to the top of the page. The first such jump within a moment is undone, once.
- */
-function holdScroll() {
-  const y = window.scrollY;
-  if (y === 0) return;
-  const stop = () => window.removeEventListener('scroll', onScroll);
-  const onScroll = () => {
-    if (window.scrollY !== 0) return;
-    stop();
-    window.scrollTo(0, y);
-  };
-  window.addEventListener('scroll', onScroll, { passive: true });
-  setTimeout(stop, 2000);
-}
-
-function cookie(name: string): string | undefined {
-  for (const part of document.cookie.split(';')) {
-    const eq = part.indexOf('=');
-    if (eq !== -1 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
-  }
-  return undefined;
-}
-
-function safeDecode(v: string | undefined): string | undefined {
-  try {
-    return v === undefined ? v : decodeURIComponent(v);
-  } catch {
-    return v;
-  }
-}
+const cookie = (name: string) => cookieValue(document.cookie, name);
 
 const browserZone = () => validTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? 'UTC';
 
@@ -127,7 +90,7 @@ async function loadTab(supabase: ReturnType<typeof createBrowserSupabase>, coach
     }
     case 'food': {
       // "This week" is the coach's own; the zone their browser saved (ct-tz) tells FoodView whether to save it again.
-      const saved = validTimeZone(safeDecode(cookie(TIME_ZONE_COOKIE)));
+      const saved = validTimeZone(cookie(TIME_ZONE_COOKIE));
       const week = params.get('week');
       const data = await loadFood(supabase, coach, clientId, check, week, browserZone());
       return data ? (c: ClientRef) => <FoodTab client={c} data={data} serverZone={saved} pickedWeek={week !== null} /> : none();
@@ -184,7 +147,10 @@ export function ClientShell({ stamp }: { stamp: object }) {
   const reload = useCallback(() => setReloads((n) => n + 1), []);
   const firstStamp = useRef(stamp);
   useEffect(() => {
-    if (stamp !== firstStamp.current) reload();
+    if (stamp === firstStamp.current) return;
+    // Next.js may now hold a "scroll to the top" for the next history change (lib/client-shell-nav.ts holdScroll).
+    noteRouterRefresh();
+    reload();
   }, [stamp, reload]);
 
   // Old links (before the tabs) still land where they meant to; the address is fixed before anything loads.
@@ -293,7 +259,10 @@ export function ClientShell({ stamp }: { stamp: object }) {
           <>
             {current && tab.live.length > 0 ? <LiveRefresh key={tab.key} on={tab.live} renderedAt={tab.at} onRefresh={reload} /> : null}
             {/* Keyed by client and tab: a new tab starts fresh, as a new server page did. */}
-            <TabBody key={`${route.clientId}|${route.tab ?? ''}|${route.formId ?? ''}`}>{tab.render!(client)}</TabBody>
+            {/* A save on the tab re-reads here (useClientPageRefresh), not through the server. */}
+            <ClientPageRefreshProvider value={reload}>
+              <TabBody key={`${route.clientId}|${route.tab ?? ''}|${route.formId ?? ''}`}>{tab.render!(client)}</TabBody>
+            </ClientPageRefreshProvider>
           </>
         ) : (
           <PanelSkeleton />
