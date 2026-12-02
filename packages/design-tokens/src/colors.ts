@@ -205,7 +205,7 @@ const dark: Roles = {
   // Fills and text share it; the Obsidian ✓ on a filled circle is 8.9 : 1.
   success: '#74C98A',
   successText: '#74C98A',
-  successBg: '#2F3A33',
+  successBg: '#2D3831', // a touch darker than #2F3A33 so muted text in a done row passes (4.6 : 1)
   onSuccess: '#171717',
   warning: '#D49A73',
   warningBg: '#3B2F26',
