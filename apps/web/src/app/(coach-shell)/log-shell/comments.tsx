@@ -6,7 +6,8 @@ import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, TextAreaField } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
 import { LocalDateTime } from '@/app/(coach-shell)/activity/local-date-time';
-import { addComment, deleteComment } from './actions';
+import { useAfterAction } from '@/lib/page-refresh';
+import { addComment, deleteComment } from '@/app/(coach)/clients/[clientId]/logs/[logId]/actions';
 import styles from './log.module.css';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 
@@ -17,6 +18,8 @@ export function Comments({ logId, comments }: { logId: string; comments: Comment
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
   const completeReview = useAnalyticsTask('review_workout');
+  // The page reads the comments again (it is a shell page: the action's own re-render doesn't reach its data).
+  const afterAction = useAfterAction();
 
   function run(action: () => ReturnType<typeof addComment>, onOk?: () => void) {
     setError(null);
@@ -27,6 +30,7 @@ export function Comments({ logId, comments }: { logId: string; comments: Comment
         else {
           completeReview();
           onOk?.();
+          afterAction();
         }
       } catch (e) {
         setError(failureCode(e, 'save_offline'));

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { usePageRefresh } from '@/lib/page-refresh';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   activeSwap,
@@ -582,6 +583,7 @@ export function SessionLogger({
   onProgress?: ((done: number, total: SetRange) => void) | undefined;
 }) {
   const router = useRouter();
+  const refresh = usePageRefresh();
   const [log, setLog] = useState<WorkoutLogDoc | null>(initialLog);
   const [page, setPage] = useState(() => {
     const open = initialLog?.blocks.findIndex((b) => !isBlockDone(b)) ?? 0;
@@ -697,7 +699,7 @@ export function SessionLogger({
           stopped.current = true;
           removeDraftKey(draftKey(doc.id, tabId()));
           setSave({ kind: 'final', code: 'session_client_logging', message: `${client.firstName || 'Your client'} is logging this on their phone now.`, safe: false });
-          router.refresh();
+          refresh();
           return false;
         }
         // Stale: the server has a newer copy. Usually the client's last sets from their phone, uploaded just after
@@ -739,7 +741,7 @@ export function SessionLogger({
         return false;
       }
     }
-  }, [client.id, client.firstName, router, keepOnDevice]);
+  }, [client.id, client.firstName, refresh, keepOnDevice]);
 
   const flush = useCallback((): Promise<boolean> => {
     if (timer.current) clearTimeout(timer.current);
@@ -845,7 +847,7 @@ export function SessionLogger({
       logRef.current = server;
       setLog(server);
       setNotice(server.status === 'discarded' ? 'This session was discarded.' : 'This session has ended.');
-      router.refresh();
+      refresh();
     };
     const recheck = (first: boolean) =>
       loadSession(opening.id)
@@ -867,7 +869,7 @@ export function SessionLogger({
       live = false;
       window.removeEventListener('pageshow', onShow);
     };
-  }, [opening, keptAtOpen, router, keepOnDevice]);
+  }, [opening, keptAtOpen, refresh, keepOnDevice]);
 
   /** Applies one operation to this page's copy and remembers it until saved. False when it changed nothing. */
   const applyLocal = useCallback((fn: Op): boolean => {

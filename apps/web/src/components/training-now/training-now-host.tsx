@@ -2,6 +2,7 @@
 
 import { ParentBackLink } from '@/components/back-link';
 import { useRouter } from 'next/navigation';
+import { usePageRefresh } from '@/lib/page-refresh';
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react';
 import { completedSetCount, logSetCount, setRangeNumber, type SetRange, type Units } from '@caltracker/shared';
 import { InjuryChip } from '@/app/(coach)/clients/[clientId]/injury-chip';
@@ -74,6 +75,7 @@ export function TrainingNowHost({
   coachId: string;
 }) {
   const router = useRouter();
+  const refresh = usePageRefresh();
   const [active, setActive] = useState(activeLogId);
   // Screens are mounted the first time someone is opened and then kept (hidden) while you look at someone else.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set([activeLogId]));
@@ -152,7 +154,7 @@ export function TrainingNowHost({
       if (document.visibilityState !== 'visible') return;
       const { data, error } = await supabase.from('workout_logs').select('id').eq('workspace_id', workspaceId).eq('status', 'in_progress');
       if (stopped || error) return;
-      if (data.map((r) => r.id).sort().join(',') !== known) router.refresh();
+      if (data.map((r) => r.id).sort().join(',') !== known) refresh();
     }
     const onVisible = () => void check();
     const timer = setInterval(onVisible, POLL_MS);
@@ -162,7 +164,7 @@ export function TrainingNowHost({
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [known, workspaceId, router]);
+  }, [known, workspaceId, refresh]);
 
   const live: LiveSource[] = panes
     .filter((p) => p.kind === 'watch')

@@ -54,6 +54,18 @@ const nextConfig: NextConfig = {
       { source: '/clients/:clientId/assessments/forms/:path*', destination: '/clients/:clientId/forms/:path*', permanent: true },
     ]);
   },
+  // One logged workout (/clients/<uuid>/logs/<uuid>) is one prebuilt coach shell page, app/(coach-shell)/log-shell
+  // (Workers free plan: worker.ts serves it for a plain load; this serves it to in-app navigations). Only uuids qualify.
+  // Same list as LOG_SHELL_REWRITES in src/lib/log-shell-paths.ts (a test checks; this file keeps to plain values so the
+  // config loads anywhere).
+  rewrites() {
+    const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+    return Promise.resolve({
+      beforeFiles: [],
+      afterFiles: [{ source: `/clients/:clientId(${uuid})/logs/:logId(${uuid})`, destination: '/log-shell' }],
+      fallback: [],
+    });
+  },
   headers() {
     return [{ source: '/:path*', headers: [...securityHeaders, ...buildHeaders] }];
   },

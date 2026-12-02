@@ -18,7 +18,7 @@ export const STATIC_PAGES = ['/privacy', '/terms'];
 /** Keep in step with SNAPSHOT_PAGES in src/lib/static-pages.ts (a test checks). */
 export const SNAPSHOT_PAGES = ['/sign-in', '/forgot-password'];
 /** Keep in step with SHELL_PAGES in src/lib/static-pages.ts (a test checks). */
-export const SHELL_PAGES = ['/activity'];
+export const SHELL_PAGES = ['/activity', '/log-shell'];
 export const NONCE_PLACEHOLDER = '__SOVAFIT_CSP_NONCE__';
 const OUT_DIR = 'cdn-cgi/_sovafit_static';
 /** Per response, not per page: never copied into a snapshot. */

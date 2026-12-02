@@ -6,7 +6,8 @@ import { ReloadButton } from '@/components/reload-button';
 import { SaveStatus } from '@/components/save-status';
 import { Button, ErrorText, errorFromText, type FieldError } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
-import { correctLog } from './actions';
+import { useAfterAction } from '@/lib/page-refresh';
+import { correctLog } from '@/app/(coach)/clients/[clientId]/logs/[logId]/actions';
 import { CLIENT_UPDATED_MESSAGE, buildCorrections, logVersion } from './corrections';
 import { PlannedVsActual, draftFor, type Drafts } from './planned-vs-actual';
 import styles from './log.module.css';
@@ -36,6 +37,7 @@ export function CorrectForm({
 }) {
   const openAtOnce = startEditing && canCorrect;
   const [editing, setEditing] = useState(openAtOnce);
+  const afterAction = useAfterAction();
   const completeEdit = useAnalyticsTask('edit_past_workout', editing);
   const [drafts, setDrafts] = useState<Drafts>(() => (openAtOnce ? initialDrafts(log, units) : {}));
   // The boxes' text and the log's version when Correct was clicked. A live update can replace `log` while the coach
@@ -90,6 +92,8 @@ export function CorrectForm({
       completeEdit();
       setSavedAt(Date.now());
       setEditing(false);
+      // The page reads the saved log again (it is a shell page: the action's own re-render doesn't reach its data).
+      afterAction();
     });
   }
 

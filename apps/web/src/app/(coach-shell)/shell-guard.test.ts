@@ -13,7 +13,11 @@ import { SHELL_PAGES } from '@/lib/static-pages';
 
 const SRC = join(__dirname, '..', '..');
 const SHELL = join(SRC, 'app', '(coach-shell)');
-const BROWSER_DATA = [join(SRC, 'lib', 'activity-data.ts'), join(SRC, 'lib', 'billing-read.ts'), ...walk(join(SRC, 'lib', 'coach-gate'))];
+const BROWSER_DATA = [
+  ...['activity-data.ts', 'billing-read.ts', 'log-page-data.ts', 'log-shell-paths.ts', 'logs.ts', 'training-now.ts', 'weight-each.ts', 'page-refresh.tsx'].map((f) => join(SRC, 'lib', f)),
+  join(SRC, 'app', '(coach)', 'clients', '[clientId]', 'client.ts'),
+  ...walk(join(SRC, 'lib', 'coach-gate')),
+];
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
