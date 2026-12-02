@@ -97,7 +97,7 @@ export function sessionWhen(s: Pick<PastSession, 'finishedAt' | 'workoutName'>, 
 
 /** "Last time", then "2 sessions ago", "3 sessions ago". */
 export function sessionTitle(index: number): string {
-  return index === 0 ? 'Last time' : `${index + 1} sessions ago`;
+  return index === 0 ? 'Last session' : `${index + 1} sessions ago`;
 }
 
 export type SheetPage = {

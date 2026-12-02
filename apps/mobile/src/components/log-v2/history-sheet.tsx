@@ -1,13 +1,16 @@
-// Logger v2 (behind LOGGER_V2_ENABLED): the redesigned Last time sheet (owner-approved mock-up, screens g). A small
-// title with the date and workout; the sets in the Sets card style (drops as ↓, BW / "BW +25"), the best set marked,
-// the total and the top set's trend; both notes from that day; a sideways swipe through the last few sessions, with
-// dots; and "Use these numbers". The sheet is only as tall as its content.
+// Logger v2: the History sheet (approved mock-up v16; Luis's reference, 1 Dec 2026), from the History | Notes bar. A
+// small title ("Last session", "2 sessions ago") with the date and workout; a chart (weight bars on the left scale,
+// reps as a line on the right, the top set highlighted); the sets in the Sets card style (drops as ↓, BW / "BW +25"),
+// the top set marked, the total and the top set's trend; both notes from that day; a sideways swipe through the last
+// few sessions, with dots; and "Use these numbers". The sheet is only as tall as its content.
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { Units } from '@caltracker/shared';
+import { kgToInput, type Units } from '@caltracker/shared';
+import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { SheetPage } from '@/lib/past-sessions';
+import { historyChart } from '@/lib/logger-v2-chart';
 import { fontFamilyFor } from '@/theme/fonts';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
@@ -16,6 +19,70 @@ import { useTheme } from '@/theme/use-theme';
 const MAX_FONT_SCALE = logMaxFontScale(1.4);
 const SET_COLUMN = 32;
 const BEST_COLUMN = 64;
+
+/** One session's chart: weight bars (left scale), reps line (right scale), the top set's bar in the accent. */
+function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bodyweight: boolean; units: Units; width: number }) {
+  const top = page.summary.rows.findIndex((r) => r.best);
+  const c = historyChart(page.sets, (kg) => kgToInput(kg, units), bodyweight, top >= 0 ? top : null);
+  if (!c) return null;
+  const h = (width * c.height) / c.width;
+  const font = { fontSize: 10, fontFamily: fontFamilyFor('sans', 700) };
+  return (
+    <View testID="history-chart" accessible accessibilityRole="image" accessibilityLabel="Weight per set as bars, reps as a line">
+      <View style={[styles.legend, { gap: 12 }]} importantForAccessibility="no-hide-descendants">
+        {c.hasWeight ? (
+          <View style={styles.legendItem}>
+            <View style={[styles.swatch, styles.swatchBar]} />
+            <Text style={styles.legendText}>{bodyweight ? `Added weight (${units})` : `Weight (${units})`}</Text>
+          </View>
+        ) : null}
+        <View style={styles.legendItem}>
+          <View style={[styles.swatch, styles.swatchLine]} />
+          <Text style={styles.legendText}>Reps</Text>
+        </View>
+      </View>
+      <Svg width={width} height={h} viewBox={`0 0 ${c.width} ${c.height}`}>
+        {c.weightTicks.map((t, i) => (
+          <Line key={`g${i}`} x1={c.left} x2={c.right} y1={t.y} y2={t.y} stroke={palette.divider} strokeWidth={1} />
+        ))}
+        {c.weightTicks.map((t, i) => (
+          <SvgText key={`w${i}`} x={c.left - 6} y={t.y + 4} textAnchor="end" fill={palette.text2} {...font}>
+            {t.label}
+          </SvgText>
+        ))}
+        {c.repsTicks.map((t, i) => (
+          <SvgText key={`r${i}`} x={c.right + 6} y={t.y + 4} fill={palette.text2} {...font}>
+            {t.label}
+          </SvgText>
+        ))}
+        {c.bars.map((b, i) => (
+          <Rect key={`b${i}`} x={b.x - c.barWidth / 2} y={b.y} width={c.barWidth} height={b.height} rx={5} fill={b.top ? palette.primary : palette.fill} />
+        ))}
+        {c.bars.map((b, i) => (
+          <SvgText key={`l${i}`} x={b.x} y={b.height > 24 ? c.base - 8 : b.y - 5} textAnchor="middle" fill={b.top && b.height > 24 ? palette.onPrimary : palette.text} {...font}>
+            {b.label}
+          </SvgText>
+        ))}
+        {c.bars.map((b, i) => (
+          <SvgText key={`u${i}`} x={b.x} y={c.height - 5} textAnchor="middle" fill={palette.text2} {...font}>
+            {b.under}
+          </SvgText>
+        ))}
+        <Polyline points={c.bars.map((b) => `${b.x},${b.repsY}`).join(' ')} fill="none" stroke={palette.text} strokeWidth={2} />
+        {c.bars.map((b, i) => (
+          <Circle key={`d${i}`} cx={b.x} cy={b.repsY} r={4} fill={palette.text} />
+        ))}
+        {c.bars.map((b, i) =>
+          b.reps === null ? null : (
+            <SvgText key={`n${i}`} x={b.x + 7} y={b.repsY - 7} fill={palette.text} {...font}>
+              {String(b.reps)}
+            </SvgText>
+          ),
+        )}
+      </Svg>
+    </View>
+  );
+}
 
 function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: SheetPage; exerciseName: string; bodyweight: boolean; units: Units; width: number }) {
   const { logText: text, space, radius } = useTheme();
@@ -28,6 +95,7 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.cardTitle]}>
           {exerciseName}
         </Text>
+        <HistoryChart page={page} bodyweight={bodyweight} units={units} width={width - 2 * space[3]} />
         <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.row, { marginTop: space[1] }]}>
           <Text style={[text('caption'), styles.heading, styles.setCol]}>SET</Text>
           <Text style={[text('caption'), styles.heading, styles.flex]}>{loadHeading}</Text>
@@ -51,7 +119,7 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
               {r.reps}
             </Text>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.bestText, styles.bestCol]}>
-              {showBest && r.best ? 'TOP SET' : ''}
+              {showBest && r.best ? 'Top set' : ''}
             </Text>
           </View>
         ))}
@@ -65,7 +133,7 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
               <View />
             )}
             {page.trend ? (
-              <Text testID="last-time-trend" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), page.trend.dir === 'up' ? styles.up : styles.soft]}>
+              <Text testID="history-trend" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), page.trend.dir === 'up' ? styles.up : styles.soft]}>
                 {page.trend.text}
               </Text>
             ) : null}
@@ -86,7 +154,7 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
   );
 }
 
-export function LastTimeSheet({
+export function HistorySheet({
   visible,
   exerciseName,
   bodyweight,
@@ -125,18 +193,18 @@ export function LastTimeSheet({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={() => setIndex(0)}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
       <SafeAreaView edges={['bottom']} style={[styles.sheet, { borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2 }]}>
-        <View testID="last-time-sheet" style={[styles.column, { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[3], gap: space[3] }]}>
+        <View testID="history-sheet" style={[styles.column, { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[3], gap: space[3] }]}>
           <View style={styles.handle} />
           <View style={[styles.head, { gap: space[2] }]}>
             <View style={styles.flex}>
-              <Text testID="last-time-title" accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
-                {page ? page.title : 'Last time'}
+              <Text testID="history-title" accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
+                {page ? page.title : 'History'}
               </Text>
-              <Text testID="last-time-when" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft]}>
+              <Text testID="history-when" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft]}>
                 {page ? page.when : exerciseName}
               </Text>
             </View>
-            <CloseButton testID="last-time-close" onPress={onClose} />
+            <CloseButton testID="history-close" onPress={onClose} />
           </View>
           {pages.length === 0 ? (
             <Text style={[text('body'), styles.soft]}>{loading ? 'Loading…' : 'First time. Your numbers will show here next time.'}</Text>
@@ -155,7 +223,7 @@ export function LastTimeSheet({
                 ))}
               </ScrollView>
               {pages.length > 1 ? (
-                <View testID="last-time-dots" accessibilityLabel={`Session ${at + 1} of ${pages.length}`} style={[styles.dots, { gap: 6 }]}>
+                <View testID="history-dots" accessibilityLabel={`Session ${at + 1} of ${pages.length}`} style={[styles.dots, { gap: 6 }]}>
                   {pages.map((_, i) => (
                     <View key={i} style={[styles.dot, i === at && styles.dotOn]} />
                   ))}
@@ -163,7 +231,7 @@ export function LastTimeSheet({
               ) : null}
               {canUse ? (
                 <Pressable
-                  testID="last-time-use"
+                  testID="history-use"
                   onPress={() => onUse(at)}
                   accessibilityRole="button"
                   accessibilityHint="Fills today's sets not yet ticked with these numbers, in order. Undo puts them back."
@@ -175,7 +243,7 @@ export function LastTimeSheet({
                 </Pressable>
               ) : null}
               {note ? (
-                <Text testID="last-time-note" accessibilityLiveRegion="polite" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft, styles.centre]}>
+                <Text testID="history-note" accessibilityLiveRegion="polite" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft, styles.centre]}>
                   {note}
                 </Text>
               ) : null}
@@ -216,6 +284,12 @@ const styles = StyleSheet.create({
   noteText: { color: palette.text },
   dots: { flexDirection: 'row', justifyContent: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: palette.divider },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendText: { color: palette.text2, fontSize: 11, fontFamily: fontFamilyFor('sans', 700) },
+  swatch: { width: 10, height: 10, borderRadius: 3 },
+  swatchBar: { backgroundColor: palette.primary },
+  swatchLine: { height: 3, backgroundColor: palette.text },
   dotOn: { width: 18, backgroundColor: palette.text },
   use: { minHeight: 50, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
   onPrimary: { color: palette.onPrimary },

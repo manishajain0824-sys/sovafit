@@ -136,7 +136,7 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useLoggerV2 } from '@/lib/logger-v2-flag';
 import { offsetAfterKeyboard } from '@/lib/logger-v2-scroll';
 import { LoggerV2Pages } from '@/components/log-v2/logger-v2-pages';
-import { LastTimeSheet } from '@/components/log-v2/last-time-sheet';
+import { HistorySheet } from '@/components/log-v2/history-sheet';
 import { fetchPastSessions } from '@/lib/past-sessions-api';
 import { PAST_SESSIONS, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
@@ -1180,7 +1180,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         note={subFor && can.message ? noteFromSheet(subFor) : null}
       />
       {lastSheet ? (
-        <LastTimeSheet
+        <HistorySheet
           visible
           exerciseName={lastSheet.ex.exerciseName}
           bodyweight={isBodyweightLoad(lastSheet.ex)}

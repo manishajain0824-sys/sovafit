@@ -1,0 +1,56 @@
+// Logger v2: the History | Notes bar above the Sets card (approved mock-up v16), the same on single exercises and
+// supersets. History: the last sessions (chart, sets, notes, "Use these numbers"). Notes: a note to the coach.
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { tapTarget } from '@caltracker/design-tokens';
+import { fontFamilyFor } from '@/theme/fonts';
+import { palette, pressedOpacity } from '@/theme/theme';
+import { logMaxFontScale } from '@/theme/typography';
+import { useTheme } from '@/theme/use-theme';
+
+const MAX_FONT_SCALE = logMaxFontScale(1.3);
+
+function Icon({ d }: { d: string }) {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={palette.text2} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+      <Path d={d} />
+    </Svg>
+  );
+}
+
+function Segment({ testID, title, hint, icon, onPress }: { testID: string; title: string; hint: string; icon: string; onPress: () => void }) {
+  const { logText: text, radius } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityHint={hint}
+      style={({ pressed }) => [styles.seg, { borderRadius: radius.pill - 2 }, pressed && { opacity: pressedOpacity }]}
+    >
+      <Icon d={icon} />
+      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.label]}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function SegmentBar({ name, onHistory, onNotes }: { name: string; onHistory: () => void; onNotes: (() => void) | null }) {
+  const { space, radius } = useTheme();
+  return (
+    <View style={[styles.bar, { borderRadius: radius.pill, padding: 3, gap: 3, marginTop: space[3] }]}>
+      <Segment testID="seg-history" title="History" hint={`Last sessions for ${name}`} icon="M5 20V12M12 20V5M19 20v-9" onPress={onHistory} />
+      {onNotes ? (
+        <Segment testID="seg-notes" title="Notes" hint={`A note to your coach about ${name}`} icon="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" onPress={onNotes} />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: { flexDirection: 'row', backgroundColor: palette.fill },
+  seg: { flex: 1, minHeight: tapTarget.min - 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: palette.card },
+  label: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
+});

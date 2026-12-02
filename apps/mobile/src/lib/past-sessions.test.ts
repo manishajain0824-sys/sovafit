@@ -76,7 +76,7 @@ describe('sessionsToShow', () => {
 describe('wording', () => {
   const now = new Date('2026-11-30T12:00:00');
   it('titles and dates', () => {
-    expect(sessionTitle(0)).toBe('Last time');
+    expect(sessionTitle(0)).toBe('Last session');
     expect(sessionTitle(1)).toBe('2 sessions ago');
     expect(shortDate('2026-11-29T12:00:00', now)).toBe('29 Nov');
     expect(shortDate('2025-11-29T12:00:00', now)).toBe('29 Nov 2025');
@@ -99,7 +99,7 @@ describe('sheetPages', () => {
   });
   it('each page compares its top set with the session before it', () => {
     const pages = sheetPages({ trackingType: 'weight_reps', exerciseName: 'Barbell Squat' }, [s('2026-11-29T12:00:00', 135, { myNote: 'Tight', coachNotes: ['Good depth'] }), s('2026-11-22T12:00:00', 130)], 'lb', 'Luis', now);
-    expect(pages[0]).toMatchObject({ title: 'Last time', trend: { text: 'Top set ↑ 5 lb vs Sun 22 Nov', dir: 'up' } });
+    expect(pages[0]).toMatchObject({ title: 'Last session', trend: { text: 'Top set ↑ 5 lb vs Sun 22 Nov', dir: 'up' } });
     expect(pages[0].notes).toEqual([
       { who: 'You', text: 'Tight' },
       { who: 'Luis (coach)', text: 'Good depth' },

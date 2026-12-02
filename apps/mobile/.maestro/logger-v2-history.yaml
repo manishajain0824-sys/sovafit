@@ -1,8 +1,8 @@
-# Logger v2's Last time sheet on "E2E Upper Body", Superset B's Dumbbell Bench Press (last time 55 lb × 10, seeded by
-# the helper): the small title with the date, the sets in the card style with the top set, and "Use these numbers"
-# filling today's open sets in order (ticked sets never change) with an Undo. Superset A is cleared with Mark all
-# first. Needs a development or staging build (the preview switch, off by default). WRITTEN, NOT RUN YET.
-# Run via `pnpm --filter mobile e2e .maestro/logger-v2-last-time.yaml`.
+# Logger v2's History sheet (History | Notes bar) on "E2E Upper Body", Superset B's Dumbbell Bench Press (last session
+# 55 lb × 10, seeded by the helper): "Last session" with the date, the chart, the sets in the card style with the top
+# set, and "Use these numbers" filling today's open sets in order (ticked sets never change) with an Undo. Superset A
+# is cleared with Mark all first. Needs a development or staging build (the preview switch).
+# Run via `pnpm --filter mobile e2e .maestro/logger-v2-history.yaml`.
 appId: app.caltracker.client
 env:
   EMAIL: client@demo.local
@@ -29,42 +29,55 @@ env:
     id: strip-next
 - tapOn:
     id: mark-all-0-1
-- assertVisible:
-    id: page-done
-    text: 'Next: Dumbbell Bench Press'
-- tapOn:
-    id: page-done
+# Every set of Superset A is ticked: Next walks its rounds and on to Superset B without asking.
+- repeat:
+    while:
+      notVisible:
+        id: strip-current-name
+        text: 'Dumbbell Bench Press'
+    times: 6
+    commands:
+      - tapOn:
+          id: step-next
 - extendedWaitUntil:
     visible:
       id: strip-current-name
       text: 'Dumbbell Bench Press'
     timeout: 5000
 - assertVisible:
-    id: progress-context
+    id: round-label
     text: 'Superset B · Round 1 of 4'
 - assertVisible:
     id: sets-pill-1-0
     text: 'Each side'
 
-# ---- Tick set 1, then open Last time ----
+# ---- Tick set 1 (Stay, so it does not move on), then open History ----
 - tapOn:
     id: tick-1-0-0
-- tapOn:
-    id: tool-last-time
 - extendedWaitUntil:
     visible:
-      id: last-time-sheet
+      id: advance-stay
+    timeout: 3000
+- tapOn:
+    id: advance-stay
+- tapOn:
+    id: seg-history
+- extendedWaitUntil:
+    visible:
+      id: history-sheet
     timeout: 5000
 - assertVisible:
-    id: last-time-title
-    text: 'Last time'
-- assertVisible: 'TOP SET'
+    id: history-title
+    text: 'Last session'
+- assertVisible:
+    id: history-chart
+- assertVisible: 'Top set'
 - assertVisible: '55'
-- takeScreenshot: v2-lt-1-sheet
+- takeScreenshot: v3-history-1-sheet
 
 # ---- Use these numbers: open sets filled in order, the ticked set 1 untouched; Undo puts them back ----
 - tapOn:
-    id: last-time-use
+    id: history-use
 # The "sets filled" bar waits until Mark all's Undo bar (still up from Superset A) has gone.
 - extendedWaitUntil:
     visible:
@@ -73,7 +86,7 @@ env:
 - assertVisible:
     id: tick-1-0-0
     text: 'checkbox, checked'
-- takeScreenshot: v2-lt-2-filled
+- takeScreenshot: v3-history-2-filled
 - tapOn:
     id: filled-undo
 - assertNotVisible:
