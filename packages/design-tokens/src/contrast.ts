@@ -97,4 +97,10 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   { fg: 'text', bg: 'heroEnd', min: 4.5, use: 'Text on the hero card' },
   { fg: 'text2', bg: 'heroEnd', min: 4.5, use: 'Secondary text on the hero card' },
   { fg: 'text', bg: 'heroGlow', min: 4.5, use: "Text over the hero card's copper glow" },
+  // The picture card: the words sit on its dark fade (the rendered page is measured too: e2e home.spec.ts).
+  { fg: 'onPhoto', bg: 'photoCard', min: 4.5, use: 'Text on the picture card' },
+  { fg: 'onPhoto2', bg: 'photoCard', min: 4.5, use: 'Secondary text on the picture card' },
+  { fg: 'onPhotoPrimary', bg: 'photoPrimary', min: 4.5, use: 'Label on the picture card button' },
+  { fg: 'photoPrimary', bg: 'photoCard', min: 3, use: 'Picture card button shape' },
+  { fg: 'photoLine', bg: 'photoCard', min: 3, use: 'Input outline on the picture card' },
 ];

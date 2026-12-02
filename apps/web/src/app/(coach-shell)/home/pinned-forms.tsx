@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { addPin, movePin, pinnedFirst, removePin, type ErrorCode } from '@caltracker/shared';
 import { Button, ButtonLink, ErrorText, ListRow, RowList } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
 import { MoreMenu } from '@/components/more-menu';
-import { FormIcon } from '@/components/forms/form-icons';
+import { ClipboardTicksIcon } from '@/components/forms/form-icons';
 import { FillInDialog } from '@/components/forms/fill-in-dialog';
 import { UndoToast } from '@/components/forms/undo-toast';
 import formStyles from '@/components/forms/forms.module.css';
@@ -194,8 +195,8 @@ export function PinnedForms({
                 key={f.id}
                 title={<span data-testid="pinned-form-name">{f.name}</span>}
                 leading={
-                  <span className={formStyles.rowIcon}>
-                    <FormIcon size={20} />
+                  <span className={cx(formStyles.rowIcon, styles.pinTile)}>
+                    <ClipboardTicksIcon />
                   </span>
                 }
                 meta={<span data-ph-safe="">{f.outline ?? "Can't open this form"}</span>}
