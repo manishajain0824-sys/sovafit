@@ -292,9 +292,12 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
   const current = useSyncExternalStore(nav.subscribe, nav.snapshot);
 
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    const show = Keyboard.addListener('keyboardWillChangeFrame', (e) => nav.keyboardAt(e.endCoordinates.screenY));
-    const hide = Keyboard.addListener('keyboardWillHide', () => nav.keyboardAt(null));
+    // Android has no keyboardWill* events: its Did* events still give the keypad's top, so the page makes room and
+    // scrolls the focused row clear (the Android emulator check, 1 Dec 2026: a new drop-set row sat under the keypad).
+    // The bar itself stays iOS-only (`show` below); Android's keypad has its own ✓ key.
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillChangeFrame' : 'keyboardDidShow', (e) => nav.keyboardAt(e.endCoordinates.screenY));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => nav.keyboardAt(null));
     return () => {
       show.remove();
       hide.remove();

@@ -54,10 +54,12 @@ export type CoachChromeProps = {
   now: number;
   /** PostHog's view of the coach (null: not known yet, nothing starts). */
   person: AnalyticsPerson | null;
+  /** False when the page draws the skip link itself (a shell page keeps one across its loading state). */
+  skipLink?: boolean;
   children: ReactNode;
 };
 
-export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avatarUrl, unread, trial, limits, now, person, children }: CoachChromeProps) {
+export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avatarUrl, unread, trial, limits, now, person, skipLink = true, children }: CoachChromeProps) {
   return (
     <AnalyticsProvider person={person}>
     {/* Unsaved page drafts (lib/page-draft.ts) belong to this coach only. */}
@@ -69,10 +71,7 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
       <Suspense fallback={null}>
         <NavProgress />
       </Suspense>
-      {/* First thing a keyboard user reaches: jumps past the menu to the page itself. */}
-      <a href="#main-content" className={styles.skipLink} data-ph-safe="">
-        Skip to content
-      </a>
+      {skipLink ? <SkipLink /> : null}
       <CoachSidebar userId={userId} workspaceId={workspaceId} initialUnread={unread}>
         <div className={styles.brand}>
           <Logo className={styles.logoFull} />
@@ -113,5 +112,14 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
     </div>
     </DraftOwner>
     </AnalyticsProvider>
+  );
+}
+
+/** First thing a keyboard user reaches: jumps past the menu to the page itself. */
+export function SkipLink() {
+  return (
+    <a href="#main-content" className={styles.skipLink} data-ph-safe="">
+      Skip to content
+    </a>
   );
 }

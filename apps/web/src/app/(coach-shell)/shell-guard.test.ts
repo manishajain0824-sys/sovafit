@@ -13,7 +13,19 @@ import { SHELL_PAGES } from '@/lib/static-pages';
 
 const SRC = join(__dirname, '..', '..');
 const SHELL = join(SRC, 'app', '(coach-shell)');
-const BROWSER_DATA = [join(SRC, 'lib', 'activity-data.ts'), join(SRC, 'lib', 'billing-read.ts'), ...walk(join(SRC, 'lib', 'coach-gate'))];
+const BROWSER_DATA = [
+  ...['activity-data.ts', 'billing-read.ts', 'home-data.ts', 'assessment-reads.ts', 'coach-home.ts', 'home-live.ts', 'flag-changes.ts', 'form-pins.ts', 'log-page-data.ts', 'log-shell-paths.ts', 'logs.ts', 'training-now.ts', 'weight-each.ts', 'page-refresh.tsx'].map((f) => join(SRC, 'lib', f)),
+  join(SRC, 'app', '(coach)', 'clients', '[clientId]', 'assessments', 'load.ts'),
+  join(SRC, 'app', '(coach)', 'clients', '[clientId]', 'client.ts'),
+  ...walk(join(SRC, 'lib', 'coach-gate')),
+  // The client page's shell (client-shell/) reads through these too.
+  join(SRC, 'lib', 'avatar-sign.ts'),
+  join(SRC, 'lib', 'forms.ts'),
+  join(SRC, 'lib', 'client-shell-paths.ts'),
+  join(SRC, 'lib', 'client-shell-nav.ts'),
+  join(SRC, 'lib', 'client-page-refresh.tsx'),
+  join(SRC, 'lib', 'cookie-value.ts'),
+];
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

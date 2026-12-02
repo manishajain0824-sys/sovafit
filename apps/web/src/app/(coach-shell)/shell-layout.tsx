@@ -1,12 +1,16 @@
 'use client';
 
+import { useSelectedLayoutSegment } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, ErrorText } from '@/components/ui';
 import { NO_CHROME_DATA, loadChromeData, type ChromeData } from '@/lib/coach-gate/chrome-data';
 import type { GateCoach } from '@/lib/coach-gate/gate';
 import { CoachProvider, useCoachGate } from '@/lib/coach-gate/use-coach';
 import { createBrowserSupabase } from '@/lib/supabase/client';
-import { CoachChrome } from '../(coach)/coach-chrome';
+import { THEME_COOKIE, appearanceFromCookie, themeChrome } from '@/lib/theme';
+import { CoachChrome, SkipLink } from '../(coach)/coach-chrome';
+import { ClientPageSkeleton } from './client-shell/client-skeleton';
+import { HomeSkeleton } from './home/home-skeleton';
 import { ListSkeleton, ShellFrame } from './shell-skeleton';
 import styles from './shell.module.css';
 
@@ -16,12 +20,42 @@ import styles from './shell.module.css';
  * (CoachChrome) with the page inside. The page itself only renders once the gate has let the coach through.
  */
 export function ShellLayout({ children }: { children: ReactNode }) {
+  useSavedAppearance();
+  return (
+    <>
+      {/* One skip link for the checking frame and the page alike: a Tab pressed while the gate checks keeps its focus. */}
+      <SkipLink />
+      <GatedPage>{children}</GatedPage>
+    </>
+  );
+}
+
+/**
+ * The built page carries the default appearance. worker.ts writes this browser's saved one (the ct-theme cookie) into
+ * the HTML before it leaves, so nothing flashes; where Next.js serves the shell itself (an in-app navigation, `next
+ * start`, another host) the browser applies it here instead.
+ */
+function useSavedAppearance() {
+  useEffect(() => {
+    const saved = document.cookie.split(';').find((c) => c.trim().startsWith(`${THEME_COOKIE}=`));
+    const appearance = appearanceFromCookie(saved?.trim().slice(THEME_COOKIE.length + 1));
+    if (document.documentElement.dataset.theme === appearance) return;
+    // Only the page's own attributes: the <meta> tags in <head> belong to React (a later navigation updates them), so
+    // replacing them here (as applyAppearance does) breaks the next navigation.
+    document.documentElement.dataset.theme = appearance;
+    document.documentElement.style.colorScheme = themeChrome(appearance).colorScheme;
+  }, []);
+}
+
+function GatedPage({ children }: { children: ReactNode }) {
   const gate = useCoachGate();
+  // The page's own placeholder while the gate checks, so it doesn't change shape when the page takes over. The route
+  // segment (not the address, which the server never sees: the client page is reached through a rewrite) is the same
+  // when built and in the browser.
+  const segment = useSelectedLayoutSegment();
   if (gate.kind === 'checking') {
     return (
-      <ShellFrame>
-        <ListSkeleton />
-      </ShellFrame>
+      <ShellFrame>{segment === 'client-shell' ? <ClientPageSkeleton /> : segment === 'home' ? <HomeSkeleton /> : <ListSkeleton />}</ShellFrame>
     );
   }
   if (gate.kind === 'error') {
@@ -77,6 +111,7 @@ function ShellChrome({ coach, children }: { coach: GateCoach; children: ReactNod
       limits={shown.limits}
       now={now}
       person={person}
+      skipLink={false}
     >
       {children}
     </CoachChrome>

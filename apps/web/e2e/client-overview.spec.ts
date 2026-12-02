@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { seedLog, seedSectionedWorkout, serviceClient, fillSignIn } from './helpers';
+import { seedLog, seedSectionedWorkout, serviceClient, fillSignIn, expectHome } from './helpers';
 
 // The client page's tabs (Overview, Training, Metrics, Food, Documents) and Overview: Training counts, Highlights,
 // Body metrics, Updates, Profile, and the coach's
@@ -99,7 +99,7 @@ async function scan(s: Setup, daysAgo: number, values: Record<string, number>) {
 
 async function signIn(page: Page, s: Setup) {
   await fillSignIn(page, s.coachEmail, PASSWORD);
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
 }
 
 const CARD_IDS: Record<string, string> = {

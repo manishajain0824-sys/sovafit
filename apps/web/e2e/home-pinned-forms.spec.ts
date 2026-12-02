@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { demoWorkspace, unique } from './assign-helpers';
-import { serviceClient, signInAsCoach, userIdByEmail, COACH_EMAIL } from './helpers';
+import { serviceClient, signInAsCoach, userIdByEmail, COACH_EMAIL, expectHome } from './helpers';
 import { auditInPage } from './ui-audit-rules';
 import type { Size } from './ui-audit-allowlist';
 
@@ -143,7 +143,7 @@ for (const { size, width, use } of SIZES) {
       // Back (iOS swipe-back) closes the sheet only.
       await page.goBack();
       await expect(sheet).toBeHidden();
-      await expect(page).toHaveURL(/\/home$/);
+      await expectHome(page);
       await expect(cardNames(page)).toHaveText([b, a]);
 
       // ⋯ › Move down, and it is still so after a reload (saved for the coach, on any device).

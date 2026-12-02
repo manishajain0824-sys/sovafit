@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   IsoDateSchema,
@@ -144,7 +144,9 @@ export default function AddMealScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
+    // iOS shows this as a page sheet below the status bar; Android's modal is full screen, so it keeps the top inset
+    // too (the Android emulator check, 1 Dec 2026: the title sat under the status bar).
+    <SafeAreaView style={styles.fill} edges={Platform.OS === 'android' ? ['top', 'left', 'right', 'bottom'] : ['left', 'right', 'bottom']}>
       <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.head}>

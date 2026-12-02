@@ -1,16 +1,16 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import nextConfig from '../../../../../next.config';
+import { clientShellRoute } from '@/lib/client-shell-paths';
 import { CLIENT_TABS } from './client-tabs';
 
-// Every tab on a client's page links to /clients/<id><path>. Each path must be a page in the (tabs) route group, or
-// the tab is a 404 (the Forms tab once pointed at /assessments/forms).
-const TABS_DIR = join(__dirname, '(tabs)');
+// Every tab on a client's page links to /clients/<id><path>. Each must be a client page address (the prebuilt shell,
+// app/(coach-shell)/client-shell, shows it), or the tab is a 404 (the Forms tab once pointed at /assessments/forms).
 
 describe('CLIENT_TABS', () => {
-  it.each(CLIENT_TABS.map((t) => [t.label, t] as const))('%s links to a page that exists', (_label, tab) => {
-    expect(existsSync(join(TABS_DIR, tab.path, 'page.tsx')), `${TABS_DIR}${tab.path}/page.tsx`).toBe(true);
+  it.each(CLIENT_TABS.map((t) => [t.label, t] as const))('%s links to a client page address', (_label, tab) => {
+    const id = randomUUID();
+    expect(clientShellRoute(`/clients/${id}${tab.path}`)).toEqual({ clientId: id, tab: tab.segment, formId: null });
   });
 
   it('each tab is highlighted on its own page: the segment is the path’s only folder', () => {

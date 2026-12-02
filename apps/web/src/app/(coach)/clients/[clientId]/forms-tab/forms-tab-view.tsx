@@ -24,6 +24,8 @@ import { failureCode } from '@/lib/action-errors';
 import type { ClientFormDetail, ClientFormSummary } from '@/lib/forms';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
+import { useClientPageRefresh } from '@/lib/client-page-refresh';
+import { navigate } from '@/lib/client-shell-nav';
 import { cancelForm, markFormReviewed, remindForm, sendFormAgain } from '../forms-actions';
 import styles from './forms-tab.module.css';
 
@@ -57,6 +59,8 @@ export function FormsTabView({
   readOnly: boolean;
 }) {
   const router = useRouter();
+  // After a save: the latest forms (re-read in the browser on the client page's shell, else a server refresh).
+  const refresh = useClientPageRefresh();
   // A form just discarded (✕ › Discard form) is gone from the tab while its Undo toast shows.
   const discarding = usePendingDiscardId();
   const forms = discarding ? allForms.filter((f) => f.id !== discarding) : allForms;
@@ -113,7 +117,7 @@ export function FormsTabView({
   const added = params.get('added') === '1' && detail?.filledBy === 'coach' ? detail : null;
   useEffect(() => {
     // Take ?added off the address so a reload doesn't offer Undo again.
-    if (added) router.replace(`${base}/${added.id}`, { scroll: false });
+    if (added) navigate(router, `${base}/${added.id}`, { replace: true, scroll: false });
   }, [added, base, router]);
   const done = forms.filter((f) => f.status === 'submitted').sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''));
 
@@ -125,7 +129,7 @@ export function FormsTabView({
       if (!r.ok) setError(r.code);
       else {
         after?.();
-        router.refresh();
+        refresh();
       }
     } catch (e) {
       setError(failureCode(e, 'form_send_failed'));
@@ -293,7 +297,7 @@ export function FormsTabView({
           client={client}
           onClose={() => setSending(false)}
           onSent={(id) => {
-            router.refresh();
+            refresh();
             setToast({
               text: `Sent to ${client.firstName}`,
               undo: () => {
@@ -346,7 +350,7 @@ function Answers({
       if (!r.ok) setError(r.code);
       else {
         onSentAgain(`Sent to ${client.firstName} again`);
-        router.replace(base);
+        navigate(router, base, { replace: true });
       }
     } catch (e) {
       setError(failureCode(e, 'form_send_failed'));
@@ -381,7 +385,7 @@ function Answers({
         {versions.length > 1 ? (
           <label className={styles.versionLabel}>
             <span className={shared.srOnly}>Version</span>
-            <select className={styles.version} value={detail.id} onChange={(e) => router.replace(`${base}/${e.target.value}`)}>
+            <select className={styles.version} value={detail.id} onChange={(e) => navigate(router, `${base}/${e.target.value}`, { replace: true })}>
               {versions.map((v) => (
                 <option key={v.id} value={v.id}>{`Version ${v.version}`}</option>
               ))}

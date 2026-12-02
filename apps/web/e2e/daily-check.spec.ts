@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { seedLog, serviceClient, fillSignIn } from './helpers';
+import { seedLog, serviceClient, fillSignIn, expectHome } from './helpers';
 
 // The coach's daily check: Home's Needs attention (a reason and actions on every row) and the Clients list (status,
 // last workout, this week, program; search, filter, sort). Each test gets its own coach and workspace, so the groups
@@ -98,7 +98,7 @@ async function invite(coach: Coach) {
 
 async function signIn(page: Page, coach: Coach) {
   await fillSignIn(page, coach.email, PASSWORD);
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
 }
 
 /**

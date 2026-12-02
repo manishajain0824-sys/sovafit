@@ -54,6 +54,26 @@ const nextConfig: NextConfig = {
       { source: '/clients/:clientId/assessments/forms/:path*', destination: '/clients/:clientId/forms/:path*', permanent: true },
     ]);
   },
+  // The client page (/clients/<uuid> and its tabs) and one logged workout (/clients/<uuid>/logs/<uuid>) are prebuilt
+  // coach shell pages, app/(coach-shell)/client-shell and app/(coach-shell)/log-shell (Workers free plan: worker.ts
+  // serves them for a plain load; these serve them to in-app navigations). Only uuids qualify, and afterFiles keeps real
+  // pages (/clients/choose-active) first. Same lists as CLIENT_SHELL_REWRITES in src/lib/client-shell-paths.ts and
+  // LOG_SHELL_REWRITES in src/lib/log-shell-paths.ts (tests check; this file keeps to plain values so the config loads
+  // anywhere). Drop either and that page 404s on in-app navigation.
+  rewrites() {
+    const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+    const tabs = 'training|metrics|limitations|food|documents|forms|settings|body';
+    return Promise.resolve({
+      beforeFiles: [],
+      afterFiles: [
+        { source: `/clients/:clientId(${uuid})`, destination: '/client-shell' },
+        { source: `/clients/:clientId(${uuid})/:tab(${tabs})`, destination: '/client-shell' },
+        { source: `/clients/:clientId(${uuid})/forms/:formId`, destination: '/client-shell' },
+        { source: `/clients/:clientId(${uuid})/logs/:logId(${uuid})`, destination: '/log-shell' },
+      ],
+      fallback: [],
+    });
+  },
   headers() {
     return [{ source: '/:path*', headers: [...securityHeaders, ...buildHeaders] }];
   },

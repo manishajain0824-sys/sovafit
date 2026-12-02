@@ -7,6 +7,8 @@
 // data). Pure (no Next.js imports): worker.ts and the tests share it. scripts/static-pages.mjs writes the files at the
 // end of `cf:build`; a missing file means "not served here", and the request goes to Next.js as before.
 
+import { CLIENT_SHELL_PATH, clientShellRoute } from '@/lib/client-shell-paths';
+import { LOG_SHELL_PATH, logShellRoute } from '@/lib/log-shell-paths';
 import { decideSite, siteEnv } from '@/lib/marketing/gate';
 import { THEME_COOKIE, WEB_DEFAULT_APPEARANCE, appearanceFromCookie, themeChrome } from '@/lib/theme';
 
@@ -32,7 +34,18 @@ const LEGACY_HOST = 'staging.sovafit.app';
  * database's row-level security and two-step check (coach_secure_sessions) limit. Keep in step with SHELL_PAGES in
  * scripts/static-pages.mjs (a test checks).
  */
-export const SHELL_PAGES: readonly string[] = ['/activity'];
+export const SHELL_PAGES: readonly string[] = ['/activity', '/home', CLIENT_SHELL_PATH, LOG_SHELL_PATH];
+
+/**
+ * The shell page for an address: itself for a SHELL_PAGES path, the client page's one shell for /clients/<id> and its
+ * tabs (lib/client-shell-paths.ts), the log page's one shell for /clients/<id>/logs/<id> (lib/log-shell-paths.ts), else
+ * null.
+ */
+export function shellPathOf(pathname: string): string | null {
+  if (SHELL_PAGES.includes(pathname)) return pathname;
+  if (clientShellRoute(pathname)) return CLIENT_SHELL_PATH;
+  return logShellRoute(pathname) ? LOG_SHELL_PATH : null;
+}
 
 /** Where scripts/static-pages.mjs writes them. Files under cdn-cgi/ are reachable only through the ASSETS binding. */
 export const STATIC_PAGES_DIR = 'cdn-cgi/_sovafit_static';
@@ -91,7 +104,8 @@ export type ShellAnswer = { asset: string } | { redirect: string };
 export function shellPageAsset(request: Request, env: Record<string, unknown>, hasSession: boolean): ShellAnswer | null {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
   const url = new URL(request.url);
-  if (!SHELL_PAGES.includes(url.pathname) || nextOnly(request, url)) return null;
+  const shellPath = shellPathOf(url.pathname);
+  if (!shellPath || nextOnly(request, url)) return null;
   const h = request.headers;
   const hostname = (h.get('host')?.replace(/:\d+$/, '') || url.hostname).replace(/\.$/, '').toLowerCase();
   if (hostname === LEGACY_HOST) return null;
@@ -101,7 +115,7 @@ export function shellPageAsset(request: Request, env: Record<string, unknown>, h
   );
   if (site.kind !== 'not-site') return null;
   if (!hasSession) return { redirect: new URL('/sign-in', url).toString() };
-  return { asset: `${STATIC_PAGES_DIR}${url.pathname}.json` };
+  return { asset: `${STATIC_PAGES_DIR}${shellPath}.json` };
 }
 
 /** Any Supabase auth cookie (sb-<project>-auth-token, split into .0, .1… when long): the proxy must refresh it. */

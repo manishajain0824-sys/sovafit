@@ -535,29 +535,34 @@ test.describe('logged workout page', () => {
     await expect(page.getByRole('button', { name: 'Correct' })).toHaveCount(0);
   });
 
-  test('404s for a missing log, another client\'s log, another workspace\'s log; a removed client stays readable', async ({ page }) => {
+  test('not found for a missing log, another client\'s log, another workspace\'s log; a removed client stays readable', async ({ page }) => {
+    // The log page is a shell (built once, read in the browser), so the answer is always 200: "not found" is what the
+    // page shows once it has read the log under the coach's session.
+    const notFound = async (url: string) => {
+      await page.goto(url);
+      await expect(page.getByText('This page could not be found')).toBeVisible();
+    };
     await signInAsCoach(page);
     const other = await newClient('Olive', `Other${unique()}`);
     const otherLog = await log({ workspaceId, clientId: other, name: `Other ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
-    const res = await page.goto(logUrl(clientId, otherLog));
-    expect(res?.status()).toBe(404);
-    expect((await page.goto(logUrl(clientId, '00000000-0000-4000-8000-000000000000')))?.status()).toBe(404);
+    await notFound(logUrl(clientId, otherLog));
+    await notFound(logUrl(clientId, '00000000-0000-4000-8000-000000000000'));
 
     const ws = await admin.from('workspaces').insert({ name: `Elsewhere ${unique()}` }).select('id').single();
     if (ws.error) throw ws.error;
     created.workspaces.push(ws.data.id);
     const stranger = await newClient('Sam', `Away${unique()}`, ws.data.id);
     const foreign = await log({ workspaceId: ws.data.id, clientId: stranger, name: `Foreign ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
-    expect((await page.goto(logUrl(stranger, foreign)))?.status()).toBe(404);
+    await notFound(logUrl(stranger, foreign));
 
     // Removed client: still readable.
-    expect((await page.goto(logUrl(other, otherLog)))?.status()).toBe(200);
+    await page.goto(logUrl(other, otherLog));
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const gone = await admin.from('workspace_members').delete().eq('workspace_id', workspaceId).eq('user_id', other);
     if (gone.error) throw gone.error;
     const past = await admin.from('past_clients').insert({ workspace_id: workspaceId, user_id: other, email: `past-${unique()}@example.com`, first_name: 'Olive', last_name: 'Gone' });
     if (past.error) throw past.error;
-    const res2 = await page.goto(logUrl(other, otherLog));
-    expect(res2?.status()).toBe(200);
+    await page.goto(logUrl(other, otherLog));
     await expect(page.getByText('Olive Gone (past client)')).toBeVisible();
   });
 });

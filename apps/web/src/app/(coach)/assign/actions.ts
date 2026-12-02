@@ -140,7 +140,6 @@ export async function assignToClients(
 
   if (results.some((r) => r.ok)) {
     revalidatePath('/clients/[clientId]', 'layout');
-    revalidatePath('/home');
   }
   return { ok: true, results };
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getClient, getExercise, getLog, getProgram, getWorkoutDoc } from '@/lib/page-data';
+import { getClient, getExercise, getProgram, getWorkoutDoc } from '@/lib/page-data';
 
 // Tab titles for the coach pages. The root layout's template adds " · CalTracker", so a page names only itself and
 // where it sits, most specific first: "Maya Patel · Clients" becomes "Maya Patel · Clients · CalTracker". The rows
@@ -17,11 +17,6 @@ export const pageTitle = (...parts: (string | null | undefined)[]): Metadata => 
 export async function clientPageTitle(clientId: string, tab?: string): Promise<Metadata> {
   const client = await getClient(clientId);
   return client ? pageTitle(tab, client.name, 'Clients') : pageTitle(NOT_FOUND);
-}
-
-export async function logPageTitle(clientId: string, logId: string): Promise<Metadata> {
-  const [client, loaded] = await Promise.all([getClient(clientId), getLog(logId)]);
-  return client && loaded && loaded.clientId === client.id ? pageTitle(loaded.log.name, client.name, 'Clients') : pageTitle(NOT_FOUND);
 }
 
 export async function clientWorkoutPageTitle(clientId: string, workoutId: string): Promise<Metadata> {

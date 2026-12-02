@@ -84,7 +84,8 @@ export async function markFlagsSeen(clientId: string): Promise<void> {
   const { workspaceId } = await requireCoach();
   if (!UUID.test(clientId)) return;
   const supabase = await createServerSupabase();
-  const { data } = await supabase
+  // Home reads Needs attention in the browser (a shell page), so there is nothing to revalidate.
+  await supabase
     .from('client_flags')
     .update({ coach_seen_at: new Date().toISOString() })
     .eq('workspace_id', workspaceId)
@@ -92,5 +93,4 @@ export async function markFlagsSeen(clientId: string): Promise<void> {
     .not('client_changed_at', 'is', null)
     .is('coach_seen_at', null)
     .select('id');
-  if (data && data.length > 0) revalidatePath('/home');
 }

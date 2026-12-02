@@ -14,6 +14,7 @@ import { palette, pressedOpacity, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 import { Divider } from '@/components/ui/divider';
+import { SETTINGS_APP } from '@/lib/platform-copy';
 
 const TIME_TITLES: Record<TimeField, string> = {
   reminderTime: 'Reminder time',
@@ -77,7 +78,7 @@ export default function NotificationsSettingsScreen() {
             <Button
               variant="secondary"
               testID="notifications-open-settings"
-              title={permission === 'undetermined' ? 'Turn on notifications' : 'Open iPhone Settings'}
+              title={permission === 'undetermined' ? 'Turn on notifications' : `Open ${SETTINGS_APP}`}
               onPress={() => {
                 if (permission === 'undetermined') void requestPermission();
                 else void Linking.openSettings();

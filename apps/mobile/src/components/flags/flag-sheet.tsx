@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
@@ -300,8 +300,13 @@ function useKeyboardPad(active: boolean): number {
   const [pad, setPad] = useState(0);
   useEffect(() => {
     if (!active) return;
-    const show = Keyboard.addListener('keyboardWillShow', (e) => setPad(Math.max(0, e.endCoordinates.height - bottom)));
-    const hide = Keyboard.addListener('keyboardWillHide', () => setPad(0));
+    // Android has no keyboardWill* events, and its keyboard height leaves out the navigation bar the footer already
+    // sits above, so it is the whole pad (the Android emulator check, 1 Dec 2026: the note and Save were covered).
+    const android = Platform.OS === 'android';
+    const show = Keyboard.addListener(android ? 'keyboardDidShow' : 'keyboardWillShow', (e) =>
+      setPad(Math.max(0, e.endCoordinates.height - (android ? 0 : bottom))),
+    );
+    const hide = Keyboard.addListener(android ? 'keyboardDidHide' : 'keyboardWillHide', () => setPad(0));
     return () => {
       show.remove();
       hide.remove();
