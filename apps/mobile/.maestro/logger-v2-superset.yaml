@@ -8,7 +8,7 @@
 #   - the header: "Upper ▾" and "N min in";
 #   - a superset re-entered from the overview holds its step: a tick waits for "Moving to … Stay" (review of #140);
 #   - a swipe either way moves a step;
-#   - ticking the round's set moves on after "Moving to … Stay", and Stay cancels it;
+#   - ticking the round's set moves on after a 0.7 s "Moving to … Stay", and Stay (tapped at once) cancels it;
 #   - the optional +LB column with a faint BW; Drop set only once a set has added weight.
 # Needs a development or staging build (the preview switch).
 # Run via `pnpm --filter mobile e2e .maestro/logger-v2-superset.yaml`.
@@ -161,11 +161,7 @@ env:
 # ---- Ticking the round's set moves on after a short "Moving to … Stay" ----
 - tapOn:
     id: tick-1-0-0
-- extendedWaitUntil:
-    visible:
-      id: advance-stay
-    timeout: 3000
-- takeScreenshot: v3-ss-4-moving
+# "Moving to … Stay" is up for 0.7 s (ADVANCE_MS), then the next step.
 - extendedWaitUntil:
     visible:
       id: strip-current-name
@@ -174,10 +170,6 @@ env:
 # Stay cancels it.
 - tapOn:
     id: tick-1-1-0
-- extendedWaitUntil:
-    visible:
-      id: advance-stay
-    timeout: 3000
 - tapOn:
     id: advance-stay
 - assertNotVisible:
@@ -207,13 +199,6 @@ env:
 # A tick does NOT jump at once: it waits with "Moving to … Stay", and Stay keeps the step.
 - tapOn:
     id: tick-0-0-0
-- extendedWaitUntil:
-    visible:
-      id: advance-stay
-    timeout: 3000
-- assertVisible:
-    id: strip-current-name
-    text: 'Hanging Leg Raise'
 - tapOn:
     id: advance-stay
 - assertVisible:

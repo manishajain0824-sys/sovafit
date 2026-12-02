@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, TextField } from '@/components/ui';
 import { SheetHeader } from '@/components/ui/nav-buttons';
@@ -44,7 +44,13 @@ export function NoteSheet({
   return (
     <Modal visible={exerciseName !== null} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={close}>
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
-        <View style={[styles.column, { padding: space[4], gap: space[4] }]}>
+        {/* Scrolls (with room for the keyboard), so Save stays reachable on a small phone under long past notes. */}
+        <ScrollView
+          testID="note-scroll"
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={[styles.column, { padding: space[4], gap: space[4] }]}
+        >
           <SheetHeader title={title ?? `Note · ${exerciseName ?? ''}`} closeTestID="note-cancel" onClose={close} />
           {past?.map((n, i) => (
             <View key={i} testID={`note-past-${i}`} style={[styles.past, { borderRadius: radius.input, padding: space[3], gap: space[1] }]}>
@@ -70,7 +76,7 @@ export function NoteSheet({
               onSave(t === '' ? null : t);
             }}
           />
-        </View>
+        </ScrollView>
       </SafeAreaView>
     </Modal>
   );

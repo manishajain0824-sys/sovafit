@@ -50,7 +50,7 @@ import { buildPage, elapsedLabel, prefillSets, type ExerciseModel, type FlowPlac
 import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
 import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
 import { finishPrompt } from '@/lib/logger-v2-finish';
-import { stepOnScreen } from '@/lib/logger-v2-hold';
+import { holdStop, stepOnScreen, type HeldStop } from '@/lib/logger-v2-hold';
 import { setsCard } from '@/lib/logger-v2-rows';
 import { supersetLetters } from '@/lib/workouts';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -66,8 +66,8 @@ import { StepFooter } from './step-footer';
 const HEADER_MAX_SCALE = logMaxFontScale(1.6);
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
 const KEYBOARD_ROOM = 56;
-/** The pause before moving on after a tick, with "Moving to … Stay" (the mock-up's 1.4 s). */
-export const ADVANCE_MS = 1400;
+/** The pause before moving on after a tick, with "Moving to … Stay" (Luis, 1 Dec: half the mock-up's 1.4 s). */
+export const ADVANCE_MS = 700;
 /** A tick not seen in the log within this long is dropped (a dialog took over, or it failed). */
 const PENDING_TICK_MS = 5000;
 /** The slide between steps. */
@@ -183,9 +183,9 @@ export function LoggerV2Pages({
   const blockIndex = page?.blockIndex ?? blockOrder[0] ?? 0;
   // The step on screen: a page's opening step is worked out once when the page is entered (start, resume, the
   // overview, a deep link) and held; from then on only go() changes it (logger-v2-hold.ts).
-  const [held, setHeld] = useState<Stop | null>(null);
+  const [held, setHeld] = useState<HeldStop | null>(null);
   const shown = stepOnScreen(held, log, blockOrder, blockIndex);
-  if (shown.hold && (held === null || held.blockIndex !== shown.hold.blockIndex || stopKey(held) !== stopKey(shown.hold))) setHeld(shown.hold);
+  if (shown.hold && (held === null || held.blockId !== shown.hold.blockId || stopKey(held.stop) !== stopKey(shown.hold.stop))) setHeld(shown.hold);
   const at = shown.at;
   const atRef = useRef(at);
   atRef.current = at;
@@ -201,7 +201,7 @@ export function LoggerV2Pages({
     setAdvance(null);
     Keyboard.dismiss();
     dir.current = way;
-    setHeld(to);
+    setHeld(holdStop(log, to));
     if (to.blockIndex === blockIndex) return;
     for (let s = 0; s < sections.length; s += 1) {
       const p = sections[s].pages.findIndex((x) => x.blockIndex === to.blockIndex);

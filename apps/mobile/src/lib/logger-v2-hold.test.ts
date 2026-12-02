@@ -1,6 +1,6 @@
 import { WorkoutDoc, completeSet, startLogFromWorkout, type Stop, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { stepOnScreen } from './logger-v2-hold';
+import { holdStop, stepOnScreen, type HeldStop } from './logger-v2-hold';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -25,7 +25,7 @@ const T = (m: number) => `2026-12-01T10:${String(m).padStart(2, '0')}:00.000Z`;
 const tick = (l: WorkoutLogDoc, e: number, s: number, m: number) => completeSet(l, l.blocks[0].exercises[e].sets[s].id, T(m));
 
 /** Runs the screen's rule over a series of logs, holding what it says to hold (as the component does). */
-function screen(logs: WorkoutLogDoc[], start: Stop | null = null): Array<Stop | null> {
+function screen(logs: WorkoutLogDoc[], start: HeldStop | null = null): Array<Stop | null> {
   let held = start;
   return logs.map((l) => {
     const r = stepOnScreen(held, l, ORDER, 0);
@@ -63,7 +63,25 @@ describe('the step on screen (a superset opened without a chosen step)', () => {
   });
   it('a step held for this page is kept; a step for another page means the page was entered again', () => {
     const l = fresh();
-    expect(stepOnScreen({ blockIndex: 0, exerciseIndex: 1, round: 2 }, l, ORDER, 0)).toEqual({ at: { blockIndex: 0, exerciseIndex: 1, round: 2 }, hold: null });
-    expect(stepOnScreen({ blockIndex: 1, exerciseIndex: 0, round: 1 }, l, ORDER, 0).hold).toEqual({ blockIndex: 0, exerciseIndex: 0, round: 1 });
+    const held = holdStop(l, { blockIndex: 0, exerciseIndex: 1, round: 2 });
+    expect(stepOnScreen(held, l, ORDER, 0)).toEqual({ at: { blockIndex: 0, exerciseIndex: 1, round: 2 }, hold: null });
+    expect(stepOnScreen(holdStop(l, { blockIndex: 1, exerciseIndex: 0, round: 1 }), l, ORDER, 0).hold).toEqual({ stop: { blockIndex: 0, exerciseIndex: 0, round: 1 }, blockId: l.blocks[0].id });
+  });
+  it('held by block id: removing an earlier block never shows a stale step', () => {
+    // Three pages: a single exercise, the superset, then another single.
+    const base = fresh();
+    const single = { ...base.blocks[1], id: uuid() };
+    const l: WorkoutLogDoc = { ...base, blocks: [single, base.blocks[0], base.blocks[1]] };
+    const held = holdStop(l, { blockIndex: 1, exerciseIndex: 1, round: 2 })!;
+    expect(held.blockId).toBe(base.blocks[0].id);
+    // The first block is removed: the superset is now block 0, and the page showing it is page 0.
+    const after: WorkoutLogDoc = { ...l, blocks: l.blocks.slice(1) };
+    const moved = stepOnScreen(held, after, [0, 1], 0);
+    expect(moved.at).toEqual({ blockIndex: 0, exerciseIndex: 1, round: 2 });
+    expect(moved.hold).toEqual({ stop: { blockIndex: 0, exerciseIndex: 1, round: 2 }, blockId: base.blocks[0].id });
+    // Position 1 now holds a different block (the single): the held superset step is NOT reused there.
+    const other = stepOnScreen(held, after, [0, 1], 1);
+    expect(other.at).toEqual({ blockIndex: 1, exerciseIndex: 0, round: 1 });
+    expect(other.hold?.blockId).toBe(base.blocks[1].id);
   });
 });

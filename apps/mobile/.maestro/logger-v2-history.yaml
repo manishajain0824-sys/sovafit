@@ -54,10 +54,6 @@ env:
 # ---- Tick set 1 (Stay, so it does not move on), then open History ----
 - tapOn:
     id: tick-1-0-0
-- extendedWaitUntil:
-    visible:
-      id: advance-stay
-    timeout: 3000
 - tapOn:
     id: advance-stay
 - tapOn:
