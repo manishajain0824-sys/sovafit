@@ -12,12 +12,12 @@
 //   still coming in keeps coming in, the one shown mid-move becomes the outgoing one: nothing snaps.
 // - Reduce Motion: no movement; each layer fades from its opacity now to 1 (the new step) or 0 (the others).
 
-/** A full move (Next / Prev, or a swipe let go at the start). */
-export const STEP_MS = 240;
+/** A full move (Next / Prev, or a swipe let go at the start). Owner, 2 Dec 2026: 240 / 120 ms read as a jump ("no animation"). */
+export const STEP_MS = 380;
 /** The shortest move (the rest of a long swipe). */
-export const STEP_MIN_MS = 120;
+export const STEP_MIN_MS = 260;
 /** The longest move (an interrupted move that has more than one width to cover). */
-export const STEP_MAX_MS = 360;
+export const STEP_MAX_MS = 520;
 /** Reduce Motion: the cross-fade. */
 export const FADE_MS = 180;
 /** At an end (no step that way) the body only gives a little. */
