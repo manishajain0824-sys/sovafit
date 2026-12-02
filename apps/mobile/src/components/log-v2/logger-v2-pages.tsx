@@ -17,20 +17,20 @@
 //   Sets card (a superset outlines the current round's row)
 //   footer: single "Next: <exercise>" / "Finish workout"; superset ‹ Prev · 7 of 21 done · Next ›
 // After a superset's round set is ticked, it moves on by itself after a short "Moving to … Stay" pause.
+// Moving between steps (lib/logger-v2-transition.ts): the steps are drawn side by side as layers (StepBody, each live
+// from the log) and slide together like pages; a swipe drags them with the finger, the neighbours beside; a move that
+// interrupts a move starts from where everything is. With a screen reader on, the body stays one element and changes
+// in place (focus stays on the control the person is using).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Alert, Animated, Easing, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   advanceAfterTick,
-  loggerDropButton,
   loggerNextLabel,
   nextStop,
   prevStop,
-  sideCards,
   stopKey,
   stopName,
-  stopRounds,
-  stopSetIds,
   tickedSetStop,
   workoutSetProgress,
   type ProgressionHistory,
@@ -39,36 +39,30 @@ import {
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import { ActionMenu, type MenuItem } from '@/components/log/action-menu';
-import { OptionPage, type PageHandlers } from '@/components/log/log-pages';
+import type { PageHandlers } from '@/components/log/log-pages';
 import { RowSwipeContext, type RowSwipeHost, type TableHandlers } from '@/components/log/set-table';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
-import { ExerciseDot } from '@/components/ui/exercise-dot';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import type { LastResults } from '@/lib/log-api';
-import { buildPage, elapsedLabel, prefillSets, type ExerciseModel, type FlowPlace, type FlowSection } from '@/lib/log-flow-model';
+import { buildPage, elapsedLabel, type ExerciseModel, type FlowPlace, type FlowSection } from '@/lib/log-flow-model';
 import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
 import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
 import { finishPrompt } from '@/lib/logger-v2-finish';
 import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
-import { dragOffset, startProgress, transitionMs } from '@/lib/logger-v2-transition';
-import { useReduceMotion } from '@/components/ui/button';
+import { dragOffset, finish, layerOpacity, layerX, layerXRange, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
+import { useReduceMotion, useScreenReaderSetting } from '@/components/ui/button';
 import { holdStop, stepOnScreen, type HeldStop } from '@/lib/logger-v2-hold';
-import { setsCard } from '@/lib/logger-v2-rows';
 import { supersetLetters } from '@/lib/workouts';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
-import { ClassicHeader } from './classic-header';
-import { ExerciseStrip } from './exercise-strip';
-import { SegmentBar } from './segment-bar';
-import { SetsCard } from './sets-card';
+import { StepBody, placeOfBlock } from './step-body';
 import { StepFooter } from './step-footer';
 
 const HEADER_MAX_SCALE = logMaxFontScale(1.6);
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
-const KEYBOARD_ROOM = 56;
 /** The pause before moving on after a tick, with "Moving to … Stay" (Luis, 1 Dec: half the mock-up's 1.4 s). */
 export const ADVANCE_MS = 700;
 /** A tick not seen in the log within this long is dropped (a dialog took over, or it failed). */
@@ -171,53 +165,50 @@ export function LoggerV2Pages({
   const at = shown.at;
   const atRef = useRef(at);
   atRef.current = at;
-  // The step transition (lib/logger-v2-transition.ts): the old step slides out while the new one slides in, side by
-  // side, native driver; a swipe finishes from where the finger left it; Reduce Motion cross-fades.
+  // Moving between steps (lib/logger-v2-transition.ts). A move is a Scene of layers plus its own animated values,
+  // all created BEFORE the new layers are drawn and starting where every layer is now (values set after the commit
+  // reach the native side a frame late: a flash). With a screen reader on there are no layers (one element, in place).
   const reduceMotion = useReduceMotion();
+  const screenReader = useScreenReaderSetting() ?? false;
   const [bodyWidth, setBodyWidth] = useState(windowWidth);
-  // One move: its own progress (0 → 1) and finger offset, created BEFORE the new step is drawn and starting where the
-  // move starts, so the first frame already has both steps in place (values set after the commit reach the native side
-  // a frame late, which showed the new step at rest for one frame).
-  type Move = { p: Animated.Value; drag: Animated.Value; dir: 1 | -1; width: number; run: boolean };
-  const [move, setMove] = useState<Move>(() => ({ p: new Animated.Value(1), drag: new Animated.Value(0), dir: 1, width: windowWidth, run: false }));
-  const moveRef = useRef(move);
-  moveRef.current = move;
+  type Motion = { scene: Scene<Stop>; t: Animated.Value; f: Animated.Value; drag: Animated.Value; run: boolean };
+  const makeMotion = (scene: Scene<Stop>, run: boolean): Motion => ({ scene, t: new Animated.Value(scene.t0), f: new Animated.Value(0), drag: new Animated.Value(0), run });
+  const [motion, setMotion] = useState<Motion>(() => makeMotion(settled<Stop>({ blockIndex: -1, exerciseIndex: 0, round: 1 }), false));
+  const motionRef = useRef(motion);
+  motionRef.current = motion;
   const dragged = useRef(0);
-  const startAt = useRef(0);
-  const lastBody = useRef<{ key: string; el: ReactNode } | null>(null);
-  const [leaving, setLeaving] = useState<{ key: string; el: ReactNode } | null>(null);
-  const motion = useMemo(() => {
-    const travel = reduceMotion ? 0 : move.dir * move.width;
-    return {
-      // Old: 0 → -dir·width; new: dir·width → 0 (plus the finger while dragging). Side by side, no gap.
-      oldX: move.p.interpolate({ inputRange: [0, 1], outputRange: [0, -travel] }),
-      newX: Animated.add(move.p.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] }), move.drag),
-      oldFade: move.p.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-      newFade: move.p,
-    };
-  }, [move, reduceMotion]);
+  const [peeking, setPeeking] = useState(false);
+  const peekingRef = useRef(false);
+  peekingRef.current = peeking;
+  const sameStep = (a: Stop, b: Stop) => stopKey(a) === stopKey(b);
 
   // "Moving to … Stay": the step a tick is about to move on to.
   const [advance, setAdvance] = useState<{ to: Stop; name: string; from: string } | null>(null);
   const pendingTick = useRef<{ from: string; setId: string; at: number } | null>(null);
 
-  const go = (to: Stop | null, way: -1 | 1, from = 0) => {
+  const go = (to: Stop | null, way: -1 | 1) => {
     if (!to) return;
     pendingTick.current = null;
     setAdvance(null);
     Keyboard.dismiss();
-    // The step on screen slides out while the new one slides in, both from `from` (a swipe's distance so far).
-    moveRef.current.p.stopAnimation();
+    // Every layer starts the move exactly where it is now (mid-move or under the finger); see startMove.
+    const now = atRef.current;
+    if (!screenReaderRef.current && now) {
+      const cur = motionRef.current;
+      cur.t.stopAnimation();
+      cur.f.stopAnimation();
+      // The scene on screen: the live step at slot 0 (settled), with its neighbours while the finger drags.
+      const base = cur.scene.layers.length === 1 && cur.scene.t0 === 0 ? settled(now) : cur.scene;
+      const shown = peekingRef.current ? withPeeks(base, stepsRef.current.prev, stepsRef.current.next) : base;
+      const scene = startMove(shown, Date.now(), dragged.current, to, way, widthRef.current, reduceRef.current, sameStep);
+      setMotion(makeMotion(scene, true));
+    }
     dragged.current = 0;
-    startAt.current = from;
-    setMove({ p: new Animated.Value(from), drag: new Animated.Value(0), dir: way, width: widthRef.current, run: true });
-    setLeaving(lastBody.current);
+    setPeeking(false);
     setHeld(holdStop(log, to));
     if (to.blockIndex === blockIndex) return;
-    for (let s = 0; s < sections.length; s += 1) {
-      const p = sections[s].pages.findIndex((x) => x.blockIndex === to.blockIndex);
-      if (p >= 0) return onPlace({ section: s, page: p });
-    }
+    const place = placeOfBlock(sections, to.blockIndex);
+    if (place) onPlace(place);
   };
   const goRef = useRef(go);
   goRef.current = go;
@@ -228,33 +219,44 @@ export function LoggerV2Pages({
   const rowHeld = useRef(false);
   const reduceRef = useRef(reduceMotion);
   reduceRef.current = reduceMotion;
+  const screenReaderRef = useRef(screenReader);
+  screenReaderRef.current = screenReader;
   const widthRef = useRef(bodyWidth);
   widthRef.current = bodyWidth;
+  // A swipe that doesn't move a step: everything slides back, then the neighbours go.
+  const springBack = () => {
+    dragged.current = 0;
+    Animated.spring(motionRef.current.drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start(({ finished }) => {
+      if (finished && dragged.current === 0) setPeeking(false);
+    });
+  };
+  const springRef = useRef(springBack);
+  springRef.current = springBack;
   const bodySwipe = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponderCapture: (_e, g) => claimsSwipe(g.dx, g.dy, rowHeld.current),
         onPanResponderTerminationRequest: () => false,
-        // The step follows the finger (only a little at an end).
+        // The steps follow the finger (only a little at an end), the neighbours drawn beside the step.
+        onPanResponderGrant: () => {
+          if (reduceRef.current || screenReaderRef.current) return;
+          const m = motionRef.current;
+          if (m.scene.layers.length === 1) setPeeking(true);
+        },
         onPanResponderMove: (_e, g) => {
-          if (reduceRef.current) return;
+          if (reduceRef.current || screenReaderRef.current) return;
           const { prev, next } = stepsRef.current;
           dragged.current = dragOffset(g.dx, prev !== null, next !== null);
-          moveRef.current.drag.setValue(dragged.current);
+          motionRef.current.drag.setValue(dragged.current);
         },
         onPanResponderRelease: (_e, g) => {
           const way = swipeStep(g.dx, g.dy, g.vx);
           const { prev, next } = stepsRef.current;
-          const from = startProgress(dragged.current, widthRef.current);
-          if (way > 0 && next) return goRef.current(next, 1, from);
-          if (way < 0 && prev) return goRef.current(prev, -1, from);
-          dragged.current = 0;
-          Animated.spring(moveRef.current.drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
+          if (way > 0 && next) return goRef.current(next, 1);
+          if (way < 0 && prev) return goRef.current(prev, -1);
+          springRef.current();
         },
-        onPanResponderTerminate: () => {
-          dragged.current = 0;
-          Animated.spring(moveRef.current.drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
-        },
+        onPanResponderTerminate: () => springRef.current(),
       }),
     [],
   );
@@ -324,61 +326,57 @@ export function LoggerV2Pages({
   const model = useMemo(() => (page ? buildPage(log, page, units, last, history) : null), [log, page, units, last, history]);
   const ex: ExerciseModel | undefined =
     !model || !at ? undefined : model.kind === 'superset' ? (model.exercises.find((e) => e.exerciseIndex === at.exerciseIndex) ?? model.exercises[0]) : model.exercise;
-  const baseTable = ex ? handlers.table(ex) : null;
-  // The same row handlers, with ✓ noted so the screen can move on once it lands.
-  const table = useMemo<TableHandlers | null>(
-    () =>
-      baseTable && {
-        ...baseTable,
+  // The row handlers for an exercise, with ✓ noted so the screen can move on once it lands (one object per exercise,
+  // so rows don't redraw).
+  const tableFor = useMemo(() => {
+    const cache = new Map<string, TableHandlers>();
+    return (e: ExerciseModel): TableHandlers => {
+      const base = handlers.table(e);
+      const known = cache.get(e.logExerciseId);
+      if (known && (known as TableHandlers & { base?: TableHandlers }).base === base) return known;
+      const made: TableHandlers & { base: TableHandlers } = {
+        ...base,
+        base,
         onTick: (row) => {
           const now = atRef.current;
           if (!row.done && now) pendingTick.current = { from: stopKey(now), setId: row.setId, at: Date.now() };
-          baseTable.onTick(row);
+          base.onTick(row);
         },
-      },
-    [baseTable],
-  );
-  // Run the move once its step is drawn; the old step goes when it ends.
+      };
+      cache.set(e.logExerciseId, made);
+      return made;
+    };
+  }, [handlers]);
+  // Run a move once its layers are drawn; when it ends only the step moved to stays.
   useLayoutEffect(() => {
-    if (!move.run) return;
-    const anim = Animated.timing(move.p, {
-      toValue: 1,
-      duration: transitionMs(startAt.current, reduceRef.current),
-      easing: reduceRef.current ? (t: number) => t : Easing.out((t: number) => Easing.cubic(t)),
-      useNativeDriver: true,
-    });
+    if (!motion.run) return;
+    const { scene } = motion;
+    // The position estimate for an interrupting move (shiftAt) counts from when the animation really starts.
+    scene.startedAt = Date.now();
+    const easing = Easing.out((x: number) => Easing.cubic(x));
+    const anim = Animated.parallel([
+      Animated.timing(motion.t, { toValue: 0, duration: scene.ms, easing, useNativeDriver: true }),
+      Animated.timing(motion.f, { toValue: 1, duration: scene.ms, easing, useNativeDriver: true }),
+    ]);
     anim.start(({ finished }) => {
-      if (finished) setLeaving(null);
+      if (finished) setMotion((m) => (m === motion ? makeMotion(finish(m.scene), false) : m));
     });
     return () => anim.stop();
-  }, [move]);
+    // makeMotion only builds values.
+  }, [motion]);
 
   if (!page || !model || !at) return null;
   const block = log.blocks[blockIndex];
-  const doc = block.exercises[at.exerciseIndex] ?? block.exercises[0];
   const superset = model.kind === 'superset';
-  const prefill = prefillSets(doc, last, { history, units });
-  const card = setsCard(doc, units, prefill, last[doc.exerciseId]?.sets ?? [], superset ? stopSetIds(log, at) : undefined);
-  // A drop goes directly under the set it drops from: a superset step's round set, else the set ticked last (shared).
-  // undefined (a single): the shared rule; null (a superset step without a working set): no Drop set.
-  const roundSetId = superset ? (stopSetIds(log, at).find((id) => doc.sets.find((x) => x.id === id)?.setType === 'normal') ?? null) : undefined;
-  const drop = loggerDropButton(doc, units, prefill, roundSetId);
   const progress = workoutSetProgress(log);
   const letter = superset ? (supersetLetters(log.blocks)[blockIndex] ?? null) : null;
   const prev = prevStop(log, blockOrder, at);
   const next = nextStop(log, blockOrder, at);
   stepsRef.current = { prev, next };
-  const prevName = prev ? stopName(log, prev) : null;
   const nextName = next ? stopName(log, next) : null;
   // Read only has no button. Finish workout shows on the last step even with nothing ticked (the mock-up).
   const showNext = !readOnly;
-  const firstPage = blockOrder[0] === blockIndex;
-  const note = (ex && exerciseNotes[ex.logExerciseId]) ?? (firstPage ? coachNote : null);
   const toastRoom = toastOpen || advance ? toastHeight + space[2] : 0;
-  const idKey = `${here.page}-${at.exerciseIndex}`;
-  const key = stopKey(at);
-  const sides = sideCards(log, blockOrder, at);
-  const rounds = stopRounds(log, at);
   const onNext = () => {
     if (next) return go(next, 1);
     const ask = finishPrompt(progress.total - progress.done);
@@ -410,124 +408,57 @@ export function LoggerV2Pages({
   const onMore = readOnly || !ex ? null : () => setMenuOpen(true);
   const position = blockOrder.indexOf(blockIndex) + 1;
 
-  const bodyEl = (
-    <>
-            {superset && ex ? (
-              <View style={[styles.column, { maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: compact ? space[2] : space[3] }]}>
-                <View testID="round-row" style={[styles.roundRow, { paddingHorizontal: layout.gutter, gap: space[2] }]}>
-                  <Text testID="round-label" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[logText('body'), styles.strong, styles.flex]} numberOfLines={1}>
-                    {letter ? `Superset ${letter}` : 'Superset'} · Round {rounds.round} of {rounds.rounds}
-                  </Text>
-                  <View style={[styles.order, { gap: 4 }]} accessible accessibilityLabel={`Order: ${model.exercises.map((e) => e.exerciseIndex + 1).join(' then ')}`}>
-                    {model.exercises.map((e, i) => (
-                      <View key={e.logExerciseId} style={[styles.order, { gap: 4 }]}>
-                        {i > 0 ? (
-                          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft]}>
-                            →
-                          </Text>
-                        ) : null}
-                        <View style={e.exerciseIndex === at.exerciseIndex ? null : styles.dim}>
-                          <ExerciseDot index={e.exerciseIndex} accessible={false} sized={{ dot: 20, numeral: 11 }} />
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-                <ExerciseStrip
-                  stepKey={key}
-                  left={sides.left}
-                  right={sides.right}
-                  prevName={prevName}
-                  nextName={nextName}
-                  name={ex.name}
-                  number={at.exerciseIndex + 1}
-                  tag={`${letter ?? ''}${at.exerciseIndex + 1} of ${model.exercises.length}`}
-                  detail={details[doc.exerciseId]}
-                  onPrev={() => go(prev, -1)}
-                  onNext={() => go(next, 1)}
-                  onHowTo={() => handlers.onInfo(ex)}
-                  onMore={onMore}
-                />
-              </View>
-            ) : null}
-            {!superset && model.kind !== 'option' && ex ? (
-              <View style={[styles.column, { maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter }]}>
-                <ClassicHeader
-                  stepKey={key}
-                  name={ex.name}
-                  detail={details[doc.exerciseId]}
-                  restLine={ex.restLine}
-                  lastLine={ex.lastLine}
-                  prevName={prevName}
-                  nextName={nextName}
-                  onPrev={() => go(prev, -1)}
-                  onNext={() => go(next, 1)}
-                  onHowTo={() => handlers.onInfo(ex)}
-                  onMore={onMore}
-                />
-              </View>
-            ) : null}
-            <Scroll
-              page={here.page}
-              restoreAfterKeyboard
-              testID={`page-${here.page}`}
-              style={styles.fill}
-              contentContainerStyle={[styles.pageContent, { paddingHorizontal: layout.gutter, paddingBottom: space[6] + KEYBOARD_ROOM + toastRoom }]}
-            >
-              <View style={[styles.column, { maxWidth: layout.maxWidth }]}>
-                {model.kind === 'option' ? (
-                  <OptionPage
-                    model={model}
-                    page={here.page}
-                    units={units}
-                    details={details}
-                    handlers={handlers}
-                    headingRef={null}
-                    onMarkAll={readOnly || model.allDone ? null : () => onMarkAll([model.exercise.logExerciseId], model.exercise.logExerciseId)}
-                    readOnly={readOnly}
-                    recentSetId={recentSetId}
-                    onAddExercise={onAddExercise ? () => onAddExercise(block.id) : null}
-                    addExerciseReason={addReason}
-                    coachName={coachName}
-                    coachNote={firstPage ? coachNote : null}
-                    exerciseNotes={exerciseNotes}
-                    lastLoaded={lastLoaded}
-                  />
-                ) : ex && table ? (
-                  <>
-                    {note ? (
-                      <View testID="coach-note" style={[styles.note, { marginTop: space[3], padding: space[3], borderRadius: 14 }]}>
-                        <Text maxFontSizeMultiplier={1.4} style={[text('caption'), styles.noteWho]}>
-                          {coachName ? `${coachName} (coach)` : 'Your coach'}
-                        </Text>
-                        <Text maxFontSizeMultiplier={1.4} style={[text('body'), styles.noteText]}>
-                          {note}
-                        </Text>
-                      </View>
-                    ) : null}
-                    <SegmentBar name={ex.name} hasNote={doc.note !== null && doc.note.trim() !== ''} onHistory={() => handlers.onLastTime(ex)} onNotes={readOnly ? null : () => handlers.onMessage(ex)} />
-                    <View style={{ marginTop: compact ? space[2] : space[3] }}>
-                      <SetsCard
-                        model={card}
-                        idKey={idKey}
-                        units={units}
-                        page={here.page}
-                        readOnly={readOnly}
-                        recentSetId={recentSetId}
-                        handlers={table}
-                        onMarkAll={readOnly || card.rows.every((r) => r.done) ? null : () => onMarkAll([ex.logExerciseId], null)}
-                        onPill={() => showInfo({ title: 'Each side', lines: [ex.badgeHelp ?? 'Do the reps on one side, then the same on the other side.'], testID: 'each-side-info' })}
-                        drop={!readOnly && drop.show ? () => handlers.onDrop(ex, drop.afterSetId) : null}
-                        onAddSet={readOnly ? null : () => handlers.onAddSet(ex)}
-                      />
-                    </View>
-                  </>
-                ) : null}
-              </View>
-            </Scroll>
-    </>
-  );
-  lastBody.current = { key, el: bodyEl };
+  // The layers to draw: the move's (the step moved to at slot 0 is always the step shown now), with the neighbours
+  // while a finger drags; one in-place element with a screen reader on.
+  const scene: Scene<Stop> | null = screenReader
+    ? null
+    : motion.scene.layers.length === 1 && motion.scene.t0 === 0
+      ? peeking
+        ? withPeeks(settled(at), prev, next)
+        : settled(at)
+      : motion.scene;
+  const common = {
+    log,
+    sections,
+    blockOrder,
+    units,
+    last,
+    history,
+    details,
+    handlers,
+    tableFor,
+    readOnly,
+    recentSetId,
+    coachName,
+    coachNote,
+    exerciseNotes,
+    lastLoaded,
+    layout,
+    compact,
+    toastRoom,
+    onMarkAll,
+    onAddExercise,
+    addExerciseReason,
+    showInfo,
+    onMove: go,
+    onMore,
+    Scroll,
+  };
+  const layerStyle = (slot: number, fadeFrom: number, fadeTo: number) => {
+    if (!scene) return null;
+    if (scene.reduce) {
+      return { opacity: motion.f.interpolate({ inputRange: [0, 1], outputRange: [fadeFrom, fadeTo] }) };
+    }
+    const [from, to] = layerXRange(slot, scene.t0, bodyWidth);
+    const x =
+      scene.t0 === 0
+        ? Animated.add(new Animated.Value(layerX(slot, 0, bodyWidth)), motion.drag)
+        : Animated.add(
+            motion.t.interpolate(scene.t0 < 0 ? { inputRange: [scene.t0, 0], outputRange: [from, to] } : { inputRange: [0, scene.t0], outputRange: [to, from] }),
+            motion.drag,
+          );
+    return { transform: [{ translateX: x }], opacity: layerOpacity({ fadeFrom, fadeTo }, 1) };
+  };
   return (
     <LogLayoutOverride layout={layout}>
       <RowSwipeContext.Provider value={swipeHost}>
@@ -564,20 +495,23 @@ export function LoggerV2Pages({
           {/* The step: a sideways swipe anywhere on it moves one step (it wraps the vertical scroll, so it can take a
               slightly diagonal swipe first); the old step slides out while the new one slides in. */}
           <View testID="step-body" style={[styles.fill, styles.clip]} onLayout={(e) => setBodyWidth(e.nativeEvent.layout.width)} {...bodySwipe.panHandlers}>
-            {leaving && leaving.key !== key ? (
-              <Animated.View
-                key={leaving.key}
-                pointerEvents="none"
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                style={[StyleSheet.absoluteFill, reduceMotion ? { opacity: motion.oldFade } : { transform: [{ translateX: motion.oldX }] }]}
-              >
-                {leaving.el}
-              </Animated.View>
-            ) : null}
-            <Animated.View key={key} style={[StyleSheet.absoluteFill, { transform: [{ translateX: motion.newX }] }, reduceMotion && leaving ? { opacity: motion.newFade } : null]}>
-              {bodyEl}
-            </Animated.View>
+            {scene ? (
+              [...scene.layers]
+                .sort((x, y) => (x.slot === 0 ? 1 : 0) - (y.slot === 0 ? 1 : 0))
+                .map((l) => {
+                  const live = l.slot === 0;
+                  const stop = live ? at : l.key;
+                  return (
+                    <Animated.View key={stopKey(stop)} style={[StyleSheet.absoluteFill, layerStyle(l.slot, l.fadeFrom, l.fadeTo)]}>
+                      <StepBody stop={stop} live={live} {...common} />
+                    </Animated.View>
+                  );
+                })
+            ) : (
+              <View key="in-place" style={StyleSheet.absoluteFill}>
+                <StepBody stop={at} live {...common} />
+              </View>
+            )}
           </View>
           <View pointerEvents="box-none" style={[styles.toast, { bottom: footerHeight + space[2], paddingHorizontal: layout.gutter }]}>
             <View pointerEvents="box-none" style={[styles.column, { maxWidth: layout.maxWidth }]} onLayout={(e) => setToastHeight(e.nativeEvent.layout.height)}>

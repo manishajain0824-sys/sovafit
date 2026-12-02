@@ -1,44 +1,135 @@
 import { describe, expect, it } from 'vitest';
-import { EDGE_RESISTANCE, STEP_MIN_MS, STEP_MS, FADE_MS, dragOffset, startProgress, stepOffsets, transitionMs } from './logger-v2-transition';
+import {
+  EDGE_RESISTANCE,
+  FADE_MS,
+  STEP_MAX_MS,
+  STEP_MIN_MS,
+  STEP_MS,
+  dragOffset,
+  finish,
+  layerOpacity,
+  layerX,
+  layerXRange,
+  moveMs,
+  settled,
+  shiftAt,
+  startMove,
+  withPeeks,
+  type Scene,
+} from './logger-v2-transition';
 
-describe('logger v2 step transition', () => {
-  it('a button starts the move from the beginning; a swipe from where the finger left it', () => {
-    expect(startProgress(0, 400)).toBe(0);
-    expect(startProgress(-100, 400)).toBe(0.25);
-    expect(startProgress(150, 400)).toBe(0.375);
-    expect(startProgress(-600, 400)).toBe(0.9);
-    expect(startProgress(-100, 0)).toBe(0);
+const W = 400;
+const xs = (s: Scene, now: number, drag = 0) => Object.fromEntries(s.layers.map((l) => [l.key, Math.round(layerX(l.slot, shiftAt(s, now), W, drag))]));
+
+describe('logger v2 step transition: Next / Prev', () => {
+  it('Next: the shown step slides out left while the new one comes in from the right, side by side', () => {
+    const s = startMove(settled('A1'), 1000, 0, 'A2', 1, W, false);
+    expect(xs(s, 1000)).toEqual({ A1: 0, A2: 400 });
+    expect(xs(s, 1000 + s.ms)).toEqual({ A1: -400, A2: 0 });
+    const mid = xs(s, 1000 + s.ms / 2);
+    expect(mid.A2 - mid.A1).toBe(400);
+    expect(s.ms).toBe(STEP_MS);
   });
-  it('about 240 ms for a full move, less for what is left of a swipe, never under 120 ms', () => {
-    expect(transitionMs(0, false)).toBe(STEP_MS);
-    expect(STEP_MS).toBeGreaterThanOrEqual(220);
-    expect(STEP_MS).toBeLessThanOrEqual(260);
-    expect(transitionMs(0.25, false)).toBe(180);
-    expect(transitionMs(0.9, false)).toBe(STEP_MIN_MS);
+  it('Prev: the other way', () => {
+    const s = startMove(settled('A2'), 0, 0, 'A1', -1, W, false);
+    expect(xs(s, 0)).toEqual({ A2: 0, A1: -400 });
+    expect(xs(s, s.ms)).toEqual({ A2: 400, A1: 0 });
   });
-  it('Reduce Motion: a short cross-fade', () => {
-    expect(transitionMs(0, true)).toBe(FADE_MS);
-    expect(transitionMs(0.5, true)).toBe(FADE_MS);
+  it('the component’s interpolation range is the same maths (start → end)', () => {
+    const s = startMove(settled('A1'), 0, 0, 'A2', 1, W, false);
+    for (const l of s.layers) expect(layerXRange(l.slot, s.t0, W)).toEqual([layerX(l.slot, s.t0, W), layerX(l.slot, 0, W)]);
   });
-  it('the two steps always sit side by side (no gap, no overlap), moving by direction', () => {
-    for (const p of [0, 0.25, 0.5, 1]) {
-      const n = stepOffsets(p, 1, 400);
-      expect(n.next - n.old).toBeCloseTo(400);
-      const b = stepOffsets(p, -1, 400);
-      expect(b.old - b.next).toBeCloseTo(400);
-    }
-    expect(stepOffsets(0, 1, 400)).toEqual({ old: -0, next: 400 });
-    expect(stepOffsets(1, 1, 400)).toEqual({ old: -400, next: 0 });
-    expect(stepOffsets(1, -1, 400)).toEqual({ old: 400, next: -0 });
+  it('the move ends with only the target', () => {
+    const s = startMove(settled('A1'), 0, 0, 'A2', 1, W, false);
+    expect(finish(s)).toEqual(settled('A2'));
   });
-  it('a finished swipe continues exactly from where the finger left the body', () => {
-    const dx = -100;
-    const p = startProgress(dx, 400);
-    expect(stepOffsets(p, 1, 400).old).toBeCloseTo(dx);
+});
+
+describe('logger v2 step transition: interrupted moves never snap', () => {
+  it('Next twice: every layer starts the second move exactly where it is; the step coming in keeps coming in', () => {
+    const one = startMove(settled('A1'), 0, 0, 'A2', 1, W, false);
+    const now = one.ms * 0.3;
+    const before = xs(one, now);
+    const two = startMove(one, now, 0, 'B1', 1, W, false);
+    const after = xs(two, now);
+    expect(after.A2).toBe(before.A2);
+    if ('A1' in after) expect(after.A1).toBe(before.A1);
+    expect(after.B1).toBe(before.A2 + 400);
+    expect(xs(two, now + two.ms)).toMatchObject({ A2: -400, B1: 0 });
+    expect(two.ms).toBeLessThanOrEqual(STEP_MAX_MS);
+  });
+  it('Next then Prev mid-move: the step going out is reused as the target and turns back', () => {
+    const one = startMove(settled('A1'), 0, 0, 'A2', 1, W, false);
+    const now = one.ms * 0.25;
+    const before = xs(one, now);
+    const back = startMove(one, now, 0, 'A1', -1, W, false);
+    expect(back.layers.filter((l) => l.key === 'A1')).toHaveLength(1);
+    expect(xs(back, now)).toEqual(before);
+    expect(xs(back, now + back.ms)).toEqual({ A1: 0, A2: 400 });
+  });
+  it('Next then a swipe (the finger on top of a move in progress): continuous too', () => {
+    const one = startMove(settled('A1'), 0, 0, 'A2', 1, W, false);
+    const now = one.ms * 0.5;
+    const before = xs(one, now, -60);
+    const two = startMove(one, now, -60, 'B1', 1, W, false);
+    const after = xs(two, now);
+    expect(after.A2).toBe(before.A2);
+  });
+  it('a finished move clears the old steps', () => {
+    const one = startMove(settled('A1'), 0, 0, 'A2', 1, W, false);
+    const two = startMove(one, one.ms * 0.5, 0, 'B1', 1, W, false);
+    expect(finish(two).layers.map((l) => l.key)).toEqual(['B1']);
+  });
+});
+
+describe('logger v2 step transition: swipes', () => {
+  it('while dragging, both neighbours are drawn beside the step (no blank side)', () => {
+    const s = withPeeks(settled('A2'), 'A1', 'B1');
+    expect(xs(s, 0, -100)).toEqual({ A1: -500, A2: -100, B1: 300 });
+  });
+  it('on release the drawn neighbour is the target and continues from where the finger left it', () => {
+    const peeking = withPeeks(settled('A2'), 'A1', 'B1');
+    const before = xs(peeking, 0, -100);
+    const s = startMove(peeking, 0, -100, 'B1', 1, W, false);
+    expect(s.layers.filter((l) => l.key === 'B1')).toHaveLength(1);
+    const after = xs(s, 0);
+    expect(after.A2).toBe(before.A2);
+    expect(after.B1).toBe(before.B1);
+    expect(xs(s, s.ms)).toMatchObject({ A2: -400, B1: 0 });
+    expect(s.ms).toBe(Math.round(STEP_MS * 0.75));
   });
   it('the body follows the finger, and only gives a little at an end', () => {
     expect(dragOffset(-80, true, true)).toBe(-80);
     expect(dragOffset(80, false, true)).toBe(80 * EDGE_RESISTANCE);
     expect(dragOffset(-80, true, false)).toBe(-80 * EDGE_RESISTANCE);
+  });
+});
+
+describe('logger v2 step transition: timing and Reduce Motion', () => {
+  it('about 240 ms for a full move; scaled for what is left; within 120–360 ms', () => {
+    expect(STEP_MS).toBeGreaterThanOrEqual(220);
+    expect(STEP_MS).toBeLessThanOrEqual(260);
+    expect(moveMs(1, false)).toBe(STEP_MS);
+    expect(moveMs(0.1, false)).toBe(STEP_MIN_MS);
+    expect(moveMs(-1.9, false)).toBe(STEP_MAX_MS);
+  });
+  it('Reduce Motion: no movement, a short cross-fade', () => {
+    const s = startMove(settled('A1'), 0, 0, 'A2', 1, W, true);
+    expect(s.ms).toBe(FADE_MS);
+    expect(s.t0).toBe(0);
+    const a1 = s.layers.find((l) => l.key === 'A1')!;
+    const a2 = s.layers.find((l) => l.key === 'A2')!;
+    expect([layerOpacity(a1, 0), layerOpacity(a1, 1)]).toEqual([1, 0]);
+    expect([layerOpacity(a2, 0), layerOpacity(a2, 1)]).toEqual([0, 1]);
+  });
+  it('Reduce Motion interrupted: each step keeps its opacity now', () => {
+    const one = startMove(settled('A1'), 0, 0, 'A2', 1, W, true);
+    const now = one.ms * 0.5;
+    const two = startMove(one, now, 0, 'B1', 1, W, true);
+    const a2 = two.layers.find((l) => l.key === 'A2')!;
+    const p = 1 - Math.pow(0.5, 3);
+    expect(a2.fadeFrom).toBeCloseTo(p);
+    expect(a2.fadeTo).toBe(0);
+    expect(two.layers.find((l) => l.key === 'B1')).toMatchObject({ fadeFrom: 0, fadeTo: 1 });
   });
 });

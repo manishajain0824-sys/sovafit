@@ -1,7 +1,7 @@
 // Logger v2: a superset's exercise strip (approved mock-up v16). One bigger card for the current exercise (picture,
 // "A1 of 2", name, •••), with side cards peeking in from the SAME superset only (shared sideCards: no wrap-around; a
 // 2-exercise superset shows only the next card on the right, 3 or more the previous on the left too). A sideways swipe
-// moves a step either way (StepPager), also out of the superset. VoiceOver: the card is adjustable (swipe up / down).
+// moves a step either way (the step body's swipe in logger-v2-pages.tsx), also out of the superset. VoiceOver: the card is adjustable (swipe up / down).
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import type { SideCard } from '@caltracker/shared';
@@ -17,7 +17,6 @@ import { useTheme } from '@/theme/use-theme';
 import { FitName } from './fit-name';
 import { MoreButton } from './more-button';
 import { PlayBadge } from './play-badge';
-import { StepPager } from './step-pager';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
 
@@ -57,7 +56,6 @@ function Side({ card, side, sizes, onPress }: { card: SideCard | null; side: 'le
 }
 
 export function ExerciseStrip({
-  stepKey,
   left,
   right,
   prevName,
@@ -71,7 +69,6 @@ export function ExerciseStrip({
   onHowTo,
   onMore,
 }: {
-  stepKey: string;
   left: SideCard | null;
   right: SideCard | null;
   /** The step before / after on the whole path (the swipe), null at the ends. */
@@ -96,7 +93,7 @@ export function ExerciseStrip({
   const sizes = stripSizes(windowWidth, windowHeight);
   return (
     <View style={{ marginTop: compact ? space[2] : space[3] }}>
-      <StepPager stepKey={stepKey} prevName={prevName} nextName={nextName} onPrev={onPrev} onNext={onNext} peekInset={sizes.tabWidth + sizes.gap} testID="exercise-strip">
+      <View testID="exercise-strip">
         <View style={[styles.strip, { height: sizes.card, gap: sizes.gap }]}>
           <Side card={left} side="left" sizes={sizes} onPress={onPrev} />
           <View
@@ -143,7 +140,7 @@ export function ExerciseStrip({
           </View>
           <Side card={right} side="right" sizes={sizes} onPress={onNext} />
         </View>
-      </StepPager>
+      </View>
     </View>
   );
 }
