@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pinFor, pinnedPair } from './pin-colors';
+import { needsRedraw, pinFor, pinnedPair } from './pin-colors';
 
 describe('pinning theme colours to the in-app Appearance choice', () => {
   const divider = { light: '#E2D3C3', dark: '#49423C' };
@@ -14,5 +14,27 @@ describe('pinning theme colours to the in-app Appearance choice', () => {
     expect(pinFor('auto')).toBeNull();
     expect(pinFor('light')).toBe('light');
     expect(pinFor('dark')).toBe('dark');
+  });
+});
+
+describe('redrawing the screens after an Appearance change', () => {
+  it('redraws when the theme on screen changes', () => {
+    expect(needsRedraw({ pin: 'light', scheme: 'light' }, { pin: 'dark', scheme: 'dark' })).toBe(true);
+    expect(needsRedraw({ pin: null, scheme: 'dark' }, { pin: 'light', scheme: 'light' })).toBe(true);
+    expect(needsRedraw({ pin: 'dark', scheme: 'dark' }, { pin: null, scheme: 'light' })).toBe(true);
+  });
+
+  it('redraws when a pin is released, even with the same theme on screen', () => {
+    expect(needsRedraw({ pin: 'dark', scheme: 'dark' }, { pin: null, scheme: 'dark' })).toBe(true);
+  });
+
+  it('redraws for Match my phone → the theme already on screen, so borders stay pinned when the phone switches', () => {
+    expect(needsRedraw({ pin: null, scheme: 'dark' }, { pin: 'dark', scheme: 'dark' })).toBe(true);
+    expect(needsRedraw({ pin: null, scheme: 'light' }, { pin: 'light', scheme: 'light' })).toBe(true);
+  });
+
+  it("doesn't redraw when nothing changed", () => {
+    expect(needsRedraw({ pin: 'light', scheme: 'light' }, { pin: 'light', scheme: 'light' })).toBe(false);
+    expect(needsRedraw({ pin: null, scheme: 'dark' }, { pin: null, scheme: 'dark' })).toBe(false);
   });
 });
