@@ -167,6 +167,18 @@ async function authCookie(context: BrowserContext): Promise<string> {
   return [...chunks].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((c) => c.value).join('');
 }
 
+/** The session's refresh token from the cookie's value. */
+function refreshToken(value: string): string {
+  const json = Buffer.from(value.slice('base64-'.length), 'base64url').toString('utf8');
+  const token = (JSON.parse(json) as { refresh_token?: unknown }).refresh_token;
+  return typeof token === 'string' ? token : '';
+}
+
+/** Whether a response sets a Supabase session cookie (Set-Cookie: sb-…-auth-token…). */
+async function setsAuthCookie(res: { headersArray(): Promise<{ name: string; value: string }[]> }): Promise<boolean> {
+  return (await res.headersArray()).some((h) => h.name.toLowerCase() === 'set-cookie' && /^sb-.+-auth-token(\.\d+)?=/.test(h.value));
+}
+
 /** The session's expires_at (seconds) from the cookie's value. */
 function expiresAt(value: string): number {
   expect(value.startsWith('base64-')).toBe(true);
@@ -248,18 +260,21 @@ test.describe('signed-in coach', () => {
     await expect(page).toHaveURL(new RegExp(`${SERVER_PAGE}$`));
     const expired = await expireSession(context);
 
-    await page.reload();
+    const res = await page.reload();
     await expect(page).toHaveURL(new RegExp(`${SERVER_PAGE}$`)); // still signed in (and still past two-step), not bounced
+    expect(res && (await setsAuthCookie(res)), 'the page\'s own response rewrites the session cookie (the proxy)').toBe(true);
     const after = await authCookie(context);
-    expect(after).not.toBe(expired); // cookies were rewritten by the proxy, with the page's own response
+    expect(after).not.toBe(expired);
     expect(expiresAt(after)).toBeGreaterThan(Date.now() / 1000);
+    // The refresh rotated the refresh token: the next check starts from this session, not the used-up one.
+    signedIn = await context.storageState();
     await context.close();
   });
 
   // A coach shell page (worker.ts serves it without Next.js, so no proxy): the browser's Supabase client refreshes the
   // expired session itself and rewrites the cookies, and the page stays signed in (the gate does not bounce to
   // /sign-in). The refresh happens after the page has loaded, so wait for it rather than checking straight away.
-  test('a shell page refreshes an expired session in the browser and stays signed in', async ({ browser }) => {
+  test('a shell page refreshes an expired session in the browser and stays signed in', async ({ browser, baseURL }) => {
     expect(shellPathOf(SHELL_PAGE)).toBe(SHELL_PAGE);
     const context = await browser.newContext({ storageState: signedIn });
     const page = await context.newPage();
@@ -267,11 +282,25 @@ test.describe('signed-in coach', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
     const expired = await expireSession(context);
 
+    // From here: every answer from the site itself, to prove none of them wrote the session cookie (no proxy).
+    const site = new URL(baseURL!).origin;
+    const fromSite: Promise<boolean>[] = [];
+    page.on('response', (r) => {
+      if (new URL(r.url()).origin === site) fromSite.push(setsAuthCookie(r));
+    });
+    // The browser's own Supabase client asks Supabase Auth for a new session.
+    const browserRefresh = page.waitForRequest((r) => r.url().includes('/auth/v1/token') && r.url().includes('grant_type=refresh_token'), { timeout: 15_000 });
+
     await page.reload();
+    await browserRefresh;
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 }); // the gate let the coach in
     await expect(page).toHaveURL(new RegExp(`${SHELL_PAGE}$`));
     await expect.poll(() => authCookie(context), { timeout: 15_000 }).not.toBe(expired);
-    expect(expiresAt(await authCookie(context))).toBeGreaterThan(Date.now() / 1000);
+    const after = await authCookie(context);
+    expect(expiresAt(after)).toBeGreaterThan(Date.now() / 1000);
+    expect(refreshToken(expired)).not.toBe('');
+    expect(refreshToken(after), 'the browser stored the rotated refresh token').not.toBe(refreshToken(expired));
+    expect(await Promise.all(fromSite), 'no answer from the site wrote the session cookie (the browser did)').not.toContain(true);
     await expect(page).toHaveURL(new RegExp(`${SHELL_PAGE}$`)); // and still not bounced once the refresh landed
     await context.close();
   });
