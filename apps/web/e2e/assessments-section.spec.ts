@@ -96,6 +96,8 @@ for (const { size, use } of SIZES) {
         await tiles.first().click();
       } else {
         const nav = page.getByRole('navigation', { name: 'Main' });
+        // Home is a shell page: the menu draws once the browser has checked the session.
+        await expect(nav.getByRole('link', { name: 'Assessments' })).toBeVisible();
         const labels = await nav.locator('a:visible, button:visible').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
         expect(labels.slice(-2)).toEqual(['Community', 'Assessments']);
         await nav.getByRole('link', { name: 'Assessments' }).click();

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { COACH_EMAIL, seedLog, serviceClient, signInAsCoach, fillSignIn } from './helpers';
+import { COACH_EMAIL, seedLog, serviceClient, signInAsCoach, fillSignIn, expectHome } from './helpers';
 
 // Coach home (/home). Every test seeds its own uniquely named client(s) in the demo workspace and only looks at its
 // own rows, so tests can run side by side. Dates are the machine's local dates, which is what the browser uses too.
@@ -70,7 +70,7 @@ async function attentionList(page: Page, chip?: 'Missed' | 'Plan ending' | 'Scan
 
 test('signing in lands on /home and Home is the current nav item', async ({ page }) => {
   await fillSignIn(page, COACH_EMAIL, 'demo-password-123');
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { level: 1, name: /Good (morning|afternoon|evening)/ })).toBeVisible();
   // One quiet line of week stats replaces the old tiles.
@@ -343,24 +343,22 @@ test('Cmd/Ctrl+K focuses the search box', async ({ page }) => {
   await expect(box).toBeFocused();
 });
 
-test('a workout on the coach\'s own date shows in Today\'s clients when it is evening in Los Angeles and already tomorrow in UTC', async ({ browser }) => {
-  const last = `LA${unique()}`;
+test('a workout on the coach\'s own date shows in Today\'s clients when the browser\'s date is not UTC\'s', async ({ browser }) => {
+  const last = `TZ${unique()}`;
   const clientId = await newClient(last);
-  // D is the real UTC date. The browser clock is pinned to D+1 03:00 UTC, which is 19:00 on D in Los Angeles.
-  const d = new Date().toISOString().slice(0, 10);
-  await plan(clientId, 'LA day', d);
-  const context = await browser.newContext({ timezoneId: 'America/Los_Angeles' });
+  // Home is read in the browser with the coach's session, whose expiry the browser checks against its own clock, so
+  // the clock stays real and the time zone moves instead: before 10:00 UTC Pago Pago (UTC-11) is still on yesterday,
+  // from 10:00 UTC Kiritimati (UTC+14) is already on tomorrow. Either way the coach's date is not UTC's.
+  const now = new Date();
+  const timezoneId = now.getUTCHours() < 10 ? 'Pacific/Pago_Pago' : 'Pacific/Kiritimati';
+  const d = new Intl.DateTimeFormat('en-CA', { timeZone: timezoneId }).format(now);
+  expect(d).not.toBe(now.toISOString().slice(0, 10));
+  await plan(clientId, 'Zone day', d);
+  const context = await browser.newContext({ timezoneId });
   try {
     const page = await context.newPage();
     await signInAsCoach(page);
-    await page.clock.setFixedTime(new Date(Date.parse(`${d}T00:00:00Z`) + 27 * 3600e3));
     await page.goto('/home');
-    const dates = await page.evaluate(() => ({
-      la: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date()),
-      utc: new Date().toISOString().slice(0, 10),
-    }));
-    expect(dates.la).toBe(d);
-    expect(dates.utc).toBe(new Date(Date.parse(`${d}T00:00:00Z`) + MS_DAY).toISOString().slice(0, 10));
     await expect(rowFor(page, last)).toContainText('Not started');
   } finally {
     await context.close();

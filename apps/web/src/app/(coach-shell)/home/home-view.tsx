@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   attentionGroups,
@@ -36,11 +35,12 @@ import { liveLogByClient, minutesSince, trainingNow, type LiveLog } from '@/lib/
 import { useBrowserToday } from '@/lib/local-today';
 import { ClientSearch } from './client-search';
 import { RowMenu } from './row-menu';
-import { initials } from '../clients/avatar';
-import { NAV_ICONS } from '../nav-icons';
+import { initials } from '@/app/(coach)/clients/avatar';
+import { NAV_ICONS } from '@/app/(coach)/nav-icons';
 import { FlagIcon } from '@/components/forms/form-icons';
 import type { SubmittedForm } from '@/lib/forms';
 import type { FlagChangeRow } from '@/lib/flag-changes';
+import { HomeSkeleton } from './home-skeleton';
 import styles from './home.module.css';
 import { useUrlChoice } from '@/lib/url-state';
 
@@ -106,18 +106,6 @@ function LiveCard({ log, client, nowMs }: { log: LiveLog; client: HomeClient; no
   );
 }
 
-function Skeleton() {
-  return (
-    <div className={styles.page} role="status" aria-busy="true" aria-label="Loading">
-      <div className={cx(styles.skeleton, styles.skeletonTitle)} />
-      <div className={styles.columns}>
-        <div className={cx(styles.skeleton, styles.skeletonList)} />
-        <div className={cx(styles.skeleton, styles.skeletonList)} />
-      </div>
-    </div>
-  );
-}
-
 export function HomeView({
   coachFirstName,
   coachId,
@@ -127,6 +115,7 @@ export function HomeView({
   assessments = [],
   flagChanges = [],
   top,
+  onStale,
 }: {
   coachFirstName: string;
   coachId: string;
@@ -140,20 +129,21 @@ export function HomeView({
   flagChanges?: FlagChangeRow[];
   /** Under the greeting: "Run an assessment" and "Pinned forms" (2026-11-28), rendered by the page. */
   top?: ReactNode;
+  /** The data is from page load: called when the browser's day changes, to read it again. */
+  onStale: () => void;
 }) {
   const today = useBrowserToday();
   const greeting = useGreeting();
   const nowMs = useMinute();
-  const router = useRouter();
   // The picked chip is kept in the address (?needs=), so Back to Home or a reload keeps it.
   const [filter, setFilter] = useUrlChoice<AttentionFilter>('needs', FILTERS, 'all');
   const [showAll, setShowAll] = useState(false);
-  // The server data is from page load: when the browser's day changes, load it again.
+  // The data is from page load: when the browser's day changes, load it again.
   const lastToday = useRef(today);
   useEffect(() => {
-    if (today && lastToday.current && today !== lastToday.current) router.refresh();
+    if (today && lastToday.current && today !== lastToday.current) onStale();
     if (today) lastToday.current = today;
-  }, [today, router]);
+  }, [today, onStale]);
   const searchable = useMemo(() => [...data.clients].sort(compareByLastName), [data.clients]);
   const view = useMemo(() => {
     if (!today) return null;
@@ -178,7 +168,7 @@ export function HomeView({
     };
   }, [data, today]);
 
-  if (!today || !view) return <Skeleton />;
+  if (!today || !view) return <HomeSkeleton />;
   const { byId, rows, progress, newPrs, groups, scansDue } = view;
   const cards = trainingNow(live, new Set(byId.keys()), nowMs);
   const liveByClient = liveLogByClient(live);

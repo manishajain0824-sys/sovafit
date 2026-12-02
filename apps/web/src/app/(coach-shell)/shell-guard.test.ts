@@ -14,8 +14,8 @@ import { SHELL_PAGES } from '@/lib/static-pages';
 const SRC = join(__dirname, '..', '..');
 const SHELL = join(SRC, 'app', '(coach-shell)');
 const BROWSER_DATA = [
-  join(SRC, 'lib', 'activity-data.ts'),
-  join(SRC, 'lib', 'billing-read.ts'),
+  ...['activity-data.ts', 'billing-read.ts', 'home-data.ts', 'assessment-reads.ts', 'coach-home.ts', 'home-live.ts', 'flag-changes.ts', 'form-pins.ts'].map((f) => join(SRC, 'lib', f)),
+  join(SRC, 'app', '(coach)', 'clients', '[clientId]', 'assessments', 'load.ts'),
   ...walk(join(SRC, 'lib', 'coach-gate')),
   // The client page's shell (client-shell/) reads through these too.
   join(SRC, 'lib', 'avatar-sign.ts'),

@@ -1,10 +1,11 @@
-import 'server-only';
-import type { createServerSupabase } from '@/lib/supabase/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@caltracker/shared';
 
 // Pinned forms on Home (2026-11-28): the coach's own pinned form templates, in his order. Read under his session, so
 // RLS (supabase/migrations/20261128000400_form_pins.sql) only ever returns his own pins in a workspace he coaches.
 
-type Supabase = Awaited<ReturnType<typeof createServerSupabase>>;
+// Also read in the browser (Home, a coach shell page: lib/home-data.ts) with the coach's own token: the same RLS applies.
+type Supabase = SupabaseClient<Database>;
 
 /** The template ids this coach pinned in this workspace, in his order (ties: the earlier pin first). */
 export async function loadFormPins(supabase: Supabase, workspaceId: string, userId: string): Promise<string[]> {
