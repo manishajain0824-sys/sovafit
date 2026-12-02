@@ -45,6 +45,7 @@ export function checks(base) {
       status: [200],
       html: true,
     },
+    { name: 'shell log page (session cookie)', path: '/clients/00000000-0000-4000-8000-000000000000/logs/00000000-0000-4000-8000-000000000000', init: { headers: { cookie: PLACEHOLDER } }, status: [200], html: true },
   ];
 }
 

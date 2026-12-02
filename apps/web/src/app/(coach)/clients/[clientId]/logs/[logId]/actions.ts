@@ -14,7 +14,6 @@ export type Outcome = { ok: true } | ActionFailure;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BODY_MAX = 1000;
-const refresh = () => revalidatePath('/clients/[clientId]/logs/[logId]', 'page');
 
 export async function addComment(input: { logId: string; body: string }): Promise<Outcome> {
   await requireCoach();
@@ -30,7 +29,6 @@ export async function addComment(input: { logId: string; body: string }): Promis
   if (error) {
     return fail(error.code === '42501' ? 'comment_denied' : 'comment_save_failed', 'action:logs.addComment');
   }
-  refresh();
   return { ok: true };
 }
 
@@ -40,7 +38,6 @@ export async function deleteComment(id: string): Promise<Outcome> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.from('workout_log_comments').delete().eq('id', id);
   if (error) return failFor(error, 'comment_delete_failed', 'action:logs.deleteComment');
-  refresh();
   return { ok: true };
 }
 
@@ -105,6 +102,5 @@ export async function correctLog(input: { logId: string; sets: SetCorrection[] }
   await recomputeAward(supabase, input.logId);
   revalidatePath('/clients/[clientId]', 'layout');
   revalidatePath('/activity');
-  refresh();
   return { ok: true };
 }
