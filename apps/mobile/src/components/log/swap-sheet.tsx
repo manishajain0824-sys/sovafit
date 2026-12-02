@@ -6,18 +6,22 @@
 // planned workouts as written (this week up to today and the two before), started as a fresh copy. "Repeat what you did": the
 // client's own, dated, tagged "Changed" when they differed from the plan; a Changed row opens to say how, then offers
 // "Do my version" or "Coach's version". A workout done exactly as planned shows only under the coach.
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+// Search (owner-approved, 2 Dec 2026): above 8 workouts a field under the intro filters both groups live by the
+// workout's name and its exercises' names (workout-picker-search.ts); Build my own always stays.
+import { useEffect, useMemo, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { didItLabel, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';
 import { Button, ErrorText } from '@/components/ui';
-import { ChevronIcon } from '@/components/ui/icons';
+import { ChevronIcon, CloseIcon } from '@/components/ui/icons';
+import { SearchIcon } from '@/components/food/icons';
 import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, type PickerData } from '@/lib/workout-swap-api';
 import { swapSheetCopy } from '@/lib/workout-swap-logic';
+import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearchVisible } from '@/lib/workout-picker-search';
 import { changedTint, contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
@@ -58,12 +62,14 @@ export function SwapSheet({
   const [past, setPast] = useState<Past>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     if (!visible) return;
     setStep('choose');
     setDraft(DEFAULT_UNPLANNED_NAME);
     setOpenId(null);
+    setQuery('');
   }, [visible]);
 
   useEffect(() => {
@@ -83,6 +89,27 @@ export function SwapSheet({
   const close = () => closeAsking(dirty, onClose);
   const now = new Date().toISOString();
   const copy = swapSheetCopy(plannedName);
+  const searchable = past.state === 'ready' && workoutSearchVisible(past.coach.length + past.repeat.length);
+  // The query only counts while its field shows (a reload to 8 or fewer workouts drops it).
+  const q = searchable ? query : '';
+  const shown = useMemo(
+    () =>
+      past.state === 'ready'
+        ? filterPicker(
+            past,
+            q,
+            (c) => ({ name: c.plan.name, exercises: planExerciseNames(c.plan) }),
+            (r) => ({ name: r.name, exercises: r.exerciseNames }),
+          )
+        : { coach: [], repeat: [] },
+    [past, q],
+  );
+  const noMatch = past.state === 'ready' && searchWords(q).length > 0 && shown.coach.length === 0 && shown.repeat.length === 0;
+  // Screen readers hear once when a search starts finding nothing, not per letter. Announced here on both platforms,
+  // so the empty state has no live region (Android would read it twice).
+  useEffect(() => {
+    if (noMatch) AccessibilityInfo.announceForAccessibility(noMatchLine(q));
+  }, [noMatch]);
   const rowPadding = { borderRadius: radius.input, paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] };
 
   return (
@@ -99,9 +126,46 @@ export function SwapSheet({
             <NameForm draft={draft} onChange={setDraft} busy={starting === 'unplanned'} onStart={onBuild} />
           </View>
         ) : (
-          <ScrollView contentContainerStyle={[styles.column, { padding: space[4], gap: space[3] }]} testID="swap-sheet">
+          <ScrollView
+            contentContainerStyle={[styles.column, { padding: space[4], gap: space[3] }]}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            testID="swap-sheet"
+          >
             <SheetHeader title={copy.title} closeTestID="swap-close" onClose={close} />
             <Text style={[text('body'), styles.muted]}>{copy.intro}</Text>
+            {searchable ? (
+              <View style={[styles.search, { borderRadius: radius.input, paddingLeft: space[3], gap: space[2] }]}>
+                <SearchIcon />
+                <TextInput
+                  testID="picker-search"
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search workouts or exercises"
+                  placeholderTextColor={palette.text2}
+                  accessibilityRole="search"
+                  accessibilityLabel="Search workouts or exercises"
+                  accessibilityHint="Filters the workouts below as you type"
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                  returnKeyType="search"
+                  clearButtonMode="never"
+                  style={[text('body'), styles.searchInput, styles.flex]}
+                />
+                {query !== '' ? (
+                  <Pressable
+                    testID="picker-search-clear"
+                    onPress={() => setQuery('')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search"
+                    hitSlop={4}
+                    style={({ pressed }) => [styles.clear, pressed && styles.pressed]}
+                  >
+                    <CloseIcon size={14} color={palette.text2} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
             <Pressable
               testID="swap-build-own"
               onPress={() => setStep('name')}
@@ -132,13 +196,19 @@ export function SwapSheet({
                 No workouts yet. Build your own instead.
               </Text>
             ) : null}
-            {past.state === 'ready' && past.coach.length > 0 ? (
+            {noMatch ? (
+              <View testID="picker-search-empty" style={{ gap: space[1], paddingVertical: space[2] }}>
+                <Text style={[text('body'), styles.bold]}>{noMatchLine(query)}</Text>
+                <Text style={[text('caption'), styles.muted]}>Try another word, or tap Build my own to start from scratch.</Text>
+              </View>
+            ) : null}
+            {past.state === 'ready' && shown.coach.length > 0 ? (
               <Text testID="picker-coach-header" style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
                 From your coach
               </Text>
             ) : null}
             {past.state === 'ready'
-              ? past.coach.map((c) => {
+              ? shown.coach.map((c) => {
                   const busy = starting === `coach:${c.plan.id}`;
                   const coach = past.coachFirstName ? `Coach ${past.coachFirstName}` : 'Your coach';
                   const count = `${c.exerciseCount} ${c.exerciseCount === 1 ? 'exercise' : 'exercises'}`;
@@ -176,13 +246,13 @@ export function SwapSheet({
                   );
                 })
               : null}
-            {past.state === 'ready' && past.repeat.length > 0 ? (
+            {past.state === 'ready' && shown.repeat.length > 0 ? (
               <Text testID="picker-repeat-header" style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
                 Repeat what you did
               </Text>
             ) : null}
             {past.state === 'ready'
-              ? past.repeat.map((p) => {
+              ? shown.repeat.map((p) => {
                   const when = didItLabel(p.finishedAt, now);
                   const busy = starting === `past:${p.logId}`;
                   const changed = p.changes !== null && p.plan !== null;
@@ -346,6 +416,9 @@ const styles = StyleSheet.create({
   choiceOff: { opacity: 0.7 },
   choiceLabel: { textAlign: 'center' },
   diff: { backgroundColor: palette.warningBg, color: palette.text },
+  search: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card },
+  searchInput: { minHeight: 44, paddingVertical: 0, color: palette.text },
+  clear: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 16, height: 16, borderRadius: 8, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontSize: 9, lineHeight: 11, fontFamily: fontFamilyFor('sans', 800), color: palette.onPrimary },
 });
