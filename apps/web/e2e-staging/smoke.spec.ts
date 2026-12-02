@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext } from '@playwright/test';
 import { createServerClient } from '@supabase/ssr';
 import { EMAIL_LOGO_PATH } from '@caltracker/shared';
+import { shellPathOf } from '../src/lib/static-pages';
 
 // Smoke tests against the deployed staging site (docs/runbooks/environments.md, "Give the smoke coach two-step sign-in").
 //
@@ -153,6 +154,52 @@ async function signInWithTwoStep(browser: Browser, baseURL: string): Promise<Awa
   }
 }
 
+/** A page Next.js still renders on the server (its proxy runs), and a coach shell page (worker.ts, no proxy). */
+const SERVER_PAGE = '/profile';
+const SHELL_PAGE = '/home';
+
+const isAuthCookie = (name: string) => /^sb-.+-auth-token(\.\d+)?$/.test(name);
+
+/** The Supabase session cookie's value (its chunks joined in order); fails on two cookies of one name (another domain/path). */
+async function authCookie(context: BrowserContext): Promise<string> {
+  const chunks = (await context.cookies()).filter((c) => isAuthCookie(c.name));
+  expect(new Set(chunks.map((c) => c.name)).size, 'one Supabase session cookie of each name').toBe(chunks.length);
+  return [...chunks].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((c) => c.value).join('');
+}
+
+/** The session's expires_at (seconds) from the cookie's value. */
+function expiresAt(value: string): number {
+  expect(value.startsWith('base64-')).toBe(true);
+  const json = Buffer.from(value.slice('base64-'.length), 'base64url').toString('utf8');
+  return Number(json.match(/"expires_at":(\d+)/)![1]);
+}
+
+/**
+ * Marks the stored session as expired (expires_at in 2001) while keeping the valid refresh token, and returns the new
+ * cookie value. Supabase's clients then treat the session as expired and refresh it. Deterministic, and needs no
+ * change to staging's JWT expiry. The rewritten value has the same length, so the chunk layout holds.
+ */
+async function expireSession(context: BrowserContext): Promise<string> {
+  const before = (await context.cookies()).filter((c) => isAuthCookie(c.name));
+  expect(before.length).toBeGreaterThan(0);
+  const sorted = [...before].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const joined = sorted.map((c) => c.value).join('');
+  expect(joined.startsWith('base64-')).toBe(true);
+  const json = Buffer.from(joined.slice('base64-'.length), 'base64url').toString('utf8');
+  expect(json).toMatch(/"expires_at":\d{10}/);
+  const expired = 'base64-' + Buffer.from(json.replace(/"expires_at":\d{10}/, '"expires_at":1000000000')).toString('base64url');
+  expect(expired.length).toBe(joined.length);
+  let offset = 0;
+  await context.addCookies(
+    sorted.map((c) => {
+      const value = expired.slice(offset, offset + c.value.length);
+      offset += c.value.length;
+      return { name: c.name, value, domain: c.domain, path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite, expires: c.expires };
+    }),
+  );
+  return expired;
+}
+
 test.describe('signed-in coach', () => {
   // One two-step sign-in for the group (a code works once), shared through the cookies.
   test.describe.configure({ mode: 'serial' });
@@ -189,45 +236,43 @@ test.describe('signed-in coach', () => {
     await context.close();
   });
 
-  // Last, because the refresh rotates the session's refresh token.
-  test('proxy refreshes an expired session and rewrites the cookies', async ({ browser }) => {
+  // The two expired-session checks run last, because each refresh rotates the session's refresh token. A server page
+  // first: the OpenNext proxy refreshes the session and rewrites the cookies. It must be a page Next.js still renders
+  // (not a coach shell page served by worker.ts, where the proxy never runs): the check below fails loudly if it
+  // becomes one, so it can move to another server page.
+  test('proxy refreshes an expired session and rewrites the cookies (a server-rendered page)', async ({ browser }) => {
+    expect(shellPathOf(SERVER_PAGE), `${SERVER_PAGE} is now a shell page: point this check at a server-rendered page`).toBeNull();
     const context = await browser.newContext({ storageState: signedIn });
     const page = await context.newPage();
-    await page.goto('/home');
-    await expect(page).toHaveURL(/\/home$/);
-
-    // Force a refresh: mark the stored session as expired (expires_at in 2001) while keeping the valid
-    // refresh token. Supabase's client treats the session as expired on the next request and calls the
-    // refresh endpoint, which makes the proxy write new cookies. This is deterministic and needs no
-    // change to staging's JWT expiry. The rewritten value has the same length, so the chunk layout holds.
-    const isAuth = (name: string) => /^sb-.+-auth-token(\.\d+)?$/.test(name);
-    const before = (await context.cookies()).filter((c) => isAuth(c.name));
-    expect(before.length).toBeGreaterThan(0);
-    const sorted = [...before].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    const joined = sorted.map((c) => c.value).join('');
-    expect(joined.startsWith('base64-')).toBe(true);
-    const json = Buffer.from(joined.slice('base64-'.length), 'base64url').toString('utf8');
-    expect(json).toMatch(/"expires_at":\d{10}/);
-    const expired = 'base64-' + Buffer.from(json.replace(/"expires_at":\d{10}/, '"expires_at":1000000000')).toString('base64url');
-    expect(expired.length).toBe(joined.length);
-
-    let offset = 0;
-    await context.addCookies(
-      sorted.map((c) => {
-        const value = expired.slice(offset, offset + c.value.length);
-        offset += c.value.length;
-        return { name: c.name, value, domain: c.domain, path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite, expires: c.expires };
-      }),
-    );
+    await page.goto(SERVER_PAGE);
+    await expect(page).toHaveURL(new RegExp(`${SERVER_PAGE}$`));
+    const expired = await expireSession(context);
 
     await page.reload();
-    await expect(page).toHaveURL(/\/home$/); // still signed in (and still past two-step), not bounced
+    await expect(page).toHaveURL(new RegExp(`${SERVER_PAGE}$`)); // still signed in (and still past two-step), not bounced
+    const after = await authCookie(context);
+    expect(after).not.toBe(expired); // cookies were rewritten by the proxy, with the page's own response
+    expect(expiresAt(after)).toBeGreaterThan(Date.now() / 1000);
+    await context.close();
+  });
 
-    const after = (await context.cookies()).filter((c) => isAuth(c.name));
-    const afterJoined = [...after].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((c) => c.value).join('');
-    expect(afterJoined).not.toBe(expired); // cookies were rewritten by the proxy
-    const afterJson = Buffer.from(afterJoined.slice('base64-'.length), 'base64url').toString('utf8');
-    expect(Number(afterJson.match(/"expires_at":(\d+)/)![1])).toBeGreaterThan(Date.now() / 1000);
+  // A coach shell page (worker.ts serves it without Next.js, so no proxy): the browser's Supabase client refreshes the
+  // expired session itself and rewrites the cookies, and the page stays signed in (the gate does not bounce to
+  // /sign-in). The refresh happens after the page has loaded, so wait for it rather than checking straight away.
+  test('a shell page refreshes an expired session in the browser and stays signed in', async ({ browser }) => {
+    expect(shellPathOf(SHELL_PAGE)).toBe(SHELL_PAGE);
+    const context = await browser.newContext({ storageState: signedIn });
+    const page = await context.newPage();
+    await page.goto(SHELL_PAGE);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+    const expired = await expireSession(context);
+
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 }); // the gate let the coach in
+    await expect(page).toHaveURL(new RegExp(`${SHELL_PAGE}$`));
+    await expect.poll(() => authCookie(context), { timeout: 15_000 }).not.toBe(expired);
+    expect(expiresAt(await authCookie(context))).toBeGreaterThan(Date.now() / 1000);
+    await expect(page).toHaveURL(new RegExp(`${SHELL_PAGE}$`)); // and still not bounced once the refresh landed
     await context.close();
   });
 });
