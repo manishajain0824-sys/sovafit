@@ -98,9 +98,10 @@ export function LogShell() {
   }, [title]);
 
   if (!ids) notFound();
-  // As on the server page: a first load that fails shows the coach site's error page (app/(coach-shell)/error.tsx). A
-  // reload that fails (live update, after a save) keeps what is on screen, as router.refresh() did.
-  if (failed && !loaded) throw failed;
+  // As on the server page: a load that fails shows the coach site's error page (app/(coach-shell)/error.tsx), when
+  // nothing of this log is on screen yet (the first load, or another log's). A reload of the same log that fails (live
+  // update, after a save) keeps what is on screen, as router.refresh() did.
+  if (failed && (!loaded || loaded.path !== pathname)) throw failed;
   // Another log shows the skeleton; a live refresh or the award's reload keeps what's on screen until the new data lands.
   if (!loaded || loaded.path !== pathname) return <ListSkeleton />;
   const { page, at } = loaded;
