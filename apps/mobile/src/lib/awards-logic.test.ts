@@ -97,10 +97,27 @@ describe('buildRevealCards', () => {
 describe('buildRevealCards: an award with no animal (one sticker per workout)', () => {
   it('drops the preview animal once the award says there is none, and shows its bonus sticker alone', () => {
     const log = weightedLog(1440);
-    expect(buildRevealCards(log, null, 'lb', [])[0]?.type).toBe('ladder'); // before the server answers
+    expect(buildRevealCards(log, null, 'lb', [])[0]?.type).toBe('ladder'); // no answer in time (offline)
     const bonusOnly: AwardResult = { ...empty, rare: ['quokka'], oneSticker: true };
     const cards = buildRevealCards(log, bonusOnly, 'lb', []);
     expect(cards.map((c) => [c.type, c.stickerKey])).toEqual([['rare', 'quokka']]);
+  });
+  // Owner, 2 Dec 2026 ("Lower - Parv", 8,535 lb): the reveal showed a bison, then Petra, and the summary only Petra.
+  // The server gave Petra in the animal's place (one sticker per workout); the bison was the phone's preview, shown
+  // while the server was still being asked. An animal that may not be given must never be shown.
+  it('shows no preview animal while the server is still being asked, so a landmark in its place is the only card', () => {
+    const log = weightedLog(3871.5);
+    expect(previewLadder(log, [])).not.toBeNull(); // the phone could preview an animal for this volume
+    expect(buildRevealCards(log, null, 'lb', [], true, false, true)).toEqual([]); // asking: no card yet
+    const petraOnly: AwardResult = { ...empty, landmarks: ['petra'], oneSticker: true, volumeKg: 3871.5 };
+    const cards = buildRevealCards(log, petraOnly, 'lb', [], true, false, true);
+    expect(cards.map((c) => [c.type, c.stickerKey])).toEqual([['landmark', 'petra']]);
+    // The summary shows the same single sticker the reveal did.
+    expect(summaryHero(petraOnly, 3871.5, 'lb')?.key).toBe('petra');
+    expect(summaryStickers(petraOnly).map((s) => s.key)).toEqual(['petra']);
+  });
+  it('shows the preview animal once the wait is over with no answer (offline), as before', () => {
+    expect(buildRevealCards(weightedLog(3871.5), null, 'lb', [], true, false, false)[0]?.type).toBe('ladder');
   });
   it('shows nothing for an award with no sticker at all, even when the phone could preview one', () => {
     expect(buildRevealCards(weightedLog(1440), empty, 'lb', [])).toEqual([]);

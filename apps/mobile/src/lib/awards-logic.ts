@@ -120,10 +120,12 @@ export function previewLadder(
 }
 
 /**
- * The cards to show, in order. The ladder card comes from this phone's own log at once (so it shows with no
- * signal, without a pill, because only the server knows whether the animal is new) until the server's award is there;
- * then the award decides: its animal (or none: a bonus sticker took its place under the one-sticker rule, or the
- * workout was too light), then its drop, rare finds, landmarks and Legends.
+ * The cards to show, in order. Once the server's award is there it decides: its animal (or none: a bonus sticker
+ * took its place under the one-sticker rule, or the workout was too light), then its drop, rare finds, landmarks and
+ * Legends. While the server is still being asked (`asking`) there is no card: under one sticker per workout a
+ * landmark, drop or other bonus can take the animal's place, so a preview animal shown then could vanish and never
+ * be given (owner, 2026-12-02: a bison flashed before Petra). Only when the wait is over with no answer (no signal)
+ * does the ladder card come from this phone's own log, without a pill (only the server knows whether it is new).
  * A log with no weighted sets has no ladder card. `withDinos`: the server grants dinosaurs now (useNewStickers).
  */
 export function buildRevealCards(
@@ -133,7 +135,9 @@ export function buildRevealCards(
   ladderAwards: readonly LadderAward[],
   withDinos = false,
   set2 = false,
+  asking = false,
 ): RevealCardView[] {
+  if (!award && asking) return [];
   const volumeKg = logVolumeKg(log);
   const cards: RevealCardView[] = [];
 

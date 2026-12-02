@@ -27,10 +27,11 @@ import { useTheme } from '@/theme/use-theme';
  * The big reveal after Finish: a dark full screen showing the sticker this workout's weight earned, then any
  * extra cards (drop, rare find, landmark) the server awards (a milestone shows on the summary instead). Finish -> reveal -> summary.
  *
- *   * the ladder card comes from this phone's own log at once, so it shows with no signal: the same shared rule as
- *     the server, with the client's earlier animals (read from the server for up to 1.5 s, else the phone's copy)
- *   * the server's answer is waited for up to 4 s; after that the extras are queued and shown as "Surprise!" the
- *     next time the app opens (?surprise=1 is that second showing, read from the queue)
+ *   * the server's answer is waited for up to 4 s ("Checking for surprises…", with Continue), and its cards are the
+ *     ones shown: under one sticker per workout a bonus can take the animal's place, so no animal is shown early
+ *   * with no answer in time (no signal), the ladder card comes from this phone's own log: the same shared rule as
+ *     the server, with the client's earlier animals (read from the server for up to 1.5 s, else the phone's copy);
+ *     the extras are queued and shown as "Surprise!" the next time the app opens (?surprise=1, read from the queue)
  *   * a workout with nothing to show (cardio only, nothing new) goes straight on to the summary
  *   * ?coach=1: a workout the coach finished (single active logger). Says "Your coach logged this session"; the log
  *     comes from the server when it isn't on this phone; once shown it is remembered as revealed here
@@ -157,8 +158,9 @@ export default function RevealScreen() {
       return queued && queued !== 'none'
         ? surpriseCards(queued.result, units, queued.volumeKg)
         : [];
-    return log && ladderAwards ? buildRevealCards(log, award, units, ladderAwards, newStickers, set2) : [];
-  }, [units, isSurprise, queued, log, award, ladderAwards, newStickers, set2]);
+    // No preview animal while the server is being asked: its answer may give a bonus sticker in the animal's place.
+    return log && ladderAwards ? buildRevealCards(log, award, units, ladderAwards, newStickers, set2, !settled) : [];
+  }, [units, isSurprise, queued, log, award, ladderAwards, newStickers, set2, settled]);
 
   // The animal shown counts for the next workout's preview until the server's list has it.
   const shownKey = !isSurprise && cards[0]?.type === 'ladder' ? cards[0].stickerKey : null;
