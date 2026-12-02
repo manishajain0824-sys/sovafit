@@ -4,7 +4,7 @@ import type { ErrorCode } from '@caltracker/shared';
 import { useId, useRef, useState } from 'react';
 import { Card, ErrorText } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
-import { setClientWorkoutSwap } from '../../settings-actions';
+import { setClientWorkoutSwap } from '../settings-actions';
 import styles from './settings.module.css';
 
 /** The switch's label, with the client's first name (approved swap mockup). */

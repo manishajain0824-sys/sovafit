@@ -60,7 +60,8 @@ function Tracked({ label, count }: { label: string; count: TrackedCount }) {
  */
 function CardHeadLink({ href, id, title, note }: { href: string; id: string; title: string; note?: string }) {
   return (
-    <Link href={href} className={styles.cardHeadLink}>
+    // No prefetch: the client page opens its own tabs in place (app/(coach-shell)/client-shell), nothing to fetch.
+    <Link href={href} prefetch={false} className={styles.cardHeadLink}>
       <h2 id={id} className={styles.heading}>{title}</h2>
       <span className={styles.cardHeadEnd}>
         {note ? <span className={styles.caption}>{note}</span> : null}
@@ -133,7 +134,7 @@ export function BodyMetricsCard({ data, units, today, readOnly }: { data: Client
   const periodId = 'body-period';
   // The grey "Add"-style button (as on Clients' "Assign"); not for a past client.
   const logMetric = readOnly ? null : (
-    <ButtonLink href={`${metricsTabHref(data.clientId)}?sheet=log-metric`} variant="quiet" size="compact" className={styles.cardAction}>
+    <ButtonLink href={`${metricsTabHref(data.clientId)}?sheet=log-metric`} prefetch={false} variant="quiet" size="compact" className={styles.cardAction}>
       + Log metric
     </ButtonLink>
   );
@@ -261,7 +262,7 @@ export function UpdatesCard({ data, units }: { data: ClientOverview; units: Unit
         <ul className={styles.feed}>
           {updates.map((u) => (
             <li key={u.id} className={styles.feedItem}>
-              <span className={styles.feedText}>{u.href ? <Link href={u.href}>{u.text}</Link> : u.text}</span>
+              <span className={styles.feedText}>{u.href ? <Link href={u.href} prefetch={false}>{u.text}</Link> : u.text}</span>
               <time className={styles.feedAge} dateTime={u.at} title={new Date(u.at).toISOString()}>
                 {now ? ageLabel(u.at, now) : ''}
               </time>

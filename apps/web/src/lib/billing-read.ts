@@ -33,3 +33,25 @@ export async function loadBilling(supabase: SupabaseClient<Database>, workspaceI
   if (error) return null;
   return parseBillingState(data);
 }
+
+/** Whether one client is paused right now (billing enforced and a pause row). */
+export async function isClientPaused(
+  supabase: SupabaseClient<Database>,
+  workspaceId: string,
+  clientId: string,
+  known?: BillingState | null,
+): Promise<boolean> {
+  const billing = known === undefined ? await loadBilling(supabase, workspaceId) : known;
+  if (!billing?.enforced || billing.paused === 0) return false;
+  const { data } = await supabase
+    .from('paused_clients')
+    .select('user_id')
+    .eq('workspace_id', workspaceId)
+    .eq('user_id', clientId)
+    .maybeSingle();
+  return data !== null;
+}
+
+/** "29 Dec 2026" for dates shown to the coach (trial end, next change of active clients). */
+export const longDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });

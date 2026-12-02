@@ -127,9 +127,11 @@ test('2 weeks by default; ‹ › step by the view; Today comes back; the picked
   await page.goto(`/clients/${clientId}/training`);
   await expect(viewLink(page, '4 weeks')).toHaveAttribute('aria-current', 'page');
   await expectWeeks(page, monday, 4);
-  // The server already renders the remembered view (no flash of 2 weeks first): 4 weeks of days in the HTML.
-  const html = await (await page.context().request.get(`/clients/${clientId}/training`)).text();
-  expect(html.match(/data-date="/g)?.length).toBe(28);
+  // The remembered view is the first one drawn (no flash of 2 weeks first): the page reads the cookie before it draws
+  // the calendar (the client page is a prebuilt shell, filled in the browser), so the first days on screen are 4 weeks.
+  await page.reload();
+  await expect(cells(page).first()).toBeAttached();
+  expect(await cells(page).count()).toBe(28);
 
   // 1 week.
   await viewLink(page, '1 week').click();
