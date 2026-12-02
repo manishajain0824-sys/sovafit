@@ -6,7 +6,7 @@ import { toTrackingType } from '../exercises/tracking';
 import { dropSetWeightKg } from '../progression/progression';
 import { formatTotalWeight, formatWeight, type Units } from '../units/units';
 import { countsWeightTimesReps, targetFieldsFor } from '../workouts/targets';
-import { addDropSet, dropButtonState, dropPlan } from './drops';
+import { addDropSet, dropPlan, lastTickedSetId } from './drops';
 import { blockRoundCount, cursorStep, liveExercises, needsPick, supersetRoundSets } from './flow';
 import type { ResultSet } from './format';
 import { addLogDrop, updateActual, type ActualPatch } from './ops';
@@ -134,16 +134,23 @@ const lastWorkingSetId = (ex: Pick<LogExerciseDoc, 'sets'>): string | null => [.
 
 /**
  * "↓ Drop set" on the new logger: shown only when it can add one, never greyed out (owner, 30 Nov: a disabled button
- * looked broken). It goes after the exercise's last working set (owner's option 2). A bodyweight exercise shows it only
- * once a set has added weight; with every set at BW it is hidden.
+ * looked broken). The drop goes directly under the set it drops from (Luis, 1 Dec): `from` when given (a superset
+ * step's round set; null for a superset step with no working set, which hides the button rather than dropping into
+ * another round), else the set ticked last, else the exercise's last working set; never simply at the end (sets
+ * 1 2 3 with set 1 ticked: 1, 1↓, 2, 3). A bodyweight exercise shows it only once some set of the exercise has added
+ * weight (hasAddedWeight).
  */
-export function loggerDropButton(ex: LogExerciseDoc, units: Units, lastSets: readonly ResultSet[]): { show: true; afterSetId: string } | { show: false } {
-  if (isBodyweightLoad(ex)) {
-    const last = lastWorkingSetId(ex);
-    return last !== null && bodyweightDropPlan(ex, last, units) ? { show: true, afterSetId: last } : { show: false };
-  }
-  const state = dropButtonState(ex, units, lastSets);
-  return state.kind === 'ready' ? { show: true, afterSetId: state.setId } : { show: false };
+export function loggerDropButton(
+  ex: LogExerciseDoc,
+  units: Units,
+  lastSets: readonly ResultSet[],
+  from?: string | null,
+): { show: true; afterSetId: string } | { show: false } {
+  if (from === null) return { show: false };
+  const target = from ?? lastTickedSetId(ex) ?? lastWorkingSetId(ex);
+  if (target === null) return { show: false };
+  const ok = isBodyweightLoad(ex) ? bodyweightDropPlan(ex, target, units) !== null : dropPlan(ex, target, units, lastSets) !== null;
+  return ok ? { show: true, afterSetId: target } : { show: false };
 }
 
 /** A set row's "Add drop set" (its ··· menu): the same rules, for that row's set. */

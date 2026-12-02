@@ -9,7 +9,9 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { FitName } from './fit-name';
 import { MoreButton } from './more-button';
+import { PlayBadge } from './play-badge';
 import { StepPager } from './step-pager';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
@@ -48,12 +50,13 @@ export function ClassicHeader({
     <View style={{ marginTop: space[3] }}>
       <StepPager stepKey={stepKey} prevName={prevName} nextName={nextName} onPrev={onPrev} onNext={onNext} testID="classic-header">
         <View style={[styles.row, { gap: space[3] }]}>
-          <ExerciseThumb name={name} detail={detail} testID="classic-thumb" size={sizes.thumb} rounded={sizes.thumbRadius} onPress={onHowTo} />
+          <View>
+            <ExerciseThumb name={name} detail={detail} testID="classic-thumb" size={sizes.thumb} rounded={sizes.thumbRadius} onPress={onHowTo} />
+            <PlayBadge />
+          </View>
           <View style={styles.flex}>
             <Pressable testID="classic-name" onPress={onHowTo} accessibilityRole="button" accessibilityHint="How to: video and steps" style={({ pressed }) => pressed && { opacity: pressedOpacity }}>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={3} style={[text('body'), styles.name, { fontSize: sizes.name, lineHeight: sizes.nameLine }]}>
-                {name}
-              </Text>
+              <FitName name={name} fontSize={sizes.name} lineHeight={sizes.nameLine} lines={3} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.name]} />
             </Pressable>
             {restLine ? (
               <Text testID="classic-rest" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft]}>

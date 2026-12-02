@@ -14,7 +14,9 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { FitName } from './fit-name';
 import { MoreButton } from './more-button';
+import { PlayBadge } from './play-badge';
 import { StepPager } from './step-pager';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
@@ -49,9 +51,7 @@ function Side({ card, side, sizes, onPress }: { card: SideCard | null; side: 'le
         {left ? round : <ChevronIcon size={12} direction="right" />}
         {ok}
       </View>
-      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('caption'), styles.tabName, !left && styles.right]}>
-        {card.name}
-      </Text>
+      <FitName name={card.name} fontSize={11.5} lineHeight={13.5} lines={2} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tabName, !left && styles.right]} />
     </Pressable>
   );
 }
@@ -120,6 +120,7 @@ export function ExerciseStrip({
           >
             <View>
               <ExerciseThumb name={name} detail={detail} testID="strip-thumb" size={sizes.thumb} rounded={sizes.thumbRadius} onPress={onHowTo} />
+              <PlayBadge />
               <View style={styles.thumbDot} pointerEvents="none">
                 <ExerciseDot index={number - 1} accessible={false} sized={{ dot: 20, numeral: 11 }} />
               </View>
@@ -128,14 +129,15 @@ export function ExerciseStrip({
               <Text testID="strip-current-tag" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tag]}>
                 {tag}
               </Text>
-              <Text
+              <FitName
                 testID="strip-current-name"
+                name={name}
+                fontSize={sizes.name}
+                lineHeight={sizes.nameLine}
+                lines={sizes.nameLines}
                 maxFontSizeMultiplier={MAX_FONT_SCALE}
-                numberOfLines={sizes.nameLines}
-                style={[text('body'), styles.name, { fontSize: sizes.name, lineHeight: sizes.nameLine }]}
-              >
-                {name}
-              </Text>
+                style={[text('body'), styles.name]}
+              />
             </Pressable>
             {onMore ? <MoreButton testID="strip-more" label={`More for ${name}: swap or add an exercise`} onPress={onMore} /> : <View style={{ width: space[2] }} />}
           </View>
@@ -152,7 +154,7 @@ const styles = StyleSheet.create({
   tab: { justifyContent: 'center', backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, borderRadius: 14, overflow: 'hidden' },
   tabTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tabTopRight: { justifyContent: 'flex-end' },
-  tabName: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700), fontSize: 11.5, lineHeight: 13.5 },
+  tabName: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
   right: { textAlign: 'right' },
   round: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700), fontSize: 11 },
   ok: { color: palette.successText, fontFamily: fontFamilyFor('sans', 800) },

@@ -1158,7 +1158,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         note={picker?.mode === 'swap' && can.message ? noteFromSheet(picker.ex) : null}
         excludeId={picker?.mode === 'swap' ? picker.ex.exerciseId : undefined}
       />
-      <ExerciseInfoSheet name={infoFor?.name ?? null} detail={infoFor ? details[infoFor.exerciseId] : undefined} onClose={() => setInfoFor(null)} />
+      <ExerciseInfoSheet name={infoFor?.name ?? null} detail={infoFor ? details[infoFor.exerciseId] : undefined} onClose={() => setInfoFor(null)} sans={v2} />
       <NoteSheet
         exerciseName={noteFor?.exerciseName ?? null}
         initial={noteFor?.note ?? ''}
@@ -1171,6 +1171,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         {...(v2 && noteFor
           ? {
               title: `Notes · ${noteFor.exerciseName}`,
+              sans: true,
               label: coachName ? `Note for ${coachName} today` : 'Note for your coach today',
               past: notePast?.exId === noteFor.id ? notePast.notes : [],
             }

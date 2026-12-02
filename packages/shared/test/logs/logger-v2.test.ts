@@ -148,6 +148,42 @@ describe('drop set rules', () => {
     const light = updateActual(l, setId(l, 0, 0, 4), { actualWeightKg: 0 });
     expect(loggerDropButton(ex0(light), 'kg', [])).toEqual({ show: false });
   });
+  it('goes directly under the set ticked last, not at the end (Luis: 1, 1↓, 2, 3)', () => {
+    // Straight fixture: W, 1, 2, 3, ↓(of 3). Tick set 1, then Drop set.
+    let l = tick(fresh(), 0, 0, 1);
+    const btn = loggerDropButton(ex0(l), 'kg', []);
+    expect(btn).toEqual({ show: true, afterSetId: setId(l, 0, 0, 1) });
+    const dropId = uuid();
+    l = addLoggerDrop(l, ex0(l).id, setId(l, 0, 0, 1), dropId, 'kg', [], T(2));
+    expect(ex0(l).sets.map((s) => (s.id === dropId ? 'new↓' : s.setType))).toEqual(['warmup', 'normal', 'new↓', 'normal', 'normal', 'drop']);
+    // Ticking set 2 later: the next drop goes under set 2.
+    l = tick(l, 0, 0, 3, 3);
+    expect(loggerDropButton(ex0(l), 'kg', [])).toEqual({ show: true, afterSetId: setId(l, 0, 0, 3) });
+  });
+  it('a ticked drop counts as the last set: the next drop goes after it, in the same chain', () => {
+    let l = tick(fresh(), 0, 0, 1);
+    const first = uuid();
+    l = addLoggerDrop(l, ex0(l).id, setId(l, 0, 0, 1), first, 'kg', [], T(2));
+    l = completeSet(l, first, T(3));
+    expect(loggerDropButton(ex0(l), 'kg', [])).toEqual({ show: true, afterSetId: first });
+    const second = uuid();
+    l = addLoggerDrop(l, ex0(l).id, first, second, 'kg', [], T(4));
+    expect(ex0(l).sets.slice(1, 4).map((s) => s.id)).toEqual([setId(l, 0, 0, 1), first, second]);
+  });
+  it('a superset step drops from its round’s set (`from`), even with nothing ticked', () => {
+    const l = fresh();
+    const ex = l.blocks[1]!.exercises[0]!;
+    expect(loggerDropButton(ex, 'kg', [], ex.sets[1]!.id)).toEqual({ show: true, afterSetId: ex.sets[1]!.id });
+    const dropId = uuid();
+    const after = addLoggerDrop(l, ex.id, ex.sets[1]!.id, dropId, 'kg', [], T(2));
+    expect(after.blocks[1]!.exercises[0]!.sets.map((s) => s.id)).toEqual([ex.sets[0]!.id, ex.sets[1]!.id, dropId, ex.sets[2]!.id]);
+  });
+  it('a superset step with no working set (`from` null) hides it, never falling back to another round', () => {
+    const l = tick(fresh(), 1, 0, 0);
+    const ex = l.blocks[1]!.exercises[0]!;
+    expect(loggerDropButton(ex, 'kg', [], null)).toEqual({ show: false });
+    expect(loggerDropButton(ex, 'kg', [])).toEqual({ show: true, afterSetId: ex.sets[0]!.id });
+  });
   it('a timed exercise never shows it', () => {
     const l = fresh();
     const ex = { ...ex0(l), exerciseName: 'Plank', trackingType: 'time' as const };

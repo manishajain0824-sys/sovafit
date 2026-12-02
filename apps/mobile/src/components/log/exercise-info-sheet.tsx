@@ -22,13 +22,16 @@ export function ExerciseInfoSheet({
   name,
   detail,
   onClose,
+  sans = false,
 }: {
   /** Null hides the sheet. */
   name: string | null;
   detail: ExerciseDetail | undefined;
   onClose: () => void;
+  /** Logger v2: the title in the sans heading style of its other sheets (History), not the serif screen title. */
+  sans?: boolean;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, logText, space, radius } = useTheme();
   const muscles = detail ? [...detail.primaryMuscles, ...detail.secondaryMuscles] : [];
   // Re-checked here as well as when it was loaded: a real YouTube video link, else a YouTube search for the exercise.
   const videoUrl = exerciseDemoUrl(detail?.videoUrl, name);
@@ -42,7 +45,7 @@ export function ExerciseInfoSheet({
         >
           {/* Close sits at the top so it is always on screen, however long the instructions are. */}
           <View style={[styles.titleRow, { gap: space[2] }]}>
-            <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header" testID="exercise-sheet-name">
+            <Text style={[sans ? logText('sectionHeading') : text('screenTitle'), styles.flex]} accessibilityRole="header" testID="exercise-sheet-name">
               {name ?? ''}
             </Text>
             <CloseButton testID="exercise-sheet-close" onPress={onClose} />
