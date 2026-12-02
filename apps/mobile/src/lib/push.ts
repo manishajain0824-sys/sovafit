@@ -20,6 +20,9 @@ let currentToken: string | null = null;
 
 function toPermission(p: Notifications.NotificationPermissionsStatus): PushPermission {
   if (p.granted) return 'granted';
+  // Android 13+ reports 'denied' before the app has ever asked; canAskAgain says the system prompt can still show
+  // (the Android emulator check, 1 Dec 2026: Profile said "Turn on in Settings" on a fresh install). iOS unchanged.
+  if (Platform.OS === 'android' && p.canAskAgain) return 'undetermined';
   return p.status === Notifications.PermissionStatus.UNDETERMINED ? 'undetermined' : 'denied';
 }
 
@@ -35,6 +38,11 @@ export async function osPermission(): Promise<PushPermission> {
 /** Asks iOS (alerts, sounds and the app-icon badge). iOS shows its alert once; later calls just answer. */
 export async function requestPushPermission(): Promise<boolean> {
   try {
+    // Android 13+ shows its prompt only once the app has a notification channel (Expo docs); none existed yet, so
+    // "Turn on" did nothing on the Android emulator (1 Dec 2026). Named channels per kind come with FCM push.
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', { name: 'Sovafit', importance: Notifications.AndroidImportance.DEFAULT });
+    }
     const asked = await Notifications.requestPermissionsAsync({
       ios: { allowAlert: true, allowSound: true, allowBadge: true },
     });

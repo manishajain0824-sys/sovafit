@@ -8,6 +8,7 @@ import { ProfilePhotoError, removeProfilePhoto, setProfilePhoto, useMyPhoto } fr
 import { profilePhotoA11y, profilePhotoInitials, profilePhotoSheet, type ProfilePhotoAction } from '@/lib/profile-photo-logic';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { SETTINGS_APP } from '@/lib/platform-copy';
 
 /** A link to show my photo: the one just picked, else a signed link to the saved thumbnail; null means initials. */
 export function useMyPhotoUrl(userId: string | null): { url: string | null; hasPhoto: boolean } {
@@ -79,7 +80,7 @@ function ask(hasPhoto: boolean, anchor: number | null | undefined): Promise<Prof
 
 function showFailure(e: unknown) {
   if (e instanceof ProfilePhotoError && e.message === 'camera_denied') {
-    Alert.alert('Camera is off for Sovafit', 'Turn on the camera in iPhone Settings to take your profile photo.', [
+    Alert.alert('Camera is off for Sovafit', `Turn on the camera in ${SETTINGS_APP} to take your profile photo.`, [
       { text: 'Not now', style: 'cancel' },
       { text: 'Open Settings', onPress: () => void Linking.openSettings() },
     ]);
