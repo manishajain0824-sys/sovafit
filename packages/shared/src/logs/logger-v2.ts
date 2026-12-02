@@ -356,7 +356,35 @@ export function stopName(log: WorkoutLogDoc, s: Stop): string {
   return block.exercises[s.exerciseIndex]?.exerciseName ?? '';
 }
 
-function sideCard(log: WorkoutLogDoc, s: Stop): SideCard {
+/**
+ * The workout overview's jump (owner, 2 Dec 2026: tap an exercise to go straight to it): the step of that exercise's
+ * first unticked set; once all are ticked, its first step. In a superset that is the round holding that set; a single
+ * or a pick-one page has one step. null when the exercise is on none of the pages.
+ */
+export function jumpStop(log: WorkoutLogDoc, blockOrder: readonly number[], blockIndex: number, exerciseIndex: number): Stop | null {
+  if (!blockOrder.includes(blockIndex)) return null;
+  const block = log.blocks[blockIndex];
+  const ex = block?.exercises[exerciseIndex];
+  if (!block || !ex) return null;
+  const own = stopsOf(log, blockIndex);
+  if (block.kind !== 'superset') return own[0] ?? null;
+  const mine = own.filter((s) => s.exerciseIndex === exerciseIndex);
+  const open = mine.find((s) => stopSetIndexes(log, s).some((i) => ex.sets[i]!.completedAt === null));
+  return open ?? mine[0] ?? own[0] ?? null;
+}
+
+/**
+ * One exercise's sets ticked of all its rows (the overview's "2/3"), counted as the footer's "7 of 21 done" counts
+ * (workoutSetProgress: every tickable row, a drop too).
+ */
+export function exerciseSetProgress(ex: Pick<LogExerciseDoc, 'sets'>): { done: number; total: number; started: boolean; complete: boolean } {
+  const total = ex.sets.length;
+  const done = ex.sets.filter((x) => x.completedAt !== null).length;
+  return { done, total, started: done > 0, complete: total > 0 && done === total };
+}
+
+/** A step as a side card (the strip's gallery also draws the step itself and its neighbours this way). */
+export function sideCard(log: WorkoutLogDoc, s: Stop): SideCard {
   const ex = log.blocks[s.blockIndex]!.exercises[s.exerciseIndex]!;
   const idx = stopSetIndexes(log, s);
   return { ...s, name: stopName(log, s), number: s.exerciseIndex + 1, done: idx.length > 0 && idx.every((i) => ex.sets[i]!.completedAt !== null) };

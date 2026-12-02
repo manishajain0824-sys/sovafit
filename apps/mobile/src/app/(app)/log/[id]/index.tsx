@@ -66,6 +66,9 @@ import {
   type WorkoutLogDoc,
   type ProgressionHistory,
   type RemovedSets,
+  jumpStop,
+  workoutSetProgress,
+  type Stop,
 } from '@caltracker/shared';
 import { ActionMenu, type MenuItem } from '@/components/log/action-menu';
 import { CoachLoggingBanner } from '@/components/log/coach-logging-banner';
@@ -137,7 +140,8 @@ import { tapHaptic } from '@/lib/log-notifications';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useLoggerV2 } from '@/lib/logger-v2-flag';
 import { offsetAfterKeyboard } from '@/lib/logger-v2-scroll';
-import { LoggerV2Pages } from '@/components/log-v2/logger-v2-pages';
+import { LoggerV2Pages, type V2Jump } from '@/components/log-v2/logger-v2-pages';
+import { placeOfBlock } from '@/components/log-v2/step-body';
 import { HistorySheet } from '@/components/log-v2/history-sheet';
 import { fetchPastSessions } from '@/lib/past-sessions-api';
 import { PAST_SESSIONS, pastNotes, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
@@ -326,6 +330,9 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const v2 = useLoggerV2();
   const v2Ref = useRef(v2);
   v2Ref.current = v2;
+  // Logger v2's overview: the step on screen (its row says "Now"; a jump slides from it) and a jump asked for there.
+  const v2Step = useRef<Stop | null>(null);
+  const [v2Jump, setV2Jump] = useState<V2Jump | null>(null);
   const coachName = coachFirstName(useCoachProfile()?.name);
   const planNote = usePlanNote(log.workoutId);
   // The coach's note on each exercise of the plan, by the log's exercise (the iPad note card).
@@ -1272,6 +1279,19 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   if (screen.mode === 'overview') {
     const at = startPlace(log, sections);
     const toPages = () => (at ? setScreen({ mode: 'pages', ...at }) : setScreen({ mode: 'start', section: 0 }));
+    // Logger v2: a row jumps to its exercise (shared jumpStop), sliding from the step that was on screen.
+    const onStep = v2Step.current;
+    const currentEx = onStep ? (log.blocks[onStep.blockIndex]?.exercises[onStep.exerciseIndex]?.id ?? null) : null;
+    const jumpTo = (item: { blockIndex: number; exerciseIndex: number }) => {
+      const blockOrder = sections.flatMap((x) => x.pages.map((pg) => pg.blockIndex));
+      const to = jumpStop(log, blockOrder, item.blockIndex, item.exerciseIndex);
+      if (!to) return;
+      const from = v2Step.current;
+      const place = (from && placeOfBlock(sections, from.blockIndex)) ?? placeOfBlock(sections, to.blockIndex);
+      if (!place) return;
+      setV2Jump({ to, from, n: Date.now() });
+      setScreen({ mode: 'pages', ...place });
+    };
     return (
       <View style={styles.fill}>
         <WorkoutOverview
@@ -1289,6 +1309,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onFinish={() => setFinishOpen(true)}
           onDiscard={confirmDiscard}
           readOnly={readOnly}
+          jump={v2 ? { onJump: jumpTo, currentId: currentEx } : undefined}
+          progress={v2 ? workoutSetProgress(log) : undefined}
         />
         {pill}
         {sheets}
@@ -1374,7 +1396,14 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             exerciseNotes={exerciseNotes}
             lastLoaded={lastLoadedKey !== null && lastLoadedKey === exerciseKey}
             onPlace={(to) => setScreen({ mode: 'pages', ...to })}
-            onSections={() => setScreen({ mode: 'overview' })}
+            onSections={() => {
+              setV2Jump(null);
+              setScreen({ mode: 'overview' });
+            }}
+            jump={v2Jump}
+            onStep={(st) => {
+              v2Step.current = st;
+            }}
             onClose={askLeave}
             onMarkAll={markAllNow}
             onFinish={() => setFinishOpen(true)}

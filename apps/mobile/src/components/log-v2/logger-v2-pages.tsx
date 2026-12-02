@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   advanceAfterTick,
   loggerNextLabel,
+  loggerStops,
   nextStop,
   prevStop,
   stopKey,
@@ -60,6 +61,7 @@ import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { StepBody, placeOfBlock } from './step-body';
 import { StepFooter } from './step-footer';
+import { StripMotionContext, type StripMotion } from './strip-motion';
 
 const HEADER_MAX_SCALE = logMaxFontScale(1.6);
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
@@ -67,6 +69,9 @@ const MAX_FONT_SCALE = logMaxFontScale(1.3);
 export const ADVANCE_MS = 700;
 /** A tick not seen in the log within this long is dropped (a dialog took over, or it failed). */
 const PENDING_TICK_MS = 5000;
+
+/** A jump from the overview (tap an exercise): slide from `from` (the step that was on screen) to `to`; `n` tells jumps apart. */
+export type V2Jump = { to: Stop; from: Stop | null; n: number };
 
 /** A page's scroll view that makes room for the keypad (the classic logger's PageScroll, passed in). */
 export type PageScrollComponent = ComponentType<{ page: number; children: ReactNode; restoreAfterKeyboard?: boolean } & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>>;
@@ -143,6 +148,8 @@ export function LoggerV2Pages({
   toast,
   toastOpen,
   Scroll,
+  jump = null,
+  onStep,
 }: {
   log: WorkoutLogDoc;
   sections: readonly FlowSection[];
@@ -176,6 +183,10 @@ export function LoggerV2Pages({
   toast: ReactNode;
   toastOpen: boolean;
   Scroll: PageScrollComponent;
+  /** The overview's jump: the screen opens on `from` and slides to `to` (one move, however far). */
+  jump?: V2Jump | null;
+  /** The step on screen, each time it changes (the overview marks it "Now"). */
+  onStep?: (at: Stop) => void;
 }) {
   const { logText, text, space, radius } = useTheme();
   // The new logger's sizes: compact on iPhone SE, one centred column of at most 560 pt on iPad (logger-v2-layout.ts).
@@ -190,11 +201,13 @@ export function LoggerV2Pages({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const blockOrder = useMemo(() => sections.flatMap((s) => s.pages.map((p) => p.blockIndex)), [sections]);
+  const blockOrderRef = useRef(blockOrder);
+  blockOrderRef.current = blockOrder;
   const page = sections[here.section]?.pages[here.page];
   const blockIndex = page?.blockIndex ?? blockOrder[0] ?? 0;
   // The step on screen: a page's opening step is worked out once when the page is entered (start, resume, the
   // overview, a deep link) and held; from then on only go() changes it (logger-v2-hold.ts).
-  const [held, setHeld] = useState<HeldStop | null>(null);
+  const [held, setHeld] = useState<HeldStop | null>(() => (jump?.from && jump.from.blockIndex === blockIndex ? holdStop(log, jump.from) : null));
   const shown = stepOnScreen(held, log, blockOrder, blockIndex);
   if (shown.hold && (held === null || held.blockId !== shown.hold.blockId || stopKey(held.stop) !== stopKey(shown.hold.stop))) setHeld(shown.hold);
   const at = shown.at;
@@ -229,7 +242,7 @@ export function LoggerV2Pages({
   const queuedMove = useRef<{ to: Stop; way: -1 | 1 } | null>(null);
   /** A finger is on the step (a drag): when a move ends under it, the finger's offset and its neighbour carry over. */
   const fingerDown = useRef(false);
-  const styleCache = useRef<{ motion: unknown; width: number; sig: string; reduce: boolean | undefined; map: Map<string, object> } | null>(null);
+  const styleCache = useRef<{ motion: unknown; width: number; sig: string; reduce: boolean | undefined; map: Map<string, object>; strips: Map<string, StripMotion> } | null>(null);
   const sameStep = (a: Stop, b: Stop) => stopKey(a) === stopKey(b);
 
   // "Moving to … Stay": the step a tick is about to move on to.
@@ -353,6 +366,28 @@ export function LoggerV2Pages({
       }),
     [],
   );
+
+  // The overview's jump: once the step it opened on is drawn, one move to the exercise tapped (Next's way if it is
+  // further along the path, Prev's if before), however far.
+  const jumpN = jump?.n ?? null;
+  useEffect(() => {
+    if (!jump) return;
+    const frame = requestAnimationFrame(() => {
+      const now = atRef.current;
+      if (!now || stopKey(now) === stopKey(jump.to)) return;
+      const all = loggerStops(liveRef.current.log, blockOrderRef.current);
+      const way = all.findIndex((x) => stopKey(x) === stopKey(jump.to)) > all.findIndex((x) => stopKey(x) === stopKey(now)) ? 1 : -1;
+      goRef.current(jump.to, way, true);
+    });
+    return () => cancelAnimationFrame(frame);
+    // Once per jump.
+  }, [jumpN]);
+  const onStepRef = useRef(onStep);
+  onStepRef.current = onStep;
+  const atKey = at ? stopKey(at) : null;
+  useEffect(() => {
+    if (atRef.current) onStepRef.current?.(atRef.current);
+  }, [atKey]);
 
   // Watching the coach log (read only, recentSetId is his latest tick): the screen follows each tick to its step, and
   // never while a box is being typed in (it waits for the keyboard to close).
@@ -545,12 +580,15 @@ export function LoggerV2Pages({
   };
   // Each layer's animated style, built once per move, width and set of layers (not every render: new nodes would
   // re-attach the native animated props).
-  const layerSig = scene ? scene.layers.map((l) => `${l.slot}:${l.fadeFrom}:${l.fadeTo}`).join('|') : '';
+  const layerSig = scene ? scene.layers.map((l) => `${stopKey(l.key)}@${l.slot}:${l.fadeFrom}:${l.fadeTo}`).join('|') : '';
+  // Each layer also tells its superset strip where it is (u, in widths) and which steps are drawn beside it, so the strip
+  // plays the gallery morph with the same motion (exercise-strip.tsx); none in Reduce Motion (the fade only).
+  const stripMotions = new Map<string, StripMotion>();
   const cached = styleCache.current;
   const layerStyles = (() => {
     if (cached && cached.motion === motion && cached.width === bodyWidth && cached.sig === layerSig && cached.reduce === scene?.reduce) return cached.map;
     const out = new Map<string, object>();
-    styleCache.current = { motion, width: bodyWidth, sig: layerSig, reduce: scene?.reduce, map: out };
+    styleCache.current = { motion, width: bodyWidth, sig: layerSig, reduce: scene?.reduce, map: out, strips: stripMotions };
     if (!scene) return out;
     for (const l of scene.layers) {
       const sig = `${l.slot}:${l.fadeFrom}:${l.fadeTo}`;
@@ -567,10 +605,16 @@ export function LoggerV2Pages({
               motion.drag,
             );
       out.set(sig, { transform: [{ translateX: x }], opacity: layerOpacity(l, 1) });
+      const beside = (slot: number) => {
+        const n = scene.layers.find((o) => o.slot === slot);
+        return n ? stopKey(n.key) : null;
+      };
+      if (bodyWidth > 0) stripMotions.set(sig, { u: Animated.multiply(x, 1 / bodyWidth), width: bodyWidth, leftKey: beside(l.slot - 1), rightKey: beside(l.slot + 1) });
     }
     return out;
   })();
   const layerStyle = (slot: number, fadeFrom: number, fadeTo: number) => layerStyles.get(`${slot}:${fadeFrom}:${fadeTo}`) ?? null;
+  const stripMotion = (slot: number, fadeFrom: number, fadeTo: number) => styleCache.current?.strips.get(`${slot}:${fadeFrom}:${fadeTo}`) ?? null;
   return (
     <LogLayoutOverride layout={layout}>
       <RowSwipeContext.Provider value={swipeHost}>
@@ -628,7 +672,9 @@ export function LoggerV2Pages({
                   const stop = live ? at : l.key;
                   return (
                     <Animated.View key={stopKey(stop)} style={[StyleSheet.absoluteFill, layerStyle(l.slot, l.fadeFrom, l.fadeTo)]}>
-                      <StepBody stop={stop} live={live} {...common} />
+                      <StripMotionContext.Provider value={stripMotion(l.slot, l.fadeFrom, l.fadeTo)}>
+                        <StepBody stop={stop} live={live} {...common} />
+                      </StripMotionContext.Provider>
                     </Animated.View>
                   );
                 })
