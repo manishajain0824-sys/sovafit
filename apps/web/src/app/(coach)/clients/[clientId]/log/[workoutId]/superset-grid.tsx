@@ -6,7 +6,6 @@ import {
   addDropSet,
   addLogRound,
   completeSetWith,
-  distanceUnitFor,
   formatLastResult,
   formatSideWeight,
   liveExercises,
@@ -42,7 +41,7 @@ import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/
 import { cx } from '@/components/ui/cx';
 import { useWeightEachIds } from '@/components/weight-each';
 import type { LastTimes } from '@/lib/coach-session';
-import { actualOf, ExerciseName, FIELDS, NumberCell, patchOf, prefillOf, SubstituteCard, toText, type Edit, type Field } from './log-parts';
+import { actualOf, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import type { OnDeleted } from './session-logger';
 import { DropControls, SwipeDelete, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { neighbourRowKey, rowTick, supersetGridRows, type GridRow } from './superset-grid-model';
@@ -108,12 +107,7 @@ export function SupersetGrid({
       number: mark.number,
       tone: mark.tone,
       fields: FIELDS[toTrackingType(exercise.trackingType)],
-      header: {
-        weight: weightUnitLabel(units, perSide, each).toUpperCase(),
-        reps: 'REPS',
-        time: 'TIME',
-        distance: distanceUnitFor(units).toUpperCase(),
-      },
+      header: fieldHeaders(exercise.trackingType, units, weightUnitLabel(units, perSide, each).toUpperCase(), exercise.perSide),
       prefillLast: withSuggestion(lastTimes[exercise.exerciseId] ?? [], suggestion),
     };
   });

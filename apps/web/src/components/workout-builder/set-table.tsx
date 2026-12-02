@@ -1,8 +1,8 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { distanceUnitFor, followerHint, showsAutoFilled, targetFieldsFor, type UnitsLike, weightUnitOf } from '@caltracker/shared';
-import type { TrackingType, WorkoutSetDoc } from '@caltracker/shared';
+import { distanceUnitFor, followerHint, isCardio, showsAutoFilled, targetFieldsFor, type UnitsLike, weightUnitOf } from '@caltracker/shared';
+import type { PerSide, TrackingType, WorkoutSetDoc } from '@caltracker/shared';
 import { SetRow, type SetPatch } from './set-row';
 import styles from './builder.module.css';
 
@@ -26,6 +26,8 @@ type Props = {
    * "Sets 2–3 copy set 1 until you change them" under the table (board WB1).
    */
   autoFill?: boolean;
+  /** The library's per-side wording: "Reps / leg" (lunges), "Reps / side". */
+  perSide?: PerSide | null | undefined;
 };
 
 /**
@@ -35,7 +37,7 @@ type Props = {
  * `compact` (a phone): at three or more boxes the weight column is called "Wt". A dumbbell exercise's column says
  * "lb each" (may wrap in a narrow column).
  */
-export function SetTable({ sets, names, trackingType, units, restShown, errors, onUpdate, onRemove, compact = false, weightEach = false, autoFill = false }: Props) {
+export function SetTable({ sets, names, trackingType, units, restShown, errors, onUpdate, onRemove, compact = false, weightEach = false, autoFill = false, perSide = null }: Props) {
   const fields = targetFieldsFor(trackingType);
   const hasRest = sets.some((s, i) => restShown[i] && s.setType !== 'drop');
   const boxes = fields.length + (hasRest ? 1 : 0);
@@ -43,11 +45,14 @@ export function SetTable({ sets, names, trackingType, units, restShown, errors, 
   const unit = weightEach ? `${weightUnitOf(units)}\u00a0each` : weightUnitOf(units);
   const weightName = compact && boxes >= 3 ? `Wt (${unit})` : `Weight (${unit})`;
   const hint = autoFill ? followerHint(sets) : null;
+  const side = perSide ? ` / ${perSide}` : '';
   const columns: string[] = [
-    ...(fields.includes('reps') ? ['Reps'] : []),
+    ...(fields.includes('reps') ? [`Reps${side}`] : []),
     ...(fields.includes('weight') ? [weightName] : []),
-    ...(fields.includes('duration') ? ['Time'] : []),
+    ...(fields.includes('duration') ? [`Time${fields.includes('reps') ? '' : side}`] : []),
     ...(fields.includes('distance') ? [`Distance (${distanceUnitFor(units)})`] : []),
+    ...(fields.includes('incline') ? ['Incline %'] : []),
+    ...(fields.includes('level') ? ['Level'] : []),
     // Same rule as SetRow: a drop never has a rest box.
     ...(hasRest ? ['Rest'] : []),
   ];
@@ -64,7 +69,8 @@ export function SetTable({ sets, names, trackingType, units, restShown, errors, 
       data-crowded={boxes >= 4 || undefined}
     >
       <div className={styles.setColumns} aria-hidden="true">
-        <span>Set</span>
+        {/* A cardio exercise is a session of intervals, never "sets". */}
+        <span>{isCardio(trackingType) ? '#' : 'Set'}</span>
         <span>Type</span>
         {columns.map((caption) => (
           <span key={caption} data-wrap={(weightEach && caption === weightName) || undefined}>

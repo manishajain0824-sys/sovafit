@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { MAX_CHOICE_OPTIONS, MAX_SETS, MAX_SUBSTITUTES, canAddRound, supersetExerciseMark, type UnitsLike } from '@caltracker/shared';
+import { MAX_CHOICE_OPTIONS, MAX_SETS, MAX_SUBSTITUTES, canAddRound, isCardio, supersetExerciseMark, type UnitsLike } from '@caltracker/shared';
 import type { WorkoutBlockDoc } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
 import { Button, ErrorText } from '@/components/ui';
@@ -210,7 +210,9 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
               {restState(block, ei, restOff) === false ? (
                 <p className={styles.caption}>Rest is off: the client&apos;s phone shows no rest after this exercise.</p>
               ) : null}
-              {choice ? <AddSetButton label={`Add a set to ${ex.exerciseName}`} onClick={() => actions.onAddSet(ex.id)} /> : null}
+              {choice ? (
+                <AddSetButton label={`Add a set to ${ex.exerciseName}`} trackingType={ex.trackingType} onClick={() => actions.onAddSet(ex.id)} />
+              ) : null}
               <details className={styles.phoneDetails} open={(errors.get(`tempo:${ex.id}`)?.length ?? 0) > 0 || undefined}>
                 <summary className={styles.phoneDetailsSummary} id={`${optionsId}-${ei}`}>
                   Tempo, each side, note
@@ -247,8 +249,15 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
             phone
           />
         ) : !choice ? (
-          <button type="button" className={styles.phoneAddSet} aria-label={`Add a set to ${first.exerciseName}`} onClick={() => actions.onAddSet(first.id)} data-ph-capture-attribute-label="workout_add_set">
-            + Set <span className={styles.addSetHint}>copies last set</span>
+          <button
+            type="button"
+            className={styles.phoneAddSet}
+            aria-label={isCardio(first.trackingType) ? `Add an interval to ${first.exerciseName}` : `Add a set to ${first.exerciseName}`}
+            onClick={() => actions.onAddSet(first.id)}
+            data-ph-capture-attribute-label="workout_add_set"
+          >
+            {isCardio(first.trackingType) ? '+ Interval' : '+ Set'}{' '}
+            <span className={styles.addSetHint}>copies last {isCardio(first.trackingType) ? 'interval' : 'set'}</span>
           </button>
         ) : null}
         <Button className={styles.phoneDoneButton} onClick={onClose} phSafe>

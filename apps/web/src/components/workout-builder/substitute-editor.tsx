@@ -90,7 +90,7 @@ export function SubstituteEditor({ block, exerciseIndex, substitute: sub, units,
           compact={stacked}
         />
         <div className={styles.exerciseFooter}>
-          <AddSetButton label={`Add a set to substitute ${sub.exerciseName}`} onClick={actions.onAddSet} />
+          <AddSetButton label={`Add a set to substitute ${sub.exerciseName}`} trackingType={sub.trackingType} onClick={actions.onAddSet} />
           <label className={styles.exerciseNote}>
             <span className={styles.visuallyHidden}>Note for substitute {sub.exerciseName}</span>
             <input

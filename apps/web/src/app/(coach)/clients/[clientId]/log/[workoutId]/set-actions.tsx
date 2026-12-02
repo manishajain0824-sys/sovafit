@@ -118,6 +118,7 @@ export function DropControls({
   onDrop,
   addLabel,
   onAdd,
+  noDrop = false,
 }: {
   hintId: string;
   hint: string;
@@ -125,10 +126,13 @@ export function DropControls({
   onDrop: () => void;
   addLabel: string;
   onAdd: () => void;
+  /** A cardio exercise: no "↓ Drop set" (a session has intervals, never drops) and no drop line. */
+  noDrop?: boolean;
 }) {
   return (
     <div className={styles.dropControls}>
       <div className={styles.rowActions}>
+        {noDrop ? null : (
         <Button
           variant="secondary"
           className={cx(styles.big, styles.dropButton)}
@@ -139,13 +143,16 @@ export function DropControls({
         >
           ↓ Drop set
         </Button>
+        )}
         <Button variant="secondary" className={styles.big} onClick={onAdd}>
           {addLabel}
         </Button>
       </div>
-      <p id={hintId} className={styles.caption} data-testid="drop-hint">
-        {hint}
-      </p>
+      {noDrop ? null : (
+        <p id={hintId} className={styles.caption} data-testid="drop-hint">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
