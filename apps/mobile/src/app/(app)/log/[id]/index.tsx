@@ -46,6 +46,8 @@ import {
   composeFinishNotes,
   readFinishNotes,
   removeLogExercise,
+  splitFromSuperset,
+  supersetWithNext,
   removeLogSets,
   resolveSetValues,
   MAX_LOG_SETS,
@@ -1051,6 +1053,23 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     setInfo({ title: 'Can’t add another exercise', lines: [ADD_EXERCISE_LIMIT], testID: 'add-limit-info' });
   };
 
+  /** Logger v2 ••• "Superset with next": this exercise and the next block become one superset; the page stays (same block id). */
+  const supersetWithNextNow = (blockId: string) => {
+    Keyboard.dismiss();
+    setDeleted(null);
+    void op((l) => supersetWithNext(l, blockId, nowIso()));
+  };
+  /** Logger v2 ••• "Remove from superset": the exercise gets its own page right after; the screen follows it there. */
+  const splitFromSupersetNow = (blockId: string, logExerciseId: string) => {
+    Keyboard.dismiss();
+    setDeleted(null);
+    void op((l) => {
+      const next = splitFromSuperset(l, blockId, logExerciseId, randomUUID, nowIso());
+      if (next !== l) jumpTo.current = next.blocks.find((b) => !l.blocks.some((o) => o.id === b.id))?.id ?? null;
+      return next;
+    });
+  };
+
   const pick = (choice: ExercisePick) => {
     const p = picker;
     setPicker(null);
@@ -1409,6 +1428,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             onFinish={() => setFinishOpen(true)}
             onAddExercise={can.addExercise ? (afterBlockId) => addExercise(afterBlockId) : null}
             addExerciseReason={(blockId) => (canAddLogExercise(log) || canAddToSuperset(log, blockId) ? null : ADD_EXERCISE_LIMIT)}
+            onSupersetWithNext={can.addExercise ? supersetWithNextNow : null}
+            onSplitFromSuperset={can.addExercise ? splitFromSupersetNow : null}
             showInfo={setInfo}
             toast={
               // One bar at a time, and nothing hides a pending Undo: "sets filled" waits until a set delete's or Mark
