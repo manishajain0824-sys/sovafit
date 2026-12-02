@@ -10,8 +10,9 @@ import {
   localToday,
   workoutPreview,
   workoutRowToDoc,
+  type UnitsLike,
 } from '@caltracker/shared';
-import type { CalendarView, Database, IsoDate, Units, WorkoutTreeRow } from '@caltracker/shared';
+import type { CalendarView, Database, IsoDate, WorkoutTreeRow } from '@caltracker/shared';
 import { isMonth } from '@/components/calendar/format';
 import { loadThread, type MessageRow } from '@/app/(coach)/messages/data';
 import type { AssignmentSummary, CalendarEntry, ClientLogEntry, PickerProgram } from '@/app/(coach)/clients/[clientId]/client-calendar';
@@ -104,12 +105,12 @@ export type TrainingData = {
  */
 export async function loadTraining(
   supabase: SupabaseClient<Database>,
-  coach: { workspaceId: string; userId: string; units: Units },
+  coach: { workspaceId: string; userId: string; unitPrefs: UnitsLike },
   clientId: string,
   clientCheck: Promise<ClientRef | null>,
   query: Pick<TrainingQuery, 'view' | 'from'>,
 ): Promise<TrainingData | null> {
-  const { workspaceId, userId, units } = coach;
+  const { workspaceId, userId, unitPrefs: units } = coach;
   const utcToday = localToday('UTC');
   const { start: rangeStart, end: rangeEnd } = coveringRange(
     query.view ? [query.view] : CALENDAR_VIEWS,

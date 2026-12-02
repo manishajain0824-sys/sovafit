@@ -28,7 +28,7 @@ export default async function ProgramPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { workspaceId, userId, units } = await requireCoach();
+  const { workspaceId, userId, unitPrefs: units } = await requireCoach();
   const { id } = await params;
   const justCopied = (await searchParams).copied === '1';
   if (!UUID.test(id)) notFound();

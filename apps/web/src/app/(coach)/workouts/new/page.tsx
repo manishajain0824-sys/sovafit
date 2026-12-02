@@ -10,7 +10,7 @@ import styles from '../workouts.module.css';
 export const metadata: Metadata = { title: 'New workout · Workouts' };
 
 export default async function NewWorkoutPage() {
-  const { units, workspaceId } = await requireCoach();
+  const { unitPrefs: units, workspaceId } = await requireCoach();
   // The id is made here so the first save creates the row; later saves update it.
   const initial = emptyWorkout(() => crypto.randomUUID());
   const prefs = await loadExercisePrefs(await createServerSupabase(), workspaceId);

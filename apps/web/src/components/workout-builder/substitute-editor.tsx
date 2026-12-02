@@ -1,8 +1,8 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { trackingTypeLabel, formatSetsSummary, substituteSetShowsRest } from '@caltracker/shared';
-import type { Units, WorkoutBlockDoc, WorkoutSubstituteDoc } from '@caltracker/shared';
+import { trackingTypeLabel, formatSetsSummary, substituteSetShowsRest, type UnitsLike } from '@caltracker/shared';
+import type { WorkoutBlockDoc, WorkoutSubstituteDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { AddSetButton, rowNames } from './block-editor';
 import { type SetPatch } from './set-row';
@@ -21,7 +21,7 @@ type Props = {
   block: WorkoutBlockDoc;
   exerciseIndex: number;
   substitute: WorkoutSubstituteDoc;
-  units: Units;
+  units: UnitsLike;
   errors: ReadonlyMap<string, string[]>;
   actions: SubstituteActions;
   /** The exercise's Rest checkbox is off: no rest boxes. */

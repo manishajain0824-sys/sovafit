@@ -27,5 +27,7 @@ export const ProfileInput = z.object({
   businessName: BusinessName,
   bio: Bio,
   units: z.enum(['lb', 'kg']),
+  /** Distances in km or miles, separate from the weight unit (profiles.distance_unit). */
+  distanceUnit: z.enum(['km', 'mi']),
 });
 export type ProfileInput = z.infer<typeof ProfileInput>;

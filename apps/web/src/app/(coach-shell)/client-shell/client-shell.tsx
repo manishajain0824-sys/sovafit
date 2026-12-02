@@ -144,7 +144,7 @@ function liveFor(route: ClientShellRoute): LiveSource[] {
  */
 export function ClientShell({ stamp }: { stamp: object }) {
   const gateCoach = useCoach();
-  const coach = useMemo<ShellCoach>(() => ({ workspaceId: gateCoach.workspaceId, userId: gateCoach.userId, units: gateCoach.units }), [gateCoach]);
+  const coach = useMemo<ShellCoach>(() => ({ workspaceId: gateCoach.workspaceId, userId: gateCoach.userId, units: gateCoach.units, unitPrefs: gateCoach.unitPrefs }), [gateCoach]);
   const pathname = usePathname();
   const params = useSearchParams();
   const route = useMemo(() => clientShellRoute(pathname), [pathname]);

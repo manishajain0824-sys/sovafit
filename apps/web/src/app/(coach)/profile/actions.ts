@@ -5,6 +5,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, ProfileInput, codeForMessage,
 import { acceptableAvatarFiles, type AvatarExt } from '@/lib/avatar-files';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
+import { distanceToSave } from '@/lib/coach-units';
 import { cookies, headers } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
 import { deviceLabel } from '@/lib/coach-security/device-label';
@@ -30,7 +31,7 @@ export async function setShareUsage(on: boolean): Promise<{ ok: true; on: boolea
   return { ok: true, on };
 }
 
-/** The name, business, bio and units. Only what changed is written; nothing changed means no write and no error. */
+/** The name, business, bio, units and distance unit. Only what changed is written; nothing changed means no write and no error. */
 export async function saveProfile(input: ProfileInput): Promise<ProfileOutcome> {
   const coach = await requireCoach();
   const parsed = ProfileInput.safeParse(input);
@@ -38,12 +39,17 @@ export async function saveProfile(input: ProfileInput): Promise<ProfileOutcome> 
   const next = parsed.data;
   const supabase = await createServerSupabase();
 
+  const distanceUnit = distanceToSave(coach.distanceUnit, next.units, next.distanceUnit);
   const profileChanged =
-    next.firstName !== coach.firstName || next.lastName !== coach.lastName || next.bio !== coach.bio || next.units !== coach.units;
+    next.firstName !== coach.firstName ||
+    next.lastName !== coach.lastName ||
+    next.bio !== coach.bio ||
+    next.units !== coach.units ||
+    distanceUnit !== coach.distanceUnit;
   if (profileChanged) {
     const { error } = await supabase
       .from('profiles')
-      .update({ first_name: next.firstName, last_name: next.lastName, bio: next.bio, units: next.units })
+      .update({ first_name: next.firstName, last_name: next.lastName, bio: next.bio, units: next.units, distance_unit: distanceUnit })
       .eq('id', coach.userId);
     if (error) return fail('profile_save_failed', 'action:profile.saveProfile');
   }

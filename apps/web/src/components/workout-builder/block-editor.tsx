@@ -14,9 +14,10 @@ import {
   tidyTempo,
   showsClientPicks,
   weightIsEach,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { supersetExerciseMark } from '@caltracker/shared';
-import type { ExerciseOptionsPatch, Measurement, Units, WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '@caltracker/shared';
+import type { ExerciseOptionsPatch, Measurement, WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
 import { Icon, type IconName } from './icons';
@@ -100,7 +101,7 @@ type Props = {
   badge: string;
   /** The workout's sections, to offer "Move to section…" (omitted or empty: no menu). */
   sections: ReadonlyArray<{ id: string; name: string }>;
-  units: Units;
+  units: UnitsLike;
   /** Inline errors keyed by `block:<id>`, `exercise:<id>`, `tempo:<exercise id>` and `set:<id>`. */
   errors: ReadonlyMap<string, string[]>;
   actions: BlockActions;
@@ -404,7 +405,7 @@ export function BlockEditor({
 type ExerciseProps = {
   block: WorkoutBlockDoc;
   ei: number;
-  units: Units;
+  units: UnitsLike;
   errors: ReadonlyMap<string, string[]>;
   actions: BlockActions;
   restOff: ReadonlySet<string>;

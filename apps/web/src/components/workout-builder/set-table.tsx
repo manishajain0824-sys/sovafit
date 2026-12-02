@@ -1,8 +1,8 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { distanceUnitFor, followerHint, showsAutoFilled, targetFieldsFor } from '@caltracker/shared';
-import type { TrackingType, Units, WorkoutSetDoc } from '@caltracker/shared';
+import { distanceUnitFor, followerHint, showsAutoFilled, targetFieldsFor, type UnitsLike, weightUnitOf } from '@caltracker/shared';
+import type { TrackingType, WorkoutSetDoc } from '@caltracker/shared';
 import { SetRow, type SetPatch } from './set-row';
 import styles from './builder.module.css';
 
@@ -11,7 +11,7 @@ type Props = {
   /** Accessible row names, e.g. "Barbell Squat set 2". */
   names: readonly string[];
   trackingType: TrackingType;
-  units: Units;
+  units: UnitsLike;
   /** Per set: false when it has no rest box (Rest is off, or a superset exercise that runs straight into the next). */
   restShown: readonly boolean[];
   errors: ReadonlyMap<string, string[]>;
@@ -40,7 +40,7 @@ export function SetTable({ sets, names, trackingType, units, restShown, errors, 
   const hasRest = sets.some((s, i) => restShown[i] && s.setType !== 'drop');
   const boxes = fields.length + (hasRest ? 1 : 0);
   // Non-breaking inside the brackets: a narrow phone column wraps it as "Wt" over "(lb each)".
-  const unit = weightEach ? `${units}\u00a0each` : units;
+  const unit = weightEach ? `${weightUnitOf(units)}\u00a0each` : weightUnitOf(units);
   const weightName = compact && boxes >= 3 ? `Wt (${unit})` : `Weight (${unit})`;
   const hint = autoFill ? followerHint(sets) : null;
   const columns: string[] = [

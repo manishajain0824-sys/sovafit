@@ -33,12 +33,16 @@ describe('BusinessName', () => {
 });
 
 describe('ProfileInput', () => {
-  const ok = { firstName: 'Sam', lastName: '', businessName: 'Gym', bio: '', units: 'kg' };
+  const ok = { firstName: 'Sam', lastName: '', businessName: 'Gym', bio: '', units: 'kg', distanceUnit: 'km' };
   it('accepts a complete profile', () => {
     expect(ProfileInput.safeParse(ok).success).toBe(true);
+  });
+  it('takes pounds with kilometres (weight and distance are separate)', () => {
+    expect(ProfileInput.safeParse({ ...ok, units: 'lb', distanceUnit: 'km' }).success).toBe(true);
   });
   it('needs a first name and a known unit', () => {
     expect(ProfileInput.safeParse({ ...ok, firstName: ' ' }).success).toBe(false);
     expect(ProfileInput.safeParse({ ...ok, units: 'stone' }).success).toBe(false);
+    expect(ProfileInput.safeParse({ ...ok, distanceUnit: 'yd' }).success).toBe(false);
   });
 });

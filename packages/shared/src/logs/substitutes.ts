@@ -1,4 +1,4 @@
-import type { Units } from '../units/units';
+import type { UnitsLike } from '../units/units';
 import { planSummary } from './format';
 import type { LogExerciseDoc, LogSetDoc, LogSubstituteOption, WorkoutLogDoc } from './schema';
 
@@ -115,7 +115,7 @@ export function substituteCountLabel(ex: Pick<LogExerciseDoc, 'substituteOptions
  * The line under an option's name: the coach's note, then its plan ("On wooden box · 3 × 10 reps · 20 lb"), in the
  * viewer's units and with "/ side" for a Weight per side option. Null when there is neither.
  */
-export function substituteOptionLine(option: LogSubstituteOption, units: Units): string | null {
+export function substituteOptionLine(option: LogSubstituteOption, units: UnitsLike): string | null {
   const note = option.note?.trim() ? option.note.trim() : null;
   const plan = planSummary(
     { sets: option.sets, trackingType: option.trackingType, weightPerSide: option.weightPerSide === true },

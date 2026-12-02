@@ -17,9 +17,10 @@ import {
   toTrackingType,
   type LogSetDoc,
   type TrackingType,
-  type Units,
   type WeightOpts,
   type WorkoutLogDoc,
+  type UnitsLike,
+  weightUnitOf,
 } from '@caltracker/shared';
 import { Chip } from '@/components/ui';
 import { useWeightEachIds } from '@/components/weight-each';
@@ -33,9 +34,9 @@ export type SetDraft = { reps?: string; weight?: string; time?: string; distance
 export type Drafts = Record<string, SetDraft>;
 
 /** The boxes' starting text for a set, in the coach's units. */
-export function draftFor(set: LogSetDoc, trackingType: TrackingType, units: Units): SetDraft {
+export function draftFor(set: LogSetDoc, trackingType: TrackingType, units: UnitsLike): SetDraft {
   const reps = set.actualReps === null ? '' : String(set.actualReps);
-  const weight = set.actualWeightKg === null ? '' : String(kgToInput(set.actualWeightKg, units));
+  const weight = set.actualWeightKg === null ? '' : String(kgToInput(set.actualWeightKg, weightUnitOf(units)));
   const time = set.actualDurationS === null ? '' : formatClock(set.actualDurationS);
   const distance = set.actualDistanceM === null ? '' : String(fromMeters(set.actualDistanceM, distanceUnitFor(units)));
   const fields = targetFieldsFor(toTrackingType(trackingType));
@@ -47,7 +48,7 @@ export function draftFor(set: LogSetDoc, trackingType: TrackingType, units: Unit
   };
 }
 
-function actualText(s: LogSetDoc, t: TrackingType, units: Units, opts: WeightOpts = {}): string {
+function actualText(s: LogSetDoc, t: TrackingType, units: UnitsLike, opts: WeightOpts = {}): string {
   const values = { reps: s.actualReps, weightKg: s.actualWeightKg, durationS: s.actualDurationS, distanceM: s.actualDistanceM };
   return formatResult(values, t, units, opts) ?? '–';
 }
@@ -56,7 +57,7 @@ function actualText(s: LogSetDoc, t: TrackingType, units: Units, opts: WeightOpt
  * The planned set in the same words as the actual one ("80 kg × 8"), so the two columns compare at a glance. A range
  * or "to failure" can't be said that way, so it keeps the plan's own wording ("8–10 reps · 80 kg").
  */
-export function plannedText(t: LogSetDoc['target'], trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string {
+export function plannedText(t: LogSetDoc['target'], trackingType: TrackingType, units: UnitsLike, opts: WeightOpts = {}): string {
   const single = t.repsMin !== null && (t.repsMax === null || t.repsMax === t.repsMin);
   if (!t.toFailure && (single || t.repsMin === null)) {
     const same = formatResult({ reps: t.repsMin, weightKg: t.weightKg, durationS: t.durationS, distanceM: t.distanceM }, trackingType, units, opts);
@@ -98,7 +99,7 @@ export function PlannedVsActual({
   byCoach = false,
 }: {
   log: WorkoutLogDoc;
-  units: Units;
+  units: UnitsLike;
   /** The coach logged it: an exercise note reads "Note on X" (the coach's), not "Client's note". */
   byCoach?: boolean;
   /** Names of the exercises that were swapped out, by exercise id. */

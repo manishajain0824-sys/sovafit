@@ -1,7 +1,8 @@
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { Units } from '@caltracker/shared';
+import type { DistanceUnit, UnitPrefs, Units } from '@caltracker/shared';
+import { coachUnits } from '@/lib/coach-units';
 import { createServerSupabase } from '@/lib/supabase/server';
 import type { Verdict } from '@/lib/coach-security/rule';
 import { ensureVouched, loadSecurityRow, loadVouch, readSecurityCookies, securityState, sessionClaims } from '@/lib/coach-security/server';
@@ -14,6 +15,10 @@ export type CoachContext = {
   workspaceId: string;
   workspaceName: string;
   units: Units;
+  /** The coach's own km/mi choice (profiles.distance_unit), or null when never chosen. */
+  distanceUnit: DistanceUnit | null;
+  /** Both display units: weight, and distance (the choice, else derived from kg/lb: resolveDistanceUnit). */
+  unitPrefs: UnitPrefs;
   bio: string;
   /** Storage path in the avatars bucket (`{userId}/avatar.webp`), or null when there is no photo. */
   avatarPath: string | null;
@@ -51,7 +56,7 @@ export const requireCoach = cache(async (): Promise<CoachContext> => {
       .in('role', ['owner', 'staff'])
       .order('created_at', { ascending: true })
       .limit(1),
-    supabase.from('profiles').select('first_name, last_name, units, bio, avatar_path, updated_at').eq('id', user.sub).maybeSingle(),
+    supabase.from('profiles').select('first_name, last_name, units, distance_unit, bio, avatar_path, updated_at').eq('id', user.sub).maybeSingle(),
     loadSecurityRow(supabase, user.sub),
     cookies().then((jar) => readSecurityCookies((name) => jar.get(name)?.value)),
     loadVouch(supabase, claims.sessionId),
@@ -74,7 +79,7 @@ export const requireCoach = cache(async (): Promise<CoachContext> => {
     lastName: profile.data?.last_name ?? '',
     workspaceId: row.workspace_id,
     workspaceName: row.workspaces?.name ?? '',
-    units: profile.data?.units === 'kg' ? 'kg' : 'lb',
+    ...coachUnits(profile.data),
     bio: profile.data?.bio ?? '',
     avatarPath: profile.data?.avatar_path ?? null,
     profileUpdatedAt: profile.data?.updated_at ?? null,
