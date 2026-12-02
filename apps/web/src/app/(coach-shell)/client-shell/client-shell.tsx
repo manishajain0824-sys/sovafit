@@ -12,6 +12,7 @@ import styles from '@/app/(coach)/clients/[clientId]/client-page.module.css';
 import { TIME_ZONE_COOKIE, validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import { longDate } from '@/lib/billing-read';
 import { ClientPageRefreshProvider } from '@/lib/client-page-refresh';
+import { setActionSync, takeSynced } from '@/lib/client-shell-actions';
 import { moveInPlace, noteRouterRefresh } from '@/lib/client-shell-nav';
 import { clientShellRoute, type ClientShellRoute } from '@/lib/client-shell-paths';
 import { cookieValue } from '@/lib/cookie-value';
@@ -58,7 +59,14 @@ const cookie = (name: string) => cookieValue(document.cookie, name);
 const browserZone = () => validTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? 'UTC';
 
 /** What one tab shows: its data, read for one address (`key`). Null data: not one of the coach's clients. */
-type TabLoad = { key: string; at: number; render: ((client: ClientRef) => ReactNode) | null; live: LiveSource[] };
+type TabLoad = {
+  key: string;
+  at: number;
+  render: ((client: ClientRef) => ReactNode) | null;
+  live: LiveSource[];
+  /** The reload it answers (see `waiters`). */
+  upTo: number;
+};
 
 /** The query parameters that change what a tab reads (the rest, such as ?sheet= or ?add=, only open something). */
 function dataKey(route: ClientShellRoute, params: URLSearchParams): string {
@@ -144,13 +152,37 @@ export function ClientShell({ stamp }: { stamp: object }) {
 
   // Every reload (a server refresh, a live change) reads the client and the tab again, keeping what shows meanwhile.
   const [reloads, setReloads] = useState(0);
-  const reload = useCallback(() => setReloads((n) => n + 1), []);
+  const reloadSeq = useRef(0);
+  // Reloads someone waits for (a save's answer, lib/client-shell-actions.ts): resolved once the tab shows its data.
+  const waiters = useRef<{ n: number; done: () => void }[]>([]);
+  const reload = useCallback(() => {
+    reloadSeq.current += 1;
+    setReloads(reloadSeq.current);
+  }, []);
+  const reloadAndWait = useCallback(
+    () =>
+      new Promise<void>((done) => {
+        reloadSeq.current += 1;
+        waiters.current.push({ n: reloadSeq.current, done });
+        setReloads(reloadSeq.current);
+      }),
+    [],
+  );
+  const settle = useCallback((upTo: number) => {
+    const ready = waiters.current.filter((w) => w.n <= upTo);
+    waiters.current = waiters.current.filter((w) => w.n > upTo);
+    for (const w of ready) w.done();
+  }, []);
+  // A save that revalidated re-reads here before its answer reaches the page, as a server page's answer carried its
+  // fresh data: nothing lands after the coach's next tap.
+  useEffect(() => setActionSync(reloadAndWait), [reloadAndWait]);
   const firstStamp = useRef(stamp);
   useEffect(() => {
     if (stamp === firstStamp.current) return;
     // Next.js may now hold a "scroll to the top" for the next history change (lib/client-shell-nav.ts holdScroll).
     noteRouterRefresh();
-    reload();
+    // Already re-read for the save that caused this re-render (takeSynced); any other refresh reads now.
+    if (!takeSynced()) reload();
   }, [stamp, reload]);
 
   // Old links (before the tabs) still land where they meant to; the address is fixed before anything loads.
@@ -195,19 +227,28 @@ export function ClientShell({ stamp }: { stamp: object }) {
     if (!check || !route || !key) return;
     let active = true;
     const at = Date.now();
+    const upTo = reloads;
     loadTab(supabase, coach, route, new URLSearchParams(paramsRef.current.toString()), check).then(
       (render) => {
         if (!active) return;
         setFailed(null);
-        setTab({ key, at, render, live: liveFor(route) });
+        setTab({ key, at, render, live: liveFor(route), upTo });
       },
-      (e: unknown) => active && setFailed(e instanceof Error ? e : new Error(String(e))),
+      (e: unknown) => {
+        settle(upTo);
+        if (active) setFailed(e instanceof Error ? e : new Error(String(e)));
+      },
     );
     return () => {
       active = false;
     };
-    // `route` follows `key` (the address); `check` changes with every reload.
+    // `route` follows `key` (the address); `check` (and `reloads`) change with every reload.
   }, [check, key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Once the new data is on screen (committed), not merely loaded: then a waiting save may resolve.
+  useEffect(() => {
+    if (tab) settle(tab.upTo);
+  }, [tab, settle]);
 
   const client = frame && frame.clientId === clientId ? frame.client : undefined;
   const title = shellTitle(route?.tab ?? null, client);
