@@ -37,6 +37,7 @@ import { palette } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { ClassicHeader } from './classic-header';
+import { ProgressionLine, SubstituteLine } from './coach-lines';
 import { ExerciseStrip, type StripNeighbour } from './exercise-strip';
 import type { PageScrollComponent } from './logger-v2-pages';
 import { SegmentBar } from './segment-bar';
@@ -229,6 +230,8 @@ function StepBodyView(props: StepBodyProps): ReactNode {
             />
           ) : ex && table ? (
             <>
+              {/* A superset step: the shown exercise's coach substitute, right under the strip. */}
+              {superset ? <SubstituteLine sub={ex.substitute} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} /> : null}
               {note ? (
                 <View testID="coach-note" style={[styles.note, { marginTop: space[3], padding: space[3], borderRadius: 14 }]}>
                   <Text maxFontSizeMultiplier={1.4} style={[text('caption'), styles.noteWho]}>
@@ -240,6 +243,8 @@ function StepBodyView(props: StepBodyProps): ReactNode {
                 </View>
               ) : null}
               <SegmentBar name={ex.name} hasNote={doc.note !== null && doc.note.trim() !== ''} onHistory={() => handlers.onLastTime(ex)} onNotes={readOnly ? null : () => handlers.onMessage(ex)} />
+              {/* A single exercise: the coach substitute under History | Notes. */}
+              {superset ? null : <SubstituteLine sub={ex.substitute} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} />}
               <View style={{ marginTop: compact ? space[2] : space[3] }}>
                 <SetsCard
                   model={card}
@@ -253,6 +258,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
                   onPill={() => showInfo({ title: 'Each side', lines: [ex.badgeHelp ?? 'Do the reps on one side, then the same on the other side.'], testID: 'each-side-info' })}
                   drop={!readOnly && drop.show ? () => handlers.onDrop(ex, drop.afterSetId) : null}
                   onAddSet={readOnly ? null : () => handlers.onAddSet(ex)}
+                  subline={<ProgressionLine line={ex.progression} idKey={idKey} />}
                 />
               </View>
             </>

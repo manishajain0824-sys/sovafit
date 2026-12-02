@@ -6,6 +6,7 @@ vi.mock('./exercise-strip', () => ({ ExerciseStrip: () => null }));
 vi.mock('./classic-header', () => ({ ClassicHeader: () => null }));
 vi.mock('./segment-bar', () => ({ SegmentBar: () => null }));
 vi.mock('./sets-card', () => ({ SetsCard: () => null }));
+vi.mock('./coach-lines', () => ({ SubstituteLine: () => null, ProgressionLine: () => null }));
 vi.mock('@/components/ui/exercise-dot', () => ({ ExerciseDot: () => null }));
 vi.mock('@/lib/log-flow-model', () => ({ buildPage: () => null, prefillSets: () => [] }));
 vi.mock('@/lib/logger-v2-rows', () => ({ setsCard: () => null }));

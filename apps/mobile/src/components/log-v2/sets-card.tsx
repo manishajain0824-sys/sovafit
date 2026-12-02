@@ -1,8 +1,8 @@
-// Logger v2 (behind LOGGER_V2_ENABLED): the raised, rounded "Sets" card from Luis's direction (owner-approved mock-up,
+// Logger v2 (see lib/logger-v2-flag.ts for who sees it): the raised, rounded "Sets" card from Luis's direction (owner-approved mock-up,
 // 30 Nov 2026). SET · LB · REPS headings at one size, no Last time column, round ticks, the done row in sage, the set
 // being worked on outlined. A half swipe left on a row shows a red Delete that needs a tap (the current logger's
 // swipe, built-in PanResponder + Animated); the row's "•••" stays as the visible way to the same actions.
-import { memo, useContext, useEffect, useRef, type ComponentRef } from 'react';
+import { memo, useContext, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { Units } from '@caltracker/shared';
@@ -229,6 +229,7 @@ export function SetsCard({
   onPill,
   drop,
   onAddSet,
+  subline,
 }: {
   model: SetsCardModel;
   idKey: string;
@@ -245,6 +246,8 @@ export function SetsCard({
   drop: (() => void) | null;
   /** "+ Add set"; null hides it (read only). */
   onAddSet: (() => void) | null;
+  /** A line right under the header (Auto progression's "Suggested 140 lb · ↑ +5 lb"); null or omitted shows none. */
+  subline?: ReactNode;
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
@@ -274,6 +277,7 @@ export function SetsCard({
           </Pressable>
         ) : null}
       </View>
+      {subline}
       {/* The headings: one size and weight for every column (owner, 30 Nov: LB EACH and REPS EACH didn't match). */}
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.row, { gap: space[2], paddingHorizontal: space[1] }]}>
         {model.headings.map((h, i) => (
