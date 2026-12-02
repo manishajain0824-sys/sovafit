@@ -61,7 +61,6 @@ import {
   type Feeling,
   type LogExerciseDoc,
   type ActualPatch,
-  type Units,
   type WorkoutDoc,
   type WorkoutLogDoc,
   type ProgressionHistory,
@@ -69,6 +68,8 @@ import {
   jumpStop,
   workoutSetProgress,
   type Stop,
+  type UnitsLike,
+  weightUnitOf,
 } from '@caltracker/shared';
 import { ActionMenu, type MenuItem } from '@/components/log/action-menu';
 import { CoachLoggingBanner } from '@/components/log/coach-logging-banner';
@@ -147,7 +148,7 @@ import { fetchPastSessions } from '@/lib/past-sessions-api';
 import { PAST_SESSIONS, pastNotes, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
-import { useUnits } from '@/lib/use-units';
+import { useUnitPrefs } from '@/lib/use-units';
 import { palette, pressedOpacity, white } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { logMaxFontScale } from '@/theme/typography';
@@ -208,7 +209,7 @@ export default function LogScreen() {
   const router = useRouter();
   const { text } = useTheme();
   const { log: active, ready } = useActiveLog();
-  const units = useUnits();
+  const units = useUnitPrefs();
   const local = active && active.id === id ? active : null;
   const wantsServer = coach.byCoach && coach.status === 'in_progress' && !(local && local.status === 'in_progress');
   const server = useServerCopy(id, wantsServer && !local, coach.version);
@@ -311,7 +312,7 @@ function usePlanNote(workoutId: string | null): PlanNotes {
   return note;
 }
 
-function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Units; back: () => void; readOnly: boolean }) {
+function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: UnitsLike; back: () => void; readOnly: boolean }) {
   const router = useRouter();
   const { syncStatus, op: edit, tick: toggle, markDone: tickAll, undoTicks, finish, discard } = useActiveLog();
   // Read only (the coach logs it): every edit stops here too, not only in the hidden controls. The store refuses
@@ -537,7 +538,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const withAddedWeights = useCallback(
     (before: WorkoutLogDoc, after: WorkoutLogDoc): WorkoutLogDoc =>
       v2Ref.current && after !== before
-        ? fillAddedWeights(after, newlyTicked(before, after), (doc) => prefillSets(doc, lastRef.current, progressionRef.current), progressionRef.current.units)
+        ? fillAddedWeights(after, newlyTicked(before, after), (doc) => prefillSets(doc, lastRef.current, progressionRef.current), weightUnitOf(progressionRef.current.units))
         : after,
     [],
   );
@@ -557,7 +558,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         // Logger v2: a bodyweight exercise's drop works from its added weight (shared addLoggerDrop; the same as
         // addDropSet for every other exercise).
         const add = v2Ref.current ? addLoggerDrop : addDropSet;
-        return add(picked, exId, setId, dropId, progressionRef.current.units, prefillSets(doc, lastRef.current, progressionRef.current), nowIso());
+        return add(picked, exId, setId, dropId, weightUnitOf(progressionRef.current.units), prefillSets(doc, lastRef.current, progressionRef.current), nowIso());
       });
     },
     [fieldNav, op, withPick],
@@ -571,7 +572,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       void op((l) =>
         targets.reduce((acc, t, i) => {
           const doc = acc.blocks.flatMap((b) => b.exercises).find((e) => e.id === t.exId);
-          return doc ? addDropSet(acc, t.exId, t.setId, ids[i], progressionRef.current.units, prefillSets(doc, lastRef.current, progressionRef.current), nowIso()) : acc;
+          return doc ? addDropSet(acc, t.exId, t.setId, ids[i], weightUnitOf(progressionRef.current.units), prefillSets(doc, lastRef.current, progressionRef.current), nowIso()) : acc;
         }, l),
       );
     },
@@ -664,7 +665,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             // Logger v2: a bodyweight exercise's added weight pre-fills too (loggerSetValues; the same as resolveSetValues
             // for every other exercise).
             const values = v2Ref.current ? loggerSetValues : resolveSetValues;
-            return completeSetWith(picked, row.setId, values(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current), progressionRef.current.units), nowIso());
+            return completeSetWith(picked, row.setId, values(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current), weightUnitOf(progressionRef.current.units)), nowIso());
           }).then((ticked) => ticked && tapHaptic());
         },
         onDelete: (row) => deleteNow(exId, row.setId),
@@ -1516,7 +1517,7 @@ function SectionPages({
   log: WorkoutLogDoc;
   section: FlowSection;
   page: number;
-  units: Units;
+  units: UnitsLike;
   last: LastResults;
   /** Auto progression history (empty when off). */
   history: ProgressionHistory;

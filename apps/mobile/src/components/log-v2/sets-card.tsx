@@ -2,10 +2,11 @@
 // 30 Nov 2026). SET · LB · REPS headings at one size, no Last time column, round ticks, the done row in sage, the set
 // being worked on outlined. A half swipe left on a row shows a red Delete that needs a tap (the current logger's
 // swipe, built-in PanResponder + Animated); the row's "•••" stays as the visible way to the same actions.
+import type { UnitsLike } from '@caltracker/shared';
 import { memo, useContext, useEffect, useRef, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import type { Units } from '@caltracker/shared';
+
 import { TrashIcon } from '@/components/ui/icons';
 import { Cell, FieldNavContext, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
 import type { RowModel } from '@/lib/log-flow-model';
@@ -28,7 +29,7 @@ type RowProps = {
   row: RowModel;
   /** Test ids are `<what>-<idKey>-<setIndex>`, as on the current logger, so the Maestro flows read the same. */
   idKey: string;
-  units: Units;
+  units: UnitsLike;
   readOnly: boolean;
   /** The set the coach ticked last (read only): outlined. */
   recent: boolean;
@@ -232,7 +233,7 @@ export function SetsCard({
 }: {
   model: SetsCardModel;
   idKey: string;
-  units: Units;
+  units: UnitsLike;
   page: number;
   readOnly: boolean;
   recentSetId: string | null;
