@@ -139,10 +139,6 @@ export class FieldNav {
     this.reveal();
   }
   /**
-   * Leaving a box: forgotten a moment later, unless another box takes the focus meanwhile (moving from one box to the
-   * next blurs the first just before focusing the second), so the outline and the bar don't flicker.
-   */
-  /**
    * Forgets the focused box now (logger v2: a move to another step hides the step that holds it, so its blur no longer
    * reaches here and the outline would otherwise stay).
    */
@@ -154,6 +150,10 @@ export class FieldNav {
     this.currentSet = null;
     this.listeners.forEach((l) => l());
   }
+  /**
+   * Leaving a box: forgotten a moment later, unless another box takes the focus meanwhile (moving from one box to the
+   * next blurs the first just before focusing the second), so the outline and the bar don't flicker.
+   */
   blurred(key: string): void {
     if (this.current !== key) return;
     if (this.blurTimer) clearTimeout(this.blurTimer);
@@ -237,6 +237,11 @@ export type RowSwipeHost = {
   opened: (close: { current: () => void }) => void;
   /** A rightward swipe on a closed row: the page swipe it would have been (back a page). */
   pageBack: () => void;
+  /**
+   * Optional (logger v2): a finger went down on a row, `openHere` when it is the row whose Delete is open. Lets the
+   * page close an open Delete when the touch lands anywhere else.
+   */
+  touched?: (openHere: boolean) => void;
 };
 export const RowSwipeContext = createContext<RowSwipeHost | null>(null);
 
@@ -952,6 +957,7 @@ export function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () =
             state.current.startY = e.nativeEvent.pageY;
             state.current.swiping = false;
             state.current.wasOpen = state.current.open;
+            host?.touched?.(state.current.open);
             hold(true);
           }
         : undefined,
