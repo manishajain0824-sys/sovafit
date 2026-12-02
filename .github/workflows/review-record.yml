@@ -11,15 +11,16 @@ name: Review record
 #     head or one of its ancestors (fix rounds after it can then be approved with scope=scoped).
 # Anything that cannot be verified (an API or fetch error) fails closed.
 #
-# pull_request_target and issue_comment both run THIS file, and check out scripts/ as they are on main, so a PR
-# cannot edit the check that judges it. Nothing from the PR is checked out or run: the PR's commits are fetched
+# workflow_run (after review-record-trigger.yml, which receives the PR events) and issue_comment both run THIS
+# file from main, and check out scripts/ as they are on main, so a PR cannot edit the check that judges it.
+# (pull_request_target did this before; GitHub blocks it on public repositories by default since 2 Dec 2026.) Nothing from the PR is checked out or run: the PR's commits are fetched
 # into refs/remotes/ as git objects and only read (rev-list, merge-base, diff, merge-tree --write-tree, which builds
 # trees in the object store without touching the working tree). Attributes from PR trees are ignored, git hooks and
 # config cannot come from a fetch, and the checkout keeps no credentials.
 on:
-  pull_request_target:
-    # edited: only a base-branch change re-runs it (see the job's if), since the verdict depends on the base.
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+  workflow_run:
+    workflows: [Review record trigger]
+    types: [completed]
   issue_comment:
     types: [created, edited, deleted]
 
@@ -29,13 +30,13 @@ jobs:
   evaluate:
     # Comments: only those that hold (or, before an edit, held) a record.
     if: >-
-      (github.event_name == 'pull_request_target' && (github.event.action != 'edited' || github.event.changes.base))
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
       || (github.event.issue.pull_request && (contains(github.event.comment.body, 'Review-Record:')
           || contains(github.event.changes.body.from, 'Review-Record:')))
     # Job level, so skipped comment runs never touch it. Never cancel: runs for a PR queue, and each one re-reads
     # every record, so the last to finish is always the newest state (a newer queued run replaces an older one).
     concurrency:
-      group: review-record-${{ github.event.pull_request.number || github.event.issue.number }}
+      group: review-record-${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_branch }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -56,10 +57,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR: ${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number }}
+          # A fork PR's workflow_run lists no pull request; it is then found by its head repo and branch.
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
+          if [ -z "$PR" ]; then
+            PR=$(gh api "repos/$REPO/pulls" -X GET -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" --jq '.[0].number // empty')
+            [ -n "$PR" ] || { echo "review-record: no open PR for $HEAD_OWNER:$HEAD_BRANCH"; exit 0; }
+          fi
           head=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
           report() {
             echo "review-record: $1: $2"
