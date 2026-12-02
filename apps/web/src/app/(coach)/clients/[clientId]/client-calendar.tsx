@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
+import { navigate } from '@/lib/client-shell-nav';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_CALENDAR_VIEW, calendarRange, lastAndNextWorkout, localDateOf, stepCalendar, switchAnchor } from '@caltracker/shared';
 import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate, type Units } from '@caltracker/shared';
@@ -518,7 +519,7 @@ export function ClientCalendar({
       />
     ),
     // A sideways swipe steps like ‹ and ›, keeping the page where it is.
-    onSwipe: (step: -1 | 1) => router.push(step < 0 ? prevHref : nextHref, { scroll: false }),
+    onSwipe: (step: -1 | 1) => navigate(router, step < 0 ? prevHref : nextHref, { scroll: false }),
   };
 
   return (
@@ -680,7 +681,7 @@ export function ClientCalendar({
             say(`Added ${saved.name} to ${formatShortDay(saved.date)}${saved.library ? ' and saved it to your Library' : ''}.`);
             // Show the day it went on, if it's outside the days on screen.
             // Not while the phone calendar is closed: the address would open it.
-            if (!onScreen(saved.date) && !(collapsed && window.matchMedia(PHONE_MEDIA).matches)) router.push(viewHref(view, saved.date), { scroll: false });
+            if (!onScreen(saved.date) && !(collapsed && window.matchMedia(PHONE_MEDIA).matches)) navigate(router, viewHref(view, saved.date), { scroll: false });
           }}
           onClose={() => setBuilding(null)}
         />
