@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useSelectedLayoutSegment } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { cx } from '@/components/ui/cx';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
@@ -60,8 +59,7 @@ function useScrollHints<T extends HTMLElement>() {
  * of the one before (no new history entry), so one Back leaves the client, whichever tabs were looked at. Settings is
  * not a tab: it opens from the bar's "⋯" (its page, /settings, has no current tab).
  */
-export function ClientTabs({ clientId }: { clientId: string }) {
-  const segment = useSelectedLayoutSegment();
+export function ClientTabs({ clientId, segment }: { clientId: string; /** The open tab (null: Overview, 'settings': none). */ segment: string | null }) {
   const { ref, more } = useScrollHints<HTMLElement>();
   // The current tab is always in view, also when it is Documents on a phone.
   const shownFor = useRef<string | null | undefined>(undefined);
@@ -104,6 +102,10 @@ export function ClientTabs({ clientId }: { clientId: string }) {
                 <Link
                   href={`/clients/${clientId}${t.path}`}
                   replace
+                  // The client page's shell opens it in place (client-shell.tsx), also without a new history entry, so
+                  // there is nothing to fetch ahead (a prefetch would only load the same prebuilt page from the server).
+                  prefetch={false}
+                  data-shell-replace=""
                   aria-current={current ? 'page' : undefined}
                   data-short={'short' in t ? t.short : undefined}
                   className={cx(styles.tab, current && styles.tabCurrent)}

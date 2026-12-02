@@ -1,0 +1,92 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Request } from '@playwright/test';
+import { demoWorkspace, freshClient } from './assign-helpers';
+import { serviceClient, signInAsCoach } from './helpers';
+
+// The client page is one prebuilt shell (app/(coach-shell)/client-shell, Workers free plan): the address says which
+// client and tab, and the browser reads the data with the coach's own token. Moving between the tabs never asks the
+// server for a page (no document load, no Next.js navigation request), deep links and Back work, and the bar and
+// tabs never flash away while a tab loads.
+
+const admin = serviceClient();
+const created: string[] = [];
+
+test.afterAll(async () => {
+  for (const id of created) await admin.auth.admin.deleteUser(id);
+});
+
+/** Requests for a client page from the server: a full load, or Next.js's in-app navigation (RSC). */
+const pageRequest = (r: Request, base: string) =>
+  new URL(r.url()).pathname.startsWith(base) && (r.resourceType() === 'document' || r.headers()['rsc'] === '1' || new URL(r.url()).searchParams.has('_rsc'));
+
+test('tabs open in place, deep links and Back work, and a refresh re-reads the data', async ({ page }) => {
+  test.slow();
+  const workspaceId = await demoWorkspace(admin);
+  const clientId = await freshClient(admin, workspaceId, 'Shelly', `Shell${Date.now() % 100000}`);
+  created.push(clientId);
+  await signInAsCoach(page);
+  const base = `/clients/${clientId}`;
+
+  // A deep link straight to a tab, with the calendar's own query.
+  await page.goto(`${base}/training?view=week`);
+  const tabs = page.getByRole('navigation', { name: 'Client sections' });
+  await expect(tabs.getByRole('link', { name: 'Training', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { level: 1, name: /Shelly/ })).toBeVisible();
+  await expect(page).toHaveTitle(/^Training · Shelly .* · Clients · Sovafit$/);
+
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (pageRequest(r, base)) asked.push(`${r.method()} ${r.url()} prefetch=${r.headers()['next-router-prefetch'] ?? '-'}`);
+  });
+  for (const [name, path] of [
+    ['Metrics', '/metrics'],
+    ['Food', '/food'],
+    ['Documents', '/documents'],
+    ['Overview', ''],
+  ] as const) {
+    await tabs.getByRole('link', { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${base}${path}$`));
+    await expect(tabs.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
+    // The bar stays while the tab loads.
+    await expect(page.getByRole('heading', { level: 1, name: /Shelly/ })).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { name: 'Documents' })).toHaveCount(0);
+  expect(asked).toEqual([]);
+
+  // Settings from the bar's ⋯, also in place.
+  await page.getByRole('button', { name: 'More for this client' }).click();
+  await page.getByRole('menuitem', { name: 'Client settings' }).click();
+  await expect(page).toHaveURL(new RegExp(`${base}/settings$`));
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await expect(page).toHaveTitle(/^Settings · Shelly/);
+  expect(asked).toEqual([]);
+
+  // Back leaves Settings for the tab before it.
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${base}$`));
+  await expect(tabs.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page');
+
+  // A reload of a tab's address is the same page.
+  await page.goto(`${base}/documents`);
+  await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible();
+  const docs = await admin
+    .from('client_documents')
+    .insert({ workspace_id: workspaceId, client_id: clientId, name: 'Shell test.pdf', content_type: 'application/pdf', size_bytes: 10, storage_path: `${workspaceId}/${clientId}/${randomUUID()}.pdf` })
+    .select('id')
+    .single();
+  if (docs.error) throw docs.error;
+  await page.reload();
+  await expect(page.getByText('Shell test.pdf')).toBeVisible();
+});
+
+test('old client links still land on their tab', async ({ page }) => {
+  const workspaceId = await demoWorkspace(admin);
+  const clientId = await freshClient(admin, workspaceId, 'Olde', `Link${Date.now() % 100000}`);
+  created.push(clientId);
+  await signInAsCoach(page);
+  await page.goto(`/clients/${clientId}?month=2026-11`);
+  await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/training\\?month=2026-11$`));
+  await page.goto(`/clients/${clientId}/body`);
+  await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/metrics$`));
+  await expect(page.getByRole('navigation', { name: 'Client sections' }).getByRole('link', { name: 'Metrics', exact: true })).toHaveAttribute('aria-current', 'page');
+});

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const save = vi.fn<(clientId: string, on: boolean) => Promise<unknown>>();
-vi.mock('../../settings-actions', () => ({ setClientWorkoutSwap: (clientId: string, on: boolean) => save(clientId, on) }));
+vi.mock('../settings-actions', () => ({ setClientWorkoutSwap: (clientId: string, on: boolean) => save(clientId, on) }));
 
 import { SWAP_SWITCH_HELP, WorkoutSwapCard, swapSwitchLabel } from './workout-swap-card';
 

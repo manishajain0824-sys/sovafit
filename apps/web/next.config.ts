@@ -54,6 +54,23 @@ const nextConfig: NextConfig = {
       { source: '/clients/:clientId/assessments/forms/:path*', destination: '/clients/:clientId/forms/:path*', permanent: true },
     ]);
   },
+  // The client page (/clients/<uuid> and its tabs) is one prebuilt coach shell page, app/(coach-shell)/client-shell
+  // (Workers free plan: worker.ts serves it for a plain load; these serve it to in-app navigations). Only a uuid
+  // qualifies, and afterFiles keeps real pages (/clients/choose-active) first. Same list as CLIENT_SHELL_REWRITES in
+  // src/lib/client-shell-paths.ts (a test checks; this file keeps to plain values so the config loads anywhere).
+  rewrites() {
+    const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+    const tabs = 'training|metrics|limitations|food|documents|forms|settings|body';
+    return Promise.resolve({
+      beforeFiles: [],
+      afterFiles: [
+        { source: `/clients/:clientId(${uuid})`, destination: '/client-shell' },
+        { source: `/clients/:clientId(${uuid})/:tab(${tabs})`, destination: '/client-shell' },
+        { source: `/clients/:clientId(${uuid})/forms/:formId`, destination: '/client-shell' },
+      ],
+      fallback: [],
+    });
+  },
   headers() {
     return [{ source: '/:path*', headers: [...securityHeaders, ...buildHeaders] }];
   },

@@ -36,18 +36,18 @@ export function CalendarToolbar({
   return (
     <div className={styles.toolbar}>
       <div className={styles.toolbarNav}>
-        <Link href={todayHref} scroll={false} className={cx(styles.monthLink, styles.todayLink)}>
+        <Link href={todayHref} scroll={false} prefetch={false} className={cx(styles.monthLink, styles.todayLink)}>
           Today
         </Link>
         {/* ‹ title ›: on phones and iPads the arrows sit either side of the dates; wider screens show the title after
             both arrows, as before (CSS order). */}
-        <Link href={prevHref} scroll={false} className={cx(styles.monthLink, styles.navArrow)} aria-label={`Previous ${STEP_WORDS[view]}`}>
+        <Link href={prevHref} scroll={false} prefetch={false} className={cx(styles.monthLink, styles.navArrow)} aria-label={`Previous ${STEP_WORDS[view]}`}>
           <ChevronIcon direction="left" />
         </Link>
         <h2 className={styles.monthTitle} aria-live="polite">
           {title}
         </h2>
-        <Link href={nextHref} scroll={false} className={cx(styles.monthLink, styles.navArrow)} aria-label={`Next ${STEP_WORDS[view]}`}>
+        <Link href={nextHref} scroll={false} prefetch={false} className={cx(styles.monthLink, styles.navArrow)} aria-label={`Next ${STEP_WORDS[view]}`}>
           <ChevronIcon direction="right" />
         </Link>
       </div>
@@ -56,7 +56,7 @@ export function CalendarToolbar({
           <Link
             key={v}
             href={viewHref(v)}
-            scroll={false}
+            scroll={false} prefetch={false}
             className={cx(styles.viewLink, v === view && styles.viewLinkOn)}
             aria-current={v === view ? 'page' : undefined}
             onClick={() => onPickView(v)}

@@ -1,5 +1,6 @@
 'use client';
 
+import { useSelectedLayoutSegment } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, ErrorText } from '@/components/ui';
 import { NO_CHROME_DATA, loadChromeData, type ChromeData } from '@/lib/coach-gate/chrome-data';
@@ -7,6 +8,7 @@ import type { GateCoach } from '@/lib/coach-gate/gate';
 import { CoachProvider, useCoachGate } from '@/lib/coach-gate/use-coach';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { CoachChrome } from '../(coach)/coach-chrome';
+import { ClientPageSkeleton } from './client-shell/client-skeleton';
 import { ListSkeleton, ShellFrame } from './shell-skeleton';
 import styles from './shell.module.css';
 
@@ -17,12 +19,11 @@ import styles from './shell.module.css';
  */
 export function ShellLayout({ children }: { children: ReactNode }) {
   const gate = useCoachGate();
+  // The page's own placeholder while the gate checks. The route segment (not the address, which the server never sees:
+  // the client page is reached through a rewrite) is the same when built and in the browser.
+  const segment = useSelectedLayoutSegment();
   if (gate.kind === 'checking') {
-    return (
-      <ShellFrame>
-        <ListSkeleton />
-      </ShellFrame>
-    );
+    return <ShellFrame>{segment === 'client-shell' ? <ClientPageSkeleton /> : <ListSkeleton />}</ShellFrame>;
   }
   if (gate.kind === 'error') {
     return (
