@@ -175,23 +175,27 @@ export function LoggerV2Pages({
   // side, native driver; a swipe finishes from where the finger left it; Reduce Motion cross-fades.
   const reduceMotion = useReduceMotion();
   const [bodyWidth, setBodyWidth] = useState(windowWidth);
-  const moveAt = useRef(new Animated.Value(1)).current;
-  const dirWidth = useRef(new Animated.Value(0)).current;
-  const drag = useRef(new Animated.Value(0)).current;
+  // One move: its own progress (0 → 1) and finger offset, created BEFORE the new step is drawn and starting where the
+  // move starts, so the first frame already has both steps in place (values set after the commit reach the native side
+  // a frame late, which showed the new step at rest for one frame).
+  type Move = { p: Animated.Value; drag: Animated.Value; dir: 1 | -1; width: number; run: boolean };
+  const [move, setMove] = useState<Move>(() => ({ p: new Animated.Value(1), drag: new Animated.Value(0), dir: 1, width: windowWidth, run: false }));
+  const moveRef = useRef(move);
+  moveRef.current = move;
   const dragged = useRef(0);
+  const startAt = useRef(0);
   const lastBody = useRef<{ key: string; el: ReactNode } | null>(null);
   const [leaving, setLeaving] = useState<{ key: string; el: ReactNode } | null>(null);
-  const pendingMove = useRef<{ from: number; dir: 1 | -1 } | null>(null);
   const motion = useMemo(() => {
-    const left = moveAt.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+    const travel = reduceMotion ? 0 : move.dir * move.width;
     return {
-      // Old: 0 → -dir·width; new: dir·width → 0 (plus the finger while dragging).
-      oldX: Animated.multiply(moveAt, Animated.multiply(dirWidth, -1)),
-      newX: Animated.add(Animated.multiply(left, dirWidth), drag),
-      oldFade: left,
-      newFade: moveAt,
+      // Old: 0 → -dir·width; new: dir·width → 0 (plus the finger while dragging). Side by side, no gap.
+      oldX: move.p.interpolate({ inputRange: [0, 1], outputRange: [0, -travel] }),
+      newX: Animated.add(move.p.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] }), move.drag),
+      oldFade: move.p.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+      newFade: move.p,
     };
-  }, [moveAt, dirWidth, drag]);
+  }, [move, reduceMotion]);
 
   // "Moving to … Stay": the step a tick is about to move on to.
   const [advance, setAdvance] = useState<{ to: Stop; name: string; from: string } | null>(null);
@@ -202,9 +206,11 @@ export function LoggerV2Pages({
     pendingTick.current = null;
     setAdvance(null);
     Keyboard.dismiss();
-    // The step on screen now slides out; its values only change once the new step is drawn (useLayoutEffect below).
-    moveAt.stopAnimation();
-    pendingMove.current = { from, dir: way };
+    // The step on screen slides out while the new one slides in, both from `from` (a swipe's distance so far).
+    moveRef.current.p.stopAnimation();
+    dragged.current = 0;
+    startAt.current = from;
+    setMove({ p: new Animated.Value(from), drag: new Animated.Value(0), dir: way, width: widthRef.current, run: true });
     setLeaving(lastBody.current);
     setHeld(holdStop(log, to));
     if (to.blockIndex === blockIndex) return;
@@ -234,7 +240,7 @@ export function LoggerV2Pages({
           if (reduceRef.current) return;
           const { prev, next } = stepsRef.current;
           dragged.current = dragOffset(g.dx, prev !== null, next !== null);
-          drag.setValue(dragged.current);
+          moveRef.current.drag.setValue(dragged.current);
         },
         onPanResponderRelease: (_e, g) => {
           const way = swipeStep(g.dx, g.dy, g.vx);
@@ -243,11 +249,11 @@ export function LoggerV2Pages({
           if (way > 0 && next) return goRef.current(next, 1, from);
           if (way < 0 && prev) return goRef.current(prev, -1, from);
           dragged.current = 0;
-          Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
+          Animated.spring(moveRef.current.drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
         },
         onPanResponderTerminate: () => {
           dragged.current = 0;
-          Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
+          Animated.spring(moveRef.current.drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
         },
       }),
     [],
@@ -332,25 +338,20 @@ export function LoggerV2Pages({
       },
     [baseTable],
   );
-  const atKey = at ? stopKey(at) : '';
-  // Once the new step is drawn (before it paints): place both steps where the move starts, then run it.
+  // Run the move once its step is drawn; the old step goes when it ends.
   useLayoutEffect(() => {
-    const move = pendingMove.current;
-    pendingMove.current = null;
-    if (!move) return;
-    dirWidth.setValue(reduceRef.current ? 0 : move.dir * widthRef.current);
-    moveAt.setValue(move.from);
-    drag.setValue(0);
-    dragged.current = 0;
-    Animated.timing(moveAt, {
+    if (!move.run) return;
+    const anim = Animated.timing(move.p, {
       toValue: 1,
-      duration: transitionMs(move.from, reduceRef.current),
+      duration: transitionMs(startAt.current, reduceRef.current),
       easing: reduceRef.current ? (t: number) => t : Easing.out((t: number) => Easing.cubic(t)),
       useNativeDriver: true,
-    }).start(({ finished }) => {
+    });
+    anim.start(({ finished }) => {
       if (finished) setLeaving(null);
     });
-  }, [atKey, dirWidth, moveAt, drag]);
+    return () => anim.stop();
+  }, [move]);
 
   if (!page || !model || !at) return null;
   const block = log.blocks[blockIndex];
