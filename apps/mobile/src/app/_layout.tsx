@@ -3,7 +3,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { PausedGate } from '@/components/paused-gate';
 import { UpdateGate } from '@/components/update-gate';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
@@ -112,7 +112,9 @@ export default function RootLayout() {
   return (
     <NavigationTheme>
     <SessionProvider>
-      <StatusBar style="auto" />
+      {/* Android draws the light theme only (theme/dynamic-color.ts), so its status bar icons stay dark even when the
+          phone is in Dark mode; "auto" made them white on the light screens (the Android emulator check, 1 Dec 2026). */}
+      <StatusBar style={Platform.OS === 'android' ? 'dark' : 'auto'} />
       <AnalyticsProvider>
         {/* A build below app_config.ios_min_build sees only the update screen, signed in or out. */}
         <View style={{ flex: 1 }}>

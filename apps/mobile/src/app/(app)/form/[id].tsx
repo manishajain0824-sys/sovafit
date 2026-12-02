@@ -56,6 +56,7 @@ import { contentMaxWidth, palette, pressedOpacity, space } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
+import { APP_STORE } from '@/lib/platform-copy';
 
 /**
  * A form from the coach (boards QN6, QN7), opened from the Today tile or its push (/form/<id>). Before any answer: the
@@ -124,7 +125,7 @@ export default function FormScreen() {
         <Message
           testID="form-unreadable"
           title="This form can’t open on this phone"
-          body="Update Sovafit from the App Store, or ask your coach to send it again."
+          body={`Update Sovafit from ${APP_STORE}, or ask your coach to send it again.`}
         />
       </Shell>
     );
