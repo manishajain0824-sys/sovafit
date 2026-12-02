@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { holdScroll, moveInPlace, navigate, noteRouterRefresh } from './client-shell-nav';
+import { moveInPlace, navigate, resetShellNavForTests, shouldStartAtTop } from './client-shell-nav';
 
 const ID = '3f2b8c1e-5d4a-4b6f-9e21-0a7c6d5e4f3b';
 const router = () => ({ push: vi.fn(), replace: vi.fn() });
@@ -18,11 +18,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-/** The router's leftover "scroll to the top" landing, as a scroll event. */
-const jumpToTop = () => {
-  y = 0;
-  window.dispatchEvent(new Event('scroll'));
-};
 
 describe('client page moves in place', () => {
   it('another client page address: a history change only (push, or replace when asked), never the router', () => {
@@ -54,24 +49,28 @@ describe('client page moves in place', () => {
   });
 });
 
-describe('holdScroll', () => {
-  it('does nothing unless the page was just refreshed by the server (no pending router scroll)', () => {
-    holdScroll();
-    jumpToTop();
-    expect(scrollTo).not.toHaveBeenCalled();
+describe('shouldStartAtTop (the client page opening)', () => {
+  const loadedAt = (url: string | null) =>
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue((url ? [{ name: url }] : []) as unknown as PerformanceEntryList);
+  beforeEach(() => resetShellNavForTests());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('from another page of the site: yes; on the page load of this address itself: no', () => {
+    loadedAt(`http://localhost:3000/clients/${ID}/training?view=2w`);
+    expect(shouldStartAtTop()).toBe(false);
+    // Later in the same document (Home, then this client again): an in-app opening.
+    expect(shouldStartAtTop()).toBe(true);
+    resetShellNavForTests();
+    loadedAt('http://localhost:3000/home');
+    expect(shouldStartAtTop()).toBe(true);
   });
 
-  it('after a refresh, undoes the first jump to the top once, then is spent', () => {
-    noteRouterRefresh();
-    moveInPlace(`/clients/${ID}/training?view=4w`, { scroll: false });
-    jumpToTop();
-    expect(y).toBe(300);
-    jumpToTop();
-    expect(y).toBe(0);
-    // Spent: the next same-tab move after no refresh holds nothing.
-    y = 200;
-    moveInPlace(`/clients/${ID}/training?view=1w`, { scroll: false });
-    jumpToTop();
-    expect(y).toBe(0);
+  it('not after Back or Forward, nor for a #heading', () => {
+    loadedAt('http://localhost:3000/home');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(shouldStartAtTop()).toBe(false);
+    expect(shouldStartAtTop(Date.now() + 5000)).toBe(true);
+    window.history.replaceState(null, '', `/clients/${ID}/training#message-history`);
+    expect(shouldStartAtTop(Date.now() + 5000)).toBe(false);
   });
 });

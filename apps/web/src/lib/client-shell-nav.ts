@@ -4,34 +4,6 @@ import { clientShellRoute } from './client-shell-paths';
 // another client page address needs only a history change (which Next.js's router follows), never a request to the
 // server. Anything else is a real navigation and goes through the router as before (`fallback`). Browser only.
 
-/** A "scroll to the top" Next.js may still hold from a refresh of the page (see holdScroll). */
-let routerScrollPending = false;
-
-/** Called by the shell when Next.js re-rendered the page (a server action that revalidated, router.refresh()). */
-export function noteRouterRefresh(): void {
-  routerScrollPending = true;
-}
-
-/**
- * Keeps the page where it is after an in-place change of days or week. After a refresh of the page (a save that
- * revalidated), Next.js's router can still hold a "scroll to the top" and applies it on the next history change. Only
- * then is the first such jump within a moment undone, once.
- */
-export function holdScroll(): void {
-  if (!routerScrollPending) return;
-  routerScrollPending = false;
-  const y = window.scrollY;
-  if (y === 0) return;
-  const stop = () => window.removeEventListener('scroll', onScroll);
-  const onScroll = () => {
-    if (window.scrollY !== 0) return;
-    stop();
-    window.scrollTo(0, y);
-  };
-  window.addEventListener('scroll', onScroll, { passive: true });
-  setTimeout(stop, 2000);
-}
-
 /**
  * Opens `href` in place when it is a client page address (true), else leaves it to the caller (false).
  * `scroll: false` keeps the page where it is (as the router's own option); another tab otherwise starts at the top.
@@ -44,8 +16,8 @@ export function moveInPlace(href: string, { replace = false, scroll = true }: { 
   const to = `${url.pathname}${url.search}${url.hash}`;
   if (replace) window.history.replaceState(null, '', to);
   else window.history.pushState(null, '', to);
+  // The page itself is never scrolled by Next.js's router (app/(coach-shell)/client-shell/page.tsx), so this is all.
   if (scroll && otherTab && !url.hash) window.scrollTo(0, 0);
-  else if (!otherTab || !scroll) holdScroll();
   return true;
 }
 
@@ -59,4 +31,46 @@ export function navigate(
   const o = options.scroll === false ? { scroll: false } : undefined;
   if (options.replace) router.replace(href, o);
   else router.push(href, o);
+}
+
+/** When Back or Forward last moved this tab (a history traversal: the browser puts the scroll back itself). */
+let traversedAt = 0;
+/** Whether the client page has been drawn before in this document (the first time may be the page load itself). */
+let shownBefore = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    traversedAt = Date.now();
+  });
+}
+
+/**
+ * The client page just opened: should it start at the top? Yes when another page of the site opened it (Home's or
+ * Activity's link: Next.js's router doesn't scroll this page, see app/(coach-shell)/client-shell/page.tsx). No on the
+ * page load itself (the browser decides, as for any page), after Back or Forward (the browser restores where the
+ * coach was), or for a #heading (the page scrolls to it once its data is in).
+ */
+export function shouldStartAtTop(now = Date.now()): boolean {
+  const first = !shownBefore;
+  shownBefore = true;
+  if (window.location.hash) return false;
+  if (now - traversedAt < 1500) return false;
+  if (first) {
+    // The document's own load of this very address: not an in-app navigation.
+    const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    if (entry) {
+      try {
+        const loaded = new URL(entry.name);
+        if (loaded.pathname === window.location.pathname) return false;
+      } catch {
+        // An unreadable entry: treat as in-app.
+      }
+    }
+  }
+  return true;
+}
+
+/** Tests only. */
+export function resetShellNavForTests(): void {
+  traversedAt = 0;
+  shownBefore = false;
 }
