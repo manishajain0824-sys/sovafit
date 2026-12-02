@@ -13,7 +13,7 @@ import { TIME_ZONE_COOKIE, validTimeZone } from '@/app/(coach)/clients/[clientId
 import { longDate } from '@/lib/billing-read';
 import { ClientPageRefreshProvider } from '@/lib/client-page-refresh';
 import { setActionSync, takeSynced } from '@/lib/client-shell-actions';
-import { moveInPlace, noteRouterRefresh } from '@/lib/client-shell-nav';
+import { moveInPlace } from '@/lib/client-shell-nav';
 import { clientShellRoute, type ClientShellRoute } from '@/lib/client-shell-paths';
 import { cookieValue } from '@/lib/cookie-value';
 import { useCoach } from '@/lib/coach-gate/use-coach';
@@ -179,8 +179,6 @@ export function ClientShell({ stamp }: { stamp: object }) {
   const firstStamp = useRef(stamp);
   useEffect(() => {
     if (stamp === firstStamp.current) return;
-    // Next.js may now hold a "scroll to the top" for the next history change (lib/client-shell-nav.ts holdScroll).
-    noteRouterRefresh();
     // Already re-read for the save that caused this re-render (takeSynced); any other refresh reads now.
     if (!takeSynced()) reload();
   }, [stamp, reload]);
@@ -198,6 +196,16 @@ export function ClientShell({ stamp }: { stamp: object }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [supabase, coach, clientId, reloads],
   );
+
+  // Another client opened in this page (an in-app link from elsewhere on it) starts at the top, as a new page did: the
+  // router itself never scrolls this page (page.tsx).
+  const shownClient = useRef(clientId);
+  useEffect(() => {
+    if (!clientId || shownClient.current === clientId) return;
+    const first = shownClient.current === null;
+    shownClient.current = clientId;
+    if (!first && !window.location.hash) window.scrollTo(0, 0);
+  }, [clientId]);
 
   const [frame, setFrame] = useState<{ clientId: string; client: ClientRef | null; frame: ClientFrame | null } | null>(null);
   const [tab, setTab] = useState<TabLoad | null>(null);

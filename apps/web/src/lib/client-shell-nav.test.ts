@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { holdScroll, moveInPlace, navigate, noteRouterRefresh } from './client-shell-nav';
+import { moveInPlace, navigate } from './client-shell-nav';
 
 const ID = '3f2b8c1e-5d4a-4b6f-9e21-0a7c6d5e4f3b';
 const router = () => ({ push: vi.fn(), replace: vi.fn() });
@@ -18,11 +18,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-/** The router's leftover "scroll to the top" landing, as a scroll event. */
-const jumpToTop = () => {
-  y = 0;
-  window.dispatchEvent(new Event('scroll'));
-};
 
 describe('client page moves in place', () => {
   it('another client page address: a history change only (push, or replace when asked), never the router', () => {
@@ -50,28 +45,6 @@ describe('client page moves in place', () => {
     moveInPlace(`/clients/${ID}/training?view=1w`);
     expect(y).toBe(300);
     moveInPlace(`/clients/${ID}/metrics`);
-    expect(y).toBe(0);
-  });
-});
-
-describe('holdScroll', () => {
-  it('does nothing unless the page was just refreshed by the server (no pending router scroll)', () => {
-    holdScroll();
-    jumpToTop();
-    expect(scrollTo).not.toHaveBeenCalled();
-  });
-
-  it('after a refresh, undoes the first jump to the top once, then is spent', () => {
-    noteRouterRefresh();
-    moveInPlace(`/clients/${ID}/training?view=4w`, { scroll: false });
-    jumpToTop();
-    expect(y).toBe(300);
-    jumpToTop();
-    expect(y).toBe(0);
-    // Spent: the next same-tab move after no refresh holds nothing.
-    y = 200;
-    moveInPlace(`/clients/${ID}/training?view=1w`, { scroll: false });
-    jumpToTop();
     expect(y).toBe(0);
   });
 });
