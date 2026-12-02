@@ -1,6 +1,6 @@
 // What one press of − or + does to a set's number. Pure, shared by the phone and the dashboard.
-import { distanceUnitFor, fromMeters, kgToInput, toKg, toMeters } from '../units/units';
-import type { Units } from '../units/units';
+import { distanceUnitFor, fromMeters, kgToInput, toKg, toMeters, weightUnitOf } from '../units/units';
+import type { UnitsLike } from '../units/units';
 
 export type StepField = 'weight' | 'reps' | 'duration' | 'distance';
 
@@ -15,7 +15,8 @@ const DISTANCE_STEP = 0.1;
  * One press of − (-1) or + (1). `current` is in stored units (kg, reps, s, m) and so is the result. Null stays
  * null on −. A press that would pass the highest value the log accepts leaves the number as it is.
  */
-export function stepSetValue(field: StepField, current: number | null, direction: 1 | -1, units: Units): number | null {
+export function stepSetValue(field: StepField, current: number | null, direction: 1 | -1, prefs: UnitsLike): number | null {
+  const units = weightUnitOf(prefs);
   if (current === null && direction === -1) return null;
   switch (field) {
     case 'weight': {
@@ -34,7 +35,7 @@ export function stepSetValue(field: StepField, current: number | null, direction
       return next > MAX_DURATION_S ? current : next;
     }
     case 'distance': {
-      const unit = distanceUnitFor(units);
+      const unit = distanceUnitFor(prefs);
       const shown = current === null ? 0 : fromMeters(current, unit);
       const m = toMeters(Math.max(0, Math.round((shown + direction * DISTANCE_STEP) * 100) / 100), unit);
       return m > MAX_DISTANCE_M ? current : m;

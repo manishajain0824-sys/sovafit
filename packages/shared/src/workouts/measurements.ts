@@ -6,8 +6,8 @@
 // Distance exercises keep their kind: distance can't be picked, and their measurements can't be changed.
 import { FALLBACK_TRACKING_TYPE, isTrackingType, toTrackingType } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
-import { distanceUnitFor, weightUnitLabel } from '../units/units';
-import type { Units } from '../units/units';
+import { distanceUnitFor, weightUnitLabel, weightUnitOf } from '../units/units';
+import type { UnitsLike } from '../units/units';
 import { targetFieldsFor } from './targets';
 import { validTempo } from './tempo';
 
@@ -71,9 +71,10 @@ const COLUMN_ORDER: readonly SetColumnField[] = ['weight', 'reps', 'duration', '
  */
 export function setColumns(
   trackingType: TrackingType,
-  units: Units,
+  prefs: UnitsLike,
   opts: { eachSide?: boolean | undefined; weightPerSide?: boolean | undefined } = {},
 ): SetColumn[] {
+  const units = weightUnitOf(prefs);
   const known = isTrackingType(trackingType) ? trackingType : FALLBACK_TRACKING_TYPE;
   const fields = targetFieldsFor(known);
   const each = opts.eachSide === true ? ' EACH' : '';
@@ -89,7 +90,7 @@ export function setColumns(
       case 'duration':
         return { field, heading: 'TIME' };
       case 'distance':
-        return { field, heading: distanceUnitFor(units).toUpperCase() };
+        return { field, heading: distanceUnitFor(prefs).toUpperCase() };
     }
   });
 }

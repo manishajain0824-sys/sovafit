@@ -3682,6 +3682,7 @@ export type Database = {
           avatar_path: string | null
           bio: string
           created_at: string | null
+          distance_unit: string | null
           first_name: string
           full_name: string
           id: string
@@ -3694,6 +3695,7 @@ export type Database = {
           avatar_path?: string | null
           bio?: string
           created_at?: string | null
+          distance_unit?: string | null
           first_name?: string
           full_name?: string
           id: string
@@ -3706,6 +3708,7 @@ export type Database = {
           avatar_path?: string | null
           bio?: string
           created_at?: string | null
+          distance_unit?: string | null
           first_name?: string
           full_name?: string
           id?: string
