@@ -17,8 +17,8 @@
 //   Sets card (a superset outlines the current round's row)
 //   footer: single "Next: <exercise>" / "Finish workout"; superset ‹ Prev · 7 of 21 done · Next ›
 // After a superset's round set is ticked, it moves on by itself after a short "Moving to … Stay" pause.
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { Alert, Animated, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Alert, Animated, Easing, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   advanceAfterTick,
@@ -51,6 +51,8 @@ import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
 import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
 import { finishPrompt } from '@/lib/logger-v2-finish';
 import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
+import { dragOffset, startProgress, transitionMs } from '@/lib/logger-v2-transition';
+import { useReduceMotion } from '@/components/ui/button';
 import { holdStop, stepOnScreen, type HeldStop } from '@/lib/logger-v2-hold';
 import { setsCard } from '@/lib/logger-v2-rows';
 import { supersetLetters } from '@/lib/workouts';
@@ -71,8 +73,6 @@ const KEYBOARD_ROOM = 56;
 export const ADVANCE_MS = 700;
 /** A tick not seen in the log within this long is dropped (a dialog took over, or it failed). */
 const PENDING_TICK_MS = 5000;
-/** The slide between steps. */
-const SLIDE_MS = 220;
 
 /** A page's scroll view that makes room for the keypad (the classic logger's PageScroll, passed in). */
 export type PageScrollComponent = ComponentType<{ page: number; children: ReactNode; restoreAfterKeyboard?: boolean } & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>>;
@@ -85,25 +85,6 @@ function useElapsed(startedAt: string): string {
     return () => clearInterval(t);
   }, []);
   return elapsedLabel(startedAt, now);
-}
-
-/** A smooth horizontal slide in from the side we moved towards, each time the step changes. */
-function useSlide(key: string, dir: { current: number }, width: number) {
-  const x = useRef(new Animated.Value(0)).current;
-  const fade = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    const d = dir.current;
-    dir.current = 0;
-    if (d === 0) return;
-    x.setValue(d * Math.min(120, width * 0.3));
-    fade.setValue(0.35);
-    Animated.parallel([
-      Animated.timing(x, { toValue: 0, duration: SLIDE_MS, useNativeDriver: true }),
-      Animated.timing(fade, { toValue: 1, duration: SLIDE_MS, useNativeDriver: true }),
-    ]).start();
-    // Only a new step slides.
-  }, [key]);
-  return { transform: [{ translateX: x }], opacity: fade };
 }
 
 export function LoggerV2Pages({
@@ -190,18 +171,41 @@ export function LoggerV2Pages({
   const at = shown.at;
   const atRef = useRef(at);
   atRef.current = at;
-  const dir = useRef(0);
+  // The step transition (lib/logger-v2-transition.ts): the old step slides out while the new one slides in, side by
+  // side, native driver; a swipe finishes from where the finger left it; Reduce Motion cross-fades.
+  const reduceMotion = useReduceMotion();
+  const [bodyWidth, setBodyWidth] = useState(windowWidth);
+  const moveAt = useRef(new Animated.Value(1)).current;
+  const dirWidth = useRef(new Animated.Value(0)).current;
+  const drag = useRef(new Animated.Value(0)).current;
+  const dragged = useRef(0);
+  const lastBody = useRef<{ key: string; el: ReactNode } | null>(null);
+  const [leaving, setLeaving] = useState<{ key: string; el: ReactNode } | null>(null);
+  const pendingMove = useRef<{ from: number; dir: 1 | -1 } | null>(null);
+  const motion = useMemo(() => {
+    const left = moveAt.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+    return {
+      // Old: 0 → -dir·width; new: dir·width → 0 (plus the finger while dragging).
+      oldX: Animated.multiply(moveAt, Animated.multiply(dirWidth, -1)),
+      newX: Animated.add(Animated.multiply(left, dirWidth), drag),
+      oldFade: left,
+      newFade: moveAt,
+    };
+  }, [moveAt, dirWidth, drag]);
 
   // "Moving to … Stay": the step a tick is about to move on to.
   const [advance, setAdvance] = useState<{ to: Stop; name: string; from: string } | null>(null);
   const pendingTick = useRef<{ from: string; setId: string; at: number } | null>(null);
 
-  const go = (to: Stop | null, way: -1 | 1) => {
+  const go = (to: Stop | null, way: -1 | 1, from = 0) => {
     if (!to) return;
     pendingTick.current = null;
     setAdvance(null);
     Keyboard.dismiss();
-    dir.current = way;
+    // The step on screen now slides out; its values only change once the new step is drawn (useLayoutEffect below).
+    moveAt.stopAnimation();
+    pendingMove.current = { from, dir: way };
+    setLeaving(lastBody.current);
     setHeld(holdStop(log, to));
     if (to.blockIndex === blockIndex) return;
     for (let s = 0; s < sections.length; s += 1) {
@@ -216,16 +220,34 @@ export function LoggerV2Pages({
   // diagonal swipe; it never claims while a finger is on a set row (rowHeld), and keeps the swipe once it has it.
   const stepsRef = useRef<{ prev: Stop | null; next: Stop | null }>({ prev: null, next: null });
   const rowHeld = useRef(false);
+  const reduceRef = useRef(reduceMotion);
+  reduceRef.current = reduceMotion;
+  const widthRef = useRef(bodyWidth);
+  widthRef.current = bodyWidth;
   const bodySwipe = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponderCapture: (_e, g) => claimsSwipe(g.dx, g.dy, rowHeld.current),
         onPanResponderTerminationRequest: () => false,
+        // The step follows the finger (only a little at an end).
+        onPanResponderMove: (_e, g) => {
+          if (reduceRef.current) return;
+          const { prev, next } = stepsRef.current;
+          dragged.current = dragOffset(g.dx, prev !== null, next !== null);
+          drag.setValue(dragged.current);
+        },
         onPanResponderRelease: (_e, g) => {
           const way = swipeStep(g.dx, g.dy, g.vx);
           const { prev, next } = stepsRef.current;
-          if (way > 0 && next) goRef.current(next, 1);
-          else if (way < 0 && prev) goRef.current(prev, -1);
+          const from = startProgress(dragged.current, widthRef.current);
+          if (way > 0 && next) return goRef.current(next, 1, from);
+          if (way < 0 && prev) return goRef.current(prev, -1, from);
+          dragged.current = 0;
+          Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
+        },
+        onPanResponderTerminate: () => {
+          dragged.current = 0;
+          Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
         },
       }),
     [],
@@ -310,7 +332,25 @@ export function LoggerV2Pages({
       },
     [baseTable],
   );
-  const slide = useSlide(at ? stopKey(at) : '', dir, windowWidth);
+  const atKey = at ? stopKey(at) : '';
+  // Once the new step is drawn (before it paints): place both steps where the move starts, then run it.
+  useLayoutEffect(() => {
+    const move = pendingMove.current;
+    pendingMove.current = null;
+    if (!move) return;
+    dirWidth.setValue(reduceRef.current ? 0 : move.dir * widthRef.current);
+    moveAt.setValue(move.from);
+    drag.setValue(0);
+    dragged.current = 0;
+    Animated.timing(moveAt, {
+      toValue: 1,
+      duration: transitionMs(move.from, reduceRef.current),
+      easing: reduceRef.current ? (t: number) => t : Easing.out((t: number) => Easing.cubic(t)),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) setLeaving(null);
+    });
+  }, [atKey, dirWidth, moveAt, drag]);
 
   if (!page || !model || !at) return null;
   const block = log.blocks[blockIndex];
@@ -369,40 +409,8 @@ export function LoggerV2Pages({
   const onMore = readOnly || !ex ? null : () => setMenuOpen(true);
   const position = blockOrder.indexOf(blockIndex) + 1;
 
-  return (
-    <LogLayoutOverride layout={layout}>
-      <RowSwipeContext.Provider value={swipeHost}>
-        <View style={styles.fill}>
-          <View style={[styles.header, { paddingTop: insets.top + space[1], paddingHorizontal: space[3], paddingBottom: space[2], gap: space[2] }]}>
-            <Divider edge="bottom" />
-            <CloseButton testID="close-section" onPress={onClose} accessibilityLabel={readOnly ? 'Back' : 'Leave workout. Asks: keep going later or discard.'} />
-            <Pressable
-              testID="pages-title"
-              onPress={onSections}
-              accessibilityRole="button"
-              accessibilityLabel={superset ? title : `${title}, exercise ${position} of ${blockOrder.length}`}
-              accessibilityHint="Shows every exercise, to jump to any of them."
-              style={({ pressed }) => [styles.headerTitle, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text style={[logText('sectionHeading'), styles.centre]} numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
-                {superset ? `${title} ▾` : title}
-              </Text>
-              {superset ? null : (
-                <Text testID="pages-position" style={[text('caption'), styles.soft, styles.centre]} numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
-                  Exercise {position} of {blockOrder.length} ▾
-                </Text>
-              )}
-            </Pressable>
-            {superset ? (
-              <Text testID="log-elapsed" style={[text('caption'), styles.elapsed]} numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>
-                {elapsed}
-              </Text>
-            ) : (
-              // Balances the × so the title stays centred (no time on a single exercise: the mock-up).
-              <View style={styles.elapsed} />
-            )}
-          </View>
-          <Animated.View style={[styles.fill, slide]}>
+  const bodyEl = (
+    <>
             {superset && ex ? (
               <View style={[styles.column, { maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: compact ? space[2] : space[3] }]}>
                 <View testID="round-row" style={[styles.roundRow, { paddingHorizontal: layout.gutter, gap: space[2] }]}>
@@ -441,7 +449,6 @@ export function LoggerV2Pages({
                 />
               </View>
             ) : null}
-            {/* A single exercise's header sits above the body swipe (its own native pager would otherwise move a second step). */}
             {!superset && model.kind !== 'option' && ex ? (
               <View style={[styles.column, { maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter }]}>
                 <ClassicHeader
@@ -459,8 +466,6 @@ export function LoggerV2Pages({
                 />
               </View>
             ) : null}
-            {/* The body swipe wraps the page's vertical scroll, so it can take a sideways swipe before the scroll does. */}
-            <View testID="step-body" style={styles.fill} {...bodySwipe.panHandlers}>
             <Scroll
               page={here.page}
               restoreAfterKeyboard
@@ -519,8 +524,60 @@ export function LoggerV2Pages({
                 ) : null}
               </View>
             </Scroll>
-            </View>
-          </Animated.View>
+    </>
+  );
+  lastBody.current = { key, el: bodyEl };
+  return (
+    <LogLayoutOverride layout={layout}>
+      <RowSwipeContext.Provider value={swipeHost}>
+        <View style={styles.fill}>
+          <View style={[styles.header, { paddingTop: insets.top + space[1], paddingHorizontal: space[3], paddingBottom: space[2], gap: space[2] }]}>
+            <Divider edge="bottom" />
+            <CloseButton testID="close-section" onPress={onClose} accessibilityLabel={readOnly ? 'Back' : 'Leave workout. Asks: keep going later or discard.'} />
+            <Pressable
+              testID="pages-title"
+              onPress={onSections}
+              accessibilityRole="button"
+              accessibilityLabel={superset ? title : `${title}, exercise ${position} of ${blockOrder.length}`}
+              accessibilityHint="Shows every exercise, to jump to any of them."
+              style={({ pressed }) => [styles.headerTitle, pressed && { opacity: pressedOpacity }]}
+            >
+              <Text style={[logText('sectionHeading'), styles.centre]} numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
+                {superset ? `${title} ▾` : title}
+              </Text>
+              {superset ? null : (
+                <Text testID="pages-position" style={[text('caption'), styles.soft, styles.centre]} numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
+                  Exercise {position} of {blockOrder.length} ▾
+                </Text>
+              )}
+            </Pressable>
+            {superset ? (
+              <Text testID="log-elapsed" style={[text('caption'), styles.elapsed]} numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>
+                {elapsed}
+              </Text>
+            ) : (
+              // Balances the × so the title stays centred (no time on a single exercise: the mock-up).
+              <View style={styles.elapsed} />
+            )}
+          </View>
+          {/* The step: a sideways swipe anywhere on it moves one step (it wraps the vertical scroll, so it can take a
+              slightly diagonal swipe first); the old step slides out while the new one slides in. */}
+          <View testID="step-body" style={[styles.fill, styles.clip]} onLayout={(e) => setBodyWidth(e.nativeEvent.layout.width)} {...bodySwipe.panHandlers}>
+            {leaving && leaving.key !== key ? (
+              <Animated.View
+                key={leaving.key}
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={[StyleSheet.absoluteFill, reduceMotion ? { opacity: motion.oldFade } : { transform: [{ translateX: motion.oldX }] }]}
+              >
+                {leaving.el}
+              </Animated.View>
+            ) : null}
+            <Animated.View key={key} style={[StyleSheet.absoluteFill, { transform: [{ translateX: motion.newX }] }, reduceMotion && leaving ? { opacity: motion.newFade } : null]}>
+              {bodyEl}
+            </Animated.View>
+          </View>
           <View pointerEvents="box-none" style={[styles.toast, { bottom: footerHeight + space[2], paddingHorizontal: layout.gutter }]}>
             <View pointerEvents="box-none" style={[styles.column, { maxWidth: layout.maxWidth }]} onLayout={(e) => setToastHeight(e.nativeEvent.layout.height)}>
               {advance ? (
@@ -565,6 +622,7 @@ export function LoggerV2Pages({
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
+  clip: { overflow: 'hidden' },
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.bg },
   headerTitle: { flex: 1, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
