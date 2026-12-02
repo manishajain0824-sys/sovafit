@@ -2,12 +2,12 @@
 // 30 Nov 2026). SET · LB · REPS headings at one size, no Last time column, round ticks, the done row in sage, the set
 // being worked on outlined. A half swipe left on a row shows a red Delete that needs a tap (the current logger's
 // swipe, built-in PanResponder + Animated); the row's "•••" stays as the visible way to the same actions.
-import { memo, useContext, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
+import { memo, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { UnitsLike } from '@caltracker/shared';
 import { TrashIcon } from '@/components/ui/icons';
-import { Cell, FieldNavContext, SpeedCaption, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
+import { Cell, FieldNavContext, SpeedCaption, useRowNumberSize, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
 import type { RowModel } from '@/lib/log-flow-model';
 import type { SetsCardModel } from '@/lib/logger-v2-rows';
 import { useLogLayout } from '@/lib/log-layout';
@@ -64,6 +64,8 @@ function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers
     if (canDrop && e.nativeEvent.actionName === 'addDrop') handlers.onAddDrop(row);
   };
   const outlined = row.done ? false : recent || (row.current && !readOnly);
+  const [boxWidth, setBoxWidth] = useState(0);
+  const numberSize = useRowNumberSize(row.cells, boxWidth);
   return (
     <View testID={`swipe-${id}`} style={[styles.swipeBox, { borderRadius: radius.input }]} {...swipe.handlers}>
       {swipe.revealed ? (
@@ -118,6 +120,8 @@ function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers
                 testID={`actual-${cell.field}-${id}`}
                 unitAt="none"
                 faded={false}
+                onWidth={ci === 0 ? setBoxWidth : undefined}
+                numberSize={numberSize}
                 disabled={false}
                 readOnly={readOnly}
                 nav={{ page, order: order * 10 + ci }}

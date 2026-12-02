@@ -26,6 +26,7 @@ import { revealDelta } from '@/lib/keyboard-reveal';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
 import { useReduceMotion } from '@/components/ui/button';
+import { rowNumberSize } from '@/lib/superset-table';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
 import { lastColumnWidth, useLogLayout } from '@/lib/log-layout';
@@ -57,19 +58,22 @@ const MAX_FONT_SCALE = logMaxFontScale(1.4);
 const NARROW_BOX = 84;
 /** A narrow box (a superset row or an iPhone SE): the number one step smaller (24 → 20) so "132.5" still fits whole. */
 const NARROW_STEP = 4;
-/** A digit of the bold logging font is about this much of its size wide; the box keeps a little air each side. */
-const DIGIT_EM = 0.72;
-const BOX_AIR = 14;
-const MIN_NUMBER = 12;
-
 /**
- * The number's size in its box: the layout's size, smaller only when the text would not fit on one line (a cardio row
- * has four boxes, and "30:00" or "1:02:05" must never wrap). Unknown width (first layout): the layout's size.
+ * The number size for every box on a row (rowNumberSize): the layout's size (a step smaller in a narrow box), smaller
+ * for the whole row only when one of its numbers would not fit at the phone's text size. Undefined until the first box
+ * has been measured: the box then uses the layout's size as before.
  */
-export function fitNumber(text: string, boxWidth: number, size: number): number {
-  if (boxWidth <= 0 || text.length === 0) return size;
-  const fits = (boxWidth - BOX_AIR) / (DIGIT_EM * text.length);
-  return Math.max(MIN_NUMBER, Math.min(size, Math.floor(fits)));
+export function useRowNumberSize(cells: readonly Pick<CellModel, 'value' | 'placeholder'>[], boxWidth: number): number | undefined {
+  const layout = useLogLayout();
+  const { fontScale } = useWindowDimensions();
+  if (boxWidth <= 0) return undefined;
+  const base = boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number;
+  return rowNumberSize(
+    cells.map((c) => c.value || c.placeholder),
+    boxWidth,
+    base,
+    Math.min(fontScale, MAX_FONT_SCALE),
+  );
 }
 
 /**
@@ -423,6 +427,7 @@ export function Cell({
   nav,
   onType,
   fontSize,
+  numberSize,
 }: {
   cell: CellModel;
   row: RowModel;
@@ -442,6 +447,8 @@ export function Cell({
   onType: (patch: ActualPatch) => void;
   /** The superset table: the number's size, worked out from its column's width (tableNumberSize), and a slimmer box. */
   fontSize?: (shown: string) => number;
+  /** The row's one number size (useRowNumberSize); undefined: the layout's size. */
+  numberSize?: number | undefined;
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
@@ -558,7 +565,11 @@ export function Cell({
       style={[
         text('sectionHeading'),
         styles.number,
-        { fontSize: fontSize ? fontSize(draft || cell.placeholder) : fitNumber(draft || cell.placeholder, boxWidth, boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number) },
+        {
+          fontSize: fontSize
+            ? fontSize(draft || cell.placeholder)
+            : (numberSize ?? (boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number)),
+        },
         styles.inputInner,
         { minHeight: layout.box - 2 * borderWidth.secondaryButton, textAlign: inside ? 'right' : 'center' },
       ]}
@@ -716,6 +727,7 @@ function SetRowLineView({
     if (boxWidth > 0) insidePrev.current = inside;
     unitAt = inside ? 'inside' : 'below';
   }
+  const numberSize = useRowNumberSize(row.cells, boxWidth);
   const locked = disabled || readOnly;
   const setWords = row.name.charAt(0).toLowerCase() + row.name.slice(1);
   const who = `${exerciseLabel ? `${exerciseLabel}, ` : ''}${row.name}, `;
@@ -815,7 +827,8 @@ function SetRowLineView({
             testID={`actual-${cell.field}-${id}`}
             unitAt={unitAt}
             faded={faded}
-            onWidth={ci === 0 && unitBelow ? setBoxWidth : undefined}
+            onWidth={ci === 0 ? setBoxWidth : undefined}
+            numberSize={numberSize}
             disabled={disabled}
             readOnly={readOnly}
             nav={page === undefined ? null : { page, order: order * 10 + ci }}

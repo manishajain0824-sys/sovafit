@@ -204,6 +204,21 @@ export function tableNumberSize(text: string, columnWidth: number, logSize: numb
   return Math.max(12, Math.min(logSize, Math.floor((columnWidth - BOX_PAD) / (chars * DIGIT_WIDTH))));
 }
 
+/**
+ * One size for every number on a logger row (a cardio row has four boxes, and "30:00" or "1:02:05" must never wrap):
+ * the row's `size` while every box's text fits (so an ordinary weight × reps row looks exactly as before), else the
+ * size the longest text needs (tableNumberSize), the same for the whole row. `textScale` is the phone's text size as
+ * the box applies it (font scale, capped at the logger's maximum): the box draws `size × textScale`, so the fit is
+ * worked out at that size and given back unscaled. Unknown width (first layout): `size`.
+ */
+export function rowNumberSize(texts: readonly string[], boxWidth: number, size: number, textScale: number): number {
+  if (boxWidth <= 0) return size;
+  const scale = textScale > 0 ? textScale : 1;
+  const drawn = size * scale;
+  const fit = Math.min(drawn, ...texts.filter((t) => t.length > 0).map((t) => tableNumberSize(t, boxWidth, drawn)));
+  return fit >= drawn ? size : fit / scale;
+}
+
 /** One set on a table line: its exercise (log id) and the set. */
 export type LineSet = { logExerciseId: string; setId: string };
 
