@@ -56,10 +56,22 @@ function alpha(c: string): number {
 
 const opaque = (p: Pair) => alpha(p.light) === 1 && alpha(p.dark) === 1;
 
-/** Two colours can meet unless they hang on opposite answers to the same condition. */
-function compatible(a: Pair, b: Pair): boolean {
-  return Object.entries(a.when ?? {}).every(([k, v]) => b.when?.[k] === undefined || b.when[k] === v);
+/** Whether two known answers can't both hold: `on` vs `!on`, or `x === 'a'` and `x === 'b'` both true. */
+function conflicts(k1: string, v1: boolean, k2: string, v2: boolean): boolean {
+  if (k1 === k2) return v1 !== v2;
+  if (!v1 || !v2) return false;
+  const a = /^(.+?) === (.+)$/.exec(k1);
+  const b = /^(.+?) === (.+)$/.exec(k2);
+  return !!a && !!b && a[1] === b[1] && a[2] !== b[2];
 }
+
+/** Whether a colour's conditions fit what is known (`known` is another colour's or the JSX branch's). */
+export function fits(when: Pair['when'], known: Pair['when']): boolean {
+  return Object.entries(when ?? {}).every(([k, v]) => Object.entries(known ?? {}).every(([k2, v2]) => !conflicts(k, v, k2, v2)));
+}
+
+/** Two colours can meet unless they hang on answers that can't both hold. */
+const compatible = (a: Pair, b: Pair) => fits(a.when, b.when);
 
 /** Marks colours as applying only when `cond` is `value` (dropping any that already need the opposite answer). */
 function tag(ps: Pair[] | undefined, cond: string, value: boolean): Pair[] {
@@ -247,15 +259,15 @@ function read(file: string, source: string, table: ColourTable, sheets: Record<s
     n.forEachChild(collect);
   });
 
-  return { sf, sheets: local, style, colour, condition, conjuncts, strip };
+  return { sf, sheets: local, style, colour, condition, conjuncts };
 }
 
 /** Scans one file. `sheets` holds StyleSheets exported by other files (`foodText.title`), keyed `name.key`. */
 export function scanSource(file: string, source: string, table: ColourTable, sheets: Record<string, StyleInfo> = {}): Hit[] {
-  const { sf, style, colour, condition, conjuncts, strip } = read(file, source, table, sheets);
+  const { sf, style, colour, condition, conjuncts } = read(file, source, table, sheets);
   type Ctx = Readonly<Record<string, boolean>>;
   /** Drops colours that need the opposite of what is known where the element is drawn (`done ? <A/> : <B/>`). */
-  const within = (ps: Pair[], ctx: Ctx) => ps.filter((p) => Object.entries(p.when ?? {}).every(([k, v]) => ctx[k] === undefined || ctx[k] === v));
+  const within = (ps: Pair[], ctx: Ctx) => ps.filter((p) => fits(p.when, ctx));
   const knowing = (ctx: Ctx, cond: ts.Expression, value: boolean): Ctx => {
     const parts = conjuncts(cond);
     if (parts.length > 1 && !value) return ctx;
@@ -328,8 +340,8 @@ export function scanSource(file: string, source: string, table: ColourTable, she
 
 /** The StyleSheets a file exports (`export const foodText = StyleSheet.create(…)`), for other files to resolve. */
 export function exportedSheets(file: string, source: string, table: ColourTable): Record<string, StyleInfo> {
-  const names = new Set([...source.matchAll(/export const (\w+) = StyleSheet\.create/g)].map((m) => m[1]!));
+  const names = new Set([...source.matchAll(/export const (\w+) = StyleSheet\.create/g)].map((m) => m[1]));
   if (!names.size) return {};
   const { sheets } = read(file, source, table, {});
-  return Object.fromEntries(Object.entries(sheets).filter(([k]) => names.has(k.split('.')[0]!)));
+  return Object.fromEntries(Object.entries(sheets).filter(([k]) => names.has(k.split('.')[0])));
 }

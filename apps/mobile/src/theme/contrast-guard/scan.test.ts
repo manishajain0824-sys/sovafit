@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { CONTRAST_ALLOWLIST } from './allowlist';
 import { exportedSheets, scanSource, type ColourTable, type StyleInfo } from './scan';
+import { colourTable as buildTable } from './table';
 
 // theme.ts builds its colours with dynamicColor(light, dark); here each one keeps both halves, so the scan can check
 // every named colour (palette.*, photoCard.*, white, segmentOnText…) in both themes from the real source of truth.
@@ -11,23 +12,7 @@ vi.mock('../dynamic-color', () => ({
   pinDynamicColors: () => {},
 }));
 
-const COLOUR = /^(#[0-9a-f]{3,8}|rgba?\(.*\))$/i;
-type Both = { light: string; dark: string };
-const isBoth = (v: unknown): v is Both => typeof v === 'object' && v !== null && 'light' in v && 'dark' in v;
-
-async function colourTable(): Promise<ColourTable> {
-  const theme: Record<string, unknown> = await import('../theme');
-  const table: ColourTable = {};
-  const add = (name: string, v: unknown) => {
-    if (isBoth(v)) table[name] = { ...v, label: name };
-    else if (typeof v === 'string' && COLOUR.test(v)) table[name] = { light: v, dark: v, label: name };
-  };
-  for (const [name, v] of Object.entries(theme)) {
-    add(name, v);
-    if (typeof v === 'object' && v !== null && !isBoth(v)) for (const [k, inner] of Object.entries(v)) add(`${name}.${k}`, inner);
-  }
-  return table;
-}
+const colourTable = async (): Promise<ColourTable> => buildTable(await import('../theme'));
 
 const SRC = join(__dirname, '..', '..');
 function files(dir: string): string[] {
@@ -88,7 +73,7 @@ describe('Light/Dark contrast scan', () => {
   it('finds no unreadable text in the app, in Light or Dark', async () => {
     const table = await colourTable();
     const all = files(SRC).map((f) => ({ rel: relative(SRC, f), source: readFileSync(f, 'utf8') }));
-    const sheets: Record<string, StyleInfo> = Object.assign({}, ...all.map((f) => exportedSheets(f.rel, f.source, table)));
+    const sheets: Record<string, StyleInfo> = Object.fromEntries(all.flatMap((f) => Object.entries(exportedSheets(f.rel, f.source, table))));
     const hits = all.filter((f) => f.rel.endsWith('.tsx')).flatMap((f) => scanSource(f.rel, f.source, table, sheets));
     const allowed = new Set(CONTRAST_ALLOWLIST.map((a) => a.key));
     const open = hits.filter((h) => !allowed.has(h.key)).map((h) => `${h.file}:${h.line} ${h.fg} on ${h.bg}: ${h.ratio} : 1 in ${h.mode} (needs ${h.min})`);
