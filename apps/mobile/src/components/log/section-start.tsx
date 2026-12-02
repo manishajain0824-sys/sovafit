@@ -325,7 +325,7 @@ export function WorkoutOverview({
               accessibilityRole="button"
               style={({ pressed }) => [styles.startPill, { borderRadius: radius.pill, paddingHorizontal: space[6] }, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[text('button'), styles.ink]}>{readOnly ? 'View sets' : 'Back to your sets'}</Text>
+              <Text style={[text('button'), styles.startLabel]}>{readOnly ? 'View sets' : 'Back to your sets'}</Text>
             </Pressable>
           </View>
         </View>
@@ -394,6 +394,8 @@ const styles = StyleSheet.create({
   hero: { backgroundColor: palette.onBrand },
   heroButton: { alignSelf: 'flex-start' },
   startPill: { minHeight: tapTarget.logging, justifyContent: 'center', backgroundColor: palette.brandDot },
+  // The pill is ivory in both themes, so its label is the fixed near-black (palette.ink flips light in Dark).
+  startLabel: { color: palette.onBrand },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { backgroundColor: palette.surface, overflow: 'hidden' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min },
