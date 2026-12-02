@@ -37,6 +37,14 @@ export function checks(base) {
     { name: 'shell /activity (session cookie)', path: '/activity', init: { headers: { cookie: PLACEHOLDER } }, status: [200], html: true },
     { name: 'shell /activity (no cookie)', path: '/activity', init: {}, status: [307], location: '/sign-in' },
     { name: 'shell /home (session cookie)', path: '/home', init: { headers: { cookie: PLACEHOLDER } }, status: [200], html: true },
+    { name: 'shell /home (no cookie)', path: '/home', init: {}, status: [307], location: '/sign-in' },
+    {
+      name: 'shell client page (session cookie)',
+      path: '/clients/00000000-0000-4000-8000-000000000000/training',
+      init: { headers: { cookie: PLACEHOLDER } },
+      status: [200],
+      html: true,
+    },
   ];
 }
 

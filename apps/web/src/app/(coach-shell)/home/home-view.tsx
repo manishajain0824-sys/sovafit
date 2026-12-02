@@ -40,6 +40,7 @@ import { NAV_ICONS } from '@/app/(coach)/nav-icons';
 import { FlagIcon } from '@/components/forms/form-icons';
 import type { SubmittedForm } from '@/lib/forms';
 import type { FlagChangeRow } from '@/lib/flag-changes';
+import { HomeSkeleton } from './home-skeleton';
 import styles from './home.module.css';
 import { useUrlChoice } from '@/lib/url-state';
 
@@ -102,19 +103,6 @@ function LiveCard({ log, client, nowMs }: { log: LiveLog; client: HomeClient; no
         </span>
       </Link>
     </li>
-  );
-}
-
-/** Home loading: the greeting and the two columns, quiet. Also the shell's placeholder while the gate checks. */
-export function HomeSkeleton() {
-  return (
-    <div className={styles.page} role="status" aria-busy="true" aria-label="Loading">
-      <div className={cx(styles.skeleton, styles.skeletonTitle)} />
-      <div className={styles.columns}>
-        <div className={cx(styles.skeleton, styles.skeletonList)} />
-        <div className={cx(styles.skeleton, styles.skeletonList)} />
-      </div>
-    </div>
   );
 }
 

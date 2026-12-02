@@ -214,7 +214,7 @@ export function FoodView({
             {hasToday ? 'This week' : 'Week'}
           </h2>
           <div className={styles.switcher}>
-            <Link className={styles.iconButton} href={`/clients/${clientId}/food?week=${addDays(monday, -7)}`} aria-label="Previous week" data-testid="food-prev-week">
+            <Link className={styles.iconButton} prefetch={false} href={`/clients/${clientId}/food?week=${addDays(monday, -7)}`} aria-label="Previous week" data-testid="food-prev-week">
               <ChevronIcon direction="left" />
             </Link>
             <span className={styles.range} data-testid="food-week-range">
@@ -225,7 +225,7 @@ export function FoodView({
                 <ChevronIcon direction="right" />
               </span>
             ) : (
-              <Link className={styles.iconButton} href={`/clients/${clientId}/food?week=${addDays(monday, 7)}`} aria-label="Next week" data-testid="food-next-week">
+              <Link className={styles.iconButton} prefetch={false} href={`/clients/${clientId}/food?week=${addDays(monday, 7)}`} aria-label="Next week" data-testid="food-next-week">
                 <ChevronIcon direction="right" />
               </Link>
             )}

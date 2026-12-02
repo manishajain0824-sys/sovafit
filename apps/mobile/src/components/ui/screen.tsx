@@ -134,7 +134,19 @@ export function Screen({
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const hasFooter = Boolean(footer);
   useEffect(() => {
-    if ((!hasFooter && !inSheet) || Platform.OS !== 'ios') return;
+    if (!hasFooter && !inSheet) return;
+    if (Platform.OS === 'android') {
+      // Android (edge to edge) doesn't shrink the window for the keyboard and has no keyboardWill* events: pad by the
+      // keyboard's height once it is up, so a footer (Post, Save) stays above it (the Android emulator check, 1 Dec
+      // 2026). The footer keeps its bottom inset: Android's keyboard sits above the navigation bar, not over it.
+      const show = Keyboard.addListener('keyboardDidShow', (e) => setKeyboardHeight(e.endCoordinates.height));
+      const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+      return () => {
+        show.remove();
+        hide.remove();
+      };
+    }
+    if (Platform.OS !== 'ios') return;
     const show = Keyboard.addListener('keyboardWillShow', (e) => {
       setKeyboardUp(true);
       setKeyboardHeight(e.endCoordinates.height);
@@ -157,7 +169,7 @@ export function Screen({
     <ScrollLockContext.Provider value={setScrollLocked}>
       <SafeAreaView style={styles.fill} edges={backdrop || bleedTop ? ['left', 'right'] : ['top', 'left', 'right']}>
         <KeyboardAvoidingView
-          style={[styles.fill, inSheet && { paddingBottom: keyboardHeight }]}
+          style={[styles.fill, (inSheet || Platform.OS === 'android') && { paddingBottom: keyboardHeight }]}
           behavior={Platform.OS === 'ios' && !inSheet ? 'padding' : undefined}
         >
           {header ? (

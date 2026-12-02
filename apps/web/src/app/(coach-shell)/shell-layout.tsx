@@ -1,6 +1,6 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { useSelectedLayoutSegment } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, ErrorText } from '@/components/ui';
 import { NO_CHROME_DATA, loadChromeData, type ChromeData } from '@/lib/coach-gate/chrome-data';
@@ -9,7 +9,8 @@ import { CoachProvider, useCoachGate } from '@/lib/coach-gate/use-coach';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { THEME_COOKIE, appearanceFromCookie, themeChrome } from '@/lib/theme';
 import { CoachChrome, SkipLink } from '../(coach)/coach-chrome';
-import { HomeSkeleton } from './home/home-view';
+import { ClientPageSkeleton } from './client-shell/client-skeleton';
+import { HomeSkeleton } from './home/home-skeleton';
 import { ListSkeleton, ShellFrame } from './shell-skeleton';
 import styles from './shell.module.css';
 
@@ -48,10 +49,14 @@ function useSavedAppearance() {
 
 function GatedPage({ children }: { children: ReactNode }) {
   const gate = useCoachGate();
-  const pathname = usePathname();
+  // The page's own placeholder while the gate checks, so it doesn't change shape when the page takes over. The route
+  // segment (not the address, which the server never sees: the client page is reached through a rewrite) is the same
+  // when built and in the browser.
+  const segment = useSelectedLayoutSegment();
   if (gate.kind === 'checking') {
-    // The page's own placeholder, so it doesn't change shape when the page takes over.
-    return <ShellFrame>{pathname === '/home' ? <HomeSkeleton /> : <ListSkeleton />}</ShellFrame>;
+    return (
+      <ShellFrame>{segment === 'client-shell' ? <ClientPageSkeleton /> : segment === 'home' ? <HomeSkeleton /> : <ListSkeleton />}</ShellFrame>
+    );
   }
   if (gate.kind === 'error') {
     return (

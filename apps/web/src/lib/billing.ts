@@ -5,8 +5,8 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import type { BillingState, Database } from '@caltracker/shared';
 
 // The trial and limit reads live in billing-read.ts (no `server-only`: the coach shell pages read them in the browser).
-export { loadBilling, loadWorkspaceBilling, type WorkspaceBilling } from './billing-read';
-import { loadBilling } from './billing-read';
+export { isClientPaused, loadBilling, loadWorkspaceBilling, longDate, type WorkspaceBilling } from './billing-read';
+import { isClientPaused, loadBilling } from './billing-read';
 
 /**
  * The signed-in coach's limits, read once per request (React's cache()): the coach layout and a client page's layout
@@ -28,24 +28,6 @@ export async function loadPausedIds(
   return data.map((r) => r.user_id);
 }
 
-/** Whether one client is paused right now (billing enforced and a pause row). */
-export async function isClientPaused(
-  supabase: SupabaseClient<Database>,
-  workspaceId: string,
-  clientId: string,
-  known?: BillingState | null,
-): Promise<boolean> {
-  const billing = known === undefined ? await loadBilling(supabase, workspaceId) : known;
-  if (!billing?.enforced || billing.paused === 0) return false;
-  const { data } = await supabase
-    .from('paused_clients')
-    .select('user_id')
-    .eq('workspace_id', workspaceId)
-    .eq('user_id', clientId)
-    .maybeSingle();
-  return data !== null;
-}
-
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /** Open (unexpired, unaccepted) invites: each holds a seat. Newest first. */
@@ -63,10 +45,6 @@ export async function loadOpenInvites(
   if (error) return [];
   return data.map((i) => ({ id: i.id, email: i.email, sentOn: shortDate(i.sent_at) }));
 }
-
-/** "29 Dec 2026" for dates shown to the coach (trial end, next change of active clients). */
-export const longDate = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /** Whether a coach can't message this client now: paused, and paused clients are locked out (billing step 4). */
 export async function isClientLockedOut(

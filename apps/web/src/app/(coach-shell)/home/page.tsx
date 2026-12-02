@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { HomeShell } from './home-shell';
-import { HomeSkeleton } from './home-view';
+import { HomeSkeleton } from './home-skeleton';
 
 export const metadata: Metadata = { title: 'Home' };
 

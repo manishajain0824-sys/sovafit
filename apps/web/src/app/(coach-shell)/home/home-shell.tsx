@@ -6,7 +6,8 @@ import { RunHero, RunHeroError } from '@/app/(coach)/assessments/run-hero';
 import { useCoach } from '@/lib/coach-gate/use-coach';
 import { loadHome, type HomeLoad } from '@/lib/home-data';
 import { createBrowserSupabase } from '@/lib/supabase/client';
-import { HomeSkeleton, HomeView } from './home-view';
+import { HomeSkeleton } from './home-skeleton';
+import { HomeView } from './home-view';
 import { PinnedForms } from './pinned-forms';
 import styles from './home.module.css';
 

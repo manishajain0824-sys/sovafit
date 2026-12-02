@@ -86,7 +86,6 @@ export async function handBackSession(logId: string): Promise<{ ok: true } | Act
     return fail('session_handback_failed', 'action:session.handBackSession');
   }
   revalidatePath('/clients/[clientId]/log/[workoutId]', 'page');
-  revalidatePath('/home');
   return { ok: true };
 }
 
@@ -102,5 +101,4 @@ export async function awardSession(logId: string): Promise<void> {
   await recomputeAward(supabase, logId);
   revalidatePath('/clients/[clientId]', 'layout');
   revalidatePath('/activity');
-  revalidatePath('/home');
 }

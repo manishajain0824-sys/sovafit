@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { Units } from '@caltracker/shared';
 import { SwitchRow } from '@/components/metrics/parts';
@@ -29,6 +29,7 @@ import { useShareUsage } from '@/lib/usage-sharing';
 import type { ShownError } from '@/lib/error-shown';
 import { palette, pressedOpacity, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { SETTINGS_APP } from '@/lib/platform-copy';
 
 /**
  * Profile (TH7; was "Settings", approved Settings board 2026-11-19), opened from the initials at the top of Today. The
@@ -92,12 +93,16 @@ export default function SettingsScreen() {
         </View>
       </View>
 
-      <View>
-        <Text style={[text('caption'), styles.groupTitle]} accessibilityRole="header">
-          Appearance
-        </Text>
-        <AppearanceList />
-      </View>
+      {/* Dark mode draws only on iOS so far (theme/dynamic-color.ts returns the light colour elsewhere), so Android
+          doesn't offer a choice that would do nothing (the Android emulator check, 1 Dec 2026). */}
+      {Platform.OS === 'ios' ? (
+        <View>
+          <Text style={[text('caption'), styles.groupTitle]} accessibilityRole="header">
+            Appearance
+          </Text>
+          <AppearanceList />
+        </View>
+      ) : null}
 
       <SettingsGroup title="Account">
         <SettingsRow testID="settings-units" label="Units" accessory={<UnitsSwitch />} />
@@ -125,11 +130,11 @@ export default function SettingsScreen() {
         </SettingsGroup>
       ) : null}
 
-      <SettingsGroup title={paused ? 'Notifications · off in iPhone Settings' : 'Notifications'} testID="settings-notifications-group">
+      <SettingsGroup title={paused ? `Notifications · off in ${SETTINGS_APP}` : 'Notifications'} testID="settings-notifications-group">
         {paused ? (
           <SettingsRow
             testID="settings-notifications-open"
-            label={permission === 'undetermined' ? 'Turn on notifications' : 'Turn on in iPhone Settings'}
+            label={permission === 'undetermined' ? 'Turn on notifications' : `Turn on in ${SETTINGS_APP}`}
             value={permission === 'undetermined' ? 'Turn on' : 'Open'}
             onPress={() => {
               if (permission === 'undetermined') void requestPermission();
