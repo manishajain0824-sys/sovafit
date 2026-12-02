@@ -222,6 +222,10 @@ export {
 export { workoutPreview } from './workouts/preview';
 export {
   MAX_INCLINE_PCT,
+  MAX_LEVEL,
+  formatLevel,
+  levelInput,
+  parseLevel,
   cardioSpeed,
   formatIncline,
   inclineInput,
