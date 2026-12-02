@@ -177,7 +177,7 @@ export function addLoggerDrop(
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Progress: one bar for the whole workout
+// Progress: one count for the whole workout
 
 /** "7 of 21 sets": every tickable set of the workout (a pick-one group not yet picked counts its smallest option). */
 export function workoutSetProgress(log: WorkoutLogDoc): { done: number; total: number; fraction: number; label: string } {
@@ -186,176 +186,213 @@ export function workoutSetProgress(log: WorkoutLogDoc): { done: number; total: n
   return { done, total, fraction: total === 0 ? 0 : done / total, label: `${done} of ${total} ${total === 1 ? 'set' : 'sets'}` };
 }
 
-/** A superset's round being worked on: the round of the set after the last tick; the last round once all are done. */
-export function currentRound(block: LogBlockDoc): number {
-  const rounds = blockRoundCount(block);
-  return cursorStep(block)?.round ?? rounds;
-}
-
-/**
- * The bar's second line: "Superset A · Round 2 of 3" on a superset, else "Exercise 2 of 7" (its place among the
- * workout's pages, `blockOrder`). `letter` is the superset's letter ("A"), or null.
- */
-export function progressContext(log: WorkoutLogDoc, blockOrder: readonly number[], blockIndex: number, letter: string | null): string {
-  const block = log.blocks[blockIndex];
-  if (block && block.kind === 'superset') {
-    const name = letter ? `Superset ${letter}` : 'Superset';
-    return `${name} · Round ${Math.max(1, currentRound(block))} of ${Math.max(1, blockRoundCount(block))}`;
-  }
-  const at = blockOrder.indexOf(blockIndex);
-  return `Exercise ${at + 1} of ${blockOrder.length}`;
-}
-
 // ---------------------------------------------------------------------------------------------------------------
-// The exercise strip: previous / current / next
+// Steps: the one fixed path through the workout (approved mock-up v16, 1 Dec 2026)
+//
+// Every page is one step, except a superset: one step per exercise per round, in the superset's fixed order (1 → 2
+// (→ 3), then round 2 from 1 again), never 1 → 2 → 1. The path comes from the plan's sets alone, never from what is
+// ticked, so Next and Prev always reach every step and the end: v2's first navigation looped a superset back to its
+// exercise 1 while a round was unticked, which left the owner unable to reach the next exercise (rolled back 30 Nov).
 
-/** One stop of the strip: an exercise of a page (a superset has one stop per exercise). */
-export type Stop = { blockIndex: number; exerciseIndex: number };
+/** One step: an exercise of a page and, in a superset, the round (1 elsewhere). */
+export type Stop = { blockIndex: number; exerciseIndex: number; round: number };
 
-export type StripTab = Stop & {
+/** A side card of a superset (the step before or after, in the same superset). */
+export type SideCard = Stop & {
   name: string;
-  /** Its place in a superset (1, 2, 3: its colour number); null elsewhere. */
-  number: number | null;
-  /**
-   * In a superset: this exercise's sets of the round being worked on are all ticked (the tab's small ✓). Always false
-   * on a tab that loops forward to the next round.
-   */
-  doneThisRound: boolean;
-  /** The next tab loops back to exercise 1 for the superset's next round. */
-  nextRound: boolean;
+  /** Its place in the superset (1, 2, 3: its colour number). */
+  number: number;
+  /** Its sets of that round are all ticked (the card's small ✓). */
+  done: boolean;
 };
 
-/** The exercises one page shows, in order: every exercise of a superset; the picked option (else the first) of a pick-one group. */
+/** The set indexes of each round of each exercise of a superset, by exercise index. */
+function roundGroups(block: LogBlockDoc): Map<number, number[][]> {
+  const out = new Map<number, number[][]>(liveExercises(block).map(({ exerciseIndex }) => [exerciseIndex, []]));
+  for (const r of supersetRoundSets(block)) for (const e of r.entries) out.get(e.exerciseIndex)?.push(e.setIndexes);
+  return out;
+}
+
+/** The steps one page holds, in order. */
 function stopsOf(log: WorkoutLogDoc, blockIndex: number): Stop[] {
   const block = log.blocks[blockIndex];
   if (!block) return [];
-  if (block.kind === 'choice') {
-    const picked = liveExercises(block)[0]?.exerciseIndex ?? 0;
-    return [{ blockIndex, exerciseIndex: picked }];
+  if (block.kind === 'choice') return [{ blockIndex, exerciseIndex: liveExercises(block)[0]?.exerciseIndex ?? 0, round: 1 }];
+  if (block.kind !== 'superset') return [{ blockIndex, exerciseIndex: 0, round: 1 }];
+  const groups = roundGroups(block);
+  const rounds = Math.max(1, ...[...groups.values()].map((g) => g.length));
+  const out: Stop[] = [];
+  for (let round = 1; round <= rounds; round += 1) {
+    for (const [exerciseIndex, g] of groups) {
+      // An exercise with fewer rounds sits the later ones out; one with no sets at all still gets round 1, so it can
+      // be reached (to add a set or swap it).
+      if (g.length >= round || (round === 1 && g.length === 0)) out.push({ blockIndex, exerciseIndex, round });
+    }
   }
-  if (block.kind !== 'superset') return [{ blockIndex, exerciseIndex: 0 }];
-  return liveExercises(block).map(({ exerciseIndex }) => ({ blockIndex, exerciseIndex }));
+  return out;
 }
 
-/** Every stop of the workout, page by page (`blockOrder`: the pages' blocks in the order the logger shows them). */
+/** Every step of the workout, page by page (`blockOrder`: the pages' blocks in the order the logger shows them). */
 export function loggerStops(log: WorkoutLogDoc, blockOrder: readonly number[]): Stop[] {
   return blockOrder.flatMap((bi) => stopsOf(log, bi));
 }
 
-const sameStop = (a: Stop, b: Stop) => a.blockIndex === b.blockIndex && a.exerciseIndex === b.exerciseIndex;
+export const sameStop = (a: Stop, b: Stop): boolean => a.blockIndex === b.blockIndex && a.exerciseIndex === b.exerciseIndex && a.round === b.round;
 
-/** A stop as this log has it now: the same exercise if it is still there, else the page's first stop. */
+/** A short key for a step (React keys, timers). */
+export const stopKey = (s: Stop): string => `${s.blockIndex}:${s.exerciseIndex}:${s.round}`;
+
+/**
+ * A step as this log has it now: the same step if it is still there; else the same exercise's last round up to it (a
+ * set was deleted); else that page's last step up to that round; else the page's first step; else the workout's first.
+ */
 export function settleStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
   const all = loggerStops(log, blockOrder);
-  return all.find((s) => sameStop(s, at)) ?? all.find((s) => s.blockIndex === at.blockIndex) ?? all[0] ?? null;
+  const exact = all.find((s) => sameStop(s, at));
+  if (exact) return exact;
+  const page = all.filter((s) => s.blockIndex === at.blockIndex);
+  const before = page.filter((s) => s.round <= at.round);
+  const sameExercise = before.filter((s) => s.exerciseIndex === at.exerciseIndex);
+  return sameExercise[sameExercise.length - 1] ?? before[before.length - 1] ?? page[0] ?? all[0] ?? null;
+}
+
+/** The step holding a set (its round in a superset); null when the set is on none of these pages. */
+function stopOfSet(log: WorkoutLogDoc, blockOrder: readonly number[], setId: string): Stop | null {
+  for (const blockIndex of blockOrder) {
+    const block = log.blocks[blockIndex];
+    const exerciseIndex = block?.exercises.findIndex((e) => e.sets.some((x) => x.id === setId)) ?? -1;
+    if (!block || exerciseIndex < 0) continue;
+    if (block.kind !== 'superset') return stopsOf(log, blockIndex).find((s) => s.exerciseIndex === exerciseIndex) ?? null;
+    const setIndex = block.exercises[exerciseIndex]!.sets.findIndex((x) => x.id === setId);
+    const g = roundGroups(block).get(exerciseIndex) ?? [];
+    const r = g.findIndex((idx) => idx.includes(setIndex));
+    return r < 0 ? null : { blockIndex, exerciseIndex, round: r + 1 };
+  }
+  return null;
 }
 
 /**
- * Following someone else's tick (the coach logging while the client watches): the stop of the exercise that holds
- * `setId`, on whichever page it is (`blockOrder`: the pages' blocks); null when the set is gone or on no page, so the
- * strip stays put.
+ * Where a page opens (from the overview, a deep link, or on start): a superset at the step of the set after the last
+ * tick (its first step once all are ticked), any other page at its step.
+ */
+export function openingStop(log: WorkoutLogDoc, blockOrder: readonly number[], blockIndex: number): Stop | null {
+  const block = log.blocks[blockIndex];
+  const own = stopsOf(log, blockIndex);
+  if (block?.kind === 'superset') {
+    const at = cursorStep(block);
+    if (at) {
+      const s = stopOfSet(log, blockOrder, block.exercises[at.exerciseIndex]!.sets[at.setIndex]!.id);
+      if (s) return s;
+    }
+  }
+  return own[0] ?? loggerStops(log, blockOrder)[0] ?? null;
+}
+
+/**
+ * Following someone else's tick (the coach logging while the client watches): the step that holds `setId`, on
+ * whichever page it is; null when the set is gone or on no page, so the screen stays put.
  */
 export function tickedSetStop(log: WorkoutLogDoc, blockOrder: readonly number[], setId: string | null): Stop | null {
-  if (!setId) return null;
-  for (const blockIndex of blockOrder) {
-    const exerciseIndex = log.blocks[blockIndex]?.exercises.findIndex((e) => e.sets.some((x) => x.id === setId)) ?? -1;
-    if (exerciseIndex >= 0) return stopsOf(log, blockIndex).find((s) => s.exerciseIndex === exerciseIndex) ?? null;
-  }
-  return null;
+  return setId ? stopOfSet(log, blockOrder, setId) : null;
 }
 
-/** The superset still has a round after the one being worked on. */
-function roundLeft(block: LogBlockDoc): boolean {
-  return cursorStep(block) !== null && currentRound(block) < blockRoundCount(block);
+function indexOfStop(all: readonly Stop[], at: Stop): number {
+  return all.findIndex((s) => sameStop(s, at));
 }
 
-/**
- * Where Next (and a swipe left on the strip) goes. In a superset, one exercise at a time within a round; after its last
- * exercise it loops back to exercise 1 while a round is left, then goes on to the next page. Null on the workout's
- * last exercise: its button says "Finish workout".
- */
+/** Next (and a swipe left): the following step of the path; null on the last one (its button says "Finish workout"). */
 export function nextStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
+  const all = loggerStops(log, blockOrder);
+  const i = indexOfStop(all, at);
+  return i < 0 ? (all[0] ?? null) : (all[i + 1] ?? null);
+}
+
+/** Prev (and a swipe right): the step before; null on the workout's first step. */
+export function prevStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
+  const all = loggerStops(log, blockOrder);
+  const i = indexOfStop(all, at);
+  return i <= 0 ? null : all[i - 1]!;
+}
+
+/** "Step 4 of 15" in numbers: this step's place on the path (1-based) and the path's length. */
+export function stopPosition(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): { index: number; count: number } {
+  const all = loggerStops(log, blockOrder);
+  return { index: indexOfStop(all, at) + 1, count: all.length };
+}
+
+/** The set indexes of a step: a superset's round group of that exercise (with its drops); elsewhere every set. */
+export function stopSetIndexes(log: WorkoutLogDoc, at: Stop): number[] {
   const block = log.blocks[at.blockIndex];
-  const own = stopsOf(log, at.blockIndex);
-  const i = own.findIndex((s) => sameStop(s, at));
-  if (block && block.kind === 'superset' && i >= 0) {
-    if (i < own.length - 1) return own[i + 1]!;
-    if (roundLeft(block)) return own[0]!;
-  }
-  const page = blockOrder.indexOf(at.blockIndex);
-  for (let p = page + 1; p < blockOrder.length; p += 1) {
-    const first = stopsOf(log, blockOrder[p]!)[0];
-    if (first) return first;
-  }
-  return null;
+  const ex = block?.exercises[at.exerciseIndex];
+  if (!block || !ex) return [];
+  if (block.kind !== 'superset') return ex.sets.map((_, i) => i);
+  return roundGroups(block).get(at.exerciseIndex)?.[at.round - 1] ?? [];
+}
+
+/** The set ids of a step (see stopSetIndexes): the rows a superset's Sets card outlines for this round. */
+export function stopSetIds(log: WorkoutLogDoc, at: Stop): string[] {
+  const ex = log.blocks[at.blockIndex]?.exercises[at.exerciseIndex];
+  return ex ? stopSetIndexes(log, at).map((i) => ex.sets[i]!.id) : [];
+}
+
+/** A superset's rounds: "Round 2 of 3". */
+export function stopRounds(log: WorkoutLogDoc, at: Stop): { round: number; rounds: number } {
+  const block = log.blocks[at.blockIndex];
+  return { round: at.round, rounds: block ? Math.max(1, blockRoundCount(block)) : 1 };
+}
+
+/** The step's name: the exercise's, or a pick-one group's options ("Goblet Squat or Leg Press") before a pick. */
+export function stopName(log: WorkoutLogDoc, s: Stop): string {
+  const block = log.blocks[s.blockIndex];
+  if (!block) return '';
+  if (needsPick(block)) return block.exercises.map((e) => e.exerciseName).join(' or ');
+  return block.exercises[s.exerciseIndex]?.exerciseName ?? '';
+}
+
+function sideCard(log: WorkoutLogDoc, s: Stop): SideCard {
+  const ex = log.blocks[s.blockIndex]!.exercises[s.exerciseIndex]!;
+  const idx = stopSetIndexes(log, s);
+  return { ...s, name: stopName(log, s), number: s.exerciseIndex + 1, done: idx.length > 0 && idx.every((i) => ex.sets[i]!.completedAt !== null) };
 }
 
 /**
- * Where a swipe right on the strip goes. In a superset, the exercise before; from exercise 1, the previous page of the
- * workout (its last exercise), never a wrap round to the superset's own last exercise (owner's decision). Elsewhere,
- * the previous page's last exercise. Null on the workout's first exercise.
+ * A superset's side cards (approved mock-up v16; Luis, 1 Dec): only steps of the SAME superset, never wrapping round
+ * (nothing on the left on its first step, nothing on the right after its last round). A 2-exercise superset shows only
+ * the next card on the right (left and right would be the same exercise); 3 or more show the previous on the left
+ * too. Any other page has none.
  */
-export function prevStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
+export function sideCards(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): { left: SideCard | null; right: SideCard | null } {
   const block = log.blocks[at.blockIndex];
-  const own = stopsOf(log, at.blockIndex);
-  const i = own.findIndex((s) => sameStop(s, at));
-  if (block && block.kind === 'superset' && i > 0) return own[i - 1]!;
-  const page = blockOrder.indexOf(at.blockIndex);
-  for (let p = page - 1; p >= 0; p -= 1) {
-    const stops = stopsOf(log, blockOrder[p]!);
-    const last = stops[stops.length - 1];
-    if (last) return last;
-  }
-  return null;
-}
-
-/** The tab's name: the exercise's, or a pick-one group's options ("Goblet Squat or Leg Press") before a pick. */
-function stopName(block: LogBlockDoc, exerciseIndex: number): string {
-  if (needsPick(block)) return block.exercises.map((e) => e.exerciseName).join(' or ');
-  return block.exercises[exerciseIndex]?.exerciseName ?? '';
-}
-
-function tabOf(log: WorkoutLogDoc, s: Stop, nextRound = false): StripTab {
-  const block = log.blocks[s.blockIndex]!;
-  const superset = block.kind === 'superset';
-  let doneThisRound = false;
-  // A tab that loops forward to the next round is about that round, which hasn't started: never ✓.
-  if (superset && !nextRound) {
-    const round = currentRound(block);
-    const entry = supersetRoundSets(block)
-      .find((r) => r.round === round)
-      ?.entries.find((e) => e.exerciseIndex === s.exerciseIndex);
-    const sets = block.exercises[s.exerciseIndex]!.sets;
-    doneThisRound = entry !== undefined && entry.setIndexes.every((si) => sets[si]!.completedAt !== null);
-  }
-  return {
-    ...s,
-    name: stopName(block, s.exerciseIndex),
-    number: superset ? s.exerciseIndex + 1 : null,
-    doneThisRound,
-    nextRound,
-  };
-}
-
-/** The strip: the current exercise with the previous and next peeking in (null hides that side). */
-export function loggerStrip(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): { prev: StripTab | null; current: StripTab; next: StripTab | null } {
+  if (!block || block.kind !== 'superset') return { left: null, right: null };
   const prev = prevStop(log, blockOrder, at);
   const next = nextStop(log, blockOrder, at);
-  const loops = next !== null && next.blockIndex === at.blockIndex && next.exerciseIndex <= at.exerciseIndex;
+  const inside = (s: Stop | null): s is Stop => s !== null && s.blockIndex === at.blockIndex;
   return {
-    prev: prev ? tabOf(log, prev) : null,
-    current: tabOf(log, at),
-    next: next ? tabOf(log, next, loops) : null,
+    left: inside(prev) && liveExercises(block).length > 2 ? sideCard(log, prev) : null,
+    right: inside(next) ? sideCard(log, next) : null,
   };
 }
 
-/** The bottom button: "Next: Close-Grip Lat Pulldown", or "Finish workout" on the last exercise. */
+/** A single exercise's bottom button: "Next: Close-Grip Lat Pulldown", or "Finish workout" on the last step. */
 export function loggerNextLabel(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): string {
   const next = nextStop(log, blockOrder, at);
-  if (!next) return 'Finish workout';
-  return `Next: ${stopName(log.blocks[next.blockIndex]!, next.exerciseIndex)}`;
+  return next ? `Next: ${stopName(log, next)}` : 'Finish workout';
 }
 
+/**
+ * After a tick (Luis, 1 Dec: "once a set is marked as completed, the panel should move automatically to the next
+ * exercise"): in a superset, once the step's sets of its round (with any drops) are all ticked, the next step; null
+ * otherwise (a single exercise stays, so its sets can be done one after another; the last step stays too).
+ */
+export function advanceAfterTick(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop, tickedSetId: string): Stop | null {
+  const block = log.blocks[at.blockIndex];
+  const ex = block?.exercises[at.exerciseIndex];
+  if (!block || !ex || block.kind !== 'superset') return null;
+  const idx = stopSetIndexes(log, at);
+  if (!idx.some((i) => ex.sets[i]!.id === tickedSetId)) return null;
+  if (!idx.every((i) => ex.sets[i]!.completedAt !== null)) return null;
+  return nextStop(log, blockOrder, at);
+}
 // ---------------------------------------------------------------------------------------------------------------
 // Last time: "Use these numbers"
 

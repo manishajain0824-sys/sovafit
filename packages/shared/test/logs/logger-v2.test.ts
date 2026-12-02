@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   addLoggerDrop,
   addedWeightBox,
+  advanceAfterTick,
   bodyweightDropPlan,
-  currentRound,
   fillAddedWeights,
   fillFromPast,
   formatBodyweightLoad,
@@ -15,12 +15,16 @@ import {
   loggerRowCanDrop,
   loggerSetValues,
   loggerStops,
-  loggerStrip,
   nextStop,
+  openingStop,
   pastSummary,
   prevStop,
-  progressContext,
   settleStop,
+  sideCards,
+  stopPosition,
+  stopRounds,
+  stopSetIds,
+  stopSetIndexes,
   tickedSetStop,
   topSetTrend,
   workoutSetProgress,
@@ -199,7 +203,7 @@ describe('added weight pre-fills like a weight (bodyweight)', () => {
   });
 });
 
-describe('progress: one bar for the whole workout', () => {
+describe('progress: one count for the whole workout', () => {
   it('counts every set of the workout, not only the page', () => {
     let l = fresh();
     // 5 straight sets + 6 superset sets.
@@ -208,102 +212,181 @@ describe('progress: one bar for the whole workout', () => {
     expect(workoutSetProgress(l)).toMatchObject({ done: 2, total: 11, label: '2 of 11 sets' });
     expect(workoutSetProgress(l).fraction).toBeCloseTo(2 / 11);
   });
-  it('the second line: "Superset A · Round 2 of 3", else "Exercise 1 of 2"', () => {
-    let l = fresh();
-    expect(progressContext(l, ORDER, 0, null)).toBe('Exercise 1 of 2');
-    expect(progressContext(l, ORDER, 1, 'A')).toBe('Superset A · Round 1 of 3');
-    l = tick(tick(l, 1, 0, 0, 1), 1, 1, 0, 2);
-    expect(currentRound(l.blocks[1]!)).toBe(2);
-    expect(progressContext(l, ORDER, 1, 'A')).toBe('Superset A · Round 2 of 3');
+});
+
+/** Adds a third exercise (3 sets) to the fixture's superset. */
+function threeWay(): WorkoutLogDoc {
+  const l = fresh();
+  const ss = l.blocks[1]!;
+  const third = { ...ss.exercises[1]!, id: uuid(), exerciseName: 'Triceps Pushdown', sets: ss.exercises[1]!.sets.map((s) => ({ ...s, id: uuid() })) };
+  return { ...l, blocks: [l.blocks[0]!, { ...ss, exercises: [...ss.exercises, third] }] };
+}
+const S = (blockIndex: number, exerciseIndex: number, round: number) => ({ blockIndex, exerciseIndex, round });
+
+/** Walks Next from the first step to the end, and Prev back; returns both walks. */
+function walk(l: WorkoutLogDoc, order: number[]) {
+  const all = loggerStops(l, order);
+  const fwd = [all[0]!];
+  for (let s = nextStop(l, order, all[0]!); s; s = nextStop(l, order, s)) {
+    fwd.push(s);
+    if (fwd.length > 200) throw new Error('Next never ends');
+  }
+  const back = [fwd[fwd.length - 1]!];
+  for (let s = prevStop(l, order, back[0]!); s; s = prevStop(l, order, s)) {
+    back.push(s);
+    if (back.length > 200) throw new Error('Prev never ends');
+  }
+  return { all, fwd, back };
+}
+
+describe('steps: the fixed path (approved mock-up v16)', () => {
+  it('one step per single page; a superset 1 → 2 each round, then the next round', () => {
+    expect(loggerStops(fresh(), ORDER)).toEqual([S(0, 0, 1), S(1, 0, 1), S(1, 1, 1), S(1, 0, 2), S(1, 1, 2), S(1, 0, 3), S(1, 1, 3)]);
   });
-  it('all done: the last round', () => {
-    let l = fresh();
-    for (let s = 0; s < 3; s += 1) l = tick(tick(l, 1, 0, s, s * 2 + 1), 1, 1, s, s * 2 + 2);
-    expect(currentRound(l.blocks[1]!)).toBe(3);
-    expect(progressContext(l, ORDER, 1, 'A')).toBe('Superset A · Round 3 of 3');
+  it('a 3-exercise superset goes 1 → 2 → 3 each round, never 1 → 2 → 1', () => {
+    const steps = loggerStops(threeWay(), [1]).map((s) => `${s.exerciseIndex + 1}r${s.round}`);
+    expect(steps).toEqual(['1r1', '2r1', '3r1', '1r2', '2r2', '3r2', '1r3', '2r3', '3r3']);
+  });
+  it('an exercise with fewer sets sits the later rounds out', () => {
+    const l = fresh();
+    const ss = l.blocks[1]!;
+    const short = { ...ss, exercises: [ss.exercises[0]!, { ...ss.exercises[1]!, sets: ss.exercises[1]!.sets.slice(0, 1) }] };
+    const m = { ...l, blocks: [l.blocks[0]!, short] };
+    expect(loggerStops(m, [1])).toEqual([S(1, 0, 1), S(1, 1, 1), S(1, 0, 2), S(1, 0, 3)]);
+  });
+  it('EVERY step is reachable with Next and with Prev, with nothing ticked (the 30 Nov dead end)', () => {
+    for (const l of [fresh(), threeWay()]) {
+      for (const order of [ORDER, [1, 0]]) {
+        const { all, fwd, back } = walk(l, order);
+        expect(fwd).toEqual(all);
+        expect(back).toEqual([...all].reverse());
+      }
+    }
+  });
+  it('EVERY step is reachable whatever is ticked (ticks never change the path)', () => {
+    let l = threeWay();
+    const before = loggerStops(l, [1, 0]);
+    l = tick(tick(tick(l, 1, 2, 0, 1), 1, 0, 1, 2), 0, 0, 3, 3);
+    const { all, fwd, back } = walk(l, [1, 0]);
+    expect(all).toEqual(before);
+    expect(fwd).toEqual(all);
+    expect(back).toEqual([...all].reverse());
+  });
+  it('from a superset, Next leaves it after the last round (here the straight exercise after it)', () => {
+    const l = fresh();
+    expect(nextStop(l, [1, 0], S(1, 1, 1))).toEqual(S(1, 0, 2));
+    expect(nextStop(l, [1, 0], S(1, 1, 3))).toEqual(S(0, 0, 1));
+    expect(loggerNextLabel(l, [1, 0], S(1, 1, 3))).toBe('Next: Bench press');
+    expect(prevStop(l, [1, 0], S(0, 0, 1))).toEqual(S(1, 1, 3));
+  });
+  it('the ends: no Prev on the first step, Finish workout on the last', () => {
+    const l = fresh();
+    expect(prevStop(l, ORDER, S(0, 0, 1))).toBeNull();
+    expect(nextStop(l, ORDER, S(1, 1, 3))).toBeNull();
+    expect(loggerNextLabel(l, ORDER, S(1, 1, 3))).toBe('Finish workout');
+    expect(loggerNextLabel(l, ORDER, S(0, 0, 1))).toBe('Next: Bench press');
+  });
+  it('position and rounds', () => {
+    const l = fresh();
+    expect(stopPosition(l, ORDER, S(1, 0, 2))).toEqual({ index: 4, count: 7 });
+    expect(stopRounds(l, S(1, 0, 2))).toEqual({ round: 2, rounds: 3 });
+  });
+  it('a step’s sets: its round in a superset, every set elsewhere', () => {
+    const l = fresh();
+    expect(stopSetIndexes(l, S(1, 1, 2))).toEqual([1]);
+    expect(stopSetIds(l, S(1, 1, 2))).toEqual([setId(l, 1, 1, 1)]);
+    expect(stopSetIndexes(l, S(0, 0, 1))).toEqual([0, 1, 2, 3, 4]);
   });
 });
 
-describe('the exercise strip and Next', () => {
-  it('stops: one per straight page, one per superset exercise', () => {
-    expect(loggerStops(fresh(), ORDER)).toEqual([
-      { blockIndex: 0, exerciseIndex: 0 },
-      { blockIndex: 1, exerciseIndex: 0 },
-      { blockIndex: 1, exerciseIndex: 1 },
-    ]);
-  });
-  it('a straight exercise: next is the next page; the first has no left tab', () => {
+describe('superset side cards (same superset only, no wrap-around)', () => {
+  it('2 exercises: only the NEXT card, on the right; never the same exercise on both sides', () => {
     const l = fresh();
-    const strip = loggerStrip(l, ORDER, { blockIndex: 0, exerciseIndex: 0 });
-    expect(strip.prev).toBeNull();
-    expect(strip.next).toMatchObject({ blockIndex: 1, exerciseIndex: 0, number: 1, nextRound: false });
-    expect(strip.current).toMatchObject({ name: 'Bench press', number: null });
+    expect(sideCards(l, ORDER, S(1, 0, 1))).toMatchObject({ left: null, right: { exerciseIndex: 1, round: 1, number: 2 } });
+    expect(sideCards(l, ORDER, S(1, 1, 1))).toMatchObject({ left: null, right: { exerciseIndex: 0, round: 2, number: 1 } });
+    for (const s of loggerStops(l, ORDER).filter((x) => x.blockIndex === 1)) {
+      const c = sideCards(l, ORDER, s);
+      expect(c.left).toBeNull();
+      if (c.right) expect(c.right.exerciseIndex).not.toBe(s.exerciseIndex);
+    }
   });
-  it('following a tick made elsewhere: the exercise that holds the set, on this page or another', () => {
+  it('2 exercises: nothing on the right after the last round, nothing from the next page', () => {
+    const l = fresh();
+    expect(sideCards(l, [1, 0], S(1, 1, 3))).toEqual({ left: null, right: null });
+  });
+  it('3 exercises: previous on the left and next on the right', () => {
+    const l = threeWay();
+    const c = sideCards(l, ORDER, S(1, 1, 2));
+    expect(c.left).toMatchObject({ exerciseIndex: 0, round: 2, name: 'Bench press', number: 1 });
+    expect(c.right).toMatchObject({ exerciseIndex: 2, round: 2, name: 'Triceps Pushdown', number: 3 });
+  });
+  it('3 exercises: the first step has nothing on the left (not the last exercise, not the page before)', () => {
+    const l = threeWay();
+    expect(sideCards(l, ORDER, S(1, 0, 1)).left).toBeNull();
+    expect(sideCards(l, ORDER, S(1, 0, 1)).right).toMatchObject({ exerciseIndex: 1, round: 1 });
+    expect(sideCards(l, ORDER, S(1, 2, 3)).right).toBeNull();
+    expect(sideCards(l, ORDER, S(1, 2, 3)).left).toMatchObject({ exerciseIndex: 1, round: 3 });
+  });
+  it('a single exercise has no side cards', () => {
+    expect(sideCards(fresh(), ORDER, S(0, 0, 1))).toEqual({ left: null, right: null });
+  });
+  it('a card is ✓ once its sets of that round are ticked', () => {
+    const l = tick(threeWay(), 1, 0, 0);
+    expect(sideCards(l, ORDER, S(1, 1, 1)).left).toMatchObject({ exerciseIndex: 0, done: true });
+    expect(sideCards(l, ORDER, S(1, 1, 1)).right).toMatchObject({ exerciseIndex: 2, done: false });
+  });
+});
+
+describe('opening, settling and following ticks', () => {
+  it('a superset opens at the step after the last tick', () => {
+    let l = fresh();
+    expect(openingStop(l, ORDER, 1)).toEqual(S(1, 0, 1));
+    l = tick(tick(l, 1, 0, 0, 1), 1, 1, 0, 2);
+    expect(openingStop(l, ORDER, 1)).toEqual(S(1, 0, 2));
+    l = tick(l, 1, 0, 1, 3);
+    expect(openingStop(l, ORDER, 1)).toEqual(S(1, 1, 2));
+    expect(openingStop(l, ORDER, 0)).toEqual(S(0, 0, 1));
+  });
+  it('following a tick made elsewhere: the step that holds the set, on this page or another', () => {
     const l = tick(fresh(), 1, 1, 0);
-    // The coach ticks exercise 2's set of round 1 while the client's strip is on exercise 1.
-    expect(tickedSetStop(l, ORDER, setId(l, 1, 1, 0))).toEqual({ blockIndex: 1, exerciseIndex: 1 });
-    expect(tickedSetStop(l, ORDER, setId(l, 1, 0, 1))).toEqual({ blockIndex: 1, exerciseIndex: 0 });
-    // A tick on a different page: that page's exercise (the screen goes there too).
-    expect(tickedSetStop(l, ORDER, setId(l, 0, 0, 1))).toEqual({ blockIndex: 0, exerciseIndex: 0 });
-    // A set on no page, a missing set, or none: no move.
+    expect(tickedSetStop(l, ORDER, setId(l, 1, 1, 0))).toEqual(S(1, 1, 1));
+    expect(tickedSetStop(l, ORDER, setId(l, 1, 0, 1))).toEqual(S(1, 0, 2));
+    expect(tickedSetStop(l, ORDER, setId(l, 0, 0, 1))).toEqual(S(0, 0, 1));
     expect(tickedSetStop(l, [1], setId(l, 0, 0, 1))).toBeNull();
     expect(tickedSetStop(l, ORDER, 'gone')).toBeNull();
     expect(tickedSetStop(l, ORDER, null)).toBeNull();
   });
-  it('a superset goes one exercise at a time, then loops back to exercise 1 for the next round', () => {
+  it('settleStop keeps the step; a deleted round falls back to that exercise’s last round', () => {
     const l = fresh();
-    expect(nextStop(l, ORDER, { blockIndex: 1, exerciseIndex: 0 })).toEqual({ blockIndex: 1, exerciseIndex: 1 });
-    expect(nextStop(l, ORDER, { blockIndex: 1, exerciseIndex: 1 })).toEqual({ blockIndex: 1, exerciseIndex: 0 });
-    const strip = loggerStrip(l, ORDER, { blockIndex: 1, exerciseIndex: 1 });
-    expect(strip.next).toMatchObject({ exerciseIndex: 0, nextRound: true });
+    expect(settleStop(l, ORDER, S(1, 1, 2))).toEqual(S(1, 1, 2));
+    const ss = l.blocks[1]!;
+    const m = { ...l, blocks: [l.blocks[0]!, { ...ss, exercises: [ss.exercises[0]!, { ...ss.exercises[1]!, sets: ss.exercises[1]!.sets.slice(0, 2) }] }] };
+    expect(settleStop(m, ORDER, S(1, 1, 3))).toEqual(S(1, 1, 2));
+    expect(settleStop(l, ORDER, S(1, 7, 1))).toEqual(S(1, 1, 1));
+    expect(settleStop(l, ORDER, S(9, 0, 1))).toEqual(S(0, 0, 1));
   });
-  it('exercise 1 of a superset shows the previous page (never a wrap to its own last exercise)', () => {
+});
+
+describe('moving on after a tick (superset only)', () => {
+  it('ticking the round’s set moves to the next step; another round’s set does not', () => {
+    let l = tick(fresh(), 1, 0, 0);
+    expect(advanceAfterTick(l, ORDER, S(1, 0, 1), setId(l, 1, 0, 0))).toEqual(S(1, 1, 1));
+    l = tick(l, 1, 0, 2, 2);
+    expect(advanceAfterTick(l, ORDER, S(1, 0, 1), setId(l, 1, 0, 2))).toBeNull();
+  });
+  it('the last exercise of a round moves on to round + 1 at exercise 1', () => {
+    const l = tick(fresh(), 1, 1, 0);
+    expect(advanceAfterTick(l, ORDER, S(1, 1, 1), setId(l, 1, 1, 0))).toEqual(S(1, 0, 2));
+  });
+  it('an open set (the tick was undone) does not move', () => {
     const l = fresh();
-    expect(prevStop(l, ORDER, { blockIndex: 1, exerciseIndex: 0 })).toEqual({ blockIndex: 0, exerciseIndex: 0 });
-    expect(prevStop(l, ORDER, { blockIndex: 1, exerciseIndex: 1 })).toEqual({ blockIndex: 1, exerciseIndex: 0 });
-    expect(loggerStrip(l, ORDER, { blockIndex: 1, exerciseIndex: 0 }).prev).toMatchObject({ blockIndex: 0, name: 'Bench press', number: null });
+    expect(advanceAfterTick(l, ORDER, S(1, 0, 1), setId(l, 1, 0, 0))).toBeNull();
   });
-  it('the workout’s first exercise has no left tab, a superset’s included', () => {
-    expect(prevStop(fresh(), [1, 0], { blockIndex: 1, exerciseIndex: 0 })).toBeNull();
-  });
-  it('in the last round, the last exercise goes on (here: Finish workout)', () => {
-    let l = fresh();
-    for (let s = 0; s < 2; s += 1) l = tick(tick(l, 1, 0, s, s * 2 + 1), 1, 1, s, s * 2 + 2);
-    l = tick(l, 1, 0, 2, 9);
-    // Round 3: exercise 2's set still open, but no round after it.
-    expect(nextStop(l, ORDER, { blockIndex: 1, exerciseIndex: 1 })).toBeNull();
-    expect(loggerNextLabel(l, ORDER, { blockIndex: 1, exerciseIndex: 1 })).toBe('Finish workout');
-  });
-  it('a superset before another page goes on to it after its last round', () => {
-    let l = fresh();
-    for (let s = 0; s < 3; s += 1) l = tick(tick(l, 1, 0, s, s * 2 + 1), 1, 1, s, s * 2 + 2);
-    expect(nextStop(l, [1, 0], { blockIndex: 1, exerciseIndex: 1 })).toEqual({ blockIndex: 0, exerciseIndex: 0 });
-    expect(loggerNextLabel(l, [1, 0], { blockIndex: 1, exerciseIndex: 1 })).toBe('Next: Bench press');
-  });
-  it('the previous page of a straight exercise after a superset is its last exercise', () => {
-    expect(prevStop(fresh(), [1, 0], { blockIndex: 0, exerciseIndex: 0 })).toEqual({ blockIndex: 1, exerciseIndex: 1 });
-  });
-  it('a tab is ✓ once its sets of the current round are ticked', () => {
-    const l = tick(fresh(), 1, 0, 0);
-    const strip = loggerStrip(l, ORDER, { blockIndex: 1, exerciseIndex: 1 });
-    expect(strip.prev).toMatchObject({ exerciseIndex: 0, doneThisRound: true });
-    expect(strip.current.doneThisRound).toBe(false);
-  });
-  it('the loop-forward tab never shows ✓ (its round has not started)', () => {
-    // Round 1: exercise 1 ticked, on exercise 2; the right tab loops to exercise 1 for round 2.
-    const l = tick(fresh(), 1, 0, 0);
-    const strip = loggerStrip(l, ORDER, { blockIndex: 1, exerciseIndex: 1 });
-    expect(strip.next).toMatchObject({ exerciseIndex: 0, nextRound: true, doneThisRound: false });
-  });
-  it('the label names the next exercise', () => {
-    expect(loggerNextLabel(fresh(), ORDER, { blockIndex: 0, exerciseIndex: 0 })).toBe('Next: Bench press');
-  });
-  it('settleStop keeps the exercise, else falls back to its page', () => {
-    const l = fresh();
-    expect(settleStop(l, ORDER, { blockIndex: 1, exerciseIndex: 1 })).toEqual({ blockIndex: 1, exerciseIndex: 1 });
-    expect(settleStop(l, ORDER, { blockIndex: 1, exerciseIndex: 7 })).toEqual({ blockIndex: 1, exerciseIndex: 0 });
-    expect(settleStop(l, ORDER, { blockIndex: 9, exerciseIndex: 0 })).toEqual({ blockIndex: 0, exerciseIndex: 0 });
+  it('a single exercise stays; the last step stays', () => {
+    let l = tick(fresh(), 0, 0, 1);
+    expect(advanceAfterTick(l, ORDER, S(0, 0, 1), setId(l, 0, 0, 1))).toBeNull();
+    l = tick(l, 1, 1, 2, 3);
+    expect(advanceAfterTick(l, ORDER, S(1, 1, 3), setId(l, 1, 1, 2))).toBeNull();
   });
 });
 
