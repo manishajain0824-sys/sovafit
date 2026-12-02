@@ -262,7 +262,7 @@ export function UpdatesCard({ data, units }: { data: ClientOverview; units: Unit
         <ul className={styles.feed}>
           {updates.map((u) => (
             <li key={u.id} className={styles.feedItem}>
-              <span className={styles.feedText}>{u.href ? <Link href={u.href}>{u.text}</Link> : u.text}</span>
+              <span className={styles.feedText}>{u.href ? <Link href={u.href} prefetch={false}>{u.text}</Link> : u.text}</span>
               <time className={styles.feedAge} dateTime={u.at} title={new Date(u.at).toISOString()}>
                 {now ? ageLabel(u.at, now) : ''}
               </time>

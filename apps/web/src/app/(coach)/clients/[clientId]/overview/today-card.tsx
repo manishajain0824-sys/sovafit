@@ -69,7 +69,7 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
           {t.action.label}
         </ButtonLink>
         {t.moreToday > 0 ? (
-          <Link href={`/clients/${data.clientId}/training`} className="tap-inline">
+          <Link href={`/clients/${data.clientId}/training`} prefetch={false} className="tap-inline">
             +{t.moreToday} more {t.moreToday === 1 ? 'workout' : 'workouts'} today
           </Link>
         ) : null}
@@ -95,7 +95,7 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
           </p>
         ) : null}
       </div>
-      <ButtonLink href={`/clients/${data.clientId}/training?add=workout`} className={styles.todayAction}>
+      <ButtonLink href={`/clients/${data.clientId}/training?add=workout`} prefetch={false} className={styles.todayAction}>
         + Add workout
       </ButtonLink>
     </section>
