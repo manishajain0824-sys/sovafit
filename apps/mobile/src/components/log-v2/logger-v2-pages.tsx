@@ -18,7 +18,7 @@
 //   footer: single "Next: <exercise>" / "Finish workout"; superset ‹ Prev · 7 of 21 done · Next ›
 // After a superset's round set is ticked, it moves on by itself after a short "Moving to … Stay" pause.
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { Alert, Animated, Keyboard, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
+import { Alert, Animated, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   advanceAfterTick,
@@ -50,6 +50,7 @@ import { buildPage, elapsedLabel, prefillSets, type ExerciseModel, type FlowPlac
 import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
 import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
 import { finishPrompt } from '@/lib/logger-v2-finish';
+import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
 import { holdStop, stepOnScreen, type HeldStop } from '@/lib/logger-v2-hold';
 import { setsCard } from '@/lib/logger-v2-rows';
 import { supersetLetters } from '@/lib/workouts';
@@ -210,6 +211,23 @@ export function LoggerV2Pages({
   };
   const goRef = useRef(go);
   goRef.current = go;
+  // A sideways swipe anywhere on the step's body moves exactly one step (lib/logger-v2-swipe.ts), never a block. Set
+  // rows claim theirs first (Delete, by capture); the strip / single header keep their own pager.
+  const stepsRef = useRef<{ prev: Stop | null; next: Stop | null }>({ prev: null, next: null });
+  const bodySwipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => claimsSwipe(g.dx, g.dy),
+        onPanResponderTerminationRequest: () => true,
+        onPanResponderRelease: (_e, g) => {
+          const way = swipeStep(g.dx, g.dy, g.vx);
+          const { prev, next } = stepsRef.current;
+          if (way > 0 && next) goRef.current(next, 1);
+          else if (way < 0 && prev) goRef.current(prev, -1);
+        },
+      }),
+    [],
+  );
 
   // Watching the coach log (read only, recentSetId is his latest tick): the screen follows each tick to its step, and
   // never while a box is being typed in (it waits for the keyboard to close).
@@ -299,6 +317,7 @@ export function LoggerV2Pages({
   const letter = superset ? (supersetLetters(log.blocks)[blockIndex] ?? null) : null;
   const prev = prevStop(log, blockOrder, at);
   const next = nextStop(log, blockOrder, at);
+  stepsRef.current = { prev, next };
   const prevName = prev ? stopName(log, prev) : null;
   const nextName = next ? stopName(log, next) : null;
   // Read only has no button. Finish workout shows on the last step even with nothing ticked (the mock-up).
@@ -420,7 +439,7 @@ export function LoggerV2Pages({
               style={styles.fill}
               contentContainerStyle={[styles.pageContent, { paddingHorizontal: layout.gutter, paddingBottom: space[6] + KEYBOARD_ROOM + toastRoom }]}
             >
-              <View style={[styles.column, { maxWidth: layout.maxWidth }]}>
+              <View testID="step-body" style={[styles.column, { maxWidth: layout.maxWidth }]} {...bodySwipe.panHandlers}>
                 {model.kind === 'option' ? (
                   <OptionPage
                     model={model}
