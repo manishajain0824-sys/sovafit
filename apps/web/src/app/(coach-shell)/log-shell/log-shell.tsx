@@ -1,7 +1,7 @@
 'use client';
 
 import { notFound, usePathname, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   awardHasPrs,
   completedSetCount,
@@ -43,13 +43,24 @@ export function LogShell() {
   const params = useSearchParams();
   const ids = logShellRoute(pathname);
   const award = params.get('award');
-  // A new address (another log, or the ?award=1 a finished session opens with, and its removal) reads the page again.
-  const key = `${pathname}?award=${award ?? ''}`;
+  // A new address reads the page again: another log, the ?award=1 a finished session opens with (and its removal), or
+  // ?with= appearing or going (a Training now tab picked, or dropped when its workout ended). Which tab ?with= names is
+  // left out: switching between tabs writes it for a reload, and must not read everything again.
+  const key = `${pathname}?award=${award ?? ''}&with=${params.has('with') ? 1 : 0}`;
   const supabase = useMemo(() => createBrowserSupabase(), []);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState<Error | null>(null);
   const [reloads, setReloads] = useState(0);
-  const reload = useCallback(() => setReloads((n) => n + 1), []);
+  // Callers waiting for a reload (useAfterAction): settled when the next read lands or fails.
+  const waiting = useRef<(() => void)[]>([]);
+  const reload = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        waiting.current.push(resolve);
+        setReloads((n) => n + 1);
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (!ids) return;
@@ -58,13 +69,21 @@ export function LogShell() {
     // ?with= (the Training now tab on screen) only matters when the page loads: switching tabs writes it to the
     // address for a reload, and must not read everything again (so it is not in `key`).
     const switchedTo = new URLSearchParams(window.location.search).get('with');
+    const settle = () => {
+      for (const resolve of waiting.current.splice(0)) resolve();
+    };
     loadLogPage(supabase, coach, { ...ids, switchedTo }).then(
       (page) => {
         if (!active) return;
         setFailed(null);
         setLoaded({ path: pathname, page, at });
+        settle();
       },
-      (e: unknown) => active && setFailed(e instanceof Error ? e : new Error(String(e))),
+      (e: unknown) => {
+        if (!active) return;
+        setFailed(e instanceof Error ? e : new Error(String(e)));
+        settle();
+      },
     );
     return () => {
       active = false;
@@ -79,8 +98,9 @@ export function LogShell() {
   }, [title]);
 
   if (!ids) notFound();
-  // As on the server page: a load that fails shows the coach site's error page (app/(coach-shell)/error.tsx).
-  if (failed) throw failed;
+  // As on the server page: a first load that fails shows the coach site's error page (app/(coach-shell)/error.tsx). A
+  // reload that fails (live update, after a save) keeps what is on screen, as router.refresh() did.
+  if (failed && !loaded) throw failed;
   // Another log shows the skeleton; a live refresh or the award's reload keeps what's on screen until the new data lands.
   if (!loaded || loaded.path !== pathname) return <ListSkeleton />;
   const { page, at } = loaded;

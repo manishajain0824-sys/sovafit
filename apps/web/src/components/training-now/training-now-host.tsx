@@ -2,7 +2,7 @@
 
 import { ParentBackLink } from '@/components/back-link';
 import { useRouter } from 'next/navigation';
-import { usePageRefresh } from '@/lib/page-refresh';
+import { useAfterAction, usePageRefresh } from '@/lib/page-refresh';
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react';
 import { completedSetCount, logSetCount, setRangeNumber, type SetRange, type Units } from '@caltracker/shared';
 import { InjuryChip } from '@/app/(coach)/clients/[clientId]/injury-chip';
@@ -76,6 +76,7 @@ export function TrainingNowHost({
 }) {
   const router = useRouter();
   const refresh = usePageRefresh();
+  const afterAction = useAfterAction();
   const [active, setActive] = useState(activeLogId);
   // Screens are mounted the first time someone is opened and then kept (hidden) while you look at someone else.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set([activeLogId]));
@@ -101,8 +102,11 @@ export function TrainingNowHost({
     // The workout on screen finished (or was discarded): open its log, as the single-log page does.
     // (A session the coach finishes here opens its own log.)
     const gone = lastShown.current;
-    if (gone?.kind === 'watch') router.replace(`/clients/${gone.clientId}/logs/${gone.logId}`);
-  }, [current, router]);
+    if (gone?.kind !== 'watch') return;
+    // Often the address already open (only ?with= drops): a shell page reads its data again (afterAction).
+    router.replace(`/clients/${gone.clientId}/logs/${gone.logId}`);
+    void afterAction();
+  }, [current, router, afterAction]);
 
   const switchTo = useCallback((logId: string) => {
     setActive(logId);

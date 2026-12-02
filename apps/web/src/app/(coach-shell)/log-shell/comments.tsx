@@ -18,7 +18,6 @@ export function Comments({ logId, comments }: { logId: string; comments: Comment
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
   const completeReview = useAnalyticsTask('review_workout');
-  // The page reads the comments again (it is a shell page: the action's own re-render doesn't reach its data).
   const afterAction = useAfterAction();
 
   function run(action: () => ReturnType<typeof addComment>, onOk?: () => void) {
@@ -29,8 +28,9 @@ export function Comments({ logId, comments }: { logId: string; comments: Comment
         if (!outcome.ok) setError(outcome.code);
         else {
           completeReview();
+          // Busy until the comment list on screen has it (a shell page reads it again), then clear the box.
+          await afterAction();
           onOk?.();
-          afterAction();
         }
       } catch (e) {
         setError(failureCode(e, 'save_offline'));

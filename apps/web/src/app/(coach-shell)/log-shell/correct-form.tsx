@@ -89,11 +89,11 @@ export function CorrectForm({
         setError({ code: failureCode(e, 'save_offline') });
         return;
       }
+      // Busy until the saved numbers are on screen (a shell page reads the log again).
+      await afterAction();
       completeEdit();
       setSavedAt(Date.now());
       setEditing(false);
-      // The page reads the saved log again (it is a shell page: the action's own re-render doesn't reach its data).
-      afterAction();
     });
   }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { usePageRefresh } from '@/lib/page-refresh';
+import { useAfterAction, usePageRefresh } from '@/lib/page-refresh';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   activeSwap,
@@ -584,6 +584,7 @@ export function SessionLogger({
 }) {
   const router = useRouter();
   const refresh = usePageRefresh();
+  const afterAction = useAfterAction();
   const [log, setLog] = useState<WorkoutLogDoc | null>(initialLog);
   const [page, setPage] = useState(() => {
     const open = initialLog?.blocks.findIndex((b) => !isBlockDone(b)) ?? 0;
@@ -1044,8 +1045,10 @@ export function SessionLogger({
       return;
     }
     stopped.current = true;
-    // Straight to the live view of this workout, so the coach can watch the client carry on.
+    // Straight to the live view of this workout, so the coach can watch the client carry on. On the log page itself
+    // (Training now) that address is already open: a shell page reads its data again (afterAction).
     router.replace(`/clients/${client.id}/logs/${current.id}`);
+    void afterAction();
   }
 
   const status =
