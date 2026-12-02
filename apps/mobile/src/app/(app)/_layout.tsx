@@ -33,7 +33,7 @@ export default function AppLayout() {
   // Apple Health readings come in when the app opens or comes back to the front (only once the client connected it).
   useAppleHealthAutoSync();
   const { scheme } = useTheme();
-  // Keyed by the in-app Appearance: a change redraws every screen in the new theme (see useAppearanceKey). The
+  // Keyed so an Appearance change the screens can't follow by themselves redraws them (see useAppearanceKey). The
   // providers above keep their data and the workout in progress.
   const appearanceKey = useAppearanceKey();
   return (

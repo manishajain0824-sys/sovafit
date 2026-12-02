@@ -1,56 +1,72 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { Appearance as NativeAppearance } from 'react-native';
 import { DEFAULT_APPEARANCE, type Appearance } from '@caltracker/design-tokens';
 import { overrideFor, readAppearance, writeAppearance } from './appearance';
 import { pinDynamicColors } from './dynamic-color';
-import { pinFor } from './pin-colors';
-
-/** Applies the override natively and pins every theme colour to it (see pinDynamicColors). */
-function apply(a: Appearance): void {
-  pinDynamicColors(pinFor(overrideFor(a)));
-  NativeAppearance.setColorScheme(overrideFor(a));
-}
+import { needsRedraw, pinFor, type Shown } from './pin-colors';
 
 let current: Appearance = DEFAULT_APPEARANCE.app;
-const listeners = new Set<(a: Appearance) => void>();
+/** Goes up each time the screens already drawn must be drawn again (see useAppearanceKey). */
+let generation = 0;
+const listeners = new Set<() => void>();
 
-/** Applies a choice at once (the whole app redraws in the new theme), remembers it on this phone and tells every screen. */
-export async function setAppearance(next: Appearance): Promise<void> {
-  current = next;
-  apply(next);
-  listeners.forEach((l) => l(next));
-  await writeAppearance(AsyncStorage, next);
-}
-
-/** Called once at start (root layout), before the first screen is drawn. */
-export async function loadAppearance(): Promise<Appearance> {
-  current = await readAppearance(AsyncStorage);
-  apply(current);
-  return current;
+/** The pin in force and the theme on screen. With Match my phone, the theme comes from the phone. */
+function shown(a: Appearance): Shown {
+  const pin = pinFor(overrideFor(a));
+  return { pin, scheme: pin ?? (NativeAppearance.getColorScheme() === 'dark' ? 'dark' : 'light') };
 }
 
 /**
- * Changes whenever the in-app Appearance choice does. Use it as the `key` of the signed-in screens' navigator, so
- * they are drawn afresh in the new theme. Why: pinDynamicColors changes the shared colour objects in place, and React
- * Native only sends a prop to iOS when its value is a different object, so a screen already on show keeps the colours
- * it was drawn with (Light → Dark in Settings left Settings and the screens under it in Light until they were left;
- * owner report, 2 Dec 2026). Navigation state lives above the navigator, so every screen stays where it was.
+ * Applies a choice natively and pins every theme colour to it (see pinDynamicColors), then tells every screen. When
+ * what's on screen can't follow by itself (needsRedraw), the navigator's key moves on and the screens are drawn again.
  */
-export function useAppearanceKey(): Appearance {
-  return useAppearance()[0];
+function apply(next: Appearance): void {
+  const before = shown(current);
+  current = next;
+  pinDynamicColors(pinFor(overrideFor(next)));
+  NativeAppearance.setColorScheme(overrideFor(next));
+  if (needsRedraw(before, shown(next))) generation += 1;
+  listeners.forEach((l) => l());
+}
+
+/** Applies a choice at once (the whole app redraws in the new theme), remembers it on this phone and tells every screen. */
+export async function setAppearance(next: Appearance): Promise<void> {
+  apply(next);
+  await writeAppearance(AsyncStorage, next);
+}
+
+/**
+ * Called once at start (root layout), before the first screen is drawn. If reading it outlasts the splash's timeout
+ * and screens are already up, they're told too (and redrawn if needed), like a change in Settings.
+ */
+export async function loadAppearance(): Promise<Appearance> {
+  apply(await readAppearance(AsyncStorage));
+  return current;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/**
+ * Use as the `key` of the signed-in screens' navigator: it changes when an Appearance change needs the screens drawn
+ * again. Why: pinDynamicColors changes the shared colour objects in place, and React Native only sends a prop to iOS
+ * when its value is a different object, so a screen already on show keeps the colours it was drawn with (Light → Dark
+ * in Settings left Settings and the screens under it in Light until they were left; owner report, 2 Dec 2026). It
+ * stays put when nothing on screen would change (Match my phone → the phone's theme). Navigation state lives above
+ * the navigator, so every screen stays where it was.
+ */
+export function useAppearanceKey(): number {
+  return useSyncExternalStore(subscribe, () => generation);
 }
 
 /** The Appearance setting (Match my phone / Light / Dark) and a setter that applies it at once, with no Save. */
 export function useAppearance(): [Appearance, (next: Appearance) => void] {
-  const [value, setValue] = useState(current);
-  useEffect(() => {
-    listeners.add(setValue);
-    setValue(current);
-    return () => {
-      listeners.delete(setValue);
-    };
-  }, []);
+  const value = useSyncExternalStore(subscribe, () => current);
   const set = useCallback((next: Appearance) => void setAppearance(next), []);
   return [value, set];
 }

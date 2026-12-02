@@ -65,10 +65,15 @@ it('never keeps a theme colour past a theme change', () => {
 });
 
 // The in-app Appearance pins the shared colour objects in place (pinDynamicColors), which never reaches a screen
-// already drawn; the signed-in navigator is keyed by the choice so every screen is drawn afresh (useAppearanceKey).
+// already drawn; the signed-in navigator is keyed by useAppearanceKey, which moves on whenever needsRedraw says the
+// screens can't follow by themselves (pin-colors.test.ts covers the rule), a late load at start included.
 it('redraws the signed-in screens when the in-app Appearance changes', () => {
   const layout = readFileSync(join(SRC, 'app', '(app)', '_layout.tsx'), 'utf8');
   expect(layout).toMatch(/const (\w+) = useAppearanceKey\(\);[\s\S]*<Stack\s+key=\{\1\}/);
+  const appearance = readFileSync(join(SRC, 'theme', 'use-appearance.ts'), 'utf8');
+  expect(appearance).toMatch(/if \(needsRedraw\(before, shown\(next\)\)\) generation \+= 1;\s*listeners\.forEach/);
+  expect(appearance).toMatch(/export async function setAppearance[^{]*\{\s*apply\(next\);/);
+  expect(appearance).toMatch(/export async function loadAppearance[^{]*\{\s*apply\(await readAppearance/);
 });
 
 // iOS lets each screen set the status bar (UIViewControllerBasedStatusBarAppearance), so expo-status-bar's "auto"
