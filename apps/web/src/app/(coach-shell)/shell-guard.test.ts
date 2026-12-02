@@ -21,6 +21,9 @@ const BROWSER_DATA = [
   join(SRC, 'lib', 'avatar-sign.ts'),
   join(SRC, 'lib', 'forms.ts'),
   join(SRC, 'lib', 'client-shell-paths.ts'),
+  join(SRC, 'lib', 'client-shell-nav.ts'),
+  join(SRC, 'lib', 'client-page-refresh.tsx'),
+  join(SRC, 'lib', 'cookie-value.ts'),
 ];
 
 function walk(dir: string): string[] {

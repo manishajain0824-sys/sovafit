@@ -23,6 +23,7 @@ import { assignProgram } from './actions';
 import { prepareAssignSource, type AssignBlank } from '../../assign/prepare-actions';
 import { BlankExercisesPanel } from '@/components/workout-builder/blank-exercises-prompt';
 import { useRouter } from 'next/navigation';
+import { navigate } from '@/lib/client-shell-nav';
 import type { PickerProgram } from './client-calendar';
 import styles from '@/components/calendar/calendar.module.css';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
@@ -252,7 +253,7 @@ export function AssignDialog({
           addValuesLabel="Add values in the program"
           onAddValues={() => {
             const href = `/programs/${program.id}`;
-            void dialogRef.current?.close().then(() => router.push(href));
+            void dialogRef.current?.close().then(() => navigate(router, href));
           }}
           onClientPicks={() => void assign(blanks.map((b) => b.id))}
         />

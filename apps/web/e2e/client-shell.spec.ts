@@ -79,6 +79,22 @@ test('tabs open in place, deep links and Back work, and a refresh re-reads the d
   await expect(page.getByText('Shell test.pdf')).toBeVisible();
 });
 
+test('the remembered calendar view comes from its cookie (decoded), without the browser\'s own copy', async ({ page }) => {
+  const workspaceId = await demoWorkspace(admin);
+  const clientId = await freshClient(admin, workspaceId, 'Vee', `View${Date.now() % 100000}`);
+  created.push(clientId);
+  await signInAsCoach(page);
+  await page.goto(`/clients/${clientId}/training`);
+  const views = page.getByRole('navigation', { name: 'Calendar view' });
+  await views.getByRole('link', { name: '4 weeks', exact: true }).click();
+  await expect(views.getByRole('link', { name: '4 weeks', exact: true })).toHaveAttribute('aria-current', 'page');
+  // Only the cookie is left (stored-view.ts writes it encoded: "<coach id>%3A4w").
+  await page.evaluate(() => window.localStorage.clear());
+  await page.goto(`/clients/${clientId}/training`);
+  await expect(page.locator('[data-date]').first()).toBeAttached();
+  expect(await page.locator('[data-date]').count()).toBe(28);
+});
+
 test('old client links still land on their tab', async ({ page }) => {
   const workspaceId = await demoWorkspace(admin);
   const clientId = await freshClient(admin, workspaceId, 'Olde', `Link${Date.now() % 100000}`);
