@@ -15,6 +15,6 @@ describe('inferTrackingType', () => {
 
 describe('TRACKING_TYPES', () => {
   it('lists every tracking type, including weight and time for loaded carries and the workout-only measurements', () => {
-    expect(TRACKING_TYPES).toEqual(['weight_reps', 'reps', 'time', 'distance', 'weight_time', 'weight', 'reps_time', 'weight_reps_time']);
+    expect(TRACKING_TYPES).toEqual(['weight_reps', 'reps', 'time', 'distance', 'weight_time', 'weight', 'reps_time', 'weight_reps_time', 'cardio', 'cardio_incline']);
   });
 });

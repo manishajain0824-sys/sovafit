@@ -1,4 +1,4 @@
-import { toTrackingType } from '../exercises/tracking';
+import { libraryKind } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { MAX_SUBSTITUTES, SET_TYPES, WorkoutSetDoc, WorkoutSubstituteDoc, substituteSetProblems } from './schema';
 import type { BlockKind, SetType, WorkoutDoc } from './schema';
@@ -14,18 +14,18 @@ import { validTempo } from './tempo';
 export const WORKOUT_TREE_SELECT =
   'id, name, notes, client_id, scheduled_on, ' +
   'workout_blocks(id, position, kind, section_id, section_name, ' +
-  'workout_exercises(id, position, exercise_id, note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type), ' +
-  'workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type)), ' +
+  'workout_exercises(id, position, exercise_id, note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type, cardio_tracking), ' +
+  'workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type, cardio_tracking)), ' +
   'workout_sets(id, position, set_type, target_reps_min, target_reps_max, target_weight_kg, target_duration_s, ' +
-  'target_distance_m, to_failure, rest_seconds, note)))';
+  'target_distance_m, target_incline_pct, to_failure, rest_seconds, note)))';
 
 /**
  * The coach builder's select: the tree plus each set's auto-fill mark, each exercise's Client picks and its library
  * equipment (dumbbells read "lb each"). Only the coach site reads these, so the client app's select stays as it is.
  */
 export const WORKOUT_BUILDER_SELECT = WORKOUT_TREE_SELECT.replace(
-  'weight_per_side, tempo, exercises(name, tracking_type), ',
-  'weight_per_side, tempo, client_picks, exercises(name, tracking_type, equipment), ',
+  'weight_per_side, tempo, exercises(name, tracking_type, cardio_tracking), ',
+  'weight_per_side, tempo, client_picks, exercises(name, tracking_type, cardio_tracking, equipment), ',
 ).replace('to_failure, rest_seconds, note)))', 'to_failure, rest_seconds, note, auto_filled)))');
 
 /** Postgres `numeric` can arrive as a string (for example '61.235'), depending on the client. */
@@ -40,6 +40,8 @@ export type WorkoutTreeSetRow = {
   target_weight_kg: Numeric;
   target_duration_s: number | null;
   target_distance_m: Numeric;
+  /** Missing on rows selected before cardio. */
+  target_incline_pct?: Numeric;
   to_failure: boolean;
   rest_seconds: number;
   note: string | null;
@@ -54,7 +56,7 @@ export type WorkoutTreeSubstituteRow = {
   exercise_id: string;
   note: string | null;
   sets: unknown;
-  exercises: { name: string; tracking_type: TrackingType } | null;
+  exercises: { name: string; tracking_type: TrackingType; cardio_tracking?: string | null } | null;
 };
 
 export type WorkoutTreeRow = {
@@ -81,7 +83,7 @@ export type WorkoutTreeRow = {
       tempo?: string | null;
       /** Only in WORKOUT_BUILDER_SELECT, as is the exercise's equipment. */
       client_picks?: boolean;
-      exercises: { name: string; tracking_type: TrackingType; equipment?: string | null } | null;
+      exercises: { name: string; tracking_type: TrackingType; cardio_tracking?: string | null; equipment?: string | null } | null;
       workout_sets: WorkoutTreeSetRow[];
       /** Missing on rows selected before substitutes existed. */
       workout_substitutes?: WorkoutTreeSubstituteRow[];
@@ -118,6 +120,7 @@ function jsonSets(value: unknown): WorkoutSetDoc[] {
       targetWeightKg: numOrNull(v.targetWeightKg),
       targetDurationS: numOrNull(v.targetDurationS),
       targetDistanceM: numOrNull(v.targetDistanceM),
+      ...(v.targetInclinePct !== undefined ? { targetInclinePct: numOrNull(v.targetInclinePct) } : {}),
       toFailure: v.toFailure === true,
       restSeconds: numOrNull(v.restSeconds) ?? 0,
       note: typeof v.note === 'string' ? v.note : null,
@@ -134,7 +137,7 @@ function readSubstitutes(plannedExerciseId: string, rows: readonly WorkoutTreeSu
   const used = new Set([plannedExerciseId]);
   const out: WorkoutSubstituteDoc[] = [];
   for (const sub of byPosition(rows)) {
-    const trackingType = toTrackingType(sub.exercises?.tracking_type ?? 'weight_reps');
+    const trackingType = libraryKind(sub.exercises?.tracking_type ?? 'weight_reps', sub.exercises?.cardio_tracking);
     const sets = jsonSets(sub.sets)
       .map((s) => fitSet(trackingType, s))
       .filter((s) => WorkoutSetDoc.safeParse(s).success);
@@ -160,7 +163,10 @@ export function workoutRowToDoc(row: WorkoutTreeRow): WorkoutDoc {
       sectionId: b.section_id,
       kind: b.kind,
       exercises: byPosition(b.workout_exercises).map((e) => {
-        const trackingType = effectiveTrackingType(e.tracking_type, e.exercises?.tracking_type);
+        const trackingType = effectiveTrackingType(
+          e.tracking_type,
+          e.exercises ? libraryKind(e.exercises.tracking_type, e.exercises.cardio_tracking) : undefined,
+        );
         return {
           id: e.id,
           exerciseId: e.exercise_id,
@@ -181,6 +187,7 @@ export function workoutRowToDoc(row: WorkoutTreeRow): WorkoutDoc {
               targetWeightKg: num(s.target_weight_kg),
               targetDurationS: s.target_duration_s,
               targetDistanceM: num(s.target_distance_m),
+              ...(s.target_incline_pct !== undefined ? { targetInclinePct: num(s.target_incline_pct) } : {}),
               toFailure: s.to_failure,
               restSeconds: s.rest_seconds,
               note: s.note,

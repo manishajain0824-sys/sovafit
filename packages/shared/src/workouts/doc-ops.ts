@@ -8,6 +8,7 @@ import type { Measurement } from './measurements';
 import { fitSetTargets, targetFieldsFor } from './targets';
 import { autoFillSource, followSource, followsSource } from './autofill';
 import { weightIsEach } from './weight-basis';
+import { startingRows } from './cardio';
 
 /**
  * An exercise picked in the builder. `trackingType` is the library kind, or the coach's last choice of measurements
@@ -162,7 +163,8 @@ export function addStraightBlock(doc: WorkoutDoc, ex: ExercisePick, makeId: () =
     id: makeId(),
     sectionId: lastSectionId(doc),
     kind: 'straight',
-    exercises: [newExercise(ex, DEFAULT_REST, clampSets(sets), makeId)],
+    // A cardio exercise is one session: one row whatever the default (startingRows).
+    exercises: [newExercise(ex, DEFAULT_REST, startingRows(ex.trackingType, clampSets(sets)), makeId)],
   };
   return { ...doc, blocks: [...doc.blocks, block] };
 }

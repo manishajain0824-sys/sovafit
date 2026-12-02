@@ -4,6 +4,10 @@ import { TRACKING_TYPES } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from '../workouts/sections';
 import { BLOCK_KINDS, SET_TYPES, WorkoutSectionDoc } from '../workouts/schema';
+import { MAX_INCLINE_PCT } from '../workouts/cardio';
+
+/** Incline % (cardio_incline only). Optional: logs from before cardio, and older builds' saves, have no key. */
+const InclinePct = z.number().min(0).max(MAX_INCLINE_PCT).nullable().optional();
 
 /** The most pages (blocks: an exercise, a superset or a pick-one group) one log holds (the server refuses more). */
 export const MAX_LOG_BLOCKS = 30;
@@ -22,6 +26,7 @@ export const LogSetTarget = z.object({
   weightKg: z.number().min(0).max(1000).nullable(),
   durationS: z.number().int().min(1).max(86400).nullable(),
   distanceM: z.number().gt(0).max(1_000_000).nullable(),
+  inclinePct: InclinePct,
   toFailure: z.boolean(),
   restSeconds: z.number().int().min(0).max(3600).nullable(),
 });
@@ -35,6 +40,7 @@ export const LogSetDoc = z.object({
   actualWeightKg: z.number().min(0).max(1000).nullable(),
   actualDurationS: z.number().int().min(0).max(86400).nullable(),
   actualDistanceM: z.number().min(0).max(1_000_000).nullable(),
+  actualInclinePct: InclinePct,
   completedAt: z.iso.datetime({ offset: true }).nullable(),
 });
 export type LogSetDoc = z.infer<typeof LogSetDoc>;
@@ -87,6 +93,7 @@ export const LogSwapSnapshot = z.object({
         actualWeightKg: z.number().min(0).max(1000).nullable(),
         actualDurationS: z.number().int().min(0).max(86400).nullable(),
         actualDistanceM: z.number().min(0).max(1_000_000).nullable(),
+        actualInclinePct: InclinePct,
       }),
     )
     .max(30),

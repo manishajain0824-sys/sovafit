@@ -11,6 +11,7 @@ import type { TrackingType } from '../exercises/tracking';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 import { setHasAnyValue } from './set-values';
 import { targetFieldsFor } from './targets';
+import type { TargetField } from './targets';
 
 const VALUE_KEYS = ['targetRepsMin', 'targetRepsMax', 'targetWeightKg', 'targetDurationS', 'targetDistanceM', 'toFailure'] as const;
 type ValueKey = (typeof VALUE_KEYS)[number];
@@ -34,14 +35,17 @@ export function showsAutoFilled(sets: readonly WorkoutSetDoc[], index: number, t
   return followsSource(sets, index) && setHasAnyValue(sets[index]!, trackingType);
 }
 
-const sameValues = (a: WorkoutSetDoc, b: WorkoutSetDoc) => VALUE_KEYS.every((k) => a[k] === b[k]);
+// Incline is optional on the doc: no key and null are the same value.
+const sameValues = (a: WorkoutSetDoc, b: WorkoutSetDoc) =>
+  VALUE_KEYS.every((k) => a[k] === b[k]) && (a.targetInclinePct ?? null) === (b.targetInclinePct ?? null);
 
-const copyValues = (from: WorkoutSetDoc): Pick<WorkoutSetDoc, ValueKey> => ({
+const copyValues = (from: WorkoutSetDoc): Pick<WorkoutSetDoc, ValueKey | 'targetInclinePct'> => ({
   targetRepsMin: from.targetRepsMin,
   targetRepsMax: from.targetRepsMax,
   targetWeightKg: from.targetWeightKg,
   targetDurationS: from.targetDurationS,
   targetDistanceM: from.targetDistanceM,
+  ...(from.targetInclinePct !== undefined ? { targetInclinePct: from.targetInclinePct } : {}),
   toFailure: from.toFailure,
 });
 
@@ -95,16 +99,20 @@ export type BlankExercise = {
   sets: number;
 };
 
-const FIELD_WORDS: Record<'reps' | 'weight' | 'duration' | 'distance', string> = {
+const FIELD_WORDS: Record<TargetField, string> = {
   reps: 'reps',
   weight: 'weight',
   duration: 'time',
   distance: 'distance',
+  incline: 'incline',
 };
 
 /** What the exercise is missing, for the prompt: "reps or weight", "time", "weight, reps or time". */
 export function missingValuesText(trackingType: TrackingType): string {
-  const words = targetFieldsFor(trackingType).map((f) => FIELD_WORDS[f]);
+  // Incline is an extra on a treadmill, never what a session is missing.
+  const words = targetFieldsFor(trackingType)
+    .filter((f) => f !== 'incline')
+    .map((f) => FIELD_WORDS[f]);
   if (words.length <= 1) return words[0] ?? 'values';
   return `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`;
 }

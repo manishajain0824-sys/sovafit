@@ -162,6 +162,7 @@ function plannedText(set: LogSetDoc, ex: LogExerciseDoc, units: UnitsLike): stri
         targetWeightKg: t.weightKg,
         targetDurationS: t.durationS,
         targetDistanceM: t.distanceM,
+        targetInclinePct: t.inclinePct ?? null,
         toFailure: t.toFailure,
         restSeconds: t.restSeconds ?? 0,
         note: null,
@@ -186,7 +187,13 @@ export function liveSetLine(ex: LogExerciseDoc, units: UnitsLike): { done: strin
       planned.push(plannedText(s, ex, units));
     } else {
       const text = formatResult(
-        { reps: s.actualReps, weightKg: s.actualWeightKg, durationS: s.actualDurationS, distanceM: s.actualDistanceM },
+        {
+          reps: s.actualReps,
+          weightKg: s.actualWeightKg,
+          durationS: s.actualDurationS,
+          distanceM: s.actualDistanceM,
+          inclinePct: s.actualInclinePct ?? null,
+        },
         tt,
         units,
         { weightPerSide: ex.weightPerSide === true },

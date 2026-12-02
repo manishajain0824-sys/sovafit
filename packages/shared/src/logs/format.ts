@@ -4,6 +4,8 @@ import type { TrackingType } from '../exercises/tracking';
 import { formatDistance, formatDuration, formatSideWeight, formatTotalWeight } from '../units/units';
 import type { UnitsLike } from '../units/units';
 import { formatSetTarget, targetFieldsFor } from '../workouts/targets';
+import { formatIncline } from '../workouts/cardio';
+import { isCardio } from '../exercises/tracking';
 import type { SetType } from '../workouts/schema';
 import type { LogExerciseDoc, LogSetTarget } from './schema';
 import type { SetValues } from './prefill';
@@ -25,6 +27,7 @@ export function formatLogSetTarget(target: LogSetTarget, trackingType: TrackingT
       targetWeightKg: target.weightKg,
       targetDurationS: target.durationS,
       targetDistanceM: target.distanceM,
+      targetInclinePct: target.inclinePct ?? null,
     },
     trackingType,
     units,
@@ -38,6 +41,8 @@ export type ResultSet = {
   actualWeightKg: number | null;
   actualDurationS: number | null;
   actualDistanceM: number | null;
+  /** Cardio with incline only; missing on sets from before cardio. */
+  actualInclinePct?: number | null | undefined;
 };
 
 const reps = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;
@@ -57,6 +62,17 @@ function resultText(s: ResultSet, trackingType: TrackingType, units: UnitsLike, 
       return s.actualDurationS !== null ? formatDuration(s.actualDurationS) : null;
     case 'distance':
       return s.actualDistanceM !== null ? formatDistance(s.actualDistanceM, units) : null;
+    // Cardio: "30:00 · 3 km · 5% incline".
+    case 'cardio':
+    case 'cardio_incline': {
+      const parts: string[] = [];
+      if (s.actualDurationS !== null) parts.push(formatDuration(s.actualDurationS));
+      if (s.actualDistanceM !== null) parts.push(formatDistance(s.actualDistanceM, units));
+      if (trackingType === 'cardio_incline' && s.actualInclinePct !== null && s.actualInclinePct !== undefined) {
+        parts.push(`${formatIncline(s.actualInclinePct)} incline`);
+      }
+      return parts.length > 0 ? parts.join(' · ') : null;
+    }
     case 'weight_time': {
       const parts: string[] = [];
       if (s.actualWeightKg !== null) parts.push(formatWeight(s.actualWeightKg, units));
@@ -129,14 +145,21 @@ export function formatLogVolume(volumeKg: number, units: UnitsLike): string {
  */
 export function formatResult(v: SetValues, trackingType: TrackingType, units: UnitsLike, opts: WeightOpts = {}): string | null {
   return resultText(
-    { setType: 'normal', actualReps: v.reps, actualWeightKg: v.weightKg, actualDurationS: v.durationS, actualDistanceM: v.distanceM },
+    {
+      setType: 'normal',
+      actualReps: v.reps,
+      actualWeightKg: v.weightKg,
+      actualDurationS: v.durationS,
+      actualDistanceM: v.distanceM,
+      actualInclinePct: v.inclinePct ?? null,
+    },
     trackingType,
     units,
     opts,
   );
 }
 
-type SetsOf = { sets: ReadonlyArray<Pick<LogExerciseDoc['sets'][number], 'setType'>> };
+type SetsOf = { sets: ReadonlyArray<Pick<LogExerciseDoc['sets'][number], 'setType'>>; trackingType?: TrackingType };
 /** What planSummary and coachLine read: a log exercise, or one of its substitute options (sets without results). */
 type PlanOf = {
   sets: ReadonlyArray<Pick<LogExerciseDoc['sets'][number], 'setType' | 'target'>>;
@@ -148,9 +171,15 @@ type PlanOf = {
 // No weightEach given: the app's wording decides (setPerSideWording).
 const sideOf = (ex: PlanOf): WeightOpts => ({ weightPerSide: ex.weightPerSide === true, ...(ex.weightEach !== undefined ? { weightEach: ex.weightEach } : {}) });
 
-/** "Set 2 of 3", "Warm-up 1 of 2" or "Drop 1 of 2". Sets count working sets only; drops count within their group. */
+/**
+ * "Set 2 of 3", "Warm-up 1 of 2" or "Drop 1 of 2". Sets count working sets only; drops count within their group.
+ * Cardio reads "Session" when it is one row, else "Interval 2 of 3".
+ */
 export function stepName(ex: SetsOf, setIndex: number): string {
   const sets = ex.sets;
+  if (isCardio(ex.trackingType)) {
+    return sets.length <= 1 ? 'Session' : `Interval ${Math.min(setIndex + 1, sets.length)} of ${sets.length}`;
+  }
   const type = sets[setIndex]?.setType ?? 'normal';
   if (type === 'drop') {
     let start = setIndex;
@@ -183,12 +212,24 @@ function sharedTarget(ex: PlanOf, units: UnitsLike): string | null {
 export function planSummary(ex: PlanOf, units: UnitsLike): string | null {
   const count = ex.sets.filter((s) => s.setType === 'normal').length;
   if (count === 0) return null;
+  if (isCardio(ex.trackingType)) return cardioPlanSummary(ex, count, units);
   const sets = `${count} ${count === 1 ? 'set' : 'sets'}`;
   const pick = openPick(ex.sets.map((s) => s.target), ex.trackingType);
   if (pick === 'all') return `${sets} · your pick`;
   const shared = sharedTarget(ex, units);
   const base = shared !== null ? `${count} × ${shared}` : sets;
   return pick === 'weight' ? `${base} · weight your pick` : base;
+}
+
+/**
+ * Cardio: "30:00 · 3 km · 5% incline" for one session (null with no target), "3 intervals · 2:00 · 0.4 km" when they
+ * share a target, else "3 intervals". Never "sets".
+ */
+function cardioPlanSummary(ex: PlanOf, count: number, units: UnitsLike): string | null {
+  const shared = sharedTarget(ex, units);
+  if (count === 1) return shared;
+  const intervals = `${count} intervals`;
+  return shared !== null ? `${intervals} · ${shared}` : intervals;
 }
 
 /**

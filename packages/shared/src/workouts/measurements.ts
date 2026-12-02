@@ -4,7 +4,7 @@
 // picked others for this workout (workout_exercises.tracking_type). Every non-empty pick of the three is one type,
 // so everything that reads a tracking type (validation, logging, formatting) follows the pick with no other change.
 // Distance exercises keep their kind: distance can't be picked, and their measurements can't be changed.
-import { FALLBACK_TRACKING_TYPE, isTrackingType, toTrackingType } from '../exercises/tracking';
+import { FALLBACK_TRACKING_TYPE, isCardio, isTrackingType, toTrackingType } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { distanceUnitFor, weightUnitLabel, weightUnitOf } from '../units/units';
 import type { UnitsLike } from '../units/units';
@@ -52,17 +52,19 @@ export function toggleMeasurement(trackingType: TrackingType, m: Measurement): T
   return trackingTypeOf(next) ?? trackingType;
 }
 
-/** "Weight · Reps": the pill's text. Distance reads "Distance". */
+/** "Weight · Reps": the pill's text. Distance reads "Distance", cardio "Time · Distance" (· "Incline"). */
 export function measurementsLabel(trackingType: TrackingType): string {
   const ms = measurementsOf(trackingType);
+  if (trackingType === 'cardio') return 'Time · Distance';
+  if (trackingType === 'cardio_incline') return 'Time · Distance · Incline';
   if (!ms) return trackingType === 'distance' ? 'Distance' : MEASUREMENT_NAMES.reps;
   return ms.map((m) => MEASUREMENT_NAMES[m]).join(' · ');
 }
 
-export type SetColumnField = 'weight' | 'reps' | 'duration' | 'distance';
+export type SetColumnField = 'weight' | 'reps' | 'duration' | 'distance' | 'incline';
 export type SetColumn = { field: SetColumnField; heading: string };
 
-const COLUMN_ORDER: readonly SetColumnField[] = ['weight', 'reps', 'duration', 'distance'];
+const COLUMN_ORDER: readonly SetColumnField[] = ['weight', 'reps', 'duration', 'distance', 'incline'];
 
 /**
  * A set table's value columns, weight first ("LB | REPS | TIME"). For an each-side exercise weight and reps say
@@ -90,7 +92,10 @@ export function setColumns(
       case 'duration':
         return { field, heading: 'TIME' };
       case 'distance':
-        return { field, heading: distanceUnitFor(prefs).toUpperCase() };
+        // Cardio rows have three columns, so the distance says what it is: "DIST (KM)".
+        return { field, heading: isCardio(known) ? `DIST (${distanceUnitFor(prefs).toUpperCase()})` : distanceUnitFor(prefs).toUpperCase() };
+      case 'incline':
+        return { field, heading: 'INCLINE %' };
     }
   });
 }
@@ -142,12 +147,13 @@ export function exerciseBadges(ex: BadgeSource): { badges: string[]; help: strin
 
 /**
  * What a workout or log exercise measures: its own pick (`override`, the row's tracking_type) or else the library
- * kind. A distance exercise always keeps its kind, whatever the row says; an unknown pick reads as the library kind.
+ * kind. A distance or cardio exercise always keeps its kind, whatever the row says; an unknown pick reads as the library
+ * kind. `library` is the library kind as libraryKind reads it (its cardio type when it has one).
  */
 export function effectiveTrackingType(override: unknown, library: unknown): TrackingType {
   const lib = toTrackingType(library ?? 'weight_reps');
   // An override this build doesn't know (a newer server's) reads as the library kind, the closest it can show.
-  if (lib === 'distance' || !isTrackingType(override)) return lib;
+  if (lib === 'distance' || isCardio(lib) || !isTrackingType(override)) return lib;
   return override;
 }
 

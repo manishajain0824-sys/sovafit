@@ -2,9 +2,12 @@ import { FALLBACK_TRACKING_TYPE } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { formatDistance, formatDuration, formatSideWeight } from '../units/units';
 import type { UnitsLike } from '../units/units';
+import { formatIncline } from './cardio';
 import type { WorkoutSetDoc } from './schema';
 
-export const TARGET_FIELDS: Record<TrackingType, ReadonlyArray<'reps' | 'weight' | 'duration' | 'distance'>> = {
+export type TargetField = 'reps' | 'weight' | 'duration' | 'distance' | 'incline';
+
+export const TARGET_FIELDS: Record<TrackingType, ReadonlyArray<TargetField>> = {
   weight_reps: ['reps', 'weight'],
   reps: ['reps'],
   time: ['duration'],
@@ -13,6 +16,8 @@ export const TARGET_FIELDS: Record<TrackingType, ReadonlyArray<'reps' | 'weight'
   weight: ['weight'],
   reps_time: ['reps', 'duration'],
   weight_reps_time: ['reps', 'weight', 'duration'],
+  cardio: ['duration', 'distance'],
+  cardio_incline: ['duration', 'distance', 'incline'],
 };
 
 export const TRACKING_TYPE_LABELS: Record<TrackingType, string> = {
@@ -24,9 +29,9 @@ export const TRACKING_TYPE_LABELS: Record<TrackingType, string> = {
   weight: 'weight only',
   reps_time: 'reps and time',
   weight_reps_time: 'weight, reps and time',
+  cardio: 'cardio (time and distance)',
+  cardio_incline: 'cardio (time, distance and incline)',
 };
-
-type TargetField = 'reps' | 'weight' | 'duration' | 'distance';
 
 /** The target fields a tracking type uses; an unknown type (from a newer server) gets the fallback's, never undefined. */
 export function targetFieldsFor(trackingType: TrackingType): ReadonlyArray<TargetField> {
@@ -47,13 +52,12 @@ export function trackingTypeLabel(trackingType: TrackingType): string {
 }
 
 /** The set with every target its tracking type doesn't use cleared (an unknown type keeps only the fallback's). */
-export function fitSetTargets<S extends Pick<WorkoutSetDoc, 'targetRepsMin' | 'targetRepsMax' | 'targetWeightKg' | 'targetDurationS' | 'targetDistanceM'>>(
-  trackingType: TrackingType,
-  s: S,
-): S {
+export function fitSetTargets<
+  S extends Pick<WorkoutSetDoc, 'targetRepsMin' | 'targetRepsMax' | 'targetWeightKg' | 'targetDurationS' | 'targetDistanceM' | 'targetInclinePct'>,
+>(trackingType: TrackingType, s: S): S {
   const allowed = targetFieldsFor(trackingType);
   const keep = <T>(field: TargetField, v: T | null): T | null => (allowed.includes(field) ? v : null);
-  return {
+  const out: S = {
     ...s,
     targetRepsMin: keep('reps', s.targetRepsMin),
     targetRepsMax: keep('reps', s.targetRepsMax),
@@ -61,12 +65,15 @@ export function fitSetTargets<S extends Pick<WorkoutSetDoc, 'targetRepsMin' | 't
     targetDurationS: keep('duration', s.targetDurationS),
     targetDistanceM: keep('distance', s.targetDistanceM),
   };
+  // Incline is optional on the doc (docs from before cardio have no key): cleared only where it is present.
+  if (s.targetInclinePct !== undefined) out.targetInclinePct = keep('incline', s.targetInclinePct);
+  return out;
 }
 
 /** Only the target fields are read, so a log set's snapshot can be worded the same way. */
 export type SetTargetFields = Pick<
   WorkoutSetDoc,
-  'toFailure' | 'targetRepsMin' | 'targetRepsMax' | 'targetWeightKg' | 'targetDurationS' | 'targetDistanceM'
+  'toFailure' | 'targetRepsMin' | 'targetRepsMax' | 'targetWeightKg' | 'targetDurationS' | 'targetDistanceM' | 'targetInclinePct'
 >;
 
 export function formatSetTarget(
@@ -93,6 +100,9 @@ export function formatSetTarget(
   if (fields.includes('duration') && set.targetDurationS !== null) parts.push(formatDuration(set.targetDurationS));
   if (fields.includes('distance') && set.targetDistanceM !== null) {
     parts.push(formatDistance(set.targetDistanceM, units));
+  }
+  if (fields.includes('incline') && set.targetInclinePct !== null && set.targetInclinePct !== undefined) {
+    parts.push(`${formatIncline(set.targetInclinePct)} incline`);
   }
   return parts.length > 0 ? parts.join(' · ') : '—';
 }

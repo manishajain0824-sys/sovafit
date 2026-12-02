@@ -2,6 +2,8 @@ import { formatClock, formatDistance, formatWeight } from '../units/units';
 import type { UnitsLike } from '../units/units';
 import type { WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 import { targetFieldsFor } from './targets';
+import { formatIncline } from './cardio';
+import { isCardio } from '../exercises/tracking';
 
 /** One row of a workout's summary card: the exercise (or pick-one group) and its one-line summary. */
 export type WorkoutSummaryRow = { key: string; name: string; line: string };
@@ -26,9 +28,11 @@ function topSet(sets: readonly WorkoutSetDoc[]): WorkoutSetDoc | undefined {
  * reps". The count leaves out drop sets (a drop continues the set before it); the targets are the top set's.
  */
 export function exerciseSummaryLine(exercise: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType'>, units: UnitsLike): string {
-  const parts = [plural(exercise.sets.filter((s) => s.setType !== 'drop').length, 'set')];
+  const rows = exercise.sets.filter((s) => s.setType !== 'drop').length;
+  // Cardio is a session, not sets: "30:00 · 3 km · 5% incline", or "3 intervals · 2:00 · 0.4 km".
+  const parts = isCardio(exercise.trackingType) ? (rows > 1 ? [plural(rows, 'interval')] : []) : [plural(rows, 'set')];
   const set = topSet(exercise.sets);
-  if (!set) return parts[0]!;
+  if (!set) return parts[0] ?? 'Your pick';
   const fields = targetFieldsFor(exercise.trackingType);
   if (fields.includes('reps') || set.toFailure) {
     const min = set.targetRepsMin ?? set.targetRepsMax;
@@ -39,7 +43,11 @@ export function exerciseSummaryLine(exercise: Pick<WorkoutExerciseDoc, 'sets' | 
   if (fields.includes('weight') && set.targetWeightKg !== null) parts.push(formatWeight(set.targetWeightKg, units));
   if (fields.includes('duration') && set.targetDurationS !== null) parts.push(formatClock(set.targetDurationS));
   if (fields.includes('distance') && set.targetDistanceM !== null) parts.push(formatDistance(set.targetDistanceM, units));
-  return parts.join(' · ');
+  if (fields.includes('incline') && set.targetInclinePct !== null && set.targetInclinePct !== undefined) {
+    parts.push(`${formatIncline(set.targetInclinePct)} incline`);
+  }
+  // A cardio session with no target says so rather than leaving the line empty.
+  return parts.length > 0 ? parts.join(' · ') : 'Your pick';
 }
 
 /**

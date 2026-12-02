@@ -17,6 +17,7 @@ import {
   type SearchBoosts,
   type SearchFilters,
 } from '../../src/exercises/search';
+import type { ExerciseIndexDbRow } from '../../src/exercises/search';
 
 // This guards against an accidental O(n²) slowdown (many seconds), not runner speed, so CI gets a roomy budget.
 const PERF_BUDGET_MS = process.env.CI ? 1500 : 100;
@@ -398,9 +399,21 @@ describe('exerciseIndexRowFromDb', () => {
     equipment: 'barbell',
     category: 'strength',
     tracking_type: 'weight_reps' as const,
+    cardio_tracking: null,
     source: 'free-exercise-db',
     image_paths: ['caltracker/a/0.webp', 'caltracker/a/1.webp'],
   };
+
+  it('reads a cardio machine as its cardio type, and an unknown cardio value as the tracking type', () => {
+    const treadmill = { ...db, tracking_type: 'distance' as const, cardio_tracking: 'cardio_incline' };
+    expect(exerciseIndexRowFromDb(treadmill).trackingType).toBe('cardio_incline');
+    expect(exerciseIndexRowFromDb({ ...treadmill, cardio_tracking: 'cardio' }).trackingType).toBe('cardio');
+    expect(exerciseIndexRowFromDb({ ...treadmill, cardio_tracking: 'rowing_v2' }).trackingType).toBe('distance');
+    // Rows selected without the column (an older select) read as before.
+    const old: Partial<typeof treadmill> = { ...treadmill };
+    delete old.cardio_tracking;
+    expect(exerciseIndexRowFromDb(old as ExerciseIndexDbRow).trackingType).toBe('distance');
+  });
 
   it('selects exactly the columns it reads', () => {
     expect(EXERCISE_INDEX_COLUMNS.split(', ').sort()).toEqual(Object.keys(db).sort());

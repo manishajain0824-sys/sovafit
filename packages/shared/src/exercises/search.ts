@@ -2,7 +2,7 @@ import { ownExerciseImages } from './own-images';
 import { EXERCISE_ALIASES, EXERCISE_NAME_SYNONYMS } from './aliases';
 import { COMMON_EXERCISES } from './popular';
 import { EXERCISE_OTHER_NAMES } from './synonyms';
-import { toTrackingType } from './tracking';
+import { libraryKind } from './tracking';
 import type { TrackingType } from './tracking';
 import {
   EXACT,
@@ -64,7 +64,7 @@ export const EQUIPMENT_CHIPS: readonly EquipmentChip[] = [
 
 /** The `exercises` columns an index row needs (pass to `.select()`). */
 export const EXERCISE_INDEX_COLUMNS =
-  'id, name, primary_muscles, secondary_muscles, equipment, category, tracking_type, source, image_paths' as const;
+  'id, name, primary_muscles, secondary_muscles, equipment, category, tracking_type, cardio_tracking, source, image_paths' as const;
 
 /** One `exercises` row as selected with EXERCISE_INDEX_COLUMNS. */
 export type ExerciseIndexDbRow = {
@@ -75,6 +75,8 @@ export type ExerciseIndexDbRow = {
   equipment: string | null;
   category: string | null;
   tracking_type: TrackingType;
+  /** The cardio type, for cardio machines (see CARDIO_TRACKING_TYPES); null for everything else. */
+  cardio_tracking?: string | null;
   source: string;
   image_paths: string[];
 };
@@ -89,7 +91,8 @@ export function exerciseIndexRowFromDb(e: ExerciseIndexDbRow): ExerciseIndexRow 
     equipment: e.equipment,
     category: e.category,
     // A type this build doesn't know (a newer server's) reads as the fallback, so the picker and the log never crash.
-    trackingType: toTrackingType(e.tracking_type),
+    // A cardio machine reads as its cardio type (libraryKind).
+    trackingType: libraryKind(e.tracking_type, e.cardio_tracking),
     source: e.source === 'custom' ? 'custom' : 'builtin',
     // Pictures rule (UI rules §2.10): our own illustrations and coach uploads only, never the scraped photos.
     imagePath: ownExerciseImages(e.image_paths)[0] ?? null,
