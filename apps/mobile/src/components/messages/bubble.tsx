@@ -68,7 +68,7 @@ export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDel
             style={({ pressed }) => [styles.youtube, pressed && { opacity: pressedOpacity }]}
           >
             <Image source={{ uri: `https://img.youtube.com/vi/${id}/hqdefault.jpg` }} style={styles.youtubeImage} accessibilityIgnoresInvertColors />
-            <Text style={text('caption')}>Watch on YouTube</Text>
+            <Text style={[text('caption'), mine && styles.mineText]}>Watch on YouTube</Text>
           </Pressable>
         ))}
       </View>

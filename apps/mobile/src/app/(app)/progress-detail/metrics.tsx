@@ -85,7 +85,7 @@ export default function MetricsScreen() {
               onPress={() => setSheet({ key: 'weight_kg', editing: null })}
               style={({ pressed }) => [styles.create, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
             >
-              <Text style={text('sectionHeading')}>+ Log</Text>
+              <Text style={[text('sectionHeading'), styles.onBrand]}>+ Log</Text>
             </Pressable>
           }
         />
@@ -308,6 +308,8 @@ const styles = StyleSheet.create({
   create: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.brand, borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   outline: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   pressed: { opacity: pressedOpacity },
+  // The copper button is the same copper in both themes, so its label is the fixed near-black (ink turns ivory in Dark).
+  onBrand: { color: palette.onBrand },
   sheet: { flex: 1, backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   end: { alignItems: 'flex-end' },

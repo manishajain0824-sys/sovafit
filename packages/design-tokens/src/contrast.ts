@@ -71,6 +71,7 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   ...statusSurfaces.map((bg) => ({ fg: 'success' as const, bg, min: 4.5, use: 'Done, on track' })),
   { fg: 'success', bg: 'successBg', min: 4.5, use: 'Done on its tint' },
   { fg: 'text', bg: 'successBg', min: 4.5, use: 'Text in a done row' },
+  { fg: 'text2', bg: 'successBg', min: 4.5, use: 'Muted text in a done row: round tag, last time, •••' },
   // The ✓ on a filled done circle is held to text contrast, not just the 3 : 1 for icons.
   { fg: 'onSuccess', bg: 'success', min: 4.5, use: 'Tick mark on a done circle' },
   // Done text (sets ticked, "Done", "3/3") everywhere it sits: the page, cards, the sand fill, done rows, the live

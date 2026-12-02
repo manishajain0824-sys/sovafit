@@ -18,7 +18,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { loadExerciseIndexCached, loadRecentExerciseIds } from '@/lib/exercise-index-api';
 import type { LoadedExerciseIndex } from '@/lib/exercise-index';
-import { contentMaxWidth, palette } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { track } from '@/lib/analytics/client';
 import { RemoveExerciseButton } from './log-sheets';
@@ -246,6 +246,7 @@ const styles = StyleSheet.create({
   chipRow: { flexGrow: 0, minHeight: tapTarget.min },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.surface },
   result: { minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center', backgroundColor: palette.surface },
-  pressed: { backgroundColor: palette.border },
+  // Fades like the app's other rows: a divider-coloured fill left the grey caption at 3.7 : 1 in Dark.
+  pressed: { opacity: pressedOpacity },
   soft: { color: palette.text2 },
 });
