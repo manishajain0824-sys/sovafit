@@ -57,7 +57,7 @@ function subscribe(listener: () => void): () => void {
  * again. Why: pinDynamicColors changes the shared colour objects in place, and React Native only sends a prop to iOS
  * when its value is a different object, so a screen already on show keeps the colours it was drawn with (Light → Dark
  * in Settings left Settings and the screens under it in Light until they were left; owner report, 2 Dec 2026). It
- * stays put when nothing on screen would change (Match my phone → the phone's theme). Navigation state lives above
+ * moves on whenever the pin or the theme on screen changes (needsRedraw says why both). Navigation state lives above
  * the navigator, so every screen stays where it was.
  */
 export function useAppearanceKey(): number {

@@ -28,9 +28,13 @@ describe('redrawing the screens after an Appearance change', () => {
     expect(needsRedraw({ pin: 'dark', scheme: 'dark' }, { pin: null, scheme: 'dark' })).toBe(true);
   });
 
-  it("doesn't redraw for Match my phone → the theme already on screen", () => {
-    expect(needsRedraw({ pin: null, scheme: 'dark' }, { pin: 'dark', scheme: 'dark' })).toBe(false);
-    expect(needsRedraw({ pin: null, scheme: 'light' }, { pin: 'light', scheme: 'light' })).toBe(false);
+  it('redraws for Match my phone → the theme already on screen, so borders stay pinned when the phone switches', () => {
+    expect(needsRedraw({ pin: null, scheme: 'dark' }, { pin: 'dark', scheme: 'dark' })).toBe(true);
+    expect(needsRedraw({ pin: null, scheme: 'light' }, { pin: 'light', scheme: 'light' })).toBe(true);
+  });
+
+  it("doesn't redraw when nothing changed", () => {
     expect(needsRedraw({ pin: 'light', scheme: 'light' }, { pin: 'light', scheme: 'light' })).toBe(false);
+    expect(needsRedraw({ pin: null, scheme: 'dark' }, { pin: null, scheme: 'dark' })).toBe(false);
   });
 });
