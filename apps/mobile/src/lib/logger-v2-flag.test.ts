@@ -10,7 +10,7 @@ const AsyncStorage = (await import('@react-native-async-storage/async-storage'))
   setItem: ReturnType<typeof vi.fn>;
 };
 const flag = await import('./logger-v2-flag');
-const { LOGGER_V2_ENABLED, LOGGER_V2_EVERYONE, LOGGER_V2_INTERNAL_KEY_PREFIX, STAGING_SUPABASE_URL_FNV1A, canPreviewLoggerV2, fnv1a32, internalFor, isStagingSupabaseUrl, resetInternalCache } = flag;
+const { LOGGER_V2_ENABLED, LOGGER_V2_EVERYONE, LOGGER_V2_INTERNAL_KEY_PREFIX, STAGING_SUPABASE_URL_FNV1A, canPreviewLoggerV2, fnv1a32, isStagingSupabaseUrl, refreshInternal, resetInternalCache, savedInternal } = flag;
 /** The old positional form, for the preview rules (nobody internal, not for everyone). */
 const loggerV2On = (enabled: boolean, build: { dev: boolean; channel: string | null; stagingBackend: boolean }, preview: boolean | null, internal = false, everyone = false) =>
   flag.loggerV2On({ everyone, enabled, build, preview, internal });
@@ -41,38 +41,54 @@ describe('logger v2 switch', () => {
     expect(loggerV2On(false, staging, false, true)).toBe(false);
     expect(loggerV2On(false, staging, true, false)).toBe(true);
   });
-  it('internalFor: asks once per user, caches the answer in memory and on the phone', async () => {
+  it('refreshInternal: asks once per user per launch, keeps the answer in memory and on the phone', async () => {
     resetInternalCache();
     AsyncStorage.getItem.mockResolvedValue(null);
     AsyncStorage.setItem.mockResolvedValue(undefined);
     const ask = vi.fn().mockResolvedValue(true);
-    const [a, b] = await Promise.all([internalFor('u1', ask), internalFor('u1', ask)]);
+    const as = (id: string) => () => Promise.resolve(id);
+    const [a, b] = await Promise.all([refreshInternal('u1', ask, as('u1')), refreshInternal('u1', ask, as('u1'))]);
     expect([a, b]).toEqual([true, true]);
-    expect(await internalFor('u1', ask)).toBe(true);
+    expect(await refreshInternal('u1', ask, as('u1'))).toBe(true);
     expect(ask).toHaveBeenCalledTimes(1);
     expect(AsyncStorage.setItem).toHaveBeenCalledWith(`${LOGGER_V2_INTERNAL_KEY_PREFIX}u1`, '1');
+    expect(await savedInternal('u1')).toBe(true);
     // Another user is asked separately.
     const no = vi.fn().mockResolvedValue(false);
-    expect(await internalFor('u2', no)).toBe(false);
+    expect(await refreshInternal('u2', no, as('u2'))).toBe(false);
     expect(no).toHaveBeenCalledTimes(1);
   });
-  it('internalFor: a failed call is false, not kept, and asked again next time', async () => {
+  it('savedInternal: the answer saved on the phone is there at once on launch, before any call', async () => {
+    resetInternalCache();
+    AsyncStorage.getItem.mockResolvedValue('1');
+    expect(await savedInternal('u6')).toBe(true);
+    AsyncStorage.getItem.mockResolvedValue(null);
+    expect(await savedInternal('u7')).toBeNull();
+  });
+  it('refreshInternal: a failed call keeps what is saved (else none: false) and is asked again', async () => {
     resetInternalCache();
     AsyncStorage.getItem.mockResolvedValue(null);
     const ask = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(true);
-    expect(await internalFor('u3', ask)).toBe(false);
-    expect(await internalFor('u3', ask)).toBe(true);
+    expect(await refreshInternal('u3', ask, () => Promise.resolve('u3'))).toBeNull();
+    expect(await refreshInternal('u3', ask, () => Promise.resolve('u3'))).toBe(true);
     expect(ask).toHaveBeenCalledTimes(2);
-  });
-  it('internalFor: a non-true answer (null, error payload) is false', async () => {
-    resetInternalCache();
-    AsyncStorage.getItem.mockResolvedValue(null);
-    expect(await internalFor('u4', vi.fn().mockResolvedValue(null))).toBe(false);
-  });
-  it('internalFor: offline, the answer saved on the phone is used', async () => {
     resetInternalCache();
     AsyncStorage.getItem.mockResolvedValue('1');
-    expect(await internalFor('u5', vi.fn().mockRejectedValue(new Error('offline')))).toBe(true);
+    expect(await refreshInternal('u5', vi.fn().mockRejectedValue(new Error('offline')), () => Promise.resolve('u5'))).toBe(true);
+  });
+  it('refreshInternal: a non-true answer (null, error payload) is false', async () => {
+    resetInternalCache();
+    AsyncStorage.getItem.mockResolvedValue(null);
+    expect(await refreshInternal('u4', vi.fn().mockResolvedValue(null), () => Promise.resolve('u4'))).toBe(false);
+  });
+  it('refreshInternal: an answer that arrives after Sign out (or for another user) is dropped, never saved', async () => {
+    resetInternalCache();
+    AsyncStorage.getItem.mockResolvedValue(null);
+    AsyncStorage.setItem.mockClear();
+    expect(await refreshInternal('u8', vi.fn().mockResolvedValue(true), () => Promise.resolve(null))).toBeNull();
+    expect(await refreshInternal('u9', vi.fn().mockResolvedValue(true), () => Promise.resolve('someone-else'))).toBeNull();
+    expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+    expect(await savedInternal('u8')).toBeNull();
   });
   it('the preview rules: a build that may not preview ignores the saved choice', () => {
     const prod = { dev: false, channel: 'production', stagingBackend: false };

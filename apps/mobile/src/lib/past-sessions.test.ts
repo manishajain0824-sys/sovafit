@@ -1,6 +1,6 @@
 import { toKg } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { parsePastSessions, sessionTitle, sessionWhen, sessionsToShow, sheetPages, shortDate, type PastSession } from './past-sessions';
+import { parsePastSessions, pastNotes, sessionTitle, sessionWhen, sessionsToShow, sheetPages, shortDate, type PastSession } from './past-sessions';
 
 const LOG = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const set = (position: number, set_type: string, w: number | string | null, reps: number | null, done = true) => ({
@@ -126,5 +126,19 @@ describe('sheetPages', () => {
   it('bodyweight sessions read BW / BW +20', () => {
     const pages = sheetPages({ trackingType: 'reps', exerciseName: 'Pull-up' }, [s('2026-11-29T12:00:00', 20)], 'lb', null, now);
     expect(pages[0].summary.rows[0]).toMatchObject({ load: 'BW +20', reps: '6', best: true });
+  });
+});
+
+describe('pastNotes (logger v2 Notes sheet)', () => {
+  const page = (when: string, notes: Array<{ who: string; text: string }>) => ({ title: '', when, summary: { rows: [], total: null, bestKg: null, bestReps: null }, trend: null, notes, sets: [] });
+  it('the most recent session with notes, each labelled with its day', () => {
+    expect(pastNotes([page('Sun 29 Nov', []), page('Thu 26 Nov', [{ who: 'You', text: 'Grip gave out' }, { who: 'Luis (coach)', text: 'Good form' }])])).toEqual([
+      { who: 'You · Thu 26 Nov', text: 'Grip gave out' },
+      { who: 'Luis (coach) · Thu 26 Nov', text: 'Good form' },
+    ]);
+  });
+  it('none: empty', () => {
+    expect(pastNotes([])).toEqual([]);
+    expect(pastNotes([page('Sun 29 Nov', [])])).toEqual([]);
   });
 });

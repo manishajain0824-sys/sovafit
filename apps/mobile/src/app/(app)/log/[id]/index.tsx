@@ -138,7 +138,7 @@ import { offsetAfterKeyboard } from '@/lib/logger-v2-scroll';
 import { LoggerV2Pages } from '@/components/log-v2/logger-v2-pages';
 import { HistorySheet } from '@/components/log-v2/history-sheet';
 import { fetchPastSessions } from '@/lib/past-sessions-api';
-import { PAST_SESSIONS, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
+import { PAST_SESSIONS, pastNotes, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useUnits } from '@/lib/use-units';
@@ -682,6 +682,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
 
   /** Last time's sheet (showHistory below, which reads the latest last results). */
   const showHistoryRef = useRef<(ex: LogExerciseDoc) => void>(() => undefined);
+  const openNoteRef = useRef<(ex: LogExerciseDoc) => void>(() => undefined);
   const handlers: PageHandlers = useMemo(
     () => ({
       table: tableFor,
@@ -709,7 +710,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       onInfo: (ex) => setInfoFor({ name: ex.name, exerciseId: ex.exerciseId }),
       onMessage: (ex) => {
         const doc = docOf(ex.logExerciseId);
-        if (doc) setNoteFor(doc);
+        if (doc) openNoteRef.current(doc);
       },
       // ⇄: the coach's substitute when there is one still to choose, else any exercise from the library.
       onSwap: (ex) => {
@@ -846,6 +847,23 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       .catch(() => setLastSheet((cur) => (cur && cur.ex.id === ex.id ? { ...cur, fetched: [] } : cur)));
   };
   showHistoryRef.current = showLastTime;
+
+  // Logger v2's Notes tab: today's note to the coach (the same save as the Note sheet), with the last session's notes
+  // on this exercise above it (fetched like History; nothing shown until they arrive).
+  const [notePast, setNotePast] = useState<{ exId: string; notes: Array<{ who: string; text: string }> } | null>(null);
+  const openNote = (ex: LogExerciseDoc) => {
+    setNoteFor(ex);
+    if (!v2) return;
+    setNotePast({ exId: ex.id, notes: [] });
+    const show = (fetched: PastSession[] | null) => {
+      const notes = pastNotes(sheetPages(ex, sessionsToShow(fetched, last[ex.exerciseId]), units, coachName, new Date()));
+      setNotePast((cur) => (cur && cur.exId === ex.id ? { exId: ex.id, notes } : cur));
+    };
+    fetchPastSessions(ex.exerciseId, log.id)
+      .then(show)
+      .catch(() => show(null));
+  };
+  openNoteRef.current = openNote;
 
   /**
    * "Use these numbers" (owner-approved rule, shared fillFromPast): today's open sets take that session's numbers in
@@ -1150,6 +1168,13 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           if (ex) void op((l) => setExerciseNote(l, ex.id, note, nowIso()));
         }}
         onClose={() => setNoteFor(null)}
+        {...(v2 && noteFor
+          ? {
+              title: `Notes · ${noteFor.exerciseName}`,
+              label: coachName ? `Note for ${coachName} today` : 'Note for your coach today',
+              past: notePast?.exId === noteFor.id ? notePast.notes : [],
+            }
+          : {})}
       />
       <InfoSheet title={info?.title ?? null} subtitle={info?.subtitle} lines={info?.lines ?? []} testID={info?.testID ?? 'info-sheet'} onClose={() => setInfo(null)} />
       <SubstituteSheet
@@ -1332,7 +1357,6 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             exerciseNotes={exerciseNotes}
             lastLoaded={lastLoadedKey !== null && lastLoadedKey === exerciseKey}
             onPlace={(to) => setScreen({ mode: 'pages', ...to })}
-            onNextPage={confirmLeave}
             onSections={() => setScreen({ mode: 'overview' })}
             onClose={askLeave}
             onMarkAll={markAllNow}

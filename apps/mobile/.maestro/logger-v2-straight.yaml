@@ -2,8 +2,9 @@
 # the classic layout: picture + name (How to), Rest, Last, "•••" (Swap exercise / + Add exercise after this); the
 # History | Notes bar; the Sets card ("Sets", Mark all, one-size headings, no Last time column); ticking (sage row,
 # round ✓) and the count for the whole workout; a half swipe for a red Delete that needs a tap (Undo brings it back);
-# the row's ••• still there; and a full-width "Finish workout" on the last exercise. Needs a development or staging
-# build (the preview switch).
+# the row's ••• still there; the Notes sheet (today's note, then a dot on Notes); and a full-width "Finish workout"
+# on the last exercise, shown even before any tick, that asks for a second tap while sets are open (the mock-up).
+# The header is "E2E Log / Exercise 1 of 1 ▾" with no minutes. Needs a development or staging build (the preview switch).
 # Run via `pnpm --filter mobile e2e .maestro/logger-v2-straight.yaml`.
 appId: app.caltracker.client
 env:
@@ -33,6 +34,8 @@ env:
 - assertVisible:
     id: pages-position
     text: 'Exercise 1 of 1 ▾'
+- assertNotVisible:
+    id: log-elapsed
 - assertVisible:
     id: seg-history
 - assertVisible:
@@ -61,10 +64,38 @@ env:
 - assertVisible:
     id: progress-count
     text: '0 of 3 sets'
-# Nothing ticked: no Finish yet.
-- assertNotVisible:
+# Finish workout shows even with nothing ticked; with sets open, the first tap only says so.
+- assertVisible:
     id: page-done
+    text: 'Finish workout'
+- tapOn:
+    id: page-done
+- extendedWaitUntil:
+    visible:
+      id: finish-notice
+      text: '3 sets not ticked. Tap again to finish.'
+    timeout: 3000
+- assertNotVisible:
+    id: finish-sheet
 - takeScreenshot: v3-single-1-start
+
+# ---- Notes: today's note to the coach; a dot on Notes once there is one ----
+- assertNotVisible:
+    id: seg-notes-dot
+- tapOn:
+    id: seg-notes
+- extendedWaitUntil:
+    visible:
+      id: note-input
+    timeout: 5000
+- assertVisible: '.*today.*'
+- inputText: 'Knees felt fine'
+- tapOn:
+    id: note-save
+- extendedWaitUntil:
+    visible:
+      id: seg-notes-dot
+    timeout: 5000
 
 # ---- Tick set 1: the count moves; a single exercise does NOT move on by itself ----
 - tapOn:
@@ -129,7 +160,13 @@ env:
 - assertVisible:
     id: add-set-0-0
 
-# ---- Finish workout opens the finish sheet ----
+# ---- Finish workout: sets still open, so tap, then tap again; the finish sheet opens ----
+- tapOn:
+    id: page-done
+- extendedWaitUntil:
+    visible:
+      id: finish-notice
+    timeout: 3000
 - tapOn:
     id: page-done
 - extendedWaitUntil:

@@ -159,3 +159,12 @@ export function sheetPages(
     };
   });
 }
+
+/**
+ * Logger v2's Notes sheet: the notes (yours and the coach's) of the most recent past session that has any, each with
+ * that session's day ("You · Sun 29 Nov"); empty when no past session has a note.
+ */
+export function pastNotes(pages: readonly SheetPage[]): Array<{ who: string; text: string }> {
+  const page = pages.find((p) => p.notes.length > 0);
+  return page ? page.notes.map((n) => ({ who: `${n.who} · ${page.when}`, text: n.text })) : [];
+}

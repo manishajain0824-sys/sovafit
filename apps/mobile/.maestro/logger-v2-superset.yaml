@@ -3,7 +3,10 @@
 #   - the fixed order 1 → 2 each round, then round + 1 (never 1 → 2 → 1);
 #   - a 2-exercise superset shows only the NEXT card on the right, from the same superset, never wrapping;
 #   - Prev / Next pills, "x of N done"; Prev is off on the first step;
-#   - the 30 Nov dead end: with NOTHING ticked, Next walks every round and reaches Dumbbell Bench Press; Prev comes back;
+#   - the 30 Nov dead end: with NOTHING ticked, Next walks every round and reaches Dumbbell Bench Press without any
+#     "sets not ticked" question (the mock-up has none); Prev comes back;
+#   - the header: "Upper ▾" and "N min in";
+#   - a superset re-entered from the overview holds its step: a tick waits for "Moving to … Stay" (review of #140);
 #   - a swipe either way moves a step;
 #   - ticking the round's set moves on after "Moving to … Stay", and Stay cancels it;
 #   - the optional +LB column with a faint BW; Drop set only once a set has added weight.
@@ -51,6 +54,10 @@ env:
     text: '0 of (1[0-9]|[2-9][0-9]) done'
 - assertVisible:
     id: seg-history
+- assertVisible:
+    id: log-elapsed
+- assertNotVisible:
+    id: pages-position
 - assertVisible: '+LB'
 - assertNotVisible:
     id: drop-0-0
@@ -123,8 +130,8 @@ env:
     id: strip-next
 - tapOn:
     id: step-next
-# Leaving the page with sets not ticked asks first, as the classic logger's Next does.
-- tapOn: 'Skip them'
+# No "sets not ticked" question: straight on to Superset B.
+- assertNotVisible: 'Skip them'
 - extendedWaitUntil:
     visible:
       id: strip-current-name
@@ -145,11 +152,6 @@ env:
     text: 'Superset A · Round 3 of 3'
 - tapOn:
     id: step-next
-- runFlow:
-    when:
-      visible: 'Skip them'
-    commands:
-      - tapOn: 'Skip them'
 - extendedWaitUntil:
     visible:
       id: strip-current-name
@@ -183,3 +185,41 @@ env:
 - assertVisible:
     id: strip-current-name
     text: 'Side Lateral Raise'
+
+# ---- Re-entered from the overview: the step is worked out once and held (review of #140, finding 1) ----
+# Back from the overview the logger reopens the first page with open sets: Superset A, nothing ticked, so A1 round 1.
+- tapOn:
+    id: pages-title
+- extendedWaitUntil:
+    visible:
+      id: workout-overview
+    timeout: 5000
+- tapOn:
+    id: overview-close
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Hanging Leg Raise'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+# A tick does NOT jump at once: it waits with "Moving to … Stay", and Stay keeps the step.
+- tapOn:
+    id: tick-0-0-0
+- extendedWaitUntil:
+    visible:
+      id: advance-stay
+    timeout: 3000
+- assertVisible:
+    id: strip-current-name
+    text: 'Hanging Leg Raise'
+- tapOn:
+    id: advance-stay
+- assertVisible:
+    id: strip-current-name
+    text: 'Hanging Leg Raise'
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+- takeScreenshot: v3-ss-5-held-after-overview

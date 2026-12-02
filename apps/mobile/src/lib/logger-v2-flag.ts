@@ -4,7 +4,9 @@
 // - Production: ONLY internal accounts (the owner and the team): the signed-in caller for whom the live RPC
 //   public.analytics_internal() returns true (the same check the coach site uses, apps/web/src/lib/coach-gate/
 //   chrome-data.ts). Every client keeps the classic logger. The answer is cached per signed-in user (in memory and on
-//   the phone, so the next open draws at once); a failed call counts as false (classic) and is asked again next time.
+//   the phone): the saved answer is used at once on launch (so an internal account never starts on classic and
+//   switches mid-session) and refreshed in the background. A failed call keeps the saved answer, else counts as false,
+//   and is asked again next launch. An answer that arrives after Sign out is dropped, never saved.
 // - LOGGER_V2_EVERYONE = true gives it to every client: a one-line over-the-air update, no build, no migration.
 // - A development or explicit staging build (canPreviewLoggerV2) keeps the "New logger (preview)" switch on Profile:
 //   its saved choice wins there; unsaved, it follows the rules above (or LOGGER_V2_ENABLED).
@@ -94,33 +96,43 @@ export function loggerV2On({ everyone, enabled, build, preview, internal }: Logg
   return preview ?? (rollout || enabled);
 }
 
-/** Each signed-in user's internal answer, once known (a failed call is not kept, so it is asked again). */
+/** Each signed-in user's internal answer, once known (memory; the phone keeps a copy under the key prefix). */
 const internalCache = new Map<string, boolean>();
-const internalAsks = new Map<string, Promise<boolean>>();
+/** Users asked the server this app session (the answer is refreshed once per launch). */
+const refreshed = new Set<string>();
+const internalAsks = new Map<string, Promise<boolean | null>>();
 
-/**
- * Whether `userId` is an internal account: the cache, else the phone's saved answer, else `ask` (the RPC). Any error
- * is false and not kept. `ask` runs at most once at a time per user.
- */
-export async function internalFor(userId: string, ask: () => Promise<boolean>): Promise<boolean> {
+/** The answer this phone already has for `userId` (memory, else saved), at once; null when it has none. */
+export async function savedInternal(userId: string): Promise<boolean | null> {
   const known = internalCache.get(userId);
   if (known !== undefined) return known;
+  const saved = await AsyncStorage.getItem(LOGGER_V2_INTERNAL_KEY_PREFIX + userId).catch(() => null);
+  if (saved !== '1' && saved !== '0') return null;
+  if (!internalCache.has(userId)) internalCache.set(userId, saved === '1');
+  return internalCache.get(userId)!;
+}
+
+/**
+ * Asks the server (`ask`, the RPC) for `userId`, once per launch (at most one call at a time). A failure keeps what
+ * the phone has (a saved 'true' stays true: only an account already confirmed internal on this phone) and is asked
+ * again next time. The answer is kept only while `userId` is still the one signed in (`signedInAs`), so nothing is
+ * written back after Sign out. Resolves to the answer, or null when there was none (failed and nothing saved).
+ */
+export function refreshInternal(userId: string, ask: () => Promise<boolean>, signedInAs: () => Promise<string | null>): Promise<boolean | null> {
+  if (refreshed.has(userId)) return Promise.resolve(internalCache.get(userId) ?? null);
   const asking = internalAsks.get(userId);
   if (asking) return asking;
-  const run = (async () => {
-    const saved = await AsyncStorage.getItem(LOGGER_V2_INTERNAL_KEY_PREFIX + userId).catch(() => null);
-    if (saved === '1' || saved === '0') internalCache.set(userId, saved === '1');
+  const run = (async (): Promise<boolean | null> => {
     const fresh = await ask().then(
       (v) => v === true,
       () => null,
     );
-    if (fresh === null) return internalCache.get(userId) ?? false;
+    if (fresh === null) return savedInternal(userId);
+    const now = await signedInAs().catch(() => null);
+    if (now !== userId) return null;
+    refreshed.add(userId);
     internalCache.set(userId, fresh);
-    try {
-      await AsyncStorage.setItem(LOGGER_V2_INTERNAL_KEY_PREFIX + userId, fresh ? '1' : '0');
-    } catch {
-      // Kept in memory only.
-    }
+    await AsyncStorage.setItem(LOGGER_V2_INTERNAL_KEY_PREFIX + userId, fresh ? '1' : '0').catch(() => undefined);
     return fresh;
   })().finally(() => internalAsks.delete(userId));
   internalAsks.set(userId, run);
@@ -131,6 +143,7 @@ export async function internalFor(userId: string, ask: () => Promise<boolean>): 
 export function resetInternalCache(): void {
   internalCache.clear();
   internalAsks.clear();
+  refreshed.clear();
 }
 
 /** The live RPC (authenticated only): true for the owner's and the team's accounts. */
@@ -140,7 +153,13 @@ async function askInternal(): Promise<boolean> {
   return data === true;
 }
 
-/** Whether the signed-in user is internal: false until known (or signed out). */
+/** Who is signed in now (the RPC's answer is kept only for them). */
+async function signedInUser(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
+/** Whether the signed-in user is internal: the phone's saved answer at once, refreshed in the background; false while unknown or signed out. */
 function useInternal(): boolean {
   const { session } = useSession();
   const userId = session?.user.id ?? null;
@@ -150,7 +169,14 @@ function useInternal(): boolean {
   useEffect(() => {
     if (!userId) return;
     let alive = true;
-    void internalFor(userId, askInternal).then((internal) => alive && setAnswer({ userId, internal }));
+    void savedInternal(userId)
+      .then((saved) => {
+        if (alive && saved !== null) setAnswer({ userId, internal: saved });
+        return refreshInternal(userId, askInternal, signedInUser);
+      })
+      .then((fresh) => {
+        if (alive && fresh !== null) setAnswer({ userId, internal: fresh });
+      });
     return () => {
       alive = false;
     };
