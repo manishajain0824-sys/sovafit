@@ -90,4 +90,11 @@ describe('setsCard', () => {
     expect(card.headings).toEqual(['SET', 'TIME']);
     expect(card.rows[0].canDrop).toBe(false);
   });
+  it('a superset step outlines its round’s rows, not the first open one', () => {
+    const l = logWith('Bench Press', 'weight_reps', [set(), set(), set()]);
+    const ids = ex(l).sets.map((x) => x.id);
+    const card = setsCard(ex(l), 'lb', [], [], [ids[1]]);
+    expect(card.rows.map((r) => r.current)).toEqual([false, true, false]);
+    expect(setsCard(ex(l), 'lb', []).rows.map((r) => r.current)).toEqual([true, false, false]);
+  });
 });

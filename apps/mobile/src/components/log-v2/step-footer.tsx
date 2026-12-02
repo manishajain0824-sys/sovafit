@@ -1,0 +1,128 @@
+// Logger v2's bottom bar (approved mock-up v16).
+// - A single exercise: a full-width "Next: <next exercise>" (or "Finish workout") button, "7 of 21 sets" under it.
+// - A superset: a small Prev pill (left), "7 of 21 done" between, a Next pill (right), or "Finish workout" at the end.
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { tapTarget } from '@caltracker/design-tokens';
+import { ChevronIcon } from '@/components/ui/icons';
+import { Divider } from '@/components/ui/divider';
+import { useLogLayout } from '@/lib/log-layout';
+import { isCompact } from '@/lib/logger-v2-layout';
+import { fontFamilyFor } from '@/theme/fonts';
+import { palette, pressedOpacity } from '@/theme/theme';
+import { logMaxFontScale } from '@/theme/typography';
+import { useTheme } from '@/theme/use-theme';
+
+const MAX_FONT_SCALE = logMaxFontScale(1.3);
+
+export function StepFooter({
+  kind,
+  done,
+  total,
+  nextLabel,
+  nextHint,
+  onNext,
+  onPrev,
+  bottomInset,
+}: {
+  kind: 'single' | 'superset';
+  done: number;
+  total: number;
+  /** Single: "Next: Leg Curl" / "Finish workout". Superset: "Next" / "Finish workout". Null hides it (read only). */
+  nextLabel: string | null;
+  /** What Next goes to, for VoiceOver ("Next: Toe Touchers, round 2"). */
+  nextHint: string | null;
+  onNext: () => void;
+  /** Superset's Prev; null when there is no step before (shown disabled). */
+  onPrev: (() => void) | null;
+  bottomInset: number;
+}) {
+  const { logText: text, space, radius } = useTheme();
+  const layout = useLogLayout();
+  const { width, height } = useWindowDimensions();
+  const compact = isCompact(width, height);
+  const finish = nextLabel === 'Finish workout';
+  const pad = { paddingHorizontal: layout.gutter, paddingTop: compact ? space[2] : space[3], paddingBottom: bottomInset + space[2] };
+  if (kind === 'single') {
+    return (
+      <View testID="step-footer" style={[styles.footer, pad]}>
+        <Divider edge="top" />
+        <View style={[styles.column, { maxWidth: layout.maxWidth, gap: space[1] }]}>
+          {nextLabel !== null ? (
+            <Pressable
+              testID="page-done"
+              ph-label={finish ? 'log_finish_workout' : undefined}
+              onPress={onNext}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.next, { minHeight: layout.box, borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
+            >
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('button'), styles.onPrimary]}>
+                {nextLabel}
+              </Text>
+            </Pressable>
+          ) : null}
+          <Text testID="progress-count" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.count, styles.centre]}>
+            {done} of {total} sets
+          </Text>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View testID="step-footer" style={[styles.footer, pad]}>
+      <Divider edge="top" />
+      <View style={[styles.column, styles.row, { maxWidth: layout.maxWidth, gap: space[2] }]}>
+        <Pressable
+          testID="step-prev"
+          onPress={onPrev ?? undefined}
+          disabled={onPrev === null}
+          accessibilityRole="button"
+          accessibilityLabel="Previous exercise"
+          accessibilityState={{ disabled: onPrev === null }}
+          style={({ pressed }) => [styles.pill, styles.prev, { borderRadius: radius.pill, paddingHorizontal: space[3] }, onPrev === null && styles.off, pressed && { opacity: pressedOpacity }]}
+        >
+          <ChevronIcon size={14} direction="left" />
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.prevText]}>
+            Prev
+          </Text>
+        </Pressable>
+        <Text testID="progress-count" maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.count, styles.mid]}>
+          <Text style={styles.strong}>{done}</Text> of {total} done
+        </Text>
+        {nextLabel !== null ? (
+          <Pressable
+            testID={finish ? 'page-done' : 'step-next'}
+            ph-label={finish ? 'log_finish_workout' : undefined}
+            onPress={onNext}
+            accessibilityRole="button"
+            accessibilityLabel={finish ? 'Finish workout' : (nextHint ?? 'Next')}
+            style={({ pressed }) => [styles.pill, styles.next, { borderRadius: radius.pill, paddingHorizontal: space[3] }, pressed && { opacity: pressedOpacity }]}
+          >
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('body'), styles.onPrimary, styles.strong]}>
+              {nextLabel}
+            </Text>
+            {finish ? null : <ChevronIcon size={14} direction="right" color={palette.onPrimary} />}
+          </Pressable>
+        ) : (
+          <View style={styles.pillSpace} />
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  footer: { alignItems: 'center', backgroundColor: palette.bg },
+  column: { width: '100%' },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  centre: { textAlign: 'center' },
+  mid: { flex: 1, textAlign: 'center' },
+  count: { color: palette.text2 },
+  strong: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
+  next: { alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
+  onPrimary: { color: palette.onPrimary },
+  pill: { minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  prev: { borderWidth: 1.5, borderColor: palette.line },
+  prevText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
+  off: { opacity: 0.4 },
+  pillSpace: { width: 72 },
+});

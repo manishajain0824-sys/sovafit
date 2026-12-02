@@ -37,7 +37,14 @@ function addedWeightCell(ex: LogExerciseDoc, setIndex: number, units: Units, las
  * "Each side" moved up to a pill, a drop's tag "↓". A bodyweight exercise gets the optional "+LB" box before REPS,
  * and its rows offer "Add drop set" only once a set has added weight (loggerRowCanDrop).
  */
-export function setsCard(ex: LogExerciseDoc, units: Units, lastSets: readonly LastResultSet[], lastTime: readonly LastResultSet[] = lastSets): SetsCardModel {
+export function setsCard(
+  ex: LogExerciseDoc,
+  units: Units,
+  lastSets: readonly LastResultSet[],
+  lastTime: readonly LastResultSet[] = lastSets,
+  /** A superset step's round: these rows are the ones being worked on (outlined). Unset: the first open row. */
+  currentSetIds?: readonly string[],
+): SetsCardModel {
   const bodyweight = isBodyweightLoad(ex);
   const rows = setRows(ex, units, lastSets, undefined, lastTime).map((row): RowModel => {
     const short = row.cells.map((c) => ({ ...c, heading: c.heading.replace(/ EACH$/, '') }));
@@ -56,9 +63,9 @@ export function setsCard(ex: LogExerciseDoc, units: Units, lastSets: readonly La
       canDrop: loggerRowCanDrop(ex, row.setId, units, lastSets),
     };
   });
-  // The set being worked on: the first open one (the card outlines it).
-  const current = rows.find((r) => !r.done);
-  const marked = rows.map((r) => (r === current ? { ...r, current: true } : r));
+  // The set being worked on: the superset round's rows, else the first open one (the card outlines it).
+  const current = currentSetIds ? null : rows.find((r) => !r.done);
+  const marked = rows.map((r) => ((currentSetIds ? currentSetIds.includes(r.setId) : r === current) ? { ...r, current: true } : { ...r, current: false }));
   const first = marked[0];
   const headings = ['SET', ...(first ? first.cells.map((c) => c.heading) : [])];
   return { headings, rows: marked, pill: ex.eachSide === true ? 'Each side' : null, bodyweight };

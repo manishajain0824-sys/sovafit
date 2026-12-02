@@ -13,9 +13,9 @@ const CHEVRON: Record<'left' | 'right' | 'up' | 'down', string> = {
   down: 'M6 9l6 6 6-6',
 };
 
-export function ChevronIcon({ size = 20, direction = 'right' }: { size?: number; direction?: 'left' | 'right' | 'up' | 'down' }) {
+export function ChevronIcon({ size = 20, direction = 'right', color = palette.ink }: { size?: number; direction?: 'left' | 'right' | 'up' | 'down'; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
       <Path d={CHEVRON[direction]} />
     </Svg>
   );

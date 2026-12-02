@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, TextField } from '@/components/ui';
 import { SheetHeader } from '@/components/ui/nav-buttons';
@@ -9,20 +9,32 @@ import { useTheme } from '@/theme/use-theme';
 
 const NOTE_MAX = 500;
 
-/** Write or clear the client's note on an exercise (up to 500 characters). */
+/**
+ * Write or clear the client's note on an exercise (up to 500 characters). Logger v2 (its Notes tab) also passes the
+ * past session's notes for the exercise and its own wording ("Notes", "Note for Luis today").
+ */
 export function NoteSheet({
   exerciseName,
   initial,
   onSave,
   onClose,
+  past,
+  title,
+  label = 'Your note',
 }: {
   /** Null hides the sheet. */
   exerciseName: string | null;
   initial: string;
   onSave: (note: string | null) => void;
   onClose: () => void;
+  /** Logger v2: earlier notes on this exercise, shown above the box ("You · Sun 29 Nov"); undefined shows none. */
+  past?: ReadonlyArray<{ who: string; text: string }>;
+  /** The sheet's title; default "Note · <exercise>". */
+  title?: string;
+  /** The box's label. */
+  label?: string;
 }) {
-  const { space } = useTheme();
+  const { space, text, radius } = useTheme();
   const [draft, setDraft] = useState(initial);
   useEffect(() => setDraft(initial), [initial, exerciseName]);
 
@@ -32,10 +44,22 @@ export function NoteSheet({
   return (
     <Modal visible={exerciseName !== null} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={close}>
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
-        <View style={[styles.column, { padding: space[4], gap: space[4] }]}>
-          <SheetHeader title={`Note · ${exerciseName ?? ''}`} closeTestID="note-cancel" onClose={close} />
+        {/* Scrolls (with room for the keyboard), so Save stays reachable on a small phone under long past notes. */}
+        <ScrollView
+          testID="note-scroll"
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={[styles.column, { padding: space[4], gap: space[4] }]}
+        >
+          <SheetHeader title={title ?? `Note · ${exerciseName ?? ''}`} closeTestID="note-cancel" onClose={close} />
+          {past?.map((n, i) => (
+            <View key={i} testID={`note-past-${i}`} style={[styles.past, { borderRadius: radius.input, padding: space[3], gap: space[1] }]}>
+              <Text style={[text('caption'), styles.who]}>{n.who}</Text>
+              <Text style={text('body')}>{n.text}</Text>
+            </View>
+          ))}
           <TextField
-            label="Your note"
+            label={label}
             testID="note-input"
             value={draft}
             onChangeText={setDraft}
@@ -52,7 +76,7 @@ export function NoteSheet({
               onSave(t === '' ? null : t);
             }}
           />
-        </View>
+        </ScrollView>
       </SafeAreaView>
     </Modal>
   );
@@ -61,4 +85,6 @@ export function NoteSheet({
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
+  past: { backgroundColor: palette.card },
+  who: { color: palette.text2 },
 });

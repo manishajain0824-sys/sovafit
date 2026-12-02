@@ -1,6 +1,7 @@
 # Turns on "New logger (preview)" (logger v2, lib/logger-v2-flag.ts) on Profile, then relaunches onto Today. The switch
 # exists only in a development or staging build, so the logger-v2-*.yaml flows need one of those (not a production
-# build). Starts signed in on Today, with the switch off (a clearState launch).
+# build). An internal account (public.analytics_internal()) already has it on, so it is tapped only when off. Starts
+# signed in on Today (a clearState launch).
 appId: app.caltracker.client
 ---
 - tapOn:
@@ -13,8 +14,14 @@ appId: app.caltracker.client
     element:
       id: settings-logger-v2
     direction: DOWN
-- tapOn:
-    id: settings-logger-v2
+- runFlow:
+    when:
+      visible:
+        id: settings-logger-v2
+        checked: false
+    commands:
+      - tapOn:
+          id: settings-logger-v2
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
