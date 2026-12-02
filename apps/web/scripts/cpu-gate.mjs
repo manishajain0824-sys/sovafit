@@ -36,8 +36,10 @@ export function parseArgs(argv) {
 /** The requests to measure: path, how, and the status that proves worker.ts (not Next.js) answered. */
 export const PROBES = [
   { name: 'shell /activity', path: '/activity', init: { headers: { cookie: 'sb-cpu-gate-auth-token=placeholder' } }, expect: 200 },
+  { name: 'shell /home', path: '/home', init: { headers: { cookie: 'sb-cpu-gate-auth-token=placeholder' } }, expect: 200 },
   // The client page's shell (any client uuid and tab shows the same built page; this one names no real client).
   { name: 'shell client page', path: '/clients/00000000-0000-4000-8000-000000000000/training', init: { headers: { cookie: 'sb-cpu-gate-auth-token=placeholder' } }, expect: 200 },
+  { name: 'shell log page', path: '/clients/00000000-0000-4000-8000-000000000000/logs/00000000-0000-4000-8000-000000000000', init: { headers: { cookie: 'sb-cpu-gate-auth-token=placeholder' } }, expect: 200 },
   {
     name: 'POST /api/vouch',
     path: '/api/vouch',

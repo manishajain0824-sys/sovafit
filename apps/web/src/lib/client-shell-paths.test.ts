@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import nextConfig from '../../next.config';
 import { oldLinkTarget, shellTitle } from '@/app/(coach-shell)/client-shell/old-links';
 import { CLIENT_SHELL_PATH, CLIENT_SHELL_REWRITES, clientShellRoute } from './client-shell-paths';
+import { LOG_SHELL_PATH, LOG_SHELL_REWRITES } from './log-shell-paths';
 import { SHELL_PAGES, shellPageAsset, shellPathOf } from './static-pages';
 
 const ID = '3f2b8c1e-5d4a-4b6f-9e21-0a7c6d5e4f3b';
@@ -38,12 +39,12 @@ describe('clientShellRoute: which addresses are the client page', () => {
 });
 
 describe('next.config.ts rewrites', () => {
-  it('are exactly CLIENT_SHELL_REWRITES, after real pages', async () => {
+  it('are exactly CLIENT_SHELL_REWRITES then LOG_SHELL_REWRITES (the log page\'s shell), after real pages', async () => {
     const rules = await nextConfig.rewrites!();
     expect(Array.isArray(rules)).toBe(false);
     if (Array.isArray(rules)) return;
     expect(rules.beforeFiles).toEqual([]);
-    expect(rules.afterFiles).toEqual(CLIENT_SHELL_REWRITES.map((r) => ({ ...r })));
+    expect(rules.afterFiles).toEqual([...CLIENT_SHELL_REWRITES, ...LOG_SHELL_REWRITES].map((r) => ({ ...r })));
   });
 });
 
@@ -64,7 +65,8 @@ describe('worker.ts serves the client page shell', () => {
     expect(shellPageAsset(get(`https://coach.sovafit.app/clients/${ID}`, { rsc: '1' }), {}, true)).toBeNull();
     expect(shellPageAsset(get(`https://coach.sovafit.app/clients/${ID}`, { 'next-action': 'x' }, 'POST'), {}, true)).toBeNull();
     expect(shellPageAsset(get(`https://staging.sovafit.app/clients/${ID}`), {}, true)).toBeNull();
-    expect(shellPageAsset(get(`https://coach.sovafit.app/clients/${ID}/logs/${ID}`), {}, true)).toBeNull();
+    // A logged workout is its own shell (lib/log-shell-paths.ts), never the client page's.
+    expect(shellPageAsset(get(`https://coach.sovafit.app/clients/${ID}/logs/${ID}`), {}, true)).toEqual({ asset: `cdn-cgi/_sovafit_static${LOG_SHELL_PATH}.json` });
     expect(shellPageAsset(get('https://coach.sovafit.app/clients/choose-active'), {}, true)).toBeNull();
   });
 });

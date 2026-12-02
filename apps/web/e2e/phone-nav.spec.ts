@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { serviceClient, signInAsCoach } from './helpers';
+import { serviceClient, signInAsCoach, expectHome } from './helpers';
 
 // iPhone-width coach menu (round 2, "Option B"): below the 600 px tablet breakpoint the side rail gives way to a tab
 // bar fixed to the bottom (Home, Clients, Library, Messages, More). Library opens a sheet of Workouts, Exercise library
@@ -58,7 +58,7 @@ test.describe('on an iPhone', () => {
     await expect(clients).toHaveCSS('color', COPPER_TEXT);
     await expect(tabBar(page).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current', 'page');
     await tabBar(page).getByRole('link', { name: 'Home' }).click();
-    await expect(page).toHaveURL(/\/home$/);
+    await expectHome(page);
     await expect(tabBar(page).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
     await expect(clients).not.toHaveAttribute('aria-current', 'page');
   });

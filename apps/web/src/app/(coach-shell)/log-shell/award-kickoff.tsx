@@ -1,8 +1,8 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
-import { awardSession } from '../../log/[workoutId]/actions';
+import { awardSession } from '@/app/(coach)/clients/[clientId]/log/[workoutId]/actions';
+import { replaceParam } from '@/lib/url-state';
 
 /**
  * Right after the coach finishes a session (?award=1): asks for the client's stickers, PRs and streaks, as the phone
@@ -10,15 +10,14 @@ import { awardSession } from '../../log/[workoutId]/actions';
  * up: the page is already open, and if this fails the catch-up job awards the log within 15 minutes.
  */
 export function AwardKickoff({ logId }: { logId: string }) {
-  const router = useRouter();
-  const path = usePathname();
   const asked = useRef(false);
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
     void awardSession(logId)
       .catch(() => undefined)
-      .finally(() => router.replace(path));
-  }, [logId, path, router]);
+      // The page reads its data again when the address changes (log-shell.tsx).
+      .finally(() => replaceParam('award', '', ''));
+  }, [logId]);
   return null;
 }

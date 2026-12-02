@@ -28,7 +28,7 @@ describe('cpu-gate', () => {
     });
   });
   it('measures the shell page and /api/vouch, and parses its flags', () => {
-    expect(PROBES.map((p) => p.path)).toEqual(['/activity', '/clients/00000000-0000-4000-8000-000000000000/training', '/api/vouch']);
+    expect(PROBES.map((p) => p.path)).toEqual(['/activity', '/home', '/clients/00000000-0000-4000-8000-000000000000/training', '/clients/00000000-0000-4000-8000-000000000000/logs/00000000-0000-4000-8000-000000000000', '/api/vouch']);
     expect(parseArgs(['--url', 'https://x', '--strict', '--worker', 'w'])).toEqual({ url: 'https://x', strict: true, worker: 'w' });
   });
   it('only counts answers from the build being checked (the previous version drains for a few seconds)', () => {

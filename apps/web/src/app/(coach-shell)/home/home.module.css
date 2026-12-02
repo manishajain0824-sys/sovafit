@@ -312,7 +312,6 @@
 }
 /* A form switched off in the sheet stays where it was, dimmed, until the search changes or the sheet reopens. */
 .pinRowOff .who { opacity: 0.55; }
-.heroSkeleton { min-height: 140px; border-radius: var(--ct-radius-card); background: var(--ct-card); }
 /* iPhone (2026-11-28): Training now comes before Run an assessment and Pinned forms. One slot each, reordered here, so
    nothing moves or remounts once the page is in the browser. */
 @media (max-width: 599.98px) {
