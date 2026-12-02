@@ -1,4 +1,3 @@
-import 'server-only';
 import { parseFormAnswer, parseFormDoc, type ClientFormStatus, type FormAnswers, type FormDoc } from '@caltracker/shared';
 import type { createServerSupabase } from '@/lib/supabase/server';
 
