@@ -13,7 +13,7 @@ import { TIME_ZONE_COOKIE, validTimeZone } from '@/app/(coach)/clients/[clientId
 import { longDate } from '@/lib/billing-read';
 import { ClientPageRefreshProvider } from '@/lib/client-page-refresh';
 import { setActionSync, takeSynced } from '@/lib/client-shell-actions';
-import { moveInPlace } from '@/lib/client-shell-nav';
+import { moveInPlace, shouldStartAtTop } from '@/lib/client-shell-nav';
 import { clientShellRoute, type ClientShellRoute } from '@/lib/client-shell-paths';
 import { cookieValue } from '@/lib/cookie-value';
 import { useCoach } from '@/lib/coach-gate/use-coach';
@@ -197,8 +197,12 @@ export function ClientShell({ stamp }: { stamp: object }) {
     [supabase, coach, clientId, reloads],
   );
 
-  // Another client opened in this page (an in-app link from elsewhere on it) starts at the top, as a new page did: the
-  // router itself never scrolls this page (page.tsx).
+  // Opened from another page of the site (Home, Activity): start at the top, as a new page did. The router itself never
+  // scrolls this page (page.tsx); a page load, Back/Forward and #headings are left alone (shouldStartAtTop).
+  useEffect(() => {
+    if (shouldStartAtTop()) window.scrollTo(0, 0);
+  }, []);
+  // Another client opened in this page (an in-app link from elsewhere on it) starts at the top too.
   const shownClient = useRef(clientId);
   useEffect(() => {
     if (!clientId || shownClient.current === clientId) return;

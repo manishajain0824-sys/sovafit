@@ -23,6 +23,15 @@ export default defineConfig({
     // Signs the demo coach in once and saves the session for signInAsCoach() (e2e/helpers.ts).
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, dependencies: ['setup'] },
+    // A few race-prone client page tests again, with the browser's database reads ~300 ms late (e2e/slow-db.ts): the
+    // coach shell pages read in the browser, so a late read landing under the next tap shows up here every time.
+    {
+      name: 'slow-db',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['setup'],
+      testMatch: ['phone-client-page.spec.ts', 'phone-quick-b.spec.ts', 'screen-state.spec.ts'],
+      grep: /stays clear of the stuck bar and of the toast|a workout deleted since is not "moved back"|without the Navigation API/,
+    },
   ],
   webServer: [
     {

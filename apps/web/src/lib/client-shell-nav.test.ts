@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { moveInPlace, navigate } from './client-shell-nav';
+import { moveInPlace, navigate, resetShellNavForTests, shouldStartAtTop } from './client-shell-nav';
 
 const ID = '3f2b8c1e-5d4a-4b6f-9e21-0a7c6d5e4f3b';
 const router = () => ({ push: vi.fn(), replace: vi.fn() });
@@ -46,5 +46,31 @@ describe('client page moves in place', () => {
     expect(y).toBe(300);
     moveInPlace(`/clients/${ID}/metrics`);
     expect(y).toBe(0);
+  });
+});
+
+describe('shouldStartAtTop (the client page opening)', () => {
+  const loadedAt = (url: string | null) =>
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue((url ? [{ name: url }] : []) as unknown as PerformanceEntryList);
+  beforeEach(() => resetShellNavForTests());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('from another page of the site: yes; on the page load of this address itself: no', () => {
+    loadedAt(`http://localhost:3000/clients/${ID}/training?view=2w`);
+    expect(shouldStartAtTop()).toBe(false);
+    // Later in the same document (Home, then this client again): an in-app opening.
+    expect(shouldStartAtTop()).toBe(true);
+    resetShellNavForTests();
+    loadedAt('http://localhost:3000/home');
+    expect(shouldStartAtTop()).toBe(true);
+  });
+
+  it('not after Back or Forward, nor for a #heading', () => {
+    loadedAt('http://localhost:3000/home');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(shouldStartAtTop()).toBe(false);
+    expect(shouldStartAtTop(Date.now() + 5000)).toBe(true);
+    window.history.replaceState(null, '', `/clients/${ID}/training#message-history`);
+    expect(shouldStartAtTop(Date.now() + 5000)).toBe(false);
   });
 });

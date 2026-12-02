@@ -1,6 +1,7 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout } from './assign-helpers';
 import { COACH_EMAIL, seedLog, serviceClient, showPhoneCalendar, signInAsCoach } from './helpers';
+import { slowDatabase } from './slow-db';
 
 // The client page on an iPhone (approved redesign, rows 2A and 3A): one small bar (back, initials, name, Message, ⋯)
 // that stays at the top with the tabs, Settings and Remove client in ⋯, the Training calendar on the first screen,
@@ -57,6 +58,12 @@ async function expectNoSidewaysScroll(page: Page) {
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
   expect(scrollWidth, `page is ${scrollWidth}px wide on a ${innerWidth}px screen`).toBeLessThanOrEqual(innerWidth);
 }
+
+
+// The slow-db project replays some of these with late database reads (e2e/slow-db.ts).
+test.beforeEach(async ({ page }, info) => {
+  await slowDatabase(page, info);
+});
 
 test('the bar and the tabs stay at the top while scrolling; ⋯ has Client settings and Remove client', async ({ page }) => {
   test.slow();

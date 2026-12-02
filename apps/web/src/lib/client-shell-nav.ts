@@ -32,3 +32,45 @@ export function navigate(
   if (options.replace) router.replace(href, o);
   else router.push(href, o);
 }
+
+/** When Back or Forward last moved this tab (a history traversal: the browser puts the scroll back itself). */
+let traversedAt = 0;
+/** Whether the client page has been drawn before in this document (the first time may be the page load itself). */
+let shownBefore = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    traversedAt = Date.now();
+  });
+}
+
+/**
+ * The client page just opened: should it start at the top? Yes when another page of the site opened it (Home's or
+ * Activity's link: Next.js's router doesn't scroll this page, see app/(coach-shell)/client-shell/page.tsx). No on the
+ * page load itself (the browser decides, as for any page), after Back or Forward (the browser restores where the
+ * coach was), or for a #heading (the page scrolls to it once its data is in).
+ */
+export function shouldStartAtTop(now = Date.now()): boolean {
+  const first = !shownBefore;
+  shownBefore = true;
+  if (window.location.hash) return false;
+  if (now - traversedAt < 1500) return false;
+  if (first) {
+    // The document's own load of this very address: not an in-app navigation.
+    const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    if (entry) {
+      try {
+        const loaded = new URL(entry.name);
+        if (loaded.pathname === window.location.pathname) return false;
+      } catch {
+        // An unreadable entry: treat as in-app.
+      }
+    }
+  }
+  return true;
+}
+
+/** Tests only. */
+export function resetShellNavForTests(): void {
+  traversedAt = 0;
+  shownBefore = false;
+}
