@@ -507,6 +507,82 @@ export function addLogExerciseToSuperset(
   return touch(log, log.blocks.map((b) => (b.id === blockId ? { ...b, exercises: [...b.exercises, added] } : b)), nowIso);
 }
 
+/**
+ * "Superset with next": the block after `blockId` that a single exercise can be supersetted with, or null when it
+ * can't. Allowed only from a single (straight) exercise, onto the very next block of the same section (never across
+ * sections), when that block is a single exercise too, or a superset with room for one more (MAX_SUPERSET_EXERCISES).
+ * Never with a pick-one group.
+ */
+export function supersetWithNextTarget(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): LogBlockDoc | null {
+  const at = log.blocks.findIndex((b) => b.id === blockId);
+  if (at < 0) return null;
+  const block = log.blocks[at]!;
+  const next = log.blocks[at + 1];
+  if (!next || block.kind !== 'straight' || block.exercises.length !== 1) return null;
+  if (next.sectionId !== block.sectionId) return null;
+  if (next.kind === 'straight') return next.exercises.length === 1 ? next : null;
+  if (next.kind === 'superset') return next.exercises.length < MAX_SUPERSET_EXERCISES ? next : null;
+  return null;
+}
+
+/** The menu label's name for that next block: its exercise, or a superset's exercises joined ("A + B"). */
+export function supersetWithNextName(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): string | null {
+  const next = supersetWithNextTarget(log, blockId);
+  return next ? next.exercises.map((e) => e.exerciseName).join(' + ') : null;
+}
+
+/**
+ * Makes a superset of a single exercise and the block after it (supersetWithNextTarget says when): with a single
+ * exercise the two become a 2-exercise superset; with a superset this exercise joins it as its first exercise (it was
+ * done before them). The merged block keeps this block's id and place (the screen stays on it); every exercise keeps
+ * its id, sets, ticks, drops, warm-ups, targets and note. Rounds follow the usual superset rule (flow.ts: round n is
+ * each exercise's n-th working set; an exercise with fewer sets sits the later rounds out). Refused (same object
+ * back) when not allowed.
+ */
+export function supersetWithNext(log: WorkoutLogDoc, blockId: string, nowIso: string): WorkoutLogDoc {
+  const next = supersetWithNextTarget(log, blockId);
+  if (!next) return log;
+  const blocks: LogBlockDoc[] = [];
+  for (const b of log.blocks) {
+    if (b.id === next.id) continue;
+    blocks.push(b.id === blockId ? { ...b, kind: 'superset', pickedExerciseId: null, exercises: [...b.exercises, ...next.exercises] } : b);
+  }
+  return touch(log, blocks, nowIso);
+}
+
+/** "Remove from superset" is possible: the exercise is in a superset and the workout has room for one more block. */
+export function canSplitFromSuperset(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string, logExerciseId: string): boolean {
+  const block = log.blocks.find((b) => b.id === blockId);
+  return block?.kind === 'superset' && block.exercises.some((e) => e.id === logExerciseId) && log.blocks.length < MAX_LOG_BLOCKS;
+}
+
+/**
+ * "Remove from superset": the exercise leaves the superset for its own single block right after it (same section),
+ * with its id, sets, ticks, drops and note. The superset keeps its id; left with one exercise it becomes a single
+ * exercise. Refused (same object back) when canSplitFromSuperset says no.
+ */
+export function splitFromSuperset(
+  log: WorkoutLogDoc,
+  blockId: string,
+  logExerciseId: string,
+  makeId: () => string,
+  nowIso: string,
+): WorkoutLogDoc {
+  if (!canSplitFromSuperset(log, blockId, logExerciseId)) return log;
+  const blocks: LogBlockDoc[] = [];
+  for (const b of log.blocks) {
+    if (b.id !== blockId) {
+      blocks.push(b);
+      continue;
+    }
+    const ex = b.exercises.find((e) => e.id === logExerciseId)!;
+    const rest = b.exercises.filter((e) => e.id !== logExerciseId);
+    blocks.push({ ...b, kind: rest.length === 1 ? 'straight' : 'superset', exercises: rest });
+    blocks.push({ id: makeId(), sectionId: b.sectionId, pickedExerciseId: null, kind: 'straight', exercises: [ex] });
+  }
+  return touch(log, blocks, nowIso);
+}
+
 export function removeLogExercise(log: WorkoutLogDoc, logExerciseId: string, nowIso: string): WorkoutLogDoc {
   if (!log.blocks.some((b) => b.exercises.some((e) => e.id === logExerciseId))) return log;
   const blocks: LogBlockDoc[] = [];

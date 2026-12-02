@@ -46,6 +46,8 @@ import {
   composeFinishNotes,
   readFinishNotes,
   removeLogExercise,
+  splitFromSuperset,
+  supersetWithNext,
   removeLogSets,
   resolveSetValues,
   MAX_LOG_SETS,
@@ -993,6 +995,12 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     ]);
   };
 
+  /** Logger v2 ••• "Remove exercise": the same question and removal as the Swap sheet's (the menu has closed by now). */
+  const removeFromMenu = (logExerciseId: string) => {
+    const ex = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
+    if (ex) confirmRemoveExercise(ex);
+  };
+
   /**
    * Remove exercise, from the bottom of its Swap sheet (no ··· menu any more): the sheet closes, then the same question
    * as before (after the sheet has gone: iOS can't show an alert while a sheet is still closing).
@@ -1050,6 +1058,23 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     }
     if (canAddLogExercise(log)) return setPicker({ mode: 'add', afterBlockId });
     setInfo({ title: 'Can’t add another exercise', lines: [ADD_EXERCISE_LIMIT], testID: 'add-limit-info' });
+  };
+
+  /** Logger v2 ••• "Superset with next": this exercise and the next block become one superset; the page stays (same block id). */
+  const supersetWithNextNow = (blockId: string) => {
+    Keyboard.dismiss();
+    setDeleted(null);
+    void op((l) => supersetWithNext(l, blockId, nowIso()));
+  };
+  /** Logger v2 ••• "Remove from superset": the exercise gets its own page right after; the screen follows it there. */
+  const splitFromSupersetNow = (blockId: string, logExerciseId: string) => {
+    Keyboard.dismiss();
+    setDeleted(null);
+    void op((l) => {
+      const next = splitFromSuperset(l, blockId, logExerciseId, randomUUID, nowIso());
+      if (next !== l) jumpTo.current = next.blocks.find((b) => !l.blocks.some((o) => o.id === b.id))?.id ?? null;
+      return next;
+    });
   };
 
   const pick = (choice: ExercisePick) => {
@@ -1410,6 +1435,9 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             onFinish={() => setFinishOpen(true)}
             onAddExercise={can.addExercise ? (afterBlockId) => addExercise(afterBlockId) : null}
             addExerciseReason={(blockId) => (canAddLogExercise(log) || canAddToSuperset(log, blockId) ? null : ADD_EXERCISE_LIMIT)}
+            onSupersetWithNext={can.addExercise ? supersetWithNextNow : null}
+            onSplitFromSuperset={can.addExercise ? splitFromSupersetNow : null}
+            onRemoveExercise={can.more ? removeFromMenu : null}
             showInfo={setInfo}
             toast={
               // One bar at a time, and nothing hides a pending Undo: "sets filled" waits until a set delete's or Mark

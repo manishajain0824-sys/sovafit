@@ -31,9 +31,12 @@ import {
   loggerStops,
   nextStop,
   prevStop,
+  canSplitFromSuperset,
+  exerciseStop,
   skipSupersetStop,
   stopKey,
   stopName,
+  supersetWithNextName,
   tickedSetStop,
   workoutSetProgress,
   type ProgressionHistory,
@@ -145,6 +148,9 @@ export function LoggerV2Pages({
   onFinish,
   onAddExercise,
   addExerciseReason,
+  onSupersetWithNext = null,
+  onSplitFromSuperset = null,
+  onRemoveExercise = null,
   showInfo,
   toast,
   toastOpen,
@@ -181,6 +187,15 @@ export function LoggerV2Pages({
   /** + Add exercise: after (or, on a superset, into) this block; null hides it (read only). */
   onAddExercise: ((afterBlockId: string) => void) | null;
   addExerciseReason: (blockId: string) => string | null;
+  /** "Superset with next" on a single exercise's ••• menu (shared supersetWithNext); null hides it (read only). */
+  onSupersetWithNext?: ((blockId: string) => void) | null;
+  /** "Remove from superset" on a superset exercise's ••• menu (shared splitFromSuperset); null hides it. */
+  onSplitFromSuperset?: ((blockId: string, logExerciseId: string) => void) | null;
+  /**
+   * "Remove exercise", last on the ••• menu (red): the screen's usual confirm, then removeLogExercise (the same path as
+   * the Swap sheet's). Null hides it (read only).
+   */
+  onRemoveExercise?: ((logExerciseId: string) => void) | null;
   showInfo: (info: { title: string; lines: string[]; testID: string }) => void;
   toast: ReactNode;
   toastOpen: boolean;
@@ -311,6 +326,16 @@ export function LoggerV2Pages({
   };
   const goRef = useRef(go);
   goRef.current = go;
+  // "Superset with next": once the log has the merged superset (same block id), stay on the same exercise, moved (the
+  // normal step move) to the round it is up to.
+  const supersetMade = useRef<string | null>(null);
+  useEffect(() => {
+    const id = supersetMade.current;
+    const b = log.blocks[blockIndex];
+    if (!id || b?.id !== id || b.kind !== 'superset') return;
+    supersetMade.current = null;
+    goRef.current(exerciseStop(log, blockIndex, 0), 1);
+  }, [log, blockIndex]);
   // Stable, so StepBody's memo holds across renders.
   const onMove = useCallback((to: Stop | null, way: -1 | 1) => goRef.current(to, way), []);
   const openMenu = useCallback(() => setMenuOpen(true), []);
@@ -534,6 +559,8 @@ export function LoggerV2Pages({
   const skip = superset ? skipSupersetStop(log, blockOrder, at) : null;
   const onSkip = skip ? () => go(skip, 1) : null;
   const addReason = addExerciseReason(block.id);
+  const supersetNextName = superset ? null : supersetWithNextName(log, block.id);
+  const canSplit = superset && ex ? canSplitFromSuperset(log, block.id, ex.logExerciseId) : false;
   const menuItems: MenuItem[] = ex
     ? [
         { title: 'Swap exercise', testID: 'menu-swap', onPress: () => handlers.onSwap(ex) },
@@ -547,6 +574,32 @@ export function LoggerV2Pages({
                 onPress: () => onAddExercise(block.id),
               },
             ]
+          : []),
+        ...(!superset && onSupersetWithNext && supersetNextName
+          ? [
+              {
+                title: `Superset with next: ${supersetNextName}`,
+                testID: 'menu-superset-next',
+                onPress: () => {
+                  supersetMade.current = block.id;
+                  onSupersetWithNext(block.id);
+                },
+              },
+            ]
+          : []),
+        ...(superset && onSplitFromSuperset
+          ? [
+              {
+                title: 'Remove from superset',
+                testID: 'menu-split-superset',
+                disabled: !canSplit,
+                detail: canSplit ? 'Its own page, right after' : 'This workout is full',
+                onPress: () => onSplitFromSuperset(block.id, ex.logExerciseId),
+              },
+            ]
+          : []),
+        ...(onRemoveExercise
+          ? [{ title: 'Remove exercise', testID: 'menu-remove-exercise', destructive: true, onPress: () => onRemoveExercise(ex.logExerciseId) }]
           : []),
       ]
     : [];
