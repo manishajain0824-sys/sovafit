@@ -968,6 +968,13 @@ export function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () =
             const dx = e.nativeEvent.pageX - state.current.startX;
             const dy = e.nativeEvent.pageY - state.current.startY;
             if (!state.current.swiping && !state.current.wasOpen && dx > PAGE_BACK_DISTANCE && dx > Math.abs(dy) * 1.5) host?.pageBack();
+            // A host that tracks touches (logger v2): a tap on an open row (its boxes included) closes its Delete,
+            // unless the tap was Delete itself (that deletes, and the row is no longer open by then).
+            if (host?.touched && state.current.wasOpen && !state.current.swiping && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+              setTimeout(() => {
+                if (state.current.open) closeRef.current();
+              }, 0);
+            }
           }
         : undefined,
       onTouchCancel: enabled ? () => hold(false) : undefined,
