@@ -7,7 +7,7 @@ import { NO_CHROME_DATA, loadChromeData, type ChromeData } from '@/lib/coach-gat
 import type { GateCoach } from '@/lib/coach-gate/gate';
 import { CoachProvider, useCoachGate } from '@/lib/coach-gate/use-coach';
 import { createBrowserSupabase } from '@/lib/supabase/client';
-import { THEME_COOKIE, appearanceFromCookie, applyAppearance } from '@/lib/theme';
+import { THEME_COOKIE, appearanceFromCookie, themeChrome } from '@/lib/theme';
 import { CoachChrome, SkipLink } from '../(coach)/coach-chrome';
 import { HomeSkeleton } from './home/home-view';
 import { ListSkeleton, ShellFrame } from './shell-skeleton';
@@ -38,7 +38,11 @@ function useSavedAppearance() {
   useEffect(() => {
     const saved = document.cookie.split(';').find((c) => c.trim().startsWith(`${THEME_COOKIE}=`));
     const appearance = appearanceFromCookie(saved?.trim().slice(THEME_COOKIE.length + 1));
-    if (document.documentElement.dataset.theme !== appearance) applyAppearance(appearance);
+    if (document.documentElement.dataset.theme === appearance) return;
+    // Only the page's own attributes: the <meta> tags in <head> belong to React (a later navigation updates them), so
+    // replacing them here (as applyAppearance does) breaks the next navigation.
+    document.documentElement.dataset.theme = appearance;
+    document.documentElement.style.colorScheme = themeChrome(appearance).colorScheme;
   }, []);
 }
 
