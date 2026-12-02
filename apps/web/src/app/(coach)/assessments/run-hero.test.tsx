@@ -7,7 +7,7 @@ vi.mock('../clients/[clientId]/assessments/start-dialog', () => ({ StartDialog: 
 
 const { RunHero } = await import('./run-hero');
 
-const hero = (picture?: boolean) => renderToStaticMarkup(<RunHero clients={[]} library={[]} templates={[]} picture={picture} />);
+const hero = (picture = false) => renderToStaticMarkup(<RunHero clients={[]} library={[]} templates={[]} picture={picture} />);
 
 describe('RunHero', () => {
   it("Home's picture card: our own static silk picture, decorative, sized, decoded off the main thread", () => {
