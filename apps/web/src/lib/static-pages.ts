@@ -32,7 +32,7 @@ const LEGACY_HOST = 'staging.sovafit.app';
  * database's row-level security and two-step check (coach_secure_sessions) limit. Keep in step with SHELL_PAGES in
  * scripts/static-pages.mjs (a test checks).
  */
-export const SHELL_PAGES: readonly string[] = ['/activity'];
+export const SHELL_PAGES: readonly string[] = ['/activity', '/home'];
 
 /** Where scripts/static-pages.mjs writes them. Files under cdn-cgi/ are reachable only through the ASSETS binding. */
 export const STATIC_PAGES_DIR = 'cdn-cgi/_sovafit_static';

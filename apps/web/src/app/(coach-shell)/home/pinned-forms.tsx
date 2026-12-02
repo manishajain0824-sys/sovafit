@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { addPin, movePin, pinnedFirst, removePin, type ErrorCode } from '@caltracker/shared';
 import { Button, ButtonLink, ErrorText, ListRow, RowList } from '@/components/ui';
@@ -11,7 +10,7 @@ import { UndoToast } from '@/components/forms/undo-toast';
 import formStyles from '@/components/forms/forms.module.css';
 import type { PickClient } from '@/components/forms/client-pick';
 import { failureCode } from '@/lib/action-errors';
-import { pinForm, setPinOrder, unpinForm } from '../assessments/forms/pin-actions';
+import { pinForm, setPinOrder, unpinForm } from '@/app/(coach)/assessments/forms/pin-actions';
 import { PinnedFormsSheet, type PinNotice } from './pinned-forms-sheet';
 import styles from './home.module.css';
 
@@ -31,8 +30,20 @@ const STALE = '\u0000stale';
  * in-person fill-in screen. ⋯ has Unpin, Move up and Move down; Edit opens "Pinned forms on Home". Every change shows
  * at once and is saved straight away. If a save fails, the card says so and shows the order saved on the server.
  */
-export function PinnedForms({ forms, pins, clients, loadFailed = false }: { forms: PinForm[]; pins: string[]; clients: PickClient[]; loadFailed?: boolean }) {
-  const router = useRouter();
+export function PinnedForms({
+  forms,
+  pins,
+  clients,
+  loadFailed = false,
+  onRefresh,
+}: {
+  forms: PinForm[];
+  pins: string[];
+  clients: PickClient[];
+  loadFailed?: boolean;
+  /** Reads Home's data again (Home is a shell page: lib/home-data.ts). */
+  onRefresh: () => void;
+}) {
   const [order, setOrderState] = useState(pins);
   // The order as it is right now, for Undo and the next change (a closure would hold the order of an older render).
   const orderRef = useRef(pins);
@@ -88,7 +99,7 @@ export function PinnedForms({ forms, pins, clients, loadFailed = false }: { form
         setError(failed);
         // Back to the server's order: what it showed last now, and the fresh one once the refresh arrives.
         setSeen(STALE);
-        router.refresh();
+        onRefresh();
       }
       setPending((n) => n - 1);
     }
@@ -135,7 +146,7 @@ export function PinnedForms({ forms, pins, clients, loadFailed = false }: { form
       {loadFailed ? (
         <div className={styles.pinEmpty}>
           <ErrorText code="forms_load_failed" />
-          <Button variant="secondary" size="compact" onClick={() => router.refresh()} phSafe>
+          <Button variant="secondary" size="compact" onClick={onRefresh} phSafe>
             Retry
           </Button>
         </div>

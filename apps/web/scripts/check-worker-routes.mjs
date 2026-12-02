@@ -36,6 +36,7 @@ export function checks(base) {
     { name: 'GET /api/vouch', path: '/api/vouch', init: { method: 'GET' }, status: [405], json: [{ ok: false, error: 'method' }] },
     { name: 'shell /activity (session cookie)', path: '/activity', init: { headers: { cookie: PLACEHOLDER } }, status: [200], html: true },
     { name: 'shell /activity (no cookie)', path: '/activity', init: {}, status: [307], location: '/sign-in' },
+    { name: 'shell /home (session cookie)', path: '/home', init: { headers: { cookie: PLACEHOLDER } }, status: [200], html: true },
   ];
 }
 

@@ -1,0 +1,78 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LiveRefresh } from '@/components/live-refresh';
+import { RunHero, RunHeroError } from '@/app/(coach)/assessments/run-hero';
+import { useCoach } from '@/lib/coach-gate/use-coach';
+import { loadHome, type HomeLoad } from '@/lib/home-data';
+import { createBrowserSupabase } from '@/lib/supabase/client';
+import { HomeSkeleton, HomeView } from './home-view';
+import { PinnedForms } from './pinned-forms';
+import styles from './home.module.css';
+
+type Loaded = { home: HomeLoad; at: number };
+
+/** Home, read in the browser (lib/home-data.ts) and kept live like the server page was. */
+export function HomeShell() {
+  const coach = useCoach();
+  const supabase = useMemo(() => createBrowserSupabase(), []);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [failed, setFailed] = useState<Error | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const reload = useCallback(() => setReloads((n) => n + 1), []);
+
+  useEffect(() => {
+    let active = true;
+    const at = Date.now();
+    loadHome(supabase, coach).then(
+      (home) => {
+        if (!active) return;
+        setFailed(null);
+        setLoaded({ home, at });
+      },
+      (e: unknown) => active && setFailed(e instanceof Error ? e : new Error(String(e))),
+    );
+    return () => {
+      active = false;
+    };
+  }, [supabase, coach, reloads]);
+
+  // As on the server page: a load that fails shows the coach site's error page (app/(coach-shell)/error.tsx).
+  if (failed) throw failed;
+  // A live refresh keeps what's on screen until the new data lands.
+  if (!loaded) return <HomeSkeleton />;
+  const { home, at } = loaded;
+
+  return (
+    <>
+      <LiveRefresh
+        on={[
+          { table: 'workout_logs', filter: `workspace_id=eq.${coach.workspaceId}` },
+          { table: 'awards', filter: `workspace_id=eq.${coach.workspaceId}` },
+          { table: 'client_forms', filter: `workspace_id=eq.${coach.workspaceId}` },
+        ]}
+        renderedAt={at}
+        maxWaitMs={8000}
+        onRefresh={reload}
+      />
+      <HomeView
+        coachFirstName={coach.firstName}
+        coachId={coach.userId}
+        data={home.data}
+        live={home.live}
+        formsToReview={home.formsToReview}
+        flagChanges={home.flagChanges}
+        assessments={home.assessments}
+        onStale={reload}
+        top={
+          <div className={styles.topWrap}>
+            <div className={styles.top}>
+              {home.hero ? <RunHero clients={home.hero.clients} library={home.hero.library} templates={home.hero.templates} plain /> : <RunHeroError />}
+              <PinnedForms forms={home.forms} pins={home.pins} clients={home.clients} loadFailed={home.formsFailed} onRefresh={reload} />
+            </div>
+          </div>
+        }
+      />
+    </>
+  );
+}

@@ -63,6 +63,7 @@ describe('shellPageAsset: coach shell pages (no Next.js, the browser checks the 
     expect(shellPageAsset(get('https://coach.sovafit.app/activity'), {}, true)).toEqual(asset);
     expect(shellPageAsset(get('https://test.sovafit.app/activity?client=x&page=2'), {}, true)).toEqual(asset);
     expect(shellPageAsset(get('https://coach.sovafit.app/activity', {}, 'HEAD'), {}, true)).toEqual(asset);
+    expect(shellPageAsset(get('https://coach.sovafit.app/home?needs=missed'), {}, true)).toEqual({ asset: 'cdn-cgi/_sovafit_static/home.json' });
   });
   it('no session cookie at all: straight to sign-in, as the proxy does', () => {
     expect(shellPageAsset(get('https://coach.sovafit.app/activity?page=2'), {}, false)).toEqual({ redirect: 'https://coach.sovafit.app/sign-in' });
@@ -80,7 +81,7 @@ describe('shellPageAsset: coach shell pages (no Next.js, the browser checks the 
     expect(shellPageAsset(get('https://coach.sovafit.app/activity', { 'x-deployment-id': 'd' }), {}, true)).toBeNull();
     expect(shellPageAsset(get('https://coach.sovafit.app/activity', {}, 'POST'), {}, true)).toBeNull();
     expect(shellPageAsset(get('https://coach.sovafit.app/activity/'), {}, true)).toBeNull();
-    expect(shellPageAsset(get('https://coach.sovafit.app/home'), {}, true)).toBeNull();
+    expect(shellPageAsset(get('https://coach.sovafit.app/clients'), {}, true)).toBeNull();
   });
   it('the build script copies the same shells', () => {
     expect(BUILT_SHELLS).toEqual(SHELL_PAGES);

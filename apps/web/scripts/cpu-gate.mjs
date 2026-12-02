@@ -36,6 +36,7 @@ export function parseArgs(argv) {
 /** The requests to measure: path, how, and the status that proves worker.ts (not Next.js) answered. */
 export const PROBES = [
   { name: 'shell /activity', path: '/activity', init: { headers: { cookie: 'sb-cpu-gate-auth-token=placeholder' } }, expect: 200 },
+  { name: 'shell /home', path: '/home', init: { headers: { cookie: 'sb-cpu-gate-auth-token=placeholder' } }, expect: 200 },
   {
     name: 'POST /api/vouch',
     path: '/api/vouch',

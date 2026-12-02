@@ -2,8 +2,18 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useMemo, useRef, useState } from 'react';
-import { smartFilter, type AssessmentSlot, type NextAssessment } from '@caltracker/shared';
-import { Button, SearchBox } from '@/components/ui';
+import {
+  assessmentStatus,
+  assessmentStatusLabel,
+  cycleView,
+  nextAssessment,
+  smartFilter,
+  type AssessmentSlot,
+  type CycleSummary,
+  type IsoDate,
+  type NextAssessment,
+} from '@caltracker/shared';
+import { Button, ErrorText, SearchBox } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { initialsOf } from '@/components/forms/client-pick';
 import { NAV_ICONS } from '../nav-icons';
@@ -22,6 +32,33 @@ export type HeroClient = {
   /** The current cycle, for "Same as Initial" when a retest starts here. */
   currentCycleId: string | null;
 };
+
+/** The box's clients from their cycles (`today`: the day their status is worked out for). */
+export function heroClients(clients: { id: string; firstName: string; lastName: string; cycles: CycleSummary[] }[], today: IsoDate): HeroClient[] {
+  return clients.map((c) => ({
+    id: c.id,
+    firstName: c.firstName,
+    lastName: c.lastName,
+    status: assessmentStatusLabel(assessmentStatus(c.cycles, today)),
+    next: nextAssessment(c.cycles),
+    currentCycleId: cycleView(c.cycles).current?.id ?? null,
+  }));
+}
+
+/** Home's box when its data couldn't be read: a line with Retry (a fresh load of Home) instead of an error page. */
+export function RunHeroError() {
+  return (
+    <section className={cx(styles.hero, styles.heroPlain)} aria-labelledby="run-hero-error-title" data-testid="run-hero">
+      <h2 id="run-hero-error-title" className={styles.heroTitle}>
+        Run an assessment
+      </h2>
+      <ErrorText code="assessment_box_load_failed" />
+      <a href="/home" className={cx('tap-inline', styles.heroError)}>
+        Retry
+      </a>
+    </section>
+  );
+}
 
 type Pick = { kind: 'client'; client: HeroClient } | { kind: 'person'; name: string };
 type Starting = { client: { id: string; name: string }; slot: AssessmentSlot; newCycle: boolean; keys: string[]; newPerson: boolean };

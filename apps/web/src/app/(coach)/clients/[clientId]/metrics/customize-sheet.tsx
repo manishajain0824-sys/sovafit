@@ -23,7 +23,7 @@ import { MoreMenu } from '@/components/more-menu';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import formStyles from '@/components/forms/forms.module.css';
-import pin from '../../../home/home.module.css';
+import pin from '@/app/(coach-shell)/home/home.module.css';
 import {
   addCustomMetric,
   deleteCustomMetric,

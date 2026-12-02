@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, ErrorText } from '@/components/ui';
 import { NO_CHROME_DATA, loadChromeData, type ChromeData } from '@/lib/coach-gate/chrome-data';
@@ -7,6 +8,7 @@ import type { GateCoach } from '@/lib/coach-gate/gate';
 import { CoachProvider, useCoachGate } from '@/lib/coach-gate/use-coach';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { CoachChrome } from '../(coach)/coach-chrome';
+import { HomeSkeleton } from './home/home-view';
 import { ListSkeleton, ShellFrame } from './shell-skeleton';
 import styles from './shell.module.css';
 
@@ -17,12 +19,10 @@ import styles from './shell.module.css';
  */
 export function ShellLayout({ children }: { children: ReactNode }) {
   const gate = useCoachGate();
+  const pathname = usePathname();
   if (gate.kind === 'checking') {
-    return (
-      <ShellFrame>
-        <ListSkeleton />
-      </ShellFrame>
-    );
+    // The page's own placeholder, so it doesn't change shape when the page takes over.
+    return <ShellFrame>{pathname === '/home' ? <HomeSkeleton /> : <ListSkeleton />}</ShellFrame>;
   }
   if (gate.kind === 'error') {
     return (

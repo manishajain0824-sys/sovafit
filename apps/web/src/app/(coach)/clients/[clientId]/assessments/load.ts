@@ -12,7 +12,7 @@ import {
   type TestEntry,
   type TestStatus,
 } from '@caltracker/shared';
-import { createServerSupabase } from '@/lib/supabase/server';
+import type { createServerSupabase } from '@/lib/supabase/server';
 
 // Reads for the "Limitations & injuries" tab and an assessment's own page. Everything under the coach's session (RLS:
 // only the coach of the workspace reads assessments); the workspace id comes from requireCoach(), never the browser.
