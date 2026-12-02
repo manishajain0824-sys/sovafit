@@ -1,3 +1,12 @@
+/**
+ * Light and Dark rule: text must read in BOTH themes. The theme's text colours (ink/text, text2, a type role's default)
+ * flip with the theme, so they only go on fills that follow the page (bg, card, fill and their tints). A fill that
+ * keeps its lightness (copper brand, ivory brandDot, the dark photo card) or swaps it (selected, ink chips) takes its
+ * listed on-colour instead (palette.onBrand on brandDot, onPrimary on primary, onSelected on selected…; see
+ * contrast-guard/pairs.ts). CI enforces this: contrast-guard/pairs.test.ts checks every on-colour in both themes and
+ * fails on a new fill without one, and contrast-guard/scan.test.ts reads every screen and fails when a text colour
+ * meets its background below 4.5 : 1 (icons 3 : 1) in either theme. Reviewers check Dark mode screenshots too.
+ */
 import { breakpoints, colors, radius, space, type ColorToken } from '@caltracker/design-tokens';
 import type { ColorValue } from 'react-native';
 import { dynamicColor } from './dynamic-color';
