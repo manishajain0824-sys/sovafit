@@ -485,7 +485,9 @@ export function Cell({
   }, [fields, nav?.page, nav?.order, editable, testID, row.setId, cell.field]);
   /** The greyed suggestion, when it is a number the box can take as its own (not "max"). */
   const suggestion = draft === '' && !row.done && NUMERIC.test(cell.placeholder) ? cell.placeholder : null;
-  const label = `${who}${SPOKEN[cell.field]}${cell.field === 'reps' ? '' : ` in ${cell.unit}`}`;
+  // "level" is its own unit ("level in level" would read twice); "%" is read as a word.
+  const spokenUnit = cell.field === 'reps' || cell.field === 'level' ? '' : cell.field === 'incline' ? ' in percent' : ` in ${cell.unit}`;
+  const label = `${who}${SPOKEN[cell.field]}${spokenUnit}`;
   // Read only, a set still to come shows the plan in grey (approved LG5 board), never "–" when there is one.
   const shown = draft || cellPlaceholder(cell, row.done) || '–';
   // A straight page's weight unit is in its column header ("LB EACH" / "LB", build 13; unitAt 'none'). A superset row

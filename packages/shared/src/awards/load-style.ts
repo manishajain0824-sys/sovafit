@@ -17,7 +17,9 @@ const BODYWEIGHT = /\b(pull|chin|push|muscle)[\s-]?ups?\b|\bdips?\b|\binverted r
  * Built-in bodyweight moves the name rule doesn't catch that people load with a belt, vest, plate or dumbbell (library
  * audit 2 Dec 2026, ~/sovafit-ops/reviews/exercise-fields/final.json `added_load`, plus the owner's Glute Bridge,
  * Single Leg Glute Bridge, Sit-Up, Russian Twist and Decline Crunch): logged as "BW" with an optional "+ lb".
- * Exact names, lower case. Kept by name like the rule above, so the award server and every older build read the same.
+ * Exact names, lower case. Kept by name like the rule above. The award server reads this list once it is deployed;
+ * a phone reads it only once it has this code (build 19 and older bundles: after the over-the-air update), so until
+ * then such a phone still treats these moves as plain weight.
  */
 const ADDED_LOAD_NAMES: ReadonlySet<string> = new Set([
   'decline crunch',
