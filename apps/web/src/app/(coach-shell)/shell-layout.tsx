@@ -7,6 +7,7 @@ import { NO_CHROME_DATA, loadChromeData, type ChromeData } from '@/lib/coach-gat
 import type { GateCoach } from '@/lib/coach-gate/gate';
 import { CoachProvider, useCoachGate } from '@/lib/coach-gate/use-coach';
 import { createBrowserSupabase } from '@/lib/supabase/client';
+import { THEME_COOKIE, appearanceFromCookie, applyAppearance } from '@/lib/theme';
 import { CoachChrome, SkipLink } from '../(coach)/coach-chrome';
 import { HomeSkeleton } from './home/home-view';
 import { ListSkeleton, ShellFrame } from './shell-skeleton';
@@ -18,6 +19,7 @@ import styles from './shell.module.css';
  * (CoachChrome) with the page inside. The page itself only renders once the gate has let the coach through.
  */
 export function ShellLayout({ children }: { children: ReactNode }) {
+  useSavedAppearance();
   return (
     <>
       {/* One skip link for the checking frame and the page alike: a Tab pressed while the gate checks keeps its focus. */}
@@ -25,6 +27,19 @@ export function ShellLayout({ children }: { children: ReactNode }) {
       <GatedPage>{children}</GatedPage>
     </>
   );
+}
+
+/**
+ * The built page carries the default appearance. worker.ts writes this browser's saved one (the ct-theme cookie) into
+ * the HTML before it leaves, so nothing flashes; where Next.js serves the shell itself (an in-app navigation, `next
+ * start`, another host) the browser applies it here instead.
+ */
+function useSavedAppearance() {
+  useEffect(() => {
+    const saved = document.cookie.split(';').find((c) => c.trim().startsWith(`${THEME_COOKIE}=`));
+    const appearance = appearanceFromCookie(saved?.trim().slice(THEME_COOKIE.length + 1));
+    if (document.documentElement.dataset.theme !== appearance) applyAppearance(appearance);
+  }, []);
 }
 
 function GatedPage({ children }: { children: ReactNode }) {
