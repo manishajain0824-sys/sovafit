@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { numberWidthEm, ROW_BOX_PAD, rowBoxes, rowNumberSize, TIGHT_BOX_PAD } from './superset-table';
+import { numberWidthEm, ROW_BOX_PAD, rowBoxes, rowNumberSize, TIGHT_BOX_PAD, tightHeading, tightHeadingSize } from './superset-table';
+
+describe('classic cardio headings', () => {
+  it('go on two short lines', () => {
+    expect(['TIME', 'DIST (MI)', 'INCLINE %', 'LEVEL', 'DIST (KM)'].map(tightHeading)).toEqual(['TIME', 'DIST\nMI', 'INCL\n%', 'LVL', 'DIST\nKM']);
+  });
+
+  it('share one size: the caption size when every line fits, else what the longest line needs', () => {
+    expect(tightHeadingSize(['TIME', 'DIST\nMI', 'INCL\n%'], [60, 40, 40], 12, 1)).toBe(12);
+    // iPhone SE: ~33 pt narrow boxes. Every heading gets the same size, and it stays readable.
+    const se = tightHeadingSize(['TIME', 'DIST\nMI', 'INCL\n%'], [49, 33, 33], 12, 1);
+    expect(se).toBeGreaterThanOrEqual(9);
+    expect(se).toBeLessThanOrEqual(12);
+    // Large text: drawn at the same size on screen, given back unscaled.
+    expect(tightHeadingSize(['TIME', 'DIST\nMI', 'INCL\n%'], [49, 33, 33], 12, 1.4) * 1.4).toBeCloseTo(se, 0);
+    // Unknown widths: the caption size.
+    expect(tightHeadingSize(['TIME'], [0], 12, 1)).toBe(12);
+  });
+});
 
 describe('classic rows of three or more boxes (rowBoxes)', () => {
   it('keeps two-box rows as they were, and widens the time box of a cardio row', () => {

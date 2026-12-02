@@ -26,7 +26,7 @@ import { revealDelta } from '@/lib/keyboard-reveal';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
 import { useReduceMotion } from '@/components/ui/button';
-import { rowBoxes, rowNumberSize, TIGHT_BOX_PAD } from '@/lib/superset-table';
+import { rowBoxes, rowNumberSize, tightHeading, tightHeadingSize, TIGHT_BOX_PAD } from '@/lib/superset-table';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
 import { lastColumnWidth, useLogLayout } from '@/lib/log-layout';
@@ -1155,6 +1155,17 @@ export function SetTable({
     cellWidth,
     { perRow, tight: headingBoxes.tight },
   );
+  // A row of three or more boxes: two short heading lines ("DIST" over "MI"), all one size (tightHeadingSize).
+  const captionSize = text('caption').fontSize ?? 12;
+  const shownHeadings = headingBoxes.tight ? headings.map(tightHeading) : headings;
+  const headingSize = headingBoxes.tight
+    ? tightHeadingSize(
+        shownHeadings,
+        headingBoxes.flex.map((f) => cellWidth * f),
+        captionSize,
+        Math.min(fontScale, MAX_FONT_SCALE),
+      )
+    : null;
   // No LAST TIME column without a last time (approved LT1 board).
   const showLast = useShowLastColumn(showMore) && rows.some((r) => r.last !== null);
   return (
@@ -1169,16 +1180,25 @@ export function SetTable({
           </Text>
         ) : null}
         {headings.map((h, hi) => (
-          // One line ("LB EACH" shrinks a little rather than wrap, as on the LG3 board). As wide as its boxes (rowBoxes).
+          // One line ("LB EACH" shrinks a little rather than wrap, as on the LG3 board). As wide as its boxes
+          // (rowBoxes); a row of three or more boxes has two short lines at one size for all (headingSize).
           <Text
             key={h}
-            numberOfLines={1}
+            numberOfLines={headingSize === null ? 1 : 2}
             adjustsFontSizeToFit
             minimumFontScale={0.8}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
-            style={[text('caption'), styles.cell, (headingBoxes.flex[hi] ?? 1) !== 1 && { flex: headingBoxes.flex[hi] }, styles.centre, styles.headingText]}
+            accessibilityLabel={h}
+            style={[
+              text('caption'),
+              styles.cell,
+              (headingBoxes.flex[hi] ?? 1) !== 1 && { flex: headingBoxes.flex[hi] },
+              styles.centre,
+              styles.headingText,
+              headingSize !== null && { fontSize: headingSize },
+            ]}
           >
-            {h}
+            {shownHeadings[hi]}
           </Text>
         ))}
         <View style={[styles.tickSpace, { width: box }]} />

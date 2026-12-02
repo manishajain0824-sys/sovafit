@@ -250,6 +250,40 @@ export const TIGHT_BOX_PAD = 2 * 2 + 2 * 1.5 + 1;
  * "30:00" is the longest number on the row, and every box keeps 2 pt padding instead of 4, so the numbers stay
  * readable on an iPhone SE.
  */
+/**
+ * A classic row of three or more boxes is too narrow for "DIST (MI)" or "INCLINE %" on one line at a readable size, so
+ * its headings go on two short lines ("DIST" over "MI", "INCL" over "%") and share one size (tightHeadingSize).
+ */
+export function tightHeading(heading: string): string {
+  const dist = /^DIST \((KM|MI)\)$/.exec(heading);
+  if (dist) return `DIST\n${dist[1]}`;
+  if (heading === 'INCLINE %') return 'INCL\n%';
+  if (heading === 'LEVEL') return 'LVL';
+  return heading.replace(' ', '\n');
+}
+
+/** A capital of the heading font (Bricolage Grotesque Medium), as a share of its size, and the headings' tracking. */
+const HEADING_EM = 0.66;
+const HEADING_TRACKING = 0.6;
+
+/**
+ * One size for every heading of a classic row of three or more boxes: the caption `size` when every line fits its box,
+ * else the size the longest line needs, unscaled (the text draws at `size × textScale`). Unknown width: `size`.
+ */
+export function tightHeadingSize(headings: readonly string[], boxWidths: readonly number[], size: number, textScale: number): number {
+  const scale = textScale > 0 ? textScale : 1;
+  let fit = Infinity;
+  headings.forEach((h, i) => {
+    const w = boxWidths[i] ?? 0;
+    if (w <= 0) return;
+    for (const line of h.split('\n')) {
+      fit = Math.min(fit, (w - 2 - line.length * HEADING_TRACKING) / (line.length * HEADING_EM));
+    }
+  });
+  if (fit >= size * scale) return size;
+  return Math.max(8, Math.floor(fit)) / scale;
+}
+
 export function rowBoxes(fields: readonly string[]): { flex: number[]; tight: boolean } {
   const many = fields.length >= 3;
   return { flex: fields.map((f) => (many && f === 'duration' ? 1.5 : 1)), tight: many };
