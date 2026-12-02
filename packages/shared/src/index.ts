@@ -1051,6 +1051,8 @@ export {
   settleStop,
   sideCard,
   sideCards,
+  jumpStop,
+  exerciseSetProgress,
   stopKey,
   stopName,
   stopPosition,

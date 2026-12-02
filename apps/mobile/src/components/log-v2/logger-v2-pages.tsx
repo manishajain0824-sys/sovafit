@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   advanceAfterTick,
   loggerNextLabel,
+  loggerStops,
   nextStop,
   prevStop,
   stopKey,
@@ -68,6 +69,9 @@ const MAX_FONT_SCALE = logMaxFontScale(1.3);
 export const ADVANCE_MS = 700;
 /** A tick not seen in the log within this long is dropped (a dialog took over, or it failed). */
 const PENDING_TICK_MS = 5000;
+
+/** A jump from the overview (tap an exercise): slide from `from` (the step that was on screen) to `to`; `n` tells jumps apart. */
+export type V2Jump = { to: Stop; from: Stop | null; n: number };
 
 /** A page's scroll view that makes room for the keypad (the classic logger's PageScroll, passed in). */
 export type PageScrollComponent = ComponentType<{ page: number; children: ReactNode; restoreAfterKeyboard?: boolean } & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>>;
@@ -144,6 +148,8 @@ export function LoggerV2Pages({
   toast,
   toastOpen,
   Scroll,
+  jump = null,
+  onStep,
 }: {
   log: WorkoutLogDoc;
   sections: readonly FlowSection[];
@@ -177,6 +183,10 @@ export function LoggerV2Pages({
   toast: ReactNode;
   toastOpen: boolean;
   Scroll: PageScrollComponent;
+  /** The overview's jump: the screen opens on `from` and slides to `to` (one move, however far). */
+  jump?: V2Jump | null;
+  /** The step on screen, each time it changes (the overview marks it "Now"). */
+  onStep?: (at: Stop) => void;
 }) {
   const { logText, text, space, radius } = useTheme();
   // The new logger's sizes: compact on iPhone SE, one centred column of at most 560 pt on iPad (logger-v2-layout.ts).
@@ -191,11 +201,13 @@ export function LoggerV2Pages({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const blockOrder = useMemo(() => sections.flatMap((s) => s.pages.map((p) => p.blockIndex)), [sections]);
+  const blockOrderRef = useRef(blockOrder);
+  blockOrderRef.current = blockOrder;
   const page = sections[here.section]?.pages[here.page];
   const blockIndex = page?.blockIndex ?? blockOrder[0] ?? 0;
   // The step on screen: a page's opening step is worked out once when the page is entered (start, resume, the
   // overview, a deep link) and held; from then on only go() changes it (logger-v2-hold.ts).
-  const [held, setHeld] = useState<HeldStop | null>(null);
+  const [held, setHeld] = useState<HeldStop | null>(() => (jump?.from && jump.from.blockIndex === blockIndex ? holdStop(log, jump.from) : null));
   const shown = stepOnScreen(held, log, blockOrder, blockIndex);
   if (shown.hold && (held === null || held.blockId !== shown.hold.blockId || stopKey(held.stop) !== stopKey(shown.hold.stop))) setHeld(shown.hold);
   const at = shown.at;
@@ -354,6 +366,28 @@ export function LoggerV2Pages({
       }),
     [],
   );
+
+  // The overview's jump: once the step it opened on is drawn, one move to the exercise tapped (Next's way if it is
+  // further along the path, Prev's if before), however far.
+  const jumpN = jump?.n ?? null;
+  useEffect(() => {
+    if (!jump) return;
+    const frame = requestAnimationFrame(() => {
+      const now = atRef.current;
+      if (!now || stopKey(now) === stopKey(jump.to)) return;
+      const all = loggerStops(liveRef.current.log, blockOrderRef.current);
+      const way = all.findIndex((x) => stopKey(x) === stopKey(jump.to)) > all.findIndex((x) => stopKey(x) === stopKey(now)) ? 1 : -1;
+      goRef.current(jump.to, way, true);
+    });
+    return () => cancelAnimationFrame(frame);
+    // Once per jump.
+  }, [jumpN]);
+  const onStepRef = useRef(onStep);
+  onStepRef.current = onStep;
+  const atKey = at ? stopKey(at) : null;
+  useEffect(() => {
+    if (atRef.current) onStepRef.current?.(atRef.current);
+  }, [atKey]);
 
   // Watching the coach log (read only, recentSetId is his latest tick): the screen follows each tick to its step, and
   // never while a box is being typed in (it waits for the keyboard to close).

@@ -4,12 +4,14 @@ import {
   addedWeightBox,
   advanceAfterTick,
   bodyweightDropPlan,
+  exerciseSetProgress,
   fillAddedWeights,
   fillFromPast,
   formatBodyweightLoad,
   formatBodyweightSet,
   hasAddedWeight,
   isBodyweightLoad,
+  jumpStop,
   loggerDropButton,
   loggerNextLabel,
   loggerRowCanDrop,
@@ -545,5 +547,53 @@ describe('Last time: a past session in short', () => {
     // Mixed (added weight now, none before): nothing comparable.
     const weighted = pastSummary(bw, [r('normal', 10, 8)], 'lb');
     expect(topSetTrend(weighted, before, 'lb')).toBeNull();
+  });
+});
+
+describe('overview: tap an exercise to jump to it', () => {
+  it('a single: its one step, ticked or not', () => {
+    expect(jumpStop(fresh(), ORDER, 0, 0)).toEqual(S(0, 0, 1));
+    expect(jumpStop(tick(fresh(), 0, 0, 0), ORDER, 0, 0)).toEqual(S(0, 0, 1));
+  });
+  it('a superset exercise: the round of its first unticked set', () => {
+    let l = fresh();
+    expect(jumpStop(l, ORDER, 1, 1)).toEqual(S(1, 1, 1));
+    l = tick(tick(l, 1, 1, 0, 1), 1, 1, 1, 2);
+    expect(jumpStop(l, ORDER, 1, 1)).toEqual(S(1, 1, 3));
+    // The other exercise is untouched: still its round 1.
+    expect(jumpStop(l, ORDER, 1, 0)).toEqual(S(1, 0, 1));
+  });
+  it('a gap counts: an unticked earlier round wins over later ticked ones', () => {
+    const l = tick(tick(fresh(), 1, 0, 0, 1), 1, 0, 2, 2);
+    expect(jumpStop(l, ORDER, 1, 0)).toEqual(S(1, 0, 2));
+  });
+  it('all ticked: its first step', () => {
+    const l = tick(tick(tick(fresh(), 1, 0, 0, 1), 1, 0, 1, 2), 1, 0, 2, 3);
+    expect(jumpStop(l, ORDER, 1, 0)).toEqual(S(1, 0, 1));
+  });
+  it('an exercise on no page: null', () => {
+    expect(jumpStop(fresh(), [1], 0, 0)).toBeNull();
+    expect(jumpStop(fresh(), ORDER, 1, 9)).toBeNull();
+  });
+});
+
+describe('overview: each exercise’s progress', () => {
+  it('counts every row ticked of all its rows, like the footer', () => {
+    const l = fresh();
+    const total = l.blocks[0]!.exercises[0]!.sets.length;
+    expect(exerciseSetProgress(ex0(l))).toEqual({ done: 0, total, started: false, complete: false });
+    const one = tick(l, 0, 0, 1);
+    expect(exerciseSetProgress(ex0(one))).toMatchObject({ done: 1, total, started: true, complete: false });
+    let all = l;
+    for (let i = 0; i < total; i += 1) all = tick(all, 0, 0, i, i + 1);
+    expect(exerciseSetProgress(ex0(all))).toMatchObject({ done: total, complete: true });
+  });
+  it('the exercises add up to the footer’s count', () => {
+    const l = tick(tick(fresh(), 1, 0, 0, 1), 0, 0, 2, 2);
+    const sum = l.blocks.flatMap((b) => b.exercises).reduce((a, e) => ({ done: a.done + exerciseSetProgress(e).done, total: a.total + exerciseSetProgress(e).total }), { done: 0, total: 0 });
+    expect(sum).toEqual({ done: workoutSetProgress(l).done, total: workoutSetProgress(l).total });
+  });
+  it('no sets: never complete', () => {
+    expect(exerciseSetProgress({ sets: [] })).toEqual({ done: 0, total: 0, started: false, complete: false });
   });
 });

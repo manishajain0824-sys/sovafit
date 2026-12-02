@@ -65,6 +65,7 @@ import {
   type StepField,
   type Units,
   type WorkoutLogDoc,
+  exerciseSetProgress,
 } from '@caltracker/shared';
 import type { Feeling } from '@caltracker/shared';
 import { parseActualInput } from './active-log-logic';
@@ -349,6 +350,11 @@ export type StartItem = {
   /** "or: Machine Assisted Pull Up" when the coach added a substitute. */
   substitute: string | null;
   done: boolean;
+  /** Where it is in the log (logger v2's overview jumps there). */
+  blockIndex: number;
+  exerciseIndex: number;
+  /** Its rows ticked of all its rows (shared exerciseSetProgress; logger v2's overview shows "2/3"). */
+  progress: { done: number; total: number; started: boolean; complete: boolean };
 };
 
 export type StartGroup =
@@ -417,7 +423,7 @@ export function substituteCards(ex: LogExerciseDoc, units: Units): SubstituteCar
   });
 }
 
-function startItem(ex: LogExerciseDoc, units: Units): StartItem {
+function startItem(ex: LogExerciseDoc, units: Units, blockIndex: number, exerciseIndex: number): StartItem {
   const summary = formatSetsSummary(ex.sets.map(asPlanSet), ex.trackingType, units, sideOpts(ex));
   const sub = substituteOf(ex);
   return {
@@ -428,13 +434,16 @@ function startItem(ex: LogExerciseDoc, units: Units): StartItem {
     count: `×${summary.count}`,
     substitute: sub ? `or: ${sub.otherNames}` : null,
     done: ex.sets.every((s) => s.completedAt !== null),
+    blockIndex,
+    exerciseIndex,
+    progress: exerciseSetProgress(ex),
   };
 }
 
 export function startGroups(log: WorkoutLogDoc, section: FlowSection, units: Units): StartGroup[] {
   return section.blockIndexes.map((bi) => {
     const block = log.blocks[bi];
-    const items = block.exercises.map((ex) => startItem(ex, units));
+    const items = block.exercises.map((ex, i) => startItem(ex, units, bi, i));
     if (block.kind === 'superset') return { kind: 'superset', key: block.id, items };
     if (block.kind === 'choice') return { kind: 'choice', key: block.id, items };
     return { kind: 'straight', key: block.id, item: items[0] };
