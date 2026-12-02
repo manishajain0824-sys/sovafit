@@ -10,6 +10,7 @@ import { UndoToast } from '@/components/forms/undo-toast';
 import formStyles from '@/components/forms/forms.module.css';
 import type { PickClient } from '@/components/forms/client-pick';
 import { failureCode } from '@/lib/action-errors';
+import { NAV_ICONS } from '@/app/(coach)/nav-icons';
 import { pinForm, setPinOrder, unpinForm } from '@/app/(coach)/assessments/forms/pin-actions';
 import { PinnedFormsSheet, type PinNotice } from './pinned-forms-sheet';
 import styles from './home.module.css';
@@ -26,8 +27,9 @@ const STALE = '\u0000stale';
 
 /**
  * Home's "Pinned forms" card (2026-11-28, coach feedback; mockup home-pinned-forms): the coach's own pinned forms in
- * his order. The whole row (or its Fill in) asks who it is for (a client, or a new person by name) and opens the
- * in-person fill-in screen. ⋯ has Unpin, Move up and Move down; Edit opens "Pinned forms on Home". Every change shows
+ * his order. The whole row, or its full-width "Fill in" button (2026-12-02, coach feedback: one tap), asks who it is
+ * for (a client, or a new person by name: FillInDialog, the same "Who is it for?" as Assessments › Forms) and opens
+ * the in-person fill-in screen. ⋯ has Unpin, Move up and Move down; Edit opens "Pinned forms on Home". Every change shows
  * at once and is saved straight away. If a save fails, the card says so and shows the order saved on the server.
  */
 export function PinnedForms({
@@ -177,16 +179,15 @@ export function PinnedForms({
                 meta={<span data-ph-safe="">{f.outline ?? "Can't open this form"}</span>}
                 onOpen={fill(f)}
                 openLabel={`${f.name}: fill in`}
-                action={
+                footer={
                   <Button
-                    variant="quiet"
-                    size="compact"
                     onClick={() => setFilling(f.id)}
                     disabled={f.outline === null}
                     disabledReason="This form was saved by a newer version. Reload the page."
                     aria-label={`Fill in ${f.name}`}
-                    className={styles.fillInButton}
+                    data-testid="pinned-form-fill-in"
                   >
+                    <span className={styles.fillInIcon}>{NAV_ICONS.assessments}</span>
                     Fill in
                   </Button>
                 }

@@ -318,7 +318,6 @@
   .header { order: -2; }
   .liveSection { order: -1; }
 }
-/* iPhone: the whole row already fills in, so the Fill in button gives its room to the title. */
-@media (max-width: 599.98px) {
-  .fillInButton { display: none; }
-}
+/* The clipboard-with-a-tick before "Fill in", as on "Start assessment". */
+.fillInIcon { display: inline-flex; margin-right: var(--ct-space-2); }
+.fillInIcon svg { width: 18px; height: 18px; }

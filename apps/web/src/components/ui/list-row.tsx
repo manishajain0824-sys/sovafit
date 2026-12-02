@@ -48,6 +48,8 @@ export type ListRowProps = {
   action?: ReactNode;
   /** The ⋯ menu. */
   more?: ReactNode;
+  /** A full-width line under the row (Home's pinned forms: its "Fill in" button). Outside the row's link, like `action`. */
+  footer?: ReactNode;
   /** Extra columns for a wide list with column headers (RowList `columns`); hidden when narrow (the meta line has them). */
   cells?: ReactNode[];
   /** This row is the one open beside the list. */
@@ -69,7 +71,7 @@ export type ListRowProps = {
  * end. The whole row (all but the action and ⋯, which stay their own buttons) is one link, at least 56 px tall, with
  * hover and keyboard focus.
  */
-export function ListRow({ href, title, meta, leading, end, action, more, cells, current = false, emphasis = false, linkProps, itemProps, onOpen, openLabel, className }: ListRowProps) {
+export function ListRow({ href, title, meta, leading, end, action, more, footer, cells, current = false, emphasis = false, linkProps, itemProps, onOpen, openLabel, className }: ListRowProps) {
   const inner = (
     <>
       {leading ? <span className={styles.listRowLeading}>{leading}</span> : null}
@@ -86,7 +88,7 @@ export function ListRow({ href, title, meta, leading, end, action, more, cells, 
     </>
   );
   return (
-    <li className={cx(styles.listRow, current && styles.listRowCurrent, emphasis && styles.listRowEmphasis, className)} {...itemProps}>
+    <li className={cx(styles.listRow, current && styles.listRowCurrent, emphasis && styles.listRowEmphasis, footer != null && styles.listRowWithFooter, className)} {...itemProps}>
       {href !== undefined ? (
         <Link href={href} className={styles.listRowLink} aria-current={current ? 'page' : undefined} {...linkProps}>
           {inner}
@@ -105,6 +107,7 @@ export function ListRow({ href, title, meta, leading, end, action, more, cells, 
           {more}
         </span>
       ) : null}
+      {footer != null ? <div className={styles.listRowFooter}>{footer}</div> : null}
     </li>
   );
 }

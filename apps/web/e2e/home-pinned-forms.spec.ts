@@ -7,7 +7,8 @@ import type { Size } from './ui-audit-allowlist';
 // Pinned forms on Home (2026-11-28; mockup docs/design/mockups/home-pinned-forms.html) at iPhone (390), iPad (820) and
 // desktop (1280): the empty card, Edit → "Pinned forms on Home" (search, switches, reorder with the keyboard and by
 // dragging), Back closes the sheet, ⋯ Move down and Unpin with Undo, Pin to Home from Assessments › Forms, and Fill in →
-// "Who is it for?" → the in-person fill-in screen. "Run an assessment" sits above it.
+// "Who is it for?" → the in-person fill-in screen. Each pinned form has a full-width copper "Fill in" button (2026-12-02)
+// that opens the same "Who is it for?". "Run an assessment" sits above it.
 // Pins are the demo coach's own, so the tests of this file run one after another (serial) and start from no pins.
 
 test.describe.configure({ mode: 'serial' });
@@ -203,7 +204,19 @@ for (const { size, width, use } of SIZES) {
 
       await page.goto('/home');
       await expect(cardNames(page)).toHaveText([name]);
-      // The whole row starts it, like its Fill in button.
+      // A full-width "Fill in" under the form, at every size, opens "Who is it for?".
+      const fillIn = card(page).getByRole('button', { name: `Fill in ${name}` });
+      await expect(fillIn).toBeVisible();
+      await expect(fillIn).toHaveText('Fill in');
+      const [btn, rowBox] = [await fillIn.boundingBox(), await card(page).getByTestId('pinned-form-row').boundingBox()];
+      expect(btn!.width).toBeGreaterThan(rowBox!.width * 0.9);
+      await fillIn.click();
+      const whoFromButton = page.getByRole('dialog', { name: 'Who is it for?' });
+      await expect(whoFromButton).toBeVisible();
+      await whoFromButton.getByRole('button', { name: 'Cancel' }).click();
+      await expect(whoFromButton).toBeHidden();
+      await audit(page, size);
+      // The whole row starts it too.
       await card(page).getByRole('button', { name: `${name}: fill in` }).click();
       const who = page.getByRole('dialog', { name: 'Who is it for?' });
       await expect(who).toBeVisible();
