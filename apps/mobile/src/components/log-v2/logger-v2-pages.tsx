@@ -21,7 +21,7 @@
 // from the log) and slide together like pages; a swipe drags them with the finger, the neighbours beside; a move that
 // interrupts a move starts from where everything is. With a screen reader on, the body stays one element and changes
 // in place (focus stays on the control the person is using).
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Alert, Animated, Easing, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -40,7 +40,7 @@ import {
 } from '@caltracker/shared';
 import { ActionMenu, type MenuItem } from '@/components/log/action-menu';
 import type { PageHandlers } from '@/components/log/log-pages';
-import { RowSwipeContext, type RowSwipeHost, type TableHandlers } from '@/components/log/set-table';
+import { FieldNavContext, RowSwipeContext, type RowSwipeHost, type TableHandlers } from '@/components/log/set-table';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
@@ -50,7 +50,7 @@ import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
 import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
 import { finishPrompt } from '@/lib/logger-v2-finish';
 import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
-import { dragOffset, finish, layerOpacity, layerX, layerXRange, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
+import { dragOffset, finish, layerOpacity, layerX, layerXRange, positionAt, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui/button';
 import { holdStop, stepOnScreen, type HeldStop } from '@/lib/logger-v2-hold';
 import { supersetLetters } from '@/lib/workouts';
@@ -79,6 +79,30 @@ function useElapsed(startedAt: string): string {
     return () => clearInterval(t);
   }, []);
   return elapsedLabel(startedAt, now);
+}
+
+/**
+ * Stops animated values and reads their real values back (from the native side when they run there), then calls
+ * `done` once with all of them; after `timeoutMs` without an answer, `fallback` is used instead (never stuck).
+ */
+function readBack(values: Animated.Value[], done: (v: number[]) => void, fallback: () => number[], timeoutMs = 120): void {
+  const out: number[] = [];
+  let left = values.length;
+  let settledOnce = false;
+  const finishWith = (v: number[]) => {
+    if (settledOnce) return;
+    settledOnce = true;
+    clearTimeout(timer);
+    done(v);
+  };
+  const timer = setTimeout(() => finishWith(fallback()), timeoutMs);
+  values.forEach((value, i) =>
+    value.stopAnimation((x) => {
+      out[i] = x;
+      left -= 1;
+      if (left === 0) finishWith(out);
+    }),
+  );
 }
 
 export function LoggerV2Pages({
@@ -177,9 +201,14 @@ export function LoggerV2Pages({
   const motionRef = useRef(motion);
   motionRef.current = motion;
   const dragged = useRef(0);
-  const [peeking, setPeeking] = useState(false);
-  const peekingRef = useRef(false);
+  // While a finger drags a settled step: the neighbour on the side it is heading to (-1 previous, 1 next), else 0.
+  const [peeking, setPeeking] = useState<-1 | 0 | 1>(0);
+  const peekingRef = useRef<-1 | 0 | 1>(0);
   peekingRef.current = peeking;
+  const fieldNav = useContext(FieldNavContext);
+  /** A move whose start position is being read back from the native side (one frame); taps meanwhile are ignored. */
+  const moving = useRef(false);
+  const styleCache = useRef<{ motion: unknown; width: number; sig: string; reduce: boolean | undefined; map: Map<string, object> } | null>(null);
   const sameStep = (a: Stop, b: Stop) => stopKey(a) === stopKey(b);
 
   // "Moving to … Stay": the step a tick is about to move on to.
@@ -187,31 +216,47 @@ export function LoggerV2Pages({
   const pendingTick = useRef<{ from: string; setId: string; at: number } | null>(null);
 
   const go = (to: Stop | null, way: -1 | 1) => {
-    if (!to) return;
+    if (!to || moving.current) return;
     pendingTick.current = null;
     setAdvance(null);
     Keyboard.dismiss();
-    // Every layer starts the move exactly where it is now (mid-move or under the finger); see startMove.
+    // The step holding a focused box is about to be hidden: its blur won't reach the keyboard bar, so forget it now.
+    fieldNav?.forget();
+    const land = (scene: Scene<Stop> | null) => {
+      if (scene) setMotion(makeMotion(scene, true));
+      dragged.current = 0;
+      setPeeking(0);
+      setHeld(holdStop(log, to));
+      if (to.blockIndex === blockIndex) return;
+      const place = placeOfBlock(sections, to.blockIndex);
+      if (place) onPlace(place);
+    };
     const now = atRef.current;
-    if (!screenReaderRef.current && now) {
-      const cur = motionRef.current;
-      cur.t.stopAnimation();
-      cur.f.stopAnimation();
-      // The scene on screen: the live step at slot 0 (settled), with its neighbours while the finger drags.
-      const base = cur.scene.layers.length === 1 && cur.scene.t0 === 0 ? settled(now) : cur.scene;
-      const shown = peekingRef.current ? withPeeks(base, stepsRef.current.prev, stepsRef.current.next) : base;
-      const scene = startMove(shown, Date.now(), dragged.current, to, way, widthRef.current, reduceRef.current, sameStep);
-      setMotion(makeMotion(scene, true));
-    }
-    dragged.current = 0;
-    setPeeking(false);
-    setHeld(holdStop(log, to));
-    if (to.blockIndex === blockIndex) return;
-    const place = placeOfBlock(sections, to.blockIndex);
-    if (place) onPlace(place);
+    if (screenReaderRef.current || !now) return land(null);
+    // Every layer starts the move exactly where it is: the move's offset, its fade and the finger (or a spring-back)
+    // are stopped and read back from the native side, so a move on top of a move (or of a spring-back) never snaps.
+    const cur = motionRef.current;
+    const base = cur.scene.layers.length === 1 && cur.scene.t0 === 0 ? settled(now) : cur.scene;
+    const side = peekingRef.current;
+    const shown = side !== 0 ? withPeeks(base, side < 0 ? stepsRef.current.prev : null, side > 0 ? stepsRef.current.next : null) : base;
+    moving.current = true;
+    readBack(
+      [cur.t, cur.f, cur.drag],
+      ([t, p, drag]) => {
+        moving.current = false;
+        land(startMove(shown, { t: t ?? 0, p: p ?? 1 }, drag ?? 0, to, way, widthRef.current, reduceRef.current, Date.now(), sameStep));
+      },
+      () => {
+        const est = positionAt(cur.scene, Date.now());
+        return [est.t, est.p, dragged.current];
+      },
+    );
   };
   const goRef = useRef(go);
   goRef.current = go;
+  // Stable, so StepBody's memo holds across renders.
+  const onMove = useCallback((to: Stop | null, way: -1 | 1) => goRef.current(to, way), []);
+  const openMenu = useCallback(() => setMenuOpen(true), []);
   // A sideways swipe on the step's body moves exactly one step (lib/logger-v2-swipe.ts), never a block. The handler
   // wraps the page's vertical ScrollView and claims early in the capture phase, so the ScrollView can't keep a slightly
   // diagonal swipe; it never claims while a finger is on a set row (rowHeld), and keeps the swipe once it has it.
@@ -227,7 +272,7 @@ export function LoggerV2Pages({
   const springBack = () => {
     dragged.current = 0;
     Animated.spring(motionRef.current.drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start(({ finished }) => {
-      if (finished && dragged.current === 0) setPeeking(false);
+      if (finished && dragged.current === 0) setPeeking(0);
     });
   };
   const springRef = useRef(springBack);
@@ -238,16 +283,19 @@ export function LoggerV2Pages({
         onMoveShouldSetPanResponderCapture: (_e, g) => claimsSwipe(g.dx, g.dy, rowHeld.current),
         onPanResponderTerminationRequest: () => false,
         // The steps follow the finger (only a little at an end), the neighbours drawn beside the step.
-        onPanResponderGrant: () => {
+        // Only the neighbour the finger is heading to is drawn (and swapped if it turns round).
+        onPanResponderGrant: (_e, g) => {
           if (reduceRef.current || screenReaderRef.current) return;
           const m = motionRef.current;
-          if (m.scene.layers.length === 1) setPeeking(true);
+          if (m.scene.layers.length === 1) setPeeking(g.dx < 0 ? 1 : -1);
         },
         onPanResponderMove: (_e, g) => {
           if (reduceRef.current || screenReaderRef.current) return;
           const { prev, next } = stepsRef.current;
           dragged.current = dragOffset(g.dx, prev !== null, next !== null);
           motionRef.current.drag.setValue(dragged.current);
+          const side = g.dx < 0 ? 1 : -1;
+          if (peekingRef.current !== 0 && peekingRef.current !== side) setPeeking(side);
         },
         onPanResponderRelease: (_e, g) => {
           const way = swipeStep(g.dx, g.dy, g.vx);
@@ -405,7 +453,7 @@ export function LoggerV2Pages({
           : []),
       ]
     : [];
-  const onMore = readOnly || !ex ? null : () => setMenuOpen(true);
+  const onMore = readOnly || !ex ? null : openMenu;
   const position = blockOrder.indexOf(blockIndex) + 1;
 
   // The layers to draw: the move's (the step moved to at slot 0 is always the step shown now), with the neighbours
@@ -413,8 +461,8 @@ export function LoggerV2Pages({
   const scene: Scene<Stop> | null = screenReader
     ? null
     : motion.scene.layers.length === 1 && motion.scene.t0 === 0
-      ? peeking
-        ? withPeeks(settled(at), prev, next)
+      ? peeking !== 0
+        ? withPeeks(settled(at), peeking < 0 ? prev : null, peeking > 0 ? next : null)
         : settled(at)
       : motion.scene;
   const common = {
@@ -440,25 +488,38 @@ export function LoggerV2Pages({
     onAddExercise,
     addExerciseReason,
     showInfo,
-    onMove: go,
+    onMove,
     onMore,
     Scroll,
   };
-  const layerStyle = (slot: number, fadeFrom: number, fadeTo: number) => {
-    if (!scene) return null;
-    if (scene.reduce) {
-      return { opacity: motion.f.interpolate({ inputRange: [0, 1], outputRange: [fadeFrom, fadeTo] }) };
+  // Each layer's animated style, built once per move, width and set of layers (not every render: new nodes would
+  // re-attach the native animated props).
+  const layerSig = scene ? scene.layers.map((l) => `${l.slot}:${l.fadeFrom}:${l.fadeTo}`).join('|') : '';
+  const cached = styleCache.current;
+  const layerStyles = (() => {
+    if (cached && cached.motion === motion && cached.width === bodyWidth && cached.sig === layerSig && cached.reduce === scene?.reduce) return cached.map;
+    const out = new Map<string, object>();
+    styleCache.current = { motion, width: bodyWidth, sig: layerSig, reduce: scene?.reduce, map: out };
+    if (!scene) return out;
+    for (const l of scene.layers) {
+      const sig = `${l.slot}:${l.fadeFrom}:${l.fadeTo}`;
+      if (scene.reduce) {
+        out.set(sig, { opacity: motion.f.interpolate({ inputRange: [0, 1], outputRange: [l.fadeFrom, l.fadeTo] }) });
+        continue;
+      }
+      const [from, to] = layerXRange(l.slot, scene.t0, bodyWidth);
+      const x =
+        scene.t0 === 0
+          ? Animated.add(new Animated.Value(layerX(l.slot, 0, bodyWidth)), motion.drag)
+          : Animated.add(
+              motion.t.interpolate(scene.t0 < 0 ? { inputRange: [scene.t0, 0], outputRange: [from, to] } : { inputRange: [0, scene.t0], outputRange: [to, from] }),
+              motion.drag,
+            );
+      out.set(sig, { transform: [{ translateX: x }], opacity: layerOpacity(l, 1) });
     }
-    const [from, to] = layerXRange(slot, scene.t0, bodyWidth);
-    const x =
-      scene.t0 === 0
-        ? Animated.add(new Animated.Value(layerX(slot, 0, bodyWidth)), motion.drag)
-        : Animated.add(
-            motion.t.interpolate(scene.t0 < 0 ? { inputRange: [scene.t0, 0], outputRange: [from, to] } : { inputRange: [0, scene.t0], outputRange: [to, from] }),
-            motion.drag,
-          );
-    return { transform: [{ translateX: x }], opacity: layerOpacity({ fadeFrom, fadeTo }, 1) };
-  };
+    return out;
+  })();
+  const layerStyle = (slot: number, fadeFrom: number, fadeTo: number) => layerStyles.get(`${slot}:${fadeFrom}:${fadeTo}`) ?? null;
   return (
     <LogLayoutOverride layout={layout}>
       <RowSwipeContext.Provider value={swipeHost}>

@@ -6,7 +6,7 @@
 // Only the `live` layer takes touches and is read by screen readers and test tools; the others are hidden from both
 // (so the same test ids are never seen twice), and they don't register their boxes for the keyboard bar's ‹ › or their
 // rows for the page's row swipes (a step beside the one shown can be the same exercise).
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, useContext, useMemo, type ReactElement, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   loggerDropButton,
@@ -22,7 +22,7 @@ import {
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import { OptionPage, type PageHandlers } from '@/components/log/log-pages';
-import { FieldNavContext, RowSwipeContext, type TableHandlers } from '@/components/log/set-table';
+import { FieldNavContext, RowSwipeContext, type FieldNav, type RowSwipeHost, type TableHandlers } from '@/components/log/set-table';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import type { LastResults } from '@/lib/log-api';
@@ -50,6 +50,19 @@ export function placeOfBlock(sections: readonly FlowSection[], blockIndex: numbe
     if (p >= 0) return { section: s, page: p };
   }
   return null;
+}
+
+/**
+ * A layer's contexts: the SAME two providers whether the layer is live or not, only their values change (the page's
+ * keyboard-bar navigation and row-swipe host when live, none when not). Switching the tree itself would remount the
+ * whole step (its scroll back to the top, every row rebuilt) each time a step goes in or out. Pure, so tested.
+ */
+export function layerProviders(live: boolean, nav: FieldNav | null, host: RowSwipeHost | null, body: ReactNode): ReactElement {
+  return (
+    <FieldNavContext.Provider value={live ? nav : null}>
+      <RowSwipeContext.Provider value={live ? host : null}>{body}</RowSwipeContext.Provider>
+    </FieldNavContext.Provider>
+  );
 }
 
 export type StepBodyProps = {
@@ -88,6 +101,8 @@ function StepBodyView(props: StepBodyProps): ReactNode {
   const { stop, live, log, sections, blockOrder, units, last, history, details, handlers, tableFor, readOnly, recentSetId } = props;
   const { coachName, coachNote, exerciseNotes, lastLoaded, layout, compact, toastRoom, onMarkAll, onAddExercise, addExerciseReason, showInfo, onMove, onMore, Scroll } = props;
   const { logText, text, space } = useTheme();
+  const nav = useContext(FieldNavContext);
+  const host = useContext(RowSwipeContext);
   const place = placeOfBlock(sections, stop.blockIndex);
   const page = place ? sections[place.section]?.pages[place.page] : undefined;
   const model = useMemo(() => (page ? buildPage(log, page, units, last, history) : null), [log, page, units, last, history]);
@@ -233,12 +248,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
       </Scroll>
     </View>
   );
-  if (live) return body;
-  return (
-    <FieldNavContext.Provider value={null}>
-      <RowSwipeContext.Provider value={null}>{body}</RowSwipeContext.Provider>
-    </FieldNavContext.Provider>
-  );
+  return layerProviders(live, nav, host, body);
 }
 
 export const StepBody = memo(StepBodyView);

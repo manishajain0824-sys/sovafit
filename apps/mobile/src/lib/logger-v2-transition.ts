@@ -7,9 +7,9 @@
 // - Next / Prev: the shown step is at slot 0; the new one is placed beside it (slot ±1) and t starts at ∓1.
 // - A swipe: the neighbours are drawn beside the step while the finger drags (no blank side); on release the move
 //   carries on from exactly where the finger left everything.
-// - A move that interrupts a move (Next twice, Next then a swipe): every layer's position NOW (worked out from the
-//   time, so no native round trip) becomes the start of the new move. The step still coming in keeps coming in, the
-//   one shown mid-move becomes the outgoing one: nothing snaps.
+// - A move that interrupts a move (Next twice, Next then a swipe, a tap during a spring-back): every layer's position
+//   NOW (the animated values read back from the native side when stopped) becomes the start of the new move. The step
+//   still coming in keeps coming in, the one shown mid-move becomes the outgoing one: nothing snaps.
 // - Reduce Motion: no movement; each layer fades from its opacity now to 1 (the new step) or 0 (the others).
 
 /** A full move (Next / Prev, or a swipe let go at the start). */
@@ -77,14 +77,31 @@ export function moveMs(distance: number, reduce: boolean): number {
   return Math.min(STEP_MAX_MS, Math.max(STEP_MIN_MS, Math.round(STEP_MS * Math.abs(distance))));
 }
 
+/** Where a scene is now: its shift (widths) and its fade progress (0 → 1), as read from the animated values. */
+export type ScenePosition = { t: number; p: number };
+
+/** A scene's position at a time (for tests and estimates; the screen reads the real values back). */
+export function positionAt(scene: Pick<Scene, 't0' | 'startedAt' | 'ms'>, now: number): ScenePosition {
+  return { t: shiftAt(scene, now), p: sceneProgress(scene, now) };
+}
+
 /**
- * The next move: from the scene as it is at `now` (mid-move or settled, the finger at `drag`), to `targetKey`, which
- * is `dir` (1 next, -1 previous) from the step shown. Every layer starts exactly where it is now; the target ends at
- * slot 0. A target already on screen (a peek, or the step going out) is reused, not drawn again.
+ * The next move: from the scene where it is now (`at`: mid-move or settled; the finger or a spring-back at `drag`), to
+ * `targetKey`, which is `dir` (1 next, -1 previous) from the step shown. Every layer starts exactly where it is; the
+ * target ends at slot 0. A target already on screen (a peek, or the step going out) is reused, not drawn again.
  */
-export function startMove<K>(scene: Scene<K>, now: number, drag: number, targetKey: K, dir: 1 | -1, width: number, reduce: boolean, same: (a: K, b: K) => boolean = (a, b) => a === b): Scene<K> {
-  const t = shiftAt(scene, now);
-  const p = sceneProgress(scene, now);
+export function startMove<K>(
+  scene: Scene<K>,
+  at: ScenePosition,
+  drag: number,
+  targetKey: K,
+  dir: 1 | -1,
+  width: number,
+  reduce: boolean,
+  now = 0,
+  same: (a: K, b: K) => boolean = (a, b) => a === b,
+): Scene<K> {
+  const { t, p } = at;
   const w = width > 0 ? width : 1;
   const xNow = (l: Layer<K>) => (reduce ? 0 : layerX(l.slot, t, w, drag));
   const shown = scene.layers.find((l) => l.slot === 0) ?? scene.layers[0];
