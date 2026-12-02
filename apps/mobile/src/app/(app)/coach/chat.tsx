@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { thumbPathOf } from '@caltracker/shared';
@@ -205,7 +205,9 @@ const styles = StyleSheet.create({
   headerName: { fontSize: 18 },
   headerSub: { fontSize: 14, color: palette.text2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },
-  flip: { transform: [{ scaleY: -1 }] },
+  // React Native inverts a list with scaleY on iOS but scale (both axes) on Android, so the flip back matches it
+  // (the Android emulator check, 1 Dec 2026: the empty state read mirrored).
+  flip: { transform: Platform.OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }] },
   list: { paddingHorizontal: space[4], paddingVertical: space[3], gap: space[2] },
   day: { alignSelf: 'center', paddingVertical: space[1], fontSize: 13, color: palette.text2 },
   more: { alignSelf: 'center', padding: space[3] },

@@ -1,12 +1,14 @@
 import { randomUUID } from 'expo-crypto';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
   Alert,
+  BackHandler,
   FlatList,
   Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -1093,6 +1095,20 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       { text: 'Cancel', style: 'cancel' },
     ]);
   };
+  // Android's back button / back gesture asks the same as × instead of leaving without a word (Android emulator check,
+  // 1 Dec 2026). Open sheets and alerts take the back press first; iOS has no back button, so it is unaffected.
+  const askLeaveRef = useRef(askLeave);
+  askLeaveRef.current = askLeave;
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'android') return undefined;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        askLeaveRef.current();
+        return true;
+      });
+      return () => sub.remove();
+    }, []),
+  );
 
   /** The bottom button: Next (asking first when sets on this page are not ticked) or Finish workout. */
   const goNext = (at: FlowPlace) => {
@@ -1816,6 +1832,9 @@ function PageScroll({
         }}
       >
         {children}
+        {/* contentInset is iOS-only: on Android the room for the keypad is a spacer, so a row near the end can still
+            scroll above it (the Android emulator check, 1 Dec 2026). */}
+        {Platform.OS === 'android' && inset > 0 ? <View style={{ height: inset }} /> : null}
       </ScrollView>
     </View>
   );
