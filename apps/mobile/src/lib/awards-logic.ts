@@ -161,6 +161,18 @@ export function buildRevealCards(
   return cards;
 }
 
+/**
+ * The award call for the reveal, never rejecting: any failure (the queue's storage, a bug) is "no answer", so the
+ * reveal stops waiting and falls back to the phone's own animal instead of staying on "Checking for surprises…".
+ */
+export function awardOrNull(call: () => Promise<AwardResult | null>): Promise<AwardResult | null> {
+  try {
+    return call().catch(() => null);
+  } catch {
+    return Promise.resolve(null);
+  }
+}
+
 /** "Workout #10": the milestone this workout reached, for its summary (once, never a later surprise); null if none. */
 export function milestoneLine(award: Pick<AwardResult, 'milestone'> | null): string | null {
   return award?.milestone ? `Workout #${award.milestone}` : null;

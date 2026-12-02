@@ -3,6 +3,7 @@ import { ladderHistoryBefore, pickLadderAnimal, type AwardResult, type LadderAwa
 import {
   LEGEND_PILL,
   NEW_PILL,
+  awardOrNull,
   buildRevealCards,
   emptyLadderCache,
   ladderAwardsFrom,
@@ -115,6 +116,16 @@ describe('buildRevealCards: an award with no animal (one sticker per workout)', 
     // The summary shows the same single sticker the reveal did.
     expect(summaryHero(petraOnly, 3871.5, 'lb')?.key).toBe('petra');
     expect(summaryStickers(petraOnly).map((s) => s.key)).toEqual(['petra']);
+  });
+  it('stops waiting when the award call fails: a rejection or a throw is "no answer", so the preview shows', async () => {
+    await expect(awardOrNull(() => Promise.reject(new Error('storage full')))).resolves.toBeNull();
+    await expect(
+      awardOrNull(() => {
+        throw new Error('sync throw');
+      }),
+    ).resolves.toBeNull();
+    const petraOnly: AwardResult = { ...empty, landmarks: ['petra'], oneSticker: true };
+    await expect(awardOrNull(() => Promise.resolve(petraOnly))).resolves.toBe(petraOnly);
   });
   it('shows the preview animal once the wait is over with no answer (offline), as before', () => {
     expect(buildRevealCards(weightedLog(3871.5), null, 'lb', [], true, false, false)[0]?.type).toBe('ladder');
