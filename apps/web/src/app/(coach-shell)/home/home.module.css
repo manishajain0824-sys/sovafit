@@ -318,6 +318,14 @@
   .header { order: -2; }
   .liveSection { order: -1; }
 }
+/* A pinned form's "Fill in" (outlined, never copper): full width under the row on phones, at the row's end (before ⋯)
+   from 600 px, so rows stay short. Doubled classes: they beat the kit's .button / .listRowFooter whatever
+   order the stylesheets load in. */
+.fillInRow.fillInRow { display: none; }
+@media (min-width: 600px) {
+  .fillInRow.fillInRow { display: inline-flex; }
+  .fillInFooter.fillInFooter { display: none; }
+}
 /* The clipboard-with-a-tick before "Fill in", as on "Start assessment". */
 .fillInIcon { display: inline-flex; margin-right: var(--ct-space-2); }
 .fillInIcon svg { width: 18px; height: 18px; }

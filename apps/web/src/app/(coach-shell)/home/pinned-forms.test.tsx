@@ -37,29 +37,37 @@ afterEach(() => {
 const MORE = [3, 4, 5].map((n) => ({ id: `f${n}`, name: `Form ${n}`, outline: '1 section · 3 questions' }));
 const render = (pins = ['f1', 'f2']) =>
   act(() => root.render(<PinnedForms forms={[...FORMS, ...MORE]} pins={pins} clients={[]} onRefresh={() => {}} />));
-const fillIn = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="Fill in ${name}"]`);
+/** A form's Fill in: `below` (full width under the row, phones) or `row` (compact, at the row's end, wider screens). */
+const fillIn = (name: string, where: 'below' | 'row' = 'below') =>
+  host.querySelector<HTMLButtonElement>(`button[aria-label="Fill in ${name}"][data-testid="pinned-form-fill-in-${where}"]`);
 
 describe('PinnedForms: Fill in', () => {
-  it('each pinned form has a primary "Fill in" button with the clipboard icon, outside the row button', () => {
+  it('each pinned form has an outlined "Fill in" under the row (with the clipboard icon) and at its end, outside the row button', () => {
     render();
-    const button = fillIn('Assessment Questionnaire')!;
-    expect(button).not.toBeNull();
-    expect(button.textContent).toBe('Fill in');
-    expect(button.querySelector('svg')).not.toBeNull();
-    expect(button.className).toMatch(/primary/);
-    expect(button.className).not.toMatch(/compact/);
-    expect(button.closest('[class*="listRowFooter"]')).not.toBeNull();
-    expect(host.querySelector('button[aria-label="Assessment Questionnaire: fill in"]')!.contains(button)).toBe(false);
+    const below = fillIn('Assessment Questionnaire')!;
+    const inRow = fillIn('Assessment Questionnaire', 'row')!;
+    expect(below.querySelector('svg')).not.toBeNull();
+    // At the row's end, words only: the pinned column is narrow on desktop.
+    expect(inRow.querySelector('svg')).toBeNull();
+    for (const button of [below, inRow]) {
+      expect(button.textContent).toBe('Fill in');
+      expect(host.querySelector('button[aria-label="Assessment Questionnaire: fill in"]')!.contains(button)).toBe(false);
+    }
+    expect(below.closest('[class*="listRowFooter"]')!.className).toMatch(/fillInFooter/);
+    expect(inRow.closest('[class*="listRowActions"]')).not.toBeNull();
+    expect(inRow.className).toMatch(/fillInRow/);
   });
 
-  it('from 3 pins on, every Fill in is the outlined compact button (no wall of copper)', () => {
-    render(['f1', 'f2', 'f3', 'f4', 'f5']);
-    const buttons = [...host.querySelectorAll<HTMLButtonElement>('button[aria-label^="Fill in "]')];
-    expect(buttons).toHaveLength(5);
-    for (const b of buttons) {
-      expect(b.className).toMatch(/secondary/);
-      expect(b.className).toMatch(/compact/);
-      expect(b.className).not.toMatch(/primary/);
+  it('is never copper ("Start assessment" is Home\'s one copper button), with 1 pin or 5', () => {
+    for (const pins of [['f1'], ['f1', 'f2', 'f3', 'f4', 'f5']]) {
+      render(pins);
+      const buttons = [...host.querySelectorAll<HTMLButtonElement>('button[aria-label^="Fill in "]')];
+      expect(buttons).toHaveLength(pins.length * 2);
+      for (const b of buttons) {
+        expect(b.className).toMatch(/secondary/);
+        expect(b.className).toMatch(/compact/);
+        expect(b.className).not.toMatch(/primary/);
+      }
     }
   });
 
@@ -68,6 +76,12 @@ describe('PinnedForms: Fill in', () => {
     expect(host.querySelector('[role="dialog"]')).toBeNull();
     act(() => fillIn('Assessment Questionnaire')!.click());
     expect(host.querySelector('[role="dialog"]')?.getAttribute('data-form')).toBe('f1');
+  });
+
+  it('the one at the row\'s end opens it for that form too', () => {
+    render(['f1', 'f3']);
+    act(() => fillIn('Form 3', 'row')!.click());
+    expect(host.querySelector('[role="dialog"]')?.getAttribute('data-form')).toBe('f3');
   });
 
   it("a form this version can't open has the button, unavailable with the reason", () => {
