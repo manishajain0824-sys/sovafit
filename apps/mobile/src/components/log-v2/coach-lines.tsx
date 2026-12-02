@@ -14,10 +14,12 @@ import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
+/** Hidden from screen readers, as the app's other icons (components/ui/icons.tsx). */
+const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
 function SwapIcon() {
   return (
-    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={palette.text2} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={palette.text2} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
       <Path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
     </Svg>
   );
@@ -27,14 +29,14 @@ export function SubstituteLine({ sub, idKey, readOnly, onPress }: { sub: Substit
   const { logText: text, space, radius } = useTheme();
   const line = substituteLine(sub, logControls(readOnly).substituteSwitch);
   if (!line) return null;
-  const box = [styles.box, { borderRadius: radius.input, paddingHorizontal: space[3], gap: space[2], marginTop: space[2] }];
+  // At least 44 pt to tap, with room above and below so wrapped text never touches the fill (classic: space[3]).
+  const box = [styles.box, { borderRadius: radius.input, paddingHorizontal: space[3], paddingVertical: space[3], gap: space[2], marginTop: space[2] }];
   if (line.kind === 'doing') {
     return (
       <View testID={`substitute-doing-${idKey}`} style={box}>
         <SwapIcon />
         <Text
           maxFontSizeMultiplier={MAX_FONT_SCALE}
-          numberOfLines={2}
           style={[text('body'), styles.soft, styles.flex]}
           accessibilityLabel={`Doing the substitute, instead of the planned ${line.insteadOf}`}
         >
@@ -67,7 +69,7 @@ export function SubstituteLine({ sub, idKey, readOnly, onPress }: { sub: Substit
       style={({ pressed }) => [box, pressed && { opacity: pressedOpacity }]}
     >
       <SwapIcon />
-      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.soft, styles.flex]}>
+      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.soft, styles.flex]}>
         <Text style={styles.strong}>Machine taken?</Text>
         {' Switch to '}
         <Text style={styles.link}>{line.otherNames}</Text>
@@ -89,10 +91,10 @@ export function ProgressionLine({ line, idKey }: { line: string | null; idKey: s
 }
 
 const styles = StyleSheet.create({
-  box: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min - 4, backgroundColor: palette.fill },
+  box: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min, backgroundColor: palette.fill },
   flex: { flex: 1 },
   soft: { color: palette.text2 },
   strong: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   link: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) },
-  switch: { minHeight: tapTarget.min - 4, justifyContent: 'center' },
+  switch: { minHeight: tapTarget.min - 8, justifyContent: 'center' },
 });

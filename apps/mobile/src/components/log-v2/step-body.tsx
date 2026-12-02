@@ -68,6 +68,11 @@ export function layerProviders(live: boolean, nav: FieldNav | null, host: RowSwi
   );
 }
 
+/** The coach's substitute line for the exercise shown: tapping it opens the same sheet as ••• → Swap today. */
+export function substituteSlot(ex: ExerciseModel, idKey: string, readOnly: boolean, handlers: Pick<PageHandlers, 'onSubstitute'>): ReactElement {
+  return <SubstituteLine sub={ex.substitute} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} />;
+}
+
 export type StepBodyProps = {
   stop: Stop;
   /** The step shown (takes touches, read by VoiceOver); false for a step going out or beside it. */
@@ -231,7 +236,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
           ) : ex && table ? (
             <>
               {/* A superset step: the shown exercise's coach substitute, right under the strip. */}
-              {superset ? <SubstituteLine sub={ex.substitute} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} /> : null}
+              {superset ? substituteSlot(ex, idKey, readOnly, handlers) : null}
               {note ? (
                 <View testID="coach-note" style={[styles.note, { marginTop: space[3], padding: space[3], borderRadius: 14 }]}>
                   <Text maxFontSizeMultiplier={1.4} style={[text('caption'), styles.noteWho]}>
@@ -244,7 +249,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
               ) : null}
               <SegmentBar name={ex.name} hasNote={doc.note !== null && doc.note.trim() !== ''} onHistory={() => handlers.onLastTime(ex)} onNotes={readOnly ? null : () => handlers.onMessage(ex)} />
               {/* A single exercise: the coach substitute under History | Notes. */}
-              {superset ? null : <SubstituteLine sub={ex.substitute} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} />}
+              {superset ? null : substituteSlot(ex, idKey, readOnly, handlers)}
               <View style={{ marginTop: compact ? space[2] : space[3] }}>
                 <SetsCard
                   model={card}

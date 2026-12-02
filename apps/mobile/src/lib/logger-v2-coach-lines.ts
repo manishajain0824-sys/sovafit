@@ -9,8 +9,8 @@ export type SubstituteLine =
   | { kind: 'doing'; insteadOf: string; canSwitch: boolean };
 
 /**
- * The line for an exercise's coach substitute, or null: none, or the choice can't change (a set ticked, or a coach
- * watching) while the planned exercise is being done anyway.
+ * The line for an exercise's coach substitute, or null: none, or the choice can't change (a set ticked, or read only:
+ * a coach has taken over) while the planned exercise is being done anyway.
  */
 export function substituteLine(sub: SubstituteModel | null, canSwitch: boolean): SubstituteLine | null {
   if (!sub) return null;

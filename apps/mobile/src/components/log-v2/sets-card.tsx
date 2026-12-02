@@ -257,27 +257,30 @@ export function SetsCard({
   const gap = compact ? space[1] : space[2];
   return (
     <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3], gap }]}>
-      <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>
-        <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
-          Sets
-        </Text>
-        {model.pill ? (
-          <Pressable testID={`sets-pill-${idKey}`} onPress={onPill} accessibilityRole="button" accessibilityHint="What it means" style={[styles.pill, { borderRadius: radius.pill }]}>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.pillText]}>
-              {model.pill}
-            </Text>
-          </Pressable>
-        ) : null}
-        <View style={styles.flex} />
-        {onMarkAll ? (
-          <Pressable testID={`mark-all-${idKey}`} onPress={onMarkAll} accessibilityRole="button" hitSlop={8} style={({ pressed }) => pressed && styles.pressed}>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.markAll]}>
-              Mark all
-            </Text>
-          </Pressable>
-        ) : null}
+      {/* The header and its optional subline sit together (no card gap between them), so the line reads as part of it. */}
+      <View>
+        <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
+            Sets
+          </Text>
+          {model.pill ? (
+            <Pressable testID={`sets-pill-${idKey}`} onPress={onPill} accessibilityRole="button" accessibilityHint="What it means" style={[styles.pill, { borderRadius: radius.pill }]}>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.pillText]}>
+                {model.pill}
+              </Text>
+            </Pressable>
+          ) : null}
+          <View style={styles.flex} />
+          {onMarkAll ? (
+            <Pressable testID={`mark-all-${idKey}`} onPress={onMarkAll} accessibilityRole="button" hitSlop={8} style={({ pressed }) => pressed && styles.pressed}>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.markAll]}>
+                Mark all
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {subline}
       </View>
-      {subline}
       {/* The headings: one size and weight for every column (owner, 30 Nov: LB EACH and REPS EACH didn't match). */}
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.row, { gap: space[2], paddingHorizontal: space[1] }]}>
         {model.headings.map((h, i) => (
