@@ -97,7 +97,7 @@ export function StepFooter({
             accessibilityLabel={finish ? 'Finish workout' : (nextHint ?? 'Next')}
             style={({ pressed }) => [styles.pill, styles.next, { borderRadius: radius.pill, paddingHorizontal: space[3] }, pressed && { opacity: pressedOpacity }]}
           >
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('body'), styles.onPrimary, styles.strong]}>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('body'), styles.strong, styles.onPrimary]}>
               {nextLabel}
             </Text>
             {finish ? null : <ChevronIcon size={14} direction="right" color={palette.onPrimary} />}
