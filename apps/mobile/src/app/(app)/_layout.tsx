@@ -10,7 +10,11 @@ import { CommunityProvider } from '@/lib/use-community';
 import { FoodProvider } from '@/lib/use-food';
 import { FormsProvider } from '@/lib/use-forms';
 import { PushProvider } from '@/lib/use-push';
+import { Platform } from 'react-native';
+import { statusBarStyleFor } from '@/theme/status-bar';
 import { palette } from '@/theme/theme';
+import { useAppearanceKey } from '@/theme/use-appearance';
+import { useTheme } from '@/theme/use-theme';
 
 /**
  * Signed-in area. With no coach (never invited, or removed) only the "Ask your coach" screen exists;
@@ -28,6 +32,10 @@ export default function AppLayout() {
   const landing = landingHref({ signedIn: true, hasCoach });
   // Apple Health readings come in when the app opens or comes back to the front (only once the client connected it).
   useAppleHealthAutoSync();
+  const { scheme } = useTheme();
+  // Keyed by the in-app Appearance: a change redraws every screen in the new theme (see useAppearanceKey). The
+  // providers above keep their data and the workout in progress.
+  const appearanceKey = useAppearanceKey();
   return (
     <ActiveLogProvider>
     {/* The workout on the lock screen (iOS Live Activity), kept in step with the active log. */}
@@ -39,7 +47,10 @@ export default function AppLayout() {
     <PushProvider>
     {/* The community reaction bubble is drawn over every screen, so a held finger can slide onto it. */}
     <ReactionBubbleProvider>
-    <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg } }}>
+    <Stack
+      key={appearanceKey}
+      screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme, Platform.OS) }}
+    >
       <Stack.Protected guard={hasCoach} redirectTo={landing}>
         <Stack.Screen name="(tabs)" />
         {/* The Coach screen and chat, opened from the chat bubble at the top of Today (a full screen with Back). */}

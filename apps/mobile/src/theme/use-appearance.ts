@@ -30,6 +30,17 @@ export async function loadAppearance(): Promise<Appearance> {
   return current;
 }
 
+/**
+ * Changes whenever the in-app Appearance choice does. Use it as the `key` of the signed-in screens' navigator, so
+ * they are drawn afresh in the new theme. Why: pinDynamicColors changes the shared colour objects in place, and React
+ * Native only sends a prop to iOS when its value is a different object, so a screen already on show keeps the colours
+ * it was drawn with (Light → Dark in Settings left Settings and the screens under it in Light until they were left;
+ * owner report, 2 Dec 2026). Navigation state lives above the navigator, so every screen stays where it was.
+ */
+export function useAppearanceKey(): Appearance {
+  return useAppearance()[0];
+}
+
 /** The Appearance setting (Match my phone / Light / Dark) and a setter that applies it at once, with no Save. */
 export function useAppearance(): [Appearance, (next: Appearance) => void] {
   const [value, setValue] = useState(current);
