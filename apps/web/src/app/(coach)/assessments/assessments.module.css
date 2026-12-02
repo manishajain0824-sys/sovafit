@@ -84,6 +84,8 @@
 }
 @media (max-width: 599.98px) {
   .hero { padding: var(--ct-space-4); }
+  /* The silk band above the title stays on iPhone (this rule would otherwise reset it to 16 px). */
+  .heroPicture { padding-top: 64px; }
   .heroRow { flex-direction: column; align-items: stretch; }
   .heroStart { width: 100%; }
 }

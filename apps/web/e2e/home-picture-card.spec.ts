@@ -104,6 +104,8 @@ for (const theme of THEMES)
         // Dark in both themes; the dark base shows under the picture while it loads.
         const base = theme === 'dark' ? 'rgb(31, 28, 26)' : 'rgb(19, 18, 17)';
         await expect(hero).toHaveCSS('background-color', base);
+        // The silk band above the title, on iPhone too (the phone padding rule once reset it to 16 px).
+        await expect(hero).toHaveCSS('padding-top', '64px');
         // One picture, decorative, sized (no layout shift), decoded off the main thread.
         const pic = hero.getByTestId('run-hero-picture');
         await expect(pic).toHaveAttribute('alt', '');
@@ -167,6 +169,12 @@ test.describe('review screenshots', () => {
             await openHome(page, theme);
             await expect(page.getByTestId('pinned-form-row')).toHaveCount(pins);
             await page.screenshot({ path: join(dir!, `${theme}-${use.viewport.width}-${pins}pin.png`), fullPage: true });
+            if (theme === 'dark' && use.viewport.width === 390 && pins === 1) {
+              // The name suggestions open over the card (they keep the page's colours).
+              await page.getByTestId('run-hero-input').fill('a');
+              await expect(page.getByRole('listbox', { name: 'Who is it for?' })).toBeVisible();
+              await page.screenshot({ path: join(dir!, 'dark-390-suggestions.png') });
+            }
             await ctx.close();
           }
       }
