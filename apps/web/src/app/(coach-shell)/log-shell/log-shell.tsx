@@ -49,7 +49,8 @@ export function LogShell() {
   const key = `${pathname}?award=${award ?? ''}&with=${params.has('with') ? 1 : 0}`;
   const supabase = useMemo(() => createBrowserSupabase(), []);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [failed, setFailed] = useState<Error | null>(null);
+  // The read that failed, with the address it was for: a failure on one log must not stop the next one from showing.
+  const [failed, setFailed] = useState<{ path: string; error: Error } | null>(null);
   const [reloads, setReloads] = useState(0);
   // Callers waiting for a reload (useAfterAction): settled when the next read lands or fails.
   const waiting = useRef<(() => void)[]>([]);
@@ -81,7 +82,7 @@ export function LogShell() {
       },
       (e: unknown) => {
         if (!active) return;
-        setFailed(e instanceof Error ? e : new Error(String(e)));
+        setFailed({ path: pathname, error: e instanceof Error ? e : new Error(String(e)) });
         settle();
       },
     );
@@ -98,10 +99,11 @@ export function LogShell() {
   }, [title]);
 
   if (!ids) notFound();
-  // As on the server page: a load that fails shows the coach site's error page (app/(coach-shell)/error.tsx), when
-  // nothing of this log is on screen yet (the first load, or another log's). A reload of the same log that fails (live
-  // update, after a save) keeps what is on screen, as router.refresh() did.
-  if (failed && (!loaded || loaded.path !== pathname)) throw failed;
+  // As on the server page: a load of this address that fails shows the coach site's error page
+  // (app/(coach-shell)/error.tsx) when nothing of this log is on screen yet (the first load, or another log's). A reload
+  // of the same log that fails (live update, after a save) keeps what is on screen, as router.refresh() did, and a
+  // failure left over from another log's address never stops this one from showing.
+  if (failed && failed.path === pathname && (!loaded || loaded.path !== pathname)) throw failed.error;
   // Another log shows the skeleton; a live refresh or the award's reload keeps what's on screen until the new data lands.
   if (!loaded || loaded.path !== pathname) return <ListSkeleton />;
   const { page, at } = loaded;
