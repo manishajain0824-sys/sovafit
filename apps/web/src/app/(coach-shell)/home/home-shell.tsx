@@ -37,8 +37,9 @@ export function HomeShell() {
     };
   }, [supabase, coach, reloads]);
 
-  // As on the server page: a load that fails shows the coach site's error page (app/(coach-shell)/error.tsx).
-  if (failed) throw failed;
+  // As on the server page: a first load that fails shows the coach site's error page (app/(coach-shell)/error.tsx). A
+  // reload that fails (live update, new day) keeps what is on screen, as router.refresh() did; the next one tries again.
+  if (failed && !loaded) throw failed;
   // A live refresh keeps what's on screen until the new data lands.
   if (!loaded) return <HomeSkeleton />;
   const { home, at } = loaded;
