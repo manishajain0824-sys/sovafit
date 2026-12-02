@@ -1,11 +1,13 @@
-// The switch for the new client logger (logger v2, Luis's direction, owner-approved mock-up 30 Nov 2026).
+// The switch for the new client logger (logger v2: the approved interactive mock-up, version 16, 1 Dec 2026).
 //
-// OFF in production, always (owner, 1 Dec 2026: v2's navigation is being redesigned, phones went back to the classic
-// logger). A production build never draws logger v2, whatever LOGGER_V2_ENABLED says or this phone saved: it never
-// sees the switch below, and loggerV2On() returns false for any build that may not preview. A development or explicit
-// staging build (canPreviewLoggerV2) keeps the "New logger (preview)" switch on Profile, which starts at
-// LOGGER_V2_ENABLED (off) and can be turned on for that phone. Turning v2 on for everyone again is a code change to
-// loggerV2On(), not just this constant.
+// Who sees it:
+// - Production: ONLY internal accounts (the owner and the team): the signed-in caller for whom the live RPC
+//   public.analytics_internal() returns true (the same check the coach site uses, apps/web/src/lib/coach-gate/
+//   chrome-data.ts). Every client keeps the classic logger. The answer is cached per signed-in user (in memory and on
+//   the phone, so the next open draws at once); a failed call counts as false (classic) and is asked again next time.
+// - LOGGER_V2_EVERYONE = true gives it to every client: a one-line over-the-air update, no build, no migration.
+// - A development or explicit staging build (canPreviewLoggerV2) keeps the "New logger (preview)" switch on Profile:
+//   its saved choice wins there; unsaved, it follows the rules above (or LOGGER_V2_ENABLED).
 //
 // Why not a remote switch in app_config: the app's app_config switches are server columns read by the phone
 // (use-new-stickers.ts), so a new one needs a migration, and this work ships without a schema change. A local
@@ -13,9 +15,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Updates from 'expo-updates';
 import { useEffect, useState } from 'react';
+import { supabase } from './supabase';
+import { useSession } from './session';
 
-/** The preview switch's starting value on a development or staging build. Production ignores it (always classic). */
+/** Every client gets the new logger (not only internal accounts). Flip to true to roll it out: one OTA. */
+export const LOGGER_V2_EVERYONE = false;
+
+/** The preview switch's starting value on a development or staging build. Production ignores it. */
 export const LOGGER_V2_ENABLED = false;
+
+/** Where this phone keeps each signed-in user's internal answer (`<prefix><user id>`: '1' or '0'). */
+export const LOGGER_V2_INTERNAL_KEY_PREFIX = 'caltracker.loggerV2Internal.';
 
 /** Where this phone's preview switch is saved (a phone-only preference; Sign out forgets it). */
 export const LOGGER_V2_PREVIEW_KEY = 'caltracker.loggerV2Preview';
@@ -62,14 +72,92 @@ export function canPreviewLoggerV2(build: BuildKind): boolean {
   return build.channel === 'staging' && build.stagingBackend;
 }
 
+export type LoggerV2Inputs = {
+  /** LOGGER_V2_EVERYONE. */
+  everyone: boolean;
+  /** LOGGER_V2_ENABLED: the preview switch's default. */
+  enabled: boolean;
+  build: BuildKind;
+  /** The preview switch's saved choice; null while nothing is saved on this phone. */
+  preview: boolean | null;
+  /** public.analytics_internal() for the signed-in user; false while unknown, signed out, or when the call failed. */
+  internal: boolean;
+};
+
 /**
- * Whether the new logger draws. Never on a build that may not preview (production is always the classic logger). On a
- * development or staging build: the preview switch's saved choice, else the default (`enabled`). `preview` is null
- * while nothing is saved on this phone.
+ * Whether the new logger draws. Any build: everyone (LOGGER_V2_EVERYONE) or an internal account. A development or
+ * staging build: the preview switch's saved choice wins; unsaved, the same rule or the switch's default.
  */
-export function loggerV2On(enabled: boolean, build: BuildKind, preview: boolean | null): boolean {
-  if (!canPreviewLoggerV2(build)) return false;
-  return preview ?? enabled;
+export function loggerV2On({ everyone, enabled, build, preview, internal }: LoggerV2Inputs): boolean {
+  const rollout = everyone || internal;
+  if (!canPreviewLoggerV2(build)) return rollout;
+  return preview ?? (rollout || enabled);
+}
+
+/** Each signed-in user's internal answer, once known (a failed call is not kept, so it is asked again). */
+const internalCache = new Map<string, boolean>();
+const internalAsks = new Map<string, Promise<boolean>>();
+
+/**
+ * Whether `userId` is an internal account: the cache, else the phone's saved answer, else `ask` (the RPC). Any error
+ * is false and not kept. `ask` runs at most once at a time per user.
+ */
+export async function internalFor(userId: string, ask: () => Promise<boolean>): Promise<boolean> {
+  const known = internalCache.get(userId);
+  if (known !== undefined) return known;
+  const asking = internalAsks.get(userId);
+  if (asking) return asking;
+  const run = (async () => {
+    const saved = await AsyncStorage.getItem(LOGGER_V2_INTERNAL_KEY_PREFIX + userId).catch(() => null);
+    if (saved === '1' || saved === '0') internalCache.set(userId, saved === '1');
+    const fresh = await ask().then(
+      (v) => v === true,
+      () => null,
+    );
+    if (fresh === null) return internalCache.get(userId) ?? false;
+    internalCache.set(userId, fresh);
+    try {
+      await AsyncStorage.setItem(LOGGER_V2_INTERNAL_KEY_PREFIX + userId, fresh ? '1' : '0');
+    } catch {
+      // Kept in memory only.
+    }
+    return fresh;
+  })().finally(() => internalAsks.delete(userId));
+  internalAsks.set(userId, run);
+  return run;
+}
+
+/** For tests: forget every cached answer. */
+export function resetInternalCache(): void {
+  internalCache.clear();
+  internalAsks.clear();
+}
+
+/** The live RPC (authenticated only): true for the owner's and the team's accounts. */
+async function askInternal(): Promise<boolean> {
+  const { data, error } = await supabase.rpc('analytics_internal');
+  if (error) throw error;
+  return data === true;
+}
+
+/** Whether the signed-in user is internal: false until known (or signed out). */
+function useInternal(): boolean {
+  const { session } = useSession();
+  const userId = session?.user.id ?? null;
+  const [answer, setAnswer] = useState<{ userId: string; internal: boolean } | null>(() =>
+    userId && internalCache.has(userId) ? { userId, internal: internalCache.get(userId)! } : null,
+  );
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    void internalFor(userId, askInternal).then((internal) => alive && setAnswer({ userId, internal }));
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+  if (!userId) return false;
+  if (answer?.userId === userId) return answer.internal;
+  return internalCache.get(userId) ?? false;
 }
 
 /** This build: development (__DEV__), its update channel, and whether it bundles the staging database. */
@@ -127,12 +215,14 @@ function useSavedPreview(): boolean | null {
   return on;
 }
 
-/** The preview switch's value: the saved choice, else the default. */
+/** The preview switch's value: what the logger would draw on this (preview) build. */
 export function useLoggerV2Preview(): boolean {
-  return useSavedPreview() ?? LOGGER_V2_ENABLED;
+  return useLoggerV2();
 }
 
 /** Whether the logger draws the new design now. */
 export function useLoggerV2(): boolean {
-  return loggerV2On(LOGGER_V2_ENABLED, thisBuild(), useSavedPreview());
+  const preview = useSavedPreview();
+  const internal = useInternal();
+  return loggerV2On({ everyone: LOGGER_V2_EVERYONE, enabled: LOGGER_V2_ENABLED, build: thisBuild(), preview, internal });
 }
