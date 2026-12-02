@@ -1,0 +1,324 @@
+/* Coach home. Colours, radii and type via var(--ct-*); a few fixed px sizes (avatar, progress track, skeletons). Every control is at least 44 px tall (--ct-tap-min). */
+.page { display: flex; flex-direction: column; gap: var(--ct-space-6); max-width: 1180px; min-width: 0; }
+
+/* ---------- Header: date, greeting, the week in one line; search on the right ---------- */
+.header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--ct-space-4); }
+.headText { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
+.date { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text2); }
+.title {
+  margin: 0;
+  font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title);
+  font-weight: var(--ct-weight-screen-title);
+  letter-spacing: var(--ct-tracking-screen-title);
+  line-height: 1.15;
+}
+.stats { margin: 0; font-size: var(--ct-size-body); color: var(--ct-text2); }
+.stats b { color: var(--ct-text); font-weight: var(--ct-weight-button); }
+
+.search { flex: 0 1 300px; min-width: 220px; }
+
+
+/* ---------- Sections ---------- */
+.section { display: flex; flex-direction: column; gap: var(--ct-space-2-5); min-width: 0; }
+.sectionHeading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ct-space-2);
+  margin: 0;
+  font-size: var(--ct-size-section-heading);
+  font-weight: var(--ct-weight-button);
+}
+.count { font-size: var(--ct-size-body); font-weight: var(--ct-weight-body); color: var(--ct-text2); }
+.empty { margin: 0; color: var(--ct-text2); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.name { font-weight: var(--ct-weight-button); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: var(--ct-size-caption); color: var(--ct-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-fill);
+  color: var(--ct-text);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+}
+
+/* ---------- Training now: a pulsing dot and one dark card per client ---------- */
+.sectionHeading .liveDot { align-self: center; }
+.liveDot { flex: none; width: 9px; height: 9px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
+@keyframes livePulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-brand) 55%, transparent); }
+  70% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--ct-brand) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-brand) 0%, transparent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .liveDot { animation: livePulse 1.6s infinite; }
+}
+.liveGrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--ct-space-3); max-width: 860px; }
+/* The page's one soft copper gradient (UI rules §2.10): someone is training right now. The whole card opens the live view. */
+.liveCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-2-5);
+  padding: var(--ct-space-3-5) var(--ct-space-4);
+  border-radius: var(--ct-radius-card);
+  background:
+    radial-gradient(110% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
+    linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
+  color: var(--ct-text);
+  text-decoration: none;
+}
+.liveCard:focus-visible { outline-offset: 3px; }
+.liveWho { display: flex; align-items: center; gap: var(--ct-space-3); min-width: 0; }
+.liveWho .avatar { width: 44px; height: 44px; background: var(--ct-card); }
+.liveSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.liveTrack { display: block; height: 4px; border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-text) 12%, transparent); overflow: hidden; }
+.liveFill { display: block; height: 100%; border-radius: var(--ct-radius-pill); background: var(--ct-meter); }
+/* Looks like the outline button (TH8 "Watch live"); the card itself is the link. */
+.liveFoot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4);
+  border-radius: var(--ct-radius-pill);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  font-size: 15px;
+  font-weight: var(--ct-weight-button);
+  white-space: nowrap;
+}
+.liveCard:hover .liveFoot { background: var(--ct-fill); }
+
+/* ---------- Today | Needs attention: side by side when wide, stacked on iPad portrait and narrower ---------- */
+.columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--ct-space-6); align-items: start; container-type: inline-size; }
+@media (max-width: 999.98px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}
+.columnsQuiet { grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-4); }
+
+.todayList {
+  list-style: none;
+  margin: 0;
+  padding: var(--ct-space-1) var(--ct-space-2);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+}
+.todayRow { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 64px; padding: var(--ct-space-2) var(--ct-space-2); min-width: 0; }
+.todayRow + .todayRow { border-top: 1px solid var(--ct-divider); }
+
+/* Status pills (TH8): Not started is plain, Live is copper on a warm tint, Done is sage with a tick. */
+.pill { flex: none; padding: 3px var(--ct-space-2-5); border-radius: var(--ct-radius-pill); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); white-space: nowrap; }
+.pill-idle { background: var(--ct-fill); color: var(--ct-text2); }
+.pill-live { background: var(--ct-warning-bg); color: var(--ct-copper-text); }
+.pill-done { background: var(--ct-success-bg); color: var(--ct-success-text); }
+
+.action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3-5);
+  border-radius: var(--ct-radius-pill);
+  font-size: 15px;
+  font-weight: var(--ct-weight-button);
+  text-decoration: none;
+  white-space: nowrap;
+  color: var(--ct-text);
+}
+/* Row actions are quiet (TH8 note 2): a list of "Log session" buttons doesn't turn the page copper. Only Watch live
+   gets an outline. */
+.action-filled, .action-light, .action-white { background: var(--ct-fill); }
+.action-filled:hover, .action-light:hover, .action-white:hover { background: var(--ct-divider); }
+.action-outlined { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
+.action-outlined:hover { background: var(--ct-fill); }
+
+.menuWrap { position: relative; flex: none; }
+.moreButton {
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+.moreButton:hover, .moreButton[aria-expanded='true'] { background: var(--ct-fill); }
+
+/* Phone rows (TH8): avatar, name, the one action and ⋯ on one line. The status pill is left to the action and the
+   sub line ("Watch live", "View", "52 min"), and stays in the row for screen readers. */
+@media (max-width: 599.98px) {
+  .todayRow { gap: var(--ct-space-2-5); padding-inline: var(--ct-space-1); }
+  .todayRow .pill { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .todayRow .action { padding: 0 var(--ct-space-3); }
+  .todayRow .menuWrap { margin-left: calc(-1 * var(--ct-space-1)); }
+}
+
+/* ---------- Needs attention ---------- */
+.filters { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+/* Filter chips (TH8): a line outline; the picked one is the selected fill (ink / ivory). */
+.filter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ct-tap-min);
+  min-width: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  font: inherit;
+  cursor: pointer;
+}
+.filterPill { font-size: 15px; font-weight: var(--ct-weight-section-heading); white-space: nowrap; }
+.filter[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: none; }
+.filter[aria-pressed='true'] .filterPill { font-weight: var(--ct-weight-button); }
+.filter:hover:not([aria-pressed='true']) { background: var(--ct-fill); }
+
+.attentionList { min-width: 0; }
+.reason { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text2); }
+.reasonUrgent { color: var(--ct-error); font-weight: var(--ct-weight-button); }
+.more { color: var(--ct-text2); font-weight: var(--ct-weight-body); }
+/* A submitted form's flags (board QN8): its own line, with the flag icon and words. */
+.reasonFlag { display: flex; align-items: center; gap: var(--ct-space-1); color: var(--ct-text); }
+
+.showAll {
+  align-self: flex-start;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  font: inherit;
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+.showAll:hover { background: var(--ct-fill); }
+
+/* ---------- Loading ---------- */
+.skeleton { border-radius: var(--ct-radius-card); background: var(--ct-card); }
+.skeletonTitle { height: 72px; max-width: 360px; }
+.skeletonList { height: 240px; }
+@media (max-width: 700px) {
+  .search { flex: 1 1 100%; }
+}
+/* The clipboard before an assessment reason (AS6: icon plus words). */
+.reasonIcon { display: inline-flex; vertical-align: -2px; margin-right: var(--ct-space-1); }
+.reasonIcon svg { width: 13px; height: 13px; }
+
+/* ---------- Run an assessment + Pinned forms (2026-11-28): side by side when the page is wide, else stacked ---------- */
+.topWrap { container-type: inline-size; min-width: 0; }
+.top { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-6); align-items: start; }
+@container (min-width: 860px) {
+  .top { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
+}
+.sectionHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); min-height: var(--ct-tap-min); }
+.pinEmpty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ct-space-3);
+  padding: var(--ct-space-4);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+}
+
+/* ---------- Pinned forms on Home (the Edit sheet) ---------- */
+.pinBody { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.pinGroup { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.pinGroupTitle {
+  margin: var(--ct-space-3) var(--ct-space-1) 0;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ct-text2);
+}
+.pinList { list-style: none; margin: 0; padding: 0; }
+.pinRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: 60px;
+  padding: var(--ct-space-1) 0;
+  background: var(--ct-card);
+  border-radius: var(--ct-radius-input);
+}
+.pinRow + .pinRow { border-top: 1px solid var(--ct-divider); }
+.pinRowLifted { z-index: 1; box-shadow: 0 8px 24px var(--ct-scrim); }
+.pinName { font-weight: var(--ct-weight-button); overflow-wrap: anywhere; }
+.dragHandle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text2);
+  cursor: grab;
+  /* The finger drags the row, not the page. */
+  touch-action: none;
+}
+.dragHandle:hover { background: var(--ct-fill); color: var(--ct-text); }
+.pinRowLifted .dragHandle { cursor: grabbing; }
+.dragSpace { flex: none; width: var(--ct-space-2); }
+.pinStatus { flex: 1; margin: 0; min-height: var(--ct-tap-min); display: flex; align-items: center; justify-content: center; font-size: var(--ct-size-caption); color: var(--ct-text2); text-align: center; }
+.pinNotice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-1) 0 var(--ct-space-4);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-selected);
+  color: var(--ct-on-selected);
+  font-size: var(--ct-size-body);
+  font-weight: var(--ct-weight-button);
+}
+.pinUndo {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pinRow { transition: box-shadow 120ms ease-out; }
+}
+/* A form switched off in the sheet stays where it was, dimmed, until the search changes or the sheet reopens. */
+.pinRowOff .who { opacity: 0.55; }
+/* iPhone (2026-11-28): Training now comes before Run an assessment and Pinned forms. One slot each, reordered here, so
+   nothing moves or remounts once the page is in the browser. */
+@media (max-width: 599.98px) {
+  .header { order: -2; }
+  .liveSection { order: -1; }
+}
+/* iPhone: the whole row already fills in, so the Fill in button gives its room to the title. */
+@media (max-width: 599.98px) {
+  .fillInButton { display: none; }
+}

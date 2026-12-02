@@ -1,78 +1,25 @@
 import { cache } from 'react';
-import { personNameKey, type AssessmentSlot, type CycleSummary } from '@caltracker/shared';
+import { personNameKey } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
 import { loadUnlinkedForms } from '@/lib/forms';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { formClientChoices, type FormClientChoice } from './forms/filled/actions';
+import { readClientAssessments, readUnlinkedAssessments, type ClientAssessments, type UnlinkedAssessment } from '@/lib/assessment-reads';
 
 // Reads for the Assessments section (AS2, AS3): every current client with their cycles, and what was done in person
 // for people not linked yet (assessments and filled forms). All under the coach's session (RLS: the workspace's
-// coaches only); the workspace id comes from requireCoach(), never the browser.
+// coaches only); the workspace id comes from requireCoach(), never the browser. The queries live in
+// lib/assessment-reads.ts, which Home (a coach shell page, read in the browser) shares.
 
-export type ClientAssessments = FormClientChoice & {
-  cycles: CycleSummary[];
-  /** Tests looked at / all, for a draft ("Started today · 3 of 8"). */
-  draftProgress: { done: number; total: number } | null;
-};
-
-export type UnlinkedAssessment = { id: string; personName: string; assessedOn: string; status: 'draft' | 'done'; createdAt: string; pendingInviteId: string | null };
+export type { ClientAssessments, UnlinkedAssessment };
 
 export const loadClientAssessments = cache(async (): Promise<ClientAssessments[]> => {
   const { workspaceId } = await requireCoach();
-  const supabase = await createServerSupabase();
-  const [clients, cycles, drafts] = await Promise.all([
-    formClientChoices(),
-    supabase
-      .from('assessment_cycles')
-      .select('id, number, client_id, assessments (id, slot, status, assessed_on, score, in_person)')
-      .eq('workspace_id', workspaceId),
-    supabase.from('assessments').select('id, client_id, assessment_tests (status)').eq('workspace_id', workspaceId).eq('status', 'draft').not('client_id', 'is', null),
-  ]);
-  if (cycles.error) throw new Error(`Could not load assessments: ${cycles.error.message}`);
-  if (drafts.error) throw new Error(`Could not load assessments: ${drafts.error.message}`);
-  const byClient = new Map<string, CycleSummary[]>();
-  for (const c of cycles.data) {
-    const list = byClient.get(c.client_id) ?? [];
-    list.push({
-      id: c.id,
-      number: c.number,
-      assessments: c.assessments.map((a) => ({
-        id: a.id,
-        slot: a.slot as AssessmentSlot,
-        status: a.status as 'draft' | 'done',
-        assessedOn: a.assessed_on,
-        score: a.score,
-        inPerson: a.in_person,
-      })),
-    });
-    byClient.set(c.client_id, list);
-  }
-  const progress = new Map(drafts.data.map((d) => [d.id, { done: d.assessment_tests.filter((t) => t.status !== 'pending').length, total: d.assessment_tests.length }]));
-  return clients.map((c) => {
-    const mine = byClient.get(c.id) ?? [];
-    const draft = mine.flatMap((cy) => cy.assessments).find((a) => a.status === 'draft');
-    return { ...c, cycles: mine, draftProgress: draft ? (progress.get(draft.id) ?? null) : null };
-  });
+  return readClientAssessments(await createServerSupabase(), workspaceId);
 });
 
 export const loadUnlinkedAssessments = cache(async (): Promise<UnlinkedAssessment[]> => {
   const { workspaceId } = await requireCoach();
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase
-    .from('assessments')
-    .select('id, person_name, assessed_on, status, created_at, pending_invite_id')
-    .eq('workspace_id', workspaceId)
-    .is('client_id', null)
-    .order('created_at', { ascending: false });
-  if (error) throw new Error(`Could not load in-person assessments: ${error.message}`);
-  return data.map((a) => ({
-    id: a.id,
-    personName: a.person_name ?? 'Someone',
-    assessedOn: a.assessed_on,
-    status: a.status as 'draft' | 'done',
-    createdAt: a.created_at,
-    pendingInviteId: a.pending_invite_id,
-  }));
+  return readUnlinkedAssessments(await createServerSupabase(), workspaceId);
 });
 
 /** A person not linked yet, with everything saved under their name (AS3 note 3: one row per person, not per item). */

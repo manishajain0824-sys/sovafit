@@ -7,6 +7,7 @@
 // data). Pure (no Next.js imports): worker.ts and the tests share it. scripts/static-pages.mjs writes the files at the
 // end of `cf:build`; a missing file means "not served here", and the request goes to Next.js as before.
 
+import { CLIENT_SHELL_PATH, clientShellRoute } from '@/lib/client-shell-paths';
 import { LOG_SHELL_PATH, logShellRoute } from '@/lib/log-shell-paths';
 import { decideSite, siteEnv } from '@/lib/marketing/gate';
 import { THEME_COOKIE, WEB_DEFAULT_APPEARANCE, appearanceFromCookie, themeChrome } from '@/lib/theme';
@@ -33,11 +34,16 @@ const LEGACY_HOST = 'staging.sovafit.app';
  * database's row-level security and two-step check (coach_secure_sessions) limit. Keep in step with SHELL_PAGES in
  * scripts/static-pages.mjs (a test checks).
  */
-export const SHELL_PAGES: readonly string[] = ['/activity', LOG_SHELL_PATH];
+export const SHELL_PAGES: readonly string[] = ['/activity', '/home', CLIENT_SHELL_PATH, LOG_SHELL_PATH];
 
-/** The shell page for an address: itself for a SHELL_PAGES path, the log page's one shell for /clients/<id>/logs/<id>. */
+/**
+ * The shell page for an address: itself for a SHELL_PAGES path, the client page's one shell for /clients/<id> and its
+ * tabs (lib/client-shell-paths.ts), the log page's one shell for /clients/<id>/logs/<id> (lib/log-shell-paths.ts), else
+ * null.
+ */
 export function shellPathOf(pathname: string): string | null {
   if (SHELL_PAGES.includes(pathname)) return pathname;
+  if (clientShellRoute(pathname)) return CLIENT_SHELL_PATH;
   return logShellRoute(pathname) ? LOG_SHELL_PATH : null;
 }
 

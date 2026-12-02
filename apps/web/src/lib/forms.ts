@@ -1,12 +1,12 @@
-import 'server-only';
-import { parseFormAnswer, parseFormDoc, type ClientFormStatus, type FormAnswers, type FormDoc } from '@caltracker/shared';
-import type { createServerSupabase } from '@/lib/supabase/server';
+import { parseFormAnswer, parseFormDoc, type ClientFormStatus, type Database, type FormAnswers, type FormDoc } from '@caltracker/shared';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Questionnaires (boards QN1–QN8): what the coach's pages read. Everything goes through the coach's own session, so
 // RLS (supabase/migrations/20261121011000_forms.sql) decides what comes back. Answers are health data: they are read
 // here for the page only and never sent to analytics.
 
-type Supabase = Awaited<ReturnType<typeof createServerSupabase>>;
+// Also read in the browser (Home, a coach shell page: lib/home-data.ts) with the coach's own token: the same RLS applies.
+type Supabase = SupabaseClient<Database>;
 
 export type FormTemplate = {
   id: string;
