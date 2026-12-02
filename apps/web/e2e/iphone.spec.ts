@@ -150,8 +150,10 @@ test('a swipe on the client tabs made before the page has loaded its scripts is 
   });
   await page.goto(CLIENT, { waitUntil: 'commit' });
   const tabs = page.getByRole('navigation', { name: 'Client sections' });
-  // Swiped as soon as the stylesheet makes the strip scroll (the scripts are still held back then).
-  await expect.poll(() => tabs.evaluate((el) => (el.scrollTo({ left: el.scrollWidth }), el.scrollLeft))).toBeGreaterThan(0);
+  // Swiped as soon as the stylesheet makes the strip scroll (the scripts are still held back then). The client page is
+  // a prebuilt shell: before its scripts run, the strip is its loading placeholder's (the same tabs, drawn the same).
+  const strip = page.locator('[data-tabs-strip]').first();
+  await expect.poll(() => strip.evaluate((el) => (el.scrollTo({ left: el.scrollWidth }), el.scrollLeft))).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.readyState)).not.toBe('complete');
   await page.waitForLoadState('load');
   // Taken over: the arrows' state (set by an effect) now says there is more before the end.

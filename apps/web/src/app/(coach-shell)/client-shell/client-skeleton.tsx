@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { CLIENT_TABS } from '@/app/(coach)/clients/[clientId]/client-tabs';
 import page from '@/app/(coach)/clients/[clientId]/client-page.module.css';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
@@ -8,12 +9,38 @@ import type { ClientTabSegment } from '@/lib/client-shell-paths';
 import shell from '../shell.module.css';
 import styles from './client-skeleton.module.css';
 
+/**
+ * A swipe on the placeholder's tab strip (a slow phone: drawn, and swiped, before the scripts run) is carried to the
+ * next placeholder and then to the real tabs (ClientTabs `swiped`), instead of snapping back to the start.
+ */
+let carried = 0;
+/** The swipe carried to the real tabs, once (a later visit's placeholder starts at the start again). */
+export function swipedTabs(): number {
+  const n = carried;
+  carried = 0;
+  return n;
+}
+
 // The client page while it loads: the real bar and tab strip with grey blocks for the photo and name, so nothing jumps
 // when the client arrives, and the tab's own placeholder below. Announced once to screen readers.
 
 /** The whole page (first load). `tab`: undefined while the coach gate checks (the address isn't read yet). */
 export function ClientPageSkeleton({ tab }: { tab?: ClientTabSegment | null | undefined }) {
   const current = tab === 'body' ? 'metrics' : tab;
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    // Swiped before the scripts ran: keep it; else take the swipe carried from the one before.
+    if (el.scrollLeft > 0) carried = el.scrollLeft;
+    else if (carried > 0) el.scrollLeft = carried;
+    // (Read on every scroll: once React removes the strip, it can no longer say where it was.)
+    const note = () => {
+      carried = el.scrollLeft;
+    };
+    el.addEventListener('scroll', note, { passive: true });
+    return () => el.removeEventListener('scroll', note);
+  }, []);
   return (
     <div className={page.page} aria-busy="true">
       <span className={shell.srOnly} role="status">
@@ -29,7 +56,7 @@ export function ClientPageSkeleton({ tab }: { tab?: ClientTabSegment | null | un
           <span className={cx(shell.block, styles.name)} />
         </div>
         <div className={page.tabsWrap}>
-          <div className={page.tabs}>
+          <div ref={strip} className={page.tabs} data-tabs-strip="">
             <ul className={page.tabList}>
               {CLIENT_TABS.map((t) => (
                 <li key={t.label}>

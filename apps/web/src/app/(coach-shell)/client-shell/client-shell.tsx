@@ -14,7 +14,7 @@ import { longDate } from '@/lib/billing-read';
 import { clientShellRoute, type ClientShellRoute } from '@/lib/client-shell-paths';
 import { useCoach } from '@/lib/coach-gate/use-coach';
 import { createBrowserSupabase } from '@/lib/supabase/client';
-import { ClientPageSkeleton, PanelSkeleton } from './client-skeleton';
+import { ClientPageSkeleton, PanelSkeleton, swipedTabs } from './client-skeleton';
 import {
   checkClient,
   loadClientFrame,
@@ -55,6 +55,25 @@ function openInPlace(e: MouseEvent<HTMLElement>) {
   else window.history.pushState(null, '', to);
   // Another tab starts at the top; new days or a new week on the same tab stay where the coach is (scroll={false}).
   if (otherTab && !url.hash) window.scrollTo(0, 0);
+  else if (!otherTab) holdScroll();
+}
+
+/**
+ * Keeps the page where it is after an in-place change of days or week. Next.js's router can still hold a "scroll to
+ * the top" from a save made just before (a server action that revalidated) and applies it on the next history change,
+ * which would throw the coach back to the top of the page. The first such jump within a moment is undone, once.
+ */
+function holdScroll() {
+  const y = window.scrollY;
+  if (y === 0) return;
+  const stop = () => window.removeEventListener('scroll', onScroll);
+  const onScroll = () => {
+    if (window.scrollY !== 0) return;
+    stop();
+    window.scrollTo(0, y);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  setTimeout(stop, 2000);
 }
 
 function cookie(name: string): string | undefined {
@@ -260,7 +279,7 @@ export function ClientShell({ stamp }: { stamp: object }) {
           key={client.id}
           client={{ id: client.id, name: client.name, firstName: client.firstName, removedAt: client.removedAt, avatarUrl: frame?.frame?.avatarUrl ?? null }}
         />
-        <ClientTabs clientId={client.id} segment={route.tab === 'body' ? 'metrics' : route.tab} />
+        <ClientTabs clientId={client.id} segment={route.tab === 'body' ? 'metrics' : route.tab} swiped={swipedTabs} />
       </div>
       <div className={styles.panel}>
         {frame?.frame?.paused && billing ? (
