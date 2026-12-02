@@ -13,6 +13,7 @@ import { useForegroundUpdateCheck } from '@/lib/ota-updates';
 import { SessionProvider, useSession } from '@/lib/session';
 import { loadAppearance } from '@/theme/use-appearance';
 import { FONT_ASSETS } from '@/theme/fonts';
+import { statusBarStyleFor } from '@/theme/status-bar';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import '@/lib/weight-wording';
@@ -63,6 +64,7 @@ const FONT_TIMEOUT_MS = 3000;
 
 function RootStack() {
   const { loading, session } = useSession();
+  const { scheme } = useTheme();
   if (loading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', backgroundColor: palette.bg }}>
@@ -72,7 +74,7 @@ function RootStack() {
   }
   const signedIn = session !== null;
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg } }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme, Platform.OS) }}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
