@@ -30,6 +30,7 @@ import {
   loggerStops,
   nextStop,
   prevStop,
+  skipSupersetStop,
   stopKey,
   stopName,
   tickedSetStop,
@@ -522,6 +523,8 @@ export function LoggerV2Pages({
     ]);
   };
   const onPrev = prev ? () => go(prev, -1) : null;
+  const skip = superset ? skipSupersetStop(log, blockOrder, at) : null;
+  const onSkip = skip ? () => go(skip, 1) : null;
   const addReason = addExerciseReason(block.id);
   const menuItems: MenuItem[] = ex
     ? [
@@ -716,6 +719,8 @@ export function LoggerV2Pages({
               nextHint={next ? `Next: ${nextName}${next.blockIndex === blockIndex && log.blocks[blockIndex]?.kind === 'superset' ? `, round ${next.round}` : ''}` : null}
               onNext={onNext}
               onPrev={onPrev}
+              onSkip={onSkip}
+              skipTo={skip ? stopName(log, skip) : null}
               bottomInset={insets.bottom}
             />
           </View>

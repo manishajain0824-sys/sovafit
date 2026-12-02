@@ -23,6 +23,7 @@ import {
   prevStop,
   settleStop,
   sideCards,
+  skipSupersetStop,
   stopPosition,
   stopRounds,
   stopSetIds,
@@ -595,5 +596,27 @@ describe('overview: each exercise’s progress', () => {
   });
   it('no sets: never complete', () => {
     expect(exerciseSetProgress({ sets: [] })).toEqual({ done: 0, total: 0, started: false, complete: false });
+  });
+});
+
+describe('Skip superset: on to the next page, no wrap', () => {
+  it('from any step of a superset: the first step of the page after it', () => {
+    const l = fresh();
+    expect(skipSupersetStop(l, [1, 0], S(1, 0, 1))).toEqual(S(0, 0, 1));
+    expect(skipSupersetStop(l, [1, 0], S(1, 1, 2))).toEqual(S(0, 0, 1));
+    expect(skipSupersetStop(threeWay(), [1, 0], S(1, 2, 3))).toEqual(S(0, 0, 1));
+  });
+  it('leaves the superset\'s sets unticked', () => {
+    const l = tick(fresh(), 1, 0, 0);
+    skipSupersetStop(l, [1, 0], S(1, 0, 1));
+    expect(workoutSetProgress(l).done).toBe(1);
+  });
+  it('the superset is the last page: null', () => {
+    expect(skipSupersetStop(fresh(), ORDER, S(1, 0, 1))).toBeNull();
+    expect(skipSupersetStop(fresh(), ORDER, S(1, 1, 3))).toBeNull();
+  });
+  it('a single exercise or an unknown step: null', () => {
+    expect(skipSupersetStop(fresh(), [1, 0], S(0, 0, 1))).toBeNull();
+    expect(skipSupersetStop(fresh(), [1, 0], S(1, 9, 1))).toBeNull();
   });
 });

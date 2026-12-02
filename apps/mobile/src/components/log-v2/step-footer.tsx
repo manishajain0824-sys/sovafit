@@ -1,6 +1,7 @@
 // Logger v2's bottom bar (approved mock-up v16).
 // - A single exercise: a full-width "Next: <next exercise>" (or "Finish workout") button, "7 of 21 sets" under it.
-// - A superset: a small Prev pill (left), "7 of 21 done" between, a Next pill (right), or "Finish workout" at the end.
+// - A superset: a small Prev pill (left), a quiet "Skip superset" between (owner, 2 Dec 2026; "7 of 21 done" when the
+//   superset is the last page), a Next pill (right), or "Finish workout" at the end.
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { ChevronIcon } from '@/components/ui/icons';
@@ -22,6 +23,8 @@ export function StepFooter({
   nextHint,
   onNext,
   onPrev,
+  onSkip = null,
+  skipTo = null,
   bottomInset,
 }: {
   kind: 'single' | 'superset';
@@ -34,6 +37,10 @@ export function StepFooter({
   onNext: () => void;
   /** Superset's Prev; null when there is no step before (shown disabled). */
   onPrev: (() => void) | null;
+  /** Superset's Skip superset: to the next page's first step; null on the last page (the count shows instead). */
+  onSkip?: (() => void) | null;
+  /** The exercise Skip goes to, for VoiceOver ("Skip superset, go to Leg Curl"). */
+  skipTo?: string | null;
   bottomInset: number;
 }) {
   const { logText: text, space, radius } = useTheme();
@@ -85,9 +92,25 @@ export function StepFooter({
             Prev
           </Text>
         </Pressable>
-        <Text testID="progress-count" maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.count, styles.mid]}>
-          <Text style={styles.strong}>{done}</Text> of {total} done
-        </Text>
+        {onSkip ? (
+          <View style={styles.midSlot}>
+            <Pressable
+              testID="step-skip-superset"
+              onPress={onSkip}
+              accessibilityRole="button"
+              accessibilityLabel={skipTo ? `Skip superset, go to ${skipTo}` : 'Skip superset'}
+              style={({ pressed }) => [styles.pill, styles.skip, { borderRadius: radius.pill, paddingHorizontal: space[3] }, pressed && { opacity: pressedOpacity }]}
+            >
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.skipText]}>
+                Skip superset
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Text testID="progress-count" maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.count, styles.mid]}>
+            <Text style={styles.strong}>{done}</Text> of {total} done
+          </Text>
+        )}
         {nextLabel !== null ? (
           <Pressable
             testID={finish ? 'page-done' : 'step-next'}
@@ -124,5 +147,9 @@ const styles = StyleSheet.create({
   prev: { borderWidth: 1.5, borderColor: palette.line },
   prevText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   off: { opacity: 0.4 },
+  // Skip superset: quieter than Next and Prev (no fill colour, no outline), on the sand fill.
+  midSlot: { flex: 1, alignItems: 'center' },
+  skip: { backgroundColor: palette.fill, flexShrink: 1 },
+  skipText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   pillSpace: { width: 72 },
 });
