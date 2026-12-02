@@ -667,6 +667,10 @@ type RowProps = {
   page?: number;
   order?: number;
   handlers: TableHandlers;
+  /** The table's one number size for every row (useRowNumberSize over all its rows); undefined: the row works it out. */
+  numberSize?: number | undefined;
+  /** Tells the table how wide a box is, for numberSize. */
+  onBoxWidth?: ((width: number) => void) | undefined;
 };
 
 /**
@@ -691,6 +695,8 @@ function SetRowLineView({
   page,
   order = 0,
   handlers,
+  numberSize: tableNumberSize,
+  onBoxWidth,
 }: RowProps) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
@@ -729,7 +735,8 @@ function SetRowLineView({
     if (boxWidth > 0) insidePrev.current = inside;
     unitAt = inside ? 'inside' : 'below';
   }
-  const numberSize = useRowNumberSize(row.cells, boxWidth);
+  const ownNumberSize = useRowNumberSize(row.cells, boxWidth);
+  const numberSize = tableNumberSize ?? ownNumberSize;
   const locked = disabled || readOnly;
   const setWords = row.name.charAt(0).toLowerCase() + row.name.slice(1);
   const who = `${exerciseLabel ? `${exerciseLabel}, ` : ''}${row.name}, `;
@@ -829,7 +836,14 @@ function SetRowLineView({
             testID={`actual-${cell.field}-${id}`}
             unitAt={unitAt}
             faded={faded}
-            onWidth={ci === 0 ? setBoxWidth : undefined}
+            onWidth={
+              ci === 0
+                ? (w) => {
+                    setBoxWidth(w);
+                    onBoxWidth?.(w);
+                  }
+                : undefined
+            }
             numberSize={numberSize}
             disabled={disabled}
             readOnly={readOnly}
@@ -1049,6 +1063,8 @@ export const SetRowLine = memo(
     a.showLast === b.showLast &&
     a.page === b.page &&
     a.order === b.order &&
+    a.numberSize === b.numberSize &&
+    a.onBoxWidth === b.onBoxWidth &&
     sameCells(a.row.cells, b.row.cells),
 );
 
@@ -1110,6 +1126,12 @@ export function SetTable({
   const box = layout.box;
   const { fontScale } = useWindowDimensions();
   const headings = rows[0]?.cells.map((c) => c.heading) ?? [];
+  // One number size for every row of the exercise, so rows never differ (a long weight on one set shrinks them all).
+  const [cellWidth, setCellWidth] = useState(0);
+  const numberSize = useRowNumberSize(
+    rows.flatMap((r) => r.cells),
+    cellWidth,
+  );
   // No LAST TIME column without a last time (approved LT1 board).
   const showLast = useShowLastColumn(showMore) && rows.some((r) => r.last !== null);
   return (
@@ -1148,6 +1170,8 @@ export function SetTable({
             page={page}
             order={i}
             handlers={handlers}
+            numberSize={numberSize}
+            onBoxWidth={setCellWidth}
           />
           <SpeedCaption row={row} idKey={idKey} />
         </View>

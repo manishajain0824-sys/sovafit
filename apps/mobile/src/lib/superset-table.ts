@@ -205,18 +205,61 @@ export function tableNumberSize(text: string, columnWidth: number, logSize: numb
 }
 
 /**
- * One size for every number on a logger row (a cardio row has four boxes, and "30:00" or "1:02:05" must never wrap):
- * the row's `size` while every box's text fits (so an ordinary weight × reps row looks exactly as before), else the
- * size the longest text needs (tableNumberSize), the same for the whole row. `textScale` is the phone's text size as
- * the box applies it (font scale, capped at the logger's maximum): the box draws `size × textScale`, so the fit is
- * worked out at that size and given back unscaled. Unknown width (first layout): `size`.
+ * How wide each character of the logging number font (Bricolage Grotesque ExtraBold) is, as a share of the font size:
+ * its advance widths, read from the font file. Digits are not all as wide ("1" is about half a "0"), and ":" and "."
+ * are narrow, so a time like "30:00" or a weight like "132.5" is measured by its own characters. Anything else (a
+ * placeholder like "BW") counts as wide as the widest digit.
+ */
+const GLYPH_EM: Readonly<Record<string, number>> = {
+  '0': 0.67,
+  '1': 0.36,
+  '2': 0.613,
+  '3': 0.611,
+  '4': 0.638,
+  '5': 0.615,
+  '6': 0.662,
+  '7': 0.517,
+  '8': 0.661,
+  '9': 0.658,
+  '.': 0.252,
+  ':': 0.262,
+  '+': 0.534,
+  '-': 0.359,
+  '–': 0.545,
+};
+const WIDE_EM = 0.7;
+
+/** The text's width in ems of the logging number font. */
+export function numberWidthEm(text: string): number {
+  let em = 0;
+  for (const ch of text) em += GLYPH_EM[ch] ?? WIDE_EM;
+  return em;
+}
+
+/**
+ * What a logger box leaves for its number: its 4 pt padding and 1.5 pt border each side (the bigger focused border is
+ * only drawn while typing, when the box scrolls instead of wrapping), and 1 pt to spare.
+ */
+export const ROW_BOX_PAD = 2 * 4 + 2 * 1.5 + 1;
+/** The smallest number a logger box draws, on screen. */
+const MIN_DRAWN = 12;
+
+/**
+ * One size for the numbers of a whole table (every row of one exercise: a cardio row has four boxes, and "30:00" or
+ * "1:02:05" must never wrap): the logging `size` while every number fits its box at the phone's text size (so an
+ * ordinary weight × reps table looks exactly as before), else the largest size at which the widest one fits, the same
+ * for every box. `textScale` is the phone's text size as the box applies it (font scale, capped at the logger's
+ * maximum): the box draws `size × textScale`, so the fit is worked out at that size and given back unscaled.
+ * Unknown width (first layout): `size`.
  */
 export function rowNumberSize(texts: readonly string[], boxWidth: number, size: number, textScale: number): number {
   if (boxWidth <= 0) return size;
   const scale = textScale > 0 ? textScale : 1;
-  const drawn = size * scale;
-  const fit = Math.min(drawn, ...texts.filter((t) => t.length > 0).map((t) => tableNumberSize(t, boxWidth, drawn)));
-  return fit >= drawn ? size : fit / scale;
+  const widest = Math.max(0, ...texts.map(numberWidthEm));
+  const room = boxWidth - ROW_BOX_PAD;
+  if (widest === 0 || widest * size * scale <= room) return size;
+  const drawn = Math.max(MIN_DRAWN, Math.floor(room / widest));
+  return Math.min(size, drawn / scale);
 }
 
 /** One set on a table line: its exercise (log id) and the set. */

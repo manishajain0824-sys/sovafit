@@ -35,9 +35,13 @@ type RowProps = {
   page: number;
   order: number;
   handlers: TableHandlers;
+  /** The card's one number size for every row (useRowNumberSize over all its rows). */
+  numberSize: number | undefined;
+  /** Tells the card how wide a box is, for numberSize. */
+  onBoxWidth: (width: number) => void;
 };
 
-function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers }: RowProps) {
+function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers, numberSize, onBoxWidth }: RowProps) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
   const { width, height } = useWindowDimensions();
@@ -64,8 +68,6 @@ function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers
     if (canDrop && e.nativeEvent.actionName === 'addDrop') handlers.onAddDrop(row);
   };
   const outlined = row.done ? false : recent || (row.current && !readOnly);
-  const [boxWidth, setBoxWidth] = useState(0);
-  const numberSize = useRowNumberSize(row.cells, boxWidth);
   return (
     <View testID={`swipe-${id}`} style={[styles.swipeBox, { borderRadius: radius.input }]} {...swipe.handlers}>
       {swipe.revealed ? (
@@ -120,7 +122,7 @@ function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers
                 testID={`actual-${cell.field}-${id}`}
                 unitAt="none"
                 faded={false}
-                onWidth={ci === 0 ? setBoxWidth : undefined}
+                onWidth={ci === 0 ? onBoxWidth : undefined}
                 numberSize={numberSize}
                 disabled={false}
                 readOnly={readOnly}
@@ -197,6 +199,8 @@ export const SetRow = memo(
     a.recent === b.recent &&
     a.page === b.page &&
     a.order === b.order &&
+    a.numberSize === b.numberSize &&
+    a.onBoxWidth === b.onBoxWidth &&
     sameRow(a.row, b.row),
 );
 
@@ -259,6 +263,12 @@ export function SetsCard({
   // iPhone SE: tighter padding and gaps, so 3 sets and the buttons fit without scrolling (logger-v2-layout.ts).
   const compact = isCompact(width, height);
   const gap = compact ? space[1] : space[2];
+  // One number size for every row of the card, so rows never differ (a long number on one set shrinks them all).
+  const [cellWidth, setCellWidth] = useState(0);
+  const numberSize = useRowNumberSize(
+    model.rows.flatMap((r) => r.cells),
+    cellWidth,
+  );
   return (
     <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3], gap }]}>
       {/* The header and its optional subline sit together (no card gap between them), so the line reads as part of it. */}
@@ -315,6 +325,8 @@ export function SetsCard({
               page={page}
               order={i}
               handlers={handlers}
+              numberSize={numberSize}
+              onBoxWidth={setCellWidth}
             />
             <SpeedCaption row={row} idKey={idKey} />
           </View>

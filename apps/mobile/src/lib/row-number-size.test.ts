@@ -1,33 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { rowNumberSize, tableNumberSize } from './superset-table';
+import { numberWidthEm, ROW_BOX_PAD, rowNumberSize } from './superset-table';
 
-// Box widths seen on phones: ~84 pt for a weight × reps row on a regular iPhone, ~62 pt for a four-box cardio row on a
-// regular iPhone, ~50 pt on an iPhone SE.
+// Box widths seen on phones (screenshots, 2 Dec): ~84 pt for a weight × reps box on a regular iPhone, ~62 pt for an
+// iPhone SE box (20 pt numbers there) and for a four-box cardio row.
+describe('numberWidthEm', () => {
+  it('measures each character of the logging font: narrow "1", ":" and "."', () => {
+    expect(numberWidthEm('30:00')).toBeCloseTo(2.883, 3);
+    expect(numberWidthEm('132.5')).toBeCloseTo(2.451, 3);
+    expect(numberWidthEm('11')).toBeCloseTo(0.72, 3);
+    expect(numberWidthEm('BW')).toBeCloseTo(1.4, 3);
+    expect(numberWidthEm('')).toBe(0);
+  });
+});
+
 describe('rowNumberSize', () => {
-  it('keeps the logging size whenever every number fits, so ordinary rows look exactly as before', () => {
-    expect(rowNumberSize(['132.5', '12'], 84, 24, 1)).toBe(24);
-    expect(rowNumberSize(['60', '8'], 62, 24, 1)).toBe(24);
+  it('keeps the logging size whenever every number fits, so ordinary tables look exactly as before', () => {
+    expect(rowNumberSize(['132.5', '12', '135', '10'], 84, 24, 1)).toBe(24);
+    // iPhone SE: "132.5" at the narrow 20 pt still fits its 62 pt box.
+    expect(rowNumberSize(['132.5', '12'], 62, 20, 1)).toBe(20);
     // The unknown width of the first layout, and empty boxes, never shrink anything.
     expect(rowNumberSize(['30:00'], 0, 24, 1)).toBe(24);
     expect(rowNumberSize(['', ''], 62, 24, 1)).toBe(24);
   });
 
-  it('shrinks the whole row, one size for every box, only when a number would not fit', () => {
-    const size = rowNumberSize(['30:00', '3.2', '6'], 62, 24, 1);
-    expect(size).toBeLessThan(24);
-    expect(size).toBe(tableNumberSize('30:00', 62, 24));
-    // The same size whichever box holds the long number.
-    expect(rowNumberSize(['6', '3.2', '30:00'], 62, 24, 1)).toBe(size);
-    // It fits once shrunk: five characters at the new size fit the box with its padding.
-    expect(5 * 0.56 * size + 8).toBeLessThanOrEqual(62);
+  it('shrinks every box together, only as far as the widest number needs', () => {
+    // "30:00" at 20 pt is ~57.7 pt: more than the 50 pt a 62 pt box leaves. 17 pt fits.
+    const size = rowNumberSize(['30:00', '3.2', '6'], 62, 20, 1);
+    expect(size).toBe(17);
+    expect(numberWidthEm('30:00') * size).toBeLessThanOrEqual(62 - ROW_BOX_PAD);
+    expect(rowNumberSize(['6', '3.2', '30:00'], 62, 20, 1)).toBe(size);
   });
 
   it('works the fit out at the phone text size and gives the size back unscaled', () => {
-    // At 1.4× text, "132.5" no longer fits an 84 pt box at 24 pt (it draws at 33.6 pt).
+    // At 1.4× text "132.5" draws ~82 pt at 24 pt: more than the 72 pt an 84 pt box leaves.
     const big = rowNumberSize(['132.5', '12'], 84, 24, 1.4);
     expect(big).toBeLessThan(24);
-    expect(5 * 0.56 * big * 1.4 + 8).toBeLessThanOrEqual(84 + 0.01);
-    // A short number still fits at 1.4×: unchanged.
+    expect(numberWidthEm('132.5') * big * 1.4).toBeLessThanOrEqual(84 - ROW_BOX_PAD);
+    // Short numbers still fit at 1.4×: unchanged.
     expect(rowNumberSize(['8', '12'], 84, 24, 1.4)).toBe(24);
     // A bad scale reads as 1.
     expect(rowNumberSize(['132.5'], 84, 24, 0)).toBe(24);
