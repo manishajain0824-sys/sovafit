@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coachUnits, distanceToSave } from './coach-units';
+import { coachUnits } from './coach-units';
 
 describe('coachUnits', () => {
   it('keeps an explicit distance choice apart from the weight unit', () => {
@@ -13,21 +13,5 @@ describe('coachUnits', () => {
   it('falls back to lb for a missing or unknown profile', () => {
     expect(coachUnits(null).unitPrefs).toEqual({ weight: 'lb', distance: 'mi' });
     expect(coachUnits({ units: 'stone', distance_unit: 'yd' })).toEqual({ units: 'lb', distanceUnit: null, unitPrefs: { weight: 'lb', distance: 'mi' } });
-  });
-});
-
-describe('distanceToSave', () => {
-  it('leaves an unchosen distance unchosen when the form shows what kg/lb gives', () => {
-    expect(distanceToSave(null, 'lb', 'mi')).toBeNull();
-    expect(distanceToSave(null, 'kg', 'km')).toBeNull();
-  });
-  it('saves a choice that differs from what kg/lb gives', () => {
-    expect(distanceToSave(null, 'lb', 'km')).toBe('km');
-    expect(distanceToSave(null, 'kg', 'mi')).toBe('mi');
-  });
-  it('keeps or changes an existing choice as shown', () => {
-    expect(distanceToSave('km', 'lb', 'km')).toBe('km');
-    expect(distanceToSave('km', 'kg', 'km')).toBe('km');
-    expect(distanceToSave('km', 'lb', 'mi')).toBe('mi');
   });
 });

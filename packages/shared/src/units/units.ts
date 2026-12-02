@@ -166,7 +166,8 @@ export interface UnitPrefs {
 
 /**
  * What display helpers take: the weight unit alone (distance then follows the old rule, kg -> km, lb -> mi) or both
- * preferences. Callers passing 'kg' / 'lb' keep working unchanged.
+ * preferences. Callers passing 'kg' / 'lb' keep working unchanged, but a screen that shows distances must pass both
+ * (guarded by distance-units-guard.test.ts in apps/mobile and apps/web).
  */
 export type UnitsLike = Units | UnitPrefs;
 

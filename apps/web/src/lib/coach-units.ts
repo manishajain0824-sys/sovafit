@@ -14,11 +14,3 @@ export function coachUnits(profile: ProfileUnits): { units: Units; distanceUnit:
   return { units, distanceUnit, unitPrefs: { weight: units, distance: resolveDistanceUnit(distanceUnit, units) } };
 }
 
-/**
- * What the profile form writes to profiles.distance_unit. The form always shows a distance unit; a coach who never
- * chose one and leaves it on what kg/lb would give stays "not chosen" (null), so saving the form never pins a choice
- * they didn't make. Anything else is saved as their choice.
- */
-export function distanceToSave(saved: DistanceUnit | null, weight: Units, shown: DistanceUnit): DistanceUnit | null {
-  return saved === null && shown === resolveDistanceUnit(null, weight) ? null : shown;
-}

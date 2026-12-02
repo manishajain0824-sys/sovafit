@@ -5,7 +5,6 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, ProfileInput, codeForMessage,
 import { acceptableAvatarFiles, type AvatarExt } from '@/lib/avatar-files';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
-import { distanceToSave } from '@/lib/coach-units';
 import { cookies, headers } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
 import { deviceLabel } from '@/lib/coach-security/device-label';
@@ -39,7 +38,8 @@ export async function saveProfile(input: ProfileInput): Promise<ProfileOutcome> 
   const next = parsed.data;
   const supabase = await createServerSupabase();
 
-  const distanceUnit = distanceToSave(coach.distanceUnit, next.units, next.distanceUnit);
+  // Null while the coach never chose one (the form's Distance follows Weight): nothing is pinned for them.
+  const distanceUnit = next.distanceUnit;
   const profileChanged =
     next.firstName !== coach.firstName ||
     next.lastName !== coach.lastName ||

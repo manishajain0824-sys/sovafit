@@ -80,7 +80,7 @@ export default async function ProfilePage() {
             businessName: coach.workspaceName,
             bio: coach.bio,
             units: coach.units,
-            distanceUnit: coach.unitPrefs.distance,
+            distanceUnit: coach.distanceUnit,
           }}
         />
       </Card>

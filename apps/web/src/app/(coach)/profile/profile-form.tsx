@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { BIO_MAX_LENGTH, BUSINESS_NAME_MAX_LENGTH, ProfileInput, characterCount, codeForMessage, errorMessage, type ErrorCode } from '@caltracker/shared';
+import { BIO_MAX_LENGTH, BUSINESS_NAME_MAX_LENGTH, ProfileInput, characterCount, codeForMessage, errorMessage, resolveDistanceUnit, type ErrorCode } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, PhoneActionBar, SelectField, TextAreaField, TextField, errorFromText, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -11,7 +11,7 @@ import { saveProfile } from './actions';
 import styles from './profile.module.css';
 
 type Fields = 'firstName' | 'lastName' | 'businessName' | 'bio';
-type Values = { firstName: string; lastName: string; businessName: string; bio: string; units: 'lb' | 'kg'; distanceUnit: 'km' | 'mi' };
+type Values = { firstName: string; lastName: string; businessName: string; bio: string; units: 'lb' | 'kg'; /** Null: never chosen, follows Weight. */ distanceUnit: 'km' | 'mi' | null };
 
 /** TextField's `error` is optional, not `string | undefined` (exactOptionalPropertyTypes). */
 const errorProp = (message: string | undefined, fallback: ErrorCode = 'field_format') => (message ? { error: errorFromText(message, fallback) } : {});
@@ -123,7 +123,12 @@ export function ProfileForm({ initial, email }: { initial: Values; email: string
         <option value="lb">Pounds (lb)</option>
         <option value="kg">Kilograms (kg)</option>
       </SelectField>
-      <SelectField label="Distance" value={values.distanceUnit} onChange={(e) => set('distanceUnit', e.target.value === 'mi' ? 'mi' : 'km')}>
+      {/* Until the coach picks one, Distance shows what Weight gives (kg -> km, lb -> mi) and saves nothing. */}
+      <SelectField
+        label="Distance"
+        value={resolveDistanceUnit(values.distanceUnit, values.units)}
+        onChange={(e) => set('distanceUnit', e.target.value === 'mi' ? 'mi' : 'km')}
+      >
         <option value="km">Kilometres (km)</option>
         <option value="mi">Miles (mi)</option>
       </SelectField>
