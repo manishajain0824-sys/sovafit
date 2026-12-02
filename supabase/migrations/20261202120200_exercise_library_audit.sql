@@ -8,11 +8,11 @@
 -- nothing.
 --
 -- 1. tracking_type: 107 exercises log something different (all kinds every build knows).
--- 2. tracking_type_v2: 24 cardio machines and sleds/carries get a type only newer builds know; their tracking_type
+-- 2. tracking_type_v2: 23 cardio machines and sleds/carries get a type only newer builds know; their tracking_type
 --    stays exactly what older builds show today.
 -- 3. per_side: 221 one-sided exercises read "/ leg" (every lunge, split squat and step-up, single-leg moves) or
 --    "/ side".
--- 4. default_rows: 121 exercises start with a different number of rows than the app's usual (1 for holds,
+-- 4. default_rows: 122 exercises start with a different number of rows than the app's usual (1 for holds,
 --    drills and cardio sessions, 3 for lifts).
 
 -- 1. tracking_type ------------------------------------------------------------------------------------------------
@@ -142,7 +142,6 @@ from (values
     ('Prowler_Sprint', 'weight_distance'),
     ('Recumbent_Bike', 'cardio_level'),
     ('Rickshaw_Carry', 'weight_distance'),
-    ('Rope_Jumping', 'cardio'),
     ('Rowing_Stationary', 'cardio_level'),
     ('Running_Treadmill', 'cardio_incline'),
     ('Skating', 'cardio'),
@@ -468,6 +467,7 @@ from (values
     ('Quadriceps-SMR', 1),
     ('caltracker:quadruped-rock-back', 1),
     ('Rhomboids-SMR', 1),
+    ('Rope_Jumping', 1),
     ('Round_The_World_Shoulder_Stretch', 1),
     ('Runners_Stretch', 1),
     ('Seated_Biceps', 1),
