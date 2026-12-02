@@ -54,6 +54,34 @@ describe('workoutMatches', () => {
     expect(workoutMatches('press', 'Push', ['Bench Press'])).toBe(true);
   });
 
+  it('finds hyphenated exercises however the words are typed', () => {
+    expect(workoutMatches('push ups', 'Chest', ['Push-Up'])).toBe(true);
+    expect(workoutMatches('pull-ups', 'Back', ['Pull-Up'])).toBe(true);
+    expect(workoutMatches('sit ups', 'Core', ['Sit-up'])).toBe(true);
+    expect(workoutMatches('push ups', 'Chest', ['Pushup'])).toBe(true);
+    expect(workoutMatches('sit ups', 'Core', ['Situp'])).toBe(true);
+    expect(workoutMatches('pull ups', 'Back', ['Pullups'])).toBe(true);
+    expect(workoutMatches('push ups', 'Chest', ['Bench Press'])).toBe(false);
+  });
+
+  it('finds endings and plurals through the shared stemmer', () => {
+    expect(workoutMatches('bench presses', 'Push', ['Bench Press'])).toBe(true);
+    expect(workoutMatches('flies', 'Chest', ['Cable Fly'])).toBe(true);
+    expect(workoutMatches('squatting', 'Legs', ['Back Squat'])).toBe(true);
+  });
+
+  it('matches numbers only as whole numbers', () => {
+    expect(workoutMatches('1', 'Day 10')).toBe(false);
+    expect(workoutMatches('1', 'Day 1')).toBe(true);
+    expect(workoutMatches('10', 'Day 10')).toBe(true);
+    expect(workoutMatches('day 1', 'Day 10')).toBe(false);
+  });
+
+  it('treats a punctuation-only query as empty', () => {
+    expect(searchWords(' - , . ')).toEqual([]);
+    expect(workoutMatches(' - , ', 'Anything')).toBe(true);
+  });
+
   it('finds a hyphenated name written as one word', () => {
     expect(workoutMatches('pushup', 'Chest', ['Push-Up'])).toBe(true);
     expect(workoutMatches('pullups', 'Back', ['Pull-Up'])).toBe(true);

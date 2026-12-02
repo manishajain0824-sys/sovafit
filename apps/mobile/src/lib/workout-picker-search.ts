@@ -2,28 +2,27 @@
 // WORKOUT_SEARCH_MIN workouts, it filters both groups live by the workout's name and the names of its exercises. Every
 // typed word must be found (any order, case and accents ignored): a word matches the start of a word in the name or an
 // exercise ("squat" finds "Back Squat", "lower parv" finds "Parv - Lower"), or, from 4 letters, any part of one written
-// without spaces ("pushup" finds "Push-Up"). A plural finds the singular ("squats" finds "Squat"). Pure.
-import { normalizeSearchText } from '@caltracker/shared';
+// without spaces. Plurals and endings go through the shared formsOf ("squats", "squatting", "presses", "flies").
+// Two neighbouring typed words may also match as one ("push ups" finds "Pushup", "pushups" finds "Push-Up"). A number
+// matches only a whole number ("1" never finds "Day 10"). Pure.
+import { formsOf, normalizeSearchText } from '@caltracker/shared';
 
 /** The search field shows only when the sheet lists MORE than this many workouts (both groups together). */
 export const WORKOUT_SEARCH_MIN = 8;
 
 export const workoutSearchVisible = (total: number): boolean => total > WORKOUT_SEARCH_MIN;
 
-/** The typed words, normalized; empty for a blank query. */
+/** The typed words, normalized; empty for a blank or punctuation-only query (which filters nothing). */
 export function searchWords(query: string): string[] {
   const n = normalizeSearchText(query);
   return n === '' ? [] : n.split(' ');
 }
 
-/** What one typed word may be: itself, and without a plural "s" ("squats" -> "squat"). */
-function formsOf(word: string): string[] {
-  return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? [word, word.slice(0, -1)] : [word];
-}
+const NUMBER = /^\p{N}+$/u;
 
 /**
  * True when every typed word is found in the workout's name or one of its exercise names (see the top of the file).
- * A blank query matches everything.
+ * A blank or punctuation-only query matches everything.
  */
 export function workoutMatches(query: string, name: string, exerciseNames: readonly string[] = []): boolean {
   const want = searchWords(query);
@@ -31,9 +30,16 @@ export function workoutMatches(query: string, name: string, exerciseNames: reado
   const texts = [name, ...exerciseNames].map(normalizeSearchText).filter((t) => t !== '');
   const words = texts.flatMap((t) => t.split(' '));
   const compact = texts.map((t) => t.replace(/ /g, ''));
-  return want.every((w) =>
-    formsOf(w).some((f) => words.some((x) => x.startsWith(f)) || (f.length >= 4 && compact.some((c) => c.includes(f)))),
-  );
+  const found = (w: string): boolean =>
+    NUMBER.test(w)
+      ? words.includes(w)
+      : formsOf(w).some((f) => words.some((x) => x.startsWith(f)) || (f.length >= 4 && compact.some((c) => c.includes(f))));
+  // Each word on its own, or joined with the next one ("push ups" -> "pushups"; never a number); tries both ways.
+  const from = (i: number): boolean =>
+    i >= want.length ||
+    (found(want[i]) && from(i + 1)) ||
+    (i + 1 < want.length && !NUMBER.test(want[i]) && !NUMBER.test(want[i + 1]) && found(want[i] + want[i + 1]) && from(i + 2));
+  return from(0);
 }
 
 /** The exercise names of a planned workout (every block, a pick-one group's options too). */

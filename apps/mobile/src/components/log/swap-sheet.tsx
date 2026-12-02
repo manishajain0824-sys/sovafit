@@ -21,7 +21,7 @@ import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, type PickerData } from '@/lib/workout-swap-api';
 import { swapSheetCopy } from '@/lib/workout-swap-logic';
-import { filterPicker, noMatchLine, planExerciseNames, workoutSearchVisible } from '@/lib/workout-picker-search';
+import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearchVisible } from '@/lib/workout-picker-search';
 import { changedTint, contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
@@ -104,8 +104,9 @@ export function SwapSheet({
         : { coach: [], repeat: [] },
     [past, q],
   );
-  const noMatch = past.state === 'ready' && q.trim() !== '' && shown.coach.length === 0 && shown.repeat.length === 0;
-  // VoiceOver hears once when a search starts finding nothing (accessibilityLiveRegion is Android only), not per letter.
+  const noMatch = past.state === 'ready' && searchWords(q).length > 0 && shown.coach.length === 0 && shown.repeat.length === 0;
+  // Screen readers hear once when a search starts finding nothing, not per letter. Announced here on both platforms,
+  // so the empty state has no live region (Android would read it twice).
   useEffect(() => {
     if (noMatch) AccessibilityInfo.announceForAccessibility(noMatchLine(q));
   }, [noMatch]);
@@ -142,6 +143,7 @@ export function SwapSheet({
                   onChangeText={setQuery}
                   placeholder="Search workouts or exercises"
                   placeholderTextColor={palette.text2}
+                  accessibilityRole="search"
                   accessibilityLabel="Search workouts or exercises"
                   accessibilityHint="Filters the workouts below as you type"
                   autoCorrect={false}
@@ -195,7 +197,7 @@ export function SwapSheet({
               </Text>
             ) : null}
             {noMatch ? (
-              <View testID="picker-search-empty" style={{ gap: space[1], paddingVertical: space[2] }} accessibilityLiveRegion="polite">
+              <View testID="picker-search-empty" style={{ gap: space[1], paddingVertical: space[2] }}>
                 <Text style={[text('body'), styles.bold]}>{noMatchLine(query)}</Text>
                 <Text style={[text('caption'), styles.muted]}>Try another word, or tap Build my own to start from scratch.</Text>
               </View>
