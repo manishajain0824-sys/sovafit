@@ -178,6 +178,12 @@ describe('drop set rules', () => {
     const after = addLoggerDrop(l, ex.id, ex.sets[1]!.id, dropId, 'kg', [], T(2));
     expect(after.blocks[1]!.exercises[0]!.sets.map((s) => s.id)).toEqual([ex.sets[0]!.id, ex.sets[1]!.id, dropId, ex.sets[2]!.id]);
   });
+  it('a superset step with no working set (`from` null) hides it, never falling back to another round', () => {
+    const l = tick(fresh(), 1, 0, 0);
+    const ex = l.blocks[1]!.exercises[0]!;
+    expect(loggerDropButton(ex, 'kg', [], null)).toEqual({ show: false });
+    expect(loggerDropButton(ex, 'kg', [])).toEqual({ show: true, afterSetId: ex.sets[0]!.id });
+  });
   it('a timed exercise never shows it', () => {
     const l = fresh();
     const ex = { ...ex0(l), exerciseName: 'Plank', trackingType: 'time' as const };
