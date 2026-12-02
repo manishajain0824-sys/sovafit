@@ -2,17 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useMemo, useRef, useState } from 'react';
-import {
-  assessmentStatus,
-  assessmentStatusLabel,
-  cycleView,
-  nextAssessment,
-  smartFilter,
-  type AssessmentSlot,
-  type CycleSummary,
-  type IsoDate,
-  type NextAssessment,
-} from '@caltracker/shared';
+import { smartFilter, type AssessmentSlot, type NextAssessment } from '@caltracker/shared';
 import { Button, ErrorText, SearchBox } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { initialsOf } from '@/components/forms/client-pick';
@@ -32,18 +22,6 @@ export type HeroClient = {
   /** The current cycle, for "Same as Initial" when a retest starts here. */
   currentCycleId: string | null;
 };
-
-/** The box's clients from their cycles (`today`: the day their status is worked out for). */
-export function heroClients(clients: { id: string; firstName: string; lastName: string; cycles: CycleSummary[] }[], today: IsoDate): HeroClient[] {
-  return clients.map((c) => ({
-    id: c.id,
-    firstName: c.firstName,
-    lastName: c.lastName,
-    status: assessmentStatusLabel(assessmentStatus(c.cycles, today)),
-    next: nextAssessment(c.cycles),
-    currentCycleId: cycleView(c.cycles).current?.id ?? null,
-  }));
-}
 
 /** Home's box when its data couldn't be read: a line with Retry (a fresh load of Home) instead of an error page. */
 export function RunHeroError() {

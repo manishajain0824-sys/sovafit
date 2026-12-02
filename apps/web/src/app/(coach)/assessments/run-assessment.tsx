@@ -3,7 +3,8 @@ import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadLibrary, loadTemplates } from '../clients/[clientId]/assessments/load';
 import { loadClientAssessments } from './data';
-import { RunHero, heroClients } from './run-hero';
+import { heroClients } from './hero-clients';
+import { RunHero } from './run-hero';
 
 /**
  * "Run an assessment" with its data (AS1, AS2): the box at the top of every Assessments tab. The reads are cached per
