@@ -296,6 +296,20 @@ export function openingStop(log: WorkoutLogDoc, blockOrder: readonly number[], b
 }
 
 /**
+ * One exercise's step on its page: in a superset, the round of its first set not ticked yet (its last round once all
+ * are ticked); elsewhere the page's step. After "Superset with next" the screen stays on the same exercise, at the
+ * round it is up to.
+ */
+export function exerciseStop(log: WorkoutLogDoc, blockIndex: number, exerciseIndex: number): Stop {
+  const block = log.blocks[blockIndex];
+  if (block?.kind !== 'superset') return { blockIndex, exerciseIndex, round: 1 };
+  const g = roundGroups(block).get(exerciseIndex) ?? [];
+  const sets = block.exercises[exerciseIndex]?.sets ?? [];
+  const open = g.findIndex((idx) => idx.some((i) => sets[i]?.completedAt === null));
+  return { blockIndex, exerciseIndex, round: open >= 0 ? open + 1 : Math.max(1, g.length) };
+}
+
+/**
  * Following someone else's tick (the coach logging while the client watches): the step that holds `setId`, on
  * whichever page it is; null when the set is gone or on no page, so the screen stays put.
  */

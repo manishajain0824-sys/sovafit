@@ -58,7 +58,7 @@ export function ClassicHeader({
               </Text>
             ) : null}
           </View>
-          {onMore ? <MoreButton testID="classic-more" label={`More for ${name}: swap or add an exercise`} onPress={onMore} /> : null}
+          {onMore ? <MoreButton testID="classic-more" label={`More for ${name}: swap, add, superset or remove`} onPress={onMore} /> : null}
         </View>
       </View>
     </View>

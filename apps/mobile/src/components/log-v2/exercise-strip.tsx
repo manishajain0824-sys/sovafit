@@ -133,7 +133,7 @@ function BigFace({
         />
       </Pressable>
       {onMore ? (
-        <MoreButton testID={live ? 'strip-more' : 'strip-more-ghost'} label={`More for ${name}: swap or add an exercise`} onPress={live ? onMore : () => undefined} />
+        <MoreButton testID={live ? 'strip-more' : 'strip-more-ghost'} label={`More for ${name}: swap, add, superset or remove`} onPress={live ? onMore : () => undefined} />
       ) : (
         <View style={{ width: space[2] }} />
       )}
