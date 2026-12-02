@@ -1,6 +1,6 @@
 // Logger v2: a single exercise's header (approved mock-up v16, Luis 1 Dec: singles stay like the classic screen).
 // Picture and name (either opens How to: video and steps), Rest, "Last: …", and "•••" (Swap exercise / + Add
-// exercise after this). A sideways swipe on it moves a step either way (StepPager).
+// exercise after this). A sideways swipe on it moves a step either way (the step body's swipe).
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
@@ -12,34 +12,23 @@ import { useTheme } from '@/theme/use-theme';
 import { FitName } from './fit-name';
 import { MoreButton } from './more-button';
 import { PlayBadge } from './play-badge';
-import { StepPager } from './step-pager';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
 
 export function ClassicHeader({
-  stepKey,
   name,
   detail,
   restLine,
   lastLine,
-  prevName,
-  nextName,
-  onPrev,
-  onNext,
   onHowTo,
   onMore,
 }: {
-  stepKey: string;
   name: string;
   detail: ExerciseDetail | undefined;
   /** "Rest 1:30", or null. */
   restLine: string | null;
   /** "Last: 55 lb × 10", or null. */
   lastLine: string | null;
-  prevName: string | null;
-  nextName: string | null;
-  onPrev: () => void;
-  onNext: () => void;
   onHowTo: () => void;
   onMore: (() => void) | null;
 }) {
@@ -48,7 +37,7 @@ export function ClassicHeader({
   const sizes = stripSizes(width, height);
   return (
     <View style={{ marginTop: space[3] }}>
-      <StepPager stepKey={stepKey} prevName={prevName} nextName={nextName} onPrev={onPrev} onNext={onNext} testID="classic-header">
+      <View testID="classic-header">
         <View style={[styles.row, { gap: space[3] }]}>
           <View>
             <ExerciseThumb name={name} detail={detail} testID="classic-thumb" size={sizes.thumb} rounded={sizes.thumbRadius} onPress={onHowTo} />
@@ -71,7 +60,7 @@ export function ClassicHeader({
           </View>
           {onMore ? <MoreButton testID="classic-more" label={`More for ${name}: swap or add an exercise`} onPress={onMore} /> : null}
         </View>
-      </StepPager>
+      </View>
     </View>
   );
 }

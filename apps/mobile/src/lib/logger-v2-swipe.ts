@@ -7,7 +7,7 @@
 //   the move stays within 12 pt up or down and is clearly sideways. A vertical scroll is never claimed.
 // - Never while a finger is on a set row (the row's own swipe: Delete leftward; a rightward swipe on a closed row
 //   comes back as the row's "page back", which moves one step back).
-// - The superset strip and the single header keep their own native pager; they sit outside this handler.
+// - The handler wraps the whole step (strip / single header too): there is no other pager to move a second step.
 
 /** Sideways distance at which the body claims the swipe (a tap that moves this far is not a tap). */
 export const SWIPE_CLAIM_X = 8;

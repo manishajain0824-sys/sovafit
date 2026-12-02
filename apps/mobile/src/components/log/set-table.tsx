@@ -142,6 +142,18 @@ export class FieldNav {
    * Leaving a box: forgotten a moment later, unless another box takes the focus meanwhile (moving from one box to the
    * next blurs the first just before focusing the second), so the outline and the bar don't flicker.
    */
+  /**
+   * Forgets the focused box now (logger v2: a move to another step hides the step that holds it, so its blur no longer
+   * reaches here and the outline would otherwise stay).
+   */
+  forget(): void {
+    if (this.blurTimer) clearTimeout(this.blurTimer);
+    this.blurTimer = null;
+    if (this.current === null && this.currentSet === null) return;
+    this.current = null;
+    this.currentSet = null;
+    this.listeners.forEach((l) => l());
+  }
   blurred(key: string): void {
     if (this.current !== key) return;
     if (this.blurTimer) clearTimeout(this.blurTimer);
