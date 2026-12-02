@@ -84,7 +84,7 @@ export default function FoodProgressScreen() {
                           (d.state === 'none' || d.state === 'future') && styles.dotFaint,
                         ]}
                       >
-                        {d.state === 'hit' ? <Text style={text('sectionHeading')}>✓</Text> : null}
+                        {d.state === 'hit' ? <Text style={[text('sectionHeading'), styles.onBrand]}>✓</Text> : null}
                       </View>
                       {period === 'week' ? <Text style={text('caption')}>{d.dow}</Text> : null}
                     </View>
@@ -133,6 +133,8 @@ const styles = StyleSheet.create({
   dotCol: { width: '14.28%', alignItems: 'center', gap: 4, marginBottom: 6 },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.card },
   dotHit: { backgroundColor: palette.brand, borderColor: palette.line },
+  // The ✓ on the copper dot: copper stays copper in Dark, so the tick stays near-black (ink turns ivory).
+  onBrand: { color: palette.onBrand },
   dotUnder: { backgroundColor: palette.bg, borderColor: palette.line },
   dotFaint: { backgroundColor: palette.bg, borderColor: palette.border },
 });
