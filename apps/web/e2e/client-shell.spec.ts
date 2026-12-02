@@ -118,18 +118,20 @@ test('opened from Home it starts at the top, and Back returns to where Home was'
   await page.goto('/home');
   const list = page.getByRole('list', { name: 'Clients who need attention' });
   await expect(list).toBeVisible();
-  const showAll = page.getByRole('button', { name: /^Show all \d+$/ });
-  if (await showAll.isVisible()) await showAll.click();
-  const row = list.locator(`a[href="/clients/${clientId}"]`);
-  // Home scrolled down to the row (and a bit further when the page allows), as a coach would.
+  // The lowest row Home shows as it is (no "Show all": Home draws the list short again when it comes back, so a row
+  // only "Show all" revealed would be gone, and so would the height to land at). The client made here keeps the list
+  // from being empty; on a shared CI workspace it may sit behind "Show all".
+  const row = list.getByRole('listitem').last().locator('a[href^="/clients/"]').first();
+  const href = await row.getAttribute('href');
+  expect(href).toMatch(/^\/clients\/[0-9a-f-]{36}$/);
   await row.scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, 120));
   const homeY = await page.evaluate(() => window.scrollY);
   expect(homeY).toBeGreaterThan(0);
 
   await row.click();
-  await expect(page).toHaveURL(new RegExp(`/clients/${clientId}$`));
-  await expect(page.getByRole('heading', { level: 1, name: `Scrolly ${last}` })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+  await expect(page.getByRole('navigation', { name: 'Client sections' })).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
   await page.goBack();
