@@ -97,6 +97,8 @@ for (const { size, use } of SIZES) {
       // Seen: it leaves Needs attention.
       await expect.poll(async () => (await admin.from('client_flags').select('coach_seen_at').eq('client_id', clientId).eq('region', 'knee').single()).data?.coach_seen_at ?? null).not.toBeNull();
       await page.goto('/home');
+      // Home is a shell page: wait for its data before looking for (the absence of) a row.
+      await expect(page.getByRole('region', { name: 'Needs attention' })).toBeVisible();
       if (await showAll.isVisible()) await showAll.click();
       await expect(page.getByRole('listitem').filter({ hasText: `Vale ${tag}` }).filter({ hasText: 'added: Right knee' })).toHaveCount(0);
     });
