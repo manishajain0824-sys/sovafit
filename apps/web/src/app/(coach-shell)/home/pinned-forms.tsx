@@ -22,12 +22,15 @@ type Result = { ok: true } | { ok: false; code: ErrorCode };
 
 /** The card shows this many pins first, then "Show all N". */
 const SHOWN = 5;
+/** Up to this many pins, each "Fill in" is the copper primary button; more, and they are outlined (secondary). */
+const FEW_PINS = 2;
 /** Never a real list of pins: makes the card take the server's order on its next render. */
 const STALE = '\u0000stale';
 
 /**
  * Home's "Pinned forms" card (2026-11-28, coach feedback; mockup home-pinned-forms): the coach's own pinned forms in
- * his order. The whole row, or its full-width "Fill in" button (2026-12-02, coach feedback: one tap), asks who it is
+ * his order. The whole row, or its full-width "Fill in" button under it (2026-12-02, coach feedback: make it obvious,
+ * one tap; copper for 1–2 pins, outlined from 3), asks who it is
  * for (a client, or a new person by name: FillInDialog, the same "Who is it for?" as Assessments › Forms) and opens
  * the in-person fill-in screen. ⋯ has Unpin, Move up and Move down; Edit opens "Pinned forms on Home". Every change shows
  * at once and is saved straight away. If a save fails, the card says so and shows the order saved on the server.
@@ -129,6 +132,9 @@ export function PinnedForms({
   const move = (id: string, by: -1 | 1) => reorder(movePin(pinnedIds, id, by));
   const sendable = forms.filter((f) => f.outline !== null);
   const shown = showAll ? pinned : pinned.slice(0, SHOWN);
+  // Copper "Fill in" (as "Start assessment") while there are 1 or 2 pins; from 3 on, the outlined secondary button, so
+  // Home never shows a wall of copper buttons (UI rules §4: copper is the view's main action).
+  const fewPins = pinned.length <= FEW_PINS;
   const fill = (f: PinForm) => (f.outline === null ? undefined : () => setFilling(f.id));
 
   const edit = (label: string, variant: 'quiet' | 'secondary') => (
@@ -181,6 +187,8 @@ export function PinnedForms({
                 openLabel={`${f.name}: fill in`}
                 footer={
                   <Button
+                    variant={fewPins ? 'primary' : 'secondary'}
+                    size={fewPins ? 'regular' : 'compact'}
                     onClick={() => setFilling(f.id)}
                     disabled={f.outline === null}
                     disabledReason="This form was saved by a newer version. Reload the page."

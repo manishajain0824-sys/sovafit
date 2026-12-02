@@ -34,7 +34,9 @@ afterEach(() => {
   host.remove();
 });
 
-const render = () => act(() => root.render(<PinnedForms forms={FORMS} pins={['f1', 'f2']} clients={[]} onRefresh={() => {}} />));
+const MORE = [3, 4, 5].map((n) => ({ id: `f${n}`, name: `Form ${n}`, outline: '1 section · 3 questions' }));
+const render = (pins = ['f1', 'f2']) =>
+  act(() => root.render(<PinnedForms forms={[...FORMS, ...MORE]} pins={pins} clients={[]} onRefresh={() => {}} />));
 const fillIn = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="Fill in ${name}"]`);
 
 describe('PinnedForms: Fill in', () => {
@@ -45,8 +47,20 @@ describe('PinnedForms: Fill in', () => {
     expect(button.textContent).toBe('Fill in');
     expect(button.querySelector('svg')).not.toBeNull();
     expect(button.className).toMatch(/primary/);
+    expect(button.className).not.toMatch(/compact/);
     expect(button.closest('[class*="listRowFooter"]')).not.toBeNull();
     expect(host.querySelector('button[aria-label="Assessment Questionnaire: fill in"]')!.contains(button)).toBe(false);
+  });
+
+  it('from 3 pins on, every Fill in is the outlined compact button (no wall of copper)', () => {
+    render(['f1', 'f2', 'f3', 'f4', 'f5']);
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>('button[aria-label^="Fill in "]')];
+    expect(buttons).toHaveLength(5);
+    for (const b of buttons) {
+      expect(b.className).toMatch(/secondary/);
+      expect(b.className).toMatch(/compact/);
+      expect(b.className).not.toMatch(/primary/);
+    }
   });
 
   it('opens "Who is it for?" for that form', () => {
