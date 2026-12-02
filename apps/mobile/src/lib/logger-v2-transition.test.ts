@@ -54,7 +54,9 @@ describe('logger v2 step transition: interrupted moves never snap', () => {
     const two = startMove(one, positionAt(one, now), 0, 'B1', 1, W, false, now);
     const after = xs(two, now);
     expect(after.A2).toBe(before.A2);
-    if ('A1' in after) expect(after.A1).toBe(before.A1);
+    // A1 is still on screen 30% through (eased): it must be kept, exactly where it was.
+    expect(before.A1).toBeGreaterThan(-400);
+    expect(after).toHaveProperty('A1', before.A1);
     expect(after.B1).toBe(before.A2 + 400);
     expect(xs(two, now + two.ms)).toMatchObject({ A2: -400, B1: 0 });
     expect(two.ms).toBeLessThanOrEqual(STEP_MAX_MS);

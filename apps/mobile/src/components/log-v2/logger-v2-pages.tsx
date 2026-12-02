@@ -85,6 +85,9 @@ function useElapsed(startedAt: string): string {
  * Stops animated values and reads their real values back (from the native side when they run there), then calls
  * `done` once with all of them; after `timeoutMs` without an answer, `fallback` is used instead (never stuck).
  */
+/** How often the read-back answered vs. the 120 ms fallback won (development builds log it: a high rate is a hitch). */
+export const readBackStats = { answered: 0, fallback: 0 };
+
 function readBack(values: Animated.Value[], done: (v: number[]) => void, fallback: () => number[], timeoutMs = 120): void {
   const out: number[] = [];
   let left = values.length;
@@ -95,12 +98,20 @@ function readBack(values: Animated.Value[], done: (v: number[]) => void, fallbac
     clearTimeout(timer);
     done(v);
   };
-  const timer = setTimeout(() => finishWith(fallback()), timeoutMs);
+  const timer = setTimeout(() => {
+    if (settledOnce) return;
+    readBackStats.fallback += 1;
+    if (__DEV__) console.warn(`[logger-v2] read-back fallback won (${readBackStats.fallback} of ${readBackStats.fallback + readBackStats.answered} moves)`);
+    finishWith(fallback());
+  }, timeoutMs);
   values.forEach((value, i) =>
     value.stopAnimation((x) => {
       out[i] = x;
       left -= 1;
-      if (left === 0) finishWith(out);
+      if (left === 0 && !settledOnce) {
+        readBackStats.answered += 1;
+        finishWith(out);
+      }
     }),
   );
 }
@@ -187,6 +198,10 @@ export function LoggerV2Pages({
   const shown = stepOnScreen(held, log, blockOrder, blockIndex);
   if (shown.hold && (held === null || held.blockId !== shown.hold.blockId || stopKey(held.stop) !== stopKey(shown.hold.stop))) setHeld(shown.hold);
   const at = shown.at;
+  const liveRef = useRef({ log, blockIndex, sections });
+  liveRef.current = { log, blockIndex, sections };
+  const onPlaceRef = useRef(onPlace);
+  onPlaceRef.current = onPlace;
   const atRef = useRef(at);
   atRef.current = at;
   // Moving between steps (lib/logger-v2-transition.ts). A move is a Scene of layers plus its own animated values,
@@ -196,7 +211,7 @@ export function LoggerV2Pages({
   const screenReader = useScreenReaderSetting() ?? false;
   const [bodyWidth, setBodyWidth] = useState(windowWidth);
   type Motion = { scene: Scene<Stop>; t: Animated.Value; f: Animated.Value; drag: Animated.Value; run: boolean };
-  const makeMotion = (scene: Scene<Stop>, run: boolean): Motion => ({ scene, t: new Animated.Value(scene.t0), f: new Animated.Value(0), drag: new Animated.Value(0), run });
+  const makeMotion = (scene: Scene<Stop>, run: boolean, drag = 0): Motion => ({ scene, t: new Animated.Value(scene.t0), f: new Animated.Value(0), drag: new Animated.Value(drag), run });
   const [motion, setMotion] = useState<Motion>(() => makeMotion(settled<Stop>({ blockIndex: -1, exerciseIndex: 0, round: 1 }), false));
   const motionRef = useRef(motion);
   motionRef.current = motion;
@@ -208,6 +223,12 @@ export function LoggerV2Pages({
   const fieldNav = useContext(FieldNavContext);
   /** A move whose start position is being read back from the native side (one frame); taps meanwhile are ignored. */
   const moving = useRef(false);
+  // The set row whose Delete is open (one at a time), and whether the current touch started on it.
+  const openRow = useRef<{ current: () => void } | null>(null);
+  const touchOnOpenRow = useRef(false);
+  const queuedMove = useRef<{ to: Stop; way: -1 | 1 } | null>(null);
+  /** A finger is on the step (a drag): when a move ends under it, the finger's offset and its neighbour carry over. */
+  const fingerDown = useRef(false);
   const styleCache = useRef<{ motion: unknown; width: number; sig: string; reduce: boolean | undefined; map: Map<string, object> } | null>(null);
   const sameStep = (a: Stop, b: Stop) => stopKey(a) === stopKey(b);
 
@@ -215,21 +236,40 @@ export function LoggerV2Pages({
   const [advance, setAdvance] = useState<{ to: Stop; name: string; from: string } | null>(null);
   const pendingTick = useRef<{ from: string; setId: string; at: number } | null>(null);
 
-  const go = (to: Stop | null, way: -1 | 1) => {
-    if (!to || moving.current) return;
+  /**
+   * Moves one step. `queue`: a move asked for while another's start is being read back runs right after it (the coach
+   * follow); otherwise (a tap) it is ignored, as the screen hasn't reached the step the tap was about.
+   */
+  const go = (to: Stop | null, way: -1 | 1, queue = false) => {
+    if (!to) return;
+    if (moving.current) {
+      if (queue) queuedMove.current = { to, way };
+      return;
+    }
+    const nowAt = atRef.current;
+    if (nowAt && stopKey(nowAt) === stopKey(to)) return;
     pendingTick.current = null;
     setAdvance(null);
     Keyboard.dismiss();
-    // The step holding a focused box is about to be hidden: its blur won't reach the keyboard bar, so forget it now.
+    // The step holding a focused box is about to be hidden: its blur won't reach the keyboard bar, so forget it now;
+    // an open row's Delete closes.
     fieldNav?.forget();
+    openRow.current?.current();
+    openRow.current = null;
+    // Lands with the log, page and sections as they are when the move starts (a sync or the coach may have changed
+    // them during the read-back), then runs a move queued meanwhile.
     const land = (scene: Scene<Stop> | null) => {
       if (scene) setMotion(makeMotion(scene, true));
       dragged.current = 0;
       setPeeking(0);
-      setHeld(holdStop(log, to));
-      if (to.blockIndex === blockIndex) return;
-      const place = placeOfBlock(sections, to.blockIndex);
-      if (place) onPlace(place);
+      setHeld(holdStop(liveRef.current.log, to));
+      if (to.blockIndex !== liveRef.current.blockIndex) {
+        const place = placeOfBlock(liveRef.current.sections, to.blockIndex);
+        if (place) onPlaceRef.current(place);
+      }
+      const queued = queuedMove.current;
+      queuedMove.current = null;
+      if (queued) requestAnimationFrame(() => goRef.current(queued.to, queued.way, true));
     };
     const now = atRef.current;
     if (screenReaderRef.current || !now) return land(null);
@@ -285,6 +325,7 @@ export function LoggerV2Pages({
         // The steps follow the finger (only a little at an end), the neighbours drawn beside the step.
         // Only the neighbour the finger is heading to is drawn (and swapped if it turns round).
         onPanResponderGrant: (_e, g) => {
+          fingerDown.current = true;
           if (reduceRef.current || screenReaderRef.current) return;
           const m = motionRef.current;
           if (m.scene.layers.length === 1) setPeeking(g.dx < 0 ? 1 : -1);
@@ -298,13 +339,17 @@ export function LoggerV2Pages({
           if (peekingRef.current !== 0 && peekingRef.current !== side) setPeeking(side);
         },
         onPanResponderRelease: (_e, g) => {
+          fingerDown.current = false;
           const way = swipeStep(g.dx, g.dy, g.vx);
           const { prev, next } = stepsRef.current;
           if (way > 0 && next) return goRef.current(next, 1);
           if (way < 0 && prev) return goRef.current(prev, -1);
           springRef.current();
         },
-        onPanResponderTerminate: () => springRef.current(),
+        onPanResponderTerminate: () => {
+          fingerDown.current = false;
+          springRef.current();
+        },
       }),
     [],
   );
@@ -319,7 +364,7 @@ export function LoggerV2Pages({
       const to = tickedSetStop(log, blockOrder, recentSetId);
       const now = atRef.current;
       if (!to || (now && stopKey(to) === stopKey(now))) return;
-      goRef.current(to, now && to.blockIndex < now.blockIndex ? -1 : 1);
+      goRef.current(to, now && to.blockIndex < now.blockIndex ? -1 : 1, true);
     };
     if (!Keyboard.isVisible()) return move();
     const sub = Keyboard.addListener('keyboardDidHide', move);
@@ -351,7 +396,6 @@ export function LoggerV2Pages({
   }, [advance]);
 
   // One swiped row open at a time; no pager to hold (the strip is the only sideways move).
-  const openRow = useRef<{ current: () => void } | null>(null);
   const swipeHost = useMemo<RowSwipeHost>(
     () => ({
       // A finger down on a set row: the body swipe stays out of it (the row's own swipe).
@@ -361,6 +405,9 @@ export function LoggerV2Pages({
       opened: (close) => {
         if (openRow.current && openRow.current !== close) openRow.current.current();
         openRow.current = close;
+      },
+      touched: (openHere) => {
+        touchOnOpenRow.current = openHere;
       },
       // A rightward swipe on a closed row: one step back, as a body swipe would be.
       pageBack: () => {
@@ -407,7 +454,11 @@ export function LoggerV2Pages({
       Animated.timing(motion.f, { toValue: 1, duration: scene.ms, easing, useNativeDriver: true }),
     ]);
     anim.start(({ finished }) => {
-      if (finished) setMotion((m) => (m === motion ? makeMotion(finish(m.scene), false) : m));
+      if (!finished) return;
+      // A finger that started dragging during the move keeps its offset, and its neighbour is drawn beside the step.
+      const held = fingerDown.current && !reduceRef.current ? dragged.current : 0;
+      setMotion((m) => (m === motion ? makeMotion(finish(m.scene), false, held) : m));
+      if (held !== 0) setPeeking(held < 0 ? 1 : -1);
     });
     return () => anim.stop();
     // makeMotion only builds values.
@@ -555,7 +606,20 @@ export function LoggerV2Pages({
           </View>
           {/* The step: a sideways swipe anywhere on it moves one step (it wraps the vertical scroll, so it can take a
               slightly diagonal swipe first); the old step slides out while the new one slides in. */}
-          <View testID="step-body" style={[styles.fill, styles.clip]} onLayout={(e) => setBodyWidth(e.nativeEvent.layout.width)} {...bodySwipe.panHandlers}>
+          <View
+            testID="step-body"
+            style={[styles.fill, styles.clip]}
+            onLayout={(e) => setBodyWidth(e.nativeEvent.layout.width)}
+            {...bodySwipe.panHandlers}
+            // A touch anywhere but the open row closes its Delete (rows report first: their touch starts before ours).
+            onTouchStart={() => {
+              if (openRow.current && !touchOnOpenRow.current) {
+                openRow.current.current();
+                openRow.current = null;
+              }
+              touchOnOpenRow.current = false;
+            }}
+          >
             {scene ? (
               [...scene.layers]
                 .sort((x, y) => (x.slot === 0 ? 1 : 0) - (y.slot === 0 ? 1 : 0))
