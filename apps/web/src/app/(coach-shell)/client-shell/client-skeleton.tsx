@@ -6,6 +6,7 @@ import page from '@/app/(coach)/clients/[clientId]/client-page.module.css';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { cx } from '@/components/ui/cx';
 import type { ClientTabSegment } from '@/lib/client-shell-paths';
+import { rememberUrl } from '@/lib/history-back';
 import shell from '../shell.module.css';
 import styles from './client-skeleton.module.css';
 
@@ -28,6 +29,12 @@ export function swipedTabs(): number {
 export function ClientPageSkeleton({ tab }: { tab?: ClientTabSegment | null | undefined }) {
   const current = tab === 'body' ? 'metrics' : tab;
   const strip = useRef<HTMLDivElement>(null);
+  // The address (the calendar's week, say) is remembered as soon as the page is drawn, as the server page's calendar
+  // did on arrival: "Back to …" from a page opened straight after uses it (browsers without the Navigation API), even
+  // before the coach check and the data are in.
+  useEffect(() => {
+    rememberUrl();
+  }, []);
   useEffect(() => {
     const el = strip.current;
     if (!el) return;

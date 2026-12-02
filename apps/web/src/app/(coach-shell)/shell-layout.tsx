@@ -6,6 +6,7 @@ import { Button, ErrorText } from '@/components/ui';
 import { NO_CHROME_DATA, loadChromeData, type ChromeData } from '@/lib/coach-gate/chrome-data';
 import type { GateCoach } from '@/lib/coach-gate/gate';
 import { CoachProvider, useCoachGate } from '@/lib/coach-gate/use-coach';
+import { installShellScrollRestore } from '@/lib/shell-scroll-restore';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { THEME_COOKIE, appearanceFromCookie, themeChrome } from '@/lib/theme';
 import { CoachChrome, SkipLink } from '../(coach)/coach-chrome';
@@ -19,6 +20,9 @@ import styles from './shell.module.css';
  * database accepts, else away to sign-in, /not-a-coach or /security), then the same frame as every other coach page
  * (CoachChrome) with the page inside. The page itself only renders once the gate has let the coach through.
  */
+// Back/Forward to a shell page land where the coach was, once its data has drawn it (lib/shell-scroll-restore.ts).
+if (typeof window !== 'undefined') installShellScrollRestore();
+
 export function ShellLayout({ children }: { children: ReactNode }) {
   useSavedAppearance();
   return (

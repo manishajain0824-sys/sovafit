@@ -106,3 +106,36 @@ test('old client links still land on their tab', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/metrics$`));
   await expect(page.getByRole('navigation', { name: 'Client sections' }).getByRole('link', { name: 'Metrics', exact: true })).toHaveAttribute('aria-current', 'page');
 });
+
+test('opened from Home it starts at the top, and Back returns to where Home was', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 390, height: 640 });
+  const workspaceId = await demoWorkspace(admin);
+  const last = `Top${Date.now() % 100000}`;
+  const clientId = await freshClient(admin, workspaceId, 'Scrolly', last);
+  created.push(clientId);
+  await signInAsCoach(page);
+  await page.goto('/home');
+  const list = page.getByRole('list', { name: 'Clients who need attention' });
+  await expect(list).toBeVisible();
+  // The lowest row Home shows as it is (no "Show all": Home draws the list short again when it comes back, so a row
+  // only "Show all" revealed would be gone, and so would the height to land at). The client made here keeps the list
+  // from being empty; on a shared CI workspace it may sit behind "Show all".
+  const row = list.getByRole('listitem').last().locator('a[href^="/clients/"]').first();
+  const href = await row.getAttribute('href');
+  expect(href).toMatch(/^\/clients\/[0-9a-f-]{36}$/);
+  await row.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 120));
+  const homeY = await page.evaluate(() => window.scrollY);
+  expect(homeY).toBeGreaterThan(0);
+
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+  await expect(page.getByRole('navigation', { name: 'Client sections' })).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(row).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(homeY - 40);
+});
