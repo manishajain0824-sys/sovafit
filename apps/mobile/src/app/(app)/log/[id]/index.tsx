@@ -994,6 +994,12 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     ]);
   };
 
+  /** Logger v2 ••• "Remove exercise": the same question and removal as the Swap sheet's (the menu has closed by now). */
+  const removeFromMenu = (logExerciseId: string) => {
+    const ex = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
+    if (ex) confirmRemoveExercise(ex);
+  };
+
   /**
    * Remove exercise, from the bottom of its Swap sheet (no ··· menu any more): the sheet closes, then the same question
    * as before (after the sheet has gone: iOS can't show an alert while a sheet is still closing).
@@ -1430,6 +1436,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             addExerciseReason={(blockId) => (canAddLogExercise(log) || canAddToSuperset(log, blockId) ? null : ADD_EXERCISE_LIMIT)}
             onSupersetWithNext={can.addExercise ? supersetWithNextNow : null}
             onSplitFromSuperset={can.addExercise ? splitFromSupersetNow : null}
+            onRemoveExercise={can.more ? removeFromMenu : null}
             showInfo={setInfo}
             toast={
               // One bar at a time, and nothing hides a pending Undo: "sets filled" waits until a set delete's or Mark

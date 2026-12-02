@@ -150,6 +150,7 @@ export function LoggerV2Pages({
   addExerciseReason,
   onSupersetWithNext = null,
   onSplitFromSuperset = null,
+  onRemoveExercise = null,
   showInfo,
   toast,
   toastOpen,
@@ -190,6 +191,11 @@ export function LoggerV2Pages({
   onSupersetWithNext?: ((blockId: string) => void) | null;
   /** "Remove from superset" on a superset exercise's ••• menu (shared splitFromSuperset); null hides it. */
   onSplitFromSuperset?: ((blockId: string, logExerciseId: string) => void) | null;
+  /**
+   * "Remove exercise", last on the ••• menu (red): the screen's usual confirm, then removeLogExercise (the same path as
+   * the Swap sheet's). Null hides it (read only).
+   */
+  onRemoveExercise?: ((logExerciseId: string) => void) | null;
   showInfo: (info: { title: string; lines: string[]; testID: string }) => void;
   toast: ReactNode;
   toastOpen: boolean;
@@ -591,6 +597,9 @@ export function LoggerV2Pages({
                 onPress: () => onSplitFromSuperset(block.id, ex.logExerciseId),
               },
             ]
+          : []),
+        ...(onRemoveExercise
+          ? [{ title: 'Remove exercise', testID: 'menu-remove-exercise', destructive: true, onPress: () => onRemoveExercise(ex.logExerciseId) }]
           : []),
       ]
     : [];
