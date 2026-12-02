@@ -116,9 +116,9 @@ describe('logger v2 step transition: swipes', () => {
 });
 
 describe('logger v2 step transition: timing and Reduce Motion', () => {
-  it('about 240 ms for a full move; scaled for what is left; within 120–360 ms', () => {
-    expect(STEP_MS).toBeGreaterThanOrEqual(220);
-    expect(STEP_MS).toBeLessThanOrEqual(260);
+  it('about 380 ms for a full move; scaled for what is left; within 260–520 ms', () => {
+    expect(STEP_MS).toBeGreaterThanOrEqual(340);
+    expect(STEP_MS).toBeLessThanOrEqual(420);
     expect(moveMs(1, false)).toBe(STEP_MS);
     expect(moveMs(0.1, false)).toBe(STEP_MIN_MS);
     expect(moveMs(-1.9, false)).toBe(STEP_MAX_MS);
