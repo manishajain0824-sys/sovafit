@@ -1050,6 +1050,7 @@ export {
   loggerStops,
   nextStop,
   openingStop,
+  exerciseStop,
   pastSummary,
   prevStop,
   sameStop,

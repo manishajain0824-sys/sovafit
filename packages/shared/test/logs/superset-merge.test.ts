@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-
   addLogExercise,
   canSplitFromSuperset,
   completeSet,
@@ -13,6 +12,7 @@ import {
 } from '../../src/logs/ops';
 import { MAX_LOG_BLOCKS, WorkoutLogDoc } from '../../src/logs/schema';
 import { blockSteps, supersetRoundSets } from '../../src/logs/flow';
+import { exerciseStop } from '../../src/logs/logger-v2';
 import { startLogFromWorkout } from '../../src/logs/start';
 import { MAX_SUPERSET_EXERCISES } from '../../src/workouts/superset-marks';
 import { fixtureSectionedWorkout, fixtureWorkout, uuid } from './fixture';
@@ -194,5 +194,20 @@ describe('splitFromSuperset', () => {
     });
     expect(canSplitFromSuperset(full, ss.id, ss.exercises[0]!.id)).toBe(false);
     expect(splitFromSuperset(full, ss.id, ss.exercises[0]!.id, makeId, T1)).toBe(full);
+  });
+});
+
+describe('exerciseStop (the screen stays on the same exercise after merging)', () => {
+  it('lands on the round of the first set not ticked, the last round once all are ticked', () => {
+    let log = workout();
+    const a = log.blocks[2]!.exercises[0]!;
+    log = completeSet(log, a.sets[0]!.id, T0);
+    const merged = supersetWithNext(log, log.blocks[2]!.id, T1);
+    expect(exerciseStop(merged, 2, 0)).toEqual({ blockIndex: 2, exerciseIndex: 0, round: 2 });
+    expect(exerciseStop(merged, 2, 1)).toEqual({ blockIndex: 2, exerciseIndex: 1, round: 1 });
+    let all = merged;
+    for (const s of a.sets) all = completeSet(all, s.id, T1);
+    expect(exerciseStop(all, 2, 0)).toEqual({ blockIndex: 2, exerciseIndex: 0, round: 3 });
+    expect(exerciseStop(log, 3, 0)).toEqual({ blockIndex: 3, exerciseIndex: 0, round: 1 });
   });
 });
