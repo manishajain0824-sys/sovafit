@@ -78,10 +78,19 @@ export async function fillSignIn(page: Page, email: string, password: string) {
   ]).catch(() => undefined);
 }
 
+/**
+ * On Home, drawn. Home is a shell page: the browser checks the session after the address is already /home, so a test
+ * that goes on straight away (clears cookies, opens another page) can race that check's own redirect.
+ */
+export async function expectHome(page: Page) {
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+}
+
 /** Signs in through the real sign-in form (the setup project, and specs that test signing in itself). */
 export async function signInThroughForm(page: Page, email = COACH_EMAIL, password = 'demo-password-123') {
   await fillSignIn(page, email, password);
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import { demoWorkspace, freshClient, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
-import { listRow, programCell, serviceClient, signInAsCoach, openProgramSettings, workoutNotes } from './helpers';
+import { listRow, programCell, serviceClient, signInAsCoach, openProgramSettings, workoutNotes, expectHome } from './helpers';
 
 // Back and iOS swipe-back go exactly one step (ui-rules §8): every sheet, pop-up, menu and full-screen editor is one
 // step of history, so Back closes it and stays on the page under it; a page with unsaved changes asks "Discard
@@ -260,7 +260,7 @@ for (const [device, size] of [
       // Discard on a link follows it, and Back from there comes back to the workout (one step).
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
       await discard(page).getByRole('button', { name: 'Discard' }).click();
-      await expect(page).toHaveURL(/\/home$/);
+      await expectHome(page);
       await page.goBack();
       await expect(page).toHaveURL(new RegExp(`/workouts/${w.id}$`));
     });
