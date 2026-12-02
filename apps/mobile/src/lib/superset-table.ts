@@ -238,9 +238,22 @@ export function numberWidthEm(text: string): number {
 
 /**
  * What a logger box leaves for its number: its 4 pt padding and 1.5 pt border each side (the bigger focused border is
- * only drawn while typing, when the box scrolls instead of wrapping), and 1 pt to spare.
+ * only drawn while typing, when the box scrolls instead of wrapping), and 1 pt to spare. TIGHT_BOX_PAD: a box with
+ * 2 pt padding (a row of three or more boxes, see rowBoxes).
  */
 export const ROW_BOX_PAD = 2 * 4 + 2 * 1.5 + 1;
+export const TIGHT_BOX_PAD = 2 * 2 + 2 * 1.5 + 1;
+
+/**
+ * How the classic logger shares a row between its boxes. Two boxes (weight × reps) split it evenly, as before. With
+ * three or more (a cardio row: time, distance and incline or level) the time box is half as wide again, since
+ * "30:00" is the longest number on the row, and every box keeps 2 pt padding instead of 4, so the numbers stay
+ * readable on an iPhone SE.
+ */
+export function rowBoxes(fields: readonly string[]): { flex: number[]; tight: boolean } {
+  const many = fields.length >= 3;
+  return { flex: fields.map((f) => (many && f === 'duration' ? 1.5 : 1)), tight: many };
+}
 /** The smallest number a logger box draws, on screen. */
 const MIN_DRAWN = 12;
 
@@ -252,13 +265,24 @@ const MIN_DRAWN = 12;
  * maximum): the box draws `size × textScale`, so the fit is worked out at that size and given back unscaled.
  * Unknown width (first layout): `size`.
  */
-export function rowNumberSize(texts: readonly string[], boxWidth: number, size: number, textScale: number): number {
+export function rowNumberSize(
+  texts: readonly string[],
+  boxWidth: number,
+  size: number,
+  textScale: number,
+  opts: { flex?: readonly number[]; pad?: number } = {},
+): number {
   if (boxWidth <= 0) return size;
   const scale = textScale > 0 ? textScale : 1;
-  const widest = Math.max(0, ...texts.map(numberWidthEm));
-  const room = boxWidth - ROW_BOX_PAD;
-  if (widest === 0 || widest * size * scale <= room) return size;
-  const drawn = Math.max(MIN_DRAWN, Math.floor(room / widest));
+  const pad = opts.pad ?? ROW_BOX_PAD;
+  // The largest drawn size at which every text fits its own box (boxWidth is a 1-wide box; flex widens one).
+  let fit = Infinity;
+  texts.forEach((t, i) => {
+    const em = numberWidthEm(t);
+    if (em > 0) fit = Math.min(fit, (boxWidth * (opts.flex?.[i] ?? 1) - pad) / em);
+  });
+  if (fit >= size * scale) return size;
+  const drawn = Math.max(MIN_DRAWN, Math.floor(fit));
   return Math.min(size, drawn / scale);
 }
 

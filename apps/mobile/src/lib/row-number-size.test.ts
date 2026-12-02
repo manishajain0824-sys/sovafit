@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { numberWidthEm, ROW_BOX_PAD, rowNumberSize } from './superset-table';
+import { numberWidthEm, ROW_BOX_PAD, rowBoxes, rowNumberSize, TIGHT_BOX_PAD } from './superset-table';
+
+describe('classic rows of three or more boxes (rowBoxes)', () => {
+  it('keeps two-box rows as they were, and widens the time box of a cardio row', () => {
+    expect(rowBoxes(['weight', 'reps'])).toEqual({ flex: [1, 1], tight: false });
+    expect(rowBoxes(['duration', 'distance', 'incline'])).toEqual({ flex: [1.5, 1, 1], tight: true });
+    expect(rowBoxes(['duration', 'distance'])).toEqual({ flex: [1, 1], tight: false });
+  });
+
+  it('fits "30:00" on one line in the iPhone SE classic cardio row (about 115 pt for three boxes)', () => {
+    // 115 pt over 3.5 shares: a 1-wide box is ~33 pt, the time box ~49 pt.
+    const unit = 115 / 3.5;
+    const { flex } = rowBoxes(['duration', 'distance', 'incline']);
+    const size = rowNumberSize(['30:00', '3.2', '12.5'], unit, 20, 1, { flex, pad: TIGHT_BOX_PAD });
+    expect(size).toBeGreaterThanOrEqual(13);
+    expect(numberWidthEm('30:00') * size).toBeLessThanOrEqual(unit * 1.5 - TIGHT_BOX_PAD);
+    expect(numberWidthEm('12.5') * size).toBeLessThanOrEqual(unit - TIGHT_BOX_PAD);
+  });
+});
 
 // Box widths seen on phones (screenshots, 2 Dec): ~84 pt for a weight × reps box on a regular iPhone, ~62 pt for an
 // iPhone SE box (20 pt numbers there) and for a four-box cardio row.

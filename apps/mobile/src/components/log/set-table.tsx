@@ -26,7 +26,7 @@ import { revealDelta } from '@/lib/keyboard-reveal';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
 import { useReduceMotion } from '@/components/ui/button';
-import { rowNumberSize } from '@/lib/superset-table';
+import { rowBoxes, rowNumberSize, TIGHT_BOX_PAD } from '@/lib/superset-table';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
 import { lastColumnWidth, useLogLayout } from '@/lib/log-layout';
@@ -63,16 +63,25 @@ const NARROW_STEP = 4;
  * for the whole row only when one of its numbers would not fit at the phone's text size. Undefined until the first box
  * has been measured: the box then uses the layout's size as before.
  */
-export function useRowNumberSize(cells: readonly Pick<CellModel, 'value' | 'placeholder'>[], boxWidth: number): number | undefined {
+export function useRowNumberSize(
+  cells: readonly Pick<CellModel, 'value' | 'placeholder' | 'field'>[],
+  boxWidth: number,
+  boxes: { perRow: number; tight: boolean } | null = null,
+): number | undefined {
   const layout = useLogLayout();
   const { fontScale } = useWindowDimensions();
   if (boxWidth <= 0) return undefined;
   const base = boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number;
+  // Classic rows (rowBoxes): each row's boxes in turn, the time box wider, all with the tighter padding.
+  // Every row of a table has the same boxes, so the first row's shares apply to each row in turn.
+  const shares = boxes ? rowBoxes(cells.slice(0, boxes.perRow).map((x) => x.field)).flex : null;
+  const flex = shares && boxes ? cells.map((_, i) => shares[i % boxes.perRow] ?? 1) : undefined;
   return rowNumberSize(
     cells.map((c) => c.value || c.placeholder),
     boxWidth,
     base,
     Math.min(fontScale, MAX_FONT_SCALE),
+    { ...(flex ? { flex } : {}), ...(boxes?.tight ? { pad: TIGHT_BOX_PAD } : {}) },
   );
 }
 
@@ -428,6 +437,8 @@ export function Cell({
   onType,
   fontSize,
   numberSize,
+  flex = 1,
+  tight = false,
 }: {
   cell: CellModel;
   row: RowModel;
@@ -449,6 +460,10 @@ export function Cell({
   fontSize?: (shown: string) => number;
   /** The row's one number size (useRowNumberSize); undefined: the layout's size. */
   numberSize?: number | undefined;
+  /** Its share of the row (rowBoxes: a cardio row's time box is 1.5); 1 when not given. */
+  flex?: number | undefined;
+  /** 2 pt padding instead of 4 (a classic row of three or more boxes). */
+  tight?: boolean | undefined;
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
@@ -500,7 +515,7 @@ export function Cell({
   const below = unitAt === 'below' && showUnit;
   const boxStyle = [
     styles.input,
-    { minHeight: layout.box, borderRadius: radius.input, paddingHorizontal: fontSize ? 2 : space[1] },
+    { minHeight: layout.box, borderRadius: radius.input, paddingHorizontal: fontSize || tight ? 2 : space[1] },
     row.done && styles.inputDone,
     readOnly && styles.inputReadOnly,
     focused && styles.inputFocused,
@@ -580,7 +595,7 @@ export function Cell({
   return (
     <View
       ref={box}
-      style={[styles.cell, { gap: space[1] / 2 }]}
+      style={[styles.cell, flex !== 1 && { flex }, { gap: space[1] / 2 }]}
       onLayout={(e) => {
         setBoxWidth(e.nativeEvent.layout.width);
         onWidth?.(e.nativeEvent.layout.width);
@@ -735,7 +750,8 @@ function SetRowLineView({
     if (boxWidth > 0) insidePrev.current = inside;
     unitAt = inside ? 'inside' : 'below';
   }
-  const ownNumberSize = useRowNumberSize(row.cells, boxWidth);
+  const boxes = rowBoxes(row.cells.map((c) => c.field));
+  const ownNumberSize = useRowNumberSize(row.cells, boxWidth, { perRow: row.cells.length, tight: boxes.tight });
   const numberSize = tableNumberSize ?? ownNumberSize;
   const locked = disabled || readOnly;
   const setWords = row.name.charAt(0).toLowerCase() + row.name.slice(1);
@@ -839,12 +855,16 @@ function SetRowLineView({
             onWidth={
               ci === 0
                 ? (w) => {
-                    setBoxWidth(w);
-                    onBoxWidth?.(w);
+                    // The width of a 1-wide box (the first may be the wider time box).
+                    const unit = w / (boxes.flex[0] ?? 1);
+                    setBoxWidth(unit);
+                    onBoxWidth?.(unit);
                   }
                 : undefined
             }
             numberSize={numberSize}
+            flex={boxes.flex[ci]}
+            tight={boxes.tight}
             disabled={disabled}
             readOnly={readOnly}
             nav={page === undefined ? null : { page, order: order * 10 + ci }}
@@ -1128,9 +1148,12 @@ export function SetTable({
   const headings = rows[0]?.cells.map((c) => c.heading) ?? [];
   // One number size for every row of the exercise, so rows never differ (a long weight on one set shrinks them all).
   const [cellWidth, setCellWidth] = useState(0);
+  const perRow = rows[0]?.cells.length ?? 0;
+  const headingBoxes = rowBoxes(rows[0]?.cells.map((c) => c.field) ?? []);
   const numberSize = useRowNumberSize(
     rows.flatMap((r) => r.cells),
     cellWidth,
+    { perRow, tight: headingBoxes.tight },
   );
   // No LAST TIME column without a last time (approved LT1 board).
   const showLast = useShowLastColumn(showMore) && rows.some((r) => r.last !== null);
@@ -1145,9 +1168,16 @@ export function SetTable({
             LAST TIME
           </Text>
         ) : null}
-        {headings.map((h) => (
-          // One line ("LB EACH" shrinks a little rather than wrap, as on the LG3 board).
-          <Text key={h} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.cell, styles.centre, styles.headingText]}>
+        {headings.map((h, hi) => (
+          // One line ("LB EACH" shrinks a little rather than wrap, as on the LG3 board). As wide as its boxes (rowBoxes).
+          <Text
+            key={h}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            style={[text('caption'), styles.cell, (headingBoxes.flex[hi] ?? 1) !== 1 && { flex: headingBoxes.flex[hi] }, styles.centre, styles.headingText]}
+          >
             {h}
           </Text>
         ))}
