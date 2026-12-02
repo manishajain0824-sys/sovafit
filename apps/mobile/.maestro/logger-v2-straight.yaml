@@ -3,7 +3,8 @@
 # History | Notes bar; the Sets card ("Sets", Mark all, one-size headings, no Last time column); ticking (sage row,
 # round ✓) and the count for the whole workout; a half swipe for a red Delete that needs a tap (Undo brings it back);
 # the row's ••• still there; the Notes sheet (today's note, then a dot on Notes); and a full-width "Finish workout"
-# on the last exercise, shown even before any tick, that asks for a second tap while sets are open (the mock-up).
+# on the last exercise, shown even before any tick, that asks in a confirm box while sets are open ("Finish with N sets
+# not ticked?": Finish workout / Keep going).
 # The header is "E2E Log / Exercise 1 of 1 ▾" with no minutes. Needs a development or staging build (the preview switch).
 # Run via `pnpm --filter mobile e2e .maestro/logger-v2-straight.yaml`.
 appId: app.caltracker.client
@@ -64,17 +65,18 @@ env:
 - assertVisible:
     id: progress-count
     text: '0 of 3 sets'
-# Finish workout shows even with nothing ticked; with sets open, the first tap only says so.
+# Finish workout shows even with nothing ticked; with sets open it asks first. Keep going stays.
 - assertVisible:
     id: page-done
     text: 'Finish workout'
 - tapOn:
     id: page-done
 - extendedWaitUntil:
-    visible:
-      id: finish-notice
-      text: '3 sets not ticked. Tap again to finish.'
+    visible: 'Finish with 3 sets not ticked?'
     timeout: 3000
+- assertVisible: 'Unticked sets won’t be saved as done.'
+- tapOn: 'Keep going'
+- assertNotVisible: 'Finish with 3 sets not ticked?'
 - assertNotVisible:
     id: finish-sheet
 - takeScreenshot: v3-single-1-start
@@ -160,15 +162,13 @@ env:
 - assertVisible:
     id: add-set-0-0
 
-# ---- Finish workout: sets still open, so tap, then tap again; the finish sheet opens ----
+# ---- Finish workout: sets still open, so the box asks; "Finish workout" opens the finish sheet ----
 - tapOn:
     id: page-done
 - extendedWaitUntil:
-    visible:
-      id: finish-notice
+    visible: 'Finish with 2 sets not ticked?'
     timeout: 3000
-- tapOn:
-    id: page-done
+- tapOn: 'Finish workout'
 - extendedWaitUntil:
     visible:
       id: finish-sheet

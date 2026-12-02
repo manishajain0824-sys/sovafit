@@ -9,7 +9,8 @@
 //
 //   header: ×, the workout's name ▾ (the overview): singles "Upper / Exercise 2 of 7 ▾", supersets "Upper ▾" + "12 min in"
 // Next never asks about sets not ticked (the mock-up has no such question, and a swipe never asked either); Finish
-// workout shows on the last step even with nothing ticked, and with sets still open asks for a second tap.
+// workout shows on the last step even with nothing ticked; with sets still open anywhere it asks first in a confirm box
+// (the app's Alert, as the classic logger's leave prompt; lib/logger-v2-finish.ts).
 //   single exercise: picture + name (How to), Rest, Last, •••  |  superset: "Superset A · Round 2 of 3" + order dots,
 //     then the strip (the current exercise's bigger card, side cards from the same superset only)
 //   History | Notes
@@ -17,7 +18,7 @@
 //   footer: single "Next: <exercise>" / "Finish workout"; superset ‹ Prev · 7 of 21 done · Next ›
 // After a superset's round set is ticked, it moves on by itself after a short "Moving to … Stay" pause.
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { Animated, Keyboard, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
+import { Alert, Animated, Keyboard, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   advanceAfterTick,
@@ -48,6 +49,7 @@ import type { LastResults } from '@/lib/log-api';
 import { buildPage, elapsedLabel, prefillSets, type ExerciseModel, type FlowPlace, type FlowSection } from '@/lib/log-flow-model';
 import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
 import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
+import { finishPrompt } from '@/lib/logger-v2-finish';
 import { stepOnScreen } from '@/lib/logger-v2-hold';
 import { setsCard } from '@/lib/logger-v2-rows';
 import { supersetLetters } from '@/lib/workouts';
@@ -70,8 +72,6 @@ export const ADVANCE_MS = 1400;
 const PENDING_TICK_MS = 5000;
 /** The slide between steps. */
 const SLIDE_MS = 220;
-/** How long "N sets not ticked. Tap again to finish." stays (the mock-up's toast). */
-const NOTICE_MS = 1900;
 
 /** A page's scroll view that makes room for the keypad (the classic logger's PageScroll, passed in). */
 export type PageScrollComponent = ComponentType<{ page: number; children: ReactNode; restoreAfterKeyboard?: boolean } & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>>;
@@ -193,18 +193,6 @@ export function LoggerV2Pages({
 
   // "Moving to … Stay": the step a tick is about to move on to.
   const [advance, setAdvance] = useState<{ to: Stop; name: string; from: string } | null>(null);
-  // Finish workout with sets still open: the first tap says so and arms; a second tap finishes (the mock-up).
-  const [armed, setArmed] = useState(false);
-  const [notice, setNotice] = useState<{ id: number; text: string } | null>(null);
-  useEffect(() => {
-    if (!notice) return;
-    // The second tap counts only while the notice is up.
-    const t = setTimeout(() => {
-      setNotice((n) => (n?.id === notice.id ? null : n));
-      setArmed(false);
-    }, NOTICE_MS);
-    return () => clearTimeout(t);
-  }, [notice]);
   const pendingTick = useRef<{ from: string; setId: string; at: number } | null>(null);
 
   const go = (to: Stop | null, way: -1 | 1) => {
@@ -213,7 +201,6 @@ export function LoggerV2Pages({
     setAdvance(null);
     Keyboard.dismiss();
     dir.current = way;
-    setArmed(false);
     setHeld(to);
     if (to.blockIndex === blockIndex) return;
     for (let s = 0; s < sections.length; s += 1) {
@@ -315,22 +302,20 @@ export function LoggerV2Pages({
   const showNext = !readOnly;
   const firstPage = blockOrder[0] === blockIndex;
   const note = (ex && exerciseNotes[ex.logExerciseId]) ?? (firstPage ? coachNote : null);
-  const toastRoom = toastOpen || advance || notice ? toastHeight + space[2] : 0;
+  const toastRoom = toastOpen || advance ? toastHeight + space[2] : 0;
   const idKey = `${here.page}-${at.exerciseIndex}`;
   const key = stopKey(at);
   const sides = sideCards(log, blockOrder, at);
   const rounds = stopRounds(log, at);
   const onNext = () => {
     if (next) return go(next, 1);
-    const left = progress.total - progress.done;
-    if (left > 0 && !armed) {
-      setArmed(true);
-      setNotice({ id: Date.now(), text: `${left} ${left === 1 ? 'set' : 'sets'} not ticked. Tap again to finish.` });
-      return;
-    }
-    setArmed(false);
-    setNotice(null);
-    onFinish();
+    const ask = finishPrompt(progress.total - progress.done);
+    if (!ask) return onFinish();
+    Keyboard.dismiss();
+    Alert.alert(ask.title, ask.body, [
+      { text: ask.cancel, style: 'cancel' },
+      { text: ask.confirm, onPress: onFinish },
+    ]);
   };
   const onPrev = prev ? () => go(prev, -1) : null;
   const addReason = addExerciseReason(block.id);
@@ -501,13 +486,7 @@ export function LoggerV2Pages({
           </Animated.View>
           <View pointerEvents="box-none" style={[styles.toast, { bottom: footerHeight + space[2], paddingHorizontal: layout.gutter }]}>
             <View pointerEvents="box-none" style={[styles.column, { maxWidth: layout.maxWidth }]} onLayout={(e) => setToastHeight(e.nativeEvent.layout.height)}>
-              {notice && !advance ? (
-                <View testID="finish-notice" accessibilityLiveRegion="polite" style={[styles.advance, { borderRadius: radius.pill, paddingVertical: space[2], paddingHorizontal: space[4] }]}>
-                  <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.advanceText, styles.centre]}>
-                    {notice.text}
-                  </Text>
-                </View>
-              ) : advance ? (
+              {advance ? (
                 <Pressable
                   testID="advance-stay"
                   onPress={() => {
