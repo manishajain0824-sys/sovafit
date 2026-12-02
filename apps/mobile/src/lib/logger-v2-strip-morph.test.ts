@@ -65,8 +65,17 @@ describe('strip gallery: follows the finger (u is the layer offset in widths)', 
     const big = card(both, 0, -0.25);
     expect(big.screenX).toBeCloseTo(201 - 0.25 * (201 - 36));
     expect(evalRange(bigBoxScaleX(g), big.p)).toBeLessThan(1);
-    expect(big.big).toBeGreaterThan(0);
-    expect(big.big).toBeLessThan(1);
+    // A quarter of the way: still clearly the big card (the faces swap around half-way).
+    expect(big.big).toBe(1);
+    expect(card(both, 0, -0.5).big).toBeCloseTo(0.5);
+    expect(card(both, 0, -0.7).big).toBe(0);
+  });
+  it('never washed out: outside the short swap one face is fully shown', () => {
+    for (let p = -1; p <= 1.0001; p += 0.05) {
+      const a = Math.abs(p);
+      if (a > 0.4 && a < 0.6) continue;
+      expect(Math.max(evalRange(bigContentOpacity, p), evalRange(sideContentOpacity, p))).toBeCloseTo(1);
+    }
   });
   it('moving back and forth is the same picture for the same u (no hysteresis)', () => {
     for (const u of [-0.4, -0.1, 0, 0.1, 0.4]) expect(card(both, 1, u)).toEqual(card(both, 1, u));

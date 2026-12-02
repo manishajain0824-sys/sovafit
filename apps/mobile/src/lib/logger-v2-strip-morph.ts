@@ -95,11 +95,18 @@ export const bigBoxScaleY = (g: StripGeometry) => around(g.tab / g.card, 1);
 /** The contents scale evenly (no squashed type): by the boxes' height change. */
 export const bigContentScale = (g: StripGeometry) => around(g.tab / g.card, 1);
 export const sideContentScale = (g: StripGeometry) => around(1, g.card / g.tab);
-/** The big box over the side box: opaque in the centre, gone at a side slot. */
-export const bigBoxOpacity: Range = around(0, 1);
-/** The big card's picture and text fade out by 60 % of the way to a side slot; the side card's fade in from 40 %. */
-export const bigContentOpacity: Range = { inputRange: [-0.6, 0, 0.6], outputRange: [0, 1, 0], extrapolate: 'clamp' };
-export const sideContentOpacity: Range = { inputRange: [-1, -0.4, 0.4, 1], outputRange: [1, 0, 0, 1], extrapolate: 'clamp' };
+/**
+ * Big face (and box) vs side face: a quick swap around half-way (between 40 % and 60 % of the way to a side slot), so
+ * a card is always clearly one or the other while it grows or shrinks. A slow linear cross-fade left both faces at
+ * half strength for most of the move and the strip looked washed out (simulator check, 2 Dec).
+ */
+export const SWAP_FROM = 0.4;
+export const SWAP_TO = 0.6;
+const bigWindow: Range = { inputRange: [-SWAP_TO, -SWAP_FROM, SWAP_FROM, SWAP_TO], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' };
+/** The big box over the side box: opaque near the centre, gone towards a side slot. */
+export const bigBoxOpacity: Range = bigWindow;
+export const bigContentOpacity: Range = bigWindow;
+export const sideContentOpacity: Range = { inputRange: [-SWAP_TO, -SWAP_FROM, SWAP_FROM, SWAP_TO], outputRange: [1, 0, 0, 1], extrapolate: 'clamp' };
 
 /**
  * A whole card's opacity at slot position p: shown in the centre; at the left slot only when the strip has a left card
