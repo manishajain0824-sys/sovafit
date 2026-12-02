@@ -229,6 +229,8 @@ test('a calendar card\'s ⋯ menu stays clear of the stuck bar and of the toast'
   await picker.getByRole('button', { name: later, exact: true }).click();
   const toast = page.getByText(`Added ${later} to`);
   await expect(toast).toBeVisible();
+  // The client page (a prebuilt shell) re-reads the calendar in the browser after the save: measure once it has.
+  await page.waitForLoadState('networkidle');
   const lower = page.locator(`[data-date="${day}"]`).getByRole('listitem').filter({ hasText: later });
   const toastTop = (await toast.boundingBox())!.y;
   const c = (await lower.boundingBox())!;
