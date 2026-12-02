@@ -7,7 +7,7 @@
 #     "sets not ticked" question (the mock-up has none); Prev comes back;
 #   - the header: "Upper ▾" and "N min in";
 #   - a superset re-entered from the overview holds its step: a tick waits for "Moving to … Stay" (review of #140);
-#   - a swipe either way moves a step;
+#   - a swipe either way moves a step, on the strip AND on the Sets card area (never a whole block);
 #   - ticking the round's set moves on after a 0.7 s "Moving to … Stay", and Stay (tapped at once) cancels it;
 #   - the optional +LB column with a faint BW; Drop set only once a set has added weight.
 # Needs a development or staging build (the preview switch).
@@ -62,6 +62,30 @@ env:
 - assertNotVisible:
     id: drop-0-0
 - takeScreenshot: v3-ss-1-a1
+
+# ---- A swipe on the Sets card area moves exactly ONE step (A1 → A2, same round), never a whole block ----
+- swipe:
+    from: 'Sets'
+    direction: LEFT
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Toe Touchers'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+- swipe:
+    from: 'Sets'
+    direction: RIGHT
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Hanging Leg Raise'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
 
 # ---- Next: A2, round 1. A 2-exercise superset: still nothing on the left; the right card is A1 for round 2 ----
 - tapOn:
