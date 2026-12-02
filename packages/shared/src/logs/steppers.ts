@@ -1,9 +1,9 @@
 // What one press of − or + does to a set's number. Pure, shared by the phone and the dashboard.
 import { distanceUnitFor, fromMeters, kgToInput, toKg, toMeters, weightUnitOf } from '../units/units';
 import type { UnitsLike } from '../units/units';
-import { MAX_INCLINE_PCT, roundIncline } from '../workouts/cardio';
+import { MAX_INCLINE_PCT, MAX_LEVEL, roundIncline } from '../workouts/cardio';
 
-export type StepField = 'weight' | 'reps' | 'duration' | 'distance' | 'incline';
+export type StepField = 'weight' | 'reps' | 'duration' | 'distance' | 'incline' | 'level';
 
 const MAX_WEIGHT_KG = 1000;
 const MAX_REPS = 1000;
@@ -45,6 +45,10 @@ export function stepSetValue(field: StepField, current: number | null, direction
     case 'incline': {
       const next = roundIncline(Math.max(0, (current ?? 0) + direction * INCLINE_STEP));
       return next > MAX_INCLINE_PCT ? current : next;
+    }
+    case 'level': {
+      const next = Math.max(0, Math.round(current ?? 0) + direction);
+      return next > MAX_LEVEL ? current : next;
     }
   }
 }

@@ -2,7 +2,7 @@ import { formatClock, formatDistance, formatWeight } from '../units/units';
 import type { UnitsLike } from '../units/units';
 import type { WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 import { targetFieldsFor } from './targets';
-import { formatIncline } from './cardio';
+import { formatIncline, formatLevel } from './cardio';
 import { isCardio } from '../exercises/tracking';
 
 /** One row of a workout's summary card: the exercise (or pick-one group) and its one-line summary. */
@@ -46,6 +46,7 @@ export function exerciseSummaryLine(exercise: Pick<WorkoutExerciseDoc, 'sets' | 
   if (fields.includes('incline') && set.targetInclinePct !== null && set.targetInclinePct !== undefined) {
     parts.push(`${formatIncline(set.targetInclinePct)} incline`);
   }
+  if (fields.includes('level') && set.targetLevel !== null && set.targetLevel !== undefined) parts.push(formatLevel(set.targetLevel));
   // A cardio session with no target says so rather than leaving the line empty.
   return parts.length > 0 ? parts.join(' · ') : 'Your pick';
 }

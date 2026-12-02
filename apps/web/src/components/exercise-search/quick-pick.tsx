@@ -12,7 +12,14 @@ import styles from './exercise-search.module.css';
 const PAGE_SIZE = 50;
 const NO_FILTERS: SearchFilters = { muscles: [], equipment: [], customOnly: false };
 
-const toPick = (r: ExerciseIndexRow): ExercisePick => ({ id: r.id, name: r.name, trackingType: r.trackingType, equipment: r.equipment });
+const toPick = (r: ExerciseIndexRow): ExercisePick => ({
+  id: r.id,
+  name: r.name,
+  trackingType: r.trackingType,
+  equipment: r.equipment,
+  ...(r.defaultRows !== undefined ? { defaultRows: r.defaultRows } : {}),
+  ...(r.perSide !== undefined ? { perSide: r.perSide } : {}),
+});
 
 /** An extra row above the library results (the coach's substitutes in the logger's Swap). */
 export type QuickPickExtra = { key: string; exerciseId: string; name: string; line: string | null; onPick: () => void };

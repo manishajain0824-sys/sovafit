@@ -4,7 +4,8 @@ import type { TrackingType } from '../exercises/tracking';
 import { formatDistance, formatDuration, formatSideWeight, formatTotalWeight } from '../units/units';
 import type { UnitsLike } from '../units/units';
 import { formatSetTarget, targetFieldsFor } from '../workouts/targets';
-import { formatIncline } from '../workouts/cardio';
+import { formatIncline, formatLevel } from '../workouts/cardio';
+import type { PerSide } from '../exercises/tracking';
 import { isCardio } from '../exercises/tracking';
 import type { SetType } from '../workouts/schema';
 import type { LogExerciseDoc, LogSetTarget } from './schema';
@@ -15,6 +16,8 @@ export type WeightOpts = {
   weightPerSide?: boolean | undefined;
   /** With weightPerSide: a dumbbell or kettlebell exercise, read "8 lb each" (WB4) instead of "/ side". */
   weightEach?: boolean | undefined;
+  /** The library's per-side wording: "12 reps per leg". */
+  perSide?: PerSide | null | undefined;
 };
 
 /** A log set's target snapshot, worded exactly like the planned workout ("8–10 reps · 135 lb"). */
@@ -28,6 +31,7 @@ export function formatLogSetTarget(target: LogSetTarget, trackingType: TrackingT
       targetDurationS: target.durationS,
       targetDistanceM: target.distanceM,
       targetInclinePct: target.inclinePct ?? null,
+      targetLevel: target.level ?? null,
     },
     trackingType,
     units,
@@ -43,6 +47,8 @@ export type ResultSet = {
   actualDistanceM: number | null;
   /** Cardio with incline only; missing on sets from before cardio. */
   actualInclinePct?: number | null | undefined;
+  /** Cardio with a machine level only; missing on sets from before cardio. */
+  actualLevel?: number | null | undefined;
 };
 
 const reps = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;
@@ -64,15 +70,25 @@ function resultText(s: ResultSet, trackingType: TrackingType, units: UnitsLike, 
       return s.actualDistanceM !== null ? formatDistance(s.actualDistanceM, units) : null;
     // Cardio: "30:00 · 3 km · 5% incline".
     case 'cardio':
-    case 'cardio_incline': {
+    case 'cardio_incline':
+    case 'cardio_level': {
       const parts: string[] = [];
       if (s.actualDurationS !== null) parts.push(formatDuration(s.actualDurationS));
       if (s.actualDistanceM !== null) parts.push(formatDistance(s.actualDistanceM, units));
       if (trackingType === 'cardio_incline' && s.actualInclinePct !== null && s.actualInclinePct !== undefined) {
         parts.push(`${formatIncline(s.actualInclinePct)} incline`);
       }
+      if (trackingType === 'cardio_level' && s.actualLevel !== null && s.actualLevel !== undefined) parts.push(formatLevel(s.actualLevel));
       return parts.length > 0 ? parts.join(' · ') : null;
     }
+    // A load moved over a distance (sled push, yoke walk): "60 lb × 40 m".
+    case 'weight_distance':
+      if (s.actualWeightKg !== null && s.actualDistanceM !== null) {
+        return `${formatWeight(s.actualWeightKg, units)} × ${formatDistance(s.actualDistanceM, units)}`;
+      }
+      if (s.actualDistanceM !== null) return formatDistance(s.actualDistanceM, units);
+      if (s.actualWeightKg !== null) return formatWeight(s.actualWeightKg, units);
+      return null;
     case 'weight_time': {
       const parts: string[] = [];
       if (s.actualWeightKg !== null) parts.push(formatWeight(s.actualWeightKg, units));
@@ -152,6 +168,7 @@ export function formatResult(v: SetValues, trackingType: TrackingType, units: Un
       actualDurationS: v.durationS,
       actualDistanceM: v.distanceM,
       actualInclinePct: v.inclinePct ?? null,
+      actualLevel: v.level ?? null,
     },
     trackingType,
     units,
@@ -166,10 +183,15 @@ type PlanOf = {
   trackingType: TrackingType;
   weightPerSide?: boolean | undefined;
   weightEach?: boolean | undefined;
+  perSide?: PerSide | null | undefined;
 };
 
 // No weightEach given: the app's wording decides (setPerSideWording).
-const sideOf = (ex: PlanOf): WeightOpts => ({ weightPerSide: ex.weightPerSide === true, ...(ex.weightEach !== undefined ? { weightEach: ex.weightEach } : {}) });
+const sideOf = (ex: PlanOf): WeightOpts => ({
+  weightPerSide: ex.weightPerSide === true,
+  ...(ex.weightEach !== undefined ? { weightEach: ex.weightEach } : {}),
+  ...(ex.perSide ? { perSide: ex.perSide } : {}),
+});
 
 /**
  * "Set 2 of 3", "Warm-up 1 of 2" or "Drop 1 of 2". Sets count working sets only; drops count within their group.

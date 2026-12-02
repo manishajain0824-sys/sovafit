@@ -2,7 +2,7 @@ import { completeSet, setExerciseNote, setLogNotes, uncompleteSet, updateActual 
 import type { LogEdit } from './rebase';
 import type { LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
 
-const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM', 'actualInclinePct'] as const;
+const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM', 'actualInclinePct', 'actualLevel'] as const;
 
 type Found = { set: LogSetDoc; exercise: LogExerciseDoc };
 

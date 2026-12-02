@@ -1,4 +1,4 @@
-import type { TrackingType } from '../exercises/tracking';
+import type { PerSide, TrackingType } from '../exercises/tracking';
 import { MAX_SUPERSET_EXERCISES } from './superset-marks';
 import { MAX_SUBSTITUTES } from './schema';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc, WorkoutSubstituteDoc } from './schema';
@@ -22,6 +22,10 @@ export type ExercisePick = {
   weightPerSide?: boolean;
   /** The library exercise's equipment, when the picker knows it: dumbbells and kettlebells are "lb each" (WB4). */
   equipment?: string | null;
+  /** The library's starting row count (exercises.default_rows), when the picker knows it: see startingRows. */
+  defaultRows?: number | null;
+  /** The library's per-side wording (exercises.per_side), when the picker knows it: "REPS / LEG". */
+  perSide?: PerSide | null;
 };
 
 /** Sets a new exercise starts with by default, and the most one exercise may have. */
@@ -69,6 +73,7 @@ function newExercise(ex: ExercisePick, rest: number, rounds: number, makeId: () 
     note: null,
     eachSide: ex.eachSide === true,
     ...weightOf(ex),
+    ...(ex.perSide !== undefined ? { perSide: ex.perSide } : {}),
     tempo: null,
     // Every set after the first follows it (auto-fill, WB1).
     sets: Array.from({ length: rounds }, (_, i) => (i > 0 ? { ...newSet(makeId, rest), autoFilled: true } : newSet(makeId, rest))),
@@ -164,7 +169,7 @@ export function addStraightBlock(doc: WorkoutDoc, ex: ExercisePick, makeId: () =
     sectionId: lastSectionId(doc),
     kind: 'straight',
     // A cardio exercise is one session: one row whatever the default (startingRows).
-    exercises: [newExercise(ex, DEFAULT_REST, startingRows(ex.trackingType, clampSets(sets)), makeId)],
+    exercises: [newExercise(ex, DEFAULT_REST, startingRows(ex.trackingType, clampSets(sets), ex.defaultRows), makeId)],
   };
   return { ...doc, blocks: [...doc.blocks, block] };
 }

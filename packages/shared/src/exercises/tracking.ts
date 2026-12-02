@@ -1,7 +1,7 @@
 /**
- * weight_time is for loaded carries and holds (Farmer's Walk): a weight held for a time. weight, reps_time and
- * weight_reps_time exist only as a workout exercise's own choice of measurements (see workouts/measurements), and the
- * cardio types only as a library exercise's cardio_tracking (see CARDIO_TRACKING_TYPES): a library exercise's
+ * weight_time is for loaded carries and holds: a weight held for a time. weight, reps_time and weight_reps_time exist
+ * only as a workout exercise's own choice of measurements (see workouts/measurements). The V2 types (cardio, and weight
+ * and distance) exist only as a library exercise's tracking_type_v2 (see V2_TRACKING_TYPES): a library exercise's
  * tracking_type is always one of LIBRARY_TRACKING_TYPES.
  */
 export type TrackingType =
@@ -14,11 +14,30 @@ export type TrackingType =
   | 'reps_time'
   | 'weight_reps_time'
   | 'cardio'
-  | 'cardio_incline';
+  | 'cardio_incline'
+  | 'cardio_level'
+  | 'weight_distance';
 
-/** The kinds a library exercise can have (the exercise form and filters offer these). */
+/** The kinds a library exercise's tracking_type can have (the exercise form and filters offer these). */
 export const LIBRARY_TRACKING_TYPES = ['weight_reps', 'reps', 'time', 'distance', 'weight_time'] as const;
 export type LibraryTrackingType = (typeof LIBRARY_TRACKING_TYPES)[number];
+
+/**
+ * Cardio (owner, 2 Dec 2026): one session of time and distance (cardio), plus incline % on treadmills
+ * (cardio_incline) or the machine's level / resistance / damper on bikes, ellipticals, rowers and stair machines
+ * (cardio_level).
+ */
+export const CARDIO_TRACKING_TYPES = ['cardio', 'cardio_incline', 'cardio_level'] as const;
+export type CardioTrackingType = (typeof CARDIO_TRACKING_TYPES)[number];
+
+/**
+ * The types only newer builds know, stored on the library exercise as exercises.tracking_type_v2 next to a
+ * tracking_type that stays the closest kind older builds know ('distance', 'time' or 'weight_time'), so a phone or
+ * web tab from before them keeps showing what it showed. weight_distance is a load moved over a distance (sled push,
+ * yoke walk): "60 lb × 40 m". Read a library row's kind with libraryKind. Never a coach's pick of measurements.
+ */
+export const V2_TRACKING_TYPES = [...CARDIO_TRACKING_TYPES, 'weight_distance'] as const;
+export type V2TrackingType = (typeof V2_TRACKING_TYPES)[number];
 
 /** Every type this build knows, library kinds first. */
 export const TRACKING_TYPES: readonly TrackingType[] = [
@@ -26,30 +45,30 @@ export const TRACKING_TYPES: readonly TrackingType[] = [
   'weight',
   'reps_time',
   'weight_reps_time',
-  'cardio',
-  'cardio_incline',
+  ...V2_TRACKING_TYPES,
 ];
-
-/**
- * Cardio (treadmill, bike, rower...): one session of time and distance, plus incline % for the machines that have one
- * (cardio_incline). Stored on the library exercise as exercises.cardio_tracking, next to a tracking_type that stays
- * the kind older builds read ('distance' or 'time'), so a phone or web tab from before cardio keeps showing what it
- * showed. Read a library row's kind with libraryKind. Never a coach's pick of measurements (it can't be changed).
- */
-export const CARDIO_TRACKING_TYPES = ['cardio', 'cardio_incline'] as const;
-export type CardioTrackingType = (typeof CARDIO_TRACKING_TYPES)[number];
 
 export function isCardio(trackingType: unknown): trackingType is CardioTrackingType {
   return (CARDIO_TRACKING_TYPES as readonly unknown[]).includes(trackingType);
 }
 
+export function isV2TrackingType(trackingType: unknown): trackingType is V2TrackingType {
+  return (V2_TRACKING_TYPES as readonly unknown[]).includes(trackingType);
+}
+
 /**
- * A library exercise's kind as this build tracks it: its cardio type when exercises.cardio_tracking has one this build
- * knows, else its tracking_type (an unknown one as the fallback). `cardioTracking` is undefined for rows selected
- * without the column.
+ * A library exercise's kind as this build tracks it: its tracking_type_v2 when that is a type this build knows, else
+ * its tracking_type (an unknown one as the fallback). `trackingTypeV2` is undefined for rows selected without it.
  */
-export function libraryKind(trackingType: unknown, cardioTracking?: unknown): TrackingType {
-  return isCardio(cardioTracking) ? cardioTracking : toTrackingType(trackingType);
+export function libraryKind(trackingType: unknown, trackingTypeV2?: unknown): TrackingType {
+  return isV2TrackingType(trackingTypeV2) ? trackingTypeV2 : toTrackingType(trackingType);
+}
+
+/** How a per-side exercise's reps and time read: "REPS / LEG" for lunges and other single-leg moves, else "/ SIDE". */
+export type PerSide = 'side' | 'leg';
+
+export function toPerSide(v: unknown): PerSide | null {
+  return v === 'side' || v === 'leg' ? v : null;
 }
 
 /**

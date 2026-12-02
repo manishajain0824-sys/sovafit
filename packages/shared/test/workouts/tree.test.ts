@@ -177,7 +177,7 @@ describe('workoutRowToDoc', () => {
   });
 
   it('selects every level the mapping reads', () => {
-    for (const part of ['workout_blocks(', 'workout_exercises(', 'exercises(name, tracking_type, cardio_tracking)', 'workout_sets(', 'target_incline_pct', 'position']) {
+    for (const part of ['workout_blocks(', 'workout_exercises(', 'exercises(name, tracking_type, tracking_type_v2)', 'workout_sets(', 'target_incline_pct', 'position']) {
       expect(WORKOUT_TREE_SELECT).toContain(part);
     }
   });

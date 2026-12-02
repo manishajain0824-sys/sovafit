@@ -4,7 +4,8 @@
 // picked others for this workout (workout_exercises.tracking_type). Every non-empty pick of the three is one type,
 // so everything that reads a tracking type (validation, logging, formatting) follows the pick with no other change.
 // Distance exercises keep their kind: distance can't be picked, and their measurements can't be changed.
-import { FALLBACK_TRACKING_TYPE, isCardio, isTrackingType, toTrackingType } from '../exercises/tracking';
+import { FALLBACK_TRACKING_TYPE, isCardio, isTrackingType, isV2TrackingType, toTrackingType } from '../exercises/tracking';
+import type { PerSide } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { distanceUnitFor, weightUnitLabel, weightUnitOf } from '../units/units';
 import type { UnitsLike } from '../units/units';
@@ -57,14 +58,16 @@ export function measurementsLabel(trackingType: TrackingType): string {
   const ms = measurementsOf(trackingType);
   if (trackingType === 'cardio') return 'Time · Distance';
   if (trackingType === 'cardio_incline') return 'Time · Distance · Incline';
+  if (trackingType === 'cardio_level') return 'Time · Distance · Level';
+  if (trackingType === 'weight_distance') return 'Weight · Distance';
   if (!ms) return trackingType === 'distance' ? 'Distance' : MEASUREMENT_NAMES.reps;
   return ms.map((m) => MEASUREMENT_NAMES[m]).join(' · ');
 }
 
-export type SetColumnField = 'weight' | 'reps' | 'duration' | 'distance' | 'incline';
+export type SetColumnField = 'weight' | 'reps' | 'duration' | 'distance' | 'incline' | 'level';
 export type SetColumn = { field: SetColumnField; heading: string };
 
-const COLUMN_ORDER: readonly SetColumnField[] = ['weight', 'reps', 'duration', 'distance', 'incline'];
+const COLUMN_ORDER: readonly SetColumnField[] = ['weight', 'reps', 'duration', 'distance', 'incline', 'level'];
 
 /**
  * A set table's value columns, weight first ("LB | REPS | TIME"). For an each-side exercise weight and reps say
@@ -74,12 +77,14 @@ const COLUMN_ORDER: readonly SetColumnField[] = ['weight', 'reps', 'duration', '
 export function setColumns(
   trackingType: TrackingType,
   prefs: UnitsLike,
-  opts: { eachSide?: boolean | undefined; weightPerSide?: boolean | undefined } = {},
+  opts: { eachSide?: boolean | undefined; weightPerSide?: boolean | undefined; perSide?: PerSide | null | undefined } = {},
 ): SetColumn[] {
   const units = weightUnitOf(prefs);
   const known = isTrackingType(trackingType) ? trackingType : FALLBACK_TRACKING_TYPE;
   const fields = targetFieldsFor(known);
   const each = opts.eachSide === true ? ' EACH' : '';
+  // The library's per-side wording ("REPS / LEG") wins over Each side's "EACH" on reps and time.
+  const side = opts.perSide ? ` / ${opts.perSide.toUpperCase()}` : null;
   return COLUMN_ORDER.filter((f) => fields.includes(f)).map((field) => {
     switch (field) {
       case 'weight':
@@ -88,14 +93,16 @@ export function setColumns(
           heading: opts.weightPerSide === true ? weightUnitLabel(units, true).toUpperCase() : `${units.toUpperCase()}${each}`,
         };
       case 'reps':
-        return { field, heading: `REPS${each}` };
+        return { field, heading: `REPS${side ?? each}` };
       case 'duration':
-        return { field, heading: 'TIME' };
+        return { field, heading: `TIME${side !== null && !fields.includes('reps') ? side : ''}` };
       case 'distance':
         // Cardio rows have three columns, so the distance says what it is: "DIST (KM)".
         return { field, heading: isCardio(known) ? `DIST (${distanceUnitFor(prefs).toUpperCase()})` : distanceUnitFor(prefs).toUpperCase() };
       case 'incline':
         return { field, heading: 'INCLINE %' };
+      case 'level':
+        return { field, heading: 'LEVEL' };
     }
   });
 }
@@ -153,7 +160,7 @@ export function exerciseBadges(ex: BadgeSource): { badges: string[]; help: strin
 export function effectiveTrackingType(override: unknown, library: unknown): TrackingType {
   const lib = toTrackingType(library ?? 'weight_reps');
   // An override this build doesn't know (a newer server's) reads as the library kind, the closest it can show.
-  if (lib === 'distance' || isCardio(lib) || !isTrackingType(override)) return lib;
+  if (lib === 'distance' || isV2TrackingType(lib) || !isTrackingType(override)) return lib;
   return override;
 }
 

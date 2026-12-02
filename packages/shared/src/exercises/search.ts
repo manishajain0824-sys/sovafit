@@ -2,8 +2,8 @@ import { ownExerciseImages } from './own-images';
 import { EXERCISE_ALIASES, EXERCISE_NAME_SYNONYMS } from './aliases';
 import { COMMON_EXERCISES } from './popular';
 import { EXERCISE_OTHER_NAMES } from './synonyms';
-import { libraryKind } from './tracking';
-import type { TrackingType } from './tracking';
+import { libraryKind, toPerSide } from './tracking';
+import type { PerSide, TrackingType } from './tracking';
 import {
   EXACT,
   OTHER,
@@ -32,6 +32,10 @@ export type ExerciseIndexRow = {
   equipment: string | null;
   category: string | null;
   trackingType: TrackingType;
+  /** How many rows it starts with when added (exercises.default_rows); null: the usual. Missing on cached rows. */
+  defaultRows?: number | null;
+  /** Reps and time per leg or per side (exercises.per_side); null: neither. Missing on cached rows. */
+  perSide?: PerSide | null;
   source: 'builtin' | 'custom';
   imagePath: string | null;
   /** Coach site: a ready (signed) link to the coach's own thumbnail for this built-in in their workspace. Wins over imagePath. */
@@ -64,7 +68,7 @@ export const EQUIPMENT_CHIPS: readonly EquipmentChip[] = [
 
 /** The `exercises` columns an index row needs (pass to `.select()`). */
 export const EXERCISE_INDEX_COLUMNS =
-  'id, name, primary_muscles, secondary_muscles, equipment, category, tracking_type, cardio_tracking, source, image_paths' as const;
+  'id, name, primary_muscles, secondary_muscles, equipment, category, tracking_type, tracking_type_v2, per_side, default_rows, source, image_paths' as const;
 
 /** One `exercises` row as selected with EXERCISE_INDEX_COLUMNS. */
 export type ExerciseIndexDbRow = {
@@ -76,7 +80,9 @@ export type ExerciseIndexDbRow = {
   category: string | null;
   tracking_type: TrackingType;
   /** The cardio type, for cardio machines (see CARDIO_TRACKING_TYPES); null for everything else. */
-  cardio_tracking?: string | null;
+  tracking_type_v2?: string | null;
+  per_side?: string | null;
+  default_rows?: number | null;
   source: string;
   image_paths: string[];
 };
@@ -92,7 +98,9 @@ export function exerciseIndexRowFromDb(e: ExerciseIndexDbRow): ExerciseIndexRow 
     category: e.category,
     // A type this build doesn't know (a newer server's) reads as the fallback, so the picker and the log never crash.
     // A cardio machine reads as its cardio type (libraryKind).
-    trackingType: libraryKind(e.tracking_type, e.cardio_tracking),
+    trackingType: libraryKind(e.tracking_type, e.tracking_type_v2),
+    ...(e.default_rows !== undefined ? { defaultRows: e.default_rows } : {}),
+    ...(e.per_side !== undefined ? { perSide: toPerSide(e.per_side) } : {}),
     source: e.source === 'custom' ? 'custom' : 'builtin',
     // Pictures rule (UI rules §2.10): our own illustrations and coach uploads only, never the scraped photos.
     imagePath: ownExerciseImages(e.image_paths)[0] ?? null,

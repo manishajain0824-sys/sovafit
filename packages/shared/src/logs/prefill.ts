@@ -14,6 +14,8 @@ export type SetValues = {
   distanceM: number | null;
   /** Cardio with incline only (cardio_incline); left out for everything else. */
   inclinePct?: number | null;
+  /** Cardio with a machine level only (cardio_level); left out for everything else. */
+  level?: number | null;
 };
 
 export const EMPTY_VALUES: SetValues = { reps: null, weightKg: null, durationS: null, distanceM: null };
@@ -32,13 +34,14 @@ export function lastTimeFor(
 }
 
 type Field = keyof Required<SetValues>;
-const FIELDS: readonly Field[] = ['reps', 'weightKg', 'durationS', 'distanceM', 'inclinePct'];
+const FIELDS: readonly Field[] = ['reps', 'weightKg', 'durationS', 'distanceM', 'inclinePct', 'level'];
 const TRACK_KEY: Record<Field, TargetField> = {
   reps: 'reps',
   weightKg: 'weight',
   durationS: 'duration',
   distanceM: 'distance',
   inclinePct: 'incline',
+  level: 'level',
 };
 
 function actualOf(s: LogSetDoc, f: Field): number | null {
@@ -53,6 +56,8 @@ function actualOf(s: LogSetDoc, f: Field): number | null {
       return s.actualDistanceM;
     case 'inclinePct':
       return s.actualInclinePct ?? null;
+    case 'level':
+      return s.actualLevel ?? null;
   }
 }
 
@@ -68,6 +73,8 @@ function targetOf(s: LogSetDoc, f: Field): number | null {
       return s.target.distanceM;
     case 'inclinePct':
       return s.target.inclinePct ?? null;
+    case 'level':
+      return s.target.level ?? null;
   }
 }
 
@@ -84,6 +91,8 @@ function lastOf(r: ResultSet | null, f: Field): number | null {
       return r.actualDistanceM;
     case 'inclinePct':
       return r.actualInclinePct ?? null;
+    case 'level':
+      return r.actualLevel ?? null;
   }
 }
 
@@ -167,5 +176,6 @@ export function valuesToPatch(v: SetValues): ActualPatch {
     actualDurationS: v.durationS,
     actualDistanceM: v.distanceM,
     ...(v.inclinePct !== undefined ? { actualInclinePct: v.inclinePct } : {}),
+    ...(v.level !== undefined ? { actualLevel: v.level } : {}),
   };
 }

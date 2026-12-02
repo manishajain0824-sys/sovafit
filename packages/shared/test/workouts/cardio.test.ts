@@ -41,7 +41,7 @@ const set = (patch: Partial<WorkoutSetDoc> = {}): WorkoutSetDoc => ({
 
 describe('cardio tracking types', () => {
   it('track time and distance, plus incline on the machines that have one', () => {
-    expect(CARDIO_TRACKING_TYPES).toEqual(['cardio', 'cardio_incline']);
+    expect(CARDIO_TRACKING_TYPES).toEqual(['cardio', 'cardio_incline', 'cardio_level']);
     expect(targetFieldsFor('cardio')).toEqual(['duration', 'distance']);
     expect(targetFieldsFor('cardio_incline')).toEqual(['duration', 'distance', 'incline']);
     expect(isCardio('cardio')).toBe(true);
@@ -293,7 +293,7 @@ describe('reading cardio from the database', () => {
               exercise_id: treadmill.id,
               note: null,
               tracking_type: null,
-              exercises: { name: 'Walking, Treadmill', tracking_type: 'distance', cardio_tracking: 'cardio_incline' },
+              exercises: { name: 'Walking, Treadmill', tracking_type: 'distance', tracking_type_v2: 'cardio_incline' },
               workout_sets: [
                 {
                   id: makeId(),
@@ -348,7 +348,7 @@ describe('reading cardio from the database', () => {
               planned_workout_exercise_id: null,
               swapped_from_exercise_id: null,
               note: null,
-              exercises: { name: 'Walking, Treadmill', tracking_type: 'distance', cardio_tracking: 'cardio_incline' },
+              exercises: { name: 'Walking, Treadmill', tracking_type: 'distance', tracking_type_v2: 'cardio_incline' },
               log_sets: [
                 {
                   id: makeId(),

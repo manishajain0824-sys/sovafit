@@ -31,6 +31,28 @@ export function parseIncline(text: string): number | null {
   return n >= 0 && n <= MAX_INCLINE_PCT ? roundIncline(n) : NaN;
 }
 
+/** The highest machine level a set can hold (bike resistance, rower damper, stair level), as the database allows. */
+export const MAX_LEVEL = 100;
+
+/** A typed level: blank is null, a whole number from 0 to MAX_LEVEL is the level, anything else NaN (never saved). */
+export function parseLevel(text: string): number | null {
+  const t = text.trim();
+  if (t === '') return null;
+  if (!/^\d+$/.test(t)) return NaN;
+  const n = Number(t);
+  return n <= MAX_LEVEL ? n : NaN;
+}
+
+/** "Level 8". */
+export function formatLevel(level: number): string {
+  return `Level ${Math.round(level)}`;
+}
+
+/** What a level box shows for a stored value: '' for none. */
+export function levelInput(level: number | null | undefined): string {
+  return level === null || level === undefined ? '' : String(Math.round(level));
+}
+
 /** What an incline box shows for a stored value: '' for none. */
 export function inclineInput(pct: number | null | undefined): string {
   return pct === null || pct === undefined ? '' : String(roundIncline(pct));
@@ -89,11 +111,14 @@ export function cardioSpeed(
 }
 
 /**
- * How many rows a newly added exercise starts with: a cardio exercise is one session (one row, "+ Add interval" adds
- * more), anything else `requested` (the usual 3 sets, or the builder's 1).
+ * How many rows a newly added exercise starts with: the library's own number when it has one (exercises.default_rows:
+ * 1 for cardio, holds and warm-up drills, 3 for lifts), else one for cardio (a session; "+ Add interval" adds more)
+ * and `requested` for anything else (the usual 3 sets). Never more than `requested`: the coach builder asks for 1 and
+ * "+ Set" copies it.
  */
-export function startingRows(trackingType: TrackingType, requested: number): number {
-  return isCardio(trackingType) ? 1 : requested;
+export function startingRows(trackingType: TrackingType, requested: number, libraryDefault?: number | null): number {
+  const own = typeof libraryDefault === 'number' && libraryDefault >= 1 ? Math.round(libraryDefault) : null;
+  return Math.min(requested, own ?? (isCardio(trackingType) ? 1 : requested));
 }
 
 /** The words a set table uses: "Session" / "+ Add interval" for cardio, "Sets" / "+ Add set" for everything else. */

@@ -131,7 +131,7 @@ describe('workoutRowToDoc', () => {
   });
 
   it('selects the new columns', () => {
-    expect(WORKOUT_TREE_SELECT).toContain('note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type, cardio_tracking)');
+    expect(WORKOUT_TREE_SELECT).toContain('note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type, tracking_type_v2, per_side)');
   });
 
   it('uses the workout exercise’s own measurements over the library kind', () => {

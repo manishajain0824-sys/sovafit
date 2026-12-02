@@ -70,7 +70,14 @@ type Props = {
 const PAGE_SIZE = 50;
 const NO_FILTERS: SearchFilters = { muscles: [], equipment: [], customOnly: false };
 
-const toPick = (r: ExerciseIndexRow): ExercisePick => ({ id: r.id, name: r.name, trackingType: r.trackingType, equipment: r.equipment });
+const toPick = (r: ExerciseIndexRow): ExercisePick => ({
+  id: r.id,
+  name: r.name,
+  trackingType: r.trackingType,
+  equipment: r.equipment,
+  ...(r.defaultRows !== undefined ? { defaultRows: r.defaultRows } : {}),
+  ...(r.perSide !== undefined ? { perSide: r.perSide } : {}),
+});
 
 /** Layout A: search box and filter chips on top, a results list on the left, a preview pane on the right. */
 export function SearchPanel({

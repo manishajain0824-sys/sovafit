@@ -37,15 +37,18 @@ export function showsAutoFilled(sets: readonly WorkoutSetDoc[], index: number, t
 
 // Incline is optional on the doc: no key and null are the same value.
 const sameValues = (a: WorkoutSetDoc, b: WorkoutSetDoc) =>
-  VALUE_KEYS.every((k) => a[k] === b[k]) && (a.targetInclinePct ?? null) === (b.targetInclinePct ?? null);
+  VALUE_KEYS.every((k) => a[k] === b[k]) &&
+  (a.targetInclinePct ?? null) === (b.targetInclinePct ?? null) &&
+  (a.targetLevel ?? null) === (b.targetLevel ?? null);
 
-const copyValues = (from: WorkoutSetDoc): Pick<WorkoutSetDoc, ValueKey | 'targetInclinePct'> => ({
+const copyValues = (from: WorkoutSetDoc): Pick<WorkoutSetDoc, ValueKey | 'targetInclinePct' | 'targetLevel'> => ({
   targetRepsMin: from.targetRepsMin,
   targetRepsMax: from.targetRepsMax,
   targetWeightKg: from.targetWeightKg,
   targetDurationS: from.targetDurationS,
   targetDistanceM: from.targetDistanceM,
   ...(from.targetInclinePct !== undefined ? { targetInclinePct: from.targetInclinePct } : {}),
+  ...(from.targetLevel !== undefined ? { targetLevel: from.targetLevel } : {}),
   toFailure: from.toFailure,
 });
 
@@ -105,13 +108,14 @@ const FIELD_WORDS: Record<TargetField, string> = {
   duration: 'time',
   distance: 'distance',
   incline: 'incline',
+  level: 'level',
 };
 
 /** What the exercise is missing, for the prompt: "reps or weight", "time", "weight, reps or time". */
 export function missingValuesText(trackingType: TrackingType): string {
-  // Incline is an extra on a treadmill, never what a session is missing.
+  // Incline and level are extras on a cardio machine, never what a session is missing.
   const words = targetFieldsFor(trackingType)
-    .filter((f) => f !== 'incline')
+    .filter((f) => f !== 'incline' && f !== 'level')
     .map((f) => FIELD_WORDS[f]);
   if (words.length <= 1) return words[0] ?? 'values';
   return `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`;

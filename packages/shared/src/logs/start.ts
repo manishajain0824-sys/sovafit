@@ -10,6 +10,7 @@ function planSnapshot(s: WorkoutSetDoc): { setType: WorkoutSetDoc['setType']; ta
     distanceM: s.targetDistanceM,
     // Incline only where the plan has one (cardio_incline), so other logs keep their shape.
     ...(s.targetInclinePct !== undefined && s.targetInclinePct !== null ? { inclinePct: s.targetInclinePct } : {}),
+    ...(s.targetLevel !== undefined && s.targetLevel !== null ? { level: s.targetLevel } : {}),
     toFailure: s.toFailure,
     restSeconds: s.restSeconds,
   };

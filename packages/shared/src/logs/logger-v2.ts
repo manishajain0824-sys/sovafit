@@ -459,7 +459,14 @@ export function advanceAfterTick(log: WorkoutLogDoc, blockOrder: readonly number
 // Last time: "Use these numbers"
 
 /** Which of a set's numbers an exercise logs (plus the added weight of a bodyweight exercise). */
-function loggedFields(ex: Named): { weight: boolean; reps: boolean; duration: boolean; distance: boolean; incline: boolean } {
+function loggedFields(ex: Named): {
+  weight: boolean;
+  reps: boolean;
+  duration: boolean;
+  distance: boolean;
+  incline: boolean;
+  level: boolean;
+} {
   const f = targetFieldsFor(toTrackingType(ex.trackingType));
   return {
     weight: f.includes('weight') || isBodyweightLoad(ex),
@@ -467,6 +474,7 @@ function loggedFields(ex: Named): { weight: boolean; reps: boolean; duration: bo
     duration: f.includes('duration'),
     distance: f.includes('distance'),
     incline: f.includes('incline'),
+    level: f.includes('level'),
   };
 }
 
@@ -498,6 +506,7 @@ export function fillFromPast(
       ...(fields.incline && from.actualInclinePct !== null && from.actualInclinePct !== undefined
         ? { actualInclinePct: from.actualInclinePct }
         : {}),
+      ...(fields.level && from.actualLevel !== null && from.actualLevel !== undefined ? { actualLevel: from.actualLevel } : {}),
     };
     const changes = (Object.keys(patch) as Array<keyof ActualPatch>).some((k) => set[k] !== patch[k]);
     if (!changes) return;

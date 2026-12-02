@@ -399,19 +399,21 @@ describe('exerciseIndexRowFromDb', () => {
     equipment: 'barbell',
     category: 'strength',
     tracking_type: 'weight_reps' as const,
-    cardio_tracking: null,
+    tracking_type_v2: null,
+    per_side: null,
+    default_rows: null,
     source: 'free-exercise-db',
     image_paths: ['caltracker/a/0.webp', 'caltracker/a/1.webp'],
   };
 
   it('reads a cardio machine as its cardio type, and an unknown cardio value as the tracking type', () => {
-    const treadmill = { ...db, tracking_type: 'distance' as const, cardio_tracking: 'cardio_incline' };
+    const treadmill = { ...db, tracking_type: 'distance' as const, tracking_type_v2: 'cardio_incline' };
     expect(exerciseIndexRowFromDb(treadmill).trackingType).toBe('cardio_incline');
-    expect(exerciseIndexRowFromDb({ ...treadmill, cardio_tracking: 'cardio' }).trackingType).toBe('cardio');
-    expect(exerciseIndexRowFromDb({ ...treadmill, cardio_tracking: 'rowing_v2' }).trackingType).toBe('distance');
+    expect(exerciseIndexRowFromDb({ ...treadmill, tracking_type_v2: 'cardio' }).trackingType).toBe('cardio');
+    expect(exerciseIndexRowFromDb({ ...treadmill, tracking_type_v2: 'rowing_v2' }).trackingType).toBe('distance');
     // Rows selected without the column (an older select) read as before.
     const old: Partial<typeof treadmill> = { ...treadmill };
-    delete old.cardio_tracking;
+    delete old.tracking_type_v2;
     expect(exerciseIndexRowFromDb(old as ExerciseIndexDbRow).trackingType).toBe('distance');
   });
 
@@ -428,6 +430,8 @@ describe('exerciseIndexRowFromDb', () => {
       equipment: 'barbell',
       category: 'strength',
       trackingType: 'weight_reps',
+      defaultRows: null,
+      perSide: null,
       source: 'builtin',
       imagePath: 'caltracker/a/0.webp',
     });

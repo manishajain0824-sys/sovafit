@@ -5,7 +5,7 @@ import { stepReps, stepWeight } from './collapsed';
 import type { WorkoutSetDoc } from './schema';
 import { singleReps } from './set-kinds';
 import { targetFieldsFor } from './targets';
-import { formatIncline } from './cardio';
+import { formatIncline, formatLevel } from './cardio';
 
 /**
  * The phone builder's set editor (a bottom sheet): each set is one line ("12 × 10 kg · rest 1:30"); tapping it opens
@@ -45,6 +45,7 @@ export function setLineParts(
   if (fields.includes('incline') && set.targetInclinePct !== null && set.targetInclinePct !== undefined) {
     parts.push(`${formatIncline(set.targetInclinePct)} incline`);
   }
+  if (fields.includes('level') && set.targetLevel !== null && set.targetLevel !== undefined) parts.push(formatLevel(set.targetLevel));
   const rest = opts.showsRest && set.setType !== 'drop' && set.restSeconds > 0 ? `rest ${formatClock(set.restSeconds)}` : 'no rest';
   return { values: parts.length > 0 ? parts.join(' · ') : null, rest };
 }
@@ -109,7 +110,10 @@ export function stepWeightFrom(sets: readonly WorkoutSetDoc[], index: number, di
 }
 
 export type SetValuesPatch = Partial<
-  Pick<WorkoutSetDoc, 'targetRepsMin' | 'targetRepsMax' | 'targetWeightKg' | 'targetDurationS' | 'targetDistanceM' | 'targetInclinePct' | 'restSeconds'>
+  Pick<
+    WorkoutSetDoc,
+    'targetRepsMin' | 'targetRepsMax' | 'targetWeightKg' | 'targetDurationS' | 'targetDistanceM' | 'targetInclinePct' | 'targetLevel' | 'restSeconds'
+  >
 >;
 
 /**
@@ -137,6 +141,7 @@ export function applyToAllPatches(
       targetDurationS: src.targetDurationS,
       targetDistanceM: src.targetDistanceM,
       ...(src.targetInclinePct !== undefined ? { targetInclinePct: src.targetInclinePct } : {}),
+      ...(src.targetLevel !== undefined ? { targetLevel: src.targetLevel } : {}),
     };
     if (copyRest && hasRest(i)) patch.restSeconds = src.restSeconds;
     const differs = (Object.keys(patch) as Array<keyof SetValuesPatch>).some((k) => s[k] !== patch[k]);
