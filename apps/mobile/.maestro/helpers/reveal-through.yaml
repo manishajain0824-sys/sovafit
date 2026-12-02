@@ -1,7 +1,8 @@
 # Steps through the sticker reveal after Finish until it closes. How many cards show depends on the workout: the
 # first workout shows two (the animal and "Workout #1"; at most one bonus card per workout), so this taps
 # Continue while it is on screen instead of a fixed number of times. It waits for the server's answer first:
-# Continue on the last card while "Checking for surprises…" shows would skip the cards still to come. A workout
+# Continue while "Checking for surprises…" shows (reveal-wait-continue, or reveal-continue on the last card) would
+# skip the cards still to come. A workout
 # with nothing to reveal goes straight on to the summary, so waiting for the reveal is optional; the caller then
 # waits for the summary.
 appId: app.caltracker.client
