@@ -60,6 +60,7 @@ import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { StepBody, placeOfBlock } from './step-body';
 import { StepFooter } from './step-footer';
+import { StripMotionContext, type StripMotion } from './strip-motion';
 
 const HEADER_MAX_SCALE = logMaxFontScale(1.6);
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
@@ -229,7 +230,7 @@ export function LoggerV2Pages({
   const queuedMove = useRef<{ to: Stop; way: -1 | 1 } | null>(null);
   /** A finger is on the step (a drag): when a move ends under it, the finger's offset and its neighbour carry over. */
   const fingerDown = useRef(false);
-  const styleCache = useRef<{ motion: unknown; width: number; sig: string; reduce: boolean | undefined; map: Map<string, object> } | null>(null);
+  const styleCache = useRef<{ motion: unknown; width: number; sig: string; reduce: boolean | undefined; map: Map<string, object>; strips: Map<string, StripMotion> } | null>(null);
   const sameStep = (a: Stop, b: Stop) => stopKey(a) === stopKey(b);
 
   // "Moving to … Stay": the step a tick is about to move on to.
@@ -545,12 +546,15 @@ export function LoggerV2Pages({
   };
   // Each layer's animated style, built once per move, width and set of layers (not every render: new nodes would
   // re-attach the native animated props).
-  const layerSig = scene ? scene.layers.map((l) => `${l.slot}:${l.fadeFrom}:${l.fadeTo}`).join('|') : '';
+  const layerSig = scene ? scene.layers.map((l) => `${stopKey(l.key)}@${l.slot}:${l.fadeFrom}:${l.fadeTo}`).join('|') : '';
+  // Each layer also tells its superset strip where it is (u, in widths) and which steps are drawn beside it, so the strip
+  // plays the gallery morph with the same motion (exercise-strip.tsx); none in Reduce Motion (the fade only).
+  const stripMotions = new Map<string, StripMotion>();
   const cached = styleCache.current;
   const layerStyles = (() => {
     if (cached && cached.motion === motion && cached.width === bodyWidth && cached.sig === layerSig && cached.reduce === scene?.reduce) return cached.map;
     const out = new Map<string, object>();
-    styleCache.current = { motion, width: bodyWidth, sig: layerSig, reduce: scene?.reduce, map: out };
+    styleCache.current = { motion, width: bodyWidth, sig: layerSig, reduce: scene?.reduce, map: out, strips: stripMotions };
     if (!scene) return out;
     for (const l of scene.layers) {
       const sig = `${l.slot}:${l.fadeFrom}:${l.fadeTo}`;
@@ -567,10 +571,16 @@ export function LoggerV2Pages({
               motion.drag,
             );
       out.set(sig, { transform: [{ translateX: x }], opacity: layerOpacity(l, 1) });
+      const beside = (slot: number) => {
+        const n = scene.layers.find((o) => o.slot === slot);
+        return n ? stopKey(n.key) : null;
+      };
+      if (bodyWidth > 0) stripMotions.set(sig, { u: Animated.multiply(x, 1 / bodyWidth), width: bodyWidth, leftKey: beside(l.slot - 1), rightKey: beside(l.slot + 1) });
     }
     return out;
   })();
   const layerStyle = (slot: number, fadeFrom: number, fadeTo: number) => layerStyles.get(`${slot}:${fadeFrom}:${fadeTo}`) ?? null;
+  const stripMotion = (slot: number, fadeFrom: number, fadeTo: number) => styleCache.current?.strips.get(`${slot}:${fadeFrom}:${fadeTo}`) ?? null;
   return (
     <LogLayoutOverride layout={layout}>
       <RowSwipeContext.Provider value={swipeHost}>
@@ -628,7 +638,9 @@ export function LoggerV2Pages({
                   const stop = live ? at : l.key;
                   return (
                     <Animated.View key={stopKey(stop)} style={[StyleSheet.absoluteFill, layerStyle(l.slot, l.fadeFrom, l.fadeTo)]}>
-                      <StepBody stop={stop} live={live} {...common} />
+                      <StripMotionContext.Provider value={stripMotion(l.slot, l.fadeFrom, l.fadeTo)}>
+                        <StepBody stop={stop} live={live} {...common} />
+                      </StripMotionContext.Provider>
                     </Animated.View>
                   );
                 })

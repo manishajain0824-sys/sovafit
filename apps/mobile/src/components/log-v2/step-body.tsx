@@ -12,7 +12,9 @@ import {
   loggerDropButton,
   nextStop,
   prevStop,
+  sideCard,
   sideCards,
+  stopKey,
   stopName,
   stopRounds,
   stopSetIds,
@@ -35,7 +37,7 @@ import { palette } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { ClassicHeader } from './classic-header';
-import { ExerciseStrip } from './exercise-strip';
+import { ExerciseStrip, type StripNeighbour } from './exercise-strip';
 import type { PageScrollComponent } from './logger-v2-pages';
 import { SegmentBar } from './segment-bar';
 import { SetsCard } from './sets-card';
@@ -131,6 +133,13 @@ function StepBodyView(props: StepBodyProps): ReactNode {
   const rounds = stopRounds(log, stop);
   const addReason = addExerciseReason(block.id);
   const table = ex ? tableFor(ex) : null;
+  // The gallery strip's neighbours: the previous / next step if it is in the same superset.
+  const count = superset ? model.exercises.length : 0;
+  const neighbour = (s: Stop | null): StripNeighbour | null => {
+    if (!superset || !s || s.blockIndex !== stop.blockIndex) return null;
+    const exDoc = block.exercises[s.exerciseIndex];
+    return { key: stopKey(s), card: sideCard(log, s), tag: `${letter ?? ''}${s.exerciseIndex + 1} of ${count}`, detail: exDoc ? details[exDoc.exerciseId] : undefined };
+  };
 
   const body = (
     <View
@@ -163,6 +172,10 @@ function StepBodyView(props: StepBodyProps): ReactNode {
           <ExerciseStrip
             left={sides.left}
             right={sides.right}
+            self={sideCard(log, stop)}
+            prevCard={neighbour(prev)}
+            nextCard={neighbour(next)}
+            leftShown={count > 2}
             prevName={prevName}
             nextName={nextName}
             name={ex.name}
@@ -254,7 +267,9 @@ function StepBodyView(props: StepBodyProps): ReactNode {
 export const StepBody = memo(StepBodyView);
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: palette.bg },
+  // No background of its own: the step body behind it has one, and the gallery strip of the layer beside it can show
+  // through while the two layers hand over (exercise-strip.tsx).
+  fill: { flex: 1 },
   flex: { flex: 1 },
   soft: { color: palette.text2 },
   strong: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },

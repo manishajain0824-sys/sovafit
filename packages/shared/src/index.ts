@@ -1049,6 +1049,7 @@ export {
   prevStop,
   sameStop,
   settleStop,
+  sideCard,
   sideCards,
   stopKey,
   stopName,

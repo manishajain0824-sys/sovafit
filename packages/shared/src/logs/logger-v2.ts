@@ -356,7 +356,8 @@ export function stopName(log: WorkoutLogDoc, s: Stop): string {
   return block.exercises[s.exerciseIndex]?.exerciseName ?? '';
 }
 
-function sideCard(log: WorkoutLogDoc, s: Stop): SideCard {
+/** A step as a side card (the strip's gallery also draws the step itself and its neighbours this way). */
+export function sideCard(log: WorkoutLogDoc, s: Stop): SideCard {
   const ex = log.blocks[s.blockIndex]!.exercises[s.exerciseIndex]!;
   const idx = stopSetIndexes(log, s);
   return { ...s, name: stopName(log, s), number: s.exerciseIndex + 1, done: idx.length > 0 && idx.every((i) => ex.sets[i]!.completedAt !== null) };
