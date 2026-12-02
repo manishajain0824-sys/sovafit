@@ -22,8 +22,8 @@ describe('logger v2 switch', () => {
   it('ships OFF (the preview switch starts off on development and staging builds)', () => {
     expect(LOGGER_V2_ENABLED).toBe(false);
   });
-  it('ships to internal accounts only (LOGGER_V2_EVERYONE is off)', () => {
-    expect(LOGGER_V2_EVERYONE).toBe(false);
+  it('ships to every client (LOGGER_V2_EVERYONE is on; owner OK 2 Dec 2026)', () => {
+    expect(LOGGER_V2_EVERYONE).toBe(true);
   });
   it('production: internal accounts get logger v2, every client keeps the classic logger', () => {
     expect(loggerV2On(LOGGER_V2_ENABLED, PROD, null, true)).toBe(true);
