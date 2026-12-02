@@ -898,7 +898,22 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       const r = fillFromPast(withPick(ex.id)(l), ex.id, sets);
       before = r.filledSetIds.flatMap((setId) => {
         const s = doc?.sets.find((x) => x.id === setId);
-        return s ? [{ setId, patch: { actualReps: s.actualReps, actualWeightKg: s.actualWeightKg, actualDurationS: s.actualDurationS, actualDistanceM: s.actualDistanceM } }] : [];
+        // Every number fillFromPast can fill, incline and level included, so Undo puts each back.
+        return s
+          ? [
+              {
+                setId,
+                patch: {
+                  actualReps: s.actualReps,
+                  actualWeightKg: s.actualWeightKg,
+                  actualDurationS: s.actualDurationS,
+                  actualDistanceM: s.actualDistanceM,
+                  actualInclinePct: s.actualInclinePct ?? null,
+                  actualLevel: s.actualLevel ?? null,
+                },
+              },
+            ]
+          : [];
       });
       return r.filledSetIds.length > 0 ? r.log : l;
     }).then(() => {

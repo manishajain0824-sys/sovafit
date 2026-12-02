@@ -5574,6 +5574,8 @@ export type Database = {
         Returns: {
           actual_distance_m: number
           actual_duration_s: number
+          actual_incline_pct: number
+          actual_level: number
           actual_reps: number
           actual_weight_kg: number
           exercise_id: string
