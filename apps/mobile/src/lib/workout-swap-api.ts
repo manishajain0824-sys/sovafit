@@ -105,7 +105,8 @@ export type PickerData = {
   /** The coach's first name ("Coach Luis"), or null when it can't be read. */
   coachFirstName: string | null;
   coach: Array<CoachChoice<WorkoutDoc>>;
-  repeat: Array<RepeatChoice<WorkoutDoc>>;
+  /** `exerciseNames`: what the client did (the log's exercises, in order), for the sheet's search. */
+  repeat: Array<RepeatChoice<WorkoutDoc> & { exerciseNames: string[] }>;
 };
 
 const LOG_SHAPE_SELECT =
@@ -234,5 +235,11 @@ export async function fetchPickerData(excludeId: string | null): Promise<PickerD
   for (const doc of linkedPlans) plans.set(doc.id, doc);
 
   const groups = workoutPickerGroups({ planned, past, plans, today, excludeId });
-  return { coachFirstName: coachName ? splitFullName(coachName).firstName || null : null, ...groups };
+  // The exercise names are already read with the logs (LOG_SHAPE_SELECT): no extra request for the search.
+  const namesByLog = new Map(past.map((p) => [p.logId, p.log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseName))]));
+  return {
+    coachFirstName: coachName ? splitFullName(coachName).firstName || null : null,
+    coach: groups.coach,
+    repeat: groups.repeat.map((r) => ({ ...r, exerciseNames: namesByLog.get(r.logId) ?? [] })),
+  };
 }
