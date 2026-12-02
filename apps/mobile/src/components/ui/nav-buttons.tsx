@@ -74,11 +74,24 @@ export function CloseButton({ onPress, accessibilityLabel = 'Close', testID = 'c
 }
 
 /** A sheet's top row: the title on the left (it wraps whole words), the grey × on the right. */
-export function SheetHeader({ title, onClose, closeTestID, titleTestID }: { title: string; onClose: () => void; closeTestID: string; titleTestID?: string }) {
-  const { text } = useTheme();
+export function SheetHeader({
+  title,
+  onClose,
+  closeTestID,
+  titleTestID,
+  sans = false,
+}: {
+  title: string;
+  onClose: () => void;
+  closeTestID: string;
+  titleTestID?: string;
+  /** Logger v2's sheets: the sans heading style (as its History sheet), not the serif screen title. */
+  sans?: boolean;
+}) {
+  const { text, logText } = useTheme();
   return (
     <View style={styles.header}>
-      <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header" testID={titleTestID} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+      <Text style={[sans ? logText('sectionHeading') : text('screenTitle'), styles.flex]} accessibilityRole="header" testID={titleTestID} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
         {title}
       </Text>
       <CloseButton testID={closeTestID} onPress={onClose} />

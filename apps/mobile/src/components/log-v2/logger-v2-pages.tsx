@@ -291,7 +291,9 @@ export function LoggerV2Pages({
   const superset = model.kind === 'superset';
   const prefill = prefillSets(doc, last, { history, units });
   const card = setsCard(doc, units, prefill, last[doc.exerciseId]?.sets ?? [], superset ? stopSetIds(log, at) : undefined);
-  const drop = loggerDropButton(doc, units, prefill);
+  // A drop goes directly under the set it drops from: a superset step's round set, else the set ticked last (shared).
+  const roundSetId = superset ? (stopSetIds(log, at).find((id) => doc.sets.find((x) => x.id === id)?.setType === 'normal') ?? null) : null;
+  const drop = loggerDropButton(doc, units, prefill, roundSetId);
   const progress = workoutSetProgress(log);
   const letter = superset ? (supersetLetters(log.blocks)[blockIndex] ?? null) : null;
   const prev = prevStop(log, blockOrder, at);

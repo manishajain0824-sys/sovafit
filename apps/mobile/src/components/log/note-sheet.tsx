@@ -21,6 +21,7 @@ export function NoteSheet({
   past,
   title,
   label = 'Your note',
+  sans = false,
 }: {
   /** Null hides the sheet. */
   exerciseName: string | null;
@@ -33,6 +34,8 @@ export function NoteSheet({
   title?: string;
   /** The box's label. */
   label?: string;
+  /** Logger v2: the sans sheet title (as its History sheet). */
+  sans?: boolean;
 }) {
   const { space, text, radius } = useTheme();
   const [draft, setDraft] = useState(initial);
@@ -51,7 +54,7 @@ export function NoteSheet({
           automaticallyAdjustKeyboardInsets
           contentContainerStyle={[styles.column, { padding: space[4], gap: space[4] }]}
         >
-          <SheetHeader title={title ?? `Note · ${exerciseName ?? ''}`} closeTestID="note-cancel" onClose={close} />
+          <SheetHeader title={title ?? `Note · ${exerciseName ?? ''}`} closeTestID="note-cancel" onClose={close} sans={sans} />
           {past?.map((n, i) => (
             <View key={i} testID={`note-past-${i}`} style={[styles.past, { borderRadius: radius.input, padding: space[3], gap: space[1] }]}>
               <Text style={[text('caption'), styles.who]}>{n.who}</Text>

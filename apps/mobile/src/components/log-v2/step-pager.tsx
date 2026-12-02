@@ -3,8 +3,9 @@
 // platform's own slide; landing on a neighbour moves there, then the pager re-centres on the new step. Only the part it
 // wraps swipes (the superset strip, or a single exercise's header), so the set rows below keep their own half swipe.
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useLogLayout } from '@/lib/log-layout';
+import { FitName } from './fit-name';
 import { stripLanding, stripOffset, stripStartWidth } from '@/lib/strip-logic';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
@@ -19,9 +20,7 @@ function Peek({ name, width, inset }: { name: string; width: number; inset: numb
   return (
     <View style={{ width, paddingHorizontal: inset }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       <View style={[styles.peek, { borderRadius: radius.button, padding: space[3] }]}>
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.peekName]}>
-          {name}
-        </Text>
+        <FitName name={name} fontSize={16} lineHeight={20} lines={2} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.peekName]} />
       </View>
     </View>
   );

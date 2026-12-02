@@ -156,17 +156,25 @@ env:
     id: menu-row-add-drop
 - tapOn: 'Cancel'
 
-# ---- Drop set: shown (a loaded lift), never greyed ----
-- assertVisible:
-    id: drop-0-0
+# ---- Drop set: shown (a loaded lift), never greyed; it goes directly under set 1 (ticked last), not at the end ----
 - assertVisible:
     id: add-set-0-0
+- tapOn:
+    id: drop-0-0
+- extendedWaitUntil:
+    visible:
+      id: tag-0-0-1
+      text: '.*↓.*'
+    timeout: 5000
+- assertVisible:
+    id: set-0-0-3
+- takeScreenshot: v3-single-3-drop-under-set-1
 
 # ---- Finish workout: sets still open, so the box asks; "Finish workout" opens the finish sheet ----
 - tapOn:
     id: page-done
 - extendedWaitUntil:
-    visible: 'Finish with 2 sets not ticked?'
+    visible: 'Finish with 3 sets not ticked?'
     timeout: 3000
 - tapOn: 'Finish workout'
 - extendedWaitUntil:
