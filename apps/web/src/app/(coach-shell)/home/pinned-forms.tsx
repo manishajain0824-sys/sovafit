@@ -10,6 +10,7 @@ import { UndoToast } from '@/components/forms/undo-toast';
 import formStyles from '@/components/forms/forms.module.css';
 import type { PickClient } from '@/components/forms/client-pick';
 import { failureCode } from '@/lib/action-errors';
+import { NAV_ICONS } from '@/app/(coach)/nav-icons';
 import { pinForm, setPinOrder, unpinForm } from '@/app/(coach)/assessments/forms/pin-actions';
 import { PinnedFormsSheet, type PinNotice } from './pinned-forms-sheet';
 import styles from './home.module.css';
@@ -26,8 +27,10 @@ const STALE = '\u0000stale';
 
 /**
  * Home's "Pinned forms" card (2026-11-28, coach feedback; mockup home-pinned-forms): the coach's own pinned forms in
- * his order. The whole row (or its Fill in) asks who it is for (a client, or a new person by name) and opens the
- * in-person fill-in screen. ⋯ has Unpin, Move up and Move down; Edit opens "Pinned forms on Home". Every change shows
+ * his order. The whole row, or its outlined "Fill in" (2026-12-02, coach feedback: make it obvious, one tap; full width
+ * under the row on phones, at the row's end on wider screens), asks who it is
+ * for (a client, or a new person by name: FillInDialog, the same "Who is it for?" as Assessments › Forms) and opens
+ * the in-person fill-in screen. ⋯ has Unpin, Move up and Move down; Edit opens "Pinned forms on Home". Every change shows
  * at once and is saved straight away. If a save fails, the card says so and shows the order saved on the server.
  */
 export function PinnedForms({
@@ -127,6 +130,27 @@ export function PinnedForms({
   const move = (id: string, by: -1 | 1) => reorder(movePin(pinnedIds, id, by));
   const sendable = forms.filter((f) => f.outline !== null);
   const shown = showAll ? pinned : pinned.slice(0, SHOWN);
+  /**
+   * A form's "Fill in": outlined (secondary), never copper (UI rules §4: "Start assessment" is Home's one copper button).
+   * Phones get it full width under the row; wider screens a compact one at the row's end, before ⋯, so the rows stay
+   * short and Today stays in view (no icon there: Home's pinned column is narrow, and the name needs the room).
+   * Both are drawn; CSS shows the one for the width.
+   */
+  const fillInButton = (f: PinForm, where: 'row' | 'below') => (
+    <Button
+      variant="secondary"
+      size="compact"
+      onClick={() => setFilling(f.id)}
+      disabled={f.outline === null}
+      disabledReason="This form was saved by a newer version. Reload the page."
+      aria-label={`Fill in ${f.name}`}
+      data-testid={`pinned-form-fill-in-${where}`}
+      className={where === 'row' ? styles.fillInRow : undefined}
+    >
+      {where === 'below' ? <span className={styles.fillInIcon}>{NAV_ICONS.assessments}</span> : null}
+      Fill in
+    </Button>
+  );
   const fill = (f: PinForm) => (f.outline === null ? undefined : () => setFilling(f.id));
 
   const edit = (label: string, variant: 'quiet' | 'secondary') => (
@@ -177,19 +201,9 @@ export function PinnedForms({
                 meta={<span data-ph-safe="">{f.outline ?? "Can't open this form"}</span>}
                 onOpen={fill(f)}
                 openLabel={`${f.name}: fill in`}
-                action={
-                  <Button
-                    variant="quiet"
-                    size="compact"
-                    onClick={() => setFilling(f.id)}
-                    disabled={f.outline === null}
-                    disabledReason="This form was saved by a newer version. Reload the page."
-                    aria-label={`Fill in ${f.name}`}
-                    className={styles.fillInButton}
-                  >
-                    Fill in
-                  </Button>
-                }
+                action={fillInButton(f, 'row')}
+                footer={fillInButton(f, 'below')}
+                footerClassName={styles.fillInFooter}
                 more={
                   <MoreMenu
                     label={`More for ${f.name}`}
