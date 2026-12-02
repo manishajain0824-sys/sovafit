@@ -4,7 +4,7 @@
 import { isCardio } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { M_PER_MILE, distanceUnitFor } from '../units/units';
-import type { Units } from '../units/units';
+import type { UnitsLike } from '../units/units';
 
 /** The steepest incline a set can hold (%), as the database allows. Treadmills go to 15-40 %. */
 export const MAX_INCLINE_PCT = 40;
@@ -78,7 +78,7 @@ const oneDecimal = (n: number): string => String(Math.round(n * 10) / 10);
 export function cardioSpeed(
   durationS: number | null | undefined,
   distanceM: number | null | undefined,
-  units: Units,
+  units: UnitsLike,
 ): CardioSpeed | null {
   if (!durationS || !distanceM || durationS <= 0 || distanceM <= 0) return null;
   if (!Number.isFinite(durationS) || !Number.isFinite(distanceM)) return null;

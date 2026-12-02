@@ -41,9 +41,12 @@ const KEYBOARD: Record<StepField, KeyboardTypeOptions> = {
   // The number pad (b11 review); the colon goes in by itself as digits are typed (clockTyping).
   duration: 'number-pad',
   distance: 'decimal-pad',
+  // Treadmill incline takes a decimal ("2.5"); a machine level is a whole number.
+  incline: 'decimal-pad',
+  level: 'number-pad',
 };
 
-const SPOKEN: Record<StepField, string> = { weight: 'weight', reps: 'reps', duration: 'time', distance: 'distance' };
+const SPOKEN: Record<StepField, string> = { weight: 'weight', reps: 'reps', duration: 'time', distance: 'distance', incline: 'incline', level: 'level' };
 
 /**
  * Numbers grow with the phone's text size up to this much; beyond it they would no longer fit their box. The cap was
@@ -54,6 +57,20 @@ const MAX_FONT_SCALE = logMaxFontScale(1.4);
 const NARROW_BOX = 84;
 /** A narrow box (a superset row or an iPhone SE): the number one step smaller (24 → 20) so "132.5" still fits whole. */
 const NARROW_STEP = 4;
+/** A digit of the bold logging font is about this much of its size wide; the box keeps a little air each side. */
+const DIGIT_EM = 0.72;
+const BOX_AIR = 14;
+const MIN_NUMBER = 12;
+
+/**
+ * The number's size in its box: the layout's size, smaller only when the text would not fit on one line (a cardio row
+ * has four boxes, and "30:00" or "1:02:05" must never wrap). Unknown width (first layout): the layout's size.
+ */
+export function fitNumber(text: string, boxWidth: number, size: number): number {
+  if (boxWidth <= 0 || text.length === 0) return size;
+  const fits = (boxWidth - BOX_AIR) / (DIGIT_EM * text.length);
+  return Math.max(MIN_NUMBER, Math.min(size, Math.floor(fits)));
+}
 
 /**
  * The number boxes of the open workout, in page order, so the bar above the number pad can move between them (‹ ›).
@@ -541,7 +558,7 @@ export function Cell({
       style={[
         text('sectionHeading'),
         styles.number,
-        { fontSize: fontSize ? fontSize(draft || cell.placeholder) : boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number },
+        { fontSize: fontSize ? fontSize(draft || cell.placeholder) : fitNumber(draft || cell.placeholder, boxWidth, boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number) },
         styles.inputInner,
         { minHeight: layout.box - 2 * borderWidth.secondaryButton, textAlign: inside ? 'right' : 'center' },
       ]}
@@ -1050,6 +1067,8 @@ export function SetTable({
   drop,
   onDrop,
   showMore = true,
+  addTitle = '+ Add set',
+  tagHeading = 'SET',
 }: {
   rows: RowModel[];
   idKey: string;
@@ -1066,6 +1085,10 @@ export function SetTable({
   onDrop: (afterSetId: string) => void;
   /** Each row's ··· (off read only). */
   showMore?: boolean;
+  /** "+ Add set", or "+ Add interval" for cardio (rowWords). */
+  addTitle?: string;
+  /** The first column's heading: "SET", or "#" for cardio. */
+  tagHeading?: string;
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
@@ -1078,7 +1101,7 @@ export function SetTable({
     <View style={[styles.table, { borderRadius: radius.card, padding: space[2], gap: space[1] }]}>
       <View style={[styles.row, styles.rowFrame, { gap: space[2], paddingHorizontal: space[2] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tag, { width: tagColumnWidth(fontScale) }, styles.headingText]}>
-          SET
+          {tagHeading}
         </Text>
         {showLast ? (
           <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.lastCol, { width: lastColumnWidth(layout, fontScale, MAX_FONT_SCALE) }, styles.headingText]}>
@@ -1095,25 +1118,27 @@ export function SetTable({
         {showMore ? <View style={[styles.moreSpace, { marginLeft: MORE_GAP }]} /> : null}
       </View>
       {rows.map((row, i) => (
-        <SetRowLine
-          key={row.setId}
-          row={row}
-          idKey={idKey}
-          unitBelow={false}
-          exerciseLabel={null}
-          units={units}
-          disabled={disabled}
-          readOnly={readOnly}
-          recent={row.setId === recentSetId}
-          showLast={showLast}
-          showMore={showMore}
-          page={page}
-          order={i}
-          handlers={handlers}
-        />
+        <View key={row.setId}>
+          <SetRowLine
+            row={row}
+            idKey={idKey}
+            unitBelow={false}
+            exerciseLabel={null}
+            units={units}
+            disabled={disabled}
+            readOnly={readOnly}
+            recent={row.setId === recentSetId}
+            showLast={showLast}
+            showMore={showMore}
+            page={page}
+            order={i}
+            handlers={handlers}
+          />
+          <SpeedCaption row={row} idKey={idKey} />
+        </View>
       ))}
       {onAddSet ? (
-        <SetActions idKey={idKey} addTestID={`add-set-${idKey}`} addTitle="+ Add set" onAdd={onAddSet} drop={drop} onDrop={onDrop} />
+        <SetActions idKey={idKey} addTestID={`add-set-${idKey}`} addTitle={addTitle} onAdd={onAddSet} drop={drop} onDrop={onDrop} />
       ) : null}
     </View>
   );
@@ -1139,6 +1164,14 @@ export function SetActions({
   onDrop: (afterSetId: string) => void;
 }) {
   const { logText: text } = useTheme();
+  // Cardio: no drop sets, so only "+ Add interval".
+  if (drop.kind === 'none') {
+    return (
+      <View style={styles.actions}>
+        <AddSetButton testID={addTestID} onPress={onAdd} title={addTitle} />
+      </View>
+    );
+  }
   const off = drop.kind === 'off';
   const line = drop.kind === 'ready' ? drop.hint : drop.reason;
   return (
@@ -1162,6 +1195,25 @@ export function SetActions({
         {line}
       </Text>
     </View>
+  );
+}
+
+/**
+ * Cardio: the session's average speed and pace under its row ("6.4 km/h · 9:22 /km"), worked out from its time and
+ * distance (typed, or the pre-fill). Read only and small; nothing until both are filled.
+ */
+export function SpeedCaption({ row, idKey }: { row: Pick<RowModel, 'speed' | 'setIndex'>; idKey: string }) {
+  const { logText: text } = useTheme();
+  if (!row.speed) return null;
+  return (
+    <Text
+      testID={`speed-${idKey}-${row.setIndex}`}
+      accessibilityLabel={`Average ${row.speed.spoken}`}
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      style={[text('caption'), styles.speed]}
+    >
+      {row.speed.text}
+    </Text>
   );
 }
 
@@ -1253,6 +1305,8 @@ const styles = StyleSheet.create({
   // Disabled = the same button at 50% (UI rules §4.2): still focusable, says why.
   actionOff: { opacity: 0.5 },
   actionHint: { color: palette.text2, textAlign: 'center' },
+  // The cardio speed caption: muted, right under the row's numbers.
+  speed: { color: palette.text2, textAlign: 'center', marginTop: 2 },
   // The row's swipe: the red "Delete set" sits behind it, clipped inside the row's own rounded box.
   swipeBox: { overflow: 'hidden' },
   behind: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: palette.error, alignItems: 'flex-end', justifyContent: 'center' },

@@ -7,7 +7,7 @@ import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNod
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { UnitsLike } from '@caltracker/shared';
 import { TrashIcon } from '@/components/ui/icons';
-import { Cell, FieldNavContext, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
+import { Cell, FieldNavContext, SpeedCaption, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
 import type { RowModel } from '@/lib/log-flow-model';
 import type { SetsCardModel } from '@/lib/logger-v2-rows';
 import { useLogLayout } from '@/lib/log-layout';
@@ -261,7 +261,7 @@ export function SetsCard({
       <View>
         <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
-            Sets
+            {model.title}
           </Text>
           {model.pill ? (
             <Pressable testID={`sets-pill-${idKey}`} onPress={onPill} accessibilityRole="button" accessibilityHint="What it means" style={[styles.pill, { borderRadius: radius.pill }]}>
@@ -288,6 +288,9 @@ export function SetsCard({
             key={`${h}-${i}`}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
             numberOfLines={1}
+            // "DIST (KM)" and "INCLINE %" on a four-box cardio row shrink a little rather than cut off.
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
             style={[text('caption'), styles.heading, i === 0 ? styles.setCol : styles.flex]}
           >
             {h}
@@ -298,23 +301,26 @@ export function SetsCard({
       </View>
       <View style={{ gap: compact ? 2 : space[1] }}>
         {model.rows.map((row, i) => (
-          <SetRow
-            key={row.setId}
-            row={row}
-            idKey={idKey}
-            units={units}
-            readOnly={readOnly}
-            recent={recentSetId === row.setId}
-            page={page}
-            order={i}
-            handlers={handlers}
-          />
+          <View key={row.setId}>
+            <SetRow
+              row={row}
+              idKey={idKey}
+              units={units}
+              readOnly={readOnly}
+              recent={recentSetId === row.setId}
+              page={page}
+              order={i}
+              handlers={handlers}
+            />
+            <SpeedCaption row={row} idKey={idKey} />
+          </View>
         ))}
       </View>
-      {drop || onAddSet ? (
+      {(drop && !model.cardio) || onAddSet ? (
         <View style={[styles.buttons, { gap: space[2], marginTop: compact ? 2 : space[1] }]}>
-          {drop ? <CardButton testID={`drop-${idKey}`} title="Drop set" icon="↓" onPress={drop} /> : null}
-          {onAddSet ? <CardButton testID={`add-set-${idKey}`} title="Add set" icon="+" onPress={onAddSet} /> : null}
+          {/* Cardio has intervals, never drop sets. */}
+          {drop && !model.cardio ? <CardButton testID={`drop-${idKey}`} title="Drop set" icon="↓" onPress={drop} /> : null}
+          {onAddSet ? <CardButton testID={`add-set-${idKey}`} title={model.addTitle} icon="+" onPress={onAddSet} /> : null}
         </View>
       ) : null}
     </View>

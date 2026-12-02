@@ -108,7 +108,7 @@ export const TABLE_MAX_EXERCISES = 3;
 /** The smallest number the table draws (pt, at the app's text size): below it the columns are too narrow to read. */
 export const TABLE_MIN_FONT = 14;
 /** How many characters each kind of number is planned for ("22.5" / "135", "12", "1:30", "2.5"). */
-const PLANNED_CHARS: Record<StepField, number> = { weight: 4, reps: 3, duration: 4, distance: 4 };
+const PLANNED_CHARS: Record<StepField, number> = { weight: 4, reps: 3, duration: 4, distance: 4, incline: 4, level: 3 };
 /** A digit of the bold logging font is about this much of its size wide. */
 const DIGIT_WIDTH = 0.56;
 /** Inside a box: its border and a little air each side. */
