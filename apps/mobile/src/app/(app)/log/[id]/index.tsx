@@ -356,6 +356,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       Keyboard.dismiss();
       lastScreen.set(log.id, next);
       setScreenState(next);
+      // Any screen change drops an overview jump; the jump itself sets it again right after (PR #153 review).
+      setV2Jump(null);
     },
     [log.id],
   );
@@ -1289,8 +1291,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       const from = v2Step.current;
       const place = (from && placeOfBlock(sections, from.blockIndex)) ?? placeOfBlock(sections, to.blockIndex);
       if (!place) return;
-      setV2Jump({ to, from, n: Date.now() });
       setScreen({ mode: 'pages', ...place });
+      setV2Jump({ to, from, n: Date.now() });
     };
     return (
       <View style={styles.fill}>
@@ -1396,11 +1398,9 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             exerciseNotes={exerciseNotes}
             lastLoaded={lastLoadedKey !== null && lastLoadedKey === exerciseKey}
             onPlace={(to) => setScreen({ mode: 'pages', ...to })}
-            onSections={() => {
-              setV2Jump(null);
-              setScreen({ mode: 'overview' });
-            }}
+            onSections={() => setScreen({ mode: 'overview' })}
             jump={v2Jump}
+            onJumpDone={() => setV2Jump(null)}
             onStep={(st) => {
               v2Step.current = st;
             }}

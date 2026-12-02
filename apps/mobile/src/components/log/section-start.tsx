@@ -82,10 +82,18 @@ function ItemRow({
       style={({ pressed }) => [
         styles.item,
         { gap: space[3], borderRadius: radius.button, paddingLeft: space[2], marginLeft: -space[2] },
-        now && [styles.nowRow, { borderLeftColor: colour }],
         pressed && { opacity: pressedOpacity },
       ]}
     >
+      {now ? (
+        <View
+          testID="overview-now-bar"
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={[styles.nowBar, { backgroundColor: colour, top: space[1], bottom: space[1] }]}
+        />
+      ) : null}
       <ExerciseThumb name={item.name} detail={details[item.exerciseId]} testID={`start-thumb-${item.logExerciseId}`} onPress={() => onInfo(item)} />
       <View style={[styles.flex, { gap: space[1] / 2 }]}>
         <View style={[styles.nameRow, { gap: space[2] }]}>
@@ -325,7 +333,7 @@ export function WorkoutOverview({
               accessibilityRole="button"
               style={({ pressed }) => [styles.startPill, { borderRadius: radius.pill, paddingHorizontal: space[6] }, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[text('button'), styles.ink]}>{readOnly ? 'View sets' : 'Back to your sets'}</Text>
+              <Text style={[text('button'), styles.startLabel]}>{readOnly ? 'View sets' : 'Back to your sets'}</Text>
             </Pressable>
           </View>
         </View>
@@ -379,7 +387,8 @@ const styles = StyleSheet.create({
   muted: { color: palette.text2 },
   soft: { color: palette.text2 },
   // The exercise on screen: a left accent in its colour (the superset's), and a small "Now" tag.
-  nowRow: { borderLeftWidth: 3 },
+  // A straight bar (its own small radius), not a left border on the rounded row, which drew as a curved bracket.
+  nowBar: { position: 'absolute', left: 0, width: 3, borderRadius: 1.5 },
   nowTag: { color: palette.onExercise, fontFamily: fontFamilyFor('sans', 700), overflow: 'hidden' },
   // The overview's progress: a thin bar on the dark stage.
   track: { height: 4, backgroundColor: palette.text2, overflow: 'hidden', opacity: 0.9 },
@@ -394,6 +403,8 @@ const styles = StyleSheet.create({
   hero: { backgroundColor: palette.onBrand },
   heroButton: { alignSelf: 'flex-start' },
   startPill: { minHeight: tapTarget.logging, justifyContent: 'center', backgroundColor: palette.brandDot },
+  // The pill is ivory in both themes, so its label is the fixed near-black (palette.ink flips light in Dark).
+  startLabel: { color: palette.onBrand },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { backgroundColor: palette.surface, overflow: 'hidden' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min },

@@ -321,6 +321,19 @@ export function prevStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: 
   return i <= 0 ? null : all[i - 1]!;
 }
 
+/**
+ * Skip superset (owner, 2 Dec 2026): from any step of a superset, the first step of the next page after it, leaving
+ * its unticked sets as they are (Finish still asks about them). null on a step that is not a superset, or when the
+ * superset is the last page (no wrap).
+ */
+export function skipSupersetStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
+  if (log.blocks[at.blockIndex]?.kind !== 'superset') return null;
+  const all = loggerStops(log, blockOrder);
+  const i = indexOfStop(all, at);
+  if (i < 0) return null;
+  return all.slice(i + 1).find((s) => s.blockIndex !== at.blockIndex) ?? null;
+}
+
 /** "Step 4 of 15" in numbers: this step's place on the path (1-based) and the path's length. */
 export function stopPosition(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): { index: number; count: number } {
   const all = loggerStops(log, blockOrder);

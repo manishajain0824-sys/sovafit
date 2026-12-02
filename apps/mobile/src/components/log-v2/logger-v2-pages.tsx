@@ -30,6 +30,7 @@ import {
   loggerStops,
   nextStop,
   prevStop,
+  skipSupersetStop,
   stopKey,
   stopName,
   tickedSetStop,
@@ -149,6 +150,7 @@ export function LoggerV2Pages({
   toastOpen,
   Scroll,
   jump = null,
+  onJumpDone,
   onStep,
 }: {
   log: WorkoutLogDoc;
@@ -185,6 +187,8 @@ export function LoggerV2Pages({
   Scroll: PageScrollComponent;
   /** The overview's jump: the screen opens on `from` and slides to `to` (one move, however far). */
   jump?: V2Jump | null;
+  /** The jump has been used (the parent clears it). */
+  onJumpDone?: () => void;
   /** The step on screen, each time it changes (the overview marks it "Now"). */
   onStep?: (at: Stop) => void;
 }) {
@@ -370,14 +374,19 @@ export function LoggerV2Pages({
   // The overview's jump: once the step it opened on is drawn, one move to the exercise tapped (Next's way if it is
   // further along the path, Prev's if before), however far.
   const jumpN = jump?.n ?? null;
+  const onJumpDoneRef = useRef(onJumpDone);
+  onJumpDoneRef.current = onJumpDone;
   useEffect(() => {
     if (!jump) return;
     const frame = requestAnimationFrame(() => {
       const now = atRef.current;
-      if (!now || stopKey(now) === stopKey(jump.to)) return;
-      const all = loggerStops(liveRef.current.log, blockOrderRef.current);
-      const way = all.findIndex((x) => stopKey(x) === stopKey(jump.to)) > all.findIndex((x) => stopKey(x) === stopKey(now)) ? 1 : -1;
-      goRef.current(jump.to, way, true);
+      if (now && stopKey(now) !== stopKey(jump.to)) {
+        const all = loggerStops(liveRef.current.log, blockOrderRef.current);
+        const way = all.findIndex((x) => stopKey(x) === stopKey(jump.to)) > all.findIndex((x) => stopKey(x) === stopKey(now)) ? 1 : -1;
+        goRef.current(jump.to, way, true);
+      }
+      // Used: the parent clears it, so a remount can't replay a stale jump (PR #153 review).
+      onJumpDoneRef.current?.();
     });
     return () => cancelAnimationFrame(frame);
     // Once per jump.
@@ -522,6 +531,8 @@ export function LoggerV2Pages({
     ]);
   };
   const onPrev = prev ? () => go(prev, -1) : null;
+  const skip = superset ? skipSupersetStop(log, blockOrder, at) : null;
+  const onSkip = skip ? () => go(skip, 1) : null;
   const addReason = addExerciseReason(block.id);
   const menuItems: MenuItem[] = ex
     ? [
@@ -716,6 +727,8 @@ export function LoggerV2Pages({
               nextHint={next ? `Next: ${nextName}${next.blockIndex === blockIndex && log.blocks[blockIndex]?.kind === 'superset' ? `, round ${next.round}` : ''}` : null}
               onNext={onNext}
               onPrev={onPrev}
+              onSkip={onSkip}
+              skipTo={skip ? stopName(log, skip) : null}
               bottomInset={insets.bottom}
             />
           </View>

@@ -1050,6 +1050,7 @@ export {
   sameStop,
   settleStop,
   sideCard,
+  skipSupersetStop,
   sideCards,
   jumpStop,
   exerciseSetProgress,
