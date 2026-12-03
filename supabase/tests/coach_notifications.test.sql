@@ -1,5 +1,5 @@
 begin;
-select plan(45);
+select plan(50);
 
 -- Coach notifications (20261202130300_coach_notifications.sql): a value the client types in (or an older build's
 -- weigh-in) puts one bell line per coach of the workspace; a change to a still-unread line updates it. Apple Health
@@ -38,6 +38,9 @@ select ok(exists (select 1 from pg_policy where polrelid = 'public.coach_notific
 select ok(not has_function_privilege('anon', 'public.mark_coach_notifications_read(uuid[], uuid)', 'execute')
   and has_function_privilege('authenticated', 'public.mark_coach_notifications_read(uuid[], uuid)', 'execute'),
   'only signed-in users mark lines read');
+select ok(not has_function_privilege('anon', 'public.unread_notification_client_ids()', 'execute')
+  and has_function_privilege('authenticated', 'public.unread_notification_client_ids()', 'execute'),
+  'only signed-in users list unread clients');
 select ok(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
   and tablename = 'coach_notifications'), 'coach_notifications is in the realtime publication');
 
@@ -170,7 +173,19 @@ select is((select array_agg(ctid::text || ':' || value::text order by id) from p
   :'before_date'::text[], 'a date-only change adds and updates nothing');
 
 select tests.act_as(:'coach_a');
+select results_eq($$select * from public.unread_notification_client_ids()$$, format('values (%L::uuid)', :'a1'),
+  'a coach lists each client with unread lines once');
+reset role;
+select tests.act_as(:'coach_b');
+select results_eq($$select b1 from (select * from public.unread_notification_client_ids()) t(b1)$$,
+  format('values (%L::uuid)', :'b1'), 'coach_b lists only their own unread clients (none of ws_a)');
+reset role;
+select tests.act_as(:'a1');
+select is((select count(*)::int from public.unread_notification_client_ids()), 0, 'a client lists no unread clients');
+reset role;
+select tests.act_as(:'coach_a');
 select is(public.mark_coach_notifications_read(), 1, 'marking all of a coach''s lines read');
+select is((select count(*)::int from public.unread_notification_client_ids()), 0, 'once read, no client is listed');
 reset role;
 
 select tests.act_as(:'coach_b');

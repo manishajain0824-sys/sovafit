@@ -6028,6 +6028,7 @@ export type Database = {
         Args: { p_about: string; p_kind: string; p_workspace: string }
         Returns: undefined
       }
+      unread_notification_client_ids: { Args: never; Returns: string[] }
       unregister_push_device: { Args: { p_token: string }; Returns: undefined }
       untouched_library_copies: { Args: { p_ids: string[] }; Returns: string[] }
       update_workspace_name: { Args: { p_name: string }; Returns: undefined }

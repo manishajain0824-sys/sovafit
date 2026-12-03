@@ -73,6 +73,17 @@ $$;
 revoke execute on function public.mark_coach_notifications_read(uuid[], uuid) from public, anon;
 grant execute on function public.mark_coach_notifications_read(uuid[], uuid) to authenticated, service_role;
 
+-- The clients the caller has unread lines about (the "New value" mark on the Clients list). One row per client, so a
+-- busy coach's many unread lines never hit the API's row cap. Security invoker: the policies above still apply.
+create function public.unread_notification_client_ids()
+returns setof uuid
+language sql stable security invoker set search_path = '' as $$
+  select distinct n.client_id from public.coach_notifications n
+  where n.recipient_id = (select auth.uid()) and n.read_at is null;
+$$;
+revoke execute on function public.unread_notification_client_ids() from public, anon;
+grant execute on function public.unread_notification_client_ids() to authenticated, service_role;
+
 -- 4. Triggers ----------------------------------------------------------------------------------------------------------
 
 -- One line per coach (owner or staff) of the workspace, or the new value on that coach's still-unread line for the same
