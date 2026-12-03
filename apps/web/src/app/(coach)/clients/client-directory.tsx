@@ -22,6 +22,7 @@ import {
 } from '@caltracker/shared';
 import { MoreMenu } from '@/components/more-menu';
 import { StableImg } from '@/components/stable-img';
+import { useRefreshWhenNotificationsRead } from '../notifications/use-coach-notifications';
 import { Button, ButtonLink, Chip, ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery, type ChipTone } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { HomeData } from '@/lib/coach-home';
@@ -335,6 +336,8 @@ export function ClientDirectory({
 }) {
   const paused = new Set(pausedIds);
   const newValues = new Set(newValueIds);
+  // "Mark all read" in the bell (or a line opened) clears the marks at once, not after a reload.
+  useRefreshWhenNotificationsRead(newValueIds.length > 0);
   const today = useBrowserToday();
   const { query: typed, setQuery, debounced: query } = useSearchQuery({ initial: initialQuery, urlParam: 'q' });
   // Filter and sort are kept in the address (?filter=&sort=), so Back from a client, a reload or a shared link keeps them.
