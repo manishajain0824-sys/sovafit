@@ -40,6 +40,11 @@ describe('metricScopeChip', () => {
     expect(metricScopeChip(def(all), 'client', 'Maya')).toBeNull();
     expect(metricScopeChip(def(legacy), 'coach', 'Maya')).toBeNull();
   });
+  it('trims the name and says "This client only" when it is blank', () => {
+    expect(metricScopeChip(def(forA1Coach), 'coach', '  Maya ')).toBe('Maya only');
+    expect(metricScopeChip(def(forA1Coach), 'coach', '')).toBe('This client only');
+    expect(metricScopeChip(def(forA1Coach), 'coach', '   ')).toBe('This client only');
+  });
 });
 
 describe('canShowForAllClients', () => {
