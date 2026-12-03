@@ -133,21 +133,34 @@ export function bodyweightDropPlan(
 const lastWorkingSetId = (ex: Pick<LogExerciseDoc, 'sets'>): string | null => [...ex.sets].reverse().find((s) => s.setType === 'normal')?.id ?? null;
 
 /**
+ * A superset step's drop: under its round set, unless the set last ticked while on this step (`tickedHere`, kept in
+ * memory per step) is a later, still-ticked set of the exercise. Production bug, 3 Dec: all sets logged on "Round 1",
+ * then "↓ Drop set" after set 3 went under set 1. Not the persisted last tick: rounds ticked on their own steps, then
+ * Prev to Round 1 for a forgotten drop, must still drop under set 1 (review of #180).
+ */
+function roundDropFrom(ex: Pick<LogExerciseDoc, 'sets'>, roundSetId: string, tickedHere: string | null): string {
+  const at = (id: string) => ex.sets.findIndex((s) => s.id === id);
+  const here = tickedHere === null ? undefined : ex.sets.find((s) => s.id === tickedHere);
+  return here && here.setType !== 'warmup' && here.completedAt !== null && at(here.id) > at(roundSetId) ? here.id : roundSetId;
+}
+
+/**
  * "↓ Drop set" on the new logger: shown only when it can add one, never greyed out (owner, 30 Nov: a disabled button
  * looked broken). The drop goes directly under the set it drops from (Luis, 1 Dec): `from` when given (a superset
- * step's round set; null for a superset step with no working set, which hides the button rather than dropping into
- * another round), else the set ticked last, else the exercise's last working set; never simply at the end (sets
- * 1 2 3 with set 1 ticked: 1, 1↓, 2, 3). A bodyweight exercise shows it only once some set of the exercise has added
- * weight (hasAddedWeight).
+ * step's round set, or a later set ticked on that step: roundDropFrom with `tickedHere`; null for a superset step with
+ * no working set, which hides the button rather than dropping into another round), else the set ticked last, else the
+ * exercise's last working set; never simply at the end (sets 1 2 3 with set 1 ticked: 1, 1↓, 2, 3). A bodyweight
+ * exercise shows it only once some set of the exercise has added weight (hasAddedWeight).
  */
 export function loggerDropButton(
   ex: LogExerciseDoc,
   units: Units,
   lastSets: readonly ResultSet[],
   from?: string | null,
+  tickedHere: string | null = null,
 ): { show: true; afterSetId: string } | { show: false } {
   if (from === null) return { show: false };
-  const target = from ?? lastTickedSetId(ex) ?? lastWorkingSetId(ex);
+  const target = from === undefined ? (lastTickedSetId(ex) ?? lastWorkingSetId(ex)) : roundDropFrom(ex, from, tickedHere);
   if (target === null) return { show: false };
   const ok = isBodyweightLoad(ex) ? bodyweightDropPlan(ex, target, units) !== null : dropPlan(ex, target, units, lastSets) !== null;
   return ok ? { show: true, afterSetId: target } : { show: false };
