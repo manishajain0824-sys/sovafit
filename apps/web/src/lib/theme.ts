@@ -1,4 +1,5 @@
 import { DEFAULT_APPEARANCE, colors, parseAppearance, type Appearance } from '@caltracker/design-tokens';
+import { DARK_REFRESH_TOKENS } from './dark-refresh';
 import { REFRESH_TOKENS, lookOnFromCookie } from './light-refresh';
 
 /**
@@ -42,21 +43,22 @@ export function themeCookie(appearance: Appearance): string {
 }
 
 /**
- * Browser chrome colours (`<meta name="theme-color">`, `color-scheme`) for an appearance. `refresh`: the light-theme
- * refresh is on (lib/light-refresh.ts), so the light page colour is its page colour.
+ * Browser chrome colours (`<meta name="theme-color">`, `color-scheme`) for an appearance. `refresh`: the light
+ * and dark refreshes are on (lib/light-refresh.ts, lib/dark-refresh.ts), so each page colour is the refreshed one.
  */
 export function themeChrome(appearance: Appearance, refresh = false): {
   colorScheme: 'light' | 'dark' | 'light dark';
   themeColor: string | { media: string; color: string }[];
 } {
   const lightBg = refresh ? (REFRESH_TOKENS.bg ?? colors.light.bg) : colors.light.bg;
+  const darkBg = refresh ? (DARK_REFRESH_TOKENS.bg ?? colors.dark.bg) : colors.dark.bg;
   if (appearance === 'light') return { colorScheme: 'light', themeColor: lightBg };
-  if (appearance === 'dark') return { colorScheme: 'dark', themeColor: colors.dark.bg };
+  if (appearance === 'dark') return { colorScheme: 'dark', themeColor: darkBg };
   return {
     colorScheme: 'light dark',
     themeColor: [
       { media: '(prefers-color-scheme: light)', color: lightBg },
-      { media: '(prefers-color-scheme: dark)', color: colors.dark.bg },
+      { media: '(prefers-color-scheme: dark)', color: darkBg },
     ],
   };
 }
