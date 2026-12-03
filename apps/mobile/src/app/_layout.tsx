@@ -17,6 +17,8 @@ import { statusBarStyleFor } from '@/theme/status-bar';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import '@/lib/weight-wording';
+// The light-theme refresh, when rolled out to everyone, is switched on as this loads: before the first frame.
+import '@/lib/light-theme-flag';
 
 // Keep the native splash up until the fonts and the Appearance setting are ready, so text never flashes in the system
 // font and the first screen is already in the chosen theme.

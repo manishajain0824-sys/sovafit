@@ -421,6 +421,7 @@ const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill },
   searchInput: { minHeight: 44, paddingVertical: 0, color: palette.text },
   clear: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 16, height: 16, borderRadius: 8, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
+  // The white 9 pt initial needs 4.5 : 1: the burnt fill in the light refresh (5.8 : 1); today's colour otherwise.
+  avatar: { width: 16, height: 16, borderRadius: 8, backgroundColor: smallPrimary, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontSize: 9, lineHeight: 11, fontFamily: fontFamilyFor('sans', 800), color: palette.onPrimary },
 });

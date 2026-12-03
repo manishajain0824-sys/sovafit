@@ -13,7 +13,9 @@ this note says how it reaches the code.
 
 ## Gate
 `apps/mobile/src/lib/light-theme-flag.ts`, same pattern as `client-metrics-flag.ts`: internal accounts
-(`useInternalAccount`: `analytics_internal()`, SHA-256 email hashes, phone cache) plus `LIGHT_THEME_EVERYONE = false`.
+(`useInternalAccount`: `analytics_internal()`, SHA-256 email hashes, phone cache) plus `LIGHT_THEME_EVERYONE`.
+Rolled out to every iOS client on 3 Dec 2026 (`LIGHT_THEME_EVERYONE = true`): the module switches the colours on while
+the root layout loads, before the first frame, with no internal-account check and no redraw or remount.
 Gate OFF: the app is unchanged (same colour values, no borders, no shadows, same type). Gate ON + Light: the new look.
 Gate ON + Dark: unchanged.
 

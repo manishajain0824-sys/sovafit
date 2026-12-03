@@ -6,7 +6,9 @@
 // the signed-in email; no address is ever in the app). Every other client keeps the light theme as it was. Dark mode is
 // the same for everyone. iOS only (iPhone and iPad): Android draws the light theme from plain strings that can't be
 // swapped at run time (theme/dynamic-color.ts), so it keeps today's look.
-// - LIGHT_THEME_EVERYONE = true gives it to every client: a one-line over-the-air update, no build, no migration.
+// - LIGHT_THEME_EVERYONE = true (head coach, 3 Dec 2026): every iOS client gets it. It is then applied when this module
+//   loads (the root layout imports it), before the first frame: no internal-account check, no redraw, no remount.
+//   Setting it back to false returns to the internal-accounts-only rollout above (one OTA).
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { setLightRefresh } from '../theme/light-refresh';
@@ -14,17 +16,29 @@ import { redrawScreens } from '../theme/use-appearance';
 import { useInternalAccount } from './logger-v2-flag';
 import { useActiveLog } from './use-active-log';
 
-/** Every client gets the refreshed light theme (not only internal accounts). Flip to true to roll it out: one OTA. */
-export const LIGHT_THEME_EVERYONE = false;
+/** Every client gets the refreshed light theme (not only internal accounts). False = internal accounts only: one OTA. */
+export const LIGHT_THEME_EVERYONE = true;
 
 /** Whether the refreshed light theme is on (Light only; useTheme() checks the scheme). */
 export function lightThemeOn({ everyone, internal, ios }: { everyone: boolean; internal: boolean; ios: boolean }): boolean {
   return ios && (everyone || internal);
 }
 
+/** Whether the refresh is on before anyone signs in (the whole rollout; internal accounts are only known later). */
+export function lightThemeAtLoad({ everyone, ios }: { everyone: boolean; ios: boolean }): boolean {
+  return lightThemeOn({ everyone, internal: false, ios });
+}
+
+// Rolled out to everyone: switch the colours on now, while the app's modules load, so the first frame (sign-in included)
+// already has the new look and LightThemeSync never finds anything to change (no redraw, no remount, for anyone).
+if (lightThemeAtLoad({ everyone: LIGHT_THEME_EVERYONE, ios: Platform.OS === 'ios' })) setLightRefresh(true);
+
+/** Rolled out to everyone, nobody needs the internal-account answer (no stored read, no server check). */
+const useInternalForTheme: () => boolean = LIGHT_THEME_EVERYONE ? () => false : useInternalAccount;
+
 /** Whether the refreshed light theme is on for the signed-in user now (false while their internal answer is unknown). */
 export function useLightThemeRefresh(): boolean {
-  return lightThemeOn({ everyone: LIGHT_THEME_EVERYONE, internal: useInternalAccount(), ios: Platform.OS === 'ios' });
+  return lightThemeOn({ everyone: LIGHT_THEME_EVERYONE, internal: useInternalForTheme(), ios: Platform.OS === 'ios' });
 }
 
 /**
@@ -39,7 +53,8 @@ export function canApplyLightTheme({ workoutStored }: { workoutStored: boolean }
 /**
  * Keeps the theme in step with the switch (signed-in layout). When it changes, every colour's light half is rewritten in
  * place and the screens already drawn are drawn again (same as an Appearance change; navigation state is kept). Never
- * during a workout (canApplyLightTheme). Signing out leaves the last answer in force until the app restarts, so the
+ * during a workout (canApplyLightTheme). Rolled out to everyone, the answer is already in force from load, so this never
+ * changes anything. Signing out leaves the last answer in force until the app restarts, so the
  * sign-in screen keeps the refreshed look after an internal account signs out.
  */
 export function LightThemeSync(): null {
