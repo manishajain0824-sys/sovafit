@@ -9,8 +9,8 @@ import { StickerCard } from './sticker-card';
  * this phone, so the capture is sharp and always 1080 × 1350 (save-image.ts). No moving foil. Rendered off screen by
  * whoever offers the button.
  */
-export const ShareCard = forwardRef<HostInstance, { data: StickerCardData }>(function ShareCard({ data }, ref) {
-  return <StickerCard ref={ref} data={data} width={SAVED_CARD_PX.width / PixelRatio.get()} still testID="share-card" />;
+export const ShareCard = forwardRef<HostInstance, { data: StickerCardData; onReady?: () => void }>(function ShareCard({ data, onReady }, ref) {
+  return <StickerCard ref={ref} data={data} width={SAVED_CARD_PX.width / PixelRatio.get()} still testID="share-card" onReady={onReady} />;
 });
 
 /** Keeps a share card out of sight but still drawn, so it can be captured. */

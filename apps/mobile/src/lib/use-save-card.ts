@@ -36,3 +36,33 @@ export function useSaveCard(card: RefObject<HostInstance | null>) {
 
   return { saving, save, toast, clearToast: useCallback(() => setToast(null), []) };
 }
+
+/**
+ * "Save image" for a card that is only drawn when asked: the off-screen copy mounts on the first tap (not during the
+ * reveal's pop), and the capture waits for its art to load (`onReady`, at most 1.5 s) and two frames to draw it.
+ */
+export function useSaveOnDemand() {
+  const shot = useRef<HostInstance>(null);
+  const { saving, save, toast, clearToast } = useSaveCard(shot);
+  const [mounted, setMounted] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const loaded = useRef<(() => void) | null>(null);
+  const onReady = useCallback(() => {
+    loaded.current?.();
+    loaded.current = null;
+  }, []);
+  const saveNow = useCallback(async () => {
+    if (!mounted) {
+      setPreparing(true);
+      const ready = new Promise<void>((resolve) => {
+        loaded.current = resolve;
+      });
+      setMounted(true);
+      await Promise.race([ready, new Promise((r) => setTimeout(r, 1500))]);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      setPreparing(false);
+    }
+    await save();
+  }, [mounted, save]);
+  return { shot, mounted, onReady, saving: saving || preparing, save: saveNow, toast, clearToast };
+}

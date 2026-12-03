@@ -5,9 +5,9 @@
 // `Asset.create`, which needs only add-only access.
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import type { RefObject } from 'react';
-import type { HostInstance } from 'react-native';
+import { PixelRatio, Platform, type HostInstance } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
-import { SAVED_CARD_PX, saveCard, type SaveImageResult } from './save-image-logic';
+import { captureSize, saveCard, type SaveImageResult } from './save-image-logic';
 
 export { SAVE_MESSAGES, type SaveImageResult } from './save-image-logic';
 
@@ -17,8 +17,9 @@ export function saveCardToPhotos(card: RefObject<HostInstance | null>): Promise<
     requestAddPermission: async () => (await requestPermissionsAsync(true)).granted,
     capture: async (fallback) => {
       if (!card.current) throw new Error('The share card is not on screen yet.');
-      // Fixed pixel size: the card is drawn 1,080 px wide on this phone (ShareCard), so this only evens out rounding.
-      return captureRef(card, { format: 'png', quality: 1, result: 'tmpfile', useRenderInContext: fallback, ...SAVED_CARD_PX });
+      // ShareCard is drawn 1,080 px wide on this phone; the size (points on iOS, pixels on Android) pins the file to
+      // exactly 1080 × 1350 px, and equals the view's own size, so the fallback renderer fills the whole picture too.
+      return captureRef(card, { format: 'png', quality: 1, result: 'tmpfile', useRenderInContext: fallback, ...captureSize(Platform.OS, PixelRatio.get()) });
     },
     addToLibrary: async (uri) => {
       await Asset.create(uri);

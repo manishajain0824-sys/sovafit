@@ -45,7 +45,8 @@ describe('buildRevealCards', () => {
   it('shows the ladder animal from the local log with no server answer, without a pill', () => {
     const cards = buildRevealCards(weightedLog(1440), null, 'lb', []);
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ type: 'ladder', lead: 'You lifted 3,175 lb', lead2: 'that’s about', pill: null });
+    expect(cards[0]).toMatchObject({ type: 'ladder', lead: 'You lifted 3,175 lb', pill: null });
+    expect(cards[0].card?.badge).toBeNull(); // "new" isn't known until the server answers
     expect(cards[0].headline).toMatch(/^\d+(,\d{3})*(\.\d)? .+!$/);
   });
 
@@ -336,7 +337,8 @@ describe('Legends and dinosaurs on the reveal', () => {
     const award: AwardResult = { ...empty, ladder: { key: 'cat', multiple: 2, isNew: false, count: 2, shiny: false }, legends: ['phoenix'] };
     const cards = buildRevealCards(weightedLog(8), award, 'kg', []);
     expect(cards.map((c) => c.type)).toEqual(['ladder', 'legend']);
-    expect(cards[1]).toMatchObject({ stickerKey: 'phoenix', headline: 'Phoenix!', pill: LEGEND_PILL, reason: 'Back after 14+ days off' });
+    expect(cards[1]).toMatchObject({ stickerKey: 'phoenix', headline: 'Phoenix!', pill: LEGEND_PILL });
+    expect(cards[1].card?.info.map((p) => p.text).join('')).toBe('A Legend, for coming back after 14 or more days off.');
     expect(cards[1].fact).toMatch(/^In Greek and Egyptian legend/);
     expect(summaryStickers(award).map((s) => s.label)).toEqual(['Cat ×2', 'Phoenix']);
   });
@@ -344,8 +346,10 @@ describe('Legends and dinosaurs on the reveal', () => {
     const award: AwardResult = { ...empty, legends: ['roc'] };
     const card = surpriseCards(award, 'kg', 0)[0];
     expect(card).toMatchObject({ type: 'legend', lead: 'Surprise!' });
-    expect(card?.reason).toMatch(/^2,500,000 kg/);
-    expect(surpriseCards(award, 'lb', 0)[0].reason).toMatch(/lb/);
+    expect(card?.card).toMatchObject({ pill: '2,500,000+ kg', badge: { lines: ['LEGEND!'] } });
+    expect(surpriseCards(award, 'lb', 0)[0].card?.pill).toMatch(/\+ lb$/);
+    // A later rare find says SURPRISE! on the card itself.
+    expect(surpriseCards({ ...empty, rare: ['quokka'] }, 'kg', 0)[0].card?.badge?.lines).toEqual(['SURPRISE!']);
   });
   it('previews a dinosaur only once the server grants them', () => {
     const log = weightedLog(1); // 1 kg: only the microraptor reaches
@@ -359,7 +363,7 @@ describe('sticker set 2 on the reveal and the summary', () => {
     expect(previewLadder(cardioLog(), [])).toBeNull();
     expect(previewLadder(cardioLog(), [], false, true)?.sticker.key).toBe('hummingbird');
     const cards = buildRevealCards(cardioLog(), null, 'lb', [], false, true);
-    expect(cards[0]).toMatchObject({ stickerKey: 'hummingbird', headline: 'Hummingbird!', lead: 'You did 1 set', lead2: null });
+    expect(cards[0]).toMatchObject({ stickerKey: 'hummingbird', headline: 'Hummingbird!', lead: 'You did 1 set' });
   });
   it('shows a light animal by its sets, not a weight multiple', () => {
     const award: AwardResult = { ...empty, ladder: { key: 'squirrel', multiple: 1, isNew: true, count: 1, shiny: false, sets: 12 } };
@@ -368,9 +372,9 @@ describe('sticker set 2 on the reveal and the summary', () => {
   });
   it('shows a special as its own card, gold ones with the Legend pill', () => {
     const fox: AwardResult = { ...empty, milestone: 5, specials: ['red-fox'] };
-    expect(buildRevealCards(weightedLog(1440), fox, 'lb', [])).toEqual([
-      expect.objectContaining({ type: 'special', stickerKey: 'red-fox', lead: 'Milestone!', pill: NEW_PILL, reason: 'Workout #5' }),
-    ]);
+    const foxCards = buildRevealCards(weightedLog(1440), fox, 'lb', []);
+    expect(foxCards).toHaveLength(1);
+    expect(foxCards[0]).toMatchObject({ type: 'special', stickerKey: 'red-fox', lead: 'Milestone!', pill: NEW_PILL, card: { pill: '5 workouts' } });
     const simurgh: AwardResult = { ...empty, milestone: 750, specials: ['simurgh'] };
     expect(buildRevealCards(weightedLog(1440), simurgh, 'lb', [])[0]).toMatchObject({ pill: LEGEND_PILL });
     expect(summaryStickers(fox)).toEqual([{ key: 'red-fox', label: 'Red fox', shiny: false }]);

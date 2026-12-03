@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KG_PER_LB } from '@caltracker/shared';
-import { cardInfoText, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
+import { cardInfoText, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
 
 const lb = (n: number) => n * KG_PER_LB;
 const ctx = (volumeKg: number, units: 'lb' | 'kg' = 'lb', workoutName: string | null = 'Thursday – Upper') => ({ volumeKg, units, workoutName });
@@ -129,8 +129,9 @@ describe('every other sticker type', () => {
     expect(workoutStickerCard({ type: 'rare', key: 'axolotl' }, ctx(1)).pill).toBe('10 workouts');
     expect(workoutStickerCard({ type: 'rare', key: 'fennec-fox' }, ctx(1)).pill).toBe('5 personal bests');
     const n = workoutStickerCard({ type: 'rare', key: 'narwhal' }, ctx(1, 'lb'));
-    expect(n).toMatchObject({ head: 'You have lifted in total', pill: '2,204,623+ lb' });
-    expect(info(n)).toBe('For passing 2,204,623 lb lifted with Sovafit.');
+    // 1,000,000 kg is 2,204,622.6 lb: rounded down, never up.
+    expect(n).toMatchObject({ head: 'You have lifted in total', pill: '2,204,622+ lb' });
+    expect(info(n)).toBe('For passing 2,204,622 lb lifted with Sovafit.');
   });
 
   it('surprise drop: the total, no odds', () => {
@@ -200,5 +201,25 @@ describe('accessibility label', () => {
     expect(c.label).toBe(
       'New sticker! You have lifted 18,830 lb. Thursday – Upper. The Bull. For your first personal best! You lifted the equivalent of a bull (≈ 1,900 lb) almost 10 times',
     );
+  });
+});
+
+describe('a lifetime threshold is rounded down', () => {
+  it('never shows more than the threshold', () => {
+    expect(weightDown(lb(9420), 'lb')).toBe('9,420 lb');
+    expect(weightDown(1000.9, 'kg')).toBe('1,000 kg');
+    expect(weightDown(100, 'lb')).toBe('220 lb'); // 220.46
+    expect(workoutStickerCard({ type: 'legend', key: 'roc' }, ctx(1, 'lb')).pill).toBe('5,511,556+ lb'); // 5,511,556.6
+  });
+});
+
+describe('collected later (Surprise!)', () => {
+  it('says SURPRISE! in the badge, keeping SHINY! and a Legend’s gold badge', () => {
+    const s = { ...ctx(1000, 'kg'), surprise: true };
+    expect(workoutStickerCard({ type: 'rare', key: 'quokka' }, s).badge).toEqual({ lines: ['SURPRISE!'], gold: false });
+    expect(workoutStickerCard({ type: 'landmark', key: 'petra' }, s).badge?.lines).toEqual(['SURPRISE!']);
+    expect(workoutStickerCard({ type: 'ladder', key: 'giraffe', isNew: false, count: 2, shiny: true }, s).badge?.lines).toEqual(['SURPRISE!', 'SHINY!']);
+    expect(workoutStickerCard({ type: 'legend', key: 'dragon' }, s).badge).toEqual({ lines: ['LEGEND!'], gold: true });
+    expect(workoutStickerCard({ type: 'rare', key: 'quokka' }, s).label).toMatch(/^Surprise! /);
   });
 });

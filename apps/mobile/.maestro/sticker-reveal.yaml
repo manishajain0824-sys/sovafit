@@ -34,7 +34,10 @@ env:
     timeout: 15000
 - assertVisible:
     id: reveal-sticker-card
-    text: 'New sticker! You have lifted 3,168 lb\..*(The equivalent of .+ times!?|That’s a whole .+!)'
+    text: '.*New sticker! You have lifted 3,168 lb\..*(The equivalent of .+ times!?|That’s a whole .+!)'
+- assertVisible:
+    id: reveal-lead
+    text: 'You lifted 3,168 lb'
 - assertVisible:
     id: reveal-save-image
 # Then "Workout #1" (one bonus per workout: the week-1 landmark waits for the next one); step through them all.

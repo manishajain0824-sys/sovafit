@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { buttonMinHeight } from '@caltracker/design-tokens';
 import { Toast } from '@/components/ui';
 import type { RevealCardView } from '@/lib/awards-logic';
 import { lateShinyMotion, revealMotion, revealTier } from '@/lib/reveal-motion';
-import { useSaveCard } from '@/lib/use-save-card';
+import { useSaveOnDemand } from '@/lib/use-save-card';
 import { palette, pressedOpacity, revealGhostBorder, space as SPACE, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { RevealStage, useRevealMotion } from './reveal-stage';
@@ -42,8 +42,8 @@ export function RevealCard({
   const cardWidth = Math.min(screenWidth - 2 * SPACE[4], REVEAL_CARD_MAX);
   // The pop is drawn at the card's art size.
   const size = (STICKER_CARD_ART * cardWidth) / STICKER_CARD_WIDTH;
-  const shot = useRef<HostInstance>(null);
-  const { saving, save, toast, clearToast } = useSaveCard(shot);
+  // The saved copy is drawn only once Save image is tapped, so it costs nothing during the pop.
+  const { shot, mounted: shotOn, onReady, saving, save, toast, clearToast } = useSaveOnDemand();
 
   // Each card is mounted fresh (key = card.id), so the pop and its haptic play once per card. The motion is fixed at
   // mount: a ladder card the server then makes shiny only gains the twinkles (and the foil), with no second pop or
@@ -63,10 +63,18 @@ export function RevealCard({
       {/* The card scrolls (small phones); the buttons below stay pinned and always reachable. */}
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {card.card ? (
+          // The old reveal's words stay: the lead ("Surprise!", "A Legend appears!") above the card, the fun fact below;
+          // the card itself says the rest (what was lifted, new or again, why it was earned).
+          <Text style={[text('sectionHeading'), styles.light, { marginBottom: space[3] }]} testID="reveal-lead">
+            {card.lead}
+          </Text>
+        ) : null}
+        {card.card ? (
           <StickerCard
             data={card.card}
             width={cardWidth}
             testID="reveal-sticker-card"
+            labelPrefix={`${card.lead} ${card.headline}`}
             art={(node, size) => (
               <View style={[styles.stage, { left: (size - size * stickerTheme.burstScale) / 2, top: (size - size * stickerTheme.burstScale) / 2 }]}>
                 <RevealStage run={run} late={lateRun} size={size}>
@@ -81,6 +89,11 @@ export function RevealCard({
             {card.headline}
           </Text>
         )}
+        {card.card && card.fact ? (
+          <Text style={[text('body'), styles.light, styles.fact, { marginTop: space[3], maxWidth: cardWidth }]} testID="reveal-fact">
+            {card.fact}
+          </Text>
+        ) : null}
       </ScrollView>
 
       <View style={{ gap: space[2] }}>
@@ -117,9 +130,9 @@ export function RevealCard({
         </Pressable>
       </View>
       <Toast message={toast} onHide={clearToast} testID="reveal-save-toast" />
-      {card.card ? (
+      {card.card && shotOn ? (
         <OffScreen>
-          <ShareCard ref={shot} data={card.card} />
+          <ShareCard ref={shot} data={card.card} onReady={onReady} />
         </OffScreen>
       ) : null}
     </Animated.View>
@@ -134,6 +147,7 @@ const styles = StyleSheet.create({
   light: { color: palette.brandDot, textAlign: 'center' },
   dim: { color: palette.brandDot, opacity: stickerTheme.dimOpacity },
   centerText: { textAlign: 'center' },
+  fact: { opacity: stickerTheme.factOpacity },
   button: { alignItems: 'center', justifyContent: 'center' },
   primary: { backgroundColor: palette.brand },
   ghost: { borderWidth: 1.5, borderColor: revealGhostBorder },

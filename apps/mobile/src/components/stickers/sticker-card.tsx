@@ -1,4 +1,4 @@
-import { forwardRef, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useState, type ReactNode } from 'react';
 import { Image, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { Logo } from '@/components/ui';
@@ -31,11 +31,18 @@ const RIM_OFFSETS: ReadonlyArray<[number, number]> = [
 const SANS_800 = fontFamilyFor('sans', 800);
 const SANS_500 = fontFamilyFor('sans', 500);
 
-/** The sticker art with its cream (or gold) rim and soft shadow, `size` points square. */
-export function RimmedArt({ stickerKey, size, gold = false }: { stickerKey: string; size: number; gold?: boolean }) {
+/**
+ * The sticker art with its cream (or gold) rim and a soft drop shadow, `size` points square. Plain images only: the
+ * shadow is one more tinted, faded copy (not a view shadow, which iOS redraws on every frame of the reveal's pop and
+ * the fallback capture can't draw). `onReady` fires once the art has loaded (the saved picture waits for it).
+ */
+export function RimmedArt({ stickerKey, size, gold = false, onReady }: { stickerKey: string; size: number; gold?: boolean; onReady?: () => void }) {
   const art = stickerImage(stickerKey, 'lg');
   const rim = gold ? C.gold : C.rim;
   const d = (RIM * size) / ART;
+  useEffect(() => {
+    if (!art) onReady?.();
+  }, [art, onReady]);
   if (!art) {
     return (
       <View style={[styles.centre, { width: size, height: size }]}>
@@ -46,7 +53,13 @@ export function RimmedArt({ stickerKey, size, gold = false }: { stickerKey: stri
     );
   }
   return (
-    <View style={[styles.artShadow, { width: size, height: size, shadowRadius: (6 * size) / ART, shadowOffset: { width: 0, height: (6 * size) / ART } }]}>
+    <View style={{ width: size, height: size }}>
+      <Image
+        key={`shadow-${stickerKey}`}
+        source={art}
+        resizeMode="contain"
+        style={[StyleSheet.absoluteFill, styles.artShadow, { tintColor: C.artShadow, transform: [{ translateY: (6 * size) / ART }, { scale: 1.02 }] }]}
+      />
       {RIM_OFFSETS.map(([x, y], i) => (
         // Each tinted copy keeps its own key (tinted-image-key.test.ts).
         <Image
@@ -56,7 +69,7 @@ export function RimmedArt({ stickerKey, size, gold = false }: { stickerKey: stri
           style={[StyleSheet.absoluteFill, { tintColor: rim, transform: [{ translateX: x * d }, { translateY: y * d }] }]}
         />
       ))}
-      <Image key={`art-${stickerKey}`} source={art} resizeMode="contain" style={StyleSheet.absoluteFill} />
+      <Image key={`art-${stickerKey}`} source={art} resizeMode="contain" style={StyleSheet.absoluteFill} onLoad={onReady} />
     </View>
   );
 }
@@ -142,11 +155,13 @@ export const StickerCard = forwardRef<
     testID?: string;
     /** Read before the card (e.g. "New sticker: Giraffe"). */
     labelPrefix?: string;
+    /** Called once the art has loaded. */
+    onReady?: () => void;
   }
->(function StickerCard({ data, width = STICKER_CARD_WIDTH, art, still = false, testID = 'sticker-card', labelPrefix }, ref) {
+>(function StickerCard({ data, width = STICKER_CARD_WIDTH, art, still = false, testID = 'sticker-card', labelPrefix, onReady }, ref) {
   const k = width / STICKER_CARD_WIDTH;
   const artSize = ART * k;
-  const rimmed = <RimmedArt stickerKey={data.stickerKey} size={artSize} gold={data.gold} />;
+  const rimmed = <RimmedArt stickerKey={data.stickerKey} size={artSize} gold={data.gold} onReady={onReady} />;
   const t = (size: number, line: number, family = SANS_500) => ({ fontFamily: family, fontSize: size * k, lineHeight: line * k });
   return (
     <View
@@ -246,19 +261,21 @@ export function FitStickerCard({
   const w = Math.min(width, maxWidth);
   return (
     <View style={styles.fit} onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))}>
-      {w > 0 ? <StickerCard {...props} width={w} /> : <View style={{ aspectRatio: STICKER_CARD_WIDTH / STICKER_CARD_HEIGHT, maxWidth }} />}
+      {w > 0 ? <StickerCard {...props} width={w} /> : <View style={[styles.placeholder, { maxWidth }]} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   fit: { alignSelf: 'stretch', alignItems: 'center' },
+  // The card's own size before the column is measured, so nothing below it moves.
+  placeholder: { width: '100%', aspectRatio: STICKER_CARD_WIDTH / STICKER_CARD_HEIGHT },
   card: { backgroundColor: C.card, alignItems: 'center', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: C.edge },
   logo: { position: 'absolute' },
   badge: { position: 'absolute', zIndex: 2 },
   badgeWords: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   art: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
-  artShadow: { shadowColor: C.artShadow, shadowOpacity: 0.28 },
+  artShadow: { opacity: 0.22 },
   spark: { position: 'absolute', top: '50%' },
   flip: { transform: [{ scaleX: -1 }] },
   centre: { alignItems: 'center', justifyContent: 'center' },

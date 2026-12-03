@@ -20,7 +20,6 @@ import {
   type Units,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import { requirementText, set2HowText } from './album-logic';
 import type { KeyValueStorage } from './log-store';
 import { workoutStickerCard, type CardContext, type StickerCardData } from './sticker-card-logic';
 
@@ -39,12 +38,8 @@ export type RevealCardView = {
   stickerKey: string | null;
   /** Small line above the sticker: "You lifted 3,240 lb" on the ladder card, "Surprise!" for a late one. */
   lead: string;
-  /** "that's about" on the ladder card. */
-  lead2: string | null;
   headline: string;
   pill: string | null;
-  /** Why a Legend was earned ("100 workouts"), above its fact; null for the other cards. */
-  reason: string | null;
   fact: string | null;
   shiny: boolean;
   /** The sticker card the reveal shows (and saves); null for a card with no sticker. */
@@ -76,7 +71,7 @@ function ladderView(
   const name = nameOf(ladder.key);
   const card = workoutStickerCard(
     { type: 'ladder', key: ladder.key, isNew: ladder.isNew, count: ladder.count, shiny: ladder.shiny, sets: ladder.sets },
-    { volumeKg, units, workoutName, set2 },
+    { volumeKg, units, workoutName, set2, surprise },
   );
   const repeat = !ladder.isNew;
   // A light animal (sticker set 2) was earned by sets, not weight: "You did 12 sets", no multiple.
@@ -87,10 +82,8 @@ function ladderView(
       type: 'ladder',
       stickerKey: ladder.key,
       lead: surprise ? 'Surprise!' : sets ? `You did ${sets} ${sets === 1 ? 'set' : 'sets'}` : 'Every workout counts',
-      lead2: null,
       headline: ladder.shiny ? `✦ Shiny ${name.toLowerCase()}!` : repeat ? `Another ${name.toLowerCase()}! ×${ladder.count}` : `${name}!`,
       pill: ladder.isNew ? NEW_PILL : null,
-      reason: null,
       fact: factOf(ladder.key),
       shiny: ladder.shiny,
       card,
@@ -106,10 +99,8 @@ function ladderView(
     type: 'ladder',
     stickerKey: ladder.key,
     lead: surprise ? 'Surprise!' : `You lifted ${formatLogVolume(volumeKg, units).replace(/ lifted$/, '')}`,
-    lead2: surprise ? null : 'that’s about',
     headline,
     pill: ladder.isNew ? NEW_PILL : null,
-    reason: null,
     fact: factOf(ladder.key),
     shiny: ladder.shiny,
     card,
@@ -198,7 +189,6 @@ export function milestoneLine(award: Pick<AwardResult, 'milestone'> | null): str
 
 /** Every card after the ladder one. `surprise` titles them "Surprise!" (collected on a later app open). */
 function extraCards(award: AwardResult, surprise: boolean, ctx: CardContext): RevealCardView[] {
-  const { units } = ctx;
   const out: RevealCardView[] = [];
   for (const c of revealCards(award)) {
     if (c.type === 'ladder') continue;
@@ -208,7 +198,6 @@ function extraCards(award: AwardResult, surprise: boolean, ctx: CardContext): Re
     const def = byKey.get(key);
     const legend = c.type === 'legend';
     const special = c.type === 'special';
-    const req = legend ? def?.requirement : undefined;
     out.push({
       id: `${c.type}:${key}`,
       type: c.type,
@@ -224,13 +213,11 @@ function extraCards(award: AwardResult, surprise: boolean, ctx: CardContext): Re
             : c.type === 'rare'
               ? 'Rare find!'
               : 'Landmark reached!',
-      lead2: null,
       headline: `${nameOf(key)}!`,
       pill: legend || (special && def?.gold) ? LEGEND_PILL : c.type === 'landmark' ? null : NEW_PILL,
-      reason: req ? requirementText(req, units) : special && def ? set2HowText(def) : null,
       fact: factOf(key),
       shiny: false,
-      card: workoutStickerCard({ type: c.type, key }, ctx),
+      card: workoutStickerCard({ type: c.type, key }, { ...ctx, surprise }),
     });
   }
   return out;
@@ -256,7 +243,7 @@ function specialLead(kind: string | undefined): string {
  */
 export function surpriseCards(award: AwardResult, units: Units, volumeKg: number, workoutName: string | null = null): RevealCardView[] {
   const cards: RevealCardView[] = [];
-  if (award.ladder?.shiny) cards.push({ ...ladderView(volumeKg, units, award.ladder, true, workoutName), lead2: null });
+  if (award.ladder?.shiny) cards.push(ladderView(volumeKg, units, award.ladder, true, workoutName));
   cards.push(...extraCards(award, true, { volumeKg, units, workoutName }));
   return cards;
 }

@@ -6,6 +6,7 @@ import {
   STICKERS,
   cardReferenceKg,
   equivalenceParts,
+  KG_PER_LB,
   formatTotalWeight,
   groupThousands,
   landmarkJourney,
@@ -40,7 +41,20 @@ export type CardSource =
   | { type: 'ladder'; key: string; isNew: boolean; count: number; shiny: boolean; sets?: number }
   | { type: 'legend' | 'special' | 'drop' | 'rare' | 'landmark'; key: string };
 
-export type CardContext = { volumeKg: number; units: Units; workoutName: string | null; set2?: boolean };
+export type CardContext = {
+  volumeKg: number;
+  units: Units;
+  workoutName: string | null;
+  set2?: boolean;
+  /** Collected on a later app open: the badge says SURPRISE! (a Legend keeps its gold LEGEND!). */
+  surprise?: boolean;
+};
+
+/** A weight in the reader's unit, rounded down (never up, even by a fraction of a pound): "2,204,622 lb". */
+export function weightDown(kg: number, units: Units): string {
+  const v = units === 'lb' ? kg / KG_PER_LB : kg;
+  return `${groupThousands(String(Math.floor(v + 1e-9)))} ${units}`;
+}
 
 const byKey = new Map(STICKERS.map((s) => [s.key, s]));
 
@@ -75,6 +89,7 @@ function nextUp(def: StickerDef): string | null {
   return next ? ` Next up: the ${next.name} at ${(next.requirement as { value: number }).value}.` : null;
 }
 
+/** The workout's total as the rest of the app shows it ("3,175 lb lifted" on the summary), so the two always match. */
 const total = (ctx: CardContext) => formatTotalWeight(ctx.volumeKg, ctx.units);
 
 /** The head and pill for a count requirement (rare finds, Legends); null for the others. */
@@ -88,7 +103,7 @@ function countLines(req: LegendRequirement, units: Units): { head: string; pill:
     case 'prsInOneWorkout':
       return { head: 'You have set', pill: count(req.value, 'personal best', 'personal bests') };
     case 'volume': {
-      const [n, unit] = formatTotalWeight(req.value, units).split(' ');
+      const [n, unit] = weightDown(req.value, units).split(' ');
       return { head: 'You have lifted in total', pill: `${n}+ ${unit}` };
     }
     default:
@@ -109,7 +124,7 @@ function legendReason(req: LegendRequirement, units: Units): CardTextPart[] {
     case 'prsInOneWorkout':
       return [plain('A Legend, for '), bold(`personal bests on ${req.value} exercises`), plain(' in one workout.')];
     case 'volume':
-      return [plain('A Legend, for passing '), bold(formatTotalWeight(req.value, units)), plain(' lifted with Sovafit.')];
+      return [plain('A Legend, for passing '), bold(weightDown(req.value, units)), plain(' lifted with Sovafit.')];
     case 'comeback':
       return [plain('A Legend, for '), bold('coming back'), plain(` after ${req.days} or more days off.`)];
     case 'winter':
@@ -132,7 +147,7 @@ function rareReason(req: LegendRequirement, units: Units): CardTextPart[] {
     case 'prs':
       return [plain('For your '), bold(`${ordinal(req.value)} personal best`), plain('.')];
     case 'volume':
-      return [plain('For passing '), bold(formatTotalWeight(req.value, units)), plain(' lifted with Sovafit.')];
+      return [plain('For passing '), bold(weightDown(req.value, units)), plain(' lifted with Sovafit.')];
     default:
       return legendReason(req, units);
   }
@@ -247,7 +262,9 @@ export function workoutStickerCard(src: CardSource, ctx: CardContext): StickerCa
   const sub = ctx.workoutName?.trim() || null;
   const gold = src.type === 'legend' || def?.gold === true;
   if (src.type === 'ladder') {
-    const badge: StickerCardData['badge'] = src.shiny
+    const badge: StickerCardData['badge'] = ctx.surprise
+      ? { lines: src.shiny ? ['SURPRISE!', 'SHINY!'] : ['SURPRISE!'], gold: false }
+      : src.shiny
       ? { lines: ['SHINY!'], gold: false }
       : src.isNew
         ? NEW_BADGE
@@ -296,6 +313,7 @@ export function workoutStickerCard(src: CardSource, ctx: CardContext): StickerCa
       body = def ? specialBody(def, ctx) : liftedBody(ctx, []);
       break;
   }
+  if (ctx.surprise && src.type !== 'legend') badge = { lines: ['SURPRISE!'], gold: false };
   return finish(src.key, def, body, { shiny: false, gold, badge, sub });
 }
 

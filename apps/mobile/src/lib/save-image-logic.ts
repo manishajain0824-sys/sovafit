@@ -6,6 +6,15 @@ export type SaveImageResult = 'saved' | 'denied' | 'failed';
 /** Every saved sticker card is this size (4:5, the Instagram portrait size), whatever the phone. */
 export const SAVED_CARD_PX = { width: 1080, height: 1350 } as const;
 
+/**
+ * The width and height to give react-native-view-shot for a SAVED_CARD_PX picture. Its iOS side reads them as points
+ * and draws at the screen's scale (1080 "wide" saved 3240 px on a 3x phone), its Android side as pixels.
+ */
+export function captureSize(os: string, pixelRatio: number): { width: number; height: number } {
+  if (os !== 'ios') return { width: SAVED_CARD_PX.width, height: SAVED_CARD_PX.height };
+  return { width: SAVED_CARD_PX.width / pixelRatio, height: SAVED_CARD_PX.height / pixelRatio };
+}
+
 /** What the button says back: a toast when it worked, an alert (with a way to Settings when needed) when not. */
 export const SAVE_MESSAGES: Record<SaveImageResult, string> = {
   saved: 'Saved to Photos',
