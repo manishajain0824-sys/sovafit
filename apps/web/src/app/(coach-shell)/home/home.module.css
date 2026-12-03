@@ -35,6 +35,8 @@
 .who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .name { font-weight: var(--ct-weight-button); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub { font-size: var(--ct-size-caption); color: var(--ct-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A swapped workout's "Client swapped to B" (Swap today's workout): wraps rather than being cut short. */
+.subSwap { font-size: var(--ct-size-caption); color: var(--ct-text2); overflow-wrap: anywhere; }
 
 .avatar {
   flex: none;
@@ -120,6 +122,8 @@
 .pill-idle { background: var(--ct-fill); color: var(--ct-text2); }
 .pill-live { background: var(--ct-warning-bg); color: var(--ct-copper-text); }
 .pill-done { background: var(--ct-success-bg); color: var(--ct-success-text); }
+/* A swap chosen but not done yet (Swap today's workout): the info tint, as on the Training tab. */
+.pill-info { background: var(--ct-info-bg); color: var(--ct-info); }
 
 .action {
   flex: none;

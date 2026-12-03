@@ -3,7 +3,10 @@ import {
   endingPrograms,
   todayRows,
   weekProgress,
+  isDealtWith,
+  plannedWorkoutSwaps,
   workoutStatus,
+  workoutSwap,
 } from '../../src/coach-home/home';
 import type { HomeAssignment, HomeClient, HomeLog, HomeWorkout } from '../../src/coach-home/home';
 
@@ -150,5 +153,64 @@ describe('endingPrograms', () => {
     const a = asg({ clientId: 'a', endDate: '2026-11-09' });
     const b = asg({ clientId: 'b', endDate: '2026-11-06' });
     expect(endingPrograms([a, b], TODAY).map((e) => e.clientId)).toEqual(['b', 'a']);
+  });
+});
+
+describe('workoutSwap', () => {
+  const chosen = { name: 'Upper B', logId: null };
+  const swappedDone = { name: 'Upper B', logId: 'swap-log' };
+  it('is the swap of a workout not started (chosen or done instead)', () => {
+    expect(workoutSwap(wk({ swap: chosen }))).toEqual(chosen);
+    expect(workoutSwap(wk({ swap: swappedDone }))).toEqual(swappedDone);
+  });
+  it('is null without a swap', () => {
+    expect(workoutSwap(wk())).toBeNull();
+    expect(workoutSwap(wk({ swap: null }))).toBeNull();
+  });
+  it("the planned workout's own log wins, done or in progress", () => {
+    expect(workoutSwap(wk({ swap: swappedDone, logs: [log()] }))).toBeNull();
+    expect(workoutSwap(wk({ swap: chosen, logs: [log({ status: 'in_progress', finishedAt: null })] }))).toBeNull();
+  });
+  it('a discarded log of its own does not hide the swap', () => {
+    expect(workoutSwap(wk({ swap: chosen, logs: [log({ status: 'discarded' })] }))).toEqual(chosen);
+  });
+});
+
+describe('isDealtWith', () => {
+  it('done, or swapped for a workout the client did', () => {
+    expect(isDealtWith(wk({ logs: [log()] }))).toBe(true);
+    expect(isDealtWith(wk({ swap: { name: 'Upper B', logId: 'swap-log' } }))).toBe(true);
+  });
+  it('not when the swap is not done yet, or nothing was logged', () => {
+    expect(isDealtWith(wk({ swap: { name: 'Upper B', logId: null } }))).toBe(false);
+    expect(isDealtWith(wk())).toBe(false);
+  });
+});
+
+describe('plannedWorkoutSwaps', () => {
+  const done = (p: Partial<{ logId: string; replacesWorkoutId: string; name: string; own: boolean; finishedAt: string }> = {}) => ({
+    logId: 'l1',
+    replacesWorkoutId: 'w-a',
+    name: 'Upper B',
+    own: false,
+    finishedAt: '2026-11-05T10:00:00Z',
+    ...p,
+  });
+  it('a swap chosen but not done yet', () => {
+    expect(plannedWorkoutSwaps([], [{ workoutId: 'w-a', name: 'Upper B' }])).toEqual(new Map([['w-a', { name: 'Upper B', logId: null }]]));
+  });
+  it('a log done instead wins over the stored choice', () => {
+    const m = plannedWorkoutSwaps([done({ name: 'Lower A' })], [{ workoutId: 'w-a', name: 'Upper B' }]);
+    expect(m.get('w-a')).toEqual({ name: 'Lower A', logId: 'l1' });
+  });
+  it('the newest log done instead wins; built their own is marked', () => {
+    const m = plannedWorkoutSwaps(
+      [done({ logId: 'old', finishedAt: '2026-11-05T08:00:00Z' }), done({ logId: 'new', name: 'Hotel gym', own: true, finishedAt: '2026-11-05T18:00:00Z' })],
+      [],
+    );
+    expect(m.get('w-a')).toEqual({ name: 'Hotel gym', logId: 'new', own: true });
+  });
+  it('nothing swapped: empty', () => {
+    expect(plannedWorkoutSwaps([], []).size).toBe(0);
   });
 });

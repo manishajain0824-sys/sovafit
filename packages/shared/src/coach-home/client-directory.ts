@@ -3,7 +3,7 @@ import type { IsoDate } from '../dates/dates';
 import { compareByLastName } from '../names';
 import { checkClients } from './daily-check';
 import type { CheckAssignment, ClientCheck } from './daily-check';
-import { workoutStatus } from './home';
+import { isDealtWith, workoutStatus, workoutSwap } from './home';
 import type { HomeClient, HomeWorkout } from './home';
 
 /**
@@ -57,7 +57,7 @@ export type DirectoryRow = {
   /** What the filter chips count. A client can be in more than one. */
   flags: { missed: boolean; planEnding: boolean; nothingPlanned: boolean };
   lastWorkout: { on: IsoDate; name: string | null } | null;
-  /** Monday to Sunday: done of planned; `missed` are the ones before today not done. */
+  /** Monday to Sunday: done of planned; `missed` are the ones before today not done (nor swapped). */
   week: { done: number; planned: number; missed: number };
   /** Done of due over the last 28 days (plus today's done ones); `percent` is null when nothing was due. */
   fourWeeks: { done: number; due: number; percent: number | null };
@@ -72,7 +72,8 @@ const isDone = (w: HomeWorkout) => workoutStatus(w).kind === 'done';
 
 function missedThisWeek(workouts: DirectoryWorkout[], today: IsoDate, joinedOn: IsoDate): number {
   const start = startOfWeek(today);
-  return workouts.filter((w) => w.scheduledOn >= start && w.scheduledOn < today && w.scheduledOn >= joinedOn && !isDone(w)).length;
+  // A swapped workout (done or not done yet) is never Missed: the Training tab shows it as Swapped.
+  return workouts.filter((w) => w.scheduledOn >= start && w.scheduledOn < today && w.scheduledOn >= joinedOn && !isDealtWith(w) && !workoutSwap(w)).length;
 }
 
 /** Completion over the last 28 days: only days since they joined count, and today's workouts only once done. */

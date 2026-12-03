@@ -3,7 +3,7 @@
 // on the client's Training tab and in Activity. workout_logs.replaces_workout_id has no foreign key (see
 // 20261129100000_workout_swap.sql), so the planned workouts' names are read here, in one query.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { plannedSwapNote, swapHeadline, type Database, type IsoDate, type PlannedSwapNote } from '@caltracker/shared';
+import { plannedSwapNote, swapHeadline, type Database, type DoneSwapLog, type IsoDate, type PlannedSwapNote } from '@caltracker/shared';
 
 /** The swap columns of a workout_logs row (null on every log that isn't a swap). */
 export type SwapColumns = { replaces_workout_id: string | null; swap_kind: string | null };
@@ -21,6 +21,15 @@ export async function loadPlannedNames(
   const { data, error } = await supabase.from('workouts').select('id, name').eq('workspace_id', workspaceId).in('id', ids);
   if (error) throw new Error(`Could not load swapped workouts: ${error.message}`);
   return new Map(data.map((w) => [w.id, w.name]));
+}
+
+/** The completed logs among `rows` done instead of a planned workout, for plannedWorkoutSwaps (Home, Overview). */
+export function doneSwapLogs(rows: readonly (SwapColumns & { id: string; name: string; finished_at: string | null })[]): DoneSwapLog[] {
+  return rows.flatMap((l) =>
+    l.replaces_workout_id && l.finished_at && (l.swap_kind === 'past' || l.swap_kind === 'own')
+      ? [{ logId: l.id, replacesWorkoutId: l.replaces_workout_id, name: l.name, own: l.swap_kind === 'own', finishedAt: l.finished_at }]
+      : [],
+  );
 }
 
 /** The coach's line for a swapped log, or null when the log isn't a swap. */
