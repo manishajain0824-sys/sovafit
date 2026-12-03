@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, Units } from '@caltracker/shared';
+import type { Database, DistanceUnit, UnitPrefs, Units } from '@caltracker/shared';
+import { coachUnits } from '@/lib/coach-units';
 import { vouchIsFresh } from '@/lib/coach-security/facts';
 
 // The browser's coach gate for pages served as prebuilt shells (app/(coach-shell)): what requireCoach (lib/auth.ts) does
@@ -21,6 +22,10 @@ export type GateCoach = {
   workspaceId: string;
   workspaceName: string;
   units: Units;
+  /** The coach's own km/mi choice (profiles.distance_unit), or null when never chosen. */
+  distanceUnit: DistanceUnit | null;
+  /** Both display units: weight, and distance (the coach's km/mi choice, else derived from kg/lb). */
+  unitPrefs: UnitPrefs;
   avatarPath: string | null;
   profileUpdatedAt: string | null;
   /** The session's id (JWT session_id), for the heartbeat. */
@@ -93,7 +98,7 @@ export async function runGate(
         .in('role', ['owner', 'staff'])
         .order('created_at', { ascending: true })
         .limit(1),
-      supabase.from('profiles').select('first_name, last_name, units, avatar_path, updated_at').eq('id', userId).maybeSingle(),
+      supabase.from('profiles').select('first_name, last_name, units, distance_unit, avatar_path, updated_at').eq('id', userId).maybeSingle(),
       loadVouchState(supabase, sessionId),
     ]);
     if (membership.error || profile.error) return { kind: 'error' };
@@ -116,7 +121,7 @@ export async function runGate(
         lastName: profile.data?.last_name ?? '',
         workspaceId: row.workspace_id,
         workspaceName: row.workspaces?.name ?? '',
-        units: profile.data?.units === 'kg' ? 'kg' : 'lb',
+        ...coachUnits(profile.data),
         avatarPath: profile.data?.avatar_path ?? null,
         profileUpdatedAt: profile.data?.updated_at ?? null,
         sessionId,

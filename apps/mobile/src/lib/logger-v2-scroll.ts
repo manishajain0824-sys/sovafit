@@ -1,4 +1,4 @@
-// Logger v2 (behind LOGGER_V2_ENABLED): where its page settles once the keypad closes. Pure, so tested.
+// Logger v2 (who sees it: lib/logger-v2-flag.ts): where its page settles once the keypad closes. Pure, so tested.
 
 /**
  * The new logger puts the page back where it was before the keypad came up (the Fable device review found it left

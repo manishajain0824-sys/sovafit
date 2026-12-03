@@ -4,7 +4,7 @@ import { ParentBackLink } from '@/components/back-link';
 import { useRouter } from 'next/navigation';
 import { useAfterAction, usePageRefresh } from '@/lib/page-refresh';
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react';
-import { completedSetCount, logSetCount, setRangeNumber, type SetRange, type Units } from '@caltracker/shared';
+import { completedSetCount, logSetCount, setRangeNumber, type SetRange, type UnitsLike } from '@caltracker/shared';
 import { InjuryChip } from '@/app/(coach)/clients/[clientId]/injury-chip';
 import { SessionLogger } from '@/app/(coach)/clients/[clientId]/log/[workoutId]/session-logger';
 import sessionStyles from '@/app/(coach)/clients/[clientId]/log/[workoutId]/session.module.css';
@@ -22,7 +22,7 @@ const SWIPE_MIN_PX = 60;
 
 const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && el.closest('input, textarea, select, [contenteditable="true"]') !== null;
 
-function SessionPaneView({ pane, units, coachId, workspaceId, onProgress }: { pane: SessionPane; units: Units; coachId: string; workspaceId: string; onProgress: (logId: string, done: number, total: SetRange) => void }) {
+function SessionPaneView({ pane, units, coachId, workspaceId, onProgress }: { pane: SessionPane; units: UnitsLike; coachId: string; workspaceId: string; onProgress: (logId: string, done: number, total: SetRange) => void }) {
   const report = useCallback((done: number, total: SetRange) => onProgress(pane.logId, done, total), [onProgress, pane.logId]);
   return (
     <div className={sessionStyles.wide}>
@@ -69,7 +69,7 @@ export function TrainingNowHost({
   inProgressIds: string[];
   activeLogId: string;
   workspaceId: string;
-  units: Units;
+  units: UnitsLike;
   renderedAt: number;
   /** The signed-in coach (whose copies of a session this device keeps). */
   coachId: string;

@@ -1,11 +1,11 @@
-// Logger v2 (behind LOGGER_V2_ENABLED): the raised, rounded "Sets" card from Luis's direction (owner-approved mock-up,
+// Logger v2 (see lib/logger-v2-flag.ts for who sees it): the raised, rounded "Sets" card from Luis's direction (owner-approved mock-up,
 // 30 Nov 2026). SET · LB · REPS headings at one size, no Last time column, round ticks, the done row in sage, the set
 // being worked on outlined. A half swipe left on a row shows a red Delete that needs a tap (the current logger's
 // swipe, built-in PanResponder + Animated); the row's "•••" stays as the visible way to the same actions.
-import { memo, useContext, useEffect, useRef, type ComponentRef } from 'react';
+import { memo, useContext, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import type { Units } from '@caltracker/shared';
+import type { UnitsLike } from '@caltracker/shared';
 import { TrashIcon } from '@/components/ui/icons';
 import { Cell, FieldNavContext, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
 import type { RowModel } from '@/lib/log-flow-model';
@@ -28,7 +28,7 @@ type RowProps = {
   row: RowModel;
   /** Test ids are `<what>-<idKey>-<setIndex>`, as on the current logger, so the Maestro flows read the same. */
   idKey: string;
-  units: Units;
+  units: UnitsLike;
   readOnly: boolean;
   /** The set the coach ticked last (read only): outlined. */
   recent: boolean;
@@ -229,10 +229,11 @@ export function SetsCard({
   onPill,
   drop,
   onAddSet,
+  subline,
 }: {
   model: SetsCardModel;
   idKey: string;
-  units: Units;
+  units: UnitsLike;
   page: number;
   readOnly: boolean;
   recentSetId: string | null;
@@ -245,6 +246,8 @@ export function SetsCard({
   drop: (() => void) | null;
   /** "+ Add set"; null hides it (read only). */
   onAddSet: (() => void) | null;
+  /** A line right under the header (Auto progression's "Suggested 140 lb · ↑ +5 lb"); null or omitted shows none. */
+  subline?: ReactNode;
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
@@ -254,25 +257,29 @@ export function SetsCard({
   const gap = compact ? space[1] : space[2];
   return (
     <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3], gap }]}>
-      <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>
-        <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
-          Sets
-        </Text>
-        {model.pill ? (
-          <Pressable testID={`sets-pill-${idKey}`} onPress={onPill} accessibilityRole="button" accessibilityHint="What it means" style={[styles.pill, { borderRadius: radius.pill }]}>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.pillText]}>
-              {model.pill}
-            </Text>
-          </Pressable>
-        ) : null}
-        <View style={styles.flex} />
-        {onMarkAll ? (
-          <Pressable testID={`mark-all-${idKey}`} onPress={onMarkAll} accessibilityRole="button" hitSlop={8} style={({ pressed }) => pressed && styles.pressed}>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.markAll]}>
-              Mark all
-            </Text>
-          </Pressable>
-        ) : null}
+      {/* The header and its optional subline sit together (no card gap between them), so the line reads as part of it. */}
+      <View>
+        <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
+            Sets
+          </Text>
+          {model.pill ? (
+            <Pressable testID={`sets-pill-${idKey}`} onPress={onPill} accessibilityRole="button" accessibilityHint="What it means" style={[styles.pill, { borderRadius: radius.pill }]}>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.pillText]}>
+                {model.pill}
+              </Text>
+            </Pressable>
+          ) : null}
+          <View style={styles.flex} />
+          {onMarkAll ? (
+            <Pressable testID={`mark-all-${idKey}`} onPress={onMarkAll} accessibilityRole="button" hitSlop={8} style={({ pressed }) => pressed && styles.pressed}>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.markAll]}>
+                Mark all
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {subline}
       </View>
       {/* The headings: one size and weight for every column (owner, 30 Nov: LB EACH and REPS EACH didn't match). */}
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.row, { gap: space[2], paddingHorizontal: space[1] }]}>

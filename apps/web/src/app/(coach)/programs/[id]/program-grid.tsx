@@ -19,7 +19,7 @@ import {
 } from '@dnd-kit/core';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { PROGRAM_WEEKS_MAX, copySlotTo, copyWeek, errorMessage, type PlanCell } from '@caltracker/shared';
+import { PROGRAM_WEEKS_MAX, copySlotTo, copyWeek, errorMessage, type PlanCell, type UnitsLike } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
 import { Button } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -44,7 +44,7 @@ import type { LiveSyncState } from '@/lib/live-sync';
 import { MoveSlotDialog } from './move-slot-dialog';
 import { ProgramDetails } from './program-details';
 import { WorkoutPicker } from './workout-picker';
-import type { ExercisePrefs, Units, WorkoutHints } from '@caltracker/shared';
+import type { ExercisePrefs, WorkoutHints } from '@caltracker/shared';
 import { SlotSummary } from './slot-summary';
 import { usePhone } from './use-phone';
 import { WorkoutSheet, type SheetSaved, type SheetTarget } from './workout-sheet';
@@ -127,7 +127,7 @@ export function ProgramGrid({
   /** The program's Auto progression switch, as loaded. */
   autoProgression: boolean;
   /** The coach's units, for the summary card and the workout editor. */
-  units: Units;
+  units: UnitsLike;
   /** The coach's workspace (from requireCoach), for the editor's exercise picker. */
   workspaceId: string;
   /** The workspace's remembered measurements and Each side per exercise, for the workout editor. */

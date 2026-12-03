@@ -1,4 +1,4 @@
-import type { Units } from '../units/units';
+import type { UnitsLike } from '../units/units';
 import type { WorkoutDoc } from './schema';
 import { formatSetsSummary } from './targets';
 
@@ -12,7 +12,7 @@ export type WorkoutPreview = { lines: PreviewLine[]; more: number };
  * single line, "Pick one: Squat or Leg Press", since the client does only one of them. `more` counts the lines left
  * out ("+ 7 more exercises"); a pick-one group counts as one.
  */
-export function workoutPreview(doc: Pick<WorkoutDoc, 'blocks'>, units: Units, max = 3): WorkoutPreview {
+export function workoutPreview(doc: Pick<WorkoutDoc, 'blocks'>, units: UnitsLike, max = 3): WorkoutPreview {
   const all: PreviewLine[] = [];
   for (const block of doc.blocks) {
     if (block.kind === 'choice') {

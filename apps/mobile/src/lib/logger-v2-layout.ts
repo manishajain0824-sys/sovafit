@@ -1,4 +1,4 @@
-// Logger v2's sizes (behind LOGGER_V2_ENABLED). Pure, so it is unit tested. Two changes from the current logger's:
+// Logger v2's sizes (who sees it: lib/logger-v2-flag.ts). Pure, so it is unit tested. Two changes from the current logger's:
 // - a short phone (iPhone SE, 667 pt) is COMPACT: 44 pt boxes and ticks, 20 pt numbers and tighter gaps, so a
 //   3-set exercise with Drop set / + Add set, the progress bar and Next all fit without scrolling (Fable review);
 // - an iPad keeps ONE centred column, at most 560 pt wide, instead of a stretched phone or the two-column split.

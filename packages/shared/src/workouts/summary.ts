@@ -1,5 +1,5 @@
 import { formatClock, formatDistance, formatWeight } from '../units/units';
-import type { Units } from '../units/units';
+import type { UnitsLike } from '../units/units';
 import type { WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 import { targetFieldsFor } from './targets';
 
@@ -25,7 +25,7 @@ function topSet(sets: readonly WorkoutSetDoc[]): WorkoutSetDoc | undefined {
  * One line for an exercise on a workout's summary card: "4 sets · 5 reps · 75 lb", "3 sets · 0:45", "1 set · 8–10
  * reps". The count leaves out drop sets (a drop continues the set before it); the targets are the top set's.
  */
-export function exerciseSummaryLine(exercise: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType'>, units: Units): string {
+export function exerciseSummaryLine(exercise: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType'>, units: UnitsLike): string {
   const parts = [plural(exercise.sets.filter((s) => s.setType !== 'drop').length, 'set')];
   const set = topSet(exercise.sets);
   if (!set) return parts[0]!;
@@ -46,7 +46,7 @@ export function exerciseSummaryLine(exercise: Pick<WorkoutExerciseDoc, 'sets' | 
  * A workout's exercises for its summary card, in order: one row per exercise, and a pick-one group as one row
  * ("Pick one: Leg Press or Hack Squat", summarised by its first option), since the client does only one of them.
  */
-export function workoutSummaryRows(doc: Pick<WorkoutDoc, 'blocks'>, units: Units): WorkoutSummaryRow[] {
+export function workoutSummaryRows(doc: Pick<WorkoutDoc, 'blocks'>, units: UnitsLike): WorkoutSummaryRow[] {
   const rows: WorkoutSummaryRow[] = [];
   for (const block of doc.blocks) {
     const [first] = block.exercises;

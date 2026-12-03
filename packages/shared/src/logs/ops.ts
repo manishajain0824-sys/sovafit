@@ -6,7 +6,7 @@ import { stepSetValue, type StepField } from './steppers';
 import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
 import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
 import { canReopen } from './summary';
-import type { Units } from '../units/units';
+import type { UnitsLike } from '../units/units';
 import { LOG_NOTES_MAX } from './finish-note';
 
 const DEFAULT_SETS = 3;
@@ -136,7 +136,7 @@ export function stepActual(
   setId: string,
   field: StepField,
   direction: 1 | -1,
-  units: Units,
+  units: UnitsLike,
   shown: number | null,
 ): WorkoutLogDoc {
   if (isUnpickedSet(log, setId)) return log;

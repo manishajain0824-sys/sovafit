@@ -71,9 +71,10 @@ import {
   type LogSetDoc,
   type ProgressionHistory,
   type RemovedSets,
-  type Units,
   type WorkoutDoc,
   type WorkoutLogDoc,
+  type UnitsLike,
+  weightUnitOf,
 } from '@caltracker/shared';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
@@ -124,7 +125,7 @@ const uuid = () => crypto.randomUUID();
 export type OnDeleted = (removed: RemovedSets[], text: string, focusRowId: string | null) => void;
 
 /** "140 lb × 6": a set's numbers as the boxes show them (typed, else pre-filled), for the Undo toast. */
-function setNumbers(s: LogSetDoc, prefill: ReturnType<typeof resolveSetValues>, fields: readonly Field[], header: Record<Field, string>, units: Units): string {
+function setNumbers(s: LogSetDoc, prefill: ReturnType<typeof resolveSetValues>, fields: readonly Field[], header: Record<Field, string>, units: UnitsLike): string {
   return fields
     .flatMap((f) => {
       const t = toText(f, actualOf(s, f) ?? prefillOf(prefill, f), units);
@@ -155,7 +156,7 @@ function ExerciseTable({
   /** Opens Swap for this exercise. */
   onSwap: () => void;
   exercise: LogExerciseDoc;
-  units: Units;
+  units: UnitsLike;
   lastTime: LastTimes[string];
   progression: ProgressionHistory;
   edit: Edit;
@@ -177,19 +178,19 @@ function ExerciseTable({
   const plan = exercise.plannedWorkoutExerciseId === null ? null : planSummary({ ...exercise, weightEach: each }, units);
   const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each });
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
-  const suggestion = suggestionForLogExercise(exercise, progression, units);
+  const suggestion = suggestionForLogExercise(exercise, progression, weightUnitOf(units));
   const prefillLast = withSuggestion(lastTime ?? [], suggestion);
   const name = exercise.exerciseName;
   const [note, setNote] = useState(exercise.note ?? '');
   const coarse = useCoarsePointer();
   const { root, focusNext } = useFocusNewDrop<HTMLElement>(exercise.sets);
-  const drop = dropButtonState(exercise, units, prefillLast);
+  const drop = dropButtonState(exercise, weightUnitOf(units), prefillLast);
   const hintId = useId();
 
   const addDrop = (setId: string) => {
     const dropId = uuid();
     focusNext(dropId);
-    edit((l) => addDropSet(l, exercise.id, setId, dropId, units, prefillLast, nowIso()));
+    edit((l) => addDropSet(l, exercise.id, setId, dropId, weightUnitOf(units), prefillLast, nowIso()));
   };
   const deleteSet = (s: LogSetDoc, i: number) => {
     const removal = setRemoval(exercise, s.id);
@@ -221,7 +222,7 @@ function ExerciseTable({
         {last || !activeSwap(exercise) ? <p className={styles.caption}>{last ?? 'Last time: first time'}</p> : null}
         {suggestion ? (
           <p className={styles.caption} data-testid="progression-suggestion">
-            Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, units)} (Auto progression)
+            Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, weightUnitOf(units))} (Auto progression)
           </p>
         ) : null}
       </header>
@@ -311,7 +312,7 @@ function SetRow({
   index: number;
   fields: readonly Field[];
   header: Record<Field, string>;
-  units: Units;
+  units: UnitsLike;
   prefillLast: ReturnType<typeof withSuggestion>;
   coarse: boolean;
   edit: Edit;
@@ -322,7 +323,7 @@ function SetRow({
   const done = s.completedAt !== null;
   const setName = `${exercise.exerciseName} ${stepName(exercise, i)}`;
   const deletable = canRemoveLogSet(exercise, s.id);
-  const canDrop = s.setType !== 'warmup' && dropPlan(exercise, s.id, units, prefillLast) !== null;
+  const canDrop = s.setType !== 'warmup' && dropPlan(exercise, s.id, weightUnitOf(units), prefillLast) !== null;
   const swipe = useSwipeRow(coarse, deletable);
   const isDrop = s.setType === 'drop';
   return (
@@ -414,7 +415,7 @@ function BlockPage({
   /** ··· → Remove exercise on an added exercise. */
   onRemoveExercise: (exercise: LogExerciseDoc) => void;
   block: LogBlockDoc;
-  units: Units;
+  units: UnitsLike;
   lastTimes: LastTimes;
   progression: ProgressionHistory;
   edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
@@ -434,7 +435,7 @@ function BlockPage({
   const prefillOfExercise = (l: WorkoutLogDoc, blockId: string, exerciseId: string) => {
     const ex = l.blocks.find((b) => b.id === blockId)?.exercises.find((e) => e.exerciseId === exerciseId);
     const last = lastTimes[exerciseId] ?? [];
-    return ex ? prefillLastTime(ex, last, progression, units) : last;
+    return ex ? prefillLastTime(ex, last, progression, weightUnitOf(units)) : last;
   };
   return (
     <div className={styles.pageBody}>
@@ -574,7 +575,7 @@ export function SessionLogger({
   coachId: string;
   /** The workout's calendar day: a later day's can't be started (the page and the database refuse it too). */
   scheduledOn: IsoDate | null;
-  units: Units;
+  units: UnitsLike;
   lastTimes: LastTimes;
   /** Auto progression history (empty when the program has it off). */
   progression: ProgressionHistory;
@@ -967,7 +968,7 @@ export function SessionLogger({
   const markAllPrefill = (l: WorkoutLogDoc, blockId: string, exerciseId: string) => {
     const ex = l.blocks.find((b) => b.id === blockId)?.exercises.find((e) => e.exerciseId === exerciseId);
     const last = lastTimes[exerciseId] ?? [];
-    return ex ? prefillLastTime(ex, last, progression, units) : last;
+    return ex ? prefillLastTime(ex, last, progression, weightUnitOf(units)) : last;
   };
 
   async function finish(markAll: boolean) {

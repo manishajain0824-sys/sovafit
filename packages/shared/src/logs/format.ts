@@ -2,7 +2,7 @@
 import { toTrackingType } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { formatDistance, formatDuration, formatSideWeight, formatTotalWeight } from '../units/units';
-import type { Units } from '../units/units';
+import type { UnitsLike } from '../units/units';
 import { formatSetTarget, targetFieldsFor } from '../workouts/targets';
 import type { SetType } from '../workouts/schema';
 import type { LogExerciseDoc, LogSetTarget } from './schema';
@@ -16,7 +16,7 @@ export type WeightOpts = {
 };
 
 /** A log set's target snapshot, worded exactly like the planned workout ("8–10 reps · 135 lb"). */
-export function formatLogSetTarget(target: LogSetTarget, trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string {
+export function formatLogSetTarget(target: LogSetTarget, trackingType: TrackingType, units: UnitsLike, opts: WeightOpts = {}): string {
   return formatSetTarget(
     {
       toFailure: target.toFailure,
@@ -42,8 +42,8 @@ export type ResultSet = {
 
 const reps = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;
 
-function resultText(s: ResultSet, trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string | null {
-  const formatWeight = (kg: number, u: Units) => formatSideWeight(kg, u, opts.weightPerSide, opts.weightEach);
+function resultText(s: ResultSet, trackingType: TrackingType, units: UnitsLike, opts: WeightOpts = {}): string | null {
+  const formatWeight = (kg: number, u: UnitsLike) => formatSideWeight(kg, u, opts.weightPerSide, opts.weightEach);
   // A type this build doesn't know (a newer server's) is worded as the fallback.
   switch (toTrackingType(trackingType)) {
     case 'weight_reps':
@@ -87,7 +87,7 @@ function resultText(s: ResultSet, trackingType: TrackingType, units: Units, opts
 export function formatLastResult(
   sets: readonly ResultSet[],
   trackingType: TrackingType,
-  units: Units,
+  units: UnitsLike,
   opts: WeightOpts = {},
 ): string | null {
   const first = sets.find((s) => s.setType !== 'warmup');
@@ -119,7 +119,7 @@ export function formatLogDurationShort(seconds: number): string {
  * "8,420 lb lifted". Rounded once, from the unrounded conversion. The grouping is a regex rather than
  * toLocaleString, so the phone (Hermes) and the dashboard (Workers) always print the same text.
  */
-export function formatLogVolume(volumeKg: number, units: Units): string {
+export function formatLogVolume(volumeKg: number, units: UnitsLike): string {
   return `${formatTotalWeight(volumeKg, units)} lifted`;
 }
 
@@ -127,7 +127,7 @@ export function formatLogVolume(volumeKg: number, units: Units): string {
  * One set's numbers as text ("135 lb × 8", "8 reps", "0:45", "1.5 mi"; "60 lb / side × 12" for Weight per side), or
  * null when nothing is filled in.
  */
-export function formatResult(v: SetValues, trackingType: TrackingType, units: Units, opts: WeightOpts = {}): string | null {
+export function formatResult(v: SetValues, trackingType: TrackingType, units: UnitsLike, opts: WeightOpts = {}): string | null {
   return resultText(
     { setType: 'normal', actualReps: v.reps, actualWeightKg: v.weightKg, actualDurationS: v.durationS, actualDistanceM: v.distanceM },
     trackingType,
@@ -165,7 +165,7 @@ export function stepName(ex: SetsOf, setIndex: number): string {
 }
 
 /** The working sets' shared target as text, or null when they differ or there is nothing to say. */
-function sharedTarget(ex: PlanOf, units: Units): string | null {
+function sharedTarget(ex: PlanOf, units: UnitsLike): string | null {
   const working = ex.sets.filter((s) => s.setType === 'normal');
   const first = working[0];
   if (!first) return null;
@@ -180,7 +180,7 @@ function sharedTarget(ex: PlanOf, units: Units): string | null {
  * An exercise the coach left open reads "3 sets · your pick", and reps with no weight "3 × 12 reps · weight your pick"
  * (board WB3: the client picks, from their last time).
  */
-export function planSummary(ex: PlanOf, units: Units): string | null {
+export function planSummary(ex: PlanOf, units: UnitsLike): string | null {
   const count = ex.sets.filter((s) => s.setType === 'normal').length;
   if (count === 0) return null;
   const sets = `${count} ${count === 1 ? 'set' : 'sets'}`;
@@ -212,7 +212,7 @@ export function openPick(
 }
 
 /** The coach's line under a set: the whole plan on a working set when it is uniform, else this set's own target. */
-export function coachLine(ex: PlanOf, setIndex: number, units: Units): string | null {
+export function coachLine(ex: PlanOf, setIndex: number, units: UnitsLike): string | null {
   const set = ex.sets[setIndex];
   if (!set) return null;
   const plan = set.setType === 'normal' && sharedTarget(ex, units) !== null ? planSummary(ex, units) : null;

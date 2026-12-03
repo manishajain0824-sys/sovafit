@@ -59,7 +59,7 @@ export function TrainingTab({ client, coach, data, query }: { client: Client; co
         nearbyClientLogs={data.nearbyClientLogs}
         viewInAddress={query.viewInAddress}
         openOnLoad={query.openOnLoad}
-        units={coach.units}
+        units={coach.unitPrefs}
         workspaceId={coach.workspaceId}
       />
       <StickersPanel data={data.stickers} units={coach.units} />

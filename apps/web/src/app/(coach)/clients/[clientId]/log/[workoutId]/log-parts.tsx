@@ -21,8 +21,9 @@ import {
   type LogExerciseDoc,
   type LogSetDoc,
   type TrackingType,
-  type Units,
   type WorkoutLogDoc,
+  type UnitsLike,
+  weightUnitOf,
 } from '@caltracker/shared';
 import { Button, Chip } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
@@ -55,11 +56,11 @@ export function setLabel(sets: readonly LogSetDoc[], index: number): string {
 }
 
 /** A value in the coach's units, as the box shows it. */
-export function toText(field: Field, value: number | null, units: Units): string {
+export function toText(field: Field, value: number | null, units: UnitsLike): string {
   if (value === null) return '';
   switch (field) {
     case 'weight':
-      return String(kgToInput(value, units));
+      return String(kgToInput(value, weightUnitOf(units)));
     case 'reps':
       return String(value);
     case 'time':
@@ -70,7 +71,7 @@ export function toText(field: Field, value: number | null, units: Units): string
 }
 
 /** What was typed, in stored units (kg, metres, seconds); null for blank; undefined when it is not allowed. */
-export function fromText(field: Field, text: string, units: Units): number | null | undefined {
+export function fromText(field: Field, text: string, units: UnitsLike): number | null | undefined {
   const t = text.trim();
   if (t === '') return null;
   if (field === 'time') {
@@ -81,7 +82,7 @@ export function fromText(field: Field, text: string, units: Units): number | nul
   const n = Number(t);
   if (field === 'reps') return Number.isInteger(n) && n <= 1000 ? n : undefined;
   if (field === 'weight') {
-    const kg = toKg(n, units);
+    const kg = toKg(n, weightUnitOf(units));
     return kg <= 1000 ? kg : undefined;
   }
   const m = toMeters(n, distanceUnitFor(units));
@@ -115,7 +116,7 @@ export function NumberCell({
   field: Field;
   value: number | null;
   prefill: number | null;
-  units: Units;
+  units: UnitsLike;
   onCommit: (v: number | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -161,7 +162,7 @@ export function SubstituteCard({
   edit,
 }: {
   exercise: LogExerciseDoc;
-  units: Units;
+  units: UnitsLike;
   edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
 }) {
   const others = otherSubstituteOptions(exercise);

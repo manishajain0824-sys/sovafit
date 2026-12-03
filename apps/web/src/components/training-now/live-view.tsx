@@ -24,8 +24,8 @@ import {
   type LogBlockDoc,
   type LogExerciseDoc,
   type UpNextItem,
-  type Units,
   type WorkoutLogDoc,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { InjuryChip } from '@/app/(coach)/clients/[clientId]/injury-chip';
 import { takeOverSession } from '@/app/(coach)/clients/[clientId]/log/[workoutId]/actions';
@@ -137,7 +137,7 @@ function ExerciseRow({
   added: string | null;
   exercise: LogExerciseDoc;
   photo: string | null;
-  units: Units;
+  units: UnitsLike;
   here: boolean;
   hereName: string;
   note: string | null;
@@ -205,7 +205,7 @@ function blockLabel(block: LogBlockDoc, round: { round: number | null; rounds: n
  * PRs, then the whole workout the way the client's overview shows it, with where they are now. The page's
  * LiveRefresh brings each save in as a new `pane.log`; sets ticked since the last copy flash copper.
  */
-export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Units; /** Sits under the Training now tabs. */ joined: boolean }) {
+export function LiveView({ pane, units, joined }: { pane: WatchPane; units: UnitsLike; /** Sits under the Training now tabs. */ joined: boolean }) {
   const router = useRouter();
   const { log } = pane;
   const now = useNowSecond();

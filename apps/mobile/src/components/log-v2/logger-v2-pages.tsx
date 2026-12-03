@@ -21,6 +21,7 @@
 // from the log) and slide together like pages; a swipe drags them with the finger, the neighbours beside; a move that
 // interrupts a move starts from where everything is. With a screen reader on, the body stays one element and changes
 // in place (focus stays on the control the person is using).
+import type { UnitsLike } from '@caltracker/shared';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Alert, Animated, Easing, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,7 +41,6 @@ import {
   workoutSetProgress,
   type ProgressionHistory,
   type Stop,
-  type Units,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import { ActionMenu, type MenuItem } from '@/components/log/action-menu';
@@ -162,7 +162,7 @@ export function LoggerV2Pages({
   log: WorkoutLogDoc;
   sections: readonly FlowSection[];
   here: FlowPlace;
-  units: Units;
+  units: UnitsLike;
   last: LastResults;
   history: ProgressionHistory;
   details: Record<string, ExerciseDetail>;

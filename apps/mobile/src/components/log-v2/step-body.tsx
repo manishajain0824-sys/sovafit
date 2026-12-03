@@ -20,8 +20,9 @@ import {
   stopSetIds,
   type ProgressionHistory,
   type Stop,
-  type Units,
   type WorkoutLogDoc,
+  weightUnitOf,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { OptionPage, type PageHandlers } from '@/components/log/log-pages';
 import { FieldNavContext, RowSwipeContext, type FieldNav, type RowSwipeHost, type TableHandlers } from '@/components/log/set-table';
@@ -37,6 +38,7 @@ import { palette } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { ClassicHeader } from './classic-header';
+import { ProgressionLine, SubstituteLine } from './coach-lines';
 import { ExerciseStrip, type StripNeighbour } from './exercise-strip';
 import type { PageScrollComponent } from './logger-v2-pages';
 import { SegmentBar } from './segment-bar';
@@ -67,6 +69,11 @@ export function layerProviders(live: boolean, nav: FieldNav | null, host: RowSwi
   );
 }
 
+/** The coach's substitute line for the exercise shown: tapping it opens the same sheet as ••• → Swap today. */
+export function substituteSlot(ex: ExerciseModel, idKey: string, readOnly: boolean, handlers: Pick<PageHandlers, 'onSubstitute'>): ReactElement {
+  return <SubstituteLine sub={ex.substitute} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} />;
+}
+
 export type StepBodyProps = {
   stop: Stop;
   /** The step shown (takes touches, read by VoiceOver); false for a step going out or beside it. */
@@ -74,7 +81,7 @@ export type StepBodyProps = {
   log: WorkoutLogDoc;
   sections: readonly FlowSection[];
   blockOrder: readonly number[];
-  units: Units;
+  units: UnitsLike;
   last: LastResults;
   history: ProgressionHistory;
   details: Record<string, ExerciseDetail>;
@@ -120,7 +127,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
   // A drop goes directly under the set it drops from: a superset step's round set, else the set ticked last (shared).
   // undefined (a single): the shared rule; null (a superset step without a working set): no Drop set.
   const roundSetId = superset ? (stopSetIds(log, stop).find((id) => doc.sets.find((x) => x.id === id)?.setType === 'normal') ?? null) : undefined;
-  const drop = loggerDropButton(doc, units, prefill, roundSetId);
+  const drop = loggerDropButton(doc, weightUnitOf(units), prefill, roundSetId);
   const letter = superset ? (supersetLetters(log.blocks)[stop.blockIndex] ?? null) : null;
   const prev = prevStop(log, blockOrder, stop);
   const next = nextStop(log, blockOrder, stop);
@@ -229,6 +236,8 @@ function StepBodyView(props: StepBodyProps): ReactNode {
             />
           ) : ex && table ? (
             <>
+              {/* A superset step: the shown exercise's coach substitute, right under the strip. */}
+              {superset ? substituteSlot(ex, idKey, readOnly, handlers) : null}
               {note ? (
                 <View testID="coach-note" style={[styles.note, { marginTop: space[3], padding: space[3], borderRadius: 14 }]}>
                   <Text maxFontSizeMultiplier={1.4} style={[text('caption'), styles.noteWho]}>
@@ -240,6 +249,8 @@ function StepBodyView(props: StepBodyProps): ReactNode {
                 </View>
               ) : null}
               <SegmentBar name={ex.name} hasNote={doc.note !== null && doc.note.trim() !== ''} onHistory={() => handlers.onLastTime(ex)} onNotes={readOnly ? null : () => handlers.onMessage(ex)} />
+              {/* A single exercise: the coach substitute under History | Notes. */}
+              {superset ? null : substituteSlot(ex, idKey, readOnly, handlers)}
               <View style={{ marginTop: compact ? space[2] : space[3] }}>
                 <SetsCard
                   model={card}
@@ -253,6 +264,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
                   onPill={() => showInfo({ title: 'Each side', lines: [ex.badgeHelp ?? 'Do the reps on one side, then the same on the other side.'], testID: 'each-side-info' })}
                   drop={!readOnly && drop.show ? () => handlers.onDrop(ex, drop.afterSetId) : null}
                   onAddSet={readOnly ? null : () => handlers.onAddSet(ex)}
+                  subline={<ProgressionLine line={ex.progression} idKey={idKey} />}
                 />
               </View>
             </>

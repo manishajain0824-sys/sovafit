@@ -62,6 +62,7 @@ const USER_KEYS = [
   pushCardDismissKey('u1'),
   'caltracker.conversation.u1',
   'caltracker.units.u1',
+  'caltracker.distanceUnit.u1',
   notificationPrefsKey('u1'),
   reportedPostsKey('u1'),
   hubCacheKey('u1', 'w1'),

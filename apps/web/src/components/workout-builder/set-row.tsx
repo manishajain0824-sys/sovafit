@@ -16,8 +16,10 @@ import {
   toKg,
   toMeters,
   weightUnitLabel,
+  type UnitsLike,
+  weightUnitOf,
 } from '@caltracker/shared';
-import type { TrackingType, Units, WorkoutSetDoc } from '@caltracker/shared';
+import type { TrackingType, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { Icon } from './icons';
@@ -217,7 +219,7 @@ type Props = {
   /** Accessible group name, e.g. "Barbell Squat set 2". */
   name: string;
   trackingType: TrackingType;
-  units: Units;
+  units: UnitsLike;
   /** False in a superset for an exercise that goes straight on to the next one (no rest box). */
   showRest: boolean;
   canRemove: boolean;
@@ -281,7 +283,7 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
       const n = stepReps(reps, dir);
       onChange({ targetRepsMin: n, targetRepsMax: n });
     } else if (field === 'weight') {
-      onChange({ targetWeightKg: stepWeight(set.targetWeightKg, dir, units) });
+      onChange({ targetWeightKg: stepWeight(set.targetWeightKg, dir, weightUnitOf(units)) });
     } else return;
     setStepped((k) => k + 1);
   };
@@ -355,16 +357,16 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
             label={`Weight (${weightUnitLabel(units, weightEach, true)})`}
             {...copied}
             inputMode="decimal"
-            placeholder={units}
+            placeholder={weightUnitOf(units)}
             className={styles.narrow}
             value={set.targetWeightKg}
-            format={(kg) => String(kgToInput(kg, units))}
+            format={(kg) => String(kgToInput(kg, weightUnitOf(units)))}
             parse={parseDecimal}
             resetKey={focused === 'weight' ? stepped : 0}
             onFocus={() => focusOn('weight')}
             onKeyDown={(e) => arrows('weight', e)}
             onBlur={blur}
-            onCommit={(n) => onChange({ targetWeightKg: n === null ? null : toKg(n, units) })}
+            onCommit={(n) => onChange({ targetWeightKg: n === null ? null : toKg(n, weightUnitOf(units)) })}
           />
         </Cell>
       ) : null}

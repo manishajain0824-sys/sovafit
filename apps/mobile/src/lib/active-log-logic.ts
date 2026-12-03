@@ -1,5 +1,6 @@
 // Pure decisions behind the active workout (use-active-log.tsx) and Today. No React, storage or network here,
 // so they run in unit tests. Workout rules themselves (auto-finish, duration) come from @caltracker/shared.
+import type { UnitsLike } from '@caltracker/shared';
 import {
   autoFinish,
   completedSetCount,
@@ -20,7 +21,6 @@ import {
   shouldAutoFinish,
   startLogFromWorkout,
   type LogStatus,
-  type Units,
   type WorkoutDoc,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
@@ -187,7 +187,7 @@ export function keepEnded(ended: WorkoutLogDoc | null, doc: WorkoutLogDoc | null
 export type SummaryLines = { duration: string; volume: string | null; sets: string };
 
 /** The summary's lines in the client's units. Volume is left out when nothing weighted was lifted. */
-export function summaryLines(log: WorkoutLogDoc, units: Units): SummaryLines {
+export function summaryLines(log: WorkoutLogDoc, units: UnitsLike): SummaryLines {
   const kg = logVolumeKg(log);
   const n = completedSetCount(log);
   return {
@@ -202,7 +202,7 @@ export function summaryLines(log: WorkoutLogDoc, units: Units): SummaryLines {
  * sets by the shared rule (a pick-one group nobody chose counts as its smallest option). An exercise added for this
  * session and never started is left out (shared withoutUntouchedAdded): it was never in the plan.
  */
-export function summaryHeadline(log: WorkoutLogDoc, units: Units): string {
+export function summaryHeadline(log: WorkoutLogDoc, units: UnitsLike): string {
   const { done, total } = logSetCount(withoutUntouchedAdded(log));
   const skipped = skippedSetCount(log);
   const kg = logVolumeKg(log);

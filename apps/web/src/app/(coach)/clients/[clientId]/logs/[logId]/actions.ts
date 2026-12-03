@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { distanceUnitFor, toKg, toMeters, type Database } from '@caltracker/shared';
+import { distanceUnitFor, toKg, toMeters, type Database, weightUnitOf } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { recomputeAward } from '@/lib/recompute-award';
@@ -57,7 +57,7 @@ const bad = (v: unknown, max: number, whole: boolean) =>
   typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max || (whole && !Number.isInteger(v));
 
 export async function correctLog(input: { logId: string; sets: SetCorrection[] }): Promise<Outcome> {
-  const { units } = await requireCoach();
+  const { unitPrefs: units } = await requireCoach();
   if (typeof input?.logId !== 'string' || !UUID.test(input.logId) || !Array.isArray(input.sets) || input.sets.length > 200) {
     return fail('request_invalid', 'action:logs.correctLog');
   }
@@ -72,7 +72,7 @@ export async function correctLog(input: { logId: string; sets: SetCorrection[] }
       out.actualReps = s.actualReps;
     }
     if (s.actualWeight !== undefined) {
-      const kg = bad(s.actualWeight, 100000, false) ? NaN : toKg(s.actualWeight, units);
+      const kg = bad(s.actualWeight, 100000, false) ? NaN : toKg(s.actualWeight, weightUnitOf(units));
       if (!(kg >= 0 && kg <= 1000)) return fail('log_weight_too_large', 'action:logs.correctLog');
       out.actualWeightKg = kg;
     }

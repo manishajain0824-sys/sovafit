@@ -1,7 +1,7 @@
-// The new logger's Sets card rows (logger v2, behind LOGGER_V2_ENABLED). Built from the same rows the current logger
+// The new logger's Sets card rows (logger v2; who sees it: lib/logger-v2-flag.ts). Built from the same rows the current logger
 // draws (setRows), so typing, ticking, pre-fill and deleting stay exactly the shared rules; only what the card shows
 // changes. Pure: the components only draw it.
-import { isBodyweightLoad, kgToInput, loggerRowCanDrop, loggerSetValues, type LogExerciseDoc, type Units } from '@caltracker/shared';
+import { isBodyweightLoad, kgToInput, loggerRowCanDrop, loggerSetValues, type LogExerciseDoc, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import type { LastResultSet } from './log-api';
 import { setRows, type CellModel, type RowModel } from './log-flow-model';
 
@@ -23,13 +23,13 @@ export type SetsCardModel = {
  * way a weight box does (the client's earlier set, the plan, then last time: loggerSetValues), else a faint "BW". A
  * ticked set shows only what was saved.
  */
-function addedWeightCell(ex: LogExerciseDoc, setIndex: number, units: Units, lastSets: readonly LastResultSet[]): CellModel {
+function addedWeightCell(ex: LogExerciseDoc, setIndex: number, units: UnitsLike, lastSets: readonly LastResultSet[]): CellModel {
   const set = ex.sets[setIndex];
   const kg = set.actualWeightKg;
-  const value = kg !== null && kg > 0 ? String(kgToInput(kg, units)) : '';
-  const pre = set.completedAt === null ? loggerSetValues(ex, set.id, lastSets, units).weightKg : null;
-  const placeholder = pre !== null && pre > 0 ? String(kgToInput(pre, units)) : BW_PLACEHOLDER;
-  return { field: 'weight', heading: `+${units.toUpperCase()}`, unit: units, value, placeholder, prefix: '+' };
+  const value = kg !== null && kg > 0 ? String(kgToInput(kg, weightUnitOf(units))) : '';
+  const pre = set.completedAt === null ? loggerSetValues(ex, set.id, lastSets, weightUnitOf(units)).weightKg : null;
+  const placeholder = pre !== null && pre > 0 ? String(kgToInput(pre, weightUnitOf(units))) : BW_PLACEHOLDER;
+  return { field: 'weight', heading: `+${weightUnitOf(units).toUpperCase()}`, unit: weightUnitOf(units), value, placeholder, prefix: '+' };
 }
 
 /**
@@ -39,7 +39,7 @@ function addedWeightCell(ex: LogExerciseDoc, setIndex: number, units: Units, las
  */
 export function setsCard(
   ex: LogExerciseDoc,
-  units: Units,
+  units: UnitsLike,
   lastSets: readonly LastResultSet[],
   lastTime: readonly LastResultSet[] = lastSets,
   /** A superset step's round: these rows are the ones being worked on (outlined). Unset: the first open row. */
@@ -59,8 +59,8 @@ export function setsCard(
       cells,
       last: null,
       // What ✓ saves: with a bodyweight exercise's added-weight pre-fill.
-      values: loggerSetValues(ex, row.setId, lastSets, units),
-      canDrop: loggerRowCanDrop(ex, row.setId, units, lastSets),
+      values: loggerSetValues(ex, row.setId, lastSets, weightUnitOf(units)),
+      canDrop: loggerRowCanDrop(ex, row.setId, weightUnitOf(units), lastSets),
     };
   });
   // The set being worked on: the superset round's rows, else the first open one (the card outlines it).

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
-import { IsoDateSchema, emptyWorkout, scheduleDateError, type ExercisePrefs, type IsoDate, type Units, type WorkoutDoc } from '@caltracker/shared';
+import { IsoDateSchema, emptyWorkout, scheduleDateError, type ExercisePrefs, type IsoDate, type WorkoutDoc, type UnitsLike } from '@caltracker/shared';
 import { QuickDayPicker } from '@/components/assign/quick-day-picker';
 import { formatShortDay } from '@/components/calendar/format';
 import { WorkoutBuilder } from '@/components/workout-builder/workout-builder';
@@ -74,7 +74,7 @@ export function WorkoutSheet({
   /** The program's name (program days only). */
   programName?: string;
   target: SheetTarget;
-  units: Units;
+  units: UnitsLike;
   workspaceId: string;
   exercisePrefs: Record<string, ExercisePrefs>;
   onSaved: (saved: SheetSaved) => void;

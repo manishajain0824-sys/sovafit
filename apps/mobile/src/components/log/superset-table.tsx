@@ -3,9 +3,10 @@
 // box is the logger's own number box (set-table Cell), so typing, ‹ › on the keypad bar and the outline work as on
 // every other page. The tag at the start of a line opens its menu (Add drop set / Delete set per exercise), as a long
 // press on the line does.
+import type { UnitsLike } from '@caltracker/shared';
 import { useContext, useEffect, useRef, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import { Dimensions, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import type { Units } from '@caltracker/shared';
+
 import { ExerciseDot } from '@/components/ui/exercise-dot';
 import type { ExerciseModel, RowModel } from '@/lib/log-flow-model';
 import { useLogLayout } from '@/lib/log-layout';
@@ -67,7 +68,7 @@ export function SupersetSetsTable({
   /** Each exercise's column widths (supersetTablePlan). */
   widths: number[][];
   lines: TableLine[];
-  units: Units;
+  units: UnitsLike;
   readOnly: boolean;
   recentSetId: string | null;
   handlers: SupersetTableHandlers;
@@ -172,7 +173,7 @@ function Line({
   page: number;
   exercises: ExerciseModel[];
   widths: number[][];
-  units: Units;
+  units: UnitsLike;
   readOnly: boolean;
   recent: boolean;
   handlers: SupersetTableHandlers;

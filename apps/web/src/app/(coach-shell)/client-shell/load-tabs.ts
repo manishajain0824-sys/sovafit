@@ -14,6 +14,7 @@ import {
   type Database,
   type IsoDate,
   type StrengthExerciseRow,
+  type UnitPrefs,
   type Units,
 } from '@caltracker/shared';
 import { loadClientWithDetails, type ClientDetails, type ClientRef } from '@/app/(coach)/clients/[clientId]/client';
@@ -45,7 +46,7 @@ import { loadClientForm, loadClientForms, loadFormTemplates, type ClientFormDeta
 // after it (held: a non-client is "not found", never an error from reads it would not have made).
 
 type Db = SupabaseClient<Database>;
-export type ShellCoach = { workspaceId: string; userId: string; units: Units };
+export type ShellCoach = { workspaceId: string; userId: string; units: Units; unitPrefs: UnitPrefs };
 export type ClientCheck = Promise<{ client: ClientRef; details: ClientDetails } | null>;
 
 /** The client check: a current or past client of the coach's workspace, or null (lib: loadClientWithDetails). */

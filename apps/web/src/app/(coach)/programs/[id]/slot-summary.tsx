@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { workoutSummaryRows, type Units } from '@caltracker/shared';
+import { workoutSummaryRows, type UnitsLike } from '@caltracker/shared';
 import { AdaptiveDialog, Button } from '@/components/ui';
 import { loadSlotWorkout, type SlotWorkout } from '../actions';
 import type { Slot } from './program-grid';
@@ -24,7 +24,7 @@ export function SlotSummary({
   onClose,
 }: {
   slot: Slot;
-  units: Units;
+  units: UnitsLike;
   onEdit: (workout: SlotWorkout) => void;
   onMove: () => void;
   onCopy: () => void;

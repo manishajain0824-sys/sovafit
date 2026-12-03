@@ -88,7 +88,9 @@ test.describe('coach profile', () => {
     await page.getByLabel('Last name').fill('Rivera');
     await page.getByLabel('Business name').fill('Rivera Strength');
     await page.getByLabel('Bio').fill('Strength coach.\nFormer sprinter.');
-    await page.getByLabel('Units').selectOption('lb');
+    await page.getByLabel('Weight').selectOption('lb');
+    // Pounds for the bar, kilometres for a run: the two are separate.
+    await page.getByLabel('Distance').selectOption('km');
     await expect(page.getByText('Unsaved changes')).toBeVisible();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
@@ -99,7 +101,8 @@ test.describe('coach profile', () => {
     await expect(page.getByLabel('Last name')).toHaveValue('Rivera');
     await expect(page.getByLabel('Business name')).toHaveValue('Rivera Strength');
     await expect(page.getByLabel('Bio')).toHaveValue('Strength coach.\nFormer sprinter.');
-    await expect(page.getByLabel('Units')).toHaveValue('lb');
+    await expect(page.getByLabel('Weight')).toHaveValue('lb');
+    await expect(page.getByLabel('Distance')).toHaveValue('km');
     await expect(page.locator('[data-coach-sidebar]').getByText('Rivera Strength')).toBeVisible();
     await expect(sidebarProfile()).toContainText('JR');
     const row = await admin.from('workspaces').select('name').eq('id', ids.workspaceId).single();

@@ -78,6 +78,10 @@ export {
   KG_PER_LB,
   M_PER_MILE,
   distanceUnitFor,
+  regionDistanceUnit,
+  resolveDistanceUnit,
+  unitPrefs,
+  weightUnitOf,
   formatClock,
   formatDistance,
   formatDuration,
@@ -102,7 +106,7 @@ export {
   toKg,
   toMeters,
 } from './units/units';
-export type { DistanceUnit, Units } from './units/units';
+export type { DistanceUnit, UnitPrefs, Units, UnitsLike } from './units/units';
 export {
   IsoDateSchema,
   addDays,
@@ -634,7 +638,7 @@ export type {
   SearchFilters,
   SearchHit,
 } from './exercises/search';
-export { buildSmartIndex, smartFilter, smartMatch } from './search/smart-search';
+export { buildSmartIndex, formsOf, smartFilter, smartMatch } from './search/smart-search';
 export type { SmartDoc, SmartHit, SmartIndex } from './search/smart-search';
 export {
   BIO_MAX_LENGTH,
