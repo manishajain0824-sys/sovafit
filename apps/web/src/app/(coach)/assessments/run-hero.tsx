@@ -38,6 +38,9 @@ export function RunHeroError() {
   );
 }
 
+/** Home's picture card: our own copper silk (800 × 520 WebP, 10 KB), served as a static file. */
+const HERO_PICTURE = '/art/silk-copper.webp';
+
 type Pick = { kind: 'client'; client: HeroClient } | { kind: 'person'; name: string };
 type Starting = { client: { id: string; name: string }; slot: AssessmentSlot; newCycle: boolean; keys: string[]; newPerson: boolean };
 
@@ -54,13 +57,17 @@ export function RunHero({
   clients,
   library,
   templates,
-  plain = false,
+  picture = false,
 }: {
   clients: HeroClient[];
   library: LibraryTest[];
   templates: AssessmentTemplate[];
-  /** A plain card instead of the copper gradient (Home, where Training now keeps the screen's one gradient). */
-  plain?: boolean;
+  /**
+   * The picture card instead of the copper gradient (Home, 2026-12-02 option B; mockup home-card-backgrounds): dark in
+   * both themes, our own copper silk picture in the top band and top-right, a dark fade under the words. Training now
+   * keeps the screen's one copper gradient (UI rules §2.10); this is Home's one picture.
+   */
+  picture?: boolean;
 }) {
   const router = useRouter();
   const listId = useId();
@@ -133,13 +140,22 @@ export function RunHero({
 
   const can = typed.length > 0;
   return (
-    <section className={cx(styles.hero, plain && styles.heroPlain)} aria-labelledby={`${listId}-title`} data-testid="run-hero">
+    <section className={cx(styles.hero, picture && styles.heroPicture)} aria-labelledby={`${listId}-title`} data-testid="run-hero">
+      {picture ? (
+        <span className={styles.heroArt} aria-hidden="true">
+          {/* A static file (public/art/, no Worker CPU), the same for Light and Dark; the card's dark base shows while it
+              loads. Decorative, so alt="". The source drawing is docs/design/art/silk-copper.svg. */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- a fixed static file, no resizing needed */}
+          <img className={styles.heroImg} src={HERO_PICTURE} alt="" width={800} height={520} decoding="async" data-testid="run-hero-picture" />
+        </span>
+      ) : null}
       <h2 id={`${listId}-title`} className={styles.heroTitle}>
         Run an assessment
       </h2>
       <div className={styles.heroRow}>
         <div className={styles.combo}>
           <SearchBox
+            className={picture ? styles.heroSearch : undefined}
             inputRef={inputRef}
             value={query}
             onChange={(v) => {
@@ -194,7 +210,7 @@ export function RunHero({
           ) : null}
         </div>
         <Button
-          className={styles.heroStart}
+          className={cx(styles.heroStart, picture && styles.heroStartPicture)}
           onClick={() => void start()}
           disabled={!can}
           disabledReason="Pick a client or type a name"
