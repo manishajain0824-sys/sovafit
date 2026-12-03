@@ -37,8 +37,16 @@ describe('customMetricDefinition', () => {
   it('turns a custom_metrics row into a definition with no unit conversion', () => {
     expect(hip).toEqual({
       key: `custom:${ID}`, label: 'Hip', longLabel: 'Hip', kind: 'plain', canonicalUnit: 'cm', decimals: 1, min: 40, max: 200,
-      sources: ['manual', 'inbody_scan'], custom: true,
+      sources: ['manual', 'inbody_scan'], custom: true, clientId: null, createdBy: 'coach',
     });
+  });
+
+  it('carries who made it and for which client', () => {
+    const own = customMetricDefinition({
+      id: ID, name: 'Calf', unit_label: 'cm', min: 1, max: 300, decimals: 1, kind: 'length', archived_at: null,
+      client_id: 'client-1', created_by_role: 'client',
+    });
+    expect(own).toMatchObject({ clientId: 'client-1', createdBy: 'client' });
   });
 });
 

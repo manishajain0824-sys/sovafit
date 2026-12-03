@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { METRIC_KEYS } from '../../src/metrics/catalogue';
 import type { CustomMetricRecord } from '../../src/metrics/catalogue';
-import { metricLayoutOf, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from '../../src/metrics/layout';
+import { clientCustomTiles, metricLayoutOf, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from '../../src/metrics/layout';
 
 const A = '0b7a3c4e-1f2d-4a5b-9c8d-7e6f5a4b3c2d';
 const B = '1c8b4d5f-2a3e-4b6c-8d9e-8f7a6b5c4d3e';
 const C = '2d9c5e6a-3b4f-4c7d-9eaf-9a8b7c6d5e4f';
-const custom = (id: string, name: string, archived = false): CustomMetricRecord => ({
-  id, name, kind: 'number', unit_label: 'cm', min: 1, max: 100, decimals: 1, archived_at: archived ? '2026-11-01T00:00:00Z' : null,
+const custom = (id: string, name: string, archived = false, scope: Partial<CustomMetricRecord> = {}): CustomMetricRecord => ({
+  id, name, kind: 'number', unit_label: 'cm', min: 1, max: 100, decimals: 1, archived_at: archived ? '2026-11-01T00:00:00Z' : null, ...scope,
 });
 const customs = [custom(A, 'Hip'), custom(B, 'Neck'), custom(C, 'Calf', true)];
 const keys = (tiles: { def: { key: string } }[]) => tiles.map((t) => t.def.key);
@@ -59,5 +59,39 @@ describe('editing a layout', () => {
     const shown = setMetricTileShown(start, `custom:${B}`, true);
     expect(shown.find((t) => t.def.key === `custom:${B}`)?.shown).toBe(true);
     expect(start.find((t) => t.def.key === `custom:${B}`)?.shown).toBe(false);
+  });
+});
+
+const D = '3eaf6f7b-4c5a-4d8e-8fb0-ab9c8d7e6f5a';
+const E = '4fb07a8c-5d6b-4e9f-9ac1-bcad9e8f7a6b';
+const F = '5ac18b9d-6e7c-4fa0-8bd2-cdbeaf9a8b7c';
+const forClient = { client_id: 'client-1', created_by_role: 'coach' as const };
+const byClient = { client_id: 'client-1', created_by_role: 'client' as const };
+
+describe('one-client metrics', () => {
+  const allClients = custom(A, 'Hip', false, { client_id: null, created_by_role: 'coach' });
+  const oneClient = custom(D, 'Thigh', false, forClient);
+
+  it('an unlisted one-client metric shows; an unlisted all-client one stays hidden', () => {
+    const r = resolveMetricLayout(null, null, [allClients, oneClient]);
+    expect(r.tiles.find((t) => t.def.key === `custom:${A}`)?.shown).toBe(false);
+    expect(r.tiles.find((t) => t.def.key === `custom:${D}`)?.shown).toBe(true);
+    expect(keys(shownMetricTiles(r.tiles))).toEqual([...METRIC_KEYS, `custom:${D}`]);
+  });
+
+  it('a hidden one-client metric stays hidden', () => {
+    const r = resolveMetricLayout({ order: [], hidden: [`custom:${D}`] }, null, [oneClient]);
+    expect(r.tiles.find((t) => t.def.key === `custom:${D}`)?.shown).toBe(false);
+  });
+
+  it('clientCustomTiles: layout order first, then client-made ones not listed, never archived', () => {
+    const own = custom(E, 'Calf', false, byClient);
+    const ownHidden = custom(F, 'Neck', false, byClient);
+    const ownArchived = custom(C, 'Old', true, byClient);
+    const list = [allClients, oneClient, own, ownHidden, ownArchived, custom(B, 'Wrist', false, { client_id: null, created_by_role: 'coach' })];
+    const layout = { order: [`custom:${D}`, 'weight_kg', `custom:${A}`, `custom:${C}`], hidden: [`custom:${F}`] };
+    expect(clientCustomTiles(layout, list).map((d) => d.key)).toEqual([`custom:${D}`, `custom:${A}`, `custom:${E}`, `custom:${F}`]);
+    // With no layout: one-client and client-made ones show, all-client ones do not.
+    expect(clientCustomTiles(null, list).map((d) => d.key)).toEqual([`custom:${D}`, `custom:${E}`, `custom:${F}`]);
   });
 });

@@ -955,11 +955,13 @@ export type {
   MetricTileKey,
   ParsedMetricInput,
 } from './metrics/catalogue';
-export { metricLayoutOf, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
+export { clientCustomTiles, metricLayoutOf, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
+export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export type { MetricLayout, MetricLayoutSource, MetricTile } from './metrics/layout';
 export {
   METRIC_RANGES,
   METRIC_RANGE_LABELS,
+  canDeleteMetricEntry,
   canEditMetricEntry,
   metricDailyEntries,
   metricSummary,

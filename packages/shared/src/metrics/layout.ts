@@ -7,8 +7,9 @@ import type { AnyMetricDefinition, CustomMetricRecord } from './catalogue';
  *   order   tiles in the order shown
  *   hidden  tiles switched off
  * A built-in tile the layout doesn't mention shows (after the listed ones), so a layout saved before a metric existed
- * never hides it. A custom metric the layout doesn't mention stays hidden: the scan form's custom measures don't
- * suddenly appear on everyone's Metrics tab. Archived custom metrics and keys nobody knows are left out.
+ * never hides it. An all-client custom metric the layout doesn't mention stays hidden: the scan form's custom measures
+ * don't suddenly appear on everyone's Metrics tab. A one-client metric (made for, or by, that client) the layout doesn't
+ * mention shows, unless hidden. Archived custom metrics and keys nobody knows are left out.
  */
 export interface MetricLayout {
   order: readonly string[];
@@ -45,9 +46,25 @@ export function resolveMetricLayout(
   }
   for (const [key, def] of all) {
     if (listed.has(key)) continue;
-    tiles.push({ def, shown: !def.custom && !hidden.has(key) });
+    tiles.push({ def, shown: (!def.custom || !!def.clientId) && !hidden.has(key) });
   }
   return { tiles, source };
+}
+
+/**
+ * The custom tiles the client's app shows, in order: the shown ones in the layout's order (pass the client's own layout,
+ * else the coach's default), then every metric the client made that is not already there. A client-made metric always
+ * shows in the app, even when the coach hid it on their side. Archived ones never show.
+ */
+export function clientCustomTiles(layout: MetricLayout | null, customs: readonly CustomMetricRecord[]): AnyMetricDefinition[] {
+  const out = resolveMetricLayout(layout, null, customs).tiles.filter((t) => t.shown && t.def.custom).map((t) => t.def);
+  const have = new Set(out.map((d) => d.key));
+  for (const c of customs) {
+    if (c.archived_at !== null || c.created_by_role !== 'client') continue;
+    const def = customMetricDefinition(c);
+    if (!have.has(def.key)) out.push(def);
+  }
+  return out;
 }
 
 /** The tiles that show, in order. */
