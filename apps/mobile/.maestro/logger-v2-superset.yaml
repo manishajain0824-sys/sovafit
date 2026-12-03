@@ -2,7 +2,7 @@
 # bodyweight), then Superset B (Dumbbell Bench Press + Side Lateral Raise).
 #   - the fixed order 1 → 2 each round, then round + 1 (never 1 → 2 → 1);
 #   - a 2-exercise superset shows only the NEXT card on the right, from the same superset, never wrapping;
-#   - Prev / Next pills, "x of N done"; Prev is off on the first step;
+#   - Prev / Skip superset / Next pills; Prev is off on the first step;
 #   - the 30 Nov dead end: with NOTHING ticked, Next walks every round and reaches Dumbbell Bench Press without any
 #     "sets not ticked" question (the mock-up has none); Prev comes back;
 #   - the header: "Upper ▾" and "N min in";
@@ -49,9 +49,9 @@ env:
 - assertVisible:
     id: step-prev
     enabled: false
+# Skip superset sits between Prev and Next on every superset (the last one too: it finishes the workout there).
 - assertVisible:
-    id: progress-count
-    text: '0 of (1[0-9]|[2-9][0-9]) done'
+    id: step-skip-superset
 - assertVisible:
     id: seg-history
 - assertVisible:
@@ -164,6 +164,8 @@ env:
 - assertVisible:
     id: round-label
     text: 'Superset B · Round 1 of 4'
+- assertVisible:
+    id: step-skip-superset
 - takeScreenshot: v3-ss-3-superset-b
 # And Prev comes back to Superset A's last step.
 - tapOn:

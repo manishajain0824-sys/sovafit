@@ -26,7 +26,7 @@ import type { ShownError } from '@/lib/error-shown';
 export default function NewPostScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ card?: string; photos?: string }>();
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, caret } = useTheme();
   const { community } = useCommunity();
   const card = useMemo(() => {
     try {
@@ -137,6 +137,7 @@ export default function NewPostScreen() {
         </View>
       ) : null}
       <TextInput
+        selectionColor={caret}
         testID="new-post-body"
         accessibilityLabel="Post text"
         placeholder={card ? 'Add a caption (optional)' : 'What’s on your mind?'}

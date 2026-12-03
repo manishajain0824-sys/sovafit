@@ -24,7 +24,7 @@ import { useSession } from '@/lib/session';
 import { chartModel } from '@/lib/strength-logic';
 import { useHub, usePullRefresh } from '@/lib/use-progress-data';
 import { useUnits } from '@/lib/use-units';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { chipOnText, inkChipEdge, inkChipFill, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useStacked } from '@/components/today/parts';
 
@@ -35,7 +35,7 @@ import { useStacked } from '@/components/today/parts';
  * time, and the recent sessions with "Heaviest yet" tags. The last exercise picked is remembered on the phone.
  */
 export default function StrengthScreen() {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, hairline } = useTheme();
   const stacked = useStacked();
   const params = useLocalSearchParams<{ exercise?: string }>();
   const userId = useSession().session?.user.id ?? null;
@@ -127,7 +127,7 @@ export default function StrengthScreen() {
                         onPress={() => choose(c.exerciseId)}
                         accessibilityRole="button"
                         accessibilityState={{ selected: on }}
-                        style={({ pressed }) => [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on && styles.chipOn, pressed && { opacity: pressedOpacity }]}
+                        style={({ pressed }) => [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on && styles.chipOn, hairline(), pressed && { opacity: pressedOpacity }]}
                       >
                         <Text style={[text('sectionHeading'), on && styles.onInk]}>{c.name}</Text>
                       </Pressable>
@@ -247,8 +247,8 @@ const styles = StyleSheet.create({
   pickerButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.card, borderColor: palette.line, backgroundColor: palette.bg },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: palette.bg },
-  chipOn: { backgroundColor: palette.ink },
-  onInk: { color: white },
+  chipOn: { backgroundColor: inkChipFill, borderColor: inkChipEdge },
+  onInk: { color: chipOnText },
   tiles: { flexDirection: 'row' },
   tile: { backgroundColor: palette.surface },
   half: { flex: 1, minWidth: 0 },

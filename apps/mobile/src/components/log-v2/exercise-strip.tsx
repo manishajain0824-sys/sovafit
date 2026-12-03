@@ -37,7 +37,7 @@ import {
   type StripGeometry,
 } from '@/lib/logger-v2-strip-morph';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { chipOnEdge, palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { FitName } from './fit-name';
@@ -172,7 +172,7 @@ function MorphCard({
   sideLabel: string;
   sideTestID: string | undefined;
 }) {
-  const { space, radius } = useTheme();
+  const { space, radius, hairline } = useTheme();
   const st = useMemo(() => {
     const faceOpacity = ri(p, sideContentOpacity);
     return {
@@ -210,7 +210,7 @@ function MorphCard({
         {face(sideLeft, st.faceLeft)}
         {face(sideRight, st.faceRight)}
       </Animated.View>
-      <Animated.View pointerEvents="none" style={[styles.fillAbs, styles.bigBox, { borderRadius: radius.button }, st.bigBox]} />
+      <Animated.View pointerEvents="none" style={[styles.fillAbs, styles.bigBox, hairline(), { borderRadius: radius.button }, st.bigBox]} />
       <Animated.View pointerEvents={bigLive ? 'box-none' : 'none'} style={[styles.fillAbs, st.bigFace]} {...(bigLive ? bigA11y : hidden)}>
         {big}
       </Animated.View>
@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
   right: { textAlign: 'right' },
   round: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700), fontSize: 11 },
   ok: { color: palette.successText, fontFamily: fontFamilyFor('sans', 800) },
-  bigBox: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.selected },
+  bigBox: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: chipOnEdge },
   bigFace: { flex: 1, minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center' },
   thumbDot: { position: 'absolute', top: -6, left: -6 },
   tag: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700), letterSpacing: 0.4 },

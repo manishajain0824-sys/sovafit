@@ -28,9 +28,10 @@ import { Button, ErrorText, TextButton } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
+import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 import { MY_FLAG_SAVE_FAILED, deleteMyFlag, saveMyFlag, setMyFlagHealed } from '@/lib/my-flags-api';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { chipOffEdge, chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /** Where a new flag starts: the body part tapped (and the side), or nothing (pick from the list). */
@@ -68,7 +69,7 @@ export function FlagSheet({
   /** After any change; the words are for the status line ("Right knee saved. Luca is told."). */
   onSaved: (message: string) => void;
 }) {
-  const { text, space, radius, sheetTitle } = useTheme();
+  const { text, space, radius, sheetTitle, hairline, caret } = useTheme();
   const today = localToday();
   const coach = coachFirstName ?? 'your coach';
   const [region, setRegion] = useState<BodyRegionId | null>(null);
@@ -80,6 +81,7 @@ export function FlagSheet({
   const [busy, setBusy] = useState<'save' | 'heal' | 'delete' | null>(null);
   const busyRef = useRef(false);
   const keyboardPad = useKeyboardPad(visible);
+  const header = useScrolledUnder();
 
   useEffect(() => {
     if (!visible) return;
@@ -169,13 +171,18 @@ export function FlagSheet({
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={close}>
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
         <View style={[styles.column, styles.flex, { paddingBottom: keyboardPad }]}>
-          <View style={[styles.row, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
+          <SheetHeader scrolled={header.scrolled}>
             <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header" testID="flag-sheet-title">
               {title}
             </Text>
             <CloseButton testID="flag-sheet-close" onPress={close} />
-          </View>
-          <ScrollView style={styles.flex} contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+          </SheetHeader>
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: sheetFormTop, paddingBottom: space[4], gap: space[4.5] }}
+            keyboardShouldPersistTaps="handled"
+            {...header.scrollProps}
+          >
             {!editing && start === null ? (
               <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="Where is it?">
                 {region ? <Text style={text('sectionHeading')}>Where</Text> : null}
@@ -193,7 +200,7 @@ export function FlagSheet({
                           setSide(defaultFlagSide(r.id));
                           setError(null);
                         }}
-                        style={({ pressed }) => [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on ? styles.chipOn : styles.chipOff, pressed && styles.pressed]}
+                        style={({ pressed }) => [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on ? styles.chipOn : styles.chipOff, hairline(), pressed && styles.pressed]}
                       >
                         <Text style={[text('body'), on && styles.onText]}>{r.name}</Text>
                       </Pressable>
@@ -230,6 +237,7 @@ export function FlagSheet({
                 <View style={{ gap: space[2] }}>
                   <Text style={text('sectionHeading')}>{`Anything ${coach} should know? (optional)`}</Text>
                   <TextInput
+                    selectionColor={caret}
                     testID="flag-note"
                     accessibilityLabel={`Anything ${coach} should know? Optional`}
                     value={note}
@@ -323,9 +331,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
-  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
-  chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
-  onText: { color: palette.bg },
+  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
+  // The dark refresh: the 1 px secondary edge (chipOffEdge), as Community's filters.
+  chipOff: { backgroundColor: palette.surface, borderColor: chipOffEdge },
+  onText: { color: chipOnPageText },
   field: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: inputFill },
   note: { minHeight: 96, textAlignVertical: 'top', color: palette.text },
   dateText: { flex: 1, textAlign: 'center' },

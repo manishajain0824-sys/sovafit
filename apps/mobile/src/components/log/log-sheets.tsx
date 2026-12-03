@@ -8,7 +8,7 @@ import { Button, TextButton, TextField } from '@/components/ui';
 import { CloseButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
 import { sheetDraft, type FinishModel, type SubstituteCard } from '@/lib/log-flow-model';
-import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { chipOnPageText, contentMaxWidth, inkChipFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const NOTE_MAX = 1900;
@@ -252,9 +252,9 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: sheetFill },
   feelings: { flexDirection: 'row', flexWrap: 'wrap' },
   feel: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.surface },
-  feelOn: { backgroundColor: palette.ink },
+  feelOn: { backgroundColor: inkChipFill },
   ink: { color: palette.ink },
-  onInk: { color: palette.bg },
+  onInk: { color: chipOnPageText },
   actions: { flexDirection: 'row' },
   card: { minHeight: tapTarget.logging, backgroundColor: palette.surface },
   // Chosen = ink outline (lime is only for creating).

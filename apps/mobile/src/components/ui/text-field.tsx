@@ -28,7 +28,7 @@ export type TextFieldHandle = ComponentRef<typeof TextInput>;
 
 /** Labelled input. The label is visible and is also the input's accessibility label. */
 export function TextField({ label, hint, testID, style, onFocus, onBlur, error, errorText, password = false, eyeTestID, ref, ...rest }: TextFieldProps) {
-  const { text, device, radius, space } = useTheme();
+  const { text, device, radius, space, caret } = useTheme();
   const [focused, setFocused] = useState(false);
   const [shown, setShown] = useState(false);
   const reveal = useRevealOnFocus();
@@ -38,6 +38,7 @@ export function TextField({ label, hint, testID, style, onFocus, onBlur, error, 
       <Text style={text('sectionHeading')}>{label}</Text>
       <View style={styles.inputRow}>
       <TextInput
+        selectionColor={caret}
         {...rest}
         ref={ref}
         secureTextEntry={password ? !shown : rest.secureTextEntry}

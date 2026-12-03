@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import type { IsoDate, StripDay } from '@caltracker/shared';
-import { elevatedFill, palette, pressedOpacity } from '@/theme/theme';
+import { chipOnFill, chipOnText, palette, pressedOpacity, tileFill } from '@/theme/theme';
 
 /** Day chips stop growing here, so seven still fit across a phone at the largest text sizes. */
 const DAY_MAX_SCALE = 1.4;
@@ -69,7 +69,7 @@ function Arrow({ direction, label, onPress, disabled, testID }: { direction: 'le
 function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolean; onPress: () => void }) {
   const label = `${day.dow} ${day.num}${day.isToday ? ', today' : day.hasMeals ? ', meals logged' : ''}`;
   const ink = selected ? styles.onSelected : !day.hasMeals && !day.isToday ? styles.quiet : null;
-  const { lift } = useTheme();
+  const { lift, darkRefresh } = useTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -80,7 +80,8 @@ function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolea
       style={({ pressed }) => [
         styles.day,
         selected ? styles.daySelected : styles.dayEmpty,
-        lift(selected ? 'feature' : 'card'),
+        // Dark-theme refresh: the selected day is the copper tint with a copper hairline (no shadow).
+        lift(selected ? (darkRefresh ? 'segment' : 'feature') : 'card'),
         pressed && { opacity: pressedOpacity },
       ]}
     >
@@ -99,10 +100,10 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.3 },
   day: { flex: 1, minHeight: 66, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 4 },
   // Light-theme refresh: white, lifted tiles (elevatedFill is the card colour otherwise).
-  dayEmpty: { backgroundColor: elevatedFill },
+  dayEmpty: { backgroundColor: tileFill },
   // Selected: the solid ink (dark: ivory) tile, the same as the Workouts strip (TH3–TH4).
-  daySelected: { backgroundColor: palette.selected },
-  onSelected: { color: palette.onSelected },
+  daySelected: { backgroundColor: chipOnFill },
+  onSelected: { color: chipOnText },
   pip: { color: palette.brand },
   todayDot: { width: 6, height: 6, borderRadius: 3 },
   todayDotOn: { backgroundColor: palette.text },
