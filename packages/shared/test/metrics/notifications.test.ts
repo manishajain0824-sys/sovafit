@@ -24,17 +24,30 @@ describe('coachNotificationLine', () => {
 });
 
 describe('notificationWhen', () => {
-  it('"Just now", minutes, hours, "Yesterday", then the day', () => {
-    expect(notificationWhen('2026-12-02T11:59:30Z', now)).toBe('Just now');
-    expect(notificationWhen('2026-12-02T11:55:00Z', now)).toBe('5m ago');
-    expect(notificationWhen('2026-12-02T10:00:00Z', now)).toBe('2h ago');
-    expect(notificationWhen('2026-12-01T12:00:01Z', now)).toBe('23h ago');
-    expect(notificationWhen('2026-12-01T10:00:00Z', now)).toBe('Yesterday');
-    expect(notificationWhen('2026-11-27T10:30:00Z', now)).toBe('Fri 27 Nov');
-    expect(notificationWhen('2025-11-27T10:30:00Z', now)).toBe('Thu 27 Nov 2025');
+  it('"Just now", minutes, hours, "Yesterday", then the day (UTC)', () => {
+    expect(notificationWhen('2026-12-02T11:59:30Z', now, 'UTC')).toBe('Just now');
+    expect(notificationWhen('2026-12-02T11:55:00Z', now, 'UTC')).toBe('5m ago');
+    expect(notificationWhen('2026-12-02T10:00:00Z', now, 'UTC')).toBe('2h ago');
+    expect(notificationWhen('2026-12-01T12:00:01Z', now, 'UTC')).toBe('23h ago');
+    expect(notificationWhen('2026-12-01T10:00:00Z', now, 'UTC')).toBe('Yesterday');
+    expect(notificationWhen('2026-12-01T00:00:00Z', now, 'UTC')).toBe('Yesterday');
+    expect(notificationWhen('2026-11-30T23:59:00Z', now, 'UTC')).toBe('Mon 30 Nov');
+    expect(notificationWhen('2026-11-27T12:00:00Z', now, 'UTC')).toBe('Fri 27 Nov');
+    expect(notificationWhen('2025-11-27T12:00:00Z', now, 'UTC')).toBe('Thu 27 Nov 2025');
+  });
+  it('"Yesterday" is the previous calendar day in the given zone', () => {
+    // Auckland (UTC+13): now is 3 Dec 01:00; 1 Dec 23:00 is two days back, 2 Dec 00:30 is yesterday.
+    expect(notificationWhen('2026-12-02T10:00:00Z', now, 'Pacific/Auckland')).toBe('2h ago');
+    expect(notificationWhen('2026-12-01T10:00:00Z', now, 'Pacific/Auckland')).toBe('Tue 1 Dec');
+    expect(notificationWhen('2026-12-01T11:30:00Z', now, 'Pacific/Auckland')).toBe('Yesterday');
+    expect(notificationWhen('2026-11-27T12:00:00Z', now, 'Pacific/Auckland')).toBe('Sat 28 Nov');
   });
   it('says "Just now" for a time slightly ahead of the clock', () => {
-    expect(notificationWhen('2026-12-02T12:00:05Z', now)).toBe('Just now');
+    expect(notificationWhen('2026-12-02T12:00:05Z', now, 'UTC')).toBe('Just now');
+  });
+  it('returns an empty string for an invalid time', () => {
+    expect(notificationWhen('not a date', now, 'UTC')).toBe('');
+    expect(notificationWhen('', now)).toBe('');
   });
 });
 

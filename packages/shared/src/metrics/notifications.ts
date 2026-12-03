@@ -1,7 +1,7 @@
 import { formatMetricValue, metricDefinition } from './catalogue';
 import type { MetricRef } from './catalogue';
 import { localDateOf } from '../dates/dates';
-import { formatPlainDayInYear } from '../dates/format';
+import { formatPlainDayInYear, nearDayWord } from '../dates/format';
 import type { Units } from '../units/units';
 
 /** What a coach_notifications row says (migration 20261202130300_coach_notifications.sql). */
@@ -26,17 +26,24 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /**
- * When a notification came in, by time passed: "Just now" (under a minute), "5m ago", "2h ago" (under a day),
- * "Yesterday" (under two days), else the day it fell on in the viewer's time zone ("Fri 27 Nov", with the year when
- * it isn't this year).
+ * When a notification came in: "Just now" (under a minute), "5m ago", "2h ago" (under a day), "Yesterday" (the
+ * previous calendar day in `timeZone`), else that day ("Fri 27 Nov", with the year when it isn't this year). An
+ * invalid time gives "". `timeZone` defaults to the viewer's own; pass the viewer's zone on a server.
  */
-export function notificationWhen(createdAt: string, now: Date): string {
-  const ms = Math.max(0, now.getTime() - Date.parse(createdAt));
+export function notificationWhen(createdAt: string, now: Date, timeZone?: string): string {
+  const at = Date.parse(createdAt);
+  if (Number.isNaN(at)) return '';
+  const ms = Math.max(0, now.getTime() - at);
   if (ms < MINUTE) return 'Just now';
   if (ms < HOUR) return `${Math.floor(ms / MINUTE)}m ago`;
   if (ms < DAY) return `${Math.floor(ms / HOUR)}h ago`;
-  if (ms < 2 * DAY) return 'Yesterday';
-  return formatPlainDayInYear(localDateOf(createdAt), localDateOf(now));
+  const day = localDateOf(createdAt, timeZone);
+  const today = localDateOf(now, timeZone);
+  const near = nearDayWord(day, today);
+  if (near === 'yesterday') return 'Yesterday';
+  // A day or more ago yet still today only on a day the clocks go back.
+  if (near === 'today') return `${Math.floor(ms / HOUR)}h ago`;
+  return formatPlainDayInYear(day, today);
 }
 
 /** The clients with at least one unread notification (for the "New value" mark on the Clients list). */
