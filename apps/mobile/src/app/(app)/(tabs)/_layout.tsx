@@ -3,6 +3,7 @@ import { StyleSheet, Text, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeScale } from '@caltracker/design-tokens';
 import { TabIcon } from '@/components/tab-icons';
+import { REFRESH_EXTRA_DARK } from '@/theme/dark-refresh';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useUnreadCount } from '@/lib/use-messages';
 import { useTheme } from '@/theme/use-theme';
@@ -18,10 +19,12 @@ export const unstable_settings = { initialRouteName: 'today' };
 // 2026-11-23 theme (TH2): Today, Workouts, Community, Food, Progress (renamed You in build 14). The Coach tab is gone: the chat bubble at the top
 // of Today opens the Coach screen (app/(app)/coach), and Community is a tab of its own.
 export default function TabsLayout() {
-  const { colors, refresh, lift } = useTheme();
+  const { colors, refresh, darkRefresh, lift } = useTheme();
   // Light-theme refresh: the selected tab's icon is bright orange (a graphic, 3.4 : 1) and its label burnt orange
   // (copperText, 5.6 : 1); the bar sits on the card colour with a hairline and a faint upward shadow.
-  const iconColor = (focused: boolean, color: ColorValue) => (refresh && focused ? colors.primary : color);
+  // Dark-theme refresh: the selected icon is copper (brand, a graphic) and its label light copper (copperText, 6.3 : 1);
+  // the bar sits on the darkest surface (#0D0D0C) with a hairline.
+  const iconColor = (focused: boolean, color: ColorValue) => (refresh && focused ? colors.primary : darkRefresh && focused ? colors.brand : color);
   // The Coach tab is gone, so unread coach messages show on Today's icon (the chat bubble lives on Today).
   const unread = useUnreadCount();
   const bottomInset = useSafeAreaInsets().bottom;
@@ -34,7 +37,7 @@ export default function TabsLayout() {
         tabBarShowLabel: true,
         // Phones without a home indicator (iPhone SE) get no bottom inset, and iOS's 49 pt bar cut the labels off under
         // the 34 pt icon pill: give it room there.
-        tabBarStyle: [{ backgroundColor: refresh ? colors.card : colors.bg, borderTopColor: colors.divider }, lift('tabBar'), bottomInset === 0 && styles.noInsetBar],
+        tabBarStyle: [{ backgroundColor: refresh ? colors.card : darkRefresh ? REFRESH_EXTRA_DARK.tabBar : colors.bg, borderTopColor: colors.divider }, lift('tabBar'), bottomInset === 0 && styles.noInsetBar],
         // Caption size: bold labels, the active one heavier. Colour comes from the tint.
         tabBarLabel: ({ focused, color, children }) => (
           // Labels stop growing at 1.4× so the five always fit (iOS's own tab bar does the same); the screen reader

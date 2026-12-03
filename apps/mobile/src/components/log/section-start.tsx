@@ -9,7 +9,8 @@ import { BackButton, CloseButton } from '@/components/ui/nav-buttons';
 import { logControls } from '@/lib/coach-watch';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import type { FlowSection, StartGroup, StartItem } from '@/lib/log-flow-model';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { REFRESH_EXTRA_DARK } from '@/theme/dark-refresh';
+import { overviewBar, overviewButton, overviewButtonText, overviewStage, overviewTrack, palette, pressedOpacity } from '@/theme/theme';
 import { useLogLayout } from '@/lib/log-layout';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
@@ -295,14 +296,14 @@ export function WorkoutOverview({
   /** Logger v2: "9 of 27 sets done" and a thin bar under the name (shared workoutSetProgress, as the footer). */
   progress?: { done: number; total: number };
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, darkRefresh } = useTheme();
   const column = { maxWidth: useLogLayout().column };
   const insets = useSafeAreaInsets();
   const can = logControls(readOnly);
   const fraction = progress && progress.total > 0 ? Math.min(1, progress.done / progress.total) : 0;
   return (
     <ScrollView testID="workout-overview" contentContainerStyle={{ paddingBottom: space[6] + insets.bottom }}>
-      <View style={[styles.hero, { paddingTop: insets.top + space[2], padding: space[4], gap: space[2] }]}>
+      <View style={[styles.hero, darkRefresh && styles.heroEdge, { paddingTop: insets.top + space[2], padding: space[4], gap: space[2] }]}>
         <View style={[styles.column, column, { gap: space[2] }]}>
           <CloseButton testID="overview-close" accessibilityLabel="Back to your sets" onPress={onClose} />
           <Text style={[text('caption'), styles.onInk]}>{readOnly ? 'Logged by your coach' : started ? 'Workout in progress' : 'Today’s workout'}</Text>
@@ -318,7 +319,7 @@ export function WorkoutOverview({
               accessibilityValue={{ min: 0, max: progress.total, now: progress.done }}
               style={{ gap: space[1] }}
             >
-              <View style={[styles.track, { borderRadius: radius.pill }]}>
+              <View style={[styles.track, darkRefresh && styles.trackSolid, { borderRadius: radius.pill }]}>
                 <View style={[styles.trackFill, { width: `${fraction * 100}%`, borderRadius: radius.pill }]} />
               </View>
               <Text testID="overview-progress-label" style={[text('caption'), styles.onInk]}>
@@ -391,8 +392,10 @@ const styles = StyleSheet.create({
   nowBar: { position: 'absolute', left: 0, width: 3, borderRadius: 1.5 },
   nowTag: { color: palette.onExercise, fontFamily: fontFamilyFor('sans', 700), overflow: 'hidden' },
   // The overview's progress: a thin bar on the dark stage.
-  track: { height: 4, backgroundColor: palette.text2, overflow: 'hidden', opacity: 0.9 },
-  trackFill: { height: 4, backgroundColor: palette.brandDot },
+  // The dark refresh: the copper mark on a solid track (overviewBar / overviewTrack).
+  track: { height: 4, backgroundColor: overviewTrack, overflow: 'hidden', opacity: 0.9 },
+  trackSolid: { opacity: 1 },
+  trackFill: { height: 4, backgroundColor: overviewBar },
   flex: { flex: 1 },
   group: { backgroundColor: palette.surface },
   label: { letterSpacing: 0.8 },
@@ -400,11 +403,14 @@ const styles = StyleSheet.create({
   ink: { color: palette.ink },
   onInk: { color: palette.brandDot },
   // The start screen's stage stays dark in both themes.
-  hero: { backgroundColor: palette.onBrand },
+  // The dark refresh: the elevated charcoal with a copper hairline under it (overviewStage).
+  hero: { backgroundColor: overviewStage },
+  heroEdge: { borderBottomWidth: 1, borderBottomColor: REFRESH_EXTRA_DARK.copperEdge },
   heroButton: { alignSelf: 'flex-start' },
-  startPill: { minHeight: tapTarget.logging, justifyContent: 'center', backgroundColor: palette.brandDot },
+  // The dark refresh: button copper with its light label (overviewButton / overviewButtonText).
+  startPill: { minHeight: tapTarget.logging, justifyContent: 'center', backgroundColor: overviewButton },
   // The pill is ivory in both themes, so its label is the fixed near-black (palette.ink flips light in Dark).
-  startLabel: { color: palette.onBrand },
+  startLabel: { color: overviewButtonText },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { backgroundColor: palette.surface, overflow: 'hidden' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min },

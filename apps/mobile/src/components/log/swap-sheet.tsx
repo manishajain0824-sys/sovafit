@@ -57,7 +57,7 @@ export function SwapSheet({
   onCoachPlan: (plan: WorkoutDoc) => void;
   onClose: () => void;
 }) {
-  const { text, space, radius, colors, lift } = useTheme();
+  const { text, space, radius, colors, lift, caret } = useTheme();
   const [step, setStep] = useState<'choose' | 'name'>('choose');
   const [draft, setDraft] = useState(DEFAULT_UNPLANNED_NAME);
   const [past, setPast] = useState<Past>({ state: 'loading' });
@@ -140,6 +140,7 @@ export function SwapSheet({
               <View style={[styles.search, { borderRadius: radius.input, paddingLeft: space[3], gap: space[2] }]}>
                 <SearchIcon />
                 <TextInput
+                  selectionColor={caret}
                   testID="picker-search"
                   value={query}
                   onChangeText={setQuery}

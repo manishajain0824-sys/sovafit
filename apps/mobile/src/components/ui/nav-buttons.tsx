@@ -18,7 +18,7 @@ type RoundProps = {
 };
 
 function Round({ onPress, accessibilityLabel, testID, style, children }: RoundProps & { children: ReactNode }) {
-  const { refresh, lift } = useTheme();
+  const { restyled, lift } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -26,7 +26,7 @@ function Round({ onPress, accessibilityLabel, testID, style, children }: RoundPr
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       hitSlop={4}
-      style={({ pressed }) => [styles.round, refresh && styles.roundWhite, lift('outline'), pressed && styles.pressed, style]}
+      style={({ pressed }) => [styles.round, restyled && styles.roundWhite, lift('outline'), pressed && styles.pressed, style]}
     >
       <View>{children}</View>
     </Pressable>
@@ -89,9 +89,9 @@ export function SheetHeader({
   /** Logger v2's sheets: the sans heading style (as its History sheet), not the serif screen title. */
   sans?: boolean;
 }) {
-  const { text, logText, refresh, sheetTitle } = useTheme();
+  const { text, logText, restyled, sheetTitle } = useTheme();
   return (
-    <View style={[styles.header, refresh && styles.headerRefresh]}>
+    <View style={[styles.header, restyled && styles.headerRefresh]}>
       <Text style={[sans ? logText('sectionHeading') : text('screenTitle'), !sans && sheetTitle(), styles.flex]} accessibilityRole="header" testID={titleTestID} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
         {title}
       </Text>
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pressed: { opacity: pressedOpacity },
-  // ---- Light-theme refresh: white round buttons with a hairline; sheet titles 24 pt with room before the × ----
+  // ---- Light/dark-theme refresh: white (dark: elevated charcoal) round buttons with a hairline; sheet titles 24 pt with room before the × ----
   roundWhite: { backgroundColor: elevatedFill },
   headerRefresh: { gap: space[4] },
 });

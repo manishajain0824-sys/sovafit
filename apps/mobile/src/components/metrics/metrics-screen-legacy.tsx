@@ -33,7 +33,7 @@ const HISTORY_SHOWN = 8;
  * client's own can be changed or deleted.
  */
 export function MetricsScreenLegacy() {
-  const { text, space, radius, refresh, lift } = useTheme();
+  const { text, space, radius, refresh, restyled, lift } = useTheme();
   const router = useRouter();
   const { workspace } = useSession();
   const units = useUnits();
@@ -89,9 +89,9 @@ export function MetricsScreenLegacy() {
               accessibilityRole="button"
               accessibilityLabel="Log a metric"
               onPress={() => setSheet({ key: 'weight_kg', editing: null })}
-              style={({ pressed }) => [styles.create, refresh && styles.createRefresh, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.create, restyled && styles.createRefresh, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
             >
-              <Text style={[text('sectionHeading'), refresh && styles.onSmallPrimary]}>+ Log</Text>
+              <Text style={[text('sectionHeading'), restyled && styles.onSmallPrimary]}>+ Log</Text>
             </Pressable>
           }
         />
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
   entry: { minHeight: tapTarget.min },
   action: { minHeight: tapTarget.min, minWidth: tapTarget.min, justifyContent: 'center', alignItems: 'flex-end' },
   underline: { textDecorationLine: 'underline' },
-  // Light-theme refresh: "+ Log" is a small burnt-orange button with a white label (5.8 : 1).
+  // Light-theme refresh: "+ Log" is a small burnt-orange button with a white label (5.8 : 1); dark: button copper (4.6 : 1).
   createRefresh: { backgroundColor: smallPrimary, borderWidth: 0 },
   onSmallPrimary: { color: palette.onPrimary },
   listCard: { backgroundColor: elevatedFill },
