@@ -1,21 +1,26 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { METRIC_RANGES, METRIC_RANGE_LABELS, formatMetricValue, formatShortDate, isMetricKey, localToday, type MetricEntry, type MetricKey, type MetricRange, type MetricTileKey } from '@caltracker/shared';
+import { METRIC_RANGES, METRIC_RANGE_LABELS, clientCustomTiles, formatMetricValue, formatShortDate, localToday, type MetricEntry, type MetricRange, type MetricTileKey } from '@caltracker/shared';
+import { MoreIcon } from '@/components/food/icons';
+import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
 import { LogMetricSheet } from '@/components/metrics/log-metric-sheet';
 import { HeartTile, LinkRow, Sparkline } from '@/components/metrics/parts';
+import { Badge } from '@/components/ui/badge';
+import { MenuSheet } from '@/components/ui/menu-sheet';
 import { LoadState, SectionHeader, Segmented } from '@/components/progress/parts';
-import { Screen, TextButton } from '@/components/ui';
+import { Button, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { appleHealthStatus, type AppleHealthMetric } from '@/lib/apple-health-logic';
 import { useAppleHealth, useAppleHealthDataChanged } from '@/lib/apple-health-sync';
 import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
-import { clientEditKind, earlierEntries, metricRows, metricSourceLabel, type MetricRow } from '@/lib/metrics-view';
+import { METRIC_DELETE_FAILED, METRIC_REMOVE_FAILED, deleteMyMetric, removeMyMetric } from '@/lib/metrics-api';
+import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricRows, metricSourceLabel, type MetricRow } from '@/lib/metrics-view';
 import { useCoachProfile } from '@/lib/use-coach-profile';
-import { useBody, useMetrics, usePullRefresh } from '@/lib/use-progress-data';
+import { useBody, useMetricsBundle, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
@@ -24,19 +29,24 @@ import { Divider } from '@/components/ui/divider';
 
 const HISTORY_SHOWN = 8;
 
-/** A value of one of the six built-in metrics (the log sheet's picker), not a custom metric's. */
-const isBuiltIn = (e: MetricEntry<MetricTileKey>): e is MetricEntry => isMetricKey(e.metricKey);
+/** How long iOS takes to slide a sheet away; another sheet can only open after that. */
+const SHEET_GONE_MS = 450;
+
+/** The custom metric's id in custom_metrics, from its tile key ("custom:<id>"). */
+const customId = (key: MetricTileKey) => key.slice('custom:'.length);
 
 /**
  * Metrics (approved "Client app · Metrics" board): "+ Log", Connect Apple Health (or its status once connected), the
  * range, one row per metric (latest value in the client's units, a trend line, the change over the range and where the
- * latest came from), and the coach's latest InBody scan with its printout. Tapping a row opens its entries, where the
- * client's own can be changed or deleted.
+ * latest came from), the custom metrics shown (the coach's, and the client's own with "Added by you"), "+ Add metric",
+ * and the coach's latest InBody scan with its printout. Tapping a row opens its entries: the client changes or deletes
+ * only what they typed in, deletes their Apple Health imports, and renames or removes a metric they made (⋯).
  */
 export default function MetricsScreen() {
   const { text, space, radius } = useTheme();
   const router = useRouter();
-  const { workspace } = useSession();
+  const { session, workspace } = useSession();
+  const userId = session?.user.id ?? null;
   const units = useUnits();
   const coach = useCoachProfile();
   const coachFirst = coach?.name.split(' ')[0] ?? null;
@@ -44,17 +54,36 @@ export default function MetricsScreen() {
   const [savedKey, setSavedKey] = useState(0);
   const reload = useCallback(() => setSavedKey((k) => k + 1), []);
   useAppleHealthDataChanged(reload);
-  const metrics = useMetrics(pull.refreshKey + savedKey);
+  const metrics = useMetricsBundle(pull.refreshKey + savedKey);
   const body = useBody(pull.refreshKey + savedKey);
   const health = useAppleHealth();
   const [range, setRange] = useState<MetricRange>('3m');
   const [open, setOpen] = useState<MetricTileKey | null>(null);
-  const [sheet, setSheet] = useState<{ key: MetricKey; editing: MetricEntry | null } | null>(null);
+  const [sheet, setSheet] = useState<{ key: MetricTileKey; editing: MetricEntry<MetricTileKey> | null } | null>(null);
   const [connectOpen, setConnectOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  // A metric just added: its log sheet opens once it is on screen and the Add sheet has gone.
+  const [logNext, setLogNext] = useState<MetricTileKey | null>(null);
+  const [menu, setMenu] = useState<MetricRow | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const today = localToday();
-  const entries = metrics.data;
+  const entries = metrics.data?.entries ?? null;
+  const customTiles = useMemo(() => (metrics.data ? clientCustomTiles(metrics.data.layout, metrics.data.customs) : []), [metrics.data]);
 
-  const rows = useMemo(() => (entries && units ? metricRows(entries, range, units, today, coachFirst) : null), [entries, units, range, today, coachFirst]);
+  const rows = useMemo(
+    () => (entries && units ? metricRows(entries, range, units, today, coachFirst, customTiles) : null),
+    [entries, units, range, today, coachFirst, customTiles],
+  );
+  const choices = useMemo(() => (rows ? logChoices(rows) : []), [rows]);
+
+  useEffect(() => {
+    if (!logNext || addOpen || !choices.some((c) => c.key === logNext)) return;
+    const t = setTimeout(() => {
+      setSheet({ key: logNext, editing: null });
+      setLogNext(null);
+    }, SHEET_GONE_MS);
+    return () => clearTimeout(t);
+  }, [logNext, addOpen, choices]);
 
   // The coach's newest scan (from the body tables, which hold the printout).
   const lastScan = useMemo(() => body.data?.scans.find((s) => s.source === 'coach' && (s.attachmentPath !== null || Object.keys(s.values).some((k) => k !== 'weight_kg'))) ?? null, [body.data]);
@@ -73,6 +102,40 @@ export default function MetricsScreen() {
   }
 
   const healthOn = health.state?.enabled === true;
+
+  function confirmRemove(row: MetricRow) {
+    Alert.alert(`Remove ${row.label}?`, 'Its tile goes away; your coach still sees its history.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          void removeMyMetric(customId(row.key))
+            .then(() => {
+              setOpen(null);
+              reload();
+            })
+            .catch(() => Alert.alert(METRIC_REMOVE_FAILED));
+        },
+      },
+    ]);
+  }
+
+  /** An Apple Health value of the client's: deleted here (it can't be changed; a re-sync would undo that). */
+  function confirmDeleteEntry(e: MetricEntry<MetricTileKey>) {
+    Alert.alert(`Delete the entry from ${formatShortDate(e.measuredOn, today)}?`, 'This removes it from your Metrics.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete entry',
+        style: 'destructive',
+        onPress: () => {
+          void deleteMyMetric(e.id)
+            .then(reload)
+            .catch(() => Alert.alert(METRIC_DELETE_FAILED));
+        },
+      },
+    ]);
+  }
 
   return (
     <Screen refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
@@ -132,18 +195,23 @@ export default function MetricsScreen() {
                   row={r}
                   expanded={open === r.key}
                   onToggle={() => {
-                    if (r.latest) setOpen((k) => (k === r.key ? null : r.key));
-                    else if (isMetricKey(r.key)) setSheet({ key: r.key, editing: null });
+                    // A metric of the client's own always opens (its ⋯ is there), even before its first value.
+                    if (r.latest || r.owner === 'you') setOpen((k) => (k === r.key ? null : r.key));
+                    else setSheet({ key: r.key, editing: null });
                   }}
                   history={open === r.key && entries ? earlierEntries(entries, r.key, r.latest) : []}
-                  onEdit={(e) => {
-                    if (isBuiltIn(e)) setSheet({ key: e.metricKey, editing: e });
-                  }}
+                  onEdit={(e) => setSheet({ key: e.metricKey, editing: e })}
+                  onDelete={confirmDeleteEntry}
+                  onLog={() => setSheet({ key: r.key, editing: null })}
+                  onMore={() => setMenu(r)}
                   coachFirst={coachFirst}
                   today={today}
                 />
               ))}
             </View>
+            {userId && workspace && units ? (
+              <Button testID="metric-add-open" variant="secondary" title="+ Add metric" onPress={() => setAddOpen(true)} />
+            ) : null}
           </>
         ) : null}
 
@@ -173,11 +241,44 @@ export default function MetricsScreen() {
         workspaceId={workspace?.workspaceId ?? null}
         units={units}
         entries={entries ?? []}
+        choices={choices}
         coachFirstName={coachFirst}
         initialKey={sheet?.key ?? 'weight_kg'}
         editing={sheet?.editing ?? null}
         onClose={() => setSheet(null)}
         onSaved={reload}
+      />
+
+      {userId && workspace && units ? (
+        <AddMetricSheet
+          visible={addOpen}
+          workspaceId={workspace.workspaceId}
+          userId={userId}
+          units={units}
+          onClose={() => setAddOpen(false)}
+          onAdded={(key) => {
+            setAddOpen(false);
+            setLogNext(key);
+            setOpen(key);
+            reload();
+          }}
+        />
+      ) : null}
+
+      <RenameMetricSheet metric={renaming} onClose={() => setRenaming(null)} onRenamed={reload} />
+
+      <MenuSheet
+        title={menu ? menu.label : null}
+        onClose={() => setMenu(null)}
+        cancelTestID="metric-menu-cancel"
+        items={
+          menu
+            ? [
+                { label: 'Rename…', testID: 'metric-menu-rename', onPress: () => setRenaming({ id: customId(menu.key), name: menu.label }) },
+                { label: 'Remove…', testID: 'metric-menu-remove', destructive: true, onPress: () => confirmRemove(menu) },
+              ]
+            : []
+        }
       />
 
       <Modal visible={connectOpen} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={() => setConnectOpen(false)}>
@@ -200,6 +301,9 @@ function MetricRowView({
   onToggle,
   history,
   onEdit,
+  onDelete,
+  onLog,
+  onMore,
   coachFirst,
   today,
 }: {
@@ -208,6 +312,9 @@ function MetricRowView({
   onToggle: () => void;
   history: MetricEntry<MetricTileKey>[];
   onEdit: (e: MetricEntry<MetricTileKey>) => void;
+  onDelete: (e: MetricEntry<MetricTileKey>) => void;
+  onLog: () => void;
+  onMore: () => void;
   coachFirst: string | null;
   today: string;
 }) {
@@ -215,7 +322,11 @@ function MetricRowView({
   const units = useUnits();
   const [all, setAll] = useState(false);
   const shown = all ? history : history.slice(0, HISTORY_SHOWN);
-  const said = row.latest ? `${row.label}: ${row.value} ${row.unit}, ${row.meta}${row.change ? `, change ${row.change}` : ''}` : `${row.label}: not logged yet. Log it`;
+  const opens = row.latest !== null || row.owner === 'you';
+  const said = row.latest
+    ? `${row.label}${row.chip ? `, ${row.chip}` : ''}: ${row.value} ${row.unit}, ${row.meta}${row.change ? `, change ${row.change}` : ''}`
+    : `${row.label}${row.chip ? `, ${row.chip}` : ''}: not logged yet${opens ? '' : '. Log it'}`;
+  const latestAction = row.latest ? entryAction(row.latest) : null;
   return (
     <View>
       <Divider edge="bottom" />
@@ -223,12 +334,15 @@ function MetricRowView({
         testID={`metric-row-${row.key}`}
         accessibilityRole="button"
         accessibilityLabel={said}
-        accessibilityState={row.latest ? { expanded } : undefined}
+        accessibilityState={opens ? { expanded } : undefined}
         onPress={onToggle}
         style={({ pressed }) => [styles.row, styles.metricRow, { gap: space[3], paddingVertical: space[3.5] }, pressed && styles.pressed]}
       >
         <View style={[styles.flex, { gap: 2 }]}>
-          <Text style={[text('sectionHeading'), styles.muted]}>{row.label}</Text>
+          <View style={[styles.row, styles.wrap, { gap: space[2] }]}>
+            <Text style={[text('sectionHeading'), styles.muted, styles.label]}>{row.label}</Text>
+            {row.chip ? <Badge label={row.chip} tone="blue" testID={`metric-chip-label-${row.key}`} /> : null}
+          </View>
           {row.latest ? (
             <>
               <View style={[styles.baseline, { gap: space[1] }]}>
@@ -250,31 +364,42 @@ function MetricRowView({
         <View style={[styles.right, { gap: space[1] }]}>
           {row.latest ? <Sparkline points={row.points} /> : null}
           <Text style={text('sectionHeading')} testID={`metric-change-${row.key}`}>
-            {row.latest ? (row.change ?? '') : '+ Log'}
+            {row.latest ? (row.change ?? '') : opens ? '' : '+ Log'}
           </Text>
         </View>
       </Pressable>
       {expanded && units ? (
         <View style={{ paddingBottom: space[3], gap: space[1] }} testID={`metric-history-${row.key}`}>
-          {/* The latest reading is the row above; only its Edit shows here. */}
-          {row.latest && clientEditKind(row.latest) ? (
+          {row.owner ? (
+            <View style={[styles.row, styles.entry, { gap: space[2.5] }]}>
+              <Text style={[text('caption'), styles.flex]} testID={`metric-owner-${row.key}`}>
+                {METRIC_OWNER_LINE[row.owner]}
+              </Text>
+              {row.owner === 'you' ? (
+                <Pressable
+                  testID={`metric-more-${row.key}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`More for ${row.label}`}
+                  onPress={onMore}
+                  style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+                >
+                  <MoreIcon />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+          {!row.latest ? <TextButton testID={`metric-log-${row.key}`} title={`+ Log ${row.label}`} align="start" onPress={onLog} /> : null}
+          {/* The latest reading is the row above; only its action shows here. */}
+          {row.latest && latestAction ? (
             <View style={[styles.row, styles.entry, { gap: space[2.5] }]}>
               <Text style={[text('caption'), styles.flex]}>Your latest entry</Text>
-              <Pressable
-                testID={`metric-edit-${row.latest.id}`}
-                accessibilityRole="button"
-                accessibilityLabel={`Change or delete your latest ${row.label}`}
-                onPress={() => row.latest && onEdit(row.latest)}
-                style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-              >
-                <Text style={[text('body'), styles.underline]}>Edit</Text>
-              </Pressable>
+              <EntryAction entry={row.latest} kind={latestAction} label={`your latest ${row.label}`} onEdit={onEdit} onDelete={onDelete} />
             </View>
           ) : null}
           {history.length > 0 ? <Text style={[text('caption'), styles.muted]}>Earlier</Text> : null}
-          {history.length === 0 && !(row.latest && clientEditKind(row.latest)) ? <Text style={text('caption')}>No earlier entries.</Text> : null}
+          {row.latest && history.length === 0 && !latestAction ? <Text style={text('caption')}>No earlier entries.</Text> : null}
           {shown.map((e) => {
-            const mine = clientEditKind(e) !== null;
+            const action = entryAction(e);
             const when = e.measuredOn === today ? 'Today' : formatShortDate(e.measuredOn, today);
             return (
               <View key={`${e.origin}-${e.id}-${e.metricKey}`} style={[styles.row, styles.entry, { gap: space[2.5] }]} testID={`metric-entry-${e.id}`}>
@@ -282,24 +407,51 @@ function MetricRowView({
                   <Text style={text('sectionHeading')}>{formatMetricValue(row.def, e.value, units)}</Text>
                   <Text style={text('caption')}>{`${when} · ${metricSourceLabel(e, coachFirst)}`}</Text>
                 </View>
-                {mine ? (
-                  <Pressable
-                    testID={`metric-edit-${e.id}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Change or delete ${row.label} from ${when}`}
-                    onPress={() => onEdit(e)}
-                    style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-                  >
-                    <Text style={[text('body'), styles.underline]}>Edit</Text>
-                  </Pressable>
-                ) : null}
+                {action ? <EntryAction entry={e} kind={action} label={`${row.label} from ${when}`} onEdit={onEdit} onDelete={onDelete} /> : null}
               </View>
             );
           })}
-          {history.length > HISTORY_SHOWN && !all ? <TextButton testID={`metric-more-${row.key}`} title={`Show all ${history.length}`} onPress={() => setAll(true)} /> : null}
+          {history.length > HISTORY_SHOWN && !all ? <TextButton testID={`metric-show-all-${row.key}`} title={`Show all ${history.length}`} onPress={() => setAll(true)} /> : null}
         </View>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * What the client may do with one value: Edit (and delete it in the sheet) what they typed in; Delete only for their
+ * Apple Health imports (a re-sync would overwrite a change); nothing for the coach's values or scans.
+ */
+function entryAction(e: MetricEntry<MetricTileKey>): 'edit' | 'delete' | null {
+  if (clientEditKind(e)) return 'edit';
+  return clientCanDelete(e) ? 'delete' : null;
+}
+
+function EntryAction({
+  entry,
+  kind,
+  label,
+  onEdit,
+  onDelete,
+}: {
+  entry: MetricEntry<MetricTileKey>;
+  kind: 'edit' | 'delete';
+  label: string;
+  onEdit: (e: MetricEntry<MetricTileKey>) => void;
+  onDelete: (e: MetricEntry<MetricTileKey>) => void;
+}) {
+  const { text } = useTheme();
+  const edit = kind === 'edit';
+  return (
+    <Pressable
+      testID={`metric-${kind}-${entry.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={edit ? `Change or delete ${label}` : `Delete ${label}`}
+      onPress={() => (edit ? onEdit(entry) : onDelete(entry))}
+      style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+    >
+      <Text style={[text('body'), styles.underline, !edit && styles.danger]}>{edit ? 'Edit' : 'Delete'}</Text>
+    </Pressable>
   );
 }
 
@@ -310,6 +462,9 @@ const styles = StyleSheet.create({
   metricRow: { minHeight: 76 },
   right: { alignItems: 'flex-end' },
   muted: { color: palette.text2 },
+  wrap: { flexWrap: 'wrap' },
+  label: { flexShrink: 1 },
+  danger: { color: palette.danger },
   entry: { minHeight: tapTarget.min },
   action: { minHeight: tapTarget.min, minWidth: tapTarget.min, justifyContent: 'center', alignItems: 'flex-end' },
   underline: { textDecorationLine: 'underline' },

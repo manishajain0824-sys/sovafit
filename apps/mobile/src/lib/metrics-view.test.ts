@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { customMetricDefinition, type CustomMetricRecord, type MetricEntry, type MetricTileKey } from '@caltracker/shared';
 import {
   METRIC_OWNER_LINE,
+  addMetricHint,
   clientCanDelete,
   clientEditKind,
   earlierEntries,
   lastValueLine,
+  logChoices,
   metricHistory,
   metricRows,
   metricSourceLabel,
@@ -92,6 +94,11 @@ describe('custom metrics on the client app', () => {
     expect(clientCanDelete(e({ origin: 'body_measurements', source: 'inbody_scan', enteredBy: 'coach' }))).toBe(false);
     expect(clientCanDelete(e({ origin: 'body_measurements', enteredBy: 'coach' }))).toBe(false);
   });
+  it('the log sheet picks from the six built-in metrics, then every shown custom tile', () => {
+    const rows = metricRows(entries, '3m', 'lb', TODAY, 'Cora', [customMetricDefinition(bicepsCoach), customMetricDefinition(hipsOwn)]);
+    expect(logChoices(rows).map((c) => c.label)).toEqual(['Weight', 'Body fat', 'Muscle mass', 'VO2 max', 'Waist', 'Resting heart rate', 'Biceps', 'Hips']);
+    expect(logChoices(rows).at(-1)).toMatchObject({ key: `custom:${HIPS_ID}`, def: { label: 'Hips', kind: 'length' } });
+  });
   it('the last value line and history work for a custom metric', () => {
     const hips = customMetricDefinition(hipsOwn);
     expect(lastValueLine(entries, hips, 'lb', TODAY, null)).toMatch(/^Last: 38\.2 in on .+ \(logged by you\)$/);
@@ -163,5 +170,16 @@ describe('earlier entries', () => {
     const scanWeight = e({ id: 's', origin: 'body_measurements', source: 'inbody_scan', enteredBy: 'coach' });
     const scanFat = { ...scanWeight, metricKey: 'body_fat_pct' as const };
     expect(earlierEntries([scanWeight, scanFat], 'body_fat_pct', scanWeight)).toEqual([scanFat]);
+  });
+});
+
+describe('add a metric', () => {
+  it('says which unit a kind shows in, in the client’s units', () => {
+    expect(addMetricHint('length', 'lb')).toBe('Shown in your units: inches.');
+    expect(addMetricHint('length', 'kg')).toBe('Shown in your units: centimetres.');
+    expect(addMetricHint('weight', 'lb')).toBe('Shown in your units: pounds.');
+    expect(addMetricHint('weight', 'kg')).toBe('Shown in your units: kilograms.');
+    expect(addMetricHint('percent', 'kg')).toBe('Shown as a percent.');
+    expect(addMetricHint('number', 'kg')).toBe('A plain number, with a unit if you like.');
   });
 });

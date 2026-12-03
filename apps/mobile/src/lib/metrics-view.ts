@@ -15,6 +15,7 @@ import {
   metricToDisplay,
   metricUnit,
   type AnyMetricDefinition,
+  type CustomMetricKind,
   type IsoDate,
   type MetricEntry,
   type MetricRange,
@@ -114,6 +115,14 @@ export function metricRows(
   });
 }
 
+/**
+ * The log sheet's "What" choices: every row's metric in the screen's order (the six built-in ones, then the custom
+ * tiles shown), with its definition for parsing the value.
+ */
+export function logChoices(rows: readonly MetricRow[]): { key: MetricTileKey; label: string; def: AnyMetricDefinition }[] {
+  return rows.map((r) => ({ key: r.key, label: r.label, def: r.def }));
+}
+
 function dayLabel(date: IsoDate, today: IsoDate): string {
   return date === today ? 'Today' : formatShortDate(date, today);
 }
@@ -175,4 +184,12 @@ export function sparklinePoints(points: readonly SeriesPoint[], w: number, h: nu
       return `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`;
     })
     .join(' ');
+}
+
+/** The Add a metric sheet's line under "Measured as": the unit a value shows in for this client. */
+export function addMetricHint(kind: CustomMetricKind, units: Units): string {
+  if (kind === 'length') return `Shown in your units: ${units === 'lb' ? 'inches' : 'centimetres'}.`;
+  if (kind === 'weight') return `Shown in your units: ${units === 'lb' ? 'pounds' : 'kilograms'}.`;
+  if (kind === 'percent') return 'Shown as a percent.';
+  return 'A plain number, with a unit if you like.';
 }
