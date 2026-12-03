@@ -124,7 +124,8 @@ function StepBodyView(props: StepBodyProps): ReactNode {
   const superset = model.kind === 'superset';
   const prefill = prefillSets(doc, last, { history, units });
   const card = setsCard(doc, units, prefill, last[doc.exerciseId]?.sets ?? [], superset ? stopSetIds(log, stop) : undefined);
-  // A drop goes directly under the set it drops from: a superset step's round set, else the set ticked last (shared).
+  // A drop goes directly under the set it drops from: a superset step's round set (or a later set ticked last), else
+  // the set ticked last (shared).
   // undefined (a single): the shared rule; null (a superset step without a working set): no Drop set.
   const roundSetId = superset ? (stopSetIds(log, stop).find((id) => doc.sets.find((x) => x.id === id)?.setType === 'normal') ?? null) : undefined;
   const drop = loggerDropButton(doc, weightUnitOf(units), prefill, roundSetId);

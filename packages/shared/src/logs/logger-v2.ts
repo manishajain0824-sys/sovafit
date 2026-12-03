@@ -133,10 +133,20 @@ export function bodyweightDropPlan(
 const lastWorkingSetId = (ex: Pick<LogExerciseDoc, 'sets'>): string | null => [...ex.sets].reverse().find((s) => s.setType === 'normal')?.id ?? null;
 
 /**
+ * A superset step's drop: under its round set, unless a later set of the exercise was ticked last (all its sets
+ * logged on one step, then "↓ Drop set" after set 3: under set 3, not round 1's set 1; production bug, 3 Dec).
+ */
+function roundDropFrom(ex: Pick<LogExerciseDoc, 'sets'>, roundSetId: string): string {
+  const last = lastTickedSetId(ex);
+  const at = (id: string | null) => ex.sets.findIndex((s) => s.id === id);
+  return last !== null && at(last) > at(roundSetId) ? last : roundSetId;
+}
+
+/**
  * "↓ Drop set" on the new logger: shown only when it can add one, never greyed out (owner, 30 Nov: a disabled button
  * looked broken). The drop goes directly under the set it drops from (Luis, 1 Dec): `from` when given (a superset
- * step's round set; null for a superset step with no working set, which hides the button rather than dropping into
- * another round), else the set ticked last, else the exercise's last working set; never simply at the end (sets
+ * step's round set, or a later set ticked last: roundDropFrom; null for a superset step with no working set, which
+ * hides the button rather than dropping into another round), else the set ticked last, else the exercise's last working set; never simply at the end (sets
  * 1 2 3 with set 1 ticked: 1, 1↓, 2, 3). A bodyweight exercise shows it only once some set of the exercise has added
  * weight (hasAddedWeight).
  */
@@ -147,7 +157,7 @@ export function loggerDropButton(
   from?: string | null,
 ): { show: true; afterSetId: string } | { show: false } {
   if (from === null) return { show: false };
-  const target = from ?? lastTickedSetId(ex) ?? lastWorkingSetId(ex);
+  const target = from === undefined ? (lastTickedSetId(ex) ?? lastWorkingSetId(ex)) : roundDropFrom(ex, from);
   if (target === null) return { show: false };
   const ok = isBodyweightLoad(ex) ? bodyweightDropPlan(ex, target, units) !== null : dropPlan(ex, target, units, lastSets) !== null;
   return ok ? { show: true, afterSetId: target } : { show: false };

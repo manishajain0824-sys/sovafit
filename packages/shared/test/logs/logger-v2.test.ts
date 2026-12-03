@@ -35,6 +35,7 @@ import {
 import type { ResultSet } from '../../src/logs/format';
 import { completeSet, completeSetWith, updateActual } from '../../src/logs/ops';
 import { resolveSetValues } from '../../src/logs/prefill';
+import { removeLogSets, restoreLogSets, setRemoval } from '../../src/logs/set-removal';
 import type { LogExerciseDoc, WorkoutLogDoc } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
 import { toKg } from '../../src/units/units';
@@ -180,6 +181,31 @@ describe('drop set rules', () => {
     const dropId = uuid();
     const after = addLoggerDrop(l, ex.id, ex.sets[1]!.id, dropId, 'kg', [], T(2));
     expect(after.blocks[1]!.exercises[0]!.sets.map((s) => s.id)).toEqual([ex.sets[0]!.id, ex.sets[1]!.id, dropId, ex.sets[2]!.id]);
+  });
+  it('a superset step whose later sets were ticked on it drops from the set ticked last, not the round’s set', () => {
+    // Production (3 Dec): on "Round 1 of 3" the coach logged all three sets (and a drop under set 2), then tapped
+    // "↓ Drop set" after set 3: the drop landed under set 1 (round 1’s set) instead of under set 3.
+    const at = { blockIndex: 1, exerciseIndex: 0, round: 1 };
+    let l = tick(tick(fresh(), 1, 0, 0, 1), 1, 0, 1, 2);
+    const early = uuid();
+    l = completeSet(addLoggerDrop(l, l.blocks[1]!.exercises[0]!.id, setId(l, 1, 0, 1), early, 'kg', [], T(3)), early, T(3));
+    l = tick(l, 1, 0, 3, 4);
+    const ex = l.blocks[1]!.exercises[0]!;
+    const [s1, s2, , s3] = ex.sets.map((s) => s.id);
+    const btn = loggerDropButton(ex, 'kg', [], stopSetIds(l, at).find((id) => ex.sets.find((x) => x.id === id)?.setType === 'normal'));
+    expect(btn).toEqual({ show: true, afterSetId: s3 });
+    const dropId = uuid();
+    l = addLoggerDrop(l, ex.id, s3!, dropId, 'kg', [], T(5));
+    expect(l.blocks[1]!.exercises[0]!.sets.map((s) => s.id)).toEqual([s1, s2, early, s3, dropId]);
+    // Deleting that drop and tapping Undo puts it back under set 3.
+    const removed = setRemoval(l.blocks[1]!.exercises[0]!, dropId)!;
+    const back = restoreLogSets(removeLogSets(l, [removed], T(6)), [removed], T(7));
+    expect(back.blocks[1]!.exercises[0]!.sets.map((s) => s.id)).toEqual([s1, s2, early, s3, dropId]);
+  });
+  it('a superset step whose round set is not yet ticked still drops from it, not from an earlier round', () => {
+    const l = tick(fresh(), 1, 0, 0);
+    const ex = l.blocks[1]!.exercises[0]!;
+    expect(loggerDropButton(ex, 'kg', [], ex.sets[1]!.id)).toEqual({ show: true, afterSetId: ex.sets[1]!.id });
   });
   it('a superset step with no working set (`from` null) hides it, never falling back to another round', () => {
     const l = tick(fresh(), 1, 0, 0);
