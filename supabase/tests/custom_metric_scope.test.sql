@@ -1,5 +1,5 @@
 begin;
-select plan(40);
+select plan(48);
 
 -- Custom metric scope (20261202130000_custom_metric_scope.sql): a custom metric is for all clients (client_id null)
 -- or for one client; a client adds, renames and removes their own; names clash only within what one client sees.
@@ -20,6 +20,8 @@ insert into public.custom_metrics (workspace_id, client_id, name, kind, unit_lab
 values (:'ws_a', :'a1', 'Biceps A1', 'length', 'cm', 1, 100) returning id as a1_coach \gset
 insert into public.custom_metrics (workspace_id, name, kind, unit_label, min, max)
 values (:'ws_b', 'B m', 'number', '', 1, 100);
+insert into public.custom_metrics (workspace_id, client_id, name, kind, unit_label, min, max)
+values (:'ws_a', :'a2', 'Calf A2', 'number', '', 1, 100);
 
 -- ---------- Structure ----------
 select has_column('public', 'custom_metrics', 'client_id', 'custom_metrics has client_id');
@@ -76,7 +78,7 @@ select tests.act_as(:'b1');
 select is((select count(*)::int from public.custom_metrics where workspace_id = :'ws_a'), 0, 'b1 sees nothing of ws_a');
 reset role;
 select tests.act_as(:'coach_a');
-select is((select count(*)::int from public.custom_metrics where workspace_id = :'ws_a'), 3, 'the coach sees every metric of ws_a');
+select is((select count(*)::int from public.custom_metrics where workspace_id = :'ws_a'), 4, 'the coach sees every metric of ws_a');
 reset role;
 select tests.act_as(:'coach_b');
 select is((select count(*)::int from public.custom_metrics where workspace_id = :'ws_a'), 0, 'coach_b sees nothing of ws_a');
@@ -123,6 +125,27 @@ select tests.act_as(:'a2');
 select lives_ok(format($$insert into public.custom_metrics (workspace_id, client_id, name, min, max)
   values (%L, %L, 'Hips', 1, 300)$$, :'ws_a', :'a2'), 'two clients may each have their own Hips');
 reset role;
+-- A refused insert never says whether a name it can't see exists (42501, not 23505).
+select tests.act_as(:'a1');
+select throws_ok(format($$insert into public.custom_metrics (workspace_id, name, min, max)
+  values (%L, 'Calf A2', 1, 5)$$, :'ws_a'), '42501', null,
+  'an all-client insert by a client named after another client''s coach-made metric is refused, not a clash');
+select throws_ok(format($$insert into public.custom_metrics (workspace_id, name, min, max)
+  values (%L, 'Hips', 1, 5)$$, :'ws_a'), '42501', null,
+  'an all-client insert by a client named after another client''s own metric is refused, not a clash');
+select throws_ok(format($$insert into public.custom_metrics (workspace_id, client_id, name, min, max)
+  values (%L, %L, 'Hips', 1, 5)$$, :'ws_a', :'a2'), '42501', null,
+  'an insert for another client with that client''s name is refused, not a clash');
+-- A client only renames or removes: nothing else of their own metric changes.
+select throws_ok(format($$update public.custom_metrics set unit_label = 'in' where id = %L$$, :'a1_own'),
+  '42501', null, 'a client cannot change their metric''s unit');
+select throws_ok(format($$update public.custom_metrics set max = 250 where id = %L$$, :'a1_own'),
+  '42501', null, 'a client cannot change their metric''s range');
+reset role;
+select tests.act_as(:'coach_a');
+select lives_ok(format($$update public.custom_metrics set max = 250 where id = %L$$, :'a1_own'),
+  'the coach can change a client-made metric''s range');
+reset role;
 select tests.act_as(:'coach_a');
 select throws_ok(format($$insert into public.custom_metrics (workspace_id, name, min, max)
   values (%L, 'hips', 1, 5)$$, :'ws_a'), '23505', null,
@@ -158,7 +181,11 @@ insert into public.paused_clients (workspace_id, user_id) values (:'ws_a', :'a1'
 select tests.act_as(:'a1');
 select throws_ok(format($$insert into public.custom_metrics (workspace_id, client_id, name, min, max)
   values (%L, %L, 'Calf', 1, 100)$$, :'ws_a', :'a1'), 'PT429', null, 'a paused client cannot add a metric');
+-- A locked-out client reads nothing of the workspace (20261130600000), so RLS hides the row before the guard runs.
+select is_empty(format($$update public.custom_metrics set name = 'Hips 2' where id = %L returning id$$, :'a1_own'),
+  'a paused client cannot rename their metric');
 reset role;
+select is((select name from public.custom_metrics where id = :'a1_own'), 'Hips', 'the name is unchanged');
 
 select * from finish();
 rollback;

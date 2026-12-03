@@ -15,7 +15,7 @@
 --    coaches of the workspace  read every metric, add all-client or one-client metrics (for a current client), and
 --                              rename / archive any of them.
 --    a client                  reads the all-client metrics and the ones for them; adds metrics for themselves only;
---                              renames / archives only the metrics they added themselves.
+--                              renames / archives only the metrics they added themselves (nothing else changes).
 --    everyone else             nothing (other workspaces, other clients, anon).
 -- 4. The billing lock-out guard (20261130600000) now covers custom_metrics: a paused client adds nothing.
 -- 5. save_body_measurement refuses a one-client metric on another client's scan (23514).
@@ -43,31 +43,46 @@ drop index public.custom_metrics_name_idx;
 create unique index custom_metrics_name_idx on public.custom_metrics (workspace_id, client_id, lower(name))
   nulls not distinct where archived_at is null;
 
--- Sets who added the metric, and refuses a name clash within what one client sees. Security definer so it sees every
--- metric of the workspace (other clients' ones too). The name check only runs for a caller who may write the row
--- (or the system), so nobody learns another workspace's names from the error: RLS refuses the rest with 42501.
+-- Sets who added the metric, keeps a client's edits to name and archived_at, and refuses a name clash within what one
+-- client sees. Security definer so it sees every metric of the workspace (other clients' ones too). The name check only
+-- runs for a caller who may write the row (or the system), so nobody learns names they can't see from the error: RLS
+-- refuses the rest with 42501.
 create function private.custom_metrics_before_write() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   v_uid uuid := auth.uid();
+  v_is_coach boolean := v_uid is not null
+    and new.workspace_id = any ((select public.my_coach_workspaces())::uuid[]);
 begin
   if tg_op = 'INSERT' then
     if v_uid is not null then
       new.created_by := v_uid;
-      new.created_by_role := case when new.workspace_id = any ((select public.my_coach_workspaces())::uuid[])
-        then 'coach' else 'client' end;
+      new.created_by_role := case when v_is_coach then 'coach' else 'client' end;
     end if;
   else
-    new.created_by := old.created_by;
+    -- created_by is left alone: nobody may update it (no grant), and deleting its user sets it to null (on delete
+    -- set null runs as an update, which this trigger must not undo).
     new.created_by_role := old.created_by_role;
+    -- A client only renames or removes (archives) their own metric: every other column stays as it is.
+    if v_uid is not null and not v_is_coach
+      and to_jsonb(new) - 'name' - 'archived_at' - 'created_by'
+        is distinct from to_jsonb(old) - 'name' - 'archived_at' - 'created_by' then
+      raise exception 'You can only rename or remove this metric.' using errcode = '42501';
+    end if;
+    -- Nothing that decides a name clash changed.
+    if new.name = old.name and new.client_id is not distinct from old.client_id
+      and (new.archived_at is null) = (old.archived_at is null) then
+      return new;
+    end if;
   end if;
 
   if new.archived_at is not null then
     return new;
   end if;
-  if v_uid is not null
-    and not new.workspace_id = any ((select public.my_coach_workspaces())::uuid[])
-    and not (new.client_id = v_uid and new.workspace_id = any ((select public.my_client_workspaces())::uuid[])) then
+  -- Only for a caller who may write this row; RLS refuses the rest (42501) without a name check.
+  if v_uid is not null and not v_is_coach
+    and not coalesce(new.client_id = v_uid
+      and new.workspace_id = any ((select public.my_client_workspaces())::uuid[]), false) then
     return new;
   end if;
 
@@ -86,8 +101,8 @@ begin
 end;
 $$;
 revoke execute on function private.custom_metrics_before_write() from public, anon, authenticated, service_role;
-create trigger custom_metrics_before_write before insert or update of name, client_id, archived_at
-  on public.custom_metrics for each row execute function private.custom_metrics_before_write();
+create trigger custom_metrics_before_write before insert or update on public.custom_metrics
+  for each row execute function private.custom_metrics_before_write();
 
 -- 3. Policies ------------------------------------------------------------------------------------------------------------
 
