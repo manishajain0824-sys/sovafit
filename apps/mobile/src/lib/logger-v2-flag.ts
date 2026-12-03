@@ -21,7 +21,7 @@ import { supabase } from './supabase';
 import { useSession } from './session';
 
 /** Every client gets the new logger (not only internal accounts). Flip to true to roll it out: one OTA. */
-export const LOGGER_V2_EVERYONE = false;
+export const LOGGER_V2_EVERYONE = true;
 
 /** The preview switch's starting value on a development or staging build. Production ignores it. */
 export const LOGGER_V2_ENABLED = false;
