@@ -7,7 +7,6 @@ import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
 import { cardSwapState, logUnplannedVisible, pickerExcludeId, swapButtonVisible } from '@/lib/workout-swap-logic';
-import { clearPlannedSwap } from '@/lib/workout-swap-api';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
 import { TaskUndoBar, TasksTile, UndoBar } from '@/components/today/tasks-tile';
@@ -308,7 +307,7 @@ export default function Today() {
     if (!(await swapStart.startUnplanned(name, plannedId))) return;
     setSheet(null);
     // Built instead of it: a workout chosen for it earlier no longer stands (best effort; the log wins on the card).
-    if (plannedId) void clearPlannedSwap(plannedId).catch(() => undefined);
+    if (plannedId) void swapState.clear(plannedId);
   }
   async function doPast(logId: string) {
     if (sheet?.planned) return choose({ kind: 'past', id: logId });
@@ -557,7 +556,7 @@ export default function Today() {
                       status={null}
                       progress={null}
                       starting={swapStart.starting === `${chosen.sourceKind}:${chosen.sourceId}`}
-                      onStart={() => void swapStart.startSwapped(w.id, sources[w.id])}
+                      onStart={() => void swapStart.startSwapped(w.id, chosen, sources[w.id])}
                       onView={openSummary}
                       upNext={null}
                       chosen={views[w.id] ?? null}

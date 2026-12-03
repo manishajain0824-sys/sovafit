@@ -14,11 +14,13 @@ import {
   fetchSwapSource,
   readCachedAllowSwap,
   readCachedPlannedSwaps,
+  readCachedSwapSources,
   setPlannedSwap,
 } from './workout-swap-api';
 import {
   swapCardView,
   swapPickAction,
+  swapSourceKey as sourceKey,
   swapsByWorkout,
   undoTarget,
   undoWindowMs,
@@ -39,7 +41,10 @@ export type WorkoutSwapState = {
   planned: Record<string, PlannedSwap>;
   /** Per planned workout id with a chosen workout: its card (name only until its source is read). */
   views: Record<string, SwapCardView>;
-  /** Per planned workout id: the chosen workout as read (to start it), null when it is gone; absent until read. */
+  /**
+   * Per planned workout id: the chosen workout as read (to start it), null when it is gone; absent until read. The
+   * phone's saved copy shows first (so the card and Start work without signal), then the server's.
+   */
   sources: Record<string, SwapSource | null>;
   /**
    * Stores (or, for the planned workout itself, clears) the workout chosen for `workoutId`, then shows Undo.
@@ -49,6 +54,11 @@ export type WorkoutSwapState = {
   choose: (workoutId: string, pick: SwapPick, plannedName: string) => Promise<boolean>;
   /** Puts back what was chosen before the last swap (or the planned workout itself). Does nothing while busy. */
   undo: () => Promise<void>;
+  /**
+   * Forgets the workout chosen for `workoutId` (on this screen at once, and on the server; a failure is ignored): "Build
+   * my own" started instead, and its swap log wins on the card anyway.
+   */
+  clear: (workoutId: string) => Promise<void>;
   /** A swap or Undo is being saved: further taps are ignored until it is done. */
   busy: boolean;
   undoVisible: boolean;
@@ -57,8 +67,6 @@ export type WorkoutSwapState = {
 };
 
 type UndoWindow = { workoutId: string; previous: PlannedSwap | null; name: string };
-
-const sourceKey = (s: PlannedSwap) => `${s.sourceKind}:${s.sourceId}`;
 
 const byWorkout = (list: readonly PlannedSwap[], ids: ReadonlySet<string>): Record<string, PlannedSwap> =>
   Object.fromEntries(list.filter((s) => ids.has(s.workoutId)).map((s) => [s.workoutId, s]));
@@ -98,6 +106,13 @@ export function useWorkoutSwap(
     },
     [],
   );
+
+  // The sources saved on the phone, before any server answer (one already read on this screen wins).
+  useEffect(() => {
+    void readCachedSwapSources().then((cached) => {
+      if (mounted.current) setSourceByKey((prev) => ({ ...cached, ...prev }));
+    });
+  }, []);
 
   const readPlanned = useCallback((ids: readonly string[]) => {
     const ticket = ++plannedTicket.current;
@@ -240,6 +255,15 @@ export function useWorkoutSwap(
     }
   }, [key, put, readPlanned, showUndo]);
 
+  const clear = useCallback(
+    async (workoutId: string): Promise<void> => {
+      if (undoRef.current?.workoutId === workoutId) showUndo(null, 0);
+      put(workoutId, null);
+      await clearPlannedSwap(workoutId).catch(() => undefined);
+    },
+    [put, showUndo],
+  );
+
   const swaps = useMemo(() => swapsByWorkout(server, log, pending), [server, log, pending]);
   const views = useMemo(
     () => Object.fromEntries(Object.entries(planned).map(([id, s]) => [id, swapCardView(s, sourceByKey[sourceKey(s)] ?? null)])),
@@ -262,6 +286,7 @@ export function useWorkoutSwap(
     sources,
     choose,
     undo,
+    clear,
     undoVisible: undoWindow !== null,
     undoName: undoWindow?.name ?? null,
     busy,

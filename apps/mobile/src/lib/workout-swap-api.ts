@@ -28,8 +28,12 @@ import { fetchLog } from './log-api';
 import { fetchMyCoachName, fetchWorkoutDetail } from './workouts-api';
 import {
   allowSwapFrom,
+  fromStoredSwapSource,
+  nextStoredSwapSources,
   parseCachedAllowSwap,
   plannedSwapFromRow,
+  swapSourceKey,
+  toStoredSwapSource,
   usableFrom,
   type PlannedSwap,
   type ServerSwapLog,
@@ -138,11 +142,60 @@ export async function clearPlannedSwap(workoutId: string): Promise<void> {
   if (me) void writePlannedCopy(me, [workoutId], []);
 }
 
+const sourcesKey = (userId: string) => todayCacheKey('plannedSwapSources', userId);
+
+async function readSourceCopy(me: string): Promise<Array<{ key: string; source: SwapSource }>> {
+  const raw = await AsyncStorage.getItem(sourcesKey(me));
+  if (raw === null) return [];
+  const parsed: unknown = JSON.parse(raw);
+  return Array.isArray(parsed) ? parsed.flatMap((r) => fromStoredSwapSource(r) ?? []) : [];
+}
+
+// One write at a time: two sources read together must not drop each other.
+let sourceWrites: Promise<void> = Promise.resolve();
+
+/** Saves (or, with null: gone, removes) a chosen workout's source on the phone, keeping only those of planned swaps. Never throws. */
+function writeSourceCopy(me: string, key: string, source: SwapSource | null): Promise<void> {
+  sourceWrites = sourceWrites.then(async () => {
+    try {
+      const keep = new Set((await readPlannedCopy(me).catch(() => [])).map(swapSourceKey));
+      const next = nextStoredSwapSources(await readSourceCopy(me).catch(() => []), key, source, keep);
+      await AsyncStorage.setItem(sourcesKey(me), JSON.stringify(next.map((s) => toStoredSwapSource(s.source))));
+    } catch {
+      // Only a copy for showing (and starting) without signal: the server read is the truth.
+    }
+  });
+  return sourceWrites;
+}
+
+/** Every chosen workout's source as last read on this phone, by source key (swapSourceKey). Empty when none. */
+export async function readCachedSwapSources(): Promise<Record<string, SwapSource>> {
+  try {
+    const me = await myId();
+    return me ? Object.fromEntries((await readSourceCopy(me)).map((s) => [s.key, s.source])) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** One chosen workout's source as last read on this phone, or null when the phone has none. */
+export async function readCachedSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
+  return (await readCachedSwapSources())[swapSourceKey(swap)] ?? null;
+}
+
 /**
  * The chosen workout itself, for its card and to start it: the coach's workout, or the past log with the exercises the
  * client can still log. Null when it is gone (deleted, or no longer readable); throws when the server can't be reached.
+ * Saved on the phone too (a gone one is removed), so the card and Start work without signal.
  */
 export async function fetchSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
+  const source = await readSwapSource(swap);
+  const me = await myId();
+  if (me) void writeSourceCopy(me, swapSourceKey(swap), source);
+  return source;
+}
+
+async function readSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
   if (swap.sourceKind === 'coach') {
     const detail = await fetchWorkoutDetail(swap.sourceId);
     return detail ? { kind: 'coach', doc: detail.doc } : null;

@@ -34,7 +34,6 @@ import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
-import { clearPlannedSwap } from '@/lib/workout-swap-api';
 import { UndoBar } from '@/components/today/tasks-tile';
 import {
   cardSwapState,
@@ -235,7 +234,7 @@ export default function Workouts() {
     if (!(await startUnplanned(name, plannedId))) return;
     setSheet(null);
     // Built instead of it: a workout chosen for it earlier no longer stands (best effort; the log wins on the card).
-    if (plannedId) void clearPlannedSwap(plannedId).catch(() => undefined);
+    if (plannedId) void swapState.clear(plannedId);
   }
   async function doPast(logId: string) {
     if (sheet?.planned) return choose({ kind: 'past', id: logId });
@@ -340,7 +339,7 @@ export default function Workouts() {
             onSwap={() => openSwap(w)}
             canStart={canStartSessionOn(w.scheduledOn, today)}
             starting={chosen ? starting === `${chosen.sourceKind}:${chosen.sourceId}` : starting === w.doc.id}
-            onStart={() => void (chosen ? startSwapped(w.doc.id, sources[w.doc.id]) : startPlanned(w.doc))}
+            onStart={() => void (chosen ? startSwapped(w.doc.id, chosen, sources[w.doc.id]) : startPlanned(w.doc))}
             onResume={(id) => void resumeLog(id)}
             onView={openSummary}
             onPreview={() => (chosen ? previewChosen(w.doc.id, chosen) : openPreview(w.doc.id))}

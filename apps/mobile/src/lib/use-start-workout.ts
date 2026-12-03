@@ -7,8 +7,8 @@ import { Alert } from 'react-native';
 import { canSwapFromPast, type WorkoutDoc } from '@caltracker/shared';
 import { within } from './active-log-logic';
 import { fetchLog } from './log-api';
-import { fetchUsableExercises } from './workout-swap-api';
-import type { SwapSource } from './workout-swap-logic';
+import { fetchSwapSource, fetchUsableExercises, readCachedSwapSource } from './workout-swap-api';
+import { swappedStartStep, swapSourceKey, type PlannedSwap, type SwapSource } from './workout-swap-logic';
 import { NothingToResume, useActiveLog } from './use-active-log';
 import { fetchWorkoutDetail } from './workouts-api';
 
@@ -155,18 +155,16 @@ export function useStartWorkout() {
   /**
    * "From your coach" (or a Changed row's "Coach’s version"): the coach's planned workout `plan` as written, done today
    * instead of `replacesWorkoutId` (Swap), or with null as an extra workout. The planned workout keeps its own day.
-   * True when it started (the sheet can close). With `readNewest` (Start on a swapped card, or its Preview) the coach's
-   * newest copy is read first (within DETAIL_WAIT_MS, as startPlanned does), else `plan` as given.
+   * True when it started (the sheet can close).
    */
   const startCoachPlan = useCallback(
-    async (plan: WorkoutDoc, replacesWorkoutId: string | null, readNewest = false): Promise<boolean> => {
+    async (plan: WorkoutDoc, replacesWorkoutId: string | null): Promise<boolean> => {
       if (startingRef.current) return false;
       if (!isFree()) return false;
       startingRef.current = true;
       setStarting(`coach:${plan.id}`);
       try {
-        const doc = readNewest ? ((await within(fetchWorkoutDetail(plan.id), DETAIL_WAIT_MS))?.doc ?? plan) : plan;
-        const log = await beginCoachPlan(doc, replacesWorkoutId);
+        const log = await beginCoachPlan(plan, replacesWorkoutId);
         openLog(log.id);
         return true;
       } catch {
@@ -181,20 +179,54 @@ export function useStartWorkout() {
   );
 
   /**
-   * Start on a card showing the workout chosen for the planned workout `plannedId` (swapped, not started yet): the
-   * coach's workout as newest written, or the past one again, either way logged as a swap of `plannedId`. Not read yet,
-   * or gone: PAST_FAILED. True when it started.
+   * Start on a card showing the workout `swap` chosen for the planned workout `plannedId` (swapped, not started yet),
+   * logged as a swap of `plannedId`. `source` is the card's: the chosen workout as read, null when it is gone, undefined
+   * while not read yet (then the phone's saved copy, else the server's within DETAIL_WAIT_MS, is used, so a quick tap
+   * or no signal still starts it). The server's newest copy is read meanwhile: a coach workout's alongside the start's
+   * own checks (as startPlanned does), a past one's before it starts; either falls back to the copy in hand.
+   * True when it started.
    */
   const startSwapped = useCallback(
-    async (plannedId: string, source: SwapSource | null | undefined): Promise<boolean> => {
-      if (!source) {
-        if (startingRef.current) return false;
+    async (plannedId: string, swap: PlannedSwap, source: SwapSource | null | undefined): Promise<boolean> => {
+      if (startingRef.current) return false;
+      if (swappedStartStep(source) === 'gone') {
         Alert.alert(PAST_FAILED);
         return false;
       }
-      return source.kind === 'coach' ? startCoachPlan(source.doc, plannedId, true) : startPast(source.log.id, plannedId);
+      if (!isFree()) return false;
+      startingRef.current = true;
+      setStarting(swapSourceKey(swap));
+      try {
+        const newest = within(fetchSwapSource(swap), DETAIL_WAIT_MS);
+        const known = source ?? (await readCachedSwapSource(swap)) ?? (await newest);
+        if (!known) {
+          Alert.alert(PAST_FAILED);
+          return false;
+        }
+        let log;
+        if (known.kind === 'coach') {
+          const fallback = known.doc;
+          log = await beginCoachPlan(newest.then((s) => (s?.kind === 'coach' ? s.doc : fallback)), plannedId);
+        } else {
+          const fresh = await newest;
+          const past = fresh?.kind === 'past' ? fresh : known;
+          if (!canSwapFromPast(past.log, past.usable)) {
+            Alert.alert(PAST_NOTHING_LEFT);
+            return false;
+          }
+          log = await beginPast(past.log, plannedId, past.usable);
+        }
+        openLog(log.id);
+        return true;
+      } catch {
+        Alert.alert(START_FAILED);
+        return false;
+      } finally {
+        startingRef.current = false;
+        setStarting(null);
+      }
     },
-    [startCoachPlan, startPast],
+    [beginCoachPlan, beginPast, isFree, openLog],
   );
 
   /**

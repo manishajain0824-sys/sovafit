@@ -5,6 +5,8 @@ import {
   logFromCoachPlan,
   logSetCount,
   swapLogEmpty,
+  parseWorkoutDocLenient,
+  parseWorkoutLogDocLenient,
   swapLogFromPast,
   type ExerciseUsable,
   type LogStatus,
@@ -225,4 +227,91 @@ export function swapCardView(swap: PlannedSwap, source: SwapSource | null): Swap
     sets: logSetCount(log).total,
     exerciseIds: log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)),
   };
+}
+
+/** The key of a chosen workout's source (one read, and one saved copy, per source): `coach:<id>` or `past:<id>`. */
+export const swapSourceKey = (s: Pick<PlannedSwap, 'sourceKind' | 'sourceId'>): string => `${s.sourceKind}:${s.sourceId}`;
+
+const exerciseIdsOf = (log: Pick<WorkoutLogDoc, 'blocks'>): string[] => log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
+
+/**
+ * A chosen workout's source as saved on the phone (JSON), so its card and Start work offline: a past log keeps the ids of
+ * its exercises that could still be logged when read, instead of the check itself.
+ */
+export type StoredSwapSource =
+  | { key: string; kind: 'coach'; doc: WorkoutDoc }
+  | { key: string; kind: 'past'; log: WorkoutLogDoc; usableIds: string[] };
+
+/** How many chosen workouts' sources the phone keeps (only those of planned swaps; a few days' worth). */
+export const SWAP_SOURCE_CACHE_MAX = 8;
+
+export function toStoredSwapSource(source: SwapSource): StoredSwapSource {
+  if (source.kind === 'coach') return { key: swapSourceKey({ sourceKind: 'coach', sourceId: source.doc.id }), kind: 'coach', doc: source.doc };
+  return {
+    key: swapSourceKey({ sourceKind: 'past', sourceId: source.log.id }),
+    kind: 'past',
+    log: source.log,
+    usableIds: [...new Set(exerciseIdsOf(source.log).filter((id) => source.usable(id)))],
+  };
+}
+
+/** A saved source read back (re-checked, leniently as the phone's other copies: the doc or log must parse and the key must name it), or null when it is junk. */
+export function fromStoredSwapSource(raw: unknown): { key: string; source: SwapSource } | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.key !== 'string') return null;
+  if (r.kind === 'coach') {
+    const doc = parseWorkoutDocLenient(r.doc);
+    if (!doc.success || r.key !== swapSourceKey({ sourceKind: 'coach', sourceId: doc.data.id })) return null;
+    return { key: r.key, source: { kind: 'coach', doc: doc.data } };
+  }
+  if (r.kind === 'past') {
+    const log = parseWorkoutLogDocLenient(r.log);
+    if (!log.success || r.key !== swapSourceKey({ sourceKind: 'past', sourceId: log.data.id })) return null;
+    if (!Array.isArray(r.usableIds) || !r.usableIds.every((id) => typeof id === 'string')) return null;
+    const ok = new Set<string>(r.usableIds);
+    return { key: r.key, source: { kind: 'past', log: log.data, usable: (id) => ok.has(id) } };
+  }
+  return null;
+}
+
+/**
+ * The saved sources after `key` was read as `source` (null: gone, so removed): only those of planned swaps (`keep`)
+ * stay, plus the one just read (its planned swap may not be in the phone's copy yet), newest last, at most a few.
+ */
+export function nextStoredSwapSources<T extends { key: string }>(
+  stored: readonly T[],
+  key: string,
+  source: SwapSource | null,
+  keep: ReadonlySet<string>,
+  max: number = SWAP_SOURCE_CACHE_MAX,
+): Array<T | { key: string; source: SwapSource }> {
+  const kept: Array<T | { key: string; source: SwapSource }> = stored.filter((s) => s.key !== key && keep.has(s.key));
+  if (source !== null) kept.push({ key, source });
+  return kept.slice(-max);
+}
+
+/** Start on a swapped card: its source read ('start'), not read yet (read it first, not an error), or gone. */
+export function swappedStartStep(source: SwapSource | null | undefined): 'start' | 'read' | 'gone' {
+  if (source === undefined) return 'read';
+  return source === null ? 'gone' : 'start';
+}
+
+/** The footer of a Preview opened from a swapped card (`swapFor`). */
+export type SwapPreviewAction = { kind: 'continue'; logId: string } | { kind: 'summary'; logId: string } | { kind: 'start' } | { kind: 'none' };
+
+/**
+ * What a Preview opened from a swapped card offers, as today's card would (cardSwapState): the planned workout's own log,
+ * else its swap log (Continue, or View summary once done), else Start only while this workout (`sourceId`, a coach
+ * workout) is still the one chosen; otherwise nothing (the swap was undone or changed elsewhere), so no second swap log.
+ */
+export function swapPreviewAction(p: {
+  ownStatus: WorkoutStatus | null;
+  swapLog: SwapLog | null;
+  planned: PlannedSwap | null;
+  sourceId: string;
+}): SwapPreviewAction {
+  if (p.ownStatus) return p.ownStatus.kind === 'done' ? { kind: 'summary', logId: p.ownStatus.logId } : { kind: 'continue', logId: p.ownStatus.logId };
+  if (p.swapLog) return p.swapLog.status === 'completed' ? { kind: 'summary', logId: p.swapLog.logId } : { kind: 'continue', logId: p.swapLog.logId };
+  return p.planned?.sourceKind === 'coach' && p.planned.sourceId === p.sourceId ? { kind: 'start' } : { kind: 'none' };
 }
