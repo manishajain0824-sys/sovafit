@@ -155,11 +155,12 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // The tab and home-screen icons must load without a session (they're requested on the sign-in page). So are the
   // images our emails load (public/email/, e.g. the logo; packages/shared/src/email/brand.ts): a mail client never has
-  // a session. So are the public site's photos and stickers (public/site/). And so must Apple's universal-links file:
+  // a session. So are the public site's photos and stickers (public/site/), and the coach pages' own pictures
+  // (public/art/, e.g. Home's silk: a plain static file, no proxy work). And so must Apple's universal-links file:
   // Apple fetches it without a session and follows no redirect, so it is never sent to sign-in or to another host
   // (app/.well-known/…/route.ts). The public privacy policy and terms do run the proxy (the root domain's preview
   // shows the site's versions), which serves them without a session by exact path (LEGACY_LEGAL_PATHS).
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|icon.svg|icon1.png|icon2.png|apple-icon.png|email/|site/|.well-known/apple-app-site-association$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|icon.svg|icon1.png|icon2.png|apple-icon.png|email/|site/|art/|.well-known/apple-app-site-association$).*)',
   ],
 };

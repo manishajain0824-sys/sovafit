@@ -21,6 +21,15 @@ function Svg({ size = 18, children, width = 2, fill = 'none' }: { size?: number;
   );
 }
 
+/** A clipboard with two ticks: Home's pinned forms (2026-12-02, option B; mockup home-card-backgrounds). */
+export const ClipboardTicksIcon = ({ size = 24 }: { size?: number }) => (
+  <Svg size={size} width={1.9}>
+    <rect x="4.5" y="4" width="15" height="17.5" rx="2.5" />
+    <path d="M9 4V3.3A1.3 1.3 0 0 1 10.3 2h3.4A1.3 1.3 0 0 1 15 3.3V4" />
+    <path d="M8 10.5l2 2 4.5-4.5M8 16.5l2 2 4.5-4.5" />
+  </Svg>
+);
+
 export const FormIcon = ({ size = 18 }: { size?: number }) => (
   <Svg size={size}>
     <rect x="5" y="3.5" width="14" height="17.5" rx="2" />
