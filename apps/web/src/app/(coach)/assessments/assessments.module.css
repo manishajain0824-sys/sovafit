@@ -45,7 +45,7 @@
   background: var(--ct-photo-card);
   pointer-events: none;
 }
-.heroImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.heroImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: var(--ctx-photo-opacity, 1); filter: var(--ctx-photo-filter, none); }
 .heroArt::after {
   content: '';
   position: absolute;

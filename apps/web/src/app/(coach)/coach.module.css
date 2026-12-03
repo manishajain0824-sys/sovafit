@@ -32,8 +32,9 @@
   flex-direction: column;
   gap: var(--ct-space-4);
   padding: var(--ct-space-4-5) var(--ct-space-3-5);
-  background: var(--ct-bg);
-  border-right: 1px solid var(--ct-divider);
+  /* Dark refresh (lib/dark-refresh.ts): its own surface and a fine edge line. */
+  background: var(--ctx-sidebar, var(--ct-bg));
+  border-right: 1px solid var(--ctx-sidebar-edge, var(--ct-divider));
   overflow-y: auto;
   /* Above the page, so nothing in main (a sticky save bar, a toast) draws over the menu. */
   z-index: 15;
@@ -82,8 +83,9 @@
 .navItem svg { flex: none; }
 /* The page you are on (TH8): raised fill, text colour, a copper icon and a thin brand bar at the menu's left edge. */
 /* Light refresh (lib/light-refresh.ts): a white chip with a soft lift, a bright-orange icon, a burnt-orange bar. */
+/* Dark refresh (lib/dark-refresh.ts): a copper-tinted chip, a copper icon, a light-copper label, no bar. */
 .navItemCurrent,
-.navItemCurrent:hover { background: var(--ctx-nav-current, var(--ct-fill)); box-shadow: var(--ctx-nav-current-shadow, none); color: var(--ct-text); font-weight: var(--ct-weight-button); }
+.navItemCurrent:hover { background: var(--ctx-nav-current, var(--ct-fill)); box-shadow: var(--ctx-nav-current-shadow, none); color: var(--ctx-nav-label, var(--ct-text)); font-weight: var(--ct-weight-button); }
 .navItemCurrent svg { color: var(--ctx-nav-icon, var(--ct-copper-text)); }
 .navItemCurrent::before {
   content: '';
@@ -93,7 +95,7 @@
   bottom: 10px;
   width: 3px;
   border-radius: 2px;
-  background: var(--ctx-on-page-mark, var(--ct-brand));
+  background: var(--ctx-nav-bar, var(--ctx-on-page-mark, var(--ct-brand)));
 }
 
 /* iPad rail: the Library menu is open, so the page you are on is not lit meanwhile (Library is, library.module.css). */
@@ -173,7 +175,7 @@
     font-weight: var(--ct-weight-section-heading);
     text-align: center;
   }
-  .navBadge { position: absolute; top: 2px; right: 2px; margin: 0; box-shadow: 0 0 0 2px var(--ct-bg); }
+  .navBadge { position: absolute; top: 2px; right: 2px; margin: 0; box-shadow: 0 0 0 2px var(--ctx-sidebar, var(--ct-bg)); }
   /* The rail has no room for the edge bar: the raised fill and copper icon mark the page. */
   .navItemCurrent::before { display: none; }
   .legal { flex-direction: column; align-items: center; padding: 0; }
@@ -231,7 +233,7 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
     height: var(--coach-menu-room);
     padding: 0 var(--ct-space-1) calc(var(--ct-space-1) + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--ct-divider);
+    border-top: 1px solid var(--ctx-tab-bar-edge, var(--ct-divider));
     background: var(--ctx-tab-bar, var(--ct-bg));
     box-shadow: var(--ctx-tab-bar-shadow, none);
   }

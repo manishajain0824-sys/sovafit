@@ -184,8 +184,8 @@
 }
 .segmentInput { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .segment:has(.segmentInput:checked) {
-  background: var(--ct-bg);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink);
+  background: var(--ctx-selected-bg, var(--ct-bg));
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink));
   font-weight: var(--ct-weight-button);
 }
 .segment:has(.segmentInput:focus-visible) { outline: 2px solid var(--ct-ink); outline-offset: 2px; }

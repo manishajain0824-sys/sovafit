@@ -29,7 +29,7 @@
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
 }
-.chip[aria-current='true'] { border-color: var(--ct-text); background: var(--ct-card); }
+.chip[aria-current='true'] { border-color: var(--ctx-selected-edge, var(--ct-text)); background: var(--ctx-selected-bg, var(--ct-card)); }
 .chip:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
 .tick { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: var(--ct-radius-pill); background: var(--ct-selected); color: var(--ct-on-selected); }
 .steps { display: none; gap: var(--ct-space-1); }

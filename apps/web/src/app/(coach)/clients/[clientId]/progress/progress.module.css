@@ -18,7 +18,7 @@
   cursor: pointer;
 }
 /* Picked filter chip: ink fill, white text (UI rules §2.4). */
-.range[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: none; }
+.range[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: var(--ctx-selected-ring, none); }
 /* Touch screens: every range is at least 44 px wide ("All" was 43 px) with 8 px between them. */
 @media (max-width: 899.98px), (hover: none) and (pointer: coarse) {
   .ranges { flex-wrap: wrap; gap: var(--ct-space-2); }

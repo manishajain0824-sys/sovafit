@@ -43,7 +43,7 @@
   font-weight: var(--ct-weight-screen-title);
   cursor: pointer;
 }
-.tab[aria-selected='true'] { background: var(--ct-selected); color: var(--ct-on-selected); border-color: var(--ct-selected); }
+.tab[aria-selected='true'] { background: var(--ct-selected); color: var(--ct-on-selected); border-color: var(--ctx-selected-edge, var(--ct-selected)); }
 .tabCount { font-size: var(--ct-size-caption); color: var(--ct-text2); font-variant-numeric: tabular-nums; }
 .tab[aria-selected='true'] .tabCount { color: inherit; }
 .avatar {

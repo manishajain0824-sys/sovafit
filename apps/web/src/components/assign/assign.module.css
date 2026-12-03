@@ -80,7 +80,7 @@
 .dayChip:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
 .dayChip:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 /* A picked day: the selected fill (rulebook §2.4). */
-.dayChip[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: inset 0 0 0 2px var(--ct-ink); }
+.dayChip[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: inset 0 0 0 2px var(--ctx-selected-edge, var(--ct-ink)); }
 .dayChipLabel { font-weight: var(--ct-weight-section-heading); }
 .dayChipDetail { color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }
 .dayChip[aria-pressed='true'] .dayChipDetail { color: var(--ct-bg); }

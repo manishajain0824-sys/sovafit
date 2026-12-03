@@ -17,7 +17,7 @@
 }
 .input:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
 /* The dropdown look ("Client: All ▾"): an outlined pill with the prefix inside it. */
-.dropdown { border-radius: var(--ct-radius-pill); background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.dropdown { border-radius: var(--ct-radius-pill); background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-control-edge, var(--ct-ink)); }
 .dropdown .input { background: transparent; padding-left: var(--ct-space-1); font-weight: var(--ct-weight-section-heading); }
 .dropdown .input::placeholder { color: var(--ct-ink); opacity: 1; }
 .prefix { flex: none; padding-left: var(--ct-space-3); font-weight: var(--ct-weight-section-heading); white-space: nowrap; }

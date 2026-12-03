@@ -150,7 +150,7 @@
   .pickList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .pick { border-radius: var(--ct-radius-input); border: var(--ct-border-width-card) solid var(--ct-border); }
-.pick[data-picked] { border-color: var(--ct-ink); }
+.pick[data-picked] { border-color: var(--ctx-selected-edge, var(--ct-ink)); }
 .pickRow { display: flex; align-items: center; gap: var(--ct-space-2); min-height: 64px; padding: var(--ct-space-1) var(--ct-space-2) var(--ct-space-1) var(--ct-space-3); }
 .pickLabel { display: flex; align-items: center; gap: var(--ct-space-3); flex: 1; min-width: 0; min-height: var(--ct-tap-min); cursor: pointer; }
 .pickThumb { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--ct-radius-input); background: var(--ct-surface); color: var(--ct-ink-muted); }
@@ -201,7 +201,7 @@
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
 }
-.segment[aria-pressed='true'], .segment[aria-checked='true'] { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); font-weight: var(--ct-weight-button); }
+.segment[aria-pressed='true'], .segment[aria-checked='true'] { background: var(--ctx-selected-bg, var(--ct-bg)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink)); font-weight: var(--ct-weight-button); }
 @media (hover: hover) { .segment:not([aria-pressed='true']):not([aria-checked='true']):hover { background: var(--ct-bg); } }
 
 /* ---------- Run a test (AS3) ---------- */
@@ -321,7 +321,7 @@
   cursor: pointer;
 }
 .sevButton[data-level='normal'][aria-pressed='true'] { background: var(--ct-bg); color: var(--ct-ink); box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
-.sevButton:not([data-level='normal'])[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); }
+.sevButton:not([data-level='normal'])[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: var(--ctx-selected-ring, none); }
 @media (hover: hover) { .sevButton[aria-pressed='false']:hover { background: var(--ct-bg); color: var(--ct-ink); } }
 
 .followUp { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-surface); }
@@ -360,7 +360,7 @@
   font-weight: var(--ct-weight-button);
   cursor: pointer;
 }
-.toggle[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-selected); color: var(--ct-on-selected); }
+.toggle[aria-pressed='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ct-selected); color: var(--ct-on-selected); }
 .saveError { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
 .statusOk { color: var(--ct-ink-muted); }
 
@@ -381,7 +381,7 @@
   cursor: pointer;
 }
 /* Selected filter chip (UI rules §2.4): ink fill, white text. */
-.templateChip[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-selected); color: var(--ct-on-selected); }
+.templateChip[aria-pressed='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ct-selected); color: var(--ct-on-selected); }
 @media (hover: hover) { .templateChip[aria-pressed='false']:hover { border-color: var(--ct-ink); } }
 .manageLink { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); padding: 0 var(--ct-space-2); font-weight: var(--ct-weight-button); color: inherit; }
 
