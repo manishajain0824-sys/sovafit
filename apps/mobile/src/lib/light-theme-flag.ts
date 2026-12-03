@@ -12,6 +12,7 @@ import { Platform } from 'react-native';
 import { setLightRefresh } from '../theme/light-refresh';
 import { redrawScreens } from '../theme/use-appearance';
 import { useInternalAccount } from './logger-v2-flag';
+import { useActiveLog } from './use-active-log';
 
 /** Every client gets the refreshed light theme (not only internal accounts). Flip to true to roll it out: one OTA. */
 export const LIGHT_THEME_EVERYONE = false;
@@ -27,14 +28,26 @@ export function useLightThemeRefresh(): boolean {
 }
 
 /**
+ * Whether a change of the switch may be applied now. Applying redraws every signed-in screen (the navigator's key moves
+ * on), which would drop what is being typed in the workout logger, so a change waits while a workout is stored on the
+ * phone (in progress, or finished and still uploading) and applies once it is gone.
+ */
+export function canApplyLightTheme({ workoutStored }: { workoutStored: boolean }): boolean {
+  return !workoutStored;
+}
+
+/**
  * Keeps the theme in step with the switch (signed-in layout). When it changes, every colour's light half is rewritten in
- * place and the screens already drawn are drawn again (same as an Appearance change; navigation state is kept).
- * Signing out leaves the last answer in force until the app restarts, so the sign-in screen doesn't flash.
+ * place and the screens already drawn are drawn again (same as an Appearance change; navigation state is kept). Never
+ * during a workout (canApplyLightTheme). Signing out leaves the last answer in force until the app restarts, so the
+ * sign-in screen keeps the refreshed look after an internal account signs out.
  */
 export function LightThemeSync(): null {
   const on = useLightThemeRefresh();
+  const workoutStored = useActiveLog().log !== null;
   useEffect(() => {
+    if (!canApplyLightTheme({ workoutStored })) return;
     if (setLightRefresh(on)) redrawScreens();
-  }, [on]);
+  }, [on, workoutStored]);
   return null;
 }

@@ -19,6 +19,8 @@ export const palette = Object.fromEntries(
 
 /** Key cards (today's workout card, day tiles, the done card) and inputs: the card colour; white in the refresh. */
 export const elevatedFill = dynamicColor(colors.light.card, colors.dark.card, REFRESH_EXTRA.elevated);
+/** Bottom sheets and menus: the page colour; the card colour in the refresh, so chips and the close button read on it. */
+export const sheetFill = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.card);
 /** Text fields and set boxes: the card colour; white in the refresh (its outline stays `line`, 4.2 : 1). */
 export const inputFill = elevatedFill;
 /** A screen's feature card (Strength on You, the food total on Food): the card colour; charcoal in the refresh. */

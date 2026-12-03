@@ -6,7 +6,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { formatEarned, type AlbumItem } from '@/lib/album-logic';
 import { shareHref, stickerShareCard } from '@/lib/community-share';
 import { useSaveCard } from '@/lib/use-save-card';
-import { palette, stickerTheme } from '@/theme/theme';
+import { palette, sheetFill, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { OffScreen, ShareCard } from './share-card';
 import { Sticker } from './sticker';
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
   // zIndex keeps the × above the sticker row it overlaps, so the whole button takes taps.
   closeRow: { alignItems: 'flex-end', marginBottom: -44, zIndex: 1, elevation: 1 },
   scrim: { flex: 1, backgroundColor: palette.onBrand, opacity: stickerTheme.scrimOpacity },
-  sheet: { backgroundColor: palette.bg },
+  sheet: { backgroundColor: sheetFill },
   center: { alignItems: 'center' },
   centerText: { textAlign: 'center' },
 });

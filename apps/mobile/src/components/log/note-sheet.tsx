@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, TextField } from '@/components/ui';
 import { SheetHeader } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { contentMaxWidth, palette } from '@/theme/theme';
+import { contentMaxWidth, palette, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const NOTE_MAX = 500;
@@ -86,7 +86,7 @@ export function NoteSheet({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: palette.bg },
+  fill: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   past: { backgroundColor: palette.card },
   who: { color: palette.text2 },

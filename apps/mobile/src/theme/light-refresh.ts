@@ -79,7 +79,7 @@ export const PAGE_RGB = { today: '243, 233, 222', refresh: '241, 231, 220' } as 
 
 // ---- Lift: the cards' 1 px border and soft, low shadow (never floating-button shadows) ----------------------------
 
-export type LiftKind = 'card' | 'elevated' | 'feature' | 'button' | 'tabBar';
+export type LiftKind = 'card' | 'elevated' | 'feature' | 'button' | 'tabBar' | 'outline' | 'segment';
 
 const BROWN = '74, 48, 24';
 const LIFT: Record<LiftKind, ViewStyle> = {
@@ -87,6 +87,10 @@ const LIFT: Record<LiftKind, ViewStyle> = {
   elevated: { borderWidth: 1, borderColor: ROLES.divider, boxShadow: `0px 1px 2px rgba(${BROWN}, 0.06), 0px 12px 26px -12px rgba(${BROWN}, 0.22)` },
   feature: { borderWidth: 1, borderColor: REFRESH_EXTRA.feature, boxShadow: '0px 2px 4px rgba(25, 26, 25, 0.1), 0px 12px 24px -14px rgba(25, 26, 25, 0.3)' },
   button: { borderWidth: 1, borderColor: REFRESH_EXTRA.outline, boxShadow: `0px 1px 2px rgba(${BROWN}, 0.06), 0px 4px 10px -6px rgba(${BROWN}, 0.18)` },
+  /** Small quiet controls (round ×/‹ buttons, History/Notes, Skip): a 1 px hairline only, no shadow. */
+  outline: { borderWidth: 1, borderColor: ROLES.divider },
+  /** A segmented control's selected segment: hairline and a small shadow, so white reads on the card-coloured track. */
+  segment: { borderWidth: 1, borderColor: ROLES.divider, boxShadow: `0px 1px 3px rgba(${BROWN}, 0.18)` },
   tabBar: { borderTopWidth: 1, borderTopColor: ROLES.divider, boxShadow: `0px -6px 18px -12px rgba(${BROWN}, 0.18)` },
 };
 

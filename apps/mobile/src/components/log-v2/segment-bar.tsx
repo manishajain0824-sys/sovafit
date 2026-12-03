@@ -20,7 +20,7 @@ function Icon({ d }: { d: string }) {
 }
 
 function Segment({ testID, title, hint, icon, dot = false, onPress }: { testID: string; title: string; hint: string; icon: string; dot?: boolean; onPress: () => void }) {
-  const { logText: text, radius } = useTheme();
+  const { logText: text, radius, lift } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -28,7 +28,7 @@ function Segment({ testID, title, hint, icon, dot = false, onPress }: { testID: 
       accessibilityRole="button"
       accessibilityLabel={dot ? `${title}, has a note` : title}
       accessibilityHint={hint}
-      style={({ pressed }) => [styles.seg, { borderRadius: radius.pill - 2 }, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.seg, { borderRadius: radius.pill - 2 }, lift('outline'), pressed && { opacity: pressedOpacity }]}
     >
       <Icon d={icon} />
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.label]}>

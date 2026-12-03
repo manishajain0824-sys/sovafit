@@ -1,5 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   bestsRow,
@@ -13,7 +13,7 @@ import {
   zooRow,
 } from '@caltracker/shared';
 import { Hero, OfflineTitle, Screen } from '@/components/ui';
-import { ChevronRight, TrophyIcon } from '@/components/today/icons';
+import { AppleIcon, BarsIcon, ChevronRight, ClockIcon, PawIcon, TrendIcon, TrophyIcon } from '@/components/today/icons';
 import { buildProgress } from '@/lib/progress';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { metricsTile } from '@/lib/metrics-view';
@@ -152,6 +152,9 @@ export default function ProgressScreen() {
       <View style={refresh ? [styles.gridRefresh, { gap: space[3] }] : [styles.grid, { borderRadius: radius.card }]}>
         {rows.map((r, i) => {
           const feature = refresh && r.key === 'strength';
+          // The refresh splits the Strength tile's lift name from its weight ("Barbell Deadlift" / "110 lb"), as the mockup.
+          const split = feature ? splitWeight(r.value) : null;
+          const Icon = TILE_ICONS[r.key];
           return (
           <Pressable
             key={r.key}
@@ -171,17 +174,42 @@ export default function ProgressScreen() {
             {!refresh && i % 2 === 0 ? <Divider edge="right" /> : null}
             {!refresh && i >= 2 ? <Divider edge="top" /> : null}
             <View style={styles.tileHead}>
+              {refresh && Icon ? <Icon color={feature ? REFRESH_EXTRA.orangeOnFeature : colors.primary} size={18} /> : null}
               <Text
-                style={[text('sectionHeading'), styles.rowTitle, refresh && styles.rowTitleRefresh, r.achievement && styles.copper, feature && styles.onFeatureAccent]}
+                style={[
+                  text('sectionHeading'),
+                  styles.rowTitle,
+                  // Refresh: every tile title in dark text (Strength's in light orange on charcoal); today, achievements are copper.
+                  refresh ? [styles.rowTitleRefresh, feature && styles.onFeatureAccent] : r.achievement && styles.copper,
+                ]}
                 numberOfLines={1}
+                adjustsFontSizeToFit={refresh}
+                minimumFontScale={0.8}
               >
                 {r.title}
               </Text>
               <ChevronRight color={feature ? REFRESH_EXTRA.onFeature2 : colors.text2} size={16} />
             </View>
-            <Text style={[text('sectionHeading'), styles.rowValue, refresh && styles.rowValueRefresh, feature && styles.onFeatureText]} testID={`${r.testID}-value`} numberOfLines={2}>
-              {r.value}
-            </Text>
+            {split ? (
+              <View testID={`${r.testID}-value`} accessible accessibilityLabel={r.value}>
+                <Text style={[text('sectionHeading'), styles.liftName, styles.onFeatureText]} numberOfLines={2}>
+                  {split.name}
+                </Text>
+                <Text style={[text('sectionHeading'), styles.rowValue, styles.liftWeight, styles.onFeatureText]} numberOfLines={1}>
+                  {split.weight}
+                </Text>
+              </View>
+            ) : (
+              <Text
+                style={[text('sectionHeading'), styles.rowValue, refresh && styles.rowValueRefresh, feature && styles.onFeatureText]}
+                testID={`${r.testID}-value`}
+                numberOfLines={refresh ? 1 : 2}
+                adjustsFontSizeToFit={refresh}
+                minimumFontScale={0.75}
+              >
+                {r.value}
+              </Text>
+            )}
             <Text style={[text('caption'), styles.muted, feature && styles.onFeatureMuted]} testID={`${r.testID}-sub`} numberOfLines={2}>
               {r.sub}
             </Text>
@@ -194,6 +222,22 @@ export default function ProgressScreen() {
 }
 
 const loading = { value: '…', sub: 'Loading' };
+
+/** The refresh's tile icons (bright orange strokes; light orange on the charcoal Strength tile). */
+const TILE_ICONS: Record<string, ((p: { color: string; size?: number }) => ReactNode) | undefined> = {
+  strength: TrendIcon,
+  metrics: BarsIcon,
+  bests: TrophyIcon,
+  consistency: ClockIcon,
+  zoo: PawIcon,
+  food: AppleIcon,
+};
+
+/** "Barbell Deadlift 110 lb" → name and weight; null when the value doesn't end in a weight. */
+function splitWeight(value: string): { name: string; weight: string } | null {
+  const m = /^(.+?)\s+(\d[\d.,]*\s?(?:lb|kg))$/.exec(value);
+  return m ? { name: m[1], weight: m[2] } : null;
+}
 
 const styles = StyleSheet.create({
   overline: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, fontFamily: fontFamilyFor('sans', 800) },
@@ -221,7 +265,9 @@ const styles = StyleSheet.create({
   gridRefresh: { flexDirection: 'row', flexWrap: 'wrap' },
   tileRefresh: { width: undefined, flexBasis: '45%', flexGrow: 1, backgroundColor: palette.card },
   feature: { backgroundColor: featureFill },
-  rowTitleRefresh: { fontSize: 15, color: palette.text },
+  rowTitleRefresh: { fontSize: 15, color: palette.text, flex: 1 },
+  liftName: { fontSize: 16 },
+  liftWeight: { fontSize: 24, fontFamily: fontFamilyFor('sans', 800), marginTop: 2 },
   rowValueRefresh: { fontSize: 20, fontFamily: fontFamilyFor('sans', 800) },
   onFeatureAccent: { color: orangeOnFeature },
   onFeatureText: { color: onFeature },

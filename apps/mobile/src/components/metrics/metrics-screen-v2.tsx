@@ -23,7 +23,7 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetricsBundle, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
-import { contentMaxWidth, elevatedFill, palette, pressedOpacity, smallPrimary } from '@/theme/theme';
+import { contentMaxWidth, elevatedFill, palette, pressedOpacity, sheetFill, smallPrimary } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
@@ -495,7 +495,7 @@ const styles = StyleSheet.create({
   listCard: { backgroundColor: elevatedFill },
   outline: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   pressed: { opacity: pressedOpacity },
-  sheet: { flex: 1, backgroundColor: palette.bg },
+  sheet: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   end: { alignItems: 'flex-end' },
 });

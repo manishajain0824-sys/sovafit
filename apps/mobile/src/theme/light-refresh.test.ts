@@ -77,7 +77,7 @@ describe('light-theme refresh palette (approved mockup, 3 Dec 2026)', () => {
 
 describe('gate off (and Dark) look exactly as before', () => {
   it('no lift: the view gets no border or shadow', () => {
-    for (const k of ['card', 'elevated', 'feature', 'button', 'tabBar'] as const) expect(liftStyle(k, false)).toBeNull();
+    for (const k of ['card', 'elevated', 'feature', 'button', 'tabBar', 'outline', 'segment'] as const) expect(liftStyle(k, false)).toBeNull();
     expect(liftStyle('card', true)).toMatchObject({ borderWidth: 1, borderColor: '#E5D7C9' });
   });
 

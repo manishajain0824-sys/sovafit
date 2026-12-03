@@ -20,7 +20,7 @@ import type { ShownError } from '@/lib/error-shown';
 import { METRIC_ADD_FAILED, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, nameTakenMessage, renameMyMetric } from '@/lib/metrics-api';
 import { addMetricHint } from '@/lib/metrics-view';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useKeyboardPad } from './log-metric-sheet';
 
@@ -288,14 +288,14 @@ function SheetFrame({
   footer: ReactNode;
   children: ReactNode;
 }) {
-  const { text, space } = useTheme();
+  const { text, space, sheetTitle } = useTheme();
   const keyboardPad = useKeyboardPad(visible);
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={onClose}>
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
         <View style={[styles.column, styles.flex, { paddingBottom: keyboardPad }]}>
           <View style={[styles.row, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
-            <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header" testID={`${testID}-title`}>
+            <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header" testID={`${testID}-title`}>
               {title}
             </Text>
             <CloseButton testID={`${testID}-close`} onPress={onClose} />
@@ -314,7 +314,7 @@ function SheetFrame({
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: palette.bg },
+  sheet: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },

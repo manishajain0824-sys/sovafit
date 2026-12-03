@@ -21,9 +21,12 @@ export type Theme = {
   lift: (kind?: LiftKind) => ViewStyle | null;
   /** White on bright orange needs large text: the 19 pt label for big primary buttons while `refresh`; null otherwise. */
   bigLabel: () => TextStyle | null;
+  /** Sheet titles: a moderate 24 pt serif with room before the × while `refresh`; null otherwise. */
+  sheetTitle: () => TextStyle | null;
 };
 
 const BIG_LABEL: TextStyle = { fontSize: BIG_LABEL_SIZE };
+const SHEET_TITLE: TextStyle = { fontSize: 24, marginRight: space[2] };
 
 /** The current theme (Appearance setting or the phone's). `device` is 'tablet' at 600 pt wide and up. */
 export function useTheme(): Theme {
@@ -43,6 +46,7 @@ export function useTheme(): Theme {
       refresh,
       lift: (kind: LiftKind = 'card') => liftStyle(kind, refresh),
       bigLabel: () => (refresh ? BIG_LABEL : null),
+      sheetTitle: () => (refresh ? SHEET_TITLE : null),
     }),
     [device, scheme, refresh],
   );

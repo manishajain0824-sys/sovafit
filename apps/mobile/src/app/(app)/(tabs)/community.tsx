@@ -192,7 +192,7 @@ export default function CommunityScreen() {
             accessibilityRole="button"
             accessibilityLabel={badge ? `Notifications, ${badge} new` : 'Notifications'}
             onPress={() => router.push('/community/notifications')}
-            style={({ pressed }) => [circle, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [circle, lightRefresh && styles.filterWhite, lift(), pressed && { opacity: pressedOpacity }]}
           >
             <BellIcon />
             {badge ? <CountBadge label={badge} corner /> : null}

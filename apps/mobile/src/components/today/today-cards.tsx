@@ -238,7 +238,7 @@ function DoneRow({
   /** An extra workout: the time beside the sets ("3 of 3 sets · 40 min"), as on the Workouts card. */
   withTime?: boolean;
 }) {
-  const { text, space, lift } = useTheme();
+  const { text, space, lift, refresh } = useTheme();
   const { finishedLog, pending } = useActiveLog();
   const local = finishedLog?.id === logId ? finishedLog : (pending.find((p) => p.id === logId) ?? null);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
@@ -273,7 +273,7 @@ function DoneRow({
         <Text style={[text('sectionHeading'), styles.onSuccess]}>✓</Text>
       </View>
       <View style={styles.flex}>
-        <Text testID={`done-${workout.id}`} style={text('sectionHeading')} numberOfLines={2}>{`${workout.name} done`}</Text>
+        <Text testID={`done-${workout.id}`} style={[text('sectionHeading'), refresh && styles.doneTitleRefresh]} numberOfLines={2}>{`${workout.name} done`}</Text>
         <Text style={[text('body'), styles.muted]}>{line}</Text>
         <Text testID={`view-log-${workout.id}`} style={[text('sectionHeading'), styles.copper, { marginTop: space[2] }]}>
           View log ›
@@ -814,6 +814,8 @@ const styles = StyleSheet.create({
   peek: { minHeight: 76, paddingVertical: 14 },
   /** Light-theme refresh: secondary pills are white (with lift('button')'s outline and small shadow). */
   whitePill: { backgroundColor: elevatedFill },
+  /** Light-theme refresh: "Upper Superset done" in the serif (an achievement). */
+  doneTitleRefresh: { fontFamily: fontFamilyFor('serif', 700), fontSize: 22 },
   /** Light-theme refresh: the small "+ Add meal" is a burnt-orange button with a white label (5.8 : 1). */
   addMealRefresh: { backgroundColor: smallPrimary },
   onSmallPrimary: { color: palette.onPrimary },

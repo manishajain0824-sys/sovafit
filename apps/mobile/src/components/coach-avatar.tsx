@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { initials } from '@/lib/workouts';
-import { palette } from '@/theme/theme';
+import { elevatedFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
@@ -22,16 +22,17 @@ export function CoachAvatar({
   /** The client themself: a different tint, so their initials never look like the coach's (e.g. both "DC"). */
   self?: boolean;
 }) {
-  const { text } = useTheme();
+  const { text, refresh, lift } = useTheme();
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showPhoto = url !== null && failedUrl !== url;
   const box = { width: size, height: size, borderRadius: size / 2 };
-  const outline = ring > 0 ? { borderWidth: ring, borderColor: palette.line } : null;
+  // Light-theme refresh: a soft hairline ring instead of the heavy ink one.
+  const outline = ring > 0 ? { borderWidth: ring, borderColor: refresh ? palette.divider : palette.line } : null;
   const inner = { width: size - 2 * ring, height: size - 2 * ring, borderRadius: (size - 2 * ring) / 2 };
 
   return (
     <View
-      style={[styles.box, self && styles.self, box, outline]}
+      style={[styles.box, self && styles.self, box, refresh && !showPhoto && [styles.white, ring > 0 ? null : lift('outline')], outline]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       testID="coach-avatar"
@@ -51,4 +52,6 @@ export function CoachAvatar({
 const styles = StyleSheet.create({
   box: { alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill, overflow: 'hidden' },
   self: { backgroundColor: palette.fill },
+  // Light-theme refresh: initials in a white circle with a hairline (the sand fill vanished on the page and cards).
+  white: { backgroundColor: elevatedFill },
 });

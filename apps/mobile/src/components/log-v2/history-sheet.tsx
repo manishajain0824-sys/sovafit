@@ -12,7 +12,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import type { SheetPage } from '@/lib/past-sessions';
 import { historyChart } from '@/lib/logger-v2-chart';
 import { fontFamilyFor } from '@/theme/fonts';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -258,7 +258,7 @@ export function HistorySheet({
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: palette.scrim },
   // A hairline edge: in Dark the sheet is the same colour as the dimmed page and its top edge vanished (Fable review).
-  sheet: { backgroundColor: palette.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.divider },
+  sheet: { backgroundColor: sheetFill, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.divider },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   handle: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: palette.divider },
   head: { flexDirection: 'row', alignItems: 'flex-start' },

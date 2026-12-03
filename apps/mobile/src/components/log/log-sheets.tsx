@@ -8,7 +8,7 @@ import { Button, TextButton, TextField } from '@/components/ui';
 import { CloseButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
 import { sheetDraft, type FinishModel, type SubstituteCard } from '@/lib/log-flow-model';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const NOTE_MAX = 1900;
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   backdrop: { flex: 1, backgroundColor: palette.text2 },
-  sheet: { backgroundColor: palette.bg },
+  sheet: { backgroundColor: sheetFill },
   feelings: { flexDirection: 'row', flexWrap: 'wrap' },
   feel: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.surface },
   feelOn: { backgroundColor: palette.ink },

@@ -523,7 +523,7 @@ function DayCard({
    */
   chosen?: SwapCardView | null;
 }) {
-  const { text, space, radius, lift } = useTheme();
+  const { text, space, radius, lift, refresh } = useTheme();
   // The planned card is the screen's key (elevated) card; a done one sits one step below, on the card colour.
   const done = status?.kind === 'done';
   const totals = planTotals(workout.doc);
@@ -590,7 +590,7 @@ function DayCard({
               <Button variant="secondary" title="View what you did" testID={`swap-view-${workout.doc.id}`} onPress={() => onView(swap.logId)} />
             )
           ) : status?.kind === 'done' ? (
-            <Button title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
+            <Button variant={refresh ? 'secondary' : 'primary'} title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
           ) : status?.kind === 'in_progress' ? (
             <Button title="Resume" testID={`start-${workout.doc.id}`} ph-label="log_start_workout" onPress={() => onResume(status.logId)} />
           ) : canStart ? (
@@ -621,7 +621,7 @@ function ExtraDayCard({
   onResume: (logId: string) => void;
   onView: (logId: string) => void;
 }) {
-  const { text, space, radius, lift } = useTheme();
+  const { text, space, radius, lift, refresh } = useTheme();
   const done = extra.status === 'completed';
   return (
     <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, { padding: space[4], gap: space[2.5] }, lift()]}>
@@ -642,7 +642,7 @@ function ExtraDayCard({
       )}
       <View style={{ marginTop: space[1] }}>
         {done ? (
-          <Button title="View summary" testID={`extra-view-${extra.id}`} onPress={() => onView(extra.id)} />
+          <Button variant={refresh ? 'secondary' : 'primary'} title="View summary" testID={`extra-view-${extra.id}`} onPress={() => onView(extra.id)} />
         ) : (
           <Button title="Resume" testID={`extra-resume-${extra.id}`} onPress={() => onResume(extra.id)} />
         )}
