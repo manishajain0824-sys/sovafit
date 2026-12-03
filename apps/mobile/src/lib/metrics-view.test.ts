@@ -219,7 +219,7 @@ describe('name clash words (Add a metric, Rename…)', () => {
     expect(metricNameTakenText('Waist', [cm({ client_id: 'me' })])).toBe(METRIC_NAME_TAKEN_BY_COACH);
     // A metric the client cannot see (hidden or not read) is not in their list: still the coach's.
     expect(metricNameTakenText('Hip', [cm({})])).toBe(METRIC_NAME_TAKEN_BY_COACH);
-    expect(METRIC_NAME_TAKEN_BY_COACH).toBe('Your coach already tracks a metric with that name.');
+    expect(METRIC_NAME_TAKEN_BY_COACH).toBe('Your coach already tracks a metric with that name. Try a different name.');
   });
   it("ignores the client's removed metrics and the one being renamed", () => {
     expect(metricNameTakenText('Waist', [cm({ created_by_role: 'client', archived_at: '2026-12-01T00:00:00Z' })])).toBe(METRIC_NAME_TAKEN_BY_COACH);

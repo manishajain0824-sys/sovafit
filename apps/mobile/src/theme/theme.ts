@@ -21,6 +21,12 @@ export const PLANNED_DARK = '#BDB4AB';
 export const plannedText = dynamicColor(colors.light.text2, PLANNED_DARK);
 
 /**
+ * A caption on a green link card (Metrics' Connect Apple Health; successBg): the secondary text, one step brighter in
+ * dark (the dark secondary text there is only 4.44 : 1; design review of #174). Checked in tint-caption.test.ts.
+ */
+export const tintCaption = dynamicColor(colors.light.text2, PLANNED_DARK);
+
+/**
  * A segmented control's selected segment (review, build 12): a solid light pill, near-white on light and ivory on dark,
  * with a dark label, so the choice reads at a glance in both themes. The other segments stay plain on the sand track.
  */

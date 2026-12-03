@@ -14,6 +14,7 @@ import {
   validateClientMetric,
   validateCustomMetricName,
   type CustomMetricKind,
+  type CustomMetricRecord,
   type IsoDate,
   type MetricEntry,
   type MetricEntryRow,
@@ -35,7 +36,7 @@ import {
   type MetricsBundle,
 } from './metrics-logic';
 import { requireMyId } from './me';
-import { METRIC_NAME_TAKEN } from './metrics-view';
+import { METRIC_NAME_TAKEN, metricNameTakenText } from './metrics-view';
 import { supabase } from './supabase';
 
 export const METRICS_LOAD_FAILED = 'Something went wrong. Pull down to try again.';
@@ -222,6 +223,28 @@ export async function addMyMetric(
     throw new Error(METRIC_ADD_FAILED);
   }
   return { id: data.id };
+}
+
+/**
+ * The words for a name clash (Add a metric, Rename…), from the client's own live metrics read again now: the list on
+ * screen can be out of date (a metric added on another device, or an add whose answer was lost and then retried), and
+ * then a clash with their own metric would wrongly be blamed on the coach. Without signal it uses `shown` (the list on
+ * screen).
+ */
+export async function nameTakenMessage(name: string, shown: readonly CustomMetricRecord[], renamingId?: string): Promise<string> {
+  try {
+    const { data, error } = await supabase
+      .from('custom_metrics')
+      .select('id, name, archived_at, created_by_role')
+      .eq('client_id', await myId())
+      .eq('created_by_role', 'client')
+      .is('archived_at', null);
+    if (error || !data) return metricNameTakenText(name, shown, renamingId);
+    const own = data.map((c) => ({ id: c.id, name: c.name, archived_at: c.archived_at, created_by_role: 'client' as const }));
+    return metricNameTakenText(name, [...own, ...shown], renamingId);
+  } catch {
+    return metricNameTakenText(name, shown, renamingId);
+  }
 }
 
 /** Renames one of the client's own metrics (the database refuses anyone else's). */

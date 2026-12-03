@@ -159,7 +159,7 @@ export function MetricsScreenV2() {
               onPress={() => setSheet({ key: 'weight_kg', editing: null })}
               style={({ pressed }) => [styles.create, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
             >
-              <Text style={text('sectionHeading')}>+ Log</Text>
+              <Text style={[text('sectionHeading'), styles.onCreate]}>+ Log</Text>
             </Pressable>
           }
         />
@@ -485,7 +485,9 @@ const styles = StyleSheet.create({
   entry: { minHeight: tapTarget.min },
   action: { minHeight: tapTarget.min, minWidth: tapTarget.min, justifyContent: 'center', alignItems: 'flex-end' },
   underline: { textDecorationLine: 'underline' },
-  create: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.brand, borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
+  // Copper with dark text in both themes (onBrand on brand: 4.5 : 1 or more), like the app's other copper buttons; no ring.
+  create: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.brand },
+  onCreate: { color: palette.onBrand },
   outline: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   pressed: { opacity: pressedOpacity },
   sheet: { flex: 1, backgroundColor: palette.bg },

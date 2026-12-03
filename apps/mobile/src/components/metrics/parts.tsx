@@ -4,7 +4,7 @@ import Svg, { Path, Polyline } from 'react-native-svg';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { SeriesPoint } from '@caltracker/shared';
 import { sparklinePoints } from '@/lib/metrics-view';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, tintCaption } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
@@ -110,7 +110,7 @@ export function LinkRow({
       {icon}
       <View style={styles.flex}>
         <Text style={text('sectionHeading')}>{title}</Text>
-        <Text style={text('caption')} testID={`${testID}-sub`}>
+        <Text style={[text('caption'), { color: tintCaption }]} testID={`${testID}-sub`}>
           {sub}
         </Text>
       </View>

@@ -81,7 +81,7 @@ export function swappedLine(swap: SwapLog): string {
  */
 export function swapSheetIntro(plannedName: string, withoutStart = true): string {
   return withoutStart
-    ? `Pick a workout to do instead of ${plannedName}. It starts when you tap Start, and your coach can see the swap.`
+    ? `Pick a workout to do instead of ${plannedName}. It starts when you tap Start workout, and your coach can see the swap.`
     : `${plannedName} stays on today as “Swapped”, and your coach can see what you did instead.`;
 }
 
