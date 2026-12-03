@@ -44,3 +44,10 @@ bold only), cream on charcoal 17.1, light orange on charcoal 7.0. `light-refresh
 
 ## Ships
 JS only (tokens, styles, one bundled font already in the app): over the air, no build.
+
+## Notes for reviewers
+- Contrast guard (#155, not merged yet): it reads theme.ts with today's light/dark halves, so the refresh values are
+  checked by `light-refresh.test.ts` instead. Two existing allowlist entries (the day-strip ● pips) are now keyed
+  `palette.brand on elevatedFill` (same colours as before when the gate is off); #155 needs those two keys when it lands.
+- Screens drawn before the internal answer arrives redraw once when it does (same as logger v2's switch).
+- Android keeps today's light theme (plain-string colours); the gate is iPhone only.
