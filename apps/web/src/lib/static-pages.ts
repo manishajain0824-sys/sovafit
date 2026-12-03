@@ -142,12 +142,12 @@ export function withAppearance(html: string, cookieHeader: string | null): strin
   const metaFrom = chromeMeta(WEB_DEFAULT_APPEARANCE);
   if (!html.includes(htmlFrom) || !html.includes(metaFrom)) return null;
   const htmlTo = `<html lang="en" data-theme="${appearance}"${refresh ? ` ${LOOK_ATTRIBUTE}="${LOOK_ON}"` : ''}`;
-  return html.replace(htmlFrom, htmlTo).replace(metaFrom, chromeMeta(appearance));
+  return html.replace(htmlFrom, htmlTo).replace(metaFrom, chromeMeta(appearance, refresh));
 }
 
 /** The <meta> tags Next.js writes for themeChrome (root layout's generateViewport). */
-export function chromeMeta(appearance: Parameters<typeof themeChrome>[0]): string {
-  const { colorScheme, themeColor } = themeChrome(appearance);
+export function chromeMeta(appearance: Parameters<typeof themeChrome>[0], refresh = false): string {
+  const { colorScheme, themeColor } = themeChrome(appearance, refresh);
   const colors = typeof themeColor === 'string'
     ? `<meta name="theme-color" content="${themeColor}"/>`
     : themeColor.map((c) => `<meta name="theme-color" media="${c.media}" content="${c.color}"/>`).join('');

@@ -102,11 +102,19 @@ export const REFRESH_EXTRA: Record<string, string> = {
   elevated: '#FFFFFF',
   /** Metrics tiles (bordered, transparent today) move onto the card colour. */
   tile: ROLES.card!,
+  /** Metric rows on a phone: lifted cards with a gap instead of ruled rows. */
+  'metric-gap': '12px',
+  'metric-rule': '0 solid transparent',
+  'metric-pad': '16px',
+  'metric-radius': 'var(--ct-radius-card)',
   /** Text fields and search boxes. */
   input: '#FFFFFF',
   /** Secondary and quiet buttons: a white pill, the 4.2 : 1 line outline and a small lift (never floating). */
   'button-bg': '#FFFFFF',
   'button-ring': `inset 0 0 0 1px ${colors.light.line}, 0 1px 2px rgba(${BROWN}, 0.06)`,
+  /** Initials circles that sit on the page (sidebar Profile, the client page header): white with a hairline ring. */
+  avatar: '#FFFFFF',
+  'avatar-ring': `inset 0 0 0 1px ${DIVIDER}`,
   /** The page's one big button: bright orange, 19 px bold label (white on it is 3.5 : 1, large text only). */
   'primary-big': '#D96828',
   'size-big-button': '19px',

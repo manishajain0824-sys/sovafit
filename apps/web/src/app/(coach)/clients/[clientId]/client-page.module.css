@@ -27,7 +27,8 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: var(--ct-fill);
+  background: var(--ctx-avatar, var(--ct-fill));
+  box-shadow: var(--ctx-avatar-ring, none);
   color: var(--ct-text);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-section-heading);
@@ -66,7 +67,7 @@
 }
 .barIconButton:hover, .barIconButton[aria-expanded='true'] { background: var(--ct-surface); }
 /* Message is an outlined round button; from tablet width it also says "Message". */
-.barMessage { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
+.barMessage { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
 .barMessageText { display: none; }
 .menuWrap { position: relative; }
 .barMenu.barMenu { min-width: 13rem; z-index: 25; }

@@ -35,7 +35,7 @@ async function refreshLook() {
 }
 
 export async function generateViewport(): Promise<Viewport> {
-  return themeChrome(await savedAppearance());
+  return themeChrome(await savedAppearance(), (await refreshLook()) !== undefined);
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

@@ -10,7 +10,8 @@
   padding: 0;
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-fill);
+  background: var(--ctx-button-bg, var(--ct-fill));
+  box-shadow: var(--ctx-button-ring, none);
   color: var(--ct-text);
   cursor: pointer;
 }
