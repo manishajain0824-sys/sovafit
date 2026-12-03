@@ -406,7 +406,8 @@ function MetricRowView({
               ) : null}
             </View>
           ) : null}
-          {!row.latest ? <TextButton testID={`metric-log-${row.key}`} title={`+ Log ${row.label}`} align="start" onPress={onLog} /> : null}
+          {/* Always offer a new value here, also when the latest one is the coach's (locked) or Apple Health's (owner, 3 Dec). */}
+          <TextButton testID={`metric-log-${row.key}`} title={`+ Log ${row.label}`} align="start" onPress={onLog} />
           {/* The latest reading is the row above; only its action shows here. */}
           {row.latest && latestAction ? (
             <View style={[styles.row, styles.entry, { gap: space[2.5] }]}>
