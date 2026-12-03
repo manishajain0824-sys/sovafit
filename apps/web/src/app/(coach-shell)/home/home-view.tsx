@@ -9,8 +9,10 @@ import {
   formatLogDuration,
   isScanDue,
   prsThisWeek,
+  swapStatusNote,
   todayRows,
   weekProgress,
+  workoutSwap,
   type HomeClient,
 } from '@caltracker/shared';
 import { ButtonLink, ListRow, RowList } from '@/components/ui';
@@ -232,7 +234,14 @@ export function HomeView({
                   const name = fullName(r.client);
                   const action = todayAction(r, coachId, liveByClient.get(r.client.id));
                   const pill = todayPill(r, coachId);
-                  const sub = r.status.kind === 'done' ? `${r.workout.name} · ${formatLogDuration(r.status.durationS)}` : r.workout.name;
+                  const swap = workoutSwap(r.workout);
+                  // Swapped (Swap today's workout): the planned workout, then the Training tab's "Client swapped to B".
+                  const sub =
+                    r.status.kind === 'done'
+                      ? `${r.workout.name} · ${formatLogDuration(r.status.durationS)}`
+                      : swap
+                        ? `${r.workout.name} · ${swapStatusNote(swap, today, today).line}`
+                        : r.workout.name;
                   return (
                     <li key={r.workout.id} className={styles.todayRow} data-today-row="">
                       <Avatar name={name} />

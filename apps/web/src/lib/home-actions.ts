@@ -1,10 +1,10 @@
-import type { TodayRow } from '@caltracker/shared';
+import { swapStatusNote, workoutSwap, type TodayRow } from '@caltracker/shared';
 import type { ClientLiveLog } from './home-live';
 
 /** Filled for something to start or carry on, outlined to watch, light to look back. */
 export type ActionStyle = 'filled' | 'outlined' | 'light';
 export type TodayAction = { label: 'Log session' | 'Continue' | 'Watch' | 'Watch live' | 'View'; href: string; style: ActionStyle };
-export type TodayPill = { label: string; tone: 'idle' | 'live' | 'done' };
+export type TodayPill = { label: string; tone: 'idle' | 'live' | 'done' | 'info' };
 
 /**
  * The one button on a Today row, chosen by the workout's state: log the session when nobody has started, continue the
@@ -17,9 +17,14 @@ export function todayAction(row: TodayRow, coachId: string, live?: ClientLiveLog
   const client = row.client.id;
   const session = `/clients/${client}/log/${row.workout.id}`;
   switch (row.status.kind) {
-    case 'not_started':
+    case 'not_started': {
       if (live) return liveAction(client, live, coachId);
+      // Swapped for a workout the client did (Swap today's workout): view that log. A swap not done yet keeps Log
+      // session (the coach may still train them in person).
+      const swapLog = workoutSwap(row.workout)?.logId;
+      if (swapLog) return { label: 'View', href: `/clients/${client}/logs/${swapLog}`, style: 'light' };
       return { label: 'Log session', href: session, style: 'filled' };
+    }
     case 'training':
       if (row.status.loggedBy === coachId) return { label: 'Continue', href: session, style: 'filled' };
       return { label: 'Watch', href: `/clients/${client}/logs/${row.status.logId}`, style: 'outlined' };
@@ -37,11 +42,17 @@ export function liveAction(clientId: string, live: ClientLiveLog, coachId: strin
   return { label: 'Watch live', href: `/clients/${clientId}/logs/${live.id}`, style: 'outlined' };
 }
 
-/** The status pill next to the button. */
+/**
+ * The status pill next to the button. A swapped workout says so, as on the Training tab: "Swapped · done" (green) or
+ * "Swapped · not done yet" (info), never Not started.
+ */
 export function todayPill(row: TodayRow, coachId: string): TodayPill {
   switch (row.status.kind) {
-    case 'not_started':
+    case 'not_started': {
+      const swap = workoutSwap(row.workout);
+      if (swap) return { label: swapStatusNote(swap, row.workout.scheduledOn, row.workout.scheduledOn).chip, tone: swap.logId ? 'done' : 'info' };
       return { label: 'Not started', tone: 'idle' };
+    }
     case 'training':
       return row.status.loggedBy === coachId ? { label: '● You’re logging', tone: 'live' } : { label: '● Live', tone: 'live' };
     case 'done':

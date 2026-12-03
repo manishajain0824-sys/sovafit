@@ -120,6 +120,8 @@
 .pill-idle { background: var(--ct-fill); color: var(--ct-text2); }
 .pill-live { background: var(--ct-warning-bg); color: var(--ct-copper-text); }
 .pill-done { background: var(--ct-success-bg); color: var(--ct-success-text); }
+/* A swap chosen but not done yet (Swap today's workout): the info tint, as on the Training tab. */
+.pill-info { background: var(--ct-info-bg); color: var(--ct-info); }
 
 .action {
   flex: none;

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { formatPlainDay, formatTimeOfDay, type IsoDate } from '@caltracker/shared';
+import { formatPlainDay, formatTimeOfDay, swapStatusNote, workoutSwap, type IsoDate } from '@caltracker/shared';
 import { ButtonLink, Chip } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { ClientOverview } from '@/lib/client-overview';
@@ -53,7 +53,18 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
 
   if (t.kind === 'planned') {
     const programName = data.todayPrograms[t.workout.id];
-    const state = t.status.kind === 'done' ? <Chip tone="success">✓ Done</Chip> : t.status.kind === 'training' ? <Chip tone="live">● Live</Chip> : null;
+    // Swapped (Swap today's workout), with the Training tab's words: "Swapped · done" or "Swapped · not done yet", then
+    // "Client swapped to B" under the planned workout's name. Never Log session once the swap is done.
+    const swap = workoutSwap(t.workout);
+    const swapNote = swap ? swapStatusNote(swap, t.workout.scheduledOn, today) : null;
+    const state =
+      t.status.kind === 'done' ? (
+        <Chip tone="success">✓ Done</Chip>
+      ) : t.status.kind === 'training' ? (
+        <Chip tone="live">● Live</Chip>
+      ) : swapNote ? (
+        <Chip tone={swapNote.done ? 'success' : 'info'}>{swapNote.chip}</Chip>
+      ) : null;
     return (
       <section aria-label="Today" className={styles.today} data-today="planned">
         <div className={styles.todayTop}>
@@ -63,6 +74,7 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
         {/* No exercise list here (PO, 2026-11-23): the date, status, name and the button are enough; the workout shows the rest. */}
         <div>
           <h2 className={styles.todayTitle}>{t.workout.name}</h2>
+          {swapNote ? <p className={styles.todaySwap}>{swapNote.line}</p> : null}
           {programName ? <p className={styles.caption}>{programName}</p> : null}
         </div>
         <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'primary' : 'secondary'} className={styles.todayAction}>

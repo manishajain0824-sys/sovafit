@@ -221,3 +221,24 @@ describe('invitedShortLabel', () => {
     expect(invitedShortLabel('2026-11-06', TODAY)).toBe('Invited today');
   });
 });
+
+describe('swapped workouts (Swap today\'s workout)', () => {
+  it('are never counted as missed this week, done or not done yet', () => {
+    const r = only({
+      workouts: [
+        wk('2026-11-02', { swap: { name: 'Upper B', logId: 'swap-log' } }),
+        wk('2026-11-03', { swap: { name: 'Lower A', logId: null } }),
+        tomorrow(),
+      ],
+      assignments: [asg()],
+    });
+    expect(r.week.missed).toBe(0);
+    expect(r.flags.missed).toBe(false);
+    expect(r.status.kind).toBe('active');
+    expect(directoryChip(r)).toEqual({ kind: 'on_track' });
+  });
+  it('other misses still count', () => {
+    const r = only({ workouts: [wk('2026-11-02'), wk('2026-11-03', { swap: { name: 'Lower A', logId: null } }), tomorrow()], assignments: [asg()] });
+    expect(r.status).toEqual({ kind: 'missed', count: 1 });
+  });
+});

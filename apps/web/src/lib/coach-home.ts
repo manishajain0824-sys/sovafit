@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { addDays, awardPrEvents, LAST_WORKOUT_LOOKBACK_DAYS, MISSED_RUN_LOOKBACK_DAYS, PLANNED_AHEAD_DAYS } from '@caltracker/shared';
+import { doneSwapLogs } from './workout-swaps';
+import { addDays, awardPrEvents, LAST_WORKOUT_LOOKBACK_DAYS, MISSED_RUN_LOOKBACK_DAYS, PLANNED_AHEAD_DAYS, plannedWorkoutSwaps } from '@caltracker/shared';
 import type { CheckAssignment, Database, HomeWorkout, IsoDate, PrEvent } from '@caltracker/shared';
 
 /** A current client as the server sees it: timestamps are still instants, the browser turns them into its own dates. */
@@ -114,7 +115,11 @@ export async function loadHomeData(
       (from, to, withCount) =>
         supabase
           .from('workouts')
-          .select('id, client_id, name, scheduled_on, assignment_id, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by)', firstPageCount(withCount))
+          // planned_swaps: a swap the client chose for it but hasn't done (one row per planned workout at most).
+          .select(
+            'id, client_id, name, scheduled_on, assignment_id, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by), planned_swaps(name)',
+            firstPageCount(withCount),
+          )
           .eq('workspace_id', workspaceId)
           .gte('scheduled_on', addDays(utcToday, -(window.backDays + 1)))
           .lte('scheduled_on', addDays(utcToday, window.aheadDays + 1))
@@ -128,7 +133,9 @@ export async function loadHomeData(
       (from, to, withCount) =>
         supabase
           .from('workout_logs')
-          .select('id, client_id, finished_at, name', firstPageCount(withCount))
+          // The swap columns: a log done instead of a planned workout (Swap today's workout). The lookback (30+ days) covers
+          // every planned workout read above, so these logs are its swaps too.
+          .select('id, client_id, finished_at, name, replaces_workout_id, swap_kind', firstPageCount(withCount))
           .eq('workspace_id', workspaceId)
           .eq('status', 'completed')
           .gte('finished_at', since)
@@ -170,6 +177,12 @@ export async function loadHomeData(
   for (const l of finished) if (l.finished_at && !latest.has(l.client_id)) latest.set(l.client_id, { at: l.finished_at, name: l.name }); // newest first
 
   if (scans.error) throw new Error(`Could not load body scans: ${scans.error.message}`);
+
+  // Swapped planned workouts are never Missed: a log done instead of one wins over a swap chosen but not done yet.
+  const swaps = plannedWorkoutSwaps(
+    doneSwapLogs(finished),
+    workouts.flatMap((w) => (w.planned_swaps ? [{ workoutId: w.id, name: w.planned_swaps.name }] : [])),
+  );
   const lastScan = new Map<string, IsoDate>(scans.data.map((m) => [m.client_id, m.measured_on]));
 
   return {
@@ -196,6 +209,7 @@ export async function loadHomeData(
               scheduledOn: w.scheduled_on,
               assignmentId: w.assignment_id,
               logs: w.workout_logs.map((l) => ({ id: l.id, status: l.status, startedAt: l.started_at, finishedAt: l.finished_at, lastActivityAt: l.last_activity_at, loggedBy: l.logged_by })),
+              swap: swaps.get(w.id) ?? null,
             },
           ]
         : [],
