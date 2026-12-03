@@ -101,6 +101,20 @@
   font-weight: var(--ct-weight-button);
 }
 .doneTick { font-weight: var(--ct-weight-button); }
+/* A swap the client chose but hasn't done: a "Swapped · not done yet" chip (info tint) where Missed would be, on the
+   warning tint once its day has passed (never the error red: it isn't Missed). The words carry the meaning. */
+.swapPendingNote {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 var(--ct-space-2) var(--ct-space-1);
+  padding: 2px var(--ct-space-2);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-info-bg);
+  color: var(--ct-info);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+}
+.swapPendingPast { background: var(--ct-warning-bg); color: var(--ct-warning); }
 /* Being logged right now: a copper "● In progress" chip (live); the word carries the meaning. */
 .inProgressNote {
   display: inline-flex;

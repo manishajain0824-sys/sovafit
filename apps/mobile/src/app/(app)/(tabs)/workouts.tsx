@@ -33,8 +33,18 @@ import { palette, pressedOpacity, radius, TITLE_MAX_SCALE } from '@/theme/theme'
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
-import { useWorkoutSwap } from '@/lib/use-workout-swap';
-import { logUnplannedVisible, swapButtonVisible, swappedLine, type SwapLog } from '@/lib/workout-swap-logic';
+import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
+import { UndoBar } from '@/components/today/tasks-tile';
+import {
+  cardSwapState,
+  logUnplannedVisible,
+  pickerExcludeId,
+  swapButtonVisible,
+  swappedLine,
+  type PlannedSwap,
+  type SwapCardView,
+  type SwapLog,
+} from '@/lib/workout-swap-logic';
 import type { ShownError } from '@/lib/error-shown';
 
 type WeekData = {
@@ -93,7 +103,8 @@ export default function Workouts() {
   const { text, space } = useTheme();
   const router = useRouter();
   const { log: active, finished, finishedLog, pending } = useActiveLog();
-  const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, resumeLog } = useStartWorkout();
+  const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog } =
+    useStartWorkout();
   const [today, setToday] = useState<IsoDate>(() => localToday());
   const [weekStart, setWeekStart] = useState<IsoDate>(() => startOfWeek(localToday()));
   // Null: the week's default day (today in this week, else its first workout day).
@@ -180,31 +191,82 @@ export default function Workouts() {
     inProgress !== null &&
     shown !== null &&
     (dayWorkouts.some((w) => w.doc.id === inProgress.workoutId) || dayExtras.some((x) => x.id === inProgress.id));
-  const dayExerciseIds = useMemo(
-    () => dayWorkouts.flatMap((w) => w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))),
-    [dayWorkouts],
-  );
-  const details = useExerciseDetails(dayExerciseIds);
   const weekIds = useMemo(() => week.map((w) => w.doc.id), [week]);
-  const { allowSwap, swaps } = useWorkoutSwap(weekIds, refreshKey);
+  const swapState = useWorkoutSwap(weekIds, refreshKey);
+  const { allowSwap, swaps, planned, views, sources } = swapState;
+  // What each of the day's cards shows: its own workout, or (swapped, not started yet) the one chosen instead.
+  const chosenFor = (w: PlannedWorkout): PlannedSwap | null =>
+    cardSwapState({
+      status: statuses[w.doc.id] ?? null,
+      swapLog: swaps[w.doc.id] ?? null,
+      planned: planned[w.doc.id] ?? null,
+      scheduledOn: w.scheduledOn,
+      today,
+    }) === 'planned'
+      ? (planned[w.doc.id] ?? null)
+      : null;
+  const cardIds = (w: PlannedWorkout): string[] =>
+    chosenFor(w) ? (views[w.doc.id]?.exerciseIds ?? []) : w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
+  // Kept the same array while the ids are the same, so the details aren't read again on every render.
+  const dayIdsKey = dayWorkouts.flatMap(cardIds).join(',');
+  const dayExerciseIds = useMemo(() => (dayIdsKey ? dayIdsKey.split(',') : []), [dayIdsKey]);
+  const details = useExerciseDetails(dayExerciseIds);
 
   const openPreview = (id: string) => router.push({ pathname: '/plan/[id]', params: { id } });
 
   function openSwap(w: PlannedWorkout) {
     if (isFree()) setSheet({ planned: w });
   }
+  // Swapping (a planned workout given): a pick only changes the day's card (stored, with Undo); nothing starts. The
+  // tapped row shows busy meanwhile (the sheet's `starting`, as when it started at once).
+  const [picking, setPicking] = useState<string | null>(null);
+  async function choose(p: SwapPick) {
+    const w = sheet?.planned;
+    if (!w || picking !== null) return;
+    setPicking(`${p.kind}:${p.id}`);
+    const ok = await swapState.choose(w.doc.id, p, w.doc.name);
+    setPicking(null);
+    if (ok) setSheet(null);
+  }
   async function buildOwn(name: string) {
-    if (sheet && (await startUnplanned(name, sheet.planned?.doc.id ?? null))) setSheet(null);
+    if (!sheet) return;
+    const plannedId = sheet.planned?.doc.id ?? null;
+    if (!(await startUnplanned(name, plannedId))) return;
+    setSheet(null);
+    // Built instead of it: a workout chosen for it earlier no longer stands (best effort; the log wins on the card).
+    if (plannedId) void swapState.clear(plannedId);
   }
   async function doPast(logId: string) {
-    if (sheet && (await startPast(logId, sheet.planned?.doc.id ?? null))) setSheet(null);
+    if (sheet?.planned) return choose({ kind: 'past', id: logId });
+    if (sheet && (await startPast(logId, null))) setSheet(null);
   }
   async function doCoachPlan(plan: WorkoutDoc) {
-    if (sheet && (await startCoachPlan(plan, sheet.planned?.doc.id ?? null))) setSheet(null);
+    if (sheet?.planned) return choose({ kind: 'coach', id: plan.id });
+    if (sheet && (await startCoachPlan(plan, null))) setSheet(null);
+  }
+  // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
+  function previewChosen(plannedId: string, s: PlannedSwap) {
+    if (s.sourceKind === 'coach') router.push({ pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } });
+    else openSummary(s.sourceId);
   }
 
   return (
-    <Screen inTabs refreshing={refreshing} onRefresh={() => void refresh()}>
+    <Screen
+      inTabs
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+      footer={
+        swapState.undoVisible ? (
+          <UndoBar
+            message={`Swapped to ${swapState.undoName ?? ''}`}
+            onUndo={() => void swapState.undo()}
+            testID="swap-undo-bar"
+            undoTestID="swap-undo"
+            undoLabel="Undo swap"
+          />
+        ) : undefined
+      }
+    >
       {/* At large text sizes History moves under the title instead of squeezing it letter by letter. */}
       <View style={[styles.row, styles.wrapRow, { gap: space[2] }]}>
         <View style={styles.titleGrow}>
@@ -252,37 +314,46 @@ export default function Workouts() {
         </View>
       ) : null}
 
-      {dayWorkouts.map((w) => (
-        <DayCard
-          key={w.doc.id}
-          workout={w}
-          heading={selectedHeading(selected, today)}
-          tags={muscleTags(
-            w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)),
-            details,
-          )}
-          pictures={[...new Set(w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)))]
-            .map((id) => details[id])
-            .filter((d): d is ExerciseDetail => !!d && d.imagePaths.length > 0)
-            .slice(0, 5)}
-          status={statuses[w.doc.id] ?? null}
-          swap={swaps[w.doc.id] ?? null}
-          showSwap={swapButtonVisible({
-            allowSwap,
-            scheduledOn: w.scheduledOn,
-            today,
-            status: statuses[w.doc.id] ?? null,
-            swapped: !!swaps[w.doc.id],
-          })}
-          onSwap={() => openSwap(w)}
-          canStart={canStartSessionOn(w.scheduledOn, today)}
-          starting={starting === w.doc.id}
-          onStart={() => void startPlanned(w.doc)}
-          onResume={(id) => void resumeLog(id)}
-          onView={openSummary}
-          onPreview={() => openPreview(w.doc.id)}
-        />
-      ))}
+      {dayWorkouts.map((w) => {
+        const chosen = chosenFor(w);
+        const ids = cardIds(w);
+        const card = (
+          <DayCard
+            key={w.doc.id}
+            workout={w}
+            heading={selectedHeading(selected, today)}
+            tags={muscleTags(ids, details)}
+            pictures={[...new Set(ids)]
+              .map((id) => details[id])
+              .filter((d): d is ExerciseDetail => !!d && d.imagePaths.length > 0)
+              .slice(0, 5)}
+            status={statuses[w.doc.id] ?? null}
+            swap={swaps[w.doc.id] ?? null}
+            showSwap={swapButtonVisible({
+              allowSwap,
+              scheduledOn: w.scheduledOn,
+              today,
+              status: statuses[w.doc.id] ?? null,
+              swapped: !!swaps[w.doc.id],
+            })}
+            onSwap={() => openSwap(w)}
+            canStart={canStartSessionOn(w.scheduledOn, today)}
+            starting={chosen ? starting === `${chosen.sourceKind}:${chosen.sourceId}` : starting === w.doc.id}
+            onStart={() => void (chosen ? startSwapped(w.doc.id, chosen, sources[w.doc.id]) : startPlanned(w.doc))}
+            onResume={(id) => void resumeLog(id)}
+            onView={openSummary}
+            onPreview={() => (chosen ? previewChosen(w.doc.id, chosen) : openPreview(w.doc.id))}
+            chosen={chosen ? (views[w.doc.id] ?? { name: chosen.name, exercises: null, sets: null, exerciseIds: [] }) : null}
+          />
+        );
+        return chosen ? (
+          <View key={w.doc.id} testID={`swapped-pending-${w.doc.id}`}>
+            {card}
+          </View>
+        ) : (
+          card
+        );
+      })}
 
       {shown !== null
         ? dayExtras.map((x) => (
@@ -314,9 +385,9 @@ export default function Workouts() {
       <SwapSheet
         visible={sheet !== null}
         plannedName={sheet?.planned?.doc.name ?? null}
-        starting={starting}
+        starting={picking ?? (sheet?.planned && swapState.busy ? 'saving' : starting)}
         onBuild={(name) => void buildOwn(name)}
-        plannedId={sheet?.planned?.doc.id ?? null}
+        plannedId={sheet?.planned ? pickerExcludeId(sheet.planned.doc.id, planned[sheet.planned.doc.id] ?? null) : null}
         onPast={(logId) => void doPast(logId)}
         onCoachPlan={(plan) => void doCoachPlan(plan)}
         onClose={() => setSheet(null)}
@@ -418,6 +489,7 @@ function DayCard({
   onView,
   onPreview,
   pictures = [],
+  chosen = null,
 }: {
   workout: PlannedWorkout;
   heading: string;
@@ -437,10 +509,21 @@ function DayCard({
   onResume: (logId: string) => void;
   onView: (logId: string) => void;
   onPreview: () => void;
+  /**
+   * The workout chosen instead of this one (swapped, not started yet): the card shows it like a planned workout, its
+   * name and counts (none until read), with no program chip and no "Swapped" line (head coach).
+   */
+  chosen?: SwapCardView | null;
 }) {
   const { text, space, radius } = useTheme();
   const totals = planTotals(workout.doc);
-  const pd = workout.programDay;
+  const pd = chosen ? null : workout.programDay;
+  const name = chosen ? chosen.name : workout.doc.name;
+  const meta = chosen
+    ? chosen.exercises === null
+      ? null
+      : planMeta({ exercises: chosen.exercises, sets: chosen.sets ?? { min: 0, max: 0 } }, chosen.sets !== null)
+    : planMeta(totals, true);
   return (
     <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, { padding: space[4], gap: space[2.5] }]}>
       <View style={[styles.row, { gap: space[2] }]}>
@@ -457,16 +540,16 @@ function DayCard({
         </View>
       ) : null}
       <View style={[styles.titleRow, { gap: space[2.5] }]}>
-        <Text style={[text('screenTitle'), styles.flex]}>{workout.doc.name}</Text>
-        {showSwap && onSwap ? <SwapButton name={workout.doc.name} onPress={onSwap} testID={`swap-${workout.doc.id}`} /> : null}
+        <Text style={[text('screenTitle'), styles.flex]}>{name}</Text>
+        {showSwap && onSwap ? <SwapButton name={name} onPress={onSwap} testID={`swap-${workout.doc.id}`} /> : null}
       </View>
       {swap ? (
         <Text style={[text('body'), styles.muted]} testID={`swapped-line-${workout.doc.id}`}>
           {`${swappedLine(swap)}. Still in your plan.`}
         </Text>
-      ) : (
-        <Text style={[text('body'), styles.muted]}>{planMeta(totals, true)}</Text>
-      )}
+      ) : meta !== null ? (
+        <Text style={[text('body'), styles.muted]}>{meta}</Text>
+      ) : null}
       {tags.length > 0 ? (
         <View style={[styles.tags, { gap: 6 }]} accessibilityLabel={`Muscles: ${tags.join(', ')}`}>
           {tags.map((t) => (

@@ -53,7 +53,7 @@ import plate from '../../../assets/images/today/plate.webp';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
 import { SwapIcon } from '@/components/ui/icons';
-import { swappedLine, type SwapLog } from '@/lib/workout-swap-logic';
+import { swappedLine, type SwapCardView, type SwapLog } from '@/lib/workout-swap-logic';
 import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
@@ -106,6 +106,8 @@ export function WorkoutCard({
   onView,
   upNext = null,
   onSwap,
+  chosen = null,
+  onPreview,
 }: {
   workout: WorkoutSummary;
   /** The whole plan, once read (for the time); null meanwhile. */
@@ -122,12 +124,24 @@ export function WorkoutCard({
   upNext?: UpNext | null;
   /** Swap today's workout: shown as a small "Swap" pill when given (swapButtonVisible). */
   onSwap?: (() => void) | undefined;
+  /**
+   * The workout chosen instead of this one (swapped, not started yet): the card shows it like a planned workout, its
+   * name and counts (none until read), with no program chip and no "Swapped" line (head coach).
+   */
+  chosen?: SwapCardView | null;
+  /** Tapping the card: the chosen workout's preview (or summary). Default: this workout's preview. */
+  onPreview?: () => void;
 }) {
   const { text, space, radius } = useTheme();
   const router = useRouter();
   const totals = doc ? planTotals(doc) : null;
-  const facts = workoutFacts(totals?.exercises ?? workout.exerciseCount, totals?.sets ?? null);
-  const chip = programChip(workout.programDay ?? null);
+  const name = chosen ? chosen.name : workout.name;
+  const facts = chosen
+    ? chosen.exercises === null
+      ? []
+      : workoutFacts(chosen.exercises, chosen.sets)
+    : workoutFacts(totals?.exercises ?? workout.exerciseCount, totals?.sets ?? null);
+  const chip = chosen ? null : programChip(workout.programDay ?? null);
 
   // Done: the card shrinks (TD4) and the next planned workout sits inside it.
   if (status?.kind === 'done') {
@@ -137,7 +151,7 @@ export function WorkoutCard({
   const going = status?.kind === 'in_progress';
   const fraction = progress ? progress.done / Math.max(1, progress.total.max) : 0;
   // Tapping the card (not the button) opens the preview; while it is going, it carries on instead.
-  const onCard = going ? onStart : () => router.push(previewHref(workout.id));
+  const onCard = going ? onStart : (onPreview ?? (() => router.push(previewHref(workout.id))));
   const overline = going ? 'In progress' : chip ? `Today’s workout · ${chip}` : 'Today’s workout';
   const progressLine = going && progress ? setProgressText(progress.done, progress.total) : null;
   return (
@@ -148,7 +162,7 @@ export function WorkoutCard({
         testID={`view-workout-${workout.id}`}
         onPress={onCard}
         accessibilityRole="button"
-        accessibilityLabel={going ? `Continue ${workout.name}` : `Preview ${workout.name}`}
+        accessibilityLabel={going ? `Continue ${name}` : `Preview ${name}`}
         accessibilityHint={going ? 'Carries on with the workout' : 'Shows the whole plan'}
         style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.cardPressed]}
       />
@@ -163,7 +177,7 @@ export function WorkoutCard({
               testID={`today-swap-${workout.id}`}
               onPress={onSwap}
               accessibilityRole="button"
-              accessibilityLabel={`Swap ${workout.name}`}
+              accessibilityLabel={`Swap ${name}`}
               accessibilityHint="Do a past workout or build your own instead"
               style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 }, pressed && styles.pressed]}
             >
@@ -176,7 +190,7 @@ export function WorkoutCard({
         </View>
         <View pointerEvents="none" style={[styles.photoText, { gap: space[2] }]}>
           <Text style={[text('screenTitle'), styles.photoTitle]} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={3}>
-            {workout.name}
+            {name}
           </Text>
           {going && progress ? (
             <>
@@ -188,7 +202,7 @@ export function WorkoutCard({
                 <View style={[styles.photoFill, { width: `${Math.round(Math.min(1, fraction) * 100)}%` }]} />
               </View>
             </>
-          ) : (
+          ) : facts.length === 0 ? null : (
             <View style={[styles.row, styles.wrap, { columnGap: space[2.5], rowGap: space[1] }]} testID={`today-meta-${workout.id}`} accessible accessibilityLabel={facts.join(' · ')}>
               {facts.map((f, i) => (
                 <View key={f} style={[styles.row, { gap: space[2] }]}>

@@ -1,6 +1,7 @@
 // Server reads for Swap today's workout: the coach's switch (client_settings), which planned workouts have a log done
 // instead (workout_logs.replaces_workout_id) and the client's past workouts. Writes go through save_workout_log, with
-// the log's "swap" key. Every read here is new in this build; a failure shows the screen as if there were no swaps.
+// the log's "swap" key; the workout chosen without starting it goes through set_planned_swap / clear_planned_swap.
+// Every read here is new in this build; a failure shows the screen as if there were no swaps.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   LOG_STATUSES,
@@ -23,8 +24,21 @@ import {
 import { todayCacheKey } from './device-cache-keys';
 import { myUserId } from './me';
 import { supabase } from './supabase';
-import { fetchMyCoachName } from './workouts-api';
-import { allowSwapFrom, parseCachedAllowSwap, usableFrom, type ServerSwapLog } from './workout-swap-logic';
+import { fetchLog } from './log-api';
+import { fetchMyCoachName, fetchWorkoutDetail } from './workouts-api';
+import {
+  allowSwapFrom,
+  fromStoredSwapSource,
+  nextStoredSwapSources,
+  parseCachedAllowSwap,
+  plannedSwapFromRow,
+  swapSourceKey,
+  toStoredSwapSource,
+  usableFrom,
+  type PlannedSwap,
+  type ServerSwapLog,
+  type SwapSource,
+} from './workout-swap-logic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How many finished workouts to read for "Repeat what you did" (repeats are shown once, so fewer show). */
@@ -56,6 +70,140 @@ export async function fetchAllowWorkoutSwap(): Promise<boolean> {
   const on = allowSwapFrom(data);
   void AsyncStorage.setItem(allowKey(me), on ? 'true' : 'false').catch(() => undefined);
   return on;
+}
+
+const plannedKey = (userId: string) => todayCacheKey('plannedSwaps', userId);
+/** How many chosen workouts the phone's copy keeps (newest last): only today's matter, so a few days' worth is plenty. */
+const PLANNED_CACHE_MAX = 30;
+
+const toRow = (s: PlannedSwap) => ({ workout_id: s.workoutId, source_kind: s.sourceKind, source_id: s.sourceId, name: s.name });
+
+async function readPlannedCopy(me: string): Promise<PlannedSwap[]> {
+  const raw = await AsyncStorage.getItem(plannedKey(me));
+  if (raw === null) return [];
+  const parsed: unknown = JSON.parse(raw);
+  return Array.isArray(parsed) ? parsed.flatMap((r) => plannedSwapFromRow(r) ?? []) : [];
+}
+
+/** The phone's copy, with the swaps of `workoutIds` replaced by `fresh` (the others kept). Never throws. */
+async function writePlannedCopy(me: string, workoutIds: readonly string[], fresh: readonly PlannedSwap[]): Promise<void> {
+  try {
+    const ids = new Set(workoutIds);
+    const kept = (await readPlannedCopy(me).catch(() => [])).filter((s) => !ids.has(s.workoutId));
+    await AsyncStorage.setItem(plannedKey(me), JSON.stringify([...kept, ...fresh].slice(-PLANNED_CACHE_MAX).map(toRow)));
+  } catch {
+    // Only a copy for showing sooner: the server read is the truth.
+  }
+}
+
+/** The workouts chosen for planned workouts (not started yet) as last read on this phone, or null when there is none. */
+export async function readCachedPlannedSwaps(): Promise<PlannedSwap[] | null> {
+  try {
+    const me = await myId();
+    if (!me || (await AsyncStorage.getItem(plannedKey(me))) === null) return null;
+    return await readPlannedCopy(me);
+  } catch {
+    return null;
+  }
+}
+
+/** The workouts the client chose for any of these planned workouts (planned_swaps). Saved on the phone too. */
+export async function fetchPlannedSwaps(workoutIds: readonly string[]): Promise<PlannedSwap[]> {
+  const ids = [...new Set(workoutIds)].filter((id) => UUID.test(id));
+  const me = await myId();
+  if (ids.length === 0 || !me) return [];
+  const { data, error } = await supabase
+    .from('planned_swaps')
+    .select('workout_id, source_kind, source_id, name')
+    .eq('client_id', me)
+    .in('workout_id', ids);
+  if (error) throw new Error(`planned swaps: ${error.message}`);
+  const swaps = data.flatMap((r) => plannedSwapFromRow(r) ?? []);
+  void writePlannedCopy(me, ids, swaps);
+  return swaps;
+}
+
+/** Stores `sourceId` as the workout to do instead of `workoutId` (set_planned_swap: it checks the switch, the day and the source). */
+export async function setPlannedSwap(workoutId: string, kind: PlannedSwap['sourceKind'], sourceId: string): Promise<PlannedSwap> {
+  const { data, error } = await supabase.rpc('set_planned_swap', { p_workout_id: workoutId, p_source_kind: kind, p_source_id: sourceId });
+  if (error) throw new Error(`set planned swap: ${error.message}`);
+  const swap = plannedSwapFromRow(data);
+  if (!swap) throw new Error('set planned swap: unexpected answer');
+  const me = await myId();
+  if (me) void writePlannedCopy(me, [workoutId], [swap]);
+  return swap;
+}
+
+/** Goes back to the planned workout itself (clear_planned_swap). */
+export async function clearPlannedSwap(workoutId: string): Promise<void> {
+  const { error } = await supabase.rpc('clear_planned_swap', { p_workout_id: workoutId });
+  if (error) throw new Error(`clear planned swap: ${error.message}`);
+  const me = await myId();
+  if (me) void writePlannedCopy(me, [workoutId], []);
+}
+
+const sourcesKey = (userId: string) => todayCacheKey('plannedSwapSources', userId);
+
+async function readSourceCopy(me: string): Promise<Array<{ key: string; source: SwapSource }>> {
+  const raw = await AsyncStorage.getItem(sourcesKey(me));
+  if (raw === null) return [];
+  const parsed: unknown = JSON.parse(raw);
+  return Array.isArray(parsed) ? parsed.flatMap((r) => fromStoredSwapSource(r) ?? []) : [];
+}
+
+// One write at a time: two sources read together must not drop each other.
+let sourceWrites: Promise<void> = Promise.resolve();
+
+/** Saves (or, with null: gone, removes) a chosen workout's source on the phone, keeping only those of planned swaps. Never throws. */
+function writeSourceCopy(me: string, key: string, source: SwapSource | null): Promise<void> {
+  sourceWrites = sourceWrites.then(async () => {
+    try {
+      const keep = new Set((await readPlannedCopy(me).catch(() => [])).map(swapSourceKey));
+      const next = nextStoredSwapSources(await readSourceCopy(me).catch(() => []), key, source, keep);
+      await AsyncStorage.setItem(sourcesKey(me), JSON.stringify(next.map((s) => toStoredSwapSource(s.source))));
+    } catch {
+      // Only a copy for showing (and starting) without signal: the server read is the truth.
+    }
+  });
+  return sourceWrites;
+}
+
+/** Every chosen workout's source as last read on this phone, by source key (swapSourceKey). Empty when none. */
+export async function readCachedSwapSources(): Promise<Record<string, SwapSource>> {
+  try {
+    const me = await myId();
+    return me ? Object.fromEntries((await readSourceCopy(me)).map((s) => [s.key, s.source])) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** One chosen workout's source as last read on this phone, or null when the phone has none. */
+export async function readCachedSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
+  return (await readCachedSwapSources())[swapSourceKey(swap)] ?? null;
+}
+
+/**
+ * The chosen workout itself, for its card and to start it: the coach's workout, or the past log with the exercises the
+ * client can still log. Null when it is gone (deleted, or no longer readable); throws when the server can't be reached.
+ * Saved on the phone too (a gone one is removed), so the card and Start work without signal.
+ */
+export async function fetchSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
+  const source = await readSwapSource(swap);
+  const me = await myId();
+  if (me) void writeSourceCopy(me, swapSourceKey(swap), source);
+  return source;
+}
+
+async function readSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
+  if (swap.sourceKind === 'coach') {
+    const detail = await fetchWorkoutDetail(swap.sourceId);
+    return detail ? { kind: 'coach', doc: detail.doc } : null;
+  }
+  const log = await fetchLog(swap.sourceId);
+  if (!log) return null;
+  const usable = await fetchUsableExercises(log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)));
+  return { kind: 'past', log, usable };
 }
 
 /** The client's logs (not discarded) done instead of any of these planned workouts. */

@@ -45,6 +45,7 @@ select is(
     'admin_me',                    -- the caller's own admin row
     'analytics_internal',          -- yes/no about the caller's own email (internal analytics list); reads no workspace data
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches
+    'clear_planned_swap',          -- deletes only the caller's own planned swap (as the client)
     'exercise_usable_in',          -- yes/no: a built-in or this workspace's exercise (policies; tables are restricted)
     'get_invite_preview',          -- by invite token, for the invite page; no account involved
     'get_my_coach',                -- a client's own coach

@@ -3680,6 +3680,54 @@ export type Database = {
           },
         ]
       }
+      planned_swaps: {
+        Row: {
+          client_id: string
+          created_at: string
+          name: string
+          source_id: string
+          source_kind: string
+          updated_at: string
+          workout_id: string
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          name: string
+          source_id: string
+          source_kind: string
+          updated_at?: string
+          workout_id: string
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          name?: string
+          source_id?: string
+          source_kind?: string
+          updated_at?: string
+          workout_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planned_swaps_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: true
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "planned_swaps_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       privacy_prefs: {
         Row: {
           share_usage: boolean
@@ -5333,6 +5381,7 @@ export type Database = {
           workspace_id: string
         }[]
       }
+      clear_planned_swap: { Args: { p_workout_id: string }; Returns: undefined }
       client_today: {
         Args: { p_client: string; p_workspace: string }
         Returns: string
@@ -5879,6 +5928,29 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: undefined
+      }
+      set_planned_swap: {
+        Args: {
+          p_source_id: string
+          p_source_kind: string
+          p_workout_id: string
+        }
+        Returns: {
+          client_id: string
+          created_at: string
+          name: string
+          source_id: string
+          source_kind: string
+          updated_at: string
+          workout_id: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "planned_swaps"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       set_program_slot_workout: {
         Args: { p_slot_id: string; p_workout_id: string }
