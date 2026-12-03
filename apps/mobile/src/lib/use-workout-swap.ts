@@ -43,17 +43,20 @@ export type WorkoutSwapState = {
   sources: Record<string, SwapSource | null>;
   /**
    * Stores (or, for the planned workout itself, clears) the workout chosen for `workoutId`, then shows Undo.
-   * `plannedName` (the planned workout's own name) is what a screen reader hears when going back to it. False on failure.
+   * `plannedName` (the planned workout's own name) is what Undo shows and a screen reader hears when going back to it.
+   * False on failure, or while another swap or Undo is still being saved.
    */
-  choose: (workoutId: string, pick: SwapPick, plannedName?: string) => Promise<boolean>;
-  /** Puts back what was chosen before the last swap (or the planned workout itself). */
+  choose: (workoutId: string, pick: SwapPick, plannedName: string) => Promise<boolean>;
+  /** Puts back what was chosen before the last swap (or the planned workout itself). Does nothing while busy. */
   undo: () => Promise<void>;
+  /** A swap or Undo is being saved: further taps are ignored until it is done. */
+  busy: boolean;
   undoVisible: boolean;
   /** The workout today's card now shows, for the Undo line; null when Undo isn't showing. */
   undoName: string | null;
 };
 
-type UndoWindow = { workoutId: string; previous: PlannedSwap | null; name: string | null };
+type UndoWindow = { workoutId: string; previous: PlannedSwap | null; name: string };
 
 const sourceKey = (s: PlannedSwap) => `${s.sourceKind}:${s.sourceId}`;
 
@@ -79,7 +82,13 @@ export function useWorkoutSwap(
   plannedRef.current = planned;
   const undoRef = useRef<UndoWindow | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reading = useRef(new Set<string>());
+  // Sources read (or being read) in this round; a focus or pull to refresh starts a new round, so a coach's edit (or a
+  // source gone and back) shows. The old answer stays on screen until the new one arrives.
+  const fresh = useRef(new Set<string>());
+  const round = useRef(0);
+  const [sourceRound, setSourceRound] = useState(0);
+  const busyRef = useRef(false);
+  const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
 
   useEffect(
@@ -124,6 +133,11 @@ export function useWorkoutSwap(
         () => undefined,
       );
       readPlanned(ids);
+      round.current++;
+      fresh.current = new Set();
+      // A "gone" answer isn't kept: it is asked again.
+      setSourceByKey((prev) => Object.fromEntries(Object.entries(prev).filter(([, v]) => v !== null)));
+      setSourceRound(round.current);
       // refreshKey only re-runs the reads.
       void refreshKey;
     }, [key, refreshKey, readPlanned]),
@@ -133,17 +147,29 @@ export function useWorkoutSwap(
   useEffect(() => {
     for (const swap of Object.values(planned)) {
       const k = sourceKey(swap);
-      if (k in sourceByKey || reading.current.has(k)) continue;
-      reading.current.add(k);
+      if (fresh.current.has(k)) continue;
+      fresh.current.add(k);
+      const at = round.current;
       void fetchSwapSource(swap).then(
         (source) => {
-          reading.current.delete(k);
-          if (mounted.current) setSourceByKey((prev) => ({ ...prev, [k]: source }));
+          if (mounted.current && at === round.current) setSourceByKey((prev) => ({ ...prev, [k]: source }));
         },
-        () => reading.current.delete(k),
+        // Failed: the old answer stays, and it is asked again on the next change.
+        () => at === round.current && fresh.current.delete(k),
       );
     }
-  }, [planned, sourceByKey]);
+  }, [planned, sourceRound]);
+
+  const begin = (): boolean => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    return true;
+  };
+  const end = () => {
+    busyRef.current = false;
+    if (mounted.current) setBusy(false);
+  };
 
   const showUndo = useCallback((w: UndoWindow | null, ms: number) => {
     if (timer.current) clearTimeout(timer.current);
@@ -170,31 +196,36 @@ export function useWorkoutSwap(
   }, []);
 
   const choose = useCallback(
-    async (workoutId: string, pick: SwapPick, plannedName?: string): Promise<boolean> => {
-      const previous = plannedRef.current[workoutId] ?? null;
-      let next: PlannedSwap | null = null;
+    async (workoutId: string, pick: SwapPick, plannedName: string): Promise<boolean> => {
+      if (!begin()) return false;
       try {
-        if (swapPickAction(workoutId, pick) === 'clear') await clearPlannedSwap(workoutId);
-        else next = await setPlannedSwap(workoutId, pick.kind, pick.id);
-      } catch {
-        Alert.alert('Couldn’t swap. Check your connection and try again.');
-        return false;
+        const previous = plannedRef.current[workoutId] ?? null;
+        let next: PlannedSwap | null = null;
+        try {
+          if (swapPickAction(workoutId, pick) === 'clear') await clearPlannedSwap(workoutId);
+          else next = await setPlannedSwap(workoutId, pick.kind, pick.id);
+        } catch {
+          Alert.alert('Couldn’t swap. Check your connection and try again.');
+          return false;
+        }
+        if (!mounted.current) return true;
+        put(workoutId, next);
+        const name = next?.name ?? plannedName;
+        const screenReader = await AccessibilityInfo.isScreenReaderEnabled().catch(() => false);
+        if (!mounted.current) return true;
+        showUndo({ workoutId, previous, name }, undoWindowMs(screenReader));
+        if (screenReader) AccessibilityInfo.announceForAccessibility(`Today’s workout is now ${name}. Undo is available.`);
+        return true;
+      } finally {
+        end();
       }
-      if (!mounted.current) return true;
-      put(workoutId, next);
-      const name = next?.name ?? plannedName ?? null;
-      const screenReader = await AccessibilityInfo.isScreenReaderEnabled().catch(() => false);
-      if (!mounted.current) return true;
-      showUndo({ workoutId, previous, name }, undoWindowMs(screenReader));
-      if (screenReader && name) AccessibilityInfo.announceForAccessibility(`Today’s workout is now ${name}. Undo is available.`);
-      return true;
     },
     [put, showUndo],
   );
 
   const undo = useCallback(async (): Promise<void> => {
     const w = undoRef.current;
-    if (!w) return;
+    if (!w || !begin()) return;
     showUndo(null, 0);
     const target = undoTarget(w.previous);
     put(w.workoutId, target.kind === 'set' ? target.swap : null);
@@ -204,6 +235,8 @@ export function useWorkoutSwap(
     } catch {
       Alert.alert('Couldn’t undo. Check your connection and try again.');
       if (mounted.current) readPlanned(key ? key.split(',') : []);
+    } finally {
+      end();
     }
   }, [key, put, readPlanned, showUndo]);
 
@@ -231,5 +264,6 @@ export function useWorkoutSwap(
     undo,
     undoVisible: undoWindow !== null,
     undoName: undoWindow?.name ?? null,
+    busy,
   };
 }
