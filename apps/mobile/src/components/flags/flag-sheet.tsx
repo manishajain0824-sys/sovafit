@@ -28,6 +28,7 @@ import { Button, ErrorText, TextButton } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
+import { SheetHeader, useScrolledUnder } from '@/components/ui/sheet-header';
 import { MY_FLAG_SAVE_FAILED, deleteMyFlag, saveMyFlag, setMyFlagHealed } from '@/lib/my-flags-api';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
@@ -80,6 +81,7 @@ export function FlagSheet({
   const [busy, setBusy] = useState<'save' | 'heal' | 'delete' | null>(null);
   const busyRef = useRef(false);
   const keyboardPad = useKeyboardPad(visible);
+  const header = useScrolledUnder();
 
   useEffect(() => {
     if (!visible) return;
@@ -169,13 +171,18 @@ export function FlagSheet({
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={close}>
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
         <View style={[styles.column, styles.flex, { paddingBottom: keyboardPad }]}>
-          <View style={[styles.row, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
+          <SheetHeader scrolled={header.scrolled}>
             <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header" testID="flag-sheet-title">
               {title}
             </Text>
             <CloseButton testID="flag-sheet-close" onPress={close} />
-          </View>
-          <ScrollView style={styles.flex} contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+          </SheetHeader>
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[1], paddingBottom: space[4], gap: space[4.5] }}
+            keyboardShouldPersistTaps="handled"
+            {...header.scrollProps}
+          >
             {!editing && start === null ? (
               <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="Where is it?">
                 {region ? <Text style={text('sectionHeading')}>Where</Text> : null}

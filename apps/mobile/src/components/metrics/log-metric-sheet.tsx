@@ -28,6 +28,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
+import { SheetHeader, useScrolledUnder } from '@/components/ui/sheet-header';
 
 /** One metric the sheet can log (logChoices: the six built-in ones, then the custom tiles shown). */
 export type LogChoice = ReturnType<typeof logChoices>[number];
@@ -73,6 +74,7 @@ export function LogMetricSheet({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const keyboardPad = useKeyboardPad(visible);
+  const header = useScrolledUnder();
   // The "What" chips always wrap, so every metric (custom ones too) shows at once. With the keyboard up the sheet is
   // short: the form scrolls so the value and the whole date row sit above the pinned Save (b11 review: the date row
   // was cut in half); the chips stay a scroll up.
@@ -158,17 +160,18 @@ export function LogMetricSheet({
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
         {/* The pinned Save stays above the keyboard. */}
         <View style={[styles.column, styles.flex, { paddingBottom: keyboardPad }]}>
-          <View style={[styles.row, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
+          <SheetHeader scrolled={header.scrolled}>
             <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header" testID="metric-sheet-title">
               {title}
             </Text>
             <CloseButton testID="metric-sheet-close" onPress={close} />
-          </View>
+          </SheetHeader>
           <ScrollView
             ref={form.ref}
             style={styles.flex}
-            contentContainerStyle={{ padding: space[4], gap: space[4.5] }}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[1], paddingBottom: space[4], gap: space[4.5] }}
             keyboardShouldPersistTaps="handled"
+            {...header.scrollProps}
           >
             {!editing ? (
               <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="What">

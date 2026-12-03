@@ -16,6 +16,7 @@ import {
 import { Button, ErrorText, TextField } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
+import { SheetHeader, useScrolledUnder } from '@/components/ui/sheet-header';
 import type { ShownError } from '@/lib/error-shown';
 import { METRIC_ADD_FAILED, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, nameTakenMessage, renameMyMetric } from '@/lib/metrics-api';
 import { addMetricHint } from '@/lib/metrics-view';
@@ -290,17 +291,23 @@ function SheetFrame({
 }) {
   const { text, space, sheetTitle } = useTheme();
   const keyboardPad = useKeyboardPad(visible);
+  const header = useScrolledUnder();
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={onClose}>
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
         <View style={[styles.column, styles.flex, { paddingBottom: keyboardPad }]}>
-          <View style={[styles.row, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
+          <SheetHeader scrolled={header.scrolled}>
             <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header" testID={`${testID}-title`}>
               {title}
             </Text>
             <CloseButton testID={`${testID}-close`} onPress={onClose} />
-          </View>
-          <ScrollView style={styles.flex} contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+          </SheetHeader>
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[1], paddingBottom: space[4], gap: space[4.5] }}
+            keyboardShouldPersistTaps="handled"
+            {...header.scrollProps}
+          >
             {children}
           </ScrollView>
           <View style={{ padding: space[4] }}>
