@@ -219,7 +219,10 @@ export async function showCustomMetricForAll(id: string): Promise<Outcome> {
   return { ok: true };
 }
 
-/** Renames a coach's own metric (its values, unit and range stay). */
+/**
+ * Renames a custom metric, the coach's or one this client made (its values, unit and range stay). A name this client's
+ * or an all-client metric already has is 23505 (one message either way, so no other client's name leaks).
+ */
 export async function renameCustomMetric(id: string, name: string): Promise<Outcome> {
   const { workspaceId } = await requireCoach();
   const checked = validateCustomMetricName(name);
@@ -232,14 +235,14 @@ export async function renameCustomMetric(id: string, name: string): Promise<Outc
     .eq('id', id)
     .eq('workspace_id', workspaceId)
     .select('id');
-  if (error?.code === '23505') return fail('measure_name_taken', 'action:metrics.renameCustomMetric');
+  if (error?.code === '23505') return fail('measure_name_taken_scope', 'action:metrics.renameCustomMetric');
   if (error || data.length === 0) return fail('measure_rename_failed', 'action:metrics.renameCustomMetric');
   refresh();
   return { ok: true };
 }
 
 /**
- * "Delete" a coach's own metric: it is archived, so its history stays (on the scan printouts and its own page) but
+ * "Delete" a custom metric (the coach's, or one this client made): it is archived, so its history stays (on the scan printouts and its own page) but
  * its tile, the Log metric chip and the scan form field disappear. Already archived counts as done.
  */
 export async function deleteCustomMetric(id: string): Promise<Outcome> {

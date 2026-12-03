@@ -7,6 +7,7 @@ import {
   formatMetricDelta,
   isMetricTileKey,
   metricEntryMeta,
+  metricScopeChip,
   metricSummary,
   metricToDisplay,
   metricValueParts,
@@ -21,7 +22,7 @@ import {
   type Units,
 } from '@caltracker/shared';
 import { Sparkline } from '@/components/strength/sparkline';
-import { Button } from '@/components/ui';
+import { Button, Chip } from '@/components/ui';
 import { STALE_DEPLOY_MESSAGE } from '@/lib/action-errors';
 import { useLocalToday } from '@/lib/local-today';
 import { bodyMetricHref } from '@/lib/metrics-paths';
@@ -136,7 +137,7 @@ export function MetricsView({
 
       <ProgressSection
         workspaceId={workspaceId}
-        client={{ id: client.id, name: client.name }}
+        client={{ id: client.id, name: client.name, firstName: client.firstName }}
         units={units}
         data={progress}
         readOnly={readOnly}
@@ -196,11 +197,20 @@ function MetricCard({
   onLog: () => void;
 }) {
   const { key, latest, change, points } = summary;
-  const label = def.label;
+  // "Maya only" on a metric the coach made for this client, "Added by client" on one the client made.
+  const chip = metricScopeChip(def, 'coach', client.firstName);
+  const label = chip ? (
+    <span className={styles.nameRow}>
+      <span className={styles.name}>{def.label}</span>
+      <Chip tone={def.createdBy === 'client' ? 'info' : 'neutral'} phSafe={def.createdBy === 'client'}>{chip}</Chip>
+    </span>
+  ) : (
+    <span className={styles.name}>{def.label}</span>
+  );
   if (!latest) {
     const body = (
       <>
-        <span className={styles.name}>{label}</span>
+        {label}
         <span className={styles.notYet}>
           Not logged yet{readOnly ? null : <> · <span className={styles.logHint}>+ Log</span></>}
         </span>
@@ -221,9 +231,9 @@ function MetricCard({
   const href = `${bodyMetricHref(client.id, encodeURIComponent(key))}${range === '1y' ? '' : `?range=${range}`}`;
   return (
     // No aria-label: the visible text, in reading order, is the link's name ("Weight 68.4 kg −2.1 kg over 1 year Today ·
-    // logged by Maya"); the grid places the change top right.
+    // logged by Maya", "Biceps Maya only 13.4 in …"); the grid places the change top right.
     <Link href={href} className={styles.card} data-metric={key}>
-      <span className={styles.name}>{label}</span>
+      {label}
       <span className={styles.value}>
         <span className={styles.number}>{parts.value}</span>{' '}
         <span className={styles.unit}>{parts.unit}</span>

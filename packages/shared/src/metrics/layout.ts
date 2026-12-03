@@ -90,3 +90,23 @@ export function moveMetricTile(tiles: readonly MetricTile[], key: string, to: nu
 export function setMetricTileShown(tiles: readonly MetricTile[], key: string, shown: boolean): MetricTile[] {
   return tiles.map((t) => (t.def.key === key ? { ...t, shown } : t));
 }
+
+/**
+ * A layout after show_custom_metric_for_all (migration 20261202130200_metric_layouts_for_all.sql), so the coach site's
+ * copy matches the saved one without a reload. The default layout, never saved, starts as the six standard tiles; a
+ * client without a layout of their own keeps none. The metric is added last when the layout doesn't list it; a layout
+ * that hides it keeps hiding it, unless `unhide` (a one-client metric just shown for all clients).
+ */
+export function metricLayoutShowingForAll(
+  layout: MetricLayout | null,
+  key: string,
+  unhide: boolean,
+  which: 'default' | 'client',
+): MetricLayout | null {
+  const base = layout ?? (which === 'default' ? { order: [...METRIC_KEYS], hidden: [] } : null);
+  if (!base) return null;
+  const hidden = base.hidden.includes(key);
+  if (hidden && !unhide) return layout ?? base;
+  const order = base.order.includes(key) ? [...base.order] : [...base.order, key];
+  return { order, hidden: base.hidden.filter((k) => k !== key) };
+}

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type Call = { op: string; payload?: unknown; filters: Record<string, unknown> };
 const calls: Call[] = [];
 let updateRows: unknown[] = [];
+let updateError: { code: string; message: string } | null = null;
 let insertError: { code: string; message: string } | null = null;
 let existing: unknown = { id: 'x' };
 let deleteRows: unknown[] = [{ id: 'x' }];
@@ -14,7 +15,7 @@ function query() {
   const call: Call = { op: 'select', filters: {} };
   const result = () => {
     calls.push(call);
-    if (call.op === 'update') return { data: updateRows, error: null };
+    if (call.op === 'update') return { data: updateError ? null : updateRows, error: updateError };
     if (call.op === 'insert') return { data: insertError ? null : { id: insertedId }, error: insertError };
     if (call.op === 'delete') return { data: deleteRows, error: null };
     return { data: existing, error: null };
@@ -61,6 +62,7 @@ const input = { id: ID, clientId: CLIENT, metricKey: 'vo2_max' as const, measure
 beforeEach(() => {
   calls.length = 0;
   updateRows = [];
+  updateError = null;
   insertError = null;
   existing = { id: 'x' };
   deleteRows = [{ id: 'x' }];
@@ -230,6 +232,10 @@ describe('renameCustomMetric and deleteCustomMetric', () => {
     expect(await renameCustomMetric(ID, ' ')).toEqual({ ok: false, code: 'measure_name_invalid' });
     updateRows = [];
     expect(await renameCustomMetric(ID, 'Hips')).toEqual({ ok: false, code: 'measure_rename_failed' });
+  });
+  it('a name this client or all clients already have is measure_name_taken_scope', async () => {
+    updateError = { code: '23505', message: 'duplicate' };
+    expect(await renameCustomMetric(ID, 'Hips')).toEqual({ ok: false, code: 'measure_name_taken_scope' });
   });
   it('deletes by archiving (history kept)', async () => {
     expect(await deleteCustomMetric(ID)).toEqual({ ok: true });

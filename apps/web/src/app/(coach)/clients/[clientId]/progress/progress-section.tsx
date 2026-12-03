@@ -36,7 +36,7 @@ export function ProgressSection({
   scanRequest = 0,
 }: {
   workspaceId: string;
-  client: { id: string; name: string };
+  client: { id: string; name: string; firstName: string };
   units: Units;
   data: ProgressData;
   readOnly: boolean;
@@ -309,7 +309,7 @@ export function ProgressSection({
         />
       ) : null}
 
-      {managing ? <MeasuresDialog customs={customs} onClose={() => setManaging(false)} /> : null}
+      {managing ? <MeasuresDialog client={{ id: client.id, firstName: client.firstName }} customs={customs} onClose={() => setManaging(false)} /> : null}
 
       {deleting ? (
         <DeleteScanDialog

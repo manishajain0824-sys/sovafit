@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { METRIC_KEYS } from '../../src/metrics/catalogue';
 import type { CustomMetricRecord } from '../../src/metrics/catalogue';
-import { clientCustomTiles, metricLayoutOf, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from '../../src/metrics/layout';
+import { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from '../../src/metrics/layout';
 
 const A = '0b7a3c4e-1f2d-4a5b-9c8d-7e6f5a4b3c2d';
 const B = '1c8b4d5f-2a3e-4b6c-8d9e-8f7a6b5c4d3e';
@@ -93,5 +93,26 @@ describe('one-client metrics', () => {
     expect(clientCustomTiles(layout, list).map((d) => d.key)).toEqual([`custom:${D}`, `custom:${A}`, `custom:${E}`, `custom:${F}`]);
     // With no layout: one-client and client-made ones show, all-client ones do not.
     expect(clientCustomTiles(null, list).map((d) => d.key)).toEqual([`custom:${D}`, `custom:${E}`, `custom:${F}`]);
+  });
+});
+
+describe('metricLayoutShowingForAll (what show_custom_metric_for_all writes, kept in step on the coach site)', () => {
+  const key = `custom:${A}`;
+  it('the default layout, never saved: the six standard tiles, then the metric', () => {
+    expect(metricLayoutShowingForAll(null, key, false, 'default')).toEqual({ order: [...METRIC_KEYS, key], hidden: [] });
+  });
+  it('a client with no layout of their own keeps none', () => {
+    expect(metricLayoutShowingForAll(null, key, true, 'client')).toBeNull();
+  });
+  it('appends it when missing; a layout that already lists it is left alone', () => {
+    expect(metricLayoutShowingForAll({ order: ['weight_kg'], hidden: [] }, key, false, 'default')).toEqual({ order: ['weight_kg', key], hidden: [] });
+    const listed = { order: [key, 'weight_kg'], hidden: [] };
+    expect(metricLayoutShowingForAll(listed, key, false, 'client')).toEqual(listed);
+  });
+  it('a layout that hides it keeps hiding it, unless the metric was just widened (unhide)', () => {
+    const hiding = { order: ['weight_kg'], hidden: [key] };
+    expect(metricLayoutShowingForAll(hiding, key, false, 'client')).toEqual(hiding);
+    expect(metricLayoutShowingForAll(hiding, key, true, 'client')).toEqual({ order: ['weight_kg', key], hidden: [] });
+    expect(metricLayoutShowingForAll({ order: [key], hidden: [key] }, key, true, 'default')).toEqual({ order: [key], hidden: [] });
   });
 });

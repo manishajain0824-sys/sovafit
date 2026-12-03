@@ -21,7 +21,8 @@ export async function generateMetadata({ params }: { params: Promise<{ clientId:
 
 /**
  * One body metric for a client (Metrics › Body): the latest value, a chart over 3 months / 1 year / all (?range=), and
- * every entry, newest first. The coach's own entries can be edited or deleted here; scan values open their printout.
+ * every entry, newest first. The coach edits typed-in values (theirs and the client's) and deletes any Metrics value
+ * (Apple Health ones too, without Edit); scan values open their printout.
  */
 export default async function BodyMetricPage({ params }: { params: Promise<{ clientId: string; metricKey: string }> }) {
   const { workspaceId, units } = await requireCoach();
