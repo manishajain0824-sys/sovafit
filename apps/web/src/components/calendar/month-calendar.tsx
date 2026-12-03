@@ -23,6 +23,7 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent,
 import { calendarSwipeStep, isLiveWorkout, phoneCalendarDay } from '@caltracker/shared';
 import type { IsoDate, WorkoutPreview } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
+import { pendingSwapNote } from '@/lib/workout-swaps';
 import { replaceParam } from '@/lib/url-state';
 import { formatDayMonth, formatLongDay, formatShortDay, formatWeekday } from './format';
 import styles from './calendar.module.css';
@@ -45,6 +46,11 @@ export type CalendarItem = {
   swapNote?: string;
   /** A planned workout the client swapped for another (it stays on its day): "Swapped", never Missed. */
   swapped?: boolean;
+  /**
+   * A swap the client chose but hasn't done yet (planned_swaps): the chosen workout's name. Shown as "Swapped for B ·
+   * not done yet" (pendingSwapNote), never Missed. Absent when done or swapped by a completed log (those win).
+   */
+  swappedFor?: string;
   /** Its first exercises, shown on the taller week-view cards. */
   preview?: WorkoutPreview;
   /** Its finished log was logged by the coach (an in-person session), not by the client. */
@@ -552,7 +558,8 @@ function DayItems({
             logHref={logHref}
             showPreview={showPreview}
             href={itemHref ? itemHref(item, editable) : null}
-            missed={item.logId === null && !item.swapped && today !== null && date < today}
+            pendingSwap={pendingSwapNote(item, date, today)}
+            missed={item.logId === null && !item.swapped && !item.swappedFor && today !== null && date < today}
             live={item.liveSync !== undefined && today !== null && isLiveWorkout({ ...item.liveSync, date }, today)}
           />
         ),
@@ -591,6 +598,7 @@ function DayItem({
   logHref,
   href,
   missed,
+  pendingSwap,
   showPreview,
   live,
 }: {
@@ -602,6 +610,8 @@ function DayItem({
   href: string | null;
   /** Planned, its day has passed (in the viewer's zone) and no finished log. */
   missed: boolean;
+  /** "Swapped for B · not done yet": a swap the client chose but hasn't done (pendingSwapNote), or null. */
+  pendingSwap: string | null;
   /** Kept up to date by the program's Live Sync. */
   live: boolean;
   date: IsoDate;
@@ -755,6 +765,7 @@ function DayItem({
       ) : null}
       {item.logId && item.loggedByCoach ? <span className={styles.coachNote}>Logged by coach</span> : null}
       {!item.logId && item.swapped ? <span className={styles.coachNote}>Swapped by client</span> : null}
+      {pendingSwap ? <span className={styles.coachNote}>{pendingSwap}</span> : null}
       {!item.logId && item.inProgress && !missed ? (
         <span className={styles.inProgressNote}>
           <span aria-hidden="true" className={styles.inProgressDot} />

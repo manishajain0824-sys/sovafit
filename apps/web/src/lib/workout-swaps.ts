@@ -3,7 +3,7 @@
 // on the client's Training tab and in Activity. workout_logs.replaces_workout_id has no foreign key (see
 // 20261129100000_workout_swap.sql), so the planned workouts' names are read here, in one query.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { swapHeadline, type Database } from '@caltracker/shared';
+import { plannedSwapNote, swapHeadline, type Database, type IsoDate } from '@caltracker/shared';
 
 /** The swap columns of a workout_logs row (null on every log that isn't a swap). */
 export type SwapColumns = { replaces_workout_id: string | null; swap_kind: string | null };
@@ -27,4 +27,32 @@ export async function loadPlannedNames(
 export function swapText(row: SwapColumns & { name: string }, plannedNames: ReadonlyMap<string, string>): SwapText | null {
   if (!row.replaces_workout_id || (row.swap_kind !== 'past' && row.swap_kind !== 'own')) return null;
   return swapHeadline(row.name, { kind: row.swap_kind, plannedName: plannedNames.get(row.replaces_workout_id) ?? null });
+}
+
+/** A planned_swaps row as the coach's calendar needs it: the planned workout and the chosen workout's name. */
+export type PlannedSwapRow = { workout_id: string; name: string };
+
+/**
+ * Swap today's workout without starting it: a planned workout the client swapped but hasn't done yet gets
+ * `swappedFor` (the chosen workout's name). A finished log or a completed swap log (`swapped`) always wins, so those
+ * get nothing (the stored swap is kept after the swap is saved). Returns new entries; the input is left as it was.
+ */
+export function applyPlannedSwaps<T extends { id: string; logId?: string | null; swapped?: boolean; swappedFor?: string }>(
+  entries: readonly T[],
+  rows: readonly PlannedSwapRow[],
+): T[] {
+  const chosen = new Map(rows.map((r) => [r.workout_id, r.name]));
+  return entries.map((e) => {
+    const name = chosen.get(e.id);
+    return name !== undefined && !e.logId && !e.swapped ? { ...e, swappedFor: name } : e;
+  });
+}
+
+/**
+ * The coach's line for a planned workout the client swapped but hasn't done ("Swapped for Upper B · not done yet",
+ * "· not done" once its day has passed; such a workout is never Missed), or null when there is none. A done workout or
+ * a completed swap log wins. Before the browser knows its today, the day counts as not passed.
+ */
+export function pendingSwapNote(w: { logId?: string | null; swapped?: boolean; swappedFor?: string }, date: IsoDate, today: IsoDate | null): string | null {
+  return !w.logId && !w.swapped && w.swappedFor ? plannedSwapNote(w.swappedFor, date, today ?? date) : null;
 }

@@ -22,7 +22,7 @@ import { loadClientStrength, type ClientStrength } from '@/lib/client-strength';
 import { loadPickerHistory, pickerHints, type PickerHints } from '@/lib/picker-hints';
 import { changesFromPlan, type PlanChangeLogRow } from '@/lib/plan-changes';
 import { isClientAdded, resolvedPlanLinks } from '@/lib/plan-links';
-import { loadPlannedNames, swapText } from '@/lib/workout-swaps';
+import { applyPlannedSwaps, loadPlannedNames, swapText } from '@/lib/workout-swaps';
 
 // The Training tab's reads (the calendar, the last and next workout cards, stickers and strength), in the browser with
 // the coach's own token: the same queries the server page made (RLS and the two-step check limit them alike).
@@ -266,18 +266,25 @@ export async function loadTraining(
   const libraryIds = new Set(inLibrary);
   for (const e of entries) if (libraryIds.has(e.id)) e.inLibrary = true;
 
-  // Swap today's workout: the planned workouts the client replaced say "Swapped" instead of Missed.
+  // Swap today's workout: the planned workouts the client replaced say "Swapped" instead of Missed. A swap the client
+  // chose but hasn't done yet (planned_swaps) says "Swapped for B · not done yet"; a completed swap log wins. Neither
+  // read is worth an error page: a failed one just shows the plain workout.
   const plannedIds = [...new Set([...entries, ...nearbyEntries].map((e) => e.id))];
   const swappedIds = new Set<string>();
+  let plannedSwaps: { workout_id: string; name: string }[] = [];
   if (plannedIds.length > 0) {
-    const { data: swapLogs } = await supabase
-      .from('workout_logs')
-      .select('replaces_workout_id')
-      .eq('workspace_id', workspaceId)
-      .eq('client_id', clientId)
-      .eq('status', 'completed')
-      .in('replaces_workout_id', plannedIds);
+    const [{ data: swapLogs }, { data: pending }] = await Promise.all([
+      supabase
+        .from('workout_logs')
+        .select('replaces_workout_id')
+        .eq('workspace_id', workspaceId)
+        .eq('client_id', clientId)
+        .eq('status', 'completed')
+        .in('replaces_workout_id', plannedIds),
+      supabase.from('planned_swaps').select('workout_id, name').eq('workspace_id', workspaceId).eq('client_id', clientId).in('workout_id', plannedIds),
+    ]);
     for (const l of swapLogs ?? []) if (l.replaces_workout_id) swappedIds.add(l.replaces_workout_id);
+    plannedSwaps = pending ?? [];
   }
   for (const e of [...entries, ...nearbyEntries]) if (!e.logId && swappedIds.has(e.id)) e.swapped = true;
 
@@ -291,8 +298,8 @@ export async function loadTraining(
     });
 
   return {
-    entries,
-    nearby: nearbyEntries,
+    entries: applyPlannedSwaps(entries, plannedSwaps),
+    nearby: applyPlannedSwaps(nearbyEntries, plannedSwaps),
     clientLogs: toClientLogs(unplanned.data),
     nearbyClientLogs: toClientLogs(recentOwn.data),
     assignments: assignments.data.map((a) => ({
