@@ -82,7 +82,7 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
           <Logo className={styles.logoFull} />
           <Logo variant="mark" className={styles.logoMark} />
           <p className={styles.workspace}>{workspaceName}</p>
-          {/* Desktop: beside the logo; iPad: under the owl at the top of the rail (the iPhone's is in each page header). */}
+          {/* Desktop: beside the logo; iPad: beside the owl at the top of the rail (the iPhone's is in each page header). */}
           <NotificationBell placement="sidebar" />
           <NotificationBell placement="rail" />
         </div>

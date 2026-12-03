@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { COACH_PASSWORD, deleteCoach, newCoachWithClient, signInAs, unique } from './assign-helpers';
-import { WEB_URL, serviceClient, vouchForSession } from './helpers';
+import { serviceClient, vouchForSession } from './helpers';
 
 // The coach's bell (spec 2026-12-02-client-metrics): a value a client types in the app shows as a count on the bell and
 // "New value" on their Clients row; opening the line goes to their Metrics and clears both. Apple Health imports and
@@ -166,36 +166,39 @@ test("an Apple Health import or the coach's own value adds nothing", async ({ pa
   }
 });
 
+// One test per size (each signs in once): looping all three in one test ran past the 30 s limit on CI. The phone has
+// one bell per main page header, so it checks every main page; on iPad and desktop the bell is in the shared menu, so
+// Home and Clients are enough there.
 const SIZES = [
-  { name: 'phone', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-  { name: 'iPad rail', viewport: { width: 820, height: 1180 }, isMobile: false, hasTouch: true },
-  { name: 'desktop', viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false },
+  { name: 'phone', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, paths: ['/home', '/clients', '/messages', '/workouts'] },
+  { name: 'iPad rail', viewport: { width: 820, height: 1180 }, isMobile: false, hasTouch: true, paths: ['/home', '/clients'] },
+  { name: 'desktop', viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false, paths: ['/home', '/clients'] },
 ] as const;
 
-test('the bell is reachable at phone, iPad rail and desktop sizes', async ({ browser }) => {
-  const s = await setup();
-  try {
-    await logAsClient(s, s.maya, 'weight_kg', 70);
-    for (const size of SIZES) {
-      const context = await browser.newContext({ baseURL: WEB_URL, viewport: size.viewport, isMobile: size.isMobile, hasTouch: size.hasTouch });
-      const page = await context.newPage();
+for (const size of SIZES) {
+  test.describe(`at ${size.name} size`, () => {
+    test.use({ viewport: size.viewport, isMobile: size.isMobile, hasTouch: size.hasTouch });
+
+    test(`the bell is reachable (${size.name})`, async ({ page }) => {
+      const s = await setup();
       try {
+        await logAsClient(s, s.maya, 'weight_kg', 70);
         await signInAs(page, s.email);
-        for (const path of ['/home', '/clients', '/messages', '/workouts']) {
-          // Phone: one bell per main page header; iPad and desktop: the one in the menu.
+        for (const path of size.paths) {
           if (path !== '/home') await page.goto(path);
-          await expect(bell(page), `${size.name} ${path}`).toHaveCount(1);
-          await expect(bell(page), `${size.name} ${path}`).toHaveAccessibleName('Notifications, 1 unread');
+          await expect(bell(page), path).toHaveCount(1);
+          await expect(bell(page), path).toHaveAccessibleName('Notifications, 1 unread');
         }
-        await page.goto('/clients');
+        if (size.paths.at(-1) !== '/clients') await page.goto('/clients');
         const box = await bell(page).boundingBox();
-        expect(box, size.name).not.toBeNull();
-        expect(box!.width, size.name).toBeGreaterThanOrEqual(44);
+        expect(box).not.toBeNull();
+        expect(box!.width).toBeGreaterThanOrEqual(44);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
         await bell(page).click();
         await expect(panel(page)).toBeVisible();
         await expect(panel(page).getByRole('link', { name: /Maya logged Weight/ })).toBeVisible();
         const p = await panel(page).boundingBox();
-        expect(p!.x + p!.width, size.name).toBeLessThanOrEqual(size.viewport.width);
+        expect(p!.x + p!.width).toBeLessThanOrEqual(size.viewport.width);
         // Escape closes it and puts focus back on the bell.
         await page.keyboard.press('Escape');
         await expect(panel(page)).toBeHidden();
@@ -207,10 +210,8 @@ test('the bell is reachable at phone, iPad rail and desktop sizes', async ({ bro
         await expect(panel(page)).toBeHidden();
         await expect(page).toHaveURL(/\/clients$/);
       } finally {
-        await context.close();
+        await teardown(s);
       }
-    }
-  } finally {
-    await teardown(s);
-  }
-});
+    });
+  });
+}

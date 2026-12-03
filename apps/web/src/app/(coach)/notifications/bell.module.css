@@ -39,6 +39,11 @@
   .sidebar { display: none; }
   .rail { display: inline-grid; }
 }
+/* On the iPad rail the bell sits beside the owl near the rail's edge: keep the count inside the rail (it scrolls, so
+   anything past its edge is clipped). */
+@media (min-width: 600px) and (max-width: 1199.98px) {
+  .rail .badge { right: -2px; }
+}
 @media (max-width: 599.98px) {
   .rail { display: none; }
   .phone { display: inline-grid; }
