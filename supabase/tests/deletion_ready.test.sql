@@ -43,6 +43,7 @@ select is(
     'client_tasks(client_id)>auth.users:c', 'client_tasks(created_by)>auth.users:n',
     'closed_workspace_clients(user_id)>auth.users:c',
     'coach_meals(created_by)>auth.users:n',
+    'coach_notifications(client_id)>auth.users:c', 'coach_notifications(recipient_id)>auth.users:c',
     -- Coach sign-in security: a coach's own rows; erased with the account (coach_signin_security.test.sql checks).
     'coach_passkeys(user_id)>auth.users:c', 'coach_recovery_codes(user_id)>auth.users:c', 'coach_secure_sessions(user_id)>auth.users:c',
     'coach_security(user_id)>auth.users:c', 'coach_security_events(user_id)>auth.users:c',
@@ -209,6 +210,10 @@ values (:'ws', :'vic', 'vo2_max', 40, current_date, 'manual', 'coach', :'coach',
 insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role, entered_by,
   edited_by, edited_by_role)
 values (:'ws', :'kay', 'waist_cm', 70, current_date, 'manual', 'coach', :'coach', :'vic', 'coach');
+-- The coach's bell line about Vic's typed waist value (coach_notifications: goes with Vic).
+insert into public.coach_notifications (workspace_id, recipient_id, client_id, kind, metric_key, value, body_metric_id)
+select :'ws', :'coach', :'vic', 'metric_logged', 'waist_cm', 80, b.id
+from public.body_metrics b where b.client_id = :'vic' and b.metric_key = 'waist_cm';
 -- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
 insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
   (:'ws', null, array['waist_cm'], :'vic');

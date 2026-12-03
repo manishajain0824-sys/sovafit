@@ -22,7 +22,7 @@ select is(
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
     'assessment_tests', 'assessments',
     'award_bonus_queue', 'awards', 'billing_email_log', 'billing_events', 'billing_payments', 'body_measurements', 'body_metrics', 'client_documents', 'client_flags', 'client_form_answers', 'client_forms', 'client_goals', 'client_invite_plan_items', 'client_invites',
-    'client_limitations', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_meals', 'coach_signups', 'communities', 'community_blocks',
+    'client_limitations', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_meals', 'coach_notifications', 'coach_signups', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
     'exercises', 'form_pins', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'nutrition_targets',
@@ -273,6 +273,9 @@ values (:'ws', :'vic', current_date, :'coach', 'coach') returning id as scan \gs
 insert into public.body_measurement_values (measurement_id, metric_key, value) values (:'scan', 'weight_kg', 80);
 insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role, entered_by)
 values (:'ws', :'vic', 'waist_cm', 80, current_date, 'manual', 'coach', :'coach');
+-- A bell line for the coach about Vic's weigh-in (coach_notifications).
+insert into public.coach_notifications (workspace_id, recipient_id, client_id, kind, metric_key, value, measurement_id)
+values (:'ws', :'coach', :'vic', 'metric_logged', 'weight_kg', 80, :'scan');
 select gen_random_uuid() as doc_file \gset
 insert into public.client_documents (workspace_id, client_id, name, storage_path, content_type, size_bytes, uploaded_by)
 values (:'ws', :'vic', 'InBody', :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf', 'application/pdf', 100, :'coach');

@@ -1019,6 +1019,8 @@ export type Database = {
         Row: {
           client_id: string
           created_at: string
+          edited_by: string | null
+          edited_by_role: string | null
           entered_by: string | null
           entered_by_role: string
           external_id: string | null
@@ -1034,6 +1036,8 @@ export type Database = {
         Insert: {
           client_id: string
           created_at?: string
+          edited_by?: string | null
+          edited_by_role?: string | null
           entered_by?: string | null
           entered_by_role: string
           external_id?: string | null
@@ -1049,6 +1053,8 @@ export type Database = {
         Update: {
           client_id?: string
           created_at?: string
+          edited_by?: string | null
+          edited_by_role?: string | null
           entered_by?: string | null
           entered_by_role?: string
           external_id?: string | null
@@ -1827,6 +1833,70 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "coach_meals_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      coach_notifications: {
+        Row: {
+          body_metric_id: string | null
+          client_id: string
+          created_at: string
+          id: string
+          kind: string
+          measurement_id: string | null
+          metric_key: string
+          read_at: string | null
+          recipient_id: string
+          value: number
+          workspace_id: string
+        }
+        Insert: {
+          body_metric_id?: string | null
+          client_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          measurement_id?: string | null
+          metric_key: string
+          read_at?: string | null
+          recipient_id: string
+          value: number
+          workspace_id: string
+        }
+        Update: {
+          body_metric_id?: string | null
+          client_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          measurement_id?: string | null
+          metric_key?: string
+          read_at?: string | null
+          recipient_id?: string
+          value?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_notifications_body_metric_id_fkey"
+            columns: ["body_metric_id"]
+            isOneToOne: false
+            referencedRelation: "body_metrics"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_measurement_id_fkey"
+            columns: ["measurement_id"]
+            isOneToOne: false
+            referencedRelation: "body_measurements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -2734,7 +2804,10 @@ export type Database = {
       custom_metrics: {
         Row: {
           archived_at: string | null
+          client_id: string | null
           created_at: string
+          created_by: string | null
+          created_by_role: string
           decimals: number
           id: string
           kind: string
@@ -2746,7 +2819,10 @@ export type Database = {
         }
         Insert: {
           archived_at?: string | null
+          client_id?: string | null
           created_at?: string
+          created_by?: string | null
+          created_by_role?: string
           decimals?: number
           id?: string
           kind?: string
@@ -2758,7 +2834,10 @@ export type Database = {
         }
         Update: {
           archived_at?: string | null
+          client_id?: string | null
           created_at?: string
+          created_by?: string | null
+          created_by_role?: string
           decimals?: number
           id?: string
           kind?: string
@@ -5573,6 +5652,10 @@ export type Database = {
           workspace_id: string
         }[]
       }
+      mark_coach_notifications_read: {
+        Args: { p_client?: string; p_ids?: string[] }
+        Returns: number
+      }
       mark_community_notifications_read: { Args: never; Returns: undefined }
       mark_conversation_read: {
         Args: { p_conversation_id: string }
@@ -5602,6 +5685,7 @@ export type Database = {
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
       my_locked_workspaces: { Args: never; Returns: string[] }
+      my_metric_layout: { Args: { p_workspace: string }; Returns: Json }
       my_pending_invite: {
         Args: never
         Returns: {
@@ -5861,6 +5945,7 @@ export type Database = {
       }
       set_share_usage: { Args: { p_on: boolean }; Returns: undefined }
       shares_workspace_with: { Args: { other: string }; Returns: boolean }
+      show_custom_metric_for_all: { Args: { p_id: string }; Returns: undefined }
       signup_check_code: {
         Args: { p_code_hash: string; p_id: string }
         Returns: Json
