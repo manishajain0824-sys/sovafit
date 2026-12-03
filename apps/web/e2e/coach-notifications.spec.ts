@@ -88,6 +88,12 @@ test('a client value shows a count on the bell and "New value" on Clients; tappi
     await expect(panel(page)).toBeHidden();
     await expect(bell(page)).toHaveAccessibleName('Notifications');
 
+    // Back to the list (the browser's cached copy): the mark is gone without a reload.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/clients$/);
+    await expect(clientRow(page, s.maya.id)).toBeVisible();
+    await expect(clientRow(page, s.maya.id).getByText('New value', { exact: true })).toHaveCount(0);
+
     await page.goto('/clients');
     await expect(clientRow(page, s.maya.id)).toBeVisible();
     await expect(clientRow(page, s.maya.id).getByText('New value', { exact: true })).toHaveCount(0);
@@ -99,7 +105,7 @@ test('a client value shows a count on the bell and "New value" on Clients; tappi
   }
 });
 
-test('Mark all read empties the count', async ({ page }) => {
+test('Mark all read empties the count and clears "New value" on Clients at once', async ({ page }) => {
   const s = await setup();
   try {
     await logAsClient(s, s.maya, 'weight_kg', 70);
@@ -107,6 +113,8 @@ test('Mark all read empties the count', async ({ page }) => {
     await signInAs(page, s.email);
     await page.goto('/clients');
     await expect(bell(page)).toHaveAccessibleName('Notifications, 2 unread');
+    await expect(clientRow(page, s.maya.id).getByText('New value', { exact: true })).toBeVisible();
+    await expect(clientRow(page, s.leo.id).getByText('New value', { exact: true })).toBeVisible();
     await bell(page).click();
     await expect(panel(page).getByRole('link')).toHaveCount(2);
     await expect(panel(page).getByRole('link', { name: /Leo logged Body fat 18\.5%/ })).toBeVisible();
@@ -116,6 +124,8 @@ test('Mark all read empties the count', async ({ page }) => {
     await expect(panel(page).getByText('New', { exact: true })).toHaveCount(0);
     const left = await admin.from('coach_notifications').select('id').eq('recipient_id', s.coachId).is('read_at', null);
     expect(left.data).toEqual([]);
+    // No reload: the list reads its data again as soon as the count drops.
+    await expect(page.getByText('New value', { exact: true })).toHaveCount(0);
 
     await page.reload();
     await expect(clientRow(page, s.maya.id)).toBeVisible();
