@@ -6,7 +6,7 @@
 // planned workouts as written (this week up to today and the two before), started as a fresh copy. "Repeat what you did": the
 // client's own, dated, tagged "Changed" when they differed from the plan; a Changed row opens to say how, then offers
 // "Do my version" or "Coach's version". A workout done exactly as planned shows only under the coach.
-// Search (owner-approved, 2 Dec 2026): above 8 workouts a field under the intro filters both groups live by the
+// Search (owner-approved, 2 Dec 2026): whenever any workout is listed, a field under the intro filters both groups live by the
 // workout's name and its exercises' names (workout-picker-search.ts); Build my own always stays.
 import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';

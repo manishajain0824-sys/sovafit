@@ -67,6 +67,13 @@ import {
   exerciseSetProgress,
   weightUnitOf,
   type UnitsLike,
+  cardioSpeed,
+  inclineInput,
+  isCardio,
+  levelInput,
+  rowWords,
+  stepName,
+  type CardioSpeed,
 } from '@caltracker/shared';
 import type { Feeling } from '@caltracker/shared';
 import { parseActualInput } from './active-log-logic';
@@ -499,11 +506,13 @@ export type RowModel = {
   last: string | null;
   /** The next set to do on a superset page: the set after the last tick (ticking exercise 1 moves this to exercise 2). */
   current: boolean;
-  /** Its set menu offers "Add drop set": an exercise with weight, and not a warm-up. */
+  /** Its set menu offers "Add drop set": an exercise with weight, and not a warm-up (never cardio). */
   canDrop: boolean;
+  /** Cardio only: the average speed and pace from the row's time and distance (typed or pre-filled), else null. */
+  speed?: CardioSpeed | null;
 };
 
-const FIELD_ORDER: readonly StepField[] = ['weight', 'reps', 'duration', 'distance'];
+const FIELD_ORDER: readonly StepField[] = ['weight', 'reps', 'duration', 'distance', 'incline', 'level'];
 
 /**
  * Weight per side (approved LG3 board): every weight of the exercise reads "35 lb each", the column "LB EACH". The
@@ -534,6 +543,11 @@ function cellFor(field: StepField, set: LogSetDoc, values: SetValues, units: Uni
       const show = (v: number | null) => (v === null ? '' : String(fromMeters(v, unit)));
       return { field, heading: unit.toUpperCase(), unit, value: show(set.actualDistanceM), placeholder: show(values.distanceM) };
     }
+    // Cardio extras (optional): treadmill incline in %, a bike / rower / stair machine's level.
+    case 'incline':
+      return { field, heading: 'INCLINE %', unit: '%', value: inclineInput(set.actualInclinePct), placeholder: inclineInput(values.inclinePct) };
+    case 'level':
+      return { field, heading: 'LEVEL', unit: 'level', value: levelInput(set.actualLevel), placeholder: levelInput(values.level) };
   }
 }
 
@@ -585,7 +599,8 @@ export function setRows(
   const eachSide = ex.eachSide === true;
   const { weightPerSide } = sideOpts(ex);
   // The headings are the shared set columns' ("LB EACH | REPS EACH | TIME"; "LB EACH"), one per field logged.
-  const headings = new Map(setColumns(ex.trackingType, units, { eachSide, weightPerSide }).map((c) => [c.field, c.heading]));
+  const headings = new Map(setColumns(ex.trackingType, units, { eachSide, weightPerSide, perSide: ex.perSide }).map((c) => [c.field, c.heading]));
+  const cardio = isCardio(ex.trackingType);
   const indexes = setIndexes ?? ex.sets.map((_, i) => i);
   const lastBySet = lastFor(ex.sets, lastTime);
   const bodyweight = isBodyweight(ex);
@@ -598,8 +613,10 @@ export function setRows(
     const isDrop = set.setType === 'drop';
     const tagKind: RowTag = set.setType === 'warmup' ? 'warmup' : isDrop ? 'drop' : set.target.toFailure ? 'failure' : 'normal';
     const tag = tagKind === 'warmup' ? 'W' : tagKind === 'drop' ? '↓ Drop' : tagKind === 'failure' ? 'F' : String(working);
-    const name =
-      tagKind === 'warmup'
+    // Cardio is one session ("Session"), or intervals once there is more than one row.
+    const name = cardio
+      ? stepName(ex, si)
+      : tagKind === 'warmup'
         ? `Warm-up ${warmups}`
         : tagKind === 'normal'
           ? `Set ${working}`
@@ -630,7 +647,10 @@ export function setRows(
       deletable: deletableSets(ex).has(set.id),
       last: lastCellText(lastBySet[si] ?? null, ex.trackingType, units),
       current: false,
-      canDrop: dropPlan(ex, set.id, weightUnitOf(units), lastSets) !== null,
+      // Cardio has intervals, never drop sets.
+      canDrop: !cardio && dropPlan(ex, set.id, weightUnitOf(units), lastSets) !== null,
+      // In the user's distance unit (both unit preferences, #157): km/h or mph.
+      speed: cardio ? cardioSpeed(set.actualDurationS ?? values.durationS, set.actualDistanceM ?? values.distanceM, units) : null,
     };
   });
 }
@@ -649,7 +669,8 @@ export function deleteChoices(ex: LogExerciseDoc, units: UnitsLike, lastSets: re
         if (!v) return [];
         return [c.field === 'duration' ? v : `${v} ${c.unit}`];
       });
-      return { setId: r.setId, title: parts.length > 0 ? `${r.name} · ${parts.join(' × ')}` : r.name };
+      // Cardio's numbers aren't multiplied: "Session · 30:00 · 3 km".
+      return { setId: r.setId, title: parts.length > 0 ? `${r.name} · ${parts.join(isCardio(ex.trackingType) ? ' · ' : ' × ')}` : r.name };
     });
 }
 
@@ -664,6 +685,10 @@ export function restLine(ex: LogExerciseDoc): string | null {
 
 export type ExerciseModel = {
   exerciseIndex: number;
+  /** Cardio (treadmill, bike...): one session with intervals, no sets or drop sets. */
+  cardio: boolean;
+  /** "Sets" / "+ Add set", or "Session" / "+ Add interval" for cardio (shared rowWords). */
+  words: { heading: string; add: string };
   logExerciseId: string;
   exerciseId: string;
   name: string;
@@ -876,8 +901,11 @@ function exerciseModel(
   added: string | null = null,
 ): ExerciseModel {
   const { badges, badgeHelp } = badgesOf(ex);
+  const words = rowWords(ex.trackingType);
   return {
     exerciseIndex,
+    cardio: isCardio(ex.trackingType),
+    words: { heading: words.heading, add: words.add },
     logExerciseId: ex.id,
     exerciseId: ex.exerciseId,
     name: ex.exerciseName,
@@ -1075,7 +1103,7 @@ export function setMenu(
 /** Why a set's "Delete set" is off: the shared rule keeps an exercise's last working set. */
 export const LAST_SET_REASON = 'An exercise keeps at least 1 set. To drop the exercise, use Remove exercise in its ··· menu.';
 
-export type DropButton = { kind: 'ready'; afterSetId: string; hint: string } | { kind: 'off'; reason: string };
+export type DropButton = { kind: 'ready'; afterSetId: string; hint: string } | { kind: 'off'; reason: string } | { kind: 'none' };
 
 /**
  * The visible "↓ Drop set" beside "+ Add set" (shared dropButtonState): the drop goes after the exercise's last set
@@ -1083,6 +1111,8 @@ export type DropButton = { kind: 'ready'; afterSetId: string; hint: string } | {
  * under one plate step.
  */
 export function dropButton(ex: LogExerciseDoc, units: UnitsLike, lastSets: readonly LastResultSet[]): DropButton {
+  // Cardio has intervals, never drop sets: no button at all (not a greyed one).
+  if (isCardio(ex.trackingType)) return { kind: 'none' };
   const state = dropButtonState(ex, weightUnitOf(units), lastSets);
   return state.kind === 'ready' ? { kind: 'ready', afterSetId: state.setId, hint: dropHint(state) } : { kind: 'off', reason: dropHint(state) };
 }
@@ -1351,6 +1381,8 @@ const FIELD_HINT: Record<StepField, string> = {
   reps: 'Whole reps only',
   duration: 'Use m:ss, like 1:30',
   distance: 'Numbers only',
+  incline: 'Incline is 0 to 40',
+  level: 'Whole levels, 0 to 100',
 };
 
 /**
@@ -1431,7 +1463,15 @@ export function planChanges(log: WorkoutLogDoc, nameOf: (exerciseId: string) => 
 
 /** True when switching this exercise to another option would clear numbers typed into its sets. */
 export function hasTypedValues(ex: LogExerciseDoc): boolean {
-  return ex.sets.some((s) => s.actualReps !== null || s.actualWeightKg !== null || s.actualDurationS !== null || s.actualDistanceM !== null);
+  return ex.sets.some(
+    (s) =>
+      s.actualReps !== null ||
+      s.actualWeightKg !== null ||
+      s.actualDurationS !== null ||
+      s.actualDistanceM !== null ||
+      (s.actualInclinePct ?? null) !== null ||
+      (s.actualLevel ?? null) !== null,
+  );
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1477,5 +1517,9 @@ export function typedPatch(field: StepField, typed: number | null, units: UnitsL
       const m = toMeters(typed, distanceUnitFor(units));
       return m <= 1_000_000 ? { actualDistanceM: m } : null;
     }
+    case 'incline':
+      return { actualInclinePct: typed };
+    case 'level':
+      return { actualLevel: typed };
   }
 }

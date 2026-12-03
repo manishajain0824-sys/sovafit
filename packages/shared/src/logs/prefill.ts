@@ -1,5 +1,6 @@
 import { prefillWeightKg, type Units } from '../units/units';
 import { targetFieldsFor } from '../workouts/targets';
+import type { TargetField } from '../workouts/targets';
 
 export { prefillWeightKg };
 import type { ResultSet } from './format';
@@ -11,6 +12,10 @@ export type SetValues = {
   weightKg: number | null;
   durationS: number | null;
   distanceM: number | null;
+  /** Cardio with incline only (cardio_incline); left out for everything else. */
+  inclinePct?: number | null;
+  /** Cardio with a machine level only (cardio_level); left out for everything else. */
+  level?: number | null;
 };
 
 export const EMPTY_VALUES: SetValues = { reps: null, weightKg: null, durationS: null, distanceM: null };
@@ -28,13 +33,15 @@ export function lastTimeFor(
   return sameType[nth] ?? sameType[sameType.length - 1] ?? null;
 }
 
-type Field = keyof SetValues;
-const FIELDS: readonly Field[] = ['reps', 'weightKg', 'durationS', 'distanceM'];
-const TRACK_KEY: Record<Field, 'reps' | 'weight' | 'duration' | 'distance'> = {
+type Field = keyof Required<SetValues>;
+const FIELDS: readonly Field[] = ['reps', 'weightKg', 'durationS', 'distanceM', 'inclinePct', 'level'];
+const TRACK_KEY: Record<Field, TargetField> = {
   reps: 'reps',
   weightKg: 'weight',
   durationS: 'duration',
   distanceM: 'distance',
+  inclinePct: 'incline',
+  level: 'level',
 };
 
 function actualOf(s: LogSetDoc, f: Field): number | null {
@@ -47,6 +54,10 @@ function actualOf(s: LogSetDoc, f: Field): number | null {
       return s.actualDurationS;
     case 'distanceM':
       return s.actualDistanceM;
+    case 'inclinePct':
+      return s.actualInclinePct ?? null;
+    case 'level':
+      return s.actualLevel ?? null;
   }
 }
 
@@ -60,6 +71,10 @@ function targetOf(s: LogSetDoc, f: Field): number | null {
       return s.target.durationS;
     case 'distanceM':
       return s.target.distanceM;
+    case 'inclinePct':
+      return s.target.inclinePct ?? null;
+    case 'level':
+      return s.target.level ?? null;
   }
 }
 
@@ -74,6 +89,10 @@ function lastOf(r: ResultSet | null, f: Field): number | null {
       return r.actualDurationS;
     case 'distanceM':
       return r.actualDistanceM;
+    case 'inclinePct':
+      return r.actualInclinePct ?? null;
+    case 'level':
+      return r.actualLevel ?? null;
   }
 }
 
@@ -156,5 +175,7 @@ export function valuesToPatch(v: SetValues): ActualPatch {
     actualWeightKg: v.weightKg,
     actualDurationS: v.durationS,
     actualDistanceM: v.distanceM,
+    ...(v.inclinePct !== undefined ? { actualInclinePct: v.inclinePct } : {}),
+    ...(v.level !== undefined ? { actualLevel: v.level } : {}),
   };
 }

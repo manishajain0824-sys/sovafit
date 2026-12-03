@@ -7,7 +7,11 @@ import {
   distanceUnitFor,
   formatClock,
   fromMeters,
+  inclineInput,
   isSubstituteLocked,
+  levelInput,
+  parseIncline,
+  parseLevel,
   kgToInput,
   otherSubstituteOptions,
   parseClock,
@@ -17,9 +21,12 @@ import {
   toKg,
   toMeters,
   undoSwapLogExercise,
+  isCardio,
+  toTrackingType,
   type ActualPatch,
   type LogExerciseDoc,
   type LogSetDoc,
+  type PerSide,
   type TrackingType,
   type WorkoutLogDoc,
   type UnitsLike,
@@ -31,7 +38,7 @@ import styles from './session.module.css';
 
 /** The session logger's building blocks, used by the single-exercise table and the superset grid alike. */
 
-export type Field = 'weight' | 'reps' | 'time' | 'distance';
+export type Field = 'weight' | 'reps' | 'time' | 'distance' | 'incline' | 'level';
 export type Edit = (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
 const nowIso = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
@@ -45,6 +52,12 @@ export const FIELDS: Record<TrackingType, Field[]> = {
   weight: ['weight'],
   reps_time: ['reps', 'time'],
   weight_reps_time: ['weight', 'reps', 'time'],
+  // Cardio: one session (or intervals) of time and distance, plus incline % or the machine's level.
+  cardio: ['time', 'distance'],
+  cardio_incline: ['time', 'distance', 'incline'],
+  cardio_level: ['time', 'distance', 'level'],
+  // Sleds and carries: "60 lb × 40 m".
+  weight_distance: ['weight', 'distance'],
 };
 
 /** A set's short label in the SET column: W for a warm-up, D for a drop, else the working set's number. */
@@ -67,6 +80,10 @@ export function toText(field: Field, value: number | null, units: UnitsLike): st
       return formatClock(value);
     case 'distance':
       return String(fromMeters(value, distanceUnitFor(units)));
+    case 'incline':
+      return inclineInput(value);
+    case 'level':
+      return levelInput(value);
   }
 }
 
@@ -77,6 +94,10 @@ export function fromText(field: Field, text: string, units: UnitsLike): number |
   if (field === 'time') {
     const s = parseClock(t);
     return s !== null && s <= 86400 ? s : undefined;
+  }
+  if (field === 'incline' || field === 'level') {
+    const n = field === 'incline' ? parseIncline(t) : parseLevel(t);
+    return n === null || Number.isNaN(n) ? undefined : n;
   }
   if (!/^\d*\.?\d+$/.test(t)) return undefined;
   const n = Number(t);
@@ -89,12 +110,72 @@ export function fromText(field: Field, text: string, units: UnitsLike): number |
   return m <= 1_000_000 ? m : undefined;
 }
 
-export const actualOf = (s: LogSetDoc, f: Field) =>
-  f === 'weight' ? s.actualWeightKg : f === 'reps' ? s.actualReps : f === 'time' ? s.actualDurationS : s.actualDistanceM;
-export const patchOf = (f: Field, v: number | null): ActualPatch =>
-  f === 'weight' ? { actualWeightKg: v } : f === 'reps' ? { actualReps: v } : f === 'time' ? { actualDurationS: v } : { actualDistanceM: v };
-export const prefillOf = (v: ReturnType<typeof resolveSetValues>, f: Field) =>
-  f === 'weight' ? v.weightKg : f === 'reps' ? v.reps : f === 'time' ? v.durationS : v.distanceM;
+export function actualOf(s: LogSetDoc, f: Field): number | null {
+  switch (f) {
+    case 'weight':
+      return s.actualWeightKg;
+    case 'reps':
+      return s.actualReps;
+    case 'time':
+      return s.actualDurationS;
+    case 'distance':
+      return s.actualDistanceM;
+    case 'incline':
+      return s.actualInclinePct ?? null;
+    case 'level':
+      return s.actualLevel ?? null;
+  }
+}
+export function patchOf(f: Field, v: number | null): ActualPatch {
+  switch (f) {
+    case 'weight':
+      return { actualWeightKg: v };
+    case 'reps':
+      return { actualReps: v };
+    case 'time':
+      return { actualDurationS: v };
+    case 'distance':
+      return { actualDistanceM: v };
+    case 'incline':
+      return { actualInclinePct: v };
+    case 'level':
+      return { actualLevel: v };
+  }
+}
+export function prefillOf(v: ReturnType<typeof resolveSetValues>, f: Field): number | null {
+  switch (f) {
+    case 'weight':
+      return v.weightKg;
+    case 'reps':
+      return v.reps;
+    case 'time':
+      return v.durationS;
+    case 'distance':
+      return v.distanceM;
+    case 'incline':
+      return v.inclinePct ?? null;
+    case 'level':
+      return v.level ?? null;
+  }
+}
+
+/**
+ * A table's column names: "LB" / "REPS / LEG" / "TIME" / "DIST (KM)" / "INCLINE %" / "LEVEL". Cardio's distance says
+ * what it is ("DIST (KM)"), and the library's per-side wording reads on reps (and on time without reps).
+ */
+export function fieldHeaders(trackingType: TrackingType, units: UnitsLike, weight: string, perSide: PerSide | null | undefined): Record<Field, string> {
+  const dist = distanceUnitFor(units).toUpperCase();
+  const side = perSide ? ` / ${perSide.toUpperCase()}` : '';
+  const hasReps = FIELDS[toTrackingType(trackingType)].includes('reps');
+  return {
+    weight,
+    reps: `REPS${side}`,
+    time: `TIME${hasReps ? '' : side}`,
+    distance: isCardio(trackingType) ? `DIST (${dist})` : dist,
+    incline: 'INCLINE %',
+    level: 'LEVEL',
+  };
+}
 
 /**
  * One number box. Shows the stored number, or the pre-filled one greyed (that is what a tick saves). While the text
@@ -130,7 +211,7 @@ export function NumberCell({
       aria-label={label}
       data-focus-key={focusKey}
       aria-invalid={invalid || undefined}
-      inputMode={field === 'reps' ? 'numeric' : field === 'time' ? 'text' : 'decimal'}
+      inputMode={field === 'reps' || field === 'level' ? 'numeric' : field === 'time' ? 'text' : 'decimal'}
       value={text}
       placeholder={toText(field, prefill, units)}
       onFocus={() => {

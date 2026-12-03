@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutMatches, workoutSearchVisible } from './workout-picker-search';
 
 describe('workoutSearchVisible', () => {
-  it('shows the field only above 8 workouts', () => {
+  it('shows the field whenever there is any workout', () => {
     expect(workoutSearchVisible(0)).toBe(false);
-    expect(workoutSearchVisible(8)).toBe(false);
+    expect(workoutSearchVisible(1)).toBe(true);
     expect(workoutSearchVisible(9)).toBe(true);
   });
 });

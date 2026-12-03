@@ -1,7 +1,7 @@
 // The new logger's Sets card rows (logger v2; who sees it: lib/logger-v2-flag.ts). Built from the same rows the current logger
 // draws (setRows), so typing, ticking, pre-fill and deleting stay exactly the shared rules; only what the card shows
 // changes. Pure: the components only draw it.
-import { isBodyweightLoad, kgToInput, loggerRowCanDrop, loggerSetValues, type LogExerciseDoc, weightUnitOf, type UnitsLike } from '@caltracker/shared';
+import { isBodyweightLoad, isCardio, kgToInput, loggerRowCanDrop, loggerSetValues, rowWords, type LogExerciseDoc, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import type { LastResultSet } from './log-api';
 import { setRows, type CellModel, type RowModel } from './log-flow-model';
 
@@ -16,6 +16,11 @@ export type SetsCardModel = {
   pill: string | null;
   /** The exercise has the optional added weight column ("+LB", BW). */
   bodyweight: boolean;
+  /** Cardio (treadmill, bike...): one session with intervals; no drop sets. */
+  cardio: boolean;
+  /** The card's title and add button: "Sets" / "Add set", or "Session" / "Add interval" for cardio. */
+  title: string;
+  addTitle: string;
 };
 
 /**
@@ -46,6 +51,8 @@ export function setsCard(
   currentSetIds?: readonly string[],
 ): SetsCardModel {
   const bodyweight = isBodyweightLoad(ex);
+  const cardio = isCardio(ex.trackingType);
+  const words = rowWords(ex.trackingType);
   const rows = setRows(ex, units, lastSets, undefined, lastTime).map((row): RowModel => {
     const short = row.cells.map((c) => ({ ...c, heading: c.heading.replace(/ EACH$/, '') }));
     let cells = short;
@@ -60,13 +67,21 @@ export function setsCard(
       last: null,
       // What ✓ saves: with a bodyweight exercise's added-weight pre-fill.
       values: loggerSetValues(ex, row.setId, lastSets, weightUnitOf(units)),
-      canDrop: loggerRowCanDrop(ex, row.setId, weightUnitOf(units), lastSets),
+      canDrop: !cardio && loggerRowCanDrop(ex, row.setId, weightUnitOf(units), lastSets),
     };
   });
   // The set being worked on: the superset round's rows, else the first open one (the card outlines it).
   const current = currentSetIds ? null : rows.find((r) => !r.done);
   const marked = rows.map((r) => ((currentSetIds ? currentSetIds.includes(r.setId) : r === current) ? { ...r, current: true } : { ...r, current: false }));
   const first = marked[0];
-  const headings = ['SET', ...(first ? first.cells.map((c) => c.heading) : [])];
-  return { headings, rows: marked, pill: ex.eachSide === true ? 'Each side' : null, bodyweight };
+  const headings = [cardio ? '#' : 'SET', ...(first ? first.cells.map((c) => c.heading) : [])];
+  return {
+    headings,
+    rows: marked,
+    pill: ex.eachSide === true ? 'Each side' : null,
+    bodyweight,
+    cardio,
+    title: words.heading,
+    addTitle: words.add.replace(/^\+ /, ''),
+  };
 }

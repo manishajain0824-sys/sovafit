@@ -1,3 +1,4 @@
+import { libraryKind, toPerSide } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import type { BlockKind, SetType } from '../workouts/schema';
 import { sectionsFromBlocks } from '../workouts/sections';
@@ -18,10 +19,10 @@ export const LOG_TREE_SELECT =
   'log_exercises(id, position, exercise_id, planned_workout_exercise_id, swapped_from_exercise_id, note, ' +
   'tracking_type, each_side, weight_per_side, tempo, ' +
   'substitute_id, substitute_options, swapped_from, ' +
-  'exercises!log_exercises_exercise_id_fkey(name, tracking_type), ' +
+  'exercises!log_exercises_exercise_id_fkey(name, tracking_type, tracking_type_v2, per_side), ' +
   'log_sets(id, position, set_type, target_reps_min, target_reps_max, target_weight_kg, target_duration_s, ' +
-  'target_distance_m, to_failure, rest_seconds, actual_reps, actual_weight_kg, actual_duration_s, ' +
-  'actual_distance_m, completed_at)))';
+  'target_distance_m, target_incline_pct, target_level, to_failure, rest_seconds, actual_reps, actual_weight_kg, ' +
+  'actual_duration_s, actual_distance_m, actual_incline_pct, actual_level, completed_at)))';
 
 /** Postgres `numeric` can arrive as a string (for example '61.235'), depending on the client. */
 type Numeric = number | string | null;
@@ -35,12 +36,18 @@ export type LogTreeSetRow = {
   target_weight_kg: Numeric;
   target_duration_s: number | null;
   target_distance_m: Numeric;
+  /** Missing on rows selected before cardio. */
+  target_incline_pct?: Numeric;
+  target_level?: number | null;
   to_failure: boolean;
   rest_seconds: number | null;
   actual_reps: number | null;
   actual_weight_kg: Numeric;
   actual_duration_s: number | null;
   actual_distance_m: Numeric;
+  /** Missing on rows selected before cardio. */
+  actual_incline_pct?: Numeric;
+  actual_level?: number | null;
   completed_at: string | null;
 };
 
@@ -80,7 +87,7 @@ export type LogTreeRow = {
       each_side?: boolean;
       weight_per_side?: boolean;
       tempo?: string | null;
-      exercises: { name: string; tracking_type: TrackingType } | null;
+      exercises: { name: string; tracking_type: TrackingType; tracking_type_v2?: string | null; per_side?: string | null } | null;
       log_sets: LogTreeSetRow[];
     }>;
   }>;
@@ -148,13 +155,17 @@ export function logRowToDoc(row: LogTreeRow): WorkoutLogDoc {
         id: e.id,
         exerciseId: e.exercise_id,
         exerciseName: e.exercises?.name ?? '',
-        trackingType: effectiveTrackingType(e.tracking_type, e.exercises?.tracking_type),
+        trackingType: effectiveTrackingType(
+          e.tracking_type,
+          e.exercises ? libraryKind(e.exercises.tracking_type, e.exercises.tracking_type_v2) : undefined,
+        ),
         plannedWorkoutExerciseId: e.planned_workout_exercise_id,
         swappedFromExerciseId: e.swapped_from_exercise_id,
         note: e.note,
         eachSide: e.each_side === true,
         weightPerSide: e.weight_per_side === true,
         tempo: validTempo(e.tempo),
+        ...(e.exercises && e.exercises.per_side !== undefined ? { perSide: toPerSide(e.exercises.per_side) } : {}),
         ...readSubstituteOptions(e.substitute_id ?? null, e.substitute_options),
         ...readSwappedFrom(e.swapped_from),
         sets: byPosition(e.log_sets).map((s) => ({
@@ -166,6 +177,8 @@ export function logRowToDoc(row: LogTreeRow): WorkoutLogDoc {
             weightKg: num(s.target_weight_kg),
             durationS: s.target_duration_s,
             distanceM: num(s.target_distance_m),
+            ...(s.target_incline_pct !== undefined ? { inclinePct: num(s.target_incline_pct) } : {}),
+            ...(s.target_level !== undefined ? { level: s.target_level } : {}),
             toFailure: s.to_failure,
             restSeconds: s.rest_seconds,
           },
@@ -173,6 +186,8 @@ export function logRowToDoc(row: LogTreeRow): WorkoutLogDoc {
           actualWeightKg: num(s.actual_weight_kg),
           actualDurationS: s.actual_duration_s,
           actualDistanceM: num(s.actual_distance_m),
+          ...(s.actual_incline_pct !== undefined ? { actualInclinePct: num(s.actual_incline_pct) } : {}),
+          ...(s.actual_level !== undefined ? { actualLevel: s.actual_level } : {}),
           completedAt: s.completed_at,
         })),
       })),

@@ -26,6 +26,7 @@ import { revealDelta } from '@/lib/keyboard-reveal';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
 import { useReduceMotion } from '@/components/ui/button';
+import { rowBoxes, rowNumberSize, tightHeading, tightHeadingSize, TIGHT_BOX_PAD } from '@/lib/superset-table';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
 import { lastColumnWidth, useLogLayout } from '@/lib/log-layout';
@@ -41,9 +42,12 @@ const KEYBOARD: Record<StepField, KeyboardTypeOptions> = {
   // The number pad (b11 review); the colon goes in by itself as digits are typed (clockTyping).
   duration: 'number-pad',
   distance: 'decimal-pad',
+  // Treadmill incline takes a decimal ("2.5"); a machine level is a whole number.
+  incline: 'decimal-pad',
+  level: 'number-pad',
 };
 
-const SPOKEN: Record<StepField, string> = { weight: 'weight', reps: 'reps', duration: 'time', distance: 'distance' };
+const SPOKEN: Record<StepField, string> = { weight: 'weight', reps: 'reps', duration: 'time', distance: 'distance', incline: 'incline', level: 'level' };
 
 /**
  * Numbers grow with the phone's text size up to this much; beyond it they would no longer fit their box. The cap was
@@ -54,6 +58,32 @@ const MAX_FONT_SCALE = logMaxFontScale(1.4);
 const NARROW_BOX = 84;
 /** A narrow box (a superset row or an iPhone SE): the number one step smaller (24 → 20) so "132.5" still fits whole. */
 const NARROW_STEP = 4;
+/**
+ * The number size for every box on a row (rowNumberSize): the layout's size (a step smaller in a narrow box), smaller
+ * for the whole row only when one of its numbers would not fit at the phone's text size. Undefined until the first box
+ * has been measured: the box then uses the layout's size as before.
+ */
+export function useRowNumberSize(
+  cells: readonly Pick<CellModel, 'value' | 'placeholder' | 'field'>[],
+  boxWidth: number,
+  boxes: { perRow: number; tight: boolean } | null = null,
+): number | undefined {
+  const layout = useLogLayout();
+  const { fontScale } = useWindowDimensions();
+  if (boxWidth <= 0) return undefined;
+  const base = boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number;
+  // Classic rows (rowBoxes): each row's boxes in turn, the time box wider, all with the tighter padding.
+  // Every row of a table has the same boxes, so the first row's shares apply to each row in turn.
+  const shares = boxes ? rowBoxes(cells.slice(0, boxes.perRow).map((x) => x.field)).flex : null;
+  const flex = shares && boxes ? cells.map((_, i) => shares[i % boxes.perRow] ?? 1) : undefined;
+  return rowNumberSize(
+    cells.map((c) => c.value || c.placeholder),
+    boxWidth,
+    base,
+    Math.min(fontScale, MAX_FONT_SCALE),
+    { ...(flex ? { flex } : {}), ...(boxes?.tight ? { pad: TIGHT_BOX_PAD } : {}) },
+  );
+}
 
 /**
  * The number boxes of the open workout, in page order, so the bar above the number pad can move between them (‹ ›).
@@ -406,6 +436,9 @@ export function Cell({
   nav,
   onType,
   fontSize,
+  numberSize,
+  flex = 1,
+  tight = false,
 }: {
   cell: CellModel;
   row: RowModel;
@@ -425,6 +458,12 @@ export function Cell({
   onType: (patch: ActualPatch) => void;
   /** The superset table: the number's size, worked out from its column's width (tableNumberSize), and a slimmer box. */
   fontSize?: (shown: string) => number;
+  /** The row's one number size (useRowNumberSize); undefined: the layout's size. */
+  numberSize?: number | undefined;
+  /** Its share of the row (rowBoxes: a cardio row's time box is 1.5); 1 when not given. */
+  flex?: number | undefined;
+  /** 2 pt padding instead of 4 (a classic row of three or more boxes). */
+  tight?: boolean | undefined;
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
@@ -461,7 +500,9 @@ export function Cell({
   }, [fields, nav?.page, nav?.order, editable, testID, row.setId, cell.field]);
   /** The greyed suggestion, when it is a number the box can take as its own (not "max"). */
   const suggestion = draft === '' && !row.done && NUMERIC.test(cell.placeholder) ? cell.placeholder : null;
-  const label = `${who}${SPOKEN[cell.field]}${cell.field === 'reps' ? '' : ` in ${cell.unit}`}`;
+  // "level" is its own unit ("level in level" would read twice); "%" is read as a word.
+  const spokenUnit = cell.field === 'reps' || cell.field === 'level' ? '' : cell.field === 'incline' ? ' in percent' : ` in ${cell.unit}`;
+  const label = `${who}${SPOKEN[cell.field]}${spokenUnit}`;
   // Read only, a set still to come shows the plan in grey (approved LG5 board), never "–" when there is one.
   const shown = draft || cellPlaceholder(cell, row.done) || '–';
   // A straight page's weight unit is in its column header ("LB EACH" / "LB", build 13; unitAt 'none'). A superset row
@@ -474,7 +515,7 @@ export function Cell({
   const below = unitAt === 'below' && showUnit;
   const boxStyle = [
     styles.input,
-    { minHeight: layout.box, borderRadius: radius.input, paddingHorizontal: fontSize ? 2 : space[1] },
+    { minHeight: layout.box, borderRadius: radius.input, paddingHorizontal: fontSize || tight ? 2 : space[1] },
     row.done && styles.inputDone,
     readOnly && styles.inputReadOnly,
     focused && styles.inputFocused,
@@ -541,7 +582,11 @@ export function Cell({
       style={[
         text('sectionHeading'),
         styles.number,
-        { fontSize: fontSize ? fontSize(draft || cell.placeholder) : boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number },
+        {
+          fontSize: fontSize
+            ? fontSize(draft || cell.placeholder)
+            : (numberSize ?? (boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number)),
+        },
         styles.inputInner,
         { minHeight: layout.box - 2 * borderWidth.secondaryButton, textAlign: inside ? 'right' : 'center' },
       ]}
@@ -550,7 +595,7 @@ export function Cell({
   return (
     <View
       ref={box}
-      style={[styles.cell, { gap: space[1] / 2 }]}
+      style={[styles.cell, flex !== 1 && { flex }, { gap: space[1] / 2 }]}
       onLayout={(e) => {
         setBoxWidth(e.nativeEvent.layout.width);
         onWidth?.(e.nativeEvent.layout.width);
@@ -637,6 +682,10 @@ type RowProps = {
   page?: number;
   order?: number;
   handlers: TableHandlers;
+  /** The table's one number size for every row (useRowNumberSize over all its rows); undefined: the row works it out. */
+  numberSize?: number | undefined;
+  /** Tells the table how wide a box is, for numberSize. */
+  onBoxWidth?: ((width: number) => void) | undefined;
 };
 
 /**
@@ -661,6 +710,8 @@ function SetRowLineView({
   page,
   order = 0,
   handlers,
+  numberSize: tableNumberSize,
+  onBoxWidth,
 }: RowProps) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
@@ -699,6 +750,9 @@ function SetRowLineView({
     if (boxWidth > 0) insidePrev.current = inside;
     unitAt = inside ? 'inside' : 'below';
   }
+  const boxes = rowBoxes(row.cells.map((c) => c.field));
+  const ownNumberSize = useRowNumberSize(row.cells, boxWidth, { perRow: row.cells.length, tight: boxes.tight });
+  const numberSize = tableNumberSize ?? ownNumberSize;
   const locked = disabled || readOnly;
   const setWords = row.name.charAt(0).toLowerCase() + row.name.slice(1);
   const who = `${exerciseLabel ? `${exerciseLabel}, ` : ''}${row.name}, `;
@@ -798,7 +852,19 @@ function SetRowLineView({
             testID={`actual-${cell.field}-${id}`}
             unitAt={unitAt}
             faded={faded}
-            onWidth={ci === 0 && unitBelow ? setBoxWidth : undefined}
+            onWidth={
+              ci === 0
+                ? (w) => {
+                    // The width of a 1-wide box (the first may be the wider time box).
+                    const unit = w / (boxes.flex[0] ?? 1);
+                    setBoxWidth(unit);
+                    onBoxWidth?.(unit);
+                  }
+                : undefined
+            }
+            numberSize={numberSize}
+            flex={boxes.flex[ci]}
+            tight={boxes.tight}
             disabled={disabled}
             readOnly={readOnly}
             nav={page === undefined ? null : { page, order: order * 10 + ci }}
@@ -1017,6 +1083,8 @@ export const SetRowLine = memo(
     a.showLast === b.showLast &&
     a.page === b.page &&
     a.order === b.order &&
+    a.numberSize === b.numberSize &&
+    a.onBoxWidth === b.onBoxWidth &&
     sameCells(a.row.cells, b.row.cells),
 );
 
@@ -1050,6 +1118,8 @@ export function SetTable({
   drop,
   onDrop,
   showMore = true,
+  addTitle = '+ Add set',
+  tagHeading = 'SET',
 }: {
   rows: RowModel[];
   idKey: string;
@@ -1066,54 +1136,98 @@ export function SetTable({
   onDrop: (afterSetId: string) => void;
   /** Each row's ··· (off read only). */
   showMore?: boolean;
+  /** "+ Add set", or "+ Add interval" for cardio (rowWords). */
+  addTitle?: string;
+  /** The first column's heading: "SET", or "#" for cardio. */
+  tagHeading?: string;
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
   const box = layout.box;
   const { fontScale } = useWindowDimensions();
   const headings = rows[0]?.cells.map((c) => c.heading) ?? [];
+  // One number size for every row of the exercise, so rows never differ (a long weight on one set shrinks them all).
+  const [cellWidth, setCellWidth] = useState(0);
+  const perRow = rows[0]?.cells.length ?? 0;
+  const headingBoxes = rowBoxes(rows[0]?.cells.map((c) => c.field) ?? []);
+  const numberSize = useRowNumberSize(
+    rows.flatMap((r) => r.cells),
+    cellWidth,
+    { perRow, tight: headingBoxes.tight },
+  );
+  // A row of three or more boxes: two short heading lines ("DIST" over "MI"), all one size (tightHeadingSize).
+  const captionSize = text('caption').fontSize ?? 12;
+  const shownHeadings = headingBoxes.tight ? headings.map(tightHeading) : headings;
+  const headingSize = headingBoxes.tight
+    ? tightHeadingSize(
+        shownHeadings,
+        headingBoxes.flex.map((f) => cellWidth * f),
+        captionSize,
+        Math.min(fontScale, MAX_FONT_SCALE),
+      )
+    : null;
   // No LAST TIME column without a last time (approved LT1 board).
   const showLast = useShowLastColumn(showMore) && rows.some((r) => r.last !== null);
   return (
     <View style={[styles.table, { borderRadius: radius.card, padding: space[2], gap: space[1] }]}>
       <View style={[styles.row, styles.rowFrame, { gap: space[2], paddingHorizontal: space[2] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tag, { width: tagColumnWidth(fontScale) }, styles.headingText]}>
-          SET
+          {tagHeading}
         </Text>
         {showLast ? (
           <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.lastCol, { width: lastColumnWidth(layout, fontScale, MAX_FONT_SCALE) }, styles.headingText]}>
             LAST TIME
           </Text>
         ) : null}
-        {headings.map((h) => (
-          // One line ("LB EACH" shrinks a little rather than wrap, as on the LG3 board).
-          <Text key={h} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.cell, styles.centre, styles.headingText]}>
-            {h}
+        {headings.map((h, hi) => (
+          // One line ("LB EACH" shrinks a little rather than wrap, as on the LG3 board). As wide as its boxes
+          // (rowBoxes); a row of three or more boxes has two short lines at one size for all (headingSize).
+          <Text
+            key={h}
+            numberOfLines={headingSize === null ? 1 : 2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            accessibilityLabel={h}
+            style={[
+              text('caption'),
+              styles.cell,
+              (headingBoxes.flex[hi] ?? 1) !== 1 && { flex: headingBoxes.flex[hi] },
+              styles.centre,
+              styles.headingText,
+              headingSize !== null && { fontSize: headingSize },
+            ]}
+          >
+            {shownHeadings[hi]}
           </Text>
         ))}
         <View style={[styles.tickSpace, { width: box }]} />
         {showMore ? <View style={[styles.moreSpace, { marginLeft: MORE_GAP }]} /> : null}
       </View>
       {rows.map((row, i) => (
-        <SetRowLine
-          key={row.setId}
-          row={row}
-          idKey={idKey}
-          unitBelow={false}
-          exerciseLabel={null}
-          units={units}
-          disabled={disabled}
-          readOnly={readOnly}
-          recent={row.setId === recentSetId}
-          showLast={showLast}
-          showMore={showMore}
-          page={page}
-          order={i}
-          handlers={handlers}
-        />
+        <View key={row.setId}>
+          <SetRowLine
+            row={row}
+            idKey={idKey}
+            unitBelow={false}
+            exerciseLabel={null}
+            units={units}
+            disabled={disabled}
+            readOnly={readOnly}
+            recent={row.setId === recentSetId}
+            showLast={showLast}
+            showMore={showMore}
+            page={page}
+            order={i}
+            handlers={handlers}
+            numberSize={numberSize}
+            onBoxWidth={setCellWidth}
+          />
+          <SpeedCaption row={row} idKey={idKey} />
+        </View>
       ))}
       {onAddSet ? (
-        <SetActions idKey={idKey} addTestID={`add-set-${idKey}`} addTitle="+ Add set" onAdd={onAddSet} drop={drop} onDrop={onDrop} />
+        <SetActions idKey={idKey} addTestID={`add-set-${idKey}`} addTitle={addTitle} onAdd={onAddSet} drop={drop} onDrop={onDrop} />
       ) : null}
     </View>
   );
@@ -1139,6 +1253,14 @@ export function SetActions({
   onDrop: (afterSetId: string) => void;
 }) {
   const { logText: text } = useTheme();
+  // Cardio: no drop sets, so only "+ Add interval".
+  if (drop.kind === 'none') {
+    return (
+      <View style={styles.actions}>
+        <AddSetButton testID={addTestID} onPress={onAdd} title={addTitle} />
+      </View>
+    );
+  }
   const off = drop.kind === 'off';
   const line = drop.kind === 'ready' ? drop.hint : drop.reason;
   return (
@@ -1162,6 +1284,25 @@ export function SetActions({
         {line}
       </Text>
     </View>
+  );
+}
+
+/**
+ * Cardio: the session's average speed and pace under its row ("6.4 km/h · 9:22 /km"), worked out from its time and
+ * distance (typed, or the pre-fill). Read only and small; nothing until both are filled.
+ */
+export function SpeedCaption({ row, idKey }: { row: Pick<RowModel, 'speed' | 'setIndex'>; idKey: string }) {
+  const { logText: text } = useTheme();
+  if (!row.speed) return null;
+  return (
+    <Text
+      testID={`speed-${idKey}-${row.setIndex}`}
+      accessibilityLabel={`Average ${row.speed.spoken}`}
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      style={[text('caption'), styles.speed]}
+    >
+      {row.speed.text}
+    </Text>
   );
 }
 
@@ -1253,6 +1394,8 @@ const styles = StyleSheet.create({
   // Disabled = the same button at 50% (UI rules §4.2): still focusable, says why.
   actionOff: { opacity: 0.5 },
   actionHint: { color: palette.text2, textAlign: 'center' },
+  // The cardio speed caption: muted, right under the row's numbers.
+  speed: { color: palette.text2, textAlign: 'center', marginTop: 2 },
   // The row's swipe: the red "Delete set" sits behind it, clipped inside the row's own rounded box.
   swipeBox: { overflow: 'hidden' },
   behind: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: palette.error, alignItems: 'flex-end', justifyContent: 'center' },

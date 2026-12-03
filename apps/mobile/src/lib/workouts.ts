@@ -64,8 +64,8 @@ export function isFirstTimeClient(anyWorkouts: readonly WorkoutSummary[]): boole
  * and its form videos arrive in one request (build 18; it used to be the tree, then two more reads).
  */
 export const WORKOUT_DETAIL_SELECT = WORKOUT_TREE_SELECT.replace(
-  'tempo, exercises(name, tracking_type), ',
-  'tempo, exercises(name, tracking_type, youtube_url, exercise_overrides(workspace_id, youtube_url)), ',
+  'tempo, exercises(name, tracking_type, tracking_type_v2, per_side), ',
+  'tempo, exercises(name, tracking_type, tracking_type_v2, per_side, youtube_url, exercise_overrides(workspace_id, youtube_url)), ',
 );
 
 type DetailExerciseRow = {

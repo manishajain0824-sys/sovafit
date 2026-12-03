@@ -21,7 +21,6 @@ import {
   completeSetWith,
   completedSetCount,
   discardLog,
-  distanceUnitFor,
   dropButtonState,
   dropHint,
   dropPlan,
@@ -57,6 +56,8 @@ import {
   suggestionForLogExercise,
   stepName,
   targetFieldsFor,
+  isCardio,
+  rowWords,
   toTrackingType,
   uncompleteSet,
   untickedSets,
@@ -100,7 +101,7 @@ import { DiscardSheet, RemoveExerciseSheet, UntickedSheet } from './finish-sheet
 import { useWeightEach } from '@/components/weight-each';
 import { ExercisesMenu, pageName } from './exercises-menu';
 import { AddExercisePicker, SwapPicker } from './swap-picker';
-import { actualOf, AddExerciseButton, ExerciseName, FIELDS, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
+import { actualOf, AddExerciseButton, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import { DropControls, SetUndoToast, SwipeDelete, UndoAnnouncer, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { SupersetGrid } from './superset-grid';
 import styles from './session.module.css';
@@ -168,15 +169,12 @@ function ExerciseTable({
   const perSide = showsWeightPerSide(exercise);
   // A dumbbell or kettlebell exercise reads "LB EACH" / "8 lb each" instead (board WB4).
   const each = useWeightEach(exercise.exerciseId);
-  const header: Record<Field, string> = {
-    weight: weightUnitLabel(units, perSide, each).toUpperCase(),
-    reps: 'REPS',
-    time: 'TIME',
-    distance: distanceUnitFor(units).toUpperCase(),
-  };
+  const header = fieldHeaders(exercise.trackingType, units, weightUnitLabel(units, perSide, each).toUpperCase(), exercise.perSide);
+  // A cardio exercise is a session: "+ Add interval", no drop sets (rowWords).
+  const cardio = isCardio(exercise.trackingType);
   // No "Coach: …" line on an exercise the coach never planned (added for this session, or a session with no plan).
   const plan = exercise.plannedWorkoutExerciseId === null ? null : planSummary({ ...exercise, weightEach: each }, units);
-  const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each });
+  const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each, perSide: exercise.perSide });
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
   const suggestion = suggestionForLogExercise(exercise, progression, weightUnitOf(units));
   const prefillLast = withSuggestion(lastTime ?? [], suggestion);
@@ -232,7 +230,7 @@ function ExerciseTable({
         <table className={styles.table}>
           <thead>
             <tr>
-              <th scope="col">SET</th>
+              <th scope="col">{cardio ? '#' : 'SET'}</th>
               {fields.map((f) => (
                 <th key={f} scope="col">
                   {header[f]}
@@ -269,11 +267,12 @@ function ExerciseTable({
       </div>
       <DropControls
         hintId={hintId}
-        hint={dropHint(drop)}
+        hint={cardio ? '' : dropHint(drop)}
         canDrop={drop.kind === 'ready'}
         onDrop={() => drop.kind === 'ready' && addDrop(drop.setId)}
-        addLabel="+ Add set"
+        addLabel={rowWords(exercise.trackingType).add}
         onAdd={() => edit((l) => addLogSet(l, exercise.id, uuid, nowIso()))}
+        noDrop={cardio}
       />
       <label className={styles.noteLabel}>
         <span>Note on {exercise.exerciseName}</span>
@@ -367,7 +366,7 @@ function SetRow({
           label={`More for ${setName}`}
           sheetOnPhone
           items={[
-            ...(s.setType === 'warmup' ? [] : [{ label: '↓ Add drop set after this', onSelect: onAddDrop, unavailable: !canDrop, ...(canDrop ? {} : { hint: dropRowReason(exercise) }) }]),
+            ...(s.setType === 'warmup' || isCardio(exercise.trackingType) ? [] : [{ label: '↓ Add drop set after this', onSelect: onAddDrop, unavailable: !canDrop, ...(canDrop ? {} : { hint: dropRowReason(exercise) }) }]),
             { label: isDrop ? 'Delete drop set' : 'Delete set', danger: true, onSelect: onDelete, unavailable: !deletable, ...(deletable ? {} : { hint: LAST_SET_REASON }) },
           ]}
         />
