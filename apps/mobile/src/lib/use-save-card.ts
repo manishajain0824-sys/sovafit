@@ -47,12 +47,16 @@ export function useSaveOnDemand() {
   const [mounted, setMounted] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const loaded = useRef<(() => void) | null>(null);
+  // A second tap while the copy is being drawn is ignored (useSaveCard ignores one while saving).
+  const preparingRef = useRef(false);
   const onReady = useCallback(() => {
     loaded.current?.();
     loaded.current = null;
   }, []);
   const saveNow = useCallback(async () => {
+    if (preparingRef.current) return;
     if (!mounted) {
+      preparingRef.current = true;
       setPreparing(true);
       const ready = new Promise<void>((resolve) => {
         loaded.current = resolve;
@@ -60,6 +64,7 @@ export function useSaveOnDemand() {
       setMounted(true);
       await Promise.race([ready, new Promise((r) => setTimeout(r, 1500))]);
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      preparingRef.current = false;
       setPreparing(false);
     }
     await save();

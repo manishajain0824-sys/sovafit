@@ -155,10 +155,12 @@ export const StickerCard = forwardRef<
     testID?: string;
     /** Read before the card (e.g. "New sticker: Giraffe"). */
     labelPrefix?: string;
+    /** Replaces the whole VoiceOver label (the reveal's, which drops what its top line already said). */
+    label?: string;
     /** Called once the art has loaded. */
     onReady?: () => void;
   }
->(function StickerCard({ data, width = STICKER_CARD_WIDTH, art, still = false, testID = 'sticker-card', labelPrefix, onReady }, ref) {
+>(function StickerCard({ data, width = STICKER_CARD_WIDTH, art, still = false, testID = 'sticker-card', labelPrefix, label, onReady }, ref) {
   const k = width / STICKER_CARD_WIDTH;
   const artSize = ART * k;
   const rimmed = <RimmedArt stickerKey={data.stickerKey} size={artSize} gold={data.gold} onReady={onReady} />;
@@ -170,7 +172,7 @@ export const StickerCard = forwardRef<
       testID={testID}
       accessible
       accessibilityRole="image"
-      accessibilityLabel={labelPrefix ? `${labelPrefix}. ${data.label}` : data.label}
+      accessibilityLabel={label ?? (labelPrefix ? `${labelPrefix}. ${data.label}` : data.label)}
       style={[
         styles.card,
         {

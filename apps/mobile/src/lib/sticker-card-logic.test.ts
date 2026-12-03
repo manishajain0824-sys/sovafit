@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KG_PER_LB } from '@caltracker/shared';
-import { cardInfoText, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
+import { cardInfoText, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
 
 const lb = (n: number) => n * KG_PER_LB;
 const ctx = (volumeKg: number, units: 'lb' | 'kg' = 'lb', workoutName: string | null = 'Thursday – Upper') => ({ volumeKg, units, workoutName });
@@ -221,5 +221,16 @@ describe('collected later (Surprise!)', () => {
     expect(workoutStickerCard({ type: 'ladder', key: 'giraffe', isNew: false, count: 2, shiny: true }, s).badge?.lines).toEqual(['SURPRISE!', 'SHINY!']);
     expect(workoutStickerCard({ type: 'legend', key: 'dragon' }, s).badge).toEqual({ lines: ['LEGEND!'], gold: true });
     expect(workoutStickerCard({ type: 'rare', key: 'quokka' }, s).label).toMatch(/^Surprise! /);
+  });
+});
+
+describe('revealCardLabel', () => {
+  it('reads the headline then the card, not saying the top line twice', () => {
+    const later = workoutStickerCard({ type: 'rare', key: 'quokka' }, { ...ctx(1000, 'kg'), surprise: true });
+    expect(revealCardLabel('Surprise!', 'Quokka!', later)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper. The Quokka. For training 4 weeks in a row.');
+    const fresh = workoutStickerCard({ type: 'rare', key: 'quokka' }, ctx(1000, 'kg'));
+    expect(revealCardLabel('Rare find!', 'Quokka!', fresh)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper. The Quokka. For training 4 weeks in a row.');
+    // A different top line keeps the badge's words.
+    expect(revealCardLabel('Milestone!', 'Quokka!', fresh)).toMatch(/^Quokka! Rare find! Your streak/);
   });
 });

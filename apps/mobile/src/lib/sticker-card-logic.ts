@@ -338,8 +338,22 @@ export function cardInfoText(card: Pick<StickerCardData, 'info'>): string {
   return card.info.map((p) => p.text).join('');
 }
 
-function cardLabel(card: Omit<StickerCardData, 'label'>): string {
+const spokenBadge = (card: Pick<StickerCardData, 'badge'>) => {
   const badge = card.badge ? card.badge.lines.join(' ') : null;
-  const spoken = badge ? badge.charAt(0) + badge.slice(1).toLowerCase() : null;
+  return badge ? badge.charAt(0) + badge.slice(1).toLowerCase() : null;
+};
+
+/**
+ * What VoiceOver reads for the card on the reveal, after the top line (its own text, read first): the headline, then
+ * the card, without saying the top line again ("Surprise!" as both top line and badge).
+ */
+export function revealCardLabel(lead: string, headline: string, card: StickerCardData): string {
+  const badge = spokenBadge(card);
+  const body = badge && badge.toLowerCase() === lead.toLowerCase() ? card.label.slice(badge.length).trimStart() : card.label;
+  return `${headline} ${body}`;
+}
+
+function cardLabel(card: Omit<StickerCardData, 'label'>): string {
+  const spoken = spokenBadge(card);
   return [spoken, `${card.head} ${card.pill}.`, card.sub ? `${card.sub}.` : null, `${card.title}.`, cardInfoText(card)].filter(Boolean).join(' ');
 }

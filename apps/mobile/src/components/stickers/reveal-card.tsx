@@ -4,6 +4,7 @@ import { buttonMinHeight } from '@caltracker/design-tokens';
 import { Toast } from '@/components/ui';
 import type { RevealCardView } from '@/lib/awards-logic';
 import { lateShinyMotion, revealMotion, revealTier } from '@/lib/reveal-motion';
+import { revealCardLabel } from '@/lib/sticker-card-logic';
 import { useSaveOnDemand } from '@/lib/use-save-card';
 import { palette, pressedOpacity, revealGhostBorder, space as SPACE, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -74,7 +75,7 @@ export function RevealCard({
             data={card.card}
             width={cardWidth}
             testID="reveal-sticker-card"
-            labelPrefix={`${card.lead} ${card.headline}`}
+            label={revealCardLabel(card.lead, card.headline, card.card)}
             art={(node, size) => (
               <View style={[styles.stage, { left: (size - size * stickerTheme.burstScale) / 2, top: (size - size * stickerTheme.burstScale) / 2 }]}>
                 <RevealStage run={run} late={lateRun} size={size}>
