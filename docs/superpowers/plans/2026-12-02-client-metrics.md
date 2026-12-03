@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Database changes only through new migrations in `supabase/migrations/` with prefixes after `20261201100000` (this plan uses `20261202100000`–`20261202100300`). Never edit an old migration.
+- Database changes only through new migrations in `supabase/migrations/` with prefixes after `20261201100000` (this plan uses `20261203100000`–`20261203100300`). Never edit an old migration. (Renumbered from 20261202100000–100300, then 20261202130000–130300, to sort after main's 20261202200000_planned_swaps.)
 - Every RLS policy gets pgTAP tests proving cross-workspace AND cross-client access fails. Policies use the once-per-query helpers: `workspace_id = any ((select public.my_coach_workspaces())::uuid[])`, `... my_client_workspaces() ...`, `(select auth.uid())`, `public.is_client_in(ws, uid)`. Functions: `set search_path = ''`, every name schema-qualified, `revoke execute ... from public, anon` then grant narrowly.
 - Every new table with `workspace_id` gets the restrictive `coach_two_step` policy (copy from `20261128110000_metric_layouts.sql`).
 - Shared logic only in `packages/shared` as pure functions with unit tests; apps import it. TDD.
@@ -38,10 +38,10 @@
 
 | File | Responsibility |
 |---|---|
-| `supabase/migrations/20261202100000_custom_metric_scope.sql` | `custom_metrics.client_id/created_by_role/created_by`, name rule, RLS, billing lock, scope check in `save_body_measurement` |
-| `supabase/migrations/20261202100100_client_metric_values.sql` | `body_metrics`: client custom values, scope check, edit/delete policies, `edited_by/edited_by_role` |
-| `supabase/migrations/20261202100200_metric_layouts_for_all.sql` | `show_custom_metric_for_all(uuid)`, `my_metric_layout(uuid)` |
-| `supabase/migrations/20261202100300_coach_notifications.sql` | `coach_notifications` table, triggers, `mark_coach_notifications_read`, Realtime |
+| `supabase/migrations/20261203100000_custom_metric_scope.sql` | `custom_metrics.client_id/created_by_role/created_by`, name rule, RLS, billing lock, scope check in `save_body_measurement` |
+| `supabase/migrations/20261203100100_client_metric_values.sql` | `body_metrics`: client custom values, scope check, edit/delete policies, `edited_by/edited_by_role` |
+| `supabase/migrations/20261203100200_metric_layouts_for_all.sql` | `show_custom_metric_for_all(uuid)`, `my_metric_layout(uuid)` |
+| `supabase/migrations/20261203100300_coach_notifications.sql` | `coach_notifications` table, triggers, `mark_coach_notifications_read`, Realtime |
 | `supabase/tests/custom_metric_scope.test.sql`, `client_metric_values.test.sql`, `metric_layouts_for_all.test.sql`, `coach_notifications.test.sql` | pgTAP |
 | `packages/shared/src/metrics/scope.ts` (+ `test/metrics/scope.test.ts`) | scope filters, chips, widen rule, client metric defaults/validation |
 | `packages/shared/src/metrics/notifications.ts` (+ test) | bell line copy, relative time |
@@ -59,7 +59,7 @@
 ### Task 1: Custom metric scope (database)
 
 **Files:**
-- Create: `supabase/migrations/20261202100000_custom_metric_scope.sql`
+- Create: `supabase/migrations/20261203100000_custom_metric_scope.sql`
 - Create: `supabase/tests/custom_metric_scope.test.sql`
 - Modify (assertions that change): `supabase/tests/body_scans.test.sql`, `supabase/tests/metric_layouts.test.sql` (only where a new rule changes an old expectation, e.g. archived-name reuse)
 
@@ -122,7 +122,7 @@ select throws_ok(/* paused a1 with lock on inserts a metric */, 'PT429', null, '
 Run: `npx -y pnpm@10.34.9 db:test` (or `supabase test db supabase/tests/custom_metric_scope.test.sql`)
 Expected: FAIL (`has_column ... client_id` not ok).
 
-- [ ] **Step 3: Write the migration** `20261202100000_custom_metric_scope.sql`:
+- [ ] **Step 3: Write the migration** `20261203100000_custom_metric_scope.sql`:
   - Add the three columns + constraint; indexes `custom_metrics_client_idx (client_id)`, `custom_metrics_created_by_idx (created_by)`.
   - Replace `custom_metrics_name_idx` with `create unique index custom_metrics_name_idx on public.custom_metrics (workspace_id, client_id, lower(name)) nulls not distinct where archived_at is null` (archived names become reusable — decision: a client who removes "Hips" can add "Hips" again).
   - `private.custom_metrics_before_write()` (security definer, before insert or update of name, client_id, archived_at): on insert with `auth.uid()` not null set `created_by := auth.uid()`, `created_by_role := case when new.workspace_id = any(public.my_coach_workspaces()) then 'coach' else 'client' end`; on update keep `created_by*` from `old`. Then, when the row is active (`archived_at is null`), take `pg_advisory_xact_lock(hashtextextended(new.workspace_id::text, 42))` and raise `23505` "A metric with this name already exists." if another active row in the workspace has `lower(name) = lower(new.name)` and (`new.client_id is null` OR `other.client_id is null` OR `other.client_id = new.client_id`).
@@ -145,7 +145,7 @@ Expected: all pass (fix only those old assertions the new archived-name rule cha
 ### Task 2: Client values and edit rights in body_metrics (database)
 
 **Files:**
-- Create: `supabase/migrations/20261202100100_client_metric_values.sql`
+- Create: `supabase/migrations/20261203100100_client_metric_values.sql`
 - Create: `supabase/tests/client_metric_values.test.sql`
 - Modify: `supabase/tests/body_metrics.test.sql`, `supabase/tests/metric_layouts.test.sql` (the old "only the coach logs this metric" / "coach cannot change the client's entry" / "coach cannot delete Apple Health" assertions flip)
 
@@ -203,7 +203,7 @@ select is_empty(/* update/delete a1 rows returning id */, 'a2 changes nothing of
 ### Task 3: Layouts for all-client metrics + the client's layout read (database)
 
 **Files:**
-- Create: `supabase/migrations/20261202100200_metric_layouts_for_all.sql`
+- Create: `supabase/migrations/20261203100200_metric_layouts_for_all.sql`
 - Create: `supabase/tests/metric_layouts_for_all.test.sql`
 
 **Interfaces:**
@@ -250,7 +250,7 @@ select ok(not has_function_privilege('anon', 'public.my_metric_layout(uuid)', 'e
 ### Task 4: Coach notifications (database)
 
 **Files:**
-- Create: `supabase/migrations/20261202100300_coach_notifications.sql`
+- Create: `supabase/migrations/20261203100300_coach_notifications.sql`
 - Create: `supabase/tests/coach_notifications.test.sql`
 
 **Interfaces:**

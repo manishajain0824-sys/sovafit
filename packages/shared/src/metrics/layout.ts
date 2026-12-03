@@ -92,7 +92,7 @@ export function setMetricTileShown(tiles: readonly MetricTile[], key: string, sh
 }
 
 /**
- * A layout after show_custom_metric_for_all (migration 20261202130200_metric_layouts_for_all.sql), so the coach site's
+ * A layout after show_custom_metric_for_all (migration 20261203100200_metric_layouts_for_all.sql), so the coach site's
  * copy matches the saved one without a reload. The default layout, never saved, starts as the six standard tiles; a
  * client without a layout of their own keeps none. The metric is added last when the layout doesn't list it; a layout
  * that hides it keeps hiding it, unless `unhide` (a one-client metric just shown for all clients).

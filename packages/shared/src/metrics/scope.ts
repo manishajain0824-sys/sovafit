@@ -3,7 +3,7 @@ import type { AnyMetricDefinition, CustomMetricInput, CustomMetricKind, CustomMe
 import type { ErrorCode } from '../analytics/error-codes';
 
 /**
- * Who a custom metric is for (custom_metrics.client_id, migration 20261202130000_custom_metric_scope.sql): every client
+ * Who a custom metric is for (custom_metrics.client_id, migration 20261203100000_custom_metric_scope.sql): every client
  * of the workspace (null), or one client. A client may make their own in the app; those are always theirs alone.
  */
 

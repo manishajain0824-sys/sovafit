@@ -13,7 +13,7 @@ import {
 import { coachUnits } from '@/lib/coach-units';
 import { initials } from '@/app/(coach)/clients/avatar';
 
-// The coach's bell (coach_notifications, migration 20261202130300): a client typed in or changed a metric value. All
+// The coach's bell (coach_notifications, migration 20261203100300): a client typed in or changed a metric value. All
 // reads run with the coach's own token, so RLS keeps them to the coach's own lines; the server layout and the browser
 // (the bell's list, its live count) share these.
 

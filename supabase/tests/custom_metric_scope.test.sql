@@ -1,7 +1,7 @@
 begin;
 select plan(48);
 
--- Custom metric scope (20261202130000_custom_metric_scope.sql): a custom metric is for all clients (client_id null)
+-- Custom metric scope (20261203100000_custom_metric_scope.sql): a custom metric is for all clients (client_id null)
 -- or for one client; a client adds, renames and removes their own; names clash only within what one client sees.
 
 select tests.create_user('cms-coach-a@t.local', 'Coach A') as coach_a \gset

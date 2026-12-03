@@ -2,7 +2,7 @@ begin;
 select plan(35);
 
 -- Showing a one-client metric for all clients, and a client reading their Metrics layout
--- (20261202130200_metric_layouts_for_all.sql).
+-- (20261203100200_metric_layouts_for_all.sql).
 
 select tests.create_user('mlfa-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('mlfa-a1@t.local', 'Client A1') as a1 \gset

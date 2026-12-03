@@ -4,7 +4,7 @@ import { localDateOf } from '../dates/dates';
 import { formatPlainDayInYear, nearDayWord } from '../dates/format';
 import type { Units } from '../units/units';
 
-/** What a coach_notifications row says (migration 20261202130300_coach_notifications.sql). */
+/** What a coach_notifications row says (migration 20261203100300_coach_notifications.sql). */
 export type CoachNotificationKind = 'metric_logged' | 'metric_changed';
 
 /**

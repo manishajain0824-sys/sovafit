@@ -1,7 +1,7 @@
 begin;
 select plan(42);
 
--- Client metric values (20261202130100_client_metric_values.sql): a client logs values of the custom metrics they see
+-- Client metric values (20261203100100_client_metric_values.sql): a client logs values of the custom metrics they see
 -- (all-client ones, their coach's one-client ones for them, their own); nobody logs one client's metric on another;
 -- the coach changes and deletes every typed value (marked edited_by / edited_by_role) and deletes Apple Health values;
 -- a client changes and deletes only their own entries.

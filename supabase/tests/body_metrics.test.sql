@@ -122,7 +122,7 @@ select is((select value from public.body_metrics where id = :'m_coach'), 43::num
   'client can neither change nor delete the coach''s entry');
 select is((select value from public.body_metrics where id = :'m_a1'), 81::numeric, 'the client''s edit is saved');
 
--- The coach corrects every typed value (20261202130100): it stays the client's entry, marked as changed by the coach.
+-- The coach corrects every typed value (20261203100100): it stays the client's entry, marked as changed by the coach.
 select tests.act_as(:'coach_a');
 select isnt_empty(format($$update public.body_metrics set value = 99 where id = %L returning id$$, :'m_a1'),
   'coach changes the client''s typed entry');

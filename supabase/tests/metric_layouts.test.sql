@@ -148,7 +148,7 @@ select throws_ok(format($$select public.sync_apple_health_metrics(%L, jsonb_buil
   '23514', null, 'Apple Health can''t import a custom metric');
 select lives_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
   entered_by_role) values (%L, %L, %L, 97, current_date, 'manual', 'client')$$, :'ws_a', :'a1', 'custom:' || :'hip'),
-  'a client logs a custom metric for himself (20261202130100)');
+  'a client logs a custom metric for himself (20261203100100)');
 select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
   entered_by_role) values (%L, %L, %L, 97, current_date, 'manual', 'client')$$, :'ws_a', :'a3', 'custom:' || :'hip'),
   '42501', null, 'or for another client of the same workspace');

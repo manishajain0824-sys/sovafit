@@ -1,7 +1,7 @@
 begin;
 select plan(57);
 
--- Coach notifications (20261202130300_coach_notifications.sql): a value the client types in (or a weigh-in) puts one
+-- Coach notifications (20261203100300_coach_notifications.sql): a value the client types in (or a weigh-in) puts one
 -- bell line per coach of the workspace; a change to a still-unread line updates it. Apple Health imports and coach edits
 -- add nothing. Each coach reads and marks only their own lines, and can keep both to one workspace.
 
