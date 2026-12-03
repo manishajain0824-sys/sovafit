@@ -98,14 +98,14 @@ export function LinkRow({
   testID: string;
   tint?: ColorValue;
 }) {
-  const { text, space, radius, refresh, lift } = useTheme();
+  const { text, space, radius, refresh, darkRefresh, lift } = useTheme();
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${sub}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.link, { gap: space[3], padding: space[3.5], borderRadius: radius.card - 2, backgroundColor: tint }, refresh && styles.linkWarm, refresh && lift(), pressed && styles.dim]}
+      style={({ pressed }) => [styles.link, { gap: space[3], padding: space[3.5], borderRadius: radius.card - 2, backgroundColor: tint }, refresh && styles.linkWarm, refresh && lift(), darkRefresh && lift('outline'), pressed && styles.dim]}
     >
       {icon}
       <View style={styles.flex}>
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     minWidth: tapTarget.min,
   },
   // Light-theme refresh: link rows (Connect Apple Health…) are warm lifted cards, not the mint tint. The dark refresh
-  // keeps the green tint, unlifted (mockup).
+  // keeps the green tint (mockup) with the 1 px #39332E card edge (design review of #182).
   linkWarm: { backgroundColor: palette.card },
   trackOn: { backgroundColor: switchOnTrack, alignItems: 'flex-end' },
   trackOff: { backgroundColor: palette.surface, alignItems: 'flex-start' },

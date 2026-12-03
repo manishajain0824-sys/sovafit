@@ -172,7 +172,7 @@ function MorphCard({
   sideLabel: string;
   sideTestID: string | undefined;
 }) {
-  const { space, radius } = useTheme();
+  const { space, radius, hairline } = useTheme();
   const st = useMemo(() => {
     const faceOpacity = ri(p, sideContentOpacity);
     return {
@@ -210,7 +210,7 @@ function MorphCard({
         {face(sideLeft, st.faceLeft)}
         {face(sideRight, st.faceRight)}
       </Animated.View>
-      <Animated.View pointerEvents="none" style={[styles.fillAbs, styles.bigBox, { borderRadius: radius.button }, st.bigBox]} />
+      <Animated.View pointerEvents="none" style={[styles.fillAbs, styles.bigBox, hairline(), { borderRadius: radius.button }, st.bigBox]} />
       <Animated.View pointerEvents={bigLive ? 'box-none' : 'none'} style={[styles.fillAbs, st.bigFace]} {...(bigLive ? bigA11y : hidden)}>
         {big}
       </Animated.View>

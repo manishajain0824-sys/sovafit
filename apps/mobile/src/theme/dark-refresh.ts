@@ -90,6 +90,9 @@ export const REFRESH_EXTRA_DARK = {
   disabled: '#332E2A',
 } as const;
 
+/** The text caret and selection colour (a mark, never text): the copper. */
+export const DARK_CARET = '#B8734F';
+
 /** The refreshed dark page colour, as "r, g, b" for gradients that fade into the page (today's is 23, 23, 23). */
 export const DARK_PAGE_RGB = '18, 18, 17';
 /** The elevated charcoal as "r, g, b" (the fade over the plate photo on Today's workout card). */

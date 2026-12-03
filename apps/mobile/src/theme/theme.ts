@@ -72,6 +72,21 @@ export const chipOnPageText = dynamicColor(colors.light.bg, colors.dark.bg, REFR
 /** The ring round the current set or exercise in the logger: the text colour (ivory in Dark); copper in the dark refresh. */
 export const currentEdge = dynamicColor(colors.light.text, colors.dark.text, REFRESH_LIGHT.text, XD.selectedEdge);
 
+/** An unselected sheet chip's edge (metric and flag sheets): none today and in the light refresh; the 1 px secondary
+ * edge in the dark refresh, as Community's filters, so the charcoal chip reads on the elevated sheet. */
+export const chipOffEdge = dynamicColor('transparent', 'transparent', 'transparent', XD.outline);
+
+/**
+ * The logger overview's top stage (dark in both themes today: near-black with an ivory "Back to your sets" pill and an
+ * ivory bar). In the dark refresh that near-black vanished into the page: the stage is the elevated charcoal (with a
+ * copper hairline under it, lift-free), the button is button copper and the bar the copper mark on a track.
+ */
+export const overviewStage = dynamicColor(colors.light.onBrand, colors.dark.onBrand, REFRESH_LIGHT.onBrand, XD.elevated);
+export const overviewButton = dynamicColor(colors.light.brandDot, colors.dark.brandDot, REFRESH_LIGHT.brandDot, REFRESH_DARK.primary);
+export const overviewButtonText = dynamicColor(colors.light.onBrand, colors.dark.onBrand, REFRESH_LIGHT.onBrand, REFRESH_DARK.onPrimary);
+export const overviewTrack = dynamicColor(colors.light.text2, colors.dark.text2, REFRESH_LIGHT.text2, XD.track);
+export const overviewBar = dynamicColor(colors.light.brandDot, colors.dark.brandDot, REFRESH_LIGHT.brandDot, REFRESH_DARK.brand);
+
 /**
  * The logger's planned (not yet typed) numbers: secondary text, one step brighter in dark so they read at arm's
  * length in a gym (7.3 : 1 on the dark card; review, build 12). Light keeps the secondary text (6.6 : 1).
@@ -155,6 +170,8 @@ export const photoCard = {
   primary: dynamicColor(colors.dark.primary, colors.dark.primary, REFRESH_LIGHT.primary, REFRESH_DARK.primary),
   onPrimary: dynamicColor(colors.dark.onPrimary, colors.dark.onPrimary, REFRESH_LIGHT.onPrimary, REFRESH_DARK.onPrimary),
   track: '#3A3532',
+  /** The Swap pill's edge: the muted text today and in the light refresh; the field edge in the dark refresh (1 px). */
+  swapEdge: dynamicColor('#B5ABA1', '#B5ABA1', undefined, REFRESH_DARK.line),
   meter: dynamicColor(colors.dark.meter, colors.dark.meter, REFRESH_LIGHT.primary),
   /** Left to right over the photo: the text side stays dark, the plate shows on the right. */
   scrim: 'linear-gradient(90deg, rgba(19, 18, 17, 0.92) 0%, rgba(19, 18, 17, 0.55) 48%, rgba(19, 18, 17, 0) 72%)',

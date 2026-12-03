@@ -26,7 +26,7 @@ import type { ShownError } from '@/lib/error-shown';
  */
 export default function CommunityScreen() {
   const router = useRouter();
-  const { text, space, radius, lift, restyled } = useTheme();
+  const { text, space, radius, lift, restyled, hairline } = useTheme();
   const { session, workspace } = useSession();
   const me = session?.user.id ?? '';
   const units = useUnits() ?? 'lb';
@@ -250,7 +250,7 @@ export default function CommunityScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
                   onPress={() => setFilter(f.key)}
-                  style={({ pressed }) => [styles.filter, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on ? styles.filterOn : [restyled && styles.filterPill, lift('button')], pressed && { opacity: pressedOpacity }]}
+                  style={({ pressed }) => [styles.filter, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on ? [styles.filterOn, hairline()] : [restyled && styles.filterPill, lift('button')], pressed && { opacity: pressedOpacity }]}
                 >
                   <Text style={[text('sectionHeading'), on ? styles.filterOnText : styles.ink]}>{f.label}</Text>
                 </Pressable>

@@ -46,7 +46,7 @@ import { useFood } from '@/lib/use-food';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { elevatedFill, moonColors, palette, photoCard, photoCardScrim, pillFill, pressedOpacity, radius, smallPrimary, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
+import { elevatedFill, moonColors, palette, photoCard, photoCardScrim, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import plate from '../../../assets/images/today/plate.webp';
@@ -132,7 +132,7 @@ export function WorkoutCard({
   /** Tapping the card: the chosen workout's preview (or summary). Default: this workout's preview. */
   onPreview?: () => void;
 }) {
-  const { text, space, radius, lift, restyled, darkRefresh } = useTheme();
+  const { text, space, radius, lift, restyled, darkRefresh, hairline } = useTheme();
   const router = useRouter();
   const totals = doc ? planTotals(doc) : null;
   const name = chosen ? chosen.name : workout.name;
@@ -179,7 +179,7 @@ export function WorkoutCard({
               accessibilityRole="button"
               accessibilityLabel={`Swap ${name}`}
               accessibilityHint="Do a past workout or build your own instead"
-              style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 }, hairline(), pressed && styles.pressed]}
             >
               <SwapIcon size={15} color={photoCard.text} />
               <Text style={[text('sectionHeading'), styles.onPhoto]} maxFontSizeMultiplier={1.4}>
@@ -363,10 +363,10 @@ export function SwappedCard({
   /** Opens its summary. */
   onView: (logId: string) => void;
 }) {
-  const { text, space, radius, lift, restyled } = useTheme();
+  const { text, space, radius, lift, restyled, darkRefresh } = useTheme();
   const going = swap.status === 'in_progress';
   return (
-    <View testID={`today-swapped-${workout.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, lift('elevated')]}>
+    <View testID={`today-swapped-${workout.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, darkRefresh ? [styles.standard, lift('card')] : lift('elevated')]}>
       <View style={[styles.swappedChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
         <Text style={[text('caption'), styles.ink, styles.bold]}>Swapped</Text>
       </View>
@@ -403,12 +403,12 @@ export function ExtraCard({
   /** Opens its summary. */
   onView: (logId: string) => void;
 }) {
-  const { text, space, radius, lift, restyled } = useTheme();
+  const { text, space, radius, lift, restyled, darkRefresh } = useTheme();
   if (extra.status === 'completed') {
     return <DoneRow workout={{ id: extra.id, name: extra.name }} logId={extra.id} durationS={extraDurationS(extra)} onView={onView} upNext={null} withTime />;
   }
   return (
-    <View testID={`today-extra-${extra.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, lift('elevated')]}>
+    <View testID={`today-extra-${extra.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, darkRefresh ? [styles.standard, lift('card')] : lift('elevated')]}>
       <View style={[styles.swappedChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
         <Text style={[text('caption'), styles.ink, styles.bold]}>In progress</Text>
       </View>
@@ -761,7 +761,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: photoCard.text2,
+    // The dark refresh: a 1 px field edge (hairline()).
+    borderColor: photoCard.swapEdge,
     backgroundColor: photoCard.bg,
   },
   swappedChip: { alignSelf: 'flex-start', backgroundColor: palette.fill },
@@ -773,6 +774,8 @@ const styles = StyleSheet.create({
   doneTick: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
   // The done card: the screen's key card, so it is the elevated (white in the light-theme refresh) one.
   quiet: { backgroundColor: elevatedFill },
+  // The dark refresh: a Swapped or extra workout card is a standard card (only the hero is elevated).
+  standard: { backgroundColor: tileFill },
   doneCard: { borderRadius: HERO_RADIUS_LOCAL },
   clip: { overflow: 'hidden' },
   upNextStacked: { flexDirection: 'column', alignItems: 'flex-start' },

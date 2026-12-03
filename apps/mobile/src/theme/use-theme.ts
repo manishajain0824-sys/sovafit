@@ -1,7 +1,7 @@
 import { colors, type ColorToken, type ThemeName, type TypeRole } from '@caltracker/design-tokens';
 import { useMemo } from 'react';
 import { useColorScheme, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
-import { darkLiftStyle, REFRESH_DARK, useDarkRefreshOn } from './dark-refresh';
+import { DARK_CARET, darkLiftStyle, REFRESH_DARK, useDarkRefreshOn } from './dark-refresh';
 import { BIG_LABEL_SIZE, liftStyle, REFRESH_LIGHT, useLightRefreshOn, type LiftKind } from './light-refresh';
 import { deviceFor, radius, space, type Device } from './theme';
 import { logTextStyle, textStyle } from './typography';
@@ -32,10 +32,15 @@ export type Theme = {
   bigLabel: () => TextStyle | null;
   /** Sheet titles: a moderate 24 pt serif with room before the × while `refresh`; null otherwise. */
   sheetTitle: () => TextStyle | null;
+  /** A 1 px edge (chips, the current set, the Swap pill) while the dark refresh is on; null otherwise (today's width). */
+  hairline: () => ViewStyle | null;
+  /** The text caret and selection colour while the dark refresh is on (copper); undefined keeps the system's. */
+  caret: string | undefined;
 };
 
 const BIG_LABEL: TextStyle = { fontSize: BIG_LABEL_SIZE };
 const SHEET_TITLE: TextStyle = { fontSize: 24, marginRight: space[2] };
+const HAIRLINE: ViewStyle = { borderWidth: 1 };
 
 /** The current theme (Appearance setting or the phone's). `device` is 'tablet' at 600 pt wide and up. */
 export function useTheme(): Theme {
@@ -61,6 +66,8 @@ export function useTheme(): Theme {
       // Light label on button copper is 4.6 : 1 at any size, so the dark refresh keeps today's label size.
       bigLabel: () => (refresh ? BIG_LABEL : null),
       sheetTitle: () => (restyled ? SHEET_TITLE : null),
+      hairline: () => (darkRefresh ? HAIRLINE : null),
+      caret: darkRefresh ? DARK_CARET : undefined,
     }),
     [device, scheme, refresh, darkRefresh, restyled],
   );

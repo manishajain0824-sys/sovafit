@@ -303,7 +303,7 @@ function UnitSegments<T extends string>({
   groupLabel: string;
   testIDPrefix: string;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, hairline } = useTheme();
   const [error, setError] = useState<ShownError | null>(null);
   const pick = async (next: T) => {
     if (next === value) return;
@@ -328,7 +328,7 @@ function UnitSegments<T extends string>({
               accessibilityState={{ checked: on }}
               accessibilityLabel={label}
               hitSlop={COMPACT_SLOP}
-              style={({ pressed }) => [styles.segment, { borderRadius: radius.pill, paddingHorizontal: space[3] }, on && styles.segmentOn, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.segment, { borderRadius: radius.pill, paddingHorizontal: space[3] }, on && styles.segmentOn, hairline(), pressed && { opacity: pressedOpacity }]}
             >
               <Text style={[text('sectionHeading'), styles.segmentText, on ? styles.segmentOnLabel : styles.segmentLabel]} maxFontSizeMultiplier={1.4}>
                 {u}

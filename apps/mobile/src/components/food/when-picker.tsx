@@ -78,13 +78,14 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
 }
 
 function Chip({ label, selected, onPress, testID }: { label: string; selected: boolean; onPress: () => void; testID: string }) {
+  const { hairline } = useTheme();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
       testID={testID}
-      style={({ pressed }) => [styles.chip, selected && styles.chipOn, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.chip, selected && styles.chipOn, hairline(), pressed && { opacity: pressedOpacity }]}
     >
       <Text style={[font(700, 15), selected && styles.onInk]}>{label}</Text>
     </Pressable>

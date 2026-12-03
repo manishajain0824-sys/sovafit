@@ -116,7 +116,7 @@ export function FollowUp({ children }: { children: React.ReactNode }) {
 }
 
 function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID: string }) {
-  const { text } = useTheme();
+  const { text, hairline } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -124,7 +124,7 @@ function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPr
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.chip, on && styles.chipOn, hairline(), pressed && styles.pressed]}
     >
       {on ? <TickIcon size={14} color={chipOnText} /> : null}
       <Text style={[text('body'), styles.chipText, on && styles.onText]}>{label}</Text>
@@ -178,7 +178,7 @@ function Squares({
   onPick: (id: string) => void;
   testPrefix: string;
 }) {
-  const { text } = useTheme();
+  const { text, hairline } = useTheme();
   const [width, onLayout] = useWidth();
   const cols = values.length <= 7 ? values.length : 6;
   // Rounded down: a fraction of a point too wide wraps the last square onto a new row.
@@ -196,7 +196,7 @@ function Squares({
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={v.label}
-                style={({ pressed }) => [styles.square, { width: size }, on && styles.chipOn, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.square, { width: size }, on && styles.chipOn, hairline(), pressed && styles.pressed]}
               >
                 <Text style={[text('body'), styles.squareText, on && styles.onText]}>{v.label}</Text>
               </Pressable>
@@ -218,7 +218,7 @@ function Ends({ ends }: { ends: [string, string] }) {
 }
 
 function YesNo({ q, answer, onAnswer }: { q: FormQuestion; answer: FormAnswer | undefined; onAnswer: (a: FormAnswer) => void }) {
-  const { text } = useTheme();
+  const { text, hairline } = useTheme();
   return (
     <View style={styles.yesNo}>
       {([true, false] as const).map((yes) => {
@@ -232,7 +232,7 @@ function YesNo({ q, answer, onAnswer }: { q: FormQuestion; answer: FormAnswer | 
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
             accessibilityLabel={label}
-            style={({ pressed }) => [styles.yesNoButton, on && styles.chipOn, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.yesNoButton, on && styles.chipOn, hairline(), pressed && styles.pressed]}
           >
             {on ? <TickIcon size={15} color={chipOnText} /> : null}
             <Text style={[text('body'), styles.yesNoText, on && styles.onText]}>{label}</Text>
@@ -336,7 +336,7 @@ function TypedBox({
   keyboardType?: 'decimal-pad';
   autoFocus?: boolean;
 }) {
-  const { text } = useTheme();
+  const { text, caret } = useTheme();
   const [value, setValue] = useState(initial);
   const [focused, setFocused] = useState(false);
   const saved = useRef(initial);
@@ -368,6 +368,7 @@ function TypedBox({
 
   return (
     <TextInput
+      selectionColor={caret}
       testID={testID}
       value={value}
       onChangeText={(t) => {

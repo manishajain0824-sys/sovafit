@@ -23,7 +23,7 @@ import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
 import { clientCanDelete, clientEditKind, lastValueLine, type logChoices } from '@/lib/metrics-view';
 import { stepWeightDate } from '@/lib/progress';
-import { chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { chipOffEdge, chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { useTheme } from '@/theme/use-theme';
@@ -64,7 +64,7 @@ export function LogMetricSheet({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { text, space, radius, device, sheetTitle } = useTheme();
+  const { text, space, radius, device, sheetTitle, hairline, caret } = useTheme();
   const today = localToday();
   const [key, setKey] = useState<MetricTileKey>(initialKey);
   const [value, setValue] = useState('');
@@ -189,7 +189,7 @@ export function LogMetricSheet({
                         style={({ pressed }) => [
                           styles.chip,
                           { borderRadius: radius.pill, paddingHorizontal: space[4] },
-                          on ? styles.chipOn : styles.chipOff,
+                          on ? styles.chipOn : styles.chipOff, hairline(),
                           pressed && styles.pressed,
                         ]}
                       >
@@ -205,6 +205,7 @@ export function LogMetricSheet({
               <Text style={text('sectionHeading')}>{def.label}</Text>
               <View style={[styles.field, { borderRadius: radius.input, paddingHorizontal: space[3.5], minHeight: buttonMinHeight[device] }]}>
                 <TextInput
+                  selectionColor={caret}
                   testID="metric-input"
                   accessibilityLabel={`${def.label}${unit ? ` in ${unit}` : ''}`}
                   value={value}
@@ -300,7 +301,8 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
   chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
-  chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
+  // The dark refresh: the 1 px secondary edge (chipOffEdge), as Community's filters.
+  chipOff: { backgroundColor: palette.surface, borderColor: chipOffEdge },
   onText: { color: chipOnPageText },
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: inputFill },
   input: { flex: 1, minWidth: 0, paddingVertical: 8 },

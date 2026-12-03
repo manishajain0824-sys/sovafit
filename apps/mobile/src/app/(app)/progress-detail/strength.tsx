@@ -35,7 +35,7 @@ import { useStacked } from '@/components/today/parts';
  * time, and the recent sessions with "Heaviest yet" tags. The last exercise picked is remembered on the phone.
  */
 export default function StrengthScreen() {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, hairline } = useTheme();
   const stacked = useStacked();
   const params = useLocalSearchParams<{ exercise?: string }>();
   const userId = useSession().session?.user.id ?? null;
@@ -127,7 +127,7 @@ export default function StrengthScreen() {
                         onPress={() => choose(c.exerciseId)}
                         accessibilityRole="button"
                         accessibilityState={{ selected: on }}
-                        style={({ pressed }) => [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on && styles.chipOn, pressed && { opacity: pressedOpacity }]}
+                        style={({ pressed }) => [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on && styles.chipOn, hairline(), pressed && { opacity: pressedOpacity }]}
                       >
                         <Text style={[text('sectionHeading'), on && styles.onInk]}>{c.name}</Text>
                       </Pressable>

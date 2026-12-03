@@ -46,3 +46,13 @@ JS only: over the air, no build.
 - Unselected chips keep today's outlines; secondary pills use #332E2A everywhere (the mockup uses #292522 on the page
   and #332E2A on elevated cards; one value keeps it simple).
 - Screens drawn before the internal answer arrives redraw once when it does (as the light refresh did internally).
+
+## Design review fixes (3 Dec, Fable review of #182)
+
+- Logger overview: the stage is the elevated charcoal with a copper hairline under it; "Back to your sets" is button copper; the bar is the copper mark on a track.
+- Sheet chips (metrics, flags): unselected chips get the 1 px #4A423B edge; every chip, segment and the current set use a 1 px edge (`useTheme().hairline()`).
+- Drop set / Add set and History / Notes are the standard secondary pill (charcoal, 1 px #4A423B); History / Notes lose the capsule round them.
+- Today: Swapped and extra-workout cards are standard cards (only the hero is elevated); the Swap pill has a 1 px #7A6E63 edge.
+- Text caret and selection are copper (`useTheme().caret`); Connect Apple Health gets the #39332E card edge.
+- All gated on the dark refresh: Light and gate-off Dark are unchanged.
+- Left as they are: greeting/title sizes (shared with the light refresh) and the sign-in screen's blue "Let's train!" (already there before this PR).

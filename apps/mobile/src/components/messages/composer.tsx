@@ -23,7 +23,7 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
   placeholder?: string;
   quickReplies?: readonly string[];
 }) {
-  const { text, darkRefresh } = useTheme();
+  const { text, darkRefresh, caret } = useTheme();
   const [body, setBody] = useState('');
   // Starts when the client begins typing, so opening the Coach tab is not counted as a message given up.
   const completeMessage = useAnalyticsTask('message_coach', body.trim().length > 0);
@@ -126,6 +126,7 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
           <CameraIcon />
         </Pressable>
         <TextInput
+          selectionColor={caret}
           testID="coach-composer-input"
           // VoiceOver reads the placeholder ("Message Luca") while the box is empty; once typed, the same words become
           // the label, so it is said once either way.

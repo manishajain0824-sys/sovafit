@@ -12,6 +12,7 @@ import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { recipesCountLine, recipesEmptyText, recipesSearchLabel, recipesTitle } from '@/lib/coach-recipes-logic';
 import { useFood } from '@/lib/use-food';
 import { chipOnText, inkChipEdge, inkChipFill, palette, pressedOpacity } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 
 /**
  * Recipes from <coach> (called "Meals from" before build 13): every meal the coach shares, searchable, with High protein / Under 500 kcal / Low carb chips
@@ -19,6 +20,7 @@ import { chipOnText, inkChipEdge, inkChipFill, palette, pressedOpacity } from '@
  */
 export default function CoachMealsScreen() {
   const router = useRouter();
+  const { hairline } = useTheme();
   const food = useFood();
   const [query, setQuery] = useState('');
   const [chips, setChips] = useState<ReadonlySet<CoachMealChip>>(new Set());
@@ -105,7 +107,7 @@ export default function CoachMealsScreen() {
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               testID={`coach-meals-chip-${c.id}`}
-              style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.chip, on && styles.chipOn, hairline(), pressed && { opacity: pressedOpacity }]}
             >
               <Text style={[font(700, 14), on && styles.onInk]}>{c.label}</Text>
             </Pressable>
