@@ -356,12 +356,13 @@ export {
   canSwapFromPast,
   lastDoneLabel,
   pastWorkoutChoices,
+  plannedSwapNote,
   swapHeadline,
   swapLogEmpty,
   swapLogFromPast,
   withUsableExercises,
 } from './logs/workout-swap';
-export type { ExerciseUsable, PastWorkout } from './logs/workout-swap';
+export type { ExerciseUsable, PastWorkout, PlannedSwapKind } from './logs/workout-swap';
 export {
   COACH_CHOICE_WEEKS,
   coachChoiceRange,

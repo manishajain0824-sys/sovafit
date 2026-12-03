@@ -155,3 +155,14 @@ export function swapHeadline(
   }
   return { title: swap.plannedName ? `Swapped ${swap.plannedName} for ${doneName}` : `Swapped in: ${doneName}`, note: null };
 }
+
+/** Where a swap chosen ahead of time (not started yet) came from: one of the client's past workouts or another coach workout. */
+export type PlannedSwapKind = 'past' | 'coach';
+
+/**
+ * How the coach sees a swap the client chose but hasn't done: "Swapped for Upper B · not done yet" while its day
+ * (`scheduledOn`, YYYY-MM-DD) is today or later, "· not done" once that day has passed.
+ */
+export function plannedSwapNote(chosenName: string, scheduledOn: string, today: string): string {
+  return `Swapped for ${chosenName} · ${scheduledOn >= today ? 'not done yet' : 'not done'}`;
+}
