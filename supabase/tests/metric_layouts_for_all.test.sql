@@ -1,5 +1,5 @@
 begin;
-select plan(31);
+select plan(35);
 
 -- Showing a one-client metric for all clients, and a client reading their Metrics layout
 -- (20261202130200_metric_layouts_for_all.sql).
@@ -54,9 +54,9 @@ select ok(not has_function_privilege('anon', 'public.show_custom_metric_for_all(
 select ok(not has_function_privilege('anon', 'public.my_metric_layout(uuid)', 'execute')
   and has_function_privilege('authenticated', 'public.my_metric_layout(uuid)', 'execute'),
   'anon cannot read layouts');
-select ok(not has_function_privilege('authenticated', 'private.append_metric_to_layouts(uuid, text)', 'execute')
-  and not has_function_privilege('anon', 'private.append_metric_to_layouts(uuid, text)', 'execute')
-  and not has_function_privilege('service_role', 'private.append_metric_to_layouts(uuid, text)', 'execute'),
+select ok(not has_function_privilege('authenticated', 'private.append_metric_to_layouts(uuid, text, boolean)', 'execute')
+  and not has_function_privilege('anon', 'private.append_metric_to_layouts(uuid, text, boolean)', 'execute')
+  and not has_function_privilege('service_role', 'private.append_metric_to_layouts(uuid, text, boolean)', 'execute'),
   'nobody calls the private append helper directly');
 
 -- ---------- The coach widens a metric ----------
@@ -78,6 +78,22 @@ select lives_ok(format($$select public.show_custom_metric_for_all(%L)$$, :'a1_co
 select is((select count(*)::int from public.metric_layouts l, unnest(l.tile_order) k
   where l.workspace_id = :'ws_a' and k = 'custom:' || :'a1_coach'),
   (select count(*)::int from public.metric_layouts where workspace_id = :'ws_a'), 'and does not add the key twice');
+reset role;
+update public.metric_layouts set hidden = hidden || ('custom:' || :'a1_coach') where workspace_id = :'ws_a' and client_id = :'a1';
+select tests.act_as(:'coach_a');
+select lives_ok(format($$select public.show_custom_metric_for_all(%L)$$, :'a1_coach'), 'calling again after the coach hid it');
+select ok((select ('custom:' || :'a1_coach') = any(hidden) from public.metric_layouts
+  where workspace_id = :'ws_a' and client_id = :'a1'), 'leaves the tile the coach hid hidden');
+reset role;
+update public.metric_layouts set hidden = array['vo2_max'] where workspace_id = :'ws_a' and client_id = :'a1';
+select tests.act_as(:'coach_a');
+insert into public.custom_metrics (workspace_id, name, min, max)
+values (:'ws_a', 'Chest', 1, 300) returning id as chest \gset
+select lives_ok(format($$select public.show_custom_metric_for_all(%L)$$, :'chest'),
+  'a metric just added for all clients is put on the layouts');
+select ok((select bool_and(('custom:' || :'chest') = any(tile_order)) from public.metric_layouts where workspace_id = :'ws_a')
+  and (select count(*) from public.metric_layouts where workspace_id = :'ws_a') = 2,
+  'appended to the default and every client layout');
 select throws_ok(format($$select public.show_custom_metric_for_all(%L)$$, :'a1_own'), '42501', null,
   'a client-made metric cannot be widened');
 select throws_ok(format($$select public.show_custom_metric_for_all(%L)$$, :'archived_m'), '23514', null,
@@ -90,7 +106,8 @@ insert into public.metric_layouts (workspace_id, client_id, tile_order)
 values (:'ws_a', :'a3', array['weight_kg', 'body_fat_pct', 'smm_kg', 'vo2_max', 'waist_cm', 'resting_hr_bpm']
   || array(select 'custom:' || gen_random_uuid() from generate_series(1, 94)));
 select tests.act_as(:'coach_a');
-select throws_ok(format($$select public.show_custom_metric_for_all(%L)$$, :'full_case'), '23514', null,
+select throws_ok(format($$select public.show_custom_metric_for_all(%L)$$, :'full_case'), '23514',
+  'A client''s Metrics layout is full (100 tiles).',
   'a full layout fails cleanly');
 select isnt((select client_id from public.custom_metrics where id = :'full_case'), null::uuid, 'and the metric stays one-client');
 select ok(not exists (select 1 from public.metric_layouts l
@@ -112,14 +129,15 @@ select is((select client_id from public.custom_metrics where id = :'a1_coach2'),
 
 -- ---------- my_metric_layout ----------
 select tests.act_as(:'a1');
-select is(public.my_metric_layout(:'ws_a') -> 'order', to_jsonb(array['waist_cm', 'weight_kg', 'custom:' || :'a1_coach']),
+select is(public.my_metric_layout(:'ws_a') -> 'order', to_jsonb(array['waist_cm', 'weight_kg', 'custom:' || :'a1_coach', 'custom:' || :'chest']),
   'a client reads their own layout');
 select is(public.my_metric_layout(:'ws_a') -> 'hidden', '["vo2_max"]'::jsonb, 'with their hidden tiles');
 select is(public.my_metric_layout(:'ws_b'), null::jsonb, 'a client reads nothing of another workspace');
 reset role;
 select tests.act_as(:'a2');
 select is(public.my_metric_layout(:'ws_a') -> 'order',
-  to_jsonb(array['weight_kg','body_fat_pct','smm_kg','vo2_max','waist_cm','resting_hr_bpm', 'custom:' || :'a1_coach']),
+  to_jsonb(array['weight_kg','body_fat_pct','smm_kg','vo2_max','waist_cm','resting_hr_bpm', 'custom:' || :'a1_coach',
+    'custom:' || :'chest']),
   'a client without one reads the default (never another client''s layout)');
 reset role;
 select tests.act_as(:'b1');
