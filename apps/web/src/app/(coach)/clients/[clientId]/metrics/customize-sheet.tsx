@@ -356,23 +356,13 @@ export function CustomizeSheet({
           <NewMetricForm
             units={units}
             onDirty={setPanelDirty}
-            submit={(metric) => {
-              // The layout as it stands when the form is sent (earlier changes are already in it), saved behind them.
-              const layout = scopeInput(metricLayoutOf(tiles));
-              return enqueue(() => addCustomMetric({ ...metric, layout }));
-            }}
-            onAdded={(label, key, layoutSaved) => {
+            // This client only for now (the form's "This client only / All clients" choice comes next). A one-client
+            // metric shows on this client's Metrics by itself: no layout to change here.
+            submit={(metric) => enqueue(() => addCustomMetric({ ...metric, clientId: client.id, scope: 'client' }))}
+            onAdded={(label) => {
               setPanel(null);
               setMoved(null);
-              if (layoutSaved) {
-                const layout = metricLayoutOf(tiles);
-                const next = { order: [...layout.order.filter((k) => k !== key), key], hidden: layout.hidden.filter((k) => k !== key) };
-                (forClient ? setClientLayout : setDefaultLayout)(next);
-                setNotice({ text: `${label} added.` });
-              } else {
-                // Made, but not switched on: it is in the list (hidden) once the page refreshes.
-                setNotice({ text: `${label} added. Switch it on in the list to show it.` });
-              }
+              setNotice({ text: `${label} added.` });
             }}
             onCancel={() => setPanel(null)}
           />
@@ -463,7 +453,7 @@ function NewMetricForm({
 }: {
   units: Units;
   submit: (metric: CustomMetricInput) => ReturnType<typeof addCustomMetric>;
-  onAdded: (label: string, key: string, layoutSaved: boolean) => void;
+  onAdded: (label: string) => void;
   onCancel: () => void;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -492,7 +482,7 @@ function NewMetricForm({
     setError(null);
     try {
       const outcome = await submit({ name, kind, unitLabel: unit, min: lo, max: hi, decimals: Number(decimals) });
-      if (outcome.ok) onAdded(name.trim(), outcome.key, outcome.layoutSaved);
+      if (outcome.ok) onAdded(name.trim());
       else setError(outcome.code);
     } catch (e) {
       setError(failureCode(e, 'measure_add_offline'));

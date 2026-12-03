@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: { params: Promise<{ clientId:
   const { clientId, metricKey } = await params;
   const [{ workspaceId }, client] = await Promise.all([requireCoach(), getClient(clientId)]);
   const key = metricKeyFromPath(metricKey);
-  const def = client && key ? await loadMetricDefinition(await createServerSupabase(), workspaceId, key) : null;
+  const def = client && key ? await loadMetricDefinition(await createServerSupabase(), workspaceId, key, client.id) : null;
   if (!client || !def) return pageTitle('Not found');
   return pageTitle(def.longLabel, client.name, 'Clients');
 }
@@ -31,7 +31,7 @@ export default async function BodyMetricPage({ params }: { params: Promise<{ cli
   const supabase = await createServerSupabase();
   // A custom metric's address is /metrics/body/custom:<uuid> (the colon may arrive encoded).
   const key = metricKeyFromPath(metricKey);
-  const def = key ? await loadMetricDefinition(supabase, workspaceId, key) : null;
+  const def = key ? await loadMetricDefinition(supabase, workspaceId, key, client.id) : null;
   if (!def) notFound();
   const [entries, progress] = await Promise.all([
     loadMetricEntries(supabase, workspaceId, client.id, def.key),

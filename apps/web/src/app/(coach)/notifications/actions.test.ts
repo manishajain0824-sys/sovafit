@@ -1,0 +1,47 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Opening a client's Metrics tab marks that client's "New value" notifications read: best effort, never an error.
+const calls: { fn: string; args: unknown }[] = [];
+let rpcError: { code: string; message: string } | null = null;
+const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: 'ws' }) }));
+vi.mock('@/lib/supabase/server', () => ({
+  createServerSupabase: () =>
+    Promise.resolve({
+      rpc: (fn: string, args: unknown) => {
+        calls.push({ fn, args });
+        return Promise.resolve({ data: rpcError ? null : 1, error: rpcError });
+      },
+    }),
+}));
+
+import { markClientMetricNotificationsRead } from './actions';
+
+const CLIENT = '00000000-0000-4000-8000-000000000002';
+
+beforeEach(() => {
+  calls.length = 0;
+  rpcError = null;
+  warn.mockClear();
+});
+
+describe('markClientMetricNotificationsRead', () => {
+  it("marks that client's notifications read", async () => {
+    await markClientMetricNotificationsRead(CLIENT);
+    expect(calls).toEqual([{ fn: 'mark_coach_notifications_read', args: { p_client: CLIENT } }]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('refuses a bad id before any query', async () => {
+    await markClientMetricNotificationsRead('x');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('logs a failure instead of throwing', async () => {
+    rpcError = { code: '08006', message: 'gone' };
+    await expect(markClientMetricNotificationsRead(CLIENT)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).not.toContain(CLIENT);
+  });
+});
