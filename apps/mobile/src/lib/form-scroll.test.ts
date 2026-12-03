@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chipRows, formScrollTarget } from './form-scroll';
+import { chipRows, formBlocks, formScrollTarget } from './form-scroll';
 
 // An iPhone SE-like "Log a metric" with the number pad up: the "What" heading, three chip rows (44 pt, 8 pt apart),
 // then the value field, the date row and the last value. The scroll area between the header and Save is 265 pt.
@@ -66,5 +66,41 @@ describe('chipRows', () => {
       { top: 86, bottom: 130 },
       { top: 138, bottom: 184 },
     ]);
+  });
+});
+
+describe('formBlocks (what steers the Log a metric scroll)', () => {
+  const chips = new Map([
+    ['weight_kg', { y: 0, height: 44 }],
+    ['body_fat_pct', { y: 0, height: 44 }],
+    ['waist_cm', { y: 52, height: 44 }],
+    ['removed_metric', { y: 104, height: 44 }],
+  ]);
+  const base = { chips, groupY: 4, wrapY: 30, headingGap: 10 };
+
+  it('changing an entry (no chips shown): no blocks and nothing to keep, so old chip positions never steer it', () => {
+    expect(formBlocks({ ...base, showChips: false, keys: ['weight_kg', 'waist_cm'], selected: 'weight_kg' })).toEqual({ blocks: [], keep: null });
+    // The review case: value 4–88 under large text; old rows would have given { offset: 82, extraBottom: 37 }.
+    const { blocks, keep } = formBlocks({ ...base, showChips: false, keys: ['weight_kg'], selected: 'weight_kg' });
+    const plan = formScrollTarget({ viewport: 120, contentHeight: 200, blocks, keep, mustShowBottom: 96, edge: 4 });
+    expect(plan).toEqual({ offset: 80, extraBottom: 0 });
+  });
+
+  it('counts only the chips shown now: a metric removed meanwhile leaves no phantom row', () => {
+    const { blocks, keep } = formBlocks({ ...base, showChips: true, keys: ['weight_kg', 'body_fat_pct', 'waist_cm'], selected: 'waist_cm' });
+    expect(blocks).toEqual([
+      { top: 4, bottom: 24 },
+      { top: 34, bottom: 78 },
+      { top: 86, bottom: 130 },
+    ]);
+    expect(keep).toBe(2);
+  });
+
+  it('nothing to keep when the selected metric is not shown', () => {
+    expect(formBlocks({ ...base, showChips: true, keys: ['weight_kg'], selected: 'removed_metric' }).keep).toBeNull();
+  });
+
+  it('nothing at all when no chip has been measured yet (just reopened)', () => {
+    expect(formBlocks({ ...base, chips: new Map(), showChips: true, keys: ['weight_kg'], selected: 'weight_kg' })).toEqual({ blocks: [], keep: null });
   });
 });

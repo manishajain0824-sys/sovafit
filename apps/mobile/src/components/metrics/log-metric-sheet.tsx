@@ -22,7 +22,7 @@ import { deleteMyWeight, saveMyWeight } from '@/lib/body-api';
 import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
 import { clientCanDelete, clientEditKind, lastValueLine, type logChoices } from '@/lib/metrics-view';
-import { chipRows, formScrollTarget } from '@/lib/form-scroll';
+import { formBlocks, formScrollTarget } from '@/lib/form-scroll';
 import { stepWeightDate } from '@/lib/progress';
 import { contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -79,8 +79,8 @@ export function LogMetricSheet({
   // The "What" chips always wrap, so every metric (custom ones too) shows at once. With the keyboard up the sheet is
   // short: the form scrolls down towards the value and the whole date row above the pinned Save (b11 review: the date
   // row was cut in half), but keeps the selected chip's row in view (useFormInView).
-  const typing = keyboardPad > 0;
-  const form = useFormInView(typing, key, { edge: space[1], headingGap: space[2.5], margin: space[2] });
+  const choiceKeys = choices.map((c) => c.key);
+  const form = useFormInView({ visible, keyboardPad, selected: key, showChips: !editing, keys: choiceKeys }, { edge: space[1], headingGap: space[2.5], margin: space[2] });
 
   // The choices change with every reload (an Apple Health sync while the sheet is open): read, not a reason to reset.
   const choicesRef = useRef(choices);
@@ -323,12 +323,25 @@ const styles = StyleSheet.create({
  * head coach check 3 Dec 2026), and the top edge never cuts a chip row in half (lib/form-scroll.ts). Down again,
  * nothing moves.
  */
-function useFormInView(active: boolean, selected: MetricTileKey, { edge, headingGap, margin }: { edge: number; headingGap: number; margin: number }) {
+function useFormInView(
+  { visible, keyboardPad, selected, showChips, keys }: { visible: boolean; keyboardPad: number; selected: MetricTileKey; showChips: boolean; keys: readonly string[] },
+  { edge, headingGap, margin }: { edge: number; headingGap: number; margin: number },
+) {
+  const active = visible && keyboardPad > 0;
+  // Read when the scroll runs, not a reason to run it (a new array every render).
+  const shown = useRef({ showChips, keys });
+  shown.current = { showChips, keys };
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const first = useRef(true);
   const [extraBottom, setExtraBottom] = useState(0);
   const extraRef = useRef(0);
-  const at = useRef({ viewport: 0, content: 0, groupY: 0, wrapY: 0, valueBottom: 0, chips: new Map<string, { y: number; height: number }>() });
+  const at = useRef(emptyLayout());
+
+  // The sheet stays mounted when closed (only the Modal's content goes): forget what was measured, so the next opening
+  // (another metric list, or changing an entry: no chips) never steers by old positions.
+  useEffect(() => {
+    if (!visible) at.current = emptyLayout();
+  }, [visible]);
 
   useEffect(() => {
     if (!active) {
@@ -343,16 +356,12 @@ function useFormInView(active: boolean, selected: MetricTileKey, { edge, heading
     const t = setTimeout(() => {
       const { viewport, content, groupY, wrapY, valueBottom, chips } = at.current;
       if (viewport <= 0) return;
-      const chipsTop = groupY + wrapY;
-      const rows = chips.size > 0 ? chipRows([...chips.values()], chipsTop) : [];
-      const sel = chips.get(selected);
-      const selRow = sel ? rows.findIndex((r) => Math.abs(r.top - (chipsTop + sel.y)) < 1) : -1;
-      const blocks = rows.length > 0 ? [{ top: groupY, bottom: chipsTop - headingGap }, ...rows] : [];
+      const { blocks, keep } = formBlocks({ ...shown.current, chips, selected, groupY, wrapY, headingGap });
       const plan = formScrollTarget({
         viewport,
         contentHeight: content - extraRef.current,
         blocks,
-        keep: selRow >= 0 ? selRow + 1 : null,
+        keep,
         mustShowBottom: valueBottom + margin,
         edge,
       });
@@ -367,7 +376,7 @@ function useFormInView(active: boolean, selected: MetricTileKey, { edge, heading
       clearTimeout(t);
       if (scroll) clearTimeout(scroll);
     };
-  }, [active, selected, edge, headingGap, margin]);
+  }, [active, keyboardPad, selected, edge, headingGap, margin]);
 
   const y = (e: LayoutChangeEvent) => e.nativeEvent.layout.y;
   return {
@@ -392,6 +401,10 @@ function useFormInView(active: boolean, selected: MetricTileKey, { edge, heading
       at.current.valueBottom = y(e) + e.nativeEvent.layout.height;
     },
   };
+}
+
+function emptyLayout() {
+  return { viewport: 0, content: 0, groupY: 0, wrapY: 0, valueBottom: 0, chips: new Map<string, { y: number; height: number }>() };
 }
 
 /**

@@ -57,3 +57,39 @@ export function chipRows(chips: readonly { y: number; height: number }[], offset
   }
   return rows;
 }
+
+/**
+ * The blocks the top edge must not cut, and which one to keep in view, from the measured chips. Only chips the sheet
+ * shows now count (a metric removed meanwhile leaves no phantom row), and none when it shows no chips at all (changing
+ * an entry): then only the value field steers the scroll.
+ */
+export function formBlocks({
+  showChips,
+  keys,
+  chips,
+  selected,
+  groupY,
+  wrapY,
+  headingGap,
+}: {
+  showChips: boolean;
+  keys: readonly string[];
+  chips: ReadonlyMap<string, { y: number; height: number }>;
+  selected: string;
+  groupY: number;
+  wrapY: number;
+  headingGap: number;
+}): { blocks: FormBlock[]; keep: number | null } {
+  const shown = showChips
+    ? keys.flatMap((k) => {
+        const c = chips.get(k);
+        return c ? [c] : [];
+      })
+    : [];
+  if (shown.length === 0) return { blocks: [], keep: null };
+  const chipsTop = groupY + wrapY;
+  const rows = chipRows(shown, chipsTop);
+  const sel = keys.includes(selected) ? chips.get(selected) : undefined;
+  const row = sel ? rows.findIndex((r) => Math.abs(r.top - (chipsTop + sel.y)) < 1) : -1;
+  return { blocks: [{ top: groupY, bottom: chipsTop - headingGap }, ...rows], keep: row >= 0 ? row + 1 : null };
+}
