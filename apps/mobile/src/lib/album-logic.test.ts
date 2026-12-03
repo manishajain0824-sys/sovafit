@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LANDMARK_JOURNEY, STICKERS } from '@caltracker/shared';
-import { albumCacheKey, albumCachePrefix, albumModel, parseAlbumCache, type AlbumAward, type AlbumStats } from './album-logic';
+import { albumCacheKey, albumCachePrefix, albumModel, formatEarned, parseAlbumCache, type AlbumAward, type AlbumStats } from './album-logic';
 
 const stats = (over: Partial<AlbumStats> = {}): AlbumStats => ({
   workouts: 0,
@@ -187,3 +187,10 @@ describe('parseAlbumCache', () => {
   });
 });
 
+
+describe('formatEarned', () => {
+  it('reads like every other date in the app ("12 Nov 2026"), and empty for a bad date', () => {
+    expect(formatEarned('2026-11-12T12:00:00Z')).toBe('12 Nov 2026');
+    expect(formatEarned('nope')).toBe('');
+  });
+});

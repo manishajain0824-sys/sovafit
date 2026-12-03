@@ -64,7 +64,8 @@ export default function AppLayout() {
         {/* No swipe back: leaving mid-set by accident is easy, and Today's Resume banner brings it back anyway. */}
         <Stack.Screen name="log/[id]/index" options={{ gestureEnabled: false }} />
         {/* The reveal replaces the logging screen and then the summary; no swipe back into either. */}
-        <Stack.Screen name="log/[id]/reveal" options={{ gestureEnabled: false, animation: 'fade' }} />
+        {/* Always dark, so light status-bar text in both themes. */}
+        <Stack.Screen name="log/[id]/reveal" options={{ gestureEnabled: false, animation: 'fade', statusBarStyle: 'light' }} />
         <Stack.Screen name="log/[id]/summary" />
         <Stack.Screen name="community/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="community/[id]" />

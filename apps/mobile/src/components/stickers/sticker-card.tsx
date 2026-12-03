@@ -1,12 +1,11 @@
-import { forwardRef, useEffect, useState, type ReactNode } from 'react';
-import { Image, StyleSheet, Text, View, type HostInstance } from 'react-native';
-import Svg, { Circle, G, Path } from 'react-native-svg';
-import { Logo } from '@/components/ui';
+import { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, Image, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { Logo, useReduceMotion } from '@/components/ui';
 import type { StickerCardData } from '@/lib/sticker-card-logic';
 import { stickerImage } from '@/lib/sticker-assets';
 import { fontFamilyFor } from '@/theme/fonts';
 import { stickerCardColors as C } from '@/theme/theme';
-import { Foil } from './foil';
 import { placeholderEmoji } from './sticker';
 
 /** The card is drawn at 360 × 450 pt (4:5) and scaled; the saved picture is 1080 × 1350 px. */
@@ -100,7 +99,7 @@ function Sparks({ shiny, k, flip }: { shiny: boolean; k: number; flip?: boolean 
 /** The speech bubble top right ("NEW STICKER!", "×4", "LEGEND!"). Its words are read in the card's label. */
 function Badge({ lines, gold, k }: { lines: readonly string[]; gold: boolean; k: number }) {
   const two = lines.length > 1;
-  const size = (two ? 15 : (lines[0]?.length ?? 0) > 8 ? 14.5 : 17) * k;
+  const size = (two ? 14 : (lines[0]?.length ?? 0) > 8 ? 13.5 : 16) * k;
   return (
     <View style={[styles.badge, { top: 8 * k, right: 8 * k, width: 98 * k, height: 65 * k }]} testID="sticker-card-badge">
       <Svg width={98 * k} height={65 * k} viewBox="0 0 112 74" style={StyleSheet.absoluteFill}>
@@ -128,6 +127,45 @@ function Badge({ lines, gold, k }: { lines: readonly string[]; gold: boolean; k:
         ))}
       </View>
     </View>
+  );
+}
+
+/**
+ * A shiny card's sheen: one soft band of warm light sweeping across the whole card (the mockup's foil), clipped by the
+ * card's own rounded corners, so nothing paints outside the art's shape. Still (in the middle) with Reduce Motion.
+ */
+function CardSheen({ width, height }: { width: number; height: number }) {
+  const reduce = useReduceMotion();
+  const sweep = useRef(new Animated.Value(0.5)).current;
+  useEffect(() => {
+    if (reduce) {
+      sweep.setValue(0.5);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(sweep, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.timing(sweep, { toValue: 1, duration: 2200, easing: Easing.inOut((t) => Easing.quad(t)), useNativeDriver: true }),
+        Animated.delay(1400),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduce, sweep]);
+  const x = sweep.interpolate({ inputRange: [0, 1], outputRange: [-width, width] });
+  return (
+    <Animated.View pointerEvents="none" testID="card-sheen" style={[styles.sheen, { width, height, transform: [{ translateX: x }] }]}>
+      <Svg width={width} height={height}>
+        <Defs>
+          <LinearGradient id="sheen" x1="0" y1="0" x2="1" y2="0.45">
+            <Stop offset="0.3" stopColor={C.sheen} stopOpacity={0} />
+            <Stop offset="0.45" stopColor={C.sheen} stopOpacity={0.35} />
+            <Stop offset="0.6" stopColor={C.sheen} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width={width} height={height} fill="url(#sheen)" />
+      </Svg>
+    </Animated.View>
   );
 }
 
@@ -188,7 +226,7 @@ export const StickerCard = forwardRef<
       ]}
     >
       <View style={[styles.logo, { top: 18 * k, left: 20 * k }]}>
-        <Logo height={21 * k} color={C.ink} />
+        <Logo height={21 * k} color={C.ink} full />
       </View>
       {data.badge ? <Badge lines={data.badge.lines} gold={data.badge.gold} k={k} /> : null}
 
@@ -198,8 +236,7 @@ export const StickerCard = forwardRef<
         </View>
         <View style={{ width: artSize, height: artSize }}>
           {art ? art(rimmed, artSize) : rimmed}
-          {data.shiny && !still ? <Foil size={artSize} onDark /> : null}
-        </View>
+                  </View>
         <View style={[styles.spark, { right: 34 * k, marginTop: -30 * k }]}>
           <Sparks shiny={data.shiny} k={k} flip />
         </View>
@@ -209,7 +246,7 @@ export const StickerCard = forwardRef<
         {data.head}
       </Text>
       <View style={[styles.pillWrap, { marginTop: 7 * k }]}>
-        <View style={[styles.pillShadow, { borderRadius: 999, top: 2 * k }]} />
+        <View style={[styles.pillShadow, { borderRadius: 999, top: 2 * k, bottom: -2 * k }]} />
         <View style={[styles.pill, { borderRadius: 999, paddingTop: 6 * k, paddingBottom: 7 * k, paddingHorizontal: 22 * k }]}>
           <Text
             testID={`${testID}-pill`}
@@ -250,6 +287,7 @@ export const StickerCard = forwardRef<
           </Text>
         </View>
       </View>
+      {data.shiny && !still ? <CardSheen width={width} height={width * (STICKER_CARD_HEIGHT / STICKER_CARD_WIDTH)} /> : null}
     </View>
   );
 });
@@ -277,6 +315,7 @@ const styles = StyleSheet.create({
   placeholder: { width: '100%', aspectRatio: STICKER_CARD_WIDTH / STICKER_CARD_HEIGHT },
   card: { backgroundColor: C.card, alignItems: 'center', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: C.edge },
   logo: { position: 'absolute' },
+  sheen: { position: 'absolute', left: 0, top: 0 },
   badge: { position: 'absolute', zIndex: 2 },
   badgeWords: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   art: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },

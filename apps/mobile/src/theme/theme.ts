@@ -227,6 +227,8 @@ export const stickerCardColors = {
   edge: 'rgba(23, 23, 23, 0.10)',
   pillShadow: 'rgba(23, 23, 23, 0.18)',
   artShadow: '#3C1806',
+  /** The shiny card's soft moving sheen (a warm light, drawn at 35 % at its brightest). */
+  sheen: '#FFF0C8',
 } as const;
 
 /** The reveal's outlined "Save image" button on its always-dark screen: the Dark theme's strong line (3.9 : 1). */

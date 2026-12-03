@@ -43,17 +43,20 @@ export function Logo({
   tone = 'brand',
   color,
   height: exactHeight,
+  full = false,
 }: {
   size?: keyof typeof HEIGHT;
   tone?: Tone;
   color?: string;
   /** An exact height in points, overriding `size` (the sticker card's 21 pt logo, scaled with the card). */
   height?: number;
+  /** Always the full S-O-V-A owl, even under LOGO_SMALL_BELOW (the sticker card, drawn smaller in the Zoo book). */
+  full?: boolean;
 }) {
   const { colors } = useTheme();
   const uid = logoUid(useId());
   const height = exactHeight ?? HEIGHT[size];
-  const cut = height < LOGO_SMALL_BELOW ? 'small' : 'full';
+  const cut = !full && height < LOGO_SMALL_BELOW ? 'small' : 'full';
   const lockup = LOGO_LOCKUP[cut];
   const width = Math.round((height * lockup.width) / lockup.height);
   const word = color ?? colors.text;

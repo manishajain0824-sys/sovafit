@@ -24,6 +24,7 @@ export function RevealCard({
   card,
   buttonTitle = 'Continue',
   onContinue,
+  onShare,
   waiting = false,
   reduceMotion,
   screenReader,
@@ -35,6 +36,8 @@ export function RevealCard({
   screenReader: boolean;
   buttonTitle?: string;
   onContinue: () => void;
+  /** Share to the community (the workout's card); absent when there is nothing to share yet. */
+  onShare?: () => void;
   /** The server hasn't answered yet: more cards may follow. */
   waiting?: boolean;
 }) {
@@ -102,19 +105,38 @@ export function RevealCard({
           <Text style={[text('caption'), styles.dim, styles.centerText]}>Checking for surprises…</Text>
         ) : null}
         {card.card ? (
-          <Pressable
-            testID="reveal-save-image"
-            accessibilityRole="button"
-            accessibilityState={{ busy: saving }}
-            onPress={() => void save()}
-            style={({ pressed }) => [
-              styles.button,
-              styles.ghost,
-              { borderRadius: radius.pill, minHeight: buttonMinHeight[device], opacity: pressed || saving ? pressedOpacity : 1 },
-            ]}
-          >
-            <Text style={[text('button'), styles.light]}>Save image</Text>
-          </Pressable>
+          // Save image and Share side by side (approved mockup).
+          <View style={[styles.row, { gap: space[2.5] }]}>
+            <Pressable
+              testID="reveal-save-image"
+              accessibilityRole="button"
+              accessibilityState={{ busy: saving }}
+              onPress={() => void save()}
+              style={({ pressed }) => [
+                styles.button,
+                styles.ghost,
+                styles.flex,
+                { borderRadius: radius.pill, minHeight: buttonMinHeight[device], opacity: pressed || saving ? pressedOpacity : 1 },
+              ]}
+            >
+              <Text style={[text('button'), styles.light]}>Save image</Text>
+            </Pressable>
+            {onShare ? (
+              <Pressable
+                testID="reveal-share"
+                accessibilityRole="button"
+                onPress={onShare}
+                style={({ pressed }) => [
+                  styles.button,
+                  styles.ghost,
+                  styles.flex,
+                  { borderRadius: radius.pill, minHeight: buttonMinHeight[device], opacity: pressed ? pressedOpacity : 1 },
+                ]}
+              >
+                <Text style={[text('button'), styles.light]}>Share</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
         {/* The kit's primary button is ink on ink here, so the dark screen gets a copper one. */}
         <Pressable
@@ -142,6 +164,8 @@ export function RevealCard({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  row: { flexDirection: 'row' },
+  flex: { flex: 1 },
   scroll: { flex: 1 },
   scrollContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
   stage: { position: 'absolute' },
