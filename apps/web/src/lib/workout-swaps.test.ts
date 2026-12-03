@@ -2,19 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { applyPlannedSwaps, pendingSwapNote, swapText } from './workout-swaps';
 
 const PLANNED = '11111111-1111-4111-8111-111111111111';
-const names = new Map([[PLANNED, 'Corrective – Luis']]);
+const names = new Map([[PLANNED, 'Corrective – Cora']]);
 
 describe('swapText', () => {
   it('a past workout swapped in for the planned one', () => {
     expect(swapText({ name: 'Monday Upper', replaces_workout_id: PLANNED, swap_kind: 'past' }, names)).toEqual({
-      title: 'Swapped Corrective – Luis for Monday Upper',
+      title: 'Swapped Corrective – Cora for Monday Upper',
       note: null,
     });
   });
   it('built their own instead', () => {
     expect(swapText({ name: 'Hotel gym workout', replaces_workout_id: PLANNED, swap_kind: 'own' }, names)).toEqual({
       title: 'Built their own: Hotel gym workout',
-      note: 'Corrective – Luis was planned',
+      note: 'Corrective – Cora was planned',
     });
   });
   it('not a swap', () => {

@@ -89,3 +89,18 @@ describe('relativeDay', () => {
     expect(relativeDay('2026-11-15', TODAY)).toBe('Sun 15 Nov');
   });
 });
+
+describe('clientToday: a swapped workout (Swap today\'s workout)', () => {
+  const swapped = (id: string, logId: string | null): HomeWorkout => ({ ...workout(id, TODAY), swap: { name: 'Upper B', logId } });
+  it('swapped and done: View the workout done instead, not Log session', () => {
+    const t = clientToday(input([swapped('w1', 'l7')]));
+    expect(t).toMatchObject({ kind: 'planned', workout: { id: 'w1', swap: { name: 'Upper B', logId: 'l7' } }, action: { label: 'View', href: '/clients/c1/logs/l7' } });
+  });
+  it('swapped, not done yet: Log session stays', () => {
+    expect(clientToday(input([swapped('w1', null)]))).toMatchObject({ kind: 'planned', action: { label: 'Log session' } });
+  });
+  it('another workout still to do today comes first', () => {
+    const t = clientToday(input([swapped('w1', 'l7'), workout('w2', TODAY)]));
+    expect(t).toMatchObject({ kind: 'planned', workout: { id: 'w2' }, moreToday: 1 });
+  });
+});

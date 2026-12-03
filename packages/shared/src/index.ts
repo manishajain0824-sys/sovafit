@@ -381,9 +381,10 @@ export {
   swapHeadline,
   swapLogEmpty,
   swapLogFromPast,
+  swapStatusNote,
   withUsableExercises,
 } from './logs/workout-swap';
-export type { ExerciseUsable, PastWorkout, PlannedSwapKind, PlannedSwapNote } from './logs/workout-swap';
+export type { ExerciseUsable, PastWorkout, PlannedSwapKind, PlannedSwapNote, SwapStatusNote } from './logs/workout-swap';
 export {
   COACH_CHOICE_WEEKS,
   coachChoiceRange,
@@ -488,14 +489,20 @@ export {
   ENDING_WITHIN_DAYS,
   LAST_WORKOUT_LOOKBACK_DAYS,
   endingPrograms,
+  isDealtWith,
+  plannedWorkoutSwaps,
   todayRows,
   weekProgress,
   workoutStatus,
+  workoutSwap,
 } from './coach-home/home';
 export type {
   HomeAssignment,
   HomeClient,
   HomeLog,
+  ChosenSwap,
+  DoneSwapLog,
+  HomeSwap,
   HomeWorkout,
   TodayRow,
   WorkoutStatus,

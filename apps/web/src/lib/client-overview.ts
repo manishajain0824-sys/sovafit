@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { doneSwapLogs } from './workout-swaps';
 import { isClientAdded, resolvedPlanLinks } from './plan-links';
-import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, metricDailyEntries, readAllPages, toMetricEntries } from '@caltracker/shared';
+import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, metricDailyEntries, plannedWorkoutSwaps, readAllPages, toMetricEntries } from '@caltracker/shared';
 import type { ClientFlag, ClientTask, FlagChange, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
 import { FLAG_COLUMNS, rowToFlag } from './client-flag-rows';
 import { loadLiveLogs, type LiveLog } from './home-live';
@@ -76,7 +77,8 @@ export async function loadClientOverview(
         supabase
           .from('workouts')
           // program_assignments: the Today card's program name (it shows no exercise list, so no workout tree).
-          .select('id, name, scheduled_on, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by), program_assignments(program_name)')
+          // planned_swaps: a swap the client chose for it but hasn't done (the Today card says "Swapped · not done yet").
+          .select('id, name, scheduled_on, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by), program_assignments(program_name), planned_swaps(name)')
           .eq('workspace_id', workspaceId)
           .eq('client_id', clientId)
           .gte('scheduled_on', addDays(utcToday, -31))
@@ -86,7 +88,8 @@ export async function loadClientOverview(
         // plan that still exists: a coach copy from the phone; see plan-links.ts).
         supabase
           .from('workout_logs')
-          .select('id, finished_at, log_blocks(log_exercises(planned_workout_exercise_id))')
+          // The swap columns: a log done instead of a planned workout (Swap today's workout), never Missed.
+          .select('id, name, finished_at, replaces_workout_id, swap_kind, log_blocks(log_exercises(planned_workout_exercise_id))')
           .eq('workspace_id', workspaceId)
           .eq('client_id', clientId)
           .eq('status', 'completed')
@@ -214,6 +217,10 @@ export async function loadClientOverview(
     if (r.error) throw new Error(`Could not load ${what}: ${r.error.message}`);
   }
   const resolved = await resolvedPlanLinks(supabase, workspaceId, unplanned.data ?? []);
+  const swaps = plannedWorkoutSwaps(
+    doneSwapLogs((unplanned.data ?? [])),
+    (workouts.data ?? []).flatMap((w) => (w.planned_swaps ? [{ workoutId: w.id, name: w.planned_swaps.name }] : [])),
+  );
 
   const stickerName = new Map(STICKERS.map((s) => [s.key, s.name]));
   // One value per day per metric (an entered value beats an Apple Health import of the same day: metricDailyEntries).
@@ -273,6 +280,7 @@ export async function loadClientOverview(
                 lastActivityAt: l.last_activity_at,
                 loggedBy: l.logged_by,
               })),
+              swap: swaps.get(w.id) ?? null,
             },
           ]
         : [],
