@@ -189,6 +189,23 @@ export const DARK_REFRESH_EXTRA: Record<string, string> = {
   /** The Run an assessment photo: dimmed and a little desaturated. */
   'photo-opacity': '0.55',
   'photo-filter': 'saturate(0.7)',
+  /** Secondary buttons that sit on the page or a card (Watch, Message, Remove, Client: All): a quiet edge. The 3 : 1
+   * `line` stays for form fields. */
+  'quiet-edge': C.buttonEdge,
+  /** Unselected Library chips: the same quiet edge. */
+  'chip-ring': `inset 0 0 0 1px ${C.buttonEdge}`,
+  /** Text fields that are sand-filled today (message and post composers, the period select): the near-page fill. */
+  'input-field': C.input,
+  'field-ring': `inset 0 0 0 1px ${C.outline}`,
+  /** Placeholders: the muted text colour (6.8 : 1 on the field) instead of the browser's grey. */
+  placeholder: C.text2,
+  /** The open client-page tab's label. */
+  'tab-label': C.copperText,
+  /** The Run an assessment picture layer, dimmed once more as a whole (sheen at the mockup's level). */
+  'photo-layer-opacity': '0.55',
+  'photo-layer-filter': 'saturate(0.7)',
+  /** The picture card's own edge: a copper hairline and the soft shadow. */
+  'photo-card-shadow': `inset 0 0 0 1px rgba(184, 115, 79, 0.38), ${SHADOW}`,
   /** Small copper icons on a chip (pinned forms): copper, not the copper-text colour. */
   'icon-mark': C.copper,
 };

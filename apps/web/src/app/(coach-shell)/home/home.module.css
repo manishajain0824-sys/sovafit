@@ -147,7 +147,8 @@
    gets an outline. */
 .action-filled, .action-light, .action-white { background: var(--ctx-button-bg, var(--ct-fill)); box-shadow: var(--ctx-button-ring, none); }
 .action-filled:hover, .action-light:hover, .action-white:hover { background: var(--ct-divider); }
-.action-outlined { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
+/* Dark refresh (lib/dark-refresh.ts): the quiet secondary edge; the 3 : 1 line stays for form fields. */
+.action-outlined { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-quiet-edge, var(--ct-line)); }
 .action-outlined:hover { background: var(--ct-fill); }
 
 .menuWrap { position: relative; flex: none; }

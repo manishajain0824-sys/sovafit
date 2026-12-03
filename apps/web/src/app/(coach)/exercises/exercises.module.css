@@ -91,7 +91,9 @@
   border: 0;
   border-radius: var(--ct-radius-pill);
   background: var(--ct-surface);
-  color: var(--ct-ink);
+  /* Dark refresh (lib/dark-refresh.ts): unselected chips get a muted label and a quiet edge. */
+  color: var(--ctx-control-label, var(--ct-ink));
+  box-shadow: var(--ctx-chip-ring, none);
   font: inherit;
   font-size: 15px;
   font-weight: var(--ct-weight-section-heading);

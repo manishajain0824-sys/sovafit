@@ -43,7 +43,8 @@
   /* The stronger input border, ≥ 3:1 (UI rules §2.8), like every other field. */
   border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-surface);
+  /* Dark refresh (lib/dark-refresh.ts): the near-page field fill. */
+  background: var(--ctx-input-field, var(--ct-surface));
   color: var(--ct-ink);
   font: inherit;
   resize: vertical;

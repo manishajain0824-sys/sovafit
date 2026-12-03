@@ -211,7 +211,8 @@
   padding: var(--ct-space-3) var(--ct-space-3-5);
   border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong); /* ≥ 3:1 input border (UI rules §2.8) */
   border-radius: var(--ct-radius-input);
-  background: var(--ct-surface);
+  /* Dark refresh (lib/dark-refresh.ts): the near-page field fill. */
+  background: var(--ctx-input-field, var(--ct-surface));
   color: var(--ct-ink);
   font: inherit;
   font-size: var(--ct-size-body);

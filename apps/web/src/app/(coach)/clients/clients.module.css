@@ -227,6 +227,8 @@
 /* ---------- Client and invite rows (ListRow) ---------- */
 .clientList, .inviteList { --row-leading-width: calc(36px + var(--ct-space-3)); }
 /* The wide list's action column (Assign, or an empty slot): the kit lines the header up with it. */
+/* Dark refresh (lib/dark-refresh.ts): the client list sits on the elevated surface, like Home's lists. */
+.clientList { background: var(--ctx-session, var(--ct-card)); box-shadow: var(--ctx-session-lift, var(--ctx-lift, none)); }
 .clientList { --row-actions-width: calc(88px + var(--ct-space-1) + var(--ct-tap-min) + var(--ct-space-2)); }
 .clientList .avatar, .inviteList .avatar { width: 36px; height: 36px; }
 /* A client's own photo fills the circle. */
