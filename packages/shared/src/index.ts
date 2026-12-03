@@ -638,7 +638,7 @@ export type {
   SearchFilters,
   SearchHit,
 } from './exercises/search';
-export { buildSmartIndex, smartFilter, smartMatch } from './search/smart-search';
+export { buildSmartIndex, formsOf, smartFilter, smartMatch } from './search/smart-search';
 export type { SmartDoc, SmartHit, SmartIndex } from './search/smart-search';
 export {
   BIO_MAX_LENGTH,
