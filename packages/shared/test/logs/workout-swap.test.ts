@@ -263,10 +263,16 @@ describe('swapHeadline', () => {
 describe('plannedSwapNote', () => {
   const TODAY = '2026-12-02';
   it('a swap chosen for today or later is not done yet', () => {
-    expect(plannedSwapNote('Upper B', TODAY, TODAY)).toBe('Swapped for Upper B · not done yet');
-    expect(plannedSwapNote('Upper B', '2026-12-03', TODAY)).toBe('Swapped for Upper B · not done yet');
+    const note = { chip: 'Swapped · not done yet', line: 'Client swapped to Upper B', spoken: 'Swapped, not done yet: client swapped to Upper B', past: false };
+    expect(plannedSwapNote('Upper B', TODAY, TODAY)).toEqual(note);
+    expect(plannedSwapNote('Upper B', '2026-12-03', TODAY)).toEqual(note);
   });
   it('a swap chosen for an earlier day was not done', () => {
-    expect(plannedSwapNote('Upper B', '2026-12-01', TODAY)).toBe('Swapped for Upper B · not done');
+    expect(plannedSwapNote('Upper B', '2026-12-01', TODAY)).toEqual({
+      chip: 'Swapped · not done',
+      line: 'Client swapped to Upper B',
+      spoken: 'Swapped, not done: client swapped to Upper B',
+      past: true,
+    });
   });
 });

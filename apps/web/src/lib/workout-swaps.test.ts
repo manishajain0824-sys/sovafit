@@ -66,15 +66,21 @@ describe('applyPlannedSwaps', () => {
 
 describe('pendingSwapNote', () => {
   const today = '2026-12-02';
+  const YET = { chip: 'Swapped · not done yet', line: 'Client swapped to Upper B', spoken: 'Swapped, not done yet: client swapped to Upper B', past: false };
   it('today or later: not done yet', () => {
-    expect(pendingSwapNote({ logId: null, swappedFor: 'Upper B' }, today, today)).toBe('Swapped for Upper B · not done yet');
-    expect(pendingSwapNote({ logId: null, swappedFor: 'Upper B' }, '2026-12-03', today)).toBe('Swapped for Upper B · not done yet');
+    expect(pendingSwapNote({ logId: null, swappedFor: 'Upper B' }, today, today)).toEqual(YET);
+    expect(pendingSwapNote({ logId: null, swappedFor: 'Upper B' }, '2026-12-03', today)).toEqual(YET);
   });
   it('a past day: not done (never Missed)', () => {
-    expect(pendingSwapNote({ logId: null, swappedFor: 'Upper B' }, '2026-12-01', today)).toBe('Swapped for Upper B · not done');
+    expect(pendingSwapNote({ logId: null, swappedFor: 'Upper B' }, '2026-12-01', today)).toEqual({
+      chip: 'Swapped · not done',
+      line: 'Client swapped to Upper B',
+      spoken: 'Swapped, not done: client swapped to Upper B',
+      past: true,
+    });
   });
   it('today not known yet: not done yet', () => {
-    expect(pendingSwapNote({ logId: null, swappedFor: 'Upper B' }, '2026-12-01', null)).toBe('Swapped for Upper B · not done yet');
+    expect(pendingSwapNote({ logId: null, swappedFor: 'Upper B' }, '2026-12-01', null)).toEqual(YET);
   });
   it('none when done, swapped by a completed log, or no stored swap', () => {
     expect(pendingSwapNote({ logId: 'log-1', swappedFor: 'Upper B' }, today, today)).toBeNull();

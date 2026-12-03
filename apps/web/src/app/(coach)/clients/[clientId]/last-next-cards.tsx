@@ -6,6 +6,7 @@ import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { ButtonLink } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { pendingSwapNote } from '@/lib/workout-swaps';
+import { PendingSwapStatus } from '@/components/calendar/month-calendar';
 import calendarStyles from '@/components/calendar/calendar.module.css';
 import type { CalendarEntry } from './client-calendar';
 import styles from './client-page.module.css';
@@ -87,8 +88,10 @@ export function LastNextCards({
             ) : last.swapped ? (
               <p className={styles.lastNextMeta}>Swapped by client</p>
             ) : lastSwap ? (
-              // A swap the client chose but hasn't done: "Swapped for B · not done", never Missed.
-              <p className={styles.lastNextMeta}>{lastSwap}</p>
+              // A swap the client chose but hasn't done: a "Swapped · not done" chip, never Missed.
+              <p className={styles.lastNextStatus}>
+                <PendingSwapStatus note={lastSwap} chipClassName={styles.lastNextChip} lineClassName={styles.lastNextMeta} />
+              </p>
             ) : (
               <p className={styles.lastNextMissedNote}>
                 <span aria-hidden="true">!</span> Missed
@@ -115,8 +118,12 @@ export function LastNextCards({
             </p>
             <p className={styles.lastNextName}>{next.name}</p>
             {metaText(next) ? <p className={styles.lastNextMeta}>{metaText(next)}</p> : null}
-            {/* The client swapped it for another workout and hasn't done that yet: "Swapped for B · not done yet". */}
-            {nextSwap ? <p className={styles.lastNextMeta}>{nextSwap}</p> : null}
+            {/* The client swapped it for another workout and hasn't done that yet: a "Swapped · not done yet" chip. */}
+            {nextSwap ? (
+              <p className={styles.lastNextStatus}>
+                <PendingSwapStatus note={nextSwap} chipClassName={styles.lastNextChip} lineClassName={styles.lastNextMeta} />
+              </p>
+            ) : null}
             {/* As on the calendar: being logged right now (today's; a past one would be Missed, never next). */}
             {next.inProgress ? (
               <p className={cx(calendarStyles.inProgressNote, styles.lastNextChip)}>
