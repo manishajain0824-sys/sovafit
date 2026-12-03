@@ -268,6 +268,10 @@ export function LoggerV2Pages({
   // "Moving to … Stay": the step a tick is about to move on to.
   const [advance, setAdvance] = useState<{ to: Stop; name: string; from: string } | null>(null);
   const pendingTick = useRef<{ from: string; setId: string; at: number } | null>(null);
+  // The set last ticked while on each step (stopKey → set id), in memory only: a superset step's "↓ Drop set" goes under
+  // it when it is a later set than the step's round set (loggerDropButton). Empty after a restart: the round set.
+  const tickedOn = useRef(new Map<string, string>());
+  const tickedHere = useCallback((key: string) => tickedOn.current.get(key) ?? null, []);
 
   /**
    * Moves one step. `queue`: a move asked for while another's start is being read back runs right after it (the coach
@@ -504,7 +508,10 @@ export function LoggerV2Pages({
         base,
         onTick: (row) => {
           const now = atRef.current;
-          if (!row.done && now) pendingTick.current = { from: stopKey(now), setId: row.setId, at: Date.now() };
+          if (!row.done && now) {
+            pendingTick.current = { from: stopKey(now), setId: row.setId, at: Date.now() };
+            tickedOn.current.set(stopKey(now), row.setId);
+          }
           base.onTick(row);
         },
       };
@@ -649,6 +656,7 @@ export function LoggerV2Pages({
     onMove,
     onMore,
     Scroll,
+    tickedHere,
   };
   // Each layer's animated style, built once per move, width and set of layers (not every render: new nodes would
   // re-attach the native animated props).
