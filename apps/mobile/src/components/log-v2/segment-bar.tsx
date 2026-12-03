@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pillFill, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -20,7 +20,7 @@ function Icon({ d }: { d: string }) {
 }
 
 function Segment({ testID, title, hint, icon, dot = false, onPress }: { testID: string; title: string; hint: string; icon: string; dot?: boolean; onPress: () => void }) {
-  const { logText: text, radius, lift } = useTheme();
+  const { logText: text, radius, lift, darkRefresh } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -28,7 +28,7 @@ function Segment({ testID, title, hint, icon, dot = false, onPress }: { testID: 
       accessibilityRole="button"
       accessibilityLabel={dot ? `${title}, has a note` : title}
       accessibilityHint={hint}
-      style={({ pressed }) => [styles.seg, { borderRadius: radius.pill - 2 }, lift('outline'), pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.seg, { borderRadius: radius.pill - 2 }, darkRefresh ? [styles.segPill, lift('button')] : lift('outline'), pressed && { opacity: pressedOpacity }]}
     >
       <Icon d={icon} />
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.label]}>
@@ -40,9 +40,9 @@ function Segment({ testID, title, hint, icon, dot = false, onPress }: { testID: 
 }
 
 export function SegmentBar({ name, hasNote, onHistory, onNotes }: { name: string; /** This exercise has a note today (a small dot on Notes). */ hasNote: boolean; onHistory: () => void; onNotes: (() => void) | null }) {
-  const { space, radius } = useTheme();
+  const { space, radius, darkRefresh } = useTheme();
   return (
-    <View style={[styles.bar, { borderRadius: radius.pill, padding: 3, gap: 3, marginTop: space[3] }]}>
+    <View style={[styles.bar, { borderRadius: radius.pill, padding: 3, gap: 3, marginTop: space[3] }, darkRefresh && [styles.barOpen, { gap: space[2] }]]}>
       <Segment testID="seg-history" title="History" hint={`Last sessions for ${name}`} icon="M5 20V12M12 20V5M19 20v-9" onPress={onHistory} />
       {onNotes ? (
         <Segment testID="seg-notes" title="Notes" hint={`A note to your coach about ${name}`} icon="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" dot={hasNote} onPress={onNotes} />
@@ -54,6 +54,10 @@ export function SegmentBar({ name, hasNote, onHistory, onNotes }: { name: string
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: palette.fill },
   seg: { flex: 1, minHeight: tapTarget.min - 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: palette.card },
+  // The dark refresh (approved mockup): two standard secondary pills (charcoal, 1 px #4A423B edge) on the page, no
+  // capsule round them (the darker pills inside a lighter capsule read inverted).
+  barOpen: { backgroundColor: 'transparent', padding: 0 },
+  segPill: { backgroundColor: pillFill },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: palette.primary },
   label: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
 });

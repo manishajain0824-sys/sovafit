@@ -46,7 +46,7 @@ import { useFood } from '@/lib/use-food';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { elevatedFill, moonColors, palette, photoCard, pressedOpacity, radius, smallPrimary, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
+import { elevatedFill, moonColors, palette, photoCard, photoCardScrim, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import plate from '../../../assets/images/today/plate.webp';
@@ -132,7 +132,7 @@ export function WorkoutCard({
   /** Tapping the card: the chosen workout's preview (or summary). Default: this workout's preview. */
   onPreview?: () => void;
 }) {
-  const { text, space, radius, lift, refresh } = useTheme();
+  const { text, space, radius, lift, restyled, darkRefresh, hairline } = useTheme();
   const router = useRouter();
   const totals = doc ? planTotals(doc) : null;
   const name = chosen ? chosen.name : workout.name;
@@ -157,7 +157,7 @@ export function WorkoutCard({
   return (
     <View testID={`today-workout-${workout.id}`} style={[styles.photoCard, { padding: space[4.5] + 2 }, lift('feature')]}>
       <Image source={plate} style={styles.plate} resizeMode="cover" accessibilityIgnoresInvertColors />
-      <View style={[StyleSheet.absoluteFill, styles.photoScrim]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundImage: photoCardScrim(darkRefresh) }]} />
       <Pressable
         testID={`view-workout-${workout.id}`}
         onPress={onCard}
@@ -179,7 +179,7 @@ export function WorkoutCard({
               accessibilityRole="button"
               accessibilityLabel={`Swap ${name}`}
               accessibilityHint="Do a past workout or build your own instead"
-              style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 }, hairline(), pressed && styles.pressed]}
             >
               <SwapIcon size={15} color={photoCard.text} />
               <Text style={[text('sectionHeading'), styles.onPhoto]} maxFontSizeMultiplier={1.4}>
@@ -189,7 +189,7 @@ export function WorkoutCard({
           ) : null}
         </View>
         <View pointerEvents="none" style={[styles.photoText, { gap: space[2] }]}>
-          <Text style={[text('screenTitle'), styles.photoTitle, refresh && styles.photoTitleRefresh]} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={3}>
+          <Text style={[text('screenTitle'), styles.photoTitle, restyled && styles.photoTitleRefresh]} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={3}>
             {name}
           </Text>
           {going && progress ? (
@@ -238,7 +238,7 @@ function DoneRow({
   /** An extra workout: the time beside the sets ("3 of 3 sets · 40 min"), as on the Workouts card. */
   withTime?: boolean;
 }) {
-  const { text, space, lift, refresh } = useTheme();
+  const { text, space, lift, restyled } = useTheme();
   const { finishedLog, pending } = useActiveLog();
   const local = finishedLog?.id === logId ? finishedLog : (pending.find((p) => p.id === logId) ?? null);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
@@ -273,7 +273,7 @@ function DoneRow({
         <Text style={[text('sectionHeading'), styles.onSuccess]}>✓</Text>
       </View>
       <View style={styles.flex}>
-        <Text testID={`done-${workout.id}`} style={[text('sectionHeading'), refresh && styles.doneTitleRefresh]} numberOfLines={2}>{`${workout.name} done`}</Text>
+        <Text testID={`done-${workout.id}`} style={[text('sectionHeading'), restyled && styles.doneTitleRefresh]} numberOfLines={2}>{`${workout.name} done`}</Text>
         <Text style={[text('body'), styles.muted]}>{line}</Text>
         <Text testID={`view-log-${workout.id}`} style={[text('sectionHeading'), styles.copper, { marginTop: space[2] }]}>
           View log ›
@@ -363,10 +363,10 @@ export function SwappedCard({
   /** Opens its summary. */
   onView: (logId: string) => void;
 }) {
-  const { text, space, radius, lift, refresh } = useTheme();
+  const { text, space, radius, lift, restyled, darkRefresh } = useTheme();
   const going = swap.status === 'in_progress';
   return (
-    <View testID={`today-swapped-${workout.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, lift('elevated')]}>
+    <View testID={`today-swapped-${workout.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, darkRefresh ? [styles.standard, lift('card')] : lift('elevated')]}>
       <View style={[styles.swappedChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
         <Text style={[text('caption'), styles.ink, styles.bold]}>Swapped</Text>
       </View>
@@ -379,7 +379,7 @@ export function SwappedCard({
         onPress={() => (going ? onOpen(swap.logId) : onView(swap.logId))}
         accessibilityRole="button"
         accessibilityLabel={going ? `Continue ${swap.name}` : `View ${swap.name}`}
-        style={({ pressed }) => [styles.smallButton, refresh && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
       >
         <Text style={text('sectionHeading')}>{going ? 'Continue workout ›' : 'View log ›'}</Text>
       </Pressable>
@@ -403,12 +403,12 @@ export function ExtraCard({
   /** Opens its summary. */
   onView: (logId: string) => void;
 }) {
-  const { text, space, radius, lift, refresh } = useTheme();
+  const { text, space, radius, lift, restyled, darkRefresh } = useTheme();
   if (extra.status === 'completed') {
     return <DoneRow workout={{ id: extra.id, name: extra.name }} logId={extra.id} durationS={extraDurationS(extra)} onView={onView} upNext={null} withTime />;
   }
   return (
-    <View testID={`today-extra-${extra.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, lift('elevated')]}>
+    <View testID={`today-extra-${extra.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, darkRefresh ? [styles.standard, lift('card')] : lift('elevated')]}>
       <View style={[styles.swappedChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
         <Text style={[text('caption'), styles.ink, styles.bold]}>In progress</Text>
       </View>
@@ -421,7 +421,7 @@ export function ExtraCard({
         onPress={() => onResume(extra.id)}
         accessibilityRole="button"
         accessibilityLabel={`Resume ${extra.name}`}
-        style={({ pressed }) => [styles.smallButton, refresh && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
       >
         <Text style={text('sectionHeading')}>Resume ›</Text>
       </Pressable>
@@ -442,7 +442,7 @@ export function RestCard({
   /** Under today's extra workouts: no moon and no "Rest day", only "Next: …" or "+ Log a workout anyway". */
   compact?: boolean;
 }) {
-  const { text, space, colors, lift, refresh } = useTheme();
+  const { text, space, colors, lift, restyled } = useTheme();
   const router = useRouter();
   // Nothing left to say under an extra workout.
   if (compact && !next && !onLogAnyway) return null;
@@ -469,7 +469,7 @@ export function RestCard({
             onPress={() => router.push(previewHref(next.id))}
             accessibilityRole="button"
             accessibilityLabel={`View ${next.name}`}
-            style={({ pressed }) => [styles.smallButton, refresh && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
           >
             <Text style={text('sectionHeading')}>View</Text>
           </Pressable>
@@ -480,7 +480,7 @@ export function RestCard({
           onPress={onLogAnyway}
           accessibilityRole="button"
           accessibilityLabel="Log a workout anyway"
-          style={({ pressed }) => [styles.smallButton, refresh && styles.whitePill, lift('button'), styles.row, { paddingHorizontal: space[4], gap: space[2], marginTop: space[2] }, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), styles.row, { paddingHorizontal: space[4], gap: space[2], marginTop: space[2] }, pressed && styles.pressed]}
         >
           <PlusIcon color={colors.text} />
           <Text style={text('sectionHeading')}>Log a workout anyway</Text>
@@ -735,12 +735,11 @@ const styles = StyleSheet.create({
   // The photo card: dark in both themes, the plate on the right under a left-to-right fade.
   photoCard: { backgroundColor: photoCard.bg, borderRadius: HERO_RADIUS_LOCAL, overflow: 'hidden', minHeight: 204 },
   plate: { position: 'absolute', right: -34, top: '50%', marginTop: -150, width: 196, height: 300 },
-  photoScrim: { backgroundImage: photoCard.scrim },
   cardPressed: { backgroundColor: photoCard.track, opacity: 0.25 },
   photoText: { maxWidth: '66%' },
   // No fixed line height: it would clip the text at large Dynamic Type sizes.
   photoTitle: { fontSize: 32, color: photoCard.text, letterSpacing: -0.3 },
-  // Light-theme refresh: moderate workout titles (28 pt, the mockup).
+  // Light/dark-theme refresh: moderate workout titles (28 pt, the mockups).
   photoTitleRefresh: { fontSize: 28 },
   onPhoto: { color: photoCard.text },
   onPhoto2: { color: photoCard.text2, fontSize: 15 },
@@ -762,7 +761,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: photoCard.text2,
+    // The dark refresh: a 1 px field edge (hairline()).
+    borderColor: photoCard.swapEdge,
     backgroundColor: photoCard.bg,
   },
   swappedChip: { alignSelf: 'flex-start', backgroundColor: palette.fill },
@@ -774,6 +774,8 @@ const styles = StyleSheet.create({
   doneTick: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
   // The done card: the screen's key card, so it is the elevated (white in the light-theme refresh) one.
   quiet: { backgroundColor: elevatedFill },
+  // The dark refresh: a Swapped or extra workout card is a standard card (only the hero is elevated).
+  standard: { backgroundColor: tileFill },
   doneCard: { borderRadius: HERO_RADIUS_LOCAL },
   clip: { overflow: 'hidden' },
   upNextStacked: { flexDirection: 'column', alignItems: 'flex-start' },
@@ -812,11 +814,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   peek: { minHeight: 76, paddingVertical: 14 },
-  /** Light-theme refresh: secondary pills are white (with lift('button')'s outline and small shadow). */
-  whitePill: { backgroundColor: elevatedFill },
+  /** Light-theme refresh: secondary pills are white (with lift('button')'s outline and small shadow); dark: charcoal. */
+  whitePill: { backgroundColor: pillFill },
   /** Light-theme refresh: "Upper Superset done" in the serif (an achievement). */
   doneTitleRefresh: { fontFamily: fontFamilyFor('serif', 700), fontSize: 22 },
-  /** Light-theme refresh: the small "+ Add meal" is a burnt-orange button with a white label (5.8 : 1). */
+  /** Light-theme refresh: the small "+ Add meal" is a burnt-orange button with a white label (5.8 : 1). The dark
+   * refresh keeps it the charcoal secondary chip (mockup). */
   addMealRefresh: { backgroundColor: smallPrimary },
   onSmallPrimary: { color: palette.onPrimary },
 });

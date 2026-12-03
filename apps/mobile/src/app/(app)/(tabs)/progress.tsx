@@ -22,7 +22,7 @@ import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
 import { useUnits } from '@/lib/use-units';
 import { zooHref } from '@/lib/zoo-href';
-import { featureFill, onFeature, onFeature2, orangeOnFeature, palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
+import { elevatedFill, featureFill, onFeature, onFeature2, orangeOnFeature, palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { REFRESH_EXTRA } from '@/theme/light-refresh';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Divider } from '@/components/ui/divider';
@@ -39,7 +39,7 @@ type RowModel = { key: string; title: string; value: string; sub: string; href: 
  * the phone first, so it shows with no signal.
  */
 export default function ProgressScreen() {
-  const { text, space, radius, colors, refresh, lift } = useTheme();
+  const { text, space, radius, colors, refresh, darkRefresh, restyled, lift } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
   const coach = useCoachProfile();
@@ -101,8 +101,8 @@ export default function ProgressScreen() {
         {stats ? (
           <View style={[styles.statRow, { gap: space[2] }]}>
             {stats.map((st) => (
-              <View key={st.small} style={[styles.stat, refresh && styles.statInset, { padding: space[3], borderRadius: radius.input + 2 }]} accessible accessibilityLabel={`${st.big} ${st.small}`}>
-                <Text style={[text('bigNumber'), styles.statBig, refresh && styles.statBigRefresh]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
+              <View key={st.small} style={[styles.stat, refresh && styles.statInset, darkRefresh && styles.statInsetDark, { padding: space[3], borderRadius: radius.input + 2 }]} accessible accessibilityLabel={`${st.big} ${st.small}`}>
+                <Text style={[text('bigNumber'), styles.statBig, restyled && styles.statBigRefresh]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
                   {st.big}
                 </Text>
                 <Text style={[text('caption'), styles.statSmall]} numberOfLines={1}>
@@ -148,12 +148,13 @@ export default function ProgressScreen() {
         </View>
       ) : null}
 
-      {/* Light-theme refresh: the tiles are separate lifted cards with a 12 pt gap; Strength is the charcoal feature card. */}
-      <View style={refresh ? [styles.gridRefresh, { gap: space[3] }] : [styles.grid, { borderRadius: radius.card }]}>
+      {/* Light-theme refresh: the tiles are separate lifted cards with a 12 pt gap; Strength is the charcoal feature card.
+          The dark refresh keeps one joined card (its hairline and #39332E dividers), values in the bold sans. */}
+      <View style={refresh ? [styles.gridRefresh, { gap: space[3] }] : [styles.grid, { borderRadius: radius.card }, lift()]}>
         {rows.map((r, i) => {
           const feature = refresh && r.key === 'strength';
           // The refresh splits the Strength tile's lift name from its weight ("Barbell Deadlift" / "110 lb"), as the mockup.
-          const split = feature ? splitWeight(r.value) : null;
+          const split = feature || (darkRefresh && r.key === 'strength') ? splitWeight(r.value) : null;
           const Icon = TILE_ICONS[r.key];
           return (
           <Pressable
@@ -167,7 +168,7 @@ export default function ProgressScreen() {
               styles.tile,
               refresh && [styles.tileRefresh, { borderRadius: radius.card }, feature && styles.feature],
               { padding: space[4], gap: 2 },
-              lift(feature ? 'feature' : 'card'),
+              refresh && lift(feature ? 'feature' : 'card'),
               pressed && { opacity: pressedOpacity },
             ]}
           >
@@ -201,7 +202,7 @@ export default function ProgressScreen() {
               </View>
             ) : (
               <Text
-                style={[text('sectionHeading'), styles.rowValue, refresh && styles.rowValueRefresh, feature && styles.onFeatureText]}
+                style={[text('sectionHeading'), styles.rowValue, restyled && styles.rowValueRefresh, feature && styles.onFeatureText]}
                 testID={`${r.testID}-value`}
                 numberOfLines={refresh ? 1 : 2}
                 adjustsFontSizeToFit={refresh}
@@ -261,6 +262,8 @@ const styles = StyleSheet.create({
   rowValue: { fontSize: 18 },
   // ---- Light-theme refresh (useTheme().refresh) ----
   statInset: { backgroundColor: palette.fill },
+  // Dark-theme refresh: the insets are the elevated charcoal on the plain card.
+  statInsetDark: { backgroundColor: elevatedFill },
   statBigRefresh: { fontSize: 26 },
   gridRefresh: { flexDirection: 'row', flexWrap: 'wrap' },
   tileRefresh: { width: undefined, flexBasis: '45%', flexGrow: 1, backgroundColor: palette.card },

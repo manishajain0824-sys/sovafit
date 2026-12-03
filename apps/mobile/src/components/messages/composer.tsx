@@ -23,7 +23,7 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
   placeholder?: string;
   quickReplies?: readonly string[];
 }) {
-  const { text } = useTheme();
+  const { text, darkRefresh, caret } = useTheme();
   const [body, setBody] = useState('');
   // Starts when the client begins typing, so opening the Coach tab is not counted as a message given up.
   const completeMessage = useAnalyticsTask('message_coach', body.trim().length > 0);
@@ -126,6 +126,7 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
           <CameraIcon />
         </Pressable>
         <TextInput
+          selectionColor={caret}
           testID="coach-composer-input"
           // VoiceOver reads the placeholder ("Message Luca") while the box is empty; once typed, the same words become
           // the label, so it is said once either way.
@@ -145,9 +146,9 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
           accessibilityState={{ disabled: !canSend }}
           disabled={!canSend}
           onPress={submit}
-          style={({ pressed }) => [styles.send, !canSend && styles.disabled, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.send, !canSend && (darkRefresh ? styles.sendOff : styles.disabled), pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={[text('button'), styles.sendText]}>Send</Text>
+          <Text style={[text('button'), styles.sendText, darkRefresh && !canSend && styles.sendOffText]}>Send</Text>
         </Pressable>
       </View>
     </View>
@@ -195,6 +196,9 @@ const styles = StyleSheet.create({
   },
   sendText: { color: palette.onPrimary },
   disabled: { opacity: 0.6 },
+  // Dark-theme refresh: Send with nothing to send is the disabled style (chip charcoal, muted label), not faded copper.
+  sendOff: { backgroundColor: palette.fill },
+  sendOffText: { color: palette.text2 },
   thumbs: { flexDirection: 'row', gap: space[2] },
   thumb: { width: 64, height: 64 },
   thumbImage: { width: 64, height: 64, borderRadius: radius.input, backgroundColor: palette.fill },

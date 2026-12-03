@@ -22,17 +22,17 @@ export function CoachAvatar({
   /** The client themself: a different tint, so their initials never look like the coach's (e.g. both "DC"). */
   self?: boolean;
 }) {
-  const { text, refresh, lift } = useTheme();
+  const { text, restyled, lift } = useTheme();
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showPhoto = url !== null && failedUrl !== url;
   const box = { width: size, height: size, borderRadius: size / 2 };
-  // Light-theme refresh: a soft hairline ring instead of the heavy ink one.
-  const outline = ring > 0 ? { borderWidth: ring, borderColor: refresh ? palette.divider : palette.line } : null;
+  // Light/dark-theme refresh: a soft hairline ring instead of the heavy ink one.
+  const outline = ring > 0 ? { borderWidth: ring, borderColor: restyled ? palette.divider : palette.line } : null;
   const inner = { width: size - 2 * ring, height: size - 2 * ring, borderRadius: (size - 2 * ring) / 2 };
 
   return (
     <View
-      style={[styles.box, self && styles.self, box, refresh && !showPhoto && [styles.white, ring > 0 ? null : lift('outline')], outline]}
+      style={[styles.box, self && styles.self, box, restyled && !showPhoto && [styles.white, ring > 0 ? null : lift('outline')], outline]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       testID="coach-avatar"
@@ -52,6 +52,6 @@ export function CoachAvatar({
 const styles = StyleSheet.create({
   box: { alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill, overflow: 'hidden' },
   self: { backgroundColor: palette.fill },
-  // Light-theme refresh: initials in a white circle with a hairline (the sand fill vanished on the page and cards).
+  // Light/dark-theme refresh: initials in a white circle with a hairline (the sand fill vanished on the page and cards).
   white: { backgroundColor: elevatedFill },
 });
