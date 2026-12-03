@@ -6,13 +6,18 @@ import { expect, it } from 'vitest';
 // Light-theme refresh (approved mockup, 3 Dec 2026): primary, brand and meter are the bright orange #D96828, which is
 // 3.4 : 1 on the card and 2.9 : 1 on the page, so it is never a TEXT colour (fills, progress, icons and the selected tab
 // icon only). Orange words use copperText (the burnt orange, 5.6 : 1). smallPrimary and dinoTag are button fills.
+// Dark-theme refresh (approved mockup, 3 Dec 2026): the same rule in Dark. primary is button copper #9A5835 (3.0 : 1 on
+// the card) and brand/meter #B8734F (4.4 : 1 on the card, 4.1 : 1 on the elevated card): fills, icons, bars and edges
+// only. Copper words use copperText (#D49A73, 6.3 : 1 or better). The dark refresh's copper fills and edges
+// (primaryPressed, chipOnEdge, inkChipEdge, segmentOnEdge, currentEdge, the dark extras) are never text either.
 //
 // Checked, through the TypeScript syntax tree (so ternaries and `a ?? b` count every branch):
 // - style objects: `color: …`;
 // - navigation options: `tabBarActiveTintColor`, `tabBarInactiveTintColor` (the tab labels take that colour);
 // - JSX props `color={…}` / `tintColor={…}`, except on icons, spinners and SVG shapes (graphics, 3 : 1).
 const SRC = join(__dirname, '..');
-const ORANGE = /\b(?:(?:palette|colors|theme\.colors|c)\.(?:primary|brand|meter)|smallPrimary|dinoTag)\b/;
+const ORANGE =
+  /\b(?:(?:palette|colors|theme\.colors|c|REFRESH_DARK|REFRESH_LIGHT)\.(?:primary|brand|meter)|smallPrimary|dinoTag|primaryPressed|chipOnEdge|inkChipEdge|segmentOnEdge|currentEdge|inkSwitchTrack|(?:REFRESH_EXTRA_DARK|XD)\.(?:smallPrimary|primaryPressed|selectedEdge|copperEdge))\b/;
 const TEXT_KEYS = new Set(['color', 'tabBarActiveTintColor', 'tabBarInactiveTintColor']);
 const COLOUR_PROPS = new Set(['color', 'tintColor']);
 /** Elements whose `color` prop paints a graphic, not words. */
@@ -79,6 +84,11 @@ it('catches the patterns it is meant to (styles, ternaries, JSX colour props, ta
     "const b = <Overline color={palette.meter}>Hi</Overline>;",
     "const c = <Overline color={x ?? smallPrimary}>Hi</Overline>;",
     "const o = { tabBarActiveTintColor: colors.primary };",
+    // Dark-theme refresh fills and edges.
+    "const s = StyleSheet.create({ label: { color: chipOnEdge } });",
+    "const s = StyleSheet.create({ label: { color: primaryPressed } });",
+    "const a = <Text style={{ color: REFRESH_EXTRA_DARK.selectedEdge }} />;",
+    "const b = <Overline color={REFRESH_DARK.brand}>Hi</Overline>;",
   ];
   for (const src of bad) expect(orangeText('x.tsx', src)).toHaveLength(1);
   const ok = [
@@ -88,6 +98,8 @@ it('catches the patterns it is meant to (styles, ternaries, JSX colour props, ta
     "const b = <TrendIcon color={colors.primary} />;",
     "const c = <ActivityIndicator color={palette.brand} />;",
     "const o = { tabBarActiveTintColor: colors.copperText };",
+    "const s = StyleSheet.create({ on: { backgroundColor: chipOnFill, borderColor: chipOnEdge }, t: { color: chipOnText } });",
+    "const d = <TabIcon color={darkRefresh ? colors.brand : c2} />;",
   ];
   for (const src of ok) expect(orangeText('x.tsx', src)).toEqual([]);
 });

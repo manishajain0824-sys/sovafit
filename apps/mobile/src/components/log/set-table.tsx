@@ -465,7 +465,7 @@ export function Cell({
   /** 2 pt padding instead of 4 (a classic row of three or more boxes). */
   tight?: boolean | undefined;
 }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, caret } = useTheme();
   const layout = useLogLayout();
   const [boxWidth, setBoxWidth] = useState(0);
   const [draft, setDraft] = useState(cell.value);
@@ -523,6 +523,7 @@ export function Cell({
   ];
   const field = (
     <TextInput
+      selectionColor={caret}
       ref={input}
       testID={testID}
       value={draft}

@@ -2,7 +2,7 @@ import { Link, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
-import { elevatedFill, palette } from '@/theme/theme';
+import { palette, pillFill, primaryPressed } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
@@ -71,13 +71,16 @@ type ButtonProps = {
  * (they fade instead when Reduce Motion is on).
  */
 export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon }: ButtonProps) {
-  const { text, logText, device, radius, lift, bigLabel } = useTheme();
+  const { text, logText, device, radius, lift, bigLabel, darkRefresh, colors } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = FACE[variant];
   const off = disabled || busy;
   const label = size === 'logging' ? logText('button') : text('button');
   // White on bright orange (light-theme refresh) is large text only: primary and finish labels are 19 pt there.
   const fontSize = (variant !== 'secondary' && bigLabel()?.fontSize) || label.fontSize;
+  // Dark-theme refresh: a disabled copper button is the chip charcoal with a muted label (not a faded copper).
+  const darkOff = darkRefresh && off && variant !== 'secondary';
+  const labelColor = darkOff ? colors.text2 : face.label;
 
   return (
     <Pressable
@@ -86,7 +89,7 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
       disabled={off}
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy }}
-      style={[styles.wrap, { paddingBottom: face.base ? buttonBase : 0 }, off && styles.disabled]}
+      style={[styles.wrap, { paddingBottom: face.base ? buttonBase : 0 }, off && !darkOff && styles.disabled]}
     >
       {({ pressed }) => (
         <>
@@ -103,16 +106,19 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
               },
               // Light-theme refresh: a white pill with a 1 px outline and a small shadow (lift('button')).
               variant === 'secondary' && (lift('button') ? [styles.whitePill, lift('button')] : styles.secondary),
+              // Dark-theme refresh: pressed copper deepens (deep copper, light label 5.3 : 1); disabled is charcoal.
+              darkRefresh && variant !== 'secondary' && pressed && !off && styles.pressedFill,
+              darkOff && { backgroundColor: colors.fill },
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
             {icon ? (
               <View style={styles.withIcon}>
-                <Text style={[label, { color: face.label, fontSize }, styles.centre]}>{title}</Text>
+                <Text style={[label, { color: labelColor, fontSize }, styles.centre]}>{title}</Text>
                 {icon}
               </View>
             ) : (
-              <Text style={[label, { color: face.label, fontSize }, styles.centre]}>{title}</Text>
+              <Text style={[label, { color: labelColor, fontSize }, styles.centre]}>{title}</Text>
             )}
           </View>
         </>
@@ -158,7 +164,8 @@ const styles = StyleSheet.create({
   base: { position: 'absolute', left: 0, right: 0, bottom: 0, top: buttonBase },
   face: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12 },
   secondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
-  whitePill: { backgroundColor: elevatedFill },
+  whitePill: { backgroundColor: pillFill },
+  pressedFill: { backgroundColor: primaryPressed },
   centre: { textAlign: 'center' },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   disabled: { opacity: 0.7 },

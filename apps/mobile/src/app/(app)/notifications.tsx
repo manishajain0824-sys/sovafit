@@ -10,7 +10,7 @@ import { clockLabel, notificationsPaused, prefsEditable, prefsNote, settingsSect
 import { coachFirstName } from '@/lib/coach-tab';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { usePush } from '@/lib/use-push';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { inkSwitchKnob, inkSwitchTrack, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 import { Divider } from '@/components/ui/divider';
@@ -227,9 +227,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
   },
   // "On" is ink, not lime (UI rules §2.4: lime is for creating things only).
-  trackOn: { backgroundColor: palette.ink, alignItems: 'flex-end' },
+  trackOn: { backgroundColor: inkSwitchTrack, alignItems: 'flex-end' },
   trackOff: { backgroundColor: palette.surface, alignItems: 'flex-start' },
   knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: palette.ink },
-  knobOn: { backgroundColor: white },
+  knobOn: { backgroundColor: inkSwitchKnob },
   paused: { opacity: 0.55 },
 });

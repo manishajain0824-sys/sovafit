@@ -18,7 +18,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { loadExerciseIndexCached, loadRecentExerciseIds } from '@/lib/exercise-index-api';
 import type { LoadedExerciseIndex } from '@/lib/exercise-index';
-import { contentMaxWidth, palette, sheetFill } from '@/theme/theme';
+import { chipOnPageText, contentMaxWidth, inkChipFill, palette, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { track } from '@/lib/analytics/client';
 import { RemoveExerciseButton } from './log-sheets';
@@ -54,11 +54,11 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
       style={[
         styles.chip,
         { borderRadius: radius.input, paddingHorizontal: space[3] },
-        active && { backgroundColor: palette.ink },
+        active && { backgroundColor: inkChipFill },
       ]}
     >
       {/* Ink on the grey chip (the muted caption grey was hard to read; b11 review). */}
-      <Text style={[text('caption'), { color: active ? palette.bg : palette.ink }]}>{label}</Text>
+      <Text style={[text('caption'), { color: active ? chipOnPageText : palette.ink }]}>{label}</Text>
     </Pressable>
   );
 }
