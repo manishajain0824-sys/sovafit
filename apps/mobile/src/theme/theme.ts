@@ -54,8 +54,6 @@ export const inkSwitchKnob = dynamicColor(colors.light.onSelected, colors.dark.o
 export const trackFill = dynamicColor(colors.light.fill, colors.dark.fill, REFRESH_EXTRA.track, XD.track);
 /** Primary buttons while pressed: today's primary (the press sinks the button); deep copper in the dark refresh. */
 export const primaryPressed = dynamicColor(colors.light.primary, colors.dark.primary, REFRESH_LIGHT.primary, XD.primaryPressed);
-/** The tab bar: the page colour; the card in the light refresh; the darkest surface in the dark refresh. */
-export const tabBarFill = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.card, XD.tabBar);
 
 /**
  * A selected chip, filter, day tile or segment: the ink (light) / ivory (dark) fill with its contrasting label, as
@@ -65,13 +63,13 @@ export const tabBarFill = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_
 export const chipOnFill = dynamicColor(colors.light.selected, colors.dark.selected, REFRESH_LIGHT.selected, XD.selectedTint);
 export const chipOnEdge = dynamicColor(colors.light.selected, colors.dark.selected, REFRESH_LIGHT.selected, XD.selectedEdge);
 export const chipOnText = dynamicColor(colors.light.onSelected, colors.dark.onSelected, REFRESH_LIGHT.onSelected, REFRESH_DARK.text);
-/** The ring round the current set or exercise in the logger: the text colour (ivory in Dark); copper in the dark refresh. */
 /** The same for the chips that are ink-filled when selected (ink and today's/the light refresh's ink stay as they are). */
 export const inkChipFill = dynamicColor(colors.light.ink, colors.dark.ink, REFRESH_LIGHT.ink, XD.selectedTint);
 /** Their edge: the outline they already have (`line`); copper in the dark refresh. */
 export const inkChipEdge = dynamicColor(colors.light.line, colors.dark.line, REFRESH_LIGHT.line, XD.selectedEdge);
 /** chipOnText for the chips whose label is the page colour today (metric and flag sheets): same idea, light in the dark refresh. */
 export const chipOnPageText = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.bg, REFRESH_DARK.text);
+/** The ring round the current set or exercise in the logger: the text colour (ivory in Dark); copper in the dark refresh. */
 export const currentEdge = dynamicColor(colors.light.text, colors.dark.text, REFRESH_LIGHT.text, XD.selectedEdge);
 
 /**
