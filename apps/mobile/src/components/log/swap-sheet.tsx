@@ -20,6 +20,7 @@ import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, type PickerData } from '@/lib/workout-swap-api';
+import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { swapSheetCopy } from '@/lib/workout-swap-logic';
 import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearchVisible } from '@/lib/workout-picker-search';
 import { changedTint, contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
@@ -88,7 +89,8 @@ export function SwapSheet({
   const dirty = step === 'name' && nameDirty(draft);
   const close = () => closeAsking(dirty, onClose);
   const now = new Date().toISOString();
-  const copy = swapSheetCopy(plannedName);
+  const withoutStart = useSwapWithoutStart();
+  const copy = swapSheetCopy(plannedName, withoutStart);
   const searchable = past.state === 'ready' && workoutSearchVisible(past.coach.length + past.repeat.length);
   // The query only counts while its field shows (a reload to 8 or fewer workouts drops it).
   const q = searchable ? query : '';

@@ -74,9 +74,15 @@ export function swappedLine(swap: SwapLog): string {
   return swap.kind === 'own' ? `You built your own: ${swap.name}` : `Swapped for ${swap.name}`;
 }
 
-/** The sheet's line under its title: picking a workout only changes today's card; it starts on Start. */
-export function swapSheetIntro(plannedName: string): string {
-  return `Pick a workout to do instead of ${plannedName}. It starts when you tap Start, and your coach can see the swap.`;
+/**
+ * The sheet's line under its title. With swap-without-start on (#168), a pick only changes today's card and starts on
+ * Start; with it off (every non-internal client for now, #169), a pick starts at once, so the line is the one from
+ * before #168.
+ */
+export function swapSheetIntro(plannedName: string, withoutStart = true): string {
+  return withoutStart
+    ? `Pick a workout to do instead of ${plannedName}. It starts when you tap Start, and your coach can see the swap.`
+    : `${plannedName} stays on today as “Swapped”, and your coach can see what you did instead.`;
 }
 
 /**
@@ -84,10 +90,13 @@ export function swapSheetIntro(plannedName: string): string {
  * workout anyway", or Workouts' "+ Log a workout not on the plan") the same choices log an extra workout and nothing is
  * marked "Swapped".
  */
-export function swapSheetCopy(plannedName: string | null): { title: string; intro: string; back: string } {
+export function swapSheetCopy(
+  plannedName: string | null,
+  withoutStart = true,
+): { title: string; intro: string; back: string } {
   return plannedName === null
     ? { title: 'Log a workout', intro: 'Start one from your coach or repeat one you did. Your coach can see what you did.', back: 'Back to choices' }
-    : { title: 'Swap today’s workout', intro: swapSheetIntro(plannedName), back: 'Back to swap choices' };
+    : { title: 'Swap today’s workout', intro: swapSheetIntro(plannedName, withoutStart), back: 'Back to swap choices' };
 }
 
 /**

@@ -118,6 +118,9 @@ describe('words', () => {
     expect(swapSheetIntro('Corrective A')).toBe('Pick a workout to do instead of Corrective A. It starts when you tap Start, and your coach can see the swap.');
     expect(swapSheetCopy('Corrective A').intro).toBe('Pick a workout to do instead of Corrective A. It starts when you tap Start, and your coach can see the swap.');
     expect(swapSheetCopy(null).intro).toBe('Start one from your coach or repeat one you did. Your coach can see what you did.');
+    // Switch off (#169: every non-internal client): a pick starts at once, so the line is the one from before #168.
+    expect(swapSheetCopy('Corrective A', false).intro).toBe('Corrective A stays on today as “Swapped”, and your coach can see what you did instead.');
+    expect(swapSheetCopy('Corrective A', false).intro).not.toMatch(/tap Start/);
   });
 });
 
