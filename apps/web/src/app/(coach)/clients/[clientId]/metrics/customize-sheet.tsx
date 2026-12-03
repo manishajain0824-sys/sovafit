@@ -79,6 +79,7 @@ export function CustomizeSheet({
   onClose: () => void;
 }) {
   const hintId = useId();
+  const lockId = useId();
   // Kept here so every change shows at once; each one is saved in order behind it.
   const [defaultLayout, setDefaultLayout] = useState<MetricLayout | null>(layouts.defaultLayout);
   const [clientLayout, setClientLayout] = useState<MetricLayout | null>(layouts.clientLayout);
@@ -99,6 +100,10 @@ export function CustomizeSheet({
   // and mirrored here, switches and moves wait, so a layout saved meanwhile can't leave the new metric out.
   const [locking, setLocking] = useState(0);
   const locked = locking > 0;
+  // A control tapped while on hold says why (ui-rules 4.2: aria-disabled, still focusable, with a reason).
+  const [lockSaid, setLockSaid] = useState(false);
+  const sayLocked = () => setLockSaid(true);
+  const onHold = locked ? ({ 'aria-disabled': true, 'aria-describedby': lockId } as const) : {};
   const [moved, setMoved] = useState<string | null>(null);
   const [dragOrder, setDragOrder] = useState<MetricTile[] | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -175,13 +180,13 @@ export function CustomizeSheet({
   };
 
   function setShown(tile: MetricTile, shown: boolean) {
-    if (locked) return;
+    if (locked) return sayLocked();
     setMoved(null);
     apply(setMetricTileShown(tiles, tile.def.key, shown), `${tile.def.label} ${shown ? 'shown' : 'hidden'}.`);
   }
 
   function moveTo(key: string, to: number, from: MetricTile[] = tiles) {
-    if (locked) return;
+    if (locked) return sayLocked();
     setMoved(key);
     const next = moveMetricTile(from, key, to);
     const { at, of, tile } = placeOf(next, key);
@@ -189,7 +194,7 @@ export function CustomizeSheet({
   }
 
   function setOwnLayout(on: boolean) {
-    if (locked) return;
+    if (locked) return sayLocked();
     setMoved(null);
     if (on) {
       // Starts from what the coach sees now (the default), so nothing jumps.
@@ -226,6 +231,7 @@ export function CustomizeSheet({
       return result;
     } finally {
       setLocking((n) => n - 1);
+      setLockSaid(false);
     }
   }
 
@@ -261,7 +267,8 @@ export function CustomizeSheet({
   };
 
   const onHandleDown = (key: string, group: Group) => (e: PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || locked) return;
+    if (e.button !== 0) return;
+    if (locked) return sayLocked();
     e.preventDefault();
     const start = tiles;
     const offset = group === 'every' ? 0 : start.filter((t) => groupOf(t) === 'every').length;
@@ -342,7 +349,12 @@ export function CustomizeSheet({
             <span className={pin.pinNotice}>
               <span>{notice.text}</span>
               {notice.action ? (
-                <button type="button" className={pin.pinUndo} onClick={notice.action.run} disabled={locked}>
+                <button
+                  type="button"
+                  className={cx(pin.pinUndo, styles.onHold)}
+                  {...onHold}
+                  onClick={() => (locked ? sayLocked() : notice.action?.run())}
+                >
                   {notice.action.label}
                 </button>
               ) : null}
@@ -355,9 +367,15 @@ export function CustomizeSheet({
         </p>
       }
     >
-      <div className={cx(pin.pinBody, locked && styles.pinBodyLocked)} data-pending={pending} data-testid="customize-metrics-body">
+      <div className={pin.pinBody} data-pending={pending} data-locked={locked} data-testid="customize-metrics-body">
         <p id={hintId} className={pin.srOnly}>
           Drag to reorder, or press the up and down arrow keys.
+        </p>
+        <p id={lockId} className={pin.srOnly}>
+          {locked ? 'Saving… one moment.' : ''}
+        </p>
+        <p className={pin.srOnly} role="status" aria-live="polite">
+          {locked && lockSaid ? 'Saving… one moment.' : ''}
         </p>
 
         <div className={pin.pinRow} data-testid="customize-scope">
@@ -375,8 +393,8 @@ export function CustomizeSheet({
             role="switch"
             aria-checked={forClient}
             aria-labelledby="metrics-scope"
-            className={formStyles.switch}
-            disabled={locked}
+            className={cx(formStyles.switch, styles.onHold)}
+            {...onHold}
             onClick={() => setOwnLayout(!forClient)}
           >
             <span className={formStyles.srOnly}>{forClient ? 'On' : 'Off'}</span>
@@ -417,10 +435,10 @@ export function CustomizeSheet({
                     ) : (
                       <button
                         type="button"
-                        className={pin.dragHandle}
                         aria-label={`Reorder ${t.def.label}`}
-                        aria-describedby={hintId}
-                        disabled={locked}
+                        className={cx(pin.dragHandle, styles.onHold)}
+                        {...onHold}
+                        aria-describedby={locked ? `${hintId} ${lockId}` : hintId}
                         onPointerDown={onHandleDown(t.def.key, g.id)}
                         onKeyDown={onHandleKey(t.def.key)}
                       >
@@ -459,8 +477,8 @@ export function CustomizeSheet({
                         role="switch"
                         aria-checked={t.shown}
                         aria-labelledby={`metric-${t.def.key}`}
-                        className={formStyles.switch}
-                        disabled={locked}
+                        className={cx(formStyles.switch, styles.onHold)}
+                        {...onHold}
                         onClick={() => setShown(t, !t.shown)}
                       >
                         <span className={formStyles.srOnly}>{t.shown ? 'Shown' : 'Hidden'}</span>

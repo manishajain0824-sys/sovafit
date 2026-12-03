@@ -66,7 +66,7 @@
   width: auto;
   max-height: calc(100dvh - 40px);
   padding: var(--ct-space-3) var(--ct-space-4) calc(var(--ct-space-4) + env(safe-area-inset-bottom));
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--ct-radius-card) var(--ct-radius-card) 0 0;
 }
 .grab {
   align-self: center;
@@ -126,7 +126,7 @@
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
-.text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.text { display: flex; flex: 1; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
 .line { font-size: var(--ct-size-body); font-weight: var(--ct-weight-body); overflow-wrap: anywhere; }
 .unread .line { font-weight: var(--ct-weight-section-heading); }
 .meta { font-size: var(--ct-size-caption); color: var(--ct-text2); }
@@ -141,7 +141,7 @@
 .skeletonAvatar, .skeletonLines > span { background: var(--ct-fill); animation: pulse 1.4s ease-in-out infinite; }
 .skeletonAvatar { width: 40px; height: 40px; border-radius: var(--ct-radius-pill); }
 .skeletonLines { display: flex; flex: 1; flex-direction: column; gap: var(--ct-space-2); }
-.skeletonLines > span { height: 14px; border-radius: 6px; }
+.skeletonLines > span { height: 14px; border-radius: var(--ct-radius-input); }
 .skeletonLines > span:first-child { width: 80%; }
 .skeletonLines > span:last-child { width: 40%; }
 @keyframes pulse { 50% { opacity: 0.55; } }

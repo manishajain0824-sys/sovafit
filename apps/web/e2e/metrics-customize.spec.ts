@@ -18,7 +18,10 @@ async function newCoach(): Promise<Coach> {
 const cards = (page: Page) => page.getByRole('list', { name: 'Body metrics' });
 const cardNames = (page: Page) => cards(page).locator('[data-metric]').evaluateAll((els) => els.map((e) => e.getAttribute('data-metric')));
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Customize metrics' });
-const settled = (page: Page) => expect(page.getByTestId('customize-metrics-body')).toHaveAttribute('data-pending', '0');
+const settled = async (page: Page) => {
+  await expect(page.getByTestId('customize-metrics-body')).toHaveAttribute('data-pending', '0');
+  await expect(page.getByTestId('customize-metrics-body')).toHaveAttribute('data-locked', 'false');
+};
 
 const SIZES = [
   { name: 'phone', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },

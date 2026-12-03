@@ -54,7 +54,10 @@ async function seedValue(s: Setup, o: { clientId: string; key: string; value: nu
 
 const cards = (page: Page) => page.getByRole('list', { name: 'Body metrics' });
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Customize metrics' });
-const settled = (page: Page) => expect(page.getByTestId('customize-metrics-body')).toHaveAttribute('data-pending', '0');
+const settled = async (page: Page) => {
+  await expect(page.getByTestId('customize-metrics-body')).toHaveAttribute('data-pending', '0');
+  await expect(page.getByTestId('customize-metrics-body')).toHaveAttribute('data-locked', 'false');
+};
 const group = (page: Page, name: string) => sheet(page).getByRole('list', { name, exact: true });
 
 async function openCustomize(page: Page, clientId: string) {
