@@ -202,7 +202,7 @@ export function WorkoutCard({
                 <View style={[styles.photoFill, { width: `${Math.round(Math.min(1, fraction) * 100)}%` }]} />
               </View>
             </>
-          ) : facts.length === 0 ? null : (
+          ) : chosen && facts.length === 0 ? null : (
             <View style={[styles.row, styles.wrap, { columnGap: space[2.5], rowGap: space[1] }]} testID={`today-meta-${workout.id}`} accessible accessibilityLabel={facts.join(' · ')}>
               {facts.map((f, i) => (
                 <View key={f} style={[styles.row, { gap: space[2] }]}>

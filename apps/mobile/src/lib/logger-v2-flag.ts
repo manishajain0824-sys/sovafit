@@ -159,8 +159,11 @@ async function signedInUser(): Promise<string | null> {
   return data.session?.user.id ?? null;
 }
 
-/** Whether the signed-in user is internal: the phone's saved answer at once, refreshed in the background; false while unknown or signed out. */
-function useInternal(): boolean {
+/**
+ * Whether the signed-in user is internal: the phone's saved answer at once, refreshed in the background; false while
+ * unknown or signed out. Shared by every internal-accounts-only switch (also swap-without-start-flag.ts).
+ */
+export function useInternalAccount(): boolean {
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const [answer, setAnswer] = useState<{ userId: string; internal: boolean } | null>(() =>
@@ -249,6 +252,6 @@ export function useLoggerV2Preview(): boolean {
 /** Whether the logger draws the new design now. */
 export function useLoggerV2(): boolean {
   const preview = useSavedPreview();
-  const internal = useInternal();
+  const internal = useInternalAccount();
   return loggerV2On({ everyone: LOGGER_V2_EVERYONE, enabled: LOGGER_V2_ENABLED, build: thisBuild(), preview, internal });
 }

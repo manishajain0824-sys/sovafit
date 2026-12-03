@@ -75,6 +75,12 @@ export function useWorkoutSwap(
   workoutIds: readonly string[],
   /** Bumped by pull to refresh (and any other reload) to read again. */
   refreshKey: number = 0,
+  /**
+   * Swap without starting (swap-without-start-flag.ts: internal accounts only). Off: nothing reads or writes
+   * planned_swaps here (`planned` stays empty, `choose` refuses, `undo` and `clear` do nothing), so every card and pick
+   * is as before #168.
+   */
+  withoutStart: boolean = false,
 ): WorkoutSwapState {
   const { log, pending } = useActiveLog();
   const [allowSwap, setAllowSwap] = useState(false);
@@ -147,7 +153,12 @@ export function useWorkoutSwap(
         (rows) => ticket === latest.current && setServer(rows),
         () => undefined,
       );
-      readPlanned(ids);
+      if (withoutStart) readPlanned(ids);
+      else {
+        // Switched off (or not known to be on yet): no stored swap shows, and any read still on its way is dropped.
+        plannedTicket.current++;
+        setPlanned({});
+      }
       round.current++;
       fresh.current = new Set();
       // A "gone" answer isn't kept: it is asked again.
@@ -155,7 +166,7 @@ export function useWorkoutSwap(
       setSourceRound(round.current);
       // refreshKey only re-runs the reads.
       void refreshKey;
-    }, [key, refreshKey, readPlanned]),
+    }, [key, refreshKey, readPlanned, withoutStart]),
   );
 
   // Each chosen workout's source, read once per source (a failed read is tried again on the next change).
@@ -212,7 +223,7 @@ export function useWorkoutSwap(
 
   const choose = useCallback(
     async (workoutId: string, pick: SwapPick, plannedName: string): Promise<boolean> => {
-      if (!begin()) return false;
+      if (!withoutStart || !begin()) return false;
       try {
         const previous = plannedRef.current[workoutId] ?? null;
         let next: PlannedSwap | null = null;
@@ -235,7 +246,7 @@ export function useWorkoutSwap(
         end();
       }
     },
-    [put, showUndo],
+    [put, showUndo, withoutStart],
   );
 
   const undo = useCallback(async (): Promise<void> => {
@@ -257,11 +268,12 @@ export function useWorkoutSwap(
 
   const clear = useCallback(
     async (workoutId: string): Promise<void> => {
+      if (!withoutStart) return;
       if (undoRef.current?.workoutId === workoutId) showUndo(null, 0);
       put(workoutId, null);
       await clearPlannedSwap(workoutId).catch(() => undefined);
     },
-    [put, showUndo],
+    [put, showUndo, withoutStart],
   );
 
   const swaps = useMemo(() => swapsByWorkout(server, log, pending), [server, log, pending]);

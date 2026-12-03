@@ -34,6 +34,7 @@ import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
+import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { UndoBar } from '@/components/today/tasks-tile';
 import {
   cardSwapState,
@@ -192,7 +193,9 @@ export default function Workouts() {
     shown !== null &&
     (dayWorkouts.some((w) => w.doc.id === inProgress.workoutId) || dayExtras.some((x) => x.id === inProgress.id));
   const weekIds = useMemo(() => week.map((w) => w.doc.id), [week]);
-  const swapState = useWorkoutSwap(weekIds, refreshKey);
+  // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
+  const withoutStart = useSwapWithoutStart();
+  const swapState = useWorkoutSwap(weekIds, refreshKey, withoutStart);
   const { allowSwap, swaps, planned, views, sources } = swapState;
   // What each of the day's cards shows: its own workout, or (swapped, not started yet) the one chosen instead.
   const chosenFor = (w: PlannedWorkout): PlannedSwap | null =>
@@ -234,15 +237,17 @@ export default function Workouts() {
     if (!(await startUnplanned(name, plannedId))) return;
     setSheet(null);
     // Built instead of it: a workout chosen for it earlier no longer stands (best effort; the log wins on the card).
-    if (plannedId) void swapState.clear(plannedId);
+    if (plannedId && withoutStart) void swapState.clear(plannedId);
   }
   async function doPast(logId: string) {
-    if (sheet?.planned) return choose({ kind: 'past', id: logId });
-    if (sheet && (await startPast(logId, null))) setSheet(null);
+    if (!sheet) return;
+    if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'past', id: logId });
+    if (await startPast(logId, sheet.planned?.doc.id ?? null)) setSheet(null);
   }
   async function doCoachPlan(plan: WorkoutDoc) {
-    if (sheet?.planned) return choose({ kind: 'coach', id: plan.id });
-    if (sheet && (await startCoachPlan(plan, null))) setSheet(null);
+    if (!sheet) return;
+    if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'coach', id: plan.id });
+    if (await startCoachPlan(plan, sheet.planned?.doc.id ?? null)) setSheet(null);
   }
   // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
   function previewChosen(plannedId: string, s: PlannedSwap) {

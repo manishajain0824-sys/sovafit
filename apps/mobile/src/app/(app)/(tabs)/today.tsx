@@ -6,6 +6,7 @@ import { localToday, logSetCount, type IsoDate, type WorkoutDoc } from '@caltrac
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
+import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { cardSwapState, logUnplannedVisible, pickerExcludeId, swapButtonVisible } from '@/lib/workout-swap-logic';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
@@ -279,7 +280,9 @@ export default function Today() {
   );
   // Swap today's workout: the coach's switch, and which of today's workouts were swapped (the planned one stays).
   const todayIds = useMemo(() => (data?.kind === 'today' ? data.workouts.map((w) => w.id) : []), [data]);
-  const swapState = useWorkoutSwap(todayIds, refreshKey);
+  // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
+  const withoutStart = useSwapWithoutStart();
+  const swapState = useWorkoutSwap(todayIds, refreshKey, withoutStart);
   const { allowSwap, swaps, planned, views, sources } = swapState;
   const swapStart = useStartWorkout();
   // Resume on an extra or swapped-in workout: taken over from the server when it isn't this phone's own (as Start is).
@@ -307,15 +310,17 @@ export default function Today() {
     if (!(await swapStart.startUnplanned(name, plannedId))) return;
     setSheet(null);
     // Built instead of it: a workout chosen for it earlier no longer stands (best effort; the log wins on the card).
-    if (plannedId) void swapState.clear(plannedId);
+    if (plannedId && withoutStart) void swapState.clear(plannedId);
   }
   async function doPast(logId: string) {
-    if (sheet?.planned) return choose({ kind: 'past', id: logId });
-    if (sheet && (await swapStart.startPast(logId, null))) setSheet(null);
+    if (!sheet) return;
+    if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'past', id: logId });
+    if (await swapStart.startPast(logId, sheet.planned?.id ?? null)) setSheet(null);
   }
   async function doCoachPlan(plan: WorkoutDoc) {
-    if (sheet?.planned) return choose({ kind: 'coach', id: plan.id });
-    if (sheet && (await swapStart.startCoachPlan(plan, null))) setSheet(null);
+    if (!sheet) return;
+    if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'coach', id: plan.id });
+    if (await swapStart.startCoachPlan(plan, sheet.planned?.id ?? null)) setSheet(null);
   }
   // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
   function previewChosen(plannedId: string) {
