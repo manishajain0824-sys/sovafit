@@ -50,12 +50,14 @@ calls). The check does not catch that; CI on the updated head does, and the trai
 
 **Base must be `main`.** Every rule is checked against `main`, never against the PR's own base branch, which the
 author can change. A PR into any other branch (a stacked PR) gets `review-record` failure until it is retargeted to
-`main`. Changing the base re-runs the check (`pull_request_target` `edited`, base changes only).
+`main`. Changing the base re-runs the check (`pull_request` `edited`, base changes only, via `review-record-trigger.yml`).
 
 Only comments by people with write, maintain or admin permission count (checked with the collaborator permission
 API; the repo is public, so anyone can comment). Editing or deleting a record re-runs the check. Anything the check
 cannot verify (an API or fetch error) fails closed. Runs for a PR queue and are never cancelled. The workflow runs
-from `main` (`pull_request_target` / `issue_comment`) and checks out only `main`'s copy of the script. It never
+from `main` (`workflow_run` after `review-record-trigger.yml`, or `issue_comment`) and checks out only `main`'s
+copy of the script. (It used `pull_request_target` until GitHub began blocking that event on public repositories by
+default on 2 Dec 2026; `review-record-trigger.yml` now receives the PR events and has no token rights at all.) It never
 checks out or runs PR code: the PR's commits are fetched as git objects and only read (`merge-base`, `diff`,
 `merge-tree --write-tree`, which writes trees to the object store, never the working tree). It has only
 `contents: read`, `pull-requests: read` and `statuses: write`, with no secrets beyond `GITHUB_TOKEN`, which is
