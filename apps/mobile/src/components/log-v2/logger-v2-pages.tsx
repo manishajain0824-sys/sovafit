@@ -15,7 +15,8 @@
 //     then the strip (the current exercise's bigger card, side cards from the same superset only)
 //   History | Notes
 //   Sets card (a superset outlines the current round's row)
-//   footer: single "Next: <exercise>" / "Finish workout"; superset ‹ Prev · 7 of 21 done · Next ›
+//   footer: single "Next: <exercise>" / "Finish workout"; superset ‹ Prev · Skip superset · Next › (the last superset's
+//     Skip finishes the workout)
 // After a superset's round set is ticked, it moves on by itself after a short "Moving to … Stay" pause.
 // Moving between steps (lib/logger-v2-transition.ts): the steps are drawn side by side as layers (StepBody, each live
 // from the log) and slide together like pages; a swipe drags them with the finger, the neighbours beside; a move that
@@ -53,7 +54,7 @@ import type { LastResults } from '@/lib/log-api';
 import { buildPage, elapsedLabel, type ExerciseModel, type FlowPlace, type FlowSection } from '@/lib/log-flow-model';
 import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
 import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
-import { finishPrompt } from '@/lib/logger-v2-finish';
+import { startFinish, supersetSkip } from '@/lib/logger-v2-finish';
 import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
 import { dragOffset, finish, layerOpacity, layerX, layerXRange, positionAt, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui/button';
@@ -552,19 +553,26 @@ export function LoggerV2Pages({
   // Read only has no button. Finish workout shows on the last step even with nothing ticked (the mock-up).
   const showNext = !readOnly;
   const toastRoom = toastOpen || advance ? toastHeight + space[2] : 0;
-  const onNext = () => {
-    if (next) return go(next, 1);
-    const ask = finishPrompt(progress.total - progress.done);
-    if (!ask) return onFinish();
-    Keyboard.dismiss();
-    Alert.alert(ask.title, ask.body, [
-      { text: ask.cancel, style: 'cancel' },
-      { text: ask.confirm, onPress: onFinish },
-    ]);
-  };
+  const finishFlow = () =>
+    startFinish(progress.total - progress.done, {
+      cancelMove: () => {
+        pendingTick.current = null;
+        setAdvance(null);
+      },
+      finish: onFinish,
+      ask: (ask) => {
+        Keyboard.dismiss();
+        Alert.alert(ask.title, ask.body, [
+          { text: ask.cancel, style: 'cancel' },
+          { text: ask.confirm, onPress: onFinish },
+        ]);
+      },
+    });
+  const onNext = () => (next ? go(next, 1) : finishFlow());
   const onPrev = prev ? () => go(prev, -1) : null;
-  const skip = superset ? skipSupersetStop(log, blockOrder, at) : null;
-  const onSkip = skip ? () => go(skip, 1) : null;
+  const skipPage = superset ? skipSupersetStop(log, blockOrder, at) : null;
+  const skip = supersetSkip({ superset, readOnly, nextPage: skipPage, nextPageName: skipPage ? stopName(log, skipPage) : null });
+  const onSkip = !skip ? null : skip.to === 'step' ? () => go(skip.stop, 1) : finishFlow;
   const addReason = addExerciseReason(block.id);
   const supersetNextName = superset ? null : supersetWithNextName(log, block.id);
   const canSplit = superset && ex ? canSplitFromSuperset(log, block.id, ex.logExerciseId) : false;
@@ -789,7 +797,7 @@ export function LoggerV2Pages({
               onNext={onNext}
               onPrev={onPrev}
               onSkip={onSkip}
-              skipTo={skip ? stopName(log, skip) : null}
+              skipLabel={skip?.label ?? null}
               bottomInset={insets.bottom}
             />
           </View>
