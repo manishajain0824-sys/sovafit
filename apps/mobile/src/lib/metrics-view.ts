@@ -123,6 +123,23 @@ export function logChoices(rows: readonly MetricRow[]): { key: MetricTileKey; la
   return rows.map((r) => ({ key: r.key, label: r.label, def: r.def }));
 }
 
+/** A metric just added whose log sheet should open; `reloadSeen` once the reload after Add has started. */
+export type PendingLog = { key: MetricTileKey; reloadSeen: boolean };
+
+/**
+ * What to do with a pending log sheet: open it once the metric is on screen (and the Add sheet has gone), note that the
+ * reload has started, keep waiting, or drop it when the reload failed or finished without the metric, so the sheet never
+ * pops up later out of the blue (say, on a pull to refresh much later).
+ */
+export function pendingLogStep(
+  pending: PendingLog,
+  { onScreen, sheetOpen, reloading }: { onScreen: boolean; sheetOpen: boolean; reloading: boolean },
+): 'open' | 'wait' | 'reload-seen' | 'drop' {
+  if (onScreen) return sheetOpen ? 'wait' : 'open';
+  if (reloading) return pending.reloadSeen ? 'wait' : 'reload-seen';
+  return pending.reloadSeen ? 'drop' : 'wait';
+}
+
 function dayLabel(date: IsoDate, today: IsoDate): string {
   return date === today ? 'Today' : formatShortDate(date, today);
 }

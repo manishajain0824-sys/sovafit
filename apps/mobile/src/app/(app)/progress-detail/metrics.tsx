@@ -18,7 +18,7 @@ import { appleHealthStatus, type AppleHealthMetric } from '@/lib/apple-health-lo
 import { useAppleHealth, useAppleHealthDataChanged } from '@/lib/apple-health-sync';
 import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
 import { METRIC_DELETE_FAILED, METRIC_REMOVE_FAILED, deleteMyMetric, removeMyMetric } from '@/lib/metrics-api';
-import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricRows, metricSourceLabel, type MetricRow } from '@/lib/metrics-view';
+import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricRows, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetricsBundle, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
@@ -63,7 +63,7 @@ export default function MetricsScreen() {
   const [connectOpen, setConnectOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   // A metric just added: its log sheet opens once it is on screen and the Add sheet has gone.
-  const [logNext, setLogNext] = useState<MetricTileKey | null>(null);
+  const [logNext, setLogNext] = useState<PendingLog | null>(null);
   const [menu, setMenu] = useState<MetricRow | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const today = localToday();
@@ -77,13 +77,21 @@ export default function MetricsScreen() {
   const choices = useMemo(() => (rows ? logChoices(rows) : []), [rows]);
 
   useEffect(() => {
-    if (!logNext || addOpen || !choices.some((c) => c.key === logNext)) return;
+    if (!logNext) return;
+    const step = pendingLogStep(logNext, {
+      onScreen: choices.some((c) => c.key === logNext.key),
+      sheetOpen: addOpen,
+      reloading: metrics.refreshing,
+    });
+    if (step === 'reload-seen') setLogNext({ ...logNext, reloadSeen: true });
+    if (step === 'drop') setLogNext(null);
+    if (step !== 'open') return;
     const t = setTimeout(() => {
-      setSheet({ key: logNext, editing: null });
+      setSheet({ key: logNext.key, editing: null });
       setLogNext(null);
     }, SHEET_GONE_MS);
     return () => clearTimeout(t);
-  }, [logNext, addOpen, choices]);
+  }, [logNext, addOpen, choices, metrics.refreshing]);
 
   // The coach's newest scan (from the body tables, which hold the printout).
   const lastScan = useMemo(() => body.data?.scans.find((s) => s.source === 'coach' && (s.attachmentPath !== null || Object.keys(s.values).some((k) => k !== 'weight_kg'))) ?? null, [body.data]);
@@ -258,7 +266,7 @@ export default function MetricsScreen() {
           onClose={() => setAddOpen(false)}
           onAdded={(key) => {
             setAddOpen(false);
-            setLogNext(key);
+            setLogNext({ key, reloadSeen: false });
             setOpen(key);
             reload();
           }}

@@ -12,6 +12,7 @@ import {
   metricRows,
   metricSourceLabel,
   metricsTile,
+  pendingLogStep,
   sparklinePoints,
 } from './metrics-view';
 
@@ -181,5 +182,23 @@ describe('add a metric', () => {
     expect(addMetricHint('weight', 'kg')).toBe('Shown in your units: kilograms.');
     expect(addMetricHint('percent', 'kg')).toBe('Shown as a percent.');
     expect(addMetricHint('number', 'kg')).toBe('A plain number, with a unit if you like.');
+  });
+});
+
+describe('pendingLogStep (the log sheet for a metric just added)', () => {
+  const waiting = { key: 'custom:m1' as MetricTileKey, reloadSeen: false };
+  const loading = { ...waiting, reloadSeen: true };
+  it('opens once the metric is on screen and the Add sheet has gone', () => {
+    expect(pendingLogStep(waiting, { onScreen: true, sheetOpen: false, reloading: true })).toBe('open');
+    expect(pendingLogStep(loading, { onScreen: true, sheetOpen: false, reloading: false })).toBe('open');
+    expect(pendingLogStep(loading, { onScreen: true, sheetOpen: true, reloading: false })).toBe('wait');
+  });
+  it('waits for the reload to start, then to finish', () => {
+    expect(pendingLogStep(waiting, { onScreen: false, sheetOpen: false, reloading: false })).toBe('wait');
+    expect(pendingLogStep(waiting, { onScreen: false, sheetOpen: false, reloading: true })).toBe('reload-seen');
+    expect(pendingLogStep(loading, { onScreen: false, sheetOpen: false, reloading: true })).toBe('wait');
+  });
+  it('drops it when the reload failed or finished without the new metric (no surprise sheet later)', () => {
+    expect(pendingLogStep(loading, { onScreen: false, sheetOpen: false, reloading: false })).toBe('drop');
   });
 });
