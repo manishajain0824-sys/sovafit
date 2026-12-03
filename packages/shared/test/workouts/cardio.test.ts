@@ -150,6 +150,12 @@ describe('speed and pace', () => {
     expect(cardioSpeed(1800, 5000, 'lb')!.text).toBe('6.2 mph · 9:39 /mi');
   });
 
+  it('follows the distance preference, not the weight unit (#157)', () => {
+    expect(cardioSpeed(1800, 3000, { weight: 'lb', distance: 'km' })!.text).toBe('6 km/h · 10:00 /km');
+    expect(cardioSpeed(900, 1609.344, { weight: 'kg', distance: 'mi' })!.text).toBe('4 mph · 15:00 /mi');
+    expect(setColumns('cardio_incline', { weight: 'lb', distance: 'km' }).map((c) => c.heading)).toEqual(['TIME', 'DIST (KM)', 'INCLINE %']);
+  });
+
   it('shows hours in a very slow pace', () => {
     expect(cardioSpeed(7200, 1000, 'kg')!.pace).toBe('2:00:00 /km');
   });
