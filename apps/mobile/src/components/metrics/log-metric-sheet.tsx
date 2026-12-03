@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Keyboard, Modal, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderWidth, buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import {
@@ -26,7 +26,6 @@ import { stepWeightDate } from '@/lib/progress';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { chipScrollTarget } from '@/lib/chip-scroll-logic';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
@@ -74,11 +73,11 @@ export function LogMetricSheet({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const keyboardPad = useKeyboardPad(visible);
-  // With the keyboard up the sheet is short, and its content doesn't scroll inside the page sheet: the "What" chips
-  // become one row that scrolls sideways, so the value and the date stay fully above the pinned Save (b11 review: the
-  // date row was cut in half) and every metric can still be picked.
+  // The "What" chips always wrap, so every metric (custom ones too) shows at once. With the keyboard up the sheet is
+  // short: the form scrolls so the value and the whole date row sit above the pinned Save (b11 review: the date row
+  // was cut in half); the chips stay a scroll up.
   const typing = keyboardPad > 0;
-  const chipRow = useSelectedChipInView(typing, key);
+  const form = useFormEndInView(typing, key);
 
   // The choices change with every reload (an Apple Health sync while the sheet is open): read, not a reason to reset.
   const choicesRef = useRef(choices);
@@ -166,50 +165,15 @@ export function LogMetricSheet({
             <CloseButton testID="metric-sheet-close" onPress={close} />
           </View>
           <ScrollView
+            ref={form.ref}
             style={styles.flex}
-            contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+            contentContainerStyle={{ padding: space[4], gap: space[4.5] }}
+            keyboardShouldPersistTaps="handled"
+          >
             {!editing ? (
               <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="What">
                 <Text style={text('sectionHeading')}>What</Text>
-                {typing ? (
-                  <ScrollView
-                    ref={chipRow.ref}
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    keyboardShouldPersistTaps="handled"
-                    testID="metric-chip-row"
-                    onLayout={chipRow.onViewportLayout}
-                    onContentSizeChange={chipRow.onContentSize}
-                    onScroll={chipRow.onScroll}
-                    scrollEventThrottle={16}
-                    contentContainerStyle={[styles.row, { gap: space[2] }]}>
-                  {choices.map(({ key: k, label }) => {
-                    const on = k === key;
-                    return (
-                      <Pressable
-                        key={k}
-                        testID={`metric-chip-${k}`}
-                        onLayout={(e) => chipRow.onChipLayout(k, e)}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: on }}
-                        onPress={() => {
-                          setKey(k);
-                          setError(null);
-                        }}
-                        style={({ pressed }) => [
-                          styles.chip,
-                          { borderRadius: radius.pill, paddingHorizontal: space[4] },
-                          on ? styles.chipOn : styles.chipOff,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Text style={[text('sectionHeading'), on && styles.onText]}>{label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                  </ScrollView>
-                ) : (
-                  <View style={[styles.wrap, { gap: space[2] }]}>
+                <View style={[styles.wrap, { gap: space[2] }]} testID="metric-chips">
                   {choices.map(({ key: k, label }) => {
                     const on = k === key;
                     return (
@@ -233,8 +197,7 @@ export function LogMetricSheet({
                       </Pressable>
                     );
                   })}
-                  </View>
-                )}
+                </View>
               </View>
             ) : null}
 
@@ -348,56 +311,24 @@ const styles = StyleSheet.create({
 });
 
 /**
- * With the keyboard up the chips are one sideways row, and the selected one can sit off the right edge (b13). Keeps it
- * in view: when the row appears and whenever the selection changes, scroll so the chip shows in full (centred where the
- * row allows). The row remounts each time the keyboard comes up, so the measurements start over with it.
+ * With the keyboard up the form scrolls to its end, so the value, the whole date row and the last value show above the
+ * pinned Save; the chips above stay a scroll up. Down again, nothing moves.
  */
-function useSelectedChipInView(active: boolean, selected: MetricTileKey) {
+function useFormEndInView(active: boolean, selected: MetricTileKey) {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
-  const chips = useRef(new Map<MetricTileKey, { x: number; width: number }>());
-  const viewport = useRef(0);
-  const content = useRef(0);
-  const offset = useRef(0);
-  const [measured, setMeasured] = useState(0);
-  const bump = () => setMeasured((n) => n + 1);
-
+  const first = useRef(true);
   useEffect(() => {
-    if (active) return;
-    chips.current.clear();
-    viewport.current = 0;
-    content.current = 0;
-    offset.current = 0;
-  }, [active]);
-
-  useEffect(() => {
-    if (!active) return;
-    const chip = chips.current.get(selected);
-    if (!chip) return;
-    const x = chipScrollTarget({ chipX: chip.x, chipWidth: chip.width, viewportWidth: viewport.current, contentWidth: content.current, offset: offset.current });
-    if (x === null) return;
-    offset.current = x;
-    ref.current?.scrollTo({ x, animated: true });
-  }, [active, selected, measured]);
-
-  return {
-    ref,
-    onChipLayout: (k: MetricTileKey, e: LayoutChangeEvent) => {
-      const { x, width } = e.nativeEvent.layout;
-      chips.current.set(k, { x, width });
-      if (k === selected) bump();
-    },
-    onViewportLayout: (e: LayoutChangeEvent) => {
-      viewport.current = e.nativeEvent.layout.width;
-      bump();
-    },
-    onContentSize: (w: number) => {
-      content.current = w;
-      bump();
-    },
-    onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      offset.current = e.nativeEvent.contentOffset.x;
-    },
-  };
+    if (!active) {
+      first.current = true;
+      return;
+    }
+    // iOS first scrolls the focused value into view itself, once the keyboard is up; scrolling before that is undone.
+    // So: after it (~700 ms) when the keyboard comes up, sooner when another metric is picked with it up.
+    const t = setTimeout(() => ref.current?.scrollToEnd({ animated: true }), first.current ? 700 : 250);
+    first.current = false;
+    return () => clearTimeout(t);
+  }, [active, selected]);
+  return { ref };
 }
 
 /**

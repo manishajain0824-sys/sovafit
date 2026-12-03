@@ -75,7 +75,7 @@ async function addMetric(page: Page, name: string, scope?: 'This client only' | 
   await form.getByLabel('Measured as').selectOption('length');
   await form.getByLabel('Smallest value (cm)').fill('10');
   await form.getByLabel('Largest value (cm)').fill('80');
-  await form.getByRole('button', { name: 'Add metric' }).click();
+  await sheet(page).getByRole('button', { name: 'Add metric' }).click();
 }
 
 const SIZES = [
@@ -92,13 +92,17 @@ for (const size of SIZES) {
       try {
         await signInAs(page, s.email);
         await openCustomize(page, s.maya);
-        await sheet(page).getByRole('switch', { name: 'Maya’s own layout' }).click();
+        await sheet(page).getByRole('switch', { name: 'Custom layout for Maya' }).click();
         await settled(page);
 
         // The form starts on "This client only", with its helper line; All clients changes the line.
         await sheet(page).getByRole('button', { name: '+ New metric' }).click();
         const form = sheet(page).getByRole('form', { name: 'New metric' });
         await expect(form.getByRole('button', { name: 'This client only', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        // Measured as starts on Length; Add metric (pinned in the footer) waits for a name.
+        await expect(form.getByLabel('Measured as')).toHaveValue('length');
+        await expect(sheet(page).getByRole('button', { name: 'Add metric' })).toHaveAttribute('aria-disabled', 'true');
+        await expect(sheet(page).getByRole('button', { name: 'Add metric' })).toBeInViewport({ ratio: 1 });
         await expect(form.getByText('Only on Maya’s Metrics. You can show it for all clients later.')).toBeVisible();
         await form.getByRole('button', { name: 'All clients', exact: true }).click();
         await expect(form.getByText('On every client’s Metrics, now and later.')).toBeVisible();
@@ -107,7 +111,7 @@ for (const size of SIZES) {
         await form.getByLabel('Measured as').selectOption('length');
         await form.getByLabel('Smallest value (cm)').fill('10');
         await form.getByLabel('Largest value (cm)').fill('80');
-        await form.getByRole('button', { name: 'Add metric' }).click();
+        await sheet(page).getByRole('button', { name: 'Add metric' }).click();
         await expect(sheet(page).getByText('Biceps added for Maya only.')).toBeVisible();
         await expect(group(page, 'Only for Maya').getByRole('switch', { name: 'Biceps' })).toHaveAttribute('aria-checked', 'true');
         await expect(group(page, 'Metrics for every client').getByRole('switch', { name: 'Biceps' })).toHaveCount(0);
@@ -144,11 +148,11 @@ test('All clients: the metric shows on every client, including an existing per-c
     if (own.error) throw own.error;
     await signInAs(page, s.email);
     await openCustomize(page, s.maya);
-    // Editing the layout for every client: the form starts on All clients, and Maya's own layout is off.
-    await expect(sheet(page).getByRole('switch', { name: 'Maya’s own layout' })).toHaveAttribute('aria-checked', 'false');
+    // Editing the layout for every client (Maya's custom layout off): the form still starts on This client only.
+    await expect(sheet(page).getByRole('switch', { name: 'Custom layout for Maya' })).toHaveAttribute('aria-checked', 'false');
     await sheet(page).getByRole('button', { name: '+ New metric' }).click();
-    await expect(sheet(page).getByRole('form', { name: 'New metric' }).getByRole('button', { name: 'All clients', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await sheet(page).getByRole('form', { name: 'New metric' }).getByRole('button', { name: 'Cancel' }).click();
+    await expect(sheet(page).getByRole('form', { name: 'New metric' }).getByRole('button', { name: 'This client only', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await sheet(page).getByRole('button', { name: 'Cancel' }).click();
     await addMetric(page, 'Hips', 'All clients');
     await expect(sheet(page).getByText('Hips added.')).toBeVisible();
     await expect(group(page, 'Metrics for every client').getByRole('switch', { name: 'Hips' })).toHaveAttribute('aria-checked', 'true');
@@ -183,19 +187,20 @@ test('Show for all clients… moves Biceps to "Metrics for every client" after t
     if (own.error) throw own.error;
     await signInAs(page, s.email);
     await openCustomize(page, s.maya);
-    await expect(sheet(page).getByRole('switch', { name: 'Maya’s own layout' })).toHaveAttribute('aria-checked', 'true');
+    await expect(sheet(page).getByRole('switch', { name: 'Custom layout for Maya' })).toHaveAttribute('aria-checked', 'true');
     await expect(group(page, 'Only for Maya').getByRole('switch', { name: 'Biceps' })).toBeVisible();
 
     await sheet(page).getByRole('button', { name: 'More for Biceps' }).click();
     await page.getByRole('menuitem', { name: 'Show for all clients…' }).click();
     const confirm = sheet(page).getByRole('alertdialog', { name: 'Show Biceps for all clients?' });
-    await expect(confirm).toContainText('It appears on every client’s Metrics tab. Values stay with each client.');
+    // It says it can't be undone (ui-rules §10.2).
+    await expect(confirm).toContainText('It joins every client’s Metrics tab, for current and new clients. It can’t go back to Maya only.');
     // Cancel leaves it as it was.
     await confirm.getByRole('button', { name: 'Cancel' }).click();
     await expect(confirm).toBeHidden();
     await sheet(page).getByRole('button', { name: 'More for Biceps' }).click();
     await page.getByRole('menuitem', { name: 'Show for all clients…' }).click();
-    await sheet(page).getByRole('alertdialog', { name: 'Show Biceps for all clients?' }).getByRole('button', { name: 'Show for all' }).click();
+    await sheet(page).getByRole('alertdialog', { name: 'Show Biceps for all clients?' }).getByRole('button', { name: 'Show for all clients', exact: true }).click();
     await expect(sheet(page).getByText('Biceps shows for all clients.')).toBeVisible();
     await expect(group(page, 'Metrics for every client').getByRole('switch', { name: 'Biceps' })).toHaveAttribute('aria-checked', 'true');
     await expect(group(page, 'Only for Maya')).toHaveCount(0);
@@ -227,7 +232,7 @@ test('a client-made metric shows "Added by client", can be renamed and removed, 
     // Editing the default: listed under Only for Maya with ⋯ only (no switch, no moves), never in the default layout.
     const row = group(page, 'Only for Maya').getByRole('listitem').filter({ hasText: 'Calf' });
     await expect(row).toContainText('added by Maya');
-    await expect(sheet(page).getByText('To hide or reorder, turn on Maya’s own layout.')).toBeVisible();
+    await expect(sheet(page).getByText('To hide or reorder, turn on Custom layout for Maya.')).toBeVisible();
     await expect(sheet(page).getByRole('switch', { name: 'Calf' })).toHaveCount(0);
     await expect(sheet(page).getByRole('button', { name: 'Reorder Calf' })).toHaveCount(0);
     await sheet(page).getByRole('button', { name: 'More for Calf' }).click();
@@ -259,7 +264,7 @@ test('editing the default: a this-client-only add shows under Only for Maya with
   try {
     await signInAs(page, s.email);
     await openCustomize(page, s.maya);
-    await expect(sheet(page).getByRole('switch', { name: 'Maya’s own layout' })).toHaveAttribute('aria-checked', 'false');
+    await expect(sheet(page).getByRole('switch', { name: 'Custom layout for Maya' })).toHaveAttribute('aria-checked', 'false');
     await addMetric(page, 'Biceps', 'This client only');
     await expect(sheet(page).getByText('Biceps added for Maya only.')).toBeVisible();
     await expect(group(page, 'Only for Maya').getByText('Biceps', { exact: true })).toBeVisible();
@@ -268,7 +273,7 @@ test('editing the default: a this-client-only add shows under Only for Maya with
     await expect(page.getByRole('menuitem', { name: 'Move up' })).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: 'Rename…' })).toBeVisible();
     await page.getByRole('menuitem', { name: 'Show for all clients…' }).click();
-    await sheet(page).getByRole('alertdialog', { name: 'Show Biceps for all clients?' }).getByRole('button', { name: 'Show for all' }).click();
+    await sheet(page).getByRole('alertdialog', { name: 'Show Biceps for all clients?' }).getByRole('button', { name: 'Show for all clients', exact: true }).click();
     await expect(sheet(page).getByText('Biceps shows for all clients.')).toBeVisible();
     await expect(group(page, 'Metrics for every client').getByRole('switch', { name: 'Biceps' })).toHaveAttribute('aria-checked', 'true');
     await expect(group(page, 'Only for Maya')).toHaveCount(0);

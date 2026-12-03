@@ -95,7 +95,8 @@ export function AddMetricSheet({
       onClose={close}
       title="Add a metric"
       testID="add-metric"
-      footer={<Button testID="add-metric-save" title="Add metric" onPress={() => void add()} busy={saving} />}
+      // Nothing to add until there is a name.
+      footer={<Button testID="add-metric-save" title="Add metric" onPress={() => void add()} busy={saving} disabled={name.trim() === ''} />}
     >
       <TextField
         label="Name"
@@ -127,7 +128,8 @@ export function AddMetricSheet({
                   setKind(k);
                   if (error) setError(null);
                 }}
-                style={({ pressed }) => [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[4] }, on ? styles.chipOn : styles.chipOff, pressed && styles.pressed]}
+                // Tighter sides than the log sheet's chips and sharing the width, so the four fit one row on an iPhone (still 44 pt tall).
+                style={({ pressed }) => [styles.chip, styles.kindChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }, on ? styles.chipOn : styles.chipOff, pressed && styles.pressed]}
               >
                 <Text style={[text('sectionHeading'), on && styles.onText]}>{CUSTOM_METRIC_KIND_LABELS[k]}</Text>
               </Pressable>
@@ -302,6 +304,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
+  kindChip: { flexGrow: 1, alignItems: 'center' },
   chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
   chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
   onText: { color: palette.bg },

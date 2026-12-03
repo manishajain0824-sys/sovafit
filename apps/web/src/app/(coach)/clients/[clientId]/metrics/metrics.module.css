@@ -158,6 +158,8 @@
 .scopeSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .newMetric { align-self: flex-start; }
 .newMetricForm {
+  /* Brought into view (usePanelFocus) with the sheet's own 16 px under it, clear of the footer's divider. */
+  scroll-margin-block: var(--ct-space-4);
   display: flex;
   flex-direction: column;
   gap: var(--ct-space-3);
@@ -176,7 +178,9 @@
 /* A custom metric's chip on its card: "Maya only", "Added by client". */
 .nameRow { grid-area: name; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); min-width: 0; }
 .nameRow .name { grid-area: auto; }
-.groupNote { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+/* Ink text on the blue tint, like the app's chip (text on info-bg is held ≥ 4.5 : 1 by the token contrast test). */
+.nameRow .inkChip { color: var(--ct-text); }
+.groupNote { margin: 0 var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-text2); }
 /* Where the drag handle sits on a row that can't be moved here (one client's metric while the default is edited). */
 .handleSpace { flex: none; width: var(--ct-tap-min); }
 /* On hold while a metric is being put on the layouts. */

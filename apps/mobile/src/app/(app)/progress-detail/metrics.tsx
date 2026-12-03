@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
@@ -10,7 +10,7 @@ import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
 import { LogMetricSheet } from '@/components/metrics/log-metric-sheet';
 import { HeartTile, LinkRow, Sparkline } from '@/components/metrics/parts';
 import { Badge } from '@/components/ui/badge';
-import { MenuSheet } from '@/components/ui/menu-sheet';
+import { MenuSheet, type MenuAnchor } from '@/components/ui/menu-sheet';
 import { LoadState, SectionHeader, Segmented } from '@/components/progress/parts';
 import { Button, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -64,7 +64,7 @@ export default function MetricsScreen() {
   const [addOpen, setAddOpen] = useState(false);
   // A metric just added: its log sheet opens once it is on screen and the Add sheet has gone.
   const [logNext, setLogNext] = useState<PendingLog | null>(null);
-  const [menu, setMenu] = useState<MetricRow | null>(null);
+  const [menu, setMenu] = useState<{ row: MetricRow; anchor: MenuAnchor | null } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const today = localToday();
   const entries = metrics.data?.entries ?? null;
@@ -115,7 +115,7 @@ export default function MetricsScreen() {
     Alert.alert(`Remove ${row.label}?`, 'Its tile goes away; your coach still sees its history.', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Remove',
+        text: 'Remove metric',
         style: 'destructive',
         onPress: () => {
           void removeMyMetric(customId(row.key))
@@ -211,7 +211,7 @@ export default function MetricsScreen() {
                   onEdit={(e) => setSheet({ key: e.metricKey, editing: e })}
                   onDelete={confirmDeleteEntry}
                   onLog={() => setSheet({ key: r.key, editing: null })}
-                  onMore={() => setMenu(r)}
+                  onMore={(anchor) => setMenu({ row: r, anchor })}
                   coachFirst={coachFirst}
                   today={today}
                 />
@@ -276,14 +276,15 @@ export default function MetricsScreen() {
       <RenameMetricSheet metric={renaming} onClose={() => setRenaming(null)} onRenamed={reload} />
 
       <MenuSheet
-        title={menu ? menu.label : null}
+        title={menu ? menu.row.label : null}
+        anchor={menu?.anchor ?? null}
         onClose={() => setMenu(null)}
         cancelTestID="metric-menu-cancel"
         items={
           menu
             ? [
-                { label: 'Rename…', testID: 'metric-menu-rename', onPress: () => setRenaming({ id: customId(menu.key), name: menu.label }) },
-                { label: 'Remove…', testID: 'metric-menu-remove', destructive: true, onPress: () => confirmRemove(menu) },
+                { label: 'Rename…', testID: 'metric-menu-rename', onPress: () => setRenaming({ id: customId(menu.row.key), name: menu.row.label }) },
+                { label: 'Remove…', testID: 'metric-menu-remove', destructive: true, onPress: () => confirmRemove(menu.row) },
               ]
             : []
         }
@@ -322,11 +323,13 @@ function MetricRowView({
   onEdit: (e: MetricEntry<MetricTileKey>) => void;
   onDelete: (e: MetricEntry<MetricTileKey>) => void;
   onLog: () => void;
-  onMore: () => void;
+  /** Opens the ⋯ menu, beside the ⋯ on an iPad. */
+  onMore: (anchor: MenuAnchor | null) => void;
   coachFirst: string | null;
   today: string;
 }) {
   const { text, space } = useTheme();
+  const moreRef = useRef<ComponentRef<typeof View>>(null);
   const units = useUnits();
   const [all, setAll] = useState(false);
   const shown = all ? history : history.slice(0, HISTORY_SHOWN);
@@ -388,7 +391,12 @@ function MetricRowView({
                   testID={`metric-more-${row.key}`}
                   accessibilityRole="button"
                   accessibilityLabel={`More for ${row.label}`}
-                  onPress={onMore}
+                  ref={moreRef}
+                  onPress={() => {
+                    const dots = moreRef.current;
+                    if (!dots) return onMore(null);
+                    dots.measureInWindow((x, y, width, height) => onMore({ x, y, width, height }));
+                  }}
                   style={({ pressed }) => [styles.action, pressed && styles.pressed]}
                 >
                   <MoreIcon />

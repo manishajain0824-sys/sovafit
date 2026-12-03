@@ -32,41 +32,29 @@ env:
 # Log a waist: pick Waist, type 32.5 (inches), Save.
 - tapOn:
     id: metric-log-open
-# b13: the selected chip stays in view when the chips collapse into one sideways row. With the keyboard down the
-# chips wrap, so pick the last one (far right), then focus the value: the keyboard comes up, the row collapses and
-# must scroll that chip into view on its own (no scrolling here).
-# The sheet opens with the value focused (one sideways row): reach the last chip and pick it, then put the keyboard
-# away by tapping the "What" label (the chips wrap again).
+# The chips always wrap (keyboard up or down), so every metric, custom ones too, can be picked without scrolling
+# sideways; with the keyboard up the form scrolls the value and the whole date row above Save.
 - scrollUntilVisible:
     element:
       id: metric-chip-resting_hr_bpm
-    direction: RIGHT
+    direction: UP
 - tapOn:
     id: metric-chip-resting_hr_bpm
-- tapOn: 'What'
 - assertVisible:
     id: metric-save
     text: 'Save resting heart rate'
-- tapOn:
-    id: metric-input
-- extendedWaitUntil:
-    visible:
-      id: metric-chip-row
-    timeout: 5000
-- assertVisible:
-    id: metric-chip-resting_hr_bpm
-    selected: true
-- takeScreenshot: b13-metrics-chip-in-view
-# The keyboard is up at once (the value is focused), so the chips are one row that scrolls sideways.
+- takeScreenshot: b13-metrics-chips-wrap
 - scrollUntilVisible:
     element:
       id: metric-chip-waist_cm
-    direction: RIGHT
+    direction: UP
 - tapOn:
     id: metric-chip-waist_cm
 - assertVisible:
     id: metric-save
     text: 'Save waist'
+- assertVisible:
+    id: metric-date-next
 # The date steps back and forward but never past today.
 - tapOn:
     id: metric-date-prev

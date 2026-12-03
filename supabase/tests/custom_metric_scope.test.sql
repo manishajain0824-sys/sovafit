@@ -1,5 +1,5 @@
 begin;
-select plan(48);
+select plan(49);
 
 -- Custom metric scope (20261203100000_custom_metric_scope.sql): a custom metric is for all clients (client_id null)
 -- or for one client; a client adds, renames and removes their own; names clash only within what one client sees.
@@ -154,6 +154,17 @@ select throws_ok(format($$update public.custom_metrics set name = 'Hips' where i
   '23505', null, 'a rename may not clash with the client''s own metric');
 select lives_ok(format($$insert into public.custom_metrics (workspace_id, name, min, max)
   values (%L, 'B m', 1, 5)$$, :'ws_a'), 'names of another workspace never clash');
+reset role;
+-- A client who left the workspace sees nothing of it: their old one-client metrics never block an all-client name.
+select tests.create_user('cms-a3@t.local', 'Client A3') as a3 \gset
+select tests.add_client(:'ws_a', :'a3');
+insert into public.custom_metrics (workspace_id, client_id, name, kind, unit_label, min, max)
+values (:'ws_a', :'a3', 'Forearm', 'length', 'cm', 1, 100);
+delete from public.workspace_members where workspace_id = :'ws_a' and user_id = :'a3';
+select tests.act_as(:'coach_a');
+select lives_ok(format($$insert into public.custom_metrics (workspace_id, name, min, max)
+  values (%L, 'forearm', 1, 5)$$, :'ws_a'),
+  'an all-client name may match a one-client metric of a client no longer in the workspace');
 reset role;
 
 -- ---------- Scan form: save_body_measurement refuses another client's one-client metric ----------

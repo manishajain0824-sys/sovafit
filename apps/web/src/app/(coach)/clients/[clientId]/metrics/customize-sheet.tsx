@@ -53,14 +53,14 @@ const customId = (key: string) => key.slice('custom:'.length);
  * "Customize metrics" (Body › Customize): which tiles the Metrics tab shows and in what order, and the custom metrics.
  * Like "Pinned forms on Home": a switch shows or hides a tile at once (no Save), a drag handle (or ↑/↓ on the focused
  * handle, or ⋯ Move up / Move down) reorders within its group, and the footer confirms each change with Undo.
- * The layout is the coach's default for every client, unless "<Name>'s own layout" is on: then this client has a
+ * The layout is the coach's default for every client, unless "Custom layout for <Name>" is on: then this client has a
  * layout of their own (switching it off, or "Reset to my default", goes back to the default).
  * Two groups: "Metrics for every client" (built-in and all-client metrics) and "Only for <Name>" (this client's own
  * metrics, made by the coach or by the client). The default layout is for every client, so while it is edited the
  * second group is not part of it: its rows have ⋯ (Show for all clients…, Rename…, Delete…) but no switch or moves,
  * and they never go into the saved default.
- * "+ New metric" adds one for this client only or for all clients (the form starts on All clients while editing the
- * default, else on This client only). ⋯ renames or deletes a custom metric (archived: its history stays, its tile
+ * "+ New metric" adds one for this client only or for all clients (the form always starts on This client only: the
+ * smaller blast radius, spec "Decided"); while it is open its Cancel / Add metric are pinned in the footer. ⋯ renames or deletes a custom metric (archived: its history stays, its tile
  * goes), and on one the coach made for this client offers "Show for all clients…". Those open in place under the list,
  * never as a second pop-up; closing with something typed asks first.
  */
@@ -80,6 +80,9 @@ export function CustomizeSheet({
 }) {
   const hintId = useId();
   const lockId = useId();
+  const addFormId = useId();
+  const [adding, setAdding] = useState(false);
+  const [addNamed, setAddNamed] = useState(false);
   // Kept here so every change shows at once; each one is saved in order behind it.
   const [defaultLayout, setDefaultLayout] = useState<MetricLayout | null>(layouts.defaultLayout);
   const [clientLayout, setClientLayout] = useState<MetricLayout | null>(layouts.clientLayout);
@@ -91,6 +94,8 @@ export function CustomizeSheet({
   const setPanel = (p: Panel) => {
     setPanelState(p);
     setPanelDirty(false);
+    setAdding(false);
+    setAddNamed(false);
   };
   // Shown for all clients here, before the page's data catches up.
   const [widened, setWidened] = useState<ReadonlySet<string>>(new Set());
@@ -201,7 +206,7 @@ export function CustomizeSheet({
       const layout = metricLayoutOf(tiles);
       setClientLayout(layout);
       save(() => saveMetricLayout({ clientId: client.id, order: layout.order, hidden: layout.hidden }));
-      setNotice({ text: `${name} now has their own layout.` });
+      setNotice({ text: `Custom layout for ${name} is on.` });
     } else {
       const previous = clientLayout;
       setClientLayout(null);
@@ -344,6 +349,15 @@ export function CustomizeSheet({
       discardText={panel?.kind === 'rename' ? 'The new name isn’t saved yet.' : 'The metric you typed isn’t added yet.'}
       noKeyboardOnTouch
       footer={
+        panel?.kind === 'add' ? (
+          // The new metric's buttons stay in reach while its fields scroll (ui-rules §5.2: footer pinned).
+          <>
+            <CancelOrDiscard dirty={panelDirty} busy={adding} onCancel={() => setPanel(null)} />
+            <Button type="submit" form={addFormId} pending={adding} disabled={!addNamed} disabledReason="Type a name for the metric first.">
+              {adding ? 'Adding…' : 'Add metric'}
+            </Button>
+          </>
+        ) : (
         <p className={pin.pinStatus} role="status" aria-live="polite">
           {notice ? (
             <span className={pin.pinNotice}>
@@ -365,6 +379,7 @@ export function CustomizeSheet({
             'Changes save straight away.'
           )}
         </p>
+        )
       }
     >
       <div className={pin.pinBody} data-pending={pending} data-locked={locked} data-testid="customize-metrics-body">
@@ -382,7 +397,7 @@ export function CustomizeSheet({
           <span className={pin.dragSpace} aria-hidden="true" />
           <span className={pin.who}>
             <span id="metrics-scope" className={pin.pinName}>
-              {name}’s own layout
+              Custom layout for {name}
             </span>
             <span className={styles.scopeSub} data-ph-safe="">
               {forClient ? `Changes here apply to ${name} only.` : 'Changes here apply to every client without their own layout.'}
@@ -411,7 +426,7 @@ export function CustomizeSheet({
             <h3 id={`metric-group-${g.id}`} className={pin.pinGroupTitle} data-ph-safe={g.id === 'every' ? '' : undefined}>
               {g.title}
             </h3>
-            {g.fixed ? <p className={styles.groupNote}>To hide or reorder, turn on {name}’s own layout.</p> : null}
+            {g.fixed ? <p className={styles.groupNote}>To hide or reorder, turn on Custom layout for {name}.</p> : null}
             <ul
               ref={(el) => {
                 listRefs.current[g.id] = el;
@@ -493,11 +508,12 @@ export function CustomizeSheet({
 
         {panel?.kind === 'add' ? (
           <NewMetricForm
+            id={addFormId}
             units={units}
             clientFirstName={client.firstName}
-            // Editing the default (for every client): a new metric is most likely for every client too.
-            defaultScope={forClient ? 'client' : 'all'}
             onDirty={setPanelDirty}
+            onBusy={setAdding}
+            onNamed={setAddNamed}
             submit={(metric, scope) => {
               const add = () => addCustomMetric({ ...metric, clientId: client.id, scope });
               // A one-client metric shows on this client's Metrics by itself: no layout to change.
@@ -524,7 +540,6 @@ export function CustomizeSheet({
                 setNotice({ text: `${label} added. Could not show it for all clients.`, action: { label: 'Try again', run: () => retryShowForAll(id, label) } });
               }
             }}
-            onCancel={() => setPanel(null)}
           />
         ) : panel?.kind === 'rename' ? (
           <RenameMetricForm
@@ -558,8 +573,8 @@ export function CustomizeSheet({
           <ConfirmPanel
             key={panel.tile.def.key}
             title={`Show ${panel.tile.def.label} for all clients?`}
-            text="It appears on every client’s Metrics tab. Values stay with each client."
-            confirm="Show for all"
+            text={`It joins every client’s Metrics tab, for current and new clients. It can’t go back to ${name} only.`}
+            confirm="Show for all clients"
             busyText="Showing…"
             fallback="metric_widen_failed"
             submit={() => showForAll(customId(panel.tile.def.key), !!panel.tile.def.clientId)}
@@ -627,27 +642,34 @@ function rangeUnit(kind: CustomMetricKind, label: string, units: Units): string 
  */
 type Added = Extract<Awaited<ReturnType<typeof addCustomMetric>>, { ok: true }>;
 
-function NewMetricForm({
+/** Where a new metric starts: for this client only (spec: the safer, smaller blast radius), measured as a length. */
+export const NEW_METRIC_START = { scope: 'client', kind: 'length' } as const satisfies { scope: MetricScope; kind: CustomMetricKind };
+
+export function NewMetricForm({
+  id,
   units,
   clientFirstName,
-  defaultScope,
   submit,
   onAdded,
-  onCancel,
   onDirty,
+  onBusy,
+  onNamed,
 }: {
+  /** The form's id: its Cancel / Add metric live in the sheet's footer. */
+  id: string;
   units: Units;
   clientFirstName: string;
-  defaultScope: MetricScope;
   submit: (metric: CustomMetricInput, scope: MetricScope) => ReturnType<typeof addCustomMetric>;
   onAdded: (label: string, scope: MetricScope, added: Added) => void;
-  onCancel: () => void;
   onDirty: (dirty: boolean) => void;
+  onBusy: (busy: boolean) => void;
+  /** Whether a name is typed: Add metric waits for one. */
+  onNamed: (named: boolean) => void;
 }) {
   const ref = usePanelFocus();
   const [name, setName] = useState('');
-  const [scope, setScope] = useState<MetricScope>(defaultScope);
-  const [kind, setKind] = useState<CustomMetricKind>('number');
+  const [scope, setScope] = useState<MetricScope>(NEW_METRIC_START.scope);
+  const [kind, setKind] = useState<CustomMetricKind>(NEW_METRIC_START.kind);
   const [unit, setUnit] = useState('');
   const [min, setMin] = useState('');
   const [max, setMax] = useState('');
@@ -656,10 +678,14 @@ function NewMetricForm({
   const [busy, setBusy] = useState(false);
   const dirty = [name, unit, min, max].some((v) => v.trim() !== '');
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  useEffect(() => onBusy(busy), [busy, onBusy]);
+  const named = name.trim() !== '';
+  useEffect(() => onNamed(named), [named, onNamed]);
   const shownUnit = rangeUnit(kind, unit, units);
   const withUnit = (label: string) => (shownUnit ? `${label} (${shownUnit})` : label);
 
   async function add() {
+    if (!named) return;
     const lo = Number(min.trim().replace(',', '.'));
     const hi = Number(max.trim().replace(',', '.'));
     if (min.trim() === '' || max.trim() === '' || !Number.isFinite(lo) || !Number.isFinite(hi)) {
@@ -682,6 +708,7 @@ function NewMetricForm({
   return (
     <form
       ref={ref}
+      id={id}
       className={styles.newMetricForm}
       aria-label="New metric"
       noValidate
@@ -717,12 +744,6 @@ function NewMetricForm({
         <option value="2">2 (12.25)</option>
       </SelectField>
       {error ? <ErrorText code={error} /> : null}
-      <div className={styles.switchActions}>
-        <CancelOrDiscard dirty={dirty} busy={busy} onCancel={onCancel} />
-        <Button type="submit" pending={busy}>
-          {busy ? 'Adding…' : 'Add metric'}
-        </Button>
-      </div>
     </form>
   );
 }

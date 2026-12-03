@@ -93,7 +93,13 @@ begin
       and c.id <> new.id
       and c.archived_at is null
       and lower(c.name) = lower(new.name)
-      and (new.client_id is null or c.client_id is null or c.client_id = new.client_id)
+      and (c.client_id is null
+        or c.client_id = new.client_id
+        -- An all-client metric clashes with a one-client one only while that client is still in the workspace: a
+        -- client who left sees neither, so their old metrics never block a name.
+        or (new.client_id is null and exists (
+          select 1 from public.workspace_members m
+          where m.workspace_id = new.workspace_id and m.user_id = c.client_id and m.role = 'client')))
   ) then
     raise exception 'A metric with this name already exists.' using errcode = '23505';
   end if;

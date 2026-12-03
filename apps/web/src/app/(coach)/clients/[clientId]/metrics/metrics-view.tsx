@@ -202,7 +202,9 @@ function MetricCard({
   const label = chip ? (
     <span className={styles.nameRow}>
       <span className={styles.name}>{def.label}</span>
-      <Chip tone={def.createdBy === 'client' ? 'info' : 'neutral'} phSafe={def.createdBy === 'client'}>{chip}</Chip>
+      <Chip tone={def.createdBy === 'client' ? 'info' : 'neutral'} phSafe={def.createdBy === 'client'} className={styles.inkChip}>
+        {chip}
+      </Chip>
     </span>
   ) : (
     <span className={styles.name}>{def.label}</span>
