@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { loadNotificationCount, loadNotifications, loadUnreadClientIds } from './data';
+import { loadNotificationCount, loadNotifications, loadUnreadClientIds } from './coach-notifications';
 
 type Row = Record<string, unknown>;
 
 /** A tiny stand-in for the Supabase query builder: eq / is / in filters, order, limit, maybeSingle and counts. */
-function fakeDb(tables: Record<string, Row[]>) {
+function fakeDb(tables: Record<string, Row[]>, rpcs: Record<string, unknown> = {}) {
+  const calls: string[] = [];
   const db = {
+    rpc(fn: string) {
+      calls.push(fn);
+      return Promise.resolve({ data: rpcs[fn] ?? null, error: null });
+    },
     from(table: string) {
       let rows = [...(tables[table] ?? [])];
       let head = false;
@@ -54,11 +59,12 @@ function fakeDb(tables: Record<string, Row[]>) {
       return q;
     },
   };
-  return db as unknown as SupabaseClient<Database>;
+  return Object.assign(db as unknown as SupabaseClient<Database>, { calls });
 }
 
 const COACH = 'coach-1';
 const MAYA = 'client-maya';
+const WS = 'ws-1';
 const HIPS = '11111111-1111-4111-8111-111111111111';
 const GONE = '22222222-2222-4222-8222-222222222222';
 const NOW = new Date('2026-12-02T12:00:00Z');
@@ -77,6 +83,7 @@ function db(notifications: Row[]) {
 const line = (o: Partial<Row>): Row => ({
   id: crypto.randomUUID(),
   recipient_id: COACH,
+  workspace_id: WS,
   client_id: MAYA,
   kind: 'metric_logged',
   metric_key: 'weight_kg',
@@ -88,7 +95,7 @@ const line = (o: Partial<Row>): Row => ({
 
 describe('loadNotifications', () => {
   it('builds "Maya logged Hips 38.2 in" for a coach in lb', async () => {
-    const items = await loadNotifications(db([line({ id: 'n1', metric_key: `custom:${HIPS}`, value: 97.03 })]), COACH, 30, { now: NOW, timeZone: 'UTC' });
+    const items = await loadNotifications(db([line({ id: 'n1', metric_key: `custom:${HIPS}`, value: 97.03 })]), COACH, WS, 30, { now: NOW, timeZone: 'UTC' });
     expect(items).toEqual([
       { id: 'n1', clientId: MAYA, clientFirstName: 'Maya', initials: 'MR', line: 'Maya logged Hips 38.2 in', when: '2h ago', unread: true },
     ]);
@@ -102,26 +109,35 @@ describe('loadNotifications', () => {
         line({ id: 'w', kind: 'metric_changed', metric_key: 'weight_kg', value: 82.736, read_at: '2026-12-02T11:00:00Z' }),
       ]),
       COACH,
+      WS,
       30,
       { now: NOW, timeZone: 'UTC' },
     );
     expect(items.map((i) => [i.id, i.line, i.unread])).toEqual([['w', 'Maya changed Weight to 182.4 lb', false]]);
   });
 
-  it('only reads the coach\'s own lines', async () => {
-    expect(await loadNotifications(db([line({ recipient_id: 'someone-else' })]), COACH)).toEqual([]);
+  it("only reads the coach's own lines, in the workspace they are working in", async () => {
+    expect(await loadNotifications(db([line({ recipient_id: 'someone-else' }), line({ workspace_id: 'ws-other' })]), COACH, WS)).toEqual([]);
   });
 });
 
-describe('loadNotificationCount and loadUnreadClientIds', () => {
-  it('count only unread lines of this coach, and the clients they are about', async () => {
+describe('loadNotificationCount', () => {
+  it("counts only this coach's unread lines in this workspace", async () => {
     const d = db([
       line({}),
       line({ client_id: 'client-leo' }),
       line({ client_id: 'client-ana', read_at: '2026-12-01T10:00:00Z' }),
+      line({ workspace_id: 'ws-other', client_id: 'client-ola' }),
       line({ recipient_id: 'someone-else', client_id: 'client-zed' }),
     ]);
-    expect(await loadNotificationCount(d, COACH)).toBe(2);
-    expect([...(await loadUnreadClientIds(d, COACH))].sort()).toEqual(['client-leo', MAYA]);
+    expect(await loadNotificationCount(d, COACH, WS)).toBe(2);
+  });
+});
+
+describe('loadUnreadClientIds', () => {
+  it('asks the database for one id per client (no row cap on many unread lines)', async () => {
+    const d = fakeDb({}, { unread_notification_client_ids: [MAYA, 'client-leo'] });
+    expect([...(await loadUnreadClientIds(d))].sort()).toEqual(['client-leo', MAYA]);
+    expect(d.calls).toEqual(['unread_notification_client_ids']);
   });
 });

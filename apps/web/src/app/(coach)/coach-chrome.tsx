@@ -70,7 +70,7 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
     {/* No session recordings on the coach site: its pages show client data, and there is no consent banner yet.
         (The recording gate component is kept for later but must not be mounted; a unit test checks that.) */}
     {/* The bell's count, for the menu's bell and the iPhone's bells in the page headers alike. */}
-    <NotificationProvider userId={userId} initial={notificationCount}>
+    <NotificationProvider userId={userId} workspaceId={workspaceId} initial={notificationCount}>
     <div className={styles.shell}>
       {/* useSearchParams needs a Suspense boundary; the bar renders nothing until a link is tapped. */}
       <Suspense fallback={null}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { customMetricDefinition } from '../../src/metrics/catalogue';
-import { coachNotificationLine, notificationWhen, unreadClientIds } from '../../src/metrics/notifications';
+import { coachNotificationLine, notificationWhen } from '../../src/metrics/notifications';
 
 const hipsDef = customMetricDefinition({
   id: 'hips', name: 'Hips', kind: 'length', unit_label: 'cm', min: 1, max: 300, decimals: 1, archived_at: null, client_id: 'a1',
@@ -48,13 +48,5 @@ describe('notificationWhen', () => {
   it('returns an empty string for an invalid time', () => {
     expect(notificationWhen('not a date', now, 'UTC')).toBe('');
     expect(notificationWhen('', now)).toBe('');
-  });
-});
-
-describe('unreadClientIds', () => {
-  it('the clients with any unread notification', () => {
-    expect([...unreadClientIds([{ client_id: 'a', read_at: null }, { client_id: 'b', read_at: 'x' }])]).toEqual(['a']);
-    expect([...unreadClientIds([{ client_id: 'a', read_at: null }, { client_id: 'a', read_at: null }, { client_id: 'b', read_at: 'x' }, { client_id: 'b', read_at: null }])]).toEqual(['a', 'b']);
-    expect(unreadClientIds([]).size).toBe(0);
   });
 });

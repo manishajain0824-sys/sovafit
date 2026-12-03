@@ -3,7 +3,7 @@ import { errorSummary, thumbPathOf, type BillingState, type Database, type Trial
 import { withVersion } from '@/lib/avatar-version';
 import { loadBilling, loadWorkspaceBilling } from '@/lib/billing-read';
 import { loadShareUsage } from '@/lib/privacy-prefs';
-import { loadNotificationCount } from '@/app/(coach)/notifications/data';
+import { loadNotificationCount } from '@/lib/coach-notifications';
 import type { GateCoach } from './gate';
 
 // What the coach layout reads on the server (app/(coach)/layout.tsx), read in the browser for the shell pages, with the
@@ -35,7 +35,7 @@ export async function loadChromeData(supabase: SupabaseClient<Database>, coach: 
     loadBilling(supabase, coach.workspaceId).catch(() => null),
     loadShareUsage(supabase, coach.userId).catch(() => false),
     Promise.resolve(supabase.rpc('analytics_internal')).then(({ data, error }) => !error && data === true).catch(() => false),
-    loadNotificationCount(supabase, coach.userId).catch((e: unknown) => {
+    loadNotificationCount(supabase, coach.userId, coach.workspaceId).catch((e: unknown) => {
       console.warn(`[notifications] could not count notifications: ${errorSummary(e)}`);
       return 0;
     }),

@@ -46,7 +46,3 @@ export function notificationWhen(createdAt: string, now: Date, timeZone?: string
   return formatPlainDayInYear(day, today);
 }
 
-/** The clients with at least one unread notification (for the "New value" mark on the Clients list). */
-export function unreadClientIds(rows: readonly { client_id: string; read_at: string | null }[]): Set<string> {
-  return new Set(rows.filter((r) => r.read_at === null).map((r) => r.client_id));
-}

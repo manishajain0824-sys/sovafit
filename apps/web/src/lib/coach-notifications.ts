@@ -5,14 +5,13 @@ import {
   isCustomMetricKey,
   isMetricKey,
   notificationWhen,
-  unreadClientIds,
   type CoachNotificationKind,
   type CustomMetricRecord,
   type Database,
   type MetricRef,
 } from '@caltracker/shared';
 import { coachUnits } from '@/lib/coach-units';
-import { initials } from '../clients/avatar';
+import { initials } from '@/app/(coach)/clients/avatar';
 
 // The coach's bell (coach_notifications, migration 20261202130300): a client typed in or changed a metric value. All
 // reads run with the coach's own token, so RLS keeps them to the coach's own lines; the server layout and the browser
@@ -33,25 +32,28 @@ export type CoachNotificationItem = {
   unread: boolean;
 };
 
-/** The coach's unread lines (the bell's badge). */
-export async function loadNotificationCount(supabase: Db, userId: string): Promise<number> {
+/** The coach's unread lines in the workspace they are working in (the bell's badge). */
+export async function loadNotificationCount(supabase: Db, userId: string, workspaceId: string): Promise<number> {
   const { count, error } = await supabase
     .from('coach_notifications')
     .select('id', { count: 'exact', head: true })
     .eq('recipient_id', userId)
+    .eq('workspace_id', workspaceId)
     .is('read_at', null);
   if (error) throw new Error(`Could not count notifications: ${error.message}`);
   return count ?? 0;
 }
 
 /**
- * The newest `limit` lines, newest first. Names come from the clients' profiles, a coach's own metric's name from
+ * The newest `limit` lines of the workspace the coach is working in (another workspace's clients would open nothing),
+ * newest first. Names come from the clients' profiles, a coach's own metric's name from
  * custom_metrics (a line whose metric is gone or unknown is left out), values show in the coach's units. `timeZone` is
  * the coach's (pass it on a server: it runs in UTC).
  */
 export async function loadNotifications(
   supabase: Db,
   userId: string,
+  workspaceId: string,
   limit = 30,
   { now = new Date(), timeZone }: { now?: Date; timeZone?: string | undefined } = {},
 ): Promise<CoachNotificationItem[]> {
@@ -60,6 +62,7 @@ export async function loadNotifications(
       .from('coach_notifications')
       .select('id, client_id, kind, metric_key, value, created_at, read_at')
       .eq('recipient_id', userId)
+      .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false })
       .limit(limit),
     supabase.from('profiles').select('units').eq('id', userId).maybeSingle(),
@@ -100,9 +103,13 @@ export async function loadNotifications(
   });
 }
 
-/** The clients with an unread line (their "New value" on the Clients list). */
-export async function loadUnreadClientIds(supabase: Db, userId: string): Promise<Set<string>> {
-  const { data, error } = await supabase.from('coach_notifications').select('client_id, read_at').eq('recipient_id', userId).is('read_at', null);
+/**
+ * The clients the signed-in coach has an unread line about (their "New value" on the Clients list). One row per client
+ * from unread_notification_client_ids(), so a coach with many unread lines never hits the API's row cap. Only ids are
+ * returned: the Clients list matches them against its own (active workspace's) clients.
+ */
+export async function loadUnreadClientIds(supabase: Db): Promise<Set<string>> {
+  const { data, error } = await supabase.rpc('unread_notification_client_ids');
   if (error) throw new Error(`Could not load new values: ${error.message}`);
-  return unreadClientIds(data);
+  return new Set(data);
 }

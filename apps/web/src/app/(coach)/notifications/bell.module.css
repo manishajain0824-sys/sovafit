@@ -85,7 +85,7 @@
   padding-bottom: var(--ct-space-3);
   border-bottom: 1px solid var(--ct-divider);
 }
-.title { flex: 1; margin: 0; font-size: 17px; font-weight: var(--ct-weight-button); }
+.title { flex: 1; margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .close {
   display: grid;
   flex: none;
@@ -123,17 +123,17 @@
   height: 40px;
   border-radius: var(--ct-radius-pill);
   background: var(--ct-fill);
-  font-size: 14px;
+  font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
 .text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-.line { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
-.unread .line { font-weight: var(--ct-weight-button); }
-.meta { font-size: 13px; color: var(--ct-text2); }
-.new { color: var(--ct-text); font-weight: var(--ct-weight-button); }
+.line { font-size: var(--ct-size-body); font-weight: var(--ct-weight-body); overflow-wrap: anywhere; }
+.unread .line { font-weight: var(--ct-weight-section-heading); }
+.meta { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.new { color: var(--ct-text); font-weight: var(--ct-weight-section-heading); }
 .dot { flex: none; width: 10px; height: 10px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
 
-.empty { margin: 0; padding: var(--ct-space-6) var(--ct-space-1); color: var(--ct-text2); font-size: 15px; }
+.empty { margin: 0; padding: var(--ct-space-6) var(--ct-space-1); color: var(--ct-text2); font-size: var(--ct-size-body); }
 .problem { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-2); margin: var(--ct-space-3) 0 0; }
 .problem p { margin: 0; }
 

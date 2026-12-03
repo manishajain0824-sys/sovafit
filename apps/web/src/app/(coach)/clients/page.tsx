@@ -8,7 +8,7 @@ import { ButtonLink } from '@/components/ui';
 import { loadUnlinkedForms } from '@/lib/forms';
 import { loadUnlinkedAssessments } from '../assessments/data';
 import { NotificationBell } from '../notifications/bell';
-import { loadUnreadClientIds } from '../notifications/data';
+import { loadUnreadClientIds } from '@/lib/coach-notifications';
 import { loadHomeData } from '@/lib/coach-home';
 import { loadPickerHistory, pickerHints } from '@/lib/picker-hints';
 import { signAvatarThumbs } from '@/lib/avatar-url';
@@ -109,7 +109,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     // Coach billing step 4: seats and paused clients (nothing changes while billing is not enforced).
     loadBilling(supabase, workspaceId),
     // Clients with a value the coach hasn't seen yet ("New value"). Unreadable: no marks rather than no page.
-    loadUnreadClientIds(supabase, userId).catch((e: unknown) => {
+    loadUnreadClientIds(supabase).catch((e: unknown) => {
       console.warn(`[notifications] could not load new values: ${errorSummary(e)}`);
       return new Set<string>();
     }),

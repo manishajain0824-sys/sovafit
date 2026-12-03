@@ -3,7 +3,7 @@ import { requireCoach } from '@/lib/auth';
 import { getBilling, loadWorkspaceBilling, renderedAt } from '@/lib/billing';
 import { errorSummary, isInternalEmail, parseInternalEmails } from '@caltracker/shared';
 import { loadUnreadTotal } from './messages/data';
-import { loadNotificationCount } from './notifications/data';
+import { loadNotificationCount } from '@/lib/coach-notifications';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadShareUsage } from '@/lib/privacy-prefs';
 import { CoachChrome } from './coach-chrome';
@@ -17,7 +17,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
     // A failed count must not take the whole dashboard down; the sidebar badge refetches by itself in the browser.
     supabase.then((s) => loadUnreadTotal(s, coach.workspaceId, coach.userId)).catch(() => 0),
     // The bell's count: the same (0 on failure, logged without ids); the bell refetches it in the browser.
-    supabase.then((s) => loadNotificationCount(s, coach.userId)).catch((e: unknown) => {
+    supabase.then((s) => loadNotificationCount(s, coach.userId, coach.workspaceId)).catch((e: unknown) => {
       console.warn(`[notifications] could not count notifications: ${errorSummary(e)}`);
       return 0;
     }),

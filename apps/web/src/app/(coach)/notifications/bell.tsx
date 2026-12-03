@@ -11,7 +11,7 @@ import { cycleTabTarget } from '../focus-trap';
 import { useBrowserSupabase } from '../messages/use-realtime';
 import { useTimeZone } from '../messages/time';
 import { markAllNotificationsRead, markNotificationRead } from './actions';
-import { loadNotifications, type CoachNotificationItem } from './data';
+import { loadNotifications, type CoachNotificationItem } from '@/lib/coach-notifications';
 import { NotificationContext, useCoachNotifications, useNotificationState } from './use-coach-notifications';
 import styles from './bell.module.css';
 
@@ -19,9 +19,9 @@ const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1
 const PHONE_QUERY = '(max-width: 599.98px)';
 
 /** One live count (one Realtime subscription) for every bell on the page: the menu's and the page headers'. */
-export function NotificationProvider({ userId, initial, children }: { userId: string; initial: number; children: ReactNode }) {
-  const { count, refetch } = useCoachNotifications(userId, initial);
-  const value = useMemo(() => ({ userId, count, refetch }), [userId, count, refetch]);
+export function NotificationProvider({ userId, workspaceId, initial, children }: { userId: string; workspaceId: string; initial: number; children: ReactNode }) {
+  const { count, refetch } = useCoachNotifications(userId, workspaceId, initial);
+  const value = useMemo(() => ({ userId, workspaceId, count, refetch }), [userId, workspaceId, count, refetch]);
   return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
 }
 
@@ -72,7 +72,7 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' 
 
 function Panel({ sheet, trigger, close }: { sheet: boolean; trigger: React.RefObject<HTMLButtonElement | null>; close: (refocus: boolean) => void }) {
   const state = useNotificationState()!;
-  const { userId, count, refetch } = state;
+  const { userId, workspaceId, count, refetch } = state;
   const supabase = useBrowserSupabase();
   const timeZone = useTimeZone();
   const [list, setList] = useState<List>({ kind: 'loading' });
@@ -83,12 +83,19 @@ function Panel({ sheet, trigger, close }: { sheet: boolean; trigger: React.RefOb
   const pathname = usePathname();
   const openedOn = useRef(pathname);
 
+  // Each load has a number; only the newest one's answer is shown (an older, slower one never overwrites it).
+  const latest = useRef(0);
   const load = useCallback(() => {
-    loadNotifications(supabase, userId, 30, { timeZone }).then(
-      (items) => setList({ kind: 'ready', items }),
-      () => setList((l) => (l.kind === 'ready' ? l : { kind: 'error' })),
+    const n = ++latest.current;
+    loadNotifications(supabase, userId, workspaceId, 30, { timeZone }).then(
+      (items) => {
+        if (n === latest.current) setList({ kind: 'ready', items });
+      },
+      () => {
+        if (n === latest.current) setList((l) => (l.kind === 'ready' ? l : { kind: 'error' }));
+      },
     );
-  }, [supabase, userId, timeZone]);
+  }, [supabase, userId, workspaceId, timeZone]);
   // On open, and again whenever the count moves while it is open (a new value came in, another tab read some).
   useEffect(load, [load, count]);
 
@@ -109,7 +116,8 @@ function Panel({ sheet, trigger, close }: { sheet: boolean; trigger: React.RefOb
     return () => window.removeEventListener('resize', position);
   }, [sheet, trigger]);
 
-  // Focus moves in; Escape closes (focus back on the bell); Tab goes round the panel and the bell; a press outside
+  // Focus moves in; Escape closes (focus back on the bell); Tab goes round the panel (and the bell beside the popover;
+  // the iPhone sheet is modal, its bell is behind the scrim, so Tab stays in the sheet); a press outside
   // closes it; a change of size (rotation, split view) closes it too, as the bell it belongs to may be hidden now.
   useEffect(() => {
     const panel = panelRef.current;
@@ -120,7 +128,7 @@ function Panel({ sheet, trigger, close }: { sheet: boolean; trigger: React.RefOb
         close(true);
       } else if (e.key === 'Tab') {
         const items = Array.from(panel?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) => el.getClientRects().length > 0);
-        const list = [...items, ...(trigger.current ? [trigger.current] : [])];
+        const list = [...items, ...(!sheet && trigger.current ? [trigger.current] : [])];
         const target = cycleTabTarget(list.length, list.indexOf(document.activeElement as HTMLElement), e.shiftKey);
         if (target !== null) {
           e.preventDefault();
