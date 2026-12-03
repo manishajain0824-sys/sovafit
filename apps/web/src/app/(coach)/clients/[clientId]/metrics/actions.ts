@@ -185,8 +185,11 @@ export async function addCustomMetric(
     .select('id')
     .single();
   if (error || !data) {
-    // The same name for this client or for all clients (one message either way, so no other client's name leaks).
-    if (error?.code === '23505') return fail('measure_name_taken_scope', 'action:metrics.addCustomMetric');
+    // A name taken. One client: this client's or an all-client metric has it. All clients: any active name in the
+    // workspace clashes, usually another client's own metric. Neither message names the other client.
+    if (error?.code === '23505') {
+      return fail(input.scope === 'all' ? 'metric_widen_name_taken' : 'measure_name_taken_scope', 'action:metrics.addCustomMetric');
+    }
     return fail('measure_add_failed', 'action:metrics.addCustomMetric');
   }
   const key: MetricTileKey = `custom:${data.id}`;
@@ -212,7 +215,7 @@ export async function showCustomMetricForAll(id: string): Promise<Outcome> {
   const { error } = await supabase.rpc('show_custom_metric_for_all', { p_id: id });
   if (error) {
     if (error.code === '42501') return fail('metric_widen_denied', 'action:metrics.showCustomMetricForAll');
-    if (error.code === '23505') return fail('measure_name_taken_scope', 'action:metrics.showCustomMetricForAll');
+    if (error.code === '23505') return fail('metric_widen_name_taken', 'action:metrics.showCustomMetricForAll');
     return fail('metric_widen_failed', 'action:metrics.showCustomMetricForAll');
   }
   refresh();

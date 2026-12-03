@@ -187,10 +187,10 @@ describe('addCustomMetric', () => {
     expect(await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'all' })).toEqual({ ok: true, key: `custom:${insertedId}`, shownForAll: false });
   });
 
-  it('maps a scope name clash to measure_name_taken_scope', async () => {
+  it('maps a name clash to measure_name_taken_scope for one client, metric_widen_name_taken for all clients', async () => {
     insertError = { code: '23505', message: 'duplicate' };
     expect(await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'client' })).toEqual({ ok: false, code: 'measure_name_taken_scope' });
-    expect(await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'all' })).toEqual({ ok: false, code: 'measure_name_taken_scope' });
+    expect(await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'all' })).toEqual({ ok: false, code: 'metric_widen_name_taken' });
     insertError = { code: '08006', message: 'gone' };
     expect(await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'client' })).toEqual({ ok: false, code: 'measure_add_failed' });
   });
@@ -213,7 +213,7 @@ describe('showCustomMetricForAll', () => {
     rpcError = { code: '42501', message: 'Metrics a client made stay theirs.' };
     expect(await showCustomMetricForAll(ID)).toEqual({ ok: false, code: 'metric_widen_denied' });
     rpcError = { code: '23505', message: 'duplicate' };
-    expect(await showCustomMetricForAll(ID)).toEqual({ ok: false, code: 'measure_name_taken_scope' });
+    expect(await showCustomMetricForAll(ID)).toEqual({ ok: false, code: 'metric_widen_name_taken' });
     rpcError = { code: '23514', message: 'full' };
     expect(await showCustomMetricForAll(ID)).toEqual({ ok: false, code: 'metric_widen_failed' });
   });
