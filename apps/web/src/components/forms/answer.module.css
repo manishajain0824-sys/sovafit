@@ -47,7 +47,7 @@
   padding: 0 var(--ct-space-3);
   border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
+  background: var(--ctx-input, var(--ct-card));
   color: var(--ct-text);
   font: inherit;
   font-weight: var(--ct-weight-button);

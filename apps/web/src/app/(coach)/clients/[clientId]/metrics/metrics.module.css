@@ -67,6 +67,8 @@
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); border-top: 0; }
   .cards > li { border-bottom: 0; }
   .card { min-height: 132px; padding: var(--ct-space-4); border: var(--ct-border-width-secondary-button) solid var(--ct-border); border-radius: var(--ct-radius-card); }
+  /* Light refresh (lib/light-refresh.ts): the tiles sit on the card colour and lift. */
+  .card { background: var(--ctx-tile, transparent); box-shadow: var(--ctx-lift-soft, none); }
   .spark { width: 120px; height: 44px; }
 }
 @container (min-width: 900px) {

@@ -21,9 +21,9 @@
   overflow: hidden;
   border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
   color: var(--ct-ink);
-  box-shadow: 0 18px 48px color-mix(in srgb, var(--ct-scrim) 50%, transparent);
+  box-shadow: var(--ctx-lift-elevated, 0 18px 48px color-mix(in srgb, var(--ct-scrim) 50%, transparent));
 }
 .wide { width: min(800px, calc(100vw - 2 * var(--ad-margin))); }
 
@@ -99,7 +99,7 @@
   gap: var(--ct-space-2-5);
   padding: var(--ct-space-3-5) var(--ad-pad) calc(var(--ct-space-3-5) + env(safe-area-inset-bottom));
   border-top: 1px solid var(--ct-divider);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
 }
 
 /* Narrow or short windows: a bottom sheet, up to 90% of the visible height, riding above the keyboard. */

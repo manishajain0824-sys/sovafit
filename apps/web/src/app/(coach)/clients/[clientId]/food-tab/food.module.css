@@ -35,7 +35,8 @@
 .todayHead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ct-space-3); }
 .todayCard { display: flex; flex-direction: column; gap: var(--ct-space-3); font-variant-numeric: tabular-nums; }
 .kcalLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ct-space-1); margin: 0; }
-.big { font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title); font-weight: var(--ct-weight-section-heading); line-height: 1.1; }
+/* The kcal number: bold sans in the light refresh (lib/light-refresh.ts). */
+.big { font-size: var(--ct-size-screen-title); font-family: var(--ctx-number-family, var(--ct-family-screen-title)); font-weight: var(--ctx-number-weight, var(--ct-weight-section-heading)); line-height: 1.1; }
 .gap { margin-left: auto; font-weight: var(--ct-weight-section-heading); font-size: var(--ct-size-caption); }
 .macroGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-3); margin: 0; }
 .macro { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }

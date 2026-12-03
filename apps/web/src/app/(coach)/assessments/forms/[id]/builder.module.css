@@ -116,6 +116,7 @@
   border: var(--ct-border-width-card) solid var(--ct-divider);
   border-radius: var(--ct-radius-input);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift-soft, none);
 }
 .question[data-follow-up] { margin-left: var(--ct-space-6); position: relative; }
 .question[data-follow-up]::before {
@@ -190,7 +191,7 @@
   padding: 0 var(--ct-space-3);
   border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
+  background: var(--ctx-input, var(--ct-card));
   color: var(--ct-text);
   font: inherit;
   font-weight: var(--ct-weight-button);
@@ -239,6 +240,6 @@
 .switches { display: flex; flex-direction: column; }
 .followBox { display: flex; flex-direction: column; gap: var(--ct-space-3); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-fill); }
 .followRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
-.select { min-height: var(--ct-tap-min); max-width: 100%; padding: 0 var(--ct-space-3); border: var(--ct-border-width-secondary-button) solid var(--ct-line); border-radius: var(--ct-radius-input); background: var(--ct-card); color: var(--ct-text); font: inherit; font-weight: var(--ct-weight-section-heading); }
+.select { min-height: var(--ct-tap-min); max-width: 100%; padding: 0 var(--ct-space-3); border: var(--ct-border-width-secondary-button) solid var(--ct-line); border-radius: var(--ct-radius-input); background: var(--ctx-input, var(--ct-card)); color: var(--ct-text); font: inherit; font-weight: var(--ct-weight-section-heading); }
 @media (max-width: 599.98px) { .select { font-size: 16px; } }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--ct-space-3); }

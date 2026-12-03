@@ -122,7 +122,7 @@ export function InviteClientButton(props: { coachName: string; library: LibraryW
     <>
       {/* The page's one copper button (UI rules §2.1). On a phone it reads "+ Invite". */}
       <Button
-        variant="create"
+        variant="big"
         className={styles.inviteButton}
         aria-label="Invite client"
         data-ph-capture-attribute-label="invite_open"

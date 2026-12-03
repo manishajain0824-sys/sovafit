@@ -210,6 +210,7 @@ export function RunHero({
           ) : null}
         </div>
         <Button
+          variant="big"
           className={cx(styles.heroStart, picture && styles.heroStartPicture)}
           onClick={() => void start()}
           disabled={!can}

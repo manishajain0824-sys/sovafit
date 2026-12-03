@@ -81,7 +81,7 @@ const SORT_LABEL: Record<DirectorySort, string> = {
 };
 const SORTS = Object.keys(SORT_LABEL) as DirectorySort[];
 const STATUS_CLASS: Record<DirectoryRow['status']['kind'], string | undefined> = {
-  training: styles.statusAlert,
+  training: styles.statusLive,
   missed: styles.statusAlert,
   plan_ending: styles.statusWarn,
   nothing_planned: styles.statusMuted,

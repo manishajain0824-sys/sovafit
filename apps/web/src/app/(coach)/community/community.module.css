@@ -90,6 +90,7 @@
   padding: var(--ct-space-4);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift-soft, none);
   border: var(--ct-border-width-card) solid var(--ct-border);
   scroll-margin-top: var(--ct-space-6);
 }

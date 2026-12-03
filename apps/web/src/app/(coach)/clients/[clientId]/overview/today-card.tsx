@@ -44,7 +44,7 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
         <div className={styles.liveTrack} aria-hidden="true">
           <span className={styles.liveFill} style={{ width: `${pct}%` }} />
         </div>
-        <ButtonLink href={t.action.href} className={styles.todayAction}>
+        <ButtonLink href={t.action.href} variant="big" className={styles.todayAction}>
           {t.action.label}
         </ButtonLink>
       </section>
@@ -77,7 +77,7 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
           {swapNote ? <p className={styles.todaySwap}>{swapNote.line}</p> : null}
           {programName ? <p className={styles.caption}>{programName}</p> : null}
         </div>
-        <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'primary' : 'secondary'} className={styles.todayAction}>
+        <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'big' : 'secondary'} className={styles.todayAction}>
           {t.action.label}
         </ButtonLink>
         {t.moreToday > 0 ? (
@@ -107,7 +107,7 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
           </p>
         ) : null}
       </div>
-      <ButtonLink href={`/clients/${data.clientId}/training?add=workout`} prefetch={false} className={styles.todayAction}>
+      <ButtonLink href={`/clients/${data.clientId}/training?add=workout`} prefetch={false} variant="big" className={styles.todayAction}>
         + Add workout
       </ButtonLink>
     </section>

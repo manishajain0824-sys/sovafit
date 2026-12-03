@@ -14,9 +14,11 @@
   background:
     radial-gradient(120% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
     linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
+  /* Light refresh (lib/light-refresh.ts): the hero colours go white, so it is the elevated white card. */
+  box-shadow: var(--ctx-lift-elevated, none);
 }
 /* Home (2026-11-28): a plain card, so Training now keeps the screen's one copper gradient (UI rules §2.10). */
-.heroPlain { background: var(--ct-card); }
+.heroPlain { background: var(--ct-card); box-shadow: var(--ctx-lift, none); }
 /* Run an assessment couldn't load (Home shows the rest anyway). */
 .heroError { margin: 0; color: var(--ct-text2); }
 .heroTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
@@ -33,7 +35,7 @@
  * and has a thin light edge (photoCardEdge), so it doesn't melt into the page. The card itself doesn't clip (the name
  * suggestions hang below it): only the picture layer does, and the words sit above it.
  */
-.heroPicture { padding-top: 64px; background: var(--ct-photo-card); color: var(--ct-on-photo); }
+.heroPicture { padding-top: 64px; background: var(--ct-photo-card); color: var(--ct-on-photo); box-shadow: var(--ctx-feature-shadow, none); }
 .heroArt {
   position: absolute;
   inset: 0;
@@ -102,8 +104,8 @@
   padding: var(--ct-space-2);
   border-radius: var(--ct-radius-card);
   border: var(--ct-border-width-card) solid var(--ct-border);
-  background: var(--ct-card);
-  box-shadow: 0 12px 32px var(--ct-scrim);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, 0 12px 32px var(--ct-scrim));
 }
 .suggestKicker { margin: var(--ct-space-1) var(--ct-space-2) 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-ink-muted); }
 .option { display: flex; align-items: center; gap: var(--ct-space-3); min-height: var(--ct-tap-min); padding: var(--ct-space-2); border-radius: var(--ct-radius-input); cursor: pointer; }
@@ -141,7 +143,7 @@
   white-space: nowrap;
 }
 .tab:hover { color: var(--ct-ink); }
-.tabOn { color: var(--ct-ink); border-bottom-color: var(--ct-brand); }
+.tabOn { color: var(--ct-ink); border-bottom-color: var(--ctx-on-page-mark, var(--ct-brand)); }
 .tabCount { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--ct-radius-pill); background: var(--ct-fill); font-size: var(--ct-size-caption); }
 @media (max-width: 599.98px) {
   .tabs { gap: var(--ct-space-4); }

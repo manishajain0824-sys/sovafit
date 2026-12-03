@@ -13,8 +13,10 @@ import styles from './ui.module.css';
  * - `quiet`: tonal `fill`, no border: the one action repeated on every list row (Log session, Assign, Resend).
  * - `danger`: red, only the confirm button of a destructive confirm ("Delete workout").
  * - `finish`: the same copper button, Finish in live sessions.
+ * - `big`: the page's one big main button (Invite client, Start assessment, Log session, + Exercise, + Log metric). The
+ *   same as `primary`, except in the light refresh (lib/light-refresh.ts): bright orange with a 19 px bold label.
  */
-export type ButtonVariant = 'primary' | 'create' | 'secondary' | 'quiet' | 'danger' | 'finish';
+export type ButtonVariant = 'primary' | 'create' | 'secondary' | 'quiet' | 'danger' | 'finish' | 'big';
 /** `regular` is 48 px tall; `compact` 44 px, for dense toolbars and list rows. */
 export type ButtonSize = 'regular' | 'compact';
 

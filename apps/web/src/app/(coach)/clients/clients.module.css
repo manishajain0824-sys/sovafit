@@ -9,7 +9,8 @@
 .titleRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-3) var(--ct-space-4); }
 .titleCount { font-family: var(--ct-family-screen-title); font-size: 20px; font-weight: var(--ct-weight-screen-title); color: var(--ct-text2); }
 /* The page's one copper button (TH9). Phones say just "+ Invite". */
-.inviteButton { flex: none; min-height: var(--ct-tap-min); padding: var(--ct-space-2) var(--ct-space-4); gap: var(--ct-space-1); font-size: 15px; }
+/* The page's big button: 19 px in the light refresh (lib/light-refresh.ts), 15 px otherwise. */
+.inviteButton { flex: none; min-height: var(--ct-tap-min); padding: var(--ct-space-2) var(--ct-space-4); gap: var(--ct-space-1); font-size: var(--ctx-size-big-button, 15px); }
 @media (max-width: 599.98px) { .inviteWord { display: none; } }
 .title {
   margin: 0;
@@ -249,6 +250,8 @@
 .inkText { color: var(--ct-ink); }
 /* Colour supports the words, never replaces them. */
 .statusAlert { color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }
+/* Training now: the error red today; burnt orange in the light refresh (lib/light-refresh.ts), so it never reads as "Missed". */
+.statusLive { color: var(--ctx-live-word, var(--ct-error)); font-weight: var(--ct-weight-section-heading); }
 .statusWarn { color: var(--ct-warning); font-weight: var(--ct-weight-section-heading); }
 .statusWarn::before, .planWarn::before { content: '● '; color: var(--ct-warning); }
 .statusMuted { color: var(--ct-ink-muted); }

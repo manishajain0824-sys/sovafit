@@ -60,9 +60,9 @@
   box-sizing: border-box;
   padding: var(--ct-space-4) var(--ct-space-4) var(--ct-space-2);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
   color: var(--ct-text);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--ct-scrim) 50%, transparent);
+  box-shadow: var(--ctx-lift-elevated, 0 10px 28px color-mix(in srgb, var(--ct-scrim) 50%, transparent));
 }
 .panel:focus { outline: none; }
 .backdrop { position: fixed; z-index: 44; inset: 0; background: var(--ct-scrim); }

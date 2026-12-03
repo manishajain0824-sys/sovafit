@@ -5,7 +5,8 @@
   padding: var(--ct-space-6);
   border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
 }
 .dialog::backdrop { background: var(--ct-scrim); }
@@ -81,7 +82,7 @@
 .rowWrap:hover { background: var(--ct-surface); }
 /* The row shown in the preview pane: a quiet grey fill and outline, so it never looks picked (B#8). The tick box
    alone says what is picked. */
-.rowWrap[data-active] { background: var(--ct-fill); box-shadow: inset 3px 0 0 var(--ct-brand); }
+.rowWrap[data-active] { background: var(--ct-fill); box-shadow: inset 3px 0 0 var(--ctx-on-page-mark, var(--ct-brand)); }
 .row {
   display: flex;
   flex: 1;
@@ -106,7 +107,7 @@
   justify-content: center;
   border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   border-radius: var(--ct-space-1);
-  background: var(--ct-card);
+  background: var(--ctx-input, var(--ct-card));
   font-weight: var(--ct-weight-button);
 }
 .info {
