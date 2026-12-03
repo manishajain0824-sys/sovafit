@@ -54,6 +54,8 @@ test('Appearance switches at once and the choice survives a reload with no flash
 // ct-look paint hint must be undone as soon as the switch answers: no data-look, the hint cookie gone, Dark again.
 test('light refresh is off for a coach outside the internal list, even with a stale hint cookie', async ({ page, context, baseURL }) => {
   await signInAsCoach(page);
+  // Leave the signed-in page first, so its own switch check can't clear the hint before the request below.
+  await page.goto('about:blank');
   await context.addCookies([{ name: 'ct-look', value: 'refresh', url: baseURL! }]);
   // The server paints from the hint (Match my device, data-look)…
   const html = await (await page.request.get('/clients')).text();
