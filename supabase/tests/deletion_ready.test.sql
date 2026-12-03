@@ -27,7 +27,8 @@ select is(
     'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
     'body_measurements(client_id)>auth.users:c', 'body_measurements(entered_by)>auth.users:n',
-    'body_metrics(client_id)>auth.users:c', 'body_metrics(entered_by)>auth.users:n',
+    'body_metrics(client_id)>auth.users:c', 'body_metrics(edited_by)>auth.users:n',
+    'body_metrics(entered_by)>auth.users:n',
     'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
     'client_form_answers(answered_by)>auth.users:n',
@@ -204,6 +205,10 @@ insert into public.body_metrics (workspace_id, client_id, metric_key, value, mea
 values (:'ws', :'vic', 'vo2_max', 40, current_date, 'manual', 'coach', :'coach', null),
        (:'ws', :'vic', 'waist_cm', 80, current_date, 'manual', 'client', :'vic', null),
        (:'ws', :'vic', 'weight_kg', 80, current_date, 'apple_health', 'client', :'vic', 'hk-vic-1');
+-- Kay's value whose last-editor column holds Vic (a user column the delete must clear).
+insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role, entered_by,
+  edited_by, edited_by_role)
+values (:'ws', :'kay', 'waist_cm', 70, current_date, 'manual', 'coach', :'coach', :'vic', 'coach');
 -- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
 insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
   (:'ws', null, array['waist_cm'], :'vic');

@@ -145,10 +145,10 @@ reset role;
 select tests.act_as(:'a1');
 select throws_ok(format($$select public.sync_apple_health_metrics(%L, jsonb_build_array(jsonb_build_object('external_id', 'x1',
   'metric_key', %L, 'value', 90, 'measured_on', current_date)))$$, :'ws_a', 'custom:' || :'hip'),
-  '42501', null, 'Apple Health can''t import a custom metric');
-select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
+  '23514', null, 'Apple Health can''t import a custom metric');
+select lives_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
   entered_by_role) values (%L, %L, %L, 97, current_date, 'manual', 'client')$$, :'ws_a', :'a1', 'custom:' || :'hip'),
-  '42501', null, 'a client can''t log a custom metric for himself (clients only log their weight)');
+  'a client logs a custom metric for himself (20261202130100)');
 select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
   entered_by_role) values (%L, %L, %L, 97, current_date, 'manual', 'client')$$, :'ws_a', :'a3', 'custom:' || :'hip'),
   '42501', null, 'or for another client of the same workspace');
@@ -160,7 +160,7 @@ reset role;
 select tests.act_as(:'b1');
 select throws_ok(format($$insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source,
   entered_by_role) values (%L, %L, %L, 40, current_date, 'manual', 'client')$$, :'ws_b', :'b1', 'custom:' || :'hip'),
-  '42501', null, 'a client can''t log another workspace''s custom metric in his own');
+  '23514', null, 'a client can''t log another workspace''s custom metric in his own');
 reset role;
 
 -- ---------- metric_entries passes custom scan values through ----------
@@ -172,8 +172,8 @@ select is((select value from public.metric_entries where id = :'scan' and metric
   'a custom value from a scan is in metric_entries');
 select is((select source from public.metric_entries where id = :'scan' and metric_key = 'custom:' || :'hip'), 'inbody_scan',
   'as an InBody scan value');
-select is((select count(*)::int from public.metric_entries where metric_key = 'custom:' || :'hip'), 2,
-  'the coach sees the scan value and the logged one');
+select is((select count(*)::int from public.metric_entries where metric_key = 'custom:' || :'hip'), 3,
+  'the coach sees the scan value and the two logged ones');
 
 -- ---------- A metric with values keeps its unit, and its range only widens past them ----------
 select throws_ok(format($$update public.custom_metrics set unit_label = 'in' where id = %L$$, :'hip'),
