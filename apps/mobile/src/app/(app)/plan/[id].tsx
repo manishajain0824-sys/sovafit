@@ -213,7 +213,9 @@ export default function PlanPreview() {
       <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(swapAction.logId)} />
     ) : swapAction?.kind === 'continue' ? (
       <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(swapAction.logId)} />
-    ) : status?.kind === 'done' ? (
+    ) : // Opened from a swapped card: while the swap is still being read (or is gone) there is no Start, so the chosen
+    // workout is never started as itself (no swap recorded).
+    swapFor ? null : status?.kind === 'done' ? (
       <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(status.logId)} />
     ) : status?.kind === 'in_progress' ? (
       <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => openLog(status.logId)} />
