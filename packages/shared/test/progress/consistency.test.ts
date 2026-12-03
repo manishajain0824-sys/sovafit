@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { consistencyTile, consistencyWeeks, monthCalendar, plannedDoneCount, plannedDonePercent } from '../../src/progress/consistency';
-import { planned } from './fixtures';
+import { planned, swapped } from './fixtures';
 
 // Thursday 5 November 2026: this week is Mon 2 to Sun 8 November.
 const today = '2026-11-05';
@@ -41,6 +41,16 @@ describe('consistencyWeeks', () => {
     expect(weeks[7]).toMatchObject({ planned: 2, done: 1, state: 'some' });
     expect(weeks[7]!.label).toBe('This week: 1 of 2 planned workouts done');
     expect(weeks.map((w) => w.label).join(' ')).not.toMatch(/miss/i);
+  });
+});
+
+describe('a workout swapped for one the client did', () => {
+  it('counts as done in the weekly bars and the planned-done share; a swap only chosen does not', () => {
+    const ws = [swapped('2026-10-26', true), swapped('2026-10-28', false), planned('2026-11-02', true)];
+    const week = consistencyWeeks(ws, [], today).find((w) => w.monday === '2026-10-26');
+    expect(week).toMatchObject({ planned: 2, done: 1, state: 'some', count: '1/2' });
+    expect(plannedDonePercent(ws, [], today)).toBe(67);
+    expect(plannedDoneCount(ws, [], today, null)).toMatchObject({ done: 2, planned: 3 });
   });
 });
 

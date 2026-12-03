@@ -1,12 +1,12 @@
 import { addDays, startOfWeek } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
-import { workoutStatus } from './home';
+import { isDealtWith } from './home';
 import type { HomeWorkout } from './home';
 
 /**
  * The client page's Overview: how much of the plan a client tracked lately, what's planned next week, and the
  * Updates feed. Dates are calendar dates in the coach's own time zone (`today` is the coach's today, as on Home), and
- * "done" means a completed log of the planned workout, as on Home.
+ * "done" means a completed log of the planned workout, or of the workout the client swapped it for, as on Home.
  */
 
 export type TrackedCount = {
@@ -29,7 +29,7 @@ export function trackedCount(workouts: readonly HomeWorkout[], addedOn: readonly
   let planned = 0;
   for (const w of workouts) {
     if (w.scheduledOn < from || w.scheduledOn > end) continue;
-    const isDone = workoutStatus(w).kind === 'done';
+    const isDone = isDealtWith(w);
     if (w.scheduledOn === today && !isDone) continue;
     planned += 1;
     if (isDone) tracked += 1;

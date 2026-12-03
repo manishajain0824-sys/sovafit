@@ -8,6 +8,9 @@ import {
   localDay,
   strengthExercises,
   strengthSeriesAll,
+  swapLogIdsOnPlan,
+  withDoneSwaps,
+  type DoneSwapLog,
   type HomeWorkout,
   type IsoDate,
   type MacroTargets,
@@ -60,6 +63,8 @@ export function buildHub(input: {
   logs: readonly WorkoutLogDoc[];
   muscles: Record<string, string | null>;
   workouts: HomeWorkout[];
+  /** Finished logs done instead of a planned workout (Swap today's workout): they count as that workout done. */
+  swapLogs?: readonly DoneSwapLog[];
   assignments: ProgramAssignmentLite[];
   records: NamedRecord[];
   /** Each award's stored result (jsonb), by its log. */
@@ -76,6 +81,9 @@ export function buildHub(input: {
     sessions: exerciseSessions(logs, e.exerciseId, timeZone, SESSIONS_KEPT),
   }));
   const awarded = new Set(input.awardPrs.map((a) => a.logId));
+  const swapLogs = input.swapLogs ?? [];
+  // A swap the client did counts as its planned workout done (shared isDealtWith), never also as a day they added.
+  const onPlan = swapLogIdsOnPlan(input.workouts, swapLogs);
   const finished = logs
     .filter((l) => l.status === 'completed' && l.finishedAt)
     .map((l): FinishedLite => ({
@@ -83,7 +91,7 @@ export function buildHub(input: {
       // Planned only when logged against a planned workout (which then shows done). An unplanned log that links to a
       // plan's exercises (a coach's workout started from "From your coach", or a log whose plan was deleted) marks no
       // planned day done, so it counts as a day the client added: either way they trained that day.
-      planned: l.workoutId !== null,
+      planned: l.workoutId !== null || onPlan.has(l.id),
       at: l.finishedAt!,
       logId: l.id,
       awarded: awarded.has(l.id),
@@ -93,7 +101,7 @@ export function buildHub(input: {
     version: 1,
     exercises,
     finished,
-    workouts: input.workouts,
+    workouts: withDoneSwaps(input.workouts, swapLogs),
     assignments: input.assignments,
     records: input.records,
     prEvents: input.awardPrs.flatMap((a) => awardPrEvents(input.userId, { prs: a.prs })),
