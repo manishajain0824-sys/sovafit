@@ -7,7 +7,7 @@ import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import type { RefObject } from 'react';
 import type { HostInstance } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
-import { saveCard, type SaveImageResult } from './save-image-logic';
+import { SAVED_CARD_PX, saveCard, type SaveImageResult } from './save-image-logic';
 
 export { SAVE_MESSAGES, type SaveImageResult } from './save-image-logic';
 
@@ -17,7 +17,8 @@ export function saveCardToPhotos(card: RefObject<HostInstance | null>): Promise<
     requestAddPermission: async () => (await requestPermissionsAsync(true)).granted,
     capture: async (fallback) => {
       if (!card.current) throw new Error('The share card is not on screen yet.');
-      return captureRef(card, { format: 'png', quality: 1, result: 'tmpfile', useRenderInContext: fallback });
+      // Fixed pixel size: the card is drawn 1,080 px wide on this phone (ShareCard), so this only evens out rounding.
+      return captureRef(card, { format: 'png', quality: 1, result: 'tmpfile', useRenderInContext: fallback, ...SAVED_CARD_PX });
     },
     addToLibrary: async (uri) => {
       await Asset.create(uri);

@@ -9,7 +9,11 @@ import { useSaveCard } from '@/lib/use-save-card';
 import { palette, sheetFill, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { OffScreen, ShareCard } from './share-card';
+import { FitStickerCard } from './sticker-card';
+import { zooStickerCard } from '@/lib/sticker-card-logic';
 import { Sticker } from './sticker';
+
+const zooCard = (item: AlbumItem) => zooStickerCard(item, formatEarned);
 
 /** The sheet for one sticker: big art, name, fun fact, first earned date, ×N and shiny, plus Save image. */
 export function StickerSheet({ item, onClose }: { item: AlbumItem | null; onClose: () => void }) {
@@ -33,24 +37,22 @@ export function StickerSheet({ item, onClose }: { item: AlbumItem | null; onClos
           <View style={styles.closeRow}>
             <CloseButton testID="sheet-close" onPress={close} />
           </View>
-          <View style={styles.center}>
-            <Sticker stickerKey={item.key} size={stickerTheme.sheetSize} shiny={item.shiny} />
-          </View>
-          <Text style={[text('screenTitle'), styles.centerText]} accessibilityRole="header" testID="sheet-name">
-            {item.name}
-          </Text>
-          <Text style={[text('body'), styles.centerText]} testID="sheet-fact">
-            {item.fact}
-          </Text>
-          <Text style={[text('caption'), styles.centerText]} testID="sheet-meta">
-            {[
-              item.firstEarnedAt ? `First earned ${formatEarned(item.firstEarnedAt)}` : null,
-              `×${item.count}`,
-              item.shiny ? '✦ Shiny' : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
+          {item.owned ? (
+            // An earned sticker: the same card as the summary's, as it will be saved.
+            <FitStickerCard data={zooCard(item)} maxWidth={320} testID="sheet-card" labelPrefix={item.name} />
+          ) : (
+            <>
+              <View style={styles.center}>
+                <Sticker stickerKey={item.key} size={stickerTheme.sheetSize} shiny={item.shiny} />
+              </View>
+              <Text style={[text('screenTitle'), styles.centerText]} accessibilityRole="header" testID="sheet-name">
+                {item.name}
+              </Text>
+              <Text style={[text('body'), styles.centerText]} testID="sheet-fact">
+                {item.fact}
+              </Text>
+            </>
+          )}
           {stickerShareCard(item) ? (
             <Button
               variant="secondary"
@@ -64,17 +66,15 @@ export function StickerSheet({ item, onClose }: { item: AlbumItem | null; onClos
               }}
             />
           ) : null}
-          <Button variant="secondary" title="Save image" testID="sheet-save" busy={saving} onPress={() => void save()} />
-          <Toast message={toast} onHide={clearToast} testID="sheet-save-toast" />
-          <OffScreen>
-            <ShareCard
-              ref={card}
-              stickerKey={item.key}
-              shiny={item.shiny}
-              line={item.shiny ? `✦ Shiny ${item.name}` : item.name}
-              subline={item.firstEarnedAt ? `First earned ${formatEarned(item.firstEarnedAt)}` : null}
-            />
-          </OffScreen>
+          {item.owned ? (
+            <>
+              <Button variant="secondary" title="Save image" testID="sheet-save" busy={saving} onPress={() => void save()} />
+              <Toast message={toast} onHide={clearToast} testID="sheet-save-toast" />
+              <OffScreen>
+                <ShareCard ref={card} data={zooCard(item)} />
+              </OffScreen>
+            </>
+          ) : null}
         </View>
       ) : null}
     </Modal>

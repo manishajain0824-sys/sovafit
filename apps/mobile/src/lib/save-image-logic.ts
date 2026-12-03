@@ -3,6 +3,9 @@
 
 export type SaveImageResult = 'saved' | 'denied' | 'failed';
 
+/** Every saved sticker card is this size (4:5, the Instagram portrait size), whatever the phone. */
+export const SAVED_CARD_PX = { width: 1080, height: 1350 } as const;
+
 /** What the button says back: a toast when it worked, an alert (with a way to Settings when needed) when not. */
 export const SAVE_MESSAGES: Record<SaveImageResult, string> = {
   saved: 'Saved to Photos',

@@ -26,22 +26,20 @@ env:
 # The reveal: each set logs the 132 lb the client loads (60 kg pre-fills as whole pounds), so 3 x 8 x 132 = 3,168 lb, and some number of one animal.
 # "Checking for surprises…" shows first: the card waits for the server's answer (one sticker per workout: a bonus
 # can take the animal's place), so wait for the card itself.
+# The reveal shows the whole sticker card (one element for VoiceOver, its label reads the card): a first animal is a
+# NEW STICKER, the total is in its pill and the comparison in its info row.
 - extendedWaitUntil:
     visible:
-      id: reveal-headline
+      id: reveal-sticker-card
     timeout: 15000
-- assertVisible: 'You lifted 3,168 lb'
-- assertVisible: 'that’s about'
 - assertVisible:
-    id: reveal-headline
-    text: '.+!'
-# The card is the server's answer: a first animal is NEW for the zoo book.
-- extendedWaitUntil:
-    visible: 'NEW for your zoo book'
-    timeout: 10000
+    id: reveal-sticker-card
+    text: 'New sticker! You have lifted 3,168 lb\..*(The equivalent of .+ times!?|That’s a whole .+!)'
+- assertVisible:
+    id: reveal-save-image
 # Then "Workout #1" (one bonus per workout: the week-1 landmark waits for the next one); step through them all.
 - runFlow: helpers/reveal-through.yaml
-# Summary: the sticker row with the count.
+# Summary: the same sticker card, with Save image.
 - extendedWaitUntil:
     visible: '3 of [0-9]+ sets? · .*'
     timeout: 10000
@@ -49,8 +47,11 @@ env:
     visible:
       id: summary-sticker
     timeout: 20000
-- assertVisible: 'New sticker: .+'
-- assertVisible: '.+ is about .+'
+- assertVisible:
+    id: summary-card
+    text: 'New sticker: .+ You have lifted 3,168 lb\..*'
+- assertVisible:
+    id: summary-save-image
 - tapOn:
     id: summary-done
 - extendedWaitUntil:

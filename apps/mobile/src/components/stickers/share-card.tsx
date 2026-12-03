@@ -1,35 +1,17 @@
 import { forwardRef } from 'react';
-import { StyleSheet, Text, View, type HostInstance } from 'react-native';
-import { Logo } from '@/components/ui';
-import { palette } from '@/theme/theme';
-import { useTheme } from '@/theme/use-theme';
-import { Sticker } from './sticker';
-
-export const SHARE_CARD_WIDTH = 320;
+import { PixelRatio, StyleSheet, View, type HostInstance } from 'react-native';
+import type { StickerCardData } from '@/lib/sticker-card-logic';
+import { SAVED_CARD_PX } from '@/lib/save-image-logic';
+import { StickerCard } from './sticker-card';
 
 /**
- * The picture "Save image" puts in the photo library: the sticker, one line ("3,175 lb ≈ 1.2 Giraffes"), a second
- * line (the workout name) and the Sovafit logo (one colour, ink on copper). Fixed size so the saved picture looks the same on every phone.
- * Rendered off screen by whoever offers the button.
+ * The picture "Save image" puts in the photo library: the sticker card, drawn at the width that is 1,080 pixels on
+ * this phone, so the capture is sharp and always 1080 × 1350 (save-image.ts). No moving foil. Rendered off screen by
+ * whoever offers the button.
  */
-export const ShareCard = forwardRef<HostInstance, { stickerKey: string; shiny: boolean; line: string; subline: string | null }>(
-  function ShareCard({ stickerKey, shiny, line, subline }, ref) {
-    const { text, space, radius, colors } = useTheme();
-    return (
-      <View
-        ref={ref}
-        collapsable={false}
-        testID="share-card"
-        style={[styles.card, { borderRadius: radius.card, padding: space[6], gap: space[3] }]}
-      >
-        <Sticker stickerKey={stickerKey} size={200} shiny={shiny} />
-        <Text style={[text('sectionHeading'), styles.center]}>{line}</Text>
-        {subline ? <Text style={[text('caption'), styles.ink, styles.center]}>{subline}</Text> : null}
-        <Logo color={colors.onBrand} />
-      </View>
-    );
-  },
-);
+export const ShareCard = forwardRef<HostInstance, { data: StickerCardData }>(function ShareCard({ data }, ref) {
+  return <StickerCard ref={ref} data={data} width={SAVED_CARD_PX.width / PixelRatio.get()} still testID="share-card" />;
+});
 
 /** Keeps a share card out of sight but still drawn, so it can be captured. */
 export function OffScreen({ children }: { children: React.ReactNode }) {
@@ -41,8 +23,5 @@ export function OffScreen({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  card: { width: SHARE_CARD_WIDTH, backgroundColor: palette.brand, alignItems: 'center' },
-  ink: { color: palette.onBrand },
-  center: { textAlign: 'center', color: palette.onBrand },
-  off: { position: 'absolute', left: -2000, top: 0 },
+  off: { position: 'absolute', left: -4000, top: 0 },
 });
