@@ -2,7 +2,7 @@ import { completeSet, setExerciseNote, setLogNotes, uncompleteSet, updateActual 
 import type { LogEdit } from './rebase';
 import type { LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
 
-const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM'] as const;
+const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM', 'actualInclinePct', 'actualLevel'] as const;
 
 type Found = { set: LogSetDoc; exercise: LogExerciseDoc };
 
@@ -41,13 +41,15 @@ function changes(base: WorkoutLogDoc, draft: WorkoutLogDoc): Change[] {
       const now = setsById(l).get(set.id);
       return now && sameExercise(now.exercise, old.exercise) ? now.set : null;
     };
+    // Incline is optional on a set (no key on sets from before cardio): no key and null are the same value.
+    const v = (x: LogSetDoc, k: (typeof ACTUALS)[number]) => x[k] ?? null;
     for (const k of ACTUALS) {
-      if (set[k] === old.set[k]) continue;
+      if (v(set, k) === v(old.set, k)) continue;
       out.push({
         state: (l) => {
           const now = on(l);
-          if (!now) return set[k] === old.set[k] ? 'same' : setsById(l).has(set.id) ? 'conflict' : 'same';
-          return now[k] === set[k] ? 'same' : now[k] === old.set[k] ? 'apply' : 'conflict';
+          if (!now) return v(set, k) === v(old.set, k) ? 'same' : setsById(l).has(set.id) ? 'conflict' : 'same';
+          return v(now, k) === v(set, k) ? 'same' : v(now, k) === v(old.set, k) ? 'apply' : 'conflict';
         },
         apply: (l) => updateActual(l, set.id, { [k]: set[k] }),
       });

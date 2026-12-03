@@ -227,9 +227,9 @@ describe('workout detail in one request (build 18)', () => {
     const { WORKOUT_DETAIL_SELECT } = await import('./workouts');
     const { WORKOUT_TREE_SELECT } = await import('@caltracker/shared');
     expect(WORKOUT_DETAIL_SELECT).not.toBe(WORKOUT_TREE_SELECT);
-    expect(WORKOUT_DETAIL_SELECT).toContain('exercises(name, tracking_type, youtube_url, exercise_overrides(workspace_id, youtube_url))');
+    expect(WORKOUT_DETAIL_SELECT).toContain('exercises(name, tracking_type, tracking_type_v2, per_side, youtube_url, exercise_overrides(workspace_id, youtube_url))');
     // Substitutes keep the plain exercise embed.
-    expect(WORKOUT_DETAIL_SELECT).toContain('workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type))');
+    expect(WORKOUT_DETAIL_SELECT).toContain('workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type, tracking_type_v2))');
   });
 
   it('reads the video rows from the tree: only this workspace’s pinned links, odd values skipped', async () => {

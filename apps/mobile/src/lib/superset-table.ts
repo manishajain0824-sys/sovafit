@@ -108,7 +108,7 @@ export const TABLE_MAX_EXERCISES = 3;
 /** The smallest number the table draws (pt, at the app's text size): below it the columns are too narrow to read. */
 export const TABLE_MIN_FONT = 14;
 /** How many characters each kind of number is planned for ("22.5" / "135", "12", "1:30", "2.5"). */
-const PLANNED_CHARS: Record<StepField, number> = { weight: 4, reps: 3, duration: 4, distance: 4 };
+const PLANNED_CHARS: Record<StepField, number> = { weight: 4, reps: 3, duration: 4, distance: 4, incline: 4, level: 3 };
 /** A digit of the bold logging font is about this much of its size wide. */
 const DIGIT_WIDTH = 0.56;
 /** Inside a box: its border and a little air each side. */
@@ -202,6 +202,122 @@ export function columnLabels(names: readonly string[]): string[] {
 export function tableNumberSize(text: string, columnWidth: number, logSize: number): number {
   const chars = Math.max(2, text.length);
   return Math.max(12, Math.min(logSize, Math.floor((columnWidth - BOX_PAD) / (chars * DIGIT_WIDTH))));
+}
+
+/**
+ * How wide each character of the logging number font (Bricolage Grotesque ExtraBold) is, as a share of the font size:
+ * its advance widths, read from the font file. Digits are not all as wide ("1" is about half a "0"), and ":" and "."
+ * are narrow, so a time like "30:00" or a weight like "132.5" is measured by its own characters. Anything else (a
+ * placeholder like "BW") counts as wide as the widest digit.
+ */
+const GLYPH_EM: Readonly<Record<string, number>> = {
+  '0': 0.67,
+  '1': 0.36,
+  '2': 0.613,
+  '3': 0.611,
+  '4': 0.638,
+  '5': 0.615,
+  '6': 0.662,
+  '7': 0.517,
+  '8': 0.661,
+  '9': 0.658,
+  '.': 0.252,
+  ':': 0.262,
+  '+': 0.534,
+  '-': 0.359,
+  '–': 0.545,
+};
+const WIDE_EM = 0.7;
+
+/** The text's width in ems of the logging number font. */
+export function numberWidthEm(text: string): number {
+  let em = 0;
+  for (const ch of text) em += GLYPH_EM[ch] ?? WIDE_EM;
+  return em;
+}
+
+/**
+ * What a logger box leaves for its number: its 4 pt padding and 1.5 pt border each side (the bigger focused border is
+ * only drawn while typing, when the box scrolls instead of wrapping), and 1 pt to spare. TIGHT_BOX_PAD: a box with
+ * 2 pt padding (a row of three or more boxes, see rowBoxes).
+ */
+export const ROW_BOX_PAD = 2 * 4 + 2 * 1.5 + 1;
+export const TIGHT_BOX_PAD = 2 * 2 + 2 * 1.5 + 1;
+
+/**
+ * How the classic logger shares a row between its boxes. Two boxes (weight × reps) split it evenly, as before. With
+ * three or more (a cardio row: time, distance and incline or level) the time box is half as wide again, since
+ * "30:00" is the longest number on the row, and every box keeps 2 pt padding instead of 4, so the numbers stay
+ * readable on an iPhone SE.
+ */
+/**
+ * A classic row of three or more boxes is too narrow for "DIST (MI)" or "INCLINE %" on one line at a readable size, so
+ * its headings go on two short lines ("DIST" over "MI", "INCL" over "%") and share one size (tightHeadingSize).
+ */
+export function tightHeading(heading: string): string {
+  const dist = /^DIST \((KM|MI)\)$/.exec(heading);
+  if (dist) return `DIST\n${dist[1]}`;
+  if (heading === 'INCLINE %') return 'INCL\n%';
+  if (heading === 'LEVEL') return 'LVL';
+  return heading.replace(' ', '\n');
+}
+
+/** A capital of the heading font (Bricolage Grotesque Medium), as a share of its size, and the headings' tracking. */
+const HEADING_EM = 0.66;
+const HEADING_TRACKING = 0.6;
+
+/**
+ * One size for every heading of a classic row of three or more boxes: the caption `size` when every line fits its box,
+ * else the size the longest line needs, unscaled (the text draws at `size × textScale`). Unknown width: `size`.
+ */
+export function tightHeadingSize(headings: readonly string[], boxWidths: readonly number[], size: number, textScale: number): number {
+  const scale = textScale > 0 ? textScale : 1;
+  let fit = Infinity;
+  headings.forEach((h, i) => {
+    const w = boxWidths[i] ?? 0;
+    if (w <= 0) return;
+    for (const line of h.split('\n')) {
+      fit = Math.min(fit, (w - 2 - line.length * HEADING_TRACKING) / (line.length * HEADING_EM));
+    }
+  });
+  if (fit >= size * scale) return size;
+  return Math.max(8, Math.floor(fit)) / scale;
+}
+
+export function rowBoxes(fields: readonly string[]): { flex: number[]; tight: boolean } {
+  const many = fields.length >= 3;
+  return { flex: fields.map((f) => (many && f === 'duration' ? 1.5 : 1)), tight: many };
+}
+/** The smallest number a logger box draws, on screen. */
+const MIN_DRAWN = 12;
+
+/**
+ * One size for the numbers of a whole table (every row of one exercise: a cardio row has four boxes, and "30:00" or
+ * "1:02:05" must never wrap): the logging `size` while every number fits its box at the phone's text size (so an
+ * ordinary weight × reps table looks exactly as before), else the largest size at which the widest one fits, the same
+ * for every box. `textScale` is the phone's text size as the box applies it (font scale, capped at the logger's
+ * maximum): the box draws `size × textScale`, so the fit is worked out at that size and given back unscaled.
+ * Unknown width (first layout): `size`.
+ */
+export function rowNumberSize(
+  texts: readonly string[],
+  boxWidth: number,
+  size: number,
+  textScale: number,
+  opts: { flex?: readonly number[]; pad?: number } = {},
+): number {
+  if (boxWidth <= 0) return size;
+  const scale = textScale > 0 ? textScale : 1;
+  const pad = opts.pad ?? ROW_BOX_PAD;
+  // The largest drawn size at which every text fits its own box (boxWidth is a 1-wide box; flex widens one).
+  let fit = Infinity;
+  texts.forEach((t, i) => {
+    const em = numberWidthEm(t);
+    if (em > 0) fit = Math.min(fit, (boxWidth * (opts.flex?.[i] ?? 1) - pad) / em);
+  });
+  if (fit >= size * scale) return size;
+  const drawn = Math.max(MIN_DRAWN, Math.floor(fit));
+  return Math.min(size, drawn / scale);
 }
 
 /** One set on a table line: its exercise (log id) and the set. */

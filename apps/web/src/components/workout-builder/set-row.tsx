@@ -18,7 +18,13 @@ import {
   weightUnitLabel,
   type UnitsLike,
   weightUnitOf,
+  inclineInput,
+  isCardio,
+  levelInput,
+  parseIncline,
+  parseLevel,
 } from '@caltracker/shared';
+import type { SetKind } from '@caltracker/shared';
 import type { TrackingType, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -239,7 +245,10 @@ type Props = {
 };
 
 /** Which box of a row has focus: the tray at the row's end shows its − / + (reps, weight) on touch screens. */
-type Focused = 'reps' | 'weight' | 'duration' | 'distance' | 'rest' | null;
+type Focused = 'reps' | 'weight' | 'duration' | 'distance' | 'incline' | 'level' | 'rest' | null;
+
+/** Cardio rows are a warm-up or a normal interval: never to failure, never a drop. */
+const CARDIO_KINDS: readonly SetKind[] = ['W', 'N'];
 
 /** One box in a set row, on the columns the header names (SetTable). */
 function Cell({ col, children }: { col: string; children: ReactNode }) {
@@ -309,7 +318,16 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
       <Icon name="close" size={18} />
     </button>
   );
-  const typeMenu = <SetTypeMenu kind={kind} setName={name} canDrop={canDrop} onPick={(k) => onChange(setKindPatch(k))} />;
+  const cardio = isCardio(trackingType);
+  const typeMenu = (
+    <SetTypeMenu
+      kind={kind}
+      setName={name}
+      canDrop={canDrop && !cardio}
+      onPick={(k) => onChange(setKindPatch(k))}
+      {...(cardio ? { kinds: CARDIO_KINDS } : {})}
+    />
+  );
 
   return (
     <div
@@ -403,6 +421,42 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
             onFocus={() => focusOn('distance')}
             onBlur={blur}
             onCommit={(n) => onChange({ targetDistanceM: n === null ? null : toMeters(n, distanceUnit) })}
+          />
+        </Cell>
+      ) : null}
+
+      {fields.includes('incline') ? (
+        <Cell col="incline">
+          <NumberInput
+            label="Incline (%)"
+            {...copied}
+            inputMode="decimal"
+            placeholder="%"
+            className={styles.narrow}
+            value={set.targetInclinePct ?? null}
+            format={(n) => inclineInput(n)}
+            parse={parseIncline}
+            onFocus={() => focusOn('incline')}
+            onBlur={blur}
+            onCommit={(n) => onChange({ targetInclinePct: n })}
+          />
+        </Cell>
+      ) : null}
+
+      {fields.includes('level') ? (
+        <Cell col="level">
+          <NumberInput
+            label="Level"
+            {...copied}
+            inputMode="numeric"
+            placeholder="lvl"
+            className={styles.narrow}
+            value={set.targetLevel ?? null}
+            format={(n) => levelInput(n)}
+            parse={parseLevel}
+            onFocus={() => focusOn('level')}
+            onBlur={blur}
+            onCommit={(n) => onChange({ targetLevel: n })}
           />
         </Cell>
       ) : null}

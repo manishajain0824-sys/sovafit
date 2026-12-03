@@ -3,7 +3,7 @@ import { OVERRIDE_PICTURE_COLUMNS, ownExerciseImages } from '@caltracker/shared'
 import { exercisePageTitle } from '@/lib/page-titles';
 import { getExercise } from '@/lib/page-data';
 import { notFound } from 'next/navigation';
-import { parseYoutubeUrl, toLibraryTrackingType, toTrackingType, youtubeFormSearchUrl } from '@caltracker/shared';
+import { parseYoutubeUrl, libraryKind, toLibraryTrackingType, youtubeFormSearchUrl } from '@caltracker/shared';
 import { ButtonLink, Card, Chip } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -51,7 +51,8 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
   const ownPictures = !isCustom && override.data ? ((await signOverridePictures(supabase, [override.data])).get(ex.id) ?? []) : [];
 
   const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-  const trackingLabel = TRACKING_LABELS[toTrackingType(ex.tracking_type)];
+  // A cardio machine or a sled reads as what newer builds track (tracking_type_v2), not the older kind.
+  const trackingLabel = TRACKING_LABELS[libraryKind(ex.tracking_type, ex.tracking_type_v2)];
   const secondary = ex.secondary_muscles.filter((m) => !ex.primary_muscles.includes(m));
 
   // Approved phone mockup (row 5): a full-screen page with ‹ Exercises and the star in a top bar that sticks, then the

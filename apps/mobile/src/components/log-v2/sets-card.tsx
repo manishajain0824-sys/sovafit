@@ -2,12 +2,12 @@
 // 30 Nov 2026). SET · LB · REPS headings at one size, no Last time column, round ticks, the done row in sage, the set
 // being worked on outlined. A half swipe left on a row shows a red Delete that needs a tap (the current logger's
 // swipe, built-in PanResponder + Animated); the row's "•••" stays as the visible way to the same actions.
-import { memo, useContext, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
+import { memo, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { UnitsLike } from '@caltracker/shared';
 import { TrashIcon } from '@/components/ui/icons';
-import { Cell, FieldNavContext, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
+import { Cell, FieldNavContext, SpeedCaption, useRowNumberSize, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
 import type { RowModel } from '@/lib/log-flow-model';
 import type { SetsCardModel } from '@/lib/logger-v2-rows';
 import { useLogLayout } from '@/lib/log-layout';
@@ -35,9 +35,13 @@ type RowProps = {
   page: number;
   order: number;
   handlers: TableHandlers;
+  /** The card's one number size for every row (useRowNumberSize over all its rows). */
+  numberSize: number | undefined;
+  /** Tells the card how wide a box is, for numberSize. */
+  onBoxWidth: (width: number) => void;
 };
 
-function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers }: RowProps) {
+function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers, numberSize, onBoxWidth }: RowProps) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
   const { width, height } = useWindowDimensions();
@@ -118,6 +122,8 @@ function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers
                 testID={`actual-${cell.field}-${id}`}
                 unitAt="none"
                 faded={false}
+                onWidth={ci === 0 ? onBoxWidth : undefined}
+                numberSize={numberSize}
                 disabled={false}
                 readOnly={readOnly}
                 nav={{ page, order: order * 10 + ci }}
@@ -193,6 +199,8 @@ export const SetRow = memo(
     a.recent === b.recent &&
     a.page === b.page &&
     a.order === b.order &&
+    a.numberSize === b.numberSize &&
+    a.onBoxWidth === b.onBoxWidth &&
     sameRow(a.row, b.row),
 );
 
@@ -255,13 +263,19 @@ export function SetsCard({
   // iPhone SE: tighter padding and gaps, so 3 sets and the buttons fit without scrolling (logger-v2-layout.ts).
   const compact = isCompact(width, height);
   const gap = compact ? space[1] : space[2];
+  // One number size for every row of the card, so rows never differ (a long number on one set shrinks them all).
+  const [cellWidth, setCellWidth] = useState(0);
+  const numberSize = useRowNumberSize(
+    model.rows.flatMap((r) => r.cells),
+    cellWidth,
+  );
   return (
     <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3], gap }]}>
       {/* The header and its optional subline sit together (no card gap between them), so the line reads as part of it. */}
       <View>
         <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
-            Sets
+            {model.title}
           </Text>
           {model.pill ? (
             <Pressable testID={`sets-pill-${idKey}`} onPress={onPill} accessibilityRole="button" accessibilityHint="What it means" style={[styles.pill, { borderRadius: radius.pill }]}>
@@ -288,6 +302,9 @@ export function SetsCard({
             key={`${h}-${i}`}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
             numberOfLines={1}
+            // "DIST (KM)" and "INCLINE %" on a four-box cardio row shrink a little rather than cut off.
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
             style={[text('caption'), styles.heading, i === 0 ? styles.setCol : styles.flex]}
           >
             {h}
@@ -298,23 +315,28 @@ export function SetsCard({
       </View>
       <View style={{ gap: compact ? 2 : space[1] }}>
         {model.rows.map((row, i) => (
-          <SetRow
-            key={row.setId}
-            row={row}
-            idKey={idKey}
-            units={units}
-            readOnly={readOnly}
-            recent={recentSetId === row.setId}
-            page={page}
-            order={i}
-            handlers={handlers}
-          />
+          <View key={row.setId}>
+            <SetRow
+              row={row}
+              idKey={idKey}
+              units={units}
+              readOnly={readOnly}
+              recent={recentSetId === row.setId}
+              page={page}
+              order={i}
+              handlers={handlers}
+              numberSize={numberSize}
+              onBoxWidth={setCellWidth}
+            />
+            <SpeedCaption row={row} idKey={idKey} />
+          </View>
         ))}
       </View>
-      {drop || onAddSet ? (
+      {(drop && !model.cardio) || onAddSet ? (
         <View style={[styles.buttons, { gap: space[2], marginTop: compact ? 2 : space[1] }]}>
-          {drop ? <CardButton testID={`drop-${idKey}`} title="Drop set" icon="↓" onPress={drop} /> : null}
-          {onAddSet ? <CardButton testID={`add-set-${idKey}`} title="Add set" icon="+" onPress={onAddSet} /> : null}
+          {/* Cardio has intervals, never drop sets. */}
+          {drop && !model.cardio ? <CardButton testID={`drop-${idKey}`} title="Drop set" icon="↓" onPress={drop} /> : null}
+          {onAddSet ? <CardButton testID={`add-set-${idKey}`} title={model.addTitle} icon="+" onPress={onAddSet} /> : null}
         </View>
       ) : null}
     </View>

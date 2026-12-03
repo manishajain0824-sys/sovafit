@@ -17,7 +17,7 @@ import {
   REMINDER_DELAY_MS,
   skippedSetCount,
   withoutUntouchedAdded,
-  parseClock,
+  parseClock, parseIncline, parseLevel,
   shouldAutoFinish,
   startLogFromWorkout,
   type LogStatus,
@@ -117,7 +117,7 @@ export function logChange(prev: WorkoutLogDoc | null, next: WorkoutLogDoc | null
   return { ended: next, clearTimers: true, banner: autoFinishNote(next) };
 }
 
-export type ActualField = 'reps' | 'weight' | 'duration' | 'distance';
+export type ActualField = 'reps' | 'weight' | 'duration' | 'distance' | 'incline' | 'level';
 
 /**
  * What the client typed into an actual box, as a number in the box's own unit (lb or kg, km or mi, seconds).
@@ -129,6 +129,15 @@ export function parseActualInput(text: string, field: ActualField): number | nul
   if (field === 'duration') {
     const s = parseClock(t);
     return s === null || Number.isNaN(s) || s > 86400 ? undefined : s;
+  }
+  // Treadmill incline: 0-40 %, one decimal. Machine level: a whole number, 0-100.
+  if (field === 'incline') {
+    const p = parseIncline(t);
+    return p === null || Number.isNaN(p) ? undefined : p;
+  }
+  if (field === 'level') {
+    const l = parseLevel(t);
+    return l === null || Number.isNaN(l) ? undefined : l;
   }
   if (!/^\d+(\.\d*)?$|^\.\d+$/.test(t)) return undefined;
   const v = Number(t);

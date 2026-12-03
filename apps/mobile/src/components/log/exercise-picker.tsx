@@ -142,7 +142,14 @@ export function ExercisePicker({
   }, [noHits, query]);
   const recentSet = useMemo(() => new Set(recent), [recent]);
   const loading = index === null && !error;
-  const pick = (r: ExerciseIndexRow) => onPick({ id: r.id, name: r.name, trackingType: r.trackingType });
+  const pick = (r: ExerciseIndexRow) =>
+    onPick({
+      id: r.id,
+      name: r.name,
+      trackingType: r.trackingType,
+      ...(r.defaultRows !== undefined ? { defaultRows: r.defaultRows } : {}),
+      ...(r.perSide !== undefined ? { perSide: r.perSide } : {}),
+    });
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>

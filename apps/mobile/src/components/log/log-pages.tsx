@@ -295,6 +295,8 @@ function SingleExercise({
         drop={drop}
         onDrop={(afterSetId) => handlers.onDrop(ex, afterSetId)}
         showMore={can.more}
+        addTitle={ex.words.add}
+        tagHeading={ex.cardio ? '#' : 'SET'}
       />
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
       {layout.split ? null : cardView}

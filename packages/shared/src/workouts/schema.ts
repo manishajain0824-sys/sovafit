@@ -5,6 +5,8 @@ import { FALLBACK_TRACKING_TYPE, TRACKING_TYPES } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS, sectionRuns } from './sections';
 import { fitSetTargets, targetFieldsFor, trackingTypeLabel } from './targets';
+import type { TargetField } from './targets';
+import { MAX_INCLINE_PCT, MAX_LEVEL } from './cardio';
 import { parseTempo } from './tempo';
 import { setHasAnyValue } from './set-values';
 
@@ -26,6 +28,13 @@ export const WorkoutSetDoc = z.object({
   targetWeightKg: z.number().min(0).max(1000).nullable(),
   targetDurationS: z.number().int().min(1).max(86400).nullable(),
   targetDistanceM: z.number().gt(0).max(1_000_000).nullable(),
+  /**
+   * Treadmill incline in % (0-40, one decimal), for cardio_incline exercises only. Optional: docs from before cardio,
+   * and from builds that don't know it, have no key (the server then keeps what it has).
+   */
+  targetInclinePct: z.number().min(0).max(MAX_INCLINE_PCT).nullable().optional(),
+  /** The machine's level / resistance / damper (0-100, whole), for cardio_level exercises only. Optional like incline. */
+  targetLevel: z.number().int().min(0).max(MAX_LEVEL).nullable().optional(),
   toFailure: z.boolean(),
   restSeconds: z.number().int().min(0).max(3600),
   note: z.string().max(500).nullable(),
@@ -80,6 +89,11 @@ export const WorkoutExerciseDoc = z.object({
    * exercise's weight is per dumbbell ("8 lb each"), see weight-basis.ts. Undefined when the reader didn't select it.
    */
   equipment: z.string().nullable().optional(),
+  /**
+   * The library's per-side wording, a display field like `equipment` (never saved): reps and time are per leg
+   * ("REPS / LEG", lunges) or per side ("REPS / SIDE"). Undefined when the reader didn't select it.
+   */
+  perSide: z.enum(['side', 'leg']).nullable().optional(),
   sets: z.array(WorkoutSetDoc).min(1).max(20),
   /** Docs saved before substitutes have none. */
   substitutes: z.array(WorkoutSubstituteDoc).max(MAX_SUBSTITUTES, 'Use at most 3 substitutes.').default([]),
@@ -107,13 +121,13 @@ const normalisedTempo = (t: string | null | undefined): string | null => {
 
 const dropRest = (s: WorkoutSetDoc): WorkoutSetDoc => (s.setType === 'drop' ? { ...s, restSeconds: 0 } : s);
 
-type TargetField = 'reps' | 'weight' | 'duration' | 'distance';
-
 const FIELD_LABELS: Record<TargetField, string> = {
   reps: 'Reps',
   weight: 'Weight',
   duration: 'Duration',
   distance: 'Distance',
+  incline: 'Incline',
+  level: 'Level',
 };
 
 const SET_FIELDS_BY_TARGET: ReadonlyArray<{
@@ -124,6 +138,8 @@ const SET_FIELDS_BY_TARGET: ReadonlyArray<{
   { field: 'weight', keys: ['targetWeightKg'] },
   { field: 'duration', keys: ['targetDurationS'] },
   { field: 'distance', keys: ['targetDistanceM'] },
+  { field: 'incline', keys: ['targetInclinePct'] },
+  { field: 'level', keys: ['targetLevel'] },
 ];
 
 type IssueSink = { addIssue: (issue: { code: 'custom'; message: string; path: PropertyKey[] }) => void };
@@ -142,7 +158,7 @@ function checkSets(sets: readonly WorkoutSetDoc[], trackingType: TrackingType, p
     for (const { field, keys } of SET_FIELDS_BY_TARGET) {
       if (allowed.includes(field)) continue;
       for (const key of keys) {
-        if (s[key] !== null) {
+        if (s[key] !== null && s[key] !== undefined) {
           ctx.addIssue({
             code: 'custom',
             message: `${FIELD_LABELS[field]} doesn't apply to ${trackingTypeLabel(trackingType)}.`,

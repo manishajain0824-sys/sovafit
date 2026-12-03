@@ -15,6 +15,7 @@ import {
   weightUnitLabel,
   targetFieldsFor,
   toTrackingType,
+  isCardio,
   type LogSetDoc,
   type TrackingType,
   type WeightOpts,
@@ -49,7 +50,14 @@ export function draftFor(set: LogSetDoc, trackingType: TrackingType, units: Unit
 }
 
 function actualText(s: LogSetDoc, t: TrackingType, units: UnitsLike, opts: WeightOpts = {}): string {
-  const values = { reps: s.actualReps, weightKg: s.actualWeightKg, durationS: s.actualDurationS, distanceM: s.actualDistanceM };
+  const values = {
+    reps: s.actualReps,
+    weightKg: s.actualWeightKg,
+    durationS: s.actualDurationS,
+    distanceM: s.actualDistanceM,
+    inclinePct: s.actualInclinePct ?? null,
+    level: s.actualLevel ?? null,
+  };
   return formatResult(values, t, units, opts) ?? '–';
 }
 
@@ -60,7 +68,12 @@ function actualText(s: LogSetDoc, t: TrackingType, units: UnitsLike, opts: Weigh
 export function plannedText(t: LogSetDoc['target'], trackingType: TrackingType, units: UnitsLike, opts: WeightOpts = {}): string {
   const single = t.repsMin !== null && (t.repsMax === null || t.repsMax === t.repsMin);
   if (!t.toFailure && (single || t.repsMin === null)) {
-    const same = formatResult({ reps: t.repsMin, weightKg: t.weightKg, durationS: t.durationS, distanceM: t.distanceM }, trackingType, units, opts);
+    const same = formatResult(
+      { reps: t.repsMin, weightKg: t.weightKg, durationS: t.durationS, distanceM: t.distanceM, inclinePct: t.inclinePct ?? null, level: t.level ?? null },
+      trackingType,
+      units,
+      opts,
+    );
     if (same) return same;
   }
   return formatLogSetTarget(t, trackingType, units, opts);
@@ -131,7 +144,7 @@ export function PlannedVsActual({
                 const substitute = substituteStatus(ex, log.status !== 'in_progress');
                 // Weight per side: every weight reads "/ side", the per-side number as logged.
                 // A dumbbell or kettlebell exercise reads "8 lb each" instead (board WB4).
-                const side: WeightOpts = { weightPerSide: showsWeightPerSide(ex), weightEach: eachIds.has(ex.exerciseId) };
+                const side: WeightOpts = { weightPerSide: showsWeightPerSide(ex), weightEach: eachIds.has(ex.exerciseId), perSide: ex.perSide };
                 const swapped =
                   !substitute && ex.swappedFromExerciseId ? (swappedFrom[ex.swappedFromExerciseId] ?? 'another exercise') : null;
                 // Only a log that followed a plan (even one deleted since) has added exercises; an unplanned one is
@@ -159,7 +172,7 @@ export function PlannedVsActual({
                     <table className={styles.table} aria-label={ex.exerciseName}>
                       <thead>
                         <tr>
-                          <th scope="col">Set</th>
+                          <th scope="col">{isCardio(ex.trackingType) ? '#' : 'Set'}</th>
                           <th scope="col">Planned</th>
                           <th scope="col">Actual</th>
                         </tr>

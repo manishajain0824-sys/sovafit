@@ -1,5 +1,6 @@
 import type { ExercisePick } from '../workouts/doc-ops';
 import { targetFieldsFor } from '../workouts/targets';
+import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
 import { stepSetValue, type StepField } from './steppers';
@@ -15,7 +16,7 @@ export const MAX_LOG_SETS = 30;
 const MAX_SETS = MAX_LOG_SETS;
 
 export type ActualPatch = Partial<
-  Pick<LogSetDoc, 'actualReps' | 'actualWeightKg' | 'actualDurationS' | 'actualDistanceM'>
+  Pick<LogSetDoc, 'actualReps' | 'actualWeightKg' | 'actualDurationS' | 'actualDistanceM' | 'actualInclinePct' | 'actualLevel'>
 >;
 
 const emptyTarget = (restSeconds: number | null): LogSetTarget => ({
@@ -101,6 +102,8 @@ export function completeSetWith(
       actualWeightKg: s.actualWeightKg ?? values.weightKg,
       actualDurationS: s.actualDurationS ?? values.durationS,
       actualDistanceM: s.actualDistanceM ?? values.distanceM,
+      ...(values.inclinePct !== undefined ? { actualInclinePct: s.actualInclinePct ?? values.inclinePct } : {}),
+      ...(values.level !== undefined ? { actualLevel: s.actualLevel ?? values.level } : {}),
       completedAt: nowIso,
     };
   });
@@ -124,6 +127,8 @@ const ACTUAL_KEY: Record<StepField, keyof ActualPatch> = {
   reps: 'actualReps',
   duration: 'actualDurationS',
   distance: 'actualDistanceM',
+  incline: 'actualInclinePct',
+  level: 'actualLevel',
 };
 
 /**
@@ -143,7 +148,7 @@ export function stepActual(
   const key = ACTUAL_KEY[field];
   const set = log.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets)).find((s) => s.id === setId);
   if (!set) return log;
-  const from = set[key] ?? shown;
+  const from = set[key] ?? shown ?? null;
   const next = stepSetValue(field, from, direction, units);
   if (next === set[key]) return log;
   return updateActual(log, setId, { [key]: next });
@@ -257,6 +262,8 @@ function swapSnapshot(ex: LogExerciseDoc): LogSwapSnapshot {
       actualWeightKg: s.actualWeightKg,
       actualDurationS: s.actualDurationS,
       actualDistanceM: s.actualDistanceM,
+      ...(s.actualInclinePct !== undefined ? { actualInclinePct: s.actualInclinePct } : {}),
+      ...(s.actualLevel !== undefined ? { actualLevel: s.actualLevel } : {}),
     })),
   };
 }
@@ -273,7 +280,14 @@ export function activeSwap(ex: Pick<LogExerciseDoc, 'exerciseId' | 'swappedFrom'
 /** Which numbers an exercise of this tracking type uses. */
 function usedFields(trackingType: LogExerciseDoc['trackingType']) {
   const keep = targetFieldsFor(trackingType);
-  return { reps: keep.includes('reps'), weight: keep.includes('weight'), duration: keep.includes('duration'), distance: keep.includes('distance') };
+  return {
+    reps: keep.includes('reps'),
+    weight: keep.includes('weight'),
+    duration: keep.includes('duration'),
+    distance: keep.includes('distance'),
+    incline: keep.includes('incline'),
+    level: keep.includes('level'),
+  };
 }
 
 /**
@@ -291,7 +305,7 @@ export function swapLogExercise(
 ): WorkoutLogDoc {
   const current = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
   if (current && activeSwap(current)?.exerciseId === ex.id) return undoSwapLogExercise(log, logExerciseId, nowIso);
-  const { reps, weight, duration, distance } = usedFields(ex.trackingType);
+  const { reps, weight, duration, distance, incline, level } = usedFields(ex.trackingType);
   return mapExercise(
     log,
     logExerciseId,
@@ -318,11 +332,16 @@ export function swapLogExercise(
           weightKg: weight ? s.target.weightKg : null,
           durationS: duration ? s.target.durationS : null,
           distanceM: distance ? s.target.distanceM : null,
+          // Incline is optional on the doc: cleared where it is present and the new exercise has none.
+          ...(s.target.inclinePct !== undefined ? { inclinePct: incline ? s.target.inclinePct : null } : {}),
+          ...(s.target.level !== undefined ? { level: level ? s.target.level : null } : {}),
         },
         actualReps: reps ? s.actualReps : null,
         actualWeightKg: weight ? s.actualWeightKg : null,
         actualDurationS: duration ? s.actualDurationS : null,
         actualDistanceM: distance ? s.actualDistanceM : null,
+        ...(s.actualInclinePct !== undefined ? { actualInclinePct: incline ? s.actualInclinePct : null } : {}),
+        ...(s.actualLevel !== undefined ? { actualLevel: level ? s.actualLevel : null } : {}),
       })),
     }),
     nowIso,
@@ -346,7 +365,7 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
     (cur) => {
       const snap = activeSwap(cur);
       if (!snap) return cur;
-      const { reps, weight, duration, distance } = usedFields(snap.trackingType);
+      const { reps, weight, duration, distance, incline, level } = usedFields(snap.trackingType);
       // What the swapped-in exercise uses: those numbers are the coach's now; the others the swap cleared.
       const now = usedFields(cur.trackingType);
       const before = new Map(snap.sets.map((s) => [s.id, s]));
@@ -363,11 +382,19 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
             weightKg: weight ? target.weightKg : null,
             durationS: duration ? target.durationS : null,
             distanceM: distance ? target.distanceM : null,
+            ...(target.inclinePct !== undefined ? { inclinePct: incline ? target.inclinePct : null } : {}),
+            ...(target.level !== undefined ? { level: level ? target.level : null } : {}),
           },
           actualReps: reps ? (now.reps ? s.actualReps : (was?.actualReps ?? null)) : null,
           actualWeightKg: weight ? (now.weight ? s.actualWeightKg : (was?.actualWeightKg ?? null)) : null,
           actualDurationS: duration ? (now.duration ? s.actualDurationS : (was?.actualDurationS ?? null)) : null,
           actualDistanceM: distance ? (now.distance ? s.actualDistanceM : (was?.actualDistanceM ?? null)) : null,
+          ...(s.actualInclinePct !== undefined || was?.actualInclinePct !== undefined
+            ? { actualInclinePct: incline ? (now.incline ? (s.actualInclinePct ?? null) : (was?.actualInclinePct ?? null)) : null }
+            : {}),
+          ...(s.actualLevel !== undefined || was?.actualLevel !== undefined
+            ? { actualLevel: level ? (now.level ? (s.actualLevel ?? null) : (was?.actualLevel ?? null)) : null }
+            : {}),
         };
       });
       const restored: LogExerciseDoc = {
@@ -394,7 +421,7 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
 }
 
 /**
- * Adds a library exercise for this session only: a straight block of 3 empty sets. With `afterBlockId` ("+ Exercise"
+ * Adds a library exercise for this session only: a straight block of 3 empty sets (one row for cardio: startingRows). With `afterBlockId` ("+ Exercise"
  * on a page) it goes right after that block, in the same section (after a whole superset or pick-one group, never
  * inside one); without it, or for an unknown block, at the end of the workout, outside any section.
  */
@@ -423,7 +450,8 @@ export function addLogExercise(
         note: null,
         substituteId: null,
         substituteOptions: [],
-        sets: Array.from({ length: DEFAULT_SETS }, () => ({
+        ...(ex.perSide !== undefined ? { perSide: ex.perSide } : {}),
+        sets: Array.from({ length: startingRows(ex.trackingType, DEFAULT_SETS, ex.defaultRows) }, () => ({
           id: makeId(),
           setType: 'normal' as const,
           target: emptyTarget(null),

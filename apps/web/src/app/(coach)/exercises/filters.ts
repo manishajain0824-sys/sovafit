@@ -14,6 +14,11 @@ export const TRACKING_LABELS = {
   weight: 'Weight only',
   reps_time: 'Reps and time',
   weight_reps_time: 'Weight, reps and time',
+  // A built-in's tracking_type_v2 (libraryKind): cardio machines, and sleds and carries.
+  cardio: 'Time and distance',
+  cardio_incline: 'Time, distance and incline',
+  cardio_level: 'Time, distance and level',
+  weight_distance: 'Weight and distance',
 } as const;
 
 /** Escapes LIKE wildcards so user input matches literally. */
