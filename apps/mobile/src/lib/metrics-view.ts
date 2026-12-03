@@ -3,24 +3,29 @@
 import {
   METRIC_CATALOGUE,
   METRIC_KEYS,
+  canDeleteMetricEntry,
   canEditMetricEntry,
   formatMetricDelta,
   formatMetricValue,
   formatShortDate,
   metricDailyEntries,
+  metricDefinition,
+  metricScopeChip,
   metricSummary,
   metricToDisplay,
   metricUnit,
+  type AnyMetricDefinition,
   type IsoDate,
   type MetricEntry,
-  type MetricKey,
   type MetricRange,
+  type MetricRef,
+  type MetricTileKey,
   type Units,
 } from '@caltracker/shared';
 import type { SeriesPoint } from '@caltracker/shared';
 
 /** Where a value came from, in the client's words: "logged by you", "logged by Luca", "InBody scan", "from Apple Health". */
-export function metricSourceLabel(entry: MetricEntry, coachFirstName: string | null): string {
+export function metricSourceLabel(entry: MetricEntry<string>, coachFirstName: string | null): string {
   if (entry.source === 'apple_health') return 'from Apple Health';
   if (entry.source === 'inbody_scan') return 'InBody scan';
   return entry.enteredBy === 'client' ? 'logged by you' : `logged by ${coachFirstName ?? 'your coach'}`;
@@ -28,9 +33,10 @@ export function metricSourceLabel(entry: MetricEntry, coachFirstName: string | n
 
 /**
  * How the client may change an entry here: 'metric' (their own Metrics entry), 'weighin' (a weight they logged before
- * Metrics, kept in the older body table), or null (their coach's, a scan, or Apple Health's).
+ * Metrics, kept in the older body table), or null (their coach's, a scan, or Apple Health's). The same for a custom
+ * metric's values: only the ones the client typed in.
  */
-export function clientEditKind(entry: MetricEntry): 'metric' | 'weighin' | null {
+export function clientEditKind(entry: MetricEntry<string>): 'metric' | 'weighin' | null {
   if (canEditMetricEntry(entry, 'client')) return 'metric';
   if (entry.origin === 'body_measurements' && entry.source === 'manual' && entry.enteredBy === 'client' && entry.metricKey === 'weight_kg') {
     return 'weighin';
@@ -38,14 +44,31 @@ export function clientEditKind(entry: MetricEntry): 'metric' | 'weighin' | null 
   return null;
 }
 
-/** The value as the number and unit shown separately ("72.3", "kg"; "18.2", "%"). */
-export function metricParts(key: MetricKey, stored: number, units: Units): { value: string; unit: string } {
-  return { value: metricToDisplay(key, stored, units).toFixed(METRIC_CATALOGUE[key].decimals), unit: metricUnit(key, units) };
+/**
+ * Whether the client may delete an entry here: their own Metrics entries (typed in or from Apple Health, custom metrics
+ * too) and their weigh-ins from before Metrics. Not the coach's entries or scan values.
+ */
+export function clientCanDelete(entry: MetricEntry<string>): boolean {
+  return canDeleteMetricEntry(entry, 'client') || clientEditKind(entry) === 'weighin';
 }
 
+/** The value as the number and unit shown separately ("72.3", "kg"; "18.2", "%"; "42", "reps"). */
+export function metricParts(metric: MetricRef, stored: number, units: Units): { value: string; unit: string } {
+  const def = metricDefinition(metric);
+  return { value: metricToDisplay(def, stored, units).toFixed(def.decimals), unit: metricUnit(def, units) };
+}
+
+/** The expanded custom tile's line about who made the metric. */
+export const METRIC_OWNER_LINE: Record<'you' | 'coach', string> = { you: 'Your own metric', coach: 'From your coach' };
+
 export interface MetricRow {
-  key: MetricKey;
+  key: MetricTileKey;
+  def: AnyMetricDefinition;
   label: string;
+  /** "Added by you" on a metric the client made; null otherwise (built-in, or the coach's). */
+  chip: string | null;
+  /** A custom metric's maker ("Your own metric" / "From your coach"); null for the six built-in ones. */
+  owner: 'you' | 'coach' | null;
   /** "72.3", or "" with nothing logged (the row then says "Not logged yet" instead). */
   value: string;
   unit: string;
@@ -55,27 +78,36 @@ export interface MetricRow {
   change: string | null;
   /** The trend line's points in the range, oldest first (stored units). */
   points: SeriesPoint[];
-  latest: MetricEntry | null;
+  latest: MetricEntry<MetricTileKey> | null;
 }
 
-/** One row per metric, in catalogue order. "Latest" is the newest value at all; change and line follow the range. */
+/**
+ * One row per metric: the six built-in ones in catalogue order, then `customTiles` (clientCustomTiles: the custom
+ * metrics the layout shows) in their order. "Latest" is the newest value at all; change and line follow the range.
+ */
 export function metricRows(
-  entries: readonly MetricEntry[],
+  entries: readonly MetricEntry<MetricTileKey>[],
   range: MetricRange,
   units: Units,
   today: IsoDate,
   coachFirstName: string | null,
+  customTiles: readonly AnyMetricDefinition[] = [],
 ): MetricRow[] {
-  return METRIC_KEYS.map((key) => {
+  const defs: AnyMetricDefinition[] = [...METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]), ...customTiles];
+  return defs.map((def) => {
+    const key = def.key;
     const latest = metricDailyEntries(entries, key).at(-1) ?? null;
     const summary = metricSummary(entries, key, range, today);
-    const parts = latest ? metricParts(key, latest.value, units) : { value: '', unit: metricUnit(key, units) };
+    const parts = latest ? metricParts(def, latest.value, units) : { value: '', unit: metricUnit(def, units) };
     return {
       key,
-      label: METRIC_CATALOGUE[key].label,
+      def,
+      label: def.label,
+      chip: metricScopeChip(def, 'client', ''),
+      owner: def.custom ? (def.createdBy === 'client' ? 'you' : 'coach') : null,
       ...parts,
       meta: latest ? `${dayLabel(latest.measuredOn, today)} · ${metricSourceLabel(latest, coachFirstName)}` : 'Not logged yet',
-      change: summary.change === null ? null : formatMetricDelta(key, summary.change, units),
+      change: summary.change === null ? null : formatMetricDelta(def, summary.change, units),
       points: summary.points,
       latest,
     };
@@ -87,7 +119,7 @@ function dayLabel(date: IsoDate, today: IsoDate): string {
 }
 
 /** Every entry of one metric, newest first (several on one day all show, so each can be changed). */
-export function metricHistory(entries: readonly MetricEntry[], key: MetricKey): MetricEntry[] {
+export function metricHistory<K extends string>(entries: readonly MetricEntry<K>[], key: K): MetricEntry<K>[] {
   return entries
     .filter((e) => e.metricKey === key)
     .sort((a, b) =>
@@ -98,15 +130,22 @@ export function metricHistory(entries: readonly MetricEntry[], key: MetricKey): 
 }
 
 /** A row's entries other than the latest one (which the row itself shows), newest first. */
-export function earlierEntries(entries: readonly MetricEntry[], key: MetricKey, latest: MetricEntry | null): MetricEntry[] {
+export function earlierEntries<K extends string>(entries: readonly MetricEntry<K>[], key: K, latest: MetricEntry<string> | null): MetricEntry<K>[] {
   return metricHistory(entries, key).filter((e) => !latest || e.origin !== latest.origin || e.id !== latest.id || e.metricKey !== latest.metricKey);
 }
 
 /** The log sheet's hint: "Last: 70.5 kg on 12 Nov (InBody scan)", or null with nothing logged. */
-export function lastValueLine(entries: readonly MetricEntry[], key: MetricKey, units: Units, today: IsoDate, coachFirstName: string | null): string | null {
-  const last = metricDailyEntries(entries, key).at(-1);
+export function lastValueLine(
+  entries: readonly MetricEntry<string>[],
+  metric: MetricRef,
+  units: Units,
+  today: IsoDate,
+  coachFirstName: string | null,
+): string | null {
+  const def = metricDefinition(metric);
+  const last = metricDailyEntries(entries, def.key).at(-1);
   if (!last) return null;
-  return `Last: ${formatMetricValue(key, last.value, units)} on ${formatShortDate(last.measuredOn, today)} (${metricSourceLabel(last, coachFirstName)})`;
+  return `Last: ${formatMetricValue(def, last.value, units)} on ${formatShortDate(last.measuredOn, today)} (${metricSourceLabel(last, coachFirstName)})`;
 }
 
 /** The Progress tab's Metrics row: the latest weight, then "Weight · −2.1 kg in 3 months · from Apple Health". */

@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { METRIC_RANGES, METRIC_RANGE_LABELS, formatMetricValue, formatShortDate, localToday, type MetricEntry, type MetricKey, type MetricRange } from '@caltracker/shared';
+import { METRIC_RANGES, METRIC_RANGE_LABELS, formatMetricValue, formatShortDate, isMetricKey, localToday, type MetricEntry, type MetricKey, type MetricRange, type MetricTileKey } from '@caltracker/shared';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
 import { LogMetricSheet } from '@/components/metrics/log-metric-sheet';
 import { HeartTile, LinkRow, Sparkline } from '@/components/metrics/parts';
@@ -23,6 +23,9 @@ import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
 const HISTORY_SHOWN = 8;
+
+/** A value of one of the six built-in metrics (the log sheet's picker), not a custom metric's. */
+const isBuiltIn = (e: MetricEntry<MetricTileKey>): e is MetricEntry => isMetricKey(e.metricKey);
 
 /**
  * Metrics (approved "Client app · Metrics" board): "+ Log", Connect Apple Health (or its status once connected), the
@@ -45,7 +48,7 @@ export default function MetricsScreen() {
   const body = useBody(pull.refreshKey + savedKey);
   const health = useAppleHealth();
   const [range, setRange] = useState<MetricRange>('3m');
-  const [open, setOpen] = useState<MetricKey | null>(null);
+  const [open, setOpen] = useState<MetricTileKey | null>(null);
   const [sheet, setSheet] = useState<{ key: MetricKey; editing: MetricEntry | null } | null>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const today = localToday();
@@ -128,9 +131,14 @@ export default function MetricsScreen() {
                   key={r.key}
                   row={r}
                   expanded={open === r.key}
-                  onToggle={() => (r.latest ? setOpen((k) => (k === r.key ? null : r.key)) : setSheet({ key: r.key, editing: null }))}
+                  onToggle={() => {
+                    if (r.latest) setOpen((k) => (k === r.key ? null : r.key));
+                    else if (isMetricKey(r.key)) setSheet({ key: r.key, editing: null });
+                  }}
                   history={open === r.key && entries ? earlierEntries(entries, r.key, r.latest) : []}
-                  onEdit={(e) => setSheet({ key: e.metricKey, editing: e })}
+                  onEdit={(e) => {
+                    if (isBuiltIn(e)) setSheet({ key: e.metricKey, editing: e });
+                  }}
                   coachFirst={coachFirst}
                   today={today}
                 />
@@ -198,8 +206,8 @@ function MetricRowView({
   row: MetricRow;
   expanded: boolean;
   onToggle: () => void;
-  history: MetricEntry[];
-  onEdit: (e: MetricEntry) => void;
+  history: MetricEntry<MetricTileKey>[];
+  onEdit: (e: MetricEntry<MetricTileKey>) => void;
   coachFirst: string | null;
   today: string;
 }) {
@@ -271,7 +279,7 @@ function MetricRowView({
             return (
               <View key={`${e.origin}-${e.id}-${e.metricKey}`} style={[styles.row, styles.entry, { gap: space[2.5] }]} testID={`metric-entry-${e.id}`}>
                 <View style={styles.flex}>
-                  <Text style={text('sectionHeading')}>{formatMetricValue(e.metricKey, e.value, units)}</Text>
+                  <Text style={text('sectionHeading')}>{formatMetricValue(row.def, e.value, units)}</Text>
                   <Text style={text('caption')}>{`${when} · ${metricSourceLabel(e, coachFirst)}`}</Text>
                 </View>
                 {mine ? (

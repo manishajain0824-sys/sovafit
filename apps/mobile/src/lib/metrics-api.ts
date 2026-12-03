@@ -3,11 +3,37 @@
 // Writes go to body_metrics, which RLS limits to the client's own entries marked as theirs; scans and old weigh-ins
 // stay where they are (body-api.ts). Apple Health samples go through sync_apple_health_metrics, so a re-sync updates
 // instead of adding duplicates.
+// Custom metrics (custom_metrics): RLS shows the client every all-client one and their own; a client adds their own
+// (client_id = themselves; the database marks it as client-made) and may only rename or archive those.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
-import { readAllPages, toMetricEntries, type IsoDate, type MetricEntry, type MetricKey } from '@caltracker/shared';
+import {
+  readAllPages,
+  toMetricEntries,
+  toMetricTileEntries,
+  validateClientMetric,
+  validateCustomMetricName,
+  type CustomMetricKind,
+  type IsoDate,
+  type MetricEntry,
+  type MetricEntryRow,
+  type MetricTileKey,
+} from '@caltracker/shared';
 import { progressCachePrefix } from './device-cache-keys';
-import { DELETE_CHUNK, appleHealthBatches, chunk, sendBatches, parseCachedMetrics, serializeMetrics, type AppleHealthSample } from './metrics-logic';
+import {
+  DELETE_CHUNK,
+  appleHealthBatches,
+  chunk,
+  sendBatches,
+  parseCachedMetrics,
+  parseCachedMetricsBundle,
+  serializeMetrics,
+  serializeMetricsBundle,
+  toCustomMetricRecord,
+  toMetricLayout,
+  type AppleHealthSample,
+  type MetricsBundle,
+} from './metrics-logic';
 import { requireMyId } from './me';
 import { supabase } from './supabase';
 
@@ -15,9 +41,29 @@ export const METRICS_LOAD_FAILED = 'Something went wrong. Pull down to try again
 export const METRIC_SAVE_FAILED = 'Could not save that. Check your connection and try again.';
 export const METRIC_DELETE_FAILED = 'Could not delete that entry. Check your connection and try again.';
 export const APPLE_HEALTH_SYNC_FAILED = 'Could not bring in your Apple Health data. Try again later.';
+export const METRIC_ADD_FAILED = 'Could not add that metric. Check your connection and try again.';
+export const METRIC_INVALID = 'Enter a name of up to 40 characters, and a unit of up to 10.';
+export const METRIC_RENAME_FAILED = 'Could not rename that metric. Check your connection and try again.';
+export const METRIC_REMOVE_FAILED = 'Could not remove that metric. Check your connection and try again.';
+export const METRIC_NAME_TAKEN = 'You already have a metric with that name.';
 
-// Under the Progress prefix, so Sign out forgets it (keysToForget).
+/** Adding or renaming a metric to a name the client (or every client) already has. */
+export class MetricNameTakenError extends Error {
+  constructor() {
+    super(METRIC_NAME_TAKEN);
+    this.name = 'MetricNameTakenError';
+  }
+}
+
+export type { MetricsBundle };
+
+// Under the Progress prefix, so Sign out forgets them (keysToForget). The first copy (built-in metrics only) stays as
+// it is for the Progress tab and older builds; the bundle (custom metrics and layout too) has its own versioned key.
 const cacheKey = (userId: string, workspaceId: string) => `${progressCachePrefix(userId)}metrics.${workspaceId}`;
+const bundleCacheKey = (userId: string, workspaceId: string) => `${progressCachePrefix(userId)}metrics:v2:${workspaceId}`;
+
+/** The custom metric columns the app reads (with its scope and who made it). Older builds read fewer; that is fine. */
+const CUSTOM_COLUMNS = 'id, name, kind, unit_label, min, max, decimals, archived_at, client_id, created_by_role';
 
 function warn(what: string, error: { message: string }): void {
   console.warn(`[metrics] ${what}: ${error.message}`);
@@ -40,10 +86,10 @@ export async function readCachedMetrics(userId: string, workspaceId: string): Pr
   }
 }
 
-/** Every Metrics value of the signed-in client with this coach, newest first. Saves a copy on the phone. */
-export async function fetchMyMetrics(userId: string, workspaceId: string): Promise<MetricEntry[]> {
+/** Every metric_entries row of the signed-in client with this coach, newest first. */
+function readMyMetricRows(userId: string, workspaceId: string): Promise<MetricEntryRow[]> {
   // Page by page: the server returns at most 1000 rows per request (see readAllPages).
-  const rows = await readAllPages(async (from, to) => {
+  return readAllPages(async (from, to) => {
     const { data, error } = await supabase
       .from('metric_entries')
       .select('origin, id, metric_key, value, measured_on, measured_at, created_at, source, entered_by_role, external_id')
@@ -61,9 +107,48 @@ export async function fetchMyMetrics(userId: string, workspaceId: string): Promi
     }
     return data;
   });
-  const entries = toMetricEntries(rows);
+}
+
+/** Every built-in Metrics value of the signed-in client with this coach, newest first. Saves a copy on the phone. */
+export async function fetchMyMetrics(userId: string, workspaceId: string): Promise<MetricEntry[]> {
+  const entries = toMetricEntries(await readMyMetricRows(userId, workspaceId));
   void AsyncStorage.setItem(cacheKey(userId, workspaceId), serializeMetrics(entries)).catch(() => undefined);
   return entries;
+}
+
+/** The bundle saved on the phone by the last successful read, or null. */
+export async function readCachedMetricsBundle(userId: string, workspaceId: string): Promise<MetricsBundle | null> {
+  try {
+    return parseCachedMetricsBundle(await AsyncStorage.getItem(bundleCacheKey(userId, workspaceId)));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Everything the Metrics screen shows: every value (custom metrics' too), the custom metrics the client can see
+ * (archived ones too, so their history still reads), and the tile layout that applies to them. Saves a copy on the phone.
+ */
+export async function fetchMyMetricsBundle(userId: string, workspaceId: string): Promise<MetricsBundle> {
+  const [rows, customs, layout] = await Promise.all([
+    readMyMetricRows(userId, workspaceId),
+    supabase.from('custom_metrics').select(CUSTOM_COLUMNS).eq('workspace_id', workspaceId).order('created_at'),
+    supabase.rpc('my_metric_layout', { p_workspace: workspaceId }),
+  ]);
+  if (customs.error || layout.error) {
+    warn('load', (customs.error ?? layout.error)!);
+    throw new Error(METRICS_LOAD_FAILED);
+  }
+  const bundle: MetricsBundle = {
+    entries: toMetricTileEntries(rows),
+    customs: customs.data.flatMap((c) => {
+      const r = toCustomMetricRecord(c);
+      return r ? [r] : [];
+    }),
+    layout: toMetricLayout(layout.data),
+  };
+  void AsyncStorage.setItem(bundleCacheKey(userId, workspaceId), serializeMetricsBundle(bundle)).catch(() => undefined);
+  return bundle;
 }
 
 /**
@@ -72,7 +157,7 @@ export async function fetchMyMetrics(userId: string, workspaceId: string): Promi
  */
 export async function saveMyMetric(input: {
   workspaceId: string;
-  metricKey: MetricKey;
+  metricKey: MetricTileKey;
   measuredOn: IsoDate;
   value: number;
   id?: string;
@@ -111,6 +196,52 @@ export async function deleteMyMetric(id: string): Promise<void> {
   if (error || data.length === 0) {
     if (error) warn('delete', error);
     throw new Error(METRIC_DELETE_FAILED);
+  }
+}
+
+/**
+ * Adds a metric of the client's own (only they and their coach see it), with its kind's fixed range. Throws
+ * MetricNameTakenError when they (or every client) already have one by that name.
+ */
+export async function addMyMetric(
+  workspaceId: string,
+  userId: string,
+  input: { name: string; kind: CustomMetricKind; unitLabel?: string },
+): Promise<{ id: string }> {
+  const checked = validateClientMetric(input);
+  if (!checked.ok) throw withCode(METRIC_INVALID, { code: checked.code, message: checked.code });
+  const m = checked.value;
+  const { data, error } = await supabase
+    .from('custom_metrics')
+    .insert({ workspace_id: workspaceId, client_id: userId, name: m.name, kind: m.kind, unit_label: m.unitLabel, min: m.min, max: m.max, decimals: m.decimals })
+    .select('id')
+    .single();
+  if (error?.code === '23505') throw new MetricNameTakenError();
+  if (error || !data) {
+    if (error) warn('add', error);
+    throw new Error(METRIC_ADD_FAILED);
+  }
+  return { id: data.id };
+}
+
+/** Renames one of the client's own metrics (the database refuses anyone else's). */
+export async function renameMyMetric(id: string, name: string): Promise<void> {
+  const checked = validateCustomMetricName(name);
+  if (!checked.ok) throw withCode(METRIC_INVALID, { code: checked.code, message: checked.code });
+  const { data, error } = await supabase.from('custom_metrics').update({ name: checked.value }).eq('id', id).select('id');
+  if (error?.code === '23505') throw new MetricNameTakenError();
+  if (error || data.length === 0) {
+    if (error) warn('rename', error);
+    throw new Error(METRIC_RENAME_FAILED);
+  }
+}
+
+/** Removes one of the client's own metrics: archived, so the coach still sees its history; its tile goes away. */
+export async function removeMyMetric(id: string): Promise<void> {
+  const { data, error } = await supabase.from('custom_metrics').update({ archived_at: new Date().toISOString() }).eq('id', id).select('id');
+  if (error || data.length === 0) {
+    if (error) warn('remove', error);
+    throw new Error(METRIC_REMOVE_FAILED);
   }
 }
 

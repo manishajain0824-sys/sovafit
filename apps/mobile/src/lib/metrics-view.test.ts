@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { MetricEntry } from '@caltracker/shared';
-import { clientEditKind, earlierEntries, lastValueLine, metricHistory, metricRows, metricSourceLabel, metricsTile, sparklinePoints } from './metrics-view';
+import { customMetricDefinition, type CustomMetricRecord, type MetricEntry, type MetricTileKey } from '@caltracker/shared';
+import {
+  METRIC_OWNER_LINE,
+  clientCanDelete,
+  clientEditKind,
+  earlierEntries,
+  lastValueLine,
+  metricHistory,
+  metricRows,
+  metricSourceLabel,
+  metricsTile,
+  sparklinePoints,
+} from './metrics-view';
 
 const TODAY = '2026-11-19';
 const e = (over: Partial<MetricEntry>): MetricEntry => ({
@@ -28,6 +39,63 @@ describe('what the client may change', () => {
     expect(clientEditKind(e({ origin: 'body_measurements', source: 'inbody_scan', enteredBy: 'coach' }))).toBe(null);
     expect(clientEditKind(e({ origin: 'body_measurements', enteredBy: 'coach' }))).toBe(null);
     expect(clientEditKind(e({ source: 'apple_health', externalId: 'hk' }))).toBe(null);
+  });
+});
+
+const BICEPS_ID = '11111111-1111-4111-8111-111111111111';
+const HIPS_ID = '22222222-2222-4222-8222-222222222222';
+const custom = (over: Partial<CustomMetricRecord>): CustomMetricRecord => ({
+  id: BICEPS_ID, name: 'Biceps', kind: 'length', unit_label: 'cm', min: 1, max: 300, decimals: 1, archived_at: null,
+  client_id: null, created_by_role: 'coach', ...over,
+});
+const bicepsCoach = custom({});
+const hipsOwn = custom({ id: HIPS_ID, name: 'Hips', client_id: 'me', created_by_role: 'client' });
+const ce = (over: Partial<MetricEntry<MetricTileKey>>): MetricEntry<MetricTileKey> => ({ ...e({}), ...over });
+const coachCustomValue = ce({ id: 'cc', metricKey: `custom:${BICEPS_ID}`, value: 35, enteredBy: 'coach' });
+const ownCustomValue = ce({ id: 'oc', metricKey: `custom:${HIPS_ID}`, value: 97.028, measuredOn: TODAY });
+const ownAppleHealth = e({ id: 'ah', source: 'apple_health', externalId: 'hk' });
+const oldWeighIn = e({ id: 'w', origin: 'body_measurements' });
+
+describe('custom metrics on the client app', () => {
+  const entries = [e({ id: 'b', value: 70, measuredOn: TODAY }), coachCustomValue, ownCustomValue];
+  it('metricRows adds custom tiles after the six, with chip and owner', () => {
+    const rows = metricRows(entries, '3m', 'lb', TODAY, 'Cora', [customMetricDefinition(bicepsCoach), customMetricDefinition(hipsOwn)]);
+    expect(rows.map((r) => r.key).slice(6)).toEqual([`custom:${bicepsCoach.id}`, `custom:${hipsOwn.id}`]);
+    expect(rows[7]).toMatchObject({ label: 'Hips', value: '38.2', unit: 'in', chip: 'Added by you', owner: 'you', meta: 'Today · logged by you' });
+    expect(rows[6]).toMatchObject({ label: 'Biceps', value: '13.8', unit: 'in', chip: null, owner: 'coach' });
+    expect(rows[6].meta).toMatch(/logged by Cora$/);
+    expect(rows[6].def.key).toBe(`custom:${BICEPS_ID}`);
+    expect([METRIC_OWNER_LINE.you, METRIC_OWNER_LINE.coach]).toEqual(['Your own metric', 'From your coach']);
+  });
+  it('built-in rows have no chip or owner, and no customs means just the six', () => {
+    const rows = metricRows(entries, '3m', 'kg', TODAY, null);
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toMatchObject({ chip: null, owner: null });
+    expect(rows[0].def.key).toBe('weight_kg');
+  });
+  it('a number metric shows its own unit label', () => {
+    const reps = custom({ id: HIPS_ID, name: 'Push-ups', kind: 'number', unit_label: 'reps', decimals: 0, created_by_role: 'client', client_id: 'me' });
+    const rows = metricRows([ce({ metricKey: `custom:${HIPS_ID}`, value: 42 })], '3m', 'lb', TODAY, null, [customMetricDefinition(reps)]);
+    expect(rows[6]).toMatchObject({ value: '42', unit: 'reps' });
+  });
+  it('the client may edit only their own typed values', () => {
+    expect(clientEditKind(coachCustomValue)).toBeNull();
+    expect(clientEditKind(ownCustomValue)).toBe('metric');
+    expect(clientEditKind(ownAppleHealth)).toBeNull();
+    expect(clientEditKind(oldWeighIn)).toBe('weighin');
+  });
+  it('the client may delete their own values (Apple Health too) and old weigh-ins, not the coach’s', () => {
+    expect(clientCanDelete(coachCustomValue)).toBe(false);
+    expect(clientCanDelete(ownCustomValue)).toBe(true);
+    expect(clientCanDelete(ownAppleHealth)).toBe(true);
+    expect(clientCanDelete(oldWeighIn)).toBe(true);
+    expect(clientCanDelete(e({ origin: 'body_measurements', source: 'inbody_scan', enteredBy: 'coach' }))).toBe(false);
+    expect(clientCanDelete(e({ origin: 'body_measurements', enteredBy: 'coach' }))).toBe(false);
+  });
+  it('the last value line and history work for a custom metric', () => {
+    const hips = customMetricDefinition(hipsOwn);
+    expect(lastValueLine(entries, hips, 'lb', TODAY, null)).toMatch(/^Last: 38\.2 in on .+ \(logged by you\)$/);
+    expect(metricHistory(entries, hips.key).map((x) => x.id)).toEqual(['oc']);
   });
 });
 
