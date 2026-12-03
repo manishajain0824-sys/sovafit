@@ -1,7 +1,8 @@
 // Logger v2's bottom bar (approved mock-up v16).
 // - A single exercise: a full-width "Next: <next exercise>" (or "Finish workout") button, "7 of 21 sets" under it.
-// - A superset: a small Prev pill (left), a quiet "Skip superset" between (owner, 2 Dec 2026; "7 of 21 done" when the
-//   superset is the last page), a Next pill (right), or "Finish workout" at the end.
+// - A superset: a small Prev pill (left), a quiet "Skip superset" between (owner, 2 Dec 2026; on the last superset too,
+//   where it finishes the workout: head coach, 3 Dec 2026), a Next pill (right), or "Finish workout" at the end. The
+//   "7 of 21 done" count shows between only when there is no Skip (read only on the last superset).
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { ChevronIcon } from '@/components/ui/icons';
@@ -24,7 +25,7 @@ export function StepFooter({
   onNext,
   onPrev,
   onSkip = null,
-  skipTo = null,
+  skipLabel = null,
   bottomInset,
 }: {
   kind: 'single' | 'superset';
@@ -37,10 +38,11 @@ export function StepFooter({
   onNext: () => void;
   /** Superset's Prev; null when there is no step before (shown disabled). */
   onPrev: (() => void) | null;
-  /** Superset's Skip superset: to the next page's first step; null on the last page (the count shows instead). */
+  /** Superset's Skip superset: to the next page's first step, or Finish workout on the last superset; null hides it
+   *  (the count shows instead). */
   onSkip?: (() => void) | null;
-  /** The exercise Skip goes to, for VoiceOver ("Skip superset, go to Leg Curl"). */
-  skipTo?: string | null;
+  /** Where Skip goes, for VoiceOver ("Skip superset, go to Leg Curl" / "Skip superset, finish workout"). */
+  skipLabel?: string | null;
   bottomInset: number;
 }) {
   const { logText: text, space, radius, bigLabel, restyled, lift } = useTheme();
@@ -98,7 +100,7 @@ export function StepFooter({
               testID="step-skip-superset"
               onPress={onSkip}
               accessibilityRole="button"
-              accessibilityLabel={skipTo ? `Skip superset, go to ${skipTo}` : 'Skip superset'}
+              accessibilityLabel={skipLabel ?? 'Skip superset'}
               style={({ pressed }) => [styles.pill, styles.skip, restyled && styles.whitePill, lift('outline'), { borderRadius: radius.pill, paddingHorizontal: space[3] }, pressed && { opacity: pressedOpacity }]}
             >
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.skipText]}>
