@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderWidth, buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import {
@@ -22,6 +22,7 @@ import { deleteMyWeight, saveMyWeight } from '@/lib/body-api';
 import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
 import { clientCanDelete, clientEditKind, lastValueLine, type logChoices } from '@/lib/metrics-view';
+import { chipRows, formScrollTarget } from '@/lib/form-scroll';
 import { stepWeightDate } from '@/lib/progress';
 import { contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -76,10 +77,10 @@ export function LogMetricSheet({
   const keyboardPad = useKeyboardPad(visible);
   const header = useScrolledUnder();
   // The "What" chips always wrap, so every metric (custom ones too) shows at once. With the keyboard up the sheet is
-  // short: the form scrolls so the value and the whole date row sit above the pinned Save (b11 review: the date row
-  // was cut in half); the chips stay a scroll up.
+  // short: the form scrolls down towards the value and the whole date row above the pinned Save (b11 review: the date
+  // row was cut in half), but keeps the selected chip's row in view (useFormInView).
   const typing = keyboardPad > 0;
-  const form = useFormEndInView(typing, key);
+  const form = useFormInView(typing, key, { edge: space[1], headingGap: space[2.5], margin: space[2] });
 
   // The choices change with every reload (an Apple Health sync while the sheet is open): read, not a reason to reset.
   const choicesRef = useRef(choices);
@@ -169,14 +170,16 @@ export function LogMetricSheet({
           <ScrollView
             ref={form.ref}
             style={styles.flex}
-            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[1], paddingBottom: space[4], gap: space[4.5] }}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[1], paddingBottom: space[4] + form.extraBottom, gap: space[4.5] }}
             keyboardShouldPersistTaps="handled"
+            onLayout={form.onViewport}
+            onContentSizeChange={form.onContent}
             {...header.scrollProps}
           >
             {!editing ? (
-              <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="What">
+              <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="What" onLayout={form.onGroup}>
                 <Text style={text('sectionHeading')}>What</Text>
-                <View style={[styles.wrap, { gap: space[2] }]} testID="metric-chips">
+                <View style={[styles.wrap, { gap: space[2] }]} testID="metric-chips" onLayout={form.onWrap}>
                   {choices.map(({ key: k, label }) => {
                     const on = k === key;
                     return (
@@ -185,6 +188,7 @@ export function LogMetricSheet({
                         testID={`metric-chip-${k}`}
                         accessibilityRole="radio"
                         accessibilityState={{ selected: on }}
+                        onLayout={(e) => form.onChip(k, e)}
                         onPress={() => {
                           setKey(k);
                           setError(null);
@@ -204,7 +208,7 @@ export function LogMetricSheet({
               </View>
             ) : null}
 
-            <View style={{ gap: space[2] }}>
+            <View style={{ gap: space[2] }} onLayout={form.onValue}>
               <Text style={text('sectionHeading')}>{def.label}</Text>
               <View style={[styles.field, { borderRadius: radius.input, paddingHorizontal: space[3.5], minHeight: buttonMinHeight[device] }]}>
                 <TextInput
@@ -314,24 +318,80 @@ const styles = StyleSheet.create({
 });
 
 /**
- * With the keyboard up the form scrolls to its end, so the value, the whole date row and the last value show above the
- * pinned Save; the chips above stay a scroll up. Down again, nothing moves.
+ * With the keyboard up the form scrolls down towards its end, so the value, the whole date row and the last value show
+ * above the pinned Save, but no further than the selected chip's row (on an iPhone SE "Weight" went under the header,
+ * head coach check 3 Dec 2026), and the top edge never cuts a chip row in half (lib/form-scroll.ts). Down again,
+ * nothing moves.
  */
-function useFormEndInView(active: boolean, selected: MetricTileKey) {
+function useFormInView(active: boolean, selected: MetricTileKey, { edge, headingGap, margin }: { edge: number; headingGap: number; margin: number }) {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const first = useRef(true);
+  const [extraBottom, setExtraBottom] = useState(0);
+  const extraRef = useRef(0);
+  const at = useRef({ viewport: 0, content: 0, groupY: 0, wrapY: 0, valueBottom: 0, chips: new Map<string, { y: number; height: number }>() });
+
   useEffect(() => {
     if (!active) {
       first.current = true;
+      extraRef.current = 0;
+      setExtraBottom(0);
       return;
     }
     // iOS first scrolls the focused value into view itself, once the keyboard is up; scrolling before that is undone.
     // So: after it (~700 ms) when the keyboard comes up, sooner when another metric is picked with it up.
-    const t = setTimeout(() => ref.current?.scrollToEnd({ animated: true }), first.current ? 700 : 250);
+    let scroll: ReturnType<typeof setTimeout> | undefined;
+    const t = setTimeout(() => {
+      const { viewport, content, groupY, wrapY, valueBottom, chips } = at.current;
+      if (viewport <= 0) return;
+      const chipsTop = groupY + wrapY;
+      const rows = chips.size > 0 ? chipRows([...chips.values()], chipsTop) : [];
+      const sel = chips.get(selected);
+      const selRow = sel ? rows.findIndex((r) => Math.abs(r.top - (chipsTop + sel.y)) < 1) : -1;
+      const blocks = rows.length > 0 ? [{ top: groupY, bottom: chipsTop - headingGap }, ...rows] : [];
+      const plan = formScrollTarget({
+        viewport,
+        contentHeight: content - extraRef.current,
+        blocks,
+        keep: selRow >= 0 ? selRow + 1 : null,
+        mustShowBottom: valueBottom + margin,
+        edge,
+      });
+      const grow = plan.extraBottom !== extraRef.current;
+      extraRef.current = plan.extraBottom;
+      setExtraBottom(plan.extraBottom);
+      // Room added at the end first needs a layout pass before the scroll can reach it.
+      scroll = setTimeout(() => ref.current?.scrollTo({ y: plan.offset, animated: true }), grow ? 60 : 0);
+    }, first.current ? 700 : 250);
     first.current = false;
-    return () => clearTimeout(t);
-  }, [active, selected]);
-  return { ref };
+    return () => {
+      clearTimeout(t);
+      if (scroll) clearTimeout(scroll);
+    };
+  }, [active, selected, edge, headingGap, margin]);
+
+  const y = (e: LayoutChangeEvent) => e.nativeEvent.layout.y;
+  return {
+    ref,
+    extraBottom,
+    onViewport: (e: LayoutChangeEvent) => {
+      at.current.viewport = e.nativeEvent.layout.height;
+    },
+    onContent: (_w: number, h: number) => {
+      at.current.content = h;
+    },
+    onGroup: (e: LayoutChangeEvent) => {
+      at.current.groupY = y(e);
+    },
+    onWrap: (e: LayoutChangeEvent) => {
+      at.current.wrapY = y(e);
+    },
+    onChip: (key: string, e: LayoutChangeEvent) => {
+      at.current.chips.set(key, { y: y(e), height: e.nativeEvent.layout.height });
+    },
+    onValue: (e: LayoutChangeEvent) => {
+      at.current.valueBottom = y(e) + e.nativeEvent.layout.height;
+    },
+  };
 }
 
 /**
