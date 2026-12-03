@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type Call = { op: string; payload?: unknown; filters: Record<string, unknown> };
 const calls: Call[] = [];
 let updateRows: unknown[] = [];
+let updateError: { code: string; message: string } | null = null;
 let insertError: { code: string; message: string } | null = null;
 let existing: unknown = { id: 'x' };
 let deleteRows: unknown[] = [{ id: 'x' }];
@@ -14,7 +15,7 @@ function query() {
   const call: Call = { op: 'select', filters: {} };
   const result = () => {
     calls.push(call);
-    if (call.op === 'update') return { data: updateRows, error: null };
+    if (call.op === 'update') return { data: updateError ? null : updateRows, error: updateError };
     if (call.op === 'insert') return { data: insertError ? null : { id: insertedId }, error: insertError };
     if (call.op === 'delete') return { data: deleteRows, error: null };
     return { data: existing, error: null };
@@ -43,7 +44,16 @@ vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve({ from: query, rpc: rpcCall }) }));
 vi.mock('@/lib/analytics/server', () => ({ reportServerError: () => {} }));
 
-import { addCustomMetric, deleteCustomMetric, deleteMetricEntry, renameCustomMetric, resetMetricLayout, saveMetricEntry, saveMetricLayout } from './actions';
+import {
+  addCustomMetric,
+  deleteCustomMetric,
+  deleteMetricEntry,
+  renameCustomMetric,
+  resetMetricLayout,
+  saveMetricEntry,
+  saveMetricLayout,
+  showCustomMetricForAll,
+} from './actions';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const CLIENT = '00000000-0000-4000-8000-000000000002';
@@ -52,6 +62,7 @@ const input = { id: ID, clientId: CLIENT, metricKey: 'vo2_max' as const, measure
 beforeEach(() => {
   calls.length = 0;
   updateRows = [];
+  updateError = null;
   insertError = null;
   existing = { id: 'x' };
   deleteRows = [{ id: 'x' }];
@@ -74,6 +85,13 @@ describe('saveMetricEntry', () => {
     expect(await saveMetricEntry(input)).toEqual({ ok: true });
     expect(calls.map((c) => c.op)).toEqual(['update']);
     expect(calls[0]!.filters).toMatchObject({ id: ID, workspace_id: 'ws', client_id: CLIENT });
+  });
+
+  it("edits a value the client typed in (the coach may change every manual value)", async () => {
+    updateRows = [{ id: ID }];
+    expect(await saveMetricEntry(input)).toEqual({ ok: true });
+    // The update keeps who entered it: only the value and date change.
+    expect(calls[0]!.payload).toEqual({ value: 42.5, measured_on: '2026-11-10' });
   });
 
   it('refuses bad input before touching the database', async () => {
@@ -146,27 +164,63 @@ describe('saveMetricLayout', () => {
 });
 
 describe('addCustomMetric', () => {
-  const layout = { clientId: null, order: ['weight_kg'], hidden: ['vo2_max'] };
-  it('adds the metric and shows it last in the layout being edited', async () => {
-    const out = await addCustomMetric({ name: ' Hip ', kind: 'number', unitLabel: 'cm', min: 40, max: 200, decimals: 1, layout });
-    expect(out).toEqual({ ok: true, key: `custom:${insertedId}`, layoutSaved: true });
-    expect(calls.find((c) => c.op === 'insert')?.payload).toEqual({ workspace_id: 'ws', name: 'Hip', kind: 'number', unit_label: 'cm', min: 40, max: 200, decimals: 1 });
-    expect(calls.find((c) => c.op === 'rpc:save_metric_layout')?.payload).toMatchObject({
-      p_order: ['weight_kg', `custom:${insertedId}`], p_hidden: ['vo2_max'],
+  const metric = { name: ' Hip ', kind: 'number' as const, unitLabel: 'cm', min: 40, max: 200, decimals: 1 };
+
+  it('adds a this-client-only metric with client_id and no layout write', async () => {
+    const out = await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'client' });
+    expect(out).toEqual({ ok: true, key: `custom:${insertedId}`, shownForAll: false });
+    expect(calls.find((c) => c.op === 'insert')?.payload).toEqual({
+      workspace_id: 'ws', client_id: CLIENT, name: 'Hip', kind: 'number', unit_label: 'cm', min: 40, max: 200, decimals: 1,
     });
-  });
-  it('keeps the metric when showing it fails (a warning, not an error)', async () => {
-    rpcError = { code: '08006', message: 'gone' };
-    expect(await addCustomMetric({ name: 'Hip', kind: 'number', unitLabel: 'cm', min: 1, max: 5, decimals: 1, layout })).toEqual({
-      ok: true, key: `custom:${insertedId}`, layoutSaved: false,
-    });
+    expect(calls.some((c) => c.op.startsWith('rpc:'))).toBe(false);
   });
 
-  it('checks the metric first, and names a taken name', async () => {
-    expect(await addCustomMetric({ name: 'Hip', kind: 'number', unitLabel: 'cm', min: 5, max: 1, decimals: 1, layout })).toEqual({ ok: false, code: 'measure_range_invalid' });
-    expect(calls).toHaveLength(0);
+  it('adds an all-clients metric and shows it for all', async () => {
+    const out = await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'all' });
+    expect(out).toEqual({ ok: true, key: `custom:${insertedId}`, shownForAll: true });
+    expect(calls.find((c) => c.op === 'insert')?.payload).toMatchObject({ workspace_id: 'ws', client_id: null });
+    expect(calls.find((c) => c.op.startsWith('rpc:'))).toMatchObject({ op: 'rpc:show_custom_metric_for_all', payload: { p_id: insertedId } });
+  });
+
+  it('keeps an all-clients metric when showing it fails (a warning, not an error)', async () => {
+    rpcError = { code: '23514', message: 'full' };
+    expect(await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'all' })).toEqual({ ok: true, key: `custom:${insertedId}`, shownForAll: false });
+  });
+
+  it('maps a name clash to measure_name_taken_scope for one client, metric_widen_name_taken for all clients', async () => {
     insertError = { code: '23505', message: 'duplicate' };
-    expect(await addCustomMetric({ name: 'Hip', kind: 'number', unitLabel: 'cm', min: 1, max: 5, decimals: 1, layout })).toEqual({ ok: false, code: 'measure_name_taken' });
+    expect(await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'client' })).toEqual({ ok: false, code: 'measure_name_taken_scope' });
+    expect(await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'all' })).toEqual({ ok: false, code: 'metric_widen_name_taken' });
+    insertError = { code: '08006', message: 'gone' };
+    expect(await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'client' })).toEqual({ ok: false, code: 'measure_add_failed' });
+  });
+
+  it('checks the metric, the client and the scope before any query', async () => {
+    expect(await addCustomMetric({ ...metric, min: 5, max: 1, clientId: CLIENT, scope: 'client' })).toEqual({ ok: false, code: 'measure_range_invalid' });
+    expect(await addCustomMetric({ ...metric, clientId: 'nope', scope: 'client' })).toEqual({ ok: false, code: 'measure_invalid' });
+    expect(await addCustomMetric({ ...metric, clientId: CLIENT, scope: 'everyone' as never })).toEqual({ ok: false, code: 'measure_invalid' });
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe('showCustomMetricForAll', () => {
+  it('widens through the RPC', async () => {
+    expect(await showCustomMetricForAll(ID)).toEqual({ ok: true });
+    expect(calls).toEqual([{ op: 'rpc:show_custom_metric_for_all', payload: { p_id: ID }, filters: {} }]);
+  });
+
+  it('showCustomMetricForAll maps 42501 to metric_widen_denied', async () => {
+    rpcError = { code: '42501', message: 'Metrics a client made stay theirs.' };
+    expect(await showCustomMetricForAll(ID)).toEqual({ ok: false, code: 'metric_widen_denied' });
+    rpcError = { code: '23505', message: 'duplicate' };
+    expect(await showCustomMetricForAll(ID)).toEqual({ ok: false, code: 'metric_widen_name_taken' });
+    rpcError = { code: '23514', message: 'full' };
+    expect(await showCustomMetricForAll(ID)).toEqual({ ok: false, code: 'metric_widen_failed' });
+  });
+
+  it('refuses a bad id before any query', async () => {
+    expect(await showCustomMetricForAll('x')).toMatchObject({ ok: false, code: 'measure_invalid' });
+    expect(calls).toHaveLength(0);
   });
 });
 
@@ -178,6 +232,10 @@ describe('renameCustomMetric and deleteCustomMetric', () => {
     expect(await renameCustomMetric(ID, ' ')).toEqual({ ok: false, code: 'measure_name_invalid' });
     updateRows = [];
     expect(await renameCustomMetric(ID, 'Hips')).toEqual({ ok: false, code: 'measure_rename_failed' });
+  });
+  it('a name this client or all clients already have is measure_name_taken_scope', async () => {
+    updateError = { code: '23505', message: 'duplicate' };
+    expect(await renameCustomMetric(ID, 'Hips')).toEqual({ ok: false, code: 'measure_name_taken_scope' });
   });
   it('deletes by archiving (history kept)', async () => {
     expect(await deleteCustomMetric(ID)).toEqual({ ok: true });

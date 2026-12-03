@@ -162,11 +162,22 @@ export function metricsSummary(entries: readonly MetricEntry[], range: MetricRan
 }
 
 /**
- * Who may change or delete an entry from the Metrics screens. The database decides in the end (RLS); this only hides
- * buttons that would be refused. The coach: manual entries a coach made. The client: their own manual entries.
+ * Who may change an entry from the Metrics screens. The database decides in the end (RLS); this only hides buttons
+ * that would be refused. The coach: any manual entry (theirs or the client's). The client: their own manual entries.
  * Scan values and old weigh-ins (origin body_measurements) are changed where they were made (the scan form, the
  * weigh-in), so they are not editable here. Apple Health imports are changed in Apple Health.
  */
 export function canEditMetricEntry(entry: MetricEntry<string>, viewer: MetricEnteredBy): boolean {
-  return entry.origin === 'body_metrics' && entry.source === 'manual' && entry.enteredBy === viewer;
+  if (entry.origin !== 'body_metrics' || entry.source !== 'manual') return false;
+  return viewer === 'coach' || entry.enteredBy === 'client';
+}
+
+/**
+ * Who may delete an entry from the Metrics screens (RLS decides in the end). The coach: any Metrics entry, Apple Health
+ * imports too. The client: the entries they entered (typed in or imported from Apple Health). Scan values and old
+ * weigh-ins are deleted where they were made.
+ */
+export function canDeleteMetricEntry(entry: MetricEntry<string>, viewer: MetricEnteredBy): boolean {
+  if (entry.origin !== 'body_metrics') return false;
+  return viewer === 'coach' || entry.enteredBy === 'client';
 }

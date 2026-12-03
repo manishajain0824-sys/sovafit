@@ -34,6 +34,7 @@ export function MoreMenu({
   disabled = false,
   busy = false,
   sheetOnPhone = false,
+  title,
   className,
 }: {
   label: string;
@@ -43,6 +44,8 @@ export function MoreMenu({
   busy?: boolean;
   /** On a phone the menu is an action sheet along the bottom of the screen, over a dimmed page (UI rules §5.5). */
   sheetOnPhone?: boolean;
+  /** A short line at the top of the phone action sheet saying what it is for ("Biceps · only for Maya"). */
+  title?: string | undefined;
   className?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -112,6 +115,12 @@ export function MoreMenu({
       ) : null}
       {open ? (
         <ul id={menuId} ref={menuRef} role="menu" aria-label={label} className={styles.menu} onKeyDown={onMenuKey}>
+          {sheetOnPhone && title ? (
+            // Seen on the phone sheet only; the menu's name already says what it is for.
+            <li role="none" className={styles.sheetTitle}>
+              <span aria-hidden="true">{title}</span>
+            </li>
+          ) : null}
           {items.map((item, i) => (
             <li role="none" key={item.label} className={item.danger && i > 0 ? styles.separated : undefined}>
               <button

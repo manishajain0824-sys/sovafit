@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Keyboard, Modal, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderWidth, buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import {
   METRIC_CATALOGUE,
-  METRIC_KEYS,
   formatShortDate,
+  isMetricKey,
   localToday,
   metricInputValue,
   metricUnit,
   parseMetricInput,
+  type AnyMetricDefinition,
   type IsoDate,
   type MetricEntry,
-  type MetricKey,
+  type MetricTileKey,
   type Units,
 } from '@caltracker/shared';
 import { Button, ErrorText, TextButton } from '@/components/ui';
@@ -20,25 +21,32 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { deleteMyWeight, saveMyWeight } from '@/lib/body-api';
 import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
-import { clientEditKind, lastValueLine } from '@/lib/metrics-view';
+import { clientCanDelete, clientEditKind, lastValueLine, type logChoices } from '@/lib/metrics-view';
 import { stepWeightDate } from '@/lib/progress';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { chipScrollTarget } from '@/lib/chip-scroll-logic';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
+/** One metric the sheet can log (logChoices: the six built-in ones, then the custom tiles shown). */
+export type LogChoice = ReturnType<typeof logChoices>[number];
+
+/** "weight", "hips", but "VO2 max": the metric's name inside a sentence or a button. */
+const wordFor = (def: AnyMetricDefinition) => def.label.toLowerCase().replace('vo2', 'VO2');
+
 /**
- * "Log a metric" (approved log sheet, client version without the InBody scan link): pick the metric, type the value
- * in the client's own unit, step the date (never past today), Save. Opened with an entry, it changes or deletes that
- * entry instead (the client's own only: new Metrics entries, or weigh-ins from before Metrics).
+ * "Log a metric" (approved log sheet, client version without the InBody scan link): pick the metric (custom tiles
+ * too), type the value in the client's own unit, step the date (never past today), Save. Opened with an entry, it
+ * changes or deletes that entry instead (the client's own typed values only: new Metrics entries, or weigh-ins from
+ * before Metrics).
  */
 export function LogMetricSheet({
   visible,
   workspaceId,
   units,
   entries,
+  choices,
   coachFirstName,
   initialKey,
   editing,
@@ -48,49 +56,57 @@ export function LogMetricSheet({
   visible: boolean;
   workspaceId: string | null;
   units: Units | null;
-  entries: readonly MetricEntry[];
+  entries: readonly MetricEntry<MetricTileKey>[];
+  choices: readonly LogChoice[];
   coachFirstName: string | null;
-  initialKey: MetricKey;
-  editing: MetricEntry | null;
+  initialKey: MetricTileKey;
+  editing: MetricEntry<MetricTileKey> | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { text, space, radius, device } = useTheme();
   const today = localToday();
-  const [key, setKey] = useState<MetricKey>(initialKey);
+  const [key, setKey] = useState<MetricTileKey>(initialKey);
   const [value, setValue] = useState('');
   const [date, setDate] = useState<IsoDate>(today);
   const [error, setError] = useState<ShownError | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const keyboardPad = useKeyboardPad(visible);
-  // With the keyboard up the sheet is short, and its content doesn't scroll inside the page sheet: the "What" chips
-  // become one row that scrolls sideways, so the value and the date stay fully above the pinned Save (b11 review: the
-  // date row was cut in half) and every metric can still be picked.
+  // The "What" chips always wrap, so every metric (custom ones too) shows at once. With the keyboard up the sheet is
+  // short: the form scrolls so the value and the whole date row sit above the pinned Save (b11 review: the date row
+  // was cut in half); the chips stay a scroll up.
   const typing = keyboardPad > 0;
-  const chipRow = useSelectedChipInView(typing, key);
+  const form = useFormEndInView(typing, key);
+
+  // The choices change with every reload (an Apple Health sync while the sheet is open): read, not a reason to reset.
+  const choicesRef = useRef(choices);
+  choicesRef.current = choices;
 
   useEffect(() => {
     if (!visible) return;
     setKey(editing?.metricKey ?? initialKey);
-    setValue(editing && units ? String(metricInputValue(editing.metricKey, editing.value, units)) : '');
+    const start = editing ? defFor(choicesRef.current, editing.metricKey) : null;
+    setValue(editing && start && units ? String(metricInputValue(start, editing.value, units)) : '');
     setDate(editing?.measuredOn ?? localToday());
     setError(null);
   }, [visible, editing, initialKey, units]);
 
-  const def = METRIC_CATALOGUE[key];
-  const unit = units ? metricUnit(key, units) : '';
-  const last = units && !editing ? lastValueLine(entries, key, units, today, coachFirstName) : null;
+  // A metric removed meanwhile (on another device) is no longer known: nothing to save it as.
+  const known = defFor(choices, key);
+  const def = known ?? METRIC_CATALOGUE.weight_kg;
+  const unit = units ? metricUnit(def, units) : '';
+  const last = units && !editing ? lastValueLine(entries, def, units, today, coachFirstName) : null;
   const kind = editing ? clientEditKind(editing) : null;
   // Typed (or changed) value: × asks "Discard changes?", and swipe-down is held back.
-  const startValue = editing && units ? String(metricInputValue(editing.metricKey, editing.value, units)) : '';
+  const startValue = editing && units ? String(metricInputValue(def, editing.value, units)) : '';
   const dirty = !saving && value.trim() !== startValue.trim();
   const close = () => closeAsking(dirty, onClose);
   const dateText = date === today ? `Today, ${formatShortDate(date, today)}` : formatShortDate(date, today);
 
   async function save() {
-    if (savingRef.current || !units || !workspaceId) return;
-    const parsed = parseMetricInput(key, value, units);
+    if (savingRef.current || !units || !workspaceId || !known) return;
+    const parsed = parseMetricInput(def, value, units);
     if (!parsed.ok) {
       setError({ code: 'metric_invalid', text: parsed.error });
       return;
@@ -135,7 +151,7 @@ export function LogMetricSheet({
     ]);
   }
 
-  const title = editing ? `Change ${def.label.toLowerCase().replace('vo2', 'VO2')} from ${formatShortDate(editing.measuredOn, today)}` : 'Log a metric';
+  const title = editing ? `Change ${wordFor(def)} from ${formatShortDate(editing.measuredOn, today)}` : 'Log a metric';
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={close}>
@@ -149,51 +165,16 @@ export function LogMetricSheet({
             <CloseButton testID="metric-sheet-close" onPress={close} />
           </View>
           <ScrollView
+            ref={form.ref}
             style={styles.flex}
-            contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+            contentContainerStyle={{ padding: space[4], gap: space[4.5] }}
+            keyboardShouldPersistTaps="handled"
+          >
             {!editing ? (
               <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="What">
                 <Text style={text('sectionHeading')}>What</Text>
-                {typing ? (
-                  <ScrollView
-                    ref={chipRow.ref}
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    keyboardShouldPersistTaps="handled"
-                    testID="metric-chip-row"
-                    onLayout={chipRow.onViewportLayout}
-                    onContentSizeChange={chipRow.onContentSize}
-                    onScroll={chipRow.onScroll}
-                    scrollEventThrottle={16}
-                    contentContainerStyle={[styles.row, { gap: space[2] }]}>
-                  {METRIC_KEYS.map((k) => {
-                    const on = k === key;
-                    return (
-                      <Pressable
-                        key={k}
-                        testID={`metric-chip-${k}`}
-                        onLayout={(e) => chipRow.onChipLayout(k, e)}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: on }}
-                        onPress={() => {
-                          setKey(k);
-                          setError(null);
-                        }}
-                        style={({ pressed }) => [
-                          styles.chip,
-                          { borderRadius: radius.pill, paddingHorizontal: space[4] },
-                          on ? styles.chipOn : styles.chipOff,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Text style={[text('sectionHeading'), on && styles.onText]}>{METRIC_CATALOGUE[k].label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                  </ScrollView>
-                ) : (
-                  <View style={[styles.wrap, { gap: space[2] }]}>
-                  {METRIC_KEYS.map((k) => {
+                <View style={[styles.wrap, { gap: space[2] }]} testID="metric-chips">
+                  {choices.map(({ key: k, label }) => {
                     const on = k === key;
                     return (
                       <Pressable
@@ -212,12 +193,11 @@ export function LogMetricSheet({
                           pressed && styles.pressed,
                         ]}
                       >
-                        <Text style={[text('sectionHeading'), on && styles.onText]}>{METRIC_CATALOGUE[k].label}</Text>
+                        <Text style={[text('sectionHeading'), on && styles.onText]}>{label}</Text>
                       </Pressable>
                     );
                   })}
-                  </View>
-                )}
+                </View>
               </View>
             ) : null}
 
@@ -273,16 +253,16 @@ export function LogMetricSheet({
                 {last}
               </Text>
             ) : null}
-            {editing ? <TextButton testID="metric-delete" title="Delete this entry" destructive onPress={confirmDelete} /> : null}
+            {editing && clientCanDelete(editing) ? <TextButton testID="metric-delete" title="Delete this entry" destructive onPress={confirmDelete} /> : null}
           </ScrollView>
           <View style={{ padding: space[4] }}>
             <Divider edge="top" />
             <Button
               testID="metric-save"
-              title={editing ? 'Save change' : `Save ${def.label.toLowerCase().replace('vo2', 'VO2')}`}
+              title={editing ? 'Save change' : `Save ${wordFor(def)}`}
               onPress={() => void save()}
               busy={saving}
-              disabled={units === null || workspaceId === null}
+              disabled={units === null || workspaceId === null || known === null}
             />
           </View>
         </View>
@@ -291,6 +271,10 @@ export function LogMetricSheet({
   );
 }
 
+/** The definition of a metric the sheet can log, or a built-in one's (an entry of a metric no longer shown: none). */
+function defFor(choices: readonly LogChoice[], key: MetricTileKey): AnyMetricDefinition | null {
+  return choices.find((c) => c.key === key)?.def ?? (isMetricKey(key) ? METRIC_CATALOGUE[key] : null);
+}
 
 function StepButton({ direction, label, onPress, testID, disabled = false }: { direction: 'left' | 'right'; label: string; onPress: () => void; testID: string; disabled?: boolean }) {
   return (
@@ -327,56 +311,24 @@ const styles = StyleSheet.create({
 });
 
 /**
- * With the keyboard up the chips are one sideways row, and the selected one can sit off the right edge (b13). Keeps it
- * in view: when the row appears and whenever the selection changes, scroll so the chip shows in full (centred where the
- * row allows). The row remounts each time the keyboard comes up, so the measurements start over with it.
+ * With the keyboard up the form scrolls to its end, so the value, the whole date row and the last value show above the
+ * pinned Save; the chips above stay a scroll up. Down again, nothing moves.
  */
-function useSelectedChipInView(active: boolean, selected: MetricKey) {
+function useFormEndInView(active: boolean, selected: MetricTileKey) {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
-  const chips = useRef(new Map<MetricKey, { x: number; width: number }>());
-  const viewport = useRef(0);
-  const content = useRef(0);
-  const offset = useRef(0);
-  const [measured, setMeasured] = useState(0);
-  const bump = () => setMeasured((n) => n + 1);
-
+  const first = useRef(true);
   useEffect(() => {
-    if (active) return;
-    chips.current.clear();
-    viewport.current = 0;
-    content.current = 0;
-    offset.current = 0;
-  }, [active]);
-
-  useEffect(() => {
-    if (!active) return;
-    const chip = chips.current.get(selected);
-    if (!chip) return;
-    const x = chipScrollTarget({ chipX: chip.x, chipWidth: chip.width, viewportWidth: viewport.current, contentWidth: content.current, offset: offset.current });
-    if (x === null) return;
-    offset.current = x;
-    ref.current?.scrollTo({ x, animated: true });
-  }, [active, selected, measured]);
-
-  return {
-    ref,
-    onChipLayout: (k: MetricKey, e: LayoutChangeEvent) => {
-      const { x, width } = e.nativeEvent.layout;
-      chips.current.set(k, { x, width });
-      if (k === selected) bump();
-    },
-    onViewportLayout: (e: LayoutChangeEvent) => {
-      viewport.current = e.nativeEvent.layout.width;
-      bump();
-    },
-    onContentSize: (w: number) => {
-      content.current = w;
-      bump();
-    },
-    onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      offset.current = e.nativeEvent.contentOffset.x;
-    },
-  };
+    if (!active) {
+      first.current = true;
+      return;
+    }
+    // iOS first scrolls the focused value into view itself, once the keyboard is up; scrolling before that is undone.
+    // So: after it (~700 ms) when the keyboard comes up, sooner when another metric is picked with it up.
+    const t = setTimeout(() => ref.current?.scrollToEnd({ animated: true }), first.current ? 700 : 250);
+    first.current = false;
+    return () => clearTimeout(t);
+  }, [active, selected]);
+  return { ref };
 }
 
 /**
@@ -385,7 +337,7 @@ function useSelectedChipInView(active: boolean, selected: MetricKey) {
  * sheet reaches the bottom of the screen and the footer sits on the bottom safe area, so the keyboard covers its
  * height minus that inset.
  */
-function useKeyboardPad(active: boolean): number {
+export function useKeyboardPad(active: boolean): number {
   const { bottom } = useSafeAreaInsets();
   const [pad, setPad] = useState(0);
   useEffect(() => {

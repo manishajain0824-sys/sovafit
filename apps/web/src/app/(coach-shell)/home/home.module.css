@@ -335,3 +335,11 @@
 /* The clipboard-with-a-tick before "Fill in", as on "Start assessment". */
 .fillInIcon { display: inline-flex; margin-right: var(--ct-space-2); }
 .fillInIcon svg { width: 18px; height: 18px; }
+
+/* The notification bell (iPhone only, top right of the greeting; iPad and desktop have it in the menu). */
+.bellSlot { display: none; }
+@media (max-width: 599.98px) {
+  .header { position: relative; }
+  .bellSlot { display: block; position: absolute; top: 0; right: 0; }
+  .headText { padding-right: calc(var(--ct-tap-min) + var(--ct-space-2)); }
+}

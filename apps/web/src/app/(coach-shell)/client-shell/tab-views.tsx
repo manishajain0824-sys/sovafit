@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { LocalDate } from '@/app/(coach)/workouts/local-date';
 import { Conversation } from '@/app/(coach)/messages/conversation';
 import messageStyles from '@/app/(coach)/messages/messages.module.css';
@@ -11,6 +12,7 @@ import { FoodView } from '@/app/(coach)/clients/[clientId]/food-tab/food-view';
 import { FormsTabView } from '@/app/(coach)/clients/[clientId]/forms-tab/forms-tab-view';
 import { LimitationsView } from '@/app/(coach)/clients/[clientId]/assessments/limitations-view';
 import { MetricsView } from '@/app/(coach)/clients/[clientId]/metrics/metrics-view';
+import { markClientMetricNotificationsRead } from '@/app/(coach)/notifications/actions';
 import { OverviewView } from '@/app/(coach)/clients/[clientId]/overview/overview-view';
 import settingsStyles from '@/app/(coach)/clients/[clientId]/settings-tab/settings.module.css';
 import { WorkoutSwapCard } from '@/app/(coach)/clients/[clientId]/settings-tab/workout-swap-card';
@@ -89,6 +91,12 @@ export function TrainingTab({ client, coach, data, query }: { client: Client; co
 }
 
 export function MetricsTab({ client, coach, data, openScan }: { client: Client; coach: ShellCoach; data: MetricsData; openScan: boolean }) {
+  // Opening a client's Metrics clears their "New value" (the notifications of what they logged), once per visit.
+  useEffect(() => {
+    markClientMetricNotificationsRead(client.id).catch(() => {
+      // The server logs a failed mark; the next visit marks them again.
+    });
+  }, [client.id]);
   return (
     <MetricsView
       workspaceId={coach.workspaceId}

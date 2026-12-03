@@ -111,6 +111,7 @@ function ShellChrome({ coach, children }: { coach: GateCoach; children: ReactNod
       fullName={fullName}
       avatarUrl={shown.avatarUrl}
       unread={0}
+      notificationCount={shown.notificationCount}
       trial={shown.trial}
       limits={shown.limits}
       now={now}

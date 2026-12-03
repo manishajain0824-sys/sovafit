@@ -39,7 +39,11 @@
   z-index: 15;
 }
 
-.brand { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--ct-space-2) var(--ct-space-2); }
+.brand { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 var(--ct-space-2) var(--ct-space-2); }
+/* Desktop: the notification bell sits at the brand's top right, beside the logo (notifications/bell.module.css). */
+@media (min-width: 1200px) {
+  .brand { padding-right: calc(var(--ct-tap-min) + var(--ct-space-1)); }
+}
 .logoMark { display: none; }
 .workspace {
   margin: 0;
@@ -152,7 +156,7 @@
 @media (max-width: 1199.98px) {
   .shell { grid-template-columns: 76px minmax(0, 1fr); }
   .sidebar { padding: var(--ct-space-3-5) var(--ct-space-1); align-items: center; gap: var(--ct-space-3); }
-  .brand { padding: 0; align-items: center; }
+  .brand { padding: 0; align-items: center; gap: var(--ct-space-3); }
   .logoFull, .workspace { display: none; }
   .logoMark { display: inline-flex; font-size: 22px; }
   .nav, .bottom { width: 100%; }
@@ -184,7 +188,11 @@
    groups. The rail stays 76 px (a wider one squeezes the program grid), and the whole rail fits a landscape iPad in
    Safari (1180 x 746) with a clear gap before Help. */
 @media (min-width: 600px) and (max-width: 1199.98px) {
-  .sidebar { padding-left: 0; padding-right: 0; }
+  .sidebar { padding-top: var(--ct-space-2); padding-left: 0; padding-right: 0; }
+  /* The owl and the notification bell share the top row (a 44 px bell under the owl made the rail 42 px too tall for
+     the 1180 x 746 Safari window). The owl shrinks a little so both fit the 75 px rail. */
+  .brand { flex-direction: row; justify-content: center; gap: 2px; }
+  .logoMark { font-size: 16px; }
   .navItem { width: calc(100% - var(--ct-space-1)); min-height: 0; height: 52px; padding: 0; }
   /* On the icon's top-right corner (as on the phone tab bar), not the item's, so even "99+" stays inside the item. */
   .navBadge { top: 1px; left: calc(50% + 4px); right: auto; }

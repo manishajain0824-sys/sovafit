@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { addCustomMetric, type MetricScope } from '../metrics/actions';
 
 // Every action starts with requireCoach(). The database does the real checking: save_body_measurement validates the
 // ranges and who may write what, and RLS limits deletes and custom measure changes to this workspace's coach. The
@@ -117,25 +118,37 @@ export async function deleteScan(id: string): Promise<Outcome<{ warning?: string
   return warning ? { ok: true, warning } : { ok: true };
 }
 
-export type CustomMeasureInput = { name: string; unitLabel: string; min: number; max: number };
+export type CustomMeasureInput = {
+  name: string;
+  unitLabel: string;
+  min: number;
+  max: number;
+  /** The client whose scan form the measure is added from. */
+  clientId: string;
+  /** For this client only, or for all clients (then also shown on every Metrics layout). */
+  scope: MetricScope;
+};
 
-export async function addCustomMeasure(input: CustomMeasureInput): Promise<Outcome> {
-  const { workspaceId } = await requireCoach();
-  const name = String(input.name ?? '').trim();
-  const unitLabel = String(input.unitLabel ?? '').trim();
-  const { min, max } = input;
-  if (name.length < 1 || name.length > 40) return fail('measure_name_invalid', 'action:progress.addCustomMeasure');
-  if (unitLabel.length > 10) return fail('measure_unit_too_long', 'action:progress.addCustomMeasure');
-  if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) return fail('measure_range_invalid', 'action:progress.addCustomMeasure');
-
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.from('custom_metrics').insert({ workspace_id: workspaceId, name, unit_label: unitLabel, min, max });
-  if (error) {
-    if (error.code === '23505') return fail('measure_name_taken', 'action:progress.addCustomMeasure');
-    return fail('measure_add_failed', 'action:progress.addCustomMeasure');
-  }
-  refresh();
-  return { ok: true };
+/**
+ * A custom measure from the scan form: a number with its own label, added like any custom metric (addCustomMetric), so
+ * the same scope rules and name checks apply. `shownForAll`: an all-client one is on every Metrics layout (false for a
+ * one-client measure, and for an all-client one that could not be put on the layouts: it is added all the same, and
+ * Metrics › Customize can show it).
+ */
+export async function addCustomMeasure(input: CustomMeasureInput): Promise<Outcome<{ shownForAll: boolean }>> {
+  await requireCoach();
+  const added = await addCustomMetric({
+    name: input.name,
+    kind: 'number',
+    unitLabel: input.unitLabel,
+    min: input.min,
+    max: input.max,
+    decimals: 1,
+    clientId: input.clientId,
+    scope: input.scope,
+  });
+  if (!added.ok) return added;
+  return { ok: true, shownForAll: added.shownForAll };
 }
 
 /** Archiving hides a measure from the scan form but keeps its history. */

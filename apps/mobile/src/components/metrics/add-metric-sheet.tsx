@@ -1,0 +1,312 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { borderWidth, tapTarget } from '@caltracker/design-tokens';
+import {
+  CUSTOM_METRIC_KINDS,
+  CUSTOM_METRIC_KIND_LABELS,
+  customMetricKey,
+  validateClientMetric,
+  validateCustomMetricName,
+  type CustomMetricKind,
+  type MetricTileKey,
+  type Units,
+} from '@caltracker/shared';
+import { Button, ErrorText, TextField } from '@/components/ui';
+import { CloseButton } from '@/components/ui/nav-buttons';
+import { Divider } from '@/components/ui/divider';
+import type { ShownError } from '@/lib/error-shown';
+import { METRIC_ADD_FAILED, METRIC_NAME_TAKEN, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, renameMyMetric } from '@/lib/metrics-api';
+import { addMetricHint } from '@/lib/metrics-view';
+import { closeAsking } from '@/lib/use-discard-guard';
+import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+import { useKeyboardPad } from './log-metric-sheet';
+
+const NAME_MAX = 40;
+const UNIT_MAX = 10;
+const NAME_INVALID = 'Enter a name of up to 40 characters.';
+const UNIT_INVALID = 'Enter a unit of up to 10 characters.';
+
+/**
+ * "Add a metric" (approved app-add board): the client's own metric, for them alone. Name, what it is measured as
+ * (Length / Weight / Percent / Number; a number may have its own unit, like reps), then Add metric.
+ */
+export function AddMetricSheet({
+  visible,
+  workspaceId,
+  userId,
+  units,
+  onClose,
+  onAdded,
+}: {
+  visible: boolean;
+  workspaceId: string;
+  userId: string;
+  units: Units;
+  onClose: () => void;
+  onAdded: (key: MetricTileKey) => void;
+}) {
+  const { text, space, radius } = useTheme();
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<CustomMetricKind>('length');
+  const [unit, setUnit] = useState('');
+  const [error, setError] = useState<ShownError | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    setName('');
+    setKind('length');
+    setUnit('');
+    setError(null);
+  }, [visible]);
+
+  const dirty = !saving && (name.trim() !== '' || unit.trim() !== '');
+  const close = () => closeAsking(dirty, onClose);
+
+  async function add() {
+    if (savingRef.current) return;
+    const input = { name, kind, unitLabel: kind === 'number' ? unit : undefined };
+    const checked = validateClientMetric(input);
+    if (!checked.ok) {
+      setError(checked.code === 'measure_unit_too_long' ? { code: checked.code, text: UNIT_INVALID } : { code: 'measure_name_invalid', text: NAME_INVALID });
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      const { id } = await addMyMetric(workspaceId, userId, input);
+      onAdded(customMetricKey(id));
+    } catch (e) {
+      setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: METRIC_NAME_TAKEN } : { code: 'measure_add_failed', text: METRIC_ADD_FAILED });
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  return (
+    <SheetFrame
+      visible={visible}
+      dirty={dirty}
+      onClose={close}
+      title="Add a metric"
+      testID="add-metric"
+      // Nothing to add until there is a name.
+      footer={<Button testID="add-metric-save" title="Add metric" onPress={() => void add()} busy={saving} disabled={name.trim() === ''} />}
+    >
+      <TextField
+        label="Name"
+        testID="add-metric-name"
+        value={name}
+        onChangeText={(v) => {
+          setName(v);
+          if (error) setError(null);
+        }}
+        maxLength={NAME_MAX}
+        autoFocus
+        autoCapitalize="sentences"
+        autoComplete="off"
+        textContentType="none"
+        returnKeyType="done"
+      />
+      <View style={{ gap: space[2.5] }}>
+        <Text style={text('sectionHeading')}>Measured as</Text>
+        <View style={[styles.wrap, { gap: space[2] }]} accessibilityRole="radiogroup" accessibilityLabel="Measured as">
+          {CUSTOM_METRIC_KINDS.map((k) => {
+            const on = k === kind;
+            return (
+              <Pressable
+                key={k}
+                testID={`add-metric-kind-${k}`}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                onPress={() => {
+                  setKind(k);
+                  if (error) setError(null);
+                }}
+                // Tighter sides than the log sheet's chips and sharing the width, so the four fit one row on an iPhone (still 44 pt tall).
+                style={({ pressed }) => [styles.chip, styles.kindChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }, on ? styles.chipOn : styles.chipOff, pressed && styles.pressed]}
+              >
+                <Text style={[text('sectionHeading'), on && styles.onText]}>{CUSTOM_METRIC_KIND_LABELS[k]}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View>
+          <Text style={text('caption')} testID="add-metric-hint">
+            {addMetricHint(kind, units)}
+          </Text>
+          {kind !== 'number' ? <Text style={text('caption')}>Number lets you add a unit, like reps.</Text> : null}
+        </View>
+      </View>
+      {kind === 'number' ? (
+        <TextField
+          label="Unit (optional)"
+          testID="add-metric-unit"
+          value={unit}
+          onChangeText={(v) => {
+            setUnit(v);
+            if (error) setError(null);
+          }}
+          maxLength={UNIT_MAX}
+          placeholder="like reps"
+          autoCapitalize="none"
+          autoComplete="off"
+          textContentType="none"
+        />
+      ) : null}
+      {error ? (
+        <ErrorText testID="add-metric-error" code={error.code}>
+          {error.text}
+        </ErrorText>
+      ) : null}
+      <Text style={text('body')}>Only you and your coach see it.</Text>
+    </SheetFrame>
+  );
+}
+
+/** Rename… on the client's own metric (its ⋯ menu): the name, then Save name. */
+export function RenameMetricSheet({
+  metric,
+  onClose,
+  onRenamed,
+}: {
+  /** The metric being renamed; null hides the sheet. */
+  metric: { id: string; name: string } | null;
+  onClose: () => void;
+  onRenamed: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [error, setError] = useState<ShownError | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
+  useEffect(() => {
+    if (!metric) return;
+    setName(metric.name);
+    setError(null);
+  }, [metric]);
+
+  const dirty = !saving && metric !== null && name.trim() !== metric.name.trim();
+  const close = () => closeAsking(dirty, onClose);
+
+  async function save() {
+    if (savingRef.current || !metric) return;
+    const checked = validateCustomMetricName(name);
+    if (!checked.ok) {
+      setError({ code: 'measure_name_invalid', text: NAME_INVALID });
+      return;
+    }
+    if (checked.value === metric.name) {
+      onClose();
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      await renameMyMetric(metric.id, checked.value);
+      onRenamed();
+      onClose();
+    } catch (e) {
+      setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: METRIC_NAME_TAKEN } : { code: 'measure_rename_failed', text: METRIC_RENAME_FAILED });
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  return (
+    <SheetFrame
+      visible={metric !== null}
+      dirty={dirty}
+      onClose={close}
+      title="Rename metric"
+      testID="rename-metric"
+      footer={<Button testID="rename-metric-save" title="Save name" onPress={() => void save()} busy={saving} />}
+    >
+      <TextField
+        label="Name"
+        testID="rename-metric-name"
+        value={name}
+        onChangeText={(v) => {
+          setName(v);
+          if (error) setError(null);
+        }}
+        maxLength={NAME_MAX}
+        autoFocus
+        selectTextOnFocus
+        autoComplete="off"
+        textContentType="none"
+        returnKeyType="done"
+        onSubmitEditing={() => void save()}
+      />
+      {error ? (
+        <ErrorText testID="rename-metric-error" code={error.code}>
+          {error.text}
+        </ErrorText>
+      ) : null}
+    </SheetFrame>
+  );
+}
+
+/** The page sheet both use: title and × pinned at the top, the form scrolling, the main button pinned above the keyboard. */
+function SheetFrame({
+  visible,
+  dirty,
+  onClose,
+  title,
+  testID,
+  footer,
+  children,
+}: {
+  visible: boolean;
+  dirty: boolean;
+  onClose: () => void;
+  title: string;
+  testID: string;
+  footer: ReactNode;
+  children: ReactNode;
+}) {
+  const { text, space } = useTheme();
+  const keyboardPad = useKeyboardPad(visible);
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={onClose}>
+      <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
+        <View style={[styles.column, styles.flex, { paddingBottom: keyboardPad }]}>
+          <View style={[styles.row, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
+            <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header" testID={`${testID}-title`}>
+              {title}
+            </Text>
+            <CloseButton testID={`${testID}-close`} onPress={onClose} />
+          </View>
+          <ScrollView style={styles.flex} contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+          <View style={{ padding: space[4] }}>
+            <Divider edge="top" />
+            {footer}
+          </View>
+        </View>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: { flex: 1, backgroundColor: palette.bg },
+  column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
+  flex: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap' },
+  chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
+  kindChip: { flexGrow: 1, alignItems: 'center' },
+  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
+  chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
+  onText: { color: palette.bg },
+  pressed: { opacity: pressedOpacity },
+});

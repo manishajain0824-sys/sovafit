@@ -4,8 +4,10 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEve
 import {
   CUSTOM_METRIC_KINDS,
   CUSTOM_METRIC_KIND_LABELS,
+  canShowForAllClients,
   lengthUnitFor,
   metricLayoutOf,
+  metricLayoutShowingForAll,
   metricUnit,
   moveMetricTile,
   resolveMetricLayout,
@@ -30,25 +32,37 @@ import {
   renameCustomMetric,
   resetMetricLayout,
   saveMetricLayout,
+  showCustomMetricForAll,
   type MetricLayoutInput,
+  type MetricScope,
   type Outcome,
 } from './actions';
 import type { MetricLayouts } from './load';
+import { MetricScopeChoice } from './scope-choice';
 import styles from './metrics.module.css';
 
-type Notice = { text: string; undo?: (() => void) | undefined };
-/** What shows under the list: the new-metric form, or renaming / deleting one of the coach's own metrics. */
-type Panel = { kind: 'add' } | { kind: 'rename' | 'delete'; tile: MetricTile } | null;
+type Notice = { text: string; action?: { label: string; run: () => void } | undefined };
+/** What shows under the list: the new-metric form, or renaming, deleting or showing for all one of the custom metrics. */
+type Panel = { kind: 'add' } | { kind: 'rename' | 'delete' | 'widen'; tile: MetricTile } | null;
+type Group = 'every' | 'only';
+
+const groupOf = (t: MetricTile): Group => (t.def.clientId ? 'only' : 'every');
+const customId = (key: string) => key.slice('custom:'.length);
 
 /**
- * "Customize metrics" (Body › Customize): which tiles the Metrics tab shows and in what order, and the coach's own
- * metrics. Like "Pinned forms on Home": a switch shows or hides a tile at once (no Save), a drag handle (or ↑/↓ on the
- * focused handle, or ⋯ Move up / Move down) reorders, and the footer confirms each change with Undo.
- * The layout is the coach's default for every client, unless "Use for <client> only" is on: then this client has a
- * layout of their own (switching it off, or "Reset to my default", goes back to the default). "+ New metric" adds a
- * metric of the coach's own (also on the InBody scan form), measured as a length, weight, percent or number, and shows
- * it last. ⋯ on one of his own metrics renames it or deletes it (archived: its history stays, its tile goes). Those
- * open in place under the list, never as a second pop-up; closing with something typed asks first.
+ * "Customize metrics" (Body › Customize): which tiles the Metrics tab shows and in what order, and the custom metrics.
+ * Like "Pinned forms on Home": a switch shows or hides a tile at once (no Save), a drag handle (or ↑/↓ on the focused
+ * handle, or ⋯ Move up / Move down) reorders within its group, and the footer confirms each change with Undo.
+ * The layout is the coach's default for every client, unless "Custom layout for <Name>" is on: then this client has a
+ * layout of their own (switching it off, or "Reset to my default", goes back to the default).
+ * Two groups: "Metrics for every client" (built-in and all-client metrics) and "Only for <Name>" (this client's own
+ * metrics, made by the coach or by the client). The default layout is for every client, so while it is edited the
+ * second group is not part of it: its rows have ⋯ (Show for all clients…, Rename…, Delete…) but no switch or moves,
+ * and they never go into the saved default.
+ * "+ New metric" adds one for this client only or for all clients (the form always starts on This client only: the
+ * smaller blast radius, spec "Decided"); while it is open its Cancel / Add metric are pinned in the footer. ⋯ renames or deletes a custom metric (archived: its history stays, its tile
+ * goes), and on one the coach made for this client offers "Show for all clients…". Those open in place under the list,
+ * never as a second pop-up; closing with something typed asks first.
  */
 export function CustomizeSheet({
   client,
@@ -60,10 +74,15 @@ export function CustomizeSheet({
   client: { id: string; firstName: string };
   units: Units;
   layouts: MetricLayouts;
+  /** This client's custom metrics and the all-client ones. */
   customs: readonly CustomMetricRecord[];
   onClose: () => void;
 }) {
   const hintId = useId();
+  const lockId = useId();
+  const addFormId = useId();
+  const [adding, setAdding] = useState(false);
+  const [addNamed, setAddNamed] = useState(false);
   // Kept here so every change shows at once; each one is saved in order behind it.
   const [defaultLayout, setDefaultLayout] = useState<MetricLayout | null>(layouts.defaultLayout);
   const [clientLayout, setClientLayout] = useState<MetricLayout | null>(layouts.clientLayout);
@@ -75,19 +94,41 @@ export function CustomizeSheet({
   const setPanel = (p: Panel) => {
     setPanelState(p);
     setPanelDirty(false);
+    setAdding(false);
+    setAddNamed(false);
   };
+  // Shown for all clients here, before the page's data catches up.
+  const [widened, setWidened] = useState<ReadonlySet<string>>(new Set());
+  // Added for all clients, but not yet put on the layouts (that step failed): "Show for all clients…" tries again.
+  const [notShown, setNotShown] = useState<ReadonlySet<string>>(new Set());
+  // A write that puts a metric on the layouts is running (an all-client add, Show for all clients): until it is done
+  // and mirrored here, switches and moves wait, so a layout saved meanwhile can't leave the new metric out.
+  const [locking, setLocking] = useState(0);
+  const locked = locking > 0;
+  // A control tapped while on hold says why (ui-rules 4.2: aria-disabled, still focusable, with a reason).
+  const [lockSaid, setLockSaid] = useState(false);
+  const sayLocked = () => setLockSaid(true);
+  const onHold = locked ? ({ 'aria-disabled': true, 'aria-describedby': lockId } as const) : {};
   const [moved, setMoved] = useState<string | null>(null);
   const [dragOrder, setDragOrder] = useState<MetricTile[] | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRefs = useRef<Record<Group, HTMLUListElement | null>>({ every: null, only: null });
   const stopDrag = useRef<(() => void) | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => () => stopDrag.current?.(), []);
 
   const forClient = clientLayout !== null;
-  const { tiles } = resolveMetricLayout(defaultLayout, clientLayout, customs);
-  const shownTiles = dragOrder ?? tiles;
   const name = client.firstName.trim() || 'this client';
+  const records = customs.map((c) => (widened.has(c.id) ? { ...c, client_id: null } : c));
+  const recordOf = (t: MetricTile) => (t.def.custom ? records.find((c) => c.id === customId(t.def.key)) : undefined);
+  const resolved = resolveMetricLayout(defaultLayout, clientLayout, forClient ? records : records.filter((c) => !c.client_id)).tiles;
+  // One list, the every-client group first: moves stay inside a group.
+  const tiles = [...resolved.filter((t) => groupOf(t) === 'every'), ...resolved.filter((t) => groupOf(t) === 'only')];
+  const shownTiles = dragOrder ?? tiles;
+  // While the default is edited: this client's own metrics, listed apart (never part of `tiles`, so never saved into it).
+  const ownRows = forClient
+    ? []
+    : resolveMetricLayout(null, null, records.filter((c) => c.client_id)).tiles.filter((t) => t.def.custom);
 
   /**
    * Runs a write after every earlier one (switches, moves, a new metric), so a quick second change never lands before
@@ -124,66 +165,122 @@ export function CustomizeSheet({
     save(() => saveMetricLayout(scopeInput(layout)));
     setNotice({
       text,
-      undo: () => {
-        const back = previous ?? metricLayoutOf(before);
-        set(previous ?? back);
-        save(() => saveMetricLayout(scopeInput(back)));
-        setNotice({ text: 'Undone.' });
+      action: {
+        label: 'Undo',
+        run: () => {
+          const back = previous ?? metricLayoutOf(before);
+          set(previous ?? back);
+          save(() => saveMetricLayout(scopeInput(back)));
+          setNotice({ text: 'Undone.' });
+        },
       },
     });
   }
 
+  /** Where a tile sits in its group: "place 2 of 3". */
+  const placeOf = (list: readonly MetricTile[], key: string) => {
+    const tile = list.find((t) => t.def.key === key);
+    const inGroup = tile ? list.filter((t) => groupOf(t) === groupOf(tile)) : [];
+    return { at: inGroup.findIndex((t) => t.def.key === key), of: inGroup.length, tile };
+  };
+
   function setShown(tile: MetricTile, shown: boolean) {
+    if (locked) return sayLocked();
     setMoved(null);
     apply(setMetricTileShown(tiles, tile.def.key, shown), `${tile.def.label} ${shown ? 'shown' : 'hidden'}.`);
   }
 
   function moveTo(key: string, to: number, from: MetricTile[] = tiles) {
+    if (locked) return sayLocked();
     setMoved(key);
     const next = moveMetricTile(from, key, to);
-    const label = next.find((t) => t.def.key === key)?.def.label ?? '';
-    apply(next, `${label} moved to place ${next.findIndex((t) => t.def.key === key) + 1} of ${next.length}.`, from);
+    const { at, of, tile } = placeOf(next, key);
+    apply(next, `${tile?.def.label ?? ''} moved to place ${at + 1} of ${of}.`, from);
   }
 
   function setOwnLayout(on: boolean) {
+    if (locked) return sayLocked();
     setMoved(null);
     if (on) {
       // Starts from what the coach sees now (the default), so nothing jumps.
       const layout = metricLayoutOf(tiles);
       setClientLayout(layout);
       save(() => saveMetricLayout({ clientId: client.id, order: layout.order, hidden: layout.hidden }));
-      setNotice({ text: `${name} now has their own layout.` });
+      setNotice({ text: `Custom layout for ${name} is on.` });
     } else {
       const previous = clientLayout;
       setClientLayout(null);
       save(() => resetMetricLayout(client.id));
       setNotice({
         text: `${name} uses your default layout again.`,
-        undo: previous
-          ? () => {
-              setClientLayout(previous);
-              save(() => saveMetricLayout({ clientId: client.id, order: [...previous.order], hidden: [...previous.hidden] }));
-              setNotice({ text: 'Undone.' });
+        action: previous
+          ? {
+              label: 'Undo',
+              run: () => {
+                setClientLayout(previous);
+                save(() => saveMetricLayout({ clientId: client.id, order: [...previous.order], hidden: [...previous.hidden] }));
+                setNotice({ text: 'Undone.' });
+              },
             }
           : undefined,
       });
     }
   }
 
-  /** How many other rows have their middle above the pointer. */
-  const placeAt = (y: number, key: string) => {
-    const rows = [...(listRef.current?.children ?? [])] as HTMLElement[];
+  /** Runs a write that changes the layouts with switches and moves on hold, and mirrors its result before letting go. */
+  async function whileLocked<T>(run: () => Promise<T>, mirror: (result: T) => void): Promise<T> {
+    setLocking((n) => n + 1);
+    try {
+      const result = await enqueue(run);
+      mirror(result);
+      return result;
+    } finally {
+      setLocking((n) => n - 1);
+      setLockSaid(false);
+    }
+  }
+
+  /** A metric now shows for all clients: the layouts here match what the database wrote. */
+  function markShownForAll(id: string, wasOneClient: boolean) {
+    const key = `custom:${id}`;
+    setWidened((s) => new Set(s).add(id));
+    setNotShown((s) => new Set([...s].filter((x) => x !== id)));
+    setDefaultLayout((l) => metricLayoutShowingForAll(l, key, wasOneClient, 'default'));
+    setClientLayout((l) => metricLayoutShowingForAll(l, key, wasOneClient, 'client'));
+  }
+
+  const showForAll = (id: string, wasOneClient: boolean) =>
+    whileLocked(
+      () => showCustomMetricForAll(id),
+      (outcome) => {
+        if (outcome.ok) markShownForAll(id, wasOneClient);
+      },
+    );
+
+  /** Puts a metric just added for all clients on the layouts again, after that step failed. */
+  function retryShowForAll(id: string, label: string) {
+    setError(null);
+    showForAll(id, false)
+      .then((outcome) => (outcome.ok ? setNotice({ text: `${label} shows for all clients.` }) : setError(outcome.code)))
+      .catch((e: unknown) => setError(failureCode(e, 'metric_widen_failed')));
+  }
+
+  /** How many other rows of the group have their middle above the pointer. */
+  const placeAt = (y: number, key: string, group: Group) => {
+    const rows = [...(listRefs.current[group]?.children ?? [])] as HTMLElement[];
     return rows.filter((row) => row.dataset.key !== key && row.getBoundingClientRect().top + row.offsetHeight / 2 < y).length;
   };
 
-  const onHandleDown = (key: string) => (e: PointerEvent<HTMLButtonElement>) => {
+  const onHandleDown = (key: string, group: Group) => (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
+    if (locked) return sayLocked();
     e.preventDefault();
     const start = tiles;
+    const offset = group === 'every' ? 0 : start.filter((t) => groupOf(t) === 'every').length;
     let current = start;
     const move = (ev: globalThis.PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
-      const next = moveMetricTile(current, key, placeAt(ev.clientY, key));
+      const next = moveMetricTile(current, key, offset + placeAt(ev.clientY, key, group));
       if (next.map((t) => t.def.key).join() !== current.map((t) => t.def.key).join()) {
         current = next;
         setDragOrder(next);
@@ -215,7 +312,8 @@ export function CustomizeSheet({
   const moveBy = (key: string, by: -1 | 1) => {
     const at = tiles.findIndex((t) => t.def.key === key);
     const to = at + by;
-    if (at < 0 || to < 0 || to >= tiles.length) return;
+    const [from, onto] = [tiles[at], tiles[to]];
+    if (!from || !onto || groupOf(from) !== groupOf(onto)) return;
     moveTo(key, to);
   };
   const onHandleKey = (key: string) => (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -226,12 +324,19 @@ export function CustomizeSheet({
 
   const unitText = (t: MetricTile) => {
     const unit = t.def.kind === 'percent' ? '%' : metricUnit(t.def, units);
-    if (t.def.custom) return unit ? `Your metric · ${unit}` : 'Your metric';
+    if (t.def.custom && t.def.createdBy === 'client') return unit ? `${unit} · added by ${name}` : `Added by ${name}`;
     return unit;
   };
 
-  const movedAt = moved ? tiles.findIndex((t) => t.def.key === moved) : -1;
-  const movedTile = movedAt >= 0 ? tiles[movedAt] : undefined;
+  const movedPlace = moved ? placeOf(tiles, moved) : null;
+  const groups: { id: Group; title: string; tiles: MetricTile[]; fixed: boolean }[] = [
+    { id: 'every' as const, title: 'Metrics for every client', tiles: shownTiles.filter((t) => groupOf(t) === 'every'), fixed: false },
+    forClient
+      ? { id: 'only' as const, title: `Only for ${name}`, tiles: shownTiles.filter((t) => groupOf(t) === 'only'), fixed: false }
+      : { id: 'only' as const, title: `Only for ${name}`, tiles: ownRows, fixed: true },
+  ].filter((g) => g.tiles.length > 0);
+  const sheetTitle = (t: MetricTile) =>
+    t.def.createdBy === 'client' ? `${t.def.label} · added by ${name}` : t.def.clientId ? `${t.def.label} · only for ${name}` : t.def.label;
 
   return (
     <AdaptiveDialog
@@ -244,34 +349,55 @@ export function CustomizeSheet({
       discardText={panel?.kind === 'rename' ? 'The new name isn’t saved yet.' : 'The metric you typed isn’t added yet.'}
       noKeyboardOnTouch
       footer={
+        panel?.kind === 'add' ? (
+          // The new metric's buttons stay in reach while its fields scroll (ui-rules §5.2: footer pinned).
+          <>
+            <CancelOrDiscard dirty={panelDirty} busy={adding} onCancel={() => setPanel(null)} />
+            <Button type="submit" form={addFormId} pending={adding} disabled={!addNamed} disabledReason="Type a name for the metric first.">
+              {adding ? 'Adding…' : 'Add metric'}
+            </Button>
+          </>
+        ) : (
         <p className={pin.pinStatus} role="status" aria-live="polite">
           {notice ? (
             <span className={pin.pinNotice}>
               <span>{notice.text}</span>
-              {notice.undo ? (
-                <button type="button" className={pin.pinUndo} onClick={notice.undo}>
-                  Undo
+              {notice.action ? (
+                <button
+                  type="button"
+                  className={cx(pin.pinUndo, styles.onHold)}
+                  {...onHold}
+                  onClick={() => (locked ? sayLocked() : notice.action?.run())}
+                >
+                  {notice.action.label}
                 </button>
               ) : null}
             </span>
-          ) : movedTile ? (
-            `${movedTile.def.label}: place ${movedAt + 1} of ${tiles.length}`
+          ) : movedPlace?.tile ? (
+            `${movedPlace.tile.def.label}: place ${movedPlace.at + 1} of ${movedPlace.of}`
           ) : (
             'Changes save straight away.'
           )}
         </p>
+        )
       }
     >
-      <div className={pin.pinBody} data-pending={pending} data-testid="customize-metrics-body">
+      <div className={pin.pinBody} data-pending={pending} data-locked={locked} data-testid="customize-metrics-body">
         <p id={hintId} className={pin.srOnly}>
           Drag to reorder, or press the up and down arrow keys.
+        </p>
+        <p id={lockId} className={pin.srOnly}>
+          {locked ? 'Saving… one moment.' : ''}
+        </p>
+        <p className={pin.srOnly} role="status" aria-live="polite">
+          {locked && lockSaid ? 'Saving… one moment.' : ''}
         </p>
 
         <div className={pin.pinRow} data-testid="customize-scope">
           <span className={pin.dragSpace} aria-hidden="true" />
           <span className={pin.who}>
             <span id="metrics-scope" className={pin.pinName}>
-              Use for {name} only
+              Custom layout for {name}
             </span>
             <span className={styles.scopeSub} data-ph-safe="">
               {forClient ? `Changes here apply to ${name} only.` : 'Changes here apply to every client without their own layout.'}
@@ -282,7 +408,8 @@ export function CustomizeSheet({
             role="switch"
             aria-checked={forClient}
             aria-labelledby="metrics-scope"
-            className={formStyles.switch}
+            className={cx(formStyles.switch, styles.onHold)}
+            {...onHold}
             onClick={() => setOwnLayout(!forClient)}
           >
             <span className={formStyles.srOnly}>{forClient ? 'On' : 'Off'}</span>
@@ -294,94 +421,132 @@ export function CustomizeSheet({
           </Button>
         ) : null}
 
-        <section aria-labelledby="metric-tiles-group" className={pin.pinGroup}>
-          <h3 id="metric-tiles-group" className={pin.pinGroupTitle}>
-            {forClient ? `${name}’s metrics` : 'Metrics for every client'}
-          </h3>
-          <ul ref={listRef} className={pin.pinList} aria-label="Metrics">
-            {shownTiles.map((t, i) => (
-              <li
-                key={t.def.key}
-                data-key={t.def.key}
-                className={cx(pin.pinRow, dragging === t.def.key && pin.pinRowLifted, !t.shown && pin.pinRowOff)}
-                data-testid="customize-metric-row"
-                data-shown={t.shown}
-              >
-                <button
-                  type="button"
-                  className={pin.dragHandle}
-                  aria-label={`Reorder ${t.def.label}`}
-                  aria-describedby={hintId}
-                  onPointerDown={onHandleDown(t.def.key)}
-                  onKeyDown={onHandleKey(t.def.key)}
-                >
-                  <DragIcon />
-                </button>
-                <span className={pin.who}>
-                  <span id={`metric-${t.def.key}`} className={pin.pinName} data-ph-safe={t.def.custom ? undefined : ''}>
-                    {t.def.label}
-                  </span>
-                  {unitText(t) ? <span className={pin.sub}>{unitText(t)}</span> : null}
-                </span>
-                <MoreMenu
-                  label={`More for ${t.def.label}`}
-                  sheetOnPhone
-                  items={[
-                    { label: 'Move up', onSelect: () => moveBy(t.def.key, -1), unavailable: i === 0 },
-                    { label: 'Move down', onSelect: () => moveBy(t.def.key, 1), unavailable: i === shownTiles.length - 1 },
-                    ...(t.def.custom
-                      ? [
-                          { label: 'Rename…', onSelect: () => setPanel({ kind: 'rename', tile: t }) },
-                          { label: 'Delete…', danger: true, onSelect: () => setPanel({ kind: 'delete', tile: t }) },
-                        ]
-                      : []),
-                  ]}
-                />
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={t.shown}
-                  aria-labelledby={`metric-${t.def.key}`}
-                  className={formStyles.switch}
-                  onClick={() => setShown(t, !t.shown)}
-                >
-                  <span className={formStyles.srOnly}>{t.shown ? 'Shown' : 'Hidden'}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+        {groups.map((g) => (
+          <section key={g.id} aria-labelledby={`metric-group-${g.id}`} className={pin.pinGroup}>
+            <h3 id={`metric-group-${g.id}`} className={pin.pinGroupTitle} data-ph-safe={g.id === 'every' ? '' : undefined}>
+              {g.title}
+            </h3>
+            {g.fixed ? <p className={styles.groupNote}>To hide or reorder, turn on Custom layout for {name}.</p> : null}
+            <ul
+              ref={(el) => {
+                listRefs.current[g.id] = el;
+              }}
+              className={pin.pinList}
+              aria-labelledby={`metric-group-${g.id}`}
+            >
+              {g.tiles.map((t, i) => {
+                const record = recordOf(t);
+                const canWiden = !!record && (canShowForAllClients(record) || notShown.has(record.id));
+                return (
+                  <li
+                    key={t.def.key}
+                    data-key={t.def.key}
+                    className={cx(pin.pinRow, dragging === t.def.key && pin.pinRowLifted, !t.shown && pin.pinRowOff)}
+                    data-testid="customize-metric-row"
+                    data-shown={t.shown}
+                  >
+                    {g.fixed ? (
+                      <span className={styles.handleSpace} aria-hidden="true" />
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Reorder ${t.def.label}`}
+                        className={cx(pin.dragHandle, styles.onHold)}
+                        {...onHold}
+                        aria-describedby={locked ? `${hintId} ${lockId}` : hintId}
+                        onPointerDown={onHandleDown(t.def.key, g.id)}
+                        onKeyDown={onHandleKey(t.def.key)}
+                      >
+                        <DragIcon />
+                      </button>
+                    )}
+                    <span className={pin.who}>
+                      <span id={`metric-${t.def.key}`} className={pin.pinName} data-ph-safe={t.def.custom ? undefined : ''}>
+                        {t.def.label}
+                      </span>
+                      {unitText(t) ? <span className={pin.sub}>{unitText(t)}</span> : null}
+                    </span>
+                    <MoreMenu
+                      label={`More for ${t.def.label}`}
+                      sheetOnPhone
+                      title={sheetTitle(t)}
+                      items={[
+                        ...(g.fixed
+                          ? []
+                          : [
+                              { label: 'Move up', onSelect: () => moveBy(t.def.key, -1), unavailable: locked || i === 0 },
+                              { label: 'Move down', onSelect: () => moveBy(t.def.key, 1), unavailable: locked || i === g.tiles.length - 1 },
+                            ]),
+                        ...(canWiden ? [{ label: 'Show for all clients…', onSelect: () => setPanel({ kind: 'widen', tile: t }) }] : []),
+                        ...(t.def.custom
+                          ? [
+                              { label: 'Rename…', onSelect: () => setPanel({ kind: 'rename', tile: t }) },
+                              { label: 'Delete…', danger: true, onSelect: () => setPanel({ kind: 'delete', tile: t }) },
+                            ]
+                          : []),
+                      ]}
+                    />
+                    {g.fixed ? null : (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={t.shown}
+                        aria-labelledby={`metric-${t.def.key}`}
+                        className={cx(formStyles.switch, styles.onHold)}
+                        {...onHold}
+                        onClick={() => setShown(t, !t.shown)}
+                      >
+                        <span className={formStyles.srOnly}>{t.shown ? 'Shown' : 'Hidden'}</span>
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
 
         {panel?.kind === 'add' ? (
           <NewMetricForm
+            id={addFormId}
             units={units}
+            clientFirstName={client.firstName}
             onDirty={setPanelDirty}
-            submit={(metric) => {
-              // The layout as it stands when the form is sent (earlier changes are already in it), saved behind them.
-              const layout = scopeInput(metricLayoutOf(tiles));
-              return enqueue(() => addCustomMetric({ ...metric, layout }));
+            onBusy={setAdding}
+            onNamed={setAddNamed}
+            submit={(metric, scope) => {
+              const add = () => addCustomMetric({ ...metric, clientId: client.id, scope });
+              // A one-client metric shows on this client's Metrics by itself: no layout to change.
+              if (scope === 'client') return enqueue(add);
+              return whileLocked(add, (added) => {
+                if (!added.ok) return;
+                if (added.shownForAll) {
+                  setDefaultLayout((l) => metricLayoutShowingForAll(l, added.key, false, 'default'));
+                  setClientLayout((l) => metricLayoutShowingForAll(l, added.key, false, 'client'));
+                } else {
+                  setNotShown((s) => new Set(s).add(customId(added.key)));
+                }
+              });
             }}
-            onAdded={(label, key, layoutSaved) => {
+            onAdded={(label, scope, added) => {
               setPanel(null);
               setMoved(null);
-              if (layoutSaved) {
-                const layout = metricLayoutOf(tiles);
-                const next = { order: [...layout.order.filter((k) => k !== key), key], hidden: layout.hidden.filter((k) => k !== key) };
-                (forClient ? setClientLayout : setDefaultLayout)(next);
+              if (scope === 'client') {
+                setNotice({ text: `${label} added for ${name} only.` });
+              } else if (added.shownForAll) {
                 setNotice({ text: `${label} added.` });
               } else {
-                // Made, but not switched on: it is in the list (hidden) once the page refreshes.
-                setNotice({ text: `${label} added. Switch it on in the list to show it.` });
+                const id = customId(added.key);
+                setNotice({ text: `${label} added. Could not show it for all clients.`, action: { label: 'Try again', run: () => retryShowForAll(id, label) } });
               }
             }}
-            onCancel={() => setPanel(null)}
           />
         ) : panel?.kind === 'rename' ? (
           <RenameMetricForm
             key={panel.tile.def.key}
             tile={panel.tile}
             onDirty={setPanelDirty}
-            submit={(newName) => enqueue(() => renameCustomMetric(panel.tile.def.key.slice('custom:'.length), newName))}
+            submit={(newName) => enqueue(() => renameCustomMetric(customId(panel.tile.def.key), newName))}
             onDone={(newName) => {
               setPanel(null);
               setNotice({ text: `Renamed to ${newName}.` });
@@ -389,13 +554,33 @@ export function CustomizeSheet({
             onCancel={() => setPanel(null)}
           />
         ) : panel?.kind === 'delete' ? (
-          <DeleteMetricConfirm
+          <ConfirmPanel
             key={panel.tile.def.key}
-            tile={panel.tile}
-            submit={() => enqueue(() => deleteCustomMetric(panel.tile.def.key.slice('custom:'.length)))}
+            title={`Delete ${panel.tile.def.label}?`}
+            text={`Its tile disappears from ${panel.tile.def.clientId ? `${name}’s` : 'every client’s'} Metrics tab, and from the scan form. The values logged so far are kept.`}
+            confirm="Delete metric"
+            busyText="Deleting…"
+            danger
+            fallback="measure_archive_failed"
+            submit={() => enqueue(() => deleteCustomMetric(customId(panel.tile.def.key)))}
             onDone={() => {
               setPanel(null);
               setNotice({ text: `${panel.tile.def.label} deleted. Its history is kept.` });
+            }}
+            onCancel={() => setPanel(null)}
+          />
+        ) : panel?.kind === 'widen' ? (
+          <ConfirmPanel
+            key={panel.tile.def.key}
+            title={`Show ${panel.tile.def.label} for all clients?`}
+            text={`It joins every client’s Metrics tab, for current and new clients. It can’t go back to ${name} only.`}
+            confirm="Show for all clients"
+            busyText="Showing…"
+            fallback="metric_widen_failed"
+            submit={() => showForAll(customId(panel.tile.def.key), !!panel.tile.def.clientId)}
+            onDone={() => {
+              setPanel(null);
+              setNotice({ text: `${panel.tile.def.label} shows for all clients.` });
             }}
             onCancel={() => setPanel(null)}
           />
@@ -451,25 +636,40 @@ function rangeUnit(kind: CustomMetricKind, label: string, units: Units): string 
 }
 
 /**
- * A metric of the coach's own: name, what it is measured as (length or weight convert to each viewer's units; percent;
- * or a number with its own label), the allowed range in the coach's units, and decimals. It also joins the scan form.
+ * A new custom metric: name, who it's for (this client only, or all clients), what it is measured as (length or weight
+ * convert to each viewer's units; percent; or a number with its own label), the allowed range in the coach's units,
+ * and decimals. It also joins the scan form.
  */
-function NewMetricForm({
+type Added = Extract<Awaited<ReturnType<typeof addCustomMetric>>, { ok: true }>;
+
+/** Where a new metric starts: for this client only (spec: the safer, smaller blast radius), measured as a length. */
+export const NEW_METRIC_START = { scope: 'client', kind: 'length' } as const satisfies { scope: MetricScope; kind: CustomMetricKind };
+
+export function NewMetricForm({
+  id,
   units,
+  clientFirstName,
   submit,
   onAdded,
-  onCancel,
   onDirty,
+  onBusy,
+  onNamed,
 }: {
+  /** The form's id: its Cancel / Add metric live in the sheet's footer. */
+  id: string;
   units: Units;
-  submit: (metric: CustomMetricInput) => ReturnType<typeof addCustomMetric>;
-  onAdded: (label: string, key: string, layoutSaved: boolean) => void;
-  onCancel: () => void;
+  clientFirstName: string;
+  submit: (metric: CustomMetricInput, scope: MetricScope) => ReturnType<typeof addCustomMetric>;
+  onAdded: (label: string, scope: MetricScope, added: Added) => void;
   onDirty: (dirty: boolean) => void;
+  onBusy: (busy: boolean) => void;
+  /** Whether a name is typed: Add metric waits for one. */
+  onNamed: (named: boolean) => void;
 }) {
   const ref = usePanelFocus();
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<CustomMetricKind>('number');
+  const [scope, setScope] = useState<MetricScope>(NEW_METRIC_START.scope);
+  const [kind, setKind] = useState<CustomMetricKind>(NEW_METRIC_START.kind);
   const [unit, setUnit] = useState('');
   const [min, setMin] = useState('');
   const [max, setMax] = useState('');
@@ -478,10 +678,14 @@ function NewMetricForm({
   const [busy, setBusy] = useState(false);
   const dirty = [name, unit, min, max].some((v) => v.trim() !== '');
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  useEffect(() => onBusy(busy), [busy, onBusy]);
+  const named = name.trim() !== '';
+  useEffect(() => onNamed(named), [named, onNamed]);
   const shownUnit = rangeUnit(kind, unit, units);
   const withUnit = (label: string) => (shownUnit ? `${label} (${shownUnit})` : label);
 
   async function add() {
+    if (!named) return;
     const lo = Number(min.trim().replace(',', '.'));
     const hi = Number(max.trim().replace(',', '.'));
     if (min.trim() === '' || max.trim() === '' || !Number.isFinite(lo) || !Number.isFinite(hi)) {
@@ -491,8 +695,8 @@ function NewMetricForm({
     setBusy(true);
     setError(null);
     try {
-      const outcome = await submit({ name, kind, unitLabel: unit, min: lo, max: hi, decimals: Number(decimals) });
-      if (outcome.ok) onAdded(name.trim(), outcome.key, outcome.layoutSaved);
+      const outcome = await submit({ name, kind, unitLabel: unit, min: lo, max: hi, decimals: Number(decimals) }, scope);
+      if (outcome.ok) onAdded(name.trim(), scope, outcome);
       else setError(outcome.code);
     } catch (e) {
       setError(failureCode(e, 'measure_add_offline'));
@@ -504,6 +708,7 @@ function NewMetricForm({
   return (
     <form
       ref={ref}
+      id={id}
       className={styles.newMetricForm}
       aria-label="New metric"
       noValidate
@@ -513,6 +718,7 @@ function NewMetricForm({
       }}
     >
       <TextField label="Metric name" {...notAContact('metric-title')} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+      <MetricScopeChoice scope={scope} onChange={setScope} clientFirstName={clientFirstName} />
       <SelectField
         label="Measured as"
         {...(kind === 'length' || kind === 'weight' ? { hint: 'Shown in each person’s own units, like weight and waist.' } : {})}
@@ -538,17 +744,11 @@ function NewMetricForm({
         <option value="2">2 (12.25)</option>
       </SelectField>
       {error ? <ErrorText code={error} /> : null}
-      <div className={styles.switchActions}>
-        <CancelOrDiscard dirty={dirty} busy={busy} onCancel={onCancel} />
-        <Button type="submit" pending={busy}>
-          {busy ? 'Adding…' : 'Add metric'}
-        </Button>
-      </div>
     </form>
   );
 }
 
-/** Rename one of the coach's own metrics (its values, unit and range stay). */
+/** Rename a custom metric, the coach's or one the client made (its values, unit and range stay). */
 function RenameMetricForm({
   tile,
   submit,
@@ -607,14 +807,27 @@ function RenameMetricForm({
   );
 }
 
-/** "Delete Hip?": the metric is archived, so its history stays but its tile and scan form field go. */
-function DeleteMetricConfirm({
-  tile,
+/**
+ * A question in place under the list: "Delete Hip?" (archived, so its history stays but its tile and scan form field
+ * go) or "Show Biceps for all clients?".
+ */
+function ConfirmPanel({
+  title,
+  text,
+  confirm,
+  busyText,
+  danger = false,
+  fallback,
   submit,
   onDone,
   onCancel,
 }: {
-  tile: MetricTile;
+  title: string;
+  text: string;
+  confirm: string;
+  busyText: string;
+  danger?: boolean;
+  fallback: ErrorCode;
   submit: () => Promise<Outcome>;
   onDone: () => void;
   onCancel: () => void;
@@ -624,7 +837,7 @@ function DeleteMetricConfirm({
   const [error, setError] = useState<ErrorCode | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function confirm() {
+  async function run() {
     setBusy(true);
     setError(null);
     try {
@@ -632,25 +845,25 @@ function DeleteMetricConfirm({
       if (outcome.ok) onDone();
       else setError(outcome.code);
     } catch (e) {
-      setError(failureCode(e, 'measure_archive_failed'));
+      setError(failureCode(e, fallback));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div ref={ref} className={styles.newMetricForm} role="alertdialog" aria-label={`Delete ${tile.def.label}?`} aria-describedby={textId}>
-      <p className={styles.deleteTitle}>Delete {tile.def.label}?</p>
+    <div ref={ref} className={styles.newMetricForm} role="alertdialog" aria-label={title} aria-describedby={textId}>
+      <p className={styles.deleteTitle}>{title}</p>
       <p id={textId} className={styles.scopeSub}>
-        Its tile disappears from every client’s Metrics tab, and from the scan form. The values logged so far are kept.
+        {text}
       </p>
       {error ? <ErrorText code={error} /> : null}
       <div className={styles.switchActions}>
         <Button variant="secondary" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
-        <Button variant="danger" onClick={() => void confirm()} pending={busy}>
-          {busy ? 'Deleting…' : 'Delete metric'}
+        <Button variant={danger ? 'danger' : 'primary'} onClick={() => void run()} pending={busy}>
+          {busy ? busyText : confirm}
         </Button>
       </div>
     </div>

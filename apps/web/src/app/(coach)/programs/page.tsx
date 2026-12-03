@@ -6,6 +6,7 @@ import { escapeLike } from '../exercises/filters';
 import { ProgramList } from './program-list';
 import styles from './programs.module.css';
 import { LibraryTabs } from '../library-tabs';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Programs' };
 
@@ -49,7 +50,7 @@ export default async function ProgramsPage({ searchParams }: { searchParams: Pro
         title="Programs"
         // One line on what it is; the phone leaves it out to keep the list high (CSS).
         subtitle={<span className={styles.intro}>A program arranges workouts into weeks. Assign it to a client and every workout lands on their calendar.</span>}
-        action={<CreateLink href="/programs/new" thing="program" data-ph-capture-attribute-label="program_new" />} />
+        action={<><NotificationBell placement="phone" /><CreateLink href="/programs/new" thing="program" data-ph-capture-attribute-label="program_new" /></>} />
       <LibraryTabs current="/programs" />
 
       <ProgramList rows={rows} total={counted.count ?? found.length} initialQuery={q} limited={limited} limit={LIMIT} />

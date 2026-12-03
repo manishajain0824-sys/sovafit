@@ -36,7 +36,7 @@ export function ProgressSection({
   scanRequest = 0,
 }: {
   workspaceId: string;
-  client: { id: string; name: string };
+  client: { id: string; name: string; firstName: string };
   units: Units;
   data: ProgressData;
   readOnly: boolean;
@@ -99,7 +99,7 @@ export function ProgressSection({
   const nameOf = (key: string) => (Object.hasOwn(METRICS, key) ? METRICS[key as BuiltInMetricKey].label : (customByKey.get(key)?.name ?? 'Measure'));
   const format = (key: string, v: number) => {
     const custom = customByKey.get(key);
-    // A coach's own metric shows like on its Metrics tile (a length or weight in the coach's units).
+    // A custom metric (the coach's or the client's) shows like on its Metrics tile (a length or weight in the coach's units).
     return custom ? formatMetricValue(customMetricDefinition(custom), v, units) : formatMetric(key, v, units);
   };
 
@@ -309,7 +309,7 @@ export function ProgressSection({
         />
       ) : null}
 
-      {managing ? <MeasuresDialog customs={customs} onClose={() => setManaging(false)} /> : null}
+      {managing ? <MeasuresDialog client={{ id: client.id, firstName: client.firstName }} customs={customs} onClose={() => setManaging(false)} /> : null}
 
       {deleting ? (
         <DeleteScanDialog

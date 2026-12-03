@@ -8,6 +8,7 @@ import {
   readAllPages,
   toMetricTileEntries,
   type AnyMetricDefinition,
+  type CustomMetricRecord,
   type Database,
   type MetricEntry,
   type MetricLayout,
@@ -74,25 +75,63 @@ export function metricKeyFromPath(segment: string): string | null {
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The custom metric columns the coach site reads (with its scope: one client or all, and who made it). */
+const CUSTOM_COLUMNS = 'id, name, kind, unit_label, min, max, decimals, archived_at, client_id, created_by_role';
+
+/** Only this client's own metrics and the all-client ones: a one-client metric never shows on another client. */
+const forClient = (clientId: string) => {
+  // Checked before it goes into a PostgREST filter (never a crafted `or`).
+  if (!UUID.test(clientId)) throw new Error('Could not load metrics: not a client id');
+  return `client_id.is.null,client_id.eq.${clientId}`;
+};
+
+type CustomRow = Omit<CustomMetricRecord, 'kind' | 'created_by_role'> & { kind: string; created_by_role: string };
+
+function toRecord(row: CustomRow): CustomMetricRecord {
+  return {
+    ...row,
+    kind: isCustomMetricKind(row.kind) ? row.kind : 'number',
+    min: Number(row.min),
+    max: Number(row.max),
+    created_by_role: row.created_by_role === 'client' ? 'client' : 'coach',
+  };
+}
+
+/** This client's custom metrics and the all-client ones (archived too: the scan form keeps their old values), oldest first. */
+export async function loadCustomMetrics(supabase: SupabaseClient<Database>, workspaceId: string, clientId: string): Promise<CustomMetricRecord[]> {
+  const scope = forClient(clientId);
+  const { data, error } = await supabase
+    .from('custom_metrics')
+    .select(CUSTOM_COLUMNS)
+    .eq('workspace_id', workspaceId)
+    .or(scope)
+    .order('created_at');
+  if (error) throw new Error(`Could not load custom measures: ${error.message}`);
+  return data.map(toRecord);
+}
+
 /**
- * A metric's definition from its address: a built-in one, or one of this workspace's own metrics (archived ones too,
- * so their history stays reachable). Null for anything else.
+ * A metric's definition from its address: a built-in one, or a custom one of this workspace for this client or for all
+ * (archived ones too, so their history stays reachable). Null for anything else, another client's metric included.
  */
 export async function loadMetricDefinition(
   supabase: SupabaseClient<Database>,
   workspaceId: string,
   key: string,
+  clientId: string,
 ): Promise<AnyMetricDefinition | null> {
   if (isMetricKey(key)) return METRIC_CATALOGUE[key];
   if (!isMetricTileKey(key)) return null;
+  const scope = forClient(clientId);
   const { data, error } = await supabase
     .from('custom_metrics')
-    .select('id, name, kind, unit_label, min, max, decimals, archived_at')
+    .select(CUSTOM_COLUMNS)
     .eq('workspace_id', workspaceId)
     .eq('id', key.slice('custom:'.length))
+    .or(scope)
     .maybeSingle();
   if (error) throw new Error(`Could not load the metric: ${error.message}`);
-  return data
-    ? customMetricDefinition({ ...data, kind: isCustomMetricKind(data.kind) ? data.kind : 'number', min: Number(data.min), max: Number(data.max) })
-    : null;
+  return data ? customMetricDefinition(toRecord(data)) : null;
 }

@@ -126,7 +126,7 @@ const Dash = () => (
 /** The wide list's columns (a table with headers from about 720 px of list width; the meta line says it below that). */
 const COLUMNS = ['Client', 'Status', 'Last workout', '4 weeks', 'Plan'];
 
-function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null, paused = false }: { id: string; name: string; row: DirectoryRow | null; today: IsoDate | null; lookbackDays: number; avatarUrl?: string | null; paused?: boolean }) {
+function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null, paused = false, newValue = false }: { id: string; name: string; row: DirectoryRow | null; today: IsoDate | null; lookbackDays: number; avatarUrl?: string | null; paused?: boolean; newValue?: boolean }) {
   const plan = row && today ? planLines(row.plan, today) : null;
   const pct = row?.fourWeeks.percent ?? null;
   // A paused client (over the plan's limit, billing step 4) shows "Paused" instead, and no Assign: their training can't
@@ -146,7 +146,19 @@ function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null, pause
   return (
     <ListRow
       href={`/clients/${id}`}
-      title={name || 'Client'}
+      title={
+        newValue ? (
+          <>
+            <span className={styles.newValueName}>{name || 'Client'}</span>
+            {/* A value logged in the app the coach hasn't looked at yet (it goes once they open the client's Metrics). */}
+            <Chip tone="info" className={styles.newValue} data-new-value="" phSafe>
+              New value
+            </Chip>
+          </>
+        ) : (
+          name || 'Client'
+        )
+      }
       leading={<Avatar name={name} url={avatarUrl} />}
       itemProps={{ 'data-client-id': id }}
       className={styles.clientRow}
@@ -306,6 +318,7 @@ export function ClientDirectory({
   planOptions,
   avatarUrls = {},
   pausedIds = [],
+  newValueIds = [],
 }: {
   data: HomeData;
   invites: DirectoryInvite[];
@@ -317,8 +330,11 @@ export function ClientDirectory({
   avatarUrls?: Readonly<Record<string, string>>;
   /** Clients paused because the coach is over their plan's limit (billing step 4; empty while billing is off). */
   pausedIds?: readonly string[];
+  /** Clients with an unread notification (a value they logged that the coach hasn't seen): "New value" under the name. */
+  newValueIds?: readonly string[];
 }) {
   const paused = new Set(pausedIds);
+  const newValues = new Set(newValueIds);
   const today = useBrowserToday();
   const { query: typed, setQuery, debounced: query } = useSearchQuery({ initial: initialQuery, urlParam: 'q' });
   // Filter and sort are kept in the address (?filter=&sort=), so Back from a client, a reload or a shared link keeps them.
@@ -491,7 +507,7 @@ export function ClientDirectory({
       {shownClients.length > 0 ? (
         <RowList aria-label="Clients" columns={COLUMNS} className={styles.clientList}>
           {shownClients.map((c) => (
-            <ClientRow key={c.id} id={c.id} name={c.name} row={c.row} today={today} lookbackDays={lookbackDays} avatarUrl={avatarUrls[c.id] ?? null} paused={paused.has(c.id)} />
+            <ClientRow key={c.id} id={c.id} name={c.name} row={c.row} today={today} lookbackDays={lookbackDays} avatarUrl={avatarUrls[c.id] ?? null} paused={paused.has(c.id)} newValue={newValues.has(c.id)} />
           ))}
         </RowList>
       ) : null}

@@ -230,6 +230,16 @@
 .avatarPhoto { object-fit: cover; }
 .clientRow, .inviteRow { min-width: 0; }
 .rowChip { flex: none; }
+/* "New value" under the name (phone, and the desktop table: web-clients mockups): the title becomes a column, the name keeps its own 2-line clamp. */
+.clientRow span:has(> [data-new-value]) { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-1); }
+.newValueName { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.newValue { flex: none; }
+/* Ink text on the blue tint, like the mockup and the app (text on info-bg is held ≥ 4.5 : 1 by the token contrast test). */
+.clientRow .newValue { color: var(--ct-text); }
+/* A list without columns that is wide enough (portrait iPad): the chip sits on the name's line, after it. */
+@container (min-width: 560px) and (max-width: 719.98px) {
+  .clientRow span:has(> [data-new-value]) { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); }
+}
 .rowAction { flex: none; }
 /* Keeps the action area there on every row; on a wide list the kit gives that area its fixed width. */
 .rowActionSlot { display: inline-block; width: 0; }

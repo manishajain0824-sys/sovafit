@@ -96,6 +96,10 @@ export interface AnyMetricDefinition {
   sources: readonly MetricSource[];
   /** True for a coach's own metric. */
   custom?: boolean;
+  /** A custom metric's client when it is on one client's Metrics only; null for every client. */
+  clientId?: string | null;
+  /** Who made a custom metric: the coach, or the client in the app. */
+  createdBy?: MetricEnteredBy;
 }
 
 /** A metric given by its built-in key or by its definition. */
@@ -129,6 +133,10 @@ export interface CustomMetricRecord {
   max: number;
   decimals: number;
   archived_at: string | null;
+  /** Only this client's Metrics; null (or not read) for every client of the workspace. */
+  client_id?: string | null;
+  /** Who made it ('coach' when not read: before client metrics only coaches made them). */
+  created_by_role?: MetricEnteredBy;
 }
 
 const CUSTOM_KEY = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -164,6 +172,8 @@ export function customMetricDefinition(c: CustomMetricRecord): AnyMetricDefiniti
     max: c.max,
     sources: ['manual', 'inbody_scan'],
     custom: true,
+    clientId: c.client_id ?? null,
+    createdBy: c.created_by_role ?? 'coach',
   };
 }
 
