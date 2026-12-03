@@ -24,7 +24,7 @@ import { useSession } from '@/lib/session';
 import { chartModel } from '@/lib/strength-logic';
 import { useHub, usePullRefresh } from '@/lib/use-progress-data';
 import { useUnits } from '@/lib/use-units';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { chipOnText, inkChipEdge, inkChipFill, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useStacked } from '@/components/today/parts';
 
@@ -247,8 +247,8 @@ const styles = StyleSheet.create({
   pickerButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.card, borderColor: palette.line, backgroundColor: palette.bg },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: palette.bg },
-  chipOn: { backgroundColor: palette.ink },
-  onInk: { color: white },
+  chipOn: { backgroundColor: inkChipFill, borderColor: inkChipEdge },
+  onInk: { color: chipOnText },
   tiles: { flexDirection: 'row' },
   tile: { backgroundColor: palette.surface },
   half: { flex: 1, minWidth: 0 },

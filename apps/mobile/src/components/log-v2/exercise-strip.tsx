@@ -37,7 +37,7 @@ import {
   type StripGeometry,
 } from '@/lib/logger-v2-strip-morph';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { chipOnEdge, palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { FitName } from './fit-name';
@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
   right: { textAlign: 'right' },
   round: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700), fontSize: 11 },
   ok: { color: palette.successText, fontFamily: fontFamilyFor('sans', 800) },
-  bigBox: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.selected },
+  bigBox: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: chipOnEdge },
   bigFace: { flex: 1, minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center' },
   thumbDot: { position: 'absolute', top: -6, left: -6 },
   tag: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700), letterSpacing: 0.4 },

@@ -1,6 +1,7 @@
 import { colors, type ColorToken, type ThemeName, type TypeRole } from '@caltracker/design-tokens';
 import { useMemo } from 'react';
 import { useColorScheme, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
+import { darkLiftStyle, REFRESH_DARK, useDarkRefreshOn } from './dark-refresh';
 import { BIG_LABEL_SIZE, liftStyle, REFRESH_LIGHT, useLightRefreshOn, type LiftKind } from './light-refresh';
 import { deviceFor, radius, space, type Device } from './theme';
 import { logTextStyle, textStyle } from './typography';
@@ -17,7 +18,15 @@ export type Theme = {
   device: Device;
   /** The light-theme refresh is on: its gate (lib/light-theme-flag.ts) AND Light. Dark and gate-off are unchanged. */
   refresh: boolean;
-  /** A card's 1 px border and soft shadow while `refresh`; null otherwise (the view stays exactly as it was). */
+  /** The dark-theme refresh is on: its gate (lib/dark-theme-flag.ts) AND Dark. Light and gate-off are unchanged. */
+  darkRefresh: boolean;
+  /**
+   * Either refresh is on for the theme on screen (`refresh || darkRefresh`): the structure both share (moderate titles,
+   * numbers in the bold sans, lifted cards, secondary pills). Light-only details (white pills' fill colours aside, the
+   * You tiles split, 19 pt labels) stay on `refresh`.
+   */
+  restyled: boolean;
+  /** A card's 1 px border and soft shadow while a refresh is on; null otherwise (the view stays exactly as it was). */
   lift: (kind?: LiftKind) => ViewStyle | null;
   /** White on bright orange needs large text: the 19 pt label for big primary buttons while `refresh`; null otherwise. */
   bigLabel: () => TextStyle | null;
@@ -34,20 +43,25 @@ export function useTheme(): Theme {
   const device = deviceFor(width);
   const scheme: ThemeName = useColorScheme() === 'dark' ? 'dark' : 'light';
   const refresh = useLightRefreshOn() && scheme === 'light';
+  const darkRefresh = useDarkRefreshOn() && scheme === 'dark';
+  const restyled = refresh || darkRefresh;
   return useMemo(
     () => ({
-      colors: refresh ? REFRESH_LIGHT : colors[scheme],
+      colors: refresh ? REFRESH_LIGHT : darkRefresh ? REFRESH_DARK : colors[scheme],
       scheme,
-      text: (role: TypeRole) => textStyle(role, device, refresh),
-      logText: (role: TypeRole) => logTextStyle(role, device, refresh),
+      text: (role: TypeRole) => textStyle(role, device, restyled),
+      logText: (role: TypeRole) => logTextStyle(role, device, restyled),
       space,
       radius,
       device,
       refresh,
-      lift: (kind: LiftKind = 'card') => liftStyle(kind, refresh),
+      darkRefresh,
+      restyled,
+      lift: (kind: LiftKind = 'card') => liftStyle(kind, refresh) ?? darkLiftStyle(kind, darkRefresh),
+      // Light label on button copper is 4.6 : 1 at any size, so the dark refresh keeps today's label size.
       bigLabel: () => (refresh ? BIG_LABEL : null),
-      sheetTitle: () => (refresh ? SHEET_TITLE : null),
+      sheetTitle: () => (restyled ? SHEET_TITLE : null),
     }),
-    [device, scheme, refresh],
+    [device, scheme, refresh, darkRefresh, restyled],
   );
 }

@@ -23,7 +23,7 @@ import {
   sliderRange,
   sliderValue,
 } from '@/lib/forms-logic';
-import { inputFill, palette, pressedOpacity } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnText, inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { TickIcon } from './form-icons';
@@ -126,7 +126,7 @@ function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPr
       accessibilityLabel={label}
       style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
     >
-      {on ? <TickIcon size={14} color={palette.onSelected} /> : null}
+      {on ? <TickIcon size={14} color={chipOnText} /> : null}
       <Text style={[text('body'), styles.chipText, on && styles.onText]}>{label}</Text>
     </Pressable>
   );
@@ -234,7 +234,7 @@ function YesNo({ q, answer, onAnswer }: { q: FormQuestion; answer: FormAnswer | 
             accessibilityLabel={label}
             style={({ pressed }) => [styles.yesNoButton, on && styles.chipOn, pressed && styles.pressed]}
           >
-            {on ? <TickIcon size={15} color={palette.onSelected} /> : null}
+            {on ? <TickIcon size={15} color={chipOnText} /> : null}
             <Text style={[text('body'), styles.yesNoText, on && styles.onText]}>{label}</Text>
           </Pressable>
         );
@@ -414,9 +414,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   // Selected (UI rules §2.4): the solid ink (dark: ivory) fill.
-  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
+  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
   chipText: { fontFamily: fontFamilyFor('sans', 700), color: palette.text },
-  onText: { color: palette.onSelected },
+  onText: { color: chipOnText },
   squares: { flexDirection: 'row', flexWrap: 'wrap', gap: SQUARE_GAP, marginTop: 10 },
   square: {
     height: 44,

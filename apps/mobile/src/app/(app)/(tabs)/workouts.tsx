@@ -29,7 +29,7 @@ import {
   type PlannedWorkout,
   type StripDay,
 } from '@/lib/workouts-plan';
-import { elevatedFill, palette, pressedOpacity, radius, TITLE_MAX_SCALE } from '@/theme/theme';
+import { chipOnFill, chipOnText, elevatedFill, palette, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
@@ -402,7 +402,7 @@ export default function Workouts() {
 }
 
 function HistoryButton({ onPress }: { onPress: () => void }) {
-  const { text, space, radius, lift, refresh } = useTheme();
+  const { text, space, radius, lift, restyled } = useTheme();
   return (
     <Pressable
       testID="open-history"
@@ -412,7 +412,7 @@ function HistoryButton({ onPress }: { onPress: () => void }) {
       accessibilityHint="Shows your finished workouts"
       style={({ pressed }) => [
         styles.historyButton,
-        refresh && styles.whitePill,
+        restyled && styles.whitePill,
         lift('button'),
         { borderRadius: radius.pill, paddingHorizontal: space[4], gap: 6 },
         pressed && styles.pressed,
@@ -448,7 +448,7 @@ const DAY_MAX_SCALE = 1.4;
  * ink with a dot on top. Text stops growing at 1.4× so the seven fit.
  */
 function DayButton({ day, onPress }: { day: StripDay; onPress: () => void }) {
-  const { text, lift } = useTheme();
+  const { text, lift, darkRefresh } = useTheme();
   const mark = day.done ? '✓' : day.hasWorkout ? '●' : '';
   return (
     <Pressable
@@ -461,7 +461,8 @@ function DayButton({ day, onPress }: { day: StripDay; onPress: () => void }) {
         styles.day,
         { borderRadius: 16, paddingVertical: 6 },
         day.selected ? styles.daySelected : styles.dayRest,
-        lift(day.selected ? 'feature' : 'card'),
+        // Dark-theme refresh: the selected day is the copper tint with a copper hairline (no shadow).
+        lift(day.selected ? (darkRefresh ? 'segment' : 'feature') : 'card'),
         pressed && styles.pressed,
       ]}
     >
@@ -523,7 +524,7 @@ function DayCard({
    */
   chosen?: SwapCardView | null;
 }) {
-  const { text, space, radius, lift, refresh } = useTheme();
+  const { text, space, radius, lift, restyled } = useTheme();
   // The planned card is the screen's key (elevated) card; a done one sits one step below, on the card colour.
   const done = status?.kind === 'done';
   const totals = planTotals(workout.doc);
@@ -590,7 +591,7 @@ function DayCard({
               <Button variant="secondary" title="View what you did" testID={`swap-view-${workout.doc.id}`} onPress={() => onView(swap.logId)} />
             )
           ) : status?.kind === 'done' ? (
-            <Button variant={refresh ? 'secondary' : 'primary'} title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
+            <Button variant={restyled ? 'secondary' : 'primary'} title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
           ) : status?.kind === 'in_progress' ? (
             <Button title="Resume" testID={`start-${workout.doc.id}`} ph-label="log_start_workout" onPress={() => onResume(status.logId)} />
           ) : canStart ? (
@@ -621,7 +622,7 @@ function ExtraDayCard({
   onResume: (logId: string) => void;
   onView: (logId: string) => void;
 }) {
-  const { text, space, radius, lift, refresh } = useTheme();
+  const { text, space, radius, lift, restyled } = useTheme();
   const done = extra.status === 'completed';
   return (
     <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, { padding: space[4], gap: space[2.5] }, lift()]}>
@@ -642,7 +643,7 @@ function ExtraDayCard({
       )}
       <View style={{ marginTop: space[1] }}>
         {done ? (
-          <Button variant={refresh ? 'secondary' : 'primary'} title="View summary" testID={`extra-view-${extra.id}`} onPress={() => onView(extra.id)} />
+          <Button variant={restyled ? 'secondary' : 'primary'} title="View summary" testID={`extra-view-${extra.id}`} onPress={() => onView(extra.id)} />
         ) : (
           <Button title="Resume" testID={`extra-resume-${extra.id}`} onPress={() => onResume(extra.id)} />
         )}
@@ -653,7 +654,7 @@ function ExtraDayCard({
 
 /** The small "Swap" pill beside today's workout name (approved swap mockup). */
 function SwapButton({ name, onPress, testID }: { name: string; onPress: () => void; testID: string }) {
-  const { text, space, radius, lift, refresh } = useTheme();
+  const { text, space, radius, lift, restyled } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -664,7 +665,7 @@ function SwapButton({ name, onPress, testID }: { name: string; onPress: () => vo
       hitSlop={4}
       style={({ pressed }) => [
         styles.swapButton,
-        refresh && styles.whitePill,
+        restyled && styles.whitePill,
         lift('button'),
         { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 },
         pressed && styles.pressed,
@@ -728,10 +729,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   // Light-theme refresh: the day tiles are white and lifted (elevatedFill is the card colour otherwise).
-  dayRest: { backgroundColor: elevatedFill },
+  dayRest: { backgroundColor: tileFill },
   // Selected: the solid ink (dark: ivory) tile, the same as a selected chip (UI rules §2.4).
-  daySelected: { backgroundColor: palette.selected },
-  onSelected: { color: palette.onSelected },
+  daySelected: { backgroundColor: chipOnFill },
+  onSelected: { color: chipOnText },
   todayDot: { width: 6, height: 6, borderRadius: 3 },
   todayDotOn: { backgroundColor: palette.text },
   dayDow: { fontFamily: fontFamilyFor('sans', 700), color: palette.text2 },
@@ -749,7 +750,7 @@ const styles = StyleSheet.create({
   overline: { fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2 },
   dayCard: { borderRadius: radius.card, backgroundColor: palette.card },
   elevated: { backgroundColor: elevatedFill },
-  whitePill: { backgroundColor: elevatedFill },
+  whitePill: { backgroundColor: pillFill },
   restCard: {},
   weekChip: { backgroundColor: palette.fill },
   tags: { flexDirection: 'row', flexWrap: 'wrap' },

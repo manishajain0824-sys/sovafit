@@ -30,7 +30,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
 import { MY_FLAG_SAVE_FAILED, deleteMyFlag, saveMyFlag, setMyFlagHealed } from '@/lib/my-flags-api';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /** Where a new flag starts: the body part tapped (and the side), or nothing (pick from the list). */
@@ -323,9 +323,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
-  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
+  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
   chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
-  onText: { color: palette.bg },
+  onText: { color: chipOnPageText },
   field: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: inputFill },
   note: { minHeight: 96, textAlignVertical: 'top', color: palette.text },
   dateText: { flex: 1, textAlign: 'center' },

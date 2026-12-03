@@ -24,7 +24,7 @@ import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
 import { clientEditKind, lastValueLine } from '@/lib/metrics-view';
 import { stepWeightDate } from '@/lib/progress';
-import { contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { chipScrollTarget } from '@/lib/chip-scroll-logic';
@@ -317,9 +317,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
-  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
+  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
   chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
-  onText: { color: palette.bg },
+  onText: { color: chipOnPageText },
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: inputFill },
   input: { flex: 1, minWidth: 0, paddingVertical: 8 },
   dateText: { flex: 1, textAlign: 'center' },

@@ -105,7 +105,7 @@ export function LinkRow({
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${sub}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.link, { gap: space[3], padding: space[3.5], borderRadius: radius.card - 2, backgroundColor: tint }, refresh && styles.linkWarm, lift(), pressed && styles.dim]}
+      style={({ pressed }) => [styles.link, { gap: space[3], padding: space[3.5], borderRadius: radius.card - 2, backgroundColor: tint }, refresh && styles.linkWarm, refresh && lift(), pressed && styles.dim]}
     >
       {icon}
       <View style={styles.flex}>
@@ -141,7 +141,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
     minWidth: tapTarget.min,
   },
-  // Light-theme refresh: link rows (Connect Apple Health…) are warm lifted cards, not the mint tint.
+  // Light-theme refresh: link rows (Connect Apple Health…) are warm lifted cards, not the mint tint. The dark refresh
+  // keeps the green tint, unlifted (mockup).
   linkWarm: { backgroundColor: palette.card },
   trackOn: { backgroundColor: switchOnTrack, alignItems: 'flex-end' },
   trackOff: { backgroundColor: palette.surface, alignItems: 'flex-start' },

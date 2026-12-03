@@ -27,7 +27,7 @@ import { usePush } from '@/lib/use-push';
 import { useSaveDistanceUnit, useSaveUnits, useUnitPrefs, useUnits } from '@/lib/use-units';
 import { useShareUsage } from '@/lib/usage-sharing';
 import type { ShownError } from '@/lib/error-shown';
-import { palette, pressedOpacity, segmentOnFill, segmentOnText } from '@/theme/theme';
+import { palette, pressedOpacity, segmentOnEdge, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { SETTINGS_APP } from '@/lib/platform-copy';
 
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', backgroundColor: palette.fill },
   // Compact (build 13): 28 pt segments in a 32 pt pill, still a 44 pt touch area through hitSlop.
   segment: { minHeight: COMPACT_SEGMENT, minWidth: tapTarget.min, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: 'transparent' },
-  segmentOn: { backgroundColor: segmentOnFill, borderColor: segmentOnFill },
+  segmentOn: { backgroundColor: segmentOnFill, borderColor: segmentOnEdge },
   segmentOnLabel: { color: segmentOnText },
   segmentLabel: { color: palette.text2 },
   segmentText: { fontSize: 14 },

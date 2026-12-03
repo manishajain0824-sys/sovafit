@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MEAL_TYPES, foodDayLabel, mealTypeForMinutes, type IsoDate } from '@caltracker/shared';
 import { pickWhen, pickerDays, whenLabel, type When } from '@/lib/food-logic';
-import { contentMaxWidth, palette, pressedOpacity, sheetFill, stickerTheme, white } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnText, contentMaxWidth, palette, pressedOpacity, sheetFill, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { CaretIcon, CloseIcon } from './icons';
@@ -102,8 +102,8 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { gap: 8 },
   chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
-  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
-  onInk: { color: white },
+  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
+  onInk: { color: chipOnText },
   onPrimary: { color: palette.onPrimary },
   done: { marginTop: 6, minHeight: 52, borderRadius: 26, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
 });

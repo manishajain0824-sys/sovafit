@@ -18,7 +18,7 @@ function familyFor(role: TypeRole, refresh: boolean): FontFamilyName {
 /**
  * React Native text style for a type role. Pure: same input, same output.
  * Weight is carried by the font family (one file per weight), so `fontWeight` is not set.
- * `refresh`: the light-theme refresh is on (useTheme().refresh), which changes bigNumber's family only.
+ * `refresh`: either theme refresh is on (useTheme().restyled), which changes bigNumber's family only.
  */
 export function textStyle(role: TypeRole, device: Device, refresh = false): TextStyle {
   const t = typeScale[role];

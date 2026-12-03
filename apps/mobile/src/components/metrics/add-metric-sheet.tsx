@@ -20,7 +20,7 @@ import type { ShownError } from '@/lib/error-shown';
 import { METRIC_ADD_FAILED, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, nameTakenMessage, renameMyMetric } from '@/lib/metrics-api';
 import { addMetricHint } from '@/lib/metrics-view';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useKeyboardPad } from './log-metric-sheet';
 
@@ -321,8 +321,8 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
   kindChip: { flexGrow: 1, alignItems: 'center' },
-  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
+  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
   chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
-  onText: { color: palette.bg },
+  onText: { color: chipOnPageText },
   pressed: { opacity: pressedOpacity },
 });

@@ -13,16 +13,16 @@ const NAMES = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' } as const;
 
 /**
  * The day's copper hero card (TH4): kcal left (or the day's total), each macro (with a bar when it has a target), and who
- * set the targets. Light-theme refresh: the tab's charcoal feature card, the total in the bold sans (onFeature, onFeature2
+ * set the targets. Light-theme refresh: the tab's charcoal feature card (dark refresh: the elevated charcoal with a copper hairline), the total in the bold sans (onFeature, onFeature2
  * and trackOnFeature are today's ink, secondary and sand when the refresh is off).
  */
 export function KcalCard({ card, coachName }: { card: KcalCardData; coachName: string | null }) {
-  const { refresh, lift } = useTheme();
+  const { restyled, lift } = useTheme();
   const footer = card.hasTargets ? (coachName ? `Targets set by ${coachName}` : 'Targets set by your coach') : "Your coach hasn't set targets yet";
   return (
-    <Hero style={[styles.card, refresh && [styles.feature, lift('feature')]]} testID="food-kcal-card">
+    <Hero style={[styles.card, restyled && [styles.feature, lift('feature')]]} testID="food-kcal-card">
       <View accessible accessibilityLabel={`${card.headline} ${card.caption}`} style={styles.head}>
-        <Text style={[styles.big, refresh && styles.bigRefresh]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
+        <Text style={[styles.big, restyled && styles.bigRefresh]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
           {card.headline}
         </Text>
         <Text style={[font(700, 17), styles.on]} testID="food-kcal-caption">
