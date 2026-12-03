@@ -7,7 +7,7 @@
 --     or own coach workout in the same workspace.
 --   * The coach switching swapping off removes the client's planned swaps.
 begin;
-select plan(38);
+select plan(41);
 
 -- Fixtures (as postgres): workspace A (coach A, clients Cleo and Dev), workspace B (coach B, client Bea).
 select tests.create_user('ps-coach-a@t.local', 'PS Coach A') as coach_a \gset
@@ -27,6 +27,9 @@ select tests.create_workout(:'ws_a', 'PS Last week', :'cleo', current_date - 5, 
 select tests.create_workout(:'ws_a', 'PS Started', :'cleo', current_date, :'ex') as w_started \gset
 select tests.create_workout(:'ws_a', 'PS Swapped', :'cleo', current_date, :'ex') as w_swapped \gset
 select tests.create_workout(:'ws_a', 'PS Dev today', :'dev', current_date, :'ex') as w_dev \gset
+select tests.create_workout(:'ws_a', 'PS Yesterday', :'cleo', public.client_today(:'cleo', :'ws_a') - 1, :'ex') as w_yesterday \gset
+select tests.create_workout(:'ws_a', 'PS Tomorrow', :'cleo', public.client_today(:'cleo', :'ws_a') + 1, :'ex') as w_tomorrow \gset
+select tests.create_workout(:'ws_a', 'PS Discarded', :'cleo', current_date, :'ex') as w_discarded \gset
 select tests.create_workout(:'ws_b', 'PS Bea pick', :'bea', current_date, :'ex') as w_bea \gset
 -- Cleo's completed log of last week's workout (a 'past' source), Dev's completed unplanned log, an in-progress log of
 -- "PS Started" and an unplanned log done instead of "PS Swapped".
@@ -34,6 +37,8 @@ select tests.create_log(:'ws_a', :'cleo', :'w_old') as log_cleo \gset
 select tests.create_log(:'ws_a', :'dev', null) as log_dev \gset
 select tests.create_log(:'ws_a', :'cleo', :'w_started', 'in_progress') as log_started \gset
 select tests.create_log(:'ws_a', :'cleo', null) as log_swap \gset
+select tests.create_log(:'ws_a', :'cleo', :'w_discarded') as log_discarded \gset
+update public.workout_logs set status = 'discarded' where id = :'log_discarded';
 update public.workout_logs set replaces_workout_id = :'w_swapped', swap_kind = 'past' where id = :'log_swap';
 insert into public.client_settings (workspace_id, user_id, allow_workout_swap)
 values (:'ws_a', :'cleo', true), (:'ws_a', :'dev', true), (:'ws_b', :'bea', true);
@@ -68,6 +73,17 @@ select lives_ok(format($$select public.set_planned_swap(%L, 'past', %L)$$, :'w_t
 select results_eq(format($$select source_kind, source_id, name from public.planned_swaps where workout_id = %L$$, :'w_today'),
   format($$values ('past'::text, %L::uuid, 'PS Last week'::text)$$, :'log_cleo'),
   'replaces the stored swap (still one row)');
+-- Today (the client's, from her time zone; with none known, UTC's tomorrow) is a day either way; a discarded start
+-- doesn't count.
+select lives_ok(format($$select public.set_planned_swap(%L, 'coach', %L)$$, :'w_yesterday', :'w_pick'),
+  'yesterday''s planned workout can be swapped');
+select lives_ok(format($$select public.set_planned_swap(%L, 'coach', %L)$$, :'w_tomorrow', :'w_pick'),
+  'tomorrow''s planned workout can be swapped');
+select lives_ok(format($$select public.set_planned_swap(%L, 'coach', %L)$$, :'w_discarded', :'w_pick'),
+  'a workout whose only log was discarded can be swapped');
+select pg_temp.as_owner();
+delete from public.planned_swaps where workout_id in (:'w_yesterday', :'w_tomorrow', :'w_discarded');
+select tests.act_as(:'cleo');
 
 -- ---------- Refused ----------
 select throws_ok(format($$select public.set_planned_swap(%L, 'coach', %L)$$, :'w_dev', :'w_pick'),

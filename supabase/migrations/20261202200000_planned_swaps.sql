@@ -72,6 +72,7 @@ declare
   v_planned public.workouts%rowtype;
   v_name text;
   v_today date;
+  v_allowed boolean;
   v_row public.planned_swaps;
 begin
   if v_uid is null then
@@ -86,10 +87,11 @@ begin
       or not public.is_client_in(v_planned.workspace_id, v_uid) then
     raise exception 'That workout isn''t yours to swap' using errcode = '42501';
   end if;
-  if not exists (
-    select 1 from public.client_settings s
-    where s.workspace_id = v_planned.workspace_id and s.user_id = v_uid and s.allow_workout_swap
-  ) then
+  -- for share: a coach switching swapping off waits for this swap to be stored, and the trigger below then removes it.
+  select s.allow_workout_swap into v_allowed from public.client_settings s
+  where s.workspace_id = v_planned.workspace_id and s.user_id = v_uid
+  for share;
+  if v_allowed is not true then
     raise exception 'Your coach hasn''t turned on swapping' using errcode = '42501';
   end if;
   v_today := public.client_today(v_uid, v_planned.workspace_id);
@@ -121,7 +123,8 @@ begin
   insert into public.planned_swaps (workout_id, workspace_id, client_id, source_kind, source_id, name)
   values (p_workout_id, v_planned.workspace_id, v_uid, p_source_kind, p_source_id, v_name)
   on conflict (workout_id) do update
-    set source_kind = excluded.source_kind, source_id = excluded.source_id, name = excluded.name
+    set workspace_id = excluded.workspace_id, client_id = excluded.client_id, source_kind = excluded.source_kind,
+      source_id = excluded.source_id, name = excluded.name
   returning * into v_row;
   return v_row;
 end;
