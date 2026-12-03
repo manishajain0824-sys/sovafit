@@ -22,7 +22,7 @@ import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useUnits } from '@/lib/use-units';
 import { buttonMinHeight } from '@caltracker/design-tokens';
-import { palette, pressedOpacity, stickerTheme } from '@/theme/theme';
+import { palette, pressedOpacity, revealCoachText, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.onBrand },
   wait: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   waitText: { color: palette.brandDot, textAlign: 'center' },
-  coachLine: { color: palette.brand, textAlign: 'center' },
+  coachLine: { color: revealCoachText, textAlign: 'center' },
   waitButton: {
     backgroundColor: palette.brand,
     alignItems: 'center',

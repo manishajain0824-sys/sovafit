@@ -22,7 +22,8 @@ import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
 import { useUnits } from '@/lib/use-units';
 import { zooHref } from '@/lib/zoo-href';
-import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
+import { featureFill, onFeature, onFeature2, orangeOnFeature, palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
+import { REFRESH_EXTRA } from '@/theme/light-refresh';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Divider } from '@/components/ui/divider';
 import { useTheme } from '@/theme/use-theme';
@@ -38,7 +39,7 @@ type RowModel = { key: string; title: string; value: string; sub: string; href: 
  * the phone first, so it shows with no signal.
  */
 export default function ProgressScreen() {
-  const { text, space, radius, colors } = useTheme();
+  const { text, space, radius, colors, refresh, lift } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
   const coach = useCoachProfile();
@@ -100,8 +101,8 @@ export default function ProgressScreen() {
         {stats ? (
           <View style={[styles.statRow, { gap: space[2] }]}>
             {stats.map((st) => (
-              <View key={st.small} style={[styles.stat, { padding: space[3], borderRadius: radius.input + 2 }]} accessible accessibilityLabel={`${st.big} ${st.small}`}>
-                <Text style={[text('bigNumber'), styles.statBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
+              <View key={st.small} style={[styles.stat, refresh && styles.statInset, { padding: space[3], borderRadius: radius.input + 2 }]} accessible accessibilityLabel={`${st.big} ${st.small}`}>
+                <Text style={[text('bigNumber'), styles.statBig, refresh && styles.statBigRefresh]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
                   {st.big}
                 </Text>
                 <Text style={[text('caption'), styles.statSmall]} numberOfLines={1}>
@@ -124,7 +125,7 @@ export default function ProgressScreen() {
       <YouFlagsCard flags={flags.data} loading={flags.status === 'loading'} />
 
       {model.goal ? (
-        <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card, padding: space[4], gap: space[3] }]}>
+        <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card, padding: space[4], gap: space[3] }, lift()]}>
           <View style={styles.well}>
             <TrophyIcon color={colors.copperText} />
           </View>
@@ -147,8 +148,11 @@ export default function ProgressScreen() {
         </View>
       ) : null}
 
-      <View style={[styles.grid, { borderRadius: radius.card }]}>
-        {rows.map((r, i) => (
+      {/* Light-theme refresh: the tiles are separate lifted cards with a 12 pt gap; Strength is the charcoal feature card. */}
+      <View style={refresh ? [styles.gridRefresh, { gap: space[3] }] : [styles.grid, { borderRadius: radius.card }]}>
+        {rows.map((r, i) => {
+          const feature = refresh && r.key === 'strength';
+          return (
           <Pressable
             key={r.key}
             testID={r.testID}
@@ -158,26 +162,32 @@ export default function ProgressScreen() {
             accessibilityHint={`Opens ${r.title}`}
             style={({ pressed }) => [
               styles.tile,
+              refresh && [styles.tileRefresh, { borderRadius: radius.card }, feature && styles.feature],
               { padding: space[4], gap: 2 },
+              lift(feature ? 'feature' : 'card'),
               pressed && { opacity: pressedOpacity },
             ]}
           >
-            {i % 2 === 0 ? <Divider edge="right" /> : null}
-            {i >= 2 ? <Divider edge="top" /> : null}
+            {!refresh && i % 2 === 0 ? <Divider edge="right" /> : null}
+            {!refresh && i >= 2 ? <Divider edge="top" /> : null}
             <View style={styles.tileHead}>
-              <Text style={[text('sectionHeading'), styles.rowTitle, r.achievement && styles.copper]} numberOfLines={1}>
+              <Text
+                style={[text('sectionHeading'), styles.rowTitle, refresh && styles.rowTitleRefresh, r.achievement && styles.copper, feature && styles.onFeatureAccent]}
+                numberOfLines={1}
+              >
                 {r.title}
               </Text>
-              <ChevronRight color={colors.text2} size={16} />
+              <ChevronRight color={feature ? REFRESH_EXTRA.onFeature2 : colors.text2} size={16} />
             </View>
-            <Text style={[text('sectionHeading'), styles.rowValue]} testID={`${r.testID}-value`} numberOfLines={2}>
+            <Text style={[text('sectionHeading'), styles.rowValue, refresh && styles.rowValueRefresh, feature && styles.onFeatureText]} testID={`${r.testID}-value`} numberOfLines={2}>
               {r.value}
             </Text>
-            <Text style={[text('caption'), styles.muted]} testID={`${r.testID}-sub`} numberOfLines={2}>
+            <Text style={[text('caption'), styles.muted, feature && styles.onFeatureMuted]} testID={`${r.testID}-sub`} numberOfLines={2}>
               {r.sub}
             </Text>
           </Pressable>
-        ))}
+          );
+        })}
       </View>
     </Screen>
   );
@@ -205,4 +215,15 @@ const styles = StyleSheet.create({
   tileHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
   rowTitle: { fontSize: 14, color: palette.text2, flexShrink: 1 },
   rowValue: { fontSize: 18 },
+  // ---- Light-theme refresh (useTheme().refresh) ----
+  statInset: { backgroundColor: palette.fill },
+  statBigRefresh: { fontSize: 26 },
+  gridRefresh: { flexDirection: 'row', flexWrap: 'wrap' },
+  tileRefresh: { width: undefined, flexBasis: '45%', flexGrow: 1, backgroundColor: palette.card },
+  feature: { backgroundColor: featureFill },
+  rowTitleRefresh: { fontSize: 15, color: palette.text },
+  rowValueRefresh: { fontSize: 20, fontFamily: fontFamilyFor('sans', 800) },
+  onFeatureAccent: { color: orangeOnFeature },
+  onFeatureText: { color: onFeature },
+  onFeatureMuted: { color: onFeature2 },
 });

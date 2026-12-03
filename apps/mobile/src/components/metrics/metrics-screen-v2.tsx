@@ -23,7 +23,7 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetricsBundle, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { contentMaxWidth, elevatedFill, palette, pressedOpacity, smallPrimary } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
@@ -43,7 +43,7 @@ const customId = (key: MetricTileKey) => key.slice('custom:'.length);
  * only what they typed in, deletes their Apple Health imports, and renames or removes a metric they made (⋯).
  */
 export function MetricsScreenV2() {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, refresh, lift } = useTheme();
   const router = useRouter();
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
@@ -157,9 +157,9 @@ export function MetricsScreenV2() {
               accessibilityRole="button"
               accessibilityLabel="Log a metric"
               onPress={() => setSheet({ key: 'weight_kg', editing: null })}
-              style={({ pressed }) => [styles.create, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.create, refresh && styles.createRefresh, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
             >
-              <Text style={[text('sectionHeading'), styles.onCreate]}>+ Log</Text>
+              <Text style={[text('sectionHeading'), styles.onCreate, refresh && styles.onSmallPrimary]}>+ Log</Text>
             </Pressable>
           }
         />
@@ -195,8 +195,9 @@ export function MetricsScreenV2() {
               value={range}
               onChange={setRange}
             />
-            <View>
-              <Divider edge="top" />
+            {/* Light-theme refresh: the metric rows sit in one lifted (elevated) card instead of on the page. */}
+            <View style={refresh ? [styles.listCard, { borderRadius: radius.card, paddingHorizontal: space[4] }, lift('elevated')] : undefined}>
+              {refresh ? null : <Divider edge="top" />}
               {rows.map((r) => (
                 <MetricRowView
                   key={r.key}
@@ -488,6 +489,10 @@ const styles = StyleSheet.create({
   // Copper with dark text in both themes (onBrand on brand: 4.5 : 1 or more), like the app's other copper buttons; no ring.
   create: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.brand },
   onCreate: { color: palette.onBrand },
+  // Light-theme refresh: "+ Log" is a small burnt-orange button with a white label (5.8 : 1).
+  createRefresh: { backgroundColor: smallPrimary },
+  onSmallPrimary: { color: palette.onPrimary },
+  listCard: { backgroundColor: elevatedFill },
   outline: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   pressed: { opacity: pressedOpacity },
   sheet: { flex: 1, backgroundColor: palette.bg },

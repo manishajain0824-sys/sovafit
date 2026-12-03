@@ -23,7 +23,7 @@ import {
   sliderRange,
   sliderValue,
 } from '@/lib/forms-logic';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { TickIcon } from './form-icons';
@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1.5,
     borderColor: palette.line,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -423,7 +423,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: palette.line,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -437,7 +437,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: palette.line,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -454,7 +454,7 @@ const styles = StyleSheet.create({
     width: THUMB,
     height: THUMB,
     borderRadius: THUMB / 2,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     borderWidth: 2.5,
     borderColor: palette.brand,
   },

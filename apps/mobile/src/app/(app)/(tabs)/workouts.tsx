@@ -29,7 +29,7 @@ import {
   type PlannedWorkout,
   type StripDay,
 } from '@/lib/workouts-plan';
-import { palette, pressedOpacity, radius, TITLE_MAX_SCALE } from '@/theme/theme';
+import { elevatedFill, palette, pressedOpacity, radius, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
@@ -101,7 +101,7 @@ async function savedWeek(from: IsoDate, today: IsoDate): Promise<WeekData | null
 }
 
 export default function Workouts() {
-  const { text, space } = useTheme();
+  const { text, space, lift } = useTheme();
   const router = useRouter();
   const { log: active, finished, finishedLog, pending } = useActiveLog();
   const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog } =
@@ -312,7 +312,7 @@ export default function Workouts() {
       {shown === null && !error ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
 
       {shown !== null && dayWorkouts.length === 0 && dayExtras.length === 0 ? (
-        <View testID="selected-rest" style={[styles.dayCard, styles.restCard, { padding: space[4], gap: space[1] }]}>
+        <View testID="selected-rest" style={[styles.dayCard, styles.restCard, { padding: space[4], gap: space[1] }, lift()]}>
           <Text style={[text('caption'), styles.overline]}>{selectedHeading(selected, today)}</Text>
           <Text style={text('screenTitle')}>Rest day</Text>
           <Text style={[text('body'), styles.muted]}>Nothing planned for this day.</Text>
@@ -402,7 +402,7 @@ export default function Workouts() {
 }
 
 function HistoryButton({ onPress }: { onPress: () => void }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift, refresh } = useTheme();
   return (
     <Pressable
       testID="open-history"
@@ -412,6 +412,8 @@ function HistoryButton({ onPress }: { onPress: () => void }) {
       accessibilityHint="Shows your finished workouts"
       style={({ pressed }) => [
         styles.historyButton,
+        refresh && styles.whitePill,
+        lift('button'),
         { borderRadius: radius.pill, paddingHorizontal: space[4], gap: 6 },
         pressed && styles.pressed,
       ]}
@@ -446,7 +448,7 @@ const DAY_MAX_SCALE = 1.4;
  * ink with a dot on top. Text stops growing at 1.4× so the seven fit.
  */
 function DayButton({ day, onPress }: { day: StripDay; onPress: () => void }) {
-  const { text } = useTheme();
+  const { text, lift } = useTheme();
   const mark = day.done ? '✓' : day.hasWorkout ? '●' : '';
   return (
     <Pressable
@@ -459,6 +461,7 @@ function DayButton({ day, onPress }: { day: StripDay; onPress: () => void }) {
         styles.day,
         { borderRadius: 16, paddingVertical: 6 },
         day.selected ? styles.daySelected : styles.dayRest,
+        lift(day.selected ? 'feature' : 'card'),
         pressed && styles.pressed,
       ]}
     >
@@ -520,7 +523,9 @@ function DayCard({
    */
   chosen?: SwapCardView | null;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
+  // The planned card is the screen's key (elevated) card; a done one sits one step below, on the card colour.
+  const done = status?.kind === 'done';
   const totals = planTotals(workout.doc);
   const pd = chosen ? null : workout.programDay;
   const name = chosen ? chosen.name : workout.doc.name;
@@ -530,7 +535,7 @@ function DayCard({
       : planMeta({ exercises: chosen.exercises, sets: chosen.sets ?? { min: 0, max: 0 } }, chosen.sets !== null)
     : planMeta(totals, true);
   return (
-    <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, { padding: space[4], gap: space[2.5] }]}>
+    <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, !done && styles.elevated, { padding: space[4], gap: space[2.5] }, lift(done ? 'card' : 'elevated')]}>
       <View style={[styles.row, { gap: space[2] }]}>
         <Text style={[text('caption'), styles.overline, styles.flex]}>{heading}</Text>
         {pd ? (
@@ -616,10 +621,10 @@ function ExtraDayCard({
   onResume: (logId: string) => void;
   onView: (logId: string) => void;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
   const done = extra.status === 'completed';
   return (
-    <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, { padding: space[4], gap: space[2.5] }]}>
+    <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, { padding: space[4], gap: space[2.5] }, lift()]}>
       <View style={[styles.row, { gap: space[2] }]}>
         <Text style={[text('caption'), styles.overline, styles.flex]}>{heading}</Text>
         <View style={[styles.weekChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
@@ -648,7 +653,7 @@ function ExtraDayCard({
 
 /** The small "Swap" pill beside today's workout name (approved swap mockup). */
 function SwapButton({ name, onPress, testID }: { name: string; onPress: () => void; testID: string }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift, refresh } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -659,6 +664,8 @@ function SwapButton({ name, onPress, testID }: { name: string; onPress: () => vo
       hitSlop={4}
       style={({ pressed }) => [
         styles.swapButton,
+        refresh && styles.whitePill,
+        lift('button'),
         { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 },
         pressed && styles.pressed,
       ]}
@@ -670,7 +677,7 @@ function SwapButton({ name, onPress, testID }: { name: string; onPress: () => vo
 }
 
 function ComingUpRow({ workout, onPress }: { workout: PlannedWorkout; onPress: () => void }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
   const meta = planMeta(planTotals(workout.doc), false);
   const day = Number(workout.scheduledOn.slice(8, 10));
   return (
@@ -683,6 +690,7 @@ function ComingUpRow({ workout, onPress }: { workout: PlannedWorkout; onPress: (
       style={({ pressed }) => [
         styles.row,
         styles.comingUp,
+        lift(),
         { borderRadius: radius.button, paddingHorizontal: space[3.5], paddingVertical: space[2], gap: space[3] },
         pressed && styles.pressed,
       ]}
@@ -719,7 +727,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
   },
-  dayRest: { backgroundColor: palette.card },
+  // Light-theme refresh: the day tiles are white and lifted (elevatedFill is the card colour otherwise).
+  dayRest: { backgroundColor: elevatedFill },
   // Selected: the solid ink (dark: ivory) tile, the same as a selected chip (UI rules §2.4).
   daySelected: { backgroundColor: palette.selected },
   onSelected: { color: palette.onSelected },
@@ -739,6 +748,8 @@ const styles = StyleSheet.create({
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   overline: { fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2 },
   dayCard: { borderRadius: radius.card, backgroundColor: palette.card },
+  elevated: { backgroundColor: elevatedFill },
+  whitePill: { backgroundColor: elevatedFill },
   restCard: {},
   weekChip: { backgroundColor: palette.fill },
   tags: { flexDirection: 'row', flexWrap: 'wrap' },

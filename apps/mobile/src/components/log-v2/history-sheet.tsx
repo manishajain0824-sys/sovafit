@@ -85,13 +85,13 @@ function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bod
 }
 
 function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: SheetPage; exerciseName: string; bodyweight: boolean; units: UnitsLike; width: number }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, lift } = useTheme();
   // A "top set" among one set says nothing.
   const showBest = page.summary.rows.filter((r) => r.tag !== 'W').length > 1;
   const loadHeading = bodyweight ? `+${weightUnitOf(units).toUpperCase()}` : weightUnitOf(units).toUpperCase();
   return (
     <View style={{ width, gap: space[3] }}>
-      <View style={[styles.card, { borderRadius: radius.card, padding: space[3], gap: space[1] }]}>
+      <View style={[styles.card, { borderRadius: radius.card, padding: space[3], gap: space[1] }, lift()]}>
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.cardTitle]}>
           {exerciseName}
         </Text>
@@ -182,7 +182,7 @@ export function HistorySheet({
   onUse: (index: number) => void;
   onClose: () => void;
 }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, bigLabel } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const width = Math.min(windowWidth, contentMaxWidth) - 2 * space[4];
@@ -237,7 +237,7 @@ export function HistorySheet({
                   accessibilityHint="Fills today's sets not yet ticked with these numbers, in order. Undo puts them back."
                   style={({ pressed }) => [styles.use, { borderRadius: radius.pill }, pressed && { opacity: pressedOpacity }]}
                 >
-                  <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('button'), styles.onPrimary]}>
+                  <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('button'), styles.onPrimary, bigLabel()]}>
                     Use these numbers
                   </Text>
                 </Pressable>

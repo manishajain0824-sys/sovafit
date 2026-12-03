@@ -1600,7 +1600,7 @@ function SectionPages({
   /** + Exercise on a page: add one right after that page's block; null hides it (read only). */
   onAddExercise: ((afterBlockId: string | null) => void) | null;
 }) {
-  const { text, logText, space, radius } = useTheme();
+  const { text, logText, space, radius, bigLabel } = useTheme();
   const [footerHeight, setFooterHeight] = useState(0);
   const [toastHeight, setToastHeight] = useState(0);
   // While the Undo bar floats over the bottom of the pages, they can scroll their last row up clear of it.
@@ -1805,7 +1805,7 @@ function SectionPages({
             accessibilityRole="button"
             style={({ pressed }) => [styles.done, { minHeight: layout.box, borderRadius: radius.pill, paddingHorizontal: space[4] }, footerSlot, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[logText('button'), styles.onPrimary]} numberOfLines={1}>
+            <Text style={[logText('button'), styles.onPrimary, bigLabel()]} numberOfLines={1}>
               {nextLabel}
             </Text>
           </Pressable>

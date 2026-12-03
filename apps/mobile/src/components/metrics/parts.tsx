@@ -4,7 +4,7 @@ import Svg, { Path, Polyline } from 'react-native-svg';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { SeriesPoint } from '@caltracker/shared';
 import { sparklinePoints } from '@/lib/metrics-view';
-import { palette, pressedOpacity, tintCaption } from '@/theme/theme';
+import { palette, pressedOpacity, switchOnKnob, switchOnTrack, tintCaption } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
@@ -141,8 +141,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
     minWidth: tapTarget.min,
   },
-  trackOn: { backgroundColor: palette.ink, alignItems: 'flex-end' },
+  trackOn: { backgroundColor: switchOnTrack, alignItems: 'flex-end' },
   trackOff: { backgroundColor: palette.surface, alignItems: 'flex-start' },
   knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: palette.ink },
-  knobOn: { backgroundColor: palette.bg },
+  knobOn: { backgroundColor: switchOnKnob },
 });

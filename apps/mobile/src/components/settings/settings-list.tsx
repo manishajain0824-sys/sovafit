@@ -10,13 +10,13 @@ import { ChevronIcon } from './icons';
  * tappable, a secondary-text value and a chevron on the right.
  */
 export function SettingsGroup({ title, children, testID }: { title: string; children: ReactNode; testID?: string }) {
-  const { text, space } = useTheme();
+  const { text, space, lift } = useTheme();
   return (
     <View testID={testID}>
       <Text style={[text('caption'), styles.groupTitle, { paddingHorizontal: space[1], paddingBottom: space[1] }]} accessibilityRole="header">
         {title}
       </Text>
-      <View style={styles.group}>
+      <View style={[styles.group, lift()]}>
         <View style={styles.inner}>{children}</View>
       </View>
     </View>

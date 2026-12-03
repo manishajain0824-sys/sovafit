@@ -9,7 +9,7 @@ import { Divider } from '@/components/ui/divider';
 import { useLogLayout } from '@/lib/log-layout';
 import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, secondaryFill, smallPrimary } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -43,7 +43,7 @@ export function StepFooter({
   skipTo?: string | null;
   bottomInset: number;
 }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, bigLabel } = useTheme();
   const layout = useLogLayout();
   const { width, height } = useWindowDimensions();
   const compact = isCompact(width, height);
@@ -62,7 +62,7 @@ export function StepFooter({
               accessibilityRole="button"
               style={({ pressed }) => [styles.next, { minHeight: layout.box, borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
             >
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('button'), styles.onPrimary]}>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('button'), styles.onPrimary, bigLabel()]}>
                 {nextLabel}
               </Text>
             </Pressable>
@@ -118,7 +118,7 @@ export function StepFooter({
             onPress={onNext}
             accessibilityRole="button"
             accessibilityLabel={finish ? 'Finish workout' : (nextHint ?? 'Next')}
-            style={({ pressed }) => [styles.pill, styles.next, { borderRadius: radius.pill, paddingHorizontal: space[3] }, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [styles.pill, styles.next, styles.nextSmall, { borderRadius: radius.pill, paddingHorizontal: space[3] }, pressed && { opacity: pressedOpacity }]}
           >
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('body'), styles.onPrimary, styles.strong]}>
               {nextLabel}
@@ -143,8 +143,10 @@ const styles = StyleSheet.create({
   strong: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   next: { alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
   onPrimary: { color: palette.onPrimary },
+  // The small Next pill has a small label: burnt orange in the light-theme refresh (white 5.8 : 1); primary otherwise.
+  nextSmall: { backgroundColor: smallPrimary },
   pill: { minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  prev: { borderWidth: 1.5, borderColor: palette.line },
+  prev: { borderWidth: 1.5, borderColor: palette.line, backgroundColor: secondaryFill },
   prevText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   off: { opacity: 0.4 },
   // Skip superset: quieter than Next and Prev (no fill colour, no outline), on the sand fill.

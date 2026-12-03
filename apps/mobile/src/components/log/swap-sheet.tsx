@@ -23,7 +23,7 @@ import { fetchPickerData, type PickerData } from '@/lib/workout-swap-api';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { swapSheetCopy } from '@/lib/workout-swap-logic';
 import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearchVisible } from '@/lib/workout-picker-search';
-import { changedTint, contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { changedTint, contentMaxWidth, inputFill, palette, pressedOpacity, smallPrimary } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { DEFAULT_UNPLANNED_NAME, NameForm, nameDirty } from './name-sheet';
@@ -57,7 +57,7 @@ export function SwapSheet({
   onCoachPlan: (plan: WorkoutDoc) => void;
   onClose: () => void;
 }) {
-  const { text, space, radius, colors } = useTheme();
+  const { text, space, radius, colors, lift } = useTheme();
   const [step, setStep] = useState<'choose' | 'name'>('choose');
   const [draft, setDraft] = useState(DEFAULT_UNPLANNED_NAME);
   const [past, setPast] = useState<Past>({ state: 'loading' });
@@ -174,7 +174,7 @@ export function SwapSheet({
               accessibilityRole="button"
               accessibilityLabel="Build my own"
               accessibilityHint="Add exercises as you go"
-              style={({ pressed }) => [styles.option, styles.row, { borderRadius: radius.button, padding: space[3], gap: space[3] }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.option, styles.row, { borderRadius: radius.button, padding: space[3], gap: space[3] }, lift(), pressed && styles.pressed]}
             >
               <View style={[styles.optionIcon, { borderRadius: radius.input }]}>
                 <PlusIcon color={colors.copperText} />
@@ -413,12 +413,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   choice: { flex: 1, minHeight: tapTarget.min, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  choicePrimary: { backgroundColor: palette.primary },
+  choicePrimary: { backgroundColor: smallPrimary },
   choiceSecondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   choiceOff: { opacity: 0.7 },
   choiceLabel: { textAlign: 'center' },
   diff: { backgroundColor: palette.warningBg, color: palette.text },
-  search: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card },
+  search: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill },
   searchInput: { minHeight: 44, paddingVertical: 0, color: palette.text },
   clear: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 16, height: 16, borderRadius: 8, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },

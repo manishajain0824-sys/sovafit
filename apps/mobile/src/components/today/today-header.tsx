@@ -41,7 +41,7 @@ const PHOTO_PEAK = 0.574;
  * and in Dark a left-side fade keeps the greeting readable. Decorative: VoiceOver skips it.
  */
 export function TodayBackdrop() {
-  const { scheme } = useTheme();
+  const { scheme, refresh } = useTheme();
   const { width } = useWindowDimensions();
   const top = useSafeAreaInsets().top;
   const height = top + SPACE[1] + TODAY_HEADER_MIN + TODAY_GAP + CARD_OVERLAP;
@@ -56,7 +56,7 @@ export function TodayBackdrop() {
         style={{ position: 'absolute', right: 0, top: photoTop, width: photoWidth, height: photoHeight }}
         resizeMode="cover"
       />
-      <View style={[StyleSheet.absoluteFill, { backgroundImage: todayHeroScrim(scheme) }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundImage: todayHeroScrim(scheme, refresh) }]} />
     </View>
   );
 }
@@ -82,7 +82,7 @@ export function TodayHeader({
   workspaceName?: string;
   onSignOut?: () => void;
 }) {
-  const { text, space, colors } = useTheme();
+  const { text, space, colors, lift, refresh } = useTheme();
   const router = useRouter();
   const unread = badgeLabel(useUnreadCount());
   // The bell always shows (review, build 12): while the community loads or is offline it has no count.
@@ -107,7 +107,7 @@ export function TodayHeader({
           onPress={() => router.push(COACH_HREF)}
           accessibilityRole="button"
           accessibilityLabel={unread ? `Coach, ${unread} unread` : 'Coach'}
-          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.round, lift(), pressed && styles.pressed]}
         >
           <Svg {...icon}>
             <Path d={CHAT} />
@@ -119,7 +119,7 @@ export function TodayHeader({
           onPress={() => router.push(NOTIFICATIONS_HREF)}
           accessibilityRole="button"
           accessibilityLabel={news > 0 ? `Notifications, ${badgeLabel(news)} new` : 'Notifications'}
-          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.round, lift(), pressed && styles.pressed]}
         >
           <Svg {...icon}>
             {BELL.map((d) => (
@@ -133,7 +133,7 @@ export function TodayHeader({
           onPress={() => router.push(PROFILE_HREF)}
           accessibilityRole="button"
           accessibilityLabel="Profile"
-          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.round, lift(), pressed && styles.pressed]}
         >
           {photo.url ? (
             <PhotoCircle url={photo.url} initials={initials} size={tapTarget.min} testID="today-profile-photo" />
@@ -146,7 +146,7 @@ export function TodayHeader({
       </View>
       <View style={{ paddingHorizontal: space[1], gap: space[1] }}>
         <OfflineTitle offline={offline} updating={updating}>
-          <Text style={[text('screenTitle'), styles.greeting]} accessibilityRole="header" testID="today-greeting" maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2}>
+          <Text style={[text('screenTitle'), styles.greeting, refresh && styles.greetingRefresh]} accessibilityRole="header" testID="today-greeting" maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2}>
             {greeting}
           </Text>
         </OfflineTitle>
@@ -164,6 +164,8 @@ const styles = StyleSheet.create({
   backdrop: { width: '100%', overflow: 'hidden' },
   date: { fontSize: 15, color: heroDateText, fontFamily: fontFamilyFor('sans', 700) },
   greeting: { fontSize: 44, letterSpacing: -0.4 },
+  // Light-theme refresh: a moderate greeting (34 pt, the mockup).
+  greetingRefresh: { fontSize: 34, letterSpacing: -0.3 },
   round: {
     width: tapTarget.min,
     height: tapTarget.min,

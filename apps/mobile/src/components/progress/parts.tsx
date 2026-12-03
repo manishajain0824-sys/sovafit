@@ -113,9 +113,9 @@ export function StatBox({ value, label, sub, tone = 'surface', testID }: { value
 
 /** A bordered card (ink border), as in the Progress mockups. */
 export function InkCard({ children, style, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
-  const { radius, space } = useTheme();
+  const { radius, space, lift } = useTheme();
   return (
-    <View testID={testID} style={[styles.inkCard, { borderRadius: radius.card, padding: space[4], gap: space[2] }, style]}>
+    <View testID={testID} style={[styles.inkCard, { borderRadius: radius.card, padding: space[4], gap: space[2] }, lift(), style]}>
       {children}
     </View>
   );

@@ -7,7 +7,7 @@ import { CameraIcon } from '@/components/coach/icons';
 import { ErrorText } from '@/components/ui';
 import { PhotoError, compressPhoto } from '@/lib/compress-photo';
 import type { OutboxPhoto } from '@/lib/outbox';
-import { palette, pressedOpacity, radius, space, white } from '@/theme/theme';
+import { inputFill, palette, pressedOpacity, radius, smallPrimary, space, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import type { ShownError } from '@/lib/error-shown';
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     color: palette.text,
     paddingHorizontal: space[3.5],
     paddingTop: space[3],
@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
     minWidth: 64,
     paddingHorizontal: space[4],
     borderRadius: 22,
-    backgroundColor: palette.primary,
+    backgroundColor: smallPrimary,
     alignItems: 'center',
     justifyContent: 'center',
   },

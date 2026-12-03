@@ -20,7 +20,7 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetrics, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { contentMaxWidth, elevatedFill, palette, pressedOpacity, smallPrimary } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
@@ -33,7 +33,7 @@ const HISTORY_SHOWN = 8;
  * client's own can be changed or deleted.
  */
 export function MetricsScreenLegacy() {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, refresh, lift } = useTheme();
   const router = useRouter();
   const { workspace } = useSession();
   const units = useUnits();
@@ -89,9 +89,9 @@ export function MetricsScreenLegacy() {
               accessibilityRole="button"
               accessibilityLabel="Log a metric"
               onPress={() => setSheet({ key: 'weight_kg', editing: null })}
-              style={({ pressed }) => [styles.create, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.create, refresh && styles.createRefresh, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
             >
-              <Text style={text('sectionHeading')}>+ Log</Text>
+              <Text style={[text('sectionHeading'), refresh && styles.onSmallPrimary]}>+ Log</Text>
             </Pressable>
           }
         />
@@ -127,8 +127,9 @@ export function MetricsScreenLegacy() {
               value={range}
               onChange={setRange}
             />
-            <View>
-              <Divider edge="top" />
+            {/* Light-theme refresh: the metric rows sit in one lifted (elevated) card instead of on the page. */}
+            <View style={refresh ? [styles.listCard, { borderRadius: radius.card, paddingHorizontal: space[4] }, lift('elevated')] : undefined}>
+              {refresh ? null : <Divider edge="top" />}
               {rows.map((r) => (
                 <MetricRowView
                   key={r.key}
@@ -314,6 +315,10 @@ const styles = StyleSheet.create({
   entry: { minHeight: tapTarget.min },
   action: { minHeight: tapTarget.min, minWidth: tapTarget.min, justifyContent: 'center', alignItems: 'flex-end' },
   underline: { textDecorationLine: 'underline' },
+  // Light-theme refresh: "+ Log" is a small burnt-orange button with a white label (5.8 : 1).
+  createRefresh: { backgroundColor: smallPrimary, borderWidth: 0 },
+  onSmallPrimary: { color: palette.onPrimary },
+  listCard: { backgroundColor: elevatedFill },
   create: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.brand, borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   outline: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   pressed: { opacity: pressedOpacity },

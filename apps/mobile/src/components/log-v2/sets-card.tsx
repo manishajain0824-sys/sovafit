@@ -13,7 +13,7 @@ import type { SetsCardModel } from '@/lib/logger-v2-rows';
 import { useLogLayout } from '@/lib/log-layout';
 import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, secondaryFill } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -257,7 +257,7 @@ export function SetsCard({
   /** A line right under the header (Auto progression's "Suggested 140 lb · ↑ +5 lb"); null or omitted shows none. */
   subline?: ReactNode;
 }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, lift } = useTheme();
   const layout = useLogLayout();
   const { width, height } = useWindowDimensions();
   // iPhone SE: tighter padding and gaps, so 3 sets and the buttons fit without scrolling (logger-v2-layout.ts).
@@ -270,7 +270,7 @@ export function SetsCard({
     cellWidth,
   );
   return (
-    <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3], gap }]}>
+    <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3], gap }, lift()]}>
       {/* The header and its optional subline sit together (no card gap between them), so the line reads as part of it. */}
       <View>
         <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>
@@ -382,6 +382,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
+    // Light-theme refresh: a white pill (transparent otherwise).
+    backgroundColor: secondaryFill,
   },
   cardButtonText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   flex: { flex: 1 },

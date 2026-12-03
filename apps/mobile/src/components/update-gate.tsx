@@ -31,7 +31,7 @@ async function openUpdate(url: string) {
 }
 
 export function UpdateGateScreen({ config }: { config: GateConfig }) {
-  const { text } = useTheme();
+  const { text, bigLabel } = useTheme();
   const insets = useSafeAreaInsets();
   const buttonLabel = updateButtonLabel(config.updateUrl);
   return (
@@ -54,7 +54,7 @@ export function UpdateGateScreen({ config }: { config: GateConfig }) {
             accessibilityLabel={buttonLabel}
             style={({ pressed }) => [styles.button, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[text('button'), styles.buttonText]} maxFontSizeMultiplier={MAX_SCALE}>
+            <Text style={[text('button'), styles.buttonText, bigLabel()]} maxFontSizeMultiplier={MAX_SCALE}>
               {buttonLabel}
             </Text>
           </Pressable>

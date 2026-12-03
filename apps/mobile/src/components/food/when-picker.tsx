@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MEAL_TYPES, foodDayLabel, mealTypeForMinutes, type IsoDate } from '@caltracker/shared';
 import { pickWhen, pickerDays, whenLabel, type When } from '@/lib/food-logic';
 import { contentMaxWidth, palette, pressedOpacity, stickerTheme, white } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { CaretIcon, CloseIcon } from './icons';
 
@@ -35,6 +36,7 @@ export function WhenLine({ when, today, onChange, testID = 'meal-when' }: { when
 }
 
 function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boolean; when: When; today: IsoDate; onChange: (w: When) => void; onClose: () => void }) {
+  const { bigLabel } = useTheme();
   const insets = useSafeAreaInsets();
   const days = pickerDays(today);
   const type = mealTypeForMinutes(when.minutes);
@@ -67,7 +69,7 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
           </ScrollView>
 
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Done" testID="when-done" style={({ pressed }) => [styles.done, pressed && { opacity: pressedOpacity }]}>
-            <Text style={[font(800, 17), styles.onPrimary]}>Done</Text>
+            <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>Done</Text>
           </Pressable>
         </View>
       </View>

@@ -6,11 +6,13 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { font, foodText } from './food-type';
 import { ChevronIcon } from './icons';
 import { MealThumb } from './meal-thumb';
+import { useTheme } from '@/theme/use-theme';
 
 const THUMB = 64;
 
 /** One meal of the day: 64 pt photo (or a plain grey tile), name (or its type), type and time, macros. Tap to edit. */
 export function MealCard({ meal, urls, onPress }: { meal: ShownMeal; urls: Record<string, string>; onPress: () => void }) {
+  const { lift } = useTheme();
   const local = meal.localPhoto;
   const thumb = local ? photoUri(local.thumbUri) : meal.photo ? urls[meal.photo.thumbPath] : undefined;
   // Breakfast / Lunch / Dinner / Snack come from the time (the same rule as the coach's website).
@@ -26,7 +28,7 @@ export function MealCard({ meal, urls, onPress }: { meal: ShownMeal; urls: Recor
       accessibilityLabel={[title, time, macros, meal.note, status].filter(Boolean).join(', ')}
       accessibilityHint="Edit this meal"
       testID={`meal-${meal.id}`}
-      style={({ pressed }) => [styles.card, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.card, lift(), pressed && { opacity: pressedOpacity }]}
     >
       <MealThumb uri={meal.photo ? thumb : undefined} size={THUMB} radius={14} />
       <View style={styles.body}>

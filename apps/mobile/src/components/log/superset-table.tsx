@@ -73,7 +73,7 @@ export function SupersetSetsTable({
   recentSetId: string | null;
   handlers: SupersetTableHandlers;
 }) {
-  const { logText: text, radius, space } = useTheme();
+  const { logText: text, radius, space, lift } = useTheme();
   const layout = useLogLayout();
   const { fontScale } = useWindowDimensions();
   const nav = useContext(FieldNavContext);
@@ -93,7 +93,7 @@ export function SupersetSetsTable({
     <View style={[styles.row, { gap: TABLE_GROUP_GAP }]}>{exercises.map((_, i) => <View key={i}>{render(i)}</View>)}</View>
   );
   return (
-    <View testID={`superset-table-${page}`} style={[styles.table, { borderRadius: radius.card, padding: TABLE_PAD, gap: space[1] }]}>
+    <View testID={`superset-table-${page}`} style={[styles.table, { borderRadius: radius.card, padding: TABLE_PAD, gap: space[1] }, lift()]}>
       <Text style={[text('sectionHeading'), { paddingHorizontal: space[2], paddingTop: space[2] }]} accessibilityRole="header">
         Sets
       </Text>
