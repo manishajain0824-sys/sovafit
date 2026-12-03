@@ -43,6 +43,7 @@ import type { FlagChangeRow } from '@/lib/flag-changes';
 import { HomeSkeleton } from './home-skeleton';
 import styles from './home.module.css';
 import { useUrlChoice } from '@/lib/url-state';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 /** Needs attention shows this many rows first, then "Show all". */
 const SHOWN = 6;
@@ -189,6 +190,10 @@ export function HomeView({
   return (
     <div className={styles.page}>
       <header className={styles.header}>
+        {/* iPhone only: the bell, top right of the greeting (iPad and desktop have it in the menu). */}
+        <span className={styles.bellSlot}>
+          <NotificationBell placement="phone" />
+        </span>
         <div className={styles.headText}>
           <p className={styles.date}>{dayFormat.format(new Date(`${today}T00:00:00Z`))}</p>
           <h1 className={styles.title}>{greeting}{coachFirstName ? `, ${coachFirstName}` : ''}</h1>

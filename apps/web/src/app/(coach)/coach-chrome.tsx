@@ -16,6 +16,7 @@ import { LibraryNavItem } from './library-menu';
 import { MessagesNavLink } from './messages-nav-link';
 import type { NavIconName } from './nav-icons';
 import { NavLink } from './nav-link';
+import { NotificationBell, NotificationProvider } from './notifications/bell';
 import styles from './coach.module.css';
 
 // The coach site's frame (menu, banners, toasts) around every coach page. No directive and no data reads: the server
@@ -46,6 +47,8 @@ export type CoachChromeProps = {
   avatarUrl: string | null;
   /** Unread messages for the menu badge (the sidebar refetches it in the browser). */
   unread: number;
+  /** Unread notifications for the bell (a client logged a metric; the bell keeps it right in the browser). */
+  notificationCount: number;
   /** Trial days left (billing step 2); { kind: 'none' } while billing is off. */
   trial: TrialState;
   /** Client limits (billing step 4); null while not enforced or unreadable. */
@@ -59,13 +62,15 @@ export type CoachChromeProps = {
   children: ReactNode;
 };
 
-export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avatarUrl, unread, trial, limits, now, person, skipLink = true, children }: CoachChromeProps) {
+export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avatarUrl, unread, notificationCount, trial, limits, now, person, skipLink = true, children }: CoachChromeProps) {
   return (
     <AnalyticsProvider person={person}>
     {/* Unsaved page drafts (lib/page-draft.ts) belong to this coach only. */}
     <DraftOwner userId={userId}>
     {/* No session recordings on the coach site: its pages show client data, and there is no consent banner yet.
         (The recording gate component is kept for later but must not be mounted; a unit test checks that.) */}
+    {/* The bell's count, for the menu's bell and the iPhone's bells in the page headers alike. */}
+    <NotificationProvider userId={userId} initial={notificationCount}>
     <div className={styles.shell}>
       {/* useSearchParams needs a Suspense boundary; the bar renders nothing until a link is tapped. */}
       <Suspense fallback={null}>
@@ -77,6 +82,9 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
           <Logo className={styles.logoFull} />
           <Logo variant="mark" className={styles.logoMark} />
           <p className={styles.workspace}>{workspaceName}</p>
+          {/* Desktop: beside the logo; iPad: under the owl at the top of the rail (the iPhone's is in each page header). */}
+          <NotificationBell placement="sidebar" />
+          <NotificationBell placement="rail" />
         </div>
         <nav aria-label="Main" className={styles.nav}>
           {NAV_BEFORE_LIBRARY.map(({ tab, ...item }) => (
@@ -110,6 +118,7 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
       <DiscardToast />
       <AddedToast />
     </div>
+    </NotificationProvider>
     </DraftOwner>
     </AnalyticsProvider>
   );

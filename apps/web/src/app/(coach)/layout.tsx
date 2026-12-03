@@ -1,8 +1,9 @@
 import { coachAvatarUrl } from '@/lib/avatar-url';
 import { requireCoach } from '@/lib/auth';
 import { getBilling, loadWorkspaceBilling, renderedAt } from '@/lib/billing';
-import { isInternalEmail, parseInternalEmails } from '@caltracker/shared';
+import { errorSummary, isInternalEmail, parseInternalEmails } from '@caltracker/shared';
 import { loadUnreadTotal } from './messages/data';
+import { loadNotificationCount } from './notifications/data';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadShareUsage } from '@/lib/privacy-prefs';
 import { CoachChrome } from './coach-chrome';
@@ -11,10 +12,15 @@ export default async function CoachLayout({ children }: { children: React.ReactN
   const coach = await requireCoach();
   const fullName = `${coach.firstName} ${coach.lastName}`.trim() || coach.email;
   const supabase = createServerSupabase();
-  const [avatarUrl, unread, billing, limits, shareUsage] = await Promise.all([
+  const [avatarUrl, unread, notificationCount, billing, limits, shareUsage] = await Promise.all([
     coachAvatarUrl(),
     // A failed count must not take the whole dashboard down; the sidebar badge refetches by itself in the browser.
     supabase.then((s) => loadUnreadTotal(s, coach.workspaceId, coach.userId)).catch(() => 0),
+    // The bell's count: the same (0 on failure, logged without ids); the bell refetches it in the browser.
+    supabase.then((s) => loadNotificationCount(s, coach.userId)).catch((e: unknown) => {
+      console.warn(`[notifications] could not count notifications: ${errorSummary(e)}`);
+      return 0;
+    }),
     // Trial days left (billing step 2); nothing while billing is switched off.
     supabase.then((s) => loadWorkspaceBilling(s, coach.workspaceId)).catch(() => ({ state: { kind: 'none' as const }, status: null })),
     // Client limits (billing step 4): payment failed / clients paused / subscription ended. Null while not enforced.
@@ -37,6 +43,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
       fullName={fullName}
       avatarUrl={avatarUrl}
       unread={unread}
+      notificationCount={notificationCount}
       trial={billing.state}
       limits={limits}
       now={renderedAt()}

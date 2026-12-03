@@ -20,3 +20,23 @@ export async function markClientMetricNotificationsRead(clientId: string): Promi
   const { error } = await supabase.rpc('mark_coach_notifications_read', { p_client: clientId });
   if (error) console.warn(`[notifications] could not mark a client's notifications read: ${errorSummary(error)}`);
 }
+
+/** Tapping a line in the bell marks that line read. Best effort, like opening Metrics (logged, never shown). */
+export async function markNotificationRead(id: string): Promise<void> {
+  await requireCoach();
+  if (typeof id !== 'string' || !UUID.test(id)) return;
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('mark_coach_notifications_read', { p_ids: [id] });
+  if (error) console.warn(`[notifications] could not mark a notification read: ${errorSummary(error)}`);
+}
+
+/** "Mark all read": every unread line of this coach. Throws on failure, so the bell can say so. */
+export async function markAllNotificationsRead(): Promise<void> {
+  await requireCoach();
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('mark_coach_notifications_read', {});
+  if (error) {
+    console.warn(`[notifications] could not mark all notifications read: ${errorSummary(error)}`);
+    throw new Error('mark_all_failed');
+  }
+}

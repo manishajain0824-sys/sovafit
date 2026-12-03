@@ -11,6 +11,7 @@ import { ListSkeleton } from '../shell-skeleton';
 import { ActivityFeed } from './activity-feed';
 import { ClientFilter } from './client-filter';
 import styles from './activity.module.css';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 type Loaded = { key: string; data: ActivityData; at: number };
 
@@ -58,7 +59,7 @@ export function ActivityView() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Activity" subtitle={toReview > 0 ? `${toReview} to review` : 'All caught up'} />
+      <PageHeader title="Activity" action={<NotificationBell placement="phone" />} subtitle={toReview > 0 ? `${toReview} to review` : 'All caught up'} />
       <ClientFilter clients={options} selectedId={clientFilter} />
 
       {rows.length === 0 ? (

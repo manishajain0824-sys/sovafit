@@ -230,6 +230,10 @@
 .avatarPhoto { object-fit: cover; }
 .clientRow, .inviteRow { min-width: 0; }
 .rowChip { flex: none; }
+/* "New value" under the name (web-clients mockups): the title becomes a column, the name keeps its own 2-line clamp. */
+.clientRow span:has(> [data-new-value]) { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-1); }
+.newValueName { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.newValue { flex: none; }
 .rowAction { flex: none; }
 /* Keeps the action area there on every row; on a wide list the kit gives that area its fixed width. */
 .rowActionSlot { display: inline-block; width: 0; }

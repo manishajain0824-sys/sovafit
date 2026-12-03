@@ -5,6 +5,7 @@ import { NAV_ICONS, type NavIconName } from '../nav-icons';
 import { HOW_TOS } from './how-tos';
 import { SupportBox } from './support-box';
 import styles from './help.module.css';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata = { title: 'Help' };
 
@@ -34,7 +35,7 @@ export default async function HelpPage() {
   await requireCoach();
   return (
     <div className={styles.page}>
-      <PageHeader title="Help" subtitle={<span data-ph-safe="">Short how-tos. Still stuck? Write to us, we reply within a working day.</span>} />
+      <PageHeader title="Help" action={<NotificationBell placement="phone" />} subtitle={<span data-ph-safe="">Short how-tos. Still stuck? Write to us, we reply within a working day.</span>} />
       <ul className={styles.list} aria-label="How-tos">
         {HOW_TOS.map((h, i) => (
           <li key={h.title}>

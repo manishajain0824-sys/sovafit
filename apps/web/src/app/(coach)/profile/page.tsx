@@ -16,6 +16,7 @@ import { SecurityCard, type SecurityCardData } from './security-card';
 import { ProfileForm } from './profile-form';
 import { SignOut } from './sign-out';
 import styles from './profile.module.css';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata = { title: 'Profile' };
 
@@ -58,7 +59,7 @@ export default async function ProfilePage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Profile" subtitle="Your clients see your photo, name, business and bio in the app." />
+      <PageHeader title="Profile" action={<NotificationBell placement="phone" />} subtitle="Your clients see your photo, name, business and bio in the app." />
 
       <Card className={styles.card}>
         <h2 className={styles.sectionHeading}>Photo</h2>

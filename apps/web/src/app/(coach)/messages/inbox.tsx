@@ -10,6 +10,7 @@ import { badgeText, filterInbox, type InboxRow } from './model';
 import { clockTime, useNow, useTimeZone } from './time';
 import { useBrowserSupabase, useChanges, useOnWake } from './use-realtime';
 import styles from './messages.module.css';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 /** Today shows the time; any other day shows its short label ("Yesterday", "Mon 2 Nov"). */
 function RowTime({ iso, now }: { iso: string; now: string }) {
@@ -94,6 +95,10 @@ export function MessagesShell({
             <button type="button" className={styles.toggle} aria-pressed={unreadOnly} onClick={() => setUnreadOnly((v) => !v)}>
               Unread{unreadCount > 0 ? ` ${unreadCount}` : ''}
             </button>
+            {/* iPhone only: the bell, at the end of the title row (iPad and desktop have it in the menu). */}
+            <span className={styles.bellSlot}>
+              <NotificationBell placement="phone" />
+            </span>
           </div>
           <SearchBox label="Search clients" value={query} onChange={setQuery} />
         </div>

@@ -161,6 +161,8 @@ export const ERROR_CODES = {
   metric_layout_save_failed: "Couldn't save the change. Please try again.",
   metric_widen_denied: 'Metrics a client made stay theirs.',
   metric_widen_failed: 'Could not show it for all clients. Try again.',
+  notifications_load_failed: "Couldn't load notifications. Check your connection and try again.",
+  notifications_mark_failed: "Couldn't mark them read. Check your connection and try again.",
   assessment_invalid: 'Check the assessment and try again.',
   assessment_denied: "You can't assess this client.",
   assessment_order: 'Finish the assessment before this one first.',

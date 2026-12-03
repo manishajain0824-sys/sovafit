@@ -16,7 +16,7 @@ vi.mock('@/lib/supabase/server', () => ({
     }),
 }));
 
-import { markClientMetricNotificationsRead } from './actions';
+import { markAllNotificationsRead, markClientMetricNotificationsRead, markNotificationRead } from './actions';
 
 const CLIENT = '00000000-0000-4000-8000-000000000002';
 
@@ -43,5 +43,22 @@ describe('markClientMetricNotificationsRead', () => {
     await expect(markClientMetricNotificationsRead(CLIENT)).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]![0])).not.toContain(CLIENT);
+  });
+});
+
+describe('markNotificationRead and markAllNotificationsRead', () => {
+  const ID = '00000000-0000-4000-8000-000000000009';
+  it('marks one line by id, and refuses a bad id', async () => {
+    await markNotificationRead(ID);
+    await markNotificationRead('nope');
+    expect(calls).toEqual([{ fn: 'mark_coach_notifications_read', args: { p_ids: [ID] } }]);
+  });
+
+  it('marks all lines, and throws (after logging) when that fails', async () => {
+    await markAllNotificationsRead();
+    expect(calls).toEqual([{ fn: 'mark_coach_notifications_read', args: {} }]);
+    rpcError = { code: '08006', message: 'gone' };
+    await expect(markAllNotificationsRead()).rejects.toThrow('mark_all_failed');
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });
