@@ -1,21 +1,111 @@
 // Swap today's workout on Today and Workouts: the coach's switch (the phone's saved copy first, then the server's),
-// and which of the planned workouts on screen were swapped (the server's swap logs plus the phone's own).
+// which of the planned workouts on screen were swapped (the server's swap logs plus the phone's own), and the workout
+// chosen for one without starting it (planned_swaps: saved copy first, then the server's), with its short Undo.
+// Each screen's instance owns its own Undo.
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Alert } from 'react-native';
 import { useActiveLog } from './use-active-log';
-import { fetchAllowWorkoutSwap, fetchSwapLogs, readCachedAllowSwap } from './workout-swap-api';
-import { swapsByWorkout, type ServerSwapLog, type SwapLog } from './workout-swap-logic';
+import {
+  clearPlannedSwap,
+  fetchAllowWorkoutSwap,
+  fetchPlannedSwaps,
+  fetchSwapLogs,
+  fetchSwapSource,
+  readCachedAllowSwap,
+  readCachedPlannedSwaps,
+  setPlannedSwap,
+} from './workout-swap-api';
+import {
+  swapCardView,
+  swapPickAction,
+  swapsByWorkout,
+  undoTarget,
+  undoWindowMs,
+  type PlannedSwap,
+  type ServerSwapLog,
+  type SwapCardView,
+  type SwapLog,
+  type SwapSource,
+} from './workout-swap-logic';
+
+/** A pick in the Swap sheet: a coach workout (the planned one itself goes back to it) or a past log. */
+export type SwapPick = { kind: 'coach'; id: string } | { kind: 'past'; id: string };
+
+export type WorkoutSwapState = {
+  allowSwap: boolean;
+  swaps: Record<string, SwapLog>;
+  /** Per planned workout id: the workout chosen instead of it, not started yet. */
+  planned: Record<string, PlannedSwap>;
+  /** Per planned workout id with a chosen workout: its card (name only until its source is read). */
+  views: Record<string, SwapCardView>;
+  /** Per planned workout id: the chosen workout as read (to start it), null when it is gone; absent until read. */
+  sources: Record<string, SwapSource | null>;
+  /**
+   * Stores (or, for the planned workout itself, clears) the workout chosen for `workoutId`, then shows Undo.
+   * `plannedName` (the planned workout's own name) is what a screen reader hears when going back to it. False on failure.
+   */
+  choose: (workoutId: string, pick: SwapPick, plannedName?: string) => Promise<boolean>;
+  /** Puts back what was chosen before the last swap (or the planned workout itself). */
+  undo: () => Promise<void>;
+  undoVisible: boolean;
+  /** The workout today's card now shows, for the Undo line; null when Undo isn't showing. */
+  undoName: string | null;
+};
+
+type UndoWindow = { workoutId: string; previous: PlannedSwap | null; name: string | null };
+
+const sourceKey = (s: PlannedSwap) => `${s.sourceKind}:${s.sourceId}`;
+
+const byWorkout = (list: readonly PlannedSwap[], ids: ReadonlySet<string>): Record<string, PlannedSwap> =>
+  Object.fromEntries(list.filter((s) => ids.has(s.workoutId)).map((s) => [s.workoutId, s]));
 
 export function useWorkoutSwap(
   workoutIds: readonly string[],
   /** Bumped by pull to refresh (and any other reload) to read again. */
   refreshKey: number = 0,
-): { allowSwap: boolean; swaps: Record<string, SwapLog> } {
+): WorkoutSwapState {
   const { log, pending } = useActiveLog();
   const [allowSwap, setAllowSwap] = useState(false);
   const [server, setServer] = useState<ServerSwapLog[]>([]);
+  const [planned, setPlanned] = useState<Record<string, PlannedSwap>>({});
+  const [sourceByKey, setSourceByKey] = useState<Record<string, SwapSource | null>>({});
+  const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
   const key = workoutIds.join(',');
   const latest = useRef(0);
+  // Its own ticket: a swap or Undo makes any planned-swap read still on its way out of date.
+  const plannedTicket = useRef(0);
+  const plannedRef = useRef(planned);
+  plannedRef.current = planned;
+  const undoRef = useRef<UndoWindow | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reading = useRef(new Set<string>());
+  const mounted = useRef(true);
+
+  useEffect(
+    () => () => {
+      mounted.current = false;
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const readPlanned = useCallback((ids: readonly string[]) => {
+    const ticket = ++plannedTicket.current;
+    const want = new Set(ids);
+    let fromServer = false;
+    void readCachedPlannedSwaps().then((cached) => {
+      if (ticket === plannedTicket.current && !fromServer && cached !== null) setPlanned(byWorkout(cached, want));
+    });
+    // A failed read keeps what's shown.
+    void fetchPlannedSwaps(ids).then(
+      (rows) => {
+        fromServer = true;
+        if (ticket === plannedTicket.current && mounted.current) setPlanned(byWorkout(rows, want));
+      },
+      () => undefined,
+    );
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -33,11 +123,113 @@ export function useWorkoutSwap(
         (rows) => ticket === latest.current && setServer(rows),
         () => undefined,
       );
+      readPlanned(ids);
       // refreshKey only re-runs the reads.
       void refreshKey;
-    }, [key, refreshKey]),
+    }, [key, refreshKey, readPlanned]),
   );
 
+  // Each chosen workout's source, read once per source (a failed read is tried again on the next change).
+  useEffect(() => {
+    for (const swap of Object.values(planned)) {
+      const k = sourceKey(swap);
+      if (k in sourceByKey || reading.current.has(k)) continue;
+      reading.current.add(k);
+      void fetchSwapSource(swap).then(
+        (source) => {
+          reading.current.delete(k);
+          if (mounted.current) setSourceByKey((prev) => ({ ...prev, [k]: source }));
+        },
+        () => reading.current.delete(k),
+      );
+    }
+  }, [planned, sourceByKey]);
+
+  const showUndo = useCallback((w: UndoWindow | null, ms: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    undoRef.current = w;
+    setUndoWindow(w);
+    if (w === null) return;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      undoRef.current = null;
+      if (mounted.current) setUndoWindow(null);
+    }, ms);
+  }, []);
+
+  const put = useCallback((workoutId: string, swap: PlannedSwap | null) => {
+    plannedTicket.current++;
+    setPlanned((prev) => {
+      const next = { ...prev };
+      if (swap) next[workoutId] = swap;
+      else delete next[workoutId];
+      plannedRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const choose = useCallback(
+    async (workoutId: string, pick: SwapPick, plannedName?: string): Promise<boolean> => {
+      const previous = plannedRef.current[workoutId] ?? null;
+      let next: PlannedSwap | null = null;
+      try {
+        if (swapPickAction(workoutId, pick) === 'clear') await clearPlannedSwap(workoutId);
+        else next = await setPlannedSwap(workoutId, pick.kind, pick.id);
+      } catch {
+        Alert.alert('Couldn’t swap. Check your connection and try again.');
+        return false;
+      }
+      if (!mounted.current) return true;
+      put(workoutId, next);
+      const name = next?.name ?? plannedName ?? null;
+      const screenReader = await AccessibilityInfo.isScreenReaderEnabled().catch(() => false);
+      if (!mounted.current) return true;
+      showUndo({ workoutId, previous, name }, undoWindowMs(screenReader));
+      if (screenReader && name) AccessibilityInfo.announceForAccessibility(`Today’s workout is now ${name}. Undo is available.`);
+      return true;
+    },
+    [put, showUndo],
+  );
+
+  const undo = useCallback(async (): Promise<void> => {
+    const w = undoRef.current;
+    if (!w) return;
+    showUndo(null, 0);
+    const target = undoTarget(w.previous);
+    put(w.workoutId, target.kind === 'set' ? target.swap : null);
+    try {
+      if (target.kind === 'set') await setPlannedSwap(w.workoutId, target.swap.sourceKind, target.swap.sourceId);
+      else await clearPlannedSwap(w.workoutId);
+    } catch {
+      Alert.alert('Couldn’t undo. Check your connection and try again.');
+      if (mounted.current) readPlanned(key ? key.split(',') : []);
+    }
+  }, [key, put, readPlanned, showUndo]);
+
   const swaps = useMemo(() => swapsByWorkout(server, log, pending), [server, log, pending]);
-  return { allowSwap, swaps };
+  const views = useMemo(
+    () => Object.fromEntries(Object.entries(planned).map(([id, s]) => [id, swapCardView(s, sourceByKey[sourceKey(s)] ?? null)])),
+    [planned, sourceByKey],
+  );
+  const sources = useMemo(() => {
+    const out: Record<string, SwapSource | null> = {};
+    for (const [id, s] of Object.entries(planned)) {
+      const k = sourceKey(s);
+      if (k in sourceByKey) out[id] = sourceByKey[k] ?? null;
+    }
+    return out;
+  }, [planned, sourceByKey]);
+
+  return {
+    allowSwap,
+    swaps,
+    planned,
+    views,
+    sources,
+    choose,
+    undo,
+    undoVisible: undoWindow !== null,
+    undoName: undoWindow?.name ?? null,
+  };
 }
