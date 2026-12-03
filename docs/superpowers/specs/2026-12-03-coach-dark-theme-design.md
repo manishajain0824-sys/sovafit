@@ -4,7 +4,7 @@ Approved mockup: `sovafit-ops/mockups/coach-dark-theme` (3 Dec 2026, v11). Sibli
 (`2026-12-03-coach-light-theme-design.md`, PR #177). Same layouts, content and navigation on every page; only colours,
 edges and shadows change.
 
-## What changes (Dark only, behind the light refresh's switch)
+## What changes (Dark only, behind its own switch)
 
 - Palette: page `#121211`, card `#201E1C`, elevated `#292522`, border/divider `#39332E`, text `#F3E9DE`, secondary
   text `#A99D91`, chips `#332E2A`, field edge `#7A6E63`.
@@ -24,10 +24,12 @@ edges and shadows change.
 
 ## Switch
 
-The light refresh's own gate, unchanged: `<html data-look="refresh">` (internal accounts first,
-`LIGHT_REFRESH_EVERYONE = false`; the `ct-look` paint hint; `LightRefreshSync`). The dark CSS applies only under that
-attribute AND Dark (`data-theme="dark"`, or `"system"` with a dark device). Flipping `LIGHT_REFRESH_EVERYONE` rolls out
-both looks together.
+Built exactly like the light refresh's, but separate so the two can roll out independently: `DARK_REFRESH_EVERYONE =
+false` in `lib/dark-refresh.ts`; internal accounts (the same answer the light refresh uses) get both looks. When on,
+`<html data-look-dark="refresh">`; the browser keeps a `ct-look-dark=refresh` paint hint that the root layout and
+`worker.ts` read next to `ct-theme` / `ct-look`, cleared as soon as the answer is no and on sign-out. `LightRefreshSync`
+keeps both switches in step. The dark CSS applies only under that attribute AND Dark (`data-theme="dark"`, or
+`"system"` with a dark device). Unlike the light switch, it never changes the default appearance.
 
 ## How the CSS stays identical when off
 

@@ -2,10 +2,12 @@
 
 Design: `docs/superpowers/specs/2026-12-03-coach-dark-theme-design.md`.
 
-1. `lib/dark-refresh.ts`: dark token overrides + `--ctx-*` values, `darkRefreshCss()` under
-   `:root[data-look=refresh]` and Dark / system-dark. Sidebar colour and edge as two constants. Unit tests.
-2. `app/layout.tsx` appends it after the light refresh CSS; `lib/theme.ts` gives the refreshed page colour as the dark
-   browser-bar colour while the look is on.
+1. `lib/dark-refresh.ts`: its own switch (`DARK_REFRESH_EVERYONE`, `ct-look-dark`, `data-look-dark`), dark token
+   overrides + `--ctx-*` values, `darkRefreshCss()` under `:root[data-look-dark=refresh]` and Dark / system-dark. Sidebar
+   colour and edge as two constants. Unit tests.
+2. `app/layout.tsx`, `worker.ts` (`withAppearance`), the shell and `LightRefreshSync` set the attribute from the hint /
+   the switch; sign-out clears the hint; `lib/theme.ts` gives the refreshed dark page colour as the browser-bar colour
+   while the dark look is on.
 3. CSS: sidebar and phone tab bar hooks, selected nav label/bar; button secondary edge, pressed/disabled (gate-scoped);
    Home Today list elevated, filters muted/tint; selected states across ~30 modules read `--ctx-selected-*`; outlined
    controls `--ctx-control-*`; stripes (list rows, exercise list, Library sub-menu) become tint + hairline; switches

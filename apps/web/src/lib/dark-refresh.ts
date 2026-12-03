@@ -1,12 +1,40 @@
 import { colors, type ColorToken } from '@caltracker/design-tokens';
-import { LOOK_ATTRIBUTE, LOOK_ON } from './light-refresh';
 
 // The coach website's DARK-theme refresh (approved mockup, 3 Dec 2026: sovafit-ops/mockups/coach-dark-theme; design
 // note docs/superpowers/specs/2026-12-03-coach-dark-theme-design.md). The sibling of the light refresh
-// (lib/light-refresh.ts) and behind the SAME switch: <html data-look="refresh"> (internal accounts first,
-// LIGHT_REFRESH_EVERYONE rolls both out). Dark only: Light keeps the light refresh, and with the switch off Dark is
-// exactly today's. Web only: the shared tokens in @caltracker/design-tokens (read by the client app) do not change.
-// Pure CSS variables built once per Worker (app/layout.tsx), so no extra server work per page.
+// (lib/light-refresh.ts), with its own switch built the same way, so the two can roll out separately: internal accounts
+// get both; DARK_REFRESH_EVERYONE gives every coach this one. When on, <html data-look-dark="refresh"> switches the CSS
+// below on, in Dark only (Light keeps the light refresh; with the switch off Dark is exactly today's). The browser
+// remembers the answer in the ct-look-dark cookie, a paint hint the server (root layout, worker.ts) reads next to
+// ct-theme and ct-look, cleared as soon as the answer is no. Web only: the shared tokens in @caltracker/design-tokens
+// (read by the client app) do not change. Pure CSS variables built once per Worker (app/layout.tsx): no extra server
+// work per page.
+
+/** Every coach gets the refreshed dark theme (not only internal accounts). Flip to true to roll it out. */
+export const DARK_REFRESH_EVERYONE = false;
+
+/** Whether the dark refresh is on for this coach. */
+export function darkRefreshOn({ everyone, internal }: { everyone: boolean; internal: boolean }): boolean {
+  return everyone || internal;
+}
+
+/** The paint-hint cookie: present (value "refresh") while the dark refresh is on for this browser's coach. */
+export const DARK_LOOK_COOKIE = 'ct-look-dark';
+export const DARK_LOOK_ON = 'refresh';
+/** The `<html data-look-dark>` value that switches the dark refresh CSS on. */
+export const DARK_LOOK_ATTRIBUTE = 'data-look-dark';
+
+const ONE_YEAR = 60 * 60 * 24 * 365;
+
+/** Whether a ct-look-dark cookie value means the dark refresh is on. */
+export function darkLookOnFromCookie(value: string | undefined): boolean {
+  return value === DARK_LOOK_ON;
+}
+
+/** The `document.cookie` string that sets (on) or deletes (off) the paint hint. */
+export function darkLookCookie(on: boolean): string {
+  return on ? `${DARK_LOOK_COOKIE}=${DARK_LOOK_ON}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax` : `${DARK_LOOK_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
 
 /**
  * The sidebar: a hair lighter than the darkest surface, close to the page but distinguishable, with a fine line
@@ -149,15 +177,13 @@ export const DARK_REFRESH_EXTRA: Record<string, string> = {
   'selected-bg': C.selectedTint,
   'selected-edge': C.copper,
   'selected-ring': `inset 0 0 0 1px ${C.copper}`,
-  'selected-label': colors.dark.text,
   /** Unselected outlined controls (filters, toggles, filter menus): the field edge and a muted label. */
   'control-edge': C.outline,
   'control-label': C.text2,
-  /** Primary buttons: deep copper when pressed; disabled is a muted chip at full strength. */
+  /** Primary buttons: deep copper when pressed; disabled is a muted chip at full strength (ui.module.css). */
   'primary-pressed': C.deepCopper,
   'disabled-bg': C.chip,
   'disabled-label': C.text2,
-  'disabled-opacity': '1',
   /** On switches: button copper. */
   'switch-on': C.buttonCopper,
   /** The Run an assessment photo: dimmed and a little desaturated. */
@@ -174,10 +200,10 @@ function declarations(): string {
   return [...tokens, ...extra, '--ct-family-big-number:var(--ctx-number-family);', '--ct-weight-big-number:700;'].join('');
 }
 
-const ON = `:root[${LOOK_ATTRIBUTE}="${LOOK_ON}"]`;
+const ON = `:root[${DARK_LOOK_ATTRIBUTE}="${DARK_LOOK_ON}"]`;
 
 /**
- * The dark refresh as CSS, after the theme tokens (app/layout.tsx): on under data-look="refresh" in Dark, and in Match
+ * The dark refresh as CSS, after the theme tokens (app/layout.tsx): on under data-look-dark="refresh" in Dark, and in Match
  * my device while the device is dark. Built once per Worker, like the tokens.
  */
 export function darkRefreshCss(): string {

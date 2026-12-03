@@ -6,6 +6,7 @@ import type { ErrorCode } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
 import { clearSessionStep, clearTrustedDevice, hasFreshProof, loadSecurityRow, sessionClaims, setSessionStep } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
+import { DARK_LOOK_COOKIE } from '@/lib/dark-refresh';
 import { LOOK_COOKIE } from '@/lib/light-refresh';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -87,5 +88,6 @@ export async function signOutEverywhere(): Promise<never> {
   clearSessionStep(jar, host);
   clearTrustedDevice(jar, host);
   jar.delete(LOOK_COOKIE);
+  jar.delete(DARK_LOOK_COOKIE);
   redirect('/sign-in?error=signed-out');
 }

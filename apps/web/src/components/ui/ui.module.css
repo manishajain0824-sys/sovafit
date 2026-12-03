@@ -253,29 +253,29 @@
 
 /* Dark refresh (lib/dark-refresh.ts), only under its switch so no page's own button colours change elsewhere: pressed
    main buttons turn deep copper; a disabled one is a muted chip at full strength, not half-strength copper. */
-:global(:root[data-look='refresh'][data-theme='dark']) .primary:active:not([aria-disabled='true']),
-:global(:root[data-look='refresh'][data-theme='dark']) .finish:active:not([aria-disabled='true']),
-:global(:root[data-look='refresh'][data-theme='dark']) .create:active:not([aria-disabled='true']),
-:global(:root[data-look='refresh'][data-theme='dark']) .big:active:not([aria-disabled='true']) { background: var(--ctx-primary-pressed); }
-:global(:root[data-look='refresh'][data-theme='dark']) .primary[aria-disabled='true'],
-:global(:root[data-look='refresh'][data-theme='dark']) .primary:disabled,
-:global(:root[data-look='refresh'][data-theme='dark']) .finish[aria-disabled='true'],
-:global(:root[data-look='refresh'][data-theme='dark']) .finish:disabled,
-:global(:root[data-look='refresh'][data-theme='dark']) .create[aria-disabled='true'],
-:global(:root[data-look='refresh'][data-theme='dark']) .create:disabled,
-:global(:root[data-look='refresh'][data-theme='dark']) .big[aria-disabled='true'],
-:global(:root[data-look='refresh'][data-theme='dark']) .big:disabled { background: var(--ctx-disabled-bg); color: var(--ctx-disabled-label); opacity: 1; }
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .primary:active:not([aria-disabled='true']),
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .finish:active:not([aria-disabled='true']),
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .create:active:not([aria-disabled='true']),
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .big:active:not([aria-disabled='true']) { background: var(--ctx-primary-pressed); }
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .primary[aria-disabled='true'],
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .primary:disabled,
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .finish[aria-disabled='true'],
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .finish:disabled,
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .create[aria-disabled='true'],
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .create:disabled,
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .big[aria-disabled='true'],
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .big:disabled { background: var(--ctx-disabled-bg); color: var(--ctx-disabled-label); opacity: 1; }
 @media (prefers-color-scheme: dark) {
-  :global(:root[data-look='refresh'][data-theme='system']) .primary:active:not([aria-disabled='true']),
-  :global(:root[data-look='refresh'][data-theme='system']) .finish:active:not([aria-disabled='true']),
-  :global(:root[data-look='refresh'][data-theme='system']) .create:active:not([aria-disabled='true']),
-  :global(:root[data-look='refresh'][data-theme='system']) .big:active:not([aria-disabled='true']) { background: var(--ctx-primary-pressed); }
-  :global(:root[data-look='refresh'][data-theme='system']) .primary[aria-disabled='true'],
-  :global(:root[data-look='refresh'][data-theme='system']) .primary:disabled,
-  :global(:root[data-look='refresh'][data-theme='system']) .finish[aria-disabled='true'],
-  :global(:root[data-look='refresh'][data-theme='system']) .finish:disabled,
-  :global(:root[data-look='refresh'][data-theme='system']) .create[aria-disabled='true'],
-  :global(:root[data-look='refresh'][data-theme='system']) .create:disabled,
-  :global(:root[data-look='refresh'][data-theme='system']) .big[aria-disabled='true'],
-  :global(:root[data-look='refresh'][data-theme='system']) .big:disabled { background: var(--ctx-disabled-bg); color: var(--ctx-disabled-label); opacity: 1; }
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .primary:active:not([aria-disabled='true']),
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .finish:active:not([aria-disabled='true']),
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .create:active:not([aria-disabled='true']),
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .big:active:not([aria-disabled='true']) { background: var(--ctx-primary-pressed); }
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .primary[aria-disabled='true'],
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .primary:disabled,
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .finish[aria-disabled='true'],
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .finish:disabled,
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .create[aria-disabled='true'],
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .create:disabled,
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .big[aria-disabled='true'],
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .big:disabled { background: var(--ctx-disabled-bg); color: var(--ctx-disabled-label); opacity: 1; }
 }

@@ -8,6 +8,7 @@ import type { GateCoach } from '@/lib/coach-gate/gate';
 import { CoachProvider, useCoachGate } from '@/lib/coach-gate/use-coach';
 import { installShellScrollRestore } from '@/lib/shell-scroll-restore';
 import { createBrowserSupabase } from '@/lib/supabase/client';
+import { DARK_LOOK_COOKIE, DARK_LOOK_ON, darkLookOnFromCookie } from '@/lib/dark-refresh';
 import { LOOK_COOKIE, LOOK_ON, lookOnFromCookie } from '@/lib/light-refresh';
 import { THEME_COOKIE, appearanceFromCookie, browserCookie, themeChrome } from '@/lib/theme';
 import { CoachChrome, SkipLink } from '../(coach)/coach-chrome';
@@ -45,6 +46,8 @@ function useSavedAppearance() {
     const appearance = appearanceFromCookie(browserCookie(THEME_COOKIE), browserCookie(LOOK_COOKIE));
     // The light refresh's paint hint too (lib/light-refresh.ts); CoachChrome corrects both once the switch is known.
     if (lookOnFromCookie(browserCookie(LOOK_COOKIE))) document.documentElement.dataset.look = LOOK_ON;
+    // And the dark refresh's (lib/dark-refresh.ts).
+    if (darkLookOnFromCookie(browserCookie(DARK_LOOK_COOKIE))) document.documentElement.dataset.lookDark = DARK_LOOK_ON;
     if (document.documentElement.dataset.theme === appearance) return;
     // Only the page's own attributes: the <meta> tags in <head> belong to React (a later navigation updates them), so
     // replacing them here (as applyAppearance does) breaks the next navigation.

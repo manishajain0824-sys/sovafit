@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { clearSessionStep } from '@/lib/coach-security/server';
+import { DARK_LOOK_COOKIE } from '@/lib/dark-refresh';
 import { LOOK_COOKIE } from '@/lib/light-refresh';
 import { loadSecurityContext } from '../context';
 
@@ -16,5 +17,6 @@ export async function GET() {
   await ctx.supabase.auth.signOut({ scope: 'local' });
   clearSessionStep(await cookies(), ctx.host);
   (await cookies()).delete(LOOK_COOKIE);
+  (await cookies()).delete(DARK_LOOK_COOKIE);
   return go('/sign-in?error=signed-out');
 }

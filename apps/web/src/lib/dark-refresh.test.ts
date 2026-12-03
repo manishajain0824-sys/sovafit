@@ -1,15 +1,42 @@
 import { colors } from '@caltracker/design-tokens';
 import { describe, expect, it } from 'vitest';
-import { DARK_REFRESH_EXTRA, DARK_REFRESH_TOKENS, DARK_SIDEBAR, DARK_SIDEBAR_EDGE, darkRefreshCss } from './dark-refresh';
+import {
+  DARK_REFRESH_EVERYONE,
+  DARK_REFRESH_EXTRA,
+  DARK_REFRESH_TOKENS,
+  DARK_SIDEBAR,
+  DARK_SIDEBAR_EDGE,
+  darkLookCookie,
+  darkLookOnFromCookie,
+  darkRefreshCss,
+  darkRefreshOn,
+} from './dark-refresh';
 import { lightRefreshCss } from './light-refresh';
 import { themeChrome } from './theme';
+
+describe('dark refresh switch (its own, beside the light refresh\'s)', () => {
+  it('is for internal accounts only until rolled out', () => {
+    expect(DARK_REFRESH_EVERYONE).toBe(false);
+    expect(darkRefreshOn({ everyone: false, internal: true })).toBe(true);
+    expect(darkRefreshOn({ everyone: false, internal: false })).toBe(false);
+    expect(darkRefreshOn({ everyone: true, internal: false })).toBe(true);
+  });
+
+  it('the paint hint cookie', () => {
+    expect(darkLookOnFromCookie('refresh')).toBe(true);
+    expect(darkLookOnFromCookie(undefined)).toBe(false);
+    expect(darkLookCookie(true)).toMatch(/^ct-look-dark=refresh; Path=\/; Max-Age=\d+; SameSite=Lax$/);
+    expect(darkLookCookie(false)).toContain('Max-Age=0');
+  });
+});
 
 describe('dark refresh CSS', () => {
   const css = darkRefreshCss();
 
-  it('applies only under data-look="refresh", in Dark or a dark device', () => {
-    expect(css.startsWith(':root[data-look="refresh"][data-theme="dark"]{')).toBe(true);
-    expect(css).toContain('@media (prefers-color-scheme: dark){:root[data-look="refresh"][data-theme="system"]{');
+  it('applies only under data-look-dark="refresh", in Dark or a dark device', () => {
+    expect(css.startsWith(':root[data-look-dark="refresh"][data-theme="dark"]{')).toBe(true);
+    expect(css).toContain('@media (prefers-color-scheme: dark){:root[data-look-dark="refresh"][data-theme="system"]{');
+    expect(css).not.toContain('[data-look="refresh"]');
     expect(css).not.toContain('data-theme="light"');
     expect(css).not.toContain('prefers-color-scheme: light');
   });
@@ -58,8 +85,9 @@ describe('dark refresh CSS', () => {
     expect(colors.dark.card).toBe('#292725');
   });
 
-  it('browser bar: the refreshed page colour only while the look is on', () => {
-    expect(themeChrome('dark', true).themeColor).toBe('#121211');
-    expect(themeChrome('dark', false).themeColor).toBe('#171717');
+  it('browser bar: the refreshed dark page colour only while the dark look is on', () => {
+    expect(themeChrome('dark', false, true).themeColor).toBe('#121211');
+    expect(themeChrome('dark', true, false).themeColor).toBe('#171717');
+    expect(themeChrome('dark').themeColor).toBe('#171717');
   });
 });

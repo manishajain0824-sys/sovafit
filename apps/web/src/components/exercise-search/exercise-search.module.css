@@ -43,8 +43,9 @@
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
 }
-.filter:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+/* Before :hover, so a picked filter still gets today's hover ring (its own hairline only in the dark refresh). */
 .filter[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: var(--ctx-selected-ring, none); }
+.filter:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
 
 /* The picks row. Empty, it takes no room (out of the flow, so no gap either) and the list starts right under the
    filters (B#9); it stays mounted so screen readers still hear each pick. */
