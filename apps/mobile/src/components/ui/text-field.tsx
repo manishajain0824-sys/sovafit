@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react'
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type TextInputProps } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useRevealOnFocus } from './screen';
 import type { ErrorCode } from '@caltracker/shared';
@@ -144,7 +144,7 @@ export function ErrorText({ code, children, testID }: { code: ErrorCode; childre
 
 const styles = StyleSheet.create({
   // TH7: fields sit on the card colour with the line outline (≥ 3:1); the text colour outline while typing.
-  input: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.line, color: palette.text },
+  input: { backgroundColor: inputFill, borderWidth: 1.5, borderColor: palette.line, color: palette.text },
   focused: { borderColor: palette.text },
   invalid: { borderColor: palette.error },
   inputRow: { justifyContent: 'center' },

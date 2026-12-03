@@ -1,6 +1,7 @@
 import { colors, type ColorToken, type ThemeName, type TypeRole } from '@caltracker/design-tokens';
 import { useMemo } from 'react';
-import { useColorScheme, useWindowDimensions, type TextStyle } from 'react-native';
+import { useColorScheme, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
+import { BIG_LABEL_SIZE, liftStyle, REFRESH_LIGHT, useLightRefreshOn, type LiftKind } from './light-refresh';
 import { deviceFor, radius, space, type Device } from './theme';
 import { logTextStyle, textStyle } from './typography';
 
@@ -14,23 +15,35 @@ export type Theme = {
   space: typeof space;
   radius: typeof radius;
   device: Device;
+  /** The light-theme refresh is on: its gate (lib/light-theme-flag.ts) AND Light. Dark and gate-off are unchanged. */
+  refresh: boolean;
+  /** A card's 1 px border and soft shadow while `refresh`; null otherwise (the view stays exactly as it was). */
+  lift: (kind?: LiftKind) => ViewStyle | null;
+  /** White on bright orange needs large text: the 19 pt label for big primary buttons while `refresh`; null otherwise. */
+  bigLabel: () => TextStyle | null;
 };
+
+const BIG_LABEL: TextStyle = { fontSize: BIG_LABEL_SIZE };
 
 /** The current theme (Appearance setting or the phone's). `device` is 'tablet' at 600 pt wide and up. */
 export function useTheme(): Theme {
   const { width } = useWindowDimensions();
   const device = deviceFor(width);
   const scheme: ThemeName = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const refresh = useLightRefreshOn() && scheme === 'light';
   return useMemo(
     () => ({
-      colors: colors[scheme],
+      colors: refresh ? REFRESH_LIGHT : colors[scheme],
       scheme,
-      text: (role: TypeRole) => textStyle(role, device),
-      logText: (role: TypeRole) => logTextStyle(role, device),
+      text: (role: TypeRole) => textStyle(role, device, refresh),
+      logText: (role: TypeRole) => logTextStyle(role, device, refresh),
       space,
       radius,
       device,
+      refresh,
+      lift: (kind: LiftKind = 'card') => liftStyle(kind, refresh),
+      bigLabel: () => (refresh ? BIG_LABEL : null),
     }),
-    [device, scheme],
+    [device, scheme, refresh],
   );
 }

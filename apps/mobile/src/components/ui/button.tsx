@@ -2,7 +2,7 @@ import { Link, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
-import { palette } from '@/theme/theme';
+import { palette, secondaryFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
@@ -48,7 +48,8 @@ export function useReduceMotion(): boolean {
 // Copper = primary (UI rules §2.1). Finish is the same copper button. No under-shadow base any more.
 const FACE: Record<ButtonVariant, { fill: ColorValue; base: ColorValue | null; label: ColorValue }> = {
   primary: { fill: palette.primary, base: null, label: palette.onPrimary },
-  secondary: { fill: 'transparent', base: null, label: palette.text },
+  // Light-theme refresh: a white pill with a 1 px outline and a small shadow (secondaryFill is transparent otherwise).
+  secondary: { fill: secondaryFill, base: null, label: palette.text },
   finish: { fill: palette.primary, base: null, label: palette.onPrimary },
 };
 
@@ -71,12 +72,13 @@ type ButtonProps = {
  * (they fade instead when Reduce Motion is on).
  */
 export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon }: ButtonProps) {
-  const { text, logText, device, radius } = useTheme();
+  const { text, logText, device, radius, lift, bigLabel } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = FACE[variant];
   const off = disabled || busy;
   const label = size === 'logging' ? logText('button') : text('button');
-  const fontSize = label.fontSize;
+  // White on bright orange (light-theme refresh) is large text only: primary and finish labels are 19 pt there.
+  const fontSize = (variant !== 'secondary' && bigLabel()?.fontSize) || label.fontSize;
 
   return (
     <Pressable
@@ -100,7 +102,7 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
                 backgroundColor: face.fill,
                 borderRadius: radius.pill,
               },
-              variant === 'secondary' && styles.secondary,
+              variant === 'secondary' && (lift('button') ?? styles.secondary),
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
