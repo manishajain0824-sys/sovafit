@@ -26,7 +26,7 @@ select is(
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
     'exercises', 'form_pins', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'nutrition_targets',
-    'past_clients', 'paused_clients', 'personal_records', 'program_assignments', 'program_workouts', 'programs', 'promo_redemptions', 'push_outbox',
+    'past_clients', 'paused_clients', 'personal_records', 'planned_swaps', 'program_assignments', 'program_workouts', 'programs', 'promo_redemptions', 'push_outbox',
     'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_sets',
     'workout_substitutes', 'workouts', 'workspace_billing', 'workspace_members'
   ]::text[] collate "C",
@@ -284,6 +284,8 @@ insert into public.client_limitations (workspace_id, client_id, body) values (:'
 insert into public.client_flags (workspace_id, client_id, region, side, type, note) values (:'ws', :'vic', 'knee', 'L', 'pain', 'Knee');
 insert into public.client_notes (workspace_id, client_id, body, created_by) values (:'ws', :'vic', 'Note', :'coach');
 insert into public.client_settings (workspace_id, user_id, allow_workout_swap) values (:'ws', :'vic', true);
+insert into public.planned_swaps (workout_id, workspace_id, client_id, source_kind, source_id, name)
+values (:'vic_workout', :'ws', :'vic', 'coach', gen_random_uuid(), 'AC Swap');
 insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
 insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
 insert into public.client_forms (workspace_id, client_id, template_id)

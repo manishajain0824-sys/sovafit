@@ -5,11 +5,12 @@ import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { localToday, logSetCount, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
-import { useWorkoutSwap } from '@/lib/use-workout-swap';
-import { logUnplannedVisible, swapButtonVisible } from '@/lib/workout-swap-logic';
+import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
+import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
+import { cardSwapState, logUnplannedVisible, pickerExcludeId, swapButtonVisible } from '@/lib/workout-swap-logic';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
-import { TaskUndoBar, TasksTile } from '@/components/today/tasks-tile';
+import { TaskUndoBar, TasksTile, UndoBar } from '@/components/today/tasks-tile';
 import { FormTileCard } from '@/components/forms/form-tile';
 import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
@@ -279,7 +280,10 @@ export default function Today() {
   );
   // Swap today's workout: the coach's switch, and which of today's workouts were swapped (the planned one stays).
   const todayIds = useMemo(() => (data?.kind === 'today' ? data.workouts.map((w) => w.id) : []), [data]);
-  const { allowSwap, swaps } = useWorkoutSwap(todayIds, refreshKey);
+  // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
+  const withoutStart = useSwapWithoutStart();
+  const swapState = useWorkoutSwap(todayIds, refreshKey, withoutStart);
+  const { allowSwap, swaps, planned, views, sources } = swapState;
   const swapStart = useStartWorkout();
   // Resume on an extra or swapped-in workout: taken over from the server when it isn't this phone's own (as Start is).
   const resumeLog = (id: string) => void swapStart.resumeLog(id);
@@ -289,14 +293,41 @@ export default function Today() {
   function openSwap(w: WorkoutSummary) {
     if (swapStart.isFree()) setSheet({ planned: w });
   }
+  // Swapping (a planned workout given): a pick only changes today's card (stored, with Undo); nothing starts. The
+  // tapped row shows busy meanwhile (the sheet's `starting`, as when it started at once).
+  const [picking, setPicking] = useState<string | null>(null);
+  async function choose(p: SwapPick) {
+    const w = sheet?.planned;
+    if (!w || picking !== null) return;
+    setPicking(`${p.kind}:${p.id}`);
+    const ok = await swapState.choose(w.id, p, w.name);
+    setPicking(null);
+    if (ok) setSheet(null);
+  }
   async function buildOwn(name: string) {
-    if (sheet && (await swapStart.startUnplanned(name, sheet.planned?.id ?? null))) setSheet(null);
+    if (!sheet) return;
+    const plannedId = sheet.planned?.id ?? null;
+    if (!(await swapStart.startUnplanned(name, plannedId))) return;
+    setSheet(null);
+    // Built instead of it: a workout chosen for it earlier no longer stands (best effort; the log wins on the card).
+    if (plannedId && withoutStart) void swapState.clear(plannedId);
   }
   async function doPast(logId: string) {
-    if (sheet && (await swapStart.startPast(logId, sheet.planned?.id ?? null))) setSheet(null);
+    if (!sheet) return;
+    if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'past', id: logId });
+    if (await swapStart.startPast(logId, sheet.planned?.id ?? null)) setSheet(null);
   }
   async function doCoachPlan(plan: WorkoutDoc) {
-    if (sheet && (await swapStart.startCoachPlan(plan, sheet.planned?.id ?? null))) setSheet(null);
+    if (!sheet) return;
+    if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'coach', id: plan.id });
+    if (await swapStart.startCoachPlan(plan, sheet.planned?.id ?? null)) setSheet(null);
+  }
+  // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
+  function previewChosen(plannedId: string) {
+    const s = planned[plannedId];
+    if (!s) return;
+    if (s.sourceKind === 'coach') router.push({ pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } });
+    else openSummary(s.sourceId);
   }
 
   // "Up next" in the done card: once every one of today's workouts is done, read the next planned one. Best effort
@@ -398,7 +429,19 @@ export default function Today() {
       backdrop={<TodayBackdrop />}
       refreshing={refreshing}
       onRefresh={() => void refresh()}
-      footer={toastTask ? <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} /> : undefined}
+      footer={
+        swapState.undoVisible ? (
+          <UndoBar
+            message={`Swapped to ${swapState.undoName ?? ''}`}
+            onUndo={() => void swapState.undo()}
+            testID="swap-undo-bar"
+            undoTestID="swap-undo"
+            undoLabel="Undo swap"
+          />
+        ) : toastTask ? (
+          <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} />
+        ) : undefined
+      }
     >
       <View style={{ gap: TODAY_GAP }}>
         <TodayHeader
@@ -504,8 +547,31 @@ export default function Today() {
                 );
               }
               const swapped = swaps[w.id];
-              if (swapped && !statuses[w.id]) {
+              const shows = cardSwapState({ status: statuses[w.id] ?? null, swapLog: swapped ?? null, planned: planned[w.id] ?? null, scheduledOn: w.scheduledOn, today });
+              if (shows === 'swap-log' && swapped) {
                 return <SwappedCard key={w.id} workout={w} swap={swapped} onOpen={resumeLog} onView={openSummary} />;
+              }
+              const chosen = shows === 'planned' ? planned[w.id] : undefined;
+              if (chosen) {
+                return (
+                  <View key={w.id} testID={`swapped-pending-${w.id}`}>
+                    <WorkoutCard
+                      workout={w}
+                      doc={null}
+                      status={null}
+                      progress={null}
+                      starting={swapStart.starting === `${chosen.sourceKind}:${chosen.sourceId}`}
+                      onStart={() => void swapStart.startSwapped(w.id, chosen, sources[w.id])}
+                      onView={openSummary}
+                      upNext={null}
+                      chosen={views[w.id] ?? null}
+                      onPreview={() => previewChosen(w.id)}
+                      onSwap={
+                        swapButtonVisible({ allowSwap, scheduledOn: w.scheduledOn, today, status: null, swapped: false }) ? () => openSwap(w) : undefined
+                      }
+                    />
+                  </View>
+                );
               }
               return (
                 <WorkoutCard
@@ -557,9 +623,9 @@ export default function Today() {
       <SwapSheet
         visible={sheet !== null}
         plannedName={sheet?.planned?.name ?? null}
-        starting={swapStart.starting}
+        starting={picking ?? (sheet?.planned && swapState.busy ? 'saving' : swapStart.starting)}
         onBuild={(name) => void buildOwn(name)}
-        plannedId={sheet?.planned?.id ?? null}
+        plannedId={sheet?.planned ? pickerExcludeId(sheet.planned.id, planned[sheet.planned.id] ?? null) : null}
         onPast={(logId) => void doPast(logId)}
         onCoachPlan={(plan) => void doCoachPlan(plan)}
         onClose={() => setSheet(null)}

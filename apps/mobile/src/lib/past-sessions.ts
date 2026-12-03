@@ -50,6 +50,8 @@ export function parsePastSessions(data: unknown, comments: ReadonlyArray<{ logId
           actualWeightKg: num(s.actual_weight_kg),
           actualDurationS: num(s.actual_duration_s),
           actualDistanceM: num(s.actual_distance_m),
+          ...(s.actual_incline_pct !== undefined ? { actualInclinePct: num(s.actual_incline_pct) } : {}),
+          ...(s.actual_level !== undefined ? { actualLevel: num(s.actual_level) } : {}),
         })),
     );
     if (sets.length === 0) return [];

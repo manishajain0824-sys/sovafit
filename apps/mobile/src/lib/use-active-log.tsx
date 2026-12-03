@@ -125,8 +125,11 @@ export type ActiveLog = {
    * workout), or with null as an ordinary unplanned log (Log a workout: nothing replaced or marked Swapped).
    */
   startPast: (source: WorkoutLogDoc, replacesWorkoutId: string | null, usable: ExerciseUsable) => Promise<WorkoutLogDoc>;
-  /** Same, for a coach's planned workout as written (From your coach), done today: its own day keeps it as it was. */
-  startCoachPlan: (plan: WorkoutDoc, replacesWorkoutId: string | null) => Promise<WorkoutLogDoc>;
+  /**
+   * Same, for a coach's planned workout as written (From your coach), done today: its own day keeps it as it was. The
+   * plan may still be on its way (a promise), as for `start`.
+   */
+  startCoachPlan: (plan: WorkoutDoc | Promise<WorkoutDoc>, replacesWorkoutId: string | null) => Promise<WorkoutLogDoc>;
   /** The workout in progress, read from the phone, or null. */
   resume: () => Promise<WorkoutLogDoc | null>;
   /**
@@ -644,10 +647,15 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     getTaskTracker().start('log_workout', variant);
     return begin(source);
   }, [begin]);
-  const startCoachPlan = useCallback((plan: WorkoutDoc, replacesWorkoutId: string | null) => {
-    const { source, variant } = coachPlanStart(plan, replacesWorkoutId);
-    getTaskTracker().start('log_workout', variant);
-    return begin(source);
+  const startCoachPlan = useCallback((plan: WorkoutDoc | Promise<WorkoutDoc>, replacesWorkoutId: string | null) => {
+    // Timed from when the plan is in hand, as for `start`.
+    return begin(
+      Promise.resolve(plan).then((doc) => {
+        const { source, variant } = coachPlanStart(doc, replacesWorkoutId);
+        getTaskTracker().start('log_workout', variant);
+        return source;
+      }),
+    );
   }, [begin]);
   const takeOver = useCallback(async () => {
     const before = endedRef.current;

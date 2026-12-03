@@ -253,7 +253,7 @@ describe('workoutRowToDoc with substitutes', () => {
 });
 
 it('the tree select reads substitutes with their exercise', () => {
-  expect(WORKOUT_TREE_SELECT).toContain('workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type))');
+  expect(WORKOUT_TREE_SELECT).toContain('workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type, tracking_type_v2))');
 });
 
 describe('superset rounds keep substitutes in step', () => {

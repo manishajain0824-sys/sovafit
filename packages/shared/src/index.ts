@@ -36,15 +36,21 @@ export {
 } from './invites/csv';
 export type { CsvError, ParsedClientCsv } from './invites/csv';
 export {
+  CARDIO_TRACKING_TYPES,
   FALLBACK_TRACKING_TYPE,
   LIBRARY_TRACKING_TYPES,
   TRACKING_TYPES,
   inferTrackingType,
+  isCardio,
   isTrackingType,
+  isV2TrackingType,
+  libraryKind,
+  toPerSide,
+  V2_TRACKING_TYPES,
   toLibraryTrackingType,
   toTrackingType,
 } from './exercises/tracking';
-export type { LibraryTrackingType, TrackingType } from './exercises/tracking';
+export type { CardioTrackingType, LibraryTrackingType, PerSide, TrackingType, V2TrackingType } from './exercises/tracking';
 export { FREE_EXERCISE_DB_IMAGE_PREFIX, exerciseImageObjectPath, mapFreeExercise } from './exercises/free-exercise-db';
 export { CUSTOM_EXERCISE_IMAGE_PREFIX, OWN_EXERCISE_IMAGE_PREFIX, isOwnExerciseImage, ownExerciseImages } from './exercises/own-images';
 export {
@@ -214,6 +220,21 @@ export {
   countsWeightTimesReps,
 } from './workouts/targets';
 export { workoutPreview } from './workouts/preview';
+export {
+  MAX_INCLINE_PCT,
+  MAX_LEVEL,
+  formatLevel,
+  levelInput,
+  parseLevel,
+  cardioSpeed,
+  formatIncline,
+  inclineInput,
+  parseIncline,
+  roundIncline,
+  rowWords,
+  startingRows,
+} from './workouts/cardio';
+export type { CardioSpeed } from './workouts/cardio';
 export { exerciseSummaryLine, workoutSummaryRows } from './workouts/summary';
 export type { WorkoutSummaryRow } from './workouts/summary';
 export { blockBadges, blockMarks, supersetLetter } from './workouts/badges';
@@ -356,12 +377,13 @@ export {
   canSwapFromPast,
   lastDoneLabel,
   pastWorkoutChoices,
+  plannedSwapNote,
   swapHeadline,
   swapLogEmpty,
   swapLogFromPast,
   withUsableExercises,
 } from './logs/workout-swap';
-export type { ExerciseUsable, PastWorkout } from './logs/workout-swap';
+export type { ExerciseUsable, PastWorkout, PlannedSwapKind, PlannedSwapNote } from './logs/workout-swap';
 export {
   COACH_CHOICE_WEEKS,
   coachChoiceRange,

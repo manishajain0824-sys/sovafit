@@ -11,7 +11,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SELECT =
   'id, name, finished_at, notes, ' +
   'log_blocks!inner(position, log_exercises!inner(position, exercise_id, note, ' +
-  'log_sets(position, set_type, actual_reps, actual_weight_kg, actual_duration_s, actual_distance_m, completed_at)))';
+  'log_sets(position, set_type, actual_reps, actual_weight_kg, actual_duration_s, actual_distance_m, actual_incline_pct, ' +
+  'actual_level, completed_at)))';
 
 export async function fetchPastSessions(exerciseId: string, excludeLogId: string | null): Promise<PastSession[]> {
   if (!UUID.test(exerciseId)) return [];

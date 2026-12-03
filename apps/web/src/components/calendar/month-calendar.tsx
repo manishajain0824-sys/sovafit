@@ -21,8 +21,9 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type TouchEvent } from 'react';
 import { calendarSwipeStep, isLiveWorkout, phoneCalendarDay } from '@caltracker/shared';
-import type { IsoDate, WorkoutPreview } from '@caltracker/shared';
+import type { IsoDate, PlannedSwapNote, WorkoutPreview } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
+import { pendingSwapNote } from '@/lib/workout-swaps';
 import { replaceParam } from '@/lib/url-state';
 import { formatDayMonth, formatLongDay, formatShortDay, formatWeekday } from './format';
 import styles from './calendar.module.css';
@@ -45,6 +46,12 @@ export type CalendarItem = {
   swapNote?: string;
   /** A planned workout the client swapped for another (it stays on its day): "Swapped", never Missed. */
   swapped?: boolean;
+  /**
+   * A swap the client chose but hasn't done yet (planned_swaps): the chosen workout's name. Shown as a "Swapped · not
+   * done yet" chip and "Client swapped to B" (pendingSwapNote), never Missed. Absent when done or swapped by a completed
+   * log (those win).
+   */
+  swappedFor?: string;
   /** Its first exercises, shown on the taller week-view cards. */
   preview?: WorkoutPreview;
   /** Its finished log was logged by the coach (an in-person session), not by the client. */
@@ -552,7 +559,8 @@ function DayItems({
             logHref={logHref}
             showPreview={showPreview}
             href={itemHref ? itemHref(item, editable) : null}
-            missed={item.logId === null && !item.swapped && today !== null && date < today}
+            pendingSwap={pendingSwapNote(item, date, today)}
+            missed={item.logId === null && !item.swapped && !item.swappedFor && today !== null && date < today}
             live={item.liveSync !== undefined && today !== null && isLiveWorkout({ ...item.liveSync, date }, today)}
           />
         ),
@@ -591,6 +599,7 @@ function DayItem({
   logHref,
   href,
   missed,
+  pendingSwap,
   showPreview,
   live,
 }: {
@@ -602,6 +611,8 @@ function DayItem({
   href: string | null;
   /** Planned, its day has passed (in the viewer's zone) and no finished log. */
   missed: boolean;
+  /** A swap the client chose but hasn't done (pendingSwapNote): its status chip and direction line, or null. */
+  pendingSwap: PlannedSwapNote | null;
   /** Kept up to date by the program's Live Sync. */
   live: boolean;
   date: IsoDate;
@@ -761,6 +772,7 @@ function DayItem({
           <span>In progress</span>
         </span>
       ) : null}
+      {pendingSwap ? <PendingSwapStatus note={pendingSwap} lineClassName={styles.coachNote} /> : null}
       {missed ? (
         <span className={styles.missedNote}>
           <span aria-hidden="true">!</span>
@@ -787,6 +799,25 @@ function DayItem({
 }
 
 const DONE_STAYS = 'Done workouts stay on the day they were done';
+
+/**
+ * A swap the client chose but hasn't done: a status chip where Missed would be ("Swapped · not done yet" on the info
+ * tint, "Swapped · not done" on the warning tint once its day has passed; never the error red: it isn't Missed), then
+ * "Client swapped to B". The words carry the meaning; screen readers hear both as one sentence.
+ */
+export function PendingSwapStatus({ note, chipClassName, lineClassName }: { note: PlannedSwapNote; chipClassName?: string | undefined; lineClassName: string | undefined }) {
+  return (
+    <>
+      <span aria-hidden="true" className={cx(styles.swapPendingNote, note.past && styles.swapPendingPast, chipClassName)}>
+        {note.chip}
+      </span>
+      <span aria-hidden="true" className={lineClassName}>
+        {note.line}
+      </span>
+      <span className={styles.srOnly}>{note.spoken}</span>
+    </>
+  );
+}
 
 /** "3 exercises · Barbell Squat, Pushups, Pullups": a card's one-line summary (the names, never every set). */
 export function previewSummary(preview: WorkoutPreview): string {
