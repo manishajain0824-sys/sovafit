@@ -29,7 +29,7 @@ beforeEach(() => {
 describe('markClientMetricNotificationsRead', () => {
   it("marks that client's notifications read", async () => {
     await markClientMetricNotificationsRead(CLIENT);
-    expect(calls).toEqual([{ fn: 'mark_coach_notifications_read', args: { p_client: CLIENT } }]);
+    expect(calls).toEqual([{ fn: 'mark_coach_notifications_read', args: { p_client: CLIENT, p_workspace: 'ws' } }]);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -51,12 +51,12 @@ describe('markNotificationRead and markAllNotificationsRead', () => {
   it('marks one line by id, and refuses a bad id', async () => {
     await markNotificationRead(ID);
     await markNotificationRead('nope');
-    expect(calls).toEqual([{ fn: 'mark_coach_notifications_read', args: { p_ids: [ID] } }]);
+    expect(calls).toEqual([{ fn: 'mark_coach_notifications_read', args: { p_ids: [ID], p_workspace: 'ws' } }]);
   });
 
-  it('marks all lines, and throws (after logging) when that fails', async () => {
+  it('marks all lines of the active workspace, and throws (after logging) when that fails', async () => {
     await markAllNotificationsRead();
-    expect(calls).toEqual([{ fn: 'mark_coach_notifications_read', args: {} }]);
+    expect(calls).toEqual([{ fn: 'mark_coach_notifications_read', args: { p_workspace: 'ws' } }]);
     rpcError = { code: '08006', message: 'gone' };
     await expect(markAllNotificationsRead()).rejects.toThrow('mark_all_failed');
     expect(warn).toHaveBeenCalledTimes(1);

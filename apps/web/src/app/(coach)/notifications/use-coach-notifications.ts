@@ -38,11 +38,6 @@ export function useCoachNotifications(userId: string, workspaceId: string, initi
   return { count, refetch: soon };
 }
 
-/** Just the number (same shape as useUnreadTotal). */
-export function useCoachNotificationCount(userId: string, workspaceId: string, initial: number): number {
-  return useCoachNotifications(userId, workspaceId, initial).count;
-}
-
 /**
  * The bell's state, shared by every bell on the page (sidebar, rail, phone page headers); provided by
  * NotificationProvider (bell.tsx) in CoachChrome.

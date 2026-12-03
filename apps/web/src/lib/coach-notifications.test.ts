@@ -8,9 +8,11 @@ type Row = Record<string, unknown>;
 /** A tiny stand-in for the Supabase query builder: eq / is / in filters, order, limit, maybeSingle and counts. */
 function fakeDb(tables: Record<string, Row[]>, rpcs: Record<string, unknown> = {}) {
   const calls: string[] = [];
+  const rpcArgs: unknown[] = [];
   const db = {
-    rpc(fn: string) {
+    rpc(fn: string, args?: unknown) {
       calls.push(fn);
+      rpcArgs.push(args);
       return Promise.resolve({ data: rpcs[fn] ?? null, error: null });
     },
     from(table: string) {
@@ -59,7 +61,7 @@ function fakeDb(tables: Record<string, Row[]>, rpcs: Record<string, unknown> = {
       return q;
     },
   };
-  return Object.assign(db as unknown as SupabaseClient<Database>, { calls });
+  return Object.assign(db as unknown as SupabaseClient<Database>, { calls, rpcArgs });
 }
 
 const COACH = 'coach-1';
@@ -135,9 +137,10 @@ describe('loadNotificationCount', () => {
 });
 
 describe('loadUnreadClientIds', () => {
-  it('asks the database for one id per client (no row cap on many unread lines)', async () => {
+  it('asks the database for one id per client of the active workspace (no row cap on many unread lines)', async () => {
     const d = fakeDb({}, { unread_notification_client_ids: [MAYA, 'client-leo'] });
-    expect([...(await loadUnreadClientIds(d))].sort()).toEqual(['client-leo', MAYA]);
+    expect([...(await loadUnreadClientIds(d, WS))].sort()).toEqual(['client-leo', MAYA]);
     expect(d.calls).toEqual(['unread_notification_client_ids']);
+    expect(d.rpcArgs).toEqual([{ p_workspace: WS }]);
   });
 });

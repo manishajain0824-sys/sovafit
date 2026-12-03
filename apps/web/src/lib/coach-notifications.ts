@@ -104,12 +104,12 @@ export async function loadNotifications(
 }
 
 /**
- * The clients the signed-in coach has an unread line about (their "New value" on the Clients list). One row per client
- * from unread_notification_client_ids(), so a coach with many unread lines never hits the API's row cap. Only ids are
- * returned: the Clients list matches them against its own (active workspace's) clients.
+ * The clients the signed-in coach has an unread line about in the workspace they are working in (their "New value" on
+ * the Clients list). One row per client from unread_notification_client_ids(), so a coach with many unread lines never
+ * hits the API's row cap.
  */
-export async function loadUnreadClientIds(supabase: Db): Promise<Set<string>> {
-  const { data, error } = await supabase.rpc('unread_notification_client_ids');
+export async function loadUnreadClientIds(supabase: Db, workspaceId: string): Promise<Set<string>> {
+  const { data, error } = await supabase.rpc('unread_notification_client_ids', { p_workspace: workspaceId });
   if (error) throw new Error(`Could not load new values: ${error.message}`);
   return new Set(data);
 }

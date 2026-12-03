@@ -109,7 +109,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     // Coach billing step 4: seats and paused clients (nothing changes while billing is not enforced).
     loadBilling(supabase, workspaceId),
     // Clients with a value the coach hasn't seen yet ("New value"). Unreadable: no marks rather than no page.
-    loadUnreadClientIds(supabase).catch((e: unknown) => {
+    loadUnreadClientIds(supabase, workspaceId).catch((e: unknown) => {
       console.warn(`[notifications] could not load new values: ${errorSummary(e)}`);
       return new Set<string>();
     }),
