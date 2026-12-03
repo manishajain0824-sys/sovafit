@@ -1,5 +1,5 @@
 begin;
-select plan(42);
+select plan(45);
 
 -- Coach notifications (20261202130300_coach_notifications.sql): a value the client types in (or an older build's
 -- weigh-in) puts one bell line per coach of the workspace; a change to a still-unread line updates it. Apple Health
@@ -98,10 +98,23 @@ select tests.act_as(:'a1');
 select public.save_body_measurement(jsonb_build_object('workspace_id', :'ws_a', 'client_id', :'a1',
   'measured_on', current_date, 'values', jsonb_build_object('weight_kg', 80))) as weigh_in \gset
 reset role;
-select is((select count(*)::int from public.coach_notifications), 4, 'an older build''s weigh-in notifies too');
+select is((select count(*)::int from public.coach_notifications), 4, 'a weigh-in notifies too');
 select ok((select count(*) = 2 and bool_and(kind = 'metric_logged' and metric_key = 'weight_kg' and value = 80
     and body_metric_id is null)
   from public.coach_notifications where measurement_id = :'weigh_in'), 'the weigh-in line points at the measurement');
+
+-- Re-saving the weigh-in with a new weight (save_body_measurement updates the value row in place).
+select tests.act_as(:'a1');
+select public.save_body_measurement(jsonb_build_object('id', :'weigh_in', 'workspace_id', :'ws_a', 'client_id', :'a1',
+  'measured_on', current_date, 'values', jsonb_build_object('weight_kg', 81)));
+reset role;
+select ok((select count(*) = 2 and bool_and(kind = 'metric_logged' and value = 81 and read_at is null)
+  from public.coach_notifications where measurement_id = :'weigh_in'), 'a changed weigh-in updates the unread lines');
+select tests.act_as(:'a1');
+select public.save_body_measurement(jsonb_build_object('id', :'weigh_in', 'workspace_id', :'ws_a', 'client_id', :'a1',
+  'measured_on', current_date, 'values', jsonb_build_object('weight_kg', 81)));
+reset role;
+select is((select count(*)::int from public.coach_notifications), 4, 're-saving the same weight adds nothing');
 
 select tests.act_as(:'b1');
 insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role)
@@ -147,11 +160,14 @@ select results_eq(format($$select kind, value, read_at is null from public.coach
   where recipient_id = %L and body_metric_id = %L$$, :'coach_a2', :'hips'),
   $$values ('metric_logged', 38.8::numeric, true)$$, 'a still-unread line just takes the new value');
 
+-- A date-only change: no line added or touched (it would read "changed Hips to <the same value>").
+-- ctid changes when a row is updated, even inside this one transaction.
+select array_agg(ctid::text || ':' || value::text order by id) as before_date from public.coach_notifications \gset
 select tests.act_as(:'a1');
 update public.body_metrics set measured_on = current_date - 1 where id = :'hips';
 reset role;
-select is((select count(*)::int from public.coach_notifications where body_metric_id = :'hips'), 3,
-  'a new date updates the unread lines');
+select is((select array_agg(ctid::text || ':' || value::text order by id) from public.coach_notifications),
+  :'before_date'::text[], 'a date-only change adds and updates nothing');
 
 select tests.act_as(:'coach_a');
 select is(public.mark_coach_notifications_read(), 1, 'marking all of a coach''s lines read');
@@ -167,6 +183,15 @@ select tests.act_as(:'a1');
 select is((select count(*)::int from public.coach_notifications), 0, 'a client sees no coach notifications');
 select is(public.mark_coach_notifications_read(), 0, 'a client marks nothing');
 reset role;
+
+-- Both coaches read the weigh-in line; a new weight then adds a "changed" line for each.
+select tests.act_as(:'a1');
+select public.save_body_measurement(jsonb_build_object('id', :'weigh_in', 'workspace_id', :'ws_a', 'client_id', :'a1',
+  'measured_on', current_date, 'values', jsonb_build_object('weight_kg', 82)));
+reset role;
+select results_eq(format($$select kind, value, count(*)::int from public.coach_notifications
+  where measurement_id = %L and read_at is null group by 1, 2$$, :'weigh_in'),
+  $$values ('metric_changed', 82::numeric, 2)$$, 'a weigh-in changed after reading adds a "changed" line per coach');
 
 select tests.act_as_anon();
 select throws_ok($$select 1 from public.coach_notifications$$, '42501', null, 'anon cannot read the lines');
@@ -185,7 +210,7 @@ reset role;
 
 -- Deleting the value removes its lines.
 delete from public.body_metrics where id = :'hips';
-select is((select count(*)::int from public.coach_notifications where client_id = :'a1'), 2,
+select is((select count(*)::int from public.coach_notifications where client_id = :'a1'), 4,
   'a deleted value takes its lines with it');
 
 select * from finish();

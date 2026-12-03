@@ -1,6 +1,6 @@
 -- Client metrics, part 4: the coach's bell (2026-12-02).
 --
--- When a client types in a value (or an older app build saves a weigh-in), every coach of the workspace (owner and
+-- When a client types in a value (or saves a weigh-in), every coach of the workspace (owner and
 -- staff) gets a line: "<First> logged <Metric> <value>" or "<First> changed <Metric> to <value>". A change to a value
 -- whose line is still unread updates that line (new value, moved to the top) instead of adding a second one. Apple
 -- Health imports and coach edits add nothing. No email, no push: the coach site reads the table (and its realtime feed).
@@ -78,8 +78,7 @@ grant execute on function public.mark_coach_notifications_read(uuid[], uuid) to 
 -- One line per coach (owner or staff) of the workspace, or the new value on that coach's still-unread line for the same
 -- value. Only for the client themself typing it in: a coach's edit of a client's value, the system (no signed-in user)
 -- Apple Health imports (source 'apple_health') and a coach's scans (body_measurements.source 'coach') add nothing.
--- body_measurement_values only notifies on insert: an older build re-saving a weigh-in updates its value row in place
--- (save_body_measurement's on conflict), which adds nothing.
+-- Updates notify only when the value changes (a date-only edit adds nothing).
 create function private.notify_coaches_of_client_value() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -91,21 +90,23 @@ declare
   v_ms uuid;
   v_coach uuid;
 begin
+  -- Only a new value notifies: a date-only change would read "changed Hips to <the same value>".
+  if tg_op = 'UPDATE' then
+    if new.value is not distinct from old.value then
+      return null;
+    end if;
+    v_kind := 'metric_changed';
+  end if;
   if tg_table_name = 'body_metrics' then
     if v_uid is distinct from new.client_id then
       return null;
-    end if;
-    if tg_op = 'UPDATE' then
-      if (new.value, new.measured_on) is not distinct from (old.value, old.measured_on) then
-        return null;
-      end if;
-      v_kind := 'metric_changed';
     end if;
     v_ws := new.workspace_id;
     v_client := new.client_id;
     v_bm := new.id;
   else
-    -- body_measurement_values: an older build's weigh-in (source 'client', saved by the client themself).
+    -- body_measurement_values: a weigh-in saved through save_body_measurement (source 'client', by the client
+    -- themself). A re-save with a new weight updates the value row (its on conflict), hence the update trigger.
     select m.workspace_id, m.client_id into v_ws, v_client
     from public.body_measurements m
     where m.id = new.measurement_id and m.source = 'client';
@@ -134,13 +135,18 @@ $$;
 revoke execute on function private.notify_coaches_of_client_value() from public, anon, authenticated, service_role;
 
 create trigger body_metrics_notify_coaches
-  after insert or update of value, measured_on on public.body_metrics
+  after insert or update of value on public.body_metrics
   for each row when (new.source = 'manual' and new.entered_by_role = 'client')
   execute function private.notify_coaches_of_client_value();
 
 create trigger body_measurement_values_notify_coaches
   after insert on public.body_measurement_values
   for each row execute function private.notify_coaches_of_client_value();
+
+create trigger body_measurement_values_notify_coaches_on_change
+  after update of value on public.body_measurement_values
+  for each row when (old.value is distinct from new.value)
+  execute function private.notify_coaches_of_client_value();
 
 -- 5. Realtime: the bell updates live -----------------------------------------------------------------------------------
 
