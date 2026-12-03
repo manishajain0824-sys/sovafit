@@ -4,11 +4,11 @@ Approved mockup: `sovafit-ops/mockups/light-theme-refresh/index.html` (head coac
 this note says how it reaches the code.
 
 ## Scope
-- Client iPhone app (apps/mobile), Light mode, every screen and tab.
+- Client app on iOS (apps/mobile), Light mode, every screen and tab.
 - NOT the coach website or admin (they read `@caltracker/design-tokens`; those values do not change here; the coach site
   gets its own mockup later).
 - Dark mode stays exactly as today. Android stays as today (it draws the light theme from plain strings that cannot be
-  swapped at run time; the gate is iOS only, like the TestFlight audience).
+  swapped at run time; the gate is iOS only, iPhone and iPad).
 - "Done" stays green (decision on the mockup's open question).
 
 ## Gate
@@ -50,4 +50,8 @@ JS only (tokens, styles, one bundled font already in the app): over the air, no 
   checked by `light-refresh.test.ts` instead. Two existing allowlist entries (the day-strip ● pips) are now keyed
   `palette.brand on elevatedFill` (same colours as before when the gate is off); #155 needs those two keys when it lands.
 - Screens drawn before the internal answer arrives redraw once when it does (same as logger v2's switch).
-- Android keeps today's light theme (plain-string colours); the gate is iPhone only.
+- Android keeps today's light theme (plain-string colours); the gate is iOS only (iPhone and iPad).
+- A gate change never redraws the screens while a workout is stored on the phone (the redraw would drop what is being
+  typed in the logger); it applies once the workout is gone.
+- After an internal account signs out, the sign-in screen keeps the refreshed look until the app restarts.
+- Logged follow-ups: the tab badge colour on non-gated screens; a scroll check on older/smaller iPhones.

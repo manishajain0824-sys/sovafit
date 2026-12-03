@@ -14,11 +14,11 @@ describe('light-theme refresh switch', () => {
   it('ships to internal accounts only (LIGHT_THEME_EVERYONE is off)', () => {
     expect(LIGHT_THEME_EVERYONE).toBe(false);
   });
-  it('an internal account on an iPhone gets the refresh; every other client keeps today\'s light theme', () => {
+  it('an internal account on iOS (iPhone or iPad) gets the refresh; every other client keeps today\'s light theme', () => {
     expect(lightThemeOn({ everyone: LIGHT_THEME_EVERYONE, internal: true, ios: true })).toBe(true);
     expect(lightThemeOn({ everyone: LIGHT_THEME_EVERYONE, internal: false, ios: true })).toBe(false);
   });
-  it('rolled out to everyone: every iPhone client gets it, internal or not', () => {
+  it('rolled out to everyone: every iOS client gets it, internal or not', () => {
     expect(lightThemeOn({ everyone: true, internal: false, ios: true })).toBe(true);
     expect(lightThemeOn({ everyone: true, internal: true, ios: true })).toBe(true);
   });

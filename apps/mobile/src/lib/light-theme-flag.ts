@@ -4,8 +4,8 @@
 // Who sees it: ONLY internal accounts (the owner, the head coach and the team): the same check, list and phone cache
 // as logger v2 (useInternalAccount in logger-v2-flag.ts: public.analytics_internal(), which compares SHA-256 hashes of
 // the signed-in email; no address is ever in the app). Every other client keeps the light theme as it was. Dark mode is
-// the same for everyone. iPhone only: Android draws the light theme from plain strings that can't be swapped at run
-// time (theme/dynamic-color.ts), so it keeps today's look.
+// the same for everyone. iOS only (iPhone and iPad): Android draws the light theme from plain strings that can't be
+// swapped at run time (theme/dynamic-color.ts), so it keeps today's look.
 // - LIGHT_THEME_EVERYONE = true gives it to every client: a one-line over-the-air update, no build, no migration.
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
