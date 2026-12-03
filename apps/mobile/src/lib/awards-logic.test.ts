@@ -83,7 +83,11 @@ describe('buildRevealCards', () => {
     };
     const cards = buildRevealCards(weightedLog(1440), award, 'lb', []);
     expect(cards.map((c) => c.type)).toEqual(['ladder', 'drop', 'rare', 'landmark']);
-    expect(cards[0]).toMatchObject({ headline: '1.4 Giraffes!', pill: NEW_PILL });
+    // The headline follows the card's never-round-up rule on the workout's own weight (1,440 kg ÷ 1,200 kg = 1.2).
+    expect(cards[0]).toMatchObject({ headline: '1.2 Giraffes!', pill: NEW_PILL });
+    expect(cards[0].card).toMatchObject({ stickerKey: 'giraffe', pill: '3,175 lb', badge: { lines: ['NEW', 'STICKER!'] } });
+    expect(cards[1].card).toMatchObject({ stickerKey: 'axolotl', badge: { lines: ['SURPRISE!'] } });
+    expect(cards[3].card).toMatchObject({ stickerKey: 'petra', badge: { lines: ['LANDMARK!'] }, pill: '3 weeks' });
     expect(cards[1].pill).toBe(NEW_PILL);
   });
 
@@ -142,25 +146,24 @@ describe('buildRevealCards: an award with no animal (one sticker per workout)', 
 describe('the summary hero sticker', () => {
   it('is the animal when there is one, as before', () => {
     const award: AwardResult = { ...empty, ladder: { key: 'giraffe', multiple: 1.4, isNew: true, count: 1, shiny: true }, rare: ['quokka'] };
-    expect(summaryHero(award, 1440, 'lb')).toEqual({
+    expect(summaryHero(award, 1440, 'lb', 'Wednesday – Lower')).toMatchObject({
       key: 'giraffe',
       shiny: true,
       heading: 'New sticker: Giraffe',
-      sentence: '3,175 lb is about 1.4 giraffes.',
-      shareLine: '3,175 lb ≈ 1.4 Giraffes',
+      card: { stickerKey: 'giraffe', pill: '3,175 lb', sub: 'Wednesday – Lower', badge: { lines: ['SHINY!'] }, shiny: true },
     });
   });
   it('is the bonus sticker for a workout whose bonus took the place of the animal, so it can still be saved', () => {
-    expect(summaryHero({ ...empty, rare: ['quokka'] }, 1440, 'lb')).toEqual({
+    expect(summaryHero({ ...empty, rare: ['quokka'] }, 1440, 'lb')).toMatchObject({
       key: 'quokka',
       shiny: false,
       heading: 'New sticker: Quokka',
-      sentence: 'Rare find! You lifted 3,175 lb.',
-      shareLine: '3,175 lb · Rare find!',
+      card: { stickerKey: 'quokka', head: 'Your streak', pill: '4 weeks', badge: { lines: ['RARE', 'FIND!'] } },
     });
     expect(summaryHero({ ...empty, landmarks: ['petra'] }, 1440, 'kg')).toMatchObject({ key: 'petra', heading: 'Sticker: Petra' });
-    expect(summaryHero({ ...empty, legends: ['phoenix'] }, 0, 'kg')).toMatchObject({ key: 'phoenix', heading: 'New Legend: Phoenix', sentence: 'A Legend appears!' });
-    expect(summaryHero({ ...empty, drop: 'kakapo' }, 1440, 'kg')?.sentence).toMatch(/^A surprise visitor! You lifted/);
+    expect(summaryHero({ ...empty, legends: ['phoenix'] }, 0, 'kg')).toMatchObject({ key: 'phoenix', heading: 'New Legend: Phoenix', card: { gold: true, pill: 'Workout done' } });
+    expect(summaryHero({ ...empty, drop: 'kakapo' }, 1440, 'kg')?.card).toMatchObject({ pill: '1,440 kg', badge: { lines: ['SURPRISE!'] } });
+    expect(summaryHero({ ...empty, specials: ['bull'] }, 8600, 'lb')?.card.info.at(-1)).toEqual({ text: 'almost 10 times', bold: true });
   });
   it('is nothing with no sticker', () => {
     expect(summaryHero(empty, 1440, 'lb')).toBeNull();
@@ -361,7 +364,7 @@ describe('sticker set 2 on the reveal and the summary', () => {
   it('shows a light animal by its sets, not a weight multiple', () => {
     const award: AwardResult = { ...empty, ladder: { key: 'squirrel', multiple: 1, isNew: true, count: 1, shiny: false, sets: 12 } };
     expect(buildRevealCards(cardioLog(), award, 'lb', [], false, true)[0]).toMatchObject({ headline: 'Squirrel!', lead: 'You did 12 sets', pill: NEW_PILL });
-    expect(summaryHero(award, 0, 'kg')).toMatchObject({ key: 'squirrel', sentence: '12 sets: Squirrel!' });
+    expect(summaryHero(award, 0, 'kg')).toMatchObject({ key: 'squirrel', card: { head: 'You completed', pill: '12 sets' } });
   });
   it('shows a special as its own card, gold ones with the Legend pill', () => {
     const fox: AwardResult = { ...empty, milestone: 5, specials: ['red-fox'] };
