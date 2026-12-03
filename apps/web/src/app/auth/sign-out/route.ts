@@ -1,8 +1,7 @@
 import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { clearSessionStep, sessionClaims } from '@/lib/coach-security/server';
-import { DARK_LOOK_COOKIE } from '@/lib/dark-refresh';
-import { LOOK_COOKIE } from '@/lib/light-refresh';
+import { clearLookHints } from '@/lib/dark-refresh';
 import { forgetSession } from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { errorSummary } from '@caltracker/shared';
@@ -12,8 +11,7 @@ export async function POST() {
   // This session's two-step facts go with it. The trusted-device cookie stays: that is what "trust this device" means.
   clearSessionStep(await cookies(), (await headers()).get('host'));
   // The light and dark refreshes' paint hints (lib/light-refresh.ts, lib/dark-refresh.ts) belong to this coach: the next one on this browser starts clean.
-  (await cookies()).delete(LOOK_COOKIE);
-  (await cookies()).delete(DARK_LOOK_COOKIE);
+  clearLookHints(await cookies());
   // The database stops letting this session's token reach coach data now, not when the token expires (up to an hour).
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims ? sessionClaims(data.claims) : null;

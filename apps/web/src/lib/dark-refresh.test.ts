@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { colors } from '@caltracker/design-tokens';
 import { describe, expect, it } from 'vitest';
 import {
@@ -6,6 +8,7 @@ import {
   DARK_REFRESH_TOKENS,
   DARK_SIDEBAR,
   DARK_SIDEBAR_EDGE,
+  clearLookHints,
   darkLookCookie,
   darkLookOnFromCookie,
   darkRefreshCss,
@@ -89,5 +92,25 @@ describe('dark refresh CSS', () => {
     expect(themeChrome('dark', false, true).themeColor).toBe('#121211');
     expect(themeChrome('dark', true, false).themeColor).toBe('#171717');
     expect(themeChrome('dark').themeColor).toBe('#171717');
+  });
+});
+
+describe('sign-outs clear both looks\' paint hints', () => {
+  it('clearLookHints deletes ct-look and ct-look-dark', () => {
+    const deleted: string[] = [];
+    clearLookHints({ delete: (name: string) => deleted.push(name) });
+    expect(deleted).toEqual(['ct-look', 'ct-look-dark']);
+  });
+
+  // Every place that ends this browser's session: the coach's own sign-out, Sign out everywhere, the stale-session page
+  // and the two forced sign-outs of the code / passkey checks.
+  it.each([
+    'app/auth/sign-out/route.ts',
+    'app/(coach)/profile/security-actions.ts',
+    'app/security/signed-out/route.ts',
+    'app/security/actions.ts',
+    'app/security/check/route.ts',
+  ])('%s calls clearLookHints', (file) => {
+    expect(readFileSync(join(__dirname, '..', file), 'utf8')).toContain('clearLookHints(');
   });
 });

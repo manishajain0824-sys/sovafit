@@ -1,4 +1,5 @@
 import { colors, type ColorToken } from '@caltracker/design-tokens';
+import { LOOK_COOKIE } from './light-refresh';
 
 // The coach website's DARK-theme refresh (approved mockup, 3 Dec 2026: sovafit-ops/mockups/coach-dark-theme; design
 // note docs/superpowers/specs/2026-12-03-coach-dark-theme-design.md). The sibling of the light refresh
@@ -29,6 +30,15 @@ const ONE_YEAR = 60 * 60 * 24 * 365;
 /** Whether a ct-look-dark cookie value means the dark refresh is on. */
 export function darkLookOnFromCookie(value: string | undefined): boolean {
   return value === DARK_LOOK_ON;
+}
+
+/**
+ * Every sign-out (the coach's own, Sign out everywhere, a stale or forced one) clears both looks' paint hints: they
+ * belong to this coach, so the next one on this browser starts clean.
+ */
+export function clearLookHints(jar: { delete: (name: string) => unknown }): void {
+  jar.delete(LOOK_COOKIE);
+  jar.delete(DARK_LOOK_COOKIE);
 }
 
 /** The `document.cookie` string that sets (on) or deletes (off) the paint hint. */

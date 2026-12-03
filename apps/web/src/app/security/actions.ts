@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ErrorCode } from '@caltracker/shared';
 import { deviceLabel } from '@/lib/coach-security/device-label';
+import { clearLookHints } from '@/lib/dark-refresh';
 import { coachNextPath } from '@/lib/coach-security/next-path';
 import { generateRecoveryCodes, hashRecoveryCode, normaliseRecoveryCode } from '@/lib/coach-security/recovery-codes';
 import { sessionStepFor } from '@/lib/coach-security/rule';
@@ -96,6 +97,8 @@ export async function verifyCode(input: { code: string; trust: boolean; next?: s
   const checked = await store.checkMethods(ctx.claims.userId, { usedPasskey: false, usedCode: true, codeProven: true });
   if (!checked.ok) {
     await ctx.supabase.auth.signOut({ scope: 'local' });
+    // The look paint hints belong to this coach (lib/dark-refresh.ts), as on every sign-out.
+    clearLookHints(await cookies());
     return fail('two_step_method_removed');
   }
   const jar = await cookies();
