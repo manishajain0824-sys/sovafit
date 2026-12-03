@@ -29,7 +29,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
-import { SheetHeader, useScrolledUnder } from '@/components/ui/sheet-header';
+import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 
 /** One metric the sheet can log (logChoices: the six built-in ones, then the custom tiles shown). */
 export type LogChoice = ReturnType<typeof logChoices>[number];
@@ -170,7 +170,7 @@ export function LogMetricSheet({
           <ScrollView
             ref={form.ref}
             style={styles.flex}
-            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[1], paddingBottom: space[4] + form.extraBottom, gap: space[4.5] }}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: sheetFormTop, paddingBottom: space[4] + form.extraBottom, gap: space[4.5] }}
             keyboardShouldPersistTaps="handled"
             onLayout={form.onViewport}
             onContentSizeChange={form.onContent}

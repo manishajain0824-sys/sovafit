@@ -16,7 +16,7 @@ import {
 import { Button, ErrorText, TextField } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
-import { SheetHeader, useScrolledUnder } from '@/components/ui/sheet-header';
+import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 import type { ShownError } from '@/lib/error-shown';
 import { METRIC_ADD_FAILED, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, nameTakenMessage, renameMyMetric } from '@/lib/metrics-api';
 import { addMetricHint } from '@/lib/metrics-view';
@@ -304,7 +304,7 @@ function SheetFrame({
           </SheetHeader>
           <ScrollView
             style={styles.flex}
-            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[1], paddingBottom: space[4], gap: space[4.5] }}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: sheetFormTop, paddingBottom: space[4], gap: space[4.5] }}
             keyboardShouldPersistTaps="handled"
             {...header.scrollProps}
           >

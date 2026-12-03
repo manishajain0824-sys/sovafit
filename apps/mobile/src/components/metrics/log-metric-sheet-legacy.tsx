@@ -30,7 +30,7 @@ import { closeAsking } from '@/lib/use-discard-guard';
 import { chipScrollTarget } from '@/lib/chip-scroll-logic';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
-import { SheetHeader, useScrolledUnder } from '@/components/ui/sheet-header';
+import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 
 /**
  * "Log a metric" (approved log sheet, client version without the InBody scan link): pick the metric, type the value
@@ -154,7 +154,7 @@ export function LogMetricSheetLegacy({
           </SheetHeader>
           <ScrollView
             style={styles.flex}
-            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[1], paddingBottom: space[4], gap: space[4.5] }}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: sheetFormTop, paddingBottom: space[4], gap: space[4.5] }}
             keyboardShouldPersistTaps="handled"
             {...header.scrollProps}
           >

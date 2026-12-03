@@ -28,7 +28,7 @@ import { Button, ErrorText, TextButton } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
-import { SheetHeader, useScrolledUnder } from '@/components/ui/sheet-header';
+import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 import { MY_FLAG_SAVE_FAILED, deleteMyFlag, saveMyFlag, setMyFlagHealed } from '@/lib/my-flags-api';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
@@ -179,7 +179,7 @@ export function FlagSheet({
           </SheetHeader>
           <ScrollView
             style={styles.flex}
-            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[1], paddingBottom: space[4], gap: space[4.5] }}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: sheetFormTop, paddingBottom: space[4], gap: space[4.5] }}
             keyboardShouldPersistTaps="handled"
             {...header.scrollProps}
           >
