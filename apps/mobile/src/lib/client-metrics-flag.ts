@@ -7,10 +7,11 @@
 // #170 (metrics-screen-legacy.tsx: the six built-in tiles, the old log sheet; no custom metrics, no Add a metric). The
 // coach website and the database parts of #170 are not behind this switch.
 // - CLIENT_METRICS_EVERYONE = true gives it to every client: a one-line over-the-air update, no build, no migration.
+//   On for everyone since 3 Dec 2026; the legacy screen and sheet go in a follow-up.
 import { useInternalAccount } from './logger-v2-flag';
 
-/** Every client gets the new Metrics screen (not only internal accounts). Flip to true to roll it out: one OTA. */
-export const CLIENT_METRICS_EVERYONE = false;
+/** Every client gets the new Metrics screen (not only internal accounts). On since 3 Dec 2026; false rolls it back: one OTA. */
+export const CLIENT_METRICS_EVERYONE = true;
 
 /** Whether the Metrics screen is the #170 one (custom metrics, Add a metric, the coach's layout). */
 export function clientMetricsOn({ everyone, internal }: { everyone: boolean; internal: boolean }): boolean {

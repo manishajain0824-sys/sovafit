@@ -9,6 +9,7 @@ import {
   validateClientMetric,
   validateCustomMetricName,
   type CustomMetricKind,
+  type CustomMetricRecord,
   type MetricTileKey,
   type Units,
 } from '@caltracker/shared';
@@ -16,7 +17,7 @@ import { Button, ErrorText, TextField } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
 import type { ShownError } from '@/lib/error-shown';
-import { METRIC_ADD_FAILED, METRIC_NAME_TAKEN, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, renameMyMetric } from '@/lib/metrics-api';
+import { METRIC_ADD_FAILED, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, nameTakenMessage, renameMyMetric } from '@/lib/metrics-api';
 import { addMetricHint } from '@/lib/metrics-view';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
@@ -28,6 +29,11 @@ const UNIT_MAX = 10;
 const NAME_INVALID = 'Enter a name of up to 40 characters.';
 const UNIT_INVALID = 'Enter a unit of up to 10 characters.';
 
+/** A problem with the name itself (too long, or taken): shown under the Name field, which gets the error border. */
+function nameError(error: ShownError | null): ShownError | null {
+  return error && (error.code === 'measure_name_invalid' || error.code === 'measure_name_taken') ? error : null;
+}
+
 /**
  * "Add a metric" (approved app-add board): the client's own metric, for them alone. Name, what it is measured as
  * (Length / Weight / Percent / Number; a number may have its own unit, like reps), then Add metric.
@@ -37,6 +43,7 @@ export function AddMetricSheet({
   workspaceId,
   userId,
   units,
+  customs,
   onClose,
   onAdded,
 }: {
@@ -44,6 +51,8 @@ export function AddMetricSheet({
   workspaceId: string;
   userId: string;
   units: Units;
+  /** The custom metrics the client can see (to tell their own name clash from the coach's). */
+  customs: readonly CustomMetricRecord[];
   onClose: () => void;
   onAdded: (key: MetricTileKey) => void;
 }) {
@@ -81,7 +90,7 @@ export function AddMetricSheet({
       const { id } = await addMyMetric(workspaceId, userId, input);
       onAdded(customMetricKey(id));
     } catch (e) {
-      setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: METRIC_NAME_TAKEN } : { code: 'measure_add_failed', text: METRIC_ADD_FAILED });
+      setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: await nameTakenMessage(input.name, customs) } : { code: 'measure_add_failed', text: METRIC_ADD_FAILED });
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -107,6 +116,8 @@ export function AddMetricSheet({
           if (error) setError(null);
         }}
         maxLength={NAME_MAX}
+        error={nameError(error)?.code}
+        errorText={nameError(error)?.text}
         autoFocus
         autoCapitalize="sentences"
         autoComplete="off"
@@ -159,12 +170,12 @@ export function AddMetricSheet({
           textContentType="none"
         />
       ) : null}
-      {error ? (
+      {error && !nameError(error) ? (
         <ErrorText testID="add-metric-error" code={error.code}>
           {error.text}
         </ErrorText>
       ) : null}
-      <Text style={text('body')}>Only you and your coach see it.</Text>
+      <Text style={text('body')}>Only you and your coach see this metric.</Text>
     </SheetFrame>
   );
 }
@@ -172,11 +183,14 @@ export function AddMetricSheet({
 /** Rename… on the client's own metric (its ⋯ menu): the name, then Save name. */
 export function RenameMetricSheet({
   metric,
+  customs,
   onClose,
   onRenamed,
 }: {
   /** The metric being renamed; null hides the sheet. */
   metric: { id: string; name: string } | null;
+  /** The custom metrics the client can see (to tell their own name clash from the coach's). */
+  customs: readonly CustomMetricRecord[];
   onClose: () => void;
   onRenamed: () => void;
 }) {
@@ -213,7 +227,7 @@ export function RenameMetricSheet({
       onRenamed();
       onClose();
     } catch (e) {
-      setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: METRIC_NAME_TAKEN } : { code: 'measure_rename_failed', text: METRIC_RENAME_FAILED });
+      setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: await nameTakenMessage(checked.value, customs, metric.id) } : { code: 'measure_rename_failed', text: METRIC_RENAME_FAILED });
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -238,6 +252,8 @@ export function RenameMetricSheet({
           if (error) setError(null);
         }}
         maxLength={NAME_MAX}
+        error={nameError(error)?.code}
+        errorText={nameError(error)?.text}
         autoFocus
         selectTextOnFocus
         autoComplete="off"
@@ -245,7 +261,7 @@ export function RenameMetricSheet({
         returnKeyType="done"
         onSubmitEditing={() => void save()}
       />
-      {error ? (
+      {error && !nameError(error) ? (
         <ErrorText testID="rename-metric-error" code={error.code}>
           {error.text}
         </ErrorText>

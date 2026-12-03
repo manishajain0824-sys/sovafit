@@ -15,6 +15,8 @@ type TextFieldProps = TextInputProps & {
   hint?: string;
   /** The field's error, shown under it in red with ⚠ (UI rules §9.6). */
   error?: ErrorCode | null | undefined;
+  /** Fixed copy for that error instead of the code's catalogue message (never a raw server message). */
+  errorText?: string | undefined;
   /** A password: hidden, with a show/hide eye in the field (`eyeTestID` names the eye). */
   password?: boolean;
   eyeTestID?: string;
@@ -25,7 +27,7 @@ type TextFieldProps = TextInputProps & {
 export type TextFieldHandle = ComponentRef<typeof TextInput>;
 
 /** Labelled input. The label is visible and is also the input's accessibility label. */
-export function TextField({ label, hint, testID, style, onFocus, onBlur, error, password = false, eyeTestID, ref, ...rest }: TextFieldProps) {
+export function TextField({ label, hint, testID, style, onFocus, onBlur, error, errorText, password = false, eyeTestID, ref, ...rest }: TextFieldProps) {
   const { text, device, radius, space } = useTheme();
   const [focused, setFocused] = useState(false);
   const [shown, setShown] = useState(false);
@@ -41,7 +43,7 @@ export function TextField({ label, hint, testID, style, onFocus, onBlur, error, 
         secureTextEntry={password ? !shown : rest.secureTextEntry}
         testID={testID}
         accessibilityLabel={label}
-        accessibilityHint={error ? errorTextContent(error) : hint}
+        accessibilityHint={error ? errorTextContent(error, errorText) : hint}
         aria-invalid={error ? true : undefined}
         placeholderTextColor={palette.text2}
         onFocus={(e) => {
@@ -81,16 +83,16 @@ export function TextField({ label, hint, testID, style, onFocus, onBlur, error, 
         </Pressable>
       ) : null}
       </View>
-      {error ? <FieldError code={error} testID={`${testID}-error`} /> : null}
+      {error ? <FieldError code={error} text={errorText} testID={`${testID}-error`} /> : null}
       {hint ? <Text style={text('caption')}>{hint}</Text> : null}
     </View>
   );
 }
 
 /** The error under a field: ⚠ and the message in the danger colour, counted like every shown error. */
-function FieldError({ code, testID }: { code: ErrorCode; testID: string }) {
+function FieldError({ code, text: copy, testID }: { code: ErrorCode; text?: string | undefined; testID: string }) {
   const { text, space } = useTheme();
-  const message = errorTextContent(code);
+  const message = errorTextContent(code, copy);
   useEffect(() => {
     reportErrorShown(code);
     // iOS has no live regions: say the new error out loud for VoiceOver (Android uses accessibilityLiveRegion).
