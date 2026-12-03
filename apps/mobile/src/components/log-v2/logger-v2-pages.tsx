@@ -54,7 +54,7 @@ import type { LastResults } from '@/lib/log-api';
 import { buildPage, elapsedLabel, type ExerciseModel, type FlowPlace, type FlowSection } from '@/lib/log-flow-model';
 import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
 import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
-import { finishPrompt, supersetSkip } from '@/lib/logger-v2-finish';
+import { startFinish, supersetSkip } from '@/lib/logger-v2-finish';
 import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
 import { dragOffset, finish, layerOpacity, layerX, layerXRange, positionAt, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui/button';
@@ -546,15 +546,21 @@ export function LoggerV2Pages({
   // Read only has no button. Finish workout shows on the last step even with nothing ticked (the mock-up).
   const showNext = !readOnly;
   const toastRoom = toastOpen || advance ? toastHeight + space[2] : 0;
-  const finishFlow = () => {
-    const ask = finishPrompt(progress.total - progress.done);
-    if (!ask) return onFinish();
-    Keyboard.dismiss();
-    Alert.alert(ask.title, ask.body, [
-      { text: ask.cancel, style: 'cancel' },
-      { text: ask.confirm, onPress: onFinish },
-    ]);
-  };
+  const finishFlow = () =>
+    startFinish(progress.total - progress.done, {
+      cancelMove: () => {
+        pendingTick.current = null;
+        setAdvance(null);
+      },
+      finish: onFinish,
+      ask: (ask) => {
+        Keyboard.dismiss();
+        Alert.alert(ask.title, ask.body, [
+          { text: ask.cancel, style: 'cancel' },
+          { text: ask.confirm, onPress: onFinish },
+        ]);
+      },
+    });
   const onNext = () => (next ? go(next, 1) : finishFlow());
   const onPrev = prev ? () => go(prev, -1) : null;
   const skipPage = superset ? skipSupersetStop(log, blockOrder, at) : null;

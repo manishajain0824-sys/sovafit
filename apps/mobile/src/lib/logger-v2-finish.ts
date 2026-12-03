@@ -27,3 +27,13 @@ export function supersetSkip(p: { superset: boolean; readOnly: boolean; nextPage
   if (p.nextPage) return { to: 'step', stop: p.nextPage, label: p.nextPageName ? `Skip superset, go to ${p.nextPageName}` : 'Skip superset' };
   return p.readOnly ? null : { to: 'finish', label: 'Skip superset, finish workout' };
 }
+
+/** The finish flow (Finish workout, or Skip superset on the last superset). It cancels a pending "Moving to … Stay"
+ *  first, so the screen never slides to another step behind the confirm box or the finish sheet; then it asks
+ *  (finishPrompt) when `open` sets are not ticked, else finishes. */
+export function startFinish(open: number, h: { cancelMove: () => void; finish: () => void; ask: (p: FinishPrompt) => void }): void {
+  h.cancelMove();
+  const p = finishPrompt(open);
+  if (p) h.ask(p);
+  else h.finish();
+}
