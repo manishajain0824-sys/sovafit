@@ -1,5 +1,5 @@
 begin;
-select plan(39);
+select plan(42);
 
 -- Client metric values (20261202130100_client_metric_values.sql): a client logs values of the custom metrics they see
 -- (all-client ones, their coach's one-client ones for them, their own); nobody logs one client's metric on another;
@@ -28,7 +28,7 @@ select tests.act_as(:'a2');
 insert into public.custom_metrics (workspace_id, client_id, name, kind, unit_label, min, max)
 values (:'ws_a', :'a2', 'Calf', 'number', '', 1, 100) returning id as a2_own \gset
 reset role;
-select gen_random_uuid() as c_man, gen_random_uuid() as a1_man, gen_random_uuid() as c_man2 \gset
+select gen_random_uuid() as c_man, gen_random_uuid() as a1_man, gen_random_uuid() as c_man2, gen_random_uuid() as a2_man \gset
 
 -- Rows: a coach-entered value for a1, a value a1 typed, and two of a1's Apple Health imports.
 select tests.act_as(:'coach_a');
@@ -119,16 +119,16 @@ select is((select edited_by from public.body_metrics where id = :'a1_man'), :'co
 select is((select edited_by_role from public.body_metrics where id = :'a1_man'), 'coach', 'edited_by_role coach');
 select is((select entered_by_role || '/' || entered_by::text from public.body_metrics where id = :'a1_man'),
   'client/' || :'a1', 'still the client''s entry');
-select lives_ok(format($$update public.body_metrics set measured_on = measured_on where id = %L$$, :'a1_man'),
-  'saving the same value again');
-select is((select edited_by_role from public.body_metrics where id = :'a1_man'), 'coach',
-  'an update that changes nothing keeps the last editor');
 select is_empty(format($$update public.body_metrics set value = 90 where id = %L returning id$$, :'a1_ah'),
   'the coach cannot change an Apple Health value');
 reset role;
 
--- The client can still change it after the coach did.
+-- The client can still change it after the coach did. Saving it unchanged first is not an edit.
 select tests.act_as(:'a1');
+select isnt_empty(format($$update public.body_metrics set value = value where id = %L returning id$$, :'a1_man'),
+  'the client saves the value unchanged');
+select is((select edited_by_role || '/' || edited_by::text from public.body_metrics where id = :'a1_man'),
+  'coach/' || :'coach_a', 'an update that changes nothing keeps the last editor (the coach)');
 select isnt_empty(format($$update public.body_metrics set value = 83 where id = %L returning id$$, :'a1_man'),
   'the client changes their value after the coach edited it');
 select is((select edited_by_role from public.body_metrics where id = :'a1_man'), 'client', 'edited_by_role back to client');
@@ -159,6 +159,8 @@ select is(public.sync_apple_health_metrics(:'ws_a', jsonb_build_array(
   1, 'a re-sync still updates the client''s Apple Health value');
 reset role;
 select is((select value from public.body_metrics where id = :'a1_ah2'), 58::numeric, 'with the new value');
+select ok((select edited_by is null and edited_by_role is null from public.body_metrics where id = :'a1_ah2'),
+  'a re-sync is an import, not an edit (no editor)');
 
 -- ---------- Deletes ----------
 select tests.act_as(:'coach_a');
@@ -170,6 +172,19 @@ reset role;
 select tests.act_as(:'a1');
 select isnt_empty(format($$delete from public.body_metrics where id = %L returning id$$, :'a1_ah2'),
   'the client deletes their own Apple Health value');
+reset role;
+
+-- ---------- A removed client: the coach still deletes their typed values ----------
+select tests.act_as(:'a2');
+insert into public.body_metrics (id, workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role)
+values (:'a2_man', :'ws_a', :'a2', 'waist_cm', 75, current_date, 'manual', 'client');
+reset role;
+delete from public.workspace_members where workspace_id = :'ws_a' and user_id = :'a2';
+select tests.act_as(:'coach_a');
+select is_empty(format($$update public.body_metrics set value = 76 where id = %L returning id$$, :'a2_man'),
+  'the coach cannot change a removed client''s value');
+select isnt_empty(format($$delete from public.body_metrics where id = %L returning id$$, :'a2_man'),
+  'the coach deletes a removed client''s client-entered value');
 reset role;
 
 select * from finish();

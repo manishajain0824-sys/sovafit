@@ -65,9 +65,9 @@ begin
       raise exception 'The value is out of range.' using errcode = '23514';
     end if;
   end if;
-  -- Who last changed the value or its date. Not for the system (no signed-in user) and not for an update that changes
-  -- neither (e.g. on delete set null of a user).
-  if tg_op = 'UPDATE' and (select auth.uid()) is not null
+  -- Who last changed the value or its date. Not for the system (no signed-in user), not for an update that changes
+  -- neither (e.g. on delete set null of a user), and not for an Apple Health re-sync (an import, not an edit).
+  if tg_op = 'UPDATE' and new.source = 'manual' and (select auth.uid()) is not null
     and (new.value, new.measured_on, new.measured_at) is distinct from (old.value, old.measured_on, old.measured_at) then
     new.edited_by := (select auth.uid());
     new.edited_by_role := case when (select auth.uid()) = new.client_id then 'client' else 'coach' end;
