@@ -23,7 +23,8 @@
 -- no non-discarded log done instead of it). The source must be the caller's own completed log, or own workout other
 -- than this one, in the same workspace.
 --
--- The coach switching swapping off removes that client's planned swaps in that workspace.
+-- The coach switching swapping off removes that client's planned swaps in that workspace, and moving a planned workout
+-- to another day (or client) removes its planned swap.
 --
 -- Older builds never read this table or call these functions; they keep today's behaviour.
 
@@ -160,3 +161,20 @@ revoke execute on function private.drop_planned_swaps_when_off() from public, an
 create trigger client_settings_drop_planned_swaps after update of allow_workout_swap on public.client_settings
   for each row when (old.allow_workout_swap and not new.allow_workout_swap)
   execute function private.drop_planned_swaps_when_off();
+
+-- The planned workout moved to another day (or client): its planned swap goes. A swap is for one planned workout on one
+-- day, so it must not follow the workout to a new day (the coach's "Move" on the calendar changes scheduled_on).
+-- --------------------------------------------------------------------------------------------------------------------
+
+create function private.drop_planned_swap_when_moved() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.planned_swaps s where s.workout_id = new.id;
+  return null;
+end;
+$$;
+revoke execute on function private.drop_planned_swap_when_moved() from public, anon, authenticated, service_role;
+
+create trigger workouts_drop_planned_swap after update of scheduled_on, client_id on public.workouts
+  for each row when (old.scheduled_on is distinct from new.scheduled_on or old.client_id is distinct from new.client_id)
+  execute function private.drop_planned_swap_when_moved();

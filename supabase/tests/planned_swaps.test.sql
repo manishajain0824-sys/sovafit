@@ -6,8 +6,9 @@
 --     coach allows swapping and before it was started or swapped; the source must be the client's own completed log
 --     or own coach workout in the same workspace.
 --   * The coach switching swapping off removes the client's planned swaps.
+--   * The coach moving the planned workout to another day (or client) removes its planned swap: a swap is for one day.
 begin;
-select plan(41);
+select plan(43);
 
 -- Fixtures (as postgres): workspace A (coach A, clients Cleo and Dev), workspace B (coach B, client Bea).
 select tests.create_user('ps-coach-a@t.local', 'PS Coach A') as coach_a \gset
@@ -148,6 +149,18 @@ select tests.act_as(:'cleo');
 select lives_ok(format($$select public.clear_planned_swap(%L)$$, :'w_today'), 'Cleo undoes her swap');
 select pg_temp.as_owner();
 select is((select count(*)::int from public.planned_swaps where workout_id = :'w_today'), 0, 'and it is gone');
+
+-- ---------- The coach moves the swapped workout ----------
+select tests.act_as(:'cleo');
+select public.set_planned_swap(:'w_today', 'coach', :'w_pick');
+select pg_temp.as_owner();
+update public.workouts set name = 'PS Today renamed' where id = :'w_today';
+select is((select count(*)::int from public.planned_swaps where workout_id = :'w_today'), 1,
+  'renaming the swapped workout keeps the swap');
+update public.workouts set scheduled_on = scheduled_on + 2 where id = :'w_today';
+select is((select count(*)::int from public.planned_swaps where workout_id = :'w_today'), 0,
+  'moving it to another day removes the swap (it was for that day)');
+update public.workouts set scheduled_on = scheduled_on - 2 where id = :'w_today';
 
 -- ---------- The coach switches swapping off ----------
 select tests.act_as(:'cleo');
