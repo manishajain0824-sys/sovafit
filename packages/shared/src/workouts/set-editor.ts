@@ -1,6 +1,6 @@
 import type { TrackingType } from '../exercises/tracking';
 import { formatClock, formatDistance, formatWeight } from '../units/units';
-import type { Units } from '../units/units';
+import type { Units, UnitsLike } from '../units/units';
 import { stepReps, stepWeight } from './collapsed';
 import type { WorkoutSetDoc } from './schema';
 import { singleReps } from './set-kinds';
@@ -29,7 +29,7 @@ type Field = 'reps' | 'weight' | 'duration' | 'distance';
 export function setLineParts(
   set: WorkoutSetDoc,
   trackingType: TrackingType,
-  units: Units,
+  units: UnitsLike,
   opts: { showsRest: boolean },
 ): { values: string | null; rest: string } {
   const fields = targetFieldsFor(trackingType);

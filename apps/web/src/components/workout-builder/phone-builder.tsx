@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { MAX_CHOICE_OPTIONS, MAX_SETS, MAX_SUBSTITUTES, canAddRound, supersetExerciseMark } from '@caltracker/shared';
-import type { Units, WorkoutBlockDoc } from '@caltracker/shared';
+import { MAX_CHOICE_OPTIONS, MAX_SETS, MAX_SUBSTITUTES, canAddRound, supersetExerciseMark, type UnitsLike } from '@caltracker/shared';
+import type { WorkoutBlockDoc } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
 import { Button, ErrorText } from '@/components/ui';
 import { AddSectionMenu } from './add-section-menu';
@@ -103,7 +103,7 @@ type EditorProps = {
   count: number;
   onGo: (delta: -1 | 1) => void;
   onClose: () => void;
-  units: Units;
+  units: UnitsLike;
   errors: ReadonlyMap<string, string[]>;
   actions: BlockActions;
   restOff: ReadonlySet<string>;

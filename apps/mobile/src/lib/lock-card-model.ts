@@ -25,8 +25,9 @@ import {
   type LogSetDoc,
   type ProgressionHistory,
   type SetValues,
-  type Units,
   type WorkoutLogDoc,
+  weightUnitOf,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { latestTickedSetId } from './coach-watch';
 import type { LastResults } from './log-api';
@@ -165,7 +166,7 @@ const bodyweightStyle = (ex: Pick<LogExerciseDoc, 'exerciseName' | 'trackingType
  * The set's numbers in parts, units per the client's kg/lb: ["45 lb", "×", "10"], ["Bodyweight", "×", "12"],
  * ["45 lb", "×", "to failure"], ["45 s"], ["1 mi"], ["45 lb", "·", "0:45"]. Empty when there is nothing to show.
  */
-export function amountParts(ex: LogExerciseDoc, set: LogSetDoc, values: SetValues, units: Units): string[] {
+export function amountParts(ex: LogExerciseDoc, set: LogSetDoc, values: SetValues, units: UnitsLike): string[] {
   const fields = fieldsFor(ex);
   const load: string[] = [];
   if (fields.includes('weight') && values.weightKg !== null) load.push(formatSideWeight(values.weightKg, units, sideOpts(ex).weightPerSide));
@@ -190,12 +191,12 @@ export function amountParts(ex: LogExerciseDoc, set: LogSetDoc, values: SetValue
 }
 
 /** The pill's numbers, units dropped where the column is obvious: "45 × 10", "12 reps", "45 s", "1 mi". */
-export function compactAmount(ex: LogExerciseDoc, values: SetValues, units: Units): string {
+export function compactAmount(ex: LogExerciseDoc, values: SetValues, units: UnitsLike): string {
   const fields = fieldsFor(ex);
   const w = fields.includes('weight') && values.weightKg !== null ? formatSideWeight(values.weightKg, units, false).replace(/ (kg|lb)$/, '') : null;
   const r = fields.includes('reps') && values.reps !== null ? values.reps : null;
   if (w !== null && r !== null) return `${w} × ${r}`;
-  if (w !== null) return `${w} ${units}`;
+  if (w !== null) return `${w} ${weightUnitOf(units)}`;
   if (r !== null) return `${r} reps`;
   if (fields.includes('duration') && values.durationS !== null) return formatDuration(values.durationS);
   if (fields.includes('distance') && values.distanceM !== null) return formatDistance(values.distanceM, units);
@@ -262,7 +263,7 @@ function buildStep(
   log: WorkoutLogDoc,
   sections: readonly FlowSection[],
   at: FlowPlace,
-  units: Units,
+  units: UnitsLike,
   last: LastResults,
   history: ProgressionHistory | undefined,
 ): Built | null {
@@ -304,7 +305,7 @@ function buildStep(
   if (!ex || !set) return null;
   const progression = history ? { history, units } : undefined;
   // The same pre-fill the logging screen's boxes show (and its ✓ saves): last time, with Auto progression's weight.
-  const values = resolveSetValues(ex, set.id, prefillSets(ex, last, progression), units);
+  const values = resolveSetValues(ex, set.id, prefillSets(ex, last, progression), weightUnitOf(units));
   const superset = page.kind === 'superset';
   // The exercise's number only (no A1 / B1 letter, logger-changes board); the Live Activity can't show its colour.
   const tag = superset ? String(cursor.exerciseIndex + 1) : null;
@@ -377,7 +378,7 @@ function exerciseCount(log: WorkoutLogDoc): { done: number; total: number } {
  */
 export function lockCardPlan(
   log: WorkoutLogDoc,
-  units: Units,
+  units: UnitsLike,
   last: LastResults,
   history: ProgressionHistory | undefined,
   nowMs: number,

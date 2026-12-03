@@ -2,7 +2,7 @@
 // exercise (its colour dot and short name over its LB | REPS columns), one line per round with a single ✓ that ticks
 // the round for every exercise. Warm-ups get their own "W" lines at the top of round 1 and drops their own "↓" lines
 // under their round, each filling only the exercises that have one. Pure: the screen draws what these return.
-import { completeSetWith, resolveSetValues, uncompleteSet, type StepField, type WorkoutLogDoc } from '@caltracker/shared';
+import { completeSetWith, resolveSetValues, uncompleteSet, type StepField, type WorkoutLogDoc, weightUnitOf } from '@caltracker/shared';
 import type { LastResults } from './log-api';
 import { prefillSets, waitsForWeight, type Progression, type RowModel, type SupersetPageModel } from './log-flow-model';
 
@@ -232,7 +232,7 @@ export function tickLine(
       const doc = acc.blocks.flatMap((b) => b.exercises).find((x) => x.id === s.logExerciseId);
       const set = doc?.sets.find((x) => x.id === s.setId);
       if (!doc || !set || set.completedAt !== null) return acc;
-      const values = resolveSetValues(doc, s.setId, prefillSets(doc, ctx.last, ctx.progression), ctx.progression.units);
+      const values = resolveSetValues(doc, s.setId, prefillSets(doc, ctx.last, ctx.progression), weightUnitOf(ctx.progression.units));
       // An exercise just added to the superset with no weight yet stays open (as if skipped) until one is typed.
       if (waitsForWeight(acc, doc, values)) return acc;
       return completeSetWith(acc, s.setId, values, ctx.nowIso);

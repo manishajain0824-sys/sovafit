@@ -3,8 +3,8 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { navigate } from '@/lib/client-shell-nav';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DEFAULT_CALENDAR_VIEW, calendarRange, lastAndNextWorkout, localDateOf, stepCalendar, switchAnchor } from '@caltracker/shared';
-import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate, type Units } from '@caltracker/shared';
+import { DEFAULT_CALENDAR_VIEW, calendarRange, lastAndNextWorkout, localDateOf, stepCalendar, switchAnchor, type UnitsLike } from '@caltracker/shared';
+import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate } from '@caltracker/shared';
 import { CalendarToolbar } from '@/components/calendar/calendar-toolbar';
 import { MonthCalendar, type CalendarItem } from '@/components/calendar/month-calendar';
 import { formatMonth, formatRange, formatShortDay } from '@/components/calendar/format';
@@ -113,7 +113,7 @@ export function ClientCalendar({
 }: {
   client: ClientRef;
   /** The coach's units and workspace, for "+ New workout"'s editor. */
-  units: Units;
+  units: UnitsLike;
   workspaceId: string;
   /** The signed-in coach: the remembered view is theirs. */
   coachId: string;

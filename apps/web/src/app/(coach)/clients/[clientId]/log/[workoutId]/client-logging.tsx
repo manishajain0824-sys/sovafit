@@ -3,7 +3,7 @@
 import type { ErrorCode } from '@caltracker/shared';
 import { usePageRefresh } from '@/lib/page-refresh';
 import { useState, useTransition } from 'react';
-import { logSetCount, setProgressText, type Units, type WorkoutLogDoc } from '@caltracker/shared';
+import { logSetCount, setProgressText, type WorkoutLogDoc, type UnitsLike } from '@caltracker/shared';
 import { LocalDateTime } from '@/app/(coach-shell)/activity/local-date-time';
 import { Button, Card, ErrorText } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
@@ -26,7 +26,7 @@ export function ClientLogging({
   /** Who logs it now: the client on their phone, or another coach of the workspace. */
   holder: { kind: 'client' | 'other_coach'; name: string };
   log: WorkoutLogDoc;
-  units: Units;
+  units: UnitsLike;
   done: number;
 }) {
   const refresh = usePageRefresh();

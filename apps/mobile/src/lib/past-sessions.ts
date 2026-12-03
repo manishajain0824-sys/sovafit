@@ -1,7 +1,7 @@
 // Logger v2's Last time sheet (who sees it: lib/logger-v2-flag.ts): an exercise's last few sessions, read from the client's own
 // finished logs (RLS: their own only), each shown in the Sets card style with its best set, total, trend and notes.
 // Pure: the query is in past-sessions-api.ts, the sheet only draws this.
-import { pastSummary, readFinishNotes, topSetTrend, type LogExerciseDoc, type PastSummary, type SetType, type Units } from '@caltracker/shared';
+import { pastSummary, readFinishNotes, topSetTrend, type LogExerciseDoc, type PastSummary, type SetType, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import type { LastResultSet, LastResults } from './log-api';
 
 /** How many sessions the sheet swipes through. */
@@ -130,18 +130,18 @@ export function compareLabel(iso: string, now: Date = new Date()): string {
 export function sheetPages(
   ex: Pick<LogExerciseDoc, 'trackingType' | 'exerciseName'>,
   sessions: readonly PastSession[],
-  units: Units,
+  units: UnitsLike,
   coachName: string | null,
   now: Date = new Date(),
   /** The list holds every session there is (fetched, and fewer than PAST_SESSIONS): only then "First time logged". */
   complete = false,
 ): SheetPage[] {
-  const summaries = sessions.map((s) => pastSummary(ex, s.sets, units));
+  const summaries = sessions.map((s) => pastSummary(ex, s.sets, weightUnitOf(units)));
   return sessions.map((s, i) => {
     const j = sessions.findIndex((o, k) => k > i && dayOf(o.finishedAt) !== dayOf(s.finishedAt));
     let trend: SheetPage['trend'] = null;
     if (j >= 0) {
-      const t = topSetTrend(summaries[i], summaries[j], units);
+      const t = topSetTrend(summaries[i], summaries[j], weightUnitOf(units));
       trend = t ? { ...t, text: `${t.text} vs ${compareLabel(sessions[j].finishedAt, now)}` } : null;
     } else if (complete) {
       trend = { text: 'First time logged', dir: 'same' };

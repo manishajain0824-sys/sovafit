@@ -121,7 +121,7 @@ function Live({ page, at }: { page: Extract<LogPage, { kind: 'live' }>; at: numb
         inProgressIds={page.now.inProgressIds}
         activeLogId={page.activeLogId}
         workspaceId={coach.workspaceId}
-        units={coach.units}
+        units={coach.unitPrefs}
         renderedAt={at}
         coachId={coach.userId}
       />
@@ -130,7 +130,7 @@ function Live({ page, at }: { page: Extract<LogPage, { kind: 'live' }>; at: numb
 }
 
 function Log({ page, at, awardNow, startEditing }: { page: Extract<LogPage, { kind: 'log' }>; at: number; awardNow: boolean; startEditing: boolean }) {
-  const { units } = useCoach();
+  const { unitPrefs: units } = useCoach();
   const { client, log, correctedAt } = page;
   const byCoach = isLoggedByCoach({ loggedBy: page.loggedBy, clientId: client.id });
   const sets = completedSetCount(log);

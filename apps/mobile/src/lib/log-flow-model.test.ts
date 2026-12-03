@@ -359,6 +359,16 @@ describe('set rows', () => {
     expect(setRows({ ...ex, trackingType: 'distance' }, 'kg', [])[0].cells.map((c) => c.heading)).toEqual(['KM']);
   });
 
+  it('a pound lifter who runs in km: weight in LB, distance in KM, typed km saved as metres', () => {
+    const log = mockLog();
+    const ex = log.blocks[0].exercises[0];
+    const lbKm = { weight: 'lb', distance: 'km' } as const;
+    expect(setRows({ ...ex, trackingType: 'distance' }, lbKm, [])[0].cells.map((c) => c.heading)).toEqual(['KM']);
+    expect(setRows({ ...ex, trackingType: 'weight_reps' }, lbKm, [])[0].cells.map((c) => c.heading)[0]).toBe('LB');
+    expect(typedPatch('distance', 5, lbKm)).toEqual({ actualDistanceM: 5000 });
+    expect(typedPatch('weight', 100, lbKm)!.actualWeightKg).toBeCloseTo(100 * LB, 3);
+  });
+
   it('a tracking type this build does not know gets the reps column instead of crashing', () => {
     const ex = mockLog().blocks[0].exercises[0];
     const future = { ...ex, trackingType: 'sled_meters_per_minute' as unknown as typeof ex.trackingType };

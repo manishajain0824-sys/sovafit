@@ -12,7 +12,7 @@ import { loadAssessment } from '../../load';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function load(clientId: string, assessmentId: string) {
-  const { workspaceId, units } = await requireCoach();
+  const { workspaceId, unitPrefs: units } = await requireCoach();
   const client = await getClient(clientId);
   if (!client || !UUID.test(assessmentId)) return null;
   const supabase = await createServerSupabase();

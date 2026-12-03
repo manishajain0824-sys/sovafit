@@ -1,3 +1,4 @@
+import type { UnitsLike } from '@caltracker/shared';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
@@ -18,7 +19,7 @@ import {
   type KeyboardTypeOptions,
 } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { clockTyping, type ActualPatch, type StepField, type Units } from '@caltracker/shared';
+import { clockTyping, type ActualPatch, type StepField } from '@caltracker/shared';
 import { ChevronIcon, TrashIcon } from '@/components/ui/icons';
 import { cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
 import { revealDelta } from '@/lib/keyboard-reveal';
@@ -409,7 +410,7 @@ export function Cell({
   cell: CellModel;
   row: RowModel;
   who: string;
-  units: Units;
+  units: UnitsLike;
   testID: string;
   /** Where the unit goes: 'none' (the column heading says it), 'inside' the box, or 'below' it. The row decides. */
   unitAt: 'none' | 'inside' | 'below';
@@ -624,7 +625,7 @@ type RowProps = {
   showMore?: boolean;
   /** "A2 Curl, ": the exercise, for screen readers, on a superset where rows of several exercises sit together. */
   exerciseLabel: string | null;
-  units: Units;
+  units: UnitsLike;
   disabled?: boolean;
   /** The coach logs this workout: the row shows the coach's numbers and can't be changed. */
   readOnly?: boolean;
@@ -1052,7 +1053,7 @@ export function SetTable({
 }: {
   rows: RowModel[];
   idKey: string;
-  units: Units;
+  units: UnitsLike;
   /** The page it is on (for ‹ › on the keyboard bar). */
   page: number;
   disabled?: boolean;

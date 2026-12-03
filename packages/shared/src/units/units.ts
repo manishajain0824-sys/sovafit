@@ -100,7 +100,8 @@ export function setWeightDisplayRounding(on: boolean): void {
 }
 
 /** One weight in the viewer's units, thousands grouped: "61.2 kg", "135 lb", "1,000 lb". */
-export function formatWeight(kg: number, unit: Units): string {
+export function formatWeight(kg: number, units: UnitsLike): string {
+  const unit = weightUnitOf(units);
   return `${groupThousands(trim(roundedDisplay ? displayWeight(kg, unit) : fromKg(kg, unit), 1))} ${unit}`;
 }
 
@@ -134,7 +135,8 @@ export function perSideSuffix(): string {
  * The weight unit as a header or box label shows it: "lb", or for weight_per_side "lb / side" or "lb each". `each`
  * (a dumbbell or kettlebell exercise, see weightIsEach) defaults to the app's wording (setPerSideWording).
  */
-export function weightUnitLabel(units: Units, weightPerSide?: boolean | null, each: boolean = perSideWording === 'each'): string {
+export function weightUnitLabel(prefs: UnitsLike, weightPerSide?: boolean | null, each: boolean = perSideWording === 'each'): string {
+  const units = weightUnitOf(prefs);
   if (weightPerSide !== true) return units;
   return `${units}${each ? EACH_SUFFIX : PER_SIDE_SUFFIX}`;
 }
@@ -143,17 +145,71 @@ export function weightUnitLabel(units: Units, weightPerSide?: boolean | null, ea
  * "60 lb", or for weight_per_side "60 lb / side" or "8 lb each" (`each`, defaulting to the app's wording). No
  * conversion: the number as entered.
  */
-export function formatSideWeight(kg: number, units: Units, weightPerSide?: boolean | null, each: boolean = perSideWording === 'each'): string {
+export function formatSideWeight(kg: number, units: UnitsLike, weightPerSide?: boolean | null, each: boolean = perSideWording === 'each'): string {
   if (weightPerSide !== true) return formatWeight(kg, units);
   return `${formatWeight(kg, units)}${each ? EACH_SUFFIX : PER_SIDE_SUFFIX}`;
 }
 
-export function formatTotalWeight(kg: number, unit: Units): string {
+export function formatTotalWeight(kg: number, units: UnitsLike): string {
+  const unit = weightUnitOf(units);
   return `${groupThousands(String(Math.round(unit === 'lb' ? kg / KG_PER_LB : kg)))} ${unit}`;
 }
 
-export function distanceUnitFor(units: Units): DistanceUnit {
+/**
+ * Both display units: the weight unit (profiles.units) and the distance unit (profiles.distance_unit, resolved by
+ * resolveDistanceUnit). Separate, so a lifter can use pounds for the bar and kilometres for a run.
+ */
+export interface UnitPrefs {
+  readonly weight: Units;
+  readonly distance: DistanceUnit;
+}
+
+/**
+ * What display helpers take: the weight unit alone (distance then follows the old rule, kg -> km, lb -> mi) or both
+ * preferences. Callers passing 'kg' / 'lb' keep working unchanged, but a screen that shows distances must pass both
+ * (guarded by distance-units-guard.test.ts in apps/mobile and apps/web).
+ */
+export type UnitsLike = Units | UnitPrefs;
+
+/** The weight unit of either form. */
+export function weightUnitOf(units: UnitsLike): Units {
+  return typeof units === 'string' ? units : units.weight;
+}
+
+/** The distance unit to show: the explicit preference when given, otherwise the old rule (kg -> km, lb -> mi). */
+export function distanceUnitFor(units: UnitsLike): DistanceUnit {
+  if (typeof units !== 'string') return units.distance;
   return units === 'kg' ? 'km' : 'mi';
+}
+
+/**
+ * Regions whose everyday distances are in miles (ISO 3166 codes): the US and its territories, the UK, Liberia and
+ * Myanmar. Everywhere else (India included) uses kilometres.
+ */
+const MILE_REGIONS: ReadonlySet<string> = new Set(['US', 'PR', 'GU', 'VI', 'AS', 'MP', 'UM', 'GB', 'LR', 'MM']);
+
+/** The distance unit a region uses, or null when the region is unknown ('IN' -> km, 'US' -> mi). */
+export function regionDistanceUnit(region: string | null | undefined): DistanceUnit | null {
+  const r = region?.trim().toUpperCase();
+  if (!r || !/^[A-Z]{2}$/.test(r)) return null;
+  return MILE_REGIONS.has(r) ? 'mi' : 'km';
+}
+
+/**
+ * Which distance unit to show, in order:
+ * 1. the person's explicit choice (profiles.distance_unit), when it is 'km' or 'mi';
+ * 2. else the device's region, when the app knows it (the phone passes it; the coach site does not);
+ * 3. else the old rule from the weight unit: kg -> km, lb -> mi.
+ * Display only: distances are always stored in metres.
+ */
+export function resolveDistanceUnit(saved: string | null | undefined, weight: Units, region?: string | null): DistanceUnit {
+  if (saved === 'km' || saved === 'mi') return saved;
+  return regionDistanceUnit(region) ?? distanceUnitFor(weight);
+}
+
+/** Both display units from the saved values (see resolveDistanceUnit for the distance fallback). */
+export function unitPrefs(weight: Units, savedDistance: string | null | undefined, region?: string | null): UnitPrefs {
+  return { weight, distance: resolveDistanceUnit(savedDistance, weight, region) };
 }
 
 /** Converts a displayed distance to metres, rounded to 2 decimals. */
@@ -166,8 +222,9 @@ export function fromMeters(m: number, unit: DistanceUnit): number {
   return round(unit === 'km' ? m / 1000 : m / M_PER_MILE, 2);
 }
 
-export function formatDistance(m: number, units: Units): string {
-  if (units === 'kg') {
+/** A distance in the viewer's distance unit: "400 m", "5 km", "3.11 mi". */
+export function formatDistance(m: number, units: UnitsLike): string {
+  if (distanceUnitFor(units) === 'km') {
     return m < 1000 ? `${trim(m, 2)} m` : `${trim(m / 1000, 2)} km`;
   }
   return `${trim(m / M_PER_MILE, 2)} mi`;

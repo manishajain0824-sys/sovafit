@@ -20,8 +20,9 @@ import {
   stopSetIds,
   type ProgressionHistory,
   type Stop,
-  type Units,
   type WorkoutLogDoc,
+  weightUnitOf,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { OptionPage, type PageHandlers } from '@/components/log/log-pages';
 import { FieldNavContext, RowSwipeContext, type FieldNav, type RowSwipeHost, type TableHandlers } from '@/components/log/set-table';
@@ -80,7 +81,7 @@ export type StepBodyProps = {
   log: WorkoutLogDoc;
   sections: readonly FlowSection[];
   blockOrder: readonly number[];
-  units: Units;
+  units: UnitsLike;
   last: LastResults;
   history: ProgressionHistory;
   details: Record<string, ExerciseDetail>;
@@ -126,7 +127,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
   // A drop goes directly under the set it drops from: a superset step's round set, else the set ticked last (shared).
   // undefined (a single): the shared rule; null (a superset step without a working set): no Drop set.
   const roundSetId = superset ? (stopSetIds(log, stop).find((id) => doc.sets.find((x) => x.id === id)?.setType === 'normal') ?? null) : undefined;
-  const drop = loggerDropButton(doc, units, prefill, roundSetId);
+  const drop = loggerDropButton(doc, weightUnitOf(units), prefill, roundSetId);
   const letter = superset ? (supersetLetters(log.blocks)[stop.blockIndex] ?? null) : null;
   const prev = prevStop(log, blockOrder, stop);
   const next = nextStop(log, blockOrder, stop);

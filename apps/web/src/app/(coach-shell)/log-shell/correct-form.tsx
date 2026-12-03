@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import { liveExercises, type Units, type WorkoutLogDoc } from '@caltracker/shared';
+import { liveExercises, type WorkoutLogDoc, type UnitsLike } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
 import { SaveStatus } from '@/components/save-status';
 import { Button, ErrorText, errorFromText, type FieldError } from '@/components/ui';
@@ -14,7 +14,7 @@ import styles from './log.module.css';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 
-const initialDrafts = (log: WorkoutLogDoc, units: Units): Drafts =>
+const initialDrafts = (log: WorkoutLogDoc, units: UnitsLike): Drafts =>
   Object.fromEntries(log.blocks.flatMap((b) => liveExercises(b).flatMap(({ exercise: e }) => e.sets.filter((s) => s.completedAt !== null).map((s) => [s.id, draftFor(s, e.trackingType, units)]))));
 
 /** Planned vs. actual, with a Correct button (only for finished workouts) that turns the Actual cells into boxes. */
@@ -27,7 +27,7 @@ export function CorrectForm({
   byCoach = false,
 }: {
   log: WorkoutLogDoc;
-  units: Units;
+  units: UnitsLike;
   swappedFrom: Record<string, string>;
   /** The coach logged it: exercise notes are theirs ("Note on X"), not the client's. */
   byCoach?: boolean;

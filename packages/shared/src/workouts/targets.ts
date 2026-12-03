@@ -1,7 +1,7 @@
 import { FALLBACK_TRACKING_TYPE } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { formatDistance, formatDuration, formatSideWeight } from '../units/units';
-import type { Units } from '../units/units';
+import type { UnitsLike } from '../units/units';
 import type { WorkoutSetDoc } from './schema';
 
 export const TARGET_FIELDS: Record<TrackingType, ReadonlyArray<'reps' | 'weight' | 'duration' | 'distance'>> = {
@@ -72,7 +72,7 @@ export type SetTargetFields = Pick<
 export function formatSetTarget(
   set: SetTargetFields & Partial<WorkoutSetDoc>,
   trackingType: TrackingType,
-  units: Units,
+  units: UnitsLike,
   opts: { weightPerSide?: boolean | undefined; weightEach?: boolean | undefined } = {},
 ): string {
   // Weight per side: "60 lb / side", the per-side number as entered.
@@ -112,7 +112,7 @@ export function formatRest(seconds: number): string {
 export function formatSetsSummary(
   sets: readonly WorkoutSetDoc[],
   trackingType: TrackingType,
-  units: Units,
+  units: UnitsLike,
   opts: { weightPerSide?: boolean | undefined; weightEach?: boolean | undefined } = {},
 ): { text: string; spoken: string; count: number } {
   const text: string[] = [];
@@ -131,7 +131,7 @@ export function formatSetsSummary(
 function summaryPart(
   set: WorkoutSetDoc,
   trackingType: TrackingType,
-  units: Units,
+  units: UnitsLike,
   opts: { weightPerSide?: boolean | undefined; weightEach?: boolean | undefined },
 ): string {
   const min = set.targetRepsMin ?? set.targetRepsMax;

@@ -57,8 +57,9 @@ import {
   withWeightBasis,
   applyReorder,
   reorderEntries,
+  type UnitsLike,
 } from '@caltracker/shared';
-import type { BlankExercise, ExercisePick, ExercisePrefs, ExerciseTone, IsoDate, RestMemory, Units } from '@caltracker/shared';
+import type { BlankExercise, ExercisePick, ExercisePrefs, ExerciseTone, IsoDate, RestMemory } from '@caltracker/shared';
 import { invalidateExerciseIndex } from '@/lib/exercise-index';
 import { exercisePrefs, saveWorkout, type SaveIssue, type SaveWorkoutOutcome } from '@/app/(coach)/workouts/actions';
 import { ReloadButton } from '@/components/reload-button';
@@ -86,7 +87,7 @@ export type BuilderMode = 'library' | { clientName: string; date: IsoDate };
 
 type Props = {
   initial: WorkoutDoc;
-  units: Units;
+  units: UnitsLike;
   /** The coach's workspace (from requireCoach), for the exercise picker. */
   workspaceId: string;
   mode: BuilderMode;

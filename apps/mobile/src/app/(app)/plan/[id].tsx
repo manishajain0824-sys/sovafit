@@ -7,9 +7,9 @@ import {
   canStartSessionOn,
   localToday,
   sectionRuns,
-  type Units,
   type WorkoutBlockDoc,
   type WorkoutExerciseDoc,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
@@ -34,7 +34,7 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useStartWorkout } from '@/lib/use-start-workout';
-import { useUnits } from '@/lib/use-units';
+import { useUnitPrefs } from '@/lib/use-units';
 import { formatDayLabel } from '@/lib/workouts';
 import { fetchPlannedWorkout, readCachedPlan } from '@/lib/workouts-api';
 import {
@@ -109,7 +109,7 @@ async function savedLogs(workoutId: string): Promise<LogForDay[]> {
 export default function PlanPreview() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { text, space, radius } = useTheme();
-  const units = useUnits() ?? 'lb';
+  const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
   const { log: active, finished, pending } = useActiveLog();
   const { starting, openLog, openSummary, startPlanned } = useStartWorkout();
@@ -290,7 +290,7 @@ function BlockRows({
   onInfo,
 }: {
   block: WorkoutBlockDoc;
-  units: Units;
+  units: UnitsLike;
   last: LastResults | null;
   details: Record<string, ExerciseDetail>;
   onInfo: (e: WorkoutExerciseDoc) => void;
@@ -357,7 +357,7 @@ function ExerciseRow({
   exercise: WorkoutExerciseDoc;
   /** In a superset: its place, drawn as its number on its colour on the photo's corner (no A1 / B1 any more). */
   dotIndex?: number | null;
-  units: Units;
+  units: UnitsLike;
   last: LastResults | null;
   detail: ExerciseDetail | undefined;
   onInfo: () => void;

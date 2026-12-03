@@ -59,6 +59,7 @@ const KNOWN_NAMES = new Set([
   'caltracker.pushCardDismissals.',
   'caltracker.conversation.',
   'caltracker.units.',
+  'caltracker.distanceUnit.',
   'caltracker.notificationPrefs.',
   'caltracker.community.reported.',
   'caltracker.progressHub.',

@@ -3,7 +3,7 @@
 // client_id filter also keeps library workouts out if a coach ever signs in to the phone app.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WORKOUT_TREE_SELECT, workoutRowToDoc } from '@caltracker/shared';
-import type { IsoDate, Units, WorkoutDoc, WorkoutTreeRow } from '@caltracker/shared';
+import type { DistanceUnit, IsoDate, Units, WorkoutDoc, WorkoutTreeRow } from '@caltracker/shared';
 import { todayCacheKey } from './device-cache-keys';
 import { parseCachedPlan, type CachedPlan } from './plan-cache';
 import { requireMyId } from './me';
@@ -125,6 +125,19 @@ export async function fetchMyUnits(): Promise<Units> {
 export async function setMyUnits(units: Units): Promise<void> {
   const { error } = await supabase.from('profiles').update({ units }).eq('id', await myId());
   if (error) throw failed('save units', error, SAVE_UNITS_FAILED);
+}
+
+/** The signed-in user's own distance choice ('km' / 'mi'), or null when they never picked one. */
+export async function fetchMyDistanceUnit(): Promise<DistanceUnit | null> {
+  const { data, error } = await supabase.from('profiles').select('distance_unit').eq('id', await myId()).single();
+  if (error) throw failed('distance unit', error);
+  return data.distance_unit === 'km' || data.distance_unit === 'mi' ? data.distance_unit : null;
+}
+
+/** Saves the signed-in user's own distance unit (the database only lets anyone change their own). */
+export async function setMyDistanceUnit(distanceUnit: DistanceUnit): Promise<void> {
+  const { error } = await supabase.from('profiles').update({ distance_unit: distanceUnit }).eq('id', await myId());
+  if (error) throw failed('save distance unit', error, SAVE_UNITS_FAILED);
 }
 
 /** The name of the client's coach (the workspace owner), or null if there is none or it can't be read. */

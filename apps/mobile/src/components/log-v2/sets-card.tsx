@@ -5,7 +5,7 @@
 import { memo, useContext, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import type { Units } from '@caltracker/shared';
+import type { UnitsLike } from '@caltracker/shared';
 import { TrashIcon } from '@/components/ui/icons';
 import { Cell, FieldNavContext, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
 import type { RowModel } from '@/lib/log-flow-model';
@@ -28,7 +28,7 @@ type RowProps = {
   row: RowModel;
   /** Test ids are `<what>-<idKey>-<setIndex>`, as on the current logger, so the Maestro flows read the same. */
   idKey: string;
-  units: Units;
+  units: UnitsLike;
   readOnly: boolean;
   /** The set the coach ticked last (read only): outlined. */
   recent: boolean;
@@ -233,7 +233,7 @@ export function SetsCard({
 }: {
   model: SetsCardModel;
   idKey: string;
-  units: Units;
+  units: UnitsLike;
   page: number;
   readOnly: boolean;
   recentSetId: string | null;

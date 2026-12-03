@@ -2,9 +2,10 @@
 // and Superset boards, 2026-11-19). They only draw the page model (log-flow-model.ts); every edit goes back to the
 // screen through the handlers. readOnly (the coach logs the workout): the same pages with the coach's numbers, and
 // no control that edits.
+import type { UnitsLike } from '@caltracker/shared';
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
-import type { Units } from '@caltracker/shared';
+
 import { Button } from '@/components/ui';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { logControls } from '@/lib/coach-watch';
@@ -67,7 +68,7 @@ export type PageHandlers = {
 
 type Common = {
   page: number;
-  units: Units;
+  units: UnitsLike;
   details: Record<string, ExerciseDetail>;
   handlers: PageHandlers;
   /** The page's heading: VoiceOver moves here when the page comes on screen. */

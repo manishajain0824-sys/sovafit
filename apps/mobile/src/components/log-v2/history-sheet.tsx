@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { kgToInput, type Units } from '@caltracker/shared';
+import { kgToInput, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { SheetPage } from '@/lib/past-sessions';
@@ -21,9 +21,9 @@ const SET_COLUMN = 32;
 const BEST_COLUMN = 64;
 
 /** One session's chart: weight bars (left scale), reps line (right scale), the top set's bar in the accent. */
-function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bodyweight: boolean; units: Units; width: number }) {
+function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bodyweight: boolean; units: UnitsLike; width: number }) {
   const top = page.summary.rows.findIndex((r) => r.best);
-  const c = historyChart(page.sets, (kg) => kgToInput(kg, units), bodyweight, top >= 0 ? top : null);
+  const c = historyChart(page.sets, (kg) => kgToInput(kg, weightUnitOf(units)), bodyweight, top >= 0 ? top : null);
   if (!c) return null;
   const h = (width * c.height) / c.width;
   const font = { fontSize: 10, fontFamily: fontFamilyFor('sans', 700) };
@@ -33,7 +33,7 @@ function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bod
         {c.hasWeight ? (
           <View style={styles.legendItem}>
             <View style={[styles.swatch, styles.swatchBar]} />
-            <Text style={styles.legendText}>{bodyweight ? `Added weight (${units})` : `Weight (${units})`}</Text>
+            <Text style={styles.legendText}>{bodyweight ? `Added weight (${weightUnitOf(units)})` : `Weight (${weightUnitOf(units)})`}</Text>
           </View>
         ) : null}
         <View style={styles.legendItem}>
@@ -84,11 +84,11 @@ function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bod
   );
 }
 
-function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: SheetPage; exerciseName: string; bodyweight: boolean; units: Units; width: number }) {
+function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: SheetPage; exerciseName: string; bodyweight: boolean; units: UnitsLike; width: number }) {
   const { logText: text, space, radius } = useTheme();
   // A "top set" among one set says nothing.
   const showBest = page.summary.rows.filter((r) => r.tag !== 'W').length > 1;
-  const loadHeading = bodyweight ? `+${units.toUpperCase()}` : units.toUpperCase();
+  const loadHeading = bodyweight ? `+${weightUnitOf(units).toUpperCase()}` : weightUnitOf(units).toUpperCase();
   return (
     <View style={{ width, gap: space[3] }}>
       <View style={[styles.card, { borderRadius: radius.card, padding: space[3], gap: space[1] }]}>
@@ -106,7 +106,7 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
           <View
             key={i}
             accessible
-            accessibilityLabel={`${r.tag === '↓' ? 'Drop set' : r.tag === 'W' ? 'Warm-up' : `Set ${r.tag}`}: ${r.load === '–' ? '' : `${r.load} ${bodyweight ? '' : units}, `}${r.reps} reps${showBest && r.best ? ', top set' : ''}`}
+            accessibilityLabel={`${r.tag === '↓' ? 'Drop set' : r.tag === 'W' ? 'Warm-up' : `Set ${r.tag}`}: ${r.load === '–' ? '' : `${r.load} ${bodyweight ? '' : weightUnitOf(units)}, `}${r.reps} reps${showBest && r.best ? ', top set' : ''}`}
             style={[styles.row, styles.setRow, { borderRadius: radius.input }, showBest && r.best && styles.best]}
           >
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.cell, styles.setCol]}>
@@ -169,7 +169,7 @@ export function HistorySheet({
   visible: boolean;
   exerciseName: string;
   bodyweight: boolean;
-  units: Units;
+  units: UnitsLike;
   /** Newest first. Empty: "First time". */
   pages: SheetPage[];
   /** Older sessions are still loading (the newest shows meanwhile). */
