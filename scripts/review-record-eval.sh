@@ -5,7 +5,8 @@
 #   scripts/review-record-eval.sh <head-sha> <pr-base-branch> <records-file>
 # <pr-base-branch>: the PR's base branch name from the API. Anything but `main` fails: every check below (the carry,
 #   the risky paths) is made against main ($MAIN_REF, default refs/remotes/origin/main, fetched by the caller), never
-#   against a branch the PR author can pick. The workflow re-runs on a base change (pull_request_target `edited`).
+#   against a branch the PR author can pick. The workflow re-runs on a base change (a pull_request `edited`
+#   event, via review-record-trigger.yml).
 # <records-file>: one "<sha> <scope> <verdict> <reviewer>" per line, in comment order, from writers only.
 # Prints "<success|failure> <description>". Exits non-zero only on bad input; the caller treats that as failure.
 #
