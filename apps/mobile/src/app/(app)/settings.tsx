@@ -27,7 +27,7 @@ import { usePush } from '@/lib/use-push';
 import { useSaveDistanceUnit, useSaveUnits, useUnitPrefs, useUnits } from '@/lib/use-units';
 import { useShareUsage } from '@/lib/usage-sharing';
 import type { ShownError } from '@/lib/error-shown';
-import { palette, pressedOpacity, segmentOnFill, segmentOnText } from '@/theme/theme';
+import { palette, pressedOpacity, segmentOnEdge, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { SETTINGS_APP } from '@/lib/platform-copy';
 
@@ -303,7 +303,7 @@ function UnitSegments<T extends string>({
   groupLabel: string;
   testIDPrefix: string;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, hairline } = useTheme();
   const [error, setError] = useState<ShownError | null>(null);
   const pick = async (next: T) => {
     if (next === value) return;
@@ -328,7 +328,7 @@ function UnitSegments<T extends string>({
               accessibilityState={{ checked: on }}
               accessibilityLabel={label}
               hitSlop={COMPACT_SLOP}
-              style={({ pressed }) => [styles.segment, { borderRadius: radius.pill, paddingHorizontal: space[3] }, on && styles.segmentOn, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.segment, { borderRadius: radius.pill, paddingHorizontal: space[3] }, on && styles.segmentOn, hairline(), pressed && { opacity: pressedOpacity }]}
             >
               <Text style={[text('sectionHeading'), styles.segmentText, on ? styles.segmentOnLabel : styles.segmentLabel]} maxFontSizeMultiplier={1.4}>
                 {u}
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', backgroundColor: palette.fill },
   // Compact (build 13): 28 pt segments in a 32 pt pill, still a 44 pt touch area through hitSlop.
   segment: { minHeight: COMPACT_SEGMENT, minWidth: tapTarget.min, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: 'transparent' },
-  segmentOn: { backgroundColor: segmentOnFill, borderColor: segmentOnFill },
+  segmentOn: { backgroundColor: segmentOnFill, borderColor: segmentOnEdge },
   segmentOnLabel: { color: segmentOnText },
   segmentLabel: { color: palette.text2 },
   segmentText: { fontSize: 14 },

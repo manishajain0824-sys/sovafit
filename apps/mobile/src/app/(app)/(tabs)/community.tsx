@@ -16,7 +16,7 @@ import { useSession } from '@/lib/session';
 import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y, UPDATING_A11Y } from '@/lib/offline-pill';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useUnits } from '@/lib/use-units';
-import { elevatedFill, palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnText, elevatedFill, palette, pressedOpacity, TITLE_MAX_SCALE, pillFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -26,7 +26,7 @@ import type { ShownError } from '@/lib/error-shown';
  */
 export default function CommunityScreen() {
   const router = useRouter();
-  const { text, space, radius, lift, refresh: lightRefresh } = useTheme();
+  const { text, space, radius, lift, restyled, hairline } = useTheme();
   const { session, workspace } = useSession();
   const me = session?.user.id ?? '';
   const units = useUnits() ?? 'lb';
@@ -192,7 +192,7 @@ export default function CommunityScreen() {
             accessibilityRole="button"
             accessibilityLabel={badge ? `Notifications, ${badge} new` : 'Notifications'}
             onPress={() => router.push('/community/notifications')}
-            style={({ pressed }) => [circle, lightRefresh && styles.filterWhite, lift(), pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [circle, restyled && styles.filterWhite, lift(), pressed && { opacity: pressedOpacity }]}
           >
             <BellIcon />
             {badge ? <CountBadge label={badge} corner /> : null}
@@ -250,7 +250,7 @@ export default function CommunityScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
                   onPress={() => setFilter(f.key)}
-                  style={({ pressed }) => [styles.filter, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on ? styles.filterOn : [lightRefresh && styles.filterWhite, lift('button')], pressed && { opacity: pressedOpacity }]}
+                  style={({ pressed }) => [styles.filter, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on ? [styles.filterOn, hairline()] : [restyled && styles.filterPill, lift('button')], pressed && { opacity: pressedOpacity }]}
                 >
                   <Text style={[text('sectionHeading'), on ? styles.filterOnText : styles.ink]}>{f.label}</Text>
                 </Pressable>
@@ -300,9 +300,10 @@ const styles = StyleSheet.create({
   shareText: { flex: 1, minHeight: 44, justifyContent: 'center' },
   placeholder: { color: palette.text2 },
   filter: { minHeight: 44, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.line },
-  // Light-theme refresh: unselected filters are white pills with lift('button').
+  // Light-theme refresh: unselected filters are white pills with lift('button'); dark: charcoal pills.
   filterWhite: { backgroundColor: elevatedFill },
+  filterPill: { backgroundColor: pillFill },
   // Selected chip: the solid ink (dark: ivory) fill (UI rules §2.4).
-  filterOn: { backgroundColor: palette.selected, borderColor: palette.selected },
-  filterOnText: { color: palette.onSelected },
+  filterOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
+  filterOnText: { color: chipOnText },
 });

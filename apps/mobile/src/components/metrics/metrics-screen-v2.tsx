@@ -43,7 +43,7 @@ const customId = (key: MetricTileKey) => key.slice('custom:'.length);
  * only what they typed in, deletes their Apple Health imports, and renames or removes a metric they made (⋯).
  */
 export function MetricsScreenV2() {
-  const { text, space, radius, refresh, lift } = useTheme();
+  const { text, space, radius, refresh, restyled, lift } = useTheme();
   const router = useRouter();
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
@@ -157,9 +157,9 @@ export function MetricsScreenV2() {
               accessibilityRole="button"
               accessibilityLabel="Log a metric"
               onPress={() => setSheet({ key: 'weight_kg', editing: null })}
-              style={({ pressed }) => [styles.create, refresh && styles.createRefresh, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.create, restyled && styles.createRefresh, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
             >
-              <Text style={[text('sectionHeading'), styles.onCreate, refresh && styles.onSmallPrimary]}>+ Log</Text>
+              <Text style={[text('sectionHeading'), styles.onCreate, restyled && styles.onSmallPrimary]}>+ Log</Text>
             </Pressable>
           }
         />
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
   // Copper with dark text in both themes (onBrand on brand: 4.5 : 1 or more), like the app's other copper buttons; no ring.
   create: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.brand },
   onCreate: { color: palette.onBrand },
-  // Light-theme refresh: "+ Log" is a small burnt-orange button with a white label (5.8 : 1).
+  // Light-theme refresh: "+ Log" is a small burnt-orange button with a white label (5.8 : 1); dark: button copper (4.6 : 1).
   createRefresh: { backgroundColor: smallPrimary },
   onSmallPrimary: { color: palette.onPrimary },
   listCard: { backgroundColor: elevatedFill },

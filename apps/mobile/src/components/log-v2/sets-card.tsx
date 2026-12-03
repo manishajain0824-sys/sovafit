@@ -13,7 +13,7 @@ import type { SetsCardModel } from '@/lib/logger-v2-rows';
 import { useLogLayout } from '@/lib/log-layout';
 import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
-import { elevatedFill, palette, pressedOpacity } from '@/theme/theme';
+import { currentEdge, palette, pillFill, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -42,7 +42,7 @@ type RowProps = {
 };
 
 function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers, numberSize, onBoxWidth }: RowProps) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, darkRefresh } = useTheme();
   const layout = useLogLayout();
   const { width, height } = useWindowDimensions();
   const compact = isCompact(width, height);
@@ -98,6 +98,7 @@ function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers
               { gap: compact ? 6 : space[2], paddingVertical: compact ? 2 : space[1], paddingHorizontal: space[1], borderRadius: radius.input },
               row.done ? styles.rowDone : styles.rowOpen,
               outlined && styles.rowNow,
+              outlined && darkRefresh && styles.rowNowHairline,
             ]}
           >
             <Pressable
@@ -204,16 +205,17 @@ export const SetRow = memo(
     sameRow(a.row, b.row),
 );
 
-/** "↓ Drop set" / "+ Add set": outlined pills, side by side (Add set alone when no drop can be added). */
+/** "↓ Drop set" / "+ Add set": outlined pills, side by side (Add set alone when no drop can be added). The dark refresh:
+ * the standard secondary pill (charcoal, 1 px #4A423B edge). */
 function CardButton({ testID, title, icon, onPress }: { testID: string; title: string; icon: string; onPress: () => void }) {
-  const { logText: text, radius, refresh } = useTheme();
+  const { logText: text, radius, restyled, darkRefresh, lift } = useTheme();
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
-      style={({ pressed }) => [styles.cardButton, refresh && styles.whitePill, { borderRadius: radius.pill, gap: 6 }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.cardButton, restyled && styles.whitePill, darkRefresh && lift('button'), { borderRadius: radius.pill, gap: 6 }, pressed && styles.pressed]}
     >
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} importantForAccessibility="no" style={[text('body'), styles.cardButtonText]}>
         {icon}
@@ -359,7 +361,9 @@ const styles = StyleSheet.create({
   // A ticked set (TH6): sage. Colour is never the only sign: the filled ✓ says it too.
   rowDone: { borderWidth: 2, borderColor: 'transparent', backgroundColor: palette.successBg },
   // The set being worked on: a clear text-colour frame.
-  rowNow: { borderColor: palette.text },
+  rowNow: { borderColor: currentEdge },
+  // The dark refresh: a 1 px copper hairline; the margin keeps the row's contents where the 2 px frame had them.
+  rowNowHairline: { borderWidth: 1, margin: 1 },
   setCol: { width: SET_COLUMN, alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
   setText: { color: palette.text, textAlign: 'center', fontFamily: fontFamilyFor('sans', 800) },
   tick: { alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
@@ -383,8 +387,8 @@ const styles = StyleSheet.create({
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
   },
-  // Light-theme refresh: a white pill.
-  whitePill: { backgroundColor: elevatedFill },
+  // Light-theme refresh: a white pill; dark: the chip charcoal.
+  whitePill: { backgroundColor: pillFill },
   cardButtonText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   flex: { flex: 1 },
   pressed: { opacity: pressedOpacity },
