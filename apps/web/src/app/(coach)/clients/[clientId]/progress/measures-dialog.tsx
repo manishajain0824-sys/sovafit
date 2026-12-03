@@ -53,7 +53,7 @@ export function MeasuresDialog({
     try {
       const outcome = await action();
       if (!outcome.ok) setError(outcome.code);
-      else if (outcome.shownForAll === false) setNote('Added. It isn’t on every client’s Metrics yet: switch it on in Metrics › Customize.');
+      else if (scope === 'all' && outcome.shownForAll === false) setNote('Added. It isn’t on every client’s Metrics yet: switch it on in Metrics › Customize.');
       return outcome.ok;
     } catch (e) {
       setError(failureCode(e, fallback));

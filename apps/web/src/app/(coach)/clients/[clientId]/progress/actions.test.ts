@@ -19,7 +19,8 @@ beforeEach(() => addCustomMetric.mockReset());
 describe('addCustomMeasure', () => {
   it('adds a number measure for the chosen scope through addCustomMetric', async () => {
     addCustomMetric.mockResolvedValue({ ok: true, key: KEY, shownForAll: false });
-    expect(await addCustomMeasure({ name: 'Neck', unitLabel: 'in', min: 10, max: 30, clientId: CLIENT, scope: 'client' })).toEqual({ ok: true, shownForAll: true });
+    // Only for this client: it isn't shown for all clients.
+    expect(await addCustomMeasure({ name: 'Neck', unitLabel: 'in', min: 10, max: 30, clientId: CLIENT, scope: 'client' })).toEqual({ ok: true, shownForAll: false });
     expect(addCustomMetric).toHaveBeenCalledWith({ name: 'Neck', kind: 'number', unitLabel: 'in', min: 10, max: 30, decimals: 1, clientId: CLIENT, scope: 'client' });
   });
 

@@ -177,3 +177,7 @@
 .nameRow { grid-area: name; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); min-width: 0; }
 .nameRow .name { grid-area: auto; }
 .groupNote { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+/* Where the drag handle sits on a row that can't be moved here (one client's metric while the default is edited). */
+.handleSpace { flex: none; width: var(--ct-tap-min); }
+/* On hold while a metric is being put on the layouts. */
+.pinBodyLocked [role='switch']:disabled { opacity: 0.55; cursor: progress; }

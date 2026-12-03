@@ -221,12 +221,12 @@ test('a client-made metric shows "Added by client", can be renamed and removed, 
     await expect(cards(page).getByRole('link', { name: /^Calf\s+Added by client\s+38\.2\s*cm\s+Today · logged by Maya$/ })).toBeVisible();
 
     await page.getByRole('button', { name: 'Customize', exact: true }).click();
-    // Not part of the layout for every client: listed once Maya has her own layout.
-    await expect(sheet(page).getByRole('switch', { name: 'Calf' })).toHaveCount(0);
-    await sheet(page).getByRole('switch', { name: 'Maya’s own layout' }).click();
-    await settled(page);
+    // Editing the default: listed under Only for Maya with ⋯ only (no switch, no moves), never in the default layout.
     const row = group(page, 'Only for Maya').getByRole('listitem').filter({ hasText: 'Calf' });
     await expect(row).toContainText('added by Maya');
+    await expect(sheet(page).getByText('To hide or reorder, turn on Maya’s own layout.')).toBeVisible();
+    await expect(sheet(page).getByRole('switch', { name: 'Calf' })).toHaveCount(0);
+    await expect(sheet(page).getByRole('button', { name: 'Reorder Calf' })).toHaveCount(0);
     await sheet(page).getByRole('button', { name: 'More for Calf' }).click();
     await expect(page.getByRole('menuitem', { name: 'Show for all clients…' })).toHaveCount(0);
     await page.getByRole('menuitem', { name: 'Rename…' }).click();
@@ -246,6 +246,37 @@ test('a client-made metric shows "Added by client", can be renamed and removed, 
     const after = await admin.from('custom_metrics').select('name, archived_at').eq('id', id).single();
     expect(after.data?.name).toBe('Left calf');
     expect(after.data?.archived_at).not.toBeNull();
+  } finally {
+    await teardown(s);
+  }
+});
+
+test('editing the default: a this-client-only add shows under Only for Maya with ⋯ only; Show for all moves it up, and the default never lists it before', async ({ page }) => {
+  const s = await setup();
+  try {
+    await signInAs(page, s.email);
+    await openCustomize(page, s.maya);
+    await expect(sheet(page).getByRole('switch', { name: 'Maya’s own layout' })).toHaveAttribute('aria-checked', 'false');
+    await addMetric(page, 'Biceps', 'This client only');
+    await expect(sheet(page).getByText('Biceps added for Maya only.')).toBeVisible();
+    await expect(group(page, 'Only for Maya').getByText('Biceps', { exact: true })).toBeVisible();
+    await expect(sheet(page).getByRole('switch', { name: 'Biceps' })).toHaveCount(0);
+    await sheet(page).getByRole('button', { name: 'More for Biceps' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Move up' })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: 'Rename…' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Show for all clients…' }).click();
+    await sheet(page).getByRole('alertdialog', { name: 'Show Biceps for all clients?' }).getByRole('button', { name: 'Show for all' }).click();
+    await expect(sheet(page).getByText('Biceps shows for all clients.')).toBeVisible();
+    await expect(group(page, 'Metrics for every client').getByRole('switch', { name: 'Biceps' })).toHaveAttribute('aria-checked', 'true');
+    await expect(group(page, 'Only for Maya')).toHaveCount(0);
+    await settled(page);
+    // A later change to the default keeps Biceps (the sheet knows Show for all put it there).
+    await sheet(page).getByRole('switch', { name: 'Waist' }).click();
+    await settled(page);
+    const saved = await admin.from('metric_layouts').select('tile_order, hidden').eq('workspace_id', s.workspaceId).is('client_id', null).single();
+    const id = (await admin.from('custom_metrics').select('id').eq('workspace_id', s.workspaceId).single()).data?.id;
+    expect(saved.data?.tile_order).toContain(`custom:${id}`);
+    expect(saved.data?.hidden).toEqual(['waist_cm']);
   } finally {
     await teardown(s);
   }

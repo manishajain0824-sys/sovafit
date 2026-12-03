@@ -131,8 +131,9 @@ export type CustomMeasureInput = {
 
 /**
  * A custom measure from the scan form: a number with its own label, added like any custom metric (addCustomMetric), so
- * the same scope rules and name checks apply. `shownForAll` is false when an all-client one could not be put on the
- * layouts (it is added all the same; Metrics › Customize can show it).
+ * the same scope rules and name checks apply. `shownForAll`: an all-client one is on every Metrics layout (false for a
+ * one-client measure, and for an all-client one that could not be put on the layouts: it is added all the same, and
+ * Metrics › Customize can show it).
  */
 export async function addCustomMeasure(input: CustomMeasureInput): Promise<Outcome<{ shownForAll: boolean }>> {
   await requireCoach();
@@ -147,7 +148,7 @@ export async function addCustomMeasure(input: CustomMeasureInput): Promise<Outco
     scope: input.scope,
   });
   if (!added.ok) return added;
-  return { ok: true, shownForAll: input.scope === 'client' || added.shownForAll };
+  return { ok: true, shownForAll: added.shownForAll };
 }
 
 /** Archiving hides a measure from the scan form but keeps its history. */

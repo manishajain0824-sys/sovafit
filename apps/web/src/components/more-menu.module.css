@@ -61,8 +61,9 @@
 .item:disabled:hover { background: transparent; }
 .button[aria-busy='true'] { cursor: progress; }
 .danger { color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }
-/* Only the phone action sheet has a backdrop. */
+/* Only the phone action sheet has a backdrop, and a title. */
 .backdrop { display: none; }
+.sheetTitle { display: none; }
 /* An item with its reason under it (Delete set · "An exercise keeps at least 1 set."). */
 .itemText { display: flex; flex-direction: column; gap: 2px; padding-block: var(--ct-space-2); white-space: normal; max-width: 16rem; }
 .itemHint { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
@@ -85,6 +86,7 @@
   }
   .sheetOnPhone .backdrop { display: block; position: fixed; inset: 0; z-index: 69; background: var(--ct-scrim); }
   .sheetOnPhone .item { justify-content: center; min-height: 52px; font-size: var(--ct-size-section-heading); }
+  .sheetOnPhone .sheetTitle { display: block; padding: var(--ct-space-2) var(--ct-space-3) var(--ct-space-1); text-align: center; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text2); overflow-wrap: anywhere; }
 }
 /* With a reason, only the label dims: the reason stays readable. */
 .item[aria-disabled='true']:has(.itemText) { opacity: 1; }
