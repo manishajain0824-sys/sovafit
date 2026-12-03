@@ -104,11 +104,13 @@ export type StepBodyProps = {
   onMove: (to: Stop | null, way: -1 | 1) => void;
   onMore: (() => void) | null;
   Scroll: PageScrollComponent;
+  /** The set last ticked while on a step (by stopKey), kept in memory by the page; null: none since the app opened. */
+  tickedHere: (stepKey: string) => string | null;
 };
 
 function StepBodyView(props: StepBodyProps): ReactNode {
   const { stop, live, log, sections, blockOrder, units, last, history, details, handlers, tableFor, readOnly, recentSetId } = props;
-  const { coachName, coachNote, exerciseNotes, lastLoaded, layout, compact, toastRoom, onMarkAll, onAddExercise, addExerciseReason, showInfo, onMove, onMore, Scroll } = props;
+  const { coachName, coachNote, exerciseNotes, lastLoaded, layout, compact, toastRoom, onMarkAll, onAddExercise, addExerciseReason, showInfo, onMove, onMore, Scroll, tickedHere } = props;
   const { logText, text, space } = useTheme();
   const nav = useContext(FieldNavContext);
   const host = useContext(RowSwipeContext);
@@ -124,11 +126,11 @@ function StepBodyView(props: StepBodyProps): ReactNode {
   const superset = model.kind === 'superset';
   const prefill = prefillSets(doc, last, { history, units });
   const card = setsCard(doc, units, prefill, last[doc.exerciseId]?.sets ?? [], superset ? stopSetIds(log, stop) : undefined);
-  // A drop goes directly under the set it drops from: a superset step's round set (or a later set ticked last), else
-  // the set ticked last (shared).
+  // A drop goes directly under the set it drops from: a superset step's round set (or a later set ticked on this step),
+  // else the set ticked last (shared).
   // undefined (a single): the shared rule; null (a superset step without a working set): no Drop set.
   const roundSetId = superset ? (stopSetIds(log, stop).find((id) => doc.sets.find((x) => x.id === id)?.setType === 'normal') ?? null) : undefined;
-  const drop = loggerDropButton(doc, weightUnitOf(units), prefill, roundSetId);
+  const drop = loggerDropButton(doc, weightUnitOf(units), prefill, roundSetId, superset ? tickedHere(stopKey(stop)) : null);
   const letter = superset ? (supersetLetters(log.blocks)[stop.blockIndex] ?? null) : null;
   const prev = prevStop(log, blockOrder, stop);
   const next = nextStop(log, blockOrder, stop);
