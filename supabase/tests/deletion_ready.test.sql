@@ -60,6 +60,7 @@ select is(
     'conversation_reads(user_id)>auth.users:c',
     'conversations(client_id)>auth.users:c',
     'corrective_exercises(created_by)>auth.users:n',
+    'custom_metrics(client_id)>auth.users:c', 'custom_metrics(created_by)>auth.users:n',
     'exercise_favorites(coach_id)>auth.users:c',
     'exercises(created_by)>auth.users:n',
     'form_pins(coach_id)>auth.users:c',
@@ -206,6 +207,9 @@ values (:'ws', :'vic', 'vo2_max', 40, current_date, 'manual', 'coach', :'coach',
 -- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
 insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
   (:'ws', null, array['waist_cm'], :'vic');
+-- Vic's own custom metric (client-made, one-client), and a coach's all-client metric whose creator column holds Vic.
+insert into public.custom_metrics (workspace_id, client_id, name, min, max, created_by_role, created_by)
+values (:'ws', :'vic', 'Vic hips', 1, 300, 'client', :'vic'), (:'ws', null, 'Shared hips', 1, 300, 'coach', :'vic');
 select gen_random_uuid() as doc_file \gset
 insert into public.client_documents (workspace_id, client_id, name, storage_path, content_type, size_bytes, uploaded_by)
 values (:'ws', :'vic', 'InBody', :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf', 'application/pdf', 100, :'coach');
