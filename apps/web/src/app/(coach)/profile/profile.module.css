@@ -52,7 +52,8 @@
   padding: var(--ct-space-6);
   border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-text);
 }
 .signOutDialog::backdrop { background: var(--ct-scrim); }

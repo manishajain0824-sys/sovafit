@@ -1045,7 +1045,7 @@ export function WorkoutBuilder({
           <AddSectionMenu full={sectionsFull} popover onAdd={addSectionNamed} />
         </span>
         <Button
-          variant="create"
+          variant="big"
           className={cx(styles.addExercise, styles.barAdd)}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
@@ -1082,7 +1082,7 @@ export function WorkoutBuilder({
           More
         </button>
         <Button
-          variant="create"
+          variant="big"
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
@@ -1099,7 +1099,7 @@ export function WorkoutBuilder({
           More
         </button>
         <Button
-          variant="create"
+          variant="big"
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}

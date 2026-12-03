@@ -71,17 +71,19 @@
   gap: var(--ct-space-2-5);
   padding: var(--ct-space-3-5) var(--ct-space-4);
   border-radius: var(--ct-radius-card);
-  background:
+  /* Light refresh (lib/light-refresh.ts): the charcoal feature card instead of the copper gradient. */
+  background: var(--ctx-feature,
     radial-gradient(110% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
-    linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
-  color: var(--ct-text);
+    linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end)));
+  box-shadow: var(--ctx-feature-shadow, none);
+  color: var(--ctx-on-feature, var(--ct-text));
   text-decoration: none;
 }
 .liveCard:focus-visible { outline-offset: 3px; }
 .liveWho { display: flex; align-items: center; gap: var(--ct-space-3); min-width: 0; }
-.liveWho .avatar { width: 44px; height: 44px; background: var(--ct-card); }
-.liveSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
-.liveTrack { display: block; height: 4px; border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-text) 12%, transparent); overflow: hidden; }
+.liveWho .avatar { width: 44px; height: 44px; background: var(--ctx-feature-avatar, var(--ct-card)); color: var(--ctx-on-feature, inherit); }
+.liveSub { font-size: var(--ct-size-caption); color: var(--ctx-on-feature2, var(--ct-text2)); }
+.liveTrack { display: block; height: 4px; border-radius: var(--ct-radius-pill); background: var(--ctx-feature-track, color-mix(in srgb, var(--ct-text) 12%, transparent)); overflow: hidden; }
 .liveFill { display: block; height: 100%; border-radius: var(--ct-radius-pill); background: var(--ct-meter); }
 /* Looks like the outline button (TH8 "Watch live"); the card itself is the link. */
 .liveFoot {
@@ -91,12 +93,12 @@
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-4);
   border-radius: var(--ct-radius-pill);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  box-shadow: var(--ctx-feature-ring, inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line));
   font-size: 15px;
   font-weight: var(--ct-weight-button);
   white-space: nowrap;
 }
-.liveCard:hover .liveFoot { background: var(--ct-fill); }
+.liveCard:hover .liveFoot { background: var(--ctx-feature-track, var(--ct-fill)); }
 
 /* ---------- Today | Needs attention: side by side when wide, stacked on iPad portrait and narrower ---------- */
 .columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--ct-space-6); align-items: start; container-type: inline-size; }
@@ -113,6 +115,7 @@
   flex-direction: column;
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
 }
 .todayRow { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 64px; padding: var(--ct-space-2) var(--ct-space-2); min-width: 0; }
 .todayRow + .todayRow { border-top: 1px solid var(--ct-divider); }
@@ -120,7 +123,7 @@
 /* Status pills (TH8): Not started is plain, Live is copper on a warm tint, Done is sage with a tick. */
 .pill { flex: none; padding: 3px var(--ct-space-2-5); border-radius: var(--ct-radius-pill); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); white-space: nowrap; }
 .pill-idle { background: var(--ct-fill); color: var(--ct-text2); }
-.pill-live { background: var(--ct-warning-bg); color: var(--ct-copper-text); }
+.pill-live { background: var(--ct-warning-bg); color: var(--ctx-live-chip, var(--ct-copper-text)); }
 .pill-done { background: var(--ct-success-bg); color: var(--ct-success-text); }
 /* A swap chosen but not done yet (Swap today's workout): the info tint, as on the Training tab. */
 .pill-info { background: var(--ct-info-bg); color: var(--ct-info); }
@@ -141,9 +144,9 @@
 }
 /* Row actions are quiet (TH8 note 2): a list of "Log session" buttons doesn't turn the page copper. Only Watch live
    gets an outline. */
-.action-filled, .action-light, .action-white { background: var(--ct-fill); }
+.action-filled, .action-light, .action-white { background: var(--ctx-button-bg, var(--ct-fill)); box-shadow: var(--ctx-button-ring, none); }
 .action-filled:hover, .action-light:hover, .action-white:hover { background: var(--ct-divider); }
-.action-outlined { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
+.action-outlined { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
 .action-outlined:hover { background: var(--ct-fill); }
 
 .menuWrap { position: relative; flex: none; }
@@ -181,7 +184,7 @@
   padding: 0 var(--ct-space-4);
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: transparent;
+  background: var(--ctx-button-bg, transparent);
   color: var(--ct-text);
   box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
   font: inherit;
@@ -243,6 +246,7 @@
   padding: var(--ct-space-4);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
 }
 
 /* ---------- Pinned forms on Home (the Edit sheet) ---------- */
@@ -265,6 +269,7 @@
   min-height: 60px;
   padding: var(--ct-space-1) 0;
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
   border-radius: var(--ct-radius-input);
 }
 .pinRow + .pinRow { border-top: 1px solid var(--ct-divider); }

@@ -6,7 +6,9 @@
   justify-content: center;
   border-radius: var(--ct-radius-pill);
   object-fit: cover;
-  background: var(--ct-fill);
+  /* Light refresh (lib/light-refresh.ts): a white circle with a hairline ring. */
+  background: var(--ctx-avatar, var(--ct-fill));
+  box-shadow: var(--ctx-avatar-ring, none);
   color: var(--ct-text);
   font-weight: var(--ct-weight-button);
 }

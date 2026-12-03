@@ -27,7 +27,8 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: var(--ct-fill);
+  background: var(--ctx-avatar, var(--ct-fill));
+  box-shadow: var(--ctx-avatar-ring, none);
   color: var(--ct-text);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-section-heading);
@@ -66,7 +67,7 @@
 }
 .barIconButton:hover, .barIconButton[aria-expanded='true'] { background: var(--ct-surface); }
 /* Message is an outlined round button; from tablet width it also says "Message". */
-.barMessage { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
+.barMessage { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
 .barMessageText { display: none; }
 .menuWrap { position: relative; }
 .barMenu.barMenu { min-width: 13rem; z-index: 25; }
@@ -192,7 +193,7 @@
   bottom: 0;
   height: 3px;
   border-radius: 2px;
-  background: var(--ct-brand);
+  background: var(--ctx-on-page-mark, var(--ct-brand));
 }
 /* iPad (QN5 board): all seven tabs in one row, so no arrows cover a tab. Tighter padding, no gap. */
 @media (min-width: 600px) and (max-width: 1199.98px) {
@@ -252,6 +253,8 @@
   background:
     radial-gradient(110% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
     linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
+  /* Light refresh (lib/light-refresh.ts): the hero colours go white, so it is the elevated white card. */
+  box-shadow: var(--ctx-lift-elevated, none);
 }
 .todayLoading { min-height: 150px; background: var(--ct-card); }
 .todayTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
@@ -425,6 +428,7 @@
   border: 0;
   border-radius: var(--ct-radius-button);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
   color: var(--ct-text);
   font: inherit;
   text-align: left;
@@ -480,6 +484,7 @@
   border: 0;
   border-radius: var(--ct-radius-input);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
   color: var(--ct-text);
   font: inherit;
   text-align: left;
@@ -500,6 +505,7 @@
   padding: var(--ct-space-3) var(--ct-space-3-5);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
 }
 .lastNextDone { background: var(--ct-success-bg); }
 .lastNextLabel { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }

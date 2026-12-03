@@ -68,6 +68,8 @@
   background:
     radial-gradient(110% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
     linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
+  /* Light refresh (lib/light-refresh.ts): the hero colours go white; a soft lift keeps it apart from the page. */
+  box-shadow: var(--ctx-lift-soft, none);
   color: var(--ct-text);
   padding: var(--ct-space-4-5) 0 22px; }
 .headInner { display: flex; flex-direction: column; gap: var(--ct-space-3-5); }

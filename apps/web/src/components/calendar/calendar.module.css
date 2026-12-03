@@ -265,8 +265,8 @@
   list-style: none;
   border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
-  box-shadow: var(--ct-shadow-sticker);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 .menu[data-placement='up'] { top: auto; bottom: 100%; margin: 0 0 var(--ct-space-1); }
 .menuItem {
@@ -365,7 +365,8 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   padding: var(--ct-space-6);
   border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
 }
 .dialog::backdrop { background: var(--ct-scrim); }
@@ -472,9 +473,9 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   padding: var(--ct-space-3) var(--ct-space-4);
   border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
   color: var(--ct-ink);
-  box-shadow: var(--ct-shadow-sticker);
+  box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 /* On a phone the toast docks across the bottom, above the Menu button or tab bar (--coach-menu-room, set by the coach
    shell) or the home indicator, whichever needs more room. */

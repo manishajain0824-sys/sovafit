@@ -108,7 +108,7 @@ export function MetricsView({
               <Button variant="secondary" size="compact" onClick={() => setCustomizing(true)} phSafe>
                 Customize
               </Button>
-              <Button variant="create" size="compact" onClick={() => setLogging(firstKey)} phSafe>
+              <Button variant="big" size="compact" onClick={() => setLogging(firstKey)} phSafe>
                 + Log metric
               </Button>
             </span>

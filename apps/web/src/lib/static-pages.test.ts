@@ -120,6 +120,18 @@ describe('withAppearance: the saved theme, as the root layout writes it', () => 
   it('a page it does not recognise: null, so Next.js renders it', () => {
     expect(withAppearance('<!DOCTYPE html><html lang="en">', 'ct-theme=light')).toBeNull();
   });
+  it('light refresh hint (ct-look): data-look, and Match my device when nothing is saved', () => {
+    const html = withAppearance(DARK_HTML, 'ct-look=refresh')!;
+    expect(html).toContain('<html lang="en" data-theme="system" data-look="refresh" class="f"');
+    expect(html).toContain('media="(prefers-color-scheme: light)" content="#F1E7DC"');
+  });
+  it('light refresh hint keeps an explicit Dark or Light', () => {
+    expect(withAppearance(DARK_HTML, 'ct-look=refresh; ct-theme=dark')).toContain('<html lang="en" data-theme="dark" data-look="refresh" class="f"');
+    expect(withAppearance(DARK_HTML, 'ct-theme=light; ct-look=refresh')).toContain('<html lang="en" data-theme="light" data-look="refresh"');
+  });
+  it('an unknown ct-look value is ignored', () => {
+    expect(withAppearance(DARK_HTML, 'ct-look=yes')).toBe(DARK_HTML);
+  });
 });
 
 describe('staticPageResponse', () => {
