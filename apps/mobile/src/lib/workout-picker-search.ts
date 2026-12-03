@@ -1,5 +1,5 @@
-// The "Log a workout" sheet's search (owner-approved, 2 Dec 2026): shown only when the sheet lists more than
-// WORKOUT_SEARCH_MIN workouts, it filters both groups live by the workout's name and the names of its exercises. Every
+// The "Log a workout" sheet's search (owner-approved, 2 Dec 2026): shown whenever the sheet lists any workout (owner,
+// 2 Dec: "have it there for any quantity"), it filters both groups live by the workout's name and the names of its exercises. Every
 // typed word must be found (any order, case and accents ignored): a word matches the start of a word in the name or an
 // exercise ("squat" finds "Back Squat", "lower parv" finds "Parv - Lower"), or, from 4 letters, any part of one written
 // without spaces. Plurals and endings go through the shared formsOf ("squats", "squatting", "presses", "flies").
@@ -7,8 +7,8 @@
 // matches only a whole number ("1" never finds "Day 10"). Pure.
 import { formsOf, normalizeSearchText } from '@caltracker/shared';
 
-/** The search field shows only when the sheet lists MORE than this many workouts (both groups together). */
-export const WORKOUT_SEARCH_MIN = 8;
+/** The search field shows when the sheet lists MORE than this many workouts (both groups together): any at all. */
+export const WORKOUT_SEARCH_MIN = 0;
 
 export const workoutSearchVisible = (total: number): boolean => total > WORKOUT_SEARCH_MIN;
 
