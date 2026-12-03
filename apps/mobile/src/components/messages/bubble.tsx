@@ -29,7 +29,7 @@ const PHOTO_BOX = { maxWidth: 240, maxHeight: 320 };
 
 /** One message: photos, text, YouTube cards, then the time (or Sending… / Not sent · Tap to retry) and "Seen". */
 export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto }: BubbleProps) {
-  const { text } = useTheme();
+  const { text, lift } = useTheme();
   const pending = 'state' in item ? item : null;
   // A message still on its way shows its local files; a sent one shows the full photo (thumbnail as placeholder).
   const photos = item.imagePaths.map((p) => ({
@@ -41,7 +41,7 @@ export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDel
   const failed = pending?.state === 'failed';
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]} testID={pending ? 'message-pending' : 'message'}>
-      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, failed && styles.bubbleFailed]}>
+      <View style={[styles.bubble, mine ? styles.bubbleMine : [styles.bubbleTheirs, lift('outline')], failed && styles.bubbleFailed]}>
         {photos.length > 0 ? (
           <View style={styles.photos}>
             {photos.map((p, i) => (

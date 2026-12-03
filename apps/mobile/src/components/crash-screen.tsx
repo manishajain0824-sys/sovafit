@@ -32,7 +32,7 @@ async function restart(retry: () => void) {
  * (session, fonts, providers may be what broke), reports the crash once, and offers a retry or a restart.
  */
 export function CrashScreen({ error, retry }: { error: Error; retry: () => void }) {
-  const { text } = useTheme();
+  const { text, bigLabel } = useTheme();
   useEffect(() => {
     reportAppError(error, 'app:boundary');
   }, [error]);
@@ -52,7 +52,7 @@ export function CrashScreen({ error, retry }: { error: Error; retry: () => void 
             accessibilityRole="button"
             style={({ pressed }) => [styles.button, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[text('button'), styles.buttonText]} maxFontSizeMultiplier={MAX_SCALE}>
+            <Text style={[text('button'), styles.buttonText, bigLabel()]} maxFontSizeMultiplier={MAX_SCALE}>
               {CRASH_COPY.retry}
             </Text>
           </Pressable>

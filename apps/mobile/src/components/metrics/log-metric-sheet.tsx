@@ -23,7 +23,7 @@ import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
 import { clientCanDelete, clientEditKind, lastValueLine, type logChoices } from '@/lib/metrics-view';
 import { stepWeightDate } from '@/lib/progress';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { useTheme } from '@/theme/use-theme';
@@ -64,7 +64,7 @@ export function LogMetricSheet({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { text, space, radius, device } = useTheme();
+  const { text, space, radius, device, sheetTitle } = useTheme();
   const today = localToday();
   const [key, setKey] = useState<MetricTileKey>(initialKey);
   const [value, setValue] = useState('');
@@ -159,7 +159,7 @@ export function LogMetricSheet({
         {/* The pinned Save stays above the keyboard. */}
         <View style={[styles.column, styles.flex, { paddingBottom: keyboardPad }]}>
           <View style={[styles.row, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
-            <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header" testID="metric-sheet-title">
+            <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header" testID="metric-sheet-title">
               {title}
             </Text>
             <CloseButton testID="metric-sheet-close" onPress={close} />
@@ -293,7 +293,7 @@ function StepButton({ direction, label, onPress, testID, disabled = false }: { d
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: palette.bg },
+  sheet: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
   chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
   onText: { color: palette.bg },
-  field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: palette.card },
+  field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: inputFill },
   input: { flex: 1, minWidth: 0, paddingVertical: 8 },
   dateText: { flex: 1, textAlign: 'center' },
   step: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },

@@ -454,7 +454,7 @@ export function SupersetPage({
   coachNote,
   exerciseNotes,
 }: Common & { model: SupersetPageModel }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, lift } = useTheme();
   const can = logControls(readOnly);
   const [fold, setFold] = useState<FoldState>({});
   // The round finished (or an earlier set unticked): the old current round folds, the new one opens.
@@ -666,7 +666,7 @@ export function SupersetPage({
         return (
           <View
             key={round.round}
-            style={[card ? [styles.card, { padding: 2 }] : styles.foldBox, { borderRadius: radius.card, gap: space[1] }]}
+            style={[card ? [styles.card, { padding: 2 }, lift()] : styles.foldBox, { borderRadius: radius.card, gap: space[1] }]}
           >
             <Pressable
               testID={`round-${page}-${round.round}`}

@@ -3,9 +3,11 @@ import { chipMacroLine, type CoachMeal } from '@caltracker/shared';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { font } from './food-type';
 import { PlateIcon } from './icons';
+import { useTheme } from '@/theme/use-theme';
 
 /** One recipe of the coach's grid: photo (or the plain plate-and-fork placeholder), name, "450 kcal · 35 g P". */
 export function CoachMealTile({ meal, photoUrl, onPress }: { meal: CoachMeal; photoUrl: string | undefined; onPress: () => void }) {
+  const { lift } = useTheme();
   const macros = chipMacroLine(meal.macros);
   return (
     <Pressable
@@ -14,7 +16,7 @@ export function CoachMealTile({ meal, photoUrl, onPress }: { meal: CoachMeal; ph
       accessibilityLabel={[meal.name, macros].filter(Boolean).join(', ')}
       accessibilityHint="Shows the recipe"
       testID={`coach-meal-${meal.name}`}
-      style={({ pressed }) => [styles.tile, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.tile, lift(), pressed && { opacity: pressedOpacity }]}
     >
       <View style={styles.photo}>
         {photoUrl ? (

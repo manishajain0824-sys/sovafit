@@ -2,7 +2,7 @@ import { Fragment, useRef, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pressedOpacity, space } from '@/theme/theme';
+import { palette, pressedOpacity, sheetFill, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useReduceMotion } from './button';
 import { MENU_POPOVER_WIDTH, menuPopoverPlace, type MenuAnchor } from '@/lib/menu-popover-logic';
@@ -147,8 +147,8 @@ export function MenuSheet({
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: palette.scrim },
   scrim: { backgroundColor: palette.scrim },
-  sheet: { backgroundColor: palette.bg },
-  popover: { position: 'absolute', width: MENU_POPOVER_WIDTH, backgroundColor: palette.bg, overflow: 'hidden' },
+  sheet: { backgroundColor: sheetFill },
+  popover: { position: 'absolute', width: MENU_POPOVER_WIDTH, backgroundColor: sheetFill, overflow: 'hidden' },
   inner: { padding: space[2], gap: space[2] },
   group: { backgroundColor: palette.card, overflow: 'hidden' },
   title: { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[2], gap: 2 },

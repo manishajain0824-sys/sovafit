@@ -9,7 +9,7 @@ import { CoachAvatar } from '@/components/coach-avatar';
 import { useReduceMotion } from '@/components/ui/button';
 import { ChevronIcon } from '@/components/ui/icons';
 import { fromLine, moreLine, undoToastText, type TileModel } from '@/lib/tasks-logic';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity, smallPrimary, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { HERO_RADIUS } from './today-cards';
@@ -97,7 +97,7 @@ export function TasksTile({
   coachAvatarUrl: string | null;
   onTick: (task: ClientTask) => void;
 }) {
-  const { text, space } = useTheme();
+  const { text, space, lift } = useTheme();
   const router = useRouter();
   const reduceMotion = useReduceMotion();
   const slide = useRef(new Animated.Value(0)).current;
@@ -112,7 +112,7 @@ export function TasksTile({
 
   const task = model.top.task;
   return (
-    <View testID="today-tasks" style={[styles.tile, { borderRadius: HERO_RADIUS }]}>
+    <View testID="today-tasks" style={[styles.tile, { borderRadius: HERO_RADIUS }, lift()]}>
       <View style={[styles.row, { padding: space[4], gap: space[3] }]}>
         <Pressable
           testID="today-tasks-open"
@@ -219,5 +219,5 @@ const styles = StyleSheet.create({
   undoBar: { alignSelf: 'stretch', backgroundColor: palette.ink, minHeight: 56 },
   onInk: { color: white },
   onPrimary: { color: palette.onPrimary },
-  undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.primary },
+  undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: smallPrimary },
 });

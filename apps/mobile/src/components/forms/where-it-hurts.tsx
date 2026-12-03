@@ -23,7 +23,7 @@ const VIEWS = [
  * Optional: Skip folds it away. Nothing goes into the form's answers; the written follow-ups stay as they are.
  */
 export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
   const { workspace } = useSession();
   const [view, setView] = useState<BodyView>('front');
   const [sheet, setSheet] = useState<{ start: FlagStart; editing: MyFlag | null } | null>(null);
@@ -37,7 +37,7 @@ export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null
 
   if (skipped) {
     return (
-      <View testID="where-skipped" style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[1] }]}>
+      <View testID="where-skipped" style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[1] }, lift()]}>
         <Text style={[text('body'), styles.muted]}>
           {open.length > 0
             ? `${open.length === 1 ? '1 spot' : `${open.length} spots`} on your body map for ${coach}. Change them any time under You › Injuries & limitations.`
@@ -49,7 +49,7 @@ export function WhereItHurts({ coachFirstName }: { coachFirstName: string | null
   }
 
   return (
-    <View testID="where-it-hurts" style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[3] }]}>
+    <View testID="where-it-hurts" style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[3] }, lift()]}>
       <View style={{ gap: space[1] }}>
         <Text style={text('sectionHeading')} accessibilityRole="header">
           Show us where

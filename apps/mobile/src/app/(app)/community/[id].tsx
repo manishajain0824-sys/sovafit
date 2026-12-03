@@ -14,7 +14,7 @@ import { useLive } from '@/lib/community-live';
 import { useCommunity } from '@/lib/use-community';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity, smallPrimary, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import type { ShownError } from '@/lib/error-shown';
@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
   menuButton: { minWidth: 44, minHeight: 44, marginVertical: -10, alignItems: 'center', justifyContent: 'center' },
   onInk: { color: white },
   // Main action: ink (lime is only for creating something).
-  send: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.primary },
+  send: { minHeight: 44, justifyContent: 'center', backgroundColor: smallPrimary },
   onPrimary: { color: palette.onPrimary },
 
   sendOff: { opacity: 0.5 },

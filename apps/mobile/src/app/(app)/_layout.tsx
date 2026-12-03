@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { ReactionBubbleProvider } from '@/components/community/reaction-bubble';
 import { useAppleHealthAutoSync } from '@/lib/apple-health-sync';
 import { landingHref } from '@/lib/landing';
+import { LightThemeSync } from '@/lib/light-theme-flag';
 import { LockCardBridge } from '@/lib/lock-card-bridge';
 import { useSession } from '@/lib/session';
 import { MessagesProvider } from '@/lib/use-messages';
@@ -38,6 +39,8 @@ export default function AppLayout() {
   const appearanceKey = useAppearanceKey();
   return (
     <ActiveLogProvider>
+    {/* The light-theme refresh's switch (internal accounts first): rewrites the light colours and redraws on a change. */}
+    <LightThemeSync />
     {/* The workout on the lock screen (iOS Live Activity), kept in step with the active log. */}
     <LockCardBridge />
     <MessagesProvider>

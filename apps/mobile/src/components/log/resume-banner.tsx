@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, smallPrimary } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /** "Resume {name}" at the top of Today and Workouts while a workout is in progress. */
@@ -24,7 +24,7 @@ export function ResumeBanner({ name, onPress }: { name: string; onPress: () => v
 
 const styles = StyleSheet.create({
   // The page's one main action while a workout is going: the copper (primary) banner.
-  resume: { backgroundColor: palette.primary },
+  resume: { backgroundColor: smallPrimary },
   pressed: { opacity: pressedOpacity },
   on: { color: palette.onPrimary },
 });

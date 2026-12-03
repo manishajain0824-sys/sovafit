@@ -21,7 +21,7 @@ import { useTheme } from '@/theme/use-theme';
  * day's meals. Works with no signal: meals are queued on the phone and saved when back online.
  */
 export default function FoodScreen() {
-  const { text } = useTheme();
+  const { text, bigLabel } = useTheme();
   const router = useRouter();
   const food = useFood();
   const [today, setToday] = useState(() => localToday());
@@ -133,7 +133,7 @@ export default function FoodScreen() {
         ph-label="log_add_meal"
         style={({ pressed }) => [styles.add, pressed && { opacity: pressedOpacity }]}
       >
-        <Text style={[font(800, 17), styles.onPrimary]}>+ Add meal</Text>
+        <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>+ Add meal</Text>
       </Pressable>
 
       <RecipesCard meals={food.coachMeals} coachName={food.coachName} />

@@ -31,7 +31,7 @@ import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
 import { lastColumnWidth, useLogLayout } from '@/lib/log-layout';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, plannedText, pressedOpacity } from '@/theme/theme';
+import { inputFill, palette, plannedText, pressedOpacity, smallPrimary } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
@@ -1346,7 +1346,7 @@ const styles = StyleSheet.create({
   input: {
     // TH6: 54 pt boxes (the logging size) with 24 pt bold numbers.
     minHeight: tapTarget.logging,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
     color: palette.text,
@@ -1415,5 +1415,5 @@ const styles = StyleSheet.create({
   barUnder: { position: 'absolute', left: 0, right: 0, top: KEYBOARD_BAR_HEIGHT, height: KEYPAD_GLASS, backgroundColor: palette.card },
   barArrow: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   barOff: { opacity: 0.3 },
-  barDone: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.primary },
+  barDone: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: smallPrimary },
 });

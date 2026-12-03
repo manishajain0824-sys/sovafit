@@ -12,7 +12,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import type { SheetPage } from '@/lib/past-sessions';
 import { historyChart } from '@/lib/logger-v2-chart';
 import { fontFamilyFor } from '@/theme/fonts';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -85,13 +85,13 @@ function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bod
 }
 
 function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: SheetPage; exerciseName: string; bodyweight: boolean; units: UnitsLike; width: number }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, lift } = useTheme();
   // A "top set" among one set says nothing.
   const showBest = page.summary.rows.filter((r) => r.tag !== 'W').length > 1;
   const loadHeading = bodyweight ? `+${weightUnitOf(units).toUpperCase()}` : weightUnitOf(units).toUpperCase();
   return (
     <View style={{ width, gap: space[3] }}>
-      <View style={[styles.card, { borderRadius: radius.card, padding: space[3], gap: space[1] }]}>
+      <View style={[styles.card, { borderRadius: radius.card, padding: space[3], gap: space[1] }, lift()]}>
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.cardTitle]}>
           {exerciseName}
         </Text>
@@ -182,7 +182,7 @@ export function HistorySheet({
   onUse: (index: number) => void;
   onClose: () => void;
 }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, bigLabel } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const width = Math.min(windowWidth, contentMaxWidth) - 2 * space[4];
@@ -237,7 +237,7 @@ export function HistorySheet({
                   accessibilityHint="Fills today's sets not yet ticked with these numbers, in order. Undo puts them back."
                   style={({ pressed }) => [styles.use, { borderRadius: radius.pill }, pressed && { opacity: pressedOpacity }]}
                 >
-                  <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('button'), styles.onPrimary]}>
+                  <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('button'), styles.onPrimary, bigLabel()]}>
                     Use these numbers
                   </Text>
                 </Pressable>
@@ -258,7 +258,7 @@ export function HistorySheet({
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: palette.scrim },
   // A hairline edge: in Dark the sheet is the same colour as the dimmed page and its top edge vanished (Fable review).
-  sheet: { backgroundColor: palette.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.divider },
+  sheet: { backgroundColor: sheetFill, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.divider },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   handle: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: palette.divider },
   head: { flexDirection: 'row', alignItems: 'flex-start' },
