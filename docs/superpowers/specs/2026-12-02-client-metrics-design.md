@@ -44,7 +44,7 @@ belongs to the whole workspace, and the client app never shows it.
 - Tablet rail: bell at the top of the rail (my call). Rename the existing "Use for <Name> only" layout switch so it
   doesn't clash with the new "Only for <Name>" group (my call).
 - The coach is notified whenever a client logs a value for any metric (head coach, 2 Dec). Channel (picked 2 Dec): a bell with an unread count on
-  the coach site, opening a list ("Maria logged Biceps 13.6 in · 2h ago"); tapping an item opens that client's Metrics tab
+  the coach site, opening a list ("Maya logged Biceps 13.6 in · 2h ago"); tapping an item opens that client's Metrics tab
   and marks it read; the client also gets a "new" dot in the coach's Clients list. No email, no push. Only values the
   client types in notify; automatic Apple Health imports don't (my call: they'd flood the bell).
 - Units: same kinds as today (length / weight / percent / number), converted to each viewer's units.
