@@ -30,6 +30,7 @@ import { closeAsking } from '@/lib/use-discard-guard';
 import { chipScrollTarget } from '@/lib/chip-scroll-logic';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
+import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 
 /**
  * "Log a metric" (approved log sheet, client version without the InBody scan link): pick the metric, type the value
@@ -66,6 +67,7 @@ export function LogMetricSheetLegacy({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const keyboardPad = useKeyboardPad(visible);
+  const header = useScrolledUnder();
   // With the keyboard up the sheet is short, and its content doesn't scroll inside the page sheet: the "What" chips
   // become one row that scrolls sideways, so the value and the date stay fully above the pinned Save (b11 review: the
   // date row was cut in half) and every metric can still be picked.
@@ -144,15 +146,18 @@ export function LogMetricSheetLegacy({
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
         {/* The pinned Save stays above the keyboard. */}
         <View style={[styles.column, styles.flex, { paddingBottom: keyboardPad }]}>
-          <View style={[styles.row, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
+          <SheetHeader scrolled={header.scrolled}>
             <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header" testID="metric-sheet-title">
               {title}
             </Text>
             <CloseButton testID="metric-sheet-close" onPress={close} />
-          </View>
+          </SheetHeader>
           <ScrollView
             style={styles.flex}
-            contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: sheetFormTop, paddingBottom: space[4], gap: space[4.5] }}
+            keyboardShouldPersistTaps="handled"
+            {...header.scrollProps}
+          >
             {!editing ? (
               <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="What">
                 <Text style={text('sectionHeading')}>What</Text>
