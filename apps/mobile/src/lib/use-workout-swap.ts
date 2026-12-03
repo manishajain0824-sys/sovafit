@@ -251,7 +251,7 @@ export function useWorkoutSwap(
 
   const undo = useCallback(async (): Promise<void> => {
     const w = undoRef.current;
-    if (!w || !begin()) return;
+    if (!withoutStart || !w || !begin()) return;
     showUndo(null, 0);
     const target = undoTarget(w.previous);
     put(w.workoutId, target.kind === 'set' ? target.swap : null);
@@ -264,7 +264,12 @@ export function useWorkoutSwap(
     } finally {
       end();
     }
-  }, [key, put, readPlanned, showUndo]);
+  }, [key, put, readPlanned, showUndo, withoutStart]);
+
+  // Switched off while an Undo shows (the internal answer changed): the bar goes, so nothing more is written.
+  useEffect(() => {
+    if (!withoutStart) showUndo(null, 0);
+  }, [withoutStart, showUndo]);
 
   const clear = useCallback(
     async (workoutId: string): Promise<void> => {
