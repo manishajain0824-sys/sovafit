@@ -23,7 +23,7 @@ import { fetchPickerData, type PickerData } from '@/lib/workout-swap-api';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { swapSheetCopy } from '@/lib/workout-swap-logic';
 import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearchVisible } from '@/lib/workout-picker-search';
-import { changedTint, contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { changedTint, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill, smallPrimary } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { DEFAULT_UNPLANNED_NAME, NameForm, nameDirty } from './name-sheet';
@@ -57,7 +57,7 @@ export function SwapSheet({
   onCoachPlan: (plan: WorkoutDoc) => void;
   onClose: () => void;
 }) {
-  const { text, space, radius, colors } = useTheme();
+  const { text, space, radius, colors, lift } = useTheme();
   const [step, setStep] = useState<'choose' | 'name'>('choose');
   const [draft, setDraft] = useState(DEFAULT_UNPLANNED_NAME);
   const [past, setPast] = useState<Past>({ state: 'loading' });
@@ -174,7 +174,7 @@ export function SwapSheet({
               accessibilityRole="button"
               accessibilityLabel="Build my own"
               accessibilityHint="Add exercises as you go"
-              style={({ pressed }) => [styles.option, styles.row, { borderRadius: radius.button, padding: space[3], gap: space[3] }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.option, styles.row, { borderRadius: radius.button, padding: space[3], gap: space[3] }, lift(), pressed && styles.pressed]}
             >
               <View style={[styles.optionIcon, { borderRadius: radius.input }]}>
                 <PlusIcon color={colors.copperText} />
@@ -224,7 +224,7 @@ export function SwapSheet({
                       accessibilityLabel={`${c.plan.name}, ${coach}, ${count}, ${c.when}`}
                       accessibilityHint="Starts your coach’s workout as written"
                       accessibilityState={{ busy, disabled: starting !== null }}
-                      style={({ pressed }) => [styles.past, styles.row, rowPadding, pressed && styles.pressed]}
+                      style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), pressed && styles.pressed]}
                     >
                       <View style={[styles.flex, { gap: 2 }]}>
                         <Text style={[text('body'), styles.bold]} numberOfLines={2}>
@@ -288,7 +288,7 @@ export function SwapSheet({
                         accessibilityLabel={`${p.name}, ${when}`}
                         accessibilityHint="Starts this workout with your own weights"
                         accessibilityState={{ busy, disabled: starting !== null }}
-                        style={({ pressed }) => [styles.past, styles.row, rowPadding, pressed && styles.pressed]}
+                        style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), pressed && styles.pressed]}
                       >
                         {head}
                       </Pressable>
@@ -296,7 +296,7 @@ export function SwapSheet({
                   }
                   const line = planChangesLine(p.changes!);
                   return (
-                    <View key={p.logId} style={[styles.past, rowPadding, styles.openRow, open && styles.openRowOn, { gap: space[2.5] }]}>
+                    <View key={p.logId} style={[styles.past, rowPadding, styles.openRow, lift(), open && styles.openRowOn, { gap: space[2.5] }]}>
                       <Pressable
                         testID={`swap-past-${p.logId}`}
                         onPress={() => setOpenId(open ? null : p.logId)}
@@ -383,7 +383,7 @@ export function SwapSheet({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: palette.bg },
+  fill: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
@@ -413,12 +413,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   choice: { flex: 1, minHeight: tapTarget.min, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  choicePrimary: { backgroundColor: palette.primary },
+  choicePrimary: { backgroundColor: smallPrimary },
   choiceSecondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   choiceOff: { opacity: 0.7 },
   choiceLabel: { textAlign: 'center' },
   diff: { backgroundColor: palette.warningBg, color: palette.text },
-  search: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card },
+  search: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill },
   searchInput: { minHeight: 44, paddingVertical: 0, color: palette.text },
   clear: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 16, height: 16, borderRadius: 8, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },

@@ -191,7 +191,7 @@ export function PostItem({
   pinnerName?: string | null;
   onOpenComments?: () => void;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
   const [viewing, setViewing] = useState<string | null>(null);
   const menu = useContentMenu(ctx);
   // Photos fill the card's width (measured; estimated from the window until then), at most 70% of the screen tall.
@@ -230,6 +230,7 @@ export function PostItem({
       onPress={detail ? undefined : onOpenComments}
       style={[
         detail ? null : styles.post,
+        detail ? null : lift(),
         pinned && styles.pinned,
         detail ? { gap: space[3] } : { borderRadius: radius.card, padding: space[3.5], gap: space[2.5] },
       ]}

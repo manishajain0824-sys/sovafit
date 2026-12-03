@@ -2,7 +2,7 @@ import { Link, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
-import { palette } from '@/theme/theme';
+import { elevatedFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
@@ -71,12 +71,13 @@ type ButtonProps = {
  * (they fade instead when Reduce Motion is on).
  */
 export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon }: ButtonProps) {
-  const { text, logText, device, radius } = useTheme();
+  const { text, logText, device, radius, lift, bigLabel } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = FACE[variant];
   const off = disabled || busy;
   const label = size === 'logging' ? logText('button') : text('button');
-  const fontSize = label.fontSize;
+  // White on bright orange (light-theme refresh) is large text only: primary and finish labels are 19 pt there.
+  const fontSize = (variant !== 'secondary' && bigLabel()?.fontSize) || label.fontSize;
 
   return (
     <Pressable
@@ -100,7 +101,8 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
                 backgroundColor: face.fill,
                 borderRadius: radius.pill,
               },
-              variant === 'secondary' && styles.secondary,
+              // Light-theme refresh: a white pill with a 1 px outline and a small shadow (lift('button')).
+              variant === 'secondary' && (lift('button') ? [styles.whitePill, lift('button')] : styles.secondary),
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
@@ -156,6 +158,7 @@ const styles = StyleSheet.create({
   base: { position: 'absolute', left: 0, right: 0, bottom: 0, top: buttonBase },
   face: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12 },
   secondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
+  whitePill: { backgroundColor: elevatedFill },
   centre: { textAlign: 'center' },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   disabled: { opacity: 0.7 },

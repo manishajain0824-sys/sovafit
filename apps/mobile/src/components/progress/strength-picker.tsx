@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
 import { strengthPickerSections, type StrengthExerciseLite, type Units } from '@caltracker/shared';
 import { TextField } from '@/components/ui';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
@@ -28,7 +28,7 @@ export function StrengthPicker({
   onPick: (exerciseId: string) => void;
   onClose: () => void;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, sheetTitle } = useTheme();
   const [query, setQuery] = useState('');
   const sections = useMemo(
     () => strengthPickerSections(exercises, query, 5, units).map((s) => ({ title: s.title, data: s.items })),
@@ -41,7 +41,7 @@ export function StrengthPicker({
         <View style={{ padding: space[4], gap: space[3] }}>
           <Divider edge="bottom" />
           <View style={styles.row}>
-            <Text style={[text('screenTitle'), styles.grow]} accessibilityRole="header">
+            <Text style={[text('screenTitle'), sheetTitle(), styles.grow]} accessibilityRole="header">
               Choose an exercise
             </Text>
             <CloseButton testID="strength-picker-close" onPress={onClose} />
@@ -94,7 +94,7 @@ export function StrengthPicker({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: palette.bg },
+  fill: { flex: 1, backgroundColor: sheetFill },
   grow: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
   item: { minHeight: tapTarget.min + 4, flexDirection: 'row', alignItems: 'center' },

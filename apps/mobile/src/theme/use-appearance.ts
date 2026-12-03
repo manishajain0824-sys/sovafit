@@ -45,6 +45,15 @@ export async function loadAppearance(): Promise<Appearance> {
   return current;
 }
 
+/**
+ * Redraws the screens already drawn (the navigator's key moves on), for another in-place colour change: the light-theme
+ * refresh switching on or off (light-refresh.ts). Navigation state lives above the navigator, so screens stay put.
+ */
+export function redrawScreens(): void {
+  generation += 1;
+  listeners.forEach((l) => l());
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

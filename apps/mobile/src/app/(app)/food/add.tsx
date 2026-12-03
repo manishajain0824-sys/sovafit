@@ -30,7 +30,7 @@ import type { MealRecord } from '@/lib/food-queue';
 import { prefillParams } from '@/lib/meal-prefill';
 import { photoParams, pickMealPhoto } from '@/lib/pick-meal-photo';
 import { useFood } from '@/lib/use-food';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
 
 type Undo = { id: number; message: string; meals: MealRecord[] };
 
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: palette.line,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
   },
   searchInput: { minHeight: 44 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },

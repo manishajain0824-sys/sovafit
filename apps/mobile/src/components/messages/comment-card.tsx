@@ -4,7 +4,7 @@ import { useTheme } from '@/theme/use-theme';
 
 /** A coach's comment on one of the client's workouts, inline in the chat; tapping opens that workout's summary. */
 export function CommentCard({ title, body, onPress }: { title: string; body: string; onPress: () => void }) {
-  const { text } = useTheme();
+  const { text, lift } = useTheme();
   return (
     <Pressable
       testID="coach-workout-comment"
@@ -12,7 +12,7 @@ export function CommentCard({ title, body, onPress }: { title: string; body: str
       accessibilityLabel={`Comment on your workout, ${title}: ${body}`}
       accessibilityHint="Opens the workout"
       onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.card, lift(), pressed && { opacity: pressedOpacity }]}
     >
       <Text style={[text('sectionHeading'), styles.kicker]}>Comment on your workout</Text>
       <Text style={[text('sectionHeading'), styles.title]}>{title}</Text>
