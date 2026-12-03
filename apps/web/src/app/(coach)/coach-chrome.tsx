@@ -4,6 +4,7 @@ import { BillingBanner } from '@/components/billing/billing-banner';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { DiscardToast } from '@/components/forms/discard-toast';
 import { LegalLinks } from '@/components/legal-links';
+import { LightRefreshSync } from '@/components/light-refresh-sync';
 import { NavProgress } from '@/components/nav-progress';
 import { TrialBanner } from '@/components/trial-banner';
 import { Logo } from '@/components/ui';
@@ -65,6 +66,8 @@ export type CoachChromeProps = {
 export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avatarUrl, unread, notificationCount, trial, limits, now, person, skipLink = true, children }: CoachChromeProps) {
   return (
     <AnalyticsProvider person={person}>
+    {/* The light-theme refresh's switch (internal accounts first): lib/light-refresh.ts. */}
+    <LightRefreshSync internal={person ? person.internal : null} />
     {/* Unsaved page drafts (lib/page-draft.ts) belong to this coach only. */}
     <DraftOwner userId={userId}>
     {/* No session recordings on the coach site: its pages show client data, and there is no consent banner yet.

@@ -42,7 +42,8 @@ const OPTIONS: { value: Appearance; label: string; icon: ReactNode }[] = [
  * Profile › Appearance (TH7): Match my device / Light / Dark, a three-part switch. A tap applies at once (no Save) and
  * is kept for this browser in a cookie, so the server draws the next page in the same theme from its first paint.
  */
-export function AppearanceCard({ initial }: { initial: Appearance }) {
+/** `fallback`: the default when nothing is saved (Dark, or Match my device while the light refresh is on). */
+export function AppearanceCard({ initial, fallback = 'dark' }: { initial: Appearance; fallback?: Appearance }) {
   const [appearance, setAppearance] = useState(initial);
   const pick = (value: Appearance) => {
     setAppearance(value);
@@ -79,7 +80,8 @@ export function AppearanceCard({ initial }: { initial: Appearance }) {
         ))}
       </div>
       <p id="appearance-note" className={styles.caption} data-ph-safe="">
-        Dark is the default on the coach site. Saved for this browser.
+        {fallback === 'system' ? 'Match my device is the default on the coach site.' : 'Dark is the default on the coach site.'} Saved for this
+        browser.
       </p>
     </Card>
   );

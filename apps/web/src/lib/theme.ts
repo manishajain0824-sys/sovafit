@@ -1,4 +1,5 @@
 import { DEFAULT_APPEARANCE, colors, parseAppearance, type Appearance } from '@caltracker/design-tokens';
+import { lookOnFromCookie } from './light-refresh';
 
 /**
  * The coach site's Appearance (Match my device / Light / Dark). It is saved per browser in a cookie, so the server
@@ -11,9 +12,28 @@ const ONE_YEAR = 60 * 60 * 24 * 365;
 
 export const WEB_DEFAULT_APPEARANCE: Appearance = DEFAULT_APPEARANCE.web;
 
-/** The appearance saved in the cookie, or the site default. */
-export function appearanceFromCookie(value: string | undefined): Appearance {
-  return parseAppearance(value, WEB_DEFAULT_APPEARANCE);
+/**
+ * The appearance saved in the cookie, or the default: Dark, or Match my device while the light refresh is on for this
+ * browser (`look`: the ct-look cookie's value, lib/light-refresh.ts). An explicit Light or Dark is always kept.
+ */
+export function appearanceFromCookie(value: string | undefined, look?: string): Appearance {
+  return parseAppearance(value, defaultAppearance(lookOnFromCookie(look)));
+}
+
+/** The default appearance when the coach never picked one. */
+export function defaultAppearance(refresh: boolean): Appearance {
+  return refresh ? 'system' : WEB_DEFAULT_APPEARANCE;
+}
+
+/** Whether this browser saved an appearance (Profile › Appearance), as opposed to using the default. */
+export function hasSavedAppearance(value: string | undefined): boolean {
+  return value === 'system' || value === 'light' || value === 'dark';
+}
+
+/** A cookie's value from `document.cookie` (browser only). */
+export function browserCookie(name: string): string | undefined {
+  const part = document.cookie.split(';').find((c) => c.trim().startsWith(`${name}=`));
+  return part?.trim().slice(name.length + 1);
 }
 
 /** The `document.cookie` string that saves an appearance for this browser. */
@@ -43,8 +63,13 @@ export function themeChrome(appearance: Appearance): {
  * Dark, a light and a dark one (by media query) for Match my device.
  */
 export function applyAppearance(appearance: Appearance): void {
-  document.documentElement.dataset.theme = appearance;
   document.cookie = themeCookie(appearance);
+  showAppearance(appearance);
+}
+
+/** Draws an appearance without saving it (the default changing with the light refresh's switch). */
+export function showAppearance(appearance: Appearance): void {
+  document.documentElement.dataset.theme = appearance;
   const { colorScheme, themeColor } = themeChrome(appearance);
   document.documentElement.style.colorScheme = colorScheme;
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());

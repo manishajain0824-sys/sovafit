@@ -10,6 +10,7 @@
 import { CLIENT_SHELL_PATH, clientShellRoute } from '@/lib/client-shell-paths';
 import { LOG_SHELL_PATH, logShellRoute } from '@/lib/log-shell-paths';
 import { decideSite, siteEnv } from '@/lib/marketing/gate';
+import { LOOK_ATTRIBUTE, LOOK_COOKIE, LOOK_ON, lookOnFromCookie } from '@/lib/light-refresh';
 import { THEME_COOKIE, WEB_DEFAULT_APPEARANCE, appearanceFromCookie, themeChrome } from '@/lib/theme';
 
 /** The paths served from the build. Keep in step with STATIC_PAGES in scripts/static-pages.mjs (a test checks). */
@@ -128,14 +129,20 @@ export function freshNonce(): string {
   return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
 }
 
-/** The built page's HTML with this browser's saved appearance, as the root layout writes it; null if it can't be. */
+/**
+ * The built page's HTML with this browser's saved appearance and light-refresh hint (ct-look, lib/light-refresh.ts), as
+ * the root layout writes them; null if it can't be.
+ */
 export function withAppearance(html: string, cookieHeader: string | null): string | null {
-  const appearance = appearanceFromCookie(cookieValue(cookieHeader, THEME_COOKIE));
-  if (appearance === WEB_DEFAULT_APPEARANCE) return html;
+  const look = cookieValue(cookieHeader, LOOK_COOKIE);
+  const appearance = appearanceFromCookie(cookieValue(cookieHeader, THEME_COOKIE), look);
+  const refresh = lookOnFromCookie(look);
+  if (appearance === WEB_DEFAULT_APPEARANCE && !refresh) return html;
   const htmlFrom = `<html lang="en" data-theme="${WEB_DEFAULT_APPEARANCE}"`;
   const metaFrom = chromeMeta(WEB_DEFAULT_APPEARANCE);
   if (!html.includes(htmlFrom) || !html.includes(metaFrom)) return null;
-  return html.replace(htmlFrom, `<html lang="en" data-theme="${appearance}"`).replace(metaFrom, chromeMeta(appearance));
+  const htmlTo = `<html lang="en" data-theme="${appearance}"${refresh ? ` ${LOOK_ATTRIBUTE}="${LOOK_ON}"` : ''}`;
+  return html.replace(htmlFrom, htmlTo).replace(metaFrom, chromeMeta(appearance));
 }
 
 /** The <meta> tags Next.js writes for themeChrome (root layout's generateViewport). */
