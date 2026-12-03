@@ -56,9 +56,12 @@ create policy coach_two_step on public.coach_notifications as restrictive for al
 
 -- 3. Mark read ---------------------------------------------------------------------------------------------------------
 
--- Marks the caller's unread lines read: those in p_ids, those of p_client, both filters, or all of them when both are
--- null. Returns how many changed. Security invoker: the policies above keep it to the caller's own lines.
-create function public.mark_coach_notifications_read(p_ids uuid[] default null, p_client uuid default null)
+-- Marks the caller's unread lines read: those in p_ids, those of p_client, those of p_workspace (the workspace the coach
+-- is working in), any combination of these filters, or all of them when every filter is null. Returns how many changed.
+-- Security invoker: the policies above keep it to the caller's own lines.
+create function public.mark_coach_notifications_read(
+  p_ids uuid[] default null, p_client uuid default null, p_workspace uuid default null
+)
 returns integer
 language sql security invoker set search_path = '' as $$
   with marked as (
@@ -66,23 +69,26 @@ language sql security invoker set search_path = '' as $$
     where n.recipient_id = (select auth.uid()) and n.read_at is null
       and (p_ids is null or n.id = any (p_ids))
       and (p_client is null or n.client_id = p_client)
+      and (p_workspace is null or n.workspace_id = p_workspace)
     returning 1
   )
   select count(*)::integer from marked;
 $$;
-revoke execute on function public.mark_coach_notifications_read(uuid[], uuid) from public, anon;
-grant execute on function public.mark_coach_notifications_read(uuid[], uuid) to authenticated, service_role;
+revoke execute on function public.mark_coach_notifications_read(uuid[], uuid, uuid) from public, anon;
+grant execute on function public.mark_coach_notifications_read(uuid[], uuid, uuid) to authenticated, service_role;
 
--- The clients the caller has unread lines about (the "New value" mark on the Clients list). One row per client, so a
--- busy coach's many unread lines never hit the API's row cap. Security invoker: the policies above still apply.
-create function public.unread_notification_client_ids()
+-- The clients the caller has unread lines about (the "New value" mark on the Clients list), only in p_workspace when
+-- given (the workspace the coach is working in). One row per client, so a busy coach's many unread lines never hit the
+-- API's row cap. Security invoker: the policies above still apply.
+create function public.unread_notification_client_ids(p_workspace uuid default null)
 returns setof uuid
 language sql stable security invoker set search_path = '' as $$
   select distinct n.client_id from public.coach_notifications n
-  where n.recipient_id = (select auth.uid()) and n.read_at is null;
+  where n.recipient_id = (select auth.uid()) and n.read_at is null
+    and (p_workspace is null or n.workspace_id = p_workspace);
 $$;
-revoke execute on function public.unread_notification_client_ids() from public, anon;
-grant execute on function public.unread_notification_client_ids() to authenticated, service_role;
+revoke execute on function public.unread_notification_client_ids(uuid) from public, anon;
+grant execute on function public.unread_notification_client_ids(uuid) to authenticated, service_role;
 
 -- 4. Triggers ----------------------------------------------------------------------------------------------------------
 

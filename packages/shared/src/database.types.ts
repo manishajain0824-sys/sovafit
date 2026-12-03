@@ -5653,7 +5653,7 @@ export type Database = {
         }[]
       }
       mark_coach_notifications_read: {
-        Args: { p_client?: string; p_ids?: string[] }
+        Args: { p_client?: string; p_ids?: string[]; p_workspace?: string }
         Returns: number
       }
       mark_community_notifications_read: { Args: never; Returns: undefined }
@@ -6028,7 +6028,10 @@ export type Database = {
         Args: { p_about: string; p_kind: string; p_workspace: string }
         Returns: undefined
       }
-      unread_notification_client_ids: { Args: never; Returns: string[] }
+      unread_notification_client_ids: {
+        Args: { p_workspace?: string }
+        Returns: string[]
+      }
       unregister_push_device: { Args: { p_token: string }; Returns: undefined }
       untouched_library_copies: { Args: { p_ids: string[] }; Returns: string[] }
       update_workspace_name: { Args: { p_name: string }; Returns: undefined }

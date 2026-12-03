@@ -1,9 +1,9 @@
 begin;
-select plan(50);
+select plan(57);
 
--- Coach notifications (20261202130300_coach_notifications.sql): a value the client types in (or an older build's
--- weigh-in) puts one bell line per coach of the workspace; a change to a still-unread line updates it. Apple Health
--- imports and coach edits add nothing. Each coach reads and marks only their own lines.
+-- Coach notifications (20261202130300_coach_notifications.sql): a value the client types in (or a weigh-in) puts one
+-- bell line per coach of the workspace; a change to a still-unread line updates it. Apple Health imports and coach edits
+-- add nothing. Each coach reads and marks only their own lines, and can keep both to one workspace.
 
 select tests.create_user('cn-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('cn-coach-a2@t.local', 'Coach A2') as coach_a2 \gset
@@ -35,11 +35,11 @@ select ok(has_table_privilege('authenticated', 'public.coach_notifications', 'se
   'authenticated reads and sets read_at only');
 select ok(exists (select 1 from pg_policy where polrelid = 'public.coach_notifications'::regclass
   and polname = 'coach_two_step' and not polpermissive), 'coach_two_step is restrictive');
-select ok(not has_function_privilege('anon', 'public.mark_coach_notifications_read(uuid[], uuid)', 'execute')
-  and has_function_privilege('authenticated', 'public.mark_coach_notifications_read(uuid[], uuid)', 'execute'),
+select ok(not has_function_privilege('anon', 'public.mark_coach_notifications_read(uuid[], uuid, uuid)', 'execute')
+  and has_function_privilege('authenticated', 'public.mark_coach_notifications_read(uuid[], uuid, uuid)', 'execute'),
   'only signed-in users mark lines read');
-select ok(not has_function_privilege('anon', 'public.unread_notification_client_ids()', 'execute')
-  and has_function_privilege('authenticated', 'public.unread_notification_client_ids()', 'execute'),
+select ok(not has_function_privilege('anon', 'public.unread_notification_client_ids(uuid)', 'execute')
+  and has_function_privilege('authenticated', 'public.unread_notification_client_ids(uuid)', 'execute'),
   'only signed-in users list unread clients');
 select ok(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
   and tablename = 'coach_notifications'), 'coach_notifications is in the realtime publication');
@@ -172,7 +172,14 @@ reset role;
 select is((select array_agg(ctid::text || ':' || value::text order by id) from public.coach_notifications),
   :'before_date'::text[], 'a date-only change adds and updates nothing');
 
+-- a1 now has two unread lines for coach_a (Hips changed, and a new Waist), still listed once.
+select tests.act_as(:'a1');
+insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role)
+values (:'ws_a', :'a1', 'waist_cm', 81, current_date, 'manual', 'client');
+reset role;
 select tests.act_as(:'coach_a');
+select is((select count(*)::int from public.coach_notifications where client_id = :'a1' and read_at is null), 2,
+  'coach_a has two unread lines about a1');
 select results_eq($$select * from public.unread_notification_client_ids()$$, format('values (%L::uuid)', :'a1'),
   'a coach lists each client with unread lines once');
 reset role;
@@ -184,7 +191,7 @@ select tests.act_as(:'a1');
 select is((select count(*)::int from public.unread_notification_client_ids()), 0, 'a client lists no unread clients');
 reset role;
 select tests.act_as(:'coach_a');
-select is(public.mark_coach_notifications_read(), 1, 'marking all of a coach''s lines read');
+select is(public.mark_coach_notifications_read(), 2, 'marking all of a coach''s lines read');
 select is((select count(*)::int from public.unread_notification_client_ids()), 0, 'once read, no client is listed');
 reset role;
 
@@ -225,8 +232,32 @@ reset role;
 
 -- Deleting the value removes its lines.
 delete from public.body_metrics where id = :'hips';
-select is((select count(*)::int from public.coach_notifications where client_id = :'a1'), 4,
+select is((select count(*)::int from public.coach_notifications where client_id = :'a1'), 6,
   'a deleted value takes its lines with it');
+
+-- ---------- A coach of two workspaces ----------
+-- coach_a also owns ws_c. Their weigh-in line about a1 (ws_a) is still unread; c1 logs a value in ws_c.
+select tests.create_user('cn-c1@t.local', 'Client C1') as c1 \gset
+select tests.create_workspace('CN Workspace C', :'coach_a') as ws_c \gset
+select tests.add_client(:'ws_c', :'c1');
+select tests.act_as(:'c1');
+insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role)
+values (:'ws_c', :'c1', 'waist_cm', 66, current_date, 'manual', 'client');
+reset role;
+select tests.act_as(:'coach_a');
+select results_eq($$select * from public.unread_notification_client_ids() order by 1$$,
+  format('select * from (values (%L::uuid), (%L::uuid)) v order by 1', :'a1', :'c1'),
+  'without a workspace, unread clients of every workspace are listed');
+select results_eq(format('select * from public.unread_notification_client_ids(%L)', :'ws_a'),
+  format('values (%L::uuid)', :'a1'), 'unread clients of ws_a only');
+select results_eq(format('select * from public.unread_notification_client_ids(%L)', :'ws_c'),
+  format('values (%L::uuid)', :'c1'), 'unread clients of ws_c only');
+select is(public.mark_coach_notifications_read(p_workspace => :'ws_c'), 1, 'mark all read in ws_c');
+select is((select count(*)::int from public.coach_notifications where workspace_id = :'ws_a' and read_at is null), 1,
+  'the ws_a line stays unread');
+select is_empty(format('select * from public.unread_notification_client_ids(%L)', :'ws_c'),
+  'ws_c has no unread clients left');
+reset role;
 
 select * from finish();
 rollback;
