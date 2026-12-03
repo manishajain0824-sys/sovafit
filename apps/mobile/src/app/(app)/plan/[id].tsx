@@ -35,6 +35,8 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useUnitPrefs } from '@/lib/use-units';
+import { useWorkoutSwap } from '@/lib/use-workout-swap';
+import { swapPreviewAction } from '@/lib/workout-swap-logic';
 import { formatDayLabel } from '@/lib/workouts';
 import { fetchPlannedWorkout, readCachedPlan } from '@/lib/workouts-api';
 import {
@@ -108,13 +110,16 @@ async function savedLogs(workoutId: string): Promise<LogForDay[]> {
  */
 export default function PlanPreview() {
   // `swapFor`: opened from today's card showing this workout chosen instead of that planned one (swapped, not started):
-  // Start then logs it as that swap, whatever this workout's own day or state.
+  // Start then logs it as that swap, whatever this workout's own day or state, while it is still the one chosen and
+  // nothing was started for that planned workout (swapPreviewAction); else Continue / View summary, or a plain preview.
   const { id, swapFor } = useLocalSearchParams<{ id: string; swapFor?: string }>();
   const { text, space, radius } = useTheme();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
   const { log: active, finished, pending } = useActiveLog();
-  const { starting, openLog, openSummary, startPlanned, startCoachPlan } = useStartWorkout();
+  const { starting, openLog, openSummary, startPlanned, startCoachPlan, resumeLog } = useStartWorkout();
+  const swapIds = useMemo(() => (swapFor ? [swapFor] : []), [swapFor]);
+  const swapState = useWorkoutSwap(swapIds);
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [logs, setLogs] = useState<LogForDay[]>([]);
   // Null until read, or when history can't be read (then no "Last time" lines at all).
@@ -183,10 +188,20 @@ export default function PlanPreview() {
     [workout],
   );
   const details = useExerciseDetails(exerciseIds);
-  const status = workout ? (workoutStatuses(logs, active, finished, pending)[workout.doc.id] ?? null) : null;
+  const statuses = workoutStatuses(logs, active, finished, pending);
+  const status = workout ? (statuses[workout.doc.id] ?? null) : null;
+  const swapAction =
+    workout && swapFor
+      ? swapPreviewAction({
+          ownStatus: statuses[swapFor] ?? null,
+          swapLog: swapState.swaps[swapFor] ?? null,
+          planned: swapState.planned[swapFor] ?? null,
+          sourceId: workout.doc.id,
+        })
+      : null;
 
   const footer = workout ? (
-    swapFor ? (
+    swapAction?.kind === 'start' && swapFor ? (
       <Button
         title="Start workout"
         testID="plan-start"
@@ -194,6 +209,10 @@ export default function PlanPreview() {
         onPress={() => void startCoachPlan(workout.doc, swapFor)}
         busy={starting === `coach:${workout.doc.id}`}
       />
+    ) : swapAction?.kind === 'summary' ? (
+      <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(swapAction.logId)} />
+    ) : swapAction?.kind === 'continue' ? (
+      <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(swapAction.logId)} />
     ) : status?.kind === 'done' ? (
       <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(status.logId)} />
     ) : status?.kind === 'in_progress' ? (
