@@ -235,19 +235,17 @@ export function HomeView({
                   const action = todayAction(r, coachId, liveByClient.get(r.client.id));
                   const pill = todayPill(r, coachId);
                   const swap = workoutSwap(r.workout);
-                  // Swapped (Swap today's workout): the planned workout, then the Training tab's "Client swapped to B".
-                  const sub =
-                    r.status.kind === 'done'
-                      ? `${r.workout.name} · ${formatLogDuration(r.status.durationS)}`
-                      : swap
-                        ? `${r.workout.name} · ${swapStatusNote(swap, today, today).line}`
-                        : r.workout.name;
+                  const sub = r.status.kind === 'done' ? `${r.workout.name} · ${formatLogDuration(r.status.durationS)}` : r.workout.name;
+                  // Swapped (Swap today's workout): the Training tab's "Client swapped to B" on a line of its own, never
+                  // cut short (on a phone the status pill is hidden, so this line carries the swap).
+                  const swapLine = swap ? swapStatusNote(swap, today, today).line : null;
                   return (
                     <li key={r.workout.id} className={styles.todayRow} data-today-row="">
                       <Avatar name={name} />
                       <span className={styles.who}>
                         <span className={styles.name} title={name}>{name}</span>
                         <span className={styles.sub} title={sub}>{sub}</span>
+                        {swapLine ? <span className={styles.subSwap}>{swapLine}</span> : null}
                       </span>
                       <span className={cx(styles.pill, styles[`pill-${pill.tone}`])}>{pill.label}</span>
                       <Link

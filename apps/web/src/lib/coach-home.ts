@@ -93,6 +93,9 @@ export async function loadHomeData(
   window: { backDays: number; aheadDays: number } = { backDays: MISSED_RUN_LOOKBACK_DAYS, aheadDays: PLANNED_AHEAD_DAYS },
 ): Promise<HomeData> {
   const since = new Date(Date.now() - (lastWorkoutLookbackDays + 1) * 86_400_000).toISOString();
+  // The logs read also finds the swaps of every planned workout read (a swap log is saved within a day of its planned
+  // workout's day), so it reaches at least as far back as the workouts window, whatever the lookback.
+  const logsSince = new Date(Date.now() - (Math.max(lastWorkoutLookbackDays, window.backDays + 2) + 1) * 86_400_000).toISOString();
 
   const prSince = new Date(Date.now() - PR_WINDOW_DAYS * 86_400_000).toISOString();
 
@@ -133,12 +136,12 @@ export async function loadHomeData(
       (from, to, withCount) =>
         supabase
           .from('workout_logs')
-          // The swap columns: a log done instead of a planned workout (Swap today's workout). The lookback (30+ days) covers
-          // every planned workout read above, so these logs are its swaps too.
+          // The swap columns: a log done instead of a planned workout (Swap today's workout). Read from
+          // logsSince, which covers every planned workout read above.
           .select('id, client_id, finished_at, name, replaces_workout_id, swap_kind', firstPageCount(withCount))
           .eq('workspace_id', workspaceId)
           .eq('status', 'completed')
-          .gte('finished_at', since)
+          .gte('finished_at', logsSince)
           .order('finished_at', { ascending: false })
           .order('id')
           .range(from, to),
@@ -174,7 +177,7 @@ export async function loadHomeData(
   const nameOf = new Map((profiles.data ?? []).map((p) => [p.id, p]));
 
   const latest = new Map<string, { at: string; name: string }>();
-  for (const l of finished) if (l.finished_at && !latest.has(l.client_id)) latest.set(l.client_id, { at: l.finished_at, name: l.name }); // newest first
+  for (const l of finished) if (l.finished_at && Date.parse(l.finished_at) >= Date.parse(since) && !latest.has(l.client_id)) latest.set(l.client_id, { at: l.finished_at, name: l.name }); // newest first
 
   if (scans.error) throw new Error(`Could not load body scans: ${scans.error.message}`);
 

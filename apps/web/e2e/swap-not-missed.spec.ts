@@ -41,7 +41,9 @@ async function swapLog(workspaceId: string, clientId: string, replaces: string, 
 
 /** A swap chosen but not done yet (set_planned_swap stores this row; the service role writes it straight in). */
 async function chosenSwap(workspaceId: string, clientId: string, workoutId: string, name: string) {
-  const r = await admin.from('planned_swaps').insert({ workout_id: workoutId, workspace_id: workspaceId, client_id: clientId, source_kind: 'coach', source_id: workoutId, name });
+  // The chosen workout: another of the client's own workouts, as set_planned_swap requires (a library-free stand-in).
+  const source = await planned(workspaceId, clientId, addDays(today, 30), name);
+  const r = await admin.from('planned_swaps').insert({ workout_id: workoutId, workspace_id: workspaceId, client_id: clientId, source_kind: 'coach', source_id: source, name });
   if (r.error) throw r.error;
 }
 
@@ -110,12 +112,13 @@ for (const { size, use } of SIZES) {
       await expect(listed(seeded.missed)).toBeVisible();
       await expect(listed(seeded.done)).toHaveCount(0);
       await expect(listed(seeded.pending)).toHaveCount(0);
+      await shot(page, `home-missed-filter-${size}-dark`);
 
       const cora = page.locator('[data-today-row]').filter({ hasText: 'Cora Lane' });
-      await expect(cora).toContainText('Lower Body A · Client swapped to Monday Upper');
+      await expect(cora.getByText('Client swapped to Monday Upper', { exact: true })).toBeVisible();
       await expect(cora.getByRole('link', { name: 'View: Cora Lane, Lower Body A' })).toHaveAttribute('href', `/clients/${seeded.done}/logs/${seeded.swapLog}`);
       const nora = page.locator('[data-today-row]').filter({ hasText: 'Nora Hale' });
-      await expect(nora).toContainText('Lower Body A · Client swapped to Push Day');
+      await expect(nora.getByText('Client swapped to Push Day', { exact: true })).toBeVisible();
       await expect(nora.getByRole('link', { name: 'Log session: Nora Hale, Lower Body A' })).toBeVisible();
       if (size !== 'phone') {
         await expect(cora.getByText('Swapped · done')).toBeVisible();
