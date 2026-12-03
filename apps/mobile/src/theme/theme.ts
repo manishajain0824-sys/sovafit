@@ -21,8 +21,6 @@ export const palette = Object.fromEntries(
 export const elevatedFill = dynamicColor(colors.light.card, colors.dark.card, REFRESH_EXTRA.elevated);
 /** Text fields and set boxes: the card colour; white in the refresh (its outline stays `line`, 4.2 : 1). */
 export const inputFill = elevatedFill;
-/** Secondary buttons: no fill; white in the refresh (with lift('button')'s outline and small shadow). */
-export const secondaryFill = dynamicColor('transparent', 'transparent', REFRESH_EXTRA.elevated);
 /** A screen's feature card (Strength on You, the food total on Food): the card colour; charcoal in the refresh. */
 export const featureFill = dynamicColor(colors.light.card, colors.dark.card, REFRESH_EXTRA.feature);
 /** Main text on a feature card. */

@@ -2,7 +2,7 @@ import { Link, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
-import { palette, secondaryFill } from '@/theme/theme';
+import { elevatedFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
@@ -48,8 +48,7 @@ export function useReduceMotion(): boolean {
 // Copper = primary (UI rules §2.1). Finish is the same copper button. No under-shadow base any more.
 const FACE: Record<ButtonVariant, { fill: ColorValue; base: ColorValue | null; label: ColorValue }> = {
   primary: { fill: palette.primary, base: null, label: palette.onPrimary },
-  // Light-theme refresh: a white pill with a 1 px outline and a small shadow (secondaryFill is transparent otherwise).
-  secondary: { fill: secondaryFill, base: null, label: palette.text },
+  secondary: { fill: 'transparent', base: null, label: palette.text },
   finish: { fill: palette.primary, base: null, label: palette.onPrimary },
 };
 
@@ -102,7 +101,8 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
                 backgroundColor: face.fill,
                 borderRadius: radius.pill,
               },
-              variant === 'secondary' && (lift('button') ?? styles.secondary),
+              // Light-theme refresh: a white pill with a 1 px outline and a small shadow (lift('button')).
+              variant === 'secondary' && (lift('button') ? [styles.whitePill, lift('button')] : styles.secondary),
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
@@ -158,6 +158,7 @@ const styles = StyleSheet.create({
   base: { position: 'absolute', left: 0, right: 0, bottom: 0, top: buttonBase },
   face: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12 },
   secondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
+  whitePill: { backgroundColor: elevatedFill },
   centre: { textAlign: 'center' },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   disabled: { opacity: 0.7 },

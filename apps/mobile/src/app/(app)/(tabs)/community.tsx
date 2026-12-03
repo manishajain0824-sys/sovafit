@@ -16,7 +16,7 @@ import { useSession } from '@/lib/session';
 import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y, UPDATING_A11Y } from '@/lib/offline-pill';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useUnits } from '@/lib/use-units';
-import { palette, pressedOpacity, secondaryFill, TITLE_MAX_SCALE } from '@/theme/theme';
+import { elevatedFill, palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -26,7 +26,7 @@ import type { ShownError } from '@/lib/error-shown';
  */
 export default function CommunityScreen() {
   const router = useRouter();
-  const { text, space, radius, lift } = useTheme();
+  const { text, space, radius, lift, refresh: lightRefresh } = useTheme();
   const { session, workspace } = useSession();
   const me = session?.user.id ?? '';
   const units = useUnits() ?? 'lb';
@@ -250,7 +250,7 @@ export default function CommunityScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
                   onPress={() => setFilter(f.key)}
-                  style={({ pressed }) => [styles.filter, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on ? styles.filterOn : lift('button'), pressed && { opacity: pressedOpacity }]}
+                  style={({ pressed }) => [styles.filter, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on ? styles.filterOn : [lightRefresh && styles.filterWhite, lift('button')], pressed && { opacity: pressedOpacity }]}
                 >
                   <Text style={[text('sectionHeading'), on ? styles.filterOnText : styles.ink]}>{f.label}</Text>
                 </Pressable>
@@ -299,8 +299,9 @@ const styles = StyleSheet.create({
   shareBox: { backgroundColor: palette.card },
   shareText: { flex: 1, minHeight: 44, justifyContent: 'center' },
   placeholder: { color: palette.text2 },
-  // Light-theme refresh: unselected filters are white pills with lift('button') (secondaryFill is transparent otherwise).
-  filter: { minHeight: 44, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.line, backgroundColor: secondaryFill },
+  filter: { minHeight: 44, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.line },
+  // Light-theme refresh: unselected filters are white pills with lift('button').
+  filterWhite: { backgroundColor: elevatedFill },
   // Selected chip: the solid ink (dark: ivory) fill (UI rules §2.4).
   filterOn: { backgroundColor: palette.selected, borderColor: palette.selected },
   filterOnText: { color: palette.onSelected },

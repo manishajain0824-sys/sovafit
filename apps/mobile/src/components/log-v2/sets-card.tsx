@@ -13,7 +13,7 @@ import type { SetsCardModel } from '@/lib/logger-v2-rows';
 import { useLogLayout } from '@/lib/log-layout';
 import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pressedOpacity, secondaryFill } from '@/theme/theme';
+import { elevatedFill, palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -206,14 +206,14 @@ export const SetRow = memo(
 
 /** "↓ Drop set" / "+ Add set": outlined pills, side by side (Add set alone when no drop can be added). */
 function CardButton({ testID, title, icon, onPress }: { testID: string; title: string; icon: string; onPress: () => void }) {
-  const { logText: text, radius } = useTheme();
+  const { logText: text, radius, refresh } = useTheme();
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
-      style={({ pressed }) => [styles.cardButton, { borderRadius: radius.pill, gap: 6 }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.cardButton, refresh && styles.whitePill, { borderRadius: radius.pill, gap: 6 }, pressed && styles.pressed]}
     >
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} importantForAccessibility="no" style={[text('body'), styles.cardButtonText]}>
         {icon}
@@ -382,9 +382,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
-    // Light-theme refresh: a white pill (transparent otherwise).
-    backgroundColor: secondaryFill,
   },
+  // Light-theme refresh: a white pill.
+  whitePill: { backgroundColor: elevatedFill },
   cardButtonText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   flex: { flex: 1 },
   pressed: { opacity: pressedOpacity },

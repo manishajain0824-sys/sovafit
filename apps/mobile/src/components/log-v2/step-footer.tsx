@@ -9,7 +9,7 @@ import { Divider } from '@/components/ui/divider';
 import { useLogLayout } from '@/lib/log-layout';
 import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pressedOpacity, secondaryFill, smallPrimary } from '@/theme/theme';
+import { elevatedFill, palette, pressedOpacity, smallPrimary } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 
@@ -43,7 +43,7 @@ export function StepFooter({
   skipTo?: string | null;
   bottomInset: number;
 }) {
-  const { logText: text, space, radius, bigLabel } = useTheme();
+  const { logText: text, space, radius, bigLabel, refresh } = useTheme();
   const layout = useLogLayout();
   const { width, height } = useWindowDimensions();
   const compact = isCompact(width, height);
@@ -85,7 +85,7 @@ export function StepFooter({
           accessibilityRole="button"
           accessibilityLabel="Previous exercise"
           accessibilityState={{ disabled: onPrev === null }}
-          style={({ pressed }) => [styles.pill, styles.prev, { borderRadius: radius.pill, paddingHorizontal: space[3] }, onPrev === null && styles.off, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.pill, styles.prev, refresh && styles.whitePill, { borderRadius: radius.pill, paddingHorizontal: space[3] }, onPrev === null && styles.off, pressed && { opacity: pressedOpacity }]}
         >
           <ChevronIcon size={14} direction="left" />
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.prevText]}>
@@ -146,7 +146,9 @@ const styles = StyleSheet.create({
   // The small Next pill has a small label: burnt orange in the light-theme refresh (white 5.8 : 1); primary otherwise.
   nextSmall: { backgroundColor: smallPrimary },
   pill: { minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  prev: { borderWidth: 1.5, borderColor: palette.line, backgroundColor: secondaryFill },
+  prev: { borderWidth: 1.5, borderColor: palette.line },
+  // Light-theme refresh: a white pill.
+  whitePill: { backgroundColor: elevatedFill },
   prevText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   off: { opacity: 0.4 },
   // Skip superset: quieter than Next and Prev (no fill colour, no outline), on the sand fill.
