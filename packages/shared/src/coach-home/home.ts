@@ -95,7 +95,43 @@ export function plannedWorkoutSwaps(done: readonly DoneSwapLog[], chosen: readon
   return out;
 }
 
-/** Done, or swapped for a workout the client did: the client trained either way, so it is never Missed. */
+/** A finished workout_logs row with its swap columns (null on every log that isn't a swap), as doneSwapLogs reads it. */
+export type SwapLogRow = { id: string; name: string; finished_at: string | null; replaces_workout_id: string | null; swap_kind: string | null };
+
+/** The completed logs among `rows` done instead of a planned workout, for plannedWorkoutSwaps and withDoneSwaps. */
+export function doneSwapLogs(rows: readonly SwapLogRow[]): DoneSwapLog[] {
+  return rows.flatMap((l) =>
+    l.replaces_workout_id && l.finished_at && (l.swap_kind === 'past' || l.swap_kind === 'own')
+      ? [{ logId: l.id, replacesWorkoutId: l.replaces_workout_id, name: l.name, own: l.swap_kind === 'own', finishedAt: l.finished_at }]
+      : [],
+  );
+}
+
+/**
+ * The planned workouts with the swap done instead of each attached (`swap`), so they count as done (isDealtWith).
+ * Only done swaps: a swap chosen but not done never counts. Returns new objects; the input is left as it was.
+ */
+export function withDoneSwaps<T extends HomeWorkout>(workouts: readonly T[], done: readonly DoneSwapLog[]): T[] {
+  const swaps = plannedWorkoutSwaps(done, []);
+  return workouts.map((w) => {
+    const swap = swaps.get(w.id);
+    return swap ? { ...w, swap } : w;
+  });
+}
+
+/**
+ * The done swap logs standing in for one of these planned workouts: they count as that workout done, so they are
+ * never also counted as a workout the client added (a swap whose planned workout isn't loaded stays an added one).
+ */
+export function swapLogIdsOnPlan(workouts: readonly { id: string }[], done: readonly DoneSwapLog[]): Set<string> {
+  const ids = new Set(workouts.map((w) => w.id));
+  return new Set(done.filter((l) => ids.has(l.replacesWorkoutId)).map((l) => l.logId));
+}
+
+/**
+ * Done, or swapped for a workout the client did: the client trained either way, so it is never Missed and it counts
+ * as a completed workout in every completion figure (this week, 4 weeks, tracked, Consistency).
+ */
 export function isDealtWith(w: HomeWorkout): boolean {
   return workoutStatus(w).kind === 'done' || Boolean(workoutSwap(w)?.logId);
 }
@@ -122,7 +158,7 @@ export function weekProgress(workouts: HomeWorkout[], today: IsoDate): { done: n
   for (const w of workouts) {
     if (w.scheduledOn < start || w.scheduledOn > end) continue;
     planned += 1;
-    if (workoutStatus(w).kind === 'done') done += 1;
+    if (isDealtWith(w)) done += 1;
   }
   return { done, planned };
 }

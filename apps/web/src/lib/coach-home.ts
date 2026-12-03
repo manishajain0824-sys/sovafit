@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { doneSwapLogs } from './workout-swaps';
-import { addDays, awardPrEvents, LAST_WORKOUT_LOOKBACK_DAYS, MISSED_RUN_LOOKBACK_DAYS, PLANNED_AHEAD_DAYS, plannedWorkoutSwaps } from '@caltracker/shared';
+import { addDays, awardPrEvents, doneSwapLogs, LAST_WORKOUT_LOOKBACK_DAYS, MISSED_RUN_LOOKBACK_DAYS, PLANNED_AHEAD_DAYS, plannedWorkoutSwaps } from '@caltracker/shared';
 import type { CheckAssignment, Database, HomeWorkout, IsoDate, PrEvent } from '@caltracker/shared';
 
 /** A current client as the server sees it: timestamps are still instants, the browser turns them into its own dates. */

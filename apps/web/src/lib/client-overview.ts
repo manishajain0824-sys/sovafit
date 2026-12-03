@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { doneSwapLogs } from './workout-swaps';
 import { isClientAdded, resolvedPlanLinks } from './plan-links';
-import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, metricDailyEntries, plannedWorkoutSwaps, readAllPages, toMetricEntries } from '@caltracker/shared';
+import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, doneSwapLogs, metricDailyEntries, plannedWorkoutSwaps, swapLogIdsOnPlan, readAllPages, toMetricEntries } from '@caltracker/shared';
 import type { ClientFlag, ClientTask, FlagChange, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
 import { FLAG_COLUMNS, rowToFlag } from './client-flag-rows';
 import { loadLiveLogs, type LiveLog } from './home-live';
@@ -217,8 +216,11 @@ export async function loadClientOverview(
     if (r.error) throw new Error(`Could not load ${what}: ${r.error.message}`);
   }
   const resolved = await resolvedPlanLinks(supabase, workspaceId, unplanned.data ?? []);
+  const swapLogs = doneSwapLogs(unplanned.data ?? []);
+  // A log done instead of a planned workout counts as that workout tracked, never also as one the client added.
+  const onPlan = swapLogIdsOnPlan(workouts.data ?? [], swapLogs);
   const swaps = plannedWorkoutSwaps(
-    doneSwapLogs((unplanned.data ?? [])),
+    swapLogs,
     (workouts.data ?? []).flatMap((w) => (w.planned_swaps ? [{ workoutId: w.id, name: w.planned_swaps.name }] : [])),
   );
 
@@ -285,7 +287,7 @@ export async function loadClientOverview(
           ]
         : [],
     ),
-    addedFinishedAt: (unplanned.data ?? []).flatMap((l) => (l.finished_at && isClientAdded(l, resolved) ? [l.finished_at] : [])),
+    addedFinishedAt: (unplanned.data ?? []).flatMap((l) => (l.finished_at && !onPlan.has(l.id) && isClientAdded(l, resolved) ? [l.finished_at] : [])),
     highlights: {
       stickers: recentStickers.count ?? 0,
       volumeKg: Number(stats.data?.lifetime_volume_kg ?? 0),

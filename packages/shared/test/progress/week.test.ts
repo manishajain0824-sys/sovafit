@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { trackedCount } from '../../src/coach-home/client-overview';
 import { currentProgramLabel, thisWeekSummary, weekSentence } from '../../src/progress/week';
-import { planned } from './fixtures';
+import { planned, swapped } from './fixtures';
 
 // Thursday 5 November 2026: the week is Mon 2 to Sun 8 November.
 const today = '2026-11-05';
@@ -14,6 +14,12 @@ describe('trackedCount', () => {
 });
 
 describe('thisWeekSummary', () => {
+  it('counts a workout swapped for one the client did as done, never a swap only chosen', () => {
+    const s = thisWeekSummary({ workouts: [swapped('2026-11-02', true), swapped('2026-11-03', false), planned('2026-11-06')], addedDays: [], prs: 0, streak: 0, today });
+    expect(s).toMatchObject({ done: 1, planned: 3, extra: 0 });
+    expect(s.workoutsValue).toBe('1/3');
+  });
+
   it('counts every workout planned Monday to Sunday and the planned ones done, plus added ones', () => {
     const s = thisWeekSummary({
       workouts: [planned('2026-11-02', true), planned('2026-11-04', true), planned('2026-11-06'), planned('2026-11-08'), planned('2026-11-09')],

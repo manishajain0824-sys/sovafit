@@ -3,8 +3,11 @@ import {
   endingPrograms,
   todayRows,
   weekProgress,
+  doneSwapLogs,
   isDealtWith,
   plannedWorkoutSwaps,
+  swapLogIdsOnPlan,
+  withDoneSwaps,
   workoutStatus,
   workoutSwap,
 } from '../../src/coach-home/home';
@@ -118,6 +121,10 @@ describe('weekProgress', () => {
   it('is zero with nothing planned', () => {
     expect(weekProgress([], TODAY)).toEqual({ done: 0, planned: 0 });
   });
+  it('counts a workout swapped for one the client did as done, not a swap only chosen', () => {
+    const ws = [wk({ swap: { name: 'Upper B', logId: 'swap-log' } }), wk({ swap: { name: 'Upper B', logId: null } })];
+    expect(weekProgress(ws, TODAY)).toEqual({ done: 1, planned: 2 });
+  });
 });
 
 describe('endingPrograms', () => {
@@ -212,5 +219,41 @@ describe('plannedWorkoutSwaps', () => {
   });
   it('nothing swapped: empty', () => {
     expect(plannedWorkoutSwaps([], []).size).toBe(0);
+  });
+});
+
+describe('doneSwapLogs', () => {
+  const row = (p: Partial<{ id: string; name: string; finished_at: string | null; replaces_workout_id: string | null; swap_kind: string | null }> = {}) => ({
+    id: 'l1',
+    name: 'Upper B',
+    finished_at: '2026-11-05T10:00:00Z',
+    replaces_workout_id: 'w-a',
+    swap_kind: 'past',
+    ...p,
+  });
+  it('keeps finished logs done instead of a planned workout', () => {
+    expect(doneSwapLogs([row(), row({ id: 'l2', name: 'Hotel gym', swap_kind: 'own' })])).toEqual([
+      { logId: 'l1', replacesWorkoutId: 'w-a', name: 'Upper B', own: false, finishedAt: '2026-11-05T10:00:00Z' },
+      { logId: 'l2', replacesWorkoutId: 'w-a', name: 'Hotel gym', own: true, finishedAt: '2026-11-05T10:00:00Z' },
+    ]);
+  });
+  it('drops logs that are not swaps, unfinished ones and unknown kinds', () => {
+    expect(doneSwapLogs([row({ replaces_workout_id: null, swap_kind: null }), row({ finished_at: null }), row({ swap_kind: 'other' })])).toEqual([]);
+  });
+});
+
+describe('withDoneSwaps / swapLogIdsOnPlan', () => {
+  const swapLog = (logId: string, replacesWorkoutId: string) => ({ logId, replacesWorkoutId, name: 'Upper B', own: false, finishedAt: '2026-11-05T10:00:00Z' });
+  it('attaches the swap done instead of each planned workout, so it counts as done', () => {
+    const a = wk({ id: 'w-a' });
+    const b = wk({ id: 'w-b' });
+    const out = withDoneSwaps([a, b], [swapLog('l1', 'w-a')]);
+    expect(out[0]?.swap).toEqual({ name: 'Upper B', logId: 'l1' });
+    expect(out[1]?.swap).toBeUndefined();
+    expect(isDealtWith(out[0]!)).toBe(true);
+    expect(a.swap).toBeUndefined();
+  });
+  it('the swap logs standing in for a loaded planned workout (never a workout the client added)', () => {
+    expect(swapLogIdsOnPlan([wk({ id: 'w-a' })], [swapLog('l1', 'w-a'), swapLog('l2', 'w-gone')])).toEqual(new Set(['l1']));
   });
 });

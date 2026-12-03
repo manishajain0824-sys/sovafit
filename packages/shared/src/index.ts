@@ -488,12 +488,15 @@ export type { UntickedRow } from './logs/summary';
 export {
   ENDING_WITHIN_DAYS,
   LAST_WORKOUT_LOOKBACK_DAYS,
+  doneSwapLogs,
   endingPrograms,
   isDealtWith,
   plannedWorkoutSwaps,
+  swapLogIdsOnPlan,
   todayRows,
   weekProgress,
   workoutStatus,
+  withDoneSwaps,
   workoutSwap,
 } from './coach-home/home';
 export type {
@@ -504,6 +507,7 @@ export type {
   DoneSwapLog,
   HomeSwap,
   HomeWorkout,
+  SwapLogRow,
   TodayRow,
   WorkoutStatus,
 } from './coach-home/home';

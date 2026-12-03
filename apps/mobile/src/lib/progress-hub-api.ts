@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   LOG_TREE_SELECT,
   addDays,
+  doneSwapLogs,
   logRowToDoc,
   startOfWeek,
   type HomeWorkout,
@@ -60,7 +61,7 @@ export async function fetchHub(userId: string, workspaceId: string, today: IsoDa
   const monthStart = `${today.slice(0, 7)}-01`;
   const from = [addDays(thisMonday, -7 * (WEEKS_BACK - 1)), startOfWeek(monthStart)].sort()[0];
   const to = addDays(thisMonday, 6 + 35); // this week, and the rest of this month
-  const [logs, workouts, assignments, records, awards] = await Promise.all([
+  const [logs, workouts, swapLogs, assignments, records, awards] = await Promise.all([
     supabase
       .from('workout_logs')
       .select(LOG_TREE_SELECT)
@@ -78,6 +79,15 @@ export async function fetchHub(userId: string, workspaceId: string, today: IsoDa
       .gte('scheduled_on', from)
       .lte('scheduled_on', to)
       .order('scheduled_on'),
+    // Logs done instead of a planned workout (Swap today's workout): they count as that planned workout done.
+    supabase
+      .from('workout_logs')
+      .select('id, name, finished_at, replaces_workout_id, swap_kind')
+      .eq('client_id', userId)
+      .eq('workspace_id', workspaceId)
+      .eq('status', 'completed')
+      .not('replaces_workout_id', 'is', null)
+      .gte('finished_at', `${addDays(from, -1)}T00:00:00Z`),
     supabase
       .from('program_assignments')
       .select('program_name, weeks, start_date, end_date, cancelled_on')
@@ -99,6 +109,7 @@ export async function fetchHub(userId: string, workspaceId: string, today: IsoDa
   ]);
   if (logs.error) throw new Error(`workout_logs: ${logs.error.message}`);
   if (workouts.error) throw new Error(`workouts: ${workouts.error.message}`);
+  if (swapLogs.error) throw new Error(`swapped workouts: ${swapLogs.error.message}`);
   if (assignments.error) throw new Error(`program_assignments: ${assignments.error.message}`);
   if (records.error) throw new Error(`personal_records: ${records.error.message}`);
   if (awards.error) throw new Error(`awards: ${awards.error.message}`);
@@ -137,6 +148,7 @@ export async function fetchHub(userId: string, workspaceId: string, today: IsoDa
     logs: docs,
     muscles,
     workouts: planned,
+    swapLogs: doneSwapLogs(swapLogs.data),
     assignments: assignments.data.map((a) => ({
       programName: a.program_name,
       weeks: a.weeks,

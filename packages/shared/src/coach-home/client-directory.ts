@@ -68,7 +68,8 @@ export type DirectoryRow = {
 export type DirectoryFilter = 'active' | 'missed' | 'plan_ending' | 'nothing_planned' | 'invited';
 export type DirectorySort = 'last_workout' | 'name' | 'completion' | 'plan_end';
 
-const isDone = (w: HomeWorkout) => workoutStatus(w).kind === 'done';
+/** Done, or swapped for a workout the client did (isDealtWith): a swap only chosen is not done. */
+const isDone = isDealtWith;
 
 function missedThisWeek(workouts: DirectoryWorkout[], today: IsoDate, joinedOn: IsoDate): number {
   const start = startOfWeek(today);
