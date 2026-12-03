@@ -36,6 +36,7 @@ import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useUnitPrefs } from '@/lib/use-units';
 import { useWorkoutSwap } from '@/lib/use-workout-swap';
+import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { swapPreviewAction } from '@/lib/workout-swap-logic';
 import { formatDayLabel } from '@/lib/workouts';
 import { fetchPlannedWorkout, readCachedPlan } from '@/lib/workouts-api';
@@ -112,14 +113,17 @@ export default function PlanPreview() {
   // `swapFor`: opened from today's card showing this workout chosen instead of that planned one (swapped, not started):
   // Start then logs it as that swap, whatever this workout's own day or state, while it is still the one chosen and
   // nothing was started for that planned workout (swapPreviewAction); else Continue / View summary, or a plain preview.
-  const { id, swapFor } = useLocalSearchParams<{ id: string; swapFor?: string }>();
+  const { id, swapFor: swapForParam } = useLocalSearchParams<{ id: string; swapFor?: string }>();
+  // Swap without starting it is internal accounts only (swap-without-start-flag.ts); off, this is the plain preview.
+  const withoutStart = useSwapWithoutStart();
+  const swapFor = withoutStart ? swapForParam : undefined;
   const { text, space, radius } = useTheme();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
   const { log: active, finished, pending } = useActiveLog();
   const { starting, openLog, openSummary, startPlanned, startCoachPlan, resumeLog } = useStartWorkout();
   const swapIds = useMemo(() => (swapFor ? [swapFor] : []), [swapFor]);
-  const swapState = useWorkoutSwap(swapIds);
+  const swapState = useWorkoutSwap(swapIds, 0, withoutStart);
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [logs, setLogs] = useState<LogForDay[]>([]);
   // Null until read, or when history can't be read (then no "Last time" lines at all).
