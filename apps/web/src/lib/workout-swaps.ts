@@ -32,27 +32,33 @@ export function swapText(row: SwapColumns & { name: string }, plannedNames: Read
 /** A planned_swaps row as the coach's calendar needs it: the planned workout and the chosen workout's name. */
 export type PlannedSwapRow = { workout_id: string; name: string };
 
+type SwapEntryState = { logId?: string | null; inProgress?: boolean; swapped?: boolean; swappedFor?: string };
+
+/** The planned workout has a log of its own (done or in progress) or a completed swap log: no pending swap shows. */
+const settled = (e: SwapEntryState): boolean => !!e.logId || !!e.inProgress || !!e.swapped;
+
 /**
  * Swap today's workout without starting it: a planned workout the client swapped but hasn't done yet gets
- * `swappedFor` (the chosen workout's name). A finished log or a completed swap log (`swapped`) always wins, so those
- * get nothing (the stored swap is kept after the swap is saved). Returns new entries; the input is left as it was.
+ * `swappedFor` (the chosen workout's name). A finished log, the planned workout's own log in progress (`inProgress`)
+ * or a completed swap log (`swapped`) always wins, so those get nothing (the stored swap is kept after the swap is
+ * saved). Returns new entries; the input is left as it was.
  */
-export function applyPlannedSwaps<T extends { id: string; logId?: string | null; swapped?: boolean; swappedFor?: string }>(
+export function applyPlannedSwaps<T extends { id: string } & SwapEntryState>(
   entries: readonly T[],
   rows: readonly PlannedSwapRow[],
 ): T[] {
   const chosen = new Map(rows.map((r) => [r.workout_id, r.name]));
   return entries.map((e) => {
     const name = chosen.get(e.id);
-    return name !== undefined && !e.logId && !e.swapped ? { ...e, swappedFor: name } : e;
+    return name !== undefined && !settled(e) ? { ...e, swappedFor: name } : e;
   });
 }
 
 /**
  * The coach's line for a planned workout the client swapped but hasn't done ("Swapped for Upper B · not done yet",
- * "· not done" once its day has passed; such a workout is never Missed), or null when there is none. A done workout or
- * a completed swap log wins. Before the browser knows its today, the day counts as not passed.
+ * "· not done" once its day has passed; such a workout is never Missed), or null when there is none. A done workout, its
+ * own log in progress or a completed swap log wins. Before the browser knows its today, the day counts as not passed.
  */
-export function pendingSwapNote(w: { logId?: string | null; swapped?: boolean; swappedFor?: string }, date: IsoDate, today: IsoDate | null): string | null {
-  return !w.logId && !w.swapped && w.swappedFor ? plannedSwapNote(w.swappedFor, date, today ?? date) : null;
+export function pendingSwapNote(w: SwapEntryState, date: IsoDate, today: IsoDate | null): string | null {
+  return !settled(w) && w.swappedFor ? plannedSwapNote(w.swappedFor, date, today ?? date) : null;
 }

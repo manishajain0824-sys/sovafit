@@ -55,6 +55,10 @@ describe('applyPlannedSwaps', () => {
     expect(input[1]).toEqual({ id: A, logId: null });
     expect(out[1]).toEqual({ id: A, logId: null, swappedFor: 'Upper B' });
   });
+  it('the planned workout itself in progress wins: no pending note', () => {
+    const [entry] = applyPlannedSwaps<Entry & { inProgress?: boolean }>([{ id: A, logId: null, inProgress: true }], rows);
+    expect(entry?.swappedFor).toBeUndefined();
+  });
   it('no rows: unchanged', () => {
     expect(applyPlannedSwaps([{ id: A, logId: null }], [])).toEqual([{ id: A, logId: null }]);
   });
@@ -76,5 +80,8 @@ describe('pendingSwapNote', () => {
     expect(pendingSwapNote({ logId: 'log-1', swappedFor: 'Upper B' }, today, today)).toBeNull();
     expect(pendingSwapNote({ logId: null, swapped: true, swappedFor: 'Upper B' }, today, today)).toBeNull();
     expect(pendingSwapNote({ logId: null }, today, today)).toBeNull();
+  });
+  it('none while the planned workout itself is in progress', () => {
+    expect(pendingSwapNote({ logId: null, inProgress: true, swappedFor: 'Upper B' }, today, today)).toBeNull();
   });
 });
