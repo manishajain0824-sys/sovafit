@@ -72,6 +72,7 @@ select is(
     'past_clients(removed_by)>auth.users:n', 'past_clients(user_id)>auth.users:c',
     'paused_clients(user_id)>auth.users:c',
     'personal_records(client_id)>auth.users:c',
+    'planned_swaps(client_id)>auth.users:c',
     'privacy_prefs(user_id)>auth.users:c',
     'profiles(id)>auth.users:c',
     'program_assignments(client_id)>auth.users:c', 'program_assignments(created_by)>auth.users:n',
@@ -214,6 +215,8 @@ insert into public.client_limitations (workspace_id, client_id, body) values (:'
 insert into public.client_flags (workspace_id, client_id, region, side, type, note, created_by) values (:'ws', :'vic', 'knee', 'L', 'pain', 'Knee', :'coach');
 insert into public.client_notes (workspace_id, client_id, body, created_by) values (:'ws', :'vic', 'Note', :'coach');
 insert into public.client_settings (workspace_id, user_id, allow_workout_swap) values (:'ws', :'vic', true);
+insert into public.planned_swaps (workout_id, workspace_id, client_id, source_kind, source_id, name)
+values (:'vic_workout', :'ws', :'vic', 'coach', gen_random_uuid(), 'DR Swap');
 insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
 insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
 insert into public.client_forms (workspace_id, client_id, template_id)
