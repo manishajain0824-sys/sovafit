@@ -34,7 +34,8 @@ export function StickerSheet({ item, onClose }: { item: AlbumItem | null; onClos
       {item ? (
         <View style={[styles.sheet, { padding: space[6], gap: space[3], borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]} testID="sticker-sheet">
           {/* The sheet's grey × top-right (Patterns board), not a "Close" button at the bottom. */}
-          <View style={styles.closeRow}>
+          {/* Over the sticker art it overlaps the row below; above a card it gets its own row (no corner overlap). */}
+          <View style={[styles.closeRow, item.owned ? styles.closeRowOwn : null]}>
             <CloseButton testID="sheet-close" onPress={close} />
           </View>
           {item.owned ? (
@@ -84,6 +85,7 @@ export function StickerSheet({ item, onClose }: { item: AlbumItem | null; onClos
 const styles = StyleSheet.create({
   // zIndex keeps the × above the sticker row it overlaps, so the whole button takes taps.
   closeRow: { alignItems: 'flex-end', marginBottom: -44, zIndex: 1, elevation: 1 },
+  closeRowOwn: { marginBottom: 0, marginTop: -8 },
   scrim: { flex: 1, backgroundColor: palette.onBrand, opacity: stickerTheme.scrimOpacity },
   sheet: { backgroundColor: sheetFill },
   center: { alignItems: 'center' },

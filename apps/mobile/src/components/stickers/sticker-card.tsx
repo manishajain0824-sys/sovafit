@@ -43,6 +43,8 @@ export function RimmedArt({ stickerKey, size, gold = false, onReady }: { sticker
   useEffect(() => {
     if (!art) onReady?.();
   }, [art, onReady]);
+  // Explicit sizes: an Image with only absolute insets draws at the art file's own size on iOS.
+  const box = { position: 'absolute' as const, left: 0, top: 0, width: size, height: size };
   if (!art) {
     return (
       <View style={[styles.centre, { width: size, height: size }]}>
@@ -58,7 +60,7 @@ export function RimmedArt({ stickerKey, size, gold = false, onReady }: { sticker
         key={`shadow-${stickerKey}`}
         source={art}
         resizeMode="contain"
-        style={[StyleSheet.absoluteFill, styles.artShadow, { tintColor: C.artShadow, transform: [{ translateY: (6 * size) / ART }, { scale: 1.02 }] }]}
+        style={[box, styles.artShadow, { tintColor: C.artShadow, transform: [{ translateY: (6 * size) / ART }, { scale: 1.02 }] }]}
       />
       {RIM_OFFSETS.map(([x, y], i) => (
         // Each tinted copy keeps its own key (tinted-image-key.test.ts).
@@ -66,10 +68,10 @@ export function RimmedArt({ stickerKey, size, gold = false, onReady }: { sticker
           key={`rim-${stickerKey}-${i}`}
           source={art}
           resizeMode="contain"
-          style={[StyleSheet.absoluteFill, { tintColor: rim, transform: [{ translateX: x * d }, { translateY: y * d }] }]}
+          style={[box, { tintColor: rim, transform: [{ translateX: x * d }, { translateY: y * d }] }]}
         />
       ))}
-      <Image key={`art-${stickerKey}`} source={art} resizeMode="contain" style={StyleSheet.absoluteFill} onLoad={onReady} />
+      <Image key={`art-${stickerKey}`} source={art} resizeMode="contain" style={box} onLoad={onReady} />
     </View>
   );
 }
@@ -237,8 +239,9 @@ export const StickerCard = forwardRef<
           <Text testID={`${testID}-info`} allowFontScaling={false} numberOfLines={3} style={[styles.ink, t(13, 17), { marginTop: 2 * k }]}>
             {data.info.map((p, i) =>
               p.bold ? (
+                // Bold words stay on one line ("almost 10 times"), as in the mockup.
                 <Text key={i} style={{ fontFamily: SANS_800 }}>
-                  {p.text}
+                  {p.text.replace(/ /g, '\u00A0')}
                 </Text>
               ) : (
                 p.text
