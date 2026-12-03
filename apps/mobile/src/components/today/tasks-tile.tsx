@@ -152,19 +152,37 @@ export function TasksTile({
 
 /** The dark Undo bar after a tick (TK3): "Done · Luca will see it" and a lime Undo. */
 export function TaskUndoBar({ coach, onUndo }: { coach: string | null; onUndo: () => void }) {
+  return <UndoBar message={undoToastText(coach)} onUndo={onUndo} testID="task-undo-bar" undoTestID="task-undo" />;
+}
+
+/** The ink bar with one copper Undo (≥ 44 pt), shown in a screen's footer for a short while after an undoable action. */
+export function UndoBar({
+  message,
+  onUndo,
+  testID,
+  undoTestID,
+  undoLabel = 'Undo',
+}: {
+  message: string;
+  onUndo: () => void;
+  testID: string;
+  undoTestID: string;
+  /** What a screen reader says for the button ("Undo swap"). */
+  undoLabel?: string;
+}) {
   const { text, space, radius } = useTheme();
   return (
     <View
-      testID="task-undo-bar"
+      testID={testID}
       accessibilityLiveRegion="polite"
       style={[styles.row, styles.undoBar, { borderRadius: radius.card, paddingVertical: space[2], paddingLeft: space[4], paddingRight: space[2], gap: space[3] }]}
     >
-      <Text style={[text('body'), styles.flex, styles.onInk, styles.bold]}>{undoToastText(coach)}</Text>
+      <Text style={[text('body'), styles.flex, styles.onInk, styles.bold]}>{message}</Text>
       <Pressable
-        testID="task-undo"
+        testID={undoTestID}
         onPress={onUndo}
         accessibilityRole="button"
-        accessibilityLabel="Undo"
+        accessibilityLabel={undoLabel}
         style={({ pressed }) => [styles.undoButton, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && styles.pressed]}
       >
         <Text style={[text('button'), styles.bold, styles.onPrimary]}>Undo</Text>

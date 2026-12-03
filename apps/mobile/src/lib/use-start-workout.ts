@@ -8,6 +8,7 @@ import { canSwapFromPast, type WorkoutDoc } from '@caltracker/shared';
 import { within } from './active-log-logic';
 import { fetchLog } from './log-api';
 import { fetchUsableExercises } from './workout-swap-api';
+import type { SwapSource } from './workout-swap-logic';
 import { NothingToResume, useActiveLog } from './use-active-log';
 import { fetchWorkoutDetail } from './workouts-api';
 
@@ -154,16 +155,18 @@ export function useStartWorkout() {
   /**
    * "From your coach" (or a Changed row's "Coach’s version"): the coach's planned workout `plan` as written, done today
    * instead of `replacesWorkoutId` (Swap), or with null as an extra workout. The planned workout keeps its own day.
-   * True when it started (the sheet can close).
+   * True when it started (the sheet can close). With `readNewest` (Start on a swapped card, or its Preview) the coach's
+   * newest copy is read first (within DETAIL_WAIT_MS, as startPlanned does), else `plan` as given.
    */
   const startCoachPlan = useCallback(
-    async (plan: WorkoutDoc, replacesWorkoutId: string | null): Promise<boolean> => {
+    async (plan: WorkoutDoc, replacesWorkoutId: string | null, readNewest = false): Promise<boolean> => {
       if (startingRef.current) return false;
       if (!isFree()) return false;
       startingRef.current = true;
       setStarting(`coach:${plan.id}`);
       try {
-        const log = await beginCoachPlan(plan, replacesWorkoutId);
+        const doc = readNewest ? ((await within(fetchWorkoutDetail(plan.id), DETAIL_WAIT_MS))?.doc ?? plan) : plan;
+        const log = await beginCoachPlan(doc, replacesWorkoutId);
         openLog(log.id);
         return true;
       } catch {
@@ -175,6 +178,23 @@ export function useStartWorkout() {
       }
     },
     [beginCoachPlan, isFree, openLog],
+  );
+
+  /**
+   * Start on a card showing the workout chosen for the planned workout `plannedId` (swapped, not started yet): the
+   * coach's workout as newest written, or the past one again, either way logged as a swap of `plannedId`. Not read yet,
+   * or gone: PAST_FAILED. True when it started.
+   */
+  const startSwapped = useCallback(
+    async (plannedId: string, source: SwapSource | null | undefined): Promise<boolean> => {
+      if (!source) {
+        if (startingRef.current) return false;
+        Alert.alert(PAST_FAILED);
+        return false;
+      }
+      return source.kind === 'coach' ? startCoachPlan(source.doc, plannedId, true) : startPast(source.log.id, plannedId);
+    },
+    [startCoachPlan, startPast],
   );
 
   /**
@@ -207,5 +227,5 @@ export function useStartWorkout() {
     [inProgress, isFree, openLog, openSummary, takeOver],
   );
 
-  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, resumeLog };
+  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog };
 }

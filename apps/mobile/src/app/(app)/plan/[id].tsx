@@ -107,12 +107,14 @@ async function savedLogs(workoutId: string): Promise<LogForDay[]> {
  * to bring, the coach's note, last time per exercise, and Start pinned at the bottom (approved Preview board).
  */
 export default function PlanPreview() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `swapFor`: opened from today's card showing this workout chosen instead of that planned one (swapped, not started):
+  // Start then logs it as that swap, whatever this workout's own day or state.
+  const { id, swapFor } = useLocalSearchParams<{ id: string; swapFor?: string }>();
   const { text, space, radius } = useTheme();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
   const { log: active, finished, pending } = useActiveLog();
-  const { starting, openLog, openSummary, startPlanned } = useStartWorkout();
+  const { starting, openLog, openSummary, startPlanned, startCoachPlan } = useStartWorkout();
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [logs, setLogs] = useState<LogForDay[]>([]);
   // Null until read, or when history can't be read (then no "Last time" lines at all).
@@ -184,7 +186,15 @@ export default function PlanPreview() {
   const status = workout ? (workoutStatuses(logs, active, finished, pending)[workout.doc.id] ?? null) : null;
 
   const footer = workout ? (
-    status?.kind === 'done' ? (
+    swapFor ? (
+      <Button
+        title="Start workout"
+        testID="plan-start"
+        ph-label="log_start_workout"
+        onPress={() => void startCoachPlan(workout.doc, swapFor)}
+        busy={starting === `coach:${workout.doc.id}`}
+      />
+    ) : status?.kind === 'done' ? (
       <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(status.logId)} />
     ) : status?.kind === 'in_progress' ? (
       <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => openLog(status.logId)} />
