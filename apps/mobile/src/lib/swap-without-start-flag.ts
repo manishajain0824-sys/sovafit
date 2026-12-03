@@ -5,10 +5,11 @@
 // the signed-in email; no address is ever in the app). Every other client keeps the swap as it was before #168: a pick
 // in the Swap sheet starts that workout at once, the cards are the old ones, and nothing reads or writes planned_swaps.
 // - SWAP_WITHOUT_START_EVERYONE = true gives it to every client: a one-line over-the-air update, no build, no migration.
+//   On for everyone since 3 Dec 2026; the old swap path goes in a follow-up.
 import { useInternalAccount } from './logger-v2-flag';
 
-/** Every client gets swap-without-start (not only internal accounts). Flip to true to roll it out: one OTA. */
-export const SWAP_WITHOUT_START_EVERYONE = false;
+/** Every client gets swap-without-start (not only internal accounts). On since 3 Dec 2026; false rolls it back: one OTA. */
+export const SWAP_WITHOUT_START_EVERYONE = true;
 
 /** Whether a pick in the Swap sheet only changes today's card (stored, with Undo) instead of starting the workout. */
 export function swapWithoutStartOn({ everyone, internal }: { everyone: boolean; internal: boolean }): boolean {

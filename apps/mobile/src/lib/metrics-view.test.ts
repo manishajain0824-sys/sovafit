@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { customMetricDefinition, type CustomMetricRecord, type MetricEntry, type MetricTileKey } from '@caltracker/shared';
 import {
+  METRIC_NAME_TAKEN,
+  METRIC_NAME_TAKEN_BY_COACH,
   METRIC_OWNER_LINE,
   addMetricHint,
   clientCanDelete,
@@ -9,6 +11,7 @@ import {
   lastValueLine,
   logChoices,
   metricHistory,
+  metricNameTakenText,
   metricRows,
   metricSourceLabel,
   metricsTile,
@@ -200,5 +203,26 @@ describe('pendingLogStep (the log sheet for a metric just added)', () => {
   });
   it('drops it when the reload failed or finished without the new metric (no surprise sheet later)', () => {
     expect(pendingLogStep(loading, { onScreen: false, sheetOpen: false, reloading: false })).toBe('drop');
+  });
+});
+
+describe('name clash words (Add a metric, Rename…)', () => {
+  const cm = (over: Partial<CustomMetricRecord>): CustomMetricRecord => ({
+    id: 'c1', name: 'Waist', kind: 'length', unit_label: 'cm', min: 0, max: 300, decimals: 1, archived_at: null,
+    client_id: null, created_by_role: 'coach', ...over,
+  });
+  it('says the client already has it when one of their own live metrics has that name (any case)', () => {
+    expect(metricNameTakenText(' waist ', [cm({ client_id: 'me', created_by_role: 'client' })])).toBe(METRIC_NAME_TAKEN);
+  });
+  it("says the coach tracks it for a coach metric (every client, this client, or hidden from the app)", () => {
+    expect(metricNameTakenText('Waist', [cm({})])).toBe(METRIC_NAME_TAKEN_BY_COACH);
+    expect(metricNameTakenText('Waist', [cm({ client_id: 'me' })])).toBe(METRIC_NAME_TAKEN_BY_COACH);
+    // A metric the client cannot see (hidden or not read) is not in their list: still the coach's.
+    expect(metricNameTakenText('Hip', [cm({})])).toBe(METRIC_NAME_TAKEN_BY_COACH);
+    expect(METRIC_NAME_TAKEN_BY_COACH).toBe('Your coach already tracks a metric with that name.');
+  });
+  it("ignores the client's removed metrics and the one being renamed", () => {
+    expect(metricNameTakenText('Waist', [cm({ created_by_role: 'client', archived_at: '2026-12-01T00:00:00Z' })])).toBe(METRIC_NAME_TAKEN_BY_COACH);
+    expect(metricNameTakenText('Waist', [cm({ created_by_role: 'client' })], 'c1')).toBe(METRIC_NAME_TAKEN_BY_COACH);
   });
 });

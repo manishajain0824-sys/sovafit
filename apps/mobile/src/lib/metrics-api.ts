@@ -35,6 +35,7 @@ import {
   type MetricsBundle,
 } from './metrics-logic';
 import { requireMyId } from './me';
+import { METRIC_NAME_TAKEN } from './metrics-view';
 import { supabase } from './supabase';
 
 export const METRICS_LOAD_FAILED = 'Something went wrong. Pull down to try again.';
@@ -45,9 +46,8 @@ export const METRIC_ADD_FAILED = 'Could not add that metric. Check your connecti
 export const METRIC_INVALID = 'Enter a name of up to 40 characters, and a unit of up to 10.';
 export const METRIC_RENAME_FAILED = 'Could not rename that metric. Check your connection and try again.';
 export const METRIC_REMOVE_FAILED = 'Could not remove that metric. Check your connection and try again.';
-export const METRIC_NAME_TAKEN = 'You already have a metric with that name.';
 
-/** Adding or renaming a metric to a name the client (or every client) already has. */
+/** Adding or renaming a metric to a name the client (or every client) already has: metricNameTakenText says whose. */
 export class MetricNameTakenError extends Error {
   constructor() {
     super(METRIC_NAME_TAKEN);

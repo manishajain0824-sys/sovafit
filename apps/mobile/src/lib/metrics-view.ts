@@ -16,6 +16,7 @@ import {
   metricUnit,
   type AnyMetricDefinition,
   type CustomMetricKind,
+  type CustomMetricRecord,
   type IsoDate,
   type MetricEntry,
   type MetricRange,
@@ -209,4 +210,20 @@ export function addMetricHint(kind: CustomMetricKind, units: Units): string {
   if (kind === 'weight') return `Shown in your units: ${units === 'lb' ? 'pounds' : 'kilograms'}.`;
   if (kind === 'percent') return 'Shown as a percent.';
   return 'A plain number, with a unit if you like.';
+}
+
+export const METRIC_NAME_TAKEN = 'You already have a metric with that name.';
+export const METRIC_NAME_TAKEN_BY_COACH = 'Your coach already tracks a metric with that name.';
+
+/**
+ * The words for a name clash on Add a metric or Rename… (the database refuses it with 23505 but does not say whose
+ * metric it clashes with). It is the client's own when one of their live metrics has that name (any case); otherwise it
+ * is the coach's: one for every client or for this client alone, shown or hidden from the client's Metrics screen.
+ */
+export function metricNameTakenText(name: string, customs: readonly CustomMetricRecord[], renamingId?: string): string {
+  const wanted = name.trim().toLowerCase();
+  const own = customs.some(
+    (c) => c.id !== renamingId && c.archived_at === null && c.created_by_role === 'client' && c.name.trim().toLowerCase() === wanted,
+  );
+  return own ? METRIC_NAME_TAKEN : METRIC_NAME_TAKEN_BY_COACH;
 }

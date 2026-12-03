@@ -263,6 +263,7 @@ export function MetricsScreenV2() {
           workspaceId={workspace.workspaceId}
           userId={userId}
           units={units}
+          customs={metrics.data?.customs ?? []}
           onClose={() => setAddOpen(false)}
           onAdded={(key) => {
             setAddOpen(false);
@@ -273,7 +274,7 @@ export function MetricsScreenV2() {
         />
       ) : null}
 
-      <RenameMetricSheet metric={renaming} onClose={() => setRenaming(null)} onRenamed={reload} />
+      <RenameMetricSheet metric={renaming} customs={metrics.data?.customs ?? []} onClose={() => setRenaming(null)} onRenamed={reload} />
 
       <MenuSheet
         title={menu ? menu.row.label : null}

@@ -8,12 +8,16 @@ vi.mock('./session', () => ({ useSession: vi.fn() }));
 const { SWAP_WITHOUT_START_EVERYONE, swapWithoutStartOn, swapPickStarts } = await import('./swap-without-start-flag');
 
 describe('swap without start switch', () => {
-  it('ships to internal accounts only (SWAP_WITHOUT_START_EVERYONE is off)', () => {
-    expect(SWAP_WITHOUT_START_EVERYONE).toBe(false);
+  it('ships to every client (SWAP_WITHOUT_START_EVERYONE is on, 3 Dec 2026)', () => {
+    expect(SWAP_WITHOUT_START_EVERYONE).toBe(true);
   });
-  it('an internal account gets it; every other client keeps the old swap (a pick starts at once)', () => {
+  it('every client gets it now, internal or not', () => {
     expect(swapWithoutStartOn({ everyone: SWAP_WITHOUT_START_EVERYONE, internal: true })).toBe(true);
-    expect(swapWithoutStartOn({ everyone: SWAP_WITHOUT_START_EVERYONE, internal: false })).toBe(false);
+    expect(swapWithoutStartOn({ everyone: SWAP_WITHOUT_START_EVERYONE, internal: false })).toBe(true);
+  });
+  it('switched off again: only internal accounts get it; every other client keeps the old swap', () => {
+    expect(swapWithoutStartOn({ everyone: false, internal: true })).toBe(true);
+    expect(swapWithoutStartOn({ everyone: false, internal: false })).toBe(false);
   });
   it('rolled out to everyone: every client gets it, internal or not', () => {
     expect(swapWithoutStartOn({ everyone: true, internal: false })).toBe(true);

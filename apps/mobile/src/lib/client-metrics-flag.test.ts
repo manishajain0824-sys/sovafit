@@ -8,12 +8,16 @@ vi.mock('./session', () => ({ useSession: vi.fn() }));
 const { CLIENT_METRICS_EVERYONE, clientMetricsOn } = await import('./client-metrics-flag');
 
 describe('client metrics switch', () => {
-  it('ships to internal accounts only (CLIENT_METRICS_EVERYONE is off)', () => {
-    expect(CLIENT_METRICS_EVERYONE).toBe(false);
+  it('ships to every client (CLIENT_METRICS_EVERYONE is on, 3 Dec 2026)', () => {
+    expect(CLIENT_METRICS_EVERYONE).toBe(true);
   });
-  it('an internal account gets the new Metrics screen; every other client keeps the old one', () => {
+  it('every client gets the new Metrics screen now, internal or not', () => {
     expect(clientMetricsOn({ everyone: CLIENT_METRICS_EVERYONE, internal: true })).toBe(true);
-    expect(clientMetricsOn({ everyone: CLIENT_METRICS_EVERYONE, internal: false })).toBe(false);
+    expect(clientMetricsOn({ everyone: CLIENT_METRICS_EVERYONE, internal: false })).toBe(true);
+  });
+  it('switched off again: only internal accounts get it; every other client keeps the old one', () => {
+    expect(clientMetricsOn({ everyone: false, internal: true })).toBe(true);
+    expect(clientMetricsOn({ everyone: false, internal: false })).toBe(false);
   });
   it('rolled out to everyone: every client gets it, internal or not', () => {
     expect(clientMetricsOn({ everyone: true, internal: false })).toBe(true);

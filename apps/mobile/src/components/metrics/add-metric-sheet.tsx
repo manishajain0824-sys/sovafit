@@ -9,6 +9,7 @@ import {
   validateClientMetric,
   validateCustomMetricName,
   type CustomMetricKind,
+  type CustomMetricRecord,
   type MetricTileKey,
   type Units,
 } from '@caltracker/shared';
@@ -16,8 +17,8 @@ import { Button, ErrorText, TextField } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
 import type { ShownError } from '@/lib/error-shown';
-import { METRIC_ADD_FAILED, METRIC_NAME_TAKEN, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, renameMyMetric } from '@/lib/metrics-api';
-import { addMetricHint } from '@/lib/metrics-view';
+import { METRIC_ADD_FAILED, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, renameMyMetric } from '@/lib/metrics-api';
+import { addMetricHint, metricNameTakenText } from '@/lib/metrics-view';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -37,6 +38,7 @@ export function AddMetricSheet({
   workspaceId,
   userId,
   units,
+  customs,
   onClose,
   onAdded,
 }: {
@@ -44,6 +46,8 @@ export function AddMetricSheet({
   workspaceId: string;
   userId: string;
   units: Units;
+  /** The custom metrics the client can see (to tell their own name clash from the coach's). */
+  customs: readonly CustomMetricRecord[];
   onClose: () => void;
   onAdded: (key: MetricTileKey) => void;
 }) {
@@ -81,7 +85,7 @@ export function AddMetricSheet({
       const { id } = await addMyMetric(workspaceId, userId, input);
       onAdded(customMetricKey(id));
     } catch (e) {
-      setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: METRIC_NAME_TAKEN } : { code: 'measure_add_failed', text: METRIC_ADD_FAILED });
+      setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: metricNameTakenText(input.name, customs) } : { code: 'measure_add_failed', text: METRIC_ADD_FAILED });
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -172,11 +176,14 @@ export function AddMetricSheet({
 /** Rename… on the client's own metric (its ⋯ menu): the name, then Save name. */
 export function RenameMetricSheet({
   metric,
+  customs,
   onClose,
   onRenamed,
 }: {
   /** The metric being renamed; null hides the sheet. */
   metric: { id: string; name: string } | null;
+  /** The custom metrics the client can see (to tell their own name clash from the coach's). */
+  customs: readonly CustomMetricRecord[];
   onClose: () => void;
   onRenamed: () => void;
 }) {
@@ -213,7 +220,7 @@ export function RenameMetricSheet({
       onRenamed();
       onClose();
     } catch (e) {
-      setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: METRIC_NAME_TAKEN } : { code: 'measure_rename_failed', text: METRIC_RENAME_FAILED });
+      setError(e instanceof MetricNameTakenError ? { code: 'measure_name_taken', text: metricNameTakenText(checked.value, customs, metric.id) } : { code: 'measure_rename_failed', text: METRIC_RENAME_FAILED });
     } finally {
       savingRef.current = false;
       setSaving(false);
