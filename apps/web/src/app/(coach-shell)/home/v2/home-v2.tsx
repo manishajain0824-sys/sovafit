@@ -20,6 +20,7 @@ import { collapsedSummaries } from '@/lib/home-v2/summary';
 import { RowActionToast } from '@/components/row-toast';
 import { lastMinutesByWorkout, upcomingRows } from '@/lib/home-v2/upcoming';
 import { useBrowserToday } from '@/lib/local-today';
+import { useUrlChoice } from '@/lib/url-state';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ClientSearch } from '../client-search';
 import { HomeSkeleton } from '../home-skeleton';
@@ -29,7 +30,7 @@ import home from '../home.module.css';
 import { EditHome } from './edit-home';
 import { OverviewTiles, PeriodPicker } from './overview';
 import { SectionCard } from './section-card';
-import { ATTENTION_SHOWN, ActivityList, AttentionBody, QuickActions, UpcomingList, attentionView } from './sections';
+import { ATTENTION_FILTERS, ATTENTION_SHOWN, ActivityList, AttentionBody, QuickActions, UpcomingList, attentionView } from './sections';
 import type { AttentionFilter } from '@/lib/home-attention';
 import styles from './v2.module.css';
 
@@ -54,7 +55,7 @@ function useSaver(supabase: Supabase, workspaceId: string, userId: string) {
 }
 
 /**
- * The redesigned Home (internal accounts first; HOME_V2_EVERYONE in lib/home-v2.ts): the coach's sections in his order,
+ * The redesigned Home (every coach; HOME_V2_EVERYONE in lib/home-v2.ts): the coach's sections in his order,
  * each hideable and collapsible, saved per coach across devices (coach_home_prefs). `home` is the same data today's
  * Home reads; this adds the layout, the overview numbers, exercise counts and recent activity.
  */
@@ -77,7 +78,8 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
   const editButton = useRef<HTMLButtonElement>(null);
   const refocusEdit = useRef(false);
   const changes = useRef(0);
-  const [attentionFilter, setAttentionFilter] = useState<AttentionFilter>('all');
+  // The picked chip is kept in the address (?needs=), as on today's Home, so Back to Home or a reload keeps it.
+  const [attentionFilter, setAttentionFilter] = useUrlChoice<AttentionFilter>('needs', ATTENTION_FILTERS, 'all');
   const [attentionAll, setAttentionAll] = useState(false);
   useEffect(() => {
     if (editing || !refocusEdit.current) return;

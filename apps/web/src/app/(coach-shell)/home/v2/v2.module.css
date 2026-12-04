@@ -141,7 +141,7 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
 .quickAction:hover { background: var(--ct-fill); }
 @media (max-width: 599.98px) {
   .quick { gap: var(--ct-space-2); }
-  .quickAction { gap: 6px; padding: 0 var(--ct-space-2); font-size: 15px; white-space: nowrap; }
+  .quickAction { gap: 6px; padding: 0 var(--ct-space-2); font-size: var(--ct-size-body); white-space: nowrap; }
 }
 .quickAction svg { color: var(--ct-copper-text); }
 

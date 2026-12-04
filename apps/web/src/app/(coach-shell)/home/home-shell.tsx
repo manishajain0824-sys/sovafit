@@ -20,11 +20,13 @@ type Loaded = { home: HomeLoad; at: number };
 export function HomeShell() {
   const coach = useCoach();
   const on = homeV2On({ everyone: HOME_V2_EVERYONE, internal: useInternalAccount() });
-  // Today's Home at once unless this browser already knows the coach is internal (lib/home-v2.ts); the answer, when it
-  // lands, switches only an internal coach (once, on his first visit in this browser) and is remembered.
-  const [hint] = useState(() => readHomeV2Hint(coach.userId));
+  // With HOME_V2_EVERYONE the redesigned Home shows at once for every coach: no hint, no wait for the internal answer.
+  // Team-only (the flag off): today's Home at once unless this browser already knows the coach is internal
+  // (lib/home-v2.ts); the answer, when it lands, switches only an internal coach (once per browser) and is remembered.
+  // The hint is neither read nor written while the flag is on, so a rollback can't flash the new Home from stale hints.
+  const [hint] = useState(() => !HOME_V2_EVERYONE && readHomeV2Hint(coach.userId));
   useEffect(() => {
-    if (on !== null) writeHomeV2Hint(coach.userId, on);
+    if (!HOME_V2_EVERYONE && on !== null) writeHomeV2Hint(coach.userId, on);
   }, [on, coach.userId]);
   const v2 = homeV2Shown(on, hint);
   const supabase = useMemo(() => createBrowserSupabase(), []);
