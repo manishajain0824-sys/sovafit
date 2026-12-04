@@ -1,0 +1,30 @@
+# OTA evidence flow (crash drill A, docs/runbooks/ios-sim-cloud.md): fresh install, then three cold starts with a
+# screenshot each. Start 1 runs the build's own JS and downloads the newest staging update in the background; start 2
+# runs that update; start 3 shows what happens after (crash loop, rollback or recovery). Nothing is asserted: a
+# crashing update closes the app, and the evidence (screenshots, video, device log, expo-updates DB) is the result.
+appId: app.caltracker.client
+name: ota-open-twice
+---
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+# No sleep command in Maestro: wait for something that never appears. 30 s lets the update download.
+- extendedWaitUntil:
+    visible: 'never-shown-ota-wait'
+    timeout: 30000
+    optional: true
+- takeScreenshot: start-1-embedded
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: 'never-shown-ota-wait'
+    timeout: 15000
+    optional: true
+- takeScreenshot: start-2-update
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: 'never-shown-ota-wait'
+    timeout: 15000
+    optional: true
+- takeScreenshot: start-3-after
