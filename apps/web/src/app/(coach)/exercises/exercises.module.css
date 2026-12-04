@@ -121,7 +121,9 @@
 /* Search and chips stick to the top while the list scrolls under them (the whole page scrolls, not a box). */
 .phoneBar {
   position: sticky;
-  top: 0;
+  /* Below the status bar in a home-screen app, painting the strip above it too (0 and no strip in Safari). */
+  top: env(safe-area-inset-top);
+  box-shadow: 0 calc(-1 * env(safe-area-inset-top)) 0 var(--ct-bg);
   z-index: 2;
   display: flex;
   flex-direction: column;

@@ -64,6 +64,17 @@ export function themeChrome(appearance: Appearance, refresh = false, darkRefresh
 }
 
 /**
+ * The root layout's viewport (generateViewport): the chrome colours, plus `viewport-fit=cover`. Without it iOS reports
+ * every env(safe-area-inset-*) as 0, yet a home-screen web app on iPadOS / iOS 26 draws the page under its status bar,
+ * so the coach sidebar's logo and the page header sat under the clock. With it the insets are real and the coach shell
+ * pads by them (app/(coach)/coach.module.css); in a desktop browser and Safari's own window they stay 0. Also reaches
+ * the prebuilt shell pages worker.ts serves, which are rendered with this same layout.
+ */
+export function pageViewport(appearance: Appearance, refresh = false, darkRefresh = false) {
+  return { viewportFit: 'cover' as const, ...themeChrome(appearance, refresh, darkRefresh) };
+}
+
+/**
  * Switches this browser to an appearance at once: the page's `data-theme`, the cookie the server reads on the next
  * page, and the browser bar colour (`<meta name="theme-color">`), rebuilt for the choice: one colour for Light or
  * Dark, a light and a dark one (by media query) for Match my device.

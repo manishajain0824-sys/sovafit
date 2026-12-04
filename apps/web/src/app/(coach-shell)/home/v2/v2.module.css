@@ -29,8 +29,8 @@
 }
 .iconButton:hover { background: var(--ct-fill); }
 .dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
-/* iPhone: Messages is a tab with its own dot, so the header leaves it out; the bell is here (iPad and desktop have it
-   in the menu). */
+/* iPhone: Messages is a tab with its own dot, so the header leaves it out; the phone bell is here (iPad and desktop
+   use the header bell beside Messages). */
 .bell { display: none; }
 @media (max-width: 599.98px) {
   .messages { display: none; }

@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { toThemedCssVariables } from '@caltracker/design-tokens';
 import { DARK_LOOK_COOKIE, DARK_LOOK_ON, darkLookOnFromCookie, darkRefreshCss } from '@/lib/dark-refresh';
 import { LOOK_COOKIE, LOOK_ON, lightRefreshCss, lookOnFromCookie } from '@/lib/light-refresh';
-import { THEME_COOKIE, appearanceFromCookie, themeChrome } from '@/lib/theme';
+import { THEME_COOKIE, appearanceFromCookie, pageViewport } from '@/lib/theme';
 import { ChunkReload } from '@/components/chunk-reload';
 import './globals.css';
 
@@ -42,7 +42,7 @@ async function darkRefreshLook() {
 }
 
 export async function generateViewport(): Promise<Viewport> {
-  return themeChrome(await savedAppearance(), (await refreshLook()) !== undefined, (await darkRefreshLook()) !== undefined);
+  return pageViewport(await savedAppearance(), (await refreshLook()) !== undefined, (await darkRefreshLook()) !== undefined);
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

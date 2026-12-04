@@ -2,8 +2,8 @@
 .skipLink {
   position: fixed;
   z-index: 100;
-  top: var(--ct-space-2);
-  left: var(--ct-space-2);
+  top: calc(var(--ct-space-2) + env(safe-area-inset-top));
+  left: calc(var(--ct-space-2) + env(safe-area-inset-left));
   display: inline-flex;
   align-items: center;
   min-height: var(--ct-tap-min);
@@ -18,9 +18,13 @@
 .skipLink:focus-visible, .skipLink:focus { transform: none; }
 .content:focus { outline: none; }
 
+/* Safe areas: the root layout opts into viewport-fit=cover, so env(safe-area-inset-*) reports what the status bar,
+   the notch and the home indicator cover (a home-screen web app on iPad or iPhone draws under its status bar). Every
+   inset is 0 in a desktop browser and in Safari's own window, so there the layout is exactly as without them. The
+   sidebar column grows by the left inset (a phone on its side, notch on the left) and pads its own content past it. */
 .shell {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: calc(232px + env(safe-area-inset-left)) minmax(0, 1fr);
   min-height: 100dvh;
 }
 
@@ -31,7 +35,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--ct-space-4);
-  padding: var(--ct-space-4-5) var(--ct-space-3-5);
+  /* The logo starts clear of the status bar: its usual gap when there is none (inset 0: exactly as before), and that gap
+     plus 8 px more under the bar when there is one, so it is never under the bar's blur. */
+  --coach-sidebar-top: var(--ct-space-4-5);
+  padding: calc(var(--coach-sidebar-top) + env(safe-area-inset-top) + min(env(safe-area-inset-top), var(--ct-space-2))) var(--ct-space-3-5)
+    calc(var(--ct-space-4-5) + env(safe-area-inset-bottom)) calc(var(--ct-space-3-5) + env(safe-area-inset-left));
   /* Dark refresh (lib/dark-refresh.ts): its own surface and a fine edge line. */
   background: var(--ctx-sidebar, var(--ct-bg));
   border-right: 1px solid var(--ctx-sidebar-edge, var(--ct-divider));
@@ -150,15 +158,24 @@
   --coach-content-top: 28px;
   --coach-content-x: var(--ct-space-10);
   min-width: 0;
-  padding: var(--coach-content-top) var(--coach-content-x) var(--ct-space-12);
+  /* Plus the safe areas (0 outside a home-screen app): the page starts below the status bar and clear of a notch on the
+     right. The left one belongs to the sidebar column, except on a phone (no sidebar, below). */
+  padding: calc(var(--coach-content-top) + env(safe-area-inset-top)) calc(var(--coach-content-x) + env(safe-area-inset-right))
+    var(--ct-space-12) var(--coach-content-x);
 }
 
 /* Below 1200 px (iPad portrait and landscape, small laptops) the sidebar becomes a 76 px rail so the calendar, program
    grid and builder get the width. Each item keeps a short label under its icon (touch has no hover tooltips). The rail
    still scrolls, so Profile stays reachable on short screens (zoom, split view). */
 @media (max-width: 1199.98px) {
-  .shell { grid-template-columns: 76px minmax(0, 1fr); }
-  .sidebar { padding: var(--ct-space-3-5) var(--ct-space-1); align-items: center; gap: var(--ct-space-3); }
+  .shell { grid-template-columns: calc(76px + env(safe-area-inset-left)) minmax(0, 1fr); }
+  .sidebar {
+    --coach-sidebar-top: var(--ct-space-3-5);
+    padding: calc(var(--coach-sidebar-top) + env(safe-area-inset-top) + min(env(safe-area-inset-top), var(--ct-space-2))) var(--ct-space-1)
+      calc(var(--ct-space-3-5) + env(safe-area-inset-bottom)) calc(var(--ct-space-1) + env(safe-area-inset-left));
+    align-items: center;
+    gap: var(--ct-space-3);
+  }
   .brand { padding: 0; align-items: center; gap: var(--ct-space-3); }
   .logoFull, .workspace { display: none; }
   .logoMark { display: inline-flex; font-size: 22px; }
@@ -191,11 +208,10 @@
    groups. The rail stays 76 px (a wider one squeezes the program grid), and the whole rail fits a landscape iPad in
    Safari (1180 x 746) with a clear gap before Help. */
 @media (min-width: 600px) and (max-width: 1199.98px) {
-  .sidebar { padding-top: var(--ct-space-2); padding-left: 0; padding-right: 0; }
-  /* The owl and the notification bell share the top row (a 44 px bell under the owl made the rail 42 px too tall for
-     the 1180 x 746 Safari window). The owl shrinks a little so both fit the 75 px rail. */
-  .brand { flex-direction: row; justify-content: center; gap: 2px; }
-  .logoMark { font-size: 16px; }
+  .sidebar { --coach-sidebar-top: var(--ct-space-2); padding-left: env(safe-area-inset-left); padding-right: 0; }
+  /* The owl alone at the top, centred, at the rail's own size (22 px, above): the notification bell is in each page's
+     header on iPad (notifications/bell.tsx), so it no longer squeezes the owl against the rail's edge. */
+  .brand { flex-direction: row; justify-content: center; }
   .navItem { width: calc(100% - var(--ct-space-1)); min-height: 0; height: 52px; padding: 0; }
   /* On the icon's top-right corner (as on the phone tab bar), not the item's, so even "99+" stays inside the item. */
   .navBadge { top: 1px; left: calc(50% + 4px); right: auto; }
@@ -217,6 +233,7 @@
    "Option B"). The sheet is the sidebar itself, restyled; CoachSidebar opens it. The bar stays put while scrolling. */
 @media (max-width: 599.98px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
+  .content { padding-left: calc(var(--coach-content-x) + env(safe-area-inset-left)); }
   /* The tab bar's height. The page keeps that much room (and a little more) under its last thing, so the bar never
      covers it. Toasts and bottom bars lift by --coach-menu-room (calendar and program toasts use it). */
   .shell { --coach-menu-room: calc(64px + env(safe-area-inset-bottom)); }
@@ -232,7 +249,8 @@
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     height: var(--coach-menu-room);
-    padding: 0 var(--ct-space-1) calc(var(--ct-space-1) + env(safe-area-inset-bottom));
+    padding: 0 calc(var(--ct-space-1) + env(safe-area-inset-right)) calc(var(--ct-space-1) + env(safe-area-inset-bottom))
+      calc(var(--ct-space-1) + env(safe-area-inset-left));
     border-top: 1px solid var(--ctx-tab-bar-edge, var(--ct-divider));
     background: var(--ctx-tab-bar, var(--ct-bg));
     box-shadow: var(--ctx-tab-bar-shadow, none);
@@ -316,7 +334,7 @@
     height: auto;
     max-height: calc(100dvh - 40px - var(--coach-menu-room));
     gap: var(--ct-space-2-5);
-    padding: var(--ct-space-3-5) var(--ct-space-4) 18px;
+    padding: var(--ct-space-3-5) calc(var(--ct-space-4) + env(safe-area-inset-right)) 18px calc(var(--ct-space-4) + env(safe-area-inset-left));
     border-right: 0;
     border-radius: 26px 26px 0 0;
     background: var(--ct-bg);

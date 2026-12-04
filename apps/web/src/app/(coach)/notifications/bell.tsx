@@ -28,15 +28,20 @@ export function NotificationProvider({ userId, workspaceId, initial, children }:
 type List = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; items: CoachNotificationItem[] };
 
 /**
- * The coach's bell: a client logged or changed a metric value. Desktop: beside the logo in the sidebar; iPad: at the
- * top of the rail (both open a panel beside the menu, the page stays as it is); iPhone: top right of each main page's
- * header (a bottom sheet). Each placement shows only at its own size. The count comes from NotificationProvider (one
+ * The coach's bell: a client logged or changed a metric value. Desktop: beside the logo in the sidebar (a panel beside
+ * the menu, the page stays as it is); iPad and iPhone: top right of each main page's header, as on the redesigned Home
+ * (iPad: a panel under the bell; iPhone: a bottom sheet). The iPad rail has no bell: beside the owl in a 76 px rail it
+ * crowded the logo off the rail's edge (Luis, 2026-12-04), and the rail has no height to spare for a row of its own on a
+ * landscape iPad. Each placement shows only at its own size. The count comes from NotificationProvider (one
  * Realtime subscription for every bell); the list loads when the panel opens.
  */
-/** The CSS class of each placement ('header' is the redesigned Home's page header on iPad and desktop). */
-const PLACEMENT_CLASS = { sidebar: styles.sidebar, rail: styles.rail, phone: styles.phone, header: styles.pageHeaderBell } as const;
+/**
+ * The CSS class of each placement: 'header' is the redesigned Home's page header on iPad and desktop; 'phone' is every
+ * other main page's header, on iPhone and iPad.
+ */
+const PLACEMENT_CLASS = { sidebar: styles.sidebar, phone: styles.phone, header: styles.pageHeaderBell } as const;
 
-export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' | 'phone' | 'header' }) {
+export function NotificationBell({ placement }: { placement: 'sidebar' | 'phone' | 'header' }) {
   const state = useNotificationState();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -68,7 +73,14 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' 
           </span>
         ) : null}
       </button>
-      {open ? <Panel sheet={placement === 'phone'} under={placement === 'header'} trigger={buttonRef} close={close} /> : null}
+      {open ? (
+        <Panel
+          sheet={placement === 'phone' && window.matchMedia(PHONE_QUERY).matches}
+          under={placement !== 'sidebar'}
+          trigger={buttonRef}
+          close={close}
+        />
+      ) : null}
     </>
   );
 }
@@ -118,7 +130,8 @@ function Panel({
     if (pathname !== openedOn.current) close(false);
   }, [pathname, close]);
 
-  // Beside the menu (sidebar or rail), level with the top of the window; the iPhone sheet is placed by CSS.
+  // Beside the desktop sidebar, level with the top of the window, or under a page header's bell; the iPhone sheet is
+  // placed by CSS.
   useLayoutEffect(() => {
     if (sheet) return;
     const position = () => {

@@ -587,7 +587,9 @@
     max-width: none;
     height: 100dvh;
     margin: 0;
-    padding: var(--ct-space-3) var(--ct-space-4) 0;
+    /* Full screen: clear of the status bar and a notch in a home-screen app (0 in Safari). */
+    padding: calc(var(--ct-space-3) + env(safe-area-inset-top)) calc(var(--ct-space-4) + env(safe-area-inset-right)) 0
+      calc(var(--ct-space-4) + env(safe-area-inset-left));
     border-radius: 0;
   }
 }
