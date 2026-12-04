@@ -93,6 +93,27 @@ describe('pinPoints', () => {
     expect(pinPoints('quads', 'centre', 'front')).toHaveLength(2);
   });
 
+  // The phone's numbered ring is 15 pt; at the narrowest Injuries figure (206 pt wide) that is about 14.6 units.
+  const PHONE_RING = (15 * 200) / 206;
+
+  it('puts an adductor pin on the inner thigh, clear of the groin and the midline (owner, Dec 2026)', () => {
+    const [right] = pinPoints('adductors', 'R', 'front');
+    const [left] = pinPoints('adductors', 'L', 'front');
+    // Front view: the client's right is the viewer's left.
+    expect(right!.x + PHONE_RING).toBeLessThan(100);
+    expect(left!.x - PHONE_RING).toBeGreaterThan(100);
+    expect(left).toEqual({ x: 200 - right!.x, y: right!.y });
+    // The crotch is at y = 222: the whole ring sits below it.
+    for (const p of [right!, left!]) expect(p.y - PHONE_RING).toBeGreaterThan(236);
+    expect(pinPoints('adductors', 'both', 'front')).toEqual([left, right]);
+  });
+
+  it('keeps the TFL pin off the hip’s tap area', () => {
+    const [tfl] = pinPoints('tfl', 'R', 'front');
+    const [hip] = pinPoints('hip', 'R', 'front');
+    expect(Math.hypot(tfl!.x - hip!.x, tfl!.y - hip!.y)).toBeGreaterThan(10);
+  });
+
   it('has no pin on a view without the region', () => {
     expect(pinPoints('glute_medius', 'L', 'front')).toEqual([]);
     expect(pinPoints('chest', 'R', 'back')).toEqual([]);
