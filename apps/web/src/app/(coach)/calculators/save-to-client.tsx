@@ -11,6 +11,9 @@ import { metricsTabHref } from '@/lib/metrics-paths';
 import { saveMetricEntry } from '../clients/[clientId]/metrics/actions';
 import styles from './calculators.module.css';
 
+/** The clients "Save to a client" can pick: current, not paused. `ok: false` when they couldn't be loaded. */
+export type ClientList = { ok: true; clients: ComboClient[]; pausedLeftOut: number } | { ok: false };
+
 /**
  * "Save to a client": the result goes to the client's Metrics as a coach-entered Body fat or VO2 max value on the date
  * measured, through the same server action (and RLS) as "+ Log metric". Nothing new is stored anywhere else.
@@ -18,12 +21,15 @@ import styles from './calculators.module.css';
 export function SaveToClient({
   metricKey,
   value,
-  clients,
+  clientList,
+  waiting,
 }: {
   metricKey: 'body_fat_pct' | 'vo2_max';
   /** The stored value (%, mL/kg/min), already rounded to the 1 decimal shown; null while there is no result. */
   value: number | null;
-  clients: readonly ComboClient[];
+  clientList: ClientList;
+  /** Why there is no result yet (blank or highlighted fields), shown as Save's reason. */
+  waiting: string;
 }) {
   const today = useLocalToday();
   const metric = METRIC_CATALOGUE[metricKey];
@@ -38,7 +44,7 @@ export function SaveToClient({
   const parsedDate = IsoDateSchema.safeParse(measuredOn);
   const dateError = !parsedDate.success ? 'Pick a date.' : parsedDate.data > today ? "The date can't be in the future." : null;
   const inRange = value !== null && isMetricInRange(metricKey, value);
-  const reason = value === null ? 'Fill in the calculator first.' : !inRange ? `${metric.label} must be ${metric.min}–${metric.max} to save.` : null;
+  const reason = value === null ? waiting : !inRange ? `${metric.label} must be ${metric.min}–${metric.max} to save.` : null;
 
   async function save() {
     setSaved(null);
@@ -66,14 +72,28 @@ export function SaveToClient({
     }
   }
 
+  const heading = (
+    <h2 id={`save-${metricKey}`} className={styles.sectionHeading} data-ph-safe="">
+      Save to a client
+    </h2>
+  );
+  if (!clientList.ok) {
+    return (
+      <section className={styles.save} aria-labelledby={`save-${metricKey}`}>
+        {heading}
+        <ErrorText code="calc_clients_load_failed" />
+      </section>
+    );
+  }
+  const { clients, pausedLeftOut } = clientList;
   return (
-    <section className={styles.save} aria-labelledby={`save-${metricKey}`}>
-      <h2 id={`save-${metricKey}`} className={styles.sectionHeading} data-ph-safe="">
-        Save to a client
-      </h2>
+    <section className={styles.save} aria-labelledby={`save-${metricKey}`} data-calc-save="">
+      {heading}
       {clients.length === 0 ? (
         <p className={styles.muted} data-ph-safe="">
-          No clients yet. Invite one from Clients to save results to their Metrics.
+          {pausedLeftOut > 0
+            ? 'Every client is paused, so there is no one to save to. Make a client active on Clients first.'
+            : 'No clients yet. Invite one from Clients to save results to their Metrics.'}
         </p>
       ) : (
         <>
@@ -93,6 +113,11 @@ export function SaveToClient({
               dropdown={{ prefix: 'Client:' }}
               className={styles.saveClient}
             />
+            {pausedLeftOut > 0 ? (
+              <p className={styles.muted} data-ph-safe="">
+                Paused clients aren’t listed: a value can’t be saved for them.
+              </p>
+            ) : null}
             <TextField
               label="Date measured"
               type="date"
@@ -106,7 +131,7 @@ export function SaveToClient({
           </div>
           <Button
             type="button"
-            variant="secondary"
+            variant="primary"
             onClick={() => void save()}
             pending={pending}
             disabled={reason !== null || dateError !== null}

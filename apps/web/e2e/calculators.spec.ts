@@ -58,7 +58,7 @@ test('body fat: Jackson–Pollock 3-site gives 17.9 %, Fitness, with fat and lea
   await page.setViewportSize({ width: 1440, height: 900 });
   await signInAsCoach(page);
   await open(page, '/calculators/body-fat');
-  await expect(result(page)).toContainText('Fill in sex, age and every skinfold');
+  await expect(result(page).locator('[data-calc-waiting]')).toHaveText('Fill in sex, age and every skinfold to see body fat.');
   // Women's 3 sites differ from men's.
   await page.getByRole('radiogroup', { name: 'Sex' }).getByRole('radio', { name: 'Female', exact: true }).check();
   await expect(box(page, 'Triceps (mm)')).toBeVisible();
@@ -67,8 +67,13 @@ test('body fat: Jackson–Pollock 3-site gives 17.9 %, Fitness, with fat and lea
   await expect(box(page, 'Triceps (mm)')).toHaveCount(0);
   for (const name of ['Age (years)', 'Chest (mm)']) await expect(box(page, name)).toHaveAttribute('inputmode', 'decimal');
   await expect(result(page)).toContainText('17.9');
-  await expect(result(page)).toContainText('Fitness');
-  await expect(result(page)).toContainText('Jackson–Pollock 3-site');
+  await expect(result(page)).toContainText('Fitness · ACE chart for men');
+  // The method sits in a closed "How it's calculated" at the bottom.
+  const how = result(page).locator('details');
+  await expect(how).not.toHaveAttribute('open');
+  await how.locator('summary').click();
+  await expect(how).toContainText('Jackson–Pollock 3-site');
+  await expect(how).toContainText('Sum of skinfolds 60.0 mm');
   await expect(result(page)).toContainText('An estimate');
 
   // Weight (coach's unit is kg) gives fat and lean mass; the switch converts the typed weight.
@@ -86,6 +91,8 @@ test('body fat: Jackson–Pollock 3-site gives 17.9 %, Fitness, with fat and lea
   await expect(thighError).toBeVisible();
   await expect(box(page, 'Thigh (mm)')).toHaveAttribute('aria-invalid', 'true');
   await expect(result(page)).not.toContainText('17.9');
+  await expect(result(page).locator('[data-calc-waiting]')).toHaveText('Fix the highlighted fields to see the result: thigh.');
+  await expect(page.getByRole('button', { name: /^Save to/ })).toHaveAttribute('aria-disabled', 'true');
 
   // 7-site asks for seven folds.
   await page.getByRole('combobox', { name: 'Method' }).selectOption('jp7');
@@ -105,16 +112,28 @@ test('VO2 max: Omni’s example (man, 32, 78 kg, 16:10, 120 bpm) gives 42.0, Goo
   await box(page, 'Seconds').fill('10');
   await box(page, 'Heart rate at the finish (bpm)').fill('120');
   await expect(result(page)).toContainText('42.0');
-  await expect(result(page)).toContainText('Good');
+  await expect(result(page)).toContainText('Good · Cooper Institute norms, men 30–39');
   await expect(result(page)).toContainText('Rockport 1-mile walk test');
   await page.getByRole('radiogroup', { name: 'Weight unit' }).getByRole('radio', { name: 'lb', exact: true }).check();
   await expect(box(page, 'Weight (lb)')).toHaveValue('172.0');
   await expect(result(page)).toContainText('42.0');
 
+  // At the range edge, switching units keeps a valid weight valid (30 kg → 66.1 lb → 30.0 kg).
+  await box(page, 'Weight (lb)').fill('');
+  await page.getByRole('radiogroup', { name: 'Weight unit' }).getByRole('radio', { name: 'kg', exact: true }).check();
+  await box(page, 'Weight (kg)').fill('30');
+  await page.getByRole('radiogroup', { name: 'Weight unit' }).getByRole('radio', { name: 'lb', exact: true }).check();
+  await expect(box(page, 'Weight (lb)')).toHaveValue('66.1');
+  await box(page, 'Weight (lb)').blur();
+  await expect(box(page, 'Weight (lb)')).not.toHaveAttribute('aria-invalid', 'true');
+  await page.getByRole('radiogroup', { name: 'Weight unit' }).getByRole('radio', { name: 'kg', exact: true }).check();
+  await expect(box(page, 'Weight (kg)')).toHaveValue('30.0');
+  await expect(result(page).locator('[data-calc-waiting]')).toHaveCount(0);
+
   await box(page, 'Heart rate at the finish (bpm)').fill('300');
   await box(page, 'Heart rate at the finish (bpm)').blur();
   await expect(page.getByRole('alert').filter({ hasText: 'Heart rate must be 60–220 bpm.' })).toBeVisible();
-  await expect(result(page)).toContainText('Fill in sex, age, weight');
+  await expect(result(page).locator('[data-calc-waiting]')).toHaveText('Fix the highlighted fields to see the result: heart rate.');
   // Save is held back, with its reason.
   await expect(page.getByRole('button', { name: /^Save to/ })).toHaveAttribute('aria-disabled', 'true');
 });

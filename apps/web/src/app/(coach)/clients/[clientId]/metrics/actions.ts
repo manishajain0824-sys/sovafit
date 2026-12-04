@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { isMetricInRange, isMetricKey, isMetricTileKey, validateCustomMetric, validateCustomMetricName, type CustomMetricInput, type MetricTileKey } from '@caltracker/shared';
+import { billingRefusal, isMetricInRange, isMetricKey, isMetricTileKey, validateCustomMetric, validateCustomMetricName, type CustomMetricInput, type MetricTileKey } from '@caltracker/shared';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -77,7 +77,9 @@ export async function saveMetricEntry(input: SaveMetricInput): Promise<Outcome> 
   return { ok: true };
 }
 
-function failFor(error: { code?: string }): ActionFailure {
+function failFor(error: { code?: string; message?: string; hint?: string }): ActionFailure {
+  // A paused client (billing enforced): its own message, not "try again".
+  if (billingRefusal(error) === 'client_paused') return fail('client_paused', 'action:metrics.saveMetricEntry');
   if (error.code === '42501') return fail('metric_save_denied', 'action:metrics.saveMetricEntry');
   if (error.code === '23514' || error.code === '22P02') return fail('metric_invalid', 'action:metrics.saveMetricEntry');
   return fail('metric_save_failed', 'action:metrics.saveMetricEntry');

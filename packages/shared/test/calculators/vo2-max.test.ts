@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateVo2Max, rockportVo2Max, vo2Category, walkMinutes } from '../../src/calculators/vo2-max';
+import { estimateVo2Max, rockportVo2Max, vo2AgeBand, vo2Category, walkMinutes } from '../../src/calculators/vo2-max';
 import { KG_PER_LB } from '../../src/units/units';
 
 describe('rockportVo2Max (Kline et al. 1987)', () => {
@@ -67,5 +67,18 @@ describe('estimateVo2Max', () => {
   });
   it('rejects a result under 10 (implausible inputs together)', () => {
     expect(estimateVo2Max({ sex: 'female', age: 90, weightKg: 250, timeMin: 40, heartRate: 220 })).toBeNull();
+  });
+});
+
+describe('vo2AgeBand', () => {
+  it('names the table row', () => {
+    expect(vo2AgeBand(12)).toBeNull();
+    expect(vo2AgeBand(13)).toBe('13–19');
+    expect(vo2AgeBand(19)).toBe('13–19');
+    expect(vo2AgeBand(20)).toBe('20–29');
+    expect(vo2AgeBand(32)).toBe('30–39');
+    expect(vo2AgeBand(59)).toBe('50–59');
+    expect(vo2AgeBand(60)).toBe('60+');
+    expect(vo2AgeBand(90)).toBe('60+');
   });
 });

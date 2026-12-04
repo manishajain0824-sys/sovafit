@@ -1,3 +1,5 @@
+import { KG_PER_LB } from '../units/units';
+
 /** Reading the calculators' number boxes: blank, a number in range, or a fixed message saying what is allowed. */
 
 export type NumberCheck = { ok: true; value: number | null } | { ok: false; error: string };
@@ -6,7 +8,22 @@ export type NumberCheck = { ok: true; value: number | null } | { ok: false; erro
 export function parseDecimal(text: string): number | null {
   const t = text.trim().replace(',', '.');
   if (t === '') return null;
-  return /^\d*\.?\d+$|^\d+\.$/.test(t) ? Number(t) : Number.NaN;
+  // No overlapping quantifiers (CodeQL js/polynomial-redos): "12", "12.5", "12." or ".5".
+  return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(t) ? Number(t) : Number.NaN;
+}
+
+/** A kilogram range shown in pounds to 1 decimal, widened outward so a converted edge value (30 kg → 66.1 lb) stays valid. */
+export function lbRange(kg: { min: number; max: number }): { min: number; max: number } {
+  return { min: Math.floor((kg.min / KG_PER_LB) * 10) / 10, max: Math.ceil((kg.max / KG_PER_LB) * 10) / 10 };
+}
+
+/**
+ * A typed weight in kilograms, kept inside the kilogram range: a pound value at the widened lbRange edge (66.1 lb is
+ * 29.98 kg) counts as the edge itself (30 kg). The difference is under 0.05 lb, far below what a scale shows.
+ */
+export function weightInKg(value: number, unit: 'kg' | 'lb', kg: { min: number; max: number }): number {
+  const v = unit === 'kg' ? value : value * KG_PER_LB;
+  return Math.min(kg.max, Math.max(kg.min, v));
 }
 
 /**

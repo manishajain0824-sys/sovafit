@@ -9,7 +9,8 @@ import { KG_PER_LB } from '../units/units';
  * 78 kg, 16 min 10 s, 20 beats in 10 s) gives 42 mL/kg/min, which this reproduces (unit test).
  *
  * Fitness categories: The Cooper Institute for Aerobics Research, The Physical Fitness Specialist Certification
- * Manual (Dallas, TX), as reprinted in Heyward VH, Advanced Fitness Assessment and Exercise Prescription.
+ * Manual (Dallas, TX; 1997 revision), as reprinted in Heyward VH, Advanced Fitness Assessment and Exercise
+ * Prescription. (The 2005 revision has different cut-offs.)
  */
 
 export const VO2_LIMITS = {
@@ -35,7 +36,7 @@ const inRange = (v: number, r: { min: number; max: number }) => Number.isFinite(
 
 export const VO2_CATEGORIES = ['Very poor', 'Poor', 'Fair', 'Good', 'Excellent', 'Superior'] as const;
 export type Vo2Category = (typeof VO2_CATEGORIES)[number];
-export const VO2_CATEGORIES_SOURCE = 'The Cooper Institute, Physical Fitness Specialist Certification Manual (via Heyward)';
+export const VO2_CATEGORIES_SOURCE = 'Cooper Institute norms (Physical Fitness Specialist Manual, 1997 revision)';
 
 /** Lowest VO2 max (mL/kg/min) for Poor, Fair, Good, Excellent and Superior; below the first is Very poor. */
 const VO2_TABLE: Record<Sex, readonly { fromAge: number; bounds: readonly [number, number, number, number, number] }[]> = {
@@ -56,6 +57,15 @@ const VO2_TABLE: Record<Sex, readonly { fromAge: number; bounds: readonly [numbe
     { fromAge: 60, bounds: [17.5, 20.2, 24.5, 30.3, 31.5] },
   ],
 };
+
+/** The table's age band for an age ("30–39", "60+"), or null under 13. */
+export function vo2AgeBand(age: number): string | null {
+  if (age < 13) return null;
+  if (age < 20) return '13–19';
+  if (age >= 60) return '60+';
+  const from = Math.floor(age / 10) * 10;
+  return `${from}–${from + 9}`;
+}
 
 /** The Cooper Institute category for a VO2 max at an age (compared at the 1 decimal shown); null under 13. */
 export function vo2Category(sex: Sex, age: number, vo2: number): Vo2Category | null {

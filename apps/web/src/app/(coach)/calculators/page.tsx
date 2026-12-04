@@ -4,7 +4,7 @@ import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { requireCoach } from '@/lib/auth';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { LibraryTabs } from '../library-tabs';
-import { NAV_ICONS } from '../nav-icons';
+import { CALCULATOR_ICONS } from './icons';
 import { CALCULATORS } from './registry';
 import styles from './calculators.module.css';
 
@@ -27,7 +27,7 @@ export default async function CalculatorsPage() {
             href={`/calculators/${c.slug}`}
             title={<span data-ph-safe="">{c.name}</span>}
             meta={<span data-ph-safe="">{c.sub}</span>}
-            leading={<span className={styles.rowIcon} aria-hidden="true">{NAV_ICONS.calculators}</span>}
+            leading={<span className={styles.rowIcon} aria-hidden="true">{CALCULATOR_ICONS[c.icon]}</span>}
             end={<ChevronIcon direction="right" />}
             linkProps={{ 'data-ph-capture-attribute-label': `calculator_open_${c.slug.replace('-', '_')}` }}
           />
