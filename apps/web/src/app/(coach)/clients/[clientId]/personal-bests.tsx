@@ -8,7 +8,8 @@ import styles from './stickers-panel.module.css';
 
 /**
  * The Personal bests table: the newest few first, the rest behind "Show all N" (kept open or closed for this page
- * view only). Dates leave out this year's year ("29 Nov"), so the column fits on an iPad.
+ * view only). Dates leave out this year's year ("29 Nov"); an older year may go under the day and month, so the column
+ * always fits on an iPad.
  */
 export function PersonalBests({ bests, units }: { bests: readonly PersonalBestRow[]; units: Units }) {
   const [expanded, setExpanded] = useState(false);
@@ -37,8 +38,8 @@ export function PersonalBests({ bests, units }: { bests: readonly PersonalBestRo
                 <th scope="row">{b.name}</th>
                 <td className={styles.numeric}>{b.weightKg !== null ? `${formatWeight(b.weightKg, units)} × ${b.reps ?? 1}` : '–'}</td>
                 <td className={styles.numeric}>{b.e1rmKg !== null ? formatWeight(b.e1rmKg, units) : '–'}</td>
-                <td className={styles.numeric}>
-                  <LocalDate iso={b.achievedAt} short />
+                <td className={styles.date}>
+                  <LocalDate iso={b.achievedAt} short wrapYear />
                 </td>
               </tr>
             ))}

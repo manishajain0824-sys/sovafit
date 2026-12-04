@@ -50,7 +50,8 @@ test('Personal bests: the 3 newest first, "Show all N" by keyboard, and dates th
   // 11 exercises, each best a few days older than the one before; the names (alphabetical) don't follow the dates.
   const exs = await admin.from('exercises').select('id, name').is('workspace_id', null).order('name', { ascending: false }).limit(11);
   if (exs.error) throw exs.error;
-  const at = (i: number) => new Date(Date.now() - (i * 3 + 1) * MS_DAY).toISOString();
+  // The oldest is from over a year ago: its date keeps the year ("5 Oct 2025").
+  const at = (i: number) => new Date(Date.now() - (i === 10 ? 400 : i * 3 + 1) * MS_DAY).toISOString();
   const rows = exs.data.flatMap((e, i) => [
     // Three-figure weights × two-figure reps: the widest the Best column gets (as "135 lb × 10").
     { client_id: clientId, workspace_id: workspaceId, exercise_id: e.id, kind: 'heaviest', value_kg: 120 + i, reps: 10, log_id: logId, achieved_at: at(i) },
@@ -76,12 +77,16 @@ test('Personal bests: the 3 newest first, "Show all N" by keyboard, and dates th
     // Not cut off, and on one line (an inline element has one box per line).
     expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth && el.querySelector('time')!.getClientRects().length === 1)).toBe(true);
   }
+  const fits = () => region.evaluate((el) => el.scrollWidth - el.clientWidth);
 
   const toggle = page.getByRole('button', { name: 'Show all 11' });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.focus();
   await page.keyboard.press('Enter');
   await expect(bodyRows).toHaveCount(11);
+  // All of them still fit, the year-old one too (its year may sit under the day and month).
+  expect(await fits()).toBeLessThanOrEqual(1);
+  await expect(table.locator('tbody td:last-child').last()).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
   const less = page.getByRole('button', { name: 'Show less' });
   await expect(less).toHaveAttribute('aria-expanded', 'true');
   // Focus stays on the same button, now "Show less".

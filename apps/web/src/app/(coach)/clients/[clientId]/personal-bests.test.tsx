@@ -30,13 +30,14 @@ describe('PersonalBests', () => {
   it('dates leave out the year when it is this year', () => {
     const year = new Date().getUTCFullYear();
     const html = renderToStaticMarkup(<PersonalBests bests={[row(0, `${year}-06-15T12:00:00Z`)]} units="kg" />);
-    expect(html).toMatch(/<time[^>]*>15 Jun<\/time>/);
+    expect(html).toMatch(/<time[^>]*>15\u00a0Jun<\/time>/);
   });
 
   it('keeps the year for a best from an earlier year', () => {
     const year = new Date().getUTCFullYear() - 1;
     const html = renderToStaticMarkup(<PersonalBests bests={[row(0, `${year}-06-15T12:00:00Z`)]} units="kg" />);
-    expect(html).toMatch(new RegExp(`<time[^>]*>15 Jun ${year}</time>`));
+    // The day and month stay together; the year may go to a line of its own in a narrow card.
+    expect(html).toMatch(new RegExp(`<time[^>]*>15\u00a0Jun ${year}</time>`));
   });
 
   it('says so when there are none', () => {
