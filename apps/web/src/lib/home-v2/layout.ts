@@ -1,4 +1,4 @@
-import { addDays, diffDays, type IsoDate } from '@caltracker/shared';
+import { addDays, diffDays, type Database, type IsoDate } from '@caltracker/shared';
 
 // The redesigned Home's sections and the coach's layout of them (docs/superpowers/specs/
 // 2026-12-03-coach-home-redesign-design.md). Saved per coach and workspace in coach_home_prefs; this file turns a
@@ -22,17 +22,18 @@ export const SECTION_INFO: Record<SectionKey, { title: string; sub: string }> = 
 /** Search can be moved but never hidden or collapsed. */
 export const ALWAYS_SHOWN: ReadonlySet<SectionKey> = new Set(['search']);
 
+/** The Client overview's period choice, as the database types it (coach_home_period: '7d' | '30d' | 'custom'). */
+export type PeriodKind = Database['public']['Enums']['coach_home_period'];
 export type Period = { kind: '7d' } | { kind: '30d' } | { kind: 'custom'; from: IsoDate; to: IsoDate };
+// Fails to compile if the database's period choices and the website's drift apart.
+const PERIOD_KINDS_MATCH: [PeriodKind] extends [Period['kind']] ? ([Period['kind']] extends [PeriodKind] ? true : never) : never = true;
+void PERIOD_KINDS_MATCH;
 export type HomeLayout = { order: SectionKey[]; hidden: SectionKey[]; collapsed: SectionKey[]; period: Period };
 /** A coach_home_prefs row, as read and as save_coach_home_prefs takes it. */
-export type LayoutRow = {
-  section_order: string[];
-  hidden: string[];
-  collapsed: string[];
-  period: string;
-  period_from: string | null;
-  period_to: string | null;
-};
+export type LayoutRow = Pick<
+  Database['public']['Tables']['coach_home_prefs']['Row'],
+  'section_order' | 'hidden' | 'collapsed' | 'period' | 'period_from' | 'period_to'
+>;
 
 export const DEFAULT_LAYOUT: HomeLayout = { order: [...SECTION_KEYS], hidden: [], collapsed: [], period: { kind: '7d' } };
 

@@ -8,6 +8,7 @@ import {
   periodLabel,
   periodRange,
   resolveLayout,
+  type LayoutRow,
 } from './layout';
 
 describe('resolveLayout', () => {
@@ -35,10 +36,11 @@ describe('resolveLayout', () => {
   });
 
   it('reads a custom period, and falls back to 7 days when it is broken', () => {
-    const row = { section_order: [], hidden: [], collapsed: [], period: 'custom', period_from: '2026-11-01', period_to: '2026-11-30' };
+    const row: LayoutRow = { section_order: [], hidden: [], collapsed: [], period: 'custom', period_from: '2026-11-01', period_to: '2026-11-30' };
     expect(resolveLayout(row).period).toEqual({ kind: 'custom', from: '2026-11-01', to: '2026-11-30' });
     expect(resolveLayout({ ...row, period_to: null }).period).toEqual({ kind: '7d' });
-    expect(resolveLayout({ ...row, period: 'year' }).period).toEqual({ kind: '7d' });
+    // A choice a newer release might add.
+    expect(resolveLayout({ ...row, period: 'year' as LayoutRow['period'] }).period).toEqual({ kind: '7d' });
   });
 
   it('round-trips through layoutRow', () => {
