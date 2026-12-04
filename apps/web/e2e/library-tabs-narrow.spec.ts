@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { signInAsCoach } from './helpers';
 
-// The Library row (Workouts | Exercises | Programs) on narrow phones: no label is cut off and the page never scrolls
+// The Library row (Workouts | Exercises | Programs | Calculators, a 2 × 2 grid on phones) on narrow phones: no label is cut off and the page never scrolls
 // sideways. The Assessments row (Clients | In person | Corrective | Forms, AS2) never makes the page scroll sideways
 // either (it scrolls by itself when it has to).
 for (const width of [375, 320]) {
@@ -10,7 +10,7 @@ for (const width of [375, 320]) {
     await signInAsCoach(page);
     await page.goto('/workouts');
     const links = page.getByRole('navigation', { name: 'Library sections' }).getByRole('link');
-    await expect(links).toHaveCount(3);
+    await expect(links).toHaveCount(4);
     for (const link of await links.all()) {
       expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${await link.textContent()} is cut off`).toBe(true);
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
