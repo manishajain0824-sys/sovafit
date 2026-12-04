@@ -114,6 +114,24 @@ describe('pinPoints', () => {
     expect(Math.hypot(tfl!.x - hip!.x, tfl!.y - hip!.y)).toBeGreaterThan(10);
   });
 
+  it('puts the back neck pin on the neck, below the head, on its own side', () => {
+    const [left] = pinPoints('neck', 'L', 'back');
+    const [centre] = pinPoints('neck', 'centre', 'back');
+    // The head ends at y = 47 (FIGURE_HEAD.cy + ry); the front neck pin is at about 57.6.
+    expect(left!.y).toBeGreaterThan(54);
+    expect(left!.y).toBeLessThan(62);
+    expect(left!.x).toBeLessThan(100);
+    expect(centre).toEqual({ x: 100, y: left!.y });
+  });
+
+  it('keeps the mid/lower traps pin between the shoulder blades, clear of the rotator cuff', () => {
+    const [traps] = pinPoints('mid_lower_traps', 'L', 'back');
+    const [cuff] = pinPoints('rotator_cuff', 'L', 'back');
+    expect(Math.hypot(traps!.x - cuff!.x, traps!.y - cuff!.y)).toBeGreaterThan(PHONE_RING);
+    expect(traps!.x).toBeGreaterThan(90);
+    expect(traps!.x).toBeLessThan(100);
+  });
+
   it('has no pin on a view without the region', () => {
     expect(pinPoints('glute_medius', 'L', 'front')).toEqual([]);
     expect(pinPoints('chest', 'R', 'back')).toEqual([]);

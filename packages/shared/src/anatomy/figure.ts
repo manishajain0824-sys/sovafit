@@ -87,11 +87,19 @@ export function pathCentre(d: string): { x: number; y: number } {
  *   The pin sits on the inner thigh instead, low enough to clear the groin, and far enough out that the phone's
  *   numbered ring (about 14.6 drawing units at the narrowest figure, 206 pt) stays off the midline.
  * - tfl: its average fell inside the hip's tap area, on top of a hip pin; the upper TFL keeps the two apart.
+ * - back neck: its shape is a thin strip under the skull, so the pin sat on the head; it goes down onto the neck,
+ *   level with the front view's neck pin.
+ * - mid_lower_traps: its average sat high and out, ringing into the rotator cuff's pin; between the shoulder blades,
+ *   nearer the spine, is where the muscle is and keeps the two apart.
  */
 export const PIN_ANCHOR: Partial<Record<BodyView, Partial<Record<MuscleId, { x: number; y: number }>>>> = {
   front: {
     adductors: { x: 85, y: 260 },
     tfl: { x: 71, y: 190 },
+  },
+  back: {
+    neck: { x: 96, y: 57 },
+    mid_lower_traps: { x: 93, y: 104 },
   },
 };
 
