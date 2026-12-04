@@ -10,7 +10,9 @@ import {
   formatTotalWeight,
   groupThousands,
   landmarkJourney,
+  posterFirstName,
   type CardTextPart,
+  type CommunityCard,
   type LegendRequirement,
   type StickerDef,
   type Units,
@@ -48,7 +50,40 @@ export type CardContext = {
   set2?: boolean;
   /** Collected on a later app open: the badge says SURPRISE! (a Legend keeps its gold LEGEND!). */
   surprise?: boolean;
+  /**
+   * Whose sticker, for other people reading it (a post in the Community feed): their first name ("Luis lifted",
+   * "Parv’s first", "For finishing a first drop set"). Without it the card speaks to its owner ("You have lifted").
+   */
+  who?: string;
 };
+
+/** "Parv’s", "Luis’s". */
+const possessive = (name: string) => `${name}’s`;
+
+/** The card's words about its owner: "you" on their own phone, or their name for readers of a shared card. */
+type Voice = {
+  /** "You have done" / "Pat has done". */
+  has: (verb: string) => string;
+  /** "You completed" / "Pat completed". */
+  did: (verb: string) => string;
+  /** "You have lifted" / "Luis lifted": the pill's top line for a workout's total. */
+  lifted: string;
+  /** "Your first" / "Parv’s first". */
+  their: (noun: string) => string;
+  /** "your" / "a", inside a reason: "For finishing your first drop set" / "For finishing a first drop set". */
+  your: string;
+  /** For the equivalence's lead ("Luis lifted …"); undefined for "You". */
+  who: string | undefined;
+};
+
+function voiceOf(who: string | undefined): Voice {
+  if (!who) {
+    return { has: (v) => `You have ${v}`, did: (v) => `You ${v}`, lifted: 'You have lifted', their: (n) => `Your ${n}`, your: 'your', who: undefined };
+  }
+  return { has: (v) => `${who} has ${v}`, did: (v) => `${who} ${v}`, lifted: `${who} lifted`, their: (n) => `${possessive(who)} ${n}`, your: 'a', who };
+}
+
+const voice = (ctx: Pick<CardContext, 'who'>) => voiceOf(ctx.who);
 
 /** A weight in the reader's unit, rounded down (never up, even by a fraction of a pound): "2,204,622 lb". */
 export function weightDown(kg: number, units: Units): string {
@@ -93,18 +128,18 @@ function nextUp(def: StickerDef): string | null {
 const total = (ctx: CardContext) => formatTotalWeight(ctx.volumeKg, ctx.units);
 
 /** The head and pill for a count requirement (rare finds, Legends); null for the others. */
-function countLines(req: LegendRequirement, units: Units): { head: string; pill: string } | null {
+function countLines(req: LegendRequirement, units: Units, v: Voice): { head: string; pill: string } | null {
   switch (req.kind) {
     case 'workouts':
-      return { head: 'You have done', pill: count(req.value, 'workout', 'workouts') };
+      return { head: v.has('done'), pill: count(req.value, 'workout', 'workouts') };
     case 'streak':
-      return { head: 'Your streak', pill: count(req.value, 'week', 'weeks') };
+      return { head: v.their('streak'), pill: count(req.value, 'week', 'weeks') };
     case 'prs':
     case 'prsInOneWorkout':
-      return { head: 'You have set', pill: count(req.value, 'personal best', 'personal bests') };
+      return { head: v.has('set'), pill: count(req.value, 'personal best', 'personal bests') };
     case 'volume': {
       const [n, unit] = weightDown(req.value, units).split(' ');
-      return { head: 'You have lifted in total', pill: `${n}+ ${unit}` };
+      return { head: v.has('lifted in total'), pill: `${n}+ ${unit}` };
     }
     default:
       return null;
@@ -138,14 +173,14 @@ function legendReason(req: LegendRequirement, units: Units): CardTextPart[] {
   }
 }
 
-function rareReason(req: LegendRequirement, units: Units): CardTextPart[] {
+function rareReason(req: LegendRequirement, units: Units, v: Voice): CardTextPart[] {
   switch (req.kind) {
     case 'workouts':
       return [plain('For reaching '), bold(count(req.value, 'workout', 'workouts')), plain('.')];
     case 'streak':
       return [plain('For training '), bold(`${count(req.value, 'week', 'weeks')} in a row`), plain('.')];
     case 'prs':
-      return [plain('For your '), bold(`${ordinal(req.value)} personal best`), plain('.')];
+      return [plain(`For ${v.your} `), bold(`${ordinal(req.value)} personal best`), plain('.')];
     case 'volume':
       return [plain('For passing '), bold(weightDown(req.value, units)), plain(' lifted with Sovafit.')];
     default:
@@ -153,11 +188,15 @@ function rareReason(req: LegendRequirement, units: Units): CardTextPart[] {
   }
 }
 
-const FIRSTS: Record<string, { pill: string; info: CardTextPart[]; fact?: boolean }> = {
-  waterfall: { pill: 'Drop set', info: [plain('For finishing your '), bold('first drop set'), plain('.')] },
-  'otter-pair': { pill: 'Superset', info: [plain('For finishing your '), bold('first superset'), plain('.')] },
-  'oxpecker-and-rhino': { pill: 'Coach-logged workout', info: [plain('For your first workout '), bold('logged with your coach'), plain('.')] },
-  sova: { pill: 'Night session', info: [plain('For your first workout '), bold('started from 9 pm'), plain('.')], fact: true },
+/** `your` is "your" on the owner's card, "a" for readers of a shared one. */
+const FIRSTS: Record<string, { pill: string; info: (your: string) => CardTextPart[]; fact?: boolean }> = {
+  waterfall: { pill: 'Drop set', info: (y) => [plain(`For finishing ${y} `), bold('first drop set'), plain('.')] },
+  'otter-pair': { pill: 'Superset', info: (y) => [plain(`For finishing ${y} `), bold('first superset'), plain('.')] },
+  'oxpecker-and-rhino': {
+    pill: 'Coach-logged workout',
+    info: (y) => [plain(`For ${y} first workout `), bold(`logged with ${y} coach`), plain('.')],
+  },
+  sova: { pill: 'Night session', info: (y) => [plain(`For ${y} first workout `), bold('started from 9 pm'), plain('.')], fact: true },
 };
 
 const SEASON_NAMES: Record<string, string> = {
@@ -180,7 +219,8 @@ type Body = Pick<StickerCardData, 'head' | 'pill' | 'info'> & Partial<Pick<Stick
 
 /** The workout's total as the pill ("You have lifted 9,420 lb"), or "Workout done" for a bodyweight workout. */
 function liftedBody(ctx: CardContext, info: CardTextPart[]): Body {
-  return ctx.volumeKg > 0 ? { head: 'You have lifted', pill: total(ctx), info } : { head: 'You did it', pill: 'Workout done', info };
+  const v = voice(ctx);
+  return ctx.volumeKg > 0 ? { head: v.lifted, pill: total(ctx), info } : { head: v.did('did it'), pill: 'Workout done', info };
 }
 
 function weightBody(key: string, def: StickerDef | undefined, ctx: CardContext): Body {
@@ -191,34 +231,41 @@ function weightBody(key: string, def: StickerDef | undefined, ctx: CardContext):
 
 function specialBody(def: StickerDef, ctx: CardContext): Body {
   const req = def.requirement;
+  const v = voice(ctx);
   switch (def.kind) {
     case 'milestone': {
       const n = req && 'value' in req ? req.value : 0;
-      return { head: 'You have done', pill: count(n, 'workout', 'workouts'), info: [plain('For reaching '), bold(count(n, 'workout', 'workouts')), plain(`.${nextUp(def) ?? ''}`)] };
+      return { head: v.has('done'), pill: count(n, 'workout', 'workouts'), info: [plain('For reaching '), bold(count(n, 'workout', 'workouts')), plain(`.${nextUp(def) ?? ''}`)] };
     }
     case 'pr': {
       const n = req && 'value' in req ? req.value : 0;
       if (n === 1) {
         const ref = cardReferenceKg(def.key);
-        const why = plain('For your first personal best!');
-        const compare = ref ? equivalenceParts(ctx.volumeKg, ref, def.name, ctx.units, { lead: 'you' }).parts : [];
+        // Readers get a calmer "For a first personal best." (approved feed mock-up, 2026-12-04).
+        const why = plain(v.who ? 'For a first personal best.' : 'For your first personal best!');
+        const compare = ref ? equivalenceParts(ctx.volumeKg, ref, def.name, ctx.units, { lead: 'you', who: v.who }).parts : [];
         if (ctx.volumeKg > 0 && compare.length) {
           const [first, ...rest] = compare;
-          return { head: 'You have lifted', pill: total(ctx), info: [plain(`${why.text} ${first.text}`), ...rest] };
+          return { head: v.lifted, pill: total(ctx), info: [plain(`${why.text} ${first.text}`), ...rest] };
         }
-        return { head: 'Your first', pill: 'Personal best', info: [why] };
+        return { head: v.their('first'), pill: 'Personal best', info: [why] };
       }
-      return { head: 'You have set', pill: count(n, 'personal best', 'personal bests'), info: [plain('For your '), bold(`${ordinal(n)} personal best`), plain(`.${nextUp(def) ?? ''}`)] };
+      return {
+        head: v.has('set'),
+        pill: count(n, 'personal best', 'personal bests'),
+        info: [plain(`For ${v.your} `), bold(`${ordinal(n)} personal best`), plain(`.${nextUp(def) ?? ''}`)],
+      };
     }
     case 'first': {
       const f = FIRSTS[def.key];
-      if (!f) return { head: 'Your first', pill: def.name, info: [plain(def.fact)] };
-      return { head: 'Your first', pill: f.pill, info: f.fact ? [...f.info, plain(` ${def.fact}`)] : f.info };
+      if (!f) return { head: v.their('first'), pill: def.name, info: [plain(def.fact)] };
+      const why = f.info(v.your);
+      return { head: v.their('first'), pill: f.pill, info: f.fact ? [...why, plain(` ${def.fact}`)] : why };
     }
     case 'seasonal': {
       const season = SEASON_NAMES[def.key] ?? def.name;
       return {
-        head: 'You trained for',
+        head: v.did('trained for'),
         pill: season,
         title: seasonalTitle(def),
         info: [plain('A seasonal sticker: '), bold('once a year'), plain(`, for a workout around ${season}.`)],
@@ -236,10 +283,11 @@ function landmarkBody(key: string, ctx: CardContext): Body {
   if (!stop) return liftedBody(ctx, []);
   const next = i >= 0 ? journey[i + 1] : undefined;
   const nextName = next ? byKey.get(next.key)?.name : undefined;
+  const v = voice(ctx);
   return {
-    head: 'Your streak',
+    head: v.their('streak'),
     pill: count(stop.week, 'week', 'weeks'),
-    info: [bold(`Week ${stop.week}`), plain(` of your journey.${next && nextName ? ` Next stop: the ${nextName} at week ${next.week}.` : ''}`)],
+    info: [bold(`Week ${stop.week}`), plain(` of ${v.who ? possessive(v.who) : 'your'} journey.${next && nextName ? ` Next stop: the ${nextName} at week ${next.week}.` : ''}`)],
   };
 }
 
@@ -276,7 +324,7 @@ export function workoutStickerCard(src: CardSource, ctx: CardContext): StickerCa
       const sets = src.sets ?? 0;
       const min = def.minSets ?? 1;
       body = {
-        head: 'You completed',
+        head: voice(ctx).did('completed'),
         pill: sets > 0 ? count(sets, 'set', 'sets') : 'A workout',
         info: [plain('For finishing '), bold(min > 1 ? `${min} or more sets` : '1 set'), plain(` in a workout. ${def.fact}`)],
       };
@@ -289,15 +337,15 @@ export function workoutStickerCard(src: CardSource, ctx: CardContext): StickerCa
   switch (src.type) {
     case 'legend': {
       badge = { lines: ['LEGEND!'], gold: true };
-      const lines = req ? countLines(req, ctx.units) : null;
+      const lines = req ? countLines(req, ctx.units, voice(ctx)) : null;
       const reason = req ? legendReason(req, ctx.units) : [];
       body = lines ? { ...lines, info: reason } : liftedBody(ctx, reason);
       break;
     }
     case 'rare': {
       badge = { lines: ['RARE', 'FIND!'], gold: false };
-      const lines = req ? countLines(req, ctx.units) : null;
-      const reason = req ? rareReason(req, ctx.units) : [];
+      const lines = req ? countLines(req, ctx.units, voice(ctx)) : null;
+      const reason = req ? rareReason(req, ctx.units, voice(ctx)) : [];
       body = lines ? { ...lines, info: reason } : liftedBody(ctx, reason);
       break;
     }
@@ -315,6 +363,56 @@ export function workoutStickerCard(src: CardSource, ctx: CardContext): StickerCa
   }
   if (ctx.surprise && src.type !== 'legend') badge = { lines: ['SURPRISE!'], gold: false };
   return finish(src.key, def, body, { shiny: false, gold, badge, sub });
+}
+
+type StickerPost = Extract<CommunityCard, { kind: 'sticker' }>;
+
+/** What a sticker's card needs from the workout that earned it: its total, its finished sets, or nothing. */
+function feedNeeds(def: StickerDef): 'volume' | 'sets' | null {
+  const req = def.requirement;
+  switch (def.kind) {
+    case 'ladder':
+      return def.tier === 'light' ? 'sets' : 'volume';
+    case 'legend':
+    case 'rare':
+      return req && countLines(req, 'kg', voiceOf(undefined)) ? null : 'volume';
+    case 'drop':
+      return 'volume';
+    case 'milestone':
+    case 'pr':
+    case 'first':
+    case 'seasonal':
+    case 'landmark':
+      return null;
+    default:
+      return 'volume';
+  }
+}
+
+const sourceType = (def: StickerDef): Exclude<CardSource['type'], 'ladder'> =>
+  def.kind === 'legend' || def.kind === 'rare' || def.kind === 'drop' || def.kind === 'landmark' ? def.kind : 'special';
+
+/**
+ * A sticker post in the Community feed (approved mock-up, 2026-12-04: sovafit-ops/mockups/feed-sticker-card): the
+ * sticker card as it was earned, worded for readers ("Parv’s first", "Luis lifted"), in the reader's units, without
+ * the workout's name. The numbers are the earning workout's, which the database copied onto the post. "You" (the
+ * composer's own preview) keeps the owner's words. Null when the card needs a number the post doesn't carry (posts
+ * from before 2026-12-04, or a workout since deleted): those keep the older card.
+ */
+export function feedStickerCard(card: StickerPost, units: Units, posterName: string): StickerCardData | null {
+  const def = byKey.get(card.stickerKey);
+  if (!def) return null;
+  const volume = card.volumeKg ?? null;
+  const sets = card.setCount ?? null;
+  const needs = feedNeeds(def);
+  if ((needs === 'volume' && volume === null) || (needs === 'sets' && sets === null)) return null;
+  const first = posterFirstName(posterName);
+  const ctx: CardContext = { volumeKg: volume ?? 0, units, workoutName: null, who: first === 'You' ? undefined : first };
+  const src: CardSource =
+    def.kind === 'ladder'
+      ? { type: 'ladder', key: def.key, isNew: true, count: card.count, shiny: card.shiny, sets: sets ?? 0 }
+      : { type: sourceType(def), key: def.key };
+  return workoutStickerCard(src, ctx);
 }
 
 /** The card for a sticker shared from the Zoo book (no workout): no badge, its count, first earned date and fact. */
