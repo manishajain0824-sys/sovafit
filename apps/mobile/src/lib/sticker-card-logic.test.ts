@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KG_PER_LB } from '@caltracker/shared';
-import { cardInfoText, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
+import { cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
 
 const lb = (n: number) => n * KG_PER_LB;
 const ctx = (volumeKg: number, units: 'lb' | 'kg' = 'lb', workoutName: string | null = 'Thursday – Upper') => ({ volumeKg, units, workoutName });
@@ -232,5 +232,105 @@ describe('revealCardLabel', () => {
     expect(revealCardLabel('Rare find!', 'Quokka!', fresh)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper. The Quokka. For training 4 weeks in a row.');
     // A different top line keeps the badge's words.
     expect(revealCardLabel('Milestone!', 'Quokka!', fresh)).toMatch(/^Quokka! Rare find! Your streak/);
+  });
+});
+
+describe('feedStickerCard (a sticker post in the Community feed, approved mock-up 2026-12-04)', () => {
+  const post = (
+    stickerKey: string,
+    extra: { volumeKg?: number | null; setCount?: number | null; shiny?: boolean; count?: number; numbersFrom?: 'latest' | 'first' | null } = {},
+  ) => ({
+    kind: 'sticker' as const,
+    stickerKey,
+    shiny: extra.shiny ?? false,
+    count: extra.count ?? 1,
+    ...('volumeKg' in extra ? { volumeKg: extra.volumeKg } : {}),
+    ...('setCount' in extra ? { setCount: extra.setCount } : {}),
+    ...('numbersFrom' in extra ? { numbersFrom: extra.numbersFrom } : {}),
+  });
+
+  it('a first: about the poster, for readers, with no workout name', () => {
+    const c = feedStickerCard(post('waterfall', { volumeKg: 1000, setCount: 9 }), 'lb', 'Parv Jain')!;
+    expect(c).toMatchObject({ head: 'Parv’s first', pill: 'Drop set', title: 'The Waterfall', sub: null, badge: { lines: ['NEW', 'STICKER!'] } });
+    expect(info(c)).toBe('For finishing a first drop set.');
+    expect(c.label).toBe('New sticker! Parv’s first Drop set. The Waterfall. For finishing a first drop set.');
+  });
+
+  it('the Bull: what the poster lifted, never rounded up, in the reader’s units', () => {
+    const c = feedStickerCard(post('bull', { volumeKg: lb(18830), setCount: 20 }), 'lb', 'Luis')!;
+    expect(c).toMatchObject({ head: 'Luis lifted', pill: '18,830 lb', title: 'The Bull' });
+    expect(info(c)).toBe('For a first personal best. Luis lifted the equivalent of a bull (≈ 1,900 lb) almost 10 times');
+    const kg = feedStickerCard(post('bull', { volumeKg: lb(18830), setCount: 20 }), 'kg', 'Luis')!;
+    expect(kg.pill).toBe('8,541 kg');
+    expect(info(kg)).toBe('For a first personal best. Luis lifted the equivalent of a bull (≈ 870 kg) almost 10 times');
+  });
+
+  it('the Bull on an older post (no volume) still says why', () => {
+    const c = feedStickerCard(post('bull'), 'lb', 'Luis')!;
+    expect(c).toMatchObject({ head: 'Luis’s first', pill: 'Personal best' });
+    expect(info(c)).toBe('For a first personal best.');
+  });
+
+  it('a weight animal: the earning workout’s total and the comparison', () => {
+    const c = feedStickerCard(post('giraffe', { volumeKg: lb(3175), setCount: 18 }), 'lb', 'Vaishali Kohli')!;
+    expect(c).toMatchObject({ head: 'Vaishali lifted', pill: '3,175 lb', badge: { lines: ['NEW', 'STICKER!'] } });
+    expect(info(c)).toBe('The equivalent of a giraffe (≈ 2,600 lb) 1.2 times');
+    expect(feedStickerCard(post('giraffe', { volumeKg: lb(3175), shiny: true, count: 1 }), 'lb', 'Vaishali')!.badge?.lines).toEqual(['SHINY!']);
+  });
+
+  it('a repeat never shows a count and never claims NEW: SHINY! if shiny, else no bubble', () => {
+    const again = feedStickerCard(post('giraffe', { volumeKg: lb(4000), count: 3, numbersFrom: 'latest' }), 'lb', 'Vaishali')!;
+    expect(again.badge).toBeNull();
+    expect(again).toMatchObject({ head: 'Vaishali lifted', pill: '4,000 lb' });
+    expect(again.label).not.toMatch(/×|again|new sticker/i);
+    expect(feedStickerCard(post('giraffe', { volumeKg: lb(4000), count: 3, shiny: true }), 'lb', 'Vaishali')!.badge?.lines).toEqual(['SHINY!']);
+  });
+
+  it('a repeat whose numbers are the first earning says so', () => {
+    const c = feedStickerCard(post('giraffe', { volumeKg: lb(3175), count: 3, numbersFrom: 'first' }), 'lb', 'Vaishali')!;
+    expect(c.head).toBe('The first time, Vaishali lifted');
+    expect(c.badge).toBeNull();
+    // The composer's own preview: past tense, as in the line above ("you lifted", not "you have lifted").
+    const own = feedStickerCard(post('giraffe', { volumeKg: lb(3175), count: 3, numbersFrom: 'first' }), 'lb', 'You')!;
+    expect(own.head).toBe('The first time, you lifted');
+    // Once only, or a sticker whose card has no workout numbers: nothing to say.
+    expect(feedStickerCard(post('giraffe', { volumeKg: lb(3175), count: 1, numbersFrom: 'first' }), 'lb', 'Vaishali')!.head).toBe('Vaishali lifted');
+  });
+
+  it('a light animal: the sets', () => {
+    const c = feedStickerCard(post('mouse', { volumeKg: 0, setCount: 4 }), 'kg', 'Pat')!;
+    expect(c).toMatchObject({ head: 'Pat completed', pill: '4 sets' });
+  });
+
+  it('other types in the third person', () => {
+    expect(feedStickerCard(post('red-fox'), 'kg', 'Pat')).toMatchObject({ head: 'Pat has done', pill: '5 workouts' });
+    const ram = feedStickerCard(post('ram'), 'kg', 'Pat')!;
+    expect(ram.head).toBe('Pat has set');
+    expect(info(ram)).toBe('For a 20th personal best. Next up: the Golden mammoth at 75.');
+    expect(feedStickerCard(post('quokka'), 'kg', 'Pat')).toMatchObject({ head: 'Pat’s streak', badge: { lines: ['RARE', 'FIND!'] } });
+    expect(feedStickerCard(post('narwhal'), 'lb', 'Pat')!.head).toBe('Pat has lifted in total');
+    expect(feedStickerCard(post('diwali-diya'), 'kg', 'Pat')!.head).toBe('Pat trained for');
+    expect(info(feedStickerCard(post('great-pyramid'), 'kg', 'Pat')!)).toBe('Week 12 of Pat’s journey. Next stop: the Eiffel Tower at week 16.');
+    expect(info(feedStickerCard(post('oxpecker-and-rhino'), 'kg', 'Pat')!)).toBe('For a first workout logged with a coach.');
+    expect(feedStickerCard(post('dragon'), 'kg', 'Pat')).toMatchObject({ badge: { lines: ['LEGEND!'], gold: true }, head: 'Pat has done' });
+    expect(feedStickerCard(post('pink-river-dolphin', { volumeKg: lb(9420) }), 'lb', 'Pat')).toMatchObject({ head: 'Pat lifted', pill: '9,420 lb' });
+    expect(feedStickerCard(post('phoenix', { volumeKg: 0 }), 'lb', 'Pat')).toMatchObject({ head: 'Pat did it', pill: 'Workout done' });
+  });
+
+  it('a name ending in s: Luis’s; the composer’s own preview ("You") keeps the shipped words', () => {
+    expect(feedStickerCard(post('waterfall'), 'kg', 'Luis Ortega')!.head).toBe('Luis’s first');
+    const mine = feedStickerCard(post('waterfall'), 'kg', 'You')!;
+    expect(mine.head).toBe('Your first');
+    expect(info(mine)).toBe('For finishing your first drop set.');
+    expect(feedStickerCard(post('bull', { volumeKg: lb(18830) }), 'lb', 'You')!.head).toBe('You have lifted');
+  });
+
+  it('falls back (null: the older card) when a number it needs is missing', () => {
+    expect(feedStickerCard(post('giraffe'), 'lb', 'Pat')).toBeNull();
+    expect(feedStickerCard(post('giraffe', { volumeKg: null, setCount: 4 }), 'lb', 'Pat')).toBeNull();
+    expect(feedStickerCard(post('mouse', { volumeKg: 0 }), 'lb', 'Pat')).toBeNull();
+    expect(feedStickerCard(post('pink-river-dolphin'), 'lb', 'Pat')).toBeNull();
+    expect(feedStickerCard(post('phoenix'), 'lb', 'Pat')).toBeNull();
+    expect(feedStickerCard(post('not-a-sticker', { volumeKg: 1, setCount: 1 }), 'lb', 'Pat')).toBeNull();
   });
 });
