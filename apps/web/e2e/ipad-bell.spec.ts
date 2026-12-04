@@ -11,7 +11,11 @@ const SIZES = [
   { device: 'iPad landscape', width: 1180, height: 820 },
 ] as const;
 // Main pages, plus the pages the coach works in most: a client's page, the workout and program builders and Schedule.
-const PAGES = ['/clients', '/workouts', '/messages', '/home', '/schedule', '/workouts/new', '/programs/new', '/assessments/forms'];
+// Every Assessments tab has one too, so the bell never moves between header and rail along the tab row.
+const PAGES = [
+  '/clients', '/workouts', '/messages', '/home', '/schedule', '/workouts/new', '/programs/new',
+  '/assessments', '/assessments/in-person', '/assessments/corrective/templates', '/assessments/corrective/exercises', '/assessments/forms',
+];
 
 const admin = serviceClient();
 const made = { programs: [] as string[], workouts: [] as string[] };
@@ -84,7 +88,7 @@ for (const { device, width, height } of SIZES) {
 // Pages with no header bell of their own (forms, detail pages, settings): on iPad the rail shows its bell, on its own row
 // under the owl, never beside it. Still exactly one bell. /meals/new keeps the Meals header (and its bell) beside the form
 // on a wide iPad, and hides it in portrait, where the rail's bell steps in.
-const NO_HEADER_BELL = ['/exercises/new', '/meals/new', '/assessments/corrective', '/community/reports', '/clients/choose-active'];
+const NO_HEADER_BELL = ['/exercises/new', '/meals/new', '/community/reports', '/clients/choose-active'];
 const headerBellAt = (path: string, width: number) => path === '/meals/new' && width >= 1180;
 
 for (const { device, width, height } of SIZES) {
@@ -117,6 +121,31 @@ for (const { device, width, height } of SIZES) {
     expect((await panel.boundingBox())!.x).toBeGreaterThanOrEqual(76);
     await page.keyboard.press('Escape');
     await expect(bell).toBeFocused();
+  });
+}
+
+for (const { device, width, height } of SIZES) {
+  test(`${device}: moving between two pages without a header bell keeps the rail's bell in place`, async ({ browser }) => {
+    const page = await touchPage(browser, { width, height });
+    await page.goto('/exercises/new');
+    const rail = page.locator('[data-notification-bell="rail"]');
+    await expect(rail).toBeVisible();
+    const before = (await rail.boundingBox())!;
+    // Watch for the rail's bell leaving at any moment, across an in-app (client-side) move to another such page.
+    await page.evaluate(() => {
+      const w = window as unknown as { railLeft: boolean };
+      w.railLeft = false;
+      new MutationObserver(() => {
+        if (!document.querySelector('[data-notification-bell="rail"]')) w.railLeft = true;
+      }).observe(document.body, { subtree: true, childList: true });
+    });
+    await page.evaluate(() => (window as unknown as { next: { router: { push(href: string): void } } }).next.router.push('/community/reports'));
+    await expect(page).toHaveURL(/\/community\/reports$/);
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => (window as unknown as { railLeft: boolean }).railLeft)).toBe(false);
+    await expect(rail).toBeVisible();
+    expect((await rail.boundingBox())!.y).toBe(before.y);
   });
 }
 

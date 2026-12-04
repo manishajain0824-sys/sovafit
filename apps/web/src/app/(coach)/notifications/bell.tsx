@@ -56,7 +56,8 @@ function drawnPageBells(): HTMLElement[] {
  * narrow layout hides, like Meals' list header while a meal is open, doesn't count). While a page is first loading
  * (a skeleton marked aria-busy in the page) it counts as having one, so the rail's bell doesn't flash in and out as the
  * header arrives; after that aria-busy is ignored (a Save button or a menu busy for a moment must not move the rail).
- * A new address starts over at once, before paint, so two bells never show for a frame. Rechecked on any change to
+ * On a new address a header bell the page already drew hides the rail's before paint (never two bells for a frame);
+ * otherwise the rail's stays put. Rechecked on any change to
  * the page and on resize, at most once a frame, and only at iPad widths. `enabled` false: no observers at all.
  */
 export function usePageBellShown(enabled: boolean): boolean {
@@ -74,15 +75,13 @@ export function usePageBellShown(enabled: boolean): boolean {
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, [enabled]);
-  // A new address: hide the rail's bell in this same render (before paint), then look again once the page is in.
-  const [seenPath, setSeenPath] = useState(pathname);
-  if (seenPath !== pathname) {
-    setSeenPath(pathname);
-    setShown(true);
-  }
+  // A new address: if the new page brought a header bell, the rail's goes before paint (never two bells for a frame);
+  // if it didn't, the rail's stays put (no jump between two pages without one). Then look again once the page is in.
   useLayoutEffect(() => {
     if (!enabled) return;
     firstLoad.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- before paint, only when a page bell is already drawn
+    if (drawnPageBells().length > 0) setShown(true);
     recheck.current();
   }, [enabled, pathname]);
   useEffect(() => {
@@ -115,7 +114,14 @@ export function usePageBellShown(enabled: boolean): boolean {
     };
     recheck.current = schedule;
     check();
-    const observer = new MutationObserver(schedule);
+    // A header bell that just appeared hides the rail's at once (the observer runs before paint); anything else waits a frame.
+    const observer = new MutationObserver(() => {
+      if (drawnPageBells().length > 0) {
+        window.clearTimeout(settle);
+        settle = 0;
+        setShown(true);
+      } else schedule();
+    });
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-busy', 'data-open', 'data-screen'] });
     window.addEventListener('resize', schedule);
     return () => {

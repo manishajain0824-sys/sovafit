@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { DIRECTION_LABELS, doseText, muscleGroup, type MuscleId } from '@caltracker/shared';
 import { Button, ListRow, PageHeader, RowList, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { MoreMenu } from '@/components/more-menu';
 import { filterLibrary, groupLibrary, libraryMuscles, type LibraryItem, type LibraryShow } from '@/lib/corrective-library';
@@ -84,9 +85,13 @@ export function CorrectiveLibrary({
         title="Assessments"
         stackOnPhone
         action={
-          <Button variant="create" className={styles.createButton} onClick={() => setDialog({ step: 'edit', item: null })} data-ph-capture-attribute-label="corrective_new" phSafe>
-            + Corrective exercise
-          </Button>
+          <>
+            {/* iPhone and iPad: the bell, as on every Assessments tab (desktop has it in the menu). */}
+            <NotificationBell placement="phone" />
+            <Button variant="create" className={styles.createButton} onClick={() => setDialog({ step: 'edit', item: null })} data-ph-capture-attribute-label="corrective_new" phSafe>
+              + Corrective exercise
+            </Button>
+          </>
         }
       />
       {tabs}
