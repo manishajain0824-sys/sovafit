@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { addDays, attentionGroups, checkClients, compareByLastName, isScanDue, localToday, todayRows, type ErrorCode } from '@caltracker/shared';
+import { attentionGroups, checkClients, compareByLastName, isScanDue, todayRows, type ErrorCode } from '@caltracker/shared';
 import { RunHero, RunHeroError } from '@/app/(coach)/assessments/run-hero';
 import { UnreadTotalContext } from '@/app/(coach)/messages-nav-link';
 import { NAV_ICONS } from '@/app/(coach)/nav-icons';
@@ -13,7 +13,7 @@ import { attentionCounts, attentionEntries } from '@/lib/home-attention';
 import type { HomeLoad } from '@/lib/home-data';
 import { liveLogByClient, trainingNow } from '@/lib/home-live';
 import { recentActivity, type ActivityInput } from '@/lib/home-v2/activity';
-import { loadActivityParts, loadExerciseCounts, loadHomePrefs, loadOverview, saveHomePrefs, type Overview } from '@/lib/home-v2/data';
+import { loadActivityParts, loadExerciseCounts, loadHomePrefs, loadOverview, loadPausedIds, saveHomePrefs, type Overview } from '@/lib/home-v2/data';
 import { DEFAULT_LAYOUT, periodRange, toggleKey, type HomeLayout, type Period, type SectionKey } from '@/lib/home-v2/layout';
 import { lastMinutesByWorkout, upcomingRows } from '@/lib/home-v2/upcoming';
 import { useBrowserToday } from '@/lib/local-today';
@@ -23,6 +23,7 @@ import { HomeSkeleton } from '../home-skeleton';
 import { dayFormat, LiveCard, useGreeting, useMinute } from '../home-view';
 import { PinnedForms } from '../pinned-forms';
 import home from '../home.module.css';
+import { AnatomyArt } from './anatomy-art';
 import { EditHome } from './edit-home';
 import { OverviewTiles, PeriodPicker } from './overview';
 import { SectionCard } from './section-card';
@@ -30,7 +31,10 @@ import { ActivityList, AttentionBody, QuickActions, UpcomingList } from './secti
 import styles from './v2.module.css';
 
 type Supabase = ReturnType<typeof createBrowserSupabase>;
-type Parts = { activity: Pick<ActivityInput, 'prs' | 'exerciseNames' | 'assessments' | 'forms'> | null; counts: Map<string, number> };
+type Parts = { activity: Pick<ActivityInput, 'prs' | 'exerciseNames' | 'assessments' | 'forms'> | null; paused: Set<string> };
+
+/** Upcoming workouts shows this many rows; View schedule has the rest. */
+const UPCOMING_SHOWN = 5;
 
 const SlidersIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -89,22 +93,43 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
     };
   }, [supabase, coach.workspaceId, coach.userId]);
 
-  // Exercise counts and recent activity: again with every Home reload (live updates).
-  // Only the coming week's workouts (today's UTC date less a day covers every time zone), so the request stays short.
-  const upcomingIds = useMemo(() => {
-    const from = addDays(localToday('UTC'), -1);
-    return data.data.workouts.filter((w) => w.scheduledOn >= from).map((w) => w.id);
-  }, [data.data.workouts]);
+  // Recent activity and the paused clients (left out of Upcoming, as in the overview): again with every Home reload.
   useEffect(() => {
     let active = true;
     void Promise.all([
       loadActivityParts(supabase, coach.workspaceId).catch(() => null),
-      loadExerciseCounts(supabase, upcomingIds).catch(() => new Map<string, number>()),
-    ]).then(([activity, counts]) => active && setParts({ activity, counts }));
+      loadPausedIds(supabase, coach.workspaceId).catch(() => new Set<string>()),
+    ]).then(([activity, paused]) => active && setParts({ activity, paused }));
     return () => {
       active = false;
     };
-  }, [supabase, coach.workspaceId, upcomingIds, loadedAt]);
+  }, [supabase, coach.workspaceId, loadedAt]);
+
+  // Upcoming workouts: the rows on screen, then the exercise counts of just those rows.
+  const shownUpcoming = useMemo(() => {
+    if (!today || !parts) return null;
+    const input = checkInput(data.data, today, timeZone);
+    return upcomingRows({
+      workouts: input.workouts,
+      clients: input.clients.filter((c) => !parts.paused.has(c.id)),
+      lastMinutes: lastMinutesByWorkout(data.data.recentLogs ?? []),
+      exerciseCounts: new Map(),
+      today,
+    }).slice(0, UPCOMING_SHOWN);
+  }, [data.data, today, timeZone, parts]);
+  const countKey = shownUpcoming?.map((r) => r.workoutId).join(',') ?? '';
+  const [exerciseCounts, setExerciseCounts] = useState<{ key: string; value: Map<string, number> } | null>(null);
+  useEffect(() => {
+    if (!countKey) return;
+    let active = true;
+    loadExerciseCounts(supabase, countKey.split(',')).then(
+      (value) => active && setExerciseCounts({ key: countKey, value }),
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [supabase, countKey, loadedAt]);
 
   // The overview: for the coach's period, again with every Home reload.
   const period = layout?.period ?? null;
@@ -197,13 +222,8 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
     }),
   );
   const counts = attentionCounts(entries);
-  const upcoming = upcomingRows({
-    workouts: input.workouts,
-    clients: input.clients,
-    lastMinutes: lastMinutesByWorkout(data.data.recentLogs ?? []),
-    exerciseCounts: parts?.counts ?? new Map(),
-    today,
-  });
+  const shownCounts = exerciseCounts && exerciseCounts.key === countKey ? exerciseCounts.value : null;
+  const upcoming = (shownUpcoming ?? []).map((r) => ({ ...r, exercises: r.swappedFrom ? null : (shownCounts?.get(r.workoutId) ?? null) }));
   const activity = parts?.activity
     ? recentActivity({
         clients: input.clients,
@@ -241,7 +261,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         renderSelf={(chevron) => (
           // The card draws its own heading; the chevron sits in its top-right corner.
           <div className={styles.overlay}>
-            {data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} picture /> : <RunHeroError />}
+            {data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} anatomy={<AnatomyArt />} /> : <RunHeroError />}
             <span className={styles.overlayChevron}>{chevron}</span>
           </div>
         )}
@@ -269,7 +289,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         onToggle={toggle('upcoming')}
         link={{ href: '/schedule', label: 'View schedule' }}
       >
-        <UpcomingList rows={upcoming.slice(0, 5)} today={todayById} coachId={coach.userId} liveByClient={liveByClient} />
+        <UpcomingList rows={upcoming} today={todayById} coachId={coach.userId} liveByClient={liveByClient} />
       </SectionCard>
     ),
     attention: () => (
@@ -312,7 +332,9 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
             {NAV_ICONS.messages}
             {unread > 0 ? <span className={styles.dot} aria-hidden="true" /> : null}
           </Link>
-          {/* iPhone only: the bell (iPad and desktop have it in the menu). */}
+          {/* The bell beside Messages: in this header on iPad and desktop (the menu's bell steps aside), in the phone
+              header on an iPhone. */}
+          <NotificationBell placement="header" />
           <span className={styles.bell}>
             <NotificationBell placement="phone" />
           </span>

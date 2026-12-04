@@ -73,6 +73,14 @@ describe('upcomingRows', () => {
   });
 });
 
+describe('a swap chosen but not done', () => {
+  it('shows the workout the client swapped to, with the planned one named', () => {
+    const swapped = { ...w('w-sw', 'cora', TODAY, 'Upper Body'), swap: { name: 'Pull Day', logId: null } };
+    const [row] = upcomingRows({ workouts: [swapped], clients, lastMinutes: new Map([['cora|pull day', 41]]), exerciseCounts: new Map([['w-sw', 6]]), today: TODAY });
+    expect(row).toMatchObject({ name: 'Pull Day', swappedFrom: 'Upper Body', exercises: null, lastMinutes: 41, done: false });
+  });
+});
+
 describe('scheduleDays', () => {
   it('gives 7 days from today, each with its workouts (done ones too), empty days kept', () => {
     const days = scheduleDays({

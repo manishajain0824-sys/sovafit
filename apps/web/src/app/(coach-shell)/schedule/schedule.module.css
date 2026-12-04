@@ -38,3 +38,4 @@
 }
 .status, .done { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); white-space: nowrap; }
 .done { color: var(--ct-copper-text, var(--ct-ink-muted)); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
