@@ -25,6 +25,7 @@ export function SectionCard({
   onToggle,
   wide = false,
   bare = false,
+  renderSelf,
   children,
 }: {
   sectionKey: string;
@@ -38,7 +39,12 @@ export function SectionCard({
   onToggle?: (() => void) | undefined;
   wide?: boolean;
   bare?: boolean;
-  children: ReactNode;
+  /**
+   * For a block that draws its own heading (Run an assessment, Pinned forms): while open it is drawn as it is, given
+   * the chevron to place; collapsed it is the usual card with the title.
+   */
+  renderSelf?: ((chevron: ReactNode) => ReactNode) | undefined;
+  children?: ReactNode;
 }) {
   const id = useId();
   const bodyId = `${id}-body`;
@@ -56,6 +62,15 @@ export function SectionCard({
     </button>
   ) : null;
   const marks = { 'data-home-section': sectionKey, 'data-collapsed': collapsed ? '' : undefined };
+  if (renderSelf && !collapsed) {
+    return (
+      <section aria-label={title} className={cx(bare ? styles.plain : styles.card, wide && styles.wide)} {...marks}>
+        <div id={bodyId} className={styles.selfBody}>
+          {renderSelf(chevron)}
+        </div>
+      </section>
+    );
+  }
   // Search and Quick actions: no card and no visible heading while open, the chevron at the end of the row.
   if (bare && !collapsed) {
     return (
