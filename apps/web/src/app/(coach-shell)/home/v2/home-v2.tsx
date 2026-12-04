@@ -1,0 +1,323 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { attentionGroups, checkClients, compareByLastName, isScanDue, todayRows, type ErrorCode } from '@caltracker/shared';
+import { RunHero, RunHeroError } from '@/app/(coach)/assessments/run-hero';
+import { UnreadTotalContext } from '@/app/(coach)/messages-nav-link';
+import { NAV_ICONS } from '@/app/(coach)/nav-icons';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
+import type { GateCoach } from '@/lib/coach-gate/gate';
+import { checkInput } from '@/lib/daily-check';
+import { attentionCounts, attentionEntries } from '@/lib/home-attention';
+import type { HomeLoad } from '@/lib/home-data';
+import { liveLogByClient, trainingNow } from '@/lib/home-live';
+import { recentActivity, type ActivityInput } from '@/lib/home-v2/activity';
+import { loadActivityParts, loadExerciseCounts, loadHomePrefs, loadOverview, saveHomePrefs, type Overview } from '@/lib/home-v2/data';
+import { DEFAULT_LAYOUT, periodRange, toggleKey, type HomeLayout, type Period, type SectionKey } from '@/lib/home-v2/layout';
+import { lastMinutesByWorkout, upcomingRows } from '@/lib/home-v2/upcoming';
+import { useBrowserToday } from '@/lib/local-today';
+import { createBrowserSupabase } from '@/lib/supabase/client';
+import { ClientSearch } from '../client-search';
+import { HomeSkeleton } from '../home-skeleton';
+import { dayFormat, LiveCard, useGreeting, useMinute } from '../home-view';
+import { PinnedForms } from '../pinned-forms';
+import home from '../home.module.css';
+import { EditHome } from './edit-home';
+import { OverviewTiles, PeriodPicker } from './overview';
+import { SectionCard } from './section-card';
+import { ActivityList, AttentionBody, QuickActions, UpcomingList } from './sections';
+import styles from './v2.module.css';
+
+type Supabase = ReturnType<typeof createBrowserSupabase>;
+type Parts = { activity: Pick<ActivityInput, 'prs' | 'exerciseNames' | 'assessments' | 'forms'> | null; counts: Map<string, number> };
+
+const SlidersIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4" />
+  </svg>
+);
+
+/** Saves run one after another, so the last change always wins on the server. */
+function useSaver(supabase: Supabase, workspaceId: string) {
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  return useCallback(
+    (l: HomeLayout) => {
+      const run = chain.current.then(() => saveHomePrefs(supabase, workspaceId, l));
+      chain.current = run.catch(() => undefined);
+      return run;
+    },
+    [supabase, workspaceId],
+  );
+}
+
+/**
+ * The redesigned Home (internal accounts first; HOME_V2_EVERYONE in lib/home-v2.ts): the coach's sections in his order,
+ * each hideable and collapsible, saved per coach across devices (coach_home_prefs). `home` is the same data today's
+ * Home reads; this adds the layout, the overview numbers, exercise counts and recent activity.
+ */
+export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateCoach; home: HomeLoad; loadedAt: number; onReload: () => void }) {
+  const supabase = useMemo(() => createBrowserSupabase(), []);
+  const today = useBrowserToday();
+  const greeting = useGreeting();
+  const nowMs = useMinute();
+  const unread = useContext(UnreadTotalContext);
+  const save = useSaver(supabase, coach.workspaceId);
+  const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+
+  const [layout, setLayout] = useState<HomeLayout | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<ErrorCode | null>(null);
+  const [overview, setOverview] = useState<{ key: string; value: Overview } | null>(null);
+  const [overviewFailed, setOverviewFailed] = useState<string | null>(null);
+  const [overviewTries, setOverviewTries] = useState(0);
+  const [parts, setParts] = useState<Parts | null>(null);
+
+  // The layout: once. A failed read shows the default layout (Home never becomes an error page over it).
+  useEffect(() => {
+    let active = true;
+    loadHomePrefs(supabase, coach.workspaceId, coach.userId).then(
+      (l) => active && setLayout(l),
+      (e: unknown) => {
+        console.warn(`[home] could not load the layout: ${String(e)}`);
+        if (active) setLayout((l) => l ?? DEFAULT_LAYOUT);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [supabase, coach.workspaceId, coach.userId]);
+
+  // Exercise counts and recent activity: again with every Home reload (live updates).
+  const upcomingIds = useMemo(() => data.data.workouts.map((w) => w.id), [data.data.workouts]);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      loadActivityParts(supabase, coach.workspaceId).catch(() => null),
+      loadExerciseCounts(supabase, upcomingIds).catch(() => new Map<string, number>()),
+    ]).then(([activity, counts]) => active && setParts({ activity, counts }));
+    return () => {
+      active = false;
+    };
+  }, [supabase, coach.workspaceId, upcomingIds, loadedAt]);
+
+  // The overview: for the coach's period, again with every Home reload.
+  const period = layout?.period ?? null;
+  const range = period && today ? periodRange(period, today) : null;
+  const overviewKey = range ? `${range.from}|${range.to}` : null;
+  useEffect(() => {
+    if (!range || !overviewKey) return;
+    let active = true;
+    const attempt = `${overviewKey}|${loadedAt}|${overviewTries}`;
+    loadOverview(supabase, coach.workspaceId, range, timeZone).then(
+      (value) => {
+        if (!active) return;
+        setOverview({ key: overviewKey, value });
+        setOverviewFailed(null);
+      },
+      () => active && setOverviewFailed(attempt),
+    );
+    return () => {
+      active = false;
+    };
+    // `range` is new every render; its key is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supabase, coach.workspaceId, overviewKey, timeZone, loadedAt, overviewTries]);
+
+  // The data is from page load: when the browser's day changes, load it again.
+  const lastToday = useRef(today);
+  useEffect(() => {
+    if (today && lastToday.current && today !== lastToday.current) onReload();
+    if (today) lastToday.current = today;
+  }, [today, onReload]);
+
+  const view = useMemo(() => {
+    if (!today) return null;
+    const input = checkInput(data.data, today, timeZone);
+    const byId = new Map(input.clients.map((c) => [c.id, c]));
+    const lastScanOf = new Map(data.data.clients.map((c) => [c.id, c.lastScanOn]));
+    const scansDue = input.clients
+      .filter((c) => isScanDue({ joinedOn: c.joinedOn }, lastScanOf.get(c.id) ?? null, today))
+      .map((c) => ({ clientId: c.id, lastScanOn: lastScanOf.get(c.id) ?? null, from: lastScanOf.get(c.id) ?? c.joinedOn }))
+      .sort((x, y) => x.from.localeCompare(y.from));
+    return { input, byId, scansDue, groups: attentionGroups(checkClients(input)), todayById: new Map(todayRows(input.workouts, input.clients, today).map((r) => [r.workout.id, r])) };
+  }, [data.data, today, timeZone]);
+
+  if (!today || !view || !layout) return <HomeSkeleton />;
+  const { input, byId, scansDue, groups, todayById } = view;
+
+  const update = (next: HomeLayout) => {
+    setLayout(next);
+    void save(next).catch(() => undefined);
+  };
+  const toggleCollapsed = (key: SectionKey) => update({ ...layout, collapsed: toggleKey(layout.collapsed, key) });
+  const setPeriod = (p: Period) => update({ ...layout, period: p });
+
+  if (editing) {
+    return (
+      <EditHome
+        layout={layout}
+        saving={saving}
+        error={saveError}
+        onDone={(next) => {
+          setSaving(true);
+          setSaveError(null);
+          setLayout(next);
+          save(next).then(
+            () => {
+              setSaving(false);
+              setEditing(false);
+            },
+            () => {
+              setSaving(false);
+              setSaveError('home_layout_save_failed');
+            },
+          );
+        }}
+      />
+    );
+  }
+
+  const cards = trainingNow(data.live, new Set(byId.keys()), nowMs);
+  const liveByClient = liveLogByClient(data.live);
+  const entries = attentionEntries(
+    groups,
+    scansDue,
+    new Set(cards.map((c) => c.clientId)),
+    data.formsToReview.filter((f) => byId.has(f.clientId)),
+    data.assessments.filter((a) => byId.has(a.clientId)),
+    data.flagChanges.flatMap((f) => {
+      const c = byId.get(f.clientId);
+      return c ? [{ ...f, firstName: c.firstName.trim() || 'Client' }] : [];
+    }),
+  );
+  const counts = attentionCounts(entries);
+  const upcoming = upcomingRows({
+    workouts: input.workouts,
+    clients: input.clients,
+    lastMinutes: lastMinutesByWorkout(data.data.recentLogs ?? []),
+    exerciseCounts: parts?.counts ?? new Map(),
+    today,
+  });
+  const activity = parts?.activity
+    ? recentActivity({
+        clients: input.clients,
+        units: coach.units,
+        workouts: (data.data.recentLogs ?? []).map((l) => ({ logId: l.id, clientId: l.clientId, name: l.name, finishedAt: l.finishedAt })),
+        ...parts.activity,
+        nowMs: nowMs || loadedAt,
+        timeZone,
+      })
+    : [];
+  const shownOverview = overview && overview.key === overviewKey ? overview.value : null;
+  const collapsed = (k: SectionKey) => layout.collapsed.includes(k);
+  const toggle = (k: SectionKey) => () => toggleCollapsed(k);
+
+  const SECTIONS: Record<SectionKey, () => ReactNode> = {
+    search: () => (
+      <SectionCard key="search" sectionKey="search" title="Search" collapsed={false} bare wide>
+        <ClientSearch clients={[...data.data.clients].sort(compareByLastName)} />
+      </SectionCard>
+    ),
+    quick: () => (
+      <SectionCard key="quick" sectionKey="quick" title="Quick actions" collapsed={collapsed('quick')} onToggle={toggle('quick')} bare wide>
+        <QuickActions />
+      </SectionCard>
+    ),
+    assess: () => (
+      <SectionCard key="assess" sectionKey="assess" title="Run an assessment" collapsed={collapsed('assess')} onToggle={toggle('assess')} wide>
+        {data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} picture /> : <RunHeroError />}
+      </SectionCard>
+    ),
+    overview: () => (
+      <SectionCard
+        key="overview"
+        sectionKey="overview"
+        title="Client overview"
+        collapsed={collapsed('overview')}
+        onToggle={toggle('overview')}
+        extra={<PeriodPicker period={layout.period} today={today} onChange={setPeriod} />}
+        wide
+      >
+        <OverviewTiles overview={shownOverview} period={layout.period} failed={overviewFailed !== null && !shownOverview} onRetry={() => setOverviewTries((n) => n + 1)} />
+      </SectionCard>
+    ),
+    upcoming: () => (
+      <SectionCard
+        key="upcoming"
+        sectionKey="upcoming"
+        title="Upcoming workouts"
+        collapsed={collapsed('upcoming')}
+        onToggle={toggle('upcoming')}
+        link={{ href: '/schedule', label: 'View schedule' }}
+      >
+        <UpcomingList rows={upcoming.slice(0, 5)} today={todayById} coachId={coach.userId} liveByClient={liveByClient} />
+      </SectionCard>
+    ),
+    attention: () => (
+      <SectionCard key="attention" sectionKey="attention" title="Needs attention" count={counts.all} collapsed={collapsed('attention')} onToggle={toggle('attention')}>
+        <AttentionBody entries={entries} counts={counts} byId={byId} today={today} />
+      </SectionCard>
+    ),
+    activity: () => (
+      <SectionCard key="activity" sectionKey="activity" title="Recent activity" collapsed={collapsed('activity')} onToggle={toggle('activity')} link={{ href: '/activity', label: 'View all' }}>
+        <ActivityList items={activity} failed={parts !== null && parts.activity === null} />
+      </SectionCard>
+    ),
+    pinned: () => (
+      <SectionCard key="pinned" sectionKey="pinned" title="Pinned forms" collapsed={collapsed('pinned')} onToggle={toggle('pinned')}>
+        <PinnedForms forms={data.forms} pins={data.pins} clients={data.clients} loadFailed={data.formsFailed} onRefresh={onReload} />
+      </SectionCard>
+    ),
+  };
+
+  return (
+    <div className={styles.page} data-home-v2="">
+      <header className={styles.header}>
+        <div className={home.headText}>
+          <p className={home.date}>{dayFormat.format(new Date(`${today}T00:00:00Z`))}</p>
+          <h1 className={home.title}>
+            {greeting}
+            {coach.firstName ? `, ${coach.firstName}` : ''}
+          </h1>
+        </div>
+        <div className={styles.headIcons}>
+          {/* iPad and desktop: Messages with its unread dot (an iPhone has the Messages tab). */}
+          <Link href="/messages" className={`${styles.iconButton} ${styles.messages}`} aria-label={unread > 0 ? `Messages, ${unread} unread` : 'Messages'}>
+            {NAV_ICONS.messages}
+            {unread > 0 ? <span className={styles.dot} aria-hidden="true" /> : null}
+          </Link>
+          {/* iPhone only: the bell (iPad and desktop have it in the menu). */}
+          <span className={styles.bell}>
+            <NotificationBell placement="phone" />
+          </span>
+        </div>
+      </header>
+
+      {cards.length > 0 ? (
+        <section aria-labelledby="training-now-heading" className={home.section}>
+          <h2 id="training-now-heading" className={home.sectionHeading}>
+            <span className={home.liveDot} aria-hidden="true" />
+            Training now
+          </h2>
+          <ul className={home.liveGrid}>
+            {cards.map((l) => (
+              <LiveCard key={l.id} log={l} client={byId.get(l.clientId)!} nowMs={nowMs} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <div className={styles.grid}>{layout.order.filter((k) => !layout.hidden.includes(k)).map((k) => SECTIONS[k]())}</div>
+
+      <div className={styles.editBar}>
+        <button type="button" className={styles.editButton} onClick={() => setEditing(true)}>
+          <SlidersIcon />
+          Edit Home
+        </button>
+      </div>
+    </div>
+  );
+}
+

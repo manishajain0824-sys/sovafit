@@ -50,7 +50,7 @@ import { NotificationBell } from '@/app/(coach)/notifications/bell';
 /** Needs attention shows this many rows first, then "Show all". */
 const SHOWN = 6;
 const FILTERS: readonly AttentionFilter[] = ['all', 'assessments', 'missed', 'plan', 'scan'];
-const dayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+export const dayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 const subscribeMinute = (onChange: () => void) => {
   const timer = setInterval(onChange, 60_000);
@@ -61,12 +61,12 @@ const greetingNow = () => {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 };
 /** Morning before 12:00, afternoon before 18:00, evening after, by the browser's clock. */
-function useGreeting(): string {
+export function useGreeting(): string {
   return useSyncExternalStore(subscribeMinute, greetingNow, () => 'Hello');
 }
 /** The current minute (as ms), refreshed every minute, for "32 min" on the Training now cards. */
 const minuteNow = () => Math.floor(Date.now() / 60_000) * 60_000;
-function useMinute(): number {
+export function useMinute(): number {
   return useSyncExternalStore(subscribeMinute, minuteNow, () => 0);
 }
 
@@ -82,7 +82,7 @@ function Avatar({ name }: { name: string }) {
 }
 
 /** One soft copper card per client training right now; the whole card opens the live view. */
-function LiveCard({ log, client, nowMs }: { log: LiveLog; client: HomeClient; nowMs: number }) {
+export function LiveCard({ log, client, nowMs }: { log: LiveLog; client: HomeClient; nowMs: number }) {
   const name = fullName(client);
   const pct = log.total === 0 ? 0 : Math.round((log.done / log.total) * 100);
   return (

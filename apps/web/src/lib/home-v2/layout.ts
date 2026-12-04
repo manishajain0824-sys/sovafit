@@ -1,4 +1,4 @@
-import { addDays, diffDays, type IsoDate } from '@caltracker/shared';
+import { addDays, diffDays, type ErrorCode, type IsoDate } from '@caltracker/shared';
 
 // The redesigned Home's sections and the coach's layout of them (docs/superpowers/specs/
 // 2026-12-03-coach-home-redesign-design.md). Saved per coach and workspace in coach_home_prefs; this file turns a
@@ -111,9 +111,9 @@ export function periodLabel(p: Period): string {
 }
 
 /** Why a custom range can't be used (the database allows at most 366 days), or null. */
-export function customRangeError(from: string, to: string): string | null {
-  if (!ISO.test(from) || !ISO.test(to)) return 'Pick both dates.';
-  if (to < from) return 'The end date is before the start date.';
-  if (diffDays(from, to) > 365) return 'Pick a range of a year or less.';
+export function customRangeError(from: string, to: string): ErrorCode | null {
+  if (!ISO.test(from) || !ISO.test(to)) return 'home_period_dates';
+  if (to < from) return 'home_period_reversed';
+  if (diffDays(from, to) > 365) return 'home_period_too_long';
   return null;
 }

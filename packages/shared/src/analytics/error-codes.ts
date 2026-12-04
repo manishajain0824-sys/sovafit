@@ -361,6 +361,12 @@ export const ERROR_CODES = {
   delete_reauth_required: 'For your security, enter your password again to delete your account.',
   delete_reauth_failed: 'That password didn’t work. Try again.',
   missing_code: SERVER_ERROR_MESSAGE,
+  // Coach Home (redesign): the Client overview's custom range and saving the layout.
+  home_period_dates: 'Pick both dates.',
+  home_period_reversed: 'The end date is before the start date.',
+  home_period_too_long: 'Pick a range of a year or less.',
+  home_overview_failed: "Couldn't load the overview.",
+  home_layout_save_failed: "Couldn't save your Home layout. Check your connection and try again.",
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

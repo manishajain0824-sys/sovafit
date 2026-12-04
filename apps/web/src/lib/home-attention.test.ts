@@ -47,7 +47,7 @@ describe('attentionEntries', () => {
     expect(reasonFlagLine(r)).toBe('2 to follow up');
     expect(reasonFlagLine(withForms.find((e) => e.clientId === 'vera')!.reasons[0]!)).toBeNull();
     expect(fixFor(r, 'leo', 'Leo Park')).toEqual({ label: 'Review', href: '/clients/leo/forms/f2', ariaLabel: "Review Leo Park's Initial client interview" });
-    expect(filterOf('form_submitted')).toBeNull();
+    expect(filterOf('form_submitted')).toBe('forms');
   });
 
   it('lists a flag the client added in the app, after forms, with the client note and a View button', () => {
@@ -73,7 +73,7 @@ describe('attentionEntries', () => {
   });
 
   it('counts clients per chip, a client under every chip they belong to', () => {
-    expect(attentionCounts(entries)).toEqual({ all: 6, assessments: 0, missed: 2, plan: 2, scan: 2 });
+    expect(attentionCounts(entries)).toEqual({ all: 6, assessments: 0, missed: 2, plan: 2, scan: 2, forms: 0 });
   });
 
   it('shows the most urgent reason plus how many more, or the filtered reason when a chip is on', () => {
@@ -95,7 +95,7 @@ describe('attentionEntries', () => {
   it('is empty when nobody needs anything', () => {
     const none = attentionEntries(attentionGroups([check('sam', [{ kind: 'new_bests', count: 1 }])]), []);
     expect(none).toEqual([]);
-    expect(attentionCounts(none)).toEqual({ all: 0, assessments: 0, missed: 0, plan: 0, scan: 0 });
+    expect(attentionCounts(none)).toEqual({ all: 0, assessments: 0, missed: 0, plan: 0, scan: 0, forms: 0 });
   });
 });
 

@@ -84,9 +84,9 @@ describe('periods', () => {
   });
   it('a custom range must be in order and at most 366 days', () => {
     expect(customRangeError('2026-11-01', '2026-11-30')).toBeNull();
-    expect(customRangeError('2026-11-30', '2026-11-01')).toBe('The end date is before the start date.');
-    expect(customRangeError('2025-11-01', '2026-11-02')).toBe('Pick a range of a year or less.');
+    expect(customRangeError('2026-11-30', '2026-11-01')).toBe('home_period_reversed');
+    expect(customRangeError('2025-11-01', '2026-11-02')).toBe('home_period_too_long');
     expect(customRangeError('2025-11-02', '2026-11-02')).toBeNull();
-    expect(customRangeError('', '2026-11-02')).toBe('Pick both dates.');
+    expect(customRangeError('', '2026-11-02')).toBe('home_period_dates');
   });
 });

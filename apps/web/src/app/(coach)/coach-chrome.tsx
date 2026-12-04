@@ -14,7 +14,7 @@ import { DraftOwner } from '@/lib/use-page-draft';
 import { AddedToast } from './assessments/in-person/add-to-client';
 import { CoachSidebar } from './coach-sidebar';
 import { LibraryNavItem } from './library-menu';
-import { MessagesNavLink } from './messages-nav-link';
+import { MessagesNavLink, UnreadTotalProvider } from './messages-nav-link';
 import type { NavIconName } from './nav-icons';
 import { NavLink } from './nav-link';
 import { NotificationBell, NotificationProvider } from './notifications/bell';
@@ -74,13 +74,15 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
         (The recording gate component is kept for later but must not be mounted; a unit test checks that.) */}
     {/* The bell's count, for the menu's bell and the iPhone's bells in the page headers alike. */}
     <NotificationProvider userId={userId} workspaceId={workspaceId} initial={notificationCount}>
+    {/* The unread message total for the menu, the tab bar and the page (Home's Messages icon). */}
+    <UnreadTotalProvider userId={userId} workspaceId={workspaceId} initial={unread}>
     <div className={styles.shell}>
       {/* useSearchParams needs a Suspense boundary; the bar renders nothing until a link is tapped. */}
       <Suspense fallback={null}>
         <NavProgress />
       </Suspense>
       {skipLink ? <SkipLink /> : null}
-      <CoachSidebar userId={userId} workspaceId={workspaceId} initialUnread={unread}>
+      <CoachSidebar userId={userId}>
         <div className={styles.brand}>
           <Logo className={styles.logoFull} />
           <Logo variant="mark" className={styles.logoMark} />
@@ -121,6 +123,7 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
       <DiscardToast />
       <AddedToast />
     </div>
+    </UnreadTotalProvider>
     </NotificationProvider>
     </DraftOwner>
     </AnalyticsProvider>
