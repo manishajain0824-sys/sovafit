@@ -149,7 +149,11 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
   .tileValue { font-size: 23px; }
 }
 .tileValue svg { color: var(--ct-copper-text); flex: none; width: 22px; height: 22px; }
-.tileLabel { font-weight: var(--ct-weight-button); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tileLabel { font-weight: var(--ct-weight-button); }
+/* Four across: one line each, so the tiles stay even. */
+@media (min-width: 900px) {
+  .tileLabel { white-space: nowrap; }
+}
 .tileSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); margin: 0; color: var(--ct-text2); }
 
@@ -208,9 +212,13 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
 }
 .periodOption:hover { background: var(--ct-fill); }
 .periodOption[aria-pressed='true'] { color: var(--ct-copper-text); font-weight: var(--ct-weight-button); }
-.customRange { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ct-space-2); padding: var(--ct-space-2) var(--ct-space-1) 0; }
+.customRange { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ct-space-2); padding: var(--ct-space-2) var(--ct-space-1) 0; }
 .customRange label { display: flex; flex-direction: column; gap: var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .customRange input {
+  /* A date field's own minimum width would push past the menu on a phone. */
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-2);
   border: 1px solid var(--ct-line);
