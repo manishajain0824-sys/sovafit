@@ -235,6 +235,8 @@
   .top { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
 }
 .sectionHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); min-height: var(--ct-tap-min); }
+/* The redesigned Home: Edit and the collapse chevron together at the end of the heading row. */
+.sectionHeadEnd { display: flex; align-items: center; gap: var(--ct-space-1); }
 /* A pinned form's tile (2026-12-02, option B): the copper clipboard with two ticks on the sand tile. */
 .pinTile { color: var(--ct-copper-text); }
 .pinEmpty {

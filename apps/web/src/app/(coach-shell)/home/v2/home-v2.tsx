@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { attentionGroups, checkClients, compareByLastName, isScanDue, todayRows, type ErrorCode } from '@caltracker/shared';
+import { addDays, attentionGroups, checkClients, compareByLastName, isScanDue, localToday, todayRows, type ErrorCode } from '@caltracker/shared';
 import { RunHero, RunHeroError } from '@/app/(coach)/assessments/run-hero';
 import { UnreadTotalContext } from '@/app/(coach)/messages-nav-link';
 import { NAV_ICONS } from '@/app/(coach)/nav-icons';
@@ -90,7 +90,11 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
   }, [supabase, coach.workspaceId, coach.userId]);
 
   // Exercise counts and recent activity: again with every Home reload (live updates).
-  const upcomingIds = useMemo(() => data.data.workouts.map((w) => w.id), [data.data.workouts]);
+  // Only the coming week's workouts (today's UTC date less a day covers every time zone), so the request stays short.
+  const upcomingIds = useMemo(() => {
+    const from = addDays(localToday('UTC'), -1);
+    return data.data.workouts.filter((w) => w.scheduledOn >= from).map((w) => w.id);
+  }, [data.data.workouts]);
   useEffect(() => {
     let active = true;
     void Promise.all([
@@ -226,9 +230,22 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
       </SectionCard>
     ),
     assess: () => (
-      <SectionCard key="assess" sectionKey="assess" title="Run an assessment" collapsed={collapsed('assess')} onToggle={toggle('assess')} wide>
-        {data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} picture /> : <RunHeroError />}
-      </SectionCard>
+      <SectionCard
+        key="assess"
+        sectionKey="assess"
+        title="Run an assessment"
+        collapsed={collapsed('assess')}
+        onToggle={toggle('assess')}
+        bare
+        wide
+        renderSelf={(chevron) => (
+          // The card draws its own heading; the chevron sits in its top-right corner.
+          <div className={styles.overlay}>
+            {data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} picture /> : <RunHeroError />}
+            <span className={styles.overlayChevron}>{chevron}</span>
+          </div>
+        )}
+      />
     ),
     overview: () => (
       <SectionCard
@@ -266,9 +283,16 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
       </SectionCard>
     ),
     pinned: () => (
-      <SectionCard key="pinned" sectionKey="pinned" title="Pinned forms" collapsed={collapsed('pinned')} onToggle={toggle('pinned')}>
-        <PinnedForms forms={data.forms} pins={data.pins} clients={data.clients} loadFailed={data.formsFailed} onRefresh={onReload} />
-      </SectionCard>
+      <SectionCard
+        key="pinned"
+        sectionKey="pinned"
+        title="Pinned forms"
+        collapsed={collapsed('pinned')}
+        onToggle={toggle('pinned')}
+        renderSelf={(chevron) => (
+          <PinnedForms forms={data.forms} pins={data.pins} clients={data.clients} loadFailed={data.formsFailed} onRefresh={onReload} headingEnd={chevron} />
+        )}
+      />
     ),
   };
 

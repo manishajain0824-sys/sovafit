@@ -344,3 +344,8 @@
   cursor: pointer;
 }
 .doneButton:disabled { opacity: 0.6; cursor: default; }
+/* A block that draws its own heading (Run an assessment): the chevron in its top-right corner. */
+.selfBody { min-width: 0; }
+.overlay { position: relative; min-width: 0; }
+.overlayChevron { position: absolute; top: var(--ct-space-2); right: var(--ct-space-2); z-index: 1; }
+.overlayChevron .chevron { background: var(--ct-card); box-shadow: var(--ctx-button-ring, none); color: var(--ct-text); }
