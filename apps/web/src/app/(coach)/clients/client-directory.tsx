@@ -23,7 +23,7 @@ import {
 import { MoreMenu } from '@/components/more-menu';
 import { StableImg } from '@/components/stable-img';
 import { useRefreshWhenNotificationsRead } from '../notifications/use-coach-notifications';
-import { Button, ButtonLink, Chip, ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery, type ChipTone } from '@/components/ui';
+import { Button, buttonClassName, Chip, ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery, type ChipTone } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { HomeData } from '@/lib/coach-home';
 import { homeClients, localDateOf } from '@/lib/daily-check';
@@ -31,6 +31,8 @@ import { useBrowserToday } from '@/lib/local-today';
 import { useRememberUrl } from '@/lib/history-back';
 import { useUrlChoice } from '@/lib/url-state';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
+import { NAV_ICONS } from '../nav-icons';
+import { assignChoices } from './assign-choices';
 import { initials } from './avatar';
 import { INVITE_CLOSED_EVENT } from './invite-dialog';
 import { LOW_COMPLETION_PERCENT, lastWorkoutText, planLines, statusText } from './directory-copy';
@@ -215,24 +217,25 @@ function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null, pause
           'Nothing planned'
         ) : null,
       ]}
-      // The same end on every row, so the columns line up: Assign where nothing is planned, else an empty slot.
+      // The same end on every row, so the columns line up: Assign where nothing is planned, else an empty slot. Assign
+      // asks "Program or Workout?" in a short menu (a sheet on a phone); each choice opens its pop-up on Training.
       action={
         chip?.kind === 'nothing_planned' ? (
-          <ButtonLink href={`/clients/${id}/training?add=program`} variant="quiet" size="compact" className={styles.rowAction} aria-label={`Assign a program to ${name}`}>
-            Assign
-          </ButtonLink>
+          <MoreMenu
+            label={`Assign to ${name}`}
+            title={`Assign to ${name}`}
+            sheetOnPhone
+            trigger={{ text: 'Assign', className: cx(buttonClassName('quiet', 'compact'), styles.rowAction) }}
+            items={assignChoices(id).map((c) => ({
+              label: c.label,
+              hint: c.hint,
+              icon: c.kind === 'program' ? NAV_ICONS.programs : NAV_ICONS.workouts,
+              onSelect: () => router.push(c.href),
+            }))}
+          />
         ) : (
           <span aria-hidden="true" className={styles.rowActionSlot} />
         )
-      }
-      // Nothing planned: a single workout is the other way to start, in ⋯ (one visible action per row, UI rules §7.3).
-      more={
-        chip?.kind === 'nothing_planned' ? (
-          <MoreMenu
-            label={`More for ${name}`}
-            items={[{ label: 'Add a workout', onSelect: () => router.push(`/clients/${id}/training?add=workout`) }]}
-          />
-        ) : undefined
       }
     />
   );
