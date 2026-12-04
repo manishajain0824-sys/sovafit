@@ -14,7 +14,7 @@ const mix = (a: string, b: string, p: number) =>
     .map((v, i) => Math.round(v * p + hex(b)[i]! * (1 - p)).toString(16).padStart(2, '0'))
     .join('')}`;
 
-export const LOOKS = {
+const LOOKS = {
   light: colors.light,
   'light refresh': { ...colors.light, ...REFRESH_TOKENS },
   dark: colors.dark,
