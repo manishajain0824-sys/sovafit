@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
 import type { HomeClient, IsoDate, TodayRow } from '@caltracker/shared';
 import { ButtonLink, ListRow, RowList } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -98,7 +97,14 @@ export function UpcomingList({
             </span>
             {action ? (
               <Link href={action.href} className={cx(home.action, home[`action-${action.style}`])} aria-label={`${action.label}: ${r.clientName}, ${r.name}`}>
-                {action.label}
+                {action.label === 'Log session' ? (
+                  <>
+                    <span className={styles.longLabel}>Log session</span>
+                    <span className={styles.shortLabel}>Log</span>
+                  </>
+                ) : (
+                  action.label
+                )}
               </Link>
             ) : null}
           </li>
@@ -108,9 +114,15 @@ export function UpcomingList({
   );
 }
 
-/** Needs attention shows this many rows first, then "Show all". */
-const SHOWN = 4;
+/** Needs attention shows this many rows first; "View all N ›" in its heading shows the rest. */
+export const ATTENTION_SHOWN = 4;
 export const ATTENTION_FILTERS: readonly AttentionFilter[] = ['all', 'assessments', 'missed', 'forms', 'plan', 'scan'];
+
+/** The chip in effect (a chip with nothing left in it falls back to All) and its rows. */
+export function attentionView(entries: AttentionEntry[], counts: Record<AttentionFilter, number>, filter: AttentionFilter) {
+  const active: AttentionFilter = counts[filter] > 0 ? filter : 'all';
+  return { active, rows: attentionRows(entries, active) };
+}
 
 /** Needs attention: the chips (only those with something in them) and the rows, as on today's Home. */
 export function AttentionBody({
@@ -118,20 +130,24 @@ export function AttentionBody({
   counts,
   byId,
   today,
+  filter,
+  onFilter,
+  showAll,
 }: {
   entries: AttentionEntry[];
   counts: Record<AttentionFilter, number>;
   byId: Map<string, HomeClient>;
   today: IsoDate;
+  filter: AttentionFilter;
+  /** A chip was picked (the list goes back to its first rows). */
+  onFilter: (f: AttentionFilter) => void;
+  showAll: boolean;
 }) {
-  const [filter, setFilter] = useState<AttentionFilter>('all');
-  const [showAll, setShowAll] = useState(false);
   if (entries.length === 0) return <p className={home.empty}>Everyone&apos;s on track.</p>;
-  const active: AttentionFilter = counts[filter] > 0 ? filter : 'all';
-  const rows = attentionRows(entries, active);
-  const shown = showAll ? rows : rows.slice(0, SHOWN);
+  const { active, rows } = attentionView(entries, counts, filter);
+  const shown = showAll ? rows : rows.slice(0, ATTENTION_SHOWN);
   return (
-    <>
+    <div className={styles.attention}>
       <div className={home.filters} role="group" aria-label="Filter Needs attention">
         {ATTENTION_FILTERS.filter((f) => counts[f] > 0).map((f) => (
           <button
@@ -139,10 +155,7 @@ export function AttentionBody({
             type="button"
             aria-pressed={active === f}
             className={home.filter}
-            onClick={() => {
-              setFilter(f);
-              setShowAll(false);
-            }}
+            onClick={() => onFilter(f)}
           >
             <span className={home.filterPill}>
               {FILTER_LABEL[f]} {counts[f]}
@@ -150,7 +163,7 @@ export function AttentionBody({
           </button>
         ))}
       </div>
-      <RowList aria-label="Clients who need attention" className={home.attentionList}>
+      <RowList aria-label="Clients who need attention" className={cx(home.attentionList, styles.flatList)}>
         {shown.map(({ clientId, reason, more }) => {
           const c = byId.get(clientId);
           if (!c) return null;
@@ -184,12 +197,7 @@ export function AttentionBody({
           );
         })}
       </RowList>
-      {rows.length > SHOWN && !showAll ? (
-        <button type="button" className={home.showAll} onClick={() => setShowAll(true)}>
-          View all {rows.length}
-        </button>
-      ) : null}
-    </>
+    </div>
   );
 }
 

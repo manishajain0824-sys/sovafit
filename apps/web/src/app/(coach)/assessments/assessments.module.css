@@ -102,7 +102,12 @@
 .heroAnatomy > .heroHint, .heroAnatomy > .heroLead { color: var(--ct-on-photo); }
 /* Start: the copper button on a copper card is under 3:1, so it gets an on-photo ring (4.7:1 or more). */
 .heroAnatomy .heroStartPicture { box-shadow: inset 0 0 0 1.5px var(--ct-on-photo); }
-.heroAnatomy > .heroTitle { font-family: var(--ct-family-screen-title); }
+/* The ring is a box-shadow, so the keyboard focus outline (outline) still shows on top of it. */
+.heroAnatomy .heroStartPicture:focus-visible { outline: 2px solid var(--ct-on-photo); outline-offset: 3px; }
+.heroAnatomy > .heroTitle { font-family: var(--ct-family-screen-title); font-size: 24px; line-height: 1.2; }
+@media (max-width: 599.98px) {
+  .heroAnatomy > .heroTitle { font-size: 20px; }
+}
 .heroLead { margin: calc(-1 * var(--ct-space-2)) 0 0; font-size: var(--ct-size-body); color: var(--ct-on-photo2); }
 .anatomyArt { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
 .anatomyArt svg { position: absolute; top: -12%; right: 2%; height: 150%; width: auto; color: var(--ct-on-photo); opacity: 0.2; }

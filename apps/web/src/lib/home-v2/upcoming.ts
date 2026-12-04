@@ -103,6 +103,18 @@ export function upcomingRows(input: UpcomingInput): UpcomingRow[] {
     .map((r, i) => ({ ...r, next: i === 0 }));
 }
 
+const dayDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/**
+ * A Schedule day's heading: "Today", "Tomorrow", else the weekday with its date ("Sunday 6 Dec"), so the workout count
+ * after it never reads as a date. `count` is "4 workouts" (null for none).
+ */
+export function scheduleHeading(date: IsoDate, today: IsoDate, workouts: number): { day: string; count: string | null } {
+  const d = diffDays(today, date);
+  const day = d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : dayDate.format(new Date(`${date}T00:00:00Z`)).replace(',', '');
+  return { day, count: workouts > 0 ? `${workouts} ${workouts === 1 ? 'workout' : 'workouts'}` : null };
+}
+
 /** The Schedule page: 7 days from today, each with every planned workout (done ones too). */
 export function scheduleDays(input: UpcomingInput): { date: IsoDate; label: string; rows: UpcomingRow[] }[] {
   const rows = rowsBetween(input, UPCOMING_DAYS);

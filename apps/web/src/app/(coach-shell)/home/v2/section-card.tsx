@@ -32,7 +32,8 @@ export function SectionCard({
   sectionKey: string;
   title: string;
   count?: number | undefined;
-  link?: { href: string; label: string } | undefined;
+  /** A link at the heading's end; `short` is its label on a phone (the full label stays its accessible name). */
+  link?: { href: string; label: string; short?: string } | undefined;
   /** Beside the title (the period picker). */
   extra?: ReactNode;
   collapsed: boolean;
@@ -117,8 +118,15 @@ export function SectionCard({
         ) : null}
         {!collapsed ? extra : null}
         {link && !collapsed ? (
-          <Link href={link.href} className={styles.headLink}>
-            {link.label}
+          <Link href={link.href} className={styles.headLink} aria-label={link.short ? link.label : undefined}>
+            {link.short ? (
+              <>
+                <span className={styles.longLabel}>{link.label}</span>
+                <span className={styles.shortLabel}>{link.short}</span>
+              </>
+            ) : (
+              link.label
+            )}
             <span aria-hidden="true">&nbsp;›</span>
           </Link>
         ) : null}

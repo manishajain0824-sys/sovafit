@@ -30,7 +30,8 @@ import { AnatomyArt } from './anatomy-art';
 import { EditHome } from './edit-home';
 import { OverviewTiles, PeriodPicker } from './overview';
 import { SectionCard } from './section-card';
-import { ActivityList, AttentionBody, QuickActions, UpcomingList } from './sections';
+import { ATTENTION_SHOWN, ActivityList, AttentionBody, QuickActions, UpcomingList, attentionView } from './sections';
+import type { AttentionFilter } from '@/lib/home-attention';
 import styles from './v2.module.css';
 
 type Supabase = ReturnType<typeof createBrowserSupabase>;
@@ -72,9 +73,13 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<ErrorCode | null>(null);
   const [changeError, setChangeError] = useState<ErrorCode | null>(null);
+  const [errorShown, setErrorShown] = useState(0);
+  const [opening, setOpening] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const refocusEdit = useRef(false);
   const changes = useRef(0);
+  const [attentionFilter, setAttentionFilter] = useState<AttentionFilter>('all');
+  const [attentionAll, setAttentionAll] = useState(false);
   useEffect(() => {
     if (editing || !refocusEdit.current) return;
     refocusEdit.current = false;
@@ -198,7 +203,10 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         if (n === changes.current) setLayout(saved);
         setChangeError(null);
       },
-      () => setChangeError('home_layout_save_failed'),
+      () => {
+        setChangeError('home_layout_save_failed');
+        setErrorShown((n) => n + 1);
+      },
     );
   };
   const toggleCollapsed = (key: SectionKey) => {
@@ -206,33 +214,71 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
     update((l) => ({ ...l, collapsed: collapse ? [...l.collapsed.filter((k) => k !== key), key] : l.collapsed.filter((k) => k !== key) }));
   };
   const setPeriod = (p: Period) => update((l) => ({ ...l, period: p }));
+  // Edit Home opens on the layout as saved: after a failed first read it reads it now (and, if that fails too, says so
+  // and stays closed), so Done never saves the default order over the coach's own.
+  const openEdit = () => {
+    if (opening) return;
+    setOpening(true);
+    saver.ready().then(
+      (saved) => {
+        setLayout(saved);
+        setOpening(false);
+        setEditing(true);
+      },
+      () => {
+        setOpening(false);
+        setChangeError('home_layout_load_failed');
+        setErrorShown((n) => n + 1);
+      },
+    );
+  };
+
+  const headIcons = (
+    <div className={styles.headIcons}>
+      {/* iPad and desktop: Messages with its unread dot (an iPhone has the Messages tab). */}
+      <Link href="/messages" className={`${styles.iconButton} ${styles.messages}`} aria-label={unread > 0 ? `Messages, ${unread} unread` : 'Messages'}>
+        {NAV_ICONS.messages}
+        {unread > 0 ? <span className={styles.dot} aria-hidden="true" /> : null}
+      </Link>
+      {/* The bell beside Messages: in this header on iPad and desktop (the menu's bell steps aside), in the phone
+          header on an iPhone. */}
+      <NotificationBell placement="header" />
+      <span className={styles.bell}>
+        <NotificationBell placement="phone" />
+      </span>
+    </div>
+  );
 
   if (editing) {
+    // The header's icons stay where they were (Messages, the bell): the bell doesn't jump back into the menu.
     return (
-      <EditHome
-        layout={layout}
-        saving={saving}
-        error={saveError}
-        onDone={(next) => {
-          setSaving(true);
-          setSaveError(null);
-          setLayout(next);
-          saver.apply((l) => ({ ...l, order: next.order, hidden: next.hidden, collapsed: next.collapsed })).then(
-            (saved) => {
-              setLayout(saved);
-              setSaving(false);
-              setEditing(false);
-              setChangeError(null);
-              // Back on Home: focus returns to Edit Home (the button that opened it).
-              refocusEdit.current = true;
-            },
-            () => {
-              setSaving(false);
-              setSaveError('home_layout_save_failed');
-            },
-          );
-        }}
-      />
+      <div className={styles.page} data-home-v2="" data-editing="">
+        <div className={styles.editTop}>{headIcons}</div>
+        <EditHome
+          layout={layout}
+          saving={saving}
+          error={saveError}
+          onDone={(next) => {
+            setSaving(true);
+            setSaveError(null);
+            setLayout(next);
+            saver.apply((l) => ({ ...l, order: next.order, hidden: next.hidden, collapsed: next.collapsed })).then(
+              (saved) => {
+                setLayout(saved);
+                setSaving(false);
+                setEditing(false);
+                setChangeError(null);
+                // Back on Home: focus returns to Edit Home (the button that opened it).
+                refocusEdit.current = true;
+              },
+              () => {
+                setSaving(false);
+                setSaveError('home_layout_save_failed');
+              },
+            );
+          }}
+        />
+      </div>
     );
   }
 
@@ -250,6 +296,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
     }),
   );
   const counts = attentionCounts(entries);
+  const attentionRowCount = attentionView(entries, counts, attentionFilter).rows.length;
   const shownCounts = exerciseCounts && exerciseCounts.key === countKey ? exerciseCounts.value : null;
   const upcoming = (shownUpcoming ?? []).map((r) => ({ ...r, exercises: r.swappedFrom ? null : (shownCounts?.get(r.workoutId) ?? null) }));
   const activity = parts?.activity
@@ -270,14 +317,14 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
     overview: shownOverview,
     upcoming: shownUpcoming ? upcoming : null,
     attentionClients: entries.length,
-    activity: parts ? activity : null,
-    pinned: data.pins.length,
+    activity: parts?.activity ? activity : null,
+    pinned: data.formsFailed ? null : data.pins.length,
   });
 
   const SECTIONS: Record<SectionKey, () => ReactNode> = {
     search: () => (
       <SectionCard key="search" sectionKey="search" title="Search" collapsed={false} bare wide>
-        <ClientSearch clients={[...data.data.clients].sort(compareByLastName)} />
+        <ClientSearch clients={[...data.data.clients].sort(compareByLastName)} hintWideOnly />
       </SectionCard>
     ),
     quick: () => (
@@ -325,7 +372,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         title="Upcoming workouts"
         collapsed={collapsed('upcoming')}
         onToggle={toggle('upcoming')}
-        link={{ href: '/schedule', label: 'View schedule' }}
+        link={{ href: '/schedule', label: 'View schedule', short: 'Schedule' }}
       >
         <UpcomingList rows={upcoming} today={todayById} coachId={coach.userId} liveByClient={liveByClient} />
       </SectionCard>
@@ -339,8 +386,26 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         count={counts.all}
         collapsed={collapsed('attention')}
         onToggle={toggle('attention')}
+        extra={
+          attentionRowCount > ATTENTION_SHOWN && !attentionAll ? (
+            <button type="button" className={styles.headLink} aria-label={`View all ${attentionRowCount}`} onClick={() => setAttentionAll(true)}>
+              View all<span aria-hidden="true">&nbsp;›</span>
+            </button>
+          ) : null
+        }
       >
-        <AttentionBody entries={entries} counts={counts} byId={byId} today={today} />
+        <AttentionBody
+          entries={entries}
+          counts={counts}
+          byId={byId}
+          today={today}
+          filter={attentionFilter}
+          onFilter={(f) => {
+            setAttentionFilter(f);
+            setAttentionAll(false);
+          }}
+          showAll={attentionAll}
+        />
       </SectionCard>
     ),
     activity: () => (
@@ -365,7 +430,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         collapsed={collapsed('pinned')}
         onToggle={toggle('pinned')}
         renderSelf={(chevron) => (
-          <PinnedForms forms={data.forms} pins={data.pins} clients={data.clients} loadFailed={data.formsFailed} onRefresh={onReload} headingEnd={chevron} />
+          <PinnedForms forms={data.forms} pins={data.pins} clients={data.clients} loadFailed={data.formsFailed} onRefresh={onReload} headingEnd={chevron} listClassName={styles.flatList} />
         )}
       />
     ),
@@ -381,19 +446,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
             {coach.firstName ? `, ${coach.firstName}` : ''}
           </h1>
         </div>
-        <div className={styles.headIcons}>
-          {/* iPad and desktop: Messages with its unread dot (an iPhone has the Messages tab). */}
-          <Link href="/messages" className={`${styles.iconButton} ${styles.messages}`} aria-label={unread > 0 ? `Messages, ${unread} unread` : 'Messages'}>
-            {NAV_ICONS.messages}
-            {unread > 0 ? <span className={styles.dot} aria-hidden="true" /> : null}
-          </Link>
-          {/* The bell beside Messages: in this header on iPad and desktop (the menu's bell steps aside), in the phone
-              header on an iPhone. */}
-          <NotificationBell placement="header" />
-          <span className={styles.bell}>
-            <NotificationBell placement="phone" />
-          </span>
-        </div>
+        {headIcons}
       </header>
 
       {cards.length > 0 ? (
@@ -412,10 +465,11 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
 
       <div className={styles.grid}>{layout.order.filter((k) => !layout.hidden.includes(k)).map((k) => SECTIONS[k]())}</div>
 
-      <RowActionToast pending={false} error={changeError} pendingText="" />
+      {/* A new failure shows the toast again, even after Dismiss (a new key). */}
+      <RowActionToast key={errorShown} pending={false} error={changeError} pendingText="" />
 
       <div className={styles.editBar}>
-        <button ref={editButton} type="button" className={styles.editButton} onClick={() => setEditing(true)}>
+        <button ref={editButton} type="button" className={styles.editButton} onClick={openEdit} aria-busy={opening || undefined}>
           <SlidersIcon />
           Edit Home
         </button>

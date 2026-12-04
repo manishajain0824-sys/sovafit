@@ -18,6 +18,16 @@ export function createLayoutSaver({ load, save }: { load: () => Promise<HomeLayo
     loaded(l: HomeLayout) {
       base = l;
     },
+    /** The layout as saved: the one read, or (after a failed read) read now. Edit Home opens on this, never on the
+     * default shown after a failed read, so its Done can't save the default order over the coach's own. */
+    ready(): Promise<HomeLayout> {
+      const run = chain.then(async () => {
+        if (!base) base = await load();
+        return base;
+      });
+      chain = run.catch(() => undefined);
+      return run;
+    },
     apply(change: LayoutChange): Promise<HomeLayout> {
       const run = chain.then(async () => {
         if (!base) base = await load();

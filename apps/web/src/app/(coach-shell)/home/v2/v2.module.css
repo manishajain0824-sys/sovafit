@@ -61,6 +61,13 @@
   font-size: var(--ct-size-caption);
 }
 .cardTitle:has(+ .summary) { flex: 0 0 auto; }
+/* A link or button label with a short form for phones ("View schedule" → "Schedule", "Log session" → "Log"). */
+.shortLabel { display: none; }
+@media (max-width: 599.98px) {
+  .cardTitle { white-space: nowrap; }
+  .longLabel { display: none; }
+  .shortLabel { display: inline; }
+}
 .headLink {
   display: inline-flex;
   align-items: center;
@@ -72,6 +79,7 @@
   white-space: nowrap;
 }
 .headLink:hover { text-decoration: underline; }
+button.headLink { border: 0; background: transparent; font: inherit; font-weight: var(--ct-weight-button); cursor: pointer; }
 .chevron {
   flex: none;
   display: inline-flex;
@@ -109,29 +117,39 @@
   text-decoration: none;
 }
 .quickAction:hover { background: var(--ct-fill); }
+@media (max-width: 599.98px) {
+  .quick { gap: var(--ct-space-2); }
+  .quickAction { gap: 6px; padding: 0 var(--ct-space-2); font-size: 15px; white-space: nowrap; }
+}
 .quickAction svg { color: var(--ct-copper-text); }
 
 /* ---------- Client overview ---------- */
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ct-space-3); }
-@media (max-width: 699.98px) {
+/* Four across only when each tile has room for "Workout adherence" on one line (iPad portrait: 2 × 2). */
+@media (max-width: 899.98px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-left: var(--ct-space-3); border-left: 1px solid var(--ct-divider); }
 .tile:first-child { border-left: 0; padding-left: 0; }
-@media (max-width: 699.98px) {
+@media (max-width: 899.98px) {
   .tile:nth-child(odd) { border-left: 0; padding-left: 0; }
 }
 .tileValue {
   display: flex;
   align-items: center;
   gap: var(--ct-space-2);
-  font-family: var(--ctx-number-family, var(--ct-family-big-number));
-  font-size: var(--ct-size-section-heading);
+  /* The page's sans in every look (the big-number serif has old-style figures: "0" read as "o" in Dark). */
+  font-family: inherit;
+  font-size: 26px;
+  line-height: 1.2;
   font-weight: var(--ct-weight-big-number);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
-.tileValue svg { color: var(--ct-copper-text); flex: none; }
-.tileLabel { font-weight: var(--ct-weight-button); }
+@media (max-width: 699.98px) {
+  .tileValue { font-size: 23px; }
+}
+.tileValue svg { color: var(--ct-copper-text); flex: none; width: 22px; height: 22px; }
+.tileLabel { font-weight: var(--ct-weight-button); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tileSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); margin: 0; color: var(--ct-text2); }
 
@@ -228,7 +246,8 @@
 .upSub { font-size: var(--ct-size-caption); color: var(--ct-text2); overflow-wrap: anywhere; }
 .next { flex: none; padding: 1px var(--ct-space-2); border-radius: var(--ct-radius-pill); background: var(--ct-primary); color: var(--ct-on-primary); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 @media (max-width: 599.98px) {
-  .dayChip { min-width: 0; }
+  /* One width for every day ("Today", "Tomorrow"), so the names line up. */
+  .dayChip { min-width: 86px; padding: 0 var(--ct-space-2); }
 }
 
 /* ---------- Recent activity ---------- */
@@ -266,7 +285,13 @@
   cursor: pointer;
 }
 .editButton:hover { background: var(--ct-fill); }
-.edit { display: flex; flex-direction: column; gap: var(--ct-space-3); max-width: 720px; }
+.edit { display: flex; flex-direction: column; gap: var(--ct-space-3); width: 100%; max-width: 860px; margin-inline: auto; }
+.editTop { display: flex; justify-content: flex-end; }
+.resetShort { display: none; }
+@media (max-width: 599.98px) {
+  .resetLong, .keyboardHint { display: none; }
+  .resetShort { display: inline; }
+}
 .editHead { display: flex; align-items: center; gap: var(--ct-space-2); }
 .editTitle { flex: 1; margin: 0; font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title); font-weight: var(--ct-weight-screen-title); }
 .editHint { margin: 0; color: var(--ct-text2); }
@@ -366,4 +391,10 @@
 .selfBody { min-width: 0; }
 .overlay { position: relative; min-width: 0; }
 .overlayChevron { position: absolute; top: var(--ct-space-2); right: var(--ct-space-2); z-index: 1; }
-.overlayChevron .chevron { background: var(--ct-card); box-shadow: var(--ctx-button-ring, none); color: var(--ct-text); }
+.overlayChevron .chevron { background: transparent; box-shadow: none; color: var(--ct-on-photo); }
+.overlayChevron .chevron:hover { background: color-mix(in srgb, var(--ct-on-photo) 14%, transparent); color: var(--ct-on-photo); }
+
+/* ---------- Needs attention (12 px between chips, list and the rest, as on today's Home) ---------- */
+.attention { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
+/* No card inside the card: a list in a section card sits flat on it (the Light refresh lifts lists onto their own card). */
+.card .flatList { padding: 0; border-radius: 0; background: transparent; box-shadow: none; }
