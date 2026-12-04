@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
 import { bestsNewestFirst, formatWeight, RECENT_BESTS_SHOWN, type PersonalBestRow, type Units } from '@caltracker/shared';
 import { LocalDate } from '@/app/(coach)/workouts/local-date';
 import { Button } from '@/components/ui';
@@ -35,7 +35,7 @@ export function PersonalBests({ bests, units }: { bests: readonly PersonalBestRo
           <tbody>
             {shown.map((b) => (
               <tr key={b.exerciseId}>
-                <th scope="row">{b.name}</th>
+                <th scope="row">{breakAfterSlashes(b.name)}</th>
                 <td className={styles.numeric}>{b.weightKg !== null ? `${formatWeight(b.weightKg, units)} × ${b.reps ?? 1}` : '–'}</td>
                 <td className={styles.numeric}>{b.e1rmKg !== null ? formatWeight(b.e1rmKg, units) : '–'}</td>
                 <td className={styles.date}>
@@ -61,4 +61,19 @@ export function PersonalBests({ bests, units }: { bests: readonly PersonalBestRo
       ) : null}
     </>
   );
+}
+
+/** "Adductor/Groin" may wrap after its "/" in a narrow column, rather than inside a word. */
+function breakAfterSlashes(name: string): ReactNode {
+  const parts = name.split('/');
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {part}
+      {i < parts.length - 1 ? (
+        <>
+          /<wbr />
+        </>
+      ) : null}
+    </Fragment>
+  ));
 }

@@ -73,7 +73,8 @@ test('Personal bests: the 3 newest first, "Show all N" by keyboard, and dates th
   const region = page.getByRole('region', { name: 'Personal bests, scrolls sideways' });
   expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   for (const cell of await table.locator('tbody td:last-child').all()) {
-    await expect(cell).toHaveText(/^\d{1,2} [A-Z][a-z]{2}( \d{4})?$/);
+    // The day and month are joined by a no-break space.
+    await expect(cell).toHaveText(/^\d{1,2}\u00a0[A-Z][a-z]{2}( \d{4})?$/);
     // Not cut off, and on one line (an inline element has one box per line).
     expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth && el.querySelector('time')!.getClientRects().length === 1)).toBe(true);
   }
@@ -86,7 +87,7 @@ test('Personal bests: the 3 newest first, "Show all N" by keyboard, and dates th
   await expect(bodyRows).toHaveCount(11);
   // All of them still fit, the year-old one too (its year may sit under the day and month).
   expect(await fits()).toBeLessThanOrEqual(1);
-  await expect(table.locator('tbody td:last-child').last()).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
+  await expect(table.locator('tbody td:last-child').last()).toHaveText(/^\d{1,2}\u00a0[A-Z][a-z]{2} \d{4}$/);
   const less = page.getByRole('button', { name: 'Show less' });
   await expect(less).toHaveAttribute('aria-expanded', 'true');
   // Focus stays on the same button, now "Show less".

@@ -40,6 +40,11 @@ describe('PersonalBests', () => {
     expect(html).toMatch(new RegExp(`<time[^>]*>15\u00a0Jun ${year}</time>`));
   });
 
+  it('lets a name wrap after a slash', () => {
+    const html = renderToStaticMarkup(<PersonalBests bests={[{ ...row(0, '2026-06-15T12:00:00Z'), name: 'Adductor/Groin' }]} units="kg" />);
+    expect(html).toContain('<th scope="row">Adductor/<wbr/>Groin</th>');
+  });
+
   it('says so when there are none', () => {
     expect(renderToStaticMarkup(<PersonalBests bests={[]} units="kg" />)).toContain('No personal bests yet.');
   });
