@@ -41,6 +41,7 @@ export function PinnedForms({
   loadFailed = false,
   onRefresh,
   headingEnd,
+  listClassName,
 }: {
   forms: PinForm[];
   pins: string[];
@@ -48,6 +49,8 @@ export function PinnedForms({
   loadFailed?: boolean;
   /** After the heading's Edit button (the redesigned Home's collapse chevron). */
   headingEnd?: ReactNode;
+  /** A class for the list (the redesigned Home draws it flat on its section card). */
+  listClassName?: string | undefined;
   /** Reads Home's data again (Home is a shell page: lib/home-data.ts). */
   onRefresh: () => void;
 }) {
@@ -199,7 +202,7 @@ export function PinnedForms({
         </div>
       ) : (
         <>
-          <RowList aria-label="Pinned forms">
+          <RowList aria-label="Pinned forms" className={listClassName}>
             {shown.map((f, i) => (
               <ListRow
                 key={f.id}

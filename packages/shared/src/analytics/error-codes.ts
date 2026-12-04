@@ -367,6 +367,7 @@ export const ERROR_CODES = {
   home_period_too_long: 'Pick a range of a year or less.',
   home_overview_failed: "Couldn't load the overview.",
   home_layout_save_failed: "Couldn't save your Home layout. Check your connection and try again.",
+  home_layout_load_failed: "Couldn't load your Home layout, so Edit Home can't open yet. Check your connection and try again.",
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

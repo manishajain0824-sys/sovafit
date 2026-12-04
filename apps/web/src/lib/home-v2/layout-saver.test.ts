@@ -39,6 +39,28 @@ describe('createLayoutSaver', () => {
     await expect(saver.apply((l) => ({ ...l, period: { kind: '7d' } }))).resolves.toEqual({ ...REAL, period: { kind: '7d' } });
   });
 
+  it('after a failed first read, Edit Home opens on the real layout, so Done with no changes keeps it', async () => {
+    const save = vi.fn(() => Promise.resolve());
+    const load = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(REAL);
+    const saver = createLayoutSaver({ load, save });
+    // Home's first read fails (it shows the default layout); then the coach taps Edit Home.
+    await expect(saver.ready()).rejects.toThrow('offline'); // the first try (Home's own read) failing
+    const opened = await saver.ready();
+    expect(opened).toEqual(REAL);
+    // Done with nothing changed: what Edit Home hands back is the layout it opened on.
+    const saved = await saver.apply((l) => ({ ...l, order: opened.order, hidden: opened.hidden, collapsed: opened.collapsed }));
+    expect(saved).toEqual(REAL);
+    expect(save).toHaveBeenCalledWith(REAL);
+  });
+
+  it('Edit Home on a good read opens at once (no second read)', async () => {
+    const load = vi.fn(() => Promise.resolve(REAL));
+    const saver = createLayoutSaver({ load, save: () => Promise.resolve() });
+    saver.loaded(REAL);
+    await expect(saver.ready()).resolves.toEqual(REAL);
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it('a failed save keeps the change for the next one, and saves run in order', async () => {
     const calls: HomeLayout[] = [];
     const save = vi.fn((l: HomeLayout) => {

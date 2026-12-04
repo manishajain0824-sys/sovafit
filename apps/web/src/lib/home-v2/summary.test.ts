@@ -29,6 +29,8 @@ describe('collapsedSummaries', () => {
     expect(loading.overview).toBeUndefined();
     expect(loading.upcoming).toBeUndefined();
     expect(loading.activity).toBeUndefined();
+    // Forms that failed to load: no "None pinned".
+    expect(collapsedSummaries({ overview: null, upcoming: null, attentionClients: 0, activity: null, pinned: null }).pinned).toBeUndefined();
     expect(collapsedSummaries({ overview: null, upcoming: [{ clientName: 'Leo Park', dayLabel: 'Friday' }], attentionClients: 1, activity: null, pinned: 2 })).toMatchObject({
       upcoming: 'Leo Park, Friday',
       attention: '1 client',

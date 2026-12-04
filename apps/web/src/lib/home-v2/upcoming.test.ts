@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeWorkout } from '@caltracker/shared';
-import { dayLabel, lastMinutesByWorkout, scheduleDays, upcomingRows } from './upcoming';
+import { dayLabel, lastMinutesByWorkout, scheduleDays, scheduleHeading, upcomingRows } from './upcoming';
 
 const TODAY = '2026-12-03'; // a Thursday
 const clients = [
@@ -98,5 +98,14 @@ describe('scheduleDays', () => {
     ]);
     expect(days[1]!.rows).toEqual([]);
     expect(days[3]!.rows.map((r) => r.workoutId)).toEqual(['c']);
+  });
+});
+
+describe('scheduleHeading', () => {
+  it('names the day with its date, and the count as workouts', () => {
+    expect(scheduleHeading('2026-12-04', '2026-12-04', 3)).toEqual({ day: 'Today', count: '3 workouts' });
+    expect(scheduleHeading('2026-12-05', '2026-12-04', 1)).toEqual({ day: 'Tomorrow', count: '1 workout' });
+    expect(scheduleHeading('2026-12-06', '2026-12-04', 4)).toEqual({ day: 'Sunday 6 Dec', count: '4 workouts' });
+    expect(scheduleHeading('2026-12-08', '2026-12-04', 0)).toEqual({ day: 'Tuesday 8 Dec', count: null });
   });
 });

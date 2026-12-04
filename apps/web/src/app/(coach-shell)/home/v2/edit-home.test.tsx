@@ -81,7 +81,7 @@ describe('EditHome', () => {
     click(button('Done'));
     // A hidden section is no longer collapsed (it comes back open when shown again).
     expect(onDone).toHaveBeenLastCalledWith(expect.objectContaining({ hidden: ['pinned', 'activity'], collapsed: [] }));
-    click(button('Reset'));
+    click(host.querySelector<HTMLButtonElement>('button[aria-label="Reset to default"]')!);
     expect(rows()).toEqual(DEFAULT_LAYOUT.order);
     click(button('Done'));
     expect(onDone).toHaveBeenLastCalledWith(expect.objectContaining({ order: DEFAULT_LAYOUT.order, hidden: [] }));

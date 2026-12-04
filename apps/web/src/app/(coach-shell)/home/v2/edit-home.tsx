@@ -116,6 +116,7 @@ export function EditHome({ layout, onDone, saving, error }: { layout: HomeLayout
           Edit Home
         </h1>
         <button
+          aria-label="Reset to default"
           type="button"
           className={styles.editButton}
           onClick={() => {
@@ -126,13 +127,16 @@ export function EditHome({ layout, onDone, saving, error }: { layout: HomeLayout
           }}
         >
           <ResetIcon />
-          Reset
+          <span className={styles.resetLong}>Reset to default</span>
+          <span className={styles.resetShort}>Reset</span>
         </button>
         <button type="button" className={styles.doneButton} disabled={saving} onClick={() => onDone({ ...layout, order, hidden, collapsed: layout.collapsed.filter((k) => !hidden.includes(k)) })}>
           {saving ? 'Saving…' : 'Done'}
         </button>
       </div>
-      <p className={styles.editHint}>Drag ⠿ to move a section, or focus it and press Space, then ↑ ↓. Switch one off to hide it.</p>
+      <p className={styles.editHint}>
+        Drag ⠿ to move a section<span className={styles.keyboardHint}>, or focus it and press Space, then ↑ ↓</span>. Switch one off to hide it.
+      </p>
       {error ? <ErrorText code={error} /> : null}
       <ul className={styles.editList} aria-label="Home sections">
         {order.map((key) => {

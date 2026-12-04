@@ -18,11 +18,16 @@ const within = (pathname: string, href: string) => pathname === href || pathname
 
 export const isLibraryPath = (pathname: string) => LIBRARY_PATHS.some((href) => within(pathname, href));
 
+/** Pages that belong to Home (reached from it): Home stays the current menu item and tab on them. */
+const HOME_PATHS = ['/schedule'];
+export const isHomePath = (pathname: string) => within(pathname, '/home') || HOME_PATHS.some((href) => within(pathname, href));
+
 /** Which tab to highlight for a page: its own tab, Library or More for the pages behind them, or none. */
 export function currentTab(pathname: string): TabId | null {
   for (const [id, href] of Object.entries(TAB_PATHS) as [TabId, string][]) {
     if (within(pathname, href)) return id;
   }
   if (isLibraryPath(pathname)) return 'library';
+  if (isHomePath(pathname)) return 'home';
   return MORE_PATHS.some((href) => within(pathname, href)) ? 'more' : null;
 }
