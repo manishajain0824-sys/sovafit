@@ -1,5 +1,6 @@
 'use client';
 
+import { movableEntry, withoutDeleted } from './calendar-merge';
 import { usePathname, useRouter } from 'next/navigation';
 import { navigate } from '@/lib/client-shell-nav';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -154,12 +155,17 @@ export function ClientCalendar({
   const range = calendarRange(view, from ?? today);
   const viewHref = (v: CalendarView, anchor: IsoDate) => `${pathname}?view=${v}&from=${anchor}`;
   const onScreen = (date: IsoDate) => (range.month ? date.startsWith(`${range.month}-`) : date >= range.start && date <= range.end);
+  // Workouts deleted from this calendar (a failed delete takes its id back out), so Undo of an earlier move refuses them and a late refresh can't bring them back.
+  const deleted = useRef(new Set<string>());
+  // The same ids as state, so a refresh arriving during render can leave them out.
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const [items, setItems] = useState(entries);
   const [shown, setShown] = useState(entries);
   if (shown !== entries) {
     // Fresh data from the server (after a save or navigation) replaces the local copy.
+    // Minus anything deleted here: a refresh from an earlier save can land after the delete and still include it.
     setShown(entries);
-    setItems(entries);
+    setItems(withoutDeleted(entries, deletedIds));
   }
   const [assigning, setAssigning] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -235,7 +241,6 @@ export function ClientCalendar({
   // Each workout's latest add or move save, by its id, so Undo (and the next change) waits for it to land first.
   const saves = useRef(new Map<string, Promise<void>>());
   // Workouts deleted from this calendar (a failed delete takes its id back out), so Undo of an earlier move refuses them.
-  const deleted = useRef(new Set<string>());
   // Adds that got no clear answer, by "workout id|day": their id, reused if the coach picks the same again.
   const unclear = useRef(new Map<string, string>());
   // "Saved to Library · Open": a link to what was just saved.
@@ -304,7 +309,7 @@ export function ClientCalendar({
    */
   function move(itemId: string, date: IsoDate, known?: CalendarEntry) {
     // A workout deleted here since can't be moved back, even when Undo still holds a copy of it.
-    const entry = items.find((x) => x.id === itemId) ?? (deleted.current.has(itemId) ? undefined : known);
+    const entry = movableEntry(items, deleted.current, itemId, known);
     if (!entry || entry.date === date || date < today) return null;
     const from = entry.date;
     // After the workout's previous add or move has landed, so an Undo straight after a move can't overtake it.
@@ -335,6 +340,7 @@ export function ClientCalendar({
 
   function remove(entry: CalendarEntry) {
     deleted.current.add(entry.id);
+    setDeletedIds(new Set(deleted.current));
     // As it is now (Undo's copy is from when it was added; it may have been moved since), so a failed delete puts it
     // back where it now is.
     const current = items.find((x) => x.id === entry.id) ?? entry;
@@ -348,6 +354,7 @@ export function ClientCalendar({
           .then(() => deleteClientWorkout(entry.id))
           .catch((e: unknown) => {
             deleted.current.delete(entry.id);
+            setDeletedIds(new Set(deleted.current));
             throw e;
           }),
       (s) => (s.some((x) => x.id === entry.id) ? s : [...s, current]),
