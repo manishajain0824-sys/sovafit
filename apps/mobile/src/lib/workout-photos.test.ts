@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { epochDay, hashId, WORKOUT_PHOTOS, workoutPhoto, workoutPhotoIndex } from './workout-photos';
+import { epochDay, extraPhotoIndex, hashId, WORKOUT_PHOTOS, workoutPhoto, workoutPhotoIndex } from './workout-photos';
 
 function addDays(date: string, n: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -10,7 +10,11 @@ function addDays(date: string, n: number): string {
 describe('workout photos', () => {
   it('has the eight photos', () => {
     expect(WORKOUT_PHOTOS).toHaveLength(8);
-    expect(new Set(WORKOUT_PHOTOS).size).toBe(8);
+    expect(new Set(WORKOUT_PHOTOS.map((p) => p.source)).size).toBe(8);
+  });
+
+  it('tones down only the pale photos on dark cards', () => {
+    expect(WORKOUT_PHOTOS.map((p) => p.darkOpacity)).toEqual([0.6, 0.55, 1, 0.65, 1, 1, 0.75, 1]);
   });
 
   it('counts calendar days', () => {
@@ -50,6 +54,20 @@ describe('workout photos', () => {
   it("doesn't depend on the order a screen lists the day in", () => {
     expect(workoutPhotoIndex('a', '2026-12-04', ['a', 'b'])).toBe(workoutPhotoIndex('a', '2026-12-04', ['b', 'a']));
     expect(workoutPhotoIndex('b', '2026-12-04', ['a', 'b'])).toBe(workoutPhotoIndex('b', '2026-12-04', ['b', 'a', 'b']));
+  });
+
+  it("carries a day's rotation on to its extra workouts, so neighbouring days never swap the same photos", () => {
+    // Tue: one planned + one extra; Wed: the same (the review saw 5, 8 then 8, 5 with hashed extras).
+    const tue = [workoutPhotoIndex('p1', '2026-12-01'), extraPhotoIndex('x1', '2026-12-01', ['p1'])];
+    const wed = [workoutPhotoIndex('p2', '2026-12-02'), extraPhotoIndex('x2', '2026-12-02', ['p2'])];
+    expect(new Set([...tue, ...wed]).size).toBe(4);
+    expect(tue[1]).toBe((tue[0] + 1) % 8);
+    // Two extras on a day: each its own, after the planned ones; order-independent.
+    const a = extraPhotoIndex('xa', '2026-12-04', ['p'], ['xb', 'xa']);
+    const b = extraPhotoIndex('xb', '2026-12-04', ['p'], ['xa', 'xb']);
+    expect(new Set([workoutPhotoIndex('p', '2026-12-04'), a, b]).size).toBe(3);
+    // No day: the id's hash.
+    expect(extraPhotoIndex('x', null, [])).toBe(hashId('x') % 8);
   });
 
   it('works before 1970 (no negative index)', () => {

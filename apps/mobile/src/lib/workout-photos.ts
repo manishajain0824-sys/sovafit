@@ -9,10 +9,23 @@ import photo7 from '../../assets/images/workouts/photo-7.webp';
 import photo8 from '../../assets/images/workouts/photo-8.webp';
 
 // The head coach's gym photos behind the workout cards (Workouts' day card, Today's workout card), Dec 2026. Each is
-// a 3:4 crop, at most 900 × 1200 px, WebP (originals: sovafit-ops/feedback/2026-12-04-workout-photos).
+// a 4:5 crop, 960 × 1200 px, WebP, framed so its subject sits about 60% across and 40% down, clear of the buttons
+// (originals and the crop table: sovafit-ops/feedback/2026-12-04-workout-photos, reviews/2026-12-04-workout-photos).
+
+/** A photo, and how strongly it shows on a dark card: the pale ones (1, 2, 4, 7) are toned down so they don't glare. */
+export type WorkoutPhoto = { source: ImageSourcePropType; darkOpacity: number };
 
 /** The photos, in the head coach's order. */
-export const WORKOUT_PHOTOS: readonly ImageSourcePropType[] = [photo1, photo2, photo3, photo4, photo5, photo6, photo7, photo8];
+export const WORKOUT_PHOTOS: readonly WorkoutPhoto[] = [
+  { source: photo1, darkOpacity: 0.6 },
+  { source: photo2, darkOpacity: 0.55 },
+  { source: photo3, darkOpacity: 1 },
+  { source: photo4, darkOpacity: 0.65 },
+  { source: photo5, darkOpacity: 1 },
+  { source: photo6, darkOpacity: 1 },
+  { source: photo7, darkOpacity: 0.75 },
+  { source: photo8, darkOpacity: 1 },
+];
 
 const DAY_MS = 86_400_000;
 /**
@@ -56,7 +69,23 @@ export function workoutPhotoIndex(id: string, scheduledOn: string | null | undef
   return mod(DAY_STEP * day + place, count);
 }
 
+/**
+ * A workout logged that isn't on the plan, on the day it finished: it carries on that day's rotation after the planned
+ * workouts (so a day's cards never repeat each other or the next day's); no day: its id's hash, as workoutPhotoIndex.
+ */
+export function extraPhotoIndex(id: string, day: string | null | undefined, plannedIds: readonly string[], extraIds: readonly string[] = [id], count = WORKOUT_PHOTOS.length): number {
+  const d = epochDay(day);
+  if (d === null) return mod(hashId(id), count);
+  const place = new Set(plannedIds).size + Math.max(0, [...new Set(extraIds)].sort().indexOf(id));
+  return mod(DAY_STEP * d + place, count);
+}
+
 /** The photo for a workout (workoutPhotoIndex). */
-export function workoutPhoto(id: string, scheduledOn: string | null | undefined, dayIds?: readonly string[]): ImageSourcePropType {
+export function workoutPhoto(id: string, scheduledOn: string | null | undefined, dayIds?: readonly string[]): WorkoutPhoto {
   return WORKOUT_PHOTOS[workoutPhotoIndex(id, scheduledOn, dayIds)];
+}
+
+/** The photo for a workout that isn't on the plan (extraPhotoIndex). */
+export function extraPhoto(id: string, day: string | null | undefined, plannedIds: readonly string[], extraIds?: readonly string[]): WorkoutPhoto {
+  return WORKOUT_PHOTOS[extraPhotoIndex(id, day, plannedIds, extraIds)];
 }

@@ -3,7 +3,7 @@
 // copy first), so one slow read never holds up the rest.
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { borderWidth, tapTarget, typeScale } from '@caltracker/design-tokens';
 import {
@@ -19,6 +19,7 @@ import {
 import { Sticker } from '@/components/stickers/sticker';
 import { Divider } from '@/components/ui';
 import { CardPhoto } from '@/components/ui/card-photo';
+import type { WorkoutPhoto } from '@/lib/workout-photos';
 import type { WorkoutStatus } from '@/lib/active-log-logic';
 import { useSession } from '@/lib/session';
 import { fetchLatestPosts, readCachedPosts } from '@/lib/today-api';
@@ -47,7 +48,7 @@ import { useFood } from '@/lib/use-food';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { elevatedFill, heroCardColor, heroCardPhoto, moonColors, palette, photoCard, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
+import { elevatedFill, heroCardColor, heroCardPhoto, photoTitleGlow, moonColors, palette, photoCard, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
@@ -112,7 +113,7 @@ export function WorkoutCard({
 }: {
   workout: WorkoutSummary;
   /** The workout's photo behind the card's right side (workout-photos.ts); null: the plain dark card. */
-  photo?: ImageSourcePropType | null;
+  photo?: WorkoutPhoto | null;
   /** The whole plan, once read (for the time); null meanwhile. */
   doc: WorkoutDoc | null;
   status: WorkoutStatus | null;
@@ -159,7 +160,7 @@ export function WorkoutCard({
   const progressLine = going && progress ? setProgressText(progress.done, progress.total) : null;
   return (
     <View testID={`today-workout-${workout.id}`} style={[styles.photoCard, { padding: space[4.5] + 2 }, lift('feature')]}>
-      {photo ? <CardPhoto source={photo} card={heroCardColor(refresh, darkRefresh)} look={heroCardPhoto} testID={`today-photo-${workout.id}`} /> : null}
+      {photo ? <CardPhoto photo={photo} card={heroCardColor(refresh, darkRefresh)} look={heroCardPhoto} dark testID={`today-photo-${workout.id}`} /> : null}
       <Pressable
         testID={`view-workout-${workout.id}`}
         onPress={onCard}
@@ -170,8 +171,8 @@ export function WorkoutCard({
       />
       <View pointerEvents="box-none" style={{ gap: space[2] }}>
         {/* The words don't catch taps (the card under them does), but VoiceOver and the tests still read them. */}
-        <View pointerEvents="box-none" style={[styles.row, { gap: space[2] }]}>
-          <View pointerEvents="none" style={styles.flex}>
+        <View pointerEvents="box-none" style={[styles.row, styles.spread, { gap: space[2] }]}>
+          <View pointerEvents="none" style={[styles.flex, styles.photoOverline]}>
             <Overline color={photoCard.copperText}>{overline}</Overline>
           </View>
           {onSwap && !going ? (
@@ -191,7 +192,11 @@ export function WorkoutCard({
           ) : null}
         </View>
         <View pointerEvents="none" style={[styles.photoText, { gap: space[2] }]}>
-          <Text style={[text('screenTitle'), styles.photoTitle, restyled && styles.photoTitleRefresh]} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={3}>
+          <Text
+            style={[text('screenTitle'), styles.photoTitle, restyled && styles.photoTitleRefresh, photo && photoTitleGlow(heroCardColor(refresh, darkRefresh))]}
+            maxFontSizeMultiplier={TITLE_MAX_SCALE}
+            numberOfLines={3}
+          >
             {name}
           </Text>
           {going && progress ? (
@@ -737,7 +742,10 @@ const styles = StyleSheet.create({
   // The photo card: dark in both themes, the workout's photo on the right under a left-to-right fade (CardPhoto).
   photoCard: { backgroundColor: photoCard.bg, borderRadius: HERO_RADIUS_LOCAL, overflow: 'hidden', minHeight: 204 },
   cardPressed: { backgroundColor: photoCard.track, opacity: 0.25 },
-  photoText: { maxWidth: '66%' },
+  // The text keeps to the left 60% (the overline to 55%): the photo shows across the rest (theme.ts, heroCardPhoto).
+  photoText: { maxWidth: '60%' },
+  photoOverline: { maxWidth: '55%' },
+  spread: { justifyContent: 'space-between' },
   // No fixed line height: it would clip the text at large Dynamic Type sizes.
   photoTitle: { fontSize: 32, color: photoCard.text, letterSpacing: -0.3 },
   // Light/dark-theme refresh: moderate workout titles (28 pt, the mockups).

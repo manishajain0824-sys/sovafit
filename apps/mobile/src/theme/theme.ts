@@ -176,23 +176,26 @@ export const photoCard = {
 } as const;
 
 // ---- Workout photos (the head coach's gym photos on the workout cards, Dec 2026) --------------------------------
-// The photo fills the card's right side and fades into the card's own colour toward the text (left). Measured on all
-// eight photos (the worst pixel a text line can sit on): every text colour stays at least 4.5 : 1 in Light, Dark and
-// both refreshes, as long as muted text (overline, counts, Done) keeps to the left 55% and titles to the left 78% (the
-// day card caps them), and Today's text to its left 66% (as it already is).
+// The photo fills the card's right 60% at (near) full strength. Over it, in the card's own colour: a short left-to-right
+// fade (opaque behind the text column, clear by about 70% of the card) and a soft radial veil behind the title block
+// (top left). Measured on all eight photos (the worst pixel each text line can sit on, Light, Dark and both refreshes,
+// cards 260–360 pt tall): muted text, Done and Today's text stay at least 4.5 : 1; Workouts titles at least 4.2 : 1 in
+// Dark (large text; 4.76 : 1 in Light), with a soft glow in the card colour behind them. The cards keep muted text to
+// the left 45% and titles to the left 60% of their text column (Today: 55% / 60%).
 
-/** One photo treatment: how wide the photo is, how strongly it shows, and its fade ([stop %, card colour alpha]). */
-export type PhotoLook = { width: `${number}%`; opacity: number; fade: ReadonlyArray<readonly [number, number]> };
+/** One photo treatment. `fade`: [stop % of the card width, card colour alpha]; `veil`: the title block's veil alpha. */
+export type PhotoLook = { width: `${number}%`; opacity: number; fade: ReadonlyArray<readonly [number, number]>; veil: number };
 
-/** Workouts' day card: the photo on the right half, opaque under the muted text, half-faded under the title. */
+const DAY_FADE = [[0, 1], [48.6, 1], [56.9, 0.6], [63.9, 0.2], [70.8, 0], [100, 0]] as const;
+
+/** Workouts' day card: full strength in Dark (pale photos toned down per photo, workout-photos.ts), 90% in Light. */
 export const dayCardPhoto = {
-  dark: { width: '50%', opacity: 1, fade: [[0, 1], [10, 1], [50, 0.75], [75, 0.1], [100, 0]] },
-  // Light: the photos are dark and grey, so a touch softer on the cream card, with a little more fade under the title.
-  light: { width: '50%', opacity: 0.9, fade: [[0, 1], [10, 1], [50, 0.6], [75, 0.1], [100, 0]] },
+  dark: { width: '60%', opacity: 1, fade: DAY_FADE, veil: 0.7 },
+  light: { width: '60%', opacity: 0.9, fade: DAY_FADE, veil: 0.6 },
 } as const satisfies Record<'light' | 'dark', PhotoLook>;
 
-/** Today's workout card (dark in both themes, text in its left 66%). */
-export const heroCardPhoto: PhotoLook = { width: '50%', opacity: 1, fade: [[0, 1], [30, 1], [60, 0.3], [85, 0], [100, 0]] };
+/** Today's workout card (dark in both themes): the same photo and veil, its fade starting under its wider meta row. */
+export const heroCardPhoto: PhotoLook = { width: '60%', opacity: 1, fade: [[0, 1], [55.6, 1], [62.5, 0.6], [69.4, 0.2], [76.4, 0], [100, 0]], veil: 0.7 };
 
 /** The colour under a Workouts day card's photo (the photo fades into it): the elevated fill while to do, the card colour once done. */
 export function dayCardColor(t: { scheme: 'light' | 'dark'; refresh: boolean; darkRefresh: boolean }, done: boolean): string {
@@ -206,11 +209,27 @@ export function heroCardColor(refresh: boolean, darkRefresh: boolean): string {
   return darkRefresh ? XD.feature : refresh ? REFRESH_EXTRA.feature : '#131211';
 }
 
-/** A left-to-right CSS fade in a card colour ('#RRGGBB'), opaque at the left. */
-export function photoFade(card: string, look: PhotoLook): string {
+function rgbOf(card: string): string {
   const n = parseInt(card.slice(1, 7), 16);
-  const rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
+
+/** The card-wide left-to-right CSS fade in a card colour ('#RRGGBB'), opaque at the left. */
+export function photoFade(card: string, look: PhotoLook): string {
+  const rgb = rgbOf(card);
   return `linear-gradient(90deg, ${look.fade.map(([at, a]) => `rgba(${rgb}, ${a}) ${at}%`).join(', ')})`;
+}
+
+/** The soft veil behind the title block: an ellipse from the card's top-left corner, gone by 72% of the way out. */
+export function photoVeil(card: string, look: PhotoLook): string {
+  const rgb = rgbOf(card);
+  const a = look.veil;
+  return `radial-gradient(ellipse farthest-corner at 0% 0%, rgba(${rgb}, ${a}) 0%, rgba(${rgb}, ${Math.round(a * 75) / 100}) 50%, rgba(${rgb}, 0) 72%)`;
+}
+
+/** A soft glow in the card colour behind a title over the photo (decoration on top of the measured contrast). */
+export function photoTitleGlow(card: string): { textShadowColor: string; textShadowRadius: number; textShadowOffset: { width: number; height: number } } {
+  return { textShadowColor: `rgba(${rgbOf(card)}, 0.9)`, textShadowRadius: 10, textShadowOffset: { width: 0, height: 0 } };
 }
 
 /** Today's mountain photo is dimmed to 60% in the dark refresh (restrained, like the website's assessment photo). */

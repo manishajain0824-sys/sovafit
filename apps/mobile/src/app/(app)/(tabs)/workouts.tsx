@@ -1,13 +1,13 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { CardPhoto } from '@/components/ui/card-photo';
-import { workoutPhoto } from '@/lib/workout-photos';
+import { extraPhoto, workoutPhoto, type WorkoutPhoto } from '@/lib/workout-photos';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
 import { extraDurationS, extraLogDay, extrasForDays, type ExtraLog } from '@/lib/extra-logs';
 import { fetchExtraLogs, fetchLogsForDays, type LogForDay } from '@/lib/log-api';
@@ -31,7 +31,7 @@ import {
   type PlannedWorkout,
   type StripDay,
 } from '@/lib/workouts-plan';
-import { chipOnFill, chipOnText, dayCardColor, dayCardPhoto, elevatedFill, palette, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
+import { chipOnFill, chipOnText, dayCardColor, dayCardPhoto, elevatedFill, photoTitleGlow, palette, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
@@ -192,6 +192,7 @@ export default function Workouts() {
   const dayExtras = extras.filter((x) => extraLogDay(x) === selected);
   // Each workout's photo (workout-photos.ts) depends on its place among the day's workouts.
   const dayIds = dayWorkouts.map((w) => w.doc.id);
+  const extraIds = dayExtras.map((x) => x.id);
   const resumeOnCard =
     inProgress !== null &&
     shown !== null &&
@@ -367,7 +368,14 @@ export default function Workouts() {
 
       {shown !== null
         ? dayExtras.map((x) => (
-            <ExtraDayCard key={x.id} extra={x} heading={selectedHeading(selected, today)} onResume={(id) => void resumeLog(id)} onView={openSummary} />
+            <ExtraDayCard
+              key={x.id}
+              extra={x}
+              heading={selectedHeading(selected, today)}
+              photo={extraPhoto(x.id, selected, dayIds, extraIds)}
+              onResume={(id) => void resumeLog(id)}
+              onView={openSummary}
+            />
           ))
         : null}
 
@@ -509,7 +517,7 @@ function DayCard({
   workout: PlannedWorkout;
   heading: string;
   /** The workout's photo behind the card's right side (workout-photos.ts); null: the plain card. */
-  photo?: ImageSourcePropType | null;
+  photo?: WorkoutPhoto | null;
   tags: string[];
   /** Up to five of the workout's exercises that have our own illustration (TH3; never the scraped photos). */
   pictures?: ExerciseDetail[];
@@ -553,7 +561,9 @@ function DayCard({
       testID={`day-card-${workout.doc.id}`}
       style={[styles.dayCard, !done && styles.elevated, p && styles.clip, { padding: space[4], gap: space[2.5] }, lift(done ? 'card' : 'elevated')]}
     >
-      {photo ? <CardPhoto source={photo} card={cardColor} look={dayCardPhoto[theme.scheme]} testID={`day-photo-${workout.doc.id}`} /> : null}
+      {photo ? (
+        <CardPhoto photo={photo} card={cardColor} look={dayCardPhoto[theme.scheme]} dark={theme.scheme === 'dark'} testID={`day-photo-${workout.doc.id}`} />
+      ) : null}
       <View style={[styles.row, { gap: space[2] }]}>
         <Text style={[text('caption'), styles.overline, styles.flex, p && styles.mutedWidth]}>{heading}</Text>
         {pd ? (
@@ -567,8 +577,8 @@ function DayCard({
           <Text style={[text('caption'), styles.ink, styles.bold]}>Swapped</Text>
         </View>
       ) : null}
-      <View style={[styles.titleRow, { gap: space[2.5] }]}>
-        <Text style={[text('screenTitle'), styles.flex, p && !(showSwap && onSwap) && styles.titleWidth]}>{name}</Text>
+      <View style={[styles.titleRow, p && styles.spread, { gap: space[2.5] }]}>
+        <Text style={[text('screenTitle'), p ? [styles.titleWidth, photoTitleGlow(cardColor)] : styles.flex]}>{name}</Text>
         {showSwap && onSwap ? <SwapButton name={name} onPress={onSwap} testID={`swap-${workout.doc.id}`} /> : null}
       </View>
       {swap ? (
@@ -631,22 +641,24 @@ function DayCard({
 function ExtraDayCard({
   extra,
   heading,
+  photo,
   onResume,
   onView,
 }: {
   extra: ExtraLog;
   heading: string;
+  /** Its photo: the day's rotation carries on after the planned workouts (workout-photos.ts, extraPhoto). */
+  photo: WorkoutPhoto;
   onResume: (logId: string) => void;
   onView: (logId: string) => void;
 }) {
   const theme = useTheme();
   const { text, space, radius, lift, restyled } = theme;
   const done = extra.status === 'completed';
-  // Not on the plan, so no day of its own in the rotation: its photo comes from its id (workout-photos.ts).
   const cardColor = dayCardColor(theme, true);
   return (
     <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, styles.clip, { padding: space[4], gap: space[2.5] }, lift()]}>
-      <CardPhoto source={workoutPhoto(extra.id, null)} card={cardColor} look={dayCardPhoto[theme.scheme]} testID={`extra-photo-${extra.id}`} />
+      <CardPhoto photo={photo} card={cardColor} look={dayCardPhoto[theme.scheme]} dark={theme.scheme === 'dark'} testID={`extra-photo-${extra.id}`} />
       <View style={[styles.row, { gap: space[2] }]}>
         <Text style={[text('caption'), styles.overline, styles.flex, styles.mutedWidth]}>{heading}</Text>
         <View style={[styles.weekChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
@@ -654,7 +666,7 @@ function ExtraDayCard({
         </View>
       </View>
       {/* One step below the planned card's title: stacked extras don't repeat the large title, and read as extras. */}
-      <Text style={[text('sectionHeading'), styles.titleWidth]}>{extra.name}</Text>
+      <Text style={[text('sectionHeading'), styles.titleWidth, photoTitleGlow(cardColor)]}>{extra.name}</Text>
       {done ? (
         <Text testID={`extra-done-${extra.id}`} style={[text('sectionHeading'), styles.done, styles.mutedWidth]}>
           {`Done ✓ · ${formatLogDuration(extraDurationS(extra))}`}
@@ -772,10 +784,11 @@ const styles = StyleSheet.create({
   dayCard: { borderRadius: radius.card, backgroundColor: palette.card },
   // With a photo: the card clips it to its corners.
   clip: { overflow: 'hidden' },
-  // Over a photo, muted text (overline, counts, Done) keeps to the left 55% and the title to 78%, so
-  // both stay 4.5 : 1 on the busiest photo (theme.ts, dayCardPhoto).
-  mutedWidth: { maxWidth: '55%' },
-  titleWidth: { maxWidth: '78%' },
+  // Over a photo, muted text (overline, counts, Done) keeps to the left 45% (on the plain card colour) and the title
+  // to 60% (over the start of the fade and the veil), so the photo shows across the rest (theme.ts, dayCardPhoto).
+  mutedWidth: { maxWidth: '45%' },
+  titleWidth: { maxWidth: '60%' },
+  spread: { justifyContent: 'space-between' },
   elevated: { backgroundColor: elevatedFill },
   whitePill: { backgroundColor: pillFill },
   restCard: {},
