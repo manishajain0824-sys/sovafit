@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { compareByLastName } from '@caltracker/shared';
 import { PageHeader } from '@/components/ui';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { requireCoach } from '@/lib/auth';
 import { loadPausedIds } from '@/lib/billing';
 import { loadBilling } from '@/lib/billing-read';
@@ -54,7 +55,9 @@ export default async function CalculatorPage({ params }: { params: Params }) {
   const Form = FORMS[calc.slug];
   return (
     <div className={styles.page}>
-      <PageHeader title={calc.name} back={{ href: '/calculators', label: 'Calculators' }} subtitle={<span data-ph-safe="">{calc.sub}</span>} />
+      <PageHeader title={calc.name} back={{ href: '/calculators', label: 'Calculators' }} subtitle={<span data-ph-safe="">{calc.sub}</span>}
+        action={<NotificationBell placement="phone" />}
+      />
       <Form units={units} clientList={clientList} />
     </div>
   );
