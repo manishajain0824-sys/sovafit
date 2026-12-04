@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
-import { cx } from '@/components/site/cx';
-import { SiteShell } from '@/components/site/shell';
+import { LegalDoc, Mail, Ph, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
@@ -8,119 +7,514 @@ export const metadata: Metadata = {
   description: 'Sovafit privacy policy (draft).',
 };
 
+// Draft for the owner's review. Every data item, provider and retention period here comes from the code; the table it
+// was derived from is ~/sovafit-ops/legal/data-inventory.md. It keeps every commitment of the live policy in
+// app/(legal)/privacy except the backup period, which is flagged to the owner. Blanks in [BRACKETS] are decisions.
+
+const SECTIONS: LegalSection[] = [
+  {
+    id: 'who-we-are',
+    title: '1. Who we are and who is responsible',
+    body: (
+      <>
+        <p>
+          Sovafit is run by <Who field="name" />, trading as Sovafit, <Who field="address" />. For anything
+          about your data, email <Mail />.
+        </p>
+        <p>Two kinds of data are in Sovafit, and different people are responsible for each:</p>
+        <ul>
+          <li>
+            <b>Coaching data</b> is what a coach records about their clients, and what clients log for their coach:
+            workouts, food, body data, injuries, assessments, notes, forms and messages. The coach decides what to record
+            and why, so the coach is responsible for it (under India’s Digital Personal Data Protection Act, 2023, the
+            coach is the “data fiduciary”). We store and process it for the coach, as their “data processor”.
+          </li>
+          <li>
+            <b>Our own data</b> is what we need to run Sovafit as a business: accounts and sign-in, security, billing,
+            support emails and usage statistics. For this, we are responsible.
+          </li>
+        </ul>
+        <p>
+          If you are a client, you can ask your coach or us about any of your data. We will answer you, or pass your
+          request to your coach and help them answer it.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'what-we-collect',
+    title: '2. What we collect',
+    body: (
+      <>
+        <h3>If you are a client</h3>
+        <ul>
+          <li>
+            <b>Account:</b> your name and email (from your coach’s invitation), password (stored only in scrambled form),
+            profile photo and bio, time zone and units.
+          </li>
+          <li>
+            <b>Training:</b> workouts, sets, reps, weights, times, notes, personal bests, streaks and stickers.
+          </li>
+          <li>
+            <b>Food:</b> meals, food targets and meal photos.
+          </li>
+          <li>
+            <b>Body and health:</b> body scans such as InBody (weight, body fat, muscle and other values, and a photo or PDF
+            of the printout), body measurements, goals, and readings from Apple Health if you turn it on (section 3).
+          </li>
+          <li>
+            <b>What your coach records about you:</b> injuries and limitations, assessments (for example posture, movement
+            tests and muscles to work on), private coach notes, tasks your coach sets you, documents your coach uploads,
+            and sessions your coach logs for you.
+          </li>
+          <li>
+            <b>Forms:</b> your answers to forms your coach sends. These may include health questions your coach asks.
+          </li>
+          <li>
+            <b>Messages and community:</b> messages and photos you send your coach; posts, photos, comments, reactions,
+            reports and blocks in your coach’s community.
+          </li>
+          <li>
+            <b>Notifications:</b> your phone’s notification token, the app version and your notification choices.
+          </li>
+        </ul>
+        <h3>If you are a coach</h3>
+        <ul>
+          <li>
+            <b>Account:</b> your name, business name, email, password (stored only in scrambled form), profile photo, bio,
+            time zone, and your space’s name and branding.
+          </li>
+          <li>
+            <b>Sign-in security:</b> your two-step sign-in method (authenticator app or passkeys), recovery codes (stored
+            only in scrambled form), the names of devices you trust (such as “iPhone” or “Mac”) and a record of security
+            events such as failed codes or a password change.
+          </li>
+          <li>
+            <b>Sign-up:</b> the country your connection comes from (to set rupee or dollar prices), your time zone, a
+            simplified form of your email address and of your business name (to allow one free trial per person), and a
+            one-time code we email you, stored only in scrambled form for 15 minutes.
+          </li>
+          <li>
+            <b>Billing:</b> your plan and its status, your Razorpay customer and subscription numbers, and for each payment
+            the amount, currency, fees, tax, payment method, card network, last four digits and issuing country of the card,
+            or your UPI ID, and any referral or promo code you used. Razorpay holds your full card details; we never see
+            them.
+          </li>
+          <li>
+            <b>Your content:</b> workouts, programs, exercises and photos, forms, meal ideas, notes and messages.
+          </li>
+        </ul>
+        <h3>From everyone</h3>
+        <ul>
+          <li>
+            <b>Usage statistics:</b> which screens and pages are opened, taps and clicks (with all text hidden), how long
+            things take, error codes, and the device type and operating system. These know you only by a random account
+            number and your coach’s space number, never by your name or email. Our usage statistics service is set to
+            discard IP addresses. We don’t record screens or sessions in the app or on the coach website. You can turn
+            usage statistics off with the switch in Settings.
+          </li>
+          <li>
+            <b>Your connection:</b> like every website and app, our providers see your IP address when you connect. We use it
+            to keep Sovafit secure and to stop abuse (for example, limiting how many forms can be sent). Our database keeps it
+            only as a scrambled code, for about two days.
+          </li>
+          <li>
+            <b>Forms on sovafit.app:</b> if you request access, contact us or ask about gym plans, we receive your name,
+            email, business and message by email. These forms are not stored in our database.
+          </li>
+          <li>
+            <b>Support:</b> whatever you send us when you email us.
+          </li>
+        </ul>
+        <p>
+          We don’t collect your location, contacts, microphone or anything from your phone you have not chosen to share.
+          The camera and photos are used only when you pick a photo to add.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'apple-health',
+    title: '3. Apple Health',
+    body: (
+      <>
+        <p>
+          If you turn it on in the app, Sovafit reads these from Apple Health: weight, body fat, VO2 max, waist size and
+          resting heart rate. Nothing else, and only after you say yes on your iPhone.
+        </p>
+        <ul>
+          <li>Your coach sees these values next to the ones you log yourself.</li>
+          <li>
+            We never use Apple Health data for advertising or marketing, never sell it and never send it to our usage
+            statistics. Only you and your coach (and staff in your coach’s space) can see it. It is stored by the
+            providers that store all Sovafit data (section 6), including our encrypted backups, and Sovafit staff see it
+            only to fix a problem you ask us about.
+          </li>
+          <li>We never write anything to Apple Health.</li>
+          <li>
+            You can turn it off any time in the app, or on your iPhone in Settings › Health. Turning it off stops new
+            readings; readings already brought in stay until you remove them on the app’s Apple Health screen or delete
+            your account.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'why-we-use-it',
+    title: '4. Why we use it',
+    body: (
+      <>
+        <ul>
+          <li>
+            <b>To run Sovafit</b> for you and your coach: accounts, programs, logging, progress, messages, community,
+            stickers and notifications.
+          </li>
+          <li>
+            <b>To keep it secure</b> and stop abuse: two-step sign-in for coaches, security checks on our forms (Cloudflare
+            Turnstile), limits on repeated attempts, one free trial per person, and a log of key staff actions.
+          </li>
+          <li>
+            <b>For billing and tax</b>: subscriptions, receipts, refunds, and records Indian tax law asks us to keep.
+          </li>
+          <li>
+            <b>To email you</b> about your account: invitations, sign-in codes, receipts, trial reminders, payment problems
+            and important changes.
+          </li>
+          <li>
+            <b>To improve Sovafit</b>, using usage statistics that don’t identify you by name or email.
+          </li>
+          <li>
+            <b>To help you</b> when you contact support, and <b>to meet the law</b> and respond to lawful requests.
+          </li>
+        </ul>
+        <p>
+          When you join, we show you this policy, and optional features such as Apple Health and notifications ask for
+          your permission first. Some uses are allowed by law without separate consent, such as keeping tax records or using
+          information you give us for the purpose you gave it. You can withdraw consent at any time (section 10); some
+          features stop working without the data they need.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'who-can-see-it',
+    title: '5. Who can see your data',
+    body: (
+      <ul>
+        <li>
+          <b>Your coach</b> (and any staff in your coach’s space) sees your training, food, body data, Apple Health readings,
+          form answers and messages.
+        </li>
+        <li>
+          <b>Other clients</b> of your coach see only what you post in the community, with your name and photo.
+        </li>
+        <li>
+          <b>Sovafit staff</b> look at accounts only to fix problems or answer your requests, and we keep a log of key staff
+          actions, such as opening an account in support view.
+        </li>
+        <li>
+          <b>Service providers</b> (section 6) process data for us only to run Sovafit.
+        </li>
+        <li>
+          <b>Authorities</b>, only when the law requires it.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    id: 'service-providers',
+    title: '6. Services we use',
+    body: (
+      <>
+        <p>These companies process data for us, only to run Sovafit, under their own security and privacy terms:</p>
+        <ul>
+          <li>
+            <b>Supabase</b> (on Amazon Web Services, United States): database, sign-in, file storage and server functions.
+            Almost all Sovafit data is stored here.
+          </li>
+          <li>
+            <b>Cloudflare</b> (worldwide network): runs our websites and the Turnstile security check on our forms.
+          </li>
+          <li>
+            <b>Resend</b> (United States): sends our emails.
+          </li>
+          <li>
+            <b>Zoho</b> (<Ph>[country: confirm in Zoho admin, likely United States]</Ph>): our support mailbox
+            (support@sovafit.app), including messages from our website forms.
+          </li>
+          <li>
+            <b>PostHog</b> (United States): usage statistics.
+          </li>
+          <li>
+            <b>Apple</b>: delivers notifications to your iPhone, and runs the App Store and TestFlight.
+          </li>
+          <li>
+            <b>Expo</b> (United States): delivers updates to the iPhone app. Your phone contacts Expo to check for updates.
+          </li>
+          <li>
+            <b>Razorpay</b> (India): takes coaches’ payments.
+          </li>
+          <li>
+            <b>GitHub</b> (United States): stores our encrypted backups, which only we can open.
+          </li>
+          <li>
+            <b>YouTube</b> (Google, United States): plays exercise videos a coach links to. On the coach website videos
+            load from YouTube’s privacy-enhanced domain; in messages, the app and website show a YouTube preview picture
+            and open YouTube when you tap it. YouTube sees your IP address and, if you play a video, may store data in your
+            browser or app under Google’s privacy policy.
+          </li>
+        </ul>
+        <p>We will update this list before we start using a new provider that processes your data.</p>
+      </>
+    ),
+  },
+  {
+    id: 'what-we-never-do',
+    title: '7. What we never do',
+    body: (
+      <ul>
+        <li>We never sell your data, rent it, or share it for advertising.</li>
+        <li>We don’t show ads, and we don’t track you across other companies’ apps or websites.</li>
+        <li>We don’t use your data to make decisions about you that have legal effects.</li>
+        <li>
+          Sovafit uses no artificial-intelligence services on your data today. If that changes, we will update this policy
+          first.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    id: 'where-it-is-stored',
+    title: '8. Where your data is stored',
+    body: (
+      <p>
+        Sovafit’s data is stored in the United States (Supabase on Amazon Web Services, US East), and some providers above
+        work from other countries. Payment details are handled by Razorpay in India. Indian law allows this transfer; we
+        will follow any restrictions the Government of India sets on transfers to particular countries.
+      </p>
+    ),
+  },
+  {
+    id: 'how-long-we-keep-it',
+    title: '9. How long we keep it',
+    body: (
+      <>
+        <ul>
+          <li>
+            <b>Your account and everything in it:</b> while your account is open. Deleting it erases it from Sovafit right
+            away (section 10).
+          </li>
+          <li>
+            <b>If your coach removes you:</b> you lose access to their space, but your history stays in your coach’s records
+            (as a past client) until you delete your account or your coach closes theirs.
+          </li>
+          <li>
+            <b>Backups:</b> encrypted copies of the database and files, made every night. Nightly copies are kept for 30
+            days, and one copy a month is kept for 12 months, so a deleted account can remain in a backup for up to 12
+            months. One extra encrypted backup made by hand in November 2026 is kept offline by us and will be deleted by
+            28 November 2027. Backups are used only
+            to recover from a disaster; if we ever restore one, we erase again any account that had been deleted.
+          </li>
+          <li>
+            <b>Usage statistics:</b> up to 12 months; erased within 30 days when you delete your account.
+          </li>
+          <li>
+            <b>Unfinished coach sign-ups:</b> 7 days. One-time codes: 15 minutes.
+          </li>
+          <li>
+            <b>Free-trial record:</b> a simplified form of a coach’s email address (lower case, without dots or “+” tags) and
+            business name, kept after the account is deleted only to stop the same person taking a second free trial.
+            Kept for 3 years.
+          </li>
+          <li>
+            <b>Payment records:</b> as long as Indian tax and accounting law requires{' '}
+            <Ph>[period: pending CA, about 6 to 8 years]</Ph>, even after an account is deleted.
+          </li>
+          <li>
+            <b>Notifications waiting to be sent:</b> 30 days. <b>Scrambled connection codes</b> used for limits: about 2
+            days. <b>Server logs</b> at our providers: a few days.
+          </li>
+          <li>
+            <b>If your coach closes their space:</b> a short record (your name, the space’s name and dates) so we can tell
+            you, kept until you delete your account.
+          </li>
+          <li>
+            <b>Staff action log:</b> kept as a record. After an account is deleted it holds only that account’s random
+            number, not its name or email.
+          </li>
+          <li>
+            <b>Emails to support</b> and website form messages: 24 months, then deleted.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'deleting-your-data',
+    title: '10. Deleting your data and withdrawing consent',
+    body: (
+      <>
+        <p>
+          <b>Clients:</b> Settings › Privacy &amp; delete account › Delete account erases your account and everything in it
+          from Sovafit right away: workouts, meals, photos, body data, Apple Health readings, form answers, messages,
+          community posts and stickers, and what your coach recorded about you. Your coach gets an email saying you have left.
+          Copies in our usage statistics are gone within 30 days, and in our backups when they expire, within 12 months
+          (section 9). If your
+          coach has paused your account, you can still delete it, or email <Mail /> and we will do it for you.
+        </p>
+        <p>
+          <b>Coaches:</b> email <Mail /> to close your account. We cancel any subscription, then erase your account, your
+          space and its content within 30 days. Your clients are told, and their own accounts stay theirs.
+          Payment records and the free-trial record are kept as section 9 says.
+        </p>
+        <p>
+          <b>Withdrawing consent:</b> you can turn off Apple Health or notifications at any time in the app or in iPhone
+          Settings, turn off usage statistics with the switch in Settings, or delete your account.
+          Withdrawing consent doesn’t affect what was done before.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'your-rights',
+    title: '11. Your rights',
+    body: (
+      <>
+        <p>Wherever you live, you can ask us to:</p>
+        <ul>
+          <li>tell you what data we hold about you and how we use it, and give you a copy;</li>
+          <li>correct, complete or update it;</li>
+          <li>erase it;</li>
+          <li>tell you who we have shared it with;</li>
+          <li>
+            let someone else act for you if you can’t (in India, you can nominate a person to use your rights if you die or
+            become unable to).
+          </li>
+        </ul>
+        <p>
+          Email <Mail /> from your account’s email address so we know it’s you. We acknowledge requests within 48 hours and
+          reply within 30 days. Using your rights is free, and we never treat you differently
+          for using them.
+        </p>
+        <p>
+          <b>In India</b>, if you are not happy with our answer, you can complain to the Data Protection Board of India.{' '}
+          <b>In the United States</b>, we don’t sell or share personal data for targeted advertising, so there is nothing
+          to opt out of. If your state gives you privacy rights, use the same email address, and if we refuse a request you
+          can ask us to look at it again.{' '}
+          <Ph>[MHMDA decision pending owner: a “Consumer health data” section for Washington, Nevada and similar state laws, or limiting US availability]</Ph>
+        </p>
+        <p>
+          You can ask for this policy in any of the languages listed in the Eighth Schedule to the Constitution of India.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'security',
+    title: '12. Security and data breaches',
+    body: (
+      <>
+        <p>
+          Data travels encrypted (HTTPS) and is stored encrypted by our providers. Each coach’s space is walled off from
+          every other in the database itself. Coaches must use two-step sign-in. Staff access is limited and logged, and our
+          backups are encrypted with a key only we hold.
+        </p>
+        <p>
+          No system is perfectly secure. If a breach affects your personal data, we will tell you without undue delay, with
+          what happened, what it means for you and what we are doing. We will also report it to the Data Protection Board of
+          India and to CERT-In as Indian law requires, and, where US law requires, to affected people and regulators in
+          the United States. We also tell affected coaches so they can inform their clients.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'emails-and-notifications',
+    title: '13. Emails and notifications',
+    body: (
+      <p>
+        Emails about your account (invitations, sign-in codes, receipts, trial and payment notices) are part of the service.
+        We send newsletters or offers only to coaches who have agreed to them, each with a one-click unsubscribe link and
+        our postal address, and never to clients. You can turn notifications off in the app’s settings or in iPhone
+        Settings › Notifications.
+      </p>
+    ),
+  },
+  {
+    id: 'cookies',
+    title: '14. Cookies and similar technology',
+    body: (
+      <ul>
+        <li>
+          <b>Coach website:</b> cookies that keep you signed in and remember your two-step sign-in and your light or dark
+          choice, and PostHog usage statistics stored in your browser.
+        </li>
+        <li>
+          <b>sovafit.app:</b> no usage statistics. Cloudflare Turnstile checks on our forms that you are a person, not a
+          program.
+        </li>
+        <li>
+          <b>iPhone app:</b> your sign-in is kept in the iPhone’s secure storage.
+        </li>
+        <li>
+          <b>YouTube:</b> exercise videos and message previews load from YouTube (section 6). If you play a video, YouTube
+          may store data in your browser or app.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    id: 'children',
+    title: '15. Children',
+    body: (
+      <p>
+        Sovafit is for people aged 18 and over. Coaches agree not to invite anyone under 18. We don’t knowingly collect
+        data from anyone younger. If you think a child is using Sovafit, email <Mail /> and we
+        will delete the account.
+      </p>
+    ),
+  },
+  {
+    id: 'changes',
+    title: '16. Changes to this policy',
+    body: (
+      <p>
+        If we change this policy, we update the date at the top and, for important changes, tell you in the app or by
+        email before they take effect. If a change needs your consent, we will ask for it.
+      </p>
+    ),
+  },
+  {
+    id: 'contact',
+    title: '17. Contact and grievance officer',
+    body: (
+      <p>
+        Privacy questions, requests and complaints go to our Grievance Officer: <Who field="grievanceOfficer" />, Sovafit,{' '}
+        <Who field="address" />, email <Mail />. We acknowledge within 48 hours and reply within 30 days.
+      </p>
+    ),
+  },
+];
+
 export default async function Page({ searchParams }: SitePageProps) {
   const site = await loadSite(searchParams);
   return (
-    <SiteShell site={site} current="privacy">
-      <section className={cx('phead plain')}>
-        <div className={cx('wrap in')}>
-          <h1 className={cx('h1')}>Privacy Policy</h1>
-          <p className={cx('draft')}>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7.5v5M12 16v.5" />
-            </svg>
-            Draft. To be finalised before launch.
-          </p>
-          <p className={cx('lede')}>
-            This policy will explain what data Sovafit collects from coaches and
-            their clients, and why. The headings below show what the final
-            document will contain.
-          </p>
-        </div>
-      </section>
-      <section className={cx('sec')}>
-        <div className={cx('wrap lgrid')}>
-          <div className={cx('doc')}>
-            <h2 id="who-is-responsible-for-your-data">
-              Who is responsible for your data
-            </h2>
-            <p>
-              Sovafit, a business registered in India, is responsible for the
-              data described here.
-            </p>
-            <h2 id="what-we-collect">What we collect</h2>
-            <p>
-              Coach account details (name, business name, email), what coaches
-              and clients enter such as workouts, logs and body measurements,
-              and basic device information. Card details are held by our payment
-              provider, not by us.
-            </p>
-            <h2 id="why-we-use-it">Why we use it</h2>
-            <p>
-              To run the coach website and the client app, to bill paid plans,
-              and to answer support messages.
-            </p>
-            <h2 id="who-we-share-it-with">Who we share it with</h2>
-            <p>
-              Only service providers that run the product, such as hosting and
-              payments. We do not sell personal data.
-            </p>
-            <h2 id="how-long-we-keep-it">How long we keep it</h2>
-            <p>
-              For as long as the account is open. How long data is kept after an
-              account closes will be set out in the final policy.
-            </p>
-            <h2 id="your-choices-and-rights">Your choices and rights</h2>
-            <p>
-              You can ask to see, correct or delete your data by writing to us.
-            </p>
-            <h2 id="children">Children</h2>
-            <p>Sovafit is built for coaches and their adult clients.</p>
-            <h2 id="changes-to-this-policy">Changes to this policy</h2>
-            <p>
-              If this policy changes in a way that matters, we will tell coaches
-              by email before it takes effect.
-            </p>
-            <h2 id="contact">Contact</h2>
-            <p>Privacy questions: support@sovafit.app.</p>
-          </div>
-          <aside className={cx('toc')} aria-label="On this page">
-            <p>On this page</p>
-            <ol>
-              <li>
-                <a href="#who-is-responsible-for-your-data">
-                  Who is responsible for your data
-                </a>
-              </li>
-              <li>
-                <a href="#what-we-collect">What we collect</a>
-              </li>
-              <li>
-                <a href="#why-we-use-it">Why we use it</a>
-              </li>
-              <li>
-                <a href="#who-we-share-it-with">Who we share it with</a>
-              </li>
-              <li>
-                <a href="#how-long-we-keep-it">How long we keep it</a>
-              </li>
-              <li>
-                <a href="#your-choices-and-rights">Your choices and rights</a>
-              </li>
-              <li>
-                <a href="#children">Children</a>
-              </li>
-              <li>
-                <a href="#changes-to-this-policy">Changes to this policy</a>
-              </li>
-              <li>
-                <a href="#contact">Contact</a>
-              </li>
-            </ol>
-          </aside>
-        </div>
-      </section>
-    </SiteShell>
+    <LegalDoc
+      site={site}
+      current="privacy"
+      title="Privacy Policy"
+      lede="What Sovafit collects from coaches and their clients, why, who sees it, how long we keep it, and your rights."
+      short={
+        <ul>
+          <li>Your coach sees your training, food, body data and messages so they can coach you.</li>
+          <li>We never sell your data or show ads. Apple Health data is never used for ads or marketing.</li>
+          <li>Usage statistics know you only by a random account number, never your name or email.</li>
+          <li>Your data is stored in the United States.</li>
+          <li>You can delete your account and everything in it from the app at any time.</li>
+        </ul>
+      }
+      sections={SECTIONS}
+    />
   );
 }

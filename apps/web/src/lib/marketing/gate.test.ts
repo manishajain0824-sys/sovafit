@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SITE_PATHS, decideSite, isSiteHost, isSiteInternalPath, sameSecret, siteEnv, type SiteEnv } from './gate';
+import { LEGAL_IDENTITY, LEGAL_IDENTITY_IS_PLACEHOLDER } from './legal-identity';
+import { SITE_LEGAL_FINAL, SITE_PATHS, decideSite, legalTextLive, isSiteHost, isSiteInternalPath, sameSecret, siteEnv, type SiteEnv } from './gate';
 
 const TOKEN = 'preview-token-0123456789abcdef';
 const hidden: SiteEnv = { isPublic: false, previewToken: TOKEN, devHost: null };
@@ -118,5 +119,21 @@ describe('sameSecret', () => {
     expect(sameSecret('abc', 'abc')).toBe(true);
     expect(sameSecret('abc', 'abd')).toBe(false);
     expect(sameSecret('abc', 'abcd')).toBe(false);
+  });
+});
+
+describe('legal text go-live guard', () => {
+  it('never puts the site legal text live while the business identity is a placeholder', () => {
+    expect(legalTextLive(true, true)).toBe(false);
+    expect(legalTextLive(false, true)).toBe(false);
+    expect(legalTextLive(false, false)).toBe(false);
+    expect(legalTextLive(true, false)).toBe(true);
+  });
+  it('SITE_LEGAL_FINAL is not switched on while legal-identity.ts still holds made-up values', () => {
+    expect(SITE_LEGAL_FINAL && LEGAL_IDENTITY_IS_PLACEHOLDER).toBe(false);
+  });
+  it('the made-up identity is never marked as real', () => {
+    const fake = Object.values(LEGAL_IDENTITY).some((v) => /example/i.test(v));
+    expect(fake && !LEGAL_IDENTITY_IS_PLACEHOLDER).toBe(false);
   });
 });
