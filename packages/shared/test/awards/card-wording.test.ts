@@ -176,6 +176,18 @@ describe('equivalenceText (the info row of a weight card)', () => {
     );
   });
 
+  it('names someone else for readers of a shared card (the feed): same never-round-up wording', () => {
+    const bull = cardReferenceKg('bull')!;
+    expect(equivalenceText(lb(18830), bull, 'Bull', 'lb', { lead: 'you', who: 'Luis' })).toBe(
+      'Luis lifted the equivalent of a bull (≈ 1,900 lb) almost 10 times',
+    );
+    expect(equivalenceText(lb(1950), bull, 'Bull', 'lb', { lead: 'you', who: 'Luis' })).toBe('Luis lifted a whole bull (≈ 1,900 lb)!');
+    expect(equivalenceText(lb(500), bull, 'Bull', 'lb', { lead: 'you', who: 'Luis' })).toBe('Luis lifted about 20% of a bull (≈ 1,900 lb).');
+    expect(equivalenceText(lb(50), bull, 'Bull', 'lb', { lead: 'you', who: 'Luis' })).toBe(
+      'Luis lifted less than 10% of a bull (≈ 1,900 lb).',
+    );
+  });
+
   it('tiny totals against the lightest animals', () => {
     expect(equivalenceText(1.2, 1, 'Microraptor', 'kg')).toBe('The equivalent of a microraptor (≈ 1 kg) 1.2 times');
     expect(equivalenceText(lb(3), 1, 'Microraptor', 'lb')).toBe('The equivalent of a microraptor (≈ 2 lb) 1.3 times');
