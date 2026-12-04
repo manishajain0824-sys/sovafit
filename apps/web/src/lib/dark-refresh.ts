@@ -137,6 +137,8 @@ export const DARK_REFRESH_EXTRA: Record<string, string> = {
   /** Popovers, dialogs, the bell panel, session cards: the elevated surface with the deeper soft shadow. */
   'lift-elevated': `${RING}, ${SHADOW_ELEVATED}`,
   elevated: C.elevated,
+  /** Detail line under a picked day in the Assign day picker: muted text on the copper tint (5.17:1). */
+  'selected-detail': C.text2,
   tile: C.card,
   /** Fields: a near-page fill; their 3 : 1 edge is the `line` token. */
   input: C.input,
