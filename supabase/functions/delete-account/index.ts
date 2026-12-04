@@ -10,11 +10,40 @@ import { secretKey, publishableKey } from '../_shared/keys.ts';
 // POST, no body, the signed-in client's JWT. Only that client can delete themselves: the user comes from the JWT.
 //   200 { deleted: true }                        done (also when the account was already deleted: safe to retry)
 //   401 { error: 'unauthorized' }                no or bad JWT
+//   403 { error: 'reauth_required', message }    the sign-in behind this session is older than 10 minutes: the app
+//                                                asks for the password (or code) again, then retries
 //   409 { error: 'coach_account', message }      coaches close their account by email instead
 //   500 { error: 'retry' }                       files or account not removed yet; nothing told to the coach
 // Order: who is it → refuse coaches → capture name and coach email → remove files → delete the auth user (the
 // database erases every row with it, migration 20261110000100) → then, best effort, a second file sweep, PostHog and
 // the coach's email.
+
+export const REAUTH_MESSAGE = 'For your security, sign in again to delete your account.';
+/** How recent the sign-in behind the session must be (security review L4). */
+export const RECENT_SIGN_IN_SECONDS = 10 * 60;
+
+/**
+ * When the user last proved who they are in this session, in epoch seconds: the newest `amr` timestamp (password,
+ * one-time code, recovery, TOTP...). Unlike `iat`, a token refresh does not move it, so a phone left signed in for
+ * days cannot delete the account with a freshly refreshed token. Null when the token carries no usable amr.
+ * Only call this on a token the auth server has already accepted (getUser): it does not check the signature.
+ */
+export function lastSignInAt(jwt: string): number | null {
+  try {
+    const part = jwt.split('.')[1];
+    if (!part) return null;
+    const b64 = part.replaceAll('-', '+').replaceAll('_', '/');
+    const payload: unknown = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)));
+    const amr = (payload as { amr?: unknown }).amr;
+    if (!Array.isArray(amr)) return null;
+    const times = amr
+      .map((a) => (a as { timestamp?: unknown })?.timestamp)
+      .filter((t): t is number => typeof t === 'number' && Number.isFinite(t));
+    return times.length ? Math.max(...times) : null;
+  } catch {
+    return null;
+  }
+}
 
 export const COACH_ACCOUNT_MESSAGE =
   "Coach accounts are closed by email. Write to support@sovafit.app and we'll do it for you.";
@@ -29,6 +58,8 @@ export interface HandlerDeps {
   posthog: PosthogEraser | null;
   /** Injectable for tests (e.g. a storage failure). */
   purgeStorage?: (admin: SupabaseClient, objects: StorageObject[]) => Promise<{ removed: number }>;
+  /** Clock in ms, injectable for tests. */
+  now?: () => number;
 }
 
 type DeletionInfo = {
@@ -51,6 +82,7 @@ function logFailure(step: string, err: unknown) {
 export function createHandler(deps: HandlerDeps) {
   const { supabaseAdmin: admin } = deps;
   const purge = deps.purgeStorage ?? defaultPurgeStorage;
+  const clock = deps.now ?? Date.now;
 
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -66,6 +98,13 @@ export function createHandler(deps: HandlerDeps) {
     if (userError?.code === 'user_not_found') return done(); // a valid JWT whose account is already gone
     if (userError || !userData.user) return json({ error: 'unauthorized' }, 401);
     const userId = userData.user.id;
+
+    // Security review L4: deleting cannot be undone, so a stolen or borrowed session is not enough. The person must
+    // have signed in within the last 10 minutes.
+    const signedInAt = lastSignInAt(token);
+    if (signedInAt === null || clock() / 1000 - signedInAt > RECENT_SIGN_IN_SECONDS) {
+      return json({ error: 'reauth_required', message: REAUTH_MESSAGE }, 403);
+    }
 
     const { data: infoRows, error: infoError } = await admin.rpc('account_deletion_info', { p_user: userId });
     if (infoError) {
