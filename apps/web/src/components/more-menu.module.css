@@ -69,6 +69,7 @@
 .itemHint { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
 /* A choice with an icon and a line saying what it does (the Clients list's Assign: Program / Workout): the label in
    bold, the line on one row, the icons in one column. */
+.menu:has(.described) { border: 1px solid var(--ct-border); }
 .described { gap: var(--ct-space-3); padding-inline: var(--ct-space-3) var(--ct-space-4); }
 .described .itemText { max-width: none; }
 .described .itemText > span:first-child { font-weight: var(--ct-weight-section-heading); }
