@@ -38,6 +38,7 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
+import { workoutPhoto } from '@/lib/workout-photos';
 import { fetchNextWorkout, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -566,6 +567,7 @@ export default function Today() {
                       upNext={null}
                       chosen={views[w.id] ?? null}
                       onPreview={() => previewChosen(w.id)}
+                      photo={workoutPhoto(w.id, w.scheduledOn, todayIds)}
                       onSwap={
                         swapButtonVisible({ allowSwap, scheduledOn: w.scheduledOn, today, status: null, swapped: false }) ? () => openSwap(w) : undefined
                       }
@@ -581,6 +583,7 @@ export default function Today() {
                   status={statuses[w.id] ?? null}
                   progress={inProgress?.workoutId === w.id ? progress : null}
                   starting={starting === w.id}
+                  photo={workoutPhoto(w.id, w.scheduledOn, todayIds)}
                   onStart={() => void startWorkout(w)}
                   onView={openSummary}
                   upNext={i === data.workouts.length - 1 ? upNext : null}

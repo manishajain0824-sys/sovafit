@@ -13,7 +13,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'finish';
  */
 function cachedSetting(
   read: () => Promise<boolean>,
-  event: 'reduceMotionChanged' | 'screenReaderChanged',
+  event: 'reduceMotionChanged' | 'screenReaderChanged' | 'reduceTransparencyChanged',
 ): () => boolean | null {
   let cache: boolean | null = null;
   return function useSetting() {
@@ -37,6 +37,8 @@ function cachedSetting(
 
 /** The iOS/Android "Reduce Motion" setting; null until first read. */
 export const useReduceMotionSetting = cachedSetting(() => AccessibilityInfo.isReduceMotionEnabled(), 'reduceMotionChanged');
+/** The iOS "Reduce Transparency" setting (photos behind cards give way to the plain card); null until first read. */
+export const useReduceTransparencySetting = cachedSetting(() => AccessibilityInfo.isReduceTransparencyEnabled(), 'reduceTransparencyChanged');
 /** Whether VoiceOver/TalkBack is on; null until first read. */
 export const useScreenReaderSetting = cachedSetting(() => AccessibilityInfo.isScreenReaderEnabled(), 'screenReaderChanged');
 
