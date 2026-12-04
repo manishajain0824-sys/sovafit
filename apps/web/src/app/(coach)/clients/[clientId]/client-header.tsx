@@ -12,6 +12,7 @@ import { initials } from '../avatar';
 import { RemoveClientDialog } from '../row-actions';
 import styles from './client-page.module.css';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const CLIENT_NAME_ID = 'client-name';
 
@@ -79,6 +80,8 @@ export function ClientHeader({
             <span className={styles.barMessageText} aria-hidden="true">Message</span>
           </Link>
         )}
+        {/* iPhone and iPad: the bell, beside Message (desktop has it in the menu). */}
+        <NotificationBell placement="phone" />
         {/* ⋯ is a menu (UI rules §5.5); Remove client… is red and asks first in the one pop-up (§10). */}
         <MoreMenu
           label="More for this client"

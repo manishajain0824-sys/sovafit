@@ -5,6 +5,8 @@ import { ParentLink } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadExercisePrefs } from '@/lib/workouts';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
+import header from '../[id]/header.module.css';
 import styles from '../workouts.module.css';
 
 export const metadata: Metadata = { title: 'New workout · Workouts' };
@@ -16,7 +18,11 @@ export default async function NewWorkoutPage() {
   const prefs = await loadExercisePrefs(await createServerSupabase(), workspaceId);
   return (
     <div className={styles.page}>
-      <ParentLink href="/workouts" label="Workouts" />
+      {/* As on a saved workout's page: "‹ Workouts" on the left; the bell on the right on iPhone and iPad. */}
+      <div className={header.topRow}>
+        <ParentLink href="/workouts" label="Workouts" />
+        <NotificationBell placement="phone" />
+      </div>
       {/* The builder's editable name is the title ("New workout" until it has one), with the page's h1. */}
       <WorkoutBuilder initial={initial} units={units} workspaceId={workspaceId} mode="library" isNew initialPrefs={prefs} pageTitle />
     </div>

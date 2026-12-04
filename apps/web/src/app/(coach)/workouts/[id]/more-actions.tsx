@@ -7,6 +7,7 @@ import { useDuplicate } from '@/components/duplicate-button';
 import { MoreMenu } from '@/components/more-menu';
 import { ErrorText } from '@/components/ui';
 import { confirmLeavePage } from '@/lib/history-layers';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { DeleteDialog } from '../workout-row-actions';
 import styles from './header.module.css';
 
@@ -22,6 +23,8 @@ export function WorkoutPageActions({ id, name }: { id: string; name: string }) {
   const duplicate = useDuplicate('workout', id);
   return (
     <div className={styles.actions}>
+      {/* iPhone and iPad: the bell (desktop has it in the menu). */}
+      <NotificationBell placement="phone" />
       <AssignButton kind="workout" id={id} name={name} secondary />
       <MoreMenu
         label={`More for ${name}`}

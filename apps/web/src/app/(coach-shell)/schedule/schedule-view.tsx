@@ -7,6 +7,7 @@ import { cx } from '@/components/ui/cx';
 import { checkInput } from '@/lib/daily-check';
 import { todayAction } from '@/lib/home-actions';
 import { PageHeader } from '@/components/ui';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { loadHomeData, type HomeData } from '@/lib/coach-home';
 import { liveLogByClient, loadLiveLogs, type ClientLiveLog } from '@/lib/home-live';
 import { useCoach } from '@/lib/coach-gate/use-coach';
@@ -68,7 +69,7 @@ export function ScheduleView() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Schedule" back={{ href: '/home', label: 'Home' }} subtitle="Planned workouts, next 7 days" />
+      <PageHeader title="Schedule" back={{ href: '/home', label: 'Home' }} subtitle="Planned workouts, next 7 days" action={<NotificationBell placement="phone" />} />
       {days.map((d) => (
         <section key={d.date} aria-labelledby={`day-${d.date}`} className={styles.day} data-schedule-day={d.date}>
           {(() => {
