@@ -1,0 +1,408 @@
+/* The redesigned Home (docs/superpowers/specs/2026-12-03-coach-home-redesign-design.md). Colours, radii and type only
+   via var(--ct-*), with the refresh's --ctx-* values and today's value as the fallback, so it reads right with the
+   refresh off or on, in Light and in Dark. Shares the row, pill, chip and avatar styles of ../home.module.css. Every
+   control is at least 44 px tall (--ct-tap-min). */
+.page { display: flex; flex-direction: column; gap: var(--ct-space-4); max-width: 1180px; min-width: 0; }
+
+/* ---------- Header ---------- */
+.header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ct-space-3); }
+.headIcons { display: flex; align-items: center; gap: var(--ct-space-2); }
+.iconButton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ctx-button-bg, var(--ct-card));
+  box-shadow: var(--ctx-button-ring, inset 0 0 0 1px var(--ct-divider));
+  color: var(--ct-text);
+}
+.iconButton:hover { background: var(--ct-fill); }
+.dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
+/* iPhone: Messages is a tab with its own dot, so the header leaves it out; the bell is here (iPad and desktop have it
+   in the menu). */
+.bell { display: none; }
+@media (max-width: 599.98px) {
+  .messages { display: none; }
+  .bell { display: block; }
+}
+
+/* ---------- Grid: one column on a phone and iPad portrait, two from 1000 px (wide sections span both) ---------- */
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-4); align-items: start; }
+@media (min-width: 1000px) {
+  .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wide { grid-column: 1 / -1; }
+}
+
+/* ---------- A section card ---------- */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-3);
+  min-width: 0;
+  padding: var(--ct-space-4);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
+}
+.plain { min-width: 0; }
+.cardHead { display: flex; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); }
+.cardTitle { flex: 1 1 auto; display: flex; align-items: baseline; gap: var(--ct-space-2); margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-button); min-width: 0; }
+.summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ct-text2);
+  font-size: var(--ct-size-caption);
+}
+.cardTitle:has(+ .summary) { flex: 0 0 auto; }
+/* A link or button label with a short form for phones ("View schedule" → "Schedule", "Log session" → "Log"). */
+.shortLabel { display: none; }
+@media (max-width: 599.98px) {
+  .cardTitle { white-space: nowrap; }
+  .longLabel { display: none; }
+  .shortLabel { display: inline; }
+}
+.headLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-2);
+  color: var(--ct-copper-text);
+  font-weight: var(--ct-weight-button);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.headLink:hover { text-decoration: underline; }
+button.headLink { border: 0; background: transparent; font: inherit; font-weight: var(--ct-weight-button); cursor: pointer; }
+.chevron {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text2);
+  cursor: pointer;
+}
+.chevron:hover { background: var(--ct-fill); color: var(--ct-text); }
+.chevron svg { transition: transform 160ms ease; }
+.chevron[aria-expanded='false'] svg { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) {
+  .chevron svg { transition: none; }
+}
+
+/* ---------- Quick actions ---------- */
+.quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); }
+.quickAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ct-space-2);
+  min-height: 52px;
+  padding: 0 var(--ct-space-3);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+  box-shadow: var(--ctx-lift, inset 0 0 0 1px var(--ct-divider));
+  color: var(--ct-text);
+  font-weight: var(--ct-weight-button);
+  text-decoration: none;
+}
+.quickAction:hover { background: var(--ct-fill); }
+@media (max-width: 599.98px) {
+  .quick { gap: var(--ct-space-2); }
+  .quickAction { gap: 6px; padding: 0 var(--ct-space-2); font-size: 15px; white-space: nowrap; }
+}
+.quickAction svg { color: var(--ct-copper-text); }
+
+/* ---------- Client overview ---------- */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ct-space-3); }
+/* Four across only when each tile has room for "Workout adherence" on one line (iPad portrait: 2 × 2). */
+@media (max-width: 899.98px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-left: var(--ct-space-3); border-left: 1px solid var(--ct-divider); }
+.tile:first-child { border-left: 0; padding-left: 0; }
+@media (max-width: 899.98px) {
+  .tile:nth-child(odd) { border-left: 0; padding-left: 0; }
+}
+.tileValue {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  /* The page's sans in every look (the big-number serif has old-style figures: "0" read as "o" in Dark). */
+  font-family: inherit;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: var(--ct-weight-big-number);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+@media (max-width: 699.98px) {
+  .tileValue { font-size: 23px; }
+}
+.tileValue svg { color: var(--ct-copper-text); flex: none; width: 22px; height: 22px; }
+.tileLabel { font-weight: var(--ct-weight-button); }
+/* Four across: one line each, so the tiles stay even. */
+@media (min-width: 900px) {
+  .tileLabel { white-space: nowrap; }
+}
+.tileSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); margin: 0; color: var(--ct-text2); }
+
+/* The period picker: a pill that opens a small menu (Last 7 days, Last 30 days, Custom range with two dates). */
+.periodWrap { position: relative; }
+/* A long custom range (two years in it) doesn't fit beside "Client overview" on a phone: it gets its own row under the
+   heading (the chevron stays on the heading's row). */
+@media (max-width: 599.98px) {
+  .cardHead:has(> .periodWrap[data-long]) { flex-wrap: wrap; }
+  .periodWrap[data-long] { order: 1; flex-basis: 100%; }
+  .periodWrap[data-long] .periodMenu { left: 0; right: auto; }
+}
+.periodButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-1);
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ctx-button-bg, var(--ct-fill));
+  box-shadow: var(--ctx-button-ring, none);
+  color: var(--ct-text);
+  font: inherit;
+  font-weight: var(--ct-weight-section-heading);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.periodMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-1);
+  width: min(300px, calc(100vw - 32px));
+  padding: var(--ct-space-2);
+  border-radius: var(--ct-radius-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, 0 0 0 1px var(--ct-divider));
+}
+.periodOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.periodOption:hover { background: var(--ct-fill); }
+.periodOption[aria-pressed='true'] { color: var(--ct-copper-text); font-weight: var(--ct-weight-button); }
+.customRange { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ct-space-2); padding: var(--ct-space-2) var(--ct-space-1) 0; }
+.customRange label { display: flex; flex-direction: column; gap: var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.customRange input {
+  /* A date field's own minimum width would push past the menu on a phone. */
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-2);
+  border: 1px solid var(--ct-line);
+  border-radius: var(--ct-radius-input);
+  background: var(--ctx-input, var(--ct-bg));
+  color: var(--ct-text);
+  font: inherit;
+}
+.customFoot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: var(--ct-space-2); }
+.customError { flex: 1; margin: 0; font-size: var(--ct-size-caption); color: var(--ct-error); }
+
+/* ---------- Upcoming workouts ---------- */
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.list > li + li { border-top: 1px solid var(--ct-divider); }
+.upRow { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 64px; padding: var(--ct-space-2) 0; min-width: 0; }
+.dayChip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 92px;
+  min-height: 34px;
+  padding: 0 var(--ct-space-3);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-fill);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+}
+.dayToday { background: var(--ct-warning-bg); color: var(--ctx-live-chip, var(--ct-copper-text)); box-shadow: inset 0 0 0 1px var(--ct-copper-text); }
+.upWho { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.upName { display: flex; align-items: center; gap: var(--ct-space-2); font-weight: var(--ct-weight-button); min-width: 0; }
+.upName > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upSub { font-size: var(--ct-size-caption); color: var(--ct-text2); overflow-wrap: anywhere; }
+.next { flex: none; padding: 1px var(--ct-space-2); border-radius: var(--ct-radius-pill); background: var(--ct-primary); color: var(--ct-on-primary); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+@media (max-width: 599.98px) {
+  /* One width for every day ("Today", "Tomorrow"), so the names line up. */
+  .dayChip { min-width: 86px; padding: 0 var(--ct-space-2); }
+}
+
+/* ---------- Recent activity ---------- */
+.actRow { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 56px; padding: var(--ct-space-2) 0; color: var(--ct-text); text-decoration: none; }
+.actRow:hover .actText { text-decoration: underline; }
+.actIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+  color: var(--ct-copper-text);
+}
+.actText { flex: 1 1 auto; min-width: 0; font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
+.actWhen { flex: none; font-size: var(--ct-size-caption); color: var(--ct-text2); white-space: nowrap; }
+
+/* ---------- Edit Home ---------- */
+.editBar { display: flex; justify-content: center; padding-top: var(--ct-space-2); }
+.editButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ctx-button-bg, var(--ct-card));
+  box-shadow: var(--ctx-button-ring, inset 0 0 0 1px var(--ct-line));
+  color: var(--ct-text);
+  font: inherit;
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+.editButton:hover { background: var(--ct-fill); }
+.edit { display: flex; flex-direction: column; gap: var(--ct-space-3); width: 100%; max-width: 860px; margin-inline: auto; }
+.editTop { display: flex; justify-content: flex-end; }
+.resetShort { display: none; }
+@media (max-width: 599.98px) {
+  .resetLong, .keyboardHint { display: none; }
+  .resetShort { display: inline; }
+}
+.editHead { display: flex; align-items: center; gap: var(--ct-space-2); }
+.editTitle { flex: 1; margin: 0; font-size: var(--ct-size-screen-title); font-family: var(--ct-family-screen-title); font-weight: var(--ct-weight-screen-title); }
+.editHint { margin: 0; color: var(--ct-text2); }
+.editList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.editRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-3);
+  min-height: 64px;
+  padding: var(--ct-space-2) var(--ct-space-3);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
+}
+.editRow[data-dragging] { opacity: 0.55; }
+.editRow[data-picked] { box-shadow: inset 0 0 0 2px var(--ct-copper-text); }
+/* The drop line: where the section lands. */
+.editRow[data-drop='before']::before,
+.editRow[data-drop='after']::after {
+  content: '';
+  position: absolute;
+  left: var(--ct-space-2);
+  right: var(--ct-space-2);
+  height: 3px;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-brand);
+}
+.editRow[data-drop='before']::before { top: -6px; }
+.editRow[data-drop='after']::after { bottom: -6px; }
+.handle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text2);
+  cursor: grab;
+  touch-action: none;
+}
+.handle:hover { background: var(--ct-fill); color: var(--ct-text); }
+.editWho { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.editName { font-weight: var(--ct-weight-button); }
+.editSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.always { font-size: var(--ct-size-caption); color: var(--ct-text2); white-space: nowrap; }
+.switchLabel { display: inline-flex; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); font-size: var(--ct-size-caption); color: var(--ct-text2); cursor: pointer; }
+.switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-line);
+  cursor: pointer;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-card);
+  transition: transform 140ms ease;
+}
+.switch:checked { background: var(--ct-primary); }
+.switch:checked::after { transform: translateX(18px); }
+@media (prefers-reduced-motion: reduce) {
+  .switch::after { transition: none; }
+}
+.saveError { margin: 0; color: var(--ct-error); font-size: var(--ct-size-caption); }
+.bareRow { display: flex; align-items: center; gap: var(--ct-space-2); min-width: 0; }
+.bareBody { flex: 1 1 auto; min-width: 0; }
+.count { font-size: var(--ct-size-body); font-weight: var(--ct-weight-body); color: var(--ct-text2); font-variant-numeric: tabular-nums; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Done: the page's one filled button while editing. */
+.doneButton {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-primary);
+  color: var(--ct-on-primary);
+  font: inherit;
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+.doneButton:disabled { opacity: 0.6; cursor: default; }
+/* A block that draws its own heading (Run an assessment): the chevron in its top-right corner. */
+.selfBody { min-width: 0; }
+.overlay { position: relative; min-width: 0; }
+.overlayChevron { position: absolute; top: var(--ct-space-2); right: var(--ct-space-2); z-index: 1; }
+.overlayChevron .chevron { background: transparent; box-shadow: none; color: var(--ct-on-photo); }
+.overlayChevron .chevron:hover { background: color-mix(in srgb, var(--ct-on-photo) 14%, transparent); color: var(--ct-on-photo); }
+
+/* ---------- Needs attention (12 px between chips, list and the rest, as on today's Home) ---------- */
+.attention { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
+/* No card inside the card: a list in a section card sits flat on it (the Light refresh lifts lists onto their own card). */
+.card .flatList { padding: 0; border-radius: 0; background: transparent; box-shadow: none; }

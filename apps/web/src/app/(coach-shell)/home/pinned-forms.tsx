@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { addPin, movePin, pinnedFirst, removePin, type ErrorCode } from '@caltracker/shared';
 import { Button, ButtonLink, ErrorText, ListRow, RowList } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -40,11 +40,17 @@ export function PinnedForms({
   clients,
   loadFailed = false,
   onRefresh,
+  headingEnd,
+  listClassName,
 }: {
   forms: PinForm[];
   pins: string[];
   clients: PickClient[];
   loadFailed?: boolean;
+  /** After the heading's Edit button (the redesigned Home's collapse chevron). */
+  headingEnd?: ReactNode;
+  /** A class for the list (the redesigned Home draws it flat on its section card). */
+  listClassName?: string | undefined;
   /** Reads Home's data again (Home is a shell page: lib/home-data.ts). */
   onRefresh: () => void;
 }) {
@@ -166,7 +172,14 @@ export function PinnedForms({
         <h2 id="pinned-forms-heading" className={styles.sectionHeading}>
           Pinned forms {pinned.length > 0 ? <span className={styles.count}>{pinned.length}</span> : null}
         </h2>
-        {pinned.length > 0 ? edit('Edit', 'quiet') : null}
+        {headingEnd ? (
+          <span className={styles.sectionHeadEnd}>
+            {pinned.length > 0 ? edit('Edit', 'quiet') : null}
+            {headingEnd}
+          </span>
+        ) : pinned.length > 0 ? (
+          edit('Edit', 'quiet')
+        ) : null}
       </div>
       {loadFailed ? (
         <div className={styles.pinEmpty}>
@@ -189,7 +202,7 @@ export function PinnedForms({
         </div>
       ) : (
         <>
-          <RowList aria-label="Pinned forms">
+          <RowList aria-label="Pinned forms" className={listClassName}>
             {shown.map((f, i) => (
               <ListRow
                 key={f.id}

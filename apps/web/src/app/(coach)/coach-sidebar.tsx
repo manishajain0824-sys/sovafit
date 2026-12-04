@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { cx } from '@/components/ui/cx';
 import { pruneDrafts } from '@/lib/session-draft';
@@ -9,7 +9,7 @@ import { cycleTabTarget } from './focus-trap';
 import { LAST_PAGE_KEY } from './help/support-page';
 import { LibrarySheet } from './library-menu';
 import { useBackLayer } from '@/lib/open-layer';
-import { UnreadTotalContext, useUnreadTotal } from './messages-nav-link';
+import { UnreadTotalContext } from './messages-nav-link';
 import { PhoneTabBar } from './phone-tab-bar';
 import styles from './coach.module.css';
 
@@ -21,21 +21,11 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabi
  * The coach menu. On iPad and desktop it is the side menu (a full sidebar, or an icon rail below 1200 px). On an iPhone
  * a tab bar sits at the bottom (Home, Clients, Library, Messages, More): Library opens a sheet of Workouts, Exercise
  * library and Programs, and More opens the rest of the menu as a bottom sheet of big tiles: the sidebar itself,
- * restyled by CSS. It also owns the unread message total, so the
- * sidebar's Messages badge and the tab bar's agree.
+ * restyled by CSS. The unread message total comes from UnreadTotalProvider (coach-chrome.tsx), so the sidebar's
+ * Messages badge, the tab bar's and Home's Messages icon agree.
  */
-export function CoachSidebar({
-  userId,
-  workspaceId,
-  initialUnread,
-  children,
-}: {
-  userId: string;
-  workspaceId: string;
-  initialUnread: number;
-  children: ReactNode;
-}) {
-  const unread = useUnreadTotal(userId, workspaceId, initialUnread);
+export function CoachSidebar({ userId, children }: { userId: string; children: ReactNode }) {
+  const unread = useContext(UnreadTotalContext);
   const [open, setOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -116,7 +106,7 @@ export function CoachSidebar({
   };
 
   return (
-    <UnreadTotalContext.Provider value={unread}>
+    <>
       <PhoneTabBar
         ref={moreRef}
         libraryRef={libraryRef}
@@ -148,6 +138,6 @@ export function CoachSidebar({
         ) : null}
         {children}
       </aside>
-    </UnreadTotalContext.Provider>
+    </>
   );
 }

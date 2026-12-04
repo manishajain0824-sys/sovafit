@@ -1772,6 +1772,50 @@ export type Database = {
         }
         Relationships: []
       }
+      coach_home_prefs: {
+        Row: {
+          coach_id: string
+          collapsed: string[]
+          hidden: string[]
+          period: Database["public"]["Enums"]["coach_home_period"]
+          period_from: string | null
+          period_to: string | null
+          section_order: string[]
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          coach_id?: string
+          collapsed?: string[]
+          hidden?: string[]
+          period?: Database["public"]["Enums"]["coach_home_period"]
+          period_from?: string | null
+          period_to?: string | null
+          section_order?: string[]
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          coach_id?: string
+          collapsed?: string[]
+          hidden?: string[]
+          period?: Database["public"]["Enums"]["coach_home_period"]
+          period_from?: string | null
+          period_to?: string | null
+          section_order?: string[]
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_home_prefs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coach_meals: {
         Row: {
           calories: number | null
@@ -5469,6 +5513,23 @@ export type Database = {
         Args: { p_client: string; p_workspace: string }
         Returns: string
       }
+      coach_home_overview: {
+        Args: {
+          p_from: string
+          p_to: string
+          p_tz: string
+          p_workspace: string
+        }
+        Returns: {
+          active_clients: number
+          done_workouts: number
+          due_workouts: number
+          forms_returned: number
+          forms_sent: number
+          new_prs: number
+          paused_clients: number
+        }[]
+      }
       coach_last_results: {
         Args: { p_client_id: string; p_exercise_ids: string[] }
         Returns: {
@@ -5929,6 +5990,18 @@ export type Database = {
         Returns: number
       }
       save_body_measurement: { Args: { p: Json }; Returns: string }
+      save_coach_home_prefs: {
+        Args: {
+          p_collapsed: string[]
+          p_from?: string
+          p_hidden: string[]
+          p_order: string[]
+          p_period: Database["public"]["Enums"]["coach_home_period"]
+          p_to?: string
+          p_workspace: string
+        }
+        Returns: undefined
+      }
       save_corrective_exercise: {
         Args: {
           p_direction: string
@@ -6158,6 +6231,7 @@ export type Database = {
         | "comped"
       billing_tier: "free" | "solo" | "pro" | "studio"
       block_kind: "straight" | "superset" | "choice"
+      coach_home_period: "7d" | "30d" | "custom"
       log_status: "in_progress" | "completed" | "discarded"
       member_role: "owner" | "staff" | "client"
       set_type: "normal" | "warmup" | "drop"
@@ -6318,6 +6392,7 @@ export const Constants = {
       ],
       billing_tier: ["free", "solo", "pro", "studio"],
       block_kind: ["straight", "superset", "choice"],
+      coach_home_period: ["7d", "30d", "custom"],
       log_status: ["in_progress", "completed", "discarded"],
       member_role: ["owner", "staff", "client"],
       set_type: ["normal", "warmup", "drop"],

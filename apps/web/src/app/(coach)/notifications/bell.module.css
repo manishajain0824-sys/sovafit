@@ -49,6 +49,14 @@
   .rail { display: none; }
   .phone { display: inline-grid; }
 }
+/* The redesigned Home (internal accounts first): iPad and desktop have the bell in the page header beside Messages, so
+   the menu's own bell steps aside while that page is open (one bell on screen). */
+.pageHeaderBell { display: inline-grid; }
+@media (max-width: 599.98px) {
+  .pageHeaderBell { display: none; }
+}
+:global(body:has([data-home-v2])) .sidebar,
+:global(body:has([data-home-v2])) .rail { display: none; }
 
 /* The panel: beside the menu on iPad and desktop (no dimming), a bottom sheet on an iPhone. */
 .panel {

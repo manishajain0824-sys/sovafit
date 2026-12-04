@@ -18,6 +18,7 @@ const BROWSER_DATA = [
   join(SRC, 'app', '(coach)', 'clients', '[clientId]', 'assessments', 'load.ts'),
   join(SRC, 'app', '(coach)', 'clients', '[clientId]', 'client.ts'),
   ...walk(join(SRC, 'lib', 'coach-gate')),
+  ...walk(join(SRC, 'lib', 'home-v2')),
   // The client page's shell (client-shell/) reads through these too.
   join(SRC, 'lib', 'avatar-sign.ts'),
   join(SRC, 'lib', 'forms.ts'),

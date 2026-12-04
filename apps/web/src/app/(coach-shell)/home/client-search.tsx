@@ -15,10 +15,11 @@ const noop = () => () => {};
  * "⌘K" on a Mac, "Ctrl K" on other computers, nothing on phones, tablets and other touch-first devices (no keyboard
  * to press it on). Nothing on the server either, until the browser says otherwise.
  */
-function useShortcutHint(): string {
+function useShortcutHint(wideOnly: boolean): string {
   return useSyncExternalStore(
     noop,
     () => {
+      if (wideOnly && !window.matchMedia('(min-width: 1000px)').matches) return '';
       const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
       return shortcutHint({
         platform: nav.userAgentData?.platform ?? navigator.platform ?? '',
@@ -34,10 +35,10 @@ function useShortcutHint(): string {
  * Jump to any current client's Training (their calendar): the shared SearchBox (UI rules §6) as a combobox. Type part
  * of a name (typos forgiven, shared smart search), arrow to a result, Enter or tap. ⌘K / Ctrl+K focuses the box.
  */
-export function ClientSearch({ clients }: { clients: ComboClient[] }) {
+export function ClientSearch({ clients, hintWideOnly = false }: { clients: ComboClient[]; /** No "⌘K" below 1000 px (the redesigned Home). */ hintWideOnly?: boolean }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
-  const hint = useShortcutHint();
+  const hint = useShortcutHint(hintWideOnly);
   const listId = useId();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);

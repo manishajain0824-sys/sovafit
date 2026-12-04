@@ -87,6 +87,36 @@
   --ct-on-primary: var(--ct-on-photo-primary);
   --ct-text: var(--ct-on-photo);
 }
+/*
+ * The redesigned Home's card (3 Dec 2026): warm copper into brown in every look (the card's dark base with the brand
+ * copper mixed in), the picture card's words and controls, and a faint muscle drawing on the right (our own body-map
+ * figure, packages/shared anatomy/figure.ts). The drawing layer clips; the card doesn't (suggestions hang below it).
+ */
+.heroAnatomy {
+  background:
+    radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--ct-brand) 38%, transparent) 0%, transparent 70%),
+    linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 52%, var(--ct-photo-card)) 0%, color-mix(in srgb, var(--ct-brand) 22%, var(--ct-photo-card)) 100%);
+  color: var(--ct-on-photo);
+  box-shadow: var(--ctx-feature-shadow, none), inset 0 0 0 1px var(--ct-photo-card-edge);
+}
+.heroAnatomy > .heroTitle, .heroAnatomy > .heroLead, .heroAnatomy > .heroRow, .heroAnatomy > .heroHint { position: relative; }
+/* The card's words in its bright colour: on-photo2 is only ~3:1 on the lighter copper (top right); on-photo stays at
+   4.7:1 or more over the whole gradient in Light, Dark and the light refresh (anatomy-card-contrast.test.ts). */
+.heroAnatomy > .heroHint, .heroAnatomy > .heroLead { color: var(--ct-on-photo); }
+/* Start: the copper button on a copper card is under 3:1, so it gets an on-photo ring (4.7:1 or more). */
+.heroAnatomy .heroStartPicture { box-shadow: inset 0 0 0 1.5px var(--ct-on-photo); }
+/* The ring is a box-shadow, so the keyboard focus outline (outline) still shows on top of it. */
+.heroAnatomy .heroStartPicture:focus-visible { outline: 2px solid var(--ct-on-photo); outline-offset: 3px; }
+.heroAnatomy > .heroTitle { font-family: var(--ct-family-screen-title); font-size: 24px; line-height: 1.2; }
+@media (max-width: 599.98px) {
+  .heroAnatomy > .heroTitle { font-size: 20px; }
+}
+.heroLead { margin: calc(-1 * var(--ct-space-2)) 0 0; font-size: var(--ct-size-body); color: var(--ct-on-photo2); }
+.anatomyArt { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.anatomyArt svg { position: absolute; top: -12%; right: 2%; height: 150%; width: auto; color: var(--ct-on-photo); opacity: 0.2; }
+@media (max-width: 599.98px) {
+  .anatomyArt svg { right: -18%; opacity: 0.14; }
+}
 @media (max-width: 599.98px) {
   .hero { padding: var(--ct-space-4); }
   /* The silk band above the title stays on iPhone (this rule would otherwise reset it to 16 px). */

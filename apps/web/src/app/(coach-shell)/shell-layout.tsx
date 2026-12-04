@@ -4,6 +4,7 @@ import { useSelectedLayoutSegment } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, ErrorText } from '@/components/ui';
 import { NO_CHROME_DATA, loadChromeData, type ChromeData } from '@/lib/coach-gate/chrome-data';
+import { InternalAccountContext } from '@/lib/coach-gate/internal-account';
 import type { GateCoach } from '@/lib/coach-gate/gate';
 import { CoachProvider, useCoachGate } from '@/lib/coach-gate/use-coach';
 import { installShellScrollRestore } from '@/lib/shell-scroll-restore';
@@ -109,6 +110,7 @@ function ShellChrome({ coach, children }: { coach: GateCoach; children: ReactNod
   );
   const fullName = `${coach.firstName} ${coach.lastName}`.trim() || coach.email;
   return (
+    <InternalAccountContext.Provider value={data ? data.internal : null}>
     <CoachChrome
       userId={coach.userId}
       workspaceId={coach.workspaceId}
@@ -125,5 +127,6 @@ function ShellChrome({ coach, children }: { coach: GateCoach; children: ReactNod
     >
       {children}
     </CoachChrome>
+    </InternalAccountContext.Provider>
   );
 }

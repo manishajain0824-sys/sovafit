@@ -27,6 +27,8 @@ export type HomeData = {
   assignments: CheckAssignment[];
   /** Personal records from recent workouts; the browser counts the ones in its own week. */
   prs: PrEvent[];
+  /** Finished logs read (newest first): the redesigned Home's "~N min last time" and Recent activity. */
+  recentLogs?: { id: string; clientId: string; name: string; startedAt: string; finishedAt: string }[];
 };
 
 /** Awards are read from this many days back (filtering on awards.created_at is a safe superset of the PRs achieved that week): a week plus the most any time zone is ahead of or behind UTC. */
@@ -137,7 +139,7 @@ export async function loadHomeData(
           .from('workout_logs')
           // The swap columns: a log done instead of a planned workout (Swap today's workout). Read from
           // logsSince, which covers every planned workout read above.
-          .select('id, client_id, finished_at, name, replaces_workout_id, swap_kind', firstPageCount(withCount))
+          .select('id, client_id, started_at, finished_at, name, replaces_workout_id, swap_kind', firstPageCount(withCount))
           .eq('workspace_id', workspaceId)
           .eq('status', 'completed')
           .gte('finished_at', logsSince)
@@ -189,6 +191,7 @@ export async function loadHomeData(
 
   return {
     prs: awards.flatMap((a) => awardPrEvents(a.client_id, a.result)),
+    recentLogs: finished.flatMap((l) => (l.finished_at ? [{ id: l.id, clientId: l.client_id, name: l.name, startedAt: l.started_at, finishedAt: l.finished_at }] : [])),
     clients: members.data.map((m) => ({
       id: m.user_id,
       firstName: nameOf.get(m.user_id)?.first_name ?? '',
