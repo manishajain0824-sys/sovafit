@@ -11,7 +11,7 @@ const SIZES = [
   { device: 'iPad landscape', width: 1180, height: 820 },
 ] as const;
 // Main pages, plus the pages the coach works in most: a client's page, the workout and program builders and Schedule.
-const PAGES = ['/clients', '/workouts', '/messages', '/home', '/schedule', '/workouts/new', '/programs/new'];
+const PAGES = ['/clients', '/workouts', '/messages', '/home', '/schedule', '/workouts/new', '/programs/new', '/assessments/forms'];
 
 const admin = serviceClient();
 const made = { programs: [] as string[], workouts: [] as string[] };
@@ -84,7 +84,7 @@ for (const { device, width, height } of SIZES) {
 // Pages with no header bell of their own (forms, detail pages, settings): on iPad the rail shows its bell, on its own row
 // under the owl, never beside it. Still exactly one bell. /meals/new keeps the Meals header (and its bell) beside the form
 // on a wide iPad, and hides it in portrait, where the rail's bell steps in.
-const NO_HEADER_BELL = ['/exercises/new', '/meals/new', '/assessments/forms', '/community/reports', '/clients/choose-active'];
+const NO_HEADER_BELL = ['/exercises/new', '/meals/new', '/assessments/corrective', '/community/reports', '/clients/choose-active'];
 const headerBellAt = (path: string, width: number) => path === '/meals/new' && width >= 1180;
 
 for (const { device, width, height } of SIZES) {

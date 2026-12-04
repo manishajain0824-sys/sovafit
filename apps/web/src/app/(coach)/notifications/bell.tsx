@@ -46,17 +46,26 @@ const PLACEMENT_CLASS = { sidebar: styles.sidebar, rail: styles.rail, phone: sty
 
 const PAGE_BELLS = '[data-notification-bell="phone"], [data-notification-bell="header"]';
 
+/** The page's own header bells that are drawn (a header a narrow layout hides doesn't count). */
+function drawnPageBells(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>(PAGE_BELLS)].filter((el) => el.getClientRects().length > 0);
+}
+
 /**
  * Whether the page shows a header bell of its own right now: one that is drawn, not only in the page (a header a
- * narrow layout hides, like Meals' list header while a meal is open, doesn't count). Also true while the page is still
- * loading (aria-busy in the page; the bell's own panel doesn't count), so the rail's bell doesn't flash in and out as
- * the header arrives. Rechecked on any change to the page and on resize, at most once a frame, and only at iPad
- * widths. `enabled` false (every other placement): no observers at all.
+ * narrow layout hides, like Meals' list header while a meal is open, doesn't count). While a page is first loading
+ * (a skeleton marked aria-busy in the page) it counts as having one, so the rail's bell doesn't flash in and out as the
+ * header arrives; after that aria-busy is ignored (a Save button or a menu busy for a moment must not move the rail).
+ * A new address starts over at once, before paint, so two bells never show for a frame. Rechecked on any change to
+ * the page and on resize, at most once a frame, and only at iPad widths. `enabled` false: no observers at all.
  */
 export function usePageBellShown(enabled: boolean): boolean {
   const [shown, setShown] = useState(true);
+  const pathname = usePathname();
   // Only the iPad rail draws it: on a desktop or a phone there is nothing to watch.
   const [ipad, setIpad] = useState(false);
+  const firstLoad = useRef(true);
+  const recheck = useRef<() => void>(() => {});
   useEffect(() => {
     if (!enabled) return;
     const query = window.matchMedia(IPAD_QUERY);
@@ -65,13 +74,28 @@ export function usePageBellShown(enabled: boolean): boolean {
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, [enabled]);
+  // A new address: hide the rail's bell in this same render (before paint), then look again once the page is in.
+  const [seenPath, setSeenPath] = useState(pathname);
+  if (seenPath !== pathname) {
+    setSeenPath(pathname);
+    setShown(true);
+  }
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    firstLoad.current = true;
+    recheck.current();
+  }, [enabled, pathname]);
   useEffect(() => {
     if (!enabled || !ipad) return;
     let frame = 0;
     let settle = 0;
-    const drawn = (el: Element) => el.getClientRects().length > 0;
-    const pageHasBell = () =>
-      [...document.querySelectorAll(PAGE_BELLS)].some(drawn) || [...document.querySelectorAll('#main-content [aria-busy="true"]')].some(drawn);
+    const loading = () => {
+      if (!firstLoad.current) return false;
+      const busy = [...document.querySelectorAll('#main-content [aria-busy="true"]')].some((el) => el.getClientRects().length > 0);
+      if (!busy) firstLoad.current = false;
+      return busy;
+    };
+    const pageHasBell = () => drawnPageBells().length > 0 || loading();
     const check = () => {
       frame = 0;
       if (pageHasBell()) {
@@ -89,11 +113,13 @@ export function usePageBellShown(enabled: boolean): boolean {
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(check);
     };
+    recheck.current = schedule;
     check();
     const observer = new MutationObserver(schedule);
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-busy', 'data-open', 'data-screen'] });
     window.addEventListener('resize', schedule);
     return () => {
+      recheck.current = () => {};
       observer.disconnect();
       window.removeEventListener('resize', schedule);
       if (frame) cancelAnimationFrame(frame);
@@ -111,8 +137,15 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' 
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = useCallback((refocus: boolean) => {
     setOpen(false);
-    if (refocus) buttonRef.current?.focus();
-  }, []);
+    if (!refocus) return;
+    buttonRef.current?.focus();
+    // The rail's bell leaves once its panel closes if the page drew a header bell meanwhile: focus goes there instead.
+    if (placement === 'rail') {
+      requestAnimationFrame(() => {
+        if (!buttonRef.current?.isConnected) drawnPageBells()[0]?.focus();
+      });
+    }
+  }, [placement]);
   // Back (and iOS swipe-back) closes the panel, not the page.
   useBackLayer(open, () => close(true));
   if (!state) return null;
