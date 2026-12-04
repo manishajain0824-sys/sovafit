@@ -1777,7 +1777,7 @@ export type Database = {
           coach_id: string
           collapsed: string[]
           hidden: string[]
-          period: string
+          period: Database["public"]["Enums"]["coach_home_period"]
           period_from: string | null
           period_to: string | null
           section_order: string[]
@@ -1788,7 +1788,7 @@ export type Database = {
           coach_id?: string
           collapsed?: string[]
           hidden?: string[]
-          period?: string
+          period?: Database["public"]["Enums"]["coach_home_period"]
           period_from?: string | null
           period_to?: string | null
           section_order?: string[]
@@ -1799,7 +1799,7 @@ export type Database = {
           coach_id?: string
           collapsed?: string[]
           hidden?: string[]
-          period?: string
+          period?: Database["public"]["Enums"]["coach_home_period"]
           period_from?: string | null
           period_to?: string | null
           section_order?: string[]
@@ -5993,11 +5993,11 @@ export type Database = {
       save_coach_home_prefs: {
         Args: {
           p_collapsed: string[]
-          p_from: string
+          p_from?: string
           p_hidden: string[]
           p_order: string[]
-          p_period: string
-          p_to: string
+          p_period: Database["public"]["Enums"]["coach_home_period"]
+          p_to?: string
           p_workspace: string
         }
         Returns: undefined
@@ -6231,6 +6231,7 @@ export type Database = {
         | "comped"
       billing_tier: "free" | "solo" | "pro" | "studio"
       block_kind: "straight" | "superset" | "choice"
+      coach_home_period: "7d" | "30d" | "custom"
       log_status: "in_progress" | "completed" | "discarded"
       member_role: "owner" | "staff" | "client"
       set_type: "normal" | "warmup" | "drop"
@@ -6391,6 +6392,7 @@ export const Constants = {
       ],
       billing_tier: ["free", "solo", "pro", "studio"],
       block_kind: ["straight", "superset", "choice"],
+      coach_home_period: ["7d", "30d", "custom"],
       log_status: ["in_progress", "completed", "discarded"],
       member_role: ["owner", "staff", "client"],
       set_type: ["normal", "warmup", "drop"],

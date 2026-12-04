@@ -12,19 +12,23 @@
 
 -- 1. Layout preferences ------------------------------------------------------------------------------------------------
 
--- Section keys are short lowercase words ("search", "overview"…), at most 20 (written out in each check: a check
--- constraint runs as the writer, who can't call private functions). The website ignores keys it doesn't know and adds
+-- Section keys are short lowercase words ("search", "overview"…), at most 20, none null or empty (array[''] would
+-- otherwise pass: it joins to '', the empty list). Written out in each check: a check constraint runs as the writer,
+-- who can't call private functions. The website ignores keys it doesn't know and adds
 -- missing ones in their default place, so new sections need no migration.
+-- The Client overview's period: an enum, so the generated types carry '7d' | '30d' | 'custom' through to the website.
+create type public.coach_home_period as enum ('7d', '30d', 'custom');
+
 create table public.coach_home_prefs (
   coach_id uuid not null default auth.uid() references auth.users on delete cascade,
   workspace_id uuid not null references public.workspaces on delete cascade,
   section_order text[] not null default '{}' check (cardinality(section_order) <= 20 and array_position(section_order, null) is null
-    and array_to_string(section_order, ',') ~ '^([a-z_]{1,24}(,[a-z_]{1,24})*)?$'),
+    and array_position(section_order, '') is null and array_to_string(section_order, ',') ~ '^([a-z_]{1,24}(,[a-z_]{1,24})*)?$'),
   hidden text[] not null default '{}' check (cardinality(hidden) <= 20 and array_position(hidden, null) is null
-    and array_to_string(hidden, ',') ~ '^([a-z_]{1,24}(,[a-z_]{1,24})*)?$'),
+    and array_position(hidden, '') is null and array_to_string(hidden, ',') ~ '^([a-z_]{1,24}(,[a-z_]{1,24})*)?$'),
   collapsed text[] not null default '{}' check (cardinality(collapsed) <= 20 and array_position(collapsed, null) is null
-    and array_to_string(collapsed, ',') ~ '^([a-z_]{1,24}(,[a-z_]{1,24})*)?$'),
-  period text not null default '7d' check (period in ('7d', '30d', 'custom')),
+    and array_position(collapsed, '') is null and array_to_string(collapsed, ',') ~ '^([a-z_]{1,24}(,[a-z_]{1,24})*)?$'),
+  period public.coach_home_period not null default '7d',
   period_from date,
   period_to date,
   updated_at timestamptz not null default now(),
@@ -61,9 +65,11 @@ create policy coach_two_step on public.coach_home_prefs as restrictive for all t
   with check (workspace_id is null or workspace_id <> all ((select public.coach_locked_workspaces())::uuid[]));
 
 -- Save the whole layout in one call (insert or replace). Security invoker: RLS and the column grants apply, so it
--- only ever writes the caller's own row in a workspace he coaches (42501 otherwise).
+-- only ever writes the caller's own row in a workspace he coaches (42501 otherwise). p_from and p_to are only for a
+-- custom period (default null, so the generated types make them optional).
 create function public.save_coach_home_prefs(
-  p_workspace uuid, p_order text[], p_hidden text[], p_collapsed text[], p_period text, p_from date, p_to date
+  p_workspace uuid, p_order text[], p_hidden text[], p_collapsed text[], p_period public.coach_home_period,
+  p_from date default null, p_to date default null
 ) returns void
 language sql security invoker set search_path = '' as $$
   insert into public.coach_home_prefs (workspace_id, section_order, hidden, collapsed, period, period_from, period_to)
@@ -72,8 +78,8 @@ language sql security invoker set search_path = '' as $$
     section_order = excluded.section_order, hidden = excluded.hidden, collapsed = excluded.collapsed,
     period = excluded.period, period_from = excluded.period_from, period_to = excluded.period_to, updated_at = now();
 $$;
-revoke execute on function public.save_coach_home_prefs(uuid, text[], text[], text[], text, date, date) from public, anon;
-grant execute on function public.save_coach_home_prefs(uuid, text[], text[], text[], text, date, date) to authenticated, service_role;
+revoke execute on function public.save_coach_home_prefs(uuid, text[], text[], text[], public.coach_home_period, date, date) from public, anon;
+grant execute on function public.save_coach_home_prefs(uuid, text[], text[], text[], public.coach_home_period, date, date) to authenticated, service_role;
 
 -- A coach removed from a workspace (or no longer owner/staff there) loses his layout in it.
 create function private.coach_home_prefs_member_gone() returns trigger
@@ -143,7 +149,8 @@ begin
       )
     ) as done
     from public.workouts w
-    where w.workspace_id = p_workspace and w.client_id in (select user_id from active)
+    -- client_id is not null: lets any plan use the partial workouts_workspace_calendar_idx.
+    where w.workspace_id = p_workspace and w.client_id is not null and w.client_id in (select user_id from active)
       and w.scheduled_on between p_from and least(p_to, v_today)
   ),
   due as (select done from planned where scheduled_on < v_today or done),
@@ -164,8 +171,10 @@ begin
       and a.created_at >= v_from - interval '1 day' and a.created_at < v_to + interval '1 day'
       and jsonb_typeof(pr) = 'object'
       and pr ->> 'logId' is not null and pr ->> 'exerciseId' is not null
-      -- The cast only runs on a timestamp-looking value (a bad one in old data never breaks the overview).
+      -- The cast only runs on a valid timestamp (a bad one in old data, like 2026-13-45T99:99, never breaks the
+      -- overview): the shape check keeps out words like 'now', pg_input_is_valid out-of-range parts.
       and case when pr ->> 'achievedAt' ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}'
+          and pg_catalog.pg_input_is_valid(pr ->> 'achievedAt', 'timestamptz')
         then (pr ->> 'achievedAt')::timestamptz >= v_from and (pr ->> 'achievedAt')::timestamptz < v_to
         else false end
   )
