@@ -219,9 +219,14 @@ for (const { size, width, use } of SIZES) {
       await expect(whoFromButton).toBeVisible();
       await whoFromButton.getByRole('button', { name: 'Cancel' }).click();
       await expect(whoFromButton).toBeHidden();
-      // Tapping Fill in may have scrolled the phone page (how far depends on what else Home lists that run): the audit
-      // checks the first screen, so start it from the top.
-      await page.evaluate(() => window.scrollTo(0, 0));
+      // The audit checks the first screen, so run it from the top. Tapping Fill in may have scrolled the page (on a phone
+      // another test's live workout puts Training now above the card). The dialog hides first and finishes closing
+      // after: it steps Back over its ?sheet= entry, then gives focus back to Fill in, which scrolls it into view again.
+      // So wait for both before scrolling up, or the scroll can be undone under the audit.
+      await expect(page).not.toHaveURL(/[?&]sheet=/);
+      await expect(fillIn).toBeFocused();
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
       await audit(page, size);
       // The whole row starts it too.
       await card(page).getByRole('button', { name: `${name}: fill in` }).click();

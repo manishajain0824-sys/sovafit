@@ -102,7 +102,7 @@ test('internal: drag a section by its handle, with a drop line while dragging', 
   await expect.poll(() => sections(page)).toEqual(['search', 'assess', 'overview', 'quick', 'upcoming', 'attention', 'activity', 'pinned']);
 });
 
-test('internal: collapse a section and change the overview period, kept after a reload; Reset to default', async ({ page }) => {
+test('internal: collapse a section and change the overview period (30 days, then a custom range), kept after a reload; Reset to default', async ({ page }) => {
   await asInternal(page);
   await signInAsCoach(page);
   await openHome(page);
@@ -133,7 +133,17 @@ test('internal: collapse a section and change the overview period, kept after a 
   await periodBox.getByLabel('To', { exact: true }).fill('2025-06-01');
   await expect(page.getByText('Pick a range of a year or less.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled();
-  await page.keyboard.press('Escape');
+
+  // A custom range within a year is saved with its dates and is still there after a reload.
+  await periodBox.getByLabel('From', { exact: true }).fill('2026-11-01');
+  await periodBox.getByLabel('To', { exact: true }).fill('2026-11-30');
+  save = saved(page);
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await save;
+  const row = await admin.from('coach_home_prefs').select('period, period_from, period_to').eq('coach_id', coachId).eq('workspace_id', workspaceId).single();
+  expect(row.data).toEqual({ period: 'custom', period_from: '2026-11-01', period_to: '2026-11-30' });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Period: 1 Nov – 30 Nov' })).toBeVisible();
 
   // Reset to default brings every section back, open, in the default order (the period stays).
   await page.getByRole('button', { name: 'Edit Home' }).click();
@@ -143,5 +153,5 @@ test('internal: collapse a section and change the overview period, kept after a 
   await save;
   await expect.poll(() => sections(page)).toEqual(['search', 'quick', 'assess', 'overview', 'upcoming', 'attention', 'activity', 'pinned']);
   await expect(page.getByRole('button', { name: 'Collapse Upcoming workouts' })).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('button', { name: 'Period: Last 30 days' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Period: 1 Nov – 30 Nov' })).toBeVisible();
 });
