@@ -575,27 +575,36 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
 .weekLayout .grid { min-width: 0; }
 .weekLayout .day { min-height: 220px; }
 .weekLayout .scroll { overflow-x: visible; }
-/* A busy day keeps its column short: the first card shows, the rest fold behind "+N more" (the day's details). */
-.weekLayout .folded { display: none; }
+/* A busy day keeps its column short: one card shows (the first needing action, moved to the top with `order`), the
+   rest fold behind "+N more" (the day's details). The narrow list of days undoes both below. */
+.grid .folded { display: none; }
+.grid .foldLead { order: -1; }
+/* Outlined like the "+" (no fill), so it reads as a button and not as another workout card; "›" says it opens more. */
 .moreButton {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-1);
   min-height: var(--ct-tap-min);
-  padding: 0 var(--ct-space-2);
+  padding: var(--ct-space-1) var(--ct-space-2);
   border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-fill);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ct-border-strong);
   color: var(--ct-ink);
   font: inherit;
   font-size: var(--ct-size-caption);
-  font-weight: var(--ct-weight-button);
   text-align: left;
   cursor: pointer;
 }
-.moreButton { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding-block: var(--ct-space-1); }
-.moreCount { font-weight: var(--ct-weight-button); }
-/* "1 done · 1 to do": what the folded cards are, so their state still reads here. */
-.moreSummary { font-weight: var(--ct-weight-caption); }
-.moreState { white-space: nowrap; }
 .moreButton:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.moreText { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+.moreCount { font-weight: var(--ct-weight-button); }
+/* "✓ 1 done  ! 1 missed": each state whole, wrapping between states with a gap (no "·" left at a line end). */
+.moreSummary { display: flex; flex-wrap: wrap; column-gap: var(--ct-space-2); font-weight: var(--ct-weight-caption); }
+.moreState { white-space: nowrap; }
+.moreDone { color: var(--ct-success-text); font-weight: var(--ct-weight-button); }
+.moreMissed { color: var(--ct-error); font-weight: var(--ct-weight-button); }
+.moreChevron { font-size: var(--ct-size-section-heading); line-height: 1; color: var(--ct-ink-muted); }
 /* "✓ Done" and "Changed" side by side when they fit, so a done card is a line shorter. */
 .statusRow { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--ct-space-1); }
 /* The day's details pop-up: its cards, a little apart. */
@@ -657,8 +666,9 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   .weekLayout .day { min-height: 0; }
   .weekLayout .dayWeekday { display: inline; }
   .weekLayout .addButton { margin-top: 0; }
-  /* A list of days has room for every card: nothing folds, so no "+N more". */
-  .weekLayout .folded { display: list-item; }
+  /* A list of days has room for every card: nothing folds, so no "+N more", and schedule order. */
+  .weekLayout .grid .folded { display: list-item; }
+  .weekLayout .grid .foldLead { order: 0; }
   .weekLayout .moreButton { display: none; }
   /* An empty day is one short row: the date, "No workouts", and a small "+" at the end. */
   .weekLayout .day:not(:has(.items)) { flex-direction: row; align-items: center; gap: var(--ct-space-2); padding: 0 0 0 var(--ct-space-1); }
@@ -683,7 +693,7 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   .calendar:not(.weekLayout) .grid { min-width: 0; border-spacing: 2px; }
   .calendar:not(.weekLayout) .grid th { padding: var(--ct-space-1) 0; text-align: center; }
   .calendar:not(.weekLayout) .day { min-height: 48px; }
-  .calendar:not(.weekLayout) .grid .items, .calendar:not(.weekLayout) .grid .addButton { display: none; }
+  .calendar:not(.weekLayout) .grid .items, .calendar:not(.weekLayout) .grid .addButton, .calendar:not(.weekLayout) .grid .moreButton { display: none; }
 }
 .dotDay { min-height: 0; padding: 0; }
 .dotButton {

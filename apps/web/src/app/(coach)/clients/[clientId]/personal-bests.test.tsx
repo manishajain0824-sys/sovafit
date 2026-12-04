@@ -33,6 +33,12 @@ describe('PersonalBests', () => {
     expect(html).toMatch(/<time[^>]*>15 Jun<\/time>/);
   });
 
+  it('keeps the year for a best from an earlier year', () => {
+    const year = new Date().getUTCFullYear() - 1;
+    const html = renderToStaticMarkup(<PersonalBests bests={[row(0, `${year}-06-15T12:00:00Z`)]} units="kg" />);
+    expect(html).toMatch(new RegExp(`<time[^>]*>15 Jun ${year}</time>`));
+  });
+
   it('says so when there are none', () => {
     expect(renderToStaticMarkup(<PersonalBests bests={[]} units="kg" />)).toContain('No personal bests yet.');
   });

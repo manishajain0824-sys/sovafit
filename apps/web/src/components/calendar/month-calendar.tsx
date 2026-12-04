@@ -19,14 +19,14 @@ import {
 } from '@dnd-kit/core';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type TouchEvent } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type TouchEvent } from 'react';
 import { calendarSwipeStep, isLiveWorkout, phoneCalendarDay } from '@caltracker/shared';
 import type { IsoDate, PlannedSwapNote, WorkoutPreview } from '@caltracker/shared';
 import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { pendingSwapNote } from '@/lib/workout-swaps';
 import { replaceParam } from '@/lib/url-state';
-import { foldedSummary, isMissed } from './fold';
+import { foldedSummary, isMissed, leadCardIndex, type CardStatus } from './fold';
 import { formatDayMonth, formatLongDay, formatShortDay, formatWeekday } from './format';
 import styles from './calendar.module.css';
 
@@ -125,10 +125,10 @@ type DropData = { date: IsoDate };
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const NONE: CalendarItem[] = [];
 /**
- * A week view's day column shows this many workout cards; the rest fold into "+N more", which opens the day's details.
- * So one busy day never makes the whole week row (and the page) much taller. The narrow list of days shows them all.
+ * A busy day in the grid (week views and month) shows one card, the first that needs action (leadCardIndex); the rest
+ * fold into "+N more", which opens the day's details. So one busy day never makes its row (and the page) taller. The
+ * narrow list of days shows them all.
  */
-export const WEEK_CARDS_SHOWN = 1;
 
 // Pointer first (exact for the mouse); the keyboard sensor has no pointer, so fall back to overlap.
 const collision: CollisionDetection = (args) => {
@@ -194,11 +194,35 @@ export function MonthCalendar({ weeks, month, label, layout, toolbar, days, toda
     const target = e.over?.data.current as DropData | undefined;
     if (!data || !target || data.from === target.date) return;
     onDropItem?.(data.item.id, target.date);
+    // A keyboard drop: dnd-kit puts focus back on the card's name button a frame later, but on a busy day the card may
+    // now be folded behind "+N more" (not shown), and focus would drop to the page. After dnd-kit's turn, land on the
+    // card, or on its day's "+N more".
+    if (e.activatorEvent instanceof KeyboardEvent) {
+      const id = data.item.id;
+      requestAnimationFrame(() => requestAnimationFrame(() => focusCalendarItem(id)));
+    }
   }
   const editableOn = (date: IsoDate) => editableFrom === undefined || date >= editableFrom;
   const shownEditable = editableOn(shownDay);
 
   const moreItems = moreDay ? (days[moreDay] ?? NONE) : NONE;
+  // The open day's details close once a refresh (or a move) leaves it one workout or none: there is nothing folded to
+  // show, and its "+N more" (the opener) is gone. Focus goes to what is left on that day: its card, else its "+".
+  const [refocusDay, setRefocusDay] = useState<IsoDate | null>(null);
+  if (moreDay && moreItems.length <= 1) {
+    setMoreDay(null);
+    setRefocusDay(moreDay);
+  }
+  useEffect(() => {
+    if (!refocusDay) return;
+    const frame = requestAnimationFrame(() => {
+      const cell = document.querySelector<HTMLElement>(`[data-date="${refocusDay}"]`);
+      const target = cell?.querySelector<HTMLElement>('[data-calendar-card] button, [data-calendar-card] a') ?? document.getElementById(calendarAddDomId(refocusDay));
+      target?.focus();
+      setRefocusDay(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [refocusDay]);
 
   return (
     <>
@@ -288,7 +312,7 @@ export function MonthCalendar({ weeks, month, label, layout, toolbar, days, toda
       </DndContext>
     </div>
     {/* Outside the calendar box (and its drag context): its cards are links, not drag sources, and never swipe the week. */}
-    {moreDay && moreItems.length > 0 ? (
+    {moreDay && moreItems.length > 1 ? (
       <DayDetails
         date={moreDay}
         items={moreItems}
@@ -499,8 +523,10 @@ function DayCell({
 }) {
   const data: DropData = { date };
   const { setNodeRef, isOver } = useDroppable({ id: `day-${date}`, data, disabled: !draggable });
-  // The week views fold all but the first card(s) into "+N more"; the narrow list of days shows them all (CSS).
-  const folded = layout === 'week' ? Math.max(0, items.length - WEEK_CARDS_SHOWN) : 0;
+  // A busy day shows one card (the first needing action) and folds the rest into "+N more"; the narrow list of days
+  // shows them all (CSS).
+  const lead = items.length > 1 ? leadCardIndex(items, date, today) : -1;
+  const folded = lead >= 0 ? items.length - 1 : 0;
   // While a card is dragged, every day says whether it takes the drop: "open" (outlined) or "locked" (faded).
   const drop = dragActive ? (draggable ? 'open' : 'locked') : undefined;
   return (
@@ -544,11 +570,21 @@ function DayCell({
           itemHref={itemHref}
           today={today}
           showPreview={layout === 'week'}
-          {...(folded > 0 ? { foldFrom: WEEK_CARDS_SHOWN } : {})}
+          {...(lead >= 0 ? { leadIndex: lead } : {})}
         />
       ) : null}
       {folded > 0 ? (
-        <MoreButton date={date} folded={folded} total={items.length} states={foldedSummary(items.slice(WEEK_CARDS_SHOWN), date, today)} onMore={onMore} />
+        <MoreButton
+          date={date}
+          folded={folded}
+          total={items.length}
+          states={foldedSummary(
+            items.filter((_, i) => i !== lead),
+            date,
+            today,
+          )}
+          onMore={onMore}
+        />
       ) : null}
       {onAdd ? <AddButton date={date} onAdd={onAdd} /> : null}
     </div>
@@ -566,7 +602,7 @@ function DayItems({
   itemHref,
   today,
   showPreview,
-  foldFrom,
+  leadIndex,
   linkNames = false,
 }: {
   date: IsoDate;
@@ -578,8 +614,11 @@ function DayItems({
   itemHref: Props['itemHref'];
   today: IsoDate | null;
   showPreview: boolean;
-  /** Cards from this index on are folded away in the week grid (behind "+N more"); the narrow list still shows them. */
-  foldFrom?: number;
+  /**
+   * A busy day in the grid: this card shows first and the others fold behind "+N more"; the narrow list of days still
+   * shows them all, in schedule order.
+   */
+  leadIndex?: number;
   /** Each card's name is a link to it (the day's details, where the cards aren't drag sources). */
   linkNames?: boolean;
 }) {
@@ -592,12 +631,14 @@ function DayItems({
             name={item.name}
             href={logHref(item.logId)}
             swapNote={item.swapNote}
-            folded={foldFrom !== undefined && index >= foldFrom}
+            folded={leadIndex !== undefined && index !== leadIndex}
+            lead={index === leadIndex}
           />
         ) : (
           <DayItem
             key={item.id}
-            folded={foldFrom !== undefined && index >= foldFrom}
+            folded={leadIndex !== undefined && index !== leadIndex}
+            lead={index === leadIndex}
             linkName={linkNames}
             item={item}
             date={date}
@@ -619,27 +660,34 @@ function DayItems({
   );
 }
 
-/** A week day's "+N more": the folded cards' count and states ("1 done · 1 to do"); opens the day's details. */
-function MoreButton({ date, folded, total, states, onMore }: { date: IsoDate; folded: number; total: number; states: string[]; onMore: () => void }) {
+/**
+ * A busy day's "+N more": the folded cards' count and states ("1 missed", "1 done", one per line in a narrow column),
+ * with a "›"; opens the day's details. Outlined like the "+" so it reads as a button, not another card.
+ */
+function MoreButton({ date, folded, total, states, onMore }: { date: IsoDate; folded: number; total: number; states: { status: CardStatus; text: string }[]; onMore: () => void }) {
   return (
     <button
       type="button"
       id={calendarMoreDomId(date)}
       className={styles.moreButton}
       aria-haspopup="dialog"
-      aria-label={`+${folded} more (${states.join(', ')}): show all ${total} workouts on ${formatShortDay(date)}`}
+      aria-label={`+${folded} more (${states.map((s) => s.text).join(', ')}): show all ${total} workouts on ${formatShortDay(date)}`}
       onClick={onMore}
     >
-      <span className={styles.moreCount}>+{folded} more</span>
-      <span className={styles.moreSummary}>
-        {states.map((s, i) => (
-          // Each state stays on one line ("1 to do"); the list wraps between them.
-          <Fragment key={s}>
-            {i > 0 ? ' · ' : ''}
-            <span className={styles.moreState}>{s}</span>
-          </Fragment>
-        ))}
+      <span className={styles.moreText}>
+        <span className={styles.moreCount}>+{folded} more</span>
+        <span className={styles.moreSummary}>
+          {states.map((s) => (
+            // Each state stays whole ("1 to do"); they wrap between states, with no separator left dangling.
+            <span key={s.status} className={styles.moreState}>
+              {s.status === 'done' ? <span aria-hidden="true" className={styles.moreDone}>✓ </span> : null}
+              {s.status === 'missed' ? <span aria-hidden="true" className={styles.moreMissed}>! </span> : null}
+              {s.text}
+            </span>
+          ))}
+        </span>
       </span>
+      <span aria-hidden="true" className={styles.moreChevron}>›</span>
     </button>
   );
 }
@@ -742,11 +790,14 @@ function DayItem({
   showPreview,
   live,
   folded = false,
+  lead = false,
   linkName = false,
 }: {
   item: CalendarItem;
-  /** Behind its day's "+N more" in the week grid (shown in the narrow list of days). */
+  /** Behind its day's "+N more" in the grid (shown in the narrow list of days). */
   folded?: boolean;
+  /** The one card a busy day shows: it goes first in the grid. */
+  lead?: boolean;
   /** Its name is a link to `href` (the day's details), instead of the drag handle or plain text. */
   linkName?: boolean;
   /** The week views' taller cards: up to three exercise lines and "+ N more exercises". */
@@ -852,6 +903,7 @@ function DayItem({
         draggable && styles.grab,
         lockedDone && styles.locked,
         folded && styles.folded,
+        lead && styles.foldLead,
       )}
       title={lockedDone ? DONE_STAYS : undefined}
       onClick={openCard}
@@ -988,10 +1040,10 @@ const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
 const keepPress = { onPointerDown: stop, onMouseDown: stop, onTouchStart: stop };
 
 /** A workout the client added on the phone: a different look, "Added by client", and the whole card opens the log. */
-function ClientAddedItem({ name, href, swapNote, folded = false }: { name: string; href: string; swapNote?: string | undefined; folded?: boolean }) {
+function ClientAddedItem({ name, href, swapNote, folded = false, lead = false }: { name: string; href: string; swapNote?: string | undefined; folded?: boolean; lead?: boolean }) {
   const tag = swapNote === undefined ? 'Added by client' : 'Done by client';
   return (
-    <li className={cx(styles.item, styles.clientItem, folded && styles.folded)} data-calendar-card>
+    <li className={cx(styles.item, styles.clientItem, folded && styles.folded, lead && styles.foldLead)} data-calendar-card>
       <Link href={href} className={styles.clientLink} title={name} aria-label={`${name}${swapNote ? `, ${swapNote}` : ''}, ${tag.toLowerCase()}: view the log`}>
         <span className={styles.itemName}>{name}</span>
         {swapNote ? <span className={styles.clientTag}>{swapNote}</span> : null}
@@ -1006,7 +1058,7 @@ function ClientAddedItem({ name, href, swapNote, folded = false }: { name: strin
 /** DOM id of an item's name button, so focus can return to it after a move. */
 export const calendarItemDomId = (itemId: string) => `calendar-item-${itemId}`;
 /**
- * Focuses a card's name button, e.g. after it moved. A card that landed folded behind its day's "+N more" (week views)
+ * Focuses a card's name button, e.g. after it moved. A card that landed folded behind its day's "+N more"
  * isn't shown, so focus goes to that "+N more" instead of being lost.
  */
 export function focusCalendarItem(itemId: string): void {
@@ -1019,7 +1071,7 @@ export function focusCalendarItem(itemId: string): void {
   const date = el.closest<HTMLElement>('[data-date]')?.dataset.date;
   if (date) document.getElementById(calendarMoreDomId(date))?.focus();
 }
-/** DOM id of a day's "+N more" button (week views), where focus goes when a moved card lands folded behind it. */
+/** DOM id of a day's "+N more" button, where focus goes when a moved card lands folded behind it. */
 export const calendarMoreDomId = (date: IsoDate) => `calendar-more-${date}`;
 /** DOM id of a day's "+" button, so focus has somewhere to go after an item is deleted. */
 export const calendarAddDomId = (date: IsoDate) => `calendar-add-${date}`;

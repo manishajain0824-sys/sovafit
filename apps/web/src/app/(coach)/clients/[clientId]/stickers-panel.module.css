@@ -14,6 +14,5 @@
 .table tbody th { font-weight: var(--ct-weight-section-heading); }
 .table th:first-child, .table td:first-child { padding-left: 0; }
 .numeric { white-space: nowrap; }
-/* The numbers and dates never wrap (a clipped "29 Nov" read as "29 No" on an iPad); exercise names wrap between words. */
 /* "Show all 12" / "Show less", under the table, at its start. */
-.toggle { align-self: flex-start; }
+.toggle { align-self: flex-start; box-shadow: inset 0 0 0 1px var(--ct-border-strong); }
