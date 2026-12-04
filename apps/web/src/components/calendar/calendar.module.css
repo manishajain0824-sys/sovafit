@@ -569,7 +569,7 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   .viewLink { min-height: var(--ct-tap-min); }
 }
 /* Text on a pastel fill is always ink. */
-.viewLinkOn, .viewLinkOn:hover { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); font-weight: var(--ct-weight-button); }
+.viewLinkOn, .viewLinkOn:hover { background: var(--ctx-selected-bg, var(--ct-bg)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink)); font-weight: var(--ct-weight-button); }
 
 /* ---------- Week views: taller days, cards with an exercise preview ---------- */
 .weekLayout .grid { min-width: 0; }
@@ -610,6 +610,8 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
 .coachNote { display: block; padding: 0 var(--ct-space-2) var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-ink); }
 /* One line, cut with "…" (the full line is in its title; screen readers hear every exercise). */
 .previewSummary { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ct-ink-muted); }
+/* On the done (sage) tint the dark refresh lifts muted text to stay at 4.5:1 or above. */
+.doneItem .previewSummary { color: var(--ctx-done-muted, var(--ct-ink-muted)); }
 .srOnly {
   position: absolute;
   width: 1px;

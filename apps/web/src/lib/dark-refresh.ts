@@ -139,6 +139,13 @@ export const DARK_REFRESH_EXTRA: Record<string, string> = {
   elevated: C.elevated,
   /** Detail line under a picked day in the Assign day picker: muted text on the copper tint (5.17:1). */
   'selected-detail': C.text2,
+  /** Muted text on the done (sage) tint #2F3A33: #A99D91 is 4.46:1 there, this is 5.25:1. */
+  'done-muted': '#B5ABA1',
+  /** Client Metrics tiles: rounded cards with room inside, like the light refresh (not square ruled boxes). */
+  'metric-gap': '12px',
+  'metric-rule': '0 solid transparent',
+  'metric-pad': '16px',
+  'metric-radius': 'var(--ct-radius-card)',
   tile: C.card,
   /** Fields: a near-page fill; their 3 : 1 edge is the `line` token. */
   input: C.input,
