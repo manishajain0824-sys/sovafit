@@ -50,12 +50,24 @@ const IPADS = [
   { device: 'iPad landscape', size: { width: 1180, height: 820 }, sidebarTop: 8, contentTop: 28 },
 ] as const;
 
-test('every page opts into the safe-area insets (viewport-fit=cover), Next.js pages and shell pages alike', async ({ browser }) => {
+test('coach pages opt into the safe-area insets (viewport-fit=cover), Next.js pages and shell pages alike', async ({ browser }) => {
   const page = await coachPage(browser, { width: 820, height: 1180 }, true);
-  // /home is a shell page (app/(coach-shell), also what worker.ts serves prebuilt); /messages is rendered by Next.js.
-  for (const path of ['/home', '/messages', '/sign-in']) {
+  // /home and /schedule are shell pages (app/(coach-shell), also what worker.ts serves prebuilt); the rest are Next.js's.
+  for (const path of ['/home', '/schedule', '/messages', '/clients', '/exercises/new']) {
     await page.goto(path);
-    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
+    await expect(page.locator('meta[name="viewport"]'), path).toHaveAttribute('content', /viewport-fit=cover/);
+    // Merged into the root layout's chrome colours, not instead of them.
+    await expect(page.locator('meta[name="theme-color"]').first(), path).toHaveAttribute('content', /^#/);
+  }
+});
+
+test("public pages keep Safari's own notch margins (no viewport-fit=cover: they don't pad for a notch)", async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: WEB_URL });
+  const page = await context.newPage();
+  for (const path of ['/sign-in', '/privacy', '/terms']) {
+    await page.goto(path);
+    await expect(page.locator('meta[name="viewport"]'), path).toHaveCount(1);
+    await expect(page.locator('meta[name="viewport"]'), path).not.toHaveAttribute('content', /viewport-fit/);
   }
 });
 
@@ -79,6 +91,9 @@ for (const { device, size, sidebarTop, contentTop } of IPADS) {
     expect(f.logoTop).toBeGreaterThanOrEqual(STATUS_BAR + 16);
     // The page: its usual top gutter, under the bar.
     expect(f.mainPadTop).toBe(contentTop + STATUS_BAR);
+    // The hidden "Skip to content" link stays out of sight, not peeking out under the clock.
+    const skip = await page.getByRole('link', { name: 'Skip to content' }).boundingBox();
+    expect(skip!.y + skip!.height).toBeLessThanOrEqual(0);
     expect(f.headingTop).toBeGreaterThanOrEqual(STATUS_BAR + contentTop);
     // The rail's last item (Terms) stays above the home indicator.
     const terms = await page.getByRole('navigation', { name: 'Main' }).locator('..').getByRole('link', { name: 'Terms' }).boundingBox();

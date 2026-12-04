@@ -70,6 +70,10 @@ export function ClientHeader({
       </h1>
       {past ? <Chip tone="neutral" phSafe className={styles.pastChip}>Past client</Chip> : null}
       <div className={styles.barActions}>
+        {/* iPhone and iPad: the bell, left of Message as on every page header (desktop has it in the menu). */}
+        <span className={styles.barBell}>
+          <NotificationBell placement="phone" />
+        </span>
         {past ? (
           <Link href={`/clients/${client.id}/training#message-history`} prefetch={false} className={styles.barIconButton} aria-label="Message history" title="Message history">
             <MessageIcon />
@@ -80,8 +84,6 @@ export function ClientHeader({
             <span className={styles.barMessageText} aria-hidden="true">Message</span>
           </Link>
         )}
-        {/* iPhone and iPad: the bell, beside Message (desktop has it in the menu). */}
-        <NotificationBell placement="phone" />
         {/* ⋯ is a menu (UI rules §5.5); Remove client… is red and asks first in the one pop-up (§10). */}
         <MoreMenu
           label="More for this client"

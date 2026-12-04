@@ -33,13 +33,17 @@
   text-align: center;
 }
 
-/* Each bell shows at its own size only: sidebar (desktop), page header (iPad and iPhone). The iPad rail has none: there
-   it crowded the owl (bell.tsx). */
+/* Each bell shows at its own size only: sidebar (desktop), page header (iPad and iPhone). On iPad a page that shows no
+   header bell of its own (a detail page, a form) gets the rail's, on its own row under the owl: bell.tsx renders it only
+   then, so there is exactly one bell on every page. */
 .sidebar { position: absolute; top: 0; right: 0; }
-.phone { display: none; }
+.phone, .rail { display: none; }
 @media (max-width: 1199.98px) {
   .sidebar { display: none; }
   .phone { display: inline-grid; }
+}
+@media (min-width: 600px) and (max-width: 1199.98px) {
+  .rail { display: inline-grid; }
 }
 /* The redesigned Home (internal accounts first): desktop has the bell in the page header beside Messages, so the
    menu's own bell steps aside while that page is open (one bell on screen). */

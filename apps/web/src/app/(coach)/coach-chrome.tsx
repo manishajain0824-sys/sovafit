@@ -87,8 +87,10 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
           <Logo className={styles.logoFull} />
           <Logo variant="mark" className={styles.logoMark} />
           <p className={styles.workspace}>{workspaceName}</p>
-          {/* Desktop: beside the logo (the iPad's and the iPhone's are in each page header: bell.tsx). */}
+          {/* Desktop: beside the logo. iPad and iPhone: in each page header; the iPad rail's only where a page has none
+              (bell.tsx). */}
           <NotificationBell placement="sidebar" />
+          <NotificationBell placement="rail" />
         </div>
         <nav aria-label="Main" className={styles.nav}>
           {NAV_BEFORE_LIBRARY.map(({ tab, ...item }) => (

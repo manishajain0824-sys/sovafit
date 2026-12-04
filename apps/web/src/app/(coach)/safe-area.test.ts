@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// The root layout sets viewport-fit=cover (lib/theme.ts pageViewport), so a home-screen web app on iPad / iPhone draws
+// The coach layouts set viewport-fit=cover (lib/theme.ts COACH_VIEWPORT), so a home-screen web app on iPad / iPhone draws
 // under the status bar and reports it as env(safe-area-inset-top). The coach frame must pad by it, or the sidebar's logo
 // and the page header sit under the clock (Luis, iPad, 2026-12-04). e2e/safe-area.spec.ts checks the drawn result.
 const read = (path: string) =>

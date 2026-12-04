@@ -52,6 +52,10 @@ for (const { device, width, height } of SIZES) {
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
       await expect(bell, path).toHaveCount(1);
       await expect(bell, path).toBeInViewport();
+      // The page's own bell, and the rail's stays away (it waits a moment before stepping in, then not at all).
+      await page.waitForTimeout(600);
+      await expect(page.locator('[data-notification-bell="rail"]'), path).toHaveCount(0);
+      await expect(bell, path).toHaveCount(1);
       const box = (await bell.boundingBox())!;
       expect(box.x, `${path}: the bell is right of the rail`).toBeGreaterThanOrEqual(76);
       const owl = await page.locator('[data-coach-sidebar] [data-logo="mark"]').evaluate((el) => {
@@ -73,6 +77,45 @@ for (const { device, width, height } of SIZES) {
     expect(p.x + p.width).toBeLessThanOrEqual(width);
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
+    await expect(bell).toBeFocused();
+  });
+}
+
+// Pages with no header bell of their own (forms, detail pages, settings): on iPad the rail shows its bell, on its own row
+// under the owl, never beside it. Still exactly one bell. /meals/new keeps the Meals header (and its bell) beside the form
+// on a wide iPad, and hides it in portrait, where the rail's bell steps in.
+const NO_HEADER_BELL = ['/exercises/new', '/meals/new', '/assessments/forms', '/community/reports', '/clients/choose-active'];
+const headerBellAt = (path: string, width: number) => path === '/meals/new' && width >= 1180;
+
+for (const { device, width, height } of SIZES) {
+  test(`${device}: a page without a header bell gets the rail's, under the owl`, async ({ browser }) => {
+    const page = await touchPage(browser, { width, height });
+    const bell = page.getByRole('button', { name: /^Notifications(, \d+ unread)?$/ });
+    for (const path of NO_HEADER_BELL) {
+      await page.goto(path);
+      await page.waitForLoadState('networkidle');
+      await page.waitForTimeout(600);
+      await expect(bell, path).toHaveCount(1);
+      await expect(bell, path).toBeInViewport({ ratio: 1 });
+      if (headerBellAt(path, width)) {
+        await expect(bell, path).toHaveAttribute('data-notification-bell', 'phone');
+        continue;
+      }
+      await expect(bell, path).toHaveAttribute('data-notification-bell', 'rail');
+      const at = await page.locator('[data-coach-sidebar] [data-logo="mark"]').evaluate((owl) => {
+        const o = owl.getBoundingClientRect();
+        const b = document.querySelector('[data-notification-bell="rail"]')!.getBoundingClientRect();
+        const rail = owl.closest('[data-coach-sidebar]')!.getBoundingClientRect();
+        return { below: b.top >= o.bottom, inRail: b.left >= rail.left && b.right <= rail.right, owlWhole: o.left >= rail.left && o.right <= rail.right };
+      });
+      expect(at, path).toEqual({ below: true, inRail: true, owlWhole: true });
+    }
+    // It opens its panel beside the rail.
+    await bell.click();
+    const panel = page.getByRole('dialog', { name: 'Notifications' });
+    await expect(panel).toBeVisible();
+    expect((await panel.boundingBox())!.x).toBeGreaterThanOrEqual(76);
+    await page.keyboard.press('Escape');
     await expect(bell).toBeFocused();
   });
 }

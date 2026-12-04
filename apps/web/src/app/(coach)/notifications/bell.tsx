@@ -17,6 +17,7 @@ import styles from './bell.module.css';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const PHONE_QUERY = '(max-width: 599.98px)';
+const IPAD_QUERY = '(min-width: 600px) and (max-width: 1199.98px)';
 
 /** One live count (one Realtime subscription) for every bell on the page: the menu's and the page headers'. */
 export function NotificationProvider({ userId, workspaceId, initial, children }: { userId: string; workspaceId: string; initial: number; children: ReactNode }) {
@@ -30,19 +31,82 @@ type List = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; items: Co
 /**
  * The coach's bell: a client logged or changed a metric value. Desktop: beside the logo in the sidebar (a panel beside
  * the menu, the page stays as it is); iPad and iPhone: top right of each main page's header, as on the redesigned Home
- * (iPad: a panel under the bell; iPhone: a bottom sheet). The iPad rail has no bell: beside the owl in a 76 px rail it
- * crowded the logo off the rail's edge (Luis, 2026-12-04), and the rail has no height to spare for a row of its own on a
- * landscape iPad. Each placement shows only at its own size. The count comes from NotificationProvider (one
+ * (iPad: a panel under the bell; iPhone: a bottom sheet). Beside the owl in the 76 px iPad rail it crowded the logo off
+ * the rail's edge (Luis, 2026-12-04), and the rail has no height to spare for a row of its own on every page (the main
+ * pages fit a landscape iPad's Safari window), so the rail's bell is only a fallback, on its own row under the owl, for
+ * the pages without a header bell. Each placement shows only at its own size. The count comes from NotificationProvider (one
  * Realtime subscription for every bell); the list loads when the panel opens.
  */
 /**
  * The CSS class of each placement: 'header' is the redesigned Home's page header on iPad and desktop; 'phone' is every
- * other main page's header, on iPhone and iPad.
+ * other main page's header, on iPhone and iPad; 'rail' is the iPad rail's, under the owl, only on a page with no header
+ * bell (bell.module.css).
  */
-const PLACEMENT_CLASS = { sidebar: styles.sidebar, phone: styles.phone, header: styles.pageHeaderBell } as const;
+const PLACEMENT_CLASS = { sidebar: styles.sidebar, rail: styles.rail, phone: styles.phone, header: styles.pageHeaderBell } as const;
 
-export function NotificationBell({ placement }: { placement: 'sidebar' | 'phone' | 'header' }) {
+const PAGE_BELLS = '[data-notification-bell="phone"], [data-notification-bell="header"]';
+
+/**
+ * Whether the page shows a header bell of its own right now: one that is drawn, not only in the page (a header a
+ * narrow layout hides, like Meals' list header while a meal is open, doesn't count). Also true while the page is still
+ * loading (aria-busy in the page; the bell's own panel doesn't count), so the rail's bell doesn't flash in and out as
+ * the header arrives. Rechecked on any change to the page and on resize, at most once a frame, and only at iPad
+ * widths. `enabled` false (every other placement): no observers at all.
+ */
+export function usePageBellShown(enabled: boolean): boolean {
+  const [shown, setShown] = useState(true);
+  // Only the iPad rail draws it: on a desktop or a phone there is nothing to watch.
+  const [ipad, setIpad] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const query = window.matchMedia(IPAD_QUERY);
+    const update = () => setIpad(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [enabled]);
+  useEffect(() => {
+    if (!enabled || !ipad) return;
+    let frame = 0;
+    let settle = 0;
+    const drawn = (el: Element) => el.getClientRects().length > 0;
+    const pageHasBell = () =>
+      [...document.querySelectorAll(PAGE_BELLS)].some(drawn) || [...document.querySelectorAll('#main-content [aria-busy="true"]')].some(drawn);
+    const check = () => {
+      frame = 0;
+      if (pageHasBell()) {
+        window.clearTimeout(settle);
+        settle = 0;
+        setShown(true);
+      } else if (!settle) {
+        // Only once the page has had a moment to draw its header: a page still arriving shows no rail bell in between.
+        settle = window.setTimeout(() => {
+          settle = 0;
+          if (!pageHasBell()) setShown(false);
+        }, 400);
+      }
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    check();
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-busy', 'data-open', 'data-screen'] });
+    window.addEventListener('resize', schedule);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', schedule);
+      if (frame) cancelAnimationFrame(frame);
+      window.clearTimeout(settle);
+    };
+  }, [enabled, ipad]);
+  return shown;
+}
+
+export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' | 'phone' | 'header' }) {
   const state = useNotificationState();
+  // The iPad rail's bell is a fallback: only on a page that shows no header bell of its own.
+  const pageBellShown = usePageBellShown(placement === 'rail');
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = useCallback((refocus: boolean) => {
@@ -52,6 +116,7 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'phone'
   // Back (and iOS swipe-back) closes the panel, not the page.
   useBackLayer(open, () => close(true));
   if (!state) return null;
+  if (placement === 'rail' && pageBellShown && !open) return null;
   const { count } = state;
   return (
     <>
@@ -76,7 +141,7 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'phone'
       {open ? (
         <Panel
           sheet={placement === 'phone' && window.matchMedia(PHONE_QUERY).matches}
-          under={placement !== 'sidebar'}
+          under={placement === 'phone' || placement === 'header'}
           trigger={buttonRef}
           close={close}
         />
@@ -138,7 +203,9 @@ function Panel({
       if (under) {
         const bell = trigger.current?.getBoundingClientRect();
         const width = Math.min(380, window.innerWidth - 100);
-        setPlace({ top: (bell?.bottom ?? 0) + 8, left: Math.max(8, (bell?.right ?? width) - width) });
+        const top = (bell?.bottom ?? 0) + 8;
+        // Never past the window's foot (a short window: split view, the keyboard up): the list scrolls instead.
+        setPlace({ top, left: Math.max(8, (bell?.right ?? width) - width), maxHeight: `min(560px, calc(100dvh - ${Math.round(top)}px - 8px))` });
         return;
       }
       const edge = trigger.current?.closest('aside')?.getBoundingClientRect().right ?? 0;

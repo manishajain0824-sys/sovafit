@@ -7,6 +7,10 @@ import { loadNotificationCount } from '@/lib/coach-notifications';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadShareUsage } from '@/lib/privacy-prefs';
 import { CoachChrome } from './coach-chrome';
+import { COACH_VIEWPORT } from '@/lib/theme';
+
+// Coach pages reach under the status bar and pad by the safe-area insets themselves (lib/theme.ts COACH_VIEWPORT).
+export const viewport = COACH_VIEWPORT;
 
 export default async function CoachLayout({ children }: { children: React.ReactNode }) {
   const coach = await requireCoach();
