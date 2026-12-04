@@ -240,9 +240,9 @@ test('coach home lists an overdue client, and Add scan opens the form', async ({
   // "Scan due" narrows the list to clients due a scan, with that as the reason (other reasons count as "+n more").
   const scanDue = group.getByRole('button', { name: /^Scan due \d+$/ });
   await scanDue.click();
-  // The list has narrowed before "Show all" is looked for (the unfiltered list may have one that then goes).
+  // The list has narrowed before "View all" is looked for (the unfiltered list may have one that then goes).
   await expect(scanDue).toHaveAttribute('aria-pressed', 'true');
-  const showAll = group.getByRole('button', { name: /^Show all \d+$/ });
+  const showAll = group.getByRole('button', { name: /^View all \d+$/ });
   if (await showAll.count()) await showAll.click();
   await expect(group.locator('li').filter({ hasText: due.last })).toContainText('No body scan yet');
   await expect(group.locator('li').filter({ hasText: old.last })).toContainText(/Last body scan 4\d days ago/);

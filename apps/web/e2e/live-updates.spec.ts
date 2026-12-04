@@ -163,8 +163,9 @@ test('the log page fills in sets as the client ticks them off, and shows when th
   await expectNoReload(page);
 });
 
-test('Home shows the client Live (and under Training now) when they start, then Done once they finish', async ({ page }) => {
-  const last = `Home${unique()}`;
+test('Home shows the client\'s Watch (and under Training now) when they start, then drops the row once they finish', async ({ page }) => {
+  // Sorts before other clients' rows today (Upcoming workouts shows its first 5), newest first.
+  const last = `A${String(1e13 - Date.now()).padStart(13, '0')}Home`;
   const client = await newClient(last);
   const w = await admin.from('workouts').insert({ workspace_id: workspaceId, client_id: client.id, scheduled_on: isoDay(new Date()), name: 'Live push' }).select('id').single();
   if (w.error) throw w.error;
@@ -172,17 +173,17 @@ test('Home shows the client Live (and under Training now) when they start, then 
 
   await signInAsCoach(page);
   await page.goto('/home');
-  const row = page.locator('#today li[data-today-row]').filter({ hasText: last });
-  await expect(row).toContainText('Not started');
+  const row = page.locator('li[data-upcoming-row]').filter({ hasText: last });
+  await expect(row.getByRole('link', { name: /^Log session: / })).toBeVisible();
   await waitUntilLive(page);
 
   const log = makeLog(w.data.id, 'Live push', 2);
   await log.save(client.phone, 0);
-  await expect(row).toContainText('● Live', LIVE_BUSY);
+  await expect(row.getByRole('link', { name: /^Watch: / })).toBeVisible(LIVE_BUSY);
   const card = page.getByRole('region', { name: 'Training now' }).getByRole('link', { name: new RegExp(`${last} .*Watch live`) });
   await expect(card).toContainText('0 of 2 sets');
   await log.save(client.phone, 2, 'completed');
-  await expect(row).toContainText('✓ Done', LIVE_BUSY);
+  await expect(row).toHaveCount(0, LIVE_BUSY);
   await expect(card).toHaveCount(0);
   await expectNoReload(page);
 });

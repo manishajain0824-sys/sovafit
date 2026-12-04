@@ -101,12 +101,12 @@ for (const { size, use } of SIZES) {
   test.describe(size, () => {
     test.use(use);
 
-    test('Home: a swapped workout is never Missed, and Today says Swapped', async ({ page }) => {
+    test('Home: a swapped workout is never Missed, and Schedule says Swapped', async ({ page }) => {
       await signInAsCoach(page);
       await page.goto('/home?needs=missed');
       const attention = page.getByRole('list', { name: 'Clients who need attention' });
       await expect(attention).toBeVisible();
-      const showAll = page.getByRole('button', { name: /^Show all/ });
+      const showAll = page.getByRole('button', { name: /^View all/ });
       if (await showAll.isVisible()) await showAll.click();
       const listed = (id: string) => attention.locator(`a[href="/clients/${id}"]`);
       await expect(listed(seeded.missed)).toBeVisible();
@@ -114,23 +114,22 @@ for (const { size, use } of SIZES) {
       await expect(listed(seeded.pending)).toHaveCount(0);
       await shot(page, `home-missed-filter-${size}-dark`);
 
-      const cora = page.locator('[data-today-row]').filter({ hasText: 'Cora Lane' });
-      await expect(cora.getByText('Client swapped to Monday Upper', { exact: true })).toBeVisible();
-      await expect(cora.getByRole('link', { name: 'View: Cora Lane, Lower Body A' })).toHaveAttribute('href', `/clients/${seeded.done}/logs/${seeded.swapLog}`);
-      const nora = page.locator('[data-today-row]').filter({ hasText: 'Nora Hale' });
-      await expect(nora.getByText('Client swapped to Push Day', { exact: true })).toBeVisible();
-      await expect(nora.getByRole('link', { name: 'Log session: Nora Hale, Lower Body A' })).toBeVisible();
-      if (size !== 'phone') {
-        await expect(cora.getByText('Swapped · done')).toBeVisible();
-        await expect(nora.getByText('Swapped · not done yet')).toBeVisible();
-      }
+      // The redesigned Home: a swap the client did is dealt with (off Upcoming workouts); the 7-day Schedule lists every
+      // workout, with the swap spelled out.
+      await page.goto('/schedule');
+      const today = page.locator('[data-schedule-day]').first();
+      const cora = today.locator('li').filter({ hasText: 'Cora Lane' });
+      await expect(cora).toContainText('Done');
+      await expect(cora.getByRole('link', { name: /^View: Cora Lane, / })).toHaveAttribute('href', `/clients/${seeded.done}/logs/${seeded.swapLog}`);
+      const nora = today.locator('li').filter({ hasText: 'Nora Hale' });
+      await expect(nora).toContainText('Push Day · swapped from Lower Body A');
+      await expect(nora.getByRole('link', { name: 'Log session: Nora Hale, Push Day' })).toBeVisible();
 
       for (const mode of ['dark', 'light'] as const) {
         await theme(page, mode);
         await page.goto('/home');
         await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
-        await page.locator('#today').scrollIntoViewIfNeeded();
-        await expect(page.locator('[data-today-row]').filter({ hasText: 'Cora Lane' })).toBeVisible();
+        await page.locator('[data-home-section="upcoming"]').scrollIntoViewIfNeeded();
         await shot(page, `home-${size}-${mode}`);
       }
     });

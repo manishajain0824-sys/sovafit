@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useRef } from 'react';
 import type { HomeClient, IsoDate, TodayRow } from '@caltracker/shared';
 import { ButtonLink, ListRow, RowList } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -143,11 +144,18 @@ export function AttentionBody({
   onFilter: (f: AttentionFilter) => void;
   showAll: boolean;
 }) {
+  // "View all N" disappears once pressed: keyboard focus moves to the first row it revealed instead of falling to the page.
+  const wrap = useRef<HTMLDivElement>(null);
+  const wasAll = useRef(showAll);
+  useEffect(() => {
+    if (showAll && !wasAll.current) wrap.current?.querySelectorAll('li')[ATTENTION_SHOWN]?.querySelector<HTMLElement>('a[href]')?.focus();
+    wasAll.current = showAll;
+  }, [showAll]);
   if (entries.length === 0) return <p className={home.empty}>Everyone&apos;s on track.</p>;
   const { active, rows } = attentionView(entries, counts, filter);
   const shown = showAll ? rows : rows.slice(0, ATTENTION_SHOWN);
   return (
-    <div className={styles.attention}>
+    <div className={styles.attention} ref={wrap}>
       <div className={home.filters} role="group" aria-label="Filter Needs attention">
         {ATTENTION_FILTERS.filter((f) => counts[f] > 0).map((f) => (
           <button

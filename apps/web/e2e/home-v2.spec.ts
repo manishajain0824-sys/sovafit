@@ -1,33 +1,34 @@
 import { expect, test, type Page } from '@playwright/test';
-import { COACH_EMAIL, serviceClient, signInAsCoach, userIdByEmail } from './helpers';
+import { deleteCoach, freshClient, newCoachWithClient, signInAs } from './assign-helpers';
+import { serviceClient } from './helpers';
 
-// The redesigned Home (lib/home-v2.ts): internal accounts only. The demo coach is not internal, so these tests answer
-// public.analytics_internal() with true in the browser (the only thing the gate reads); the other test checks the
-// demo coach as he is still gets today's Home. The layout is saved per coach in coach_home_prefs: each test starts
-// from no saved layout and checks that what it changed is still there after a reload.
+// The redesigned Home (lib/home-v2.ts): every coach since HOME_V2_EVERYONE. These tests use a coach of their own (not
+// an internal account), so what a coach outside the team sees: and their layout changes (collapsed or hidden sections)
+// never show up on the demo coach's Home in other tests running alongside. The layout is saved per coach in
+// coach_home_prefs: each test starts from no saved layout and checks that what it changed is still there after a reload.
 const admin = serviceClient();
+let coach: Awaited<ReturnType<typeof newCoachWithClient>>;
 let coachId: string;
 let workspaceId: string;
 
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
-  coachId = await userIdByEmail(COACH_EMAIL);
-  const ws = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
-  if (ws.error) throw ws.error;
-  workspaceId = ws.data.id;
+  coach = await newCoachWithClient(admin, 'HomeV2');
+  coachId = coach.coachId;
+  workspaceId = coach.workspaceId;
 });
+test.afterAll(async () => {
+  if (coach) await deleteCoach(admin, coach);
+});
+
+const signInAsCoach = (page: Page) => signInAs(page, coach.email);
 
 const clearLayout = async () => {
   const r = await admin.from('coach_home_prefs').delete().eq('coach_id', coachId).eq('workspace_id', workspaceId);
   if (r.error) throw r.error;
 };
 test.beforeEach(clearLayout);
-test.afterAll(clearLayout);
-
-async function asInternal(page: Page) {
-  await page.route('**/rest/v1/rpc/analytics_internal', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'true' }));
-}
 
 /** The sections on screen, in order. */
 const sections = (page: Page) => page.locator('[data-home-section]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.homeSection));
@@ -38,15 +39,43 @@ async function openHome(page: Page) {
   await expect(page.locator('[data-home-v2]')).toBeVisible();
 }
 
-test('a coach outside the internal list still gets today\'s Home', async ({ page }) => {
+test('a coach outside the internal list gets the redesigned Home at once, never today\'s Home first', async ({ page }) => {
+  // The internal-accounts answer never arrives: Home must not wait for it, nor show today's Home meanwhile.
+  await page.route('**/rest/v1/rpc/analytics_internal', () => {});
   await signInAsCoach(page);
+  await page.addInitScript(() => {
+    // Records whether today's Home (its "This week:" line or Today list) was ever on screen while Home loaded.
+    const seen = () => Boolean(document.querySelector('#today') || /This week:/.test(document.body?.innerText ?? ''));
+    new MutationObserver(() => {
+      if (seen()) (window as unknown as { oldHome?: boolean }).oldHome = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
   await page.goto('/home');
-  await expect(page.getByText(/^This week: \d+ of \d+ workouts done/)).toBeVisible();
-  await expect(page.locator('[data-home-v2]')).toHaveCount(0);
+  await expect(page.locator('[data-home-v2]')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { oldHome?: boolean }).oldHome ?? false)).toBe(false);
 });
 
-test('internal: the default layout, then reorder (keyboard) and hide in Edit Home, kept after a reload', async ({ page }) => {
-  await asInternal(page);
+test('View all in Needs attention moves keyboard focus to the first row it reveals', async ({ page }) => {
+  // Five clients with nothing planned, so Needs attention has more than its first 4 rows.
+  const ids: string[] = [];
+  const tag = `${Date.now()}`.slice(-7);
+  try {
+    for (let i = 0; i < 5; i++) ids.push(await freshClient(admin, workspaceId, 'Focus', `Aview${tag}${i}`));
+    await signInAsCoach(page);
+    await openHome(page);
+    const region = page.locator('[data-home-section="attention"]');
+    const viewAll = region.getByRole('button', { name: /^View all \d+$/ });
+    await viewAll.focus();
+    await page.keyboard.press('Enter');
+    await expect(viewAll).toHaveCount(0);
+    const fifth = region.getByRole('list', { name: 'Clients who need attention' }).locator('li').nth(4).getByRole('link').first();
+    await expect(fifth).toBeFocused();
+  } finally {
+    for (const id of ids) await admin.auth.admin.deleteUser(id);
+  }
+});
+
+test('the default layout, then reorder (keyboard) and hide in Edit Home, kept after a reload', async ({ page }) => {
   await signInAsCoach(page);
   await openHome(page);
   await expect(page.getByRole('heading', { level: 1, name: /Good (morning|afternoon|evening)/ })).toBeVisible();
@@ -79,8 +108,7 @@ test('internal: the default layout, then reorder (keyboard) and hide in Edit Hom
   expect(row.data?.hidden).toEqual(['activity']);
 });
 
-test('internal: drag a section by its handle, with a drop line while dragging', async ({ page }) => {
-  await asInternal(page);
+test('drag a section by its handle, with a drop line while dragging', async ({ page }) => {
   await signInAsCoach(page);
   await openHome(page);
   await page.getByRole('button', { name: 'Edit Home' }).click();
@@ -102,8 +130,7 @@ test('internal: drag a section by its handle, with a drop line while dragging', 
   await expect.poll(() => sections(page)).toEqual(['search', 'assess', 'overview', 'quick', 'upcoming', 'attention', 'activity', 'pinned']);
 });
 
-test('internal: collapse a section and change the overview period (30 days, then a custom range), kept after a reload; Reset to default', async ({ page }) => {
-  await asInternal(page);
+test('collapse a section and change the overview period (30 days, then a custom range), kept after a reload; Reset to default', async ({ page }) => {
   await signInAsCoach(page);
   await openHome(page);
   const upcoming = page.locator('[data-home-section="upcoming"]');
@@ -156,14 +183,13 @@ test('internal: collapse a section and change the overview period (30 days, then
   await expect(page.getByRole('button', { name: 'Period: 1 Nov – 30 Nov' })).toBeVisible();
 });
 
-test('internal: Quick actions and Run an assessment have no collapse control and open even if an older layout saved them collapsed; Pinned forms keeps its own', async ({ page }) => {
+test('Quick actions and Run an assessment have no collapse control and open even if an older layout saved them collapsed; Pinned forms keeps its own', async ({ page }) => {
   // A layout saved before 4 Dec 2026, when both could be collapsed.
   const seeded = await admin
     .from('coach_home_prefs')
     .insert({ coach_id: coachId, workspace_id: workspaceId, section_order: [], hidden: [], collapsed: ['quick', 'assess'], period: '7d' });
   if (seeded.error) throw seeded.error;
   await page.setViewportSize({ width: 390, height: 844 });
-  await asInternal(page);
   await signInAsCoach(page);
   await openHome(page);
 

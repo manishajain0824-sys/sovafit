@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { HOME_V2_EVERYONE, homeV2On, homeV2Shown } from './home-v2';
 
 describe('homeV2On', () => {
-  it('is off for everyone until it is rolled out', () => {
-    expect(HOME_V2_EVERYONE).toBe(false);
+  it('is on for every coach (rolled out 4 Dec 2026)', () => {
+    expect(HOME_V2_EVERYONE).toBe(true);
+    expect(homeV2On({ everyone: HOME_V2_EVERYONE, internal: null })).toBe(true);
+    expect(homeV2On({ everyone: HOME_V2_EVERYONE, internal: false })).toBe(true);
   });
   it('internal accounts only, unless everyone gets it; unknown while the answer is loading', () => {
     expect(homeV2On({ everyone: false, internal: true })).toBe(true);

@@ -10,20 +10,27 @@ import { cx } from '@/components/ui/cx';
 import { shortcutHint } from '@/lib/shortcut-hint';
 import styles from './home.module.css';
 
-const noop = () => () => {};
+const WIDE = '(min-width: 1000px)';
+const FINE = '(hover: hover) and (pointer: fine)';
+/** Re-reads the hint when the window crosses 1000 px or the pointer changes (a resized window, a docked tablet). */
+function subscribe(onChange: () => void): () => void {
+  const queries = [WIDE, FINE].map((q) => window.matchMedia(q));
+  queries.forEach((q) => q.addEventListener('change', onChange));
+  return () => queries.forEach((q) => q.removeEventListener('change', onChange));
+}
 /**
  * "⌘K" on a Mac, "Ctrl K" on other computers, nothing on phones, tablets and other touch-first devices (no keyboard
  * to press it on). Nothing on the server either, until the browser says otherwise.
  */
 function useShortcutHint(wideOnly: boolean): string {
   return useSyncExternalStore(
-    noop,
+    subscribe,
     () => {
-      if (wideOnly && !window.matchMedia('(min-width: 1000px)').matches) return '';
+      if (wideOnly && !window.matchMedia(WIDE).matches) return '';
       const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
       return shortcutHint({
         platform: nav.userAgentData?.platform ?? navigator.platform ?? '',
-        finePointer: window.matchMedia('(hover: hover) and (pointer: fine)').matches,
+        finePointer: window.matchMedia(FINE).matches,
         maxTouchPoints: navigator.maxTouchPoints ?? 0,
       });
     },
