@@ -129,6 +129,14 @@ describe('withAppearance: the saved theme, as the root layout writes it', () => 
     expect(withAppearance(DARK_HTML, 'ct-look=refresh; ct-theme=dark')).toContain('<html lang="en" data-theme="dark" data-look="refresh" class="f"');
     expect(withAppearance(DARK_HTML, 'ct-theme=light; ct-look=refresh')).toContain('<html lang="en" data-theme="light" data-look="refresh"');
   });
+  it('dark refresh hint (ct-look-dark): data-look-dark and the refreshed dark bar colour, appearance unchanged', () => {
+    const html = withAppearance(DARK_HTML, 'ct-look-dark=refresh')!;
+    expect(html).toContain('<html lang="en" data-theme="dark" data-look-dark="refresh" class="f"');
+    expect(html).toContain(chromeMeta('dark', false, true));
+    expect(html).toContain('content="#121211"');
+    expect(withAppearance(DARK_HTML, 'ct-look=refresh; ct-look-dark=refresh; ct-theme=dark')).toContain('<html lang="en" data-theme="dark" data-look="refresh" data-look-dark="refresh" class="f"');
+    expect(withAppearance(DARK_HTML, 'ct-look-dark=yes')).toBe(DARK_HTML);
+  });
   it('an unknown ct-look value is ignored', () => {
     expect(withAppearance(DARK_HTML, 'ct-look=yes')).toBe(DARK_HTML);
   });

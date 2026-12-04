@@ -28,7 +28,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.range[aria-pressed='true'] { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); font-weight: var(--ct-weight-button); }
+.range[aria-pressed='true'] { background: var(--ctx-selected-bg, var(--ct-bg)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink)); font-weight: var(--ct-weight-button); }
 @media (hover: hover) { .range:not([aria-pressed='true']):hover { background: var(--ct-bg); } }
 
 /* ---------- Metric cards: plain rows on a phone, 2 columns of cards on iPad, 3 on desktop ---------- */
@@ -112,7 +112,7 @@
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
 }
-.chip[aria-pressed='true'] { background: var(--ct-bg); border-color: var(--ct-ink); font-weight: var(--ct-weight-button); }
+.chip[aria-pressed='true'] { background: var(--ctx-selected-bg, var(--ct-bg)); border-color: var(--ctx-selected-edge, var(--ct-ink)); font-weight: var(--ct-weight-button); }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); }
 .field { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
 .fieldLabel { display: flex; flex-direction: column; gap: var(--ct-space-2); font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }

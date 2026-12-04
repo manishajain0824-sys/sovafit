@@ -157,6 +157,6 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.chip[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-selected); color: var(--ct-on-selected); }
+.chip[aria-pressed='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ct-selected); color: var(--ct-on-selected); }
 .chip:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .deleteButton { color: var(--ct-error); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-error); }

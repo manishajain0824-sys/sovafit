@@ -19,7 +19,7 @@
 }
 .subItem:hover { background: var(--ct-fill); color: var(--ct-text); }
 .subItem:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }
-.subItemOn, .subItemOn:hover { background: var(--ct-fill); color: var(--ct-text); font-weight: var(--ct-weight-button); box-shadow: inset 3px 0 0 var(--ctx-on-page-mark, var(--ct-brand)); }
+.subItemOn, .subItemOn:hover { background: var(--ctx-sub-current, var(--ct-fill)); color: var(--ctx-nav-label, var(--ct-text)); font-weight: var(--ct-weight-button); box-shadow: inset 3px 0 0 var(--ctx-nav-bar, var(--ctx-on-page-mark, var(--ct-brand))); }
 @media (min-width: 1200px) {
   .caret { display: inline-flex; }
   .subnav { display: flex; }
@@ -114,7 +114,8 @@
   border-radius: 18px;
   background: var(--ct-surface);
 }
-.sheet .choice:hover, .sheet .choice[aria-current='page'] { border-color: var(--ct-ink); }
+.sheet .choice:hover { border-color: var(--ct-ink); }
+.sheet .choice[aria-current='page'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); }
 .sheet .choice:focus-visible { outline-offset: 2px; }
 .sheet .chevron { display: contents; }
 .sheet .choice svg { flex: none; }
@@ -152,8 +153,9 @@
 .tab:hover { border-color: var(--ct-border); }
 .tab:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 /* Selected (UI rules §2.3): a card pill with a text-colour outline. */
+/* Dark refresh (lib/dark-refresh.ts): the copper tint with a copper hairline. */
 .tabOn,
-.tabOn:hover { border-color: var(--ct-text); background: var(--ct-card); }
+.tabOn:hover { border-color: var(--ctx-selected-edge, var(--ct-text)); background: var(--ctx-selected-bg, var(--ct-card)); }
 
 @media (max-width: 599.98px) {
   /* Five tabs: a 3 + 2 grid (QN1). */

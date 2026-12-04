@@ -44,7 +44,8 @@
   border-radius: var(--ct-radius-pill);
   background: var(--ctx-button-bg, transparent);
   color: var(--ct-text);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  /* Dark refresh (lib/dark-refresh.ts): the quiet secondary edge. */
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-quiet-edge, var(--ct-line));
   font: inherit;
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
@@ -882,14 +883,14 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   .paneList > .sectionHeader:first-child { padding-top: 0; }
   /* A selected exercise inside a superset's box: the same ink ring, inside the box's outline. */
   /* Light refresh (lib/light-refresh.ts): the selected row is a white lifted card; its ink outline stays. */
-  .supersetBox > .paneRow[aria-pressed='true'] { border: 0; border-radius: var(--ct-radius-input); background: var(--ctx-elevated, var(--ct-surface)); box-shadow: inset 0 0 0 2px var(--ct-ink), var(--ctx-lift-soft, 0 0 0 transparent); }
+  .supersetBox > .paneRow[aria-pressed='true'] { border: 0; border-radius: var(--ct-radius-input); background: var(--ctx-selected-bg, var(--ctx-elevated, var(--ct-surface))); box-shadow: inset 0 0 0 2px var(--ctx-selected-edge, var(--ct-ink)), var(--ctx-lift-soft, 0 0 0 transparent); }
   .paneRow { scroll-margin: var(--ct-space-3); }
   .paneRow .foldText { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
   .paneRow .foldTitle { overflow: hidden; font-weight: var(--ct-weight-section-heading); text-overflow: ellipsis; white-space: nowrap; }
   .paneRow .foldLine { overflow: hidden; font-size: 14px; color: var(--ct-ink-muted); text-overflow: ellipsis; white-space: nowrap; }
   .paneRow .foldError { font-size: 14px; font-weight: var(--ct-weight-button); color: var(--ct-error); }
   .paneRow:hover { border-color: var(--ct-ink-muted); }
-  .paneRow[aria-pressed='true'] { border: 2px solid var(--ct-ink); background: var(--ctx-elevated, var(--ct-surface)); box-shadow: var(--ctx-lift-soft, none); }
+  .paneRow[aria-pressed='true'] { border: 2px solid var(--ctx-selected-edge, var(--ct-ink)); background: var(--ctx-selected-bg, var(--ctx-elevated, var(--ct-surface))); box-shadow: var(--ctx-lift-soft, none); }
   .paneRow:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 
   .paneEditor { min-width: 0; padding: var(--ct-space-4) 0 var(--ct-space-6) var(--ct-space-6); scroll-margin-top: var(--bar-h, 80px); }
@@ -946,7 +947,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.restPick[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-selected); color: var(--ct-on-selected); }
+.restPick[aria-pressed='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ct-selected); color: var(--ct-on-selected); }
 @media (hover: hover) and (pointer: fine) {
   /* Desktop with a mouse: 24 px targets are enough (WCAG 2.5.8), so the card stays small. */
   .restPick { min-height: 36px; }

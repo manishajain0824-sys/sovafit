@@ -56,14 +56,17 @@ test('light refresh is off for a coach outside the internal list, even with a st
   await signInAsCoach(page);
   // Leave the signed-in page first, so its own switch check can't clear the hint before the request below.
   await page.goto('about:blank');
-  await context.addCookies([{ name: 'ct-look', value: 'refresh', url: baseURL! }]);
+  // The dark refresh's own hint (lib/dark-refresh.ts) too.
+  await context.addCookies([{ name: 'ct-look', value: 'refresh', url: baseURL! }, { name: 'ct-look-dark', value: 'refresh', url: baseURL! }]);
   // The server paints from the hint (Match my device, data-look)…
   const html = await (await page.request.get('/clients')).text();
   expect(html).toMatch(/<html[^>]*data-look="refresh"/);
+  expect(html).toMatch(/<html[^>]*data-look-dark="refresh"/);
   // …and the page corrects itself once it knows the coach.
   await page.goto('/clients');
   await expect(page.locator('html')).not.toHaveAttribute('data-look', /./);
+  await expect(page.locator('html')).not.toHaveAttribute('data-look-dark', /./);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect.poll(async () => (await context.cookies()).some((c) => c.name === 'ct-look')).toBe(false);
+  await expect.poll(async () => (await context.cookies()).some((c) => c.name === 'ct-look' || c.name === 'ct-look-dark')).toBe(false);
   await expect(page.locator('body')).toHaveCSS('background-color', BG.dark);
 });

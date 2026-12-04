@@ -35,7 +35,7 @@
  * and has a thin light edge (photoCardEdge), so it doesn't melt into the page. The card itself doesn't clip (the name
  * suggestions hang below it): only the picture layer does, and the words sit above it.
  */
-.heroPicture { padding-top: 64px; background: var(--ct-photo-card); color: var(--ct-on-photo); box-shadow: var(--ctx-feature-shadow, none); }
+.heroPicture { padding-top: 64px; background: var(--ct-photo-card); color: var(--ct-on-photo); box-shadow: var(--ctx-photo-card-shadow, var(--ctx-feature-shadow, none)); }
 .heroArt {
   position: absolute;
   inset: 0;
@@ -44,8 +44,11 @@
   /* Shows while the picture loads. */
   background: var(--ct-photo-card);
   pointer-events: none;
+  /* Dark refresh (lib/dark-refresh.ts): the whole picture layer quieter again (with the picture's own dimming below). */
+  opacity: var(--ctx-photo-layer-opacity, 1);
+  filter: var(--ctx-photo-layer-filter, none);
 }
-.heroImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.heroImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: var(--ctx-photo-opacity, 1); filter: var(--ctx-photo-filter, none); }
 .heroArt::after {
   content: '';
   position: absolute;

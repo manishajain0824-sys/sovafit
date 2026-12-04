@@ -114,8 +114,9 @@
   display: flex;
   flex-direction: column;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
-  box-shadow: var(--ctx-lift, none);
+  /* Dark refresh (lib/dark-refresh.ts): today's sessions sit on the elevated surface. */
+  background: var(--ctx-session, var(--ct-card));
+  box-shadow: var(--ctx-session-lift, var(--ctx-lift, none));
 }
 .todayRow { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 64px; padding: var(--ct-space-2) var(--ct-space-2); min-width: 0; }
 .todayRow + .todayRow { border-top: 1px solid var(--ct-divider); }
@@ -146,7 +147,8 @@
    gets an outline. */
 .action-filled, .action-light, .action-white { background: var(--ctx-button-bg, var(--ct-fill)); box-shadow: var(--ctx-button-ring, none); }
 .action-filled:hover, .action-light:hover, .action-white:hover { background: var(--ct-divider); }
-.action-outlined { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
+/* Dark refresh (lib/dark-refresh.ts): the quiet secondary edge; the 3 : 1 line stays for form fields. */
+.action-outlined { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-quiet-edge, var(--ct-line)); }
 .action-outlined:hover { background: var(--ct-fill); }
 
 .menuWrap { position: relative; flex: none; }
@@ -185,13 +187,14 @@
   border: 0;
   border-radius: var(--ct-radius-pill);
   background: var(--ctx-button-bg, transparent);
-  color: var(--ct-text);
+  /* Dark refresh: unselected filters are outlined with a muted label; the picked one is the copper tint + hairline. */
+  color: var(--ctx-control-label, var(--ct-text));
   box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
   font: inherit;
   cursor: pointer;
 }
 .filterPill { font-size: 15px; font-weight: var(--ct-weight-section-heading); white-space: nowrap; }
-.filter[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: none; }
+.filter[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: var(--ctx-selected-ring, none); }
 .filter[aria-pressed='true'] .filterPill { font-weight: var(--ct-weight-button); }
 .filter:hover:not([aria-pressed='true']) { background: var(--ct-fill); }
 
@@ -236,7 +239,7 @@
 }
 .sectionHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); min-height: var(--ct-tap-min); }
 /* A pinned form's tile (2026-12-02, option B): the copper clipboard with two ticks on the sand tile. */
-.pinTile { color: var(--ct-copper-text); }
+.pinTile { color: var(--ctx-icon-mark, var(--ct-copper-text)); }
 .pinEmpty {
   display: flex;
   flex-wrap: wrap;
