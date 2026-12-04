@@ -1,0 +1,146 @@
+import { expect, test, type Page } from '@playwright/test';
+import { COACH_EMAIL, serviceClient, signInAsCoach, userIdByEmail } from './helpers';
+
+// The redesigned Home (lib/home-v2.ts): internal accounts only. The demo coach is not internal, so these tests answer
+// public.analytics_internal() with true in the browser (the only thing the gate reads); the other test checks the
+// demo coach as he is still gets today's Home. The layout is saved per coach in coach_home_prefs: each test starts
+// from no saved layout and checks that what it changed is still there after a reload.
+const admin = serviceClient();
+let coachId: string;
+let workspaceId: string;
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async () => {
+  coachId = await userIdByEmail(COACH_EMAIL);
+  const ws = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (ws.error) throw ws.error;
+  workspaceId = ws.data.id;
+});
+
+const clearLayout = async () => {
+  const r = await admin.from('coach_home_prefs').delete().eq('coach_id', coachId).eq('workspace_id', workspaceId);
+  if (r.error) throw r.error;
+};
+test.beforeEach(clearLayout);
+test.afterAll(clearLayout);
+
+async function asInternal(page: Page) {
+  await page.route('**/rest/v1/rpc/analytics_internal', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'true' }));
+}
+
+/** The sections on screen, in order. */
+const sections = (page: Page) => page.locator('[data-home-section]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.homeSection));
+const saved = (page: Page) => page.waitForResponse((r) => r.url().includes('/rpc/save_coach_home_prefs') && r.ok());
+
+async function openHome(page: Page) {
+  await page.goto('/home');
+  await expect(page.locator('[data-home-v2]')).toBeVisible();
+}
+
+test('a coach outside the internal list still gets today\'s Home', async ({ page }) => {
+  await signInAsCoach(page);
+  await page.goto('/home');
+  await expect(page.getByText(/^This week: \d+ of \d+ workouts done/)).toBeVisible();
+  await expect(page.locator('[data-home-v2]')).toHaveCount(0);
+});
+
+test('internal: the default layout, then reorder (keyboard) and hide in Edit Home, kept after a reload', async ({ page }) => {
+  await asInternal(page);
+  await signInAsCoach(page);
+  await openHome(page);
+  await expect(page.getByRole('heading', { level: 1, name: /Good (morning|afternoon|evening)/ })).toBeVisible();
+  await expect.poll(() => sections(page)).toEqual(['search', 'quick', 'assess', 'overview', 'upcoming', 'attention', 'activity', 'pinned']);
+  // The weekly summary line is gone; its numbers live in Client overview.
+  await expect(page.getByText(/^This week:/)).toHaveCount(0);
+  await expect(page.locator('[data-overview-tile]')).toHaveCount(4);
+
+  await page.getByRole('button', { name: 'Edit Home' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Edit Home' })).toBeVisible();
+  const handle = page.getByRole('button', { name: 'Move Pinned forms' });
+  await handle.focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Space');
+  await expect(page.locator('[data-edit-row]').nth(5)).toHaveAttribute('data-edit-row', 'pinned');
+  await page.getByRole('switch', { name: 'Show Recent activity' }).uncheck();
+  await expect(page.getByRole('switch', { name: 'Show Search' })).toHaveCount(0);
+  const done = saved(page);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await done;
+
+  const expected = ['search', 'quick', 'assess', 'overview', 'upcoming', 'pinned', 'attention'];
+  await expect.poll(() => sections(page)).toEqual(expected);
+  await page.reload();
+  await expect(page.locator('[data-home-v2]')).toBeVisible();
+  await expect.poll(() => sections(page)).toEqual(expected);
+  const row = await admin.from('coach_home_prefs').select('section_order, hidden').eq('coach_id', coachId).eq('workspace_id', workspaceId).single();
+  expect(row.data?.hidden).toEqual(['activity']);
+});
+
+test('internal: drag a section by its handle, with a drop line while dragging', async ({ page }) => {
+  await asInternal(page);
+  await signInAsCoach(page);
+  await openHome(page);
+  await page.getByRole('button', { name: 'Edit Home' }).click();
+  const from = await page.getByRole('button', { name: 'Move Quick actions' }).boundingBox();
+  const to = await page.locator('[data-edit-row="overview"]').boundingBox();
+  if (!from || !to) throw new Error('rows not laid out');
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, to.y + to.height - 4, { steps: 8 });
+  await expect(page.locator('[data-drop]')).toHaveCount(1);
+  await page.mouse.up();
+  await expect.poll(() => page.locator('[data-edit-row]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.editRow))).toEqual(
+    ['search', 'assess', 'overview', 'quick', 'upcoming', 'attention', 'activity', 'pinned'],
+  );
+  const done = saved(page);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await done;
+  await page.reload();
+  await expect.poll(() => sections(page)).toEqual(['search', 'assess', 'overview', 'quick', 'upcoming', 'attention', 'activity', 'pinned']);
+});
+
+test('internal: collapse a section and change the overview period, kept after a reload; Reset to default', async ({ page }) => {
+  await asInternal(page);
+  await signInAsCoach(page);
+  await openHome(page);
+  const upcoming = page.locator('[data-home-section="upcoming"]');
+  await expect(upcoming.getByRole('link', { name: /View schedule/ })).toBeVisible();
+  let save = saved(page);
+  await page.getByRole('button', { name: 'Collapse Upcoming workouts' }).click();
+  await save;
+  await expect(upcoming.getByRole('link', { name: /View schedule/ })).toHaveCount(0);
+
+  save = saved(page);
+  await page.getByRole('button', { name: 'Period: Last 7 days' }).click();
+  await page.getByRole('button', { name: 'Last 30 days', exact: true }).click();
+  await save;
+  await expect(page.getByRole('button', { name: 'Period: Last 30 days' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator('[data-home-v2]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show Upcoming workouts' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Period: Last 30 days' })).toBeVisible();
+  await expect(page.locator('[data-overview-tile="forms"]')).toContainText('Sent in these 30 days');
+
+  // A custom range longer than a year can't be applied.
+  await page.getByRole('button', { name: 'Period: Last 30 days' }).click();
+  await page.getByRole('button', { name: 'Custom range' }).click();
+  await page.getByLabel('From').fill('2024-01-01');
+  await page.getByLabel('To').fill('2025-06-01');
+  await expect(page.getByText('Pick a range of a year or less.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+
+  // Reset to default brings every section back, open, in the default order (the period stays).
+  await page.getByRole('button', { name: 'Edit Home' }).click();
+  await page.getByRole('button', { name: 'Reset' }).click();
+  save = saved(page);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await save;
+  await expect.poll(() => sections(page)).toEqual(['search', 'quick', 'assess', 'overview', 'upcoming', 'attention', 'activity', 'pinned']);
+  await expect(page.getByRole('button', { name: 'Collapse Upcoming workouts' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Period: Last 30 days' })).toBeVisible();
+});

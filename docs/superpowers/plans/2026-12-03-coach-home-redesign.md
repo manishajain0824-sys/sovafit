@@ -52,11 +52,11 @@
 
 **Files:** Create `apps/web/src/app/(coach-shell)/home/v2/*` (home-v2-view, sections, edit-home, period-picker, css module); tests `home-v2.test.tsx`; e2e `apps/web/e2e/home-v2.spec.ts`.
 
-- [ ] Component tests: hidden section absent, collapsed shows header only, keyboard reorder, Reset restores default.
-- [ ] e2e (internal coach): reorder, hide, collapse → reload → persisted.
+- [ ] Component tests: collapsed shows header only, keyboard reorder, switches, Reset restores default.
+- [ ] (The e2e for persistence needs the gate on, so it lands with Task 4.)
 
 ### Task 4 (PR 4): gate wiring
 
-**Files:** Create `apps/web/src/lib/home-v2.ts` (`HOME_V2_EVERYONE`, `homeV2On`); Modify `app/(coach-shell)/shell-layout.tsx` (chrome context with `internal`), `home/home-shell.tsx`.
+**Files:** Create `apps/web/src/lib/home-v2.ts` (`HOME_V2_EVERYONE`, `homeV2On`); Create `lib/coach-gate/internal-account.tsx` (context); Modify `app/(coach-shell)/shell-layout.tsx` (provides `internal`), `home/home-shell.tsx`.
 
-- [ ] Unit test `homeV2On`; e2e: non-internal coach sees today's Home.
+- [ ] Unit test `homeV2On`; e2e `home-v2.spec.ts` (analytics_internal answered true in the browser): keyboard reorder + hide, pointer drag with drop line, collapse + period, Reset → reload → persisted; non-internal coach sees today's Home.

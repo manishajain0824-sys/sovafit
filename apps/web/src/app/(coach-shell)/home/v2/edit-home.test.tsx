@@ -84,7 +84,7 @@ describe('EditHome', () => {
     click(button('Reset'));
     expect(rows()).toEqual(DEFAULT_LAYOUT.order);
     click(button('Done'));
-    expect(onDone).toHaveBeenLastCalledWith(expect.objectContaining({ order: DEFAULT_LAYOUT.order, hidden: [] }));
+    expect(onDone).toHaveBeenLastCalledWith(expect.objectContaining({ order: DEFAULT_LAYOUT.order, hidden: [], collapsed: [] }));
   });
 });
 

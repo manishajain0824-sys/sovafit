@@ -28,6 +28,7 @@ type Drag = { key: SectionKey; pointerId: number; to: number };
 export function EditHome({ layout, onDone, saving, error }: { layout: HomeLayout; onDone: (l: HomeLayout) => void; saving: boolean; error: ErrorCode | null }) {
   const [order, setOrder] = useState<SectionKey[]>(layout.order);
   const [hidden, setHidden] = useState<SectionKey[]>(layout.hidden);
+  const [collapsed, setCollapsed] = useState<SectionKey[]>(layout.collapsed);
   const [picked, setPicked] = useState<{ key: SectionKey; from: SectionKey[] } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [said, setSaid] = useState('');
@@ -112,14 +113,15 @@ export function EditHome({ layout, onDone, saving, error }: { layout: HomeLayout
           onClick={() => {
             setOrder(DEFAULT_LAYOUT.order);
             setHidden([]);
+            setCollapsed([]);
             setPicked(null);
-            setSaid('Back to the default order, every section shown.');
+            setSaid('Back to the default order, every section shown and open.');
           }}
         >
           <ResetIcon />
           Reset
         </button>
-        <button type="button" className={styles.doneButton} disabled={saving} onClick={() => onDone({ ...layout, order, hidden, collapsed: layout.collapsed.filter((k) => !hidden.includes(k)) })}>
+        <button type="button" className={styles.doneButton} disabled={saving} onClick={() => onDone({ ...layout, order, hidden, collapsed: collapsed.filter((k) => !hidden.includes(k)) })}>
           {saving ? 'Saving…' : 'Done'}
         </button>
       </div>

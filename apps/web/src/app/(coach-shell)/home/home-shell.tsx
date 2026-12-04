@@ -4,11 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LiveRefresh } from '@/components/live-refresh';
 import { RunHero, RunHeroError } from '@/app/(coach)/assessments/run-hero';
 import { useCoach } from '@/lib/coach-gate/use-coach';
+import { useInternalAccount } from '@/lib/coach-gate/internal-account';
+import { HOME_V2_EVERYONE, homeV2On } from '@/lib/home-v2';
 import { loadHome, type HomeLoad } from '@/lib/home-data';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { HomeSkeleton } from './home-skeleton';
 import { HomeView } from './home-view';
 import { PinnedForms } from './pinned-forms';
+import { HomeV2 } from './v2/home-v2';
 import styles from './home.module.css';
 
 type Loaded = { home: HomeLoad; at: number };
@@ -16,6 +19,7 @@ type Loaded = { home: HomeLoad; at: number };
 /** Home, read in the browser (lib/home-data.ts) and kept live like the server page was. */
 export function HomeShell() {
   const coach = useCoach();
+  const v2 = homeV2On({ everyone: HOME_V2_EVERYONE, internal: useInternalAccount() });
   const supabase = useMemo(() => createBrowserSupabase(), []);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState<Error | null>(null);
@@ -42,7 +46,9 @@ export function HomeShell() {
   // reload that fails (live update, new day) keeps what is on screen, as router.refresh() did; the next one tries again.
   if (failed && !loaded) throw failed;
   // A live refresh keeps what's on screen until the new data lands.
-  if (!loaded) return <HomeSkeleton />;
+  // The redesigned Home for internal accounts first (lib/home-v2.ts); today's Home for everyone else. Until the answer
+  // is known the skeleton stays, so nobody sees one Home and then the other.
+  if (!loaded || v2 === null) return <HomeSkeleton />;
   const { home, at } = loaded;
 
   return (
@@ -57,6 +63,9 @@ export function HomeShell() {
         maxWaitMs={8000}
         onRefresh={reload}
       />
+      {v2 ? (
+        <HomeV2 coach={coach} home={home} loadedAt={at} onReload={reload} />
+      ) : (
       <HomeView
         coachFirstName={coach.firstName}
         coachId={coach.userId}
@@ -75,6 +84,7 @@ export function HomeShell() {
           </div>
         }
       />
+      )}
     </>
   );
 }

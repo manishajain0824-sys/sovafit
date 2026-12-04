@@ -53,6 +53,7 @@ test('coach pages have specific tab titles', async ({ page }) => {
     [`/programs/${p.data.id}`, `${programName} · Programs · Sovafit`],
     ['/exercises', 'Exercises · Sovafit'],
     ['/activity', 'Activity · Sovafit'],
+    ['/schedule', 'Schedule · Sovafit'],
     ['/community', 'Community · Sovafit'],
     ['/community/reports', 'Reports · Community · Sovafit'],
     ['/profile', 'Profile · Sovafit'],
