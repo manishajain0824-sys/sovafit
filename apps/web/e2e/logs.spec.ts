@@ -215,25 +215,28 @@ test('the client filter narrows the feed', async ({ page }) => {
 });
 
 test('the calendar marks a finished workout done and links to its log, and a skipped past one missed', async ({ page }) => {
+  // Its own client: on the shared demo client, other specs' workouts on the same day would fold this card behind
+  // "+N more".
+  const mine = await newClient('Cal', `Marks${unique()}`);
   await signInAsCoach(page);
   const today = await browserToday(page);
   const doneDay = addDays(today, -2);
   const missedDay = addDays(today, -1);
   const doneName = `Done ${unique()}`;
   const missedName = `Skipped ${unique()}`;
-  const planned = await plan(doneName, doneDay);
-  await plan(missedName, missedDay);
+  const planned = await plan(doneName, doneDay, mine);
+  await plan(missedName, missedDay, mine);
   const logId = await log({
-    workspaceId, clientId, name: doneName, plannedWorkoutId: planned,
+    workspaceId, clientId: mine, name: doneName, plannedWorkoutId: planned,
     startedAt: `${doneDay}T12:00:00Z`, finishedAt: `${doneDay}T12:45:00Z`,
   });
 
-  await page.goto(calendarUrl(clientId, doneDay));
+  await page.goto(calendarUrl(mine, doneDay));
   const doneItem = day(page, doneDay).getByRole('listitem').filter({ hasText: doneName });
-  await expect(doneItem.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
+  await expect(doneItem.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${mine}/logs/${logId}`);
   await expect(doneItem.getByText('Missed')).toHaveCount(0);
 
-  await page.goto(calendarUrl(clientId, missedDay));
+  await page.goto(calendarUrl(mine, missedDay));
   const missedItem = day(page, missedDay).getByRole('listitem').filter({ hasText: missedName });
   await expect(missedItem.getByText('Missed')).toBeVisible();
   await expect(missedItem.getByRole('link', { name: /Done/ })).toHaveCount(0);
@@ -241,19 +244,22 @@ test('the calendar marks a finished workout done and links to its log, and a ski
 });
 
 test('a planned workout with only a discarded or in-progress log is not done; a past one is missed', async ({ page }) => {
+  // Its own client: on the shared demo client, other specs' workouts on the same day would fold this card behind
+  // "+N more".
+  const mine = await newClient('Cal', `Marks${unique()}`);
   await signInAsCoach(page);
   const today = await browserToday(page);
   const d1 = addDays(today, -4);
   const d2 = addDays(today, -3);
   const dropped = `Discarded ${unique()}`;
   const open = `Open ${unique()}`;
-  const p1 = await plan(dropped, d1);
-  const p2 = await plan(open, d2);
-  await log({ workspaceId, clientId, name: dropped, plannedWorkoutId: p1, status: 'discarded', sets: 0, startedAt: `${d1}T10:00:00Z` });
-  await log({ workspaceId, clientId, name: open, plannedWorkoutId: p2, status: 'in_progress', sets: 1, startedAt: `${d2}T10:00:00Z` });
+  const p1 = await plan(dropped, d1, mine);
+  const p2 = await plan(open, d2, mine);
+  await log({ workspaceId, clientId: mine, name: dropped, plannedWorkoutId: p1, status: 'discarded', sets: 0, startedAt: `${d1}T10:00:00Z` });
+  await log({ workspaceId, clientId: mine, name: open, plannedWorkoutId: p2, status: 'in_progress', sets: 1, startedAt: `${d2}T10:00:00Z` });
 
   for (const [date, name] of [[d1, dropped], [d2, open]] as const) {
-    await page.goto(calendarUrl(clientId, date));
+    await page.goto(calendarUrl(mine, date));
     const item = day(page, date).getByRole('listitem').filter({ hasText: name });
     await expect(item.getByRole('link', { name: /Done/ })).toHaveCount(0);
     await expect(item.getByText('Missed')).toBeVisible();
@@ -261,18 +267,21 @@ test('a planned workout with only a discarded or in-progress log is not done; a 
 });
 
 test('a planned workout with a discarded log and then a completed one links to the completed log', async ({ page }) => {
+  // Its own client: on the shared demo client, other specs' workouts on the same day would fold this card behind
+  // "+N more".
+  const mine = await newClient('Cal', `Marks${unique()}`);
   await signInAsCoach(page);
   const today = await browserToday(page);
   const d = addDays(today, -2);
   const name = `Retry ${unique()}`;
-  const planned = await plan(name, d);
+  const planned = await plan(name, d, mine);
   // The discarded attempt is the newer one by start time, so it must not win just by being the latest log.
-  const finished = await log({ workspaceId, clientId, name, plannedWorkoutId: planned, startedAt: `${d}T08:00:00Z`, finishedAt: `${d}T08:40:00Z` });
-  await log({ workspaceId, clientId, name, plannedWorkoutId: planned, status: 'discarded', sets: 0, startedAt: `${d}T18:00:00Z` });
+  const finished = await log({ workspaceId, clientId: mine, name, plannedWorkoutId: planned, startedAt: `${d}T08:00:00Z`, finishedAt: `${d}T08:40:00Z` });
+  await log({ workspaceId, clientId: mine, name, plannedWorkoutId: planned, status: 'discarded', sets: 0, startedAt: `${d}T18:00:00Z` });
 
-  await page.goto(calendarUrl(clientId, d));
+  await page.goto(calendarUrl(mine, d));
   const item = day(page, d).getByRole('listitem').filter({ hasText: name });
-  await expect(item.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${clientId}/logs/${finished}`);
+  await expect(item.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${mine}/logs/${finished}`);
   await expect(item.getByText('Missed')).toHaveCount(0);
 });
 
