@@ -520,7 +520,9 @@ test.describe('code step before the page script loads', () => {
       await expect(page.getByLabel('6-digit code')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Verify' })).toBeDisabled();
       await page.getByLabel('6-digit code').fill(await freshCode(secret, used));
-      await page.getByLabel('Trust this device for 30 days').uncheck();
+      // force: the page is still loading (its scripts are held), so Playwright's "stable" wait never settles.
+      await page.getByLabel('Trust this device for 30 days').uncheck({ force: true });
+      await expect(page.getByLabel('Trust this device for 30 days')).not.toBeChecked();
       release();
       await expect(page.locator('form[data-hydrated]')).toBeVisible({ timeout: 30_000 });
       await page.unroute('**/_next/static/chunks/**');
